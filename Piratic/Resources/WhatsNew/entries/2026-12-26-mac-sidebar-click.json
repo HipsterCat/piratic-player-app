@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["На macOS 26 разделы в боковой панели снова открываются щелчком"],
+  "en": ["On macOS 26, a click in the sidebar opens the section again"]
+}

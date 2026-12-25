@@ -52,7 +52,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// folded in: a refresh that only updates those would tear the focused tile down.
   public let id: Int
   public let posterURL: String
-  let catalogTitle: String
+  public let catalogTitle: String
   public let originalTitle: String?
   public var title: String {
     guard let originalTitle else { return catalogTitle }
@@ -1366,6 +1366,7 @@ public struct MediaCardView: View {
   }
 
   public var body: some View {
+      let _ = ShownCards.shared.note(card)
       VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
       if showsArtwork {
         artwork

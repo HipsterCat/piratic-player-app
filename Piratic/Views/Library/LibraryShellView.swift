@@ -242,7 +242,7 @@ struct LibraryShellView: View {
         LibrarySidebarRow(section: section,
                           title: model.title(for: section),
                           count: model.count(for: section),
-                          systemImage: section.systemImage)
+                          systemImage: model.symbol(for: section))
       },
       selection: model.selection,
       layout: $sidebarLayout,
@@ -616,9 +616,12 @@ private final class LibrarySidebarController: UITableViewController {
     // which is why the sidebar opened with nothing selected.
     clearsSelectionOnViewWillAppear = false
     tableView.remembersLastFocusedIndexPath = true
-    // The rows start on the side inset, as the grid's columns end on it. Left to
-    // itself the table adds its own minimum margin on top of the safe area.
+    // `publishWidth` sets the margins. Left to itself the table adds its own minimum margin on
+    // top of the safe area.
     tableView.insetsLayoutMarginsFromSafeArea = false
+    // Nor are the rows' contents pushed back onto it: the platter reaches past the side inset
+    // and the symbol is on it (`LibrarySidebarCell` does the same for its own margins).
+    tableView.insetsContentViewsToSafeArea = false
     tableView.register(LibrarySidebarCell.self, forCellReuseIdentifier: LibrarySidebarCell.reuseIdentifier)
     tableView.reloadData()
     applySelection()
@@ -626,15 +629,58 @@ private final class LibrarySidebarController: UITableViewController {
   }
 
   func setRows(_ rows: [LibrarySidebarRow], selection: LibrarySection) {
-    let rowsChanged = rows != self.rows
-    self.rows = rows
     self.selection = selection
-    guard isViewLoaded else { return }
-    if rowsChanged {
-      tableView.reloadData()
-      publishWidth()
+    guard isViewLoaded else {
+      self.rows = rows
+      return
     }
+    let titlesChanged = rows.map(\.title) != self.rows.map(\.title)
+    if rows.map(\.section) != self.rows.map(\.section) {
+      // The rows lay out inside this, still at the old rows' width: nothing to measure yet.
+      publishedWidth = 0
+      replaceRows(with: rows)
+    } else if rows != self.rows {
+      self.rows = rows
+      tableView.reloadData()
+    } else {
+      applySelection()
+      return
+    }
+    // What a title that is gone lacked says nothing of these.
+    if titlesChanged { onScreenShortfall = 0 }
+    // SwiftUI is updating here and drops a width handed to it now: the next layout does it.
+    needsWidth = true
+    view.setNeedsLayout()
     applySelection()
+  }
+
+  /// A folder made or deleted. Inserted and removed as rows, never `reloadData`: that gives
+  /// focus back by position, so a folder coming above took it from the one the remote was on.
+  private func replaceRows(with rows: [LibrarySidebarRow]) {
+    let held = tableView.visibleCells.contains(where: \.isFocused)
+    // A focused row that goes hands focus to the selected one.
+    hasFocusedOnce = false
+    let change = rows.map(\.section).difference(from: self.rows.map(\.section))
+    UIView.performWithoutAnimation {
+      tableView.performBatchUpdates {
+        self.rows = rows
+        for step in change {
+          switch step {
+          case .remove(let row, _, _): tableView.deleteRows(at: [IndexPath(row: row, section: 0)], with: .none)
+          case .insert(let row, _, _): tableView.insertRows(at: [IndexPath(row: row, section: 0)], with: .none)
+          }
+        }
+      }
+      tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
+      tableView.layoutIfNeeded()
+    }
+    guard held else { return }
+    if tableView.visibleCells.contains(where: \.isFocused) {
+      hasFocusedOnce = true
+    } else {
+      setNeedsFocusUpdate()
+      updateFocusIfNeeded()
+    }
   }
 
   /// Selects `selection`, or the first row when that is still the default.
@@ -660,19 +706,37 @@ private final class LibrarySidebarController: UITableViewController {
   /// «Заклад…» beside its «2». Only grows; a title past the width cap still marquees.
   private var onScreenShortfall: CGFloat = 0
 
+  private var needsWidth = false
+
+  /// The widest a row grows for its title, the margins included.
+  private var titleCap: CGFloat {
+    ((view.window?.screen.bounds.width ?? 1920) * Self.maxScreenShare).rounded()
+  }
+
   /// The width last handed to SwiftUI. Cells are only measured once the table has it, so
   /// a layout pass still at the old width does not add the same shortfall twice.
   private var publishedWidth: CGFloat = 0
 
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    if let centre = tableView.visibleCells.lazy.compactMap(Self.symbolCentre(in:)).first,
+       abs(centre - symbolCentre) > 0.5 {
+      symbolCentre = centre
+      needsWidth = true
+    }
+    if needsWidth { publishWidth() }
     guard publishedWidth > 0, abs(view.bounds.width - publishedWidth) < 0.5 else { return }
     var shortfall: CGFloat = 0
     for cell in tableView.visibleCells {
+      // The table has its new width before its cells lay their contents out in it.
+      cell.layoutIfNeeded()
       guard let label = Self.firstLabel(in: cell.contentView) else { continue }
       let start = label.convert(label.bounds, to: cell.contentView).minX
       let titleNeeds = start + ceil(label.intrinsicContentSize.width) + cell.contentView.directionalLayoutMargins.trailing
-      shortfall = max(shortfall, titleNeeds - cell.contentView.frame.width)
+      // Past the cap a title marquees; it lacks nothing the sidebar would give.
+      let margins = tableView.directionalLayoutMargins
+      let most = titleCap - margins.leading - margins.trailing
+      shortfall = max(shortfall, min(titleNeeds, most) - cell.contentView.frame.width)
     }
     guard shortfall > 0.5 else { return }
     onScreenShortfall = min(onScreenShortfall + ceil(shortfall), 1920)
@@ -688,23 +752,41 @@ private final class LibrarySidebarController: UITableViewController {
   /// font, the icon slot and the padding are the system's, so they are measured, not
   /// added up from numbers of ours.
   private func publishWidth() {
+    needsWidth = false
     let room = systemMinimumLayoutMargins.trailing
-    let leading = max(view.safeAreaInsets.left, TVHIGGrid.sideInset)
+    // The symbols are centred on the side inset, where the collapsed system menu has its own,
+    // and the titles start under its title: the TV app's Library (Sasha, 2026-12-26).
+    let leading = max(sideInset - symbolCentre, 0)
     tableView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: leading,
                                                                  bottom: 0, trailing: room)
     let sizing = LibrarySidebarCell(style: .default, reuseIdentifier: nil)
-    let widest = rows.map { titleWidth(of: $0, in: sizing) }.max() ?? 0
     let font = Self.titleFont(in: sizing)
-    // The 25% cap limits the title. The count is a column after it, so a number never
-    // steals letters from a title that already fit — «All Bookmarks» stays whole, and
-    // a long folder name still marquees inside the cap.
-    let countColumn = rows.map { Self.countColumnWidth(for: $0, font: font, in: sizing) }.max() ?? 0
-    let screen = view.window?.screen.bounds.width ?? 1920
-    let cap = (screen * Self.maxScreenShare).rounded()
-    let base = min(max(ceil(leading + widest + room), Self.minWidth), cap)
-    let capped = min(base + onScreenShortfall, max(base, cap))
-    publishedWidth = capped + countColumn
+    // The 25% cap limits the title. A row's count comes after it, so a number never steals
+    // letters from a title that already fit — «All Bookmarks» stays whole, and a long folder
+    // name still marquees inside the cap.
+    let widest = rows.map { row in
+      min(ceil(leading + titleWidth(of: row, in: sizing) + room), titleCap)
+        + Self.countColumnWidth(for: row, font: font, in: sizing)
+    }.max() ?? 0
+    publishedWidth = max(widest, Self.minWidth) + onScreenShortfall
     onLayoutChange(LibrarySidebarLayout(width: publishedWidth, focusRoom: room))
+  }
+
+  /// The screen's side inset.
+  private var sideInset: CGFloat {
+    let inset = view.safeAreaInsets.left
+    return inset > 0 ? inset : TVHIGGrid.sideInset
+  }
+
+  /// From a row's leading edge to the middle of its symbol, read from a row on screen: a cell
+  /// outside the table has other margins. Every symbol is centred in the same standard slot.
+  private var symbolCentre: CGFloat = 0
+
+  private static func symbolCentre(in cell: UITableViewCell) -> CGFloat? {
+    // In the content's own space: a focused cell is scaled.
+    guard let symbol = (cell.contentView as? UIListContentView)?.imageLayoutGuide?.layoutFrame,
+          symbol.width > 0 else { return nil }
+    return symbol.midX
   }
 
   /// The title and symbol. The count is the cell's accessory, laid out beside this.
@@ -762,18 +844,34 @@ private final class LibrarySidebarController: UITableViewController {
     return laidOut > text && laidOut < probeWidth / 2 ? ceil(laidOut) : text
   }
 
+  private static let emptySymbol = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+
+  /// The side margin tvOS gives a row's content inside a table; a cell outside one has none
+  /// to read.
+  private static let sideMargin: CGFloat = 20
+  /// The system's is 20; with that the titles start 5 pt right of the collapsed menu's title
+  /// (read off the screen, tvOS 27.3).
+  private static let symbolGap: CGFloat = 15
+
   private static func content(for row: LibrarySidebarRow, in cell: UITableViewCell) -> UIListContentConfiguration {
     var content = cell.defaultContentConfiguration()
     content.text = row.title
     // One line: the marquee runs on single-line labels only.
     content.textProperties.numberOfLines = 1
-    content.image = row.systemImage.flatMap { UIImage(systemName: $0) }
+    // Without a symbol the slot stays, empty: the title keeps the other titles' line.
+    content.image = row.systemImage.flatMap { UIImage(systemName: $0) } ?? emptySymbol
     // The symbol follows the row's text style at medium scale, so it grows with Dynamic Type.
     // Its slot is the system's standard one, which lines its leading edge up with a folder
     // label's (Sasha, 2026-10-17).
     content.imageProperties.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .headline, scale: .medium)
     content.imageProperties.reservedLayoutSize = CGSize(width: UIListContentConfiguration.ImageProperties.standardDimension,
                                                         height: UIListContentConfiguration.ImageProperties.standardDimension)
+    // The titles start where the collapsed menu's own does.
+    content.imageToTextPadding = symbolGap
+    // Stated, not inherited: the inherited margins grow by the safe area the row covers.
+    content.axesPreservingSuperviewLayoutMargins = .vertical
+    content.directionalLayoutMargins.leading = sideMargin
+    content.directionalLayoutMargins.trailing = sideMargin
     return content
   }
 
@@ -850,6 +948,13 @@ private final class LibrarySidebarController: UITableViewController {
 /// lists do. `UIListContentConfiguration` has no switch for it, so it is set on the label
 /// the configuration draws into.
 private final class LibrarySidebarCell: UITableViewCell {
+  /// The row starts left of the side inset, and margins inset from the safe area would push its
+  /// content back by the part it covers. The content view is the configuration's, replaced with it.
+  private func ignoreSafeArea() {
+    if insetsLayoutMarginsFromSafeArea { insetsLayoutMarginsFromSafeArea = false }
+    if contentView.insetsLayoutMarginsFromSafeArea { contentView.insetsLayoutMarginsFromSafeArea = false }
+  }
+
   override func updateConfiguration(using state: UICellConfigurationState) {
     super.updateConfiguration(using: state)
     // The symbol is secondary at rest and takes the title's colour when the row is focused
@@ -870,6 +975,7 @@ private final class LibrarySidebarCell: UITableViewCell {
   }
 
   override func layoutSubviews() {
+    ignoreSafeArea()
     super.layoutSubviews()
     enableMarquee(in: contentView)
   }

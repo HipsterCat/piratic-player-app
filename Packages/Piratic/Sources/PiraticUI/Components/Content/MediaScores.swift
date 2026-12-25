@@ -93,6 +93,10 @@ public struct MediaScores: Hashable, Codable, Sendable {
   public let kinopubDislikes: Int?
   /// In the order they are drawn.
   public let extras: [Extra]
+  /// The score of the service whose page the card stands on (MyAnimeList, Shikimori). A card
+  /// and a banner show it alone, in place of the usual ones (Sasha, 2026-12-25); the title's
+  /// own page never reads it.
+  public var service: Extra?
 
   public static let empty = MediaScores()
 
@@ -221,6 +225,7 @@ public struct MediaScores: Hashable, Codable, Sendable {
 
   public var hasDisplayableScore: Bool {
     imdbScore != nil || kinopoiskScore != nil || tmdbScore != nil || kinopubScore != nil || !extras.isEmpty
+      || service != nil
   }
 
   /// What the aggregate weighs. kino.pub is absent on purpose.
@@ -234,11 +239,16 @@ public struct MediaScores: Hashable, Codable, Sendable {
 
   /// Vote counts that are actually present (> 0).
   public var totalVotes: Int {
-    inputs.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)
+    if let service { return service.votes ?? 0 }
+    return inputs.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)
   }
 
-  /// Our weighted aggregate, or nil when no enabled source rated the title.
-  public var aggregate: Rating? { Rating(scores: self) }
+  /// Our weighted aggregate, or nil when no enabled source rated the title. On a service's
+  /// page it is that service's score alone, like the line under the card.
+  public var aggregate: Rating? {
+    if let service { return Rating(imdb: service.score, kinopoisk: nil) }
+    return Rating(scores: self)
+  }
 
   public func aggregate(weights: RatingWeights) -> Rating? {
     Rating(scores: self, weights: weights)
@@ -246,6 +256,7 @@ public struct MediaScores: Hashable, Codable, Sendable {
 
   /// Keep one source for the card's rating-source preference.
   public func selecting(_ source: MediaCardRatingSource) -> MediaScores {
+    guard service == nil else { return self }
     switch source {
     case .combined:
       return self
@@ -260,6 +271,7 @@ public struct MediaScores: Hashable, Codable, Sendable {
   /// stands in only where the chosen one has no score.
   public func filteringPosterSources(imdb showIMDb: Bool, kinopoisk showKinopoisk: Bool) -> MediaScores {
     guard showIMDb || showKinopoisk else { return .empty }
+    guard service == nil else { return self }
     let showsBoth = showIMDb && showKinopoisk
     let chosen = showIMDb ? imdbScore : kinopoiskScore
     let showsTMDB = showsBoth || chosen == nil
@@ -527,6 +539,11 @@ public extension MediaScores {
   /// The share of the line's votes a source needs to stay on a compact line.
   static let compactShare = 0.10
 
+  /// The one score of a card on a service's own page.
+  private var serviceItem: MediaScoreItem? {
+    service.map { MediaScoreItem(source: $0.source, score: $0.score, votes: $0.votes) }
+  }
+
   /// Ordered rating items for Hero row (shows all available ranked sources).
   var heroScores: [MediaScoreItem] {
     heroScores(deduplicateAgainstAggregate: false)
@@ -534,6 +551,7 @@ public extension MediaScores {
 
   /// Ordered rating items for Hero row with optional deduplication against the aggregate badge.
   func heroScores(deduplicateAgainstAggregate: Bool = false) -> [MediaScoreItem] {
+    if let serviceItem { return [serviceItem] }
     var items = allItems.sorted(by: Self.sortRatings)
     if deduplicateAgainstAggregate && items.filter(\.hasKnownScore).count == 1 {
       items = items.map { item in
@@ -555,6 +573,7 @@ public extension MediaScores {
     filterDominant: Bool = true,
     deduplicateAgainstAggregate: Bool = false
   ) -> [MediaScoreItem] {
+    if let serviceItem { return [serviceItem] }
     var items = allItems
       .filter { $0.hasKnownScore && $0.displayScore != "—" && !$0.displayScore.isEmpty && ($0.score ?? 0) > 0 }
       .sorted(by: Self.sortRatings)

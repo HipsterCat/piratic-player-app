@@ -84,6 +84,8 @@ public final class TitleLogoSession: ObservableObject {
   private var imageReady = false
   private var imageFailed = false
   private var timedOut = false
+  private var nameIsDue = false
+  private var nameTask: Task<Void, Never>?
   private var loadTask: Task<Void, Never>?
   private var startedAt = Date()
 
@@ -98,6 +100,27 @@ public final class TitleLogoSession: ObservableObject {
     self.policy = policy
     self.images = images
     self.retryDelays = retryDelays
+  }
+
+  /// The title page: with no logo after this long, the name stands in its place until one
+  /// comes, the look-up still out included. A page waiting for its logo on a slow line had
+  /// no name at all for seconds (Sasha, 2026-12-25). A logo that is quick is still never
+  /// preceded by the name.
+  public static let nameGrace: Duration = .milliseconds(600)
+
+  func showName(after grace: Duration) {
+    guard nameTask == nil, mark == .empty else { return }
+    nameTask = Task { [weak self] in
+      try? await Task.sleep(for: grace)
+      guard !Task.isCancelled else { return }
+      self?.handleNameDue()
+    }
+  }
+
+  func handleNameDue() {
+    guard mark == .empty else { return }
+    nameIsDue = true
+    republish()
   }
 
   /// Drive the slot. Pending → URL / missing is the same title settling, not a new
@@ -302,7 +325,7 @@ public final class TitleLogoSession: ObservableObject {
 
   private func republish() {
     let cached = resolution.url.flatMap { images.cachedImage(for: $0) }
-    let next = policy.mark(
+    let settled = policy.mark(
       hasCachedLogo: cached != nil,
       lookupComplete: resolution != .pending,
       hasLogoURL: resolution.url != nil,
@@ -310,6 +333,7 @@ public final class TitleLogoSession: ObservableObject {
       imageFailed: imageFailed || timedOut,
       elapsed: timedOut ? TitleLogoPresentationPolicy.missTimeout : 0
     )
+    let next = settled == .empty && nameIsDue ? .text : settled
     // `@Published` announces a write even when the value is the same.
     if next != mark { mark = next }
     onChange?()
