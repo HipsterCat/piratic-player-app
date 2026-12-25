@@ -463,6 +463,27 @@ final class FilmixAccount: AccountSigningIn {
     return isPro ? FilmixClient.proQuality : FilmixClient.accountQuality
   }
 
+  @ObservationIgnored private var refreshedToken: String?
+
+  /// PRO is bought or runs out after the sign-in: asked again once a run, so the quality
+  /// follows the account. An answer that names no account changes nothing.
+  func refreshProfile() {
+    guard let stored = Self.storage.value, refreshedToken != stored.token else { return }
+    refreshedToken = stored.token
+    Task {
+      guard let profile = try? await FilmixClient.profile(token: stored.token, deviceID: stored.deviceID ?? Self.deviceID),
+            profile.login != nil else {
+        refreshedToken = nil
+        return
+      }
+      Logger.app.notice("filmix account: pro=\(profile.isPro) \(profile.proFields, privacy: .public)")
+      guard var current = Self.storage.value, current.token == stored.token, current.isPro != profile.isPro else { return }
+      current.isPro = profile.isPro
+      Self.storage.set(current)
+      isPro = profile.isPro
+    }
+  }
+
   private var signInTask: Task<Void, Never>?
 
   func startSignIn() {

@@ -29,7 +29,8 @@ extension View {
       set: { if !$0 { menu.unavailableSource = nil } }
     ), presenting: menu.unavailableSource) { source in
       source.alternatives.map { other in ChoiceAlertAction(other.title) { source.play(other) } }
-        + [ChoiceAlertAction("Close".localized, role: .cancel)]
+        + [ChoiceAlertAction("MediaItem_WhereToWatch".localized) { source.openPage() },
+           ChoiceAlertAction("Close".localized, role: .cancel)]
     } message: { $0.text }
 #if !os(tvOS)
     .modifier(CardDownloadHost(menu: menu))

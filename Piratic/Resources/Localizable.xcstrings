@@ -15705,13 +15705,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Films and series you start will show up here. Nothing yet."
+            "value" : "Films you haven’t finished and series you started but don’t follow show up here."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Начатые фильмы и сериалы появятся здесь. Пока ничего."
+            "value" : "Здесь появятся недосмотренные фильмы и сериалы, которые вы начали, но на которые не подписались."
           }
         }
       }
@@ -15797,6 +15797,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Здесь появляются ваши подписки, в которых есть непросмотренные серии."
+          }
+        }
+      }
+    },
+    "Library_EmptyUnfinishedMovies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Unfinished Films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недосмотренных фильмов нет"
+          }
+        }
+      }
+    },
+    "Library_EmptyUnfinishedMoviesMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Films you start and don’t finish show up here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся фильмы, которые вы начали, но не досмотрели."
+          }
+        }
+      }
+    },
+    "Library_EmptyUnfinishedSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Abandoned Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Брошенных сериалов нет"
+          }
+        }
+      }
+    },
+    "Library_EmptyUnfinishedSeriesMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series you started but don’t follow show up here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появятся сериалы, которые вы начали, но на которые не подписались."
           }
         }
       }

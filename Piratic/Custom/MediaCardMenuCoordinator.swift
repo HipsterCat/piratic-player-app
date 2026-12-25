@@ -265,6 +265,9 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let text: String
     let alternatives: [PlaybackAlternatives.Alternative]
     let play: @MainActor (PlaybackAlternatives.Alternative) -> Void
+    /// The title's page, whose «Где смотреть» asks every source: the alert itself names only
+    /// those known to have the title.
+    let openPage: @MainActor () -> Void
   }
 
   /// `tried`: the sources picked already, which gave nothing either.
@@ -272,9 +275,11 @@ final class MediaCardMenuCoordinator: ObservableObject {
                             navigation: NavigationState) {
     let failed = DeferredCardPlayback(card: card, failure: SourceUnavailable(text: text))
     let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }
-    unavailableSource = UnavailableSource(text: text, alternatives: others) { [weak self] alternative in
+    unavailableSource = UnavailableSource(text: text, alternatives: others, play: { [weak self] alternative in
       self?.play(alternative, for: card, tried: tried.union([alternative.id]), inHero: inHero, navigation: navigation)
-    }
+    }, openPage: {
+      navigation.push(.detailsById(card.itemID))
+    })
   }
 
   private func play(_ alternative: PlaybackAlternatives.Alternative, for card: MediaCard, tried: Set<String>,
