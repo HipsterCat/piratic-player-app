@@ -500,7 +500,15 @@ class HomeCatalog {
   var activeHomeSections: [HomeSectionSpec] {
     if let kind { return Array(Self.kindSections(kind).prefix(visibleSectionLimit)) }
     let all = allVisibleSectionMetas.compactMap { Self.homeSectionSpecsByID[$0.id] }
-    return Array(all.prefix(visibleSectionLimit))
+    let shown = all.prefix(visibleSectionLimit)
+    return service == .kinopub ? shown.map(Self.namedOnItsOwnPage) : Array(shown)
+  }
+
+  /// The page is Кинопаб's own, so its shelves do not name it again (Sasha, 2026-12-25).
+  static func namedOnItsOwnPage(_ spec: HomeSectionSpec) -> HomeSectionSpec {
+    let titles = ["new-arrivals": "Недавно добавленные", "hot": "Горячие сериалы", "fresh": "Новинки"]
+    guard let title = titles[spec.id] else { return spec }
+    return HomeSectionSpec(id: spec.id, title: title, source: spec.source)
   }
 
   var hasMoreSections: Bool {
@@ -3389,7 +3397,7 @@ class HomeCatalog {
   /// through Russia) must not hold the others: without an answer in time its shelf is left out.
   nonisolated private static func openingInTime(of list: GuestList, digitalOnly: Bool,
                                                 lookup: CatalogTitlesClient) async -> ListOpening? {
-    guard GuestList.isCatalogue(list.path) else {
+    guard list.path.hasPrefix("v1/lists/") else {
       return await opening(of: list, digitalOnly: digitalOnly, lookup: lookup)
     }
     // Not a task group: it would wait for the late answer too, which the metadata cache

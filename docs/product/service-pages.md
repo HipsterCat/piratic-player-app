@@ -18,11 +18,12 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 ## Page
 
 - Banner from the first shelf, which is what is new or current, never an all-time chart. No service
-  name over the banner: the menu already says which page is open.
+  name over the banner: the menu already says which page is open. The exception is iPad with its
+  sidebar closed, where the top bar says only «Сервисы».
 - Shelf titles do not repeat the service's name.
 - Кинопаб: banner, its own Продолжить (titles from other sources are left out), one row of light
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
-- The rest: the worker's lists of that service. No Continue Watching.
+- The rest: the worker's lists of that service; one with no answer in 8 s is left out. No Continue Watching.
 
 ## Главная
 

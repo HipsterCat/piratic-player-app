@@ -42057,6 +42057,24 @@
         }
       }
     },
+    "Горячие сериалы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hot Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горячие сериалы"
+          }
+        }
+      }
+    },
     "Горячие сериалы по мнению Кинопаба" : {
       "comment" : "Home / Movies / Series shelf title.",
       "extractionState" : "manual",

@@ -248,7 +248,8 @@ struct MainView: View {
       // kind, so the caption names the next genre (`CatalogKind.redundantCaptionGenreID`).
       .environment(\.catalogCaptionOmittedGenreIDs,
                    catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
-      .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase))
+      .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
+                          isService: catalog.service != nil))
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
       // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
       // pair reads it in its own modifier.
@@ -1160,6 +1161,11 @@ private struct PageTitle: ViewModifier {
   let windowTitle: String
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
+  let isService: Bool
+#if os(iOS)
+  /// iPad's top bar says only «Сервисы» while its sidebar is closed: the page names itself.
+  @Environment(\.tabBarPlacement) private var tabBarPlacement
+#endif
 #if os(iOS) || os(visionOS)
   /// The section menu names the page (`PhoneSectionMenuChrome`).
   @Environment(\.barTitleReplaced) private var titleReplaced
@@ -1181,10 +1187,16 @@ private struct PageTitle: ViewModifier {
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).
     content
       .navigationTitle(Text(title))
-      .toolbar(removing: isBlank || titleReplaced ? .title : nil)
+      .toolbar(removing: (isBlank && !namesServiceOverHero) || titleReplaced ? .title : nil)
 #endif
 #endif
   }
+
+#if os(iOS)
+  private var namesServiceOverHero: Bool { isService && tabBarPlacement == .topBar }
+#elseif os(visionOS)
+  private var namesServiceOverHero: Bool { false }
+#endif
 }
 
 /// «Где смотреть» for a TMDB title straight from Home (the guest banner's and the rows'

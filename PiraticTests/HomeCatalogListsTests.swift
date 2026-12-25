@@ -288,6 +288,14 @@ final class HomeCatalogListsTests: XCTestCase {
     for capsule in capsules { XCTAssertFalse(capsule.title.hasPrefix("Genre_"), capsule.title) }
   }
 
+  func testKinopubPageDoesNotNameItselfOnItsShelves() {
+    for spec in HomeCatalog.homeSectionSpecsByID.values {
+      let named = HomeCatalog.namedOnItsOwnPage(spec)
+      XCTAssertEqual(named.id, spec.id)
+      XCTAssertFalse(named.title.contains("Кинопаб") || named.title.contains("Kinopub"), named.title)
+    }
+  }
+
   func testServicePlacesAreAGroupOfTheirOwn() {
     let services = SidebarPlace.places(in: .services)
     XCTAssertEqual(services.compactMap(\.service), ServicePage.allCases)

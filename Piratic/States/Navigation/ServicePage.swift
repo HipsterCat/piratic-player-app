@@ -126,6 +126,10 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
 
   // MARK: Mark
 
+  /// Shikimori's drawing leaves a third of its square empty (the others fill theirs), so it
+  /// is drawn larger to look the same size in the menu.
+  private var markScale: CGFloat { self == .shikimori ? 1.35 : 1 }
+
 #if os(tvOS)
   private static let markSide: CGFloat = 40
 #elseif os(macOS)
@@ -139,7 +143,7 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   @MainActor @ViewBuilder
   var mark: some View {
 #if canImport(UIKit)
-    if let image = Self.markImage(artwork) {
+    if let image = Self.markImage(artwork, scale: markScale) {
       Image(uiImage: image)
     } else {
       Image(systemName: "play.rectangle")
@@ -148,6 +152,7 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
     Image.piraticUI(artwork)
       .resizable()
       .scaledToFit()
+      .frame(width: Self.markSide * markScale, height: Self.markSide * markScale)
       .frame(width: Self.markSide, height: Self.markSide)
 #endif
   }
@@ -155,12 +160,15 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
 #if canImport(UIKit)
   @MainActor private static var marks: [String: UIImage] = [:]
 
-  @MainActor private static func markImage(_ name: String) -> UIImage? {
+  @MainActor private static func markImage(_ name: String, scale: CGFloat) -> UIImage? {
     if let image = marks[name] { return image }
     guard let source = ProviderMark.uiImage(named: name) else { return nil }
     let size = CGSize(width: markSide, height: markSide)
     let drawn = UIGraphicsImageRenderer(size: size).image { _ in
-      source.draw(in: CGRect(origin: .zero, size: size))
+      let fit = min(size.width / source.size.width, size.height / source.size.height) * scale
+      let fitted = CGSize(width: source.size.width * fit, height: source.size.height * fit)
+      source.draw(in: CGRect(x: (size.width - fitted.width) / 2, y: (size.height - fitted.height) / 2,
+                             width: fitted.width, height: fitted.height))
     }
     // A one-colour mark (Shikimori's) keeps following the row's text colour.
     let image = drawn.withRenderingMode(source.renderingMode == .alwaysTemplate ? .alwaysTemplate : .alwaysOriginal)
