@@ -57,7 +57,7 @@ enum MediaItemTVHeroMenus {
     }
   }
 
-  static func group(_ title: String = "", _ children: [UIMenuElement]) -> UIMenu {
+  static func group(_ title: String, _ children: [UIMenuElement]) -> UIMenu {
     UIMenu(title: title, options: .displayInline, children: children)
   }
 
@@ -81,7 +81,7 @@ enum MediaItemTVHeroMenus {
     }
     var elements: [UIMenuElement] = [group("Bookmarks".localized, rows)]
     if let newFolder {
-      elements.append(group([row("New Folder".localized, symbol: "plus.circle", newFolder)]))
+      elements.append(group("", [row("New Folder".localized, symbol: "plus.circle", newFolder)]))
     }
     return elements
   }
