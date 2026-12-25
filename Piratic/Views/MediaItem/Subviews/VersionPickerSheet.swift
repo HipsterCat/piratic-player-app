@@ -145,6 +145,8 @@ struct VersionSource: Identifiable {
   let name: String
   /// Quality and subtitles where the source says them before playing.
   var facts: TitlePlaybackFacts? = nil
+  /// What it opens without a pick, for the line above Play, where `facts` say the best it has.
+  var opening: TitlePlaybackFacts? = nil
   /// A typed line where there are no facts: the voice, the sources Lampac tries.
   var detail: String? = nil
   /// How many voices it has, for the order of the rows.
@@ -380,6 +382,8 @@ struct VersionPickerSheet: View {
   @FocusState private var focusedID: String?
   @State private var rowsHeight: CGFloat?
 #endif
+  /// The source last played, as the sheet opened: a pick must not move the rows while it closes.
+  @State private var lastAtOpen: String??
 #if !os(macOS)
   /// The video a row prepared, played once the sheet is gone: a player put up while the
   /// sheet is still on screen is presented over it and leaves with it (iPhone 17 sim, 27.3,
@@ -392,13 +396,40 @@ struct VersionPickerSheet: View {
     let kino: [VersionPickerEntry] = variants.count > 1
       ? VersionPickerDiff.rows(for: variants).map(VersionPickerEntry.variant)
       : (kinoPubTarget ?? variants.first).map { [.kinoPub($0)] } ?? []
-    return kino + sources.flatMap { source -> [VersionPickerEntry] in
+    let others = sources.flatMap { source -> [VersionPickerEntry] in
       source.files.isEmpty ? [.source(source)] : source.files.map { .file(source, $0) }
+    }
+    return SourceOrder.sorted(kino + others, last: lastSource, quality: quality) { entry in
+      // One without the video, or that opens elsewhere, takes no place of its own.
+      if case .source(let source) = entry, source.status == .missing || source.opensOutside { return nil }
+      return sourceID(of: entry)
+    }
+  }
+
+  private var lastSource: String? {
+    if let lastAtOpen { return lastAtOpen }
+    return titleID.flatMap(VersionSourceMemory.last)
+  }
+
+  /// Not `rowFacts`: a failure takes those away, and the row would move.
+  private func quality(_ entry: VersionPickerEntry) -> Int {
+    switch entry {
+    case .variant, .kinoPub: SourceOrder.quality(kinoPubFacts?.quality.first)
+    // A server's files stand together, by its best.
+    case .source(let source), .file(let source, _): SourceOrder.quality(source.facts?.quality.first)
+    }
+  }
+
+  private func sourceID(of entry: VersionPickerEntry) -> String {
+    switch entry {
+    case .variant, .kinoPub: VersionSourceMemory.kinoPub
+    case .source(let source), .file(let source, _): source.id
     }
   }
 
   var body: some View {
     content
+      .onAppear { if lastAtOpen == nil { lastAtOpen = .some(titleID.flatMap(VersionSourceMemory.last)) } }
       .resumeQuestionDialog(list: loader.listID)
       .serverFailureAlert($loader.serverFailure)
       .onDisappear {
@@ -846,6 +877,8 @@ final class VersionPickerFeed: ObservableObject {
   @Published var shown: [String] = []
   @Published var settled: Set<String> = []
   var shownAt: [String: Date] = [:]
+  /// The page's title, where the popup that shows the list does not know it.
+  var titleID: Int?
   /// The order when the list was first scrolled.
   @Published var frozen: [String]?
 
@@ -885,8 +918,8 @@ extension VersionSource {
   }
 }
 
-/// The list of sources: Кинопаб (its editions under it), then every other source with its
-/// mark, a loader in place of its facts until it answers, found ones by quality.
+/// The list of sources, each with its mark and a loader in place of its facts until it answers:
+/// in `SourceOrder`, the last one played checked; Кинопаб with its editions under it.
 struct VersionSourceList: View {
   @ObservedObject var feed: VersionPickerFeed
   let variants: [PlaybackVariant]
@@ -906,6 +939,13 @@ struct VersionSourceList: View {
   /// A row's video is ready: close the list and put its player up.
   let present: @MainActor (PreparedVideo) -> Void
   @StateObject private var loader = VersionRowLoader()
+  /// The source last played, as the list opened: a pick must not move the rows while it closes.
+  @State private var lastAtOpen: String??
+
+  private var lastSource: String? {
+    if let lastAtOpen { return lastAtOpen }
+    return titleID.flatMap(VersionSourceMemory.last)
+  }
 
   /// Loads the row's video on the row; `sourceID` is remembered once it plays.
   private func press(_ id: String, sourceID: String,
@@ -922,19 +962,40 @@ struct VersionSourceList: View {
     source.opensOutside || feed.settled.contains(source.id) ? source.status : .checking
   }
 
-  /// Rows on screen: found first, best quality first among them (Sasha 2026-12-14: «хочу
-  /// их сортировать по качеству»), then more voices; then the ones still searching, then
-  /// the ones without it. A row moves as soon as its answer shows.
+  /// The other sources above Кинопаб's own row and under it.
+  private func split(_ ordered: [VersionSource]) -> (above: [VersionSource], below: [VersionSource]) {
+    let last = lastSource
+    let kinoPub = SourceOrder.tier(VersionSourceMemory.kinoPub, last: last)
+    let own = (variants.isEmpty ? [kinoPubFacts] : variants.map { facts?($0) })
+      .map { SourceOrder.quality($0?.quality.first) }.max() ?? 0
+    let above = ordered.prefix {
+      guard !$0.opensOutside, shownStatus($0) != .missing else { return false }
+      let tier = SourceOrder.tier($0.id, last: last)
+      return tier < kinoPub || (tier == kinoPub && quality($0) > own)
+    }
+    return (Array(above), Array(ordered.dropFirst(above.count)))
+  }
+
+  private func quality(_ source: VersionSource) -> Int {
+    shownStatus(source) == .ready ? SourceOrder.quality(source.facts?.quality.first) : 0
+  }
+
+  /// Rows on screen: the groups of `SourceOrder`, checked or not yet, then the rest found, best
+  /// quality first (Sasha 2026-12-14: «хочу их сортировать по качеству»), then more voices;
+  /// then the ones still searching, then the ones without it. A row moves as soon as its
+  /// answer shows.
   private var orderedSources: [VersionSource] {
+    let last = lastSource
+    func tier(_ source: VersionSource) -> Int { SourceOrder.tier(source.id, last: last) }
     func rank(_ source: VersionSource) -> Int {
       // Services that open elsewhere go after every source that plays here, above the
       // ones that have nothing.
       if source.opensOutside { return 2 }
-      switch shownStatus(source) { case .ready: return source.id == VersionSourceMemory.kinoPub ? -1 : 0; case .checking: return 1; case .missing: return 3 }
-    }
-    func quality(_ source: VersionSource) -> Int {
-      guard shownStatus(source) == .ready else { return 0 }
-      switch source.facts?.quality.first { case "4K": return 3; case "HD": return 2; case "SD": return 1; default: return 0 }
+      switch shownStatus(source) {
+      case .ready: return 0
+      case .checking: return tier(source) < SourceOrder.rest ? 0 : 1
+      case .missing: return 3
+      }
     }
     func voices(_ source: VersionSource) -> Int {
       shownStatus(source) == .ready ? source.voices : 0
@@ -942,8 +1003,8 @@ struct VersionSourceList: View {
     let byID = Dictionary(feed.sources.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     let sorted = feed.shown.compactMap { byID[$0] }.enumerated()
       .sorted { lhs, rhs in
-        let left = (rank(lhs.element), -quality(lhs.element), -voices(lhs.element), lhs.offset)
-        let right = (rank(rhs.element), -quality(rhs.element), -voices(rhs.element), rhs.offset)
+        let left = (rank(lhs.element), tier(lhs.element), -quality(lhs.element), -voices(lhs.element), lhs.offset)
+        let right = (rank(rhs.element), tier(rhs.element), -quality(rhs.element), -voices(rhs.element), rhs.offset)
         return left < right
       }
       .map(\.element)
@@ -996,35 +1057,11 @@ struct VersionSourceList: View {
   }
 
   var body: some View {
-    let ordered = orderedSources
+    let rows = split(orderedSources)
     VStack(alignment: .leading, spacing: 2) {
+      ForEach(rows.above) { sourceRow($0) }
       kinoPubSourceRow
-      ForEach(ordered) { source in
-        let status = shownStatus(source)
-        if status == .ready, !source.files.isEmpty {
-          filesRows(source)
-            .transition(.opacity)
-        } else {
-          Button {
-            if let resolve = source.resolve {
-              press(source.id, sourceID: source.id, resolve: resolve)
-            } else {
-              close()
-              source.play()
-            }
-          } label: {
-            SourceListRow(mark: mark(of: source),
-                          name: source.name, extent: source.extent, facts: source.facts,
-                          detail: source.detail, status: status, opensOutside: source.opensOutside,
-                          isLoading: loader.loadingID == source.id, failure: loader.failure(of: source.id))
-          }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("piratic.source.\(source.id)")
-          .disabled(status == .missing)
-          .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
-                                  removal: .opacity))
-        }
-      }
+      ForEach(rows.below) { sourceRow($0) }
       if feed.searching || feed.shown.count < feed.sources.count {
         HStack(spacing: 12) {
           ProgressView().controlSize(.small)
@@ -1043,12 +1080,42 @@ struct VersionSourceList: View {
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
     .resumeQuestionDialog(list: loader.listID)
     .serverFailureAlert($loader.serverFailure)
+    .onAppear { if lastAtOpen == nil { lastAtOpen = .some(titleID.flatMap(VersionSourceMemory.last)) } }
     .onDisappear { loader.cancel() }
     .onChange(of: feed.freezeRequested) { _, requested in
       if requested, feed.frozen == nil { feed.frozen = orderedSources.map(\.id) }
     }
     .task(id: feed.sources.map(\.id)) { await revealSources() }
     .task(id: feed.sources.map { "\($0.id)\($0.status)" }) { await settleSources() }
+  }
+
+  @ViewBuilder
+  private func sourceRow(_ source: VersionSource) -> some View {
+    let status = shownStatus(source)
+    if status == .ready, !source.files.isEmpty {
+      filesRows(source)
+        .transition(.opacity)
+    } else {
+      Button {
+        if let resolve = source.resolve {
+          press(source.id, sourceID: source.id, resolve: resolve)
+        } else {
+          close()
+          source.play()
+        }
+      } label: {
+        SourceListRow(mark: mark(of: source),
+                      name: source.name, extent: source.extent, facts: source.facts,
+                      detail: source.detail, status: status, isLast: source.id == lastSource && status != .missing,
+                      opensOutside: source.opensOutside,
+                      isLoading: loader.loadingID == source.id, failure: loader.failure(of: source.id))
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("piratic.source.\(source.id)")
+      .disabled(status == .missing)
+      .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)).combined(with: .scale(scale: 0.96)),
+                              removal: .opacity))
+    }
   }
 
   private func mark(of source: VersionSource) -> AnyView {
@@ -1060,7 +1127,9 @@ struct VersionSourceList: View {
 
   /// A server with several files: a row each, all under the service's name.
   private func filesRows(_ source: VersionSource) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
+    // The file picked before, else the one the server opens by itself is not known here.
+    let picked = titleID.flatMap { MediaServerPicks.shared.file(for: $0)?.id }
+    return VStack(alignment: .leading, spacing: 2) {
       ForEach(source.files) { file in
         let rowID = "\(source.id).\(file.id)"
         Button {
@@ -1069,6 +1138,7 @@ struct VersionSourceList: View {
           SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
                                                         size: SourceListRow.markSize)),
                         name: file.title(in: source), extent: source.extent, facts: file.facts, detail: nil, status: .ready,
+                        isLast: source.id == lastSource && file.id == picked,
                         isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
         }
         .buttonStyle(.plain)
@@ -1077,13 +1147,14 @@ struct VersionSourceList: View {
     }
   }
 
-  /// Кинопаб first: its own row, and its editions (2D / 3D, director's cut) under it.
+  /// Кинопаб's own row, and its editions (2D / 3D, director's cut) under it.
   @ViewBuilder
   private var kinoPubSourceRow: some View {
     let kinoMark = AnyView(KinoPubRoundMark(size: SourceListRow.markSize))
     if variants.count > 1 {
       SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"),
-                    extent: nil, facts: nil, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded)
+                    extent: nil, facts: nil, detail: nil, status: .ready,
+                    isLast: lastSource == VersionSourceMemory.kinoPub, isDownloaded: kinoPubDownloaded)
       ForEach(VersionPickerDiff.rows(for: variants)) { row in
         let rowID = "kinopub.\(row.id)"
         Button {
@@ -1102,7 +1173,8 @@ struct VersionSourceList: View {
         press(rowID, sourceID: VersionSourceMemory.kinoPub) { .play(target, .media) }
       } label: {
         SourceListRow(mark: kinoMark, name: String(localized: "VersionPicker_KinoPub"), extent: nil,
-                      facts: kinoPubFacts, detail: nil, status: .ready, isDownloaded: kinoPubDownloaded,
+                      facts: kinoPubFacts, detail: nil, status: .ready,
+                      isLast: lastSource == VersionSourceMemory.kinoPub, isDownloaded: kinoPubDownloaded,
                       isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
       }
       .buttonStyle(.plain)
@@ -1124,6 +1196,8 @@ private struct SourceListRow: View {
   let facts: TitlePlaybackFacts?
   let detail: String?
   let status: VersionSourceStatus
+  /// The title was last played from it.
+  var isLast = false
   var isDownloaded = false
   var opensOutside = false
   var isLoading = false
@@ -1175,6 +1249,11 @@ private struct SourceListRow: View {
       }
       Spacer(minLength: 8)
       VersionRowSpinner(isLoading: isLoading)
+      if isLast, !isLoading {
+        Image(systemName: "checkmark")
+          .font(.body.weight(.semibold))
+          .accessibilityHidden(true)
+      }
       if opensOutside {
         Image(systemName: "arrow.up.right")
           .font(.subheadline.weight(.semibold))
@@ -1189,6 +1268,7 @@ private struct SourceListRow: View {
                 in: .rect(cornerRadius: 10, style: .continuous))
     .contentShape(.rect(cornerRadius: 10, style: .continuous))
     .accessibilityValue(isLoading ? Text("Loading…") : Text(""))
+    .accessibilityAddTraits(isLast ? .isSelected : [])
 #if os(macOS)
     .onHover { isHovered = $0 }
 #endif

@@ -3,11 +3,11 @@
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
   "ru": [
-    "«Фильмография» на странице человека теперь называется «Работы», и «Скоро» входит в неё",
+    "«Скоро» на странице человека открыто сразу и подчиняется фильтрам",
     "Имя человека и название студии появляются в шапке только при прокрутке"
   ],
   "en": [
-    "Coming titles are part of a person's credits",
+    "Coming titles on a person's page are open from the start and follow its filters",
     "A person's or studio's name appears in the bar only once you scroll"
   ]
 }
