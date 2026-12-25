@@ -2030,10 +2030,7 @@ struct MediaItemView: View {
                     seasonSchedules: itemModel.seasons.seasonSchedules,
                     officialEpisodes: itemModel.seasons.officialEpisodes,
                     externalMetadata: itemModel.hero.externalMetadata,
-                    seriesBackdropURL: MediaItemHeroView.backdropCandidates(
-                      for: itemModel.hero.mediaItem,
-                      preferredBackdropURL: itemModel.heroBackdropURL
-                    ).first,
+                    seriesBackdropURLs: episodeStandInURLs,
                     seasonPosterURL: { [images = appContext.metadataService.images,
                                         item = itemModel.hero.mediaItem] season, pixels in
                       images.url(.poster, kinopubID: item.id, imdb: item.imdb,
@@ -2506,8 +2503,17 @@ struct MediaItemView: View {
   }
 #endif
 
-  /// A vertical cover (`medium` / `big` / `small`) in the viewer's cover language.
-  /// Wide art is left alone: this only runs when the caller already chose a poster size.
+  /// The series' own pictures for an episode with no still: its backdrop, then kino.pub's wide
+  /// cover as it is (the hero's limits on size and lettering are not a card's).
+  private var episodeStandInURLs: [URL] {
+    let item = itemModel.hero.mediaItem
+    let wide = item.posters.wideURL.flatMap {
+      URL(string: CoverArtwork.resolve(url: $0, kinopoiskID: item.kinopoisk))
+    }
+    guard let backdrop = itemModel.heroBackdropURL else { return [wide].compactMap(\.self) }
+    return [backdrop, wide == backdrop ? nil : wide].compactMap(\.self)
+  }
+
   /// kino.pub's trailer card: the hero's own backdrop first (the same URL, so a cache
   /// hit), then kino.pub's `wide` or its guess from the poster path.
   private var trailerStillURLs: [URL] {
@@ -2521,6 +2527,8 @@ struct MediaItemView: View {
     return urls
   }
 
+  /// A vertical cover (`medium` / `big` / `small`) in the viewer's cover language.
+  /// Wide art is left alone: this only runs when the caller already chose a poster size.
   private func verticalCover(_ url: String) -> String {
     _ = coverLanguage
     return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.hero.mediaItem.kinopoisk)

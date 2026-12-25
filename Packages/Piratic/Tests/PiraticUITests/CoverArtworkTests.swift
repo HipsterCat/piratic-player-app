@@ -108,6 +108,17 @@ final class CardArtworkLadderTests: XCTestCase {
     XCTAssertEqual(card.artworkLadder.map(\.absoluteString),
                    [still, "https://example.com/thumb.jpg", wide])
   }
+
+  /// An announced episode with no still wears the series' backdrop, else kino.pub's wide.
+  func testAnEpisodeWithoutAStillFallsBackOnTheSeriesPictures() {
+    let backdrop = "https://example.com/backdrop.jpg"
+    func ladder(_ still: String?) -> [String] {
+      MediaCard(unavailableEpisodeID: -1, number: 4, title: nil, episodeLabel: nil, dateLabel: nil,
+                stillURL: still, backdropURLs: [backdrop, wide]).artworkLadder.map(\.absoluteString)
+    }
+    XCTAssertEqual(ladder(nil), [backdrop, wide])
+    XCTAssertEqual(ladder("https://example.com/still.jpg"), ["https://example.com/still.jpg", backdrop, wide])
+  }
 }
 
 /// kino.pub's CDN went down (2026-11-26): every vertical cover now asks the worker.

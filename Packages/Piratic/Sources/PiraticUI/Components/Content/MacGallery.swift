@@ -35,9 +35,9 @@ struct MacGallerySource: NSViewRepresentable {
     if let key = view.key, anchors[key] === view { anchors[key] = nil }
   }
 
-  static func target(_ namespace: Namespace.ID?, index: Int, window: NSWindow?) -> (CGRect, CGFloat)? {
-    guard let namespace, let window, let view = anchors[Key(namespace: namespace, index: index)],
-          let parent = view.window, parent === window.parent, !view.visibleRect.isEmpty else { return nil }
+  static func target(_ namespace: Namespace.ID?, index: Int, session: MacGallerySession) -> (CGRect, CGFloat)? {
+    guard let namespace, let window = session.window, let view = anchors[Key(namespace: namespace, index: index)],
+          let parent = view.window, parent === session.sourceWindow, !view.visibleRect.isEmpty else { return nil }
     let frame = parent.convertToScreen(view.convert(view.bounds, to: nil))
     return (CGRect(x: frame.minX - window.frame.minX, y: window.frame.maxY - frame.maxY,
                    width: frame.width, height: frame.height), view.radius)
@@ -46,6 +46,7 @@ struct MacGallerySource: NSViewRepresentable {
 
 @MainActor @Observable
 final class MacGallerySession {
+  weak var sourceWindow: NSWindow?
   weak var window: NSWindow?
   var closing = false
   var visible = true
@@ -94,11 +95,11 @@ private final class GalleryWindow: NSWindow {
     case .scrollWheel:
       session.wake()
       if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-        withAnimation(.smooth(duration: 0.17)) { session.swipePosition = nil }
+        session.swipePosition = nil
         travel = 0
         break
       }
-      guard !session.zoomed, event.locationInWindow.y > 100 else { break }
+      guard !session.zoomed, event.locationInWindow.y > 115 else { break }
       if event.phase == .began || event.phase == .mayBegin || event.phase.isEmpty && paged {
         travel = 0
         paged = false
@@ -133,8 +134,9 @@ struct MacGalleryPresenter: NSViewRepresentable {
 
     @MainActor func tearDown() {
       guard let window else { return }
-      window.parent?.removeChildWindow(window)
+      let restore = window.isKeyWindow && NSApp.isActive
       window.orderOut(nil)
+      if restore, let source = window.session.sourceWindow, source.isVisible { source.makeKey() }
       window.contentView = nil
       self.window = nil
     }
@@ -158,6 +160,7 @@ struct MacGalleryPresenter: NSViewRepresentable {
     window.animationBehavior = .none
     window.collectionBehavior = [.fullScreenAuxiliary, .transient]
     window.acceptsMouseMovedEvents = true
+    // Adding a child window would reset this level below the Dock and menu bar.
     window.level = .popUpMenu
     window.hidesOnDeactivate = true
     let session = window.session
@@ -183,7 +186,7 @@ struct MacGalleryPresenter: NSViewRepresentable {
       .environment(session)
     let host = NSHostingView(rootView: root)
     host.sizingOptions = []
-    parent.addChildWindow(window, ordered: .above)
+    session.sourceWindow = parent
     window.contentView = host
     window.setFrame(screen.frame, display: true)
     window.makeKeyAndOrderFront(nil)
@@ -201,36 +204,58 @@ struct MacGalleryStage<Controls: View>: View {
   @ViewBuilder let controls: () -> Controls
   @Environment(MacGallerySession.self) private var session
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.displayScale) private var displayScale
   @State private var expanded = false
   @State private var target: (CGRect, CGFloat)?
   @State private var loaded: (URL, NSImage)?
   @State private var failed = false
 
-  private var picture: NSImage? {
-    if loaded?.0 == item.url { return loaded?.1 }
+  private var original: NSImage? {
+    if let loaded, loaded.0 == item.url { return loaded.1 }
+    return Artwork.cachedImage(for: item.url)
+  }
+
+  private var preview: NSImage? {
+    if let loaded, loaded.0 == item.previewURL { return loaded.1 }
     return Artwork.anyCachedImage(for: item.url)
       ?? item.previewURL.flatMap { Artwork.anyCachedImage(for: $0) }
   }
 
   var body: some View {
     GeometryReader { proxy in
-      let bounds = CGRect(origin: .zero, size: proxy.size)
-      let image = picture
-      let fitted = AVMakeRect(aspectRatio: image?.size ?? bounds.size, insideRect: bounds)
+      let top = session.window?.screen?.safeAreaInsets.top ?? 0
+      let bounds = CGRect(x: 0, y: top, width: proxy.size.width,
+                          height: max(1, proxy.size.height - top - 95))
+      let full = original
+      let image = full ?? preview
+      // A resized cache entry can have the original URL. Only the full decode
+      // tells us the pixel limit. A preview supplies just the aspect ratio.
+      let aspect = image.map { nativeSize($0) } ?? bounds.size
+      // Leave room for the 80 pt strip and its bottom inset without shifting the photo.
+      let clearance: CGFloat = proxy.size.width < 880 ? 80 : 32
+      let available = bounds.insetBy(dx: 0, dy: min(clearance, bounds.height / 4))
+      let fitted = AVMakeRect(aspectRatio: aspect, insideRect: available)
+      let size = full == nil || fitted.width < aspect.width ? fitted.size : aspect
       let small = target?.0 ?? bounds
-      let scale = max(small.width / max(1, fitted.width), small.height / max(1, fitted.height))
+      let scale = max(small.width / max(1, size.width), small.height / max(1, size.height))
       let rect = expanded ? bounds : small
       ZStack {
-        Color.black.opacity(expanded ? 1 : 0)
+        Color.black.opacity(expanded ? 0.9 : 0)
         Group {
           if let image {
-            GalleryZoomView(image: image, session: session)
+            GalleryZoomView(image: image, size: size, session: session)
               .id(position)
           } else if failed {
             Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
           } else {
-            CachedRemoteImage(url: item.previewURL, contentMode: .fit)
+            Color.clear
           }
+        }
+        .task(id: item) {
+          guard image == nil, let url = item.previewURL, url != item.url,
+                let preview = try? await Artwork.image(for: url),
+                !Task.isCancelled, loaded?.0 != item.url else { return }
+          loaded = (url, preview)
         }
         .frame(width: bounds.width, height: bounds.height)
         .scaleEffect(expanded || target == nil ? 1 : scale)
@@ -265,7 +290,7 @@ struct MacGalleryStage<Controls: View>: View {
     .task(id: item) {
       session.zoomed = false
       failed = false
-      loaded = nil
+      if loaded?.0 != item.url && loaded?.0 != item.previewURL { loaded = nil }
       do {
         let original = try await Artwork.image(for: item.url)
         if !Task.isCancelled { loaded = (item.url, original) }
@@ -275,23 +300,35 @@ struct MacGalleryStage<Controls: View>: View {
     }
   }
 
+  // NSImage.size is in points and may reflect file DPI. Cap at one backing pixel
+  // per source pixel until the user explicitly magnifies the scroll view.
+  private func nativeSize(_ image: NSImage) -> CGSize {
+    guard let rep = image.representations.max(by: { $0.pixelsWide < $1.pixelsWide }),
+          rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return image.size }
+    return CGSize(width: CGFloat(rep.pixelsWide) / displayScale,
+                  height: CGFloat(rep.pixelsHigh) / displayScale)
+  }
+
   private var destination: (CGRect, CGFloat)? {
-    reduceMotion ? nil : MacGallerySource.target(sources, index: position, window: session.window)
+    reduceMotion ? nil : MacGallerySource.target(sources, index: position, session: session)
   }
 }
 
 private struct GalleryZoomView: NSViewRepresentable {
   let image: NSImage
+  let size: CGSize
   let session: MacGallerySession
 
   final class Zoom: NSScrollView {
+    let canvas = NSView()
     let photo = NSImageView()
     weak var session: MacGallerySession?
 
     override func layout() {
       super.layout()
-      let size = bounds.size
-      if photo.frame.size != size { photo.frame.size = size }
+      canvas.frame.size = bounds.size
+      photo.setFrameOrigin(CGPoint(x: (bounds.width - photo.frame.width) / 2,
+                                   y: (bounds.height - photo.frame.height) / 2))
     }
 
     override func magnify(with event: NSEvent) {
@@ -309,7 +346,7 @@ private struct GalleryZoomView: NSViewRepresentable {
     }
 
     private func toggle(at point: CGPoint) {
-      setMagnification(magnification > 1.01 ? 1 : 2, centeredAt: photo.convert(point, from: nil))
+      setMagnification(magnification > 1.01 ? 1 : 2, centeredAt: canvas.convert(point, from: nil))
       session?.zoomed = magnification > 1.01
     }
   }
@@ -323,11 +360,16 @@ private struct GalleryZoomView: NSViewRepresentable {
     scroll.maxMagnification = 5
     scroll.photo.wantsLayer = true
     scroll.photo.imageScaling = .scaleProportionallyUpOrDown
-    scroll.documentView = scroll.photo
+    scroll.canvas.addSubview(scroll.photo)
+    scroll.documentView = scroll.canvas
     return scroll
   }
 
   func updateNSView(_ view: Zoom, context: Context) {
+    if view.photo.frame.size != size {
+      view.photo.frame.size = size
+      view.needsLayout = true
+    }
     guard view.photo.image !== image else { return }
     if view.photo.image != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
       let transition = CATransition()
@@ -352,6 +394,8 @@ struct MacGalleryControls<Strip: View>: View {
   var body: some View {
     GeometryReader { proxy in
       let compact = proxy.size.width < 880
+      let inset: CGFloat = compact ? 24 : 80
+      let stripWidth = min(400, CGFloat(count) * 44 + 36, max(0, proxy.size.width - 2 * inset))
       ZStack(alignment: .bottom) {
         HStack(spacing: 0) {
           if index > 0 { arrow(-1) }
@@ -360,8 +404,7 @@ struct MacGalleryControls<Strip: View>: View {
         }
         .frame(maxHeight: .infinity)
         VStack(spacing: 8) {
-          if compact { strip().frame(maxWidth: 400) }
-          let stripWidth = min(400, max(0, proxy.size.width - 560))
+          if compact { strip().frame(width: stripWidth) }
           ZStack(alignment: .leading) {
             if !compact { strip().frame(width: stripWidth).frame(maxWidth: .infinity) }
             VStack(alignment: .leading, spacing: 4) {
@@ -369,16 +412,13 @@ struct MacGalleryControls<Strip: View>: View {
               if !subtitle.isEmpty { Text(verbatim: subtitle).font(.subheadline).foregroundStyle(.secondary) }
             }
             .lineLimit(1)
-            .frame(maxWidth: compact || count == 1 ? .infinity : (proxy.size.width - stripWidth) / 2 - 40,
+            .frame(maxWidth: compact || count == 1 ? .infinity : (proxy.size.width - stripWidth) / 2 - inset - 16,
                    alignment: .leading)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 24)
-        .padding(.top, 48)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.68), .black.opacity(0.86)],
-                                   startPoint: .top, endPoint: .bottom))
+        .padding(.horizontal, inset)
+        .padding(.bottom, 27)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
       .overlay(alignment: .topTrailing) {
@@ -394,6 +434,7 @@ struct MacGalleryControls<Strip: View>: View {
         .accessibilityLabel(Text("Close"))
         .keyboardShortcut(.cancelAction)
         .padding(20)
+        .padding(.top, session.window?.screen?.safeAreaInsets.top ?? 0)
       }
       .buttonStyle(.plain)
       .foregroundStyle(.white)

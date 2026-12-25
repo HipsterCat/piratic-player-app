@@ -175,6 +175,36 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(OfficialSeasons.wanted(forKinoSeason: 5, of: item, isExternal: true, metadata: metadata), [5])
   }
 
+  /// «Задача трёх тел: Параллельные миры»: the season was asked by an IMDb id TMDB does not
+  /// know, answered nothing and was never asked again.
+  func testASeasonTMDBCountsIsAskedAgainAfterAnEmptyAnswer() {
+    var metadata = TitleMetadata()
+    metadata.tmdbId = 346619
+    metadata.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 6)]
+    func settled(_ fresh: [EpisodeSchedule], external: Bool = false) -> Set<Int> {
+      OfficialSeasons.settled([1, 2], by: fresh, isExternal: external, metadata: metadata)
+    }
+    XCTAssertEqual(settled([]), [2])
+    XCTAssertEqual(settled([], external: true), [])
+    XCTAssertEqual(settled([EpisodeSchedule(episodeNumber: 1, seasonNumber: 1)]), [1, 2])
+    metadata.tmdbId = nil
+    XCTAssertEqual(settled([]), [])
+  }
+
+  func testSeasonsAreAskedByTheTMDBIdOfTheMetadata() {
+    let identity = MediaIdentity(kinopubId: 1, imdb: "tt53629363", kinopoisk: nil, title: "T",
+                                 originalTitle: "T", year: 2026, isSeries: true)
+    var metadata = TitleMetadata()
+    metadata.tmdbId = 346619
+    XCTAssertNil(OfficialSeasons.asking(identity, metadata: metadata).linkedTMDB, "not known to be a series")
+    metadata.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 6)]
+    let asking = OfficialSeasons.asking(identity, metadata: metadata)
+    XCTAssertEqual(asking.linkedTMDB, "tv/346619")
+    XCTAssertEqual(asking.imdb, "tt53629363")
+    let linked = identity.withLinked(imdb: nil, tmdb: "tv/5")
+    XCTAssertEqual(OfficialSeasons.asking(linked, metadata: metadata).linkedTMDB, "tv/5")
+  }
+
   func testAnEpisodeAskedAgainReplacesItsCopy() {
     func episode(_ number: Int, _ name: String, _ overview: String) -> EpisodeSchedule {
       EpisodeSchedule(episodeNumber: number, seasonNumber: 1, name: name, overview: overview)

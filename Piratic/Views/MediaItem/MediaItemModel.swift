@@ -2020,7 +2020,8 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   func ensureEpisodeGrid(preferringKinoSeason kinoSeasonNumber: Int? = nil) async {
-    guard let identity, externalMetadataLoaded else { return }
+    guard let identity = identity.map({ OfficialSeasons.asking($0, metadata: externalMetadata) }),
+          externalMetadataLoaded else { return }
     if !usesTitleCard, identity.imdb == nil, identity.linkedTMDB == nil { return }
 
     if usesTitleCard {
@@ -2064,9 +2065,8 @@ final class MediaItemModel: PlaybackTitle {
       "TMDB episode grid kinopub=\(self.mediaItemId) fetch=\(toFetch.sorted()) prefer=\(preferred.map(String.init) ?? "nil")"
     )
     let fresh = await metadataService.episodeGrid(for: identity, seasons: Array(toFetch))
-    // Nothing came (a failed fetch reads the same as an empty season): not recorded as
-    // loaded, so the next ask for it (a rail drawn again) fetches it again.
-    if !fresh.isEmpty || external == nil { loadedOfficialSeasonNumbers.formUnion(toFetch) }
+    loadedOfficialSeasonNumbers.formUnion(OfficialSeasons.settled(toFetch, by: fresh, isExternal: isExternal,
+                                                                  metadata: externalMetadata))
     officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
     didLoadEpisodeGrid = true
     applyEpisodeGridLabels(officialEpisodes)
@@ -2077,7 +2077,8 @@ final class MediaItemModel: PlaybackTitle {
   /// TMDB's episodes of one TMDB season kino.pub does not have (the rail's stand-ins for
   /// «4–7»): asked by its own number, never mapped through a kino.pub block.
   func ensureOfficialSeasonSchedule(_ seasonNumber: Int) async {
-    guard let identity, externalMetadataLoaded,
+    guard let identity = identity.map({ OfficialSeasons.asking($0, metadata: externalMetadata) }),
+          externalMetadataLoaded,
           !loadedOfficialSeasonNumbers.contains(seasonNumber),
           requestedOfficialSeasons.insert(seasonNumber).inserted else { return }
     defer { requestedOfficialSeasons.remove(seasonNumber) }
