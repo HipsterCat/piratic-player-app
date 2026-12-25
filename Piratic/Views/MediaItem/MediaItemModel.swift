@@ -5168,13 +5168,16 @@ struct ExternalTitle: Hashable, Sendable {
 
   /// The page's two names: the opener's, with TMDB's original where the opener had only
   /// one name, and TMDB's own name in the app's language where the opener's was that
-  /// original — unless TMDB left it in a script neither Latin nor Cyrillic.
+  /// original — unless TMDB left it in a script neither Latin nor Cyrillic. An opener's only
+  /// name that is not Russian gives way to TMDB's Russian one (a Plex library kept in English).
   static func names(seeded: (localized: String, original: String),
                     localized: String?, original: String?) -> (localized: String, original: String) {
     let seededPair = !seeded.original.isEmpty && seeded.original != seeded.localized
     let original = seededPair ? seeded.original : (original ?? seeded.original)
     var name = seeded.localized
-    if name.isEmpty || name == original, let localized, !localized.isEmpty, !isUntranslatedScript(localized) {
+    let untranslated = !seededPair && !EpisodeTitle.isWritten(name, in: .ru)
+      && localized.map { EpisodeTitle.isWritten($0, in: .ru) } == true
+    if name.isEmpty || name == original || untranslated, let localized, !localized.isEmpty, !isUntranslatedScript(localized) {
       name = localized
     }
     return (name.isEmpty ? original : name, original)

@@ -141,6 +141,53 @@ public final class CatalogTitlesClient: Sendable {
     return out
   }
 
+  /// The most ids `/v2/titles` takes at once.
+  private static let rowBatch = 50
+
+  /// `movie/603`, `tv/1399` → our rows of the titles (`GET /v2/titles`), keyed the same way,
+  /// named in the app's language whether or not kino.pub has them: `/v1/title` takes its names
+  /// from kino.pub's card and has none without one. Nil when the worker could not be asked.
+  public func rows(tmdb keys: [String], language: MediaLanguage = .current) async -> [String: ListTitle]? {
+    let unique = Array(Set(keys.filter { !$0.isEmpty })).sorted()
+    var out: [String: ListTitle] = [:]
+    for start in stride(from: 0, to: unique.count, by: Self.rowBatch) {
+      let slice = Array(unique[start..<min(start + Self.rowBatch, unique.count)])
+      guard let titles = await rows(slice, language: language) else { return nil }
+      var named = titles
+      // No Russian name: TMDB answers with the original one, in Hindi or Japanese script
+      // (`tmdbListPage`).
+      let unread = titles.filter(Self.needsEnglishName).map(\.key).sorted()
+      if language != .en, !unread.isEmpty, let english = await rows(unread, language: .en) {
+        named += english
+      }
+      for title in named { out[title.key] = title }
+    }
+    return out
+  }
+
+  private func rows(_ keys: [String], language: MediaLanguage) async -> [ListTitle]? {
+    guard let base = configuration.proxyBaseURL,
+          var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
+    else { return nil }
+    let joined = keys.joined(separator: ",")
+    components.queryItems = [URLQueryItem(name: "tmdb", value: joined),
+                             URLQueryItem(name: "language", value: language == .ru ? "ru-RU" : "en-US")]
+    guard let url = components.url else { return nil }
+    let key = "v2/titles/\(language.rawValue)/\(joined)"
+    // A title left out is one TMDB was too slow to name: asked again sooner.
+    let held = await cache.entry(for: key, ttl: Self.ttl).flatMap { Self.rows($0.payload) }
+    let ttl = held.map { $0.count < keys.count } == true ? 60 * 10 : Self.ttl
+    let entry = await cache.deduped(key: key, ttl: ttl) { [client] in
+      (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
+    }
+    return entry.flatMap { Self.rows($0.payload) } ?? held
+  }
+
+  /// The named titles of a `/v2/titles` answer; nil when it is not one.
+  static func rows(_ data: Data) -> [ListTitle]? {
+    (try? JSONDecoder().decode(RowsBody.self, from: data))?.results.compactMap(\.listTitle)
+  }
+
   /// kino.pub cards → the titles the worker holds for them, with their `ratings` (IMDb's
   /// own daily numbers, Kinopoisk's): one request for a page of a shelf, 100 cards each.
   /// Cards it holds nothing for are absent. Nil when the worker could not be asked at all.

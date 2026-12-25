@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": ["Логотип на странице фильма появляется и после обрыва медленной сети"],
+  "en": ["The logo on a title page still arrives after a slow connection breaks off"]
+}

@@ -1881,7 +1881,7 @@ class HomeCatalog {
   /// The card of a server's place: the title's own card at that place, or a new one.
   private static func serverCard(_ id: Int, entry: ServerContinue.Entry, over card: MediaCard?) -> MediaCard? {
     let place = entry.place
-    let name = EpisodeSpoilers.hidesTitle(progress: place.progress, isWatched: false) ? nil : place.episodeTitle
+    let name = EpisodeSpoilers.hidesTitle(progress: place.progress, isWatched: false) ? nil : entry.episodeName
     let label = overlayLabel(isSeries: place.isSeries, season: place.season, episode: place.episode,
                              seasonCount: card?.seasonCount, name: EpisodeTitle.meaningful(name))
     var shown: MediaCard

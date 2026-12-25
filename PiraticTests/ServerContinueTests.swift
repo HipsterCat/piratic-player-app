@@ -6,7 +6,7 @@
 //
 
 import XCTest
-import PiraticMetadata
+@testable import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -103,6 +103,48 @@ final class ServerContinueTests: XCTestCase {
     film.ids = ["tmdb": "movie/7"]
     let title = ServerContinue.title(of: place(["imdb:tt1", "tmdb:1396"], series: true), in: ["imdb:tt1": film])
     XCTAssertEqual(title, ServerContinue.Title(tmdb: "tv/1396", kinopubIDs: [], name: nil))
+  }
+
+  /// «Слово пацана» from a library kept in English, as the worker answered on 2026-12-25:
+  /// kino.pub lacks it, so `/v1/title` has its ids and no name.
+  func testATitleKinoPubLacksIsNamedInOurLanguage() throws {
+    let ids = Data(#"{"results":[{"query":"imdb:tt28429213","title":null,"ids":{"tmdb":"tv/234763","imdb":"tt28429213"},"watch":[]}]}"#.utf8)
+    let found = try XCTUnwrap(CatalogTitlesClient.results(ids)).first
+    let title = ServerContinue.title(of: place(["imdb:tt28429213"], series: true), in: ["imdb:tt28429213": try XCTUnwrap(found)])
+    XCTAssertEqual(title, ServerContinue.Title(tmdb: "tv/234763"))
+
+    let name = "Слово пацана. Кровь на асфальте"
+    let row = CatalogTitlesClient.ListTitle(tmdbID: 234763, isSeries: true, title: name, originalTitle: name, year: 2023,
+                                            posterPath: nil, voteAverage: nil, voteCount: nil, overview: nil)
+    let named = ServerContinue.named(title, by: [row.key: row], before: nil)
+    XCTAssertEqual(entry(named).name, name)
+    let item = try XCTUnwrap(entry(named).item)
+    XCTAssertEqual(item.localizedTitle, name)
+    XCTAssertFalse(item.title.contains("Server"), "the server's name is not the original one")
+
+    XCTAssertEqual(ServerContinue.named(title, by: [:], before: named), named, "the worker did not answer: the names stay")
+    XCTAssertEqual(entry(title).name, "Server", "never named yet")
+    let kinopub = ServerContinue.Title(tmdb: "tv/234763", kinopubIDs: [5], name: "Как на Кинопабе")
+    XCTAssertEqual(ServerContinue.named(kinopub, by: [row.key: row], before: nil), kinopub)
+  }
+
+  func testAnEpisodeIsNamedInTheAppsLanguage() {
+    XCTAssertEqual(ServerContinue.episodeName(ours: "Кот в мешке", server: "Cat's in the Bag", language: .ru), "Кот в мешке")
+    XCTAssertNil(ServerContinue.episodeName(ours: "Эпизод 2", server: "Cat's in the Bag", language: .ru))
+    XCTAssertEqual(ServerContinue.episodeName(ours: nil, server: "Кот в мешке", language: .ru), "Кот в мешке")
+    XCTAssertEqual(ServerContinue.episodeName(ours: "Cat's in the Bag", server: "Кот в мешке", language: .en), "Cat's in the Bag")
+  }
+
+  /// A page opened by a server's name before ours came.
+  func testAPageOpenedByAnEnglishNameTakesTheRussianOne() {
+    let name = "Слово пацана. Кровь на асфальте"
+    let page = ExternalTitle.names(seeded: ("The Boy's Word", ""), localized: name, original: name)
+    XCTAssertEqual(page.localized, name)
+    XCTAssertEqual(page.original, name)
+    let ours = ExternalTitle.names(seeded: ("Уэйлфолл", "Whalefall"), localized: "Китопад", original: "Whalefall")
+    XCTAssertEqual(ours.localized, "Уэйлфолл", "the opener's Russian name stands")
+    let english = ExternalTitle.names(seeded: ("The Boy's Word", ""), localized: "The Boy's Word: Blood on the Asphalt", original: name)
+    XCTAssertEqual(english.localized, "The Boy's Word", "nothing Russian to take")
   }
 
   func testOneCardATitleWhicheverSourceHasIt() {
