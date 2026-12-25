@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Фильм или актёр из подсказок поиска открывается сразу, без страницы поиска"],
+  "en": ["A title or person picked from search suggestions opens right away, without the search page"]
+}

@@ -1366,7 +1366,11 @@ final class MediaItemModel: PlaybackTitle {
     showKnownBookmarks()
     followBookmarkFolders()
     seedFromKeptCopy()
-    startMetadataAheadOfKinopub()
+    if lacksOpeningCopy {
+      trackPageTask(.load) { model in await model.paintFromWorkerAheadOfKinopub() }
+    } else {
+      startMetadataAheadOfKinopub()
+    }
     trackPageTask(.load) { model in
       await model.loadKinopubDetails(shelvesKept: shelvesKept)
     }
@@ -1591,6 +1595,37 @@ final class MediaItemModel: PlaybackTitle {
     metadataAheadOfKinopub = (Self.metadataAskKey(known), task)
   }
 
+  /// Nothing to draw the page from, or a stand-in with no id our sources could be asked by
+  /// (a row of the Mac search field's drop-down).
+  private var lacksOpeningCopy: Bool {
+    guard !itemLoaded, !kinopubDetailsMissing else { return false }
+    return !hasPaintedItem
+      || (mediaItem.createdAt == 0 && (mediaItem.imdb ?? 0) == 0 && (mediaItem.kinopoisk ?? 0) == 0)
+  }
+
+  /// Painted from a stand-in (never one of Кинопаб's own cards, which are dated), with no
+  /// files or episodes in it: Play has nothing to start until the details come.
+  var playAwaitsDetails: Bool {
+    guard !isExternal, hasPaintedItem, !itemLoaded, !kinopubDetailsMissing, !loadFailed else { return false }
+    return mediaItem.createdAt == 0 && (mediaItem.videos?.isEmpty ?? true) && (mediaItem.seasons?.isEmpty ?? true)
+  }
+
+  /// **A page opened by its id alone does not wait for Кинопаб either**: the worker names the
+  /// title beside `/v1/items`. Asked only once that call had failed, it left the page plain
+  /// black for as long as Кинопаб took: a title opened from search (Sasha, 2026-12-25).
+  private func paintFromWorkerAheadOfKinopub() async {
+    let standIn = await workerStandIn()
+    guard !Task.isCancelled, lacksOpeningCopy, !loadFailed else { return }
+    if let standIn {
+      withTransaction(\.disablesAnimations, true) {
+        mediaItem = standIn
+        isWatched = viewerState(of: standIn).isWatched
+        isInWatchlist = viewerState(of: standIn).isFollowing ?? false
+      }
+    }
+    startMetadataAheadOfKinopub()
+  }
+
   /// This title's last full copy, when the page opened on a thinner card: this session's
   /// (`LocalWatchProgressStore`) or the Continue Watching payload kept on disk (≤ 6 h). It
   /// carries seasons, episodes and runtimes, so the episode grid and the skip times are
@@ -1655,22 +1690,51 @@ final class MediaItemModel: PlaybackTitle {
   private func workerStandIn() async -> MediaItem? {
     guard mediaItemId > 0, let lookup = metadataService.catalogTitles,
           let title = await lookup.byKinopub(mediaItemId) else { return nil }
+    return Self.standIn(for: mediaItemId, title: title, images: metadataService.images,
+                        seriesIfUnsaid: hasPaintedItem && mediaItem.isEpisodic)
+  }
+
+  /// The worker's row of a title as the item its page opens on. Nil when it has no name.
+  /// A new row may not say film or series yet (`kind` null): TMDB's id does, else what the
+  /// page was drawn as already (`seriesIfUnsaid`).
+  static func standIn(for itemID: Int, title: CatalogTitle, images: TitleImageRoute,
+                      seriesIfUnsaid: Bool = false) -> MediaItem? {
     let names = [title.title?.ru, title.title?.original].compactMap { $0 }
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     guard let name = names.first else { return nil }
     let original = title.title?.original?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let full = original.isEmpty || original == name ? name : "\(name) / \(original)"
-    let poster = metadataService.images.url(.poster, kinopubID: mediaItemId, imdb: nil, width: 500)?
+    let poster = images.url(.poster, kinopubID: itemID, imdb: nil, width: 500)?
       .absoluteString ?? ""
-    let isSeries = title.kind == "show"
+    let isSeries = title.kind.map { $0 == "show" }
+      ?? title.ids["tmdb"].map { $0.hasPrefix("tv/") } ?? seriesIfUnsaid
     return MediaItem(
-      id: mediaItemId, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
+      id: itemID, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
       year: title.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
       duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
       imdb: title.ids["imdb"].flatMap { Int($0.dropFirst(2)) },
       imdbRating: title.ratings["imdb"]?.value, imdbVotes: title.ratings["imdb"]?.votes,
       kinopoisk: title.ids["kinopoisk"].flatMap(Int.init),
       kinopoiskRating: title.ratings["kinopoisk"]?.value, kinopoiskVotes: title.ratings["kinopoisk"]?.votes,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: poster, medium: poster, big: poster),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
+  }
+
+  /// A title known by its names and year alone, until the worker or Кинопаб says more.
+  static func standIn(for itemID: Int, title: String, originalTitle: String?, year: Int?, isSeries: Bool,
+                      images: TitleImageRoute) -> MediaItem {
+    let original = originalTitle ?? ""
+    let poster = images.url(.poster, kinopubID: itemID, imdb: nil, width: 500)?.absoluteString ?? ""
+    return MediaItem(
+      id: itemID, type: isSeries ? "serial" : "movie", subtype: "",
+      title: original.isEmpty || original == title ? title : "\(title) / \(original)",
+      year: year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
+      imdb: nil, imdbRating: nil, imdbVotes: nil,
+      kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil,
       rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
       posters: Posters(small: poster, medium: poster, big: poster),
       trailer: nil, finished: false, advert: false, poorQuality: false,
@@ -2262,6 +2326,19 @@ final class MediaItemModel: PlaybackTitle {
     return previous
   }
 
+  /// The cards of IMDb, Kinopoisk and TMDB stand before their scores: until those answer,
+  /// they say «Загрузка…», not «Оценок нет». Past `externalMetadata`'s setter: no score changed.
+  private func awaitScores() {
+    let states = metadataService.awaitedScores()
+    if hero.externalMetadata.scoreStates != states { hero.externalMetadata.scoreStates = states }
+  }
+
+  /// The pass is over: nobody is asked any more.
+  private func stopAwaitingScores() {
+    guard hero.externalMetadata.scoreStates.values.contains(.awaited) else { return }
+    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.filter { $0.value != .awaited }
+  }
+
   /// A reload's partial step with what the page already showed under it, so scores and
   /// sections update in place rather than vanish and come back.
   private func interim(_ meta: TitleMetadata) -> TitleMetadata {
@@ -2278,6 +2355,17 @@ final class MediaItemModel: PlaybackTitle {
     previous.debugLog.removeAll { logged.contains($0.source) }
     let answered = Set(meta.fragments.map(\.source))
     previous.fragments.removeAll { answered.contains($0.source) }
+    // A site known to have no score stays so while it is asked again; one with another id, or
+    // one that had not answered, is waited for.
+    let sameIDs: [TitleMetadata.ScoreSite: Bool] = [
+      .imdb: meta.linkedIMDb == nil || meta.linkedIMDb == previous.linkedIMDb,
+      .kinopoisk: meta.kinopoiskID == nil || meta.kinopoiskID == previous.kinopoiskID,
+      .tmdb: true
+    ]
+    for (site, same) in sameIDs where same && previous.scoreStates[site] == nil {
+      meta.scoreStates[site] = nil
+    }
+    previous.scoreStates = [:]
     meta.merge(previous)
     return meta
   }
@@ -2506,6 +2594,7 @@ final class MediaItemModel: PlaybackTitle {
   /// Called right after the model is made for a page, before anything observes it.
   func reopenFromMemory(now: Date = Date()) {
     guard let copy = TitlePageMemory.shared.copy(id: mediaItemId), copy.context == memoryContext else {
+      awaitScores()
       openOnFacts()
       return
     }
@@ -2665,11 +2754,14 @@ final class MediaItemModel: PlaybackTitle {
     videoTVOEKnown = false
     earlyMetadata = nil
     metadataPassRunning = true
+    // A page asked again keeps what it knows (`interim`).
+    if refreshingFrom == nil { awaitScores() }
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
         metadataPassRunning = false
         externalMetadataLoaded = true
+        stopAwaitingScores()
         // Over before it could ask for videos (no ids, metadata off): there are none.
         if !videoCandidatesKnown {
           videoCandidatesKnown = true
@@ -3192,7 +3284,12 @@ final class MediaItemModel: PlaybackTitle {
     let day = ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
-    showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
+    // The other sources are asked next, unless the title is not out yet.
+    var drawn = tmdb
+    drawn.scoreStates.merge(metadataService.awaitedScores(
+      excluding: ExternalTitle.unaskedSources.union(unreleased ? ExternalTitle.unreleasedUnaskedSources : []).union([.tmdb])
+    )) { mine, _ in mine }
+    showExternalTitle(interim(drawn), external: external, imdb: asking.imdb)
     // TMDB's genres can make it anime (the page says «Аниме-сериал»): MAL, Simkl's anime
     // kind and the other anime sources go by `isAnime`, which a title kino.pub does not
     // have was built without, so MAL was never asked (Sasha 2026-12-19, Meitantei Conan).

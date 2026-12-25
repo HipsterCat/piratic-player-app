@@ -72,8 +72,14 @@ final class TrailerPreviewModel: ObservableObject {
   private var yieldedTime: CMTime?
   /// `yieldedURL` was playing when another model took the player (not a start that waited).
   private var yieldedIsResume = false
-  /// Where a reclaimed trailer goes once its item is ready, before it shows.
+  /// Where the trailer goes once its item is ready, before it shows. Kept until the seek
+  /// is done, so a page that takes the live player meanwhile finishes it.
   private var pendingSeek: CMTime?
+  /// The player `pendingSeek` is being carried out on.
+  private var seekingPlayer: ObjectIdentifier?
+  /// Where the source says `url`'s own picture begins: a trailer dropped for a film, or
+  /// given away before it was ready, starts again there and not on the service's logo.
+  private var sourceStart: (url: URL, time: CMTime)?
 
   /// The same player, presented full screen with its sound (tvOS: Up; iPhone / iPad: the
   /// bar's expand button). The page under it stops counting: its own disappearance, the
@@ -263,6 +269,12 @@ final class TrailerPreviewModel: ObservableObject {
     isLoaded = other.isLoaded
     isMuted = other.isMuted
     hasSound = other.hasSound
+    // Not yet past the logo: this model does the seek, before anything shows.
+    pendingSeek = other.pendingSeek
+    seekingPlayer = nil
+    other.pendingSeek = nil
+    other.seekingPlayer = nil
+    sourceStart = other.sourceStart
     isActive = true
     isSuspended = false
     isPassenger = false
@@ -314,12 +326,15 @@ final class TrailerPreviewModel: ObservableObject {
       applyPlayback()
       return
     }
-    // A position in the first second is not restored (`pendingSeek`): that is a fresh start.
-    let isResume = isResume && (resumeAt.map { $0.isValid && $0.seconds > 1 } ?? false)
+    if !isResume, let resumeAt, resumeAt.isValid { sourceStart = (url, resumeAt) }
+    // A position in the first second, or on TVOE's logo, is not restored (`pendingSeek`):
+    // that is a fresh start.
+    let logoEnd = HeroTrailerSource.introSkip(for: url)?.seconds ?? 0
+    let isResume = isResume && (resumeAt.map { $0.isValid && $0.seconds > max(1, logoEnd) } ?? false)
     // A fresh preview: past TVOE's logo, the source's card, and what an earlier preview of
     // this stream measured as its logo.
     let resumeAt = isResume ? resumeAt
-      : HeroTrailerSource.start(for: url, from: resumeAt ?? HeroTrailerSource.introSkip(for: url))
+      : HeroTrailerSource.start(for: url, from: sourceStart.flatMap { $0.url == url ? $0.time : nil })
 #if !os(tvOS)
     if isHeld {
       deferredURL = url
@@ -483,15 +498,10 @@ final class TrailerPreviewModel: ObservableObject {
     switch status {
     case .readyToPlay:
       if let time = pendingSeek, let player {
-        pendingSeek = nil
-        // Shown only once it is on the frame it was left on, not from the top first.
-        let seeking = ObjectIdentifier(player)
-        player.seek(to: time, toleranceBefore: .zero, toleranceAfter: CMTime(value: 1, timescale: 2)) { [weak self] _ in
-          Task { @MainActor in
-            guard let self, let player = self.player, ObjectIdentifier(player) == seeking else { return }
-            self.revealPastIntro(player)
-          }
-        }
+        // The status can be reported twice: one seek at a time.
+        guard seekingPlayer != ObjectIdentifier(player) else { return }
+        seekingPlayer = ObjectIdentifier(player)
+        seekThenReveal(player, to: time)
         return
       }
       guard !isReady, !isLoaded, let player else { return }
@@ -501,6 +511,28 @@ final class TrailerPreviewModel: ObservableObject {
       finishPlayback()
     default:
       break
+    }
+  }
+
+  /// Shown only once it is on the frame it was asked for, not from the top first. A seek cut
+  /// short is tried once more; failing again leaves the artwork, never the service's logo.
+  private func seekThenReveal(_ player: AVPlayer, to time: CMTime, isRetry: Bool = false) {
+    let seeking = ObjectIdentifier(player)
+    player.seek(to: time, toleranceBefore: .zero, toleranceAfter: CMTime(value: 1, timescale: 2)) { [weak self] finished in
+      Task { @MainActor in
+        // Another page that took the player meanwhile seeks it itself (`adopt`).
+        guard let self, Self.holder === self, self.seekingPlayer == seeking,
+              let player = self.player, ObjectIdentifier(player) == seeking else { return }
+        if finished {
+          self.pendingSeek = nil
+          self.seekingPlayer = nil
+          self.revealPastIntro(player)
+        } else if !isRetry {
+          self.seekThenReveal(player, to: time, isRetry: true)
+        } else {
+          self.finishPlayback()
+        }
+      }
     }
   }
 
@@ -597,6 +629,9 @@ final class TrailerPreviewModel: ObservableObject {
   /// The URL running (or waiting on a hold), for a caller that swaps trailers.
   var currentURL: URL? { startedURL }
 
+  /// The second a trailer not shown yet will open on.
+  var pendingStart: CMTime? { pendingSeek }
+
   /// Plays it hidden while the frame reader looks past an opening logo (Sasha, 2026-12-10),
   /// then shows it: everything that follows `isReady` (the still giving way, the shades,
   /// the banner's dots) waits for the film's own picture.
@@ -643,6 +678,7 @@ final class TrailerPreviewModel: ObservableObject {
     }
     if Self.passenger === self { Self.passenger = nil }
     pendingSeek = nil
+    seekingPlayer = nil
 #if !os(macOS)
     standInLayer = nil
 #endif
@@ -995,6 +1031,9 @@ struct MediaItemHeroView: View {
   /// When the next episode of the season kino.pub is on comes out — ahead, or aired and
   /// not uploaded yet (`MediaItemModel.awaitedEpisodeAirDate`). Drives Follow-as-primary.
   var awaitedEpisodeAirDate: Date? = nil
+  /// Nothing to play from until Кинопаб's details come (`MediaItemModel.playAwaitsDetails`):
+  /// Play stands in its place with the spinner, and a press waits.
+  var playAwaitsDetails: Bool = false
   /// TMDB's name and overview of the episode Play opens (`MediaItemModel.primaryEpisodeSchedule`).
   var primaryEpisodeSchedule: EpisodeSchedule? = nil
   /// `Season.id` → the number the chips show, once the episode grid has aligned.
@@ -4619,7 +4658,7 @@ struct MediaItemHeroView: View {
       promoteFollow: promote,
       versions: versionPills,
       choosesVersion: choosesKinoPubVersion,
-      loading: loadingActions,
+      loading: playWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
       // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
       // lists the services and the sources that play here (Sasha, 2026-12-14).
@@ -4690,6 +4729,11 @@ struct MediaItemHeroView: View {
     if downloadPhase == .downloaded { return true }
     if case .resume = mediaItem.playbackButtonContent { return true }
     return false
+  }
+
+  /// A download and a connected source play without Кинопаб's details.
+  private var playWaits: Bool {
+    playAwaitsDetails && downloadPhase != .downloaded && continuingSource == nil
   }
 
   /// The other source «Продолжить» goes on in: the one last picked in «Выберите версию»,
@@ -5019,7 +5063,7 @@ struct MediaItemHeroView: View {
     } else {
       let target = playTarget(for: appearance.id)
       PlayerLink(route: linkProvider.player(for: target), item: target, mode: .media,
-                 zoomsFromLabel: false) {
+                 zoomsFromLabel: false, isReady: !playWaits) {
         MediaActionLabel(appearance)
           .frame(minWidth: playMinWidth(appearance))
       }
@@ -5619,7 +5663,11 @@ struct MediaItemHeroView: View {
       button.press = { _ in showsVersionPicker = true }
     } else {
       button.hint = "Starts playback".localized
-      button.press = { source in tvOpen(linkProvider.player(for: playTarget(for: id)), from: source) }
+      let waits = playWaits
+      button.press = { source in
+        guard !waits else { return }
+        tvOpen(linkProvider.player(for: playTarget(for: id)), from: source)
+      }
     }
   }
 
