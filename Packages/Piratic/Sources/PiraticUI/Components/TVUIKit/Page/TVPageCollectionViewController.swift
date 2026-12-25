@@ -1280,7 +1280,10 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private var heroHeight: CGFloat {
     guard isViewLoaded else { return 0 }
-    let screen = collectionView.bounds.height
+    // The screen's height, not the collection's: with the sidebar the host keeps the safe
+    // area and the collection reaches the window's edges only after `extendToWindow`. A
+    // hero sized from the first, shorter pass was drawn 157 pt too high, then moved down.
+    let screen = view.window?.bounds.height ?? UIScreen.main.bounds.height
     return max((screen * Self.heroFold).rounded() - collectionView.adjustedContentInset.top, 1)
   }
 
