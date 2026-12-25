@@ -1992,7 +1992,23 @@ struct SeasonsRailView: View {
     let own = info.details?.networks ?? []
     info.networks = own.isEmpty ? externalMetadata.productionCompanies : own
     info.episodeLines = currentEpisodeLines(info)
+    info.premiere = currentPremiere(info) ?? info.premiere
     return info
+  }
+
+  /// The first episode's day as it is now: an early open has no episodes yet, and TMDB's
+  /// own season day is the network's.
+  private func currentPremiere(_ info: SeasonCardInfo) -> Date? {
+    guard info.number > 0, !seasons.contains(where: { $0.id == info.seasonID }) else {
+      return allEntries.lazy.filter { $0.season?.id == info.seasonID }
+        .compactMap(\.schedule).first { $0.episodeNumber == 1 }?.airDate
+    }
+    return Self.announcedPremiere(officialEpisodes, season: info.number)
+  }
+
+  static func announcedPremiere(_ official: [EpisodeSchedule], season: Int) -> Date? {
+    official.lazy.filter { $0.seasonNumber == season && $0.episodeNumber == 1 }
+      .compactMap(\.airDate).first
   }
 
   private func infoSeason(for season: Season, number: Int) -> SeasonCardInfo {

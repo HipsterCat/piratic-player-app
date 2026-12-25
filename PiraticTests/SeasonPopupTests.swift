@@ -55,5 +55,15 @@ final class SeasonPopupTests: XCTestCase {
     XCTAssertEqual(lines.map(\.name), ["First", "Second"])
     XCTAssertFalse(lines.contains { $0.isAvailable })
   }
+
+  func testTheReleaseDayIsTheFirstEpisodesOfThatSeason() {
+    let first = Date(timeIntervalSince1970: 1_800_000_000)
+    let official = [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, airDate: .distantPast),
+                    EpisodeSchedule(episodeNumber: 2, seasonNumber: 2, airDate: .distantFuture),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 2),
+                    EpisodeSchedule(episodeNumber: 1, seasonNumber: 2, airDate: first)]
+    XCTAssertEqual(SeasonsRailView.announcedPremiere(official, season: 2), first)
+    XCTAssertNil(SeasonsRailView.announcedPremiere(official, season: 3))
+  }
 }
 #endif
