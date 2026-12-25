@@ -358,11 +358,11 @@ public enum TVUIKitTileArtwork {
     // Not `.byTruncatingTail`: that lays the whole name on one line («Звёздный путь: Ст…»).
     // `.truncatesLastVisibleLine` below puts the ellipsis on the last line.
     paragraph.lineBreakMode = .byWordWrapping
-    // Only for a word wider than the plate: elsewhere whole words read better.
-    let hasWideWord = title.split(whereSeparator: \.isWhitespace).contains {
-      (String($0) as NSString).size(withAttributes: [.font: font]).width > area.width
-    }
-    paragraph.hyphenationFactor = hasWideWord ? 1 : 0
+    // Only a word wider than the plate gets hyphens: elsewhere whole words read better.
+    let title = title.split(separator: " ").map { word in
+      let wide = (String(word) as NSString).size(withAttributes: [.font: font]).width > area.width
+      return wide ? softHyphenated(String(word)) : String(word)
+    }.joined(separator: " ")
     let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink,
                                                      .paragraphStyle: paragraph]
     let limit = min(ceil(font.lineHeight * CGFloat(ArtworkPlateTitle.maxLines)) + 1, area.height)
@@ -374,6 +374,24 @@ public enum TVUIKitTileArtwork {
       with: CGRect(x: area.minX, y: bounds.midY - height / 2, width: area.width, height: height),
       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
       attributes: attributes, context: nil)
+  }
+
+  /// `word` with a soft hyphen at every place it may be broken. Not the paragraph's
+  /// `hyphenationFactor`: with the system in English it broke Russian words with no hyphen
+  /// (tvOS 27.3 simulator, 2026-12-25), and iPhone shows one.
+  static func softHyphenated(_ word: String) -> String {
+    let cyrillic = word.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+    let locale = Locale(identifier: cyrillic ? "ru" : "en") as CFLocale
+    let source = word as CFString
+    let result = NSMutableString(string: word)
+    let whole = CFRange(location: 0, length: CFStringGetLength(source))
+    var index = whole.length
+    while index > 0 {
+      index = CFStringGetHyphenationLocationBeforeIndex(source, index, whole, 0, locale, nil)
+      // From the end, so the places still to come do not move. `kCFNotFound` is -1.
+      if index > 0 { result.insert("\u{00AD}", at: index) }
+    }
+    return result as String
   }
 
   /// `ArtworkColorMesh` at `titledBrightness` as a small bitmap to scale up: the four
