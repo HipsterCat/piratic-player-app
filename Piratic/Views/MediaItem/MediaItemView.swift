@@ -945,7 +945,8 @@ struct MediaItemView: View {
     // Must and Yandex ids the page's own asks found, before the worker has them in D1.
     if let must = metadata.mustID { ids["must"] = String(must) }
     if let yandex = metadata.yandexObjectID, !yandex.isEmpty { ids["yandex"] = yandex }
-    return ids
+    // What only the Wikidata item knows (a film's TheTVDB id comes from nowhere else).
+    return ids.merging(metadata.wikidataExternalIDs) { known, _ in known }
   }
 
   /// Change Images and the worker's maintenance actions, for an admin with a token.

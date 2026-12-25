@@ -99,6 +99,31 @@ public final class WikidataSource: MetadataSource, Sendable {
     meta.kinopoiskID = string("P2603").flatMap(Int.init)
     meta.tmdbId = string(isSeries ? "P4983" : "P4947").flatMap(Int.init)
 
+    // TheTVDB numbers films apart from series (P12196, P4835). Reading only the series'
+    // property left a film's Title IDs without the id its item has (Sasha, 2026-12-25).
+    let tvdb = string(isSeries ? "P4835" : "P12196").flatMap(Int.init)
+    /// The value of a property that has just one: an anime item can carry an id per season.
+    func only(_ property: String) -> String? {
+      let values = Set((claims[property] ?? []).compactMap { $0.mainsnak.datavalue?.value.string })
+      return values.count == 1 ? values.first : nil
+    }
+    var ids: [String: String] = [:]
+    ids["tvdb"] = tvdb.map(String.init)
+    ids["kinopoisk"] = only("P2603")
+    ids["douban"] = only("P4529")
+    ids["letterboxd"] = only("P6127")
+    ids["metacritic"] = only("P1712")
+    ids["rottentomatoes"] = only("P1258")
+    ids["mal"] = only("P4086")
+    ids["anidb"] = only("P5646")
+    ids["anilist"] = only("P8729")
+    ids["kitsu"] = only("P11495")
+    if isSeries {
+      ids["tvmaze"] = only("P8600")
+      ids["myshows"] = only("P12035")
+    }
+    meta.wikidataExternalIDs = ids
+
     // Box office: the statement scoped to the world (P3005 = Q13780930) and the one for
     // the US (Q30); a lone unscoped figure counts as worldwide. Dollars only.
     var worldwide: Int?
@@ -139,7 +164,7 @@ public final class WikidataSource: MetadataSource, Sendable {
     add(.metacritic, string("P1712").map { "https://www.metacritic.com/\($0)" })
     add(.rottenTomatoes, string("P1258").map { "https://www.rottentomatoes.com/\($0)" })
     add(.trakt, string("P8013").map { "https://trakt.tv/\($0)" })
-    add(.tvdb, string("P4835").map { "https://thetvdb.com/?tab=series&id=\($0)" })
+    add(.tvdb, tvdb.map { "https://thetvdb.com/dereferrer/\(isSeries ? "series" : "movie")/\($0)" })
     if let mal = string("P4086"), let id = Int(mal), id > 0 {
       meta.malID = id
       add(.myAnimeList, "https://myanimelist.net/anime/\(id)")
