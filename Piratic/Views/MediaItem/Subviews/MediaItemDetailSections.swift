@@ -7691,7 +7691,8 @@ struct InfoPopupCompaniesFact: View {
 #endif
 
   var body: some View {
-    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing) {
+    // A tall logo fills its row to the top, where a line of text has air of its own.
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing + 6) {
       label
 #if os(tvOS)
         .font(InfoPopupMetrics.captionFont)
