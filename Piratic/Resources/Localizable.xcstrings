@@ -36411,23 +36411,6 @@
         }
       }
     },
-    "TitleIDs_NothingFound" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing found"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ничего не найдено"
-          }
-        }
-      }
-    },
     "TitleIDs_NotThis" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36468,13 +36451,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A page of any service we know goes to its own row: Wink, KION, ivi, Okko, YouTube, VK Video, aniSearch…"
+            "value" : "Paste a link to the title on any service: IMDb, Film.ru, Wink, Netflix, Disney+… It gets its own row below"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Страница любого известного сервиса попадёт в свою строку: Wink, KION, Иви, Okko, YouTube, VK Видео, aniSearch…"
+            "value" : "Вставьте ссылку на страницу в любом сервисе: Кинопоиск, Film.ru, Wink, Netflix, Disney+… Она появится ниже своей строкой"
           }
         }
       }

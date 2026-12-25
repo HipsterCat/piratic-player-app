@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Логотип и фон остаются на месте после сохранения идентификаторов"],
+  "en": ["The logo and backdrop stay in place after Title IDs are saved"]
+}

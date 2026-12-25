@@ -828,26 +828,94 @@ final class MediaItemModel: PlaybackTitle {
 
   private func latchedHeroURL(_ kind: String, make: () -> URL?) -> URL? {
     if let url = heroURLs[kind] { return url }
-    guard let url = make().map(withArtworkEdit) else { return nil }
+    guard let url = make() else { return nil }
     heroURLs[kind] = url
     return url
   }
 
-  /// Bumped when the admin changed this title's pictures (Change Images, Title IDs):
-  /// the hero asks for `edit=<n>`, a URL no cache has, and the worker redirects it to
+  /// The admin changed this title's pictures (Change Images, Title IDs): the hero's
+  /// picture is asked for with `edit=<n>`, a URL no cache has, and the worker answers with
   /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one). The time
   /// of the change, not a counter: `edit=1` from an earlier launch may still sit in the
   /// edge cache with the picture before.
-  @ObservationIgnored
-  private var artworkEdit: Int64 = 0
-
-  private func withArtworkEdit(_ url: URL) -> URL {
-    guard artworkEdit > 0,
-          var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
-    components.queryItems = (components.queryItems ?? []) + [
-      URLQueryItem(name: "edit", value: String(artworkEdit)),
-    ]
+  private static func withArtworkEdit(_ url: URL, _ edit: Int64) -> URL {
+    guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "edit", value: String(edit))]
     return components.url ?? url
+  }
+
+  /// What asking for a hero picture came to.
+  enum HeroPictureAnswer: Sendable {
+    case loaded
+    /// The worker says there is none (404 / 410).
+    case missing
+    /// A timeout, no network: nothing is known about the picture.
+    case failed
+  }
+
+  /// Loads a hero picture into the caches at the size the hero draws it. Replaced in tests.
+  @ObservationIgnored
+  var loadHeroPicture: @MainActor (TitleImageRoute.Kind, URL) async -> HeroPictureAnswer = { kind, url in
+    do {
+      if kind == .logo {
+        _ = try await Artwork.logoImage(for: url)
+      } else {
+        _ = try await Artwork.image(for: url, size: TitleHeroDecode.size ?? .zero, mode: .fillTop)
+      }
+      return .loaded
+    } catch {
+      return Artwork.isDefinitiveMiss(error) ? .missing : .failed
+    }
+  }
+
+  /// Seconds before each ask for the pictures still not here.
+  @ObservationIgnored
+  var heroPictureDelays: [Double] = [0, 3, 10, 30, 60]
+
+  @ObservationIgnored
+  private(set) var heroPictureRenewal: Task<Void, Never>?
+
+  /// Asks for the hero's logo and backdrop anew and puts each on the page only once it is
+  /// here (or the worker says there is none). The page used to drop them first: a save in
+  /// Title IDs over a stalled connection left the name in letters on an empty band, with
+  /// both pictures safe on the server (Sasha 2026-12-25: «он забыл и логотип и фон»).
+  private func renewHeroPictures() {
+    heroPictureRenewal?.cancel()
+    let images = metadataService.images
+    guard images.isConfigured, !usesTitleCard else {
+      localCacheEpoch += 1
+      return
+    }
+    let edit = Int64(Date().timeIntervalSince1970 * 1000)
+    let item = hasPaintedItem ? mediaItem : nil
+    let pictures: [(kind: TitleImageRoute.Kind, url: URL)] = [TitleImageRoute.Kind.logo, .backdrop].compactMap { kind in
+      Self.heroArtworkURL(kind, itemID: mediaItemId, item: item, images: images)
+        .map { (kind, Self.withArtworkEdit($0, edit)) }
+    }
+    let load = loadHeroPicture
+    let delays = heroPictureDelays
+    heroPictureRenewal = Task { [weak self] in
+      var waiting = pictures
+      for delay in delays where !waiting.isEmpty {
+        if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+        guard !Task.isCancelled else { return }
+        let asked = waiting.map { ask in (ask, Task { await load(ask.kind, ask.url) }) }
+        var settled: [(kind: TitleImageRoute.Kind, url: URL)] = []
+        waiting = []
+        for (ask, task) in asked {
+          if await task.value == .failed { waiting.append(ask) } else { settled.append(ask) }
+        }
+        guard let self, !Task.isCancelled else { return }
+        guard !settled.isEmpty else { continue }
+        var dropped: [URL] = []
+        for (kind, url) in settled {
+          if let old = self.heroURLs[kind.rawValue], old != url { dropped.append(old) }
+          self.heroURLs[kind.rawValue] = url
+        }
+        self.localCacheEpoch += 1
+        Artwork.remove(urls: dropped)
+      }
+    }
   }
 
   /// The people behind the author shelf — **one request each**, because `/v1/items`
@@ -2079,23 +2147,19 @@ final class MediaItemModel: PlaybackTitle {
     return schedule
   }
 
-  /// Pictures and metadata cached for this title only. The catalog row stays.
-  /// The hero reads ``localCacheEpoch`` and loads the pictures again.
-  @MainActor
   /// The title's pictures changed (a pick elsewhere, or Change Images refreshing cards): the
-  /// hero drops the URLs it latched when the page opened, which may carry an older `edit=`.
+  /// hero leaves the URLs it latched when the page opened, which may carry an older `edit=`.
   func refreshArtwork() {
-    heroURLs = [:]
-    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
-    localCacheEpoch += 1
+    renewHeroPictures()
   }
 
+  /// Pictures and metadata cached for this title only. The catalog row stays, and so do the
+  /// hero's logo and backdrop until the new ones are here (``renewHeroPictures``).
+
   func resetLocalCache() async {
-    // The hero's own URLs too: they were latched when the page opened and can differ
-    // from the ones built from the loaded item (no IMDb id before it painted).
-    Artwork.remove(urls: localImageURLs() + Array(heroURLs.values))
-    heroURLs = [:]
-    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
+    let onPage = Set(heroURLs.values)
+    Artwork.remove(urls: localImageURLs().filter { !onPage.contains($0) })
+    renewHeroPictures()
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,
@@ -2118,7 +2182,6 @@ final class MediaItemModel: PlaybackTitle {
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     replacesOfficialSeasons = true
-    localCacheEpoch += 1
     // What the page shows stays while it is asked again: the first, TMDB-only step of the
     // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
     // after a Title IDs save). The full answer replaces it as usual.
