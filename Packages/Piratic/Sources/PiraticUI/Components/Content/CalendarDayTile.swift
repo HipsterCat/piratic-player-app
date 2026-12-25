@@ -11,7 +11,10 @@ public struct MediaCardRelease: Hashable, Sendable {
   /// The same without the season, for a caption that also has to say the day: «3 серия».
   public let shortEpisode: String
 
-  /// «2 сезон, 3 серия: Свежая кровь», where one line has the room.
+  /// The card's line: the episode, and its name in its place under the pointer or in focus.
+  public func caption(engaged: Bool) -> String { engaged ? name ?? episode : episode }
+
+  /// «2 сезон, 3 серия: Свежая кровь», for VoiceOver.
   public var titledEpisode: String { [episode, name].compactMap { $0 }.joined(separator: ": ") }
 
   public init(day: Date, episode: String, name: String? = nil, shortEpisode: String) {

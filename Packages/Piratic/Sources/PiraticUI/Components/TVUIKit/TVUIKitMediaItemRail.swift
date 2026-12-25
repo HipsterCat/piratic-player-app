@@ -143,6 +143,8 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   public let focusedCaption: String?
   /// Second system line under a Library still grid — remaining time, or when it was watched.
   public let detail: String?
+  /// What VoiceOver reads for `detail`, when the screen says less. Nil: `detail`.
+  public var spokenDetail: String?
   public let status: TVUIKitMediaItemStatus
   /// Chip text beside the glyph, inside the artwork — runtime, or time left.
   public let timeLabel: String?
@@ -350,15 +352,16 @@ public extension TVUIKitMediaItem {
               caption: caption,
               captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
               focusedCaption: focusedCaption,
-              // The calendar's season and episode in full come over the picture on focus,
-              // where the system draws the second line.
-              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.titledEpisode,
+              // The calendar's episode by its name, or its season and number, comes over the
+              // picture on focus, where the system draws the second line.
+              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.caption(engaged: true),
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
+    if !stackedCaption { spokenDetail = card.release?.titledEpisode }
   }
 
   /// The line under the tile once the picture is known: without the title when the
@@ -1320,7 +1323,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
-    accessibilityLabel = [item.caption, item.timeLabel, item.detail].compactMap { $0 }.joined(separator: ", ")
+    accessibilityLabel = [item.caption, item.timeLabel, item.spokenDetail ?? item.detail].compactMap { $0 }.joined(separator: ", ")
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
