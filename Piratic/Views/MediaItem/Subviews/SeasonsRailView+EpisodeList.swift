@@ -270,7 +270,8 @@ extension SeasonsRailView {
     content.subtitle = [SeasonCountText(seasonCount)?.formatted(), EpisodesLeftText(count)?.formatted()]
       .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
 
-    if let tab = tabs.last, tab.status == .soon {
+    // On a page built from TMDB the announced season is one of `seasons`, listed above.
+    if let tab = tabs.last, tab.status == .soon, !seasons.contains(where: { $0.id == tab.id }) {
       let info = standInInfo(for: tab)
       let block = Self.listBlock(id: "season-\(tab.id)", info: info, episodes: info.episodes, rows: [])
       content.upcomingTab = tab
