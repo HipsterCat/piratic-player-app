@@ -1035,6 +1035,20 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertNotNil(ratings.count, "every vote and review beside the title")
   }
 
+  /// Кинопаб's thumb is cast from its tile on the ratings page (Sasha, 2026-12-25): the tile is
+  /// there before anyone has voted, fills the viewer's thumb, and stands with the viewers only.
+  func testRatingsPageKeepsKinoPubsTileForTheVote() throws {
+    func tiles(likes: Int, vote: MediaItemUserVote, critics: Bool = false) -> [TVPageInfoCard.Rating] {
+      let payload = RatingsAndReviews(item: input().mediaItem, metadata: TitleMetadata(),
+                                      likeCount: likes, dislikeCount: 0)
+      return MediaItemReviewsTVPage.tiles(payload, myVote: vote, critics: critics)
+    }
+    let id = MediaItemTVSections.ID.kinoPubScore
+    XCTAssertNotNil(tiles(likes: 0, vote: .none).first { $0.id == id }?.thumbs)
+    XCTAssertEqual(tiles(likes: 5, vote: .up).first { $0.id == id }?.thumbs?.mark, .up)
+    XCTAssertFalse(tiles(likes: 5, vote: .none, critics: true).contains { $0.id == id })
+  }
+
   /// Кинопаб's mark in the viewers' card was drawn at its file's 14 pt, half its neighbours
   /// (Sasha, 2026-12-25).
   func testKinoPubMarkIsAsTallAsItsNeighbours() throws {
