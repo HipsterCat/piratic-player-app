@@ -2262,6 +2262,19 @@ final class MediaItemModel: PlaybackTitle {
     return previous
   }
 
+  /// The cards of IMDb, Kinopoisk and TMDB stand before their scores: until those answer,
+  /// they say «Загрузка…», not «Оценок нет». Past `externalMetadata`'s setter: no score changed.
+  private func awaitScores() {
+    let states = metadataService.awaitedScores()
+    if hero.externalMetadata.scoreStates != states { hero.externalMetadata.scoreStates = states }
+  }
+
+  /// The pass is over: nobody is asked any more.
+  private func stopAwaitingScores() {
+    guard hero.externalMetadata.scoreStates.values.contains(.awaited) else { return }
+    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.filter { $0.value != .awaited }
+  }
+
   /// A reload's partial step with what the page already showed under it, so scores and
   /// sections update in place rather than vanish and come back.
   private func interim(_ meta: TitleMetadata) -> TitleMetadata {
@@ -2278,6 +2291,17 @@ final class MediaItemModel: PlaybackTitle {
     previous.debugLog.removeAll { logged.contains($0.source) }
     let answered = Set(meta.fragments.map(\.source))
     previous.fragments.removeAll { answered.contains($0.source) }
+    // A site known to have no score stays so while it is asked again; one with another id, or
+    // one that had not answered, is waited for.
+    let sameIDs: [TitleMetadata.ScoreSite: Bool] = [
+      .imdb: meta.linkedIMDb == nil || meta.linkedIMDb == previous.linkedIMDb,
+      .kinopoisk: meta.kinopoiskID == nil || meta.kinopoiskID == previous.kinopoiskID,
+      .tmdb: true
+    ]
+    for (site, same) in sameIDs where same && previous.scoreStates[site] == nil {
+      meta.scoreStates[site] = nil
+    }
+    previous.scoreStates = [:]
     meta.merge(previous)
     return meta
   }
@@ -2506,6 +2530,7 @@ final class MediaItemModel: PlaybackTitle {
   /// Called right after the model is made for a page, before anything observes it.
   func reopenFromMemory(now: Date = Date()) {
     guard let copy = TitlePageMemory.shared.copy(id: mediaItemId), copy.context == memoryContext else {
+      awaitScores()
       openOnFacts()
       return
     }
@@ -2665,11 +2690,14 @@ final class MediaItemModel: PlaybackTitle {
     videoTVOEKnown = false
     earlyMetadata = nil
     metadataPassRunning = true
+    // A page asked again keeps what it knows (`interim`).
+    if refreshingFrom == nil { awaitScores() }
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
         metadataPassRunning = false
         externalMetadataLoaded = true
+        stopAwaitingScores()
         // Over before it could ask for videos (no ids, metadata off): there are none.
         if !videoCandidatesKnown {
           videoCandidatesKnown = true
@@ -3192,7 +3220,12 @@ final class MediaItemModel: PlaybackTitle {
     let day = ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
-    showExternalTitle(interim(tmdb), external: external, imdb: asking.imdb)
+    // The other sources are asked next, unless the title is not out yet.
+    var drawn = tmdb
+    drawn.scoreStates.merge(metadataService.awaitedScores(
+      excluding: ExternalTitle.unaskedSources.union(unreleased ? ExternalTitle.unreleasedUnaskedSources : []).union([.tmdb])
+    )) { mine, _ in mine }
+    showExternalTitle(interim(drawn), external: external, imdb: asking.imdb)
     // TMDB's genres can make it anime (the page says «Аниме-сериал»): MAL, Simkl's anime
     // kind and the other anime sources go by `isAnime`, which a title kino.pub does not
     // have was built without, so MAL was never asked (Sasha 2026-12-19, Meitantei Conan).

@@ -309,6 +309,17 @@ enum RatingSources {
     /// The source is known — an id, or kino.pub itself — and nobody has rated it yet.
     /// The card is the mark and «No ratings», so a vote still has somewhere to land.
     var isPlaceholder = false
+    /// Why a placeholder has no score; nil: its site answered that nobody rated the title.
+    var state: TitleMetadata.ScoreState?
+
+    /// What a placeholder says where the count would be.
+    var placeholderText: String {
+      switch state {
+      case .awaited: "Loading…".localized
+      case .unanswered: "Settings_Network_NoAnswer".localized
+      case nil: "MediaItem_NoRatings".localized
+      }
+    }
 
     /// A number from five voters or fewer (TMDB, kino.pub), or a "?" where the
     /// source has not published a score. The mark stays; the number goes secondary.
@@ -350,19 +361,22 @@ enum RatingSources {
             value: bundle.imdbScore,
             votes: bundle.imdbVotes,
             url: imdbURL(mediaItem, metadata: metadata),
-            known: (mediaItem.imdb ?? 0) > 0 || metadata.linkedIMDb != nil),
+            known: (mediaItem.imdb ?? 0) > 0 || metadata.linkedIMDb != nil,
+            state: metadata.scoreStates[.imdb]),
       score(id: "Кинопоиск",
             logo: .kinopoisk,
             value: bundle.kinopoiskScore,
             votes: bundle.kinopoiskVotes,
             url: kinopoiskURL(mediaItem, metadata: metadata),
-            known: (mediaItem.kinopoisk ?? 0) > 0 || (metadata.kinopoiskID ?? 0) > 0),
+            known: (mediaItem.kinopoisk ?? 0) > 0 || (metadata.kinopoiskID ?? 0) > 0,
+            state: metadata.scoreStates[.kinopoisk]),
       score(id: "TMDB",
             logo: .tmdb,
             value: bundle.tmdbScore,
             votes: bundle.tmdbVotes,
             url: tmdbURL(mediaItem, metadata: metadata),
-            known: (metadata.tmdbId ?? 0) > 0),
+            known: (metadata.tmdbId ?? 0) > 0,
+            state: metadata.scoreStates[.tmdb]),
       // Printed as the share that liked it. Not averaged: a thumb cannot be changed.
       // Always present: the title is on kino.pub, and the card is how you vote
       // before anyone else has.
@@ -570,6 +584,7 @@ enum RatingSources {
                             votes: Int?,
                             url: URL?,
                             known: Bool,
+                            state: TitleMetadata.ScoreState? = nil,
                             display: String? = nil) -> Score? {
     // 0% is a score for kino.pub: nobody liked it. Every other source's 0 means
     // "not rated".
@@ -579,6 +594,7 @@ enum RatingSources {
     if !isRated && !hasVoters {
       var placeholder = Score(id: id, logo: logo, value: nil, votes: nil, display: "", url: url)
       placeholder.isPlaceholder = true
+      placeholder.state = state
       return placeholder
     }
     let printed = display ?? value.map { logo.formattedScore($0) } ?? "?"
@@ -1246,7 +1262,7 @@ private struct RatingTile: View {
   }
 
   private var caption: String? {
-    if score.isPlaceholder { return "MediaItem_NoRatings".localized }
+    if score.isPlaceholder { return score.placeholderText }
     guard let votes = score.votes, let count = score.votesGrouped else {
       if score.value != nil, let label = score.label { return label }
       if score.value == nil { return "MediaItem_NotEnoughRatings".localized }
@@ -1286,7 +1302,7 @@ private struct RatingTile: View {
         // Voters but no score yet — say so the way the source itself does, rather
         // than printing a count next to a dash and leaving it unexplained.
         if score.isPlaceholder {
-          Text("MediaItem_NoRatings")
+          Text(verbatim: score.placeholderText)
             .font(MediaItemRatingsSection.captionFont)
             .foregroundStyle(Color.Piratic.subtitle)
             .fixedSize(horizontal: false, vertical: true)
@@ -4203,7 +4219,7 @@ struct MediaItemRatingsCard: View {
       Spacer(minLength: 8)
 
       if score.isPlaceholder {
-        Text("MediaItem_NoRatings")
+        Text(verbatim: score.placeholderText)
           .foregroundStyle(.secondary)
       } else if let votes = score.votesGrouped {
         Text(votes)
@@ -4226,7 +4242,7 @@ struct MediaItemRatingsCard: View {
     HStack(spacing: 5) {
       MediaScoreLogo(score.logo, height: Self.logoHeight, style: .compact)
       if score.isPlaceholder {
-        Text("MediaItem_NoRatings")
+        Text(verbatim: score.placeholderText)
           .font(TypeScale.detailBody)
           .foregroundStyle(.secondary)
       } else {
@@ -4387,7 +4403,7 @@ struct MediaItemRatingSourceRows: View {
   }
 
   private func status(_ score: RatingSources.Score) -> Text? {
-    if score.isPlaceholder { return Text("MediaItem_NoRatings") }
+    if score.isPlaceholder { return Text(verbatim: score.placeholderText) }
     // The votes alone: Letterboxd's written reviews beside them wrapped its row on a phone
     // (Sasha, 2026-12-15: «рецензии не надо писать»).
     if let votes = score.votesGrouped { return Text(votes) }
