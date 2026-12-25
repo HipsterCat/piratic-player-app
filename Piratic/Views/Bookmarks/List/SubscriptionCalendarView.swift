@@ -27,6 +27,8 @@ struct SubscriptionCalendarView: View {
       .catalogGridChrome()
       // Everything here is followed, as on «Подписки».
       .environment(\.hidesMediaCardBookmarkSymbol, true)
+      // Days evenly apart: no blank line under a day whose episodes have no names yet.
+      .environment(\.mediaCardPadsCaption, false)
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await refresh()

@@ -48,6 +48,19 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertEqual(evening.day(calendar: moscow), day(25))
   }
 
+  func testTheNameInTheViewersLanguageElseTheOther() throws {
+    let episode = try JSONDecoder().decode(CalendarEpisode.self, from: Data("""
+    {"season": 2, "episode": 3, "air_date": "2026-12-26", "air_stamp": null, "name": "Young Blood",
+     "name_ru": "Свежая кровь", "still": "https://image.tmdb.org/t/p/original/a.jpg"}
+    """.utf8))
+    XCTAssertEqual(episode.title(language: .ru), "Свежая кровь")
+    XCTAssertEqual(episode.title(language: .en), "Young Blood")
+    XCTAssertEqual(episode.still, "https://image.tmdb.org/t/p/original/a.jpg")
+    XCTAssertEqual(CalendarEpisode(season: 1, episode: 1, airDate: "2026-12-26", name: "Bog").title(language: .ru), "Bog")
+    // An answer kept from before the names.
+    XCTAssertNil(CalendarEpisode(season: 1, episode: 1, airDate: "2026-12-26").title(language: .ru))
+  }
+
   func testUnwatchedCountsWhatIsOutBySeason() throws {
     // The third is out today, the fourth's minute has not come, the fifth is next week.
     let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
@@ -64,6 +77,26 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertEqual(kept, answer)
     let unknown = CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes)
     XCTAssertNil(unknown.unwatchedCount(watched: [:], now: now, calendar: moscow))
+  }
+
+  func testASeriesPageOpensOnItsSeasonsAndNextEpisode() throws {
+    let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
+    {"results": [{"query": "kinopub:1", "aired": {"1": 6, "2": 2}, "year": 2025,
+      "ids": {"tmdb": "tv/1", "imdb": "tt0000001"}, "episodes": [
+      {"season": 2, "episode": 3, "air_date": "2026-12-23", "air_stamp": null},
+      {"season": 2, "episode": 4, "air_date": "2026-12-23", "air_stamp": "2026-12-23T19:00:00+00:00"},
+      {"season": 2, "episode": 5, "air_date": "2026-12-30", "air_stamp": null}]}]}
+    """.utf8)).results[0]
+    let answer = CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired,
+                                                    ids: row.ids, year: row.year)
+    XCTAssertEqual(answer.seasonSummaries.map(\.seasonNumber), [1, 2])
+    XCTAssertEqual(answer.seasonSummaries.map(\.episodeCount), [6, 5])
+    let next = try XCTUnwrap(answer.nextEpisode(now: now, calendar: moscow))
+    XCTAssertEqual([next.seasonNumber, next.episodeNumber], [2, 4])
+    XCTAssertTrue(next.hasAirTime)
+    XCTAssertEqual(answer.ids?["imdb"], "tt0000001")
+    // What came out is not known: no count rather than a wrong one.
+    XCTAssertEqual(CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes).seasonSummaries, [])
   }
 
   func testAnUnaskedWorkerKeepsWhatWasKnown() async {
