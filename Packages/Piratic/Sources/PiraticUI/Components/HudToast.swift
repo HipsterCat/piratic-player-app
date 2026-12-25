@@ -69,6 +69,7 @@ private struct HudToastModifier: ViewModifier {
   @Binding var item: HudToast?
   @State private var visible: HudToast?
   @State private var dismissTask: Task<Void, Never>?
+  @State private var host = UUID()
 
   func body(content: Content) -> some View {
     content
@@ -86,6 +87,7 @@ private struct HudToastModifier: ViewModifier {
       .onChange(of: item?.id) { _, _ in
         present(item)
       }
+      .onDisappear { ToastPresence.shared.hide(host) }
 #if os(iOS) || os(visionOS)
       .sensoryFeedback(.success, trigger: visible?.id) { _, id in id != nil }
 #endif
@@ -95,6 +97,7 @@ private struct HudToastModifier: ViewModifier {
     guard let toast else { return }
     dismissTask?.cancel()
     visible = toast
+    ToastPresence.shared.show(host)
     item = nil
     AccessibilityNotification.Announcement(toast.title).post()
     dismissTask = Task { @MainActor in
@@ -103,6 +106,7 @@ private struct HudToastModifier: ViewModifier {
       withAnimation(.easeOut(duration: 0.2)) {
         visible = nil
       }
+      ToastPresence.shared.hide(host)
     }
   }
 }

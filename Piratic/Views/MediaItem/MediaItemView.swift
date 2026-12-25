@@ -2193,12 +2193,8 @@ struct MediaItemView: View {
                                      mediaItemID: itemModel.hero.mediaItem.id,
                                      linkProvider: itemModel.linkProvider)
         }
-#if os(iOS)
-        if MediaItemPhoneSections.isOn {
-          MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
-                                                                      isSeries: itemModel.hero.mediaItem.isEpisodic))
-        }
-#endif
+        MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
+                                                                    isSeries: itemModel.hero.mediaItem.isEpisodic))
 #endif
         MediaItemAwardsSection(awards: itemModel.awards,
                                destination: itemModel.awards.isEmpty ? nil
