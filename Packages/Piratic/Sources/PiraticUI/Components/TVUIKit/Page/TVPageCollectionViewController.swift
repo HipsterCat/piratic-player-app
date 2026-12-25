@@ -123,7 +123,18 @@ public final class TVPageCollectionViewController: UIViewController {
   var pageStyle: UIUserInterfaceStyle = .unspecified {
     didSet {
       guard isViewLoaded, collectionView.overrideUserInterfaceStyle != pageStyle else { return }
-      collectionView.overrideUserInterfaceStyle = pageStyle
+      let apply = { [collectionView, pageStyle] in
+        collectionView.overrideUserInterfaceStyle = pageStyle
+        collectionView.updateTraitsIfNeeded()
+        collectionView.layoutIfNeeded()
+      }
+      // With the background's own fade: a picture that came in while the viewer was down in
+      // the rows turned the text black at once, on a page still dark. At the top the hero's
+      // words keep their scheme, and nothing is dissolved under a moving focus.
+      guard collectionView.window != nil,
+            collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1 else { return apply() }
+      UIView.transition(with: collectionView, duration: PageBackdropHost.crossfadeDuration,
+                        options: [.transitionCrossDissolve, .allowUserInteraction], animations: apply)
     }
   }
 

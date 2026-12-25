@@ -348,7 +348,8 @@ struct PageBackdropHost: View {
   @State private var shown: Shown?
 
   /// From one title's picture to the next.
-  static let crossfade = Animation.easeInOut(duration: 0.7)
+  static let crossfade = Animation.easeInOut(duration: crossfadeDuration)
+  static let crossfadeDuration = 0.7
   /// From nothing: slow, so opening a title eases the picture in under the push.
   static let fadeIn = Animation.easeInOut(duration: 1.0)
   /// Into the details and back.
