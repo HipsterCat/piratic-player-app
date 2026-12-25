@@ -119,6 +119,16 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.withoutRepeats(rows.reversed()).last?.cards.map(\.id), [1, 2])
   }
 
+  @MainActor
+  func testTrailersRowOpensItsOwnList() {
+    guard case .tmdbList(let path, let title, _, let fromRow) = HomeCatalog.trailersPage(title: "Трейлеры") else {
+      return XCTFail("not a list")
+    }
+    XCTAssertEqual(path, HomeCatalog.trailersPath)
+    XCTAssertEqual(title, "Трейлеры")
+    XCTAssertTrue(fromRow)
+  }
+
   func testNewSectionComesAfterTheOneItFollowsByDefault() {
     let defaults = ["a", "b", "new", "c"]
     XCTAssertEqual(SectionVisibilityStore.merged(["c", "b", "a"], defaults: defaults), ["c", "b", "new", "a"])

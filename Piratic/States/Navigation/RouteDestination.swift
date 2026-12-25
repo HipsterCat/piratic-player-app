@@ -99,6 +99,10 @@ struct RouteDestination: View {
                              context: appContext,
                              authState: authState,
                              errorHandler: errorHandler)
+#if !os(tvOS)
+    case .tmdbList(HomeCatalog.trailersPath, let title, _, _):
+      TrailersListView(title: title, seed: HomeCatalog.guestListSeeds[HomeCatalog.trailersPath])
+#endif
     case .tmdbList(let path, let title, let coming, let fromRow):
       GuestListView(path: path, title: title, coming: coming, fromRow: fromRow,
                     seed: fromRow ? HomeCatalog.guestListSeeds[path] : nil)

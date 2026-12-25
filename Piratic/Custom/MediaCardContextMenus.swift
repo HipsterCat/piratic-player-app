@@ -649,6 +649,17 @@ enum MediaCardContextMenus {
             listedInFolders: listedInFolders)
   }
 
+  /// On top of a trailer card's menu, for when ours is slow to start (Sasha, 2026-12-24): the
+  /// trailer on YouTube under its full name.
+  static func youTubeEntries(for card: MediaCard, menu: MediaCardMenuCoordinator) -> [MediaCardContextEntry] {
+    guard let key = card.trailer?.youTubeKey else { return [] }
+    let name = card.trailer?.youTubeName
+    let video = TrailerRef(site: "YouTube", key: key, type: "Trailer", official: true, language: nil, name: name)
+    return [.section(id: "youtube", title: name ?? card.title, actions: [
+      openInYouTube { menu.openInYouTube(video) }
+    ]), .divider(id: "youtube-end")]
+  }
+
   /// «Открыть в YouTube» on a trailer's card, on Home and on the title page.
   static func openInYouTube(_ open: @escaping () -> Void) -> MediaCardContextAction {
     MediaCardContextAction(id: "open-youtube",
