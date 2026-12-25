@@ -1664,6 +1664,7 @@ public struct TitleMetadata: Sendable {
       if externalRatings[index].distribution == nil { externalRatings[index].distribution = rating.distribution }
       if externalRatings[index].consensus == nil { externalRatings[index].consensus = rating.consensus }
       if externalRatings[index].reviews == nil { externalRatings[index].reviews = rating.reviews }
+      if externalRatings[index].listCounts == nil { externalRatings[index].listCounts = rating.listCounts }
       return
     }
     externalRatings.append(rating)
