@@ -4,9 +4,12 @@
 [community fork](../community-fork.md) uses.
 **Quota:** the key behind it has 500 requests a day for everyone who uses the proxy. Spent, it answers
 `{"message":"You exceeded the quota. You have sent 502 request, but available 500 per day"}` (seen
-2026-12-25), and a title not in the app's 30-day cache shows no Kinopoisk reviews until the next day. It is somebody else's proxy in front of the Kinopoisk
-Unofficial API, so treat availability as best-effort and every field as optional: the source is one
-person's server, not a product with an SLA.
+2026-12-25). For reviews the app then asks our worker, `GET /v1/kinopoisk/{id}/reviews?page=` (same
+shape, own keys, 200 calls a day); facts, stills and staff wait for the next day.
+**Switching the worker's reviews off:** `KINOPOISK_REVIEWS_FALLBACK = "off"` in the worker's
+`wrangler.toml` (no app build), or drop `reviewsFallback:` in `AppContext`.
+It is somebody else's proxy in front of the Kinopoisk Unofficial API, so treat availability as
+best-effort and every field as optional: the source is one person's server, not a product with an SLA.
 **Coverage:** whatever Kinopoisk itself has — strong on Russian releases and on anything with a
 Russian theatrical or streaming history, thin on the long tail of foreign TV. Reviews are the
 weakest of the four: a well-known title has dozens, a typical one has none.
