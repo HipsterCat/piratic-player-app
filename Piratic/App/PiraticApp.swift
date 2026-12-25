@@ -146,6 +146,8 @@ struct PiraticApp: App {
     // One observer under both SwiftUI and UIKit — see `FocusLog.startGlobalTrace`.
     MainActor.assumeIsolated { FocusLog.startGlobalTrace() }
 #endif
+    // Built here, on the main thread: SwiftUI's render thread reads it later.
+    _ = AppContext.environmentDefault
   }
 
   var body: some Scene {

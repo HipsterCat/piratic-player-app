@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Приложение больше не вылетает при прокрутке страницы сериала вниз"
+  ],
+  "en": [
+    "The app no longer crashes when you scroll down a series page"
+  ]
+}
