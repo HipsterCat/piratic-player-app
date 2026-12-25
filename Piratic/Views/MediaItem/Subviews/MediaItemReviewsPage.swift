@@ -1373,8 +1373,9 @@ private struct RatingBarsChart: View {
   /// tighter gaps they need on a phone.
   nonisolated private static let barShare = 0.76
   /// Plot height, and the stub a bar with any votes keeps so it never vanishes.
-  private static let plotHeight: CGFloat = 72
-  private static let stubHeight: CGFloat = 6
+  /// Half of what it was: no taller than the score beside it (Sasha, 2026-12-25).
+  private static let plotHeight: CGFloat = 36
+  private static let stubHeight: CGFloat = 4
   /// The least gap between two score labels, growing with the text so «1» and «2» never read as «12».
   @ScaledMetric(relativeTo: .body) private var labelGap: CGFloat = 5
 
@@ -1442,7 +1443,7 @@ private struct RatingBarsChart: View {
     BarMark(x: .value("Score", bar.label), yStart: .value("Share", 0.0),
             yEnd: .value("Share", bar.track), width: .ratio(Self.barShare))
       .foregroundStyle(Color.primary.opacity(0.08))
-      .cornerRadius(8, style: .continuous)
+      .cornerRadius(6, style: .continuous)
       .accessibilityHidden(true)
   }
 
@@ -1450,7 +1451,7 @@ private struct RatingBarsChart: View {
     BarMark(x: .value("Score", bar.label), yStart: .value("Share", 0.0),
             yEnd: .value("Share", bar.value), width: .ratio(Self.barShare))
       .foregroundStyle(tint.opacity(bar.isPeak ? 0.9 : 0.55))
-      .cornerRadius(8, style: .continuous)
+      .cornerRadius(6, style: .continuous)
       .accessibilityLabel(Text(verbatim: bar.label))
       .accessibilityValue(Text(verbatim: bar.share))
   }
