@@ -6131,12 +6131,13 @@ struct WhereToWatchTVSheet: View {
                   + "WatchOffer_SignInNeeded".localized.lowercased(with: .current))
     }
     if playsHere(offer) || hasLink {
-      return WatchOfferText.caption(offer, country: country, inApp: saysInApp(offer))
+      // No bolt: only some of the rows that play here had it, and it made them taller.
+      return Text(verbatim: saysInApp(offer)
+        ? "WatchOffer_InApp".localized + " · " + WatchOfferText.line(offer).lowercased(with: .current)
+        : WatchOfferText.line(offer, country: country))
     }
-    // Only the first letter goes small: the line ends in «Apple TV».
-    let noApp = "WhereToWatch_NoTVApp".localized
     return Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
-                + noApp.prefix(1).lowercased(with: .current) + String(noApp.dropFirst()))
+                + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))
   }
 
   private static let closeID = "close"
