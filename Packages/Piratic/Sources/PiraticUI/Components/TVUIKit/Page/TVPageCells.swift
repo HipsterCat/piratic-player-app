@@ -1064,6 +1064,11 @@ final class TVPageHeaderView: UICollectionReusableView {
   private var actionWidth: [NSLayoutConstraint] = []
   private var actionHeight: [NSLayoutConstraint] = []
   private var chips: [TVPageChip] = []
+  /// The pills stand at the trailing edge, so nothing is straight above the cards of the
+  /// other columns: Up from them had nowhere to go. This covers the header beside the pills.
+  private let pillsGuide = UIFocusGuide()
+  /// The way back, under the pills: a short first row has no card there.
+  private let cardsGuide = UIFocusGuide()
   var onChipOption: ((String, String) -> Void)?
   var onChipSelection: ((String, Set<String>) -> Void)?
 
@@ -1104,6 +1109,20 @@ final class TVPageHeaderView: UICollectionReusableView {
       stack.topAnchor.constraint(equalTo: topAnchor),
       stack.bottomAnchor.constraint(equalTo: bottomAnchor)
     ])
+    pillsGuide.isEnabled = false
+    cardsGuide.isEnabled = false
+    addLayoutGuide(pillsGuide)
+    addLayoutGuide(cardsGuide)
+    NSLayoutConstraint.activate([
+      pillsGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
+      pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
+      pillsGuide.topAnchor.constraint(equalTo: topAnchor),
+      pillsGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
+      cardsGuide.leadingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
+      cardsGuide.trailingAnchor.constraint(equalTo: actionsStack.trailingAnchor),
+      cardsGuide.topAnchor.constraint(equalTo: bottomAnchor),
+      cardsGuide.heightAnchor.constraint(equalToConstant: 1)
+    ])
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TVPageHeaderView, _) in
       for (cell, chip) in zip(view.actionCells, view.chips) {
         cell.configure(chip: chip)
@@ -1132,6 +1151,18 @@ final class TVPageHeaderView: UICollectionReusableView {
     countLabel.isHidden = count == nil
     accessibilityLabel = count.map { "\(title), \($0)" } ?? title
     rebuildActions(actions)
+  }
+
+  /// Joins the pills and the cards under them. Each guide is on only while focus is on the
+  /// other side of it, so neither catches a move from the tab bar or the sidebar.
+  /// - Parameters:
+  ///   - cardsFocused: focus is on a card of this header's own section.
+  ///   - returnCard: the card Down from a pill goes to; nil unless a pill has focus.
+  func updateFocusGuides(cardsFocused: Bool, returnCard: UIView?) {
+    pillsGuide.preferredFocusEnvironments = actionCells
+    pillsGuide.isEnabled = cardsFocused && !actionCells.isEmpty
+    cardsGuide.preferredFocusEnvironments = returnCard.map { [$0] } ?? []
+    cardsGuide.isEnabled = returnCard != nil
   }
 
   /// The Search filter pill's size: same cell, same measured width, same height.
