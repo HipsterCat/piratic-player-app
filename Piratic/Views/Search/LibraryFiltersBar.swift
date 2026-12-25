@@ -88,6 +88,9 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   var asSubmenu = false
   /// Search on iPhone and iPad: a menu for where the query looks, before Sort.
   var showsSearchField = false
+  /// The Sort menu's own driver where the listing is not in `catalog`'s order (Search across
+  /// sources).
+  var sourceSort: SearchResultsFilter?
 
   private var years: [YearRange] {
     YearRange.decades(upTo: Calendar.current.component(.year, from: Date()))
@@ -133,7 +136,11 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 #if !os(tvOS)
     if showsSearchField { searchFieldMenu }
 #endif
-    sortMenu
+    if let sourceSort {
+      FilterBarSortMenu(catalog: sourceSort)
+    } else {
+      sortMenu
+    }
     filterMenus
   }
 
@@ -223,7 +230,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   }
 #endif
 
-  private var sortMenu: some View {
+  fileprivate var sortMenu: some View {
     glassMenu(
       label: LocalizedStringKey(catalog.sortTitleKey(catalog.filter.sort)),
       icon: "arrow.up.arrow.down",
@@ -484,12 +491,20 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 struct FilterBarMenus<Catalog: FilterBarDriver>: View {
   @ObservedObject var catalog: Catalog
   var showsSearchField = false
+  var sourceSort: SearchResultsFilter?
 
   var body: some View {
-    LibraryFiltersBar(catalog: catalog, showsSearchField: showsSearchField).menus
+    LibraryFiltersBar(catalog: catalog, showsSearchField: showsSearchField, sourceSort: sourceSort).menus
   }
 }
 #endif
+
+/// The bar's Sort alone, following a driver of its own.
+private struct FilterBarSortMenu<Catalog: FilterBarDriver>: View {
+  @ObservedObject var catalog: Catalog
+
+  var body: some View { LibraryFiltersBar(catalog: catalog).sortMenu }
+}
 
 /// The filter capsules' metrics — a generic `LibraryFiltersBar` cannot hold static
 /// stored properties, so they live here.
@@ -653,9 +668,12 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
   @ObservedObject var catalog: Catalog
   var chrome: LibraryFiltersBarChrome = .full
   @Binding var showingFilters: Bool
-  /// Off while another source's search is up: the filters and the sort are kino.pub's. The
-  /// buttons keep their places.
+  /// Off while another source's search is up: the filters are kino.pub's. The button keeps
+  /// its place.
   var filtersEnabled = true
+  /// Sorts in `catalog`'s place where the listing is not in its order: Search across sources is
+  /// by relevance, and «Дата добавления» over it was not true (2026-12-25).
+  var sourceSort: SearchResultsFilter?
   @Environment(\.toolbarShowsLabels) private var showsLabels
 
   var body: some ToolbarContent {
@@ -680,8 +698,11 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
       ToolbarSpacer(.fixed, placement: .primaryAction)
 #endif
       ToolbarItem(placement: .primaryAction) {
-        LibrarySortMenu(catalog: catalog, showsTitle: showsLabels)
-          .disabled(!filtersEnabled)
+        if let sourceSort {
+          LibrarySortMenu(catalog: sourceSort, showsTitle: showsLabels)
+        } else {
+          LibrarySortMenu(catalog: catalog, showsTitle: showsLabels)
+        }
       }
     }
   }

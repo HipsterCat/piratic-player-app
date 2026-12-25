@@ -3,6 +3,7 @@ import SwiftUI
 import KinoPubBackend
 import PiraticLogging
 import PiraticUI
+import OSLog
 #if os(macOS)
 import AppKit
 #endif
@@ -463,7 +464,8 @@ final class NavigationState {
   }
 
 #if os(iOS) || os(visionOS)
-  /// Puts a player up over the app, in place of whatever player was up.
+  /// Puts a player up over the app, in place of whatever player was up. Its stream is
+  /// already the session's: started by `showPlayer`, or back from Picture in Picture.
   func presentPlayer(_ route: Route) {
     presentedPlayer = route
   }
@@ -552,25 +554,13 @@ final class NavigationState {
   @MainActor
   func push(_ route: Route) {
 #if os(macOS)
-    switch route {
-    case .player(let item, let token):
+    if case .player(let item, let token) = route {
       // The window comes up once the stream is ready, the spinner on the card meanwhile.
       PlaybackLauncher.shared.launch(item: item, mode: .media, token: nil, cardTicket: token,
                                      navigation: self) { [weak self] in
-        PlaybackWindowState.shared.show(item: item, mode: .media, from: self)
-        self?.playerWindowRequestID = UUID()
+        self?.showPlayer(route)
       }
       return
-    case .trailerPlayer(let item, _):
-      PlaybackWindowState.shared.show(item: item, mode: .trailer, from: self)
-      playerWindowRequestID = UUID()
-      return
-    case .livePlayer(let channel, _):
-      PlaybackWindowState.shared.show(item: channel, mode: .live, from: self)
-      playerWindowRequestID = UUID()
-      return
-    default:
-      break
     }
 #else
     // A film's player is pushed once its stream is ready (`PlaybackLauncher`): the card
@@ -579,12 +569,44 @@ final class NavigationState {
     if case .player(let item, let token) = route {
       PlaybackLauncher.shared.launch(item: item, mode: .media, token: token, cardTicket: token,
                                      navigation: self) { [weak self] in
-        self?.append(route)
+        self?.showPlayer(route)
       }
       return
     }
 #endif
-    append(route)
+    if route.isPlayerRoute {
+      showPlayer(route)
+    } else {
+      append(route)
+    }
+  }
+
+  /// Starts a player route's stream and puts its screen up. The one place a player goes up
+  /// from: the screen only looks its stream up (`ClaimedPlayer`), so a route put on a stack
+  /// any other way has nothing to show. `tab`: whose stack takes it on Apple TV — the
+  /// selected one by default.
+  @MainActor
+  func showPlayer(_ route: Route, on tab: NavigationTabs? = nil) {
+#if os(macOS)
+    guard let play = route.playerRequest else { return }
+    PlaybackWindowState.shared.show(item: play.item, mode: play.mode, from: self)
+    playerWindowRequestID = UUID()
+#else
+#if os(tvOS)
+    // No stack, no screen: Settings puts its own up (`PlayerCasesView`). Started anyway,
+    // the film would only be heard.
+    guard hasStack(tab ?? selectedTab) else {
+      Logger.app.error("Player: \(String(describing: tab ?? self.selectedTab), privacy: .public) has no stack to show it on")
+      PlaybackSession.shared.discardPrewarm()
+      return
+    }
+    PlaybackSession.shared.begin(route)
+    append(route, on: tab)
+#else
+    PlaybackSession.shared.begin(route)
+    presentPlayer(route)
+#endif
+#endif
   }
 
   /// The player for a video a list's row has already prepared (`VersionRowLoader`): goes up
@@ -597,19 +619,13 @@ final class NavigationState {
     PlaybackWindowState.shared.open(item: video.item, mode: video.mode, from: self)
 #else
     guard let token = video.token else { return }
-    append(video.mode == .media ? .player(video.item, token: token) : .trailerPlayer(video.item, token: token))
+    showPlayer(video.mode == .media ? .player(video.item, token: token) : .trailerPlayer(video.item, token: token))
 #endif
   }
 
   @MainActor
-  private func append(_ route: Route) {
-#if os(iOS) || os(visionOS)
-    if route.isPlayerRoute {
-      presentPlayer(route)
-      return
-    }
-#endif
-    guard let keyPath = Self.routes(for: selectedTab) else { return }
+  private func append(_ route: Route, on tab: NavigationTabs? = nil) {
+    guard let keyPath = Self.routes(for: tab ?? selectedTab) else { return }
     self[keyPath: keyPath].append(route)
     if PerfSignpost.page.isEnabled, let id = route.detailsItemID {
       PerfSignpost.beginTitleOpen(id: "\(id)")

@@ -380,23 +380,23 @@ enum MediaItemTVSections {
 
   /// An animated title's characters (`MediaPresentationProfile.showsCharacters`) in the cast's
   /// own row, on the same person card: the character's art, its name, and who voices it as
-  /// the caption — the way TheTVDB shows an anime's characters (Sasha, 2026-11-29). A
-  /// character with no art of its own wears its voice's photo, else the initials.
+  /// the caption — the way TheTVDB shows an anime's characters (Sasha, 2026-11-29). Without
+  /// the characters' art, the voice actors under their own name (`TitleCharactersRow`).
   static func characters(_ input: Input) -> [TVPageSection] {
     guard input.mediaItem.presentation.showsCharacters, !input.characters.isEmpty else { return [] }
     var seen = Set<String>()
-    let cards = input.characters.prefix(castLimit * 2).compactMap { character -> TVUIKitPerson? in
-      let id = ID.characterPrefix + character.id
+    let row = TitleCharactersRow(input.characters)
+    let cards = row.cards.prefix(castLimit * 2).compactMap { card -> TVUIKitPerson? in
+      let id = ID.characterPrefix + card.id
       guard seen.insert(id).inserted else { return nil }
-      let name = character.displayName
       return TVUIKitPerson(id: id,
-                           name: name,
-                           nameComponents: TVUIKitPerson.nameComponents(from: name),
-                           caption: character.voice?.displayName,
-                           photoURL: character.image ?? character.voice?.photo)
+                           name: card.name,
+                           nameComponents: TVUIKitPerson.nameComponents(from: card.name),
+                           caption: card.caption,
+                           photoURL: card.photo)
     }
     guard !cards.isEmpty else { return [] }
-    return [.strip(id: "characters", title: "MediaItem_CharactersSection".localized,
+    return [.strip(id: "characters", title: row.titleKey.localized,
                    groups: [TVPageGroup(id: "characters", title: nil, columns: 3, items: cards.map(TVPageItem.person))])]
   }
 
