@@ -58,7 +58,7 @@ struct ShortcutItemsView: View {
         catalog.refresh()
       })
     } else if catalog.items.isEmpty {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       grid
     }
@@ -151,7 +151,7 @@ struct FilteredShelfView: View {
                       retryTitle: "Try Again",
                       onRetry: { catalog.refresh() })
     } else if catalog.items.isEmpty {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       ContentItemsListView(
         items: $catalog.items,
@@ -448,7 +448,8 @@ struct UnfinishedListView: View {
     } else if cards.isEmpty {
       UnavailableView(title: "Library_EmptyContinue",
                       systemImage: "play.circle",
-                      message: "Library_EmptyContinueMessage".localized)
+                      message: "Library_EmptyContinueMessage".localized,
+                      takesFocus: true)
         .pageStateScrollRoot()
     } else {
       MediaCardsListView(
@@ -555,7 +556,7 @@ struct ContinueWatchingListView: View {
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
     } else if cards.isEmpty {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       MediaCardsListView(
         cards: cards,

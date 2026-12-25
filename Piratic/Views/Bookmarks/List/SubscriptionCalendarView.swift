@@ -39,7 +39,7 @@ struct SubscriptionCalendarView: View {
   private var content: some View {
     let days = calendar.days(images: appContext.metadataService.images)
     if days.isEmpty {
-      UnavailableView(title: "Library_EmptyCalendar", systemImage: "calendar")
+      UnavailableView(title: "Library_EmptyCalendar", systemImage: "calendar", takesFocus: true)
     } else {
       MediaCardsListView(
         cards: days.flatMap(\.cards),
