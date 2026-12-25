@@ -52,6 +52,8 @@ final class TVUIKitTileArtworkTests: XCTestCase {
         ("\(style) placeholder", TVUIKitTileArtwork.placeholder(size: CGSize(width: 289, height: 433), traits: traits)),
         ("\(style) rounded placeholder", TVUIKitTileArtwork.placeholder(size: CGSize(width: 333, height: 333),
                                                                           cornerRadius: 12, traits: traits)),
+        ("\(style) poster plate", TVUIKitTileArtwork.posterPlate(title: "Паника", size: CGSize(width: 260, height: 390),
+                                                                  cornerRadius: 14, traits: traits)),
         ("\(style) monogram", TVUIKitTileArtwork.monogram(name: "Анна Петрова", diameter: 200, traits: traits))
       ]
     }
@@ -92,6 +94,39 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     let wide = TVUIKitTileArtwork.letterboxed(TVUIKitTileArtwork.wide(tint: .systemBlue, symbol: nil),
                                               aspectRatio: 1)
     XCTAssertEqual(wide.size.width, wide.size.height)
+  }
+
+  /// The poster stand-in is `ArtworkPlate`'s: lit at the top and settled lower down, or the
+  /// cover's own colours corner by corner. Attached as pictures, with the names that are
+  /// hard to set (a long one, a long word).
+  func testPosterPlateMatchesTheSharedPlate() throws {
+    let size = CGSize(width: 260, height: 390)
+    let dark = UITraitCollection(userInterfaceStyle: .dark)
+    let grey = try XCTUnwrap(TVUIKitTileArtwork.posterPlate(size: size, traits: dark).cgImage)
+    let top = try pixel(grey, x: grey.width / 2, y: 6)
+    let bottom = try pixel(grey, x: grey.width / 2, y: grey.height - 6)
+    XCTAssertGreaterThan(top[0], bottom[0] + 30)
+
+    let colors = try XCTUnwrap(ArtworkColors(rawValue: "c02020,20c020,2020c0,c0c020"))
+    let wash = try XCTUnwrap(TVUIKitTileArtwork.posterPlate(colors: colors, size: size, traits: dark).cgImage)
+    let leading = try pixel(wash, x: 8, y: 8)
+    let trailing = try pixel(wash, x: wash.width - 8, y: 8)
+    XCTAssertGreaterThan(leading[0], leading[1], "red corner stays top leading")
+    XCTAssertGreaterThan(trailing[1], trailing[0], "green corner stays top trailing")
+
+    for traits in appearances {
+      for (index, title) in ["Паника", "Звёздный путь: Странные новые миры",
+                             "Человекоподобнейший", "Очень длинное название фильма, которое не помещается в три строки"].enumerated() {
+        for tint in [nil, colors] {
+          let plate = TVUIKitTileArtwork.posterPlate(title: title, colors: tint, size: size, cornerRadius: 14, traits: traits)
+          XCTAssertEqual(plate.size, size)
+          let attachment = XCTAttachment(image: plate)
+          attachment.name = "plate-\(index)-\(traits.userInterfaceStyle == .dark ? "dark" : "light")-\(tint == nil ? "grey" : "colours")"
+          attachment.lifetime = .keepAlways
+          add(attachment)
+        }
+      }
+    }
   }
 
   /// RGB of one pixel of a premultiplied BGRA bitmap.

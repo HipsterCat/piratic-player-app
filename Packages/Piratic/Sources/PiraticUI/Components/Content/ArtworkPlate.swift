@@ -43,7 +43,8 @@ public struct ArtworkPlate: View {
 
   /// Dark: lit at the top, settled two thirds down. Light: the page's grey at the top,
   /// darker towards the bottom.
-  static func stops(dark: Bool) -> [Gradient.Stop] {
+  /// The Apple TV bitmap (`TVUIKitTileArtwork.posterPlate`) draws the same stops.
+  nonisolated static func stops(dark: Bool) -> [Gradient.Stop] {
     dark
       ? [.init(color: Color(red: 72 / 255, green: 72 / 255, blue: 74 / 255), location: 0),
          .init(color: Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255), location: 0.7)]

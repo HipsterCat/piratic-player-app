@@ -298,61 +298,117 @@ public enum TVUIKitTileArtwork {
     return drawn
   }
 
-  /// A poster nobody has (or that has not come yet): the kind's glyph and the name on the
-  /// quiet plate, as `MediaCardView` draws it on the Mac and iOS and the TV app does — not
-  /// a blank grey tile (Sasha, 2026-12-16, Apple TV person page). Same size as the art,
-  /// so the lockup's focus envelope does not change when a real poster lands.
-  public static func posterPlate(title: String,
-                                 isSeries: Bool,
+  /// A poster nobody has, or that has not come yet: `ArtworkPlate` as a bitmap, the same
+  /// stand-in iPhone, iPad and Mac show (Sasha, 2026-12-25) — its gradient, or the cover's
+  /// own colours once a launch has seen them, a hairline, and the name in the middle.
+  /// A blank `title` draws the bare plate. Same size as the art, so the lockup's focus
+  /// envelope does not change when a real poster lands.
+  public static func posterPlate(title: String = "",
+                                 colors: ArtworkColors? = nil,
                                  size: CGSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
     let traits = traits ?? .current
     let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return placeholder(size: size, cornerRadius: cornerRadius, traits: traits) }
-    let fill = quietFill(traits: traits)
-    let glyphInk = quietGlyph(traits: traits)
-    let textInk = (traits.userInterfaceStyle == .dark
-      ? UIColor(white: 1, alpha: 0.6) : UIColor(white: 0, alpha: 0.6)).resolvedColor(with: traits)
-    let key = "plate-\(isSeries)-\(trimmed)-\(Int(size.width))x\(Int(size.height))-r\(Int(cornerRadius))-\(traits.userInterfaceStyle.rawValue)" as NSString
+    let dark = traits.userInterfaceStyle == .dark
+    let highContrast = traits.accessibilityContrast == .high
+    let key = "plate-v2-\(trimmed)-\(colors?.rawValue ?? "-")-\(Int(size.width))x\(Int(size.height))-r\(Int(cornerRadius))-\(dark ? "d" : "l")\(highContrast ? "h" : "")" as NSString
     if let cached = cachedImage(for: key) { return cached }
+
     let bounds = CGRect(origin: .zero, size: size)
     let drawn = render(size: size) { context in
       if cornerRadius > 0 {
         UIBezierPath(roundedRect: bounds, cornerRadius: cornerRadius).addClip()
       }
-      context.setFillColor(fill.cgColor)
-      context.fill(bounds)
-      let config = UIImage.SymbolConfiguration(pointSize: size.width * 0.16, weight: .regular)
-      let glyph = UIImage(systemName: isSeries ? "tv" : "film", withConfiguration: config)?
-        .withTintColor(glyphInk, renderingMode: .alwaysOriginal)
-      let paragraph = NSMutableParagraphStyle()
-      paragraph.alignment = .center
-      paragraph.lineBreakMode = .byTruncatingTail
-      let font = UIFont.systemFont(ofSize: max(size.width * 0.085, 14), weight: .medium)
-      let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: textInk,
-                                                       .paragraphStyle: paragraph]
-      let inset = size.width * 0.1
-      let textWidth = size.width - inset * 2
-      let maxTextHeight = ceil(font.lineHeight * 3)
-      let measured = (trimmed as NSString).boundingRect(
-        with: CGSize(width: textWidth, height: maxTextHeight),
-        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-        attributes: attributes, context: nil)
-      let textHeight = min(ceil(measured.height), maxTextHeight)
-      let gap = size.width * 0.05
-      let glyphHeight = glyph?.size.height ?? 0
-      let top = (size.height - glyphHeight - gap - textHeight) / 2
-      if let glyph {
-        glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2, y: top))
+      if let mesh = colors.flatMap({ colorWash($0, highContrast: highContrast) }) {
+        context.interpolationQuality = .high
+        // A little past the edges: scaling up softens the outermost pixels.
+        mesh.draw(in: bounds.insetBy(dx: -size.width / 24, dy: -size.height / 24))
+      } else {
+        let stops = ArtworkPlate.stops(dark: dark)
+        if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                                     colors: stops.map { UIColor($0.color).cgColor } as CFArray,
+                                     locations: stops.map(\.location)) {
+          context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: 0, y: size.height),
+                                     options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        }
       }
-      (trimmed as NSString).draw(
-        with: CGRect(x: inset, y: top + glyphHeight + gap, width: textWidth, height: textHeight),
-        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
-        attributes: attributes, context: nil)
+      // `piraticGlassRim`, a hair wider: a TV is watched from across the room.
+      let rim = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+                             cornerRadius: max(cornerRadius - 0.5, 0))
+      rim.lineWidth = 1
+      UIColor(white: dark ? 1 : 0, alpha: 0.18).setStroke()
+      rim.stroke()
+
+      guard !trimmed.isEmpty else { return }
+      let ink = colors != nil ? UIColor.white : UIColor(white: dark ? 1 : 0, alpha: 0.6)
+      drawPlateTitle(trimmed, ink: ink, in: bounds)
     }
     remember(drawn, for: key)
     return drawn
+  }
+
+  /// The name as `ArtworkPlateTitle` sets it: semibold, centred, up to three lines, down
+  /// to 0.7 of its size before anything is cut — a long word included.
+  private static func drawPlateTitle(_ title: String, ink: UIColor, in bounds: CGRect) {
+    let area = bounds.insetBy(dx: bounds.width * 0.08, dy: bounds.width * 0.08)
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    // Not `.byTruncatingTail`: that lays the whole name on one line («Звёздный путь: Ст…»).
+    // `.truncatesLastVisibleLine` below puts the ellipsis on the last line.
+    paragraph.lineBreakMode = .byWordWrapping
+    let fullSize = max(bounds.width * 0.11, 14)
+    let words = title.split(whereSeparator: \.isWhitespace).map { String($0) as NSString }
+    var attributes: [NSAttributedString.Key: Any] = [:]
+    var height: CGFloat = 0
+    for step in [1, 0.9, 0.8, 0.7] as [CGFloat] {
+      let font = UIFont.systemFont(ofSize: fullSize * step, weight: .semibold)
+      attributes = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
+      let limit = min(ceil(font.lineHeight * 3) + 1, area.height)
+      let needed = (title as NSString).boundingRect(
+        with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
+        options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
+      height = min(ceil(needed), limit)
+      let wordsFit = words.allSatisfy { $0.size(withAttributes: attributes).width <= area.width }
+      if needed <= limit, wordsFit { break }
+    }
+    (title as NSString).draw(
+      with: CGRect(x: area.minX, y: bounds.midY - height / 2, width: area.width, height: height),
+      options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+      attributes: attributes, context: nil)
+  }
+
+  /// `ArtworkColorMesh` at `titledBrightness` as a small bitmap to scale up: the four
+  /// corner colours mixed across it. A `MeshGradient` needs a SwiftUI render per cover.
+  private static func colorWash(_ colors: ArtworkColors, highContrast: Bool) -> UIImage? {
+    let brightness = ArtworkColorMesh.titledBrightness * (highContrast ? 0.65 : 1)
+    let toned = colors.backdrop(brightness: brightness)
+    let width = 24, height = 36
+    var pixels = [UInt8](repeating: 255, count: width * height * 4)
+    for y in 0..<height {
+      let v = Double(y) / Double(height - 1)
+      for x in 0..<width {
+        let u = Double(x) / Double(width - 1)
+        func mix(_ channel: KeyPath<ArtworkColors.RGB, Double>) -> UInt8 {
+          let top = toned.topLeading[keyPath: channel] * (1 - u) + toned.topTrailing[keyPath: channel] * u
+          let bottom = toned.bottomLeading[keyPath: channel] * (1 - u) + toned.bottomTrailing[keyPath: channel] * u
+          return UInt8((min(max(top * (1 - v) + bottom * v, 0), 1) * 255).rounded())
+        }
+        let offset = (y * width + x) * 4
+        pixels[offset] = mix(\.red)
+        pixels[offset + 1] = mix(\.green)
+        pixels[offset + 2] = mix(\.blue)
+      }
+    }
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let provider = CGDataProvider(data: Data(pixels) as CFData),
+          let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                              bytesPerRow: width * 4, space: space,
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                              provider: provider, decode: nil, shouldInterpolate: true,
+                              intent: .defaultIntent)
+    else { return nil }
+    return UIImage(cgImage: image)
   }
 
   public static func placeholder(size: CGSize = wideSize,
