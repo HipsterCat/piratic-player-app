@@ -641,7 +641,7 @@ public enum TVPageLayout {
   public static let captionedRowGap: CGFloat = 48
 
   private static func hasStandingCaption(_ section: TVPageSection) -> Bool {
-    section.kind.isLockup && section.caption == .always
+    section.kind.isLockup && (section.caption == .always || section.caption == .alwaysWithPart)
   }
 
   @MainActor
@@ -666,7 +666,7 @@ public struct TVPageCellRecipe: Equatable {
   public var artSize: CGSize
   /// `TVPosterView.contentSize` that yields `artSize` unfocused.
   public var posterContentSize: CGSize
-  /// The two caption lines under a captioned cover, inside `itemSize` (`TVPageCaptionView`).
+  /// The caption lines under a captioned cover, inside `itemSize` (`TVPageCaptionView`).
   /// Zero for a cover without a caption and for every other family. The lockup itself is the
   /// item minus these and the air above them: it never has a footer of its own.
   public var captionHeight: CGFloat = 0
@@ -870,7 +870,7 @@ public enum TVPageCellMetrics {
         belowItem: 0, artSize: art, posterContentSize: envelope
       )
       guard key.caption != .never else { return recipe }
-      let captionHeight = TVPageCaptionView.height(category: key.category)
+      let captionHeight = TVPageCaptionView.height(category: key.category, lines: key.caption.lineCount)
       let block = TVPageLockupPosterCell.footerGap + captionHeight
       recipe.itemSize.height += block
       recipe.artInsets.bottom += block
@@ -939,7 +939,7 @@ public enum TVPageCellMetrics {
     guard caption != .never else { return recipe }
     // A lockup with a footer put 12 pt between art and footer (`contentViewInsets`); without
     // one it has no such air, so the caption block brings its own.
-    let captionHeight = TVPageCaptionView.height(category: contentSizeCategory)
+    let captionHeight = TVPageCaptionView.height(category: contentSizeCategory, lines: caption.lineCount)
     let block = TVPageLockupPosterCell.footerGap + captionHeight
     recipe.itemSize.height += block
     recipe.artInsets.bottom += block
