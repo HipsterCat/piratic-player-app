@@ -47,7 +47,7 @@ final class SubscriptionCalendar {
     followMarks()
   }
 
-  /// The answers kept from before. Awaited before a page's first paint, so the rail is there
+  /// The answers kept from before. Read at launch, so on a page's first pass the rail is there
   /// with the posters and does not turn up under them a moment later.
   func prepare(client: CatalogTitlesClient?) async {
     guard !didReadStored, let client else { return }
@@ -92,6 +92,7 @@ final class SubscriptionCalendar {
 
   /// At launch and after a follow: «Подписки»'s badge counts these before the page is opened.
   func refreshLocalFollows() async {
+    await prepare(client: AppContext.shared.metadataService.catalogTitles)
     guard !LocalFollowStore.shared.follows.isEmpty else { return }
     // The whole list: an answer keeps only the series it was asked about.
     let listed = following.isEmpty ? AppContext.shared.contentStore.cards(.watchlist) : following

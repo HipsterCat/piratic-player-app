@@ -61,6 +61,17 @@ public struct MediaCardsListView: View {
   static var cardCaption: MediaCardCaption { .always }
 #endif
 
+  /// The grid and the rail under it are built once, for the page's real width. Built first for
+  /// the stand-in width, the lazy grid kept its row heights (on iPad the footer's heading ran
+  /// into the captions); built anew after it, every cover was drawn twice.
+  private var knowsWidth: Bool {
+#if os(tvOS)
+    true
+#else
+    isWidthMeasured
+#endif
+  }
+
   private var usesListLayout: Bool { offersListLayout && gridLayout == .list }
 
   /// Poster cards: the same columns as `ContentItemsListView` / Movies. A grid of
@@ -375,19 +386,13 @@ public struct MediaCardsListView: View {
         bleedingRail(header(usesScenePadding ? sceneInset : metrics.inset))
       }
       // No cards, no empty grid: the footer's section is then the page's first.
-      if !cards.isEmpty || footer == nil {
+      if knowsWidth, !cards.isEmpty || footer == nil {
         cardGrid
-#if !os(tvOS)
-          // The first pass lays the grid out in the columns of the stand-in width, and the
-          // lazy grid kept those row heights after the real one came: too short on iPad, so
-          // the footer's heading ran into the captions. Built anew once, when it is known.
-          .id(isWidthMeasured)
-#endif
       }
 
       PaginationFooter(state: pagination, onRetry: onRetryPagination)
 
-      if let footer {
+      if knowsWidth, let footer {
         // `rowSpacing` in all, as between the sections of any page: the grid's own padding
         // and the scroll view's spacing are part of that gap, not on top of it (Sasha,
         // 2026-12-23).
@@ -399,8 +404,10 @@ public struct MediaCardsListView: View {
 #if !os(tvOS)
     .remembersScroll()
     .modifier(RailTrailerTracking(cards: cards, isGrid: true))
+    // A vertical scroll view is as wide as its content: with none yet (`knowsWidth`) it
+    // measured 0, and the grid never came.
+    .frame(maxWidth: .infinity)
 #endif
-
     .onGeometryChange(for: CGFloat.self) { proxy in
       proxy.size.width
     } action: { width in

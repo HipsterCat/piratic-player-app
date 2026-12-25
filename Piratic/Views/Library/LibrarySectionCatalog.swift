@@ -688,7 +688,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
                      subtitle: remaining,
                      progress: progress,
                      backdropURL: wide,
-                     landscapeImageURL: wide,
+                     landscapeImageURL: wide ?? ExternalTitle.wideCover(itemID: item.id, kinopoisk: item.kinopoisk),
                      itemID: item.id,
                      video: history?.media?.number ?? local?.episode ?? (isSeries ? nil : 1),
                      season: history?.isEpisode == true ? history?.media?.snumber : local?.season,
