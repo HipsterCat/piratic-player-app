@@ -871,7 +871,7 @@ struct GuestListView: View {
 
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "guest-list-header",
-                                        TVPageMasthead(style: .collection, title: title, symbolName: "film.stack"))
+                                        TVPageMasthead(style: .collection, title: title))
     guard !cards.isEmpty else {
       // Failed or empty: the status speaks under the name.
       guard !loadFailed, !reachedEnd else { return [header] }

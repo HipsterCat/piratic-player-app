@@ -296,10 +296,8 @@ struct TitleListsTVPage: View {
   }
 
   static func tile(_ list: CatalogTitlesClient.ListEntry) -> TVPageTile {
-    let size = list.count.flatMap { $0 > 0 ? CollectionCounts.titles($0) : nil }
-    return TVPageTile(id: list.id, title: list.title, symbol: "rectangle.stack",
-                      subtitle: [size, list.byline?.text].compactMap { $0 }.joined(separator: " · "),
-                      fanID: GuestCollectionsTVPage.fanID(list))
+    TVPageTile(id: list.id, title: list.title, symbol: "rectangle.stack",
+               fanID: GuestCollectionsTVPage.fanID(list), facts: CollectionCounts.facts(list))
   }
 }
 

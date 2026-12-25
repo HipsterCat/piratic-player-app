@@ -369,7 +369,6 @@ struct MediaItemView: View {
   private var tvColorBackdrop = ArtworkColorBackdropPreference.isOn
   @AppStorage(TitlePageBackdropPreference.storageKey)
   private var tvBackdropChosen = TitlePageBackdropPreference.isChosen
-  @State private var tvFetchedColors: ArtworkColors?
 #endif
   /// Owns folder state + context-menu wiring for the related-item rows (Similar /
   /// More from Director / More with Actor) as ONE coordinator shared across all of
@@ -540,7 +539,6 @@ struct MediaItemView: View {
       // Behind the page, not in it: the stack's one backdrop shows this title's
       // picture while the hero and the sections scroll over it.
       .pageBackdrop(tvBackdrop)
-      .task(id: tvColorSources) { await loadTVColors() }
 #endif
       .overlay {
         // Full-page error only when there is nothing to paint. Under a hero drawn from
@@ -2358,7 +2356,8 @@ struct MediaItemView: View {
     return PageBackdrop(id: Route.backdropKey(itemID: itemModel.mediaItemId),
                         imageURLs: tvBackdropURLs,
                         placeholderURLs: backdropPlaceholders,
-                        meshColors: style == .colors ? tvColors : nil,
+                        usesColors: style == .colors,
+                        meshColors: style == .colors ? tvSeedColors : nil,
                         plainDetails: style == .none)
   }
 
@@ -2367,43 +2366,11 @@ struct MediaItemView: View {
                                          preferredBackdropURL: itemModel.heroBackdropURL)
   }
 
-  /// The pictures whose colours the page asks for; empty unless «Цвета картинки» is chosen.
-  private var tvColorSources: [URL] {
-    guard TitlePageBackgroundStyle(blurred: tvBackdropChosen, colors: tvColorBackdrop) == .colors else { return [] }
-    return tvBackdropURLs + backdropPlaceholders
-  }
-
-  /// The title's colours for the «Цвета картинки» backdrop, as on the Mac: the picture's
-  /// own (then the poster's) once a download has said them, the card's until then.
-  private var tvColors: ArtworkColors? {
-    tvFetchedColors
-      ?? tvColorSources.lazy.compactMap(Artwork.colors(for:)).first
+  /// Colours for the page until the poster or the picture is in and gives its own
+  /// (`ArtworkMesh`): remembered from an earlier download, else the card's.
+  private var tvSeedColors: ArtworkColors? {
+    (tvBackdropURLs + backdropPlaceholders).lazy.compactMap(Artwork.colors(for:)).first
       ?? cardPictureColors
-  }
-
-  private func loadTVColors() async {
-    let sources = tvColorSources
-    guard !sources.isEmpty else { return }
-    // Another picture's colours never stay up behind this one.
-    tvFetchedColors = nil
-    // Nothing to paint yet: the poster is the first to answer.
-    if tvColors == nil {
-      for url in backdropPlaceholders {
-        guard let colors = await Artwork.fetchColors(for: url) else { continue }
-        guard !Task.isCancelled else { return }
-        tvFetchedColors = colors
-        break
-      }
-    }
-    // After the picture itself: a new backdrop value while it loads restarts that load.
-    for url in sources {
-      guard !Task.isCancelled else { return }
-      guard (try? await Artwork.image(for: url, size: CGSize(width: 160, height: 90))) != nil,
-            let colors = await Artwork.fetchColors(for: url) else { continue }
-      guard !Task.isCancelled else { return }
-      tvFetchedColors = colors
-      return
-    }
   }
 
   /// The art the card that opened this page drew — its cover in the viewer's cover
