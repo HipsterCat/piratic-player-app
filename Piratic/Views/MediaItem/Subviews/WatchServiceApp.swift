@@ -10,9 +10,9 @@ import PiraticMetadata
 import UIKit
 
 /// A service's own app on Apple TV, which has no browser (`TVServiceApp`). In order: JustWatch's
-/// link into the app, the app's scheme, the title's web page where the app takes its site's
-/// links, the app itself, and for an app that is not there its page in the App Store, where the
-/// system's own download button is (StoreKit's product sheet does not exist on tvOS). Only a
+/// link into the app, the title's web page where the app takes its site's links, the app itself
+/// by its bundle id, its scheme, and for an app that is not there its page in the App Store,
+/// where the system's own download button is (StoreKit's product sheet does not exist on tvOS). Only a
 /// service with no Apple TV app is left without a way in.
 enum WatchServiceApp {
   /// Whether a press on the service leads anywhere.
@@ -53,13 +53,14 @@ enum WatchServiceApp {
 
   @MainActor static func open(_ app: TVServiceApp, page: URL?) async -> Bool {
     if app.opensPages, let page, TVServiceApp.find(page: page) == app, await UIApplication.shared.open(page) { return true }
+    // Before the scheme: both open the app at its start, and the scheme makes the system ask
+    // «Piratic wants to open…» first. YouTube's scheme opens the video itself.
+    if app != .youTube, InstalledAppLauncher.open(bundleID: app.bundleID) { return true }
     if let link = app.link(to: page), UIApplication.shared.canOpenURL(link) {
-      // «Piratic wants to open…» is asked once per app; «Cancel» there is an answer too, not
-      // an app that is missing.
+      // «Cancel» is an answer too, not an app that is missing.
       _ = await UIApplication.shared.open(link)
       return true
     }
-    if InstalledAppLauncher.open(bundleID: app.bundleID) { return true }
     guard let store = app.storeURL else { return false }
     return await UIApplication.shared.open(store)
   }
