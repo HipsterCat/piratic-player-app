@@ -28,22 +28,22 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertEqual(tab(-2, 4, 35, .unavailable).label, "4–35")
   }
 
-  /// Dated soon pills: episode-count (or season) counter first; short date beside calendar.
-  func testSoonPillCounterThenShortDate() {
+  /// Dated soon pills: the season's number first, never its episode count («Брачный токсин»
+  /// 2 with one episode read «1»); short date beside calendar.
+  func testSoonPillSeasonNumberThenShortDate() {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
     let date = calendar.date(from: DateComponents(year: 2027, month: 7, day: 27))!
     let soon = SeasonTab(id: -3, first: 4, last: 4, status: .soon,
-                         premiereDate: date, episodeCount: 8)
-    XCTAssertEqual(soon.label, "8")
-    XCTAssertEqual(soon.soonCounter, "8")
+                         premiereDate: date)
+    XCTAssertEqual(soon.label, "4")
+    XCTAssertEqual(soon.selectedLabel, "4")
+    XCTAssertNil(soon.selectedWord)
     XCTAssertNotNil(soon.premiereDateLabel)
     XCTAssertTrue(soon.premiereDateLabel?.contains("2027") == true)
     // Template form appends Russian «г.» — forced short format must not.
     XCTAssertFalse(soon.premiereDateLabel?.contains("г.") == true)
     XCTAssertFalse(soon.premiereDateLabel?.contains("July") == true)
-    let noCount = SeasonTab(id: -4, first: 4, last: 4, status: .soon, premiereDate: date)
-    XCTAssertEqual(noCount.label, "4")
   }
 
   /// Announced with a year only (South Park 30, TVmaze «Premieres: 2027»): «30 📅 2027».
@@ -52,9 +52,6 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertEqual(soon.premiereDateLabel, "2027")
     XCTAssertEqual(soon.label, "30")
     XCTAssertNil(SeasonTab(id: -6, first: 30, last: 30, status: .soon).premiereDateLabel)
-    // TMDB's empty season 30 says 0 episodes: the pill keeps the season number.
-    XCTAssertEqual(SeasonTab(id: -7, first: 30, last: 30, status: .soon,
-                             premiereYear: 2027, episodeCount: 0).label, "30")
   }
 
   func testOnlySeasonsNotOnKinoPubCarryAGlyph() {

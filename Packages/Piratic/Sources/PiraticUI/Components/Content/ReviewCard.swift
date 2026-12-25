@@ -70,17 +70,29 @@ public struct ReviewPresentation: Hashable, Sendable {
   /// The author's score on `scale` stars.
   let score: Double?
   let scoreText: String?
-  /// Stars in the author's scale: ten for Must, whose users rate out of ten (Sasha,
-  /// 2026-11-30); five elsewhere, Trakt's ten halved as before.
+  /// Stars in the author's scale: ten for Must and Yandex, whose users rate out of ten
+  /// (Sasha, 2026-11-30, 2026-12-25); five elsewhere, Trakt's ten halved as before.
   let scale: Int
   let source: MediaScoreLogo.Source
-  let sourceName: String
+  public let sourceName: String
   let counters: [Counter]
-  /// A critic's publication, whose name or logo heads the review.
+  /// A critic's publication, whose name or logo stands across from the score.
   var publication: String? { review.publication }
   var publicationScore: String? { review.publicationScore }
+  /// The critic, where the site names one: without a name `author` is the publication again.
+  var critic: String? {
+    publication != nil && !review.author.isEmpty && review.author != publication ? review.author : nil
+  }
+  /// The verdict of a critic who gave no score, unless the tomato before it says it already.
+  var publicationFace: Tone? {
+    publicationScore == nil && review.source != .rottenTomatoes ? tone : nil
+  }
   /// Replies, likes or votes to show (`ReviewCounters`).
   public var hasCounters: Bool { !counters.isEmpty }
+  /// A card or a row in a list leaves out what nobody has pressed yet; the opened review
+  /// keeps its glyphs, without a zero (Sasha, 2026-12-25).
+  var countedCounters: [Counter] { counters.filter { !$0.value.isEmpty } }
+  public var hasCountedCounters: Bool { !countedCounters.isEmpty }
 
   public var body: AttributedString { Self.text(review.body, isMarkdown: Self.isMarkdown(review)) }
 
@@ -118,7 +130,7 @@ public struct ReviewPresentation: Hashable, Sendable {
     date = Self.date(review, locale: locale)
     tone = review.sentiment.map { $0.lowercased() }.flatMap(Tone.init(rawValue:))
     toneTitle = tone?.title(locale: locale)
-    let scale = review.source == .must ? 10 : 5
+    let scale = review.source == .must || review.source == .yandex ? 10 : 5
     self.scale = scale
     score = review.authorRating.flatMap { rating in
       guard (1...10).contains(rating) else { return nil }
@@ -151,7 +163,7 @@ public struct ReviewPresentation: Hashable, Sendable {
       source = .metacritic
       sourceName = "Metacritic"
     case .rottenTomatoes:
-      source = .rottenTomatoesFresh
+      source = tone == .negative ? .rottenTomatoesRotten : .rottenTomatoesFresh
       sourceName = "Rotten Tomatoes"
     default:
       source = .kinopoisk
@@ -181,13 +193,12 @@ public struct ReviewPresentation: Hashable, Sendable {
                           symbol: review.source == .must ? "hand.raised" : "hand.thumbsup",
                           leadingSymbol: nil, sign: 0))
     default:
-      // Always there, «0» included, as MyShows draws it: the hollow thumbs say the viewer
-      // has not voted either way.
+      // As MyShows draws it: the hollow thumbs say the viewer has not voted either way.
       let up = review.helpfulVotes
       let down = review.unhelpfulVotes
       let sum = up - down
       let number = abs(sum).formatted(.number.locale(locale))
-      let value = sum > 0 ? "+\(number)" : sum < 0 ? "\u{2212}\(number)" : number
+      let value = sum > 0 ? "+\(number)" : sum < 0 ? "\u{2212}\(number)" : ""
       // MyShows publishes only the sum; the others both counts, read out in full.
       let label: String
       if review.source == .myShows {
@@ -260,8 +271,9 @@ struct PublicationLogo: Equatable {
   /// two or three lines taller. 1 at five to one.
   var relativeHeight: CGFloat { min(max((5 / aspect).squareRoot(), 0.65), 1.35) }
 
-  /// Media.xcassets/publications, each with its own proportions.
-  private static let logos: [String: (String, CGFloat)] = [
+  /// Media.xcassets/publications, each with its own proportions: a replaced file needs its
+  /// new width over height here, or the logo is squeezed into the old one's box.
+  static let logos: [String: (String, CGFloat)] = [
     "ap": ("associatedpress", 1.13),
     "associatedpress": ("associatedpress", 1.13),
     "avclub": ("avclub", 2.53),
@@ -270,7 +282,7 @@ struct PublicationLogo: Equatable {
     "bbcculture": ("bbc", 3.50),
     "chicagosuntimes": ("chicagosuntimes", 12.05),
     "collider": ("collider", 3.07),
-    "commonsensemedia": ("commonsensemedia", 2.43),
+    "commonsensemedia": ("commonsensemedia", 9.21),
     "dailytelegraph": ("telegraph", 6.11),
     "empire": ("empire", 3.79),
     "entertainmentweekly": ("entertainmentweekly", 4.71),
@@ -374,16 +386,14 @@ public struct ReviewCard: View {
 /// button for the bar (Sasha, 2026-11-30).
 public struct ReviewReadingContent: View {
   let review: ReviewPresentation
-  var sourceURL: URL?
   /// The author's picture, or the caller's initials disc: drawn left of the byline.
   var avatar: AnyView?
 
   @Environment(\.locale) private var locale
   @ScaledMetric(relativeTo: .footnote) private var markHeight: CGFloat = 16
 
-  public init(review: ReviewPresentation, sourceURL: URL? = nil, avatar: AnyView? = nil) {
+  public init(review: ReviewPresentation, avatar: AnyView? = nil) {
     self.review = review
-    self.sourceURL = sourceURL
     self.avatar = avatar
   }
 
@@ -420,13 +430,7 @@ public struct ReviewReadingContent: View {
   /// Where it was posted in the left corner, the reactions in the right one.
   private var footer: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Group {
-        if let sourceURL {
-          Link(destination: sourceURL) { source }
-        } else {
-          source
-        }
-      }
+      source
       Spacer(minLength: 0)
       if !review.counters.isEmpty {
         ReviewCounters(review: review)
@@ -438,8 +442,11 @@ public struct ReviewReadingContent: View {
 
   private var source: some View {
     HStack(spacing: 6) {
-      MediaScoreLogo(review.source, height: markHeight, style: .color)
-        .accessibilityHidden(true)
+      // A critic's review carries the mark in its heading.
+      if review.publication == nil {
+        MediaScoreLogo(review.source, height: markHeight, style: .color)
+          .accessibilityHidden(true)
+      }
       Text(verbatim: review.sourceName)
     }
   }
@@ -579,9 +586,9 @@ private extension ReviewPresentation {
   }
 }
 
-/// A critic's review is headed by where it was published, the logo where we have one, and the
-/// score on a plate at the other end (Sasha, 2026-12-23). Without a score, the face says how
-/// it was meant.
+/// A critic's review is headed as Rotten Tomatoes heads it: the site's mark and the score in
+/// bold, and across from them the publication's logo, or its name where we have none (Sasha,
+/// 2026-12-25).
 private struct PublicationHeading: View {
   let review: ReviewPresentation
   let textStyle: Font.TextStyle
@@ -596,23 +603,22 @@ private struct PublicationHeading: View {
 
   var body: some View {
     HStack(spacing: 8) {
-      name
-      Spacer(minLength: 0)
+      MediaScoreLogo(review.source, height: logoHeight * 1.35, style: .color)
+        .accessibilityLabel(Text(verbatim: review.sourceName))
       if let score = review.publicationScore {
         Text(verbatim: score)
-          .font(.system(textStyle == .subheadline ? .caption : .subheadline).weight(.semibold))
+          .font(.system(textStyle == .subheadline ? .title2 : .title).bold())
           .monospacedDigit()
           .lineLimit(1)
           .fixedSize()
-          .padding(.horizontal, 8)
-          .padding(.vertical, 3)
-          .background(.quaternary, in: .capsule)
-      } else if let face = review.face {
-        face.font(.system(textStyle))
+      } else if review.publicationFace != nil, let face = review.face {
+        face.font(.system(textStyle == .subheadline ? .title2 : .title))
       }
+      Spacer(minLength: 8)
+      name
     }
     // One height for logos and names, so the texts under them start level.
-    .frame(height: logoHeight * 1.35)
+    .frame(height: logoHeight * 1.5)
     .foregroundStyle(Color.Piratic.text)
   }
 
@@ -625,7 +631,7 @@ private struct PublicationHeading: View {
         .resizable()
         .scaledToFit()
         .frame(maxWidth: logoHeight * logo.relativeHeight * logo.aspect, maxHeight: logoHeight * logo.relativeHeight,
-               alignment: .leading)
+               alignment: .trailing)
         .accessibilityLabel(Text(verbatim: publication))
     } else {
       Text(verbatim: publication)
@@ -680,15 +686,22 @@ private struct ReviewFooter: View {
   }()
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack {
-        attribution.fixedSize()
-        Spacer(minLength: 8)
-        counters.fixedSize()
-      }
-      VStack(alignment: .leading, spacing: 6) {
+    Group {
+      if review.hasCountedCounters {
+        ViewThatFits(in: .horizontal) {
+          HStack {
+            attribution.fixedSize()
+            Spacer(minLength: 8)
+            counters.fixedSize()
+          }
+          VStack(alignment: .leading, spacing: 6) {
+            attribution
+            counters.frame(maxWidth: .infinity, alignment: .trailing)
+          }
+        }
+      } else {
+        // No reactions to move to a second line: a critic's long name is cut.
         attribution
-        counters.frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
     .font(InfoPopupMetrics.captionFont)
@@ -699,8 +712,14 @@ private struct ReviewFooter: View {
     HStack(spacing: showsByline ? 8 : 6) {
       if let sourceURL {
         Link(destination: sourceURL) { source }
-      } else {
+      } else if showsByline || review.publication == nil {
         source
+      } else if let critic = review.critic {
+        // A critic's card carries the mark in its heading: the critic's name stands here.
+        Text(verbatim: critic)
+          .fontWeight(.medium)
+          .lineLimit(1)
+          .truncationMode(.tail)
       }
       if showsByline, !review.review.author.isEmpty {
         Text(verbatim: "•")
@@ -711,6 +730,8 @@ private struct ReviewFooter: View {
       }
       if let date {
         Text(verbatim: date)
+          .lineLimit(1)
+          .layoutPriority(1)
       }
     }
   }
@@ -737,16 +758,19 @@ private struct ReviewFooter: View {
   }
 
   private var counters: some View {
-    ReviewCounters(review: review)
+    ReviewCounters(review: review, countedOnly: true)
   }
 }
 
 /// A review's reactions: replies, likes, the signed sum of likes and dislikes.
 public struct ReviewCounters: View {
   let review: ReviewPresentation
+  /// A list's cards and rows: only the reactions someone has left.
+  let countedOnly: Bool
 
-  public init(review: ReviewPresentation) {
+  public init(review: ReviewPresentation, countedOnly: Bool = false) {
     self.review = review
+    self.countedOnly = countedOnly
   }
 
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -756,7 +780,7 @@ public struct ReviewCounters: View {
       ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
       : AnyLayout(HStackLayout(spacing: 10))
     return layout {
-      ForEach(review.counters) { counter in
+      ForEach(countedOnly ? review.countedCounters : review.counters) { counter in
         HStack(spacing: counter.kind == .votes ? 6 : 4) {
           if let leading = counter.leadingSymbol {
             Image(systemName: leading)

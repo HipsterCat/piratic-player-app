@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": [
+    "На медленной сети оценки больше не теряются: страница дожидается их и добавляет, когда они придут"
+  ],
+  "en": [
+    "Ratings no longer go missing on a slow network: they join the page when they arrive"
+  ]
+}

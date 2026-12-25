@@ -955,6 +955,20 @@ struct SeasonsRailView: View {
     return (number, date, year, poster)
   }
 
+  /// The day (or year) of season `number`, when none of it is out yet. Nil for one on the air:
+  /// its next episode is dated ahead too, but is not its first.
+  static func premiereAhead(of number: Int, metadata: TitleMetadata,
+                            now: Date = Date()) -> (date: Date?, year: Int?)? {
+    if let next = metadata.nextEpisode, next.seasonNumber == number, next.episodeNumber > 1 { return nil }
+    let aired = metadata.seasonSummaries.contains {
+      $0.seasonNumber == number && ($0.airDate.map { $0 <= now } ?? false)
+    }
+    guard number > 0, !aired,
+          let soon = announcedSeason(after: number - 1, metadata: metadata, now: now),
+          soon.number == number, soon.date != nil || soon.year != nil else { return nil }
+    return (soon.date, soon.year)
+  }
+
   /// Every season kino.pub has, then what the rail's trailing cards stand for: the run of
   /// seasons it lacks («4–7», one tab however many) and the announced one. The strip and
   /// the rail read the same `trailingCards`, so a tab always has a card to scroll to.
@@ -967,6 +981,13 @@ struct SeasonsRailView: View {
     var claimed = Set<Int>()
     let kino = kinoSeasons.map { season -> SeasonTab in
       let number = Self.chipNumber(for: season, alignment: alignment, claimed: &claimed)
+      // A page built from TMDB has the announced season among its own: its day goes on the
+      // pill there too, as past Кинопаб's last season.
+      if isCatalogOnly, season.id != seasons.first(where: { $0.number > 0 })?.id,
+         let soon = Self.premiereAhead(of: number, metadata: externalMetadata) {
+        return SeasonTab(id: season.id, first: number, last: number, status: .soon,
+                         premiereDate: soon.date, premiereYear: soon.year)
+      }
       return SeasonTab(id: season.id, first: number, last: number, status: .available)
     }
     // The stand-ins for the seasons kino.pub lacks: one «4–7» pill however many.
@@ -979,10 +1000,8 @@ struct SeasonsRailView: View {
       case .missingSeasons(let from, let to, _, _, _):
         return SeasonTab(id: entry.id, first: from, last: to, status: .unavailable)
       case .upcomingSeason(let number, let date, let year, _):
-        let episodes = externalMetadata.seasonSummaries
-          .first { $0.seasonNumber == number }?.episodeCount
         return SeasonTab(id: entry.id, first: number, last: number, status: .soon,
-                         premiereDate: date, premiereYear: year, episodeCount: episodes)
+                         premiereDate: date, premiereYear: year)
       case .playable, .unavailable, .placeholder:
         return nil
       }
@@ -1321,7 +1340,7 @@ struct SeasonsRailView: View {
   /// season (Sasha, 2026-10-30).
   private func pick(_ tab: SeasonTab, proxy: ScrollViewProxy) {
 #if !os(tvOS)
-    // One season kino.pub lacks («4 🔒», or the announced «8 📅»): its Info, on «Сезон».
+    // One season kino.pub lacks («4 🔒», or the announced «5 📅»): its Info, on «Сезон».
     // A run («4–7») goes to its seasons' cards (Sasha, 2026-12-08).
     if tab.status != .available, tab.first == tab.last {
       presentSeasonInfo(standInInfo(for: tab))
@@ -4110,8 +4129,12 @@ extension SeasonsRailView {
           }.flatMap { $0 > Date() ? $0 : nil }
           return SeasonTab(id: season.seasonNumber, first: season.seasonNumber, last: season.seasonNumber,
                            status: premiere == nil ? .available : .soon,
-                           premiereDate: premiere, episodeCount: season.episodeCount)
+                           premiereDate: premiere)
         }
+    }
+
+    private static func episodeCount(_ tab: SeasonTab, _ metadata: TitleMetadata) -> Int? {
+      metadata.seasonSummaries.first { $0.seasonNumber == tab.first }?.episodeCount
     }
 
     /// The season that is on now: the next episode's, else the last one out.
@@ -4130,7 +4153,7 @@ extension SeasonsRailView {
         } else {
           SeasonTabStrip(tabs: tabs, selectedID: Self.openingTab(tabs, metadata)?.id, inset: pageInset,
                          title: tabs.count == 1 ? SeasonText(tabs[0].first).formatted(.long) : nil,
-                         count: tabs.count == 1 ? tabs[0].episodeCount.map(String.init) : nil,
+                         count: tabs.count == 1 ? Self.episodeCount(tabs[0], metadata).map(String.init) : nil,
                          onSelect: { _ in })
         }
         ScrollView(.horizontal, showsIndicators: false) {
@@ -4484,8 +4507,7 @@ struct EpisodeInfoContent: Equatable {
     }
     // The marks' colours as on the title page (MediaItemDetailSections.externalScoreItems).
     if let rt = siteRatings?.rottenTomatoes {
-      let logo: MediaScoreLogo.Source = rt >= 90 ? .rottenTomatoesCertified
-        : rt >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+      let logo = MediaScoreLogo.Source.tomatometer(rt)
       // The marks print 0…10 as a percent (×10).
       extras.append(.init(source: logo, score: rt / 10, votes: siteRatings?.rottenTomatoesVotes))
     }
@@ -5282,8 +5304,9 @@ private struct EpisodeCommentView: View {
           .lineLimit(lineLimit)
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
-        if presentation.hasCounters {
-          ReviewCounters(review: presentation)
+        // A row of the list leaves out reactions nobody has left (Sasha, 2026-12-25).
+        if lineLimit == nil ? presentation.hasCounters : presentation.hasCountedCounters {
+          ReviewCounters(review: presentation, countedOnly: lineLimit != nil)
             .font(InfoPopupMetrics.captionFont)
             .foregroundStyle(.secondary)
             .padding(.top, 2)
