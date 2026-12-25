@@ -33443,6 +33443,23 @@
         }
       }
     },
+    "Settings_Tip_TitlePageBackground_TV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What lies under the seasons and rows below the main picture. Blurred picture: a blurred copy of it. Picture colours: a soft gradient of its colours. None: a plain system background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что лежит под сезонами и рядами ниже главной картинки. Размытая картинка: её размытая копия. Цвета картинки: мягкий градиент из её цветов. Без фона: обычный системный фон."
+          }
+        }
+      }
+    },
     "Settings_Tip_VideoAudio" : {
       "extractionState" : "manual",
       "localizations" : {

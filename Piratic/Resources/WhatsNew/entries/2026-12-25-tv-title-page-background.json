@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "new",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "В настройках внешнего вида можно выбрать фон детальной страницы: размытие, цвета или без фона"
+  ],
+  "en": [
+    "Appearance settings now let you pick the title page background: blur, picture colours or none"
+  ]
+}

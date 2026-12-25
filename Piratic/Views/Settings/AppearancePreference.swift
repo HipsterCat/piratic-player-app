@@ -78,7 +78,7 @@ enum TVNavigationStyle: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
-/// Settings › Appearance › «Размытый фон детальной страницы» (iOS, iPadOS, macOS; Sasha,
+/// Settings › Appearance › «Размытый фон детальной страницы» (Sasha,
 /// 2026-11-30, from another app's title page): the hero's picture fades out into a
 /// blurred, darkened copy of itself that stays behind the whole page, and the page is
 /// dark over it. On by default since 2026-12-03 (Sasha): the page opens on a blurred copy
@@ -88,14 +88,21 @@ enum TitlePageBackdropPreference {
   static let storageKey = "titlePage.blurredBackdrop"
   private static let diagnosticsKey = "featureFlag.titleBlurredBackdrop"
 
-  static var isBlurred: Bool {
-#if os(tvOS)
-    false
-#else
+  /// What the viewer chose, on every platform.
+  static var isChosen: Bool {
     let defaults = UserDefaults.standard
     return defaults.object(forKey: storageKey) as? Bool
       ?? defaults.object(forKey: diagnosticsKey) as? Bool
       ?? true
+  }
+
+  /// Whether the page itself draws the blurred backdrop and goes dark over it. Never on
+  /// tvOS: there the picture and its blurred copy are the app's `PageBackdrop`.
+  static var isBlurred: Bool {
+#if os(tvOS)
+    false
+#else
+    isChosen
 #endif
   }
 }
@@ -126,11 +133,32 @@ enum TitlePageBackgroundStyle: String, CaseIterable, Identifiable, Sendable {
     self = !blurred ? .none : colors ? .colors : .blurred
   }
 
+  /// Stored as the two switches; the tvOS settings read and write it here.
+  static var current: TitlePageBackgroundStyle {
+    get {
+      TitlePageBackgroundStyle(blurred: TitlePageBackdropPreference.isChosen,
+                               colors: ArtworkColorBackdropPreference.isOn)
+    }
+    set {
+      UserDefaults.standard.set(newValue != .none, forKey: TitlePageBackdropPreference.storageKey)
+      UserDefaults.standard.set(newValue == .colors, forKey: ArtworkColorBackdropPreference.storageKey)
+    }
+  }
+
   var titleKey: LocalizedStringKey {
     switch self {
     case .blurred: return "TitlePageBackground_Blurred"
     case .colors: return "TitlePageBackground_Colors"
     case .none: return "TitlePageBackground_None"
+    }
+  }
+
+  /// Localized label for non-SwiftUI chrome (TVSettingKit formatters).
+  var localizedTitle: String {
+    switch self {
+    case .blurred: return String(localized: "TitlePageBackground_Blurred")
+    case .colors: return String(localized: "TitlePageBackground_Colors")
+    case .none: return String(localized: "TitlePageBackground_None")
     }
   }
 }

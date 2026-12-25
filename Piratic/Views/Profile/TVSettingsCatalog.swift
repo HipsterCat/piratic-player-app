@@ -1154,6 +1154,13 @@ final class TVSettingsCatalog {
                              label: { value in
                                (value as? String).flatMap(AppearancePreference.init(rawValue:))?.localizedTitle
                              })),
+        TSKRow(title: "Title page background".localized,
+               description: "Settings_Tip_TitlePageBackground_TV".localized,
+               kind: .choice(key: "titlePageBackground",
+                             values: TitlePageBackgroundStyle.allCases.map { $0.rawValue as NSString },
+                             label: { value in
+                               (value as? String).flatMap(TitlePageBackgroundStyle.init(rawValue:))?.localizedTitle
+                             })),
         TSKRow(title: "Вкладки и Главная",
                description: "Включение, отключение и сортировка вкладок верхнего меню и секций Главной страницы.",
                kind: .action(pushes: true) { [unowned self] in self.open(.tabs) },
@@ -2869,6 +2876,12 @@ final class TVSettingsCatalog {
                  guard let raw = value as? String,
                        AppearancePreference(rawValue: raw) != nil else { return }
                  defaults.set(raw, forKey: AppearancePreference.storageKey)
+               })
+    store.bind("titlePageBackground",
+               get: { TitlePageBackgroundStyle.current.rawValue as NSString },
+               set: { value in
+                 guard let style = (value as? String).flatMap(TitlePageBackgroundStyle.init(rawValue:)) else { return }
+                 TitlePageBackgroundStyle.current = style
                })
     store.bind("cardRatingPlacement",
                get: { MediaCardDisplayPreferences.ratingPlacement.rawValue as NSString },
