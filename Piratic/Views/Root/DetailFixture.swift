@@ -661,6 +661,8 @@ struct DetailFixtureRoot: View {
   }
 #endif
 
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
+
   private var stack: some View {
     NavigationStack(path: pathBinding) {
       VStack(alignment: .leading, spacing: 24) {
@@ -675,6 +677,8 @@ struct DetailFixtureRoot: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .appRouteDestinations(zoom: zoom)
     }
+    // What a card's Play has to ask (`-PIRATICFixtureCard`).
+    .mediaCardNewFolderAlert(cardMenu)
     .environment(\.zoomTransitionNamespace, zoom)
     // What the real tabs hand down (`TabsNavigationView`): the same rails, and the hook
     // the TVUIKit ones push through rather than a `NavigationLink`.
@@ -696,7 +700,7 @@ struct DetailFixtureRoot: View {
         if let source = DebugLaunch.fixtureSource { VersionSourceStore.shared.record(source, for: item.id) }
         // A card plays only in an active app.
         try? await Task.sleep(for: .seconds(2))
-        MediaCardMenuCoordinator(appContext: appContext).play(MediaCard(item), navigation: navigationState)
+        cardMenu.play(MediaCard(item), navigation: navigationState)
         return
       }
       // `-PIRATICFixtureOpenByID YES`: as a Continue Watching card opens a title — by id,

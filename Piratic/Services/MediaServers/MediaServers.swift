@@ -24,19 +24,16 @@ final class MediaServers {
     let isSeries: Bool
   }
 
-  private struct Loaded {
-    let index: MediaServerIndex
-    let date: Date
-  }
-
   /// A library is read again after this long; till then a title is looked up in memory.
   private static let freshness: TimeInterval = 10 * 60
   /// A server that did not answer is left alone for this long: every page would wait for it.
   private static let silence: TimeInterval = 60
 
-  private var indexes: [IndexKey: Loaded] = [:]
+  /// What the servers have, known between launches too.
+  private let cache = MediaServerCache()
   private var loading: [IndexKey: Task<MediaServerIndex, Error>] = [:]
   private var silentUntil: [UUID: Date] = [:]
+  private var answeredAt: [UUID: Date] = [:]
   private var relocating: [UUID: Task<TVSource?, Never>] = [:]
   /// When a server used away from home was last looked for nearer.
   private var lookedNearer: [UUID: Date] = [:]
@@ -45,14 +42,40 @@ final class MediaServers {
 
   // MARK: - Finding
 
-  /// The title on every connected server that has it, in the order they were added.
-  func titles(for ids: MediaServerIDs) async -> [MediaServerTitle] {
+  /// Reads what is kept of the servers' libraries, so that `knownTitles` can answer.
+  func readKept() async {
+    await cache.load(TVSourceStore.shared.servers.map(\.id))
+  }
+
+  /// The title on every server known to have it, without asking any.
+  func knownTitles(for ids: MediaServerIDs) -> [MediaServerTitle] {
+    TVSourceStore.shared.servers.compactMap { knownTitle(for: ids, on: $0) }
+  }
+
+  private func knownTitle(for ids: MediaServerIDs, on source: TVSource) -> MediaServerTitle? {
+    guard let items = cache.index(isSeries: ids.isSeries, on: source.id)?.value.items(for: ids), !items.isEmpty else { return nil }
+    guard ids.isSeries else { return MediaServerTitle(source: source, itemIDs: items) }
+    let episodes = items.flatMap { cache.episodes(ofSeries: $0, on: source.id) ?? [] }
+    return episodes.isEmpty ? nil : MediaServerTitle(source: source, itemIDs: items, episodes: episodes)
+  }
+
+  /// What is known of the film's or the episode's files, the biggest picture first; empty
+  /// until they were read once.
+  func knownCopies(of title: MediaServerTitle, season: Int?, episode: Int?) -> [MediaServerCopy] {
+    Self.sorted(title.items(season: season, episode: episode).flatMap { cache.copies(of: $0, on: title.source.id) ?? [] })
+  }
+
+  /// The title on every connected server that has it, in the order they were added. One that
+  /// does not answer is still known to have what it had. `rereading`: what is known turned out
+  /// wrong, the servers' lists are read again.
+  func titles(for ids: MediaServerIDs, rereading: Bool = false) async -> [MediaServerTitle] {
     guard !ids.keys.isEmpty else { return [] }
+    await readKept()
     let sources = TVSourceStore.shared.servers
     for source in sources { returnNearer(source) }
     let found = await withTaskGroup(of: (Int, MediaServerTitle?).self) { group in
       for (offset, source) in sources.enumerated() {
-        group.addTask { (offset, await self.title(for: ids, on: source)) }
+        group.addTask { (offset, await self.title(for: ids, on: source, rereading: rereading)) }
       }
       var found: [Int: MediaServerTitle] = [:]
       for await (offset, title) in group { found[offset] = title }
@@ -61,33 +84,50 @@ final class MediaServers {
     return sources.indices.compactMap { found[$0] }
   }
 
-  private func title(for ids: MediaServerIDs, on source: TVSource) async -> MediaServerTitle? {
+  private func title(for ids: MediaServerIDs, on source: TVSource, rereading: Bool) async -> MediaServerTitle? {
+    let known = knownTitle(for: ids, on: source)
+    // Silent a moment ago: what is known of it, without the wait.
+    if !rereading, known != nil, let until = silentUntil[source.id], until > Date() { return known }
     do {
-      let items = try await items(for: ids, on: source)
-      guard !items.isEmpty else { return nil }
-      var title = MediaServerTitle(source: source, itemIDs: items)
-      if ids.isSeries {
-        for item in items {
-          title.episodes += try await ask(source) { try await $0.episodes(ofSeries: item) }
-        }
-        guard !title.episodes.isEmpty else { return nil }
-      }
-      return title
+      let items = try await items(for: ids, on: source, rereading: rereading)
+      guard ids.isSeries else { return items.isEmpty ? nil : MediaServerTitle(source: source, itemIDs: items) }
+      if let title = try await series(items, on: source) { return title }
+      // The series known by these items may have been added anew under others.
+      guard known != nil, !rereading else { return nil }
+      return try await series(try await self.items(for: ids, on: source, rereading: true), on: source)
     } catch {
-      if !Self.isCancelled(error) {
-        Logger.app.info("media server \(source.kind.rawValue, privacy: .public): lookup failed (\(Self.reason(error), privacy: .public))")
-      }
-      return nil
+      guard !Self.isCancelled(error) else { return known }
+      Logger.app.info("media server \(source.kind.rawValue, privacy: .public): lookup failed (\(Self.reason(error), privacy: .public))")
+      return known
     }
+  }
+
+  /// The series with its episodes; nil when the server has none under these items.
+  private func series(_ items: [String], on source: TVSource) async throws -> MediaServerTitle? {
+    var title = MediaServerTitle(source: source, itemIDs: items)
+    for item in items {
+      do {
+        title.episodes += try await readEpisodes(ofSeries: item, on: source)
+      } catch let error where Self.failure(error) == .noFile {
+        cache.keep([], ofSeries: item, on: source.id)
+      }
+    }
+    return title.episodes.isEmpty ? nil : title
+  }
+
+  private func readEpisodes(ofSeries item: String, on source: TVSource) async throws -> [MediaServerEpisode] {
+    let episodes = try await ask(source) { try await $0.episodes(ofSeries: item) }
+    cache.keep(episodes, ofSeries: item, on: source.id)
+    return episodes
   }
 
   /// A known item is answered from memory, however old, while a stale list is read again
   /// behind it; one not in a stale list waits for the fresh one (it may have just been added).
-  private func items(for ids: MediaServerIDs, on source: TVSource) async throws -> [String] {
+  private func items(for ids: MediaServerIDs, on source: TVSource, rereading: Bool) async throws -> [String] {
     let key = IndexKey(sourceID: source.id, isSeries: ids.isSeries)
-    if let loaded = indexes[key] {
-      let known = loaded.index.items(for: ids)
-      if Date().timeIntervalSince(loaded.date) < Self.freshness { return known }
+    if !rereading, let kept = cache.index(isSeries: ids.isSeries, on: source.id) {
+      let known = kept.value.items(for: ids)
+      if Date().timeIntervalSince(kept.readAt) < Self.freshness { return known }
       if !known.isEmpty {
         Task { _ = try? await index(key, of: source) }
         return known
@@ -98,7 +138,10 @@ final class MediaServers {
     // error other than the network's (an old version) leaves it to the index.
     do {
       let found = try await ask(source) { try await $0.lookup(ids) }
-      if !found.isEmpty { return found }
+      if !found.isEmpty {
+        cache.keep(items: found, for: ids, on: source.id)
+        return found
+      }
     } catch let error where !(error is URLError || error is CancellationError) {}
     return try await index(key, of: source).items(for: ids)
   }
@@ -112,7 +155,7 @@ final class MediaServers {
     let index = try await task.value
     // Counts alone: names and addresses of the viewer's servers stay out of the log.
     Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(index.items.count) ids of \(key.isSeries ? "series" : "films", privacy: .public)")
-    indexes[key] = Loaded(index: index, date: Date())
+    cache.keep(index, isSeries: key.isSeries, on: source.id)
     return index
   }
 
@@ -120,9 +163,15 @@ final class MediaServers {
   func copies(of title: MediaServerTitle, season: Int?, episode: Int?) async throws -> [MediaServerCopy] {
     var copies: [MediaServerCopy] = []
     for item in title.items(season: season, episode: episode) {
-      copies += try await ask(title.source) { try await $0.copies(of: item) }
+      let found = try await ask(title.source) { try await $0.copies(of: item) }
+      cache.keep(found, of: item, on: title.source.id)
+      copies += found
     }
-    return copies.enumerated().sorted { lhs, rhs in
+    return Self.sorted(copies)
+  }
+
+  private static func sorted(_ copies: [MediaServerCopy]) -> [MediaServerCopy] {
+    copies.enumerated().sorted { lhs, rhs in
       let left = lhs.element.lines ?? 0, right = rhs.element.lines ?? 0
       return left == right ? lhs.offset < rhs.offset : left > right
     }.map(\.element)
@@ -146,8 +195,82 @@ final class MediaServers {
   }
 
   func episodes(ofSeries itemID: String, on source: TVSource) async -> [MediaServerEpisode] {
-    (try? await ask(source) { try await $0.episodes(ofSeries: itemID) }) ?? []
+    (try? await readEpisodes(ofSeries: itemID, on: source)) ?? []
   }
+
+  // MARK: - The library on the device
+
+  /// A library read at the last launch is good enough for this long; a title that is not in it
+  /// is looked for anyway.
+  private static let libraryAge: TimeInterval = 6 * 3600
+  /// The row shows a dozen cards; the files of the first are read ahead.
+  private static let aheadLimit = 8
+
+  /// Behind «Продолжить»: the servers' lists, when they are old, and the episodes and files of
+  /// the places on the row, so that their cards and pages open from what is known.
+  func readAhead(_ places: [(source: TVSource, place: MediaServerPlace)]) async {
+    await readKept()
+    for (source, place) in places.prefix(Self.aheadLimit) {
+      if let until = silentUntil[source.id], until > Date() { continue }
+      if let series = place.seriesID, cache.episodes(ofSeries: series, on: source.id) == nil {
+        _ = await episodes(ofSeries: series, on: source)
+      }
+      if cache.copies(of: place.itemID, on: source.id) == nil,
+         let copies = try? await ask(source, { try await $0.copies(of: place.itemID) }) {
+        cache.keep(copies, of: place.itemID, on: source.id)
+      }
+    }
+    for source in TVSourceStore.shared.servers {
+      for isSeries in [false, true] {
+        let readAt = cache.index(isSeries: isSeries, on: source.id)?.readAt ?? .distantPast
+        // The connection is the player's while something plays.
+        guard Date().timeIntervalSince(readAt) > Self.libraryAge, PlaybackSession.shared.currentManager == nil else { continue }
+        _ = try? await index(IndexKey(sourceID: source.id, isSeries: isSeries), of: source)
+      }
+    }
+  }
+
+  /// The server was removed from this device: nothing of it stays.
+  func forget(_ id: UUID) { cache.forget(id) }
+
+  // MARK: - Is it on
+
+  /// Whether a server of this service answers at all, told within seconds: a press must not
+  /// wait out a whole request to one that is off. Plex is looked for at its other addresses.
+  func answers(_ sourceID: String) async -> Bool {
+    let sources = TVSourceStore.shared.servers.filter { $0.kind.rawValue == sourceID }
+    return await withTaskGroup(of: Bool.self) { group in
+      for source in sources { group.addTask { await self.answers(source) } }
+      for await answer in group where answer {
+        group.cancelAll()
+        return true
+      }
+      return false
+    }
+  }
+
+  func answers(_ source: TVSource) async -> Bool {
+    let current = TVSourceStore.shared.source(id: source.id) ?? source
+    // Asked without the token, as the address may belong to another machine by now.
+    var request = URLRequest(url: current.url.appending(path: current.kind == .plex ? "identity" : "System/Info/Public"))
+    request.timeoutInterval = Self.answerTime
+    if let answeredAt = answeredAt[source.id], Date().timeIntervalSince(answeredAt) < Self.answerHolds { return true }
+    silentUntil[source.id] = nil
+    do {
+      _ = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
+      answeredAt[source.id] = Date()
+      return true
+    } catch {
+      guard !Self.isCancelled(error), !Task.isCancelled else { return false }
+      if current.kind == .plex, await relocate(current) != nil { return true }
+      silentUntil[source.id] = Date() + Self.silence
+      return false
+    }
+  }
+
+  private static let answerTime: TimeInterval = 4
+  /// A card asks before it looks the title up, and its video asks again.
+  private static let answerHolds: TimeInterval = 10
 
   // MARK: - Playing
 
@@ -156,7 +279,10 @@ final class MediaServers {
   static func opening(of copies: [MediaServerCopy], titleID: Int, picks: MediaServerPicks = .shared,
                       maxLines: Int? = StreamQuality.current.maxHeight) -> (copy: MediaServerCopy, quality: MediaServerQuality?)? {
     let file = picks.file(for: titleID)
-    guard let copy = MediaServerCopy.chosen(from: copies, picked: file, maxLines: maxLines) else { return nil }
+    // Not picked, but watched: a better file that came to the server meanwhile does not take
+    // its place in the middle of a film.
+    let watched = file == nil ? copies.first { $0.id == picks.played(for: titleID)?.id && $0.fits(maxLines) } : nil
+    guard let copy = watched ?? MediaServerCopy.chosen(from: copies, picked: file, maxLines: maxLines) else { return nil }
     if let pick = picks.quality(for: titleID) {
       return (copy, MediaServerQuality.steps(for: copy).first { $0.id == pick })
     }
@@ -176,8 +302,10 @@ final class MediaServers {
         return .failed(ServerPlayFailure(source: title.source.kind.title, reason: .noFile))
       }
       file = original(copy, on: title.source)
-      return .play(try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
-                                   episode: episode, picked: picked, file: file))
+      let video = try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
+                                  episode: episode, picked: picked, file: file)
+      MediaServerPicks.shared.recordPlayed(copy, on: title.source.id, for: item.id)
+      return .play(video)
     } catch {
       if !Self.isCancelled(error) {
         Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): no stream (\(Self.reason(error), privacy: .public))")
