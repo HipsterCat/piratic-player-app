@@ -156,6 +156,7 @@ private struct ChoiceAlertAnchor: NSViewRepresentable {
 
   static func dismantleNSView(_ view: AnchorView, coordinator: Coordinator) {
     coordinator.view = nil
+    coordinator.stopWaiting()
     coordinator.close()
   }
 
@@ -176,11 +177,13 @@ private struct ChoiceAlertAnchor: NSViewRepresentable {
     weak var view: AnchorView?
     private var shown: NSAlert?
     private var isScheduled = false
+    private var sheetEnd: (any NSObjectProtocol)?
 
     init(_ parent: ChoiceAlertAnchor) { self.parent = parent }
 
     func sync() {
       if !parent.isPresented {
+        stopWaiting()
         close()
       } else if shown == nil, !isScheduled {
         // Out of the view update: a sheet runs the window's layout.
@@ -199,8 +202,27 @@ private struct ChoiceAlertAnchor: NSViewRepresentable {
       alert.window.sheetParent?.endSheet(alert.window, returnCode: .abort)
     }
 
+    /// AppKit queues a second sheet, and it would still come up after its owner took it down.
+    /// Asks again once the first one is gone.
+    private func waitForSheet(of window: NSWindow) {
+      guard sheetEnd == nil else { return }
+      sheetEnd = NotificationCenter.default.addObserver(forName: NSWindow.didEndSheetNotification,
+                                                        object: window, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated {
+          self?.stopWaiting()
+          self?.sync()
+        }
+      }
+    }
+
+    func stopWaiting() {
+      if let sheetEnd { NotificationCenter.default.removeObserver(sheetEnd) }
+      sheetEnd = nil
+    }
+
     private func present() {
       guard parent.isPresented, shown == nil, let window = view?.window, let content = parent.alert() else { return }
+      guard window.attachedSheet == nil else { return waitForSheet(of: window) }
       let alert = NSAlert()
       alert.messageText = content.title
       alert.informativeText = content.message ?? ""
