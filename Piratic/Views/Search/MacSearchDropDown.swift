@@ -203,7 +203,8 @@ final class MacSearchDropDown {
 
   func update(_ sections: [MacSearchSection], in window: NSWindow?) {
     self.sections = sections
-    self.window = window
+    // A view leaving the window as SwiftUI rebuilds it says nothing of the field.
+    if let window { self.window = window }
     if let highlighted, !rows.contains(where: { $0.id == highlighted }) { self.highlighted = nil }
     refresh()
   }
@@ -221,7 +222,8 @@ final class MacSearchDropDown {
       let center = NotificationCenter.default
       observers = [
         center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-          MainActor.assumeIsolated { self?.put(away: true) }
+          // Only if it stays so: the key can leave and come back within one pass.
+          DispatchQueue.main.async { if self?.window?.isKeyWindow == false { self?.put(away: true) } }
         },
         center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
           MainActor.assumeIsolated { self?.refresh() }
@@ -337,13 +339,15 @@ final class MacSearchDropDown {
   private var isShown: Bool { panel?.isVisible == true }
 
   private func refresh() {
-    guard isActive, isOpen, !rows.isEmpty, let window, let field = window.appSearchField else {
+    guard isActive, isOpen, !rows.isEmpty else {
       if let panel, panel.isVisible {
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
       }
       return
     }
+    // The sidebar can be without its field for a moment while the toolbar is rebuilt.
+    guard let window, let field = window.appSearchField else { return }
     let panel = panel ?? MacSearchPanel(dropDown: self)
     self.panel = panel
     // A child window does not take its parent's theme.
@@ -478,8 +482,8 @@ private struct MacSearchList: View {
             if let title = section.title {
               Text(verbatim: title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(EdgeInsets(top: 5, leading: 10, bottom: 3, trailing: 10))
+                .foregroundStyle(.tertiary)
+                .padding(EdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10))
                 .accessibilityAddTraits(.isHeader)
             }
             ForEach(section.rows) { row in
@@ -518,9 +522,9 @@ private struct MacSearchListRow: View {
     Button(action: pick) {
       MacSearchRowLabel(content: row.content)
         .foregroundStyle(isHighlighted ? AnyShapeStyle(Color(nsColor: .alternateSelectedControlTextColor))
-                                       : AnyShapeStyle(.primary))
+                                       : AnyShapeStyle(Color(nsColor: .textColor)))
         .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
           if isHighlighted {
