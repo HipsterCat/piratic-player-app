@@ -119,6 +119,9 @@ extension NavigationState {
     // Back to a place's root is the viewer's, though no page of it has been on screen.
     if location.path.isEmpty { pageDidAppear() }
     self[path: location.tab] = location.path
+    // As a pick in the sidebar: the field is Search's (Sasha, 2026-12-25). Forward to the
+    // results brings the query back.
+    if location.tab != .search { leaveSearch() }
   }
 
   func goBack(_ steps: Int = 1) {
