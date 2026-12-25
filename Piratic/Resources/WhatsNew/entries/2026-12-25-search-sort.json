@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Сортировка в поиске по всем источникам действует на все результаты"],
+  "en": ["Sorting a search across all sources now orders every result"]
+}

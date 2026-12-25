@@ -440,7 +440,7 @@ final class SearchTabsTests: XCTestCase {
   func testCountIsTheSourcesTotalOrWhatHasCome() {
     func found(_ number: String) -> String { String(format: "Catalog_Found".localized, number) }
     XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, reachedEnd: false), found("129"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, shown: 23, reachedEnd: false, addsMore: true), found("132+"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, shown: 23, reachedEnd: false, addsMore: true), found("129+"))
     XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: nil, reachedEnd: false), found("20+"))
     XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 0, total: 0, reachedEnd: true), "")
     // Every page is in: what the page shows, not the source's estimate.
@@ -473,7 +473,7 @@ final class SearchTabsTests: XCTestCase {
     XCTAssertFalse(tabs.search(for: .ivi) === tabs.search(for: .tmdb))
   }
 
-  private func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, votes: Int = 100, page: Int = 1,
+  fileprivate func hit(_ id: Int, series: Bool = false, year: Int, score: Double = 5, votes: Int = 100, page: Int = 1,
                    genres: Set<String> = []) -> UnifiedSearch.Hit {
     UnifiedSearch.Hit(card: MediaCard(id: -id, posterURL: "", title: "T\(id)", scores: MediaScores(tmdb: score, tmdbVotes: votes),
                                       isSeries: series, year: year, primaryAction: .openDetail),
@@ -504,6 +504,23 @@ final class SearchTabsTests: XCTestCase {
     let sorted = filters.apply(to: [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9, page: 2),
                                      hit(3, year: 2001, score: 10, votes: 1, page: 2)])
     XCTAssertEqual(UnifiedSearch.merge(hits: sorted, links: [:], kinopub: []).map(\.id), [-2, -1, -3])
+  }
+}
+
+extension SearchTabsTests {
+  /// The common list: a Kinopub card sorts by the TMDB score of the hit it stands for.
+  func testCommonListSortsKinopubCardsWithTMDBs() {
+    let filters = SearchResultsFilter()
+    let hits = [hit(1, year: 2000, score: 6), hit(2, year: 2001, score: 9)]
+    let links = ["movie/2": CatalogTitle(query: "tmdb:movie/2", kinopubIDs: [500])]
+    let extra = UnifiedSearch.KinopubEntry(card: MediaCard(id: 600, posterURL: "", title: "A", year: 2010, primaryAction: .openDetail),
+                                           names: ["A"], year: 2010)
+    let cards = UnifiedSearch.merge(hits: hits, links: links, kinopub: [extra])
+    XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [-1, 500, 600])
+    filters.update { $0.sort = .rating; $0.sortDescending = true }
+    XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [500, -1, 600])
+    filters.update { $0.sort = .year }
+    XCTAssertEqual(filters.sorted(cards, hits: hits, links: links).map(\.id), [600, 500, -1])
   }
 }
 

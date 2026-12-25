@@ -21,6 +21,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Edits while open; catalog.filter is untouched until ✓.
   @State private var draft: LibraryFilter
   @State private var path = NavigationPath()
+  /// Off where the listing is not in the catalog's order, which this would not change.
+  private let offersSort: Bool
+  private var title: LocalizedStringKey { offersSort ? "Filter_And_Sort" : "Filters" }
 #if !os(macOS)
   @State private var tagsWidth: CGFloat = 0
   @State private var cardWidth: CGFloat = 0
@@ -33,8 +36,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
 #endif
 
   /// `openingPage`: a debug fixture opens straight on a page (`FilterSheetFixtureRoot`).
-  init(catalog: Catalog, openingPage: String? = nil) {
+  init(catalog: Catalog, offersSort: Bool = true, openingPage: String? = nil) {
     self.catalog = catalog
+    self.offersSort = offersSort
     _draft = State(initialValue: catalog.filter)
     var path = NavigationPath()
     if let route = openingPage.flatMap(FilterSheetRoute.init(rawValue:)) { path.append(route) }
@@ -48,12 +52,12 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   var body: some View {
     NavigationStack(path: $path) {
       rootContent
-        .navigationTitle("Filter_And_Sort")
+        .navigationTitle(title)
 #if os(iOS) || os(visionOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { rootToolbar }
 #else
-        .modifier(FilterSheetMacChrome(title: "Filter_And_Sort",
+        .modifier(FilterSheetMacChrome(title: title,
                                        leading: .close { dismiss() },
                                        confirm: { applyAndDismiss() }))
 #endif
@@ -89,7 +93,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       // Pinned above the list they lay over it once it moved (Sasha, 2026-12-23).
 #if os(macOS)
       Section {
-        sortLink
+        if offersSort { sortLink }
       } header: {
         tagsHeader
       }
@@ -102,7 +106,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
       .listSectionMargins(.horizontal, 0)
       Section {
-        sortLink
+        if offersSort { sortLink }
       } header: {
         // Nothing to see: it is as wide as the cards, which is how the tags learn their edge.
         Color.clear
