@@ -348,10 +348,11 @@ struct PageBackdropHost: View {
   @State private var shown: Shown?
 
   /// From one title's picture to the next.
-  static let crossfade = Animation.easeInOut(duration: crossfadeDuration)
-  static let crossfadeDuration = 0.7
+  static let crossfade = Animation.easeInOut(duration: 0.7)
   /// From nothing: slow, so opening a title eases the picture in under the push.
   static let fadeIn = Animation.easeInOut(duration: 1.0)
+  /// When the page's text takes the new picture's scheme: with the fade on screen, not before it.
+  static let styleSwitchDelay = Duration.milliseconds(500)
   /// Into the details and back.
   static let details = Animation.easeInOut(duration: 0.45)
   /// To nothing: quick, and started as the pop starts, so the picture is gone by the time

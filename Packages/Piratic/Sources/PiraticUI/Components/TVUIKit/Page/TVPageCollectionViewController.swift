@@ -122,21 +122,29 @@ public final class TVPageCollectionViewController: UIViewController {
   /// environment's scheme over a represented controller's own override.
   var pageStyle: UIUserInterfaceStyle = .unspecified {
     didSet {
-      guard isViewLoaded, collectionView.overrideUserInterfaceStyle != pageStyle else { return }
-      let apply = { [collectionView, pageStyle] in
+      guard isViewLoaded, pageStyle != oldValue else { return }
+      pageStyleChange?.cancel()
+      pageStyleChange = nil
+      guard collectionView.window != nil else {
         collectionView.overrideUserInterfaceStyle = pageStyle
-        collectionView.updateTraitsIfNeeded()
-        collectionView.layoutIfNeeded()
+        return
       }
-      // With the background's own fade: a picture that came in while the viewer was down in
-      // the rows turned the text black at once, on a page still dark. At the top the hero's
-      // words keep their scheme, and nothing is dissolved under a moving focus.
-      guard collectionView.window != nil,
-            collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 1 else { return apply() }
-      UIView.transition(with: collectionView, duration: PageBackdropHost.crossfadeDuration,
-                        options: [.transitionCrossDissolve, .allowUserInteraction], animations: apply)
+      // Partway through the background's own fade: at once, a picture that came in while the
+      // viewer was down in the rows turned the text black on a page still dark. At the top
+      // too: focus may leave the hero, whose words then take this style, before the fade ends.
+      pageStyleChange = Task { [weak self] in
+        // In steps: the rows' data often lands with the picture and holds the main thread, and
+        // the fade starts on screen only after that. A stall costs one step, not the delay.
+        for _ in 0..<10 {
+          try? await Task.sleep(for: PageBackdropHost.styleSwitchDelay / 10)
+          guard !Task.isCancelled else { return }
+        }
+        guard let self else { return }
+        collectionView.overrideUserInterfaceStyle = pageStyle
+      }
     }
   }
+  private var pageStyleChange: Task<Void, Never>?
 
   private lazy var collectionView: UICollectionView = {
     let layout = TVPageLayout.makeLayout(
