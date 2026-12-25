@@ -8629,6 +8629,9 @@ struct WhereToWatchSheet: View {
             .lineLimit(failure == nil || isLoading ? 1 : 3)
             .contentTransition(.opacity)
         }
+        // A longer line (the failure) fades in at its full height while the row still grows to
+        // it: cut to the row, so it never lies over the next one.
+        .clipped()
         Spacer(minLength: 0)
         if isLoading {
           ProgressView().controlSize(.small)
