@@ -51,7 +51,7 @@ enum LibraryBrowserSubtitle {
 
   /// A search's answer: the total its source gives, else what has come so far, «20+» while
   /// there is more. `shown`: what the page lists when another source's finds are mixed in,
-  /// `addsMore`: with more of those to come.
+  /// `addsMore`: with more to come. A number without a «+» is the one the end of the list says.
   @MainActor
   static func text(for search: TitleSearch, shown: Int? = nil, addsMore: Bool = false) -> String {
     guard search.answeredQuery == search.query else {
@@ -67,7 +67,7 @@ enum LibraryBrowserSubtitle {
   static func foundText(loaded: Int, total: Int?, shown: Int? = nil, reachedEnd: Bool,
                         isCut: Bool = false, addsMore: Bool = false) -> String {
     let shown = shown ?? loaded
-    let count = reachedEnd ? shown : max(loaded, total ?? 0) + max(0, shown - loaded)
+    let count = reachedEnd ? shown : max(shown, total ?? 0)
     let isWhole = !addsMore && (reachedEnd ? !isCut : total != nil)
     guard count > 0 else { return "" }
     let formatted = count.formatted(.number.grouping(.automatic)) + (isWhole ? "" : "+")
