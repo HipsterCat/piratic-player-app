@@ -148,12 +148,12 @@ final class TVSearchLayoutUITests: XCTestCase {
       NSPredicate(format: "identifier BEGINSWITH %@", "piratic.poster."))
     let first = posters.firstMatch
     let row = posters.allElementsBoundByIndex.filter { abs($0.frame.midY - first.frame.midY) < 2 }
-    XCTAssertEqual(row.count, 4, "columns \(row.map(\.frame))")
-    let leading = row.map(\.frame.minX).min() ?? 0
+    XCTAssertEqual(row.count, 4, "columns \(row.map { $0.frame })")
+    let leading = row.map { $0.frame.minX }.min() ?? 0
     press(.right, 5, wait: 0.8)
     try shoot(app, name: "grid-always-4-last-column")
     XCTAssertNotNil(focusedPoster(in: app), "focus left the posters\n\(focusDescription(app))")
-    let after = row.map(\.frame)
+    let after = row.map { $0.frame }
     XCTAssertEqual(after.map(\.minX).min() ?? 0, leading, accuracy: width * 15 / 1920, "the row slid sideways")
     XCTAssertLessThanOrEqual(after.map(\.maxX).max() ?? .infinity, width * 1870 / 1920, "last column \(after)")
   }
