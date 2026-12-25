@@ -160,11 +160,14 @@ final class KeychainStorageImpl: KeychainStorage {
   /// kino.pub "device" seen at many addresses at once (Sasha's account was banned 2026-12-03).
   /// Each device now activates on its own.
   private let syncsAcrossDevices: Bool
+  /// Nil in tests: nothing they store is carried to an Apple TV.
+  private let service: String?
   /// Keys whose device-only leftover was already removed this launch.
   private let legacyChecked = Mutex<Set<String>>([])
 
   init(service: String = "com.soda.kinopub", syncsAcrossDevices: Bool = true) {
     self.syncsAcrossDevices = syncsAcrossDevices
+    self.service = service
     self.synchronizableStore = KeychainAccessStore(
       keychain: Keychain(service: service)
         .synchronizable(true)
@@ -188,6 +191,7 @@ final class KeychainStorageImpl: KeychainStorage {
 
   init(synchronizableStore: KeychainDataStore, localStore: KeychainDataStore, syncsAcrossDevices: Bool = true) {
     self.syncsAcrossDevices = syncsAcrossDevices
+    self.service = nil
     self.synchronizableStore = synchronizableStore
     self.localStore = localStore
   }
@@ -244,8 +248,7 @@ final class KeychainStorageImpl: KeychainStorage {
   @discardableResult
   func save<Value>(_ object: Value?, for key: Key<Value>) -> Bool where Value: Decodable, Value: Encodable {
     guard let object else {
-      try? synchronizableStore.remove(key.rawValue)
-      try? localStore.remove(key.rawValue)
+      remove(key.rawValue)
       return true
     }
 
@@ -256,16 +259,7 @@ final class KeychainStorageImpl: KeychainStorage {
         try? synchronizableStore.remove(key.rawValue)
         return true
       }
-      do {
-        try synchronizableStore.set(data, key: key.rawValue)
-        // Remove any legacy local-only duplicate once the synchronizable write succeeds
-        // so an older local entry can never shadow future iCloud Keychain updates.
-        try? localStore.remove(key.rawValue)
-      } catch {
-        // Unsigned simulator/test environments without keychain-sync entitlements fall
-        // back to the local store transparently.
-        try localStore.set(data, key: key.rawValue)
-      }
+      try write(data, key.rawValue)
       return true
     } catch {
       Logger.app.error("Keychain write failed for \(key.rawValue): \(String(describing: error))")
@@ -273,6 +267,47 @@ final class KeychainStorageImpl: KeychainStorage {
     }
   }
   
+  private func remove(_ key: String) {
+    try? synchronizableStore.remove(key)
+    try? localStore.remove(key)
+    note(key, removed: true)
+  }
+
+  private func write(_ data: Data, _ key: String) throws {
+    do {
+      try synchronizableStore.set(data, key: key)
+      // Remove any legacy local-only duplicate once the synchronizable write succeeds
+      // so an older local entry can never shadow future iCloud Keychain updates.
+      try? localStore.remove(key)
+    } catch {
+      // Unsigned simulator/test environments without keychain-sync entitlements fall
+      // back to the local store transparently.
+      try localStore.set(data, key: key)
+    }
+    note(key, removed: false)
+  }
+
+  /// iCloud Keychain does not reach an Apple TV: `AccountRelay` does.
+  private func note(_ key: String, removed: Bool) {
+    guard syncsAcrossDevices, let service else { return }
+    AccountRelay.noteWrite(service: service, key: key, removed: removed)
+  }
+
+  /// The stored bytes as they are, for `AccountRelay`. Throws when they can't be read now.
+  func rawData(_ key: String) throws -> Data? {
+    if let data = try synchronizableStore.getData(key) { return data }
+    return try localStore.getData(key)
+  }
+
+  func setRawData(_ data: Data?, _ key: String) {
+    guard let data else { return remove(key) }
+    do {
+      try write(data, key)
+    } catch {
+      Logger.app.error("Keychain write failed for \(key): \(String(describing: error))")
+    }
+  }
+
   /// Device-only read: the local item; else a legacy iCloud item is taken over once — copied
   /// here and removed from iCloud, so the first device to update keeps the session and the
   /// others activate their own.

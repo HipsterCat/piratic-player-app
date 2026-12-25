@@ -206,7 +206,7 @@ final class TVSettingsCatalog {
     let soap4me = Soap4meAccount.shared
     let filmix = FilmixAccount.shared
     let lampac = LampacAccount.shared
-    SourceAccounts.reload()  // another device may have signed in or out (iCloud Keychain)
+    SourceAccounts.reload()
     let lampacValue: String? = if lampac.usesBuiltIn {
       "Source_Lampac_BuiltIn".localized
     } else {
@@ -3236,10 +3236,15 @@ final class TVSettingsCatalog {
   }
 
   /// The iCloud row's description is read when the page is built; a sync that finishes
-  /// (or a full store reported) later must rebuild it.
+  /// (or a full store reported) later must rebuild it. So must a sign-in made on another
+  /// device (`AccountRelay`) while Accounts is open.
   private func watchCloudSyncStatus() {
     withObservationTracking {
       _ = SettingsCloudSync.shared.statusText
+      _ = Soap4meAccount.shared.session
+      _ = FilmixAccount.shared.username
+      _ = LampacAccount.shared.server
+      _ = TVSourceStore.shared.servers
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }

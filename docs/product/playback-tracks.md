@@ -187,7 +187,7 @@ copy still plays from the device.
 
 **prd** — The memory follows the viewer to their other devices through iCloud, under the settings
 sync switch: the latest pick wins, wherever it was made. A device signed out of the source plays
-kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain, kino.pub's does not). A source that only stood in for one that failed does not
+kino.pub (soap4.me, Filmix and sakh.tv sign-ins travel by iCloud Keychain and, to an Apple TV, `AccountRelay`; kino.pub's does not). A source that only stood in for one that failed does not
 replace the viewer's pick.
 
 Mid-play a dead stream still offers other sources in the
