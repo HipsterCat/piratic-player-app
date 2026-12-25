@@ -4157,6 +4157,13 @@ struct MediaItemHeroView: View {
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
 
 
+#if !os(tvOS)
+  /// The room the longest row of buttons, Trailer aside, needs to stay on one line; grows with the type.
+  @ScaledMetric(relativeTo: .body) private var actionsMinWidth = MediaActionMetrics.minimumRowWidth
+  /// Narrower than this the people's column is not worth its place.
+  private static let creditsColumnMinWidth: CGFloat = 180
+#endif
+
   /// The column on the right, on every screen but a phone's — never moved under the
   /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
   /// a corner poster it sits left of the poster's column.
@@ -4174,7 +4181,8 @@ struct MediaItemHeroView: View {
 #else
     // Keep both columns readable in narrow windows and beside a portrait poster.
     guard !phoneHeroGrows, landscapeVariant == .standard, let available = creditsRoom else { return false }
-    return available >= MediaItemPlotView.maxWidth * 0.65
+    // …and the buttons on one line beside the people (Sasha, 2026-12-25).
+    return available >= max(MediaItemPlotView.maxWidth * 0.65, actionsMinWidth + Self.creditsColumnMinWidth)
 #endif
   }
 
@@ -4218,7 +4226,9 @@ struct MediaItemHeroView: View {
     guard let available = creditsRoom, available > 0 else { return widest }
     // 360 pt wherever the window has the room — a third of it left them at 280; never
     // wider, or the people crowd the synopsis (Sasha, 2026-12-01).
-    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded())
+    // The buttons beside it keep one line: the people give way first.
+    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded(),
+               max(0, (available - actionsMinWidth).rounded(.down)))
 #endif
   }
 
@@ -4576,6 +4586,7 @@ struct MediaItemHeroView: View {
       ForEach(actionAppearances) { appearance in
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
+          .leavesFullActionRow(appearance)
           .transition(.asymmetric(
             insertion: .scale(scale: 0.85).combined(with: .opacity),
             removal: .scale(scale: 0.85).combined(with: .opacity)
