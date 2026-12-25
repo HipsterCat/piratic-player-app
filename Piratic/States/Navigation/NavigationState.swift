@@ -3,6 +3,7 @@ import SwiftUI
 import KinoPubBackend
 import PiraticLogging
 import PiraticUI
+import OSLog
 #if os(macOS)
 import AppKit
 #endif
@@ -596,6 +597,7 @@ final class NavigationState {
     // the film would only be heard.
     guard hasStack(tab ?? selectedTab) else {
       Logger.app.error("Player: \(String(describing: tab ?? self.selectedTab), privacy: .public) has no stack to show it on")
+      PlaybackSession.shared.discardPrewarm()
       return
     }
     PlaybackSession.shared.begin(route)
