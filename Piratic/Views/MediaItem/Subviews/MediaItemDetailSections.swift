@@ -6700,6 +6700,12 @@ struct MediaItemPlotView: View {
   @State private var fullHeight: CGFloat = 0
   @State private var clampedHeight: CGFloat = 0
   @State private var isPresented = false
+#if !os(tvOS)
+  @State private var debugOpenRequest = 0
+#if DEBUG
+  @MainActor private static var debugOpenedInfo = false
+#endif
+#endif
 
   /// Whether the paragraph + «ЕЩЁ» exceeds `lineLimit` and needs the bottom-trailing
   /// cutout + fade rather than an inline capsule after the last word.
@@ -6776,9 +6782,20 @@ struct MediaItemPlotView: View {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
         .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
-                              openRequest: openRequest) {
+                              openRequest: openRequest + debugOpenRequest) {
           popupContent
         }
+#if DEBUG
+        // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenInfo YES`: «Информация»
+        // opens by itself once the page has loaded, for screenshots without a tap.
+        .task {
+          guard UserDefaults.standard.bool(forKey: "PIRATICOpenInfo"), !Self.debugOpenedInfo else { return }
+          try? await Task.sleep(for: .seconds(6))
+          guard !Task.isCancelled, !Self.debugOpenedInfo else { return }
+          Self.debugOpenedInfo = true
+          debugOpenRequest += 1
+        }
+#endif
     }
 #endif
   }
@@ -7674,7 +7691,8 @@ struct InfoPopupCompaniesFact: View {
 #endif
 
   var body: some View {
-    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing) {
+    // A tall logo fills its row to the top, where a line of text has air of its own.
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing + 6) {
       label
 #if os(tvOS)
         .font(InfoPopupMetrics.captionFont)
@@ -7706,35 +7724,50 @@ struct InfoPopupCompaniesFact: View {
   }
 }
 
+/// A studio's logo and name on one line. The logo takes exactly the room it is drawn in: a
+/// fixed box left blank sides round a squarish one (Sasha, 2026-12-25).
 private struct InfoPopupCompany: View {
   let company: ProductionCompany
-  @ScaledMetric(relativeTo: .callout) private var logoHeight: CGFloat = 18
+  @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
+  @State private var mark: CompanyMark?
+
+#if os(tvOS)
+  private static let box = CGSize(width: 150, height: 46)
+  private static let area: CGFloat = 3600
+#else
+  private static let box = CGSize(width: 96, height: 30)
+  private static let area: CGFloat = 1500
+#endif
 
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 8) {
       if let url = company.logoURL {
-        ArtworkImage(url: url) { phase in
-          if let image = phase.image {
-            image
-              .renderingMode(.template)
-              .resizable()
-              .scaledToFit()
-          } else {
-            Color.clear
-          }
+        if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url, size: Self.box) {
+          let size = mark.size(area: Self.area, in: Self.box)
+          mark.image
+            .frame(width: size.width * scale, height: size.height * scale)
+            .clipShape(RoundedRectangle(cornerRadius: mark.isStencil ? 0 : 4, style: .continuous))
+            .accessibilityHidden(true)
+            .transition(.opacity)
         }
-        .frame(maxWidth: logoHeight * 3.5, maxHeight: logoHeight)
-        .accessibilityHidden(true)
       }
       Text(verbatim: company.name)
         .lineLimit(1)
     }
+    // The row is as tall before the logo comes as after.
+    .frame(minHeight: company.logoURL == nil ? nil : Self.box.height * scale)
 #if os(tvOS)
     .font(InfoPopupMetrics.bodyFont)
 #else
     .font(InfoPopupMetrics.rowFont)
 #endif
     .foregroundStyle(Color.Piratic.text)
+    .task(id: company.logoURL) {
+      guard let url = company.logoURL else { return }
+      let loaded = try? await PiraticUI.Artwork.companyMark(for: url, size: Self.box)
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeInOut(duration: 0.25)) { mark = loaded }
+    }
   }
 }
 
@@ -8209,10 +8242,10 @@ struct WhereToWatchSheet: View {
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
   /// Whether this device plays a service's title in our player (soap4.me signed in), and
-  /// playing it: the row goes inside, never to the service's site (Sasha 2026-12-20: «стрелка
-  /// то есть обман»). Nil where the popup has no page to play from (Home's banner).
+  /// the video it plays: the row goes inside, never to the service's site (Sasha 2026-12-20:
+  /// «стрелка то есть обман»). Nil where the popup has no page to play from (Home's banner).
   var playsInApp: ((WatchOffer) -> Bool)? = nil
-  var playInApp: (WatchOffer) -> Void = { _ in }
+  var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   /// Filmix and the viewer's Lampac server have the title: listed in «В Пиратике», as on the
   /// page's row (Sasha 2026-12-22: «заранее известно филмикс а в попапе его нет»).
   var filmixVoices: [FilmixVoice] = []
@@ -8222,11 +8255,11 @@ struct WhereToWatchSheet: View {
   var lampacChecking = false
   /// The viewer's Plex and Jellyfin servers that have it.
   var servers: [WatchOffer] = []
-  /// Plays Filmix in the voice picked: with several, each is a row of its own (Sasha
+  /// Filmix's video in the voice picked: with several, each is a row of its own (Sasha
   /// 2026-12-22: «звук тут указан а в выборе внутри нет»).
-  var playFilmix: (String) -> Void = { _ in }
-  /// Plays the Lampac source picked, by its module id.
-  var playLampac: (String) -> Void = { _ in }
+  var resolveFilmix: @MainActor (String) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
+  /// The video of the Lampac source picked, by its module id.
+  var resolveLampac: @MainActor (String) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   private var filmix: Bool { !filmixVoices.isEmpty }
   /// The services are being asked.
   var loading = false
@@ -8240,11 +8273,15 @@ struct WhereToWatchSheet: View {
   var episodeOnKinoPub: EpisodeOnKinoPub? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
   /// A source's video is ready: the popup closes, then its player goes up.
-  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void = { _ in }
+  var presentVideo: @MainActor (PreparedVideo) -> Void = { _ in }
   var navigation: NavigationState? = nil
   @Environment(\.openURL) private var openURL
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   @State private var showsAbroad = false
+  /// The pressed row's video loads with the popup still up, as in «Выберите версию» (Sasha
+  /// 2026-12-25: «а чего проверка в рамках попапа не появилась» — the popup closed at once
+  /// and the source was checked in a toast on the page).
+  @StateObject private var loader = VersionRowLoader()
 
   var body: some View {
     let sections = self.sections
@@ -8256,7 +8293,7 @@ struct WhereToWatchSheet: View {
                             titleID: episodeOnKinoPub?.titleID,
                             inPanel: Self.sourcesInPanel,
                             navigation: navigation,
-                            close: closeForEpisodeSource, present: presentEpisodeVideo)
+                            close: closeForEpisodeSource, present: presentVideo)
           // The episode's sources above, the whole series' services below.
           Text("MediaItem_EpisodeSourcesSeries")
             .font(.subheadline.weight(.semibold))
@@ -8271,6 +8308,9 @@ struct WhereToWatchSheet: View {
     }
     // A row the search did not find moves down in place, not in a jump.
     .animation(.snappy, value: online)
+    .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
+    .resumeQuestionDialog(list: loader.listID)
+    .onDisappear { loader.cancel() }
     .modifier(KeyboardRows(order: focusOrder(sections), focused: $focused, showsFocus: $showsFocus))
   }
 
@@ -8599,6 +8639,47 @@ struct WhereToWatchSheet: View {
     .onKeyPress(.space) { if enabled { action() }; return .handled }
   }
 
+  /// Loads the row's video on the row; the popup closes once it is ready.
+  private func load(_ key: String, _ resolve: @escaping @MainActor () async -> PlaybackAlternatives.Outcome) {
+    loader.press(key, navigation: navigation, resolve: resolve, present: presentVideo)
+  }
+
+  /// A row our player plays: the service, how it has the title — «Проверяем…» while its video
+  /// loads, or why it did not start — and a chevron that gives way to the spinner.
+  private func playerRow(_ id: RowID, key: String, provider: WatchProvider, line: String,
+                         action: @escaping () -> Void) -> some View {
+    let isLoading = loader.loadingID == key
+    let failure = loader.failure(of: key)
+    return rowShell(id, enabled: true, action: action) {
+      HStack(spacing: Self.logoSpacing) {
+        WatchProviderLogo(provider: provider, size: Self.logoSize)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: provider.name)
+            .foregroundStyle(.primary)
+          Text(verbatim: isLoading ? String(localized: "WhereToWatch_CheckingSource") : failure ?? line)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(failure == nil || isLoading ? 1 : 3)
+            .contentTransition(.opacity)
+        }
+        // A longer line (the failure) fades in at its full height while the row still grows to
+        // it: cut to the row, so it never lies over the next one. Full width first, or the cut
+        // would uncover the text from the left as well.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        if isLoading {
+          ProgressView().controlSize(.small)
+            .transition(.opacity)
+        } else {
+          Image(systemName: "chevron.forward")
+            .font(Self.chevronFont)
+            .foregroundStyle(.tertiary)
+            .transition(.opacity)
+        }
+      }
+    }
+  }
+
   /// What an in-app service's row does here: play, sign in, or (nothing to play from) its site.
   private enum InAppAction { case play, signIn, site }
 
@@ -8622,68 +8703,29 @@ struct WhereToWatchSheet: View {
   /// A service our player plays: inside, a chevron as Кинопаб's; its line only how («По
   /// подписке», «Нужен вход»): the section's heading already says «В Пиратике».
   private func inAppRow(_ offer: WatchOffer, action: InAppAction) -> some View {
-    rowShell(.offer(offer.id), enabled: true) {
-      if action == .play { playInApp(offer) } else { SourceConnection.shared.connect() }
-    } label: {
-      HStack(spacing: Self.logoSpacing) {
-        WatchProviderLogo(provider: offer.provider, size: Self.logoSize)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: offer.provider.name)
-            .foregroundStyle(.primary)
-          Text(verbatim: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.forward")
-          .font(Self.chevronFont)
-          .foregroundStyle(.tertiary)
+    let key = "offer.\(offer.id)"
+    return playerRow(.offer(offer.id), key: key, provider: offer.provider,
+                     line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized) {
+      if action == .play {
+        load(key) { [resolveInApp] in await resolveInApp(offer) }
+      } else {
+        SourceConnection.shared.connect()
       }
     }
   }
 
   private func filmixVoiceRow(_ voice: FilmixVoice) -> some View {
-    rowShell(.filmixVoice(voice), enabled: true) {
-      playFilmix(voice.translation)
-    } label: {
-      HStack(spacing: Self.logoSpacing) {
-        WatchProviderLogo(provider: WatchOffer.filmix.provider, size: Self.logoSize)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: WatchOffer.filmix.provider.name)
-            .foregroundStyle(.primary)
-          Text(verbatim: voice.name)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.forward")
-          .font(Self.chevronFont)
-          .foregroundStyle(.tertiary)
-      }
+    let key = "filmix.\(voice.translation)"
+    return playerRow(.filmixVoice(voice), key: key, provider: WatchOffer.filmix.provider, line: voice.name) {
+      load(key) { [resolveFilmix] in await resolveFilmix(voice.translation) }
     }
   }
 
   private func lampacSourceRow(_ source: LampacSourceRow) -> some View {
-    rowShell(.lampacSource(source), enabled: true) {
-      playLampac(source.id)
-    } label: {
-      HStack(spacing: Self.logoSpacing) {
-        WatchProviderLogo(provider: source.provider, size: Self.logoSize)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: source.provider.name)
-            .foregroundStyle(.primary)
-          Text(verbatim: source.line ?? WatchOfferText.kind(.free))
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-        }
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.forward")
-          .font(Self.chevronFont)
-          .foregroundStyle(.tertiary)
-      }
+    let key = "lampac.\(source.id)"
+    return playerRow(.lampacSource(source), key: key, provider: source.provider,
+                     line: source.line ?? WatchOfferText.kind(.free)) {
+      load(key) { [resolveLampac] in await resolveLampac(source.id) }
     }
   }
 
@@ -8914,9 +8956,10 @@ struct WhereToWatchPopup: ViewModifier {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
-  /// A service our player plays (soap4.me): whether here, and playing it once the popup is gone.
+  /// A service our player plays (soap4.me): whether here, and its video. The popup stays up
+  /// while the row loads it and closes when it is ready.
   var playsInApp: ((WatchOffer) -> Bool)? = nil
-  var playInApp: (WatchOffer) async -> Void = { _ in }
+  var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   /// An episode's popup (its magnifying glass): its sources, asked as it opens.
   var episodeFeed: VersionPickerFeed? = nil
   /// kino.pub's own copy of the episode, when it has it.
@@ -8960,14 +9003,11 @@ struct WhereToWatchPopup: ViewModifier {
                                 isPresented = false
                               },
                               playsInApp: playsInApp,
-                              playInApp: { offer in
-                                afterDismiss = { Task { await playInApp(offer) } }
-                                isPresented = false
-                              },
+                              resolveInApp: resolveInApp,
                               episodeFeed: episodeFeed,
                               episodeOnKinoPub: episodeOnKinoPub,
                               closeForEpisodeSource: { isPresented = false },
-                              presentEpisodeVideo: { [navigationState] video in
+                              presentVideo: { [navigationState] video in
                                 // The player asked for while the sheet is up leaves with it.
                                 afterDismiss = { navigationState?.openPrepared(video) }
                                 isPresented = false
@@ -8985,31 +9025,31 @@ private struct WhereToWatchFeedSheet: View {
   var kinoPubConnected: Bool
   var openKinoPub: (Int) -> Void
   var playsInApp: ((WatchOffer) -> Bool)?
-  var playInApp: (WatchOffer) -> Void
+  var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome
   var episodeFeed: VersionPickerFeed?
   var episodeOnKinoPub: EpisodeOnKinoPub?
   var closeForEpisodeSource: @MainActor () -> Void
-  var presentEpisodeVideo: @MainActor (PreparedVideo) -> Void
+  var presentVideo: @MainActor (PreparedVideo) -> Void
   var navigation: NavigationState?
 
   var body: some View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                      playsInApp: playsInApp, playInApp: playInApp,
+                      playsInApp: playsInApp, resolveInApp: resolveInApp,
                       filmixVoices: feed.filmixVoices, lampacSources: feed.lampacSources,
                       lampacChecking: feed.lampacChecking, servers: feed.servers,
-                      playFilmix: { translation in
+                      resolveFilmix: { translation in
                         feed.filmixPick = translation
-                        playInApp(.filmix)
+                        return await resolveInApp(.filmix)
                       },
-                      playLampac: { id in
+                      resolveLampac: { id in
                         feed.lampacPick = id
-                        playInApp(.lampac)
+                        return await resolveInApp(.lampac)
                       },
                       loading: feed.loading, online: feed.onlineStates.keepingSavedPages(of: feed.offers),
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub,
                       closeForEpisodeSource: closeForEpisodeSource,
-                      presentEpisodeVideo: presentEpisodeVideo, navigation: navigation)
+                      presentVideo: presentVideo, navigation: navigation)
   }
 }
 
