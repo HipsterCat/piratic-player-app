@@ -2058,13 +2058,14 @@ struct MediaItemView: View {
                     },
                     connectedEpisodes: itemModel.resolver.connectedEpisodes,
                     playFromSource: { [itemModel] sourceID, season, episode in
-                      let failure = TVSource.Kind(rawValue: sourceID).map {
-                        String(format: String(localized: "MediaItem_ServerPlayFailed"), WatchOffer.server($0).provider.name)
-                      } ?? String(localized: "MediaItem_Soap4mePlayFailed")
-                      return await Self.resolver(failure: failure) {
+                      if MediaServers.sourceIDs.contains(sourceID) {
+                        return await itemModel.resolver.serverPlay(sourceID, season: season, episode: episode).alternative
+                      }
+                      return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
                         await itemModel.resolver.playCopy(from: sourceID, season: season, episode: episode)
                       }()
                     },
+                    onServerFailure: { playResolved(.serverFailed($0)) },
                     episodeStills: { [itemModel] season, episode in
                       await itemModel.episodeStills(season: season, episode: episode)
                     },

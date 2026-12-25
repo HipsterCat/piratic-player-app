@@ -361,6 +361,8 @@ struct SeasonsRailView: View {
   var connectedEpisodes = ConnectedEpisodes()
   /// An episode (TMDB / TVmaze numbering) from one of them, for our player.
   var playFromSource: ((_ sourceID: String, _ season: Int, _ episode: Int) async -> PlaybackAlternatives.Outcome)? = nil
+  /// The viewer's server gave no stream of the episode: the page says why.
+  var onServerFailure: ((ServerPlayFailure) -> Void)? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker), for its Info sheet.
@@ -3771,6 +3773,8 @@ struct SeasonsRailView: View {
       switch await playFromSource(sourceID, schedule.seasonNumber, schedule.episodeNumber) {
       case .failed(let text):
         errorHandler.setMessage(text)
+      case .serverFailed(let failure):
+        onServerFailure?(failure)
       case .play(let item, _):
         guard let video = item as? ExternalVideo else { return }
 #if os(macOS)
