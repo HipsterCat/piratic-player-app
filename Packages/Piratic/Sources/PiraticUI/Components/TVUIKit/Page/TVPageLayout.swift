@@ -859,11 +859,15 @@ public enum TVPageCellMetrics {
     case .poster, .square:
       let aspect: CardAspect = key.kind == .square ? .square : .poster
       let art = CGSize(width: key.width, height: (key.width / aspect.ratio).rounded())
-      let pad = (art.width * TVHIGGrid.focusGrowth / 2).rounded()
+      let side = (art.width * TVHIGGrid.focusGrowth / 2).rounded()
+      let top = (art.height * TVHIGGrid.focusGrowth / 2).rounded()
+      // The lockup's content size is the focused one, as `measureCover` finds it: with the
+      // art's own the caption had no room to drop into under a focused cover.
+      let envelope = CGSize(width: art.width + side * 2, height: art.height + top * 2)
       var recipe = TVPageCellRecipe(
-        itemSize: CGSize(width: art.width + pad * 2, height: art.height + pad * 2),
-        artInsets: NSDirectionalEdgeInsets(top: pad, leading: pad, bottom: pad, trailing: pad),
-        belowItem: 0, artSize: art, posterContentSize: art
+        itemSize: envelope,
+        artInsets: NSDirectionalEdgeInsets(top: top, leading: side, bottom: top, trailing: side),
+        belowItem: 0, artSize: art, posterContentSize: envelope
       )
       guard key.caption != .never else { return recipe }
       let captionHeight = TVPageCaptionView.height(category: key.category)

@@ -304,7 +304,11 @@ public final class TVPageCollectionViewController: UIViewController {
       // `@Sendable` and nonisolated: say so instead of hopping through a Task.
       MainActor.assumeIsolated {
         self?.scheduleLayoutWork {
-          self?.collectionView.collectionViewLayout.invalidateLayout()
+          guard let self else { return }
+          self.collectionView.collectionViewLayout.invalidateLayout()
+          for cell in self.collectionView.visibleCells {
+            (cell as? TVPageLockupPosterCell)?.refreshRecipe()
+          }
         }
       }
     }
