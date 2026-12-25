@@ -3448,7 +3448,7 @@ struct MediaItemPhotosSection: View {
                     images: galleryItems,
                     index: $galleryIndex,
                     title: title,
-                    subtitle: stills.first?.source,
+                    subtitle: (stills.indices.contains(galleryIndex) ? stills[galleryIndex] : stills.first)?.source,
                     transition: galleryNamespace)
 #endif
     }

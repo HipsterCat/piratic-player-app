@@ -334,7 +334,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
         ExternalRating(kind: .myAnimeList, value: mean, votes: votes, url: page)
       ]
     }
-    // Shikimori's own users (the worker reads them off AniLibria's release), and the release.
+    // Shikimori's page, its own users' score and its frames, then AniLibria's release.
     if let shikimori = dto.shikimori, shikimori.id > 0 {
       let shikimoriPage = shikimori.url.flatMap(URL.init(string:))
         ?? URL(string: "https://shikimori.io/animes/\(shikimori.id)")
@@ -342,6 +342,10 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       if let score = shikimori.score, score > 0 {
         meta.externalRatings.append(ExternalRating(
           kind: .shikimori, value: score, votes: shikimori.votes.flatMap { $0 > 0 ? $0 : nil }, url: shikimoriPage))
+      }
+      meta.stills = (shikimori.screenshots ?? []).compactMap { frame in
+        guard let url = URL(string: frame.url) else { return nil }
+        return StillImage(url: url, previewURL: frame.preview.flatMap(URL.init(string:)), source: StillImage.shikimori)
       }
     }
     if let release = dto.anilibria, let page = release.url.flatMap(URL.init(string:)) {
@@ -462,7 +466,7 @@ struct MALAnimeDetailsDTO: Decodable {
   let mediaType: String?
   /// Added by our worker: AniList's numbers for the same anime.
   let anilist: AniListScoreDTO?
-  /// Added by our worker from AniLibria's release: Shikimori's own users.
+  /// Added by our worker: Shikimori's page, its own users' score and its frames.
   let shikimori: ShikimoriScoreDTO?
   let anilibria: AniLibriaReleaseDTO?
   /// Added by our worker: AniDB's id (Fribb's anime-lists) and its rating, when it has one.
@@ -558,12 +562,14 @@ struct AniListScoreResponseDTO: Decodable {
   let data: Payload?
 }
 
-/// `shikimori` in the worker's answer: Shikimori's users' score, 0…10.
+/// `shikimori` in the worker's answer: Shikimori's users' score, 0…10, and its frames.
 struct ShikimoriScoreDTO: Decodable {
+  struct Frame: Decodable { let url: String; let preview: String? }
   let id: Int
   let url: String?
   let score: Double?
   let votes: Int?
+  let screenshots: [Frame]?
 }
 
 /// `anidb` in the worker's answer: AniDB's permanent rating, 0…10.

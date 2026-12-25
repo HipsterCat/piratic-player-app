@@ -73,6 +73,30 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(meta.externalLinks.map(\.site), [.myAnimeList, .shikimori, .aniLibria])
   }
 
+  func testShikimoriFramesFollowOtherStillsOnce() throws {
+    let json = """
+    {"id":65529,"num_scoring_users":2,
+     "shikimori":{"id":65529,"url":"https://shikimori.io/animes/65529","score":4,"votes":4,
+      "screenshots":[{"url":"https://shikimori.io/o/a.jpg","preview":"https://shikimori.io/p/a.jpg"},{"url":"https://shikimori.io/o/b.jpg","preview":null}]}}
+    """
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var anime = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &anime)
+    XCTAssertEqual(anime.externalRatings.first { $0.kind == .shikimori }?.votes, 4)
+    XCTAssertEqual(anime.stills.map(\.source), ["Shikimori", "Shikimori"])
+    XCTAssertEqual(anime.stills.first?.previewURL?.absoluteString, "https://shikimori.io/p/a.jpg")
+
+    var page = TitleMetadata()
+    page.merge(anime)
+    XCTAssertEqual(page.stills.count, 2)
+
+    var withKinopoisk = TitleMetadata()
+    withKinopoisk.stills = [StillImage(url: URL(string: "https://kp.example/1.jpg")!, source: "Кинопоиск")]
+    withKinopoisk.merge(anime)
+    withKinopoisk.merge(anime)
+    XCTAssertEqual(withKinopoisk.stills.map(\.source), ["Кинопоиск", "Shikimori", "Shikimori"])
+  }
+
   func testWorkerAnswerCarriesAniDB() throws {
     let json = """
     {"id":5114,"mean":9.1,"num_scoring_users":2100000,

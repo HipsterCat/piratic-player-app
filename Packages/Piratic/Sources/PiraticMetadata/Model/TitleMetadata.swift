@@ -528,6 +528,8 @@ public struct StillImage: Sendable, Hashable, Identifiable {
   /// Where it is from, as the image gallery names it: «Кинопоиск», «TMDB».
   public let source: String?
 
+  static let shikimori = "Shikimori"
+
   public init(url: URL, previewURL: URL? = nil, source: String? = nil) {
     self.url = url
     self.previewURL = previewURL
@@ -1461,7 +1463,13 @@ public struct TitleMetadata: Sendable {
     // The longer list: the worker's copy (with marks) and the viewer's own Kinopoisk key
     // read the same Kinopoisk list.
     if other.awards.count > awards.count { awards = other.awards }
-    if stills.isEmpty { stills = other.stills }
+    if stills.isEmpty {
+      stills = other.stills
+    } else if other.stills.first?.source == StillImage.shikimori,
+              !stills.contains(where: { $0.source == StillImage.shikimori }) {
+      // An anime's frames from Shikimori follow Kinopoisk's or TMDB's (Sasha, 2026-12-25).
+      stills += other.stills
+    }
     if facts.isEmpty { facts = other.facts }
     mergeReviews(other)
     if nextEpisode == nil { nextEpisode = other.nextEpisode }
