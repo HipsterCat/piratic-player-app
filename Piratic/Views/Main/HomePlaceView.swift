@@ -153,8 +153,7 @@ private struct HomeMixView: View {
 
   private var sections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "home-mix-header",
-                                        TVPageMasthead(style: .collection, title: mix.titleKey.localized,
-                                                       symbolName: "film.stack"))
+                                        TVPageMasthead(style: .collection, title: mix.titleKey.localized))
     guard !cards.isEmpty else {
       return didFail || isWhole ? [header]
         : [header, .placeholder(id: "home-mix", title: nil, kind: .poster, columns: 6, flow: .grid)]
