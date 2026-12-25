@@ -19,11 +19,13 @@ struct SeasonTab: Identifiable, Equatable {
     case soon
     /// Out somewhere, but kino.pub does not have it — a lock.
     case unavailable
+    /// No season: the best episodes of a long show («Лучшие»).
+    case best
 
     /// The glyph after the number. None when there is something to watch.
     var symbol: String? {
       switch self {
-      case .available: nil
+      case .available, .best: nil
       case .soon: "calendar"
       case .unavailable: "lock.fill"
       }
@@ -54,6 +56,9 @@ struct SeasonTab: Identifiable, Equatable {
     self.premiereYear = premiereYear
   }
 
+  /// «Лучшие», after the seasons. Below every other id the rail makes up.
+  static let best = SeasonTab(id: -2_200_000_000, first: 0, last: 0, status: .best)
+
   /// Short localized premiere for a soon pill («29 дек. 2026»), not template «… г.».
   /// Forced `dateFormat` keeps locale month names without the Russian year suffix.
   /// A day or a year to show, without formatting it.
@@ -71,7 +76,8 @@ struct SeasonTab: Identifiable, Equatable {
   /// episode count stood here, and read as a second «1» (Sasha, 2026-12-25). Its calendar and
   /// short date are composed beside it in `SeasonPill` / `TVSeasonTabCell` (Sasha, 2026-11-14).
   var label: String {
-    first == last ? "\(first)" : "\(first)–\(last)"
+    if status == .best { return "EpisodeList_BestTab".localized }
+    return first == last ? "\(first)" : "\(first)–\(last)"
   }
 
   /// The selected pill's text: «1 сезон» / "Season 1" for one season, the run as it is.
@@ -79,7 +85,7 @@ struct SeasonTab: Identifiable, Equatable {
   /// It stands in for the word «Сезон» the line used to start with, which scrolled away
   /// with the pills (Sasha, 2026-11-10).
   var selectedLabel: String {
-    if status == .soon, hasPremiereLabel { return label }
+    if status == .best || (status == .soon && hasPremiereLabel) { return label }
     return first == last ? SeasonText(first).formatted(.long) : label
   }
 
@@ -98,11 +104,12 @@ struct SeasonTab: Identifiable, Equatable {
 
   /// What VoiceOver says for the pill: the glyph alone means nothing spoken.
   var spokenLabel: String {
+    if status == .best { return "EpisodeList_Best".localized }
     let seasons = first == last
       ? String(format: "MediaItem_SeasonSingle".localized, first)
       : String(format: "MediaItem_SeasonsRange".localized, first, last)
     switch status {
-    case .available: return seasons
+    case .available, .best: return seasons
     case .soon:
       if let premiereDateLabel {
         return "\(seasons), \(premiereDateLabel)"
@@ -345,7 +352,7 @@ struct SeasonPill: View {
   /// Primary when it is the selected one or the line is engaged; a season kino.pub lacks
   /// stays tertiary — the glyph says the rest.
   private var textStyle: HierarchicalShapeStyle {
-    guard tab.status == .available else { return .tertiary }
+    guard tab.status == .available || tab.status == .best else { return .tertiary }
     return isSelected || isEngaged || isFocused || isHovered ? .primary : .secondary
   }
 

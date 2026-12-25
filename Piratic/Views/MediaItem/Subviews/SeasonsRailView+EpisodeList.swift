@@ -5,9 +5,9 @@
 //  Every episode of the series as one list (`EpisodeBlockList`): a block per season, the
 //  rows the rail's own entries, with the rail's menus, marks and Info (Sasha, 2026-12-23,
 //  four screenshots of another app: «гвоздь программы это серии с сезонами»). A long show
-//  has its best episodes under a tab of their own («best episodes у шоу где дофига
-//  всякого», «в плашках табах»), and TMDB's specials are a folded block over the first
-//  season. iPhone, iPad and Mac.
+//  has its best episodes under «Лучшие», a pill beside the seasons over the rail (not in the
+//  list: Sasha, 2026-12-25), and TMDB's specials are a folded block over the first season.
+//  iPhone, iPad and Mac.
 //
 
 import SwiftUI
@@ -22,8 +22,6 @@ import PiraticUI
 enum EpisodeListStart: String, Identifiable {
   /// On the episode Play opens.
   case next
-  /// On «Лучшие серии».
-  case best
 #if DEBUG
   /// On the specials, unfolded: `-PIRATICOpenEpisodeList specials`, for screenshots.
   case specials
@@ -34,15 +32,11 @@ enum EpisodeListStart: String, Identifiable {
 
 /// One row: the rail's entry with everything the list says about it.
 struct EpisodeListItem: Identifiable {
-  var id: String
+  let id: String
   let entry: SeasonsRailView.RailEntry
   let schedule: EpisodeSchedule?
   var badges: [EpisodeListBadge] = []
-  /// «3 сезон, 4 серия», where no season stands over the row («Лучшие серии»).
-  var eyebrow: String? = nil
-  var title: String
-  /// The name alone, under an eyebrow that has the number.
-  let name: String?
+  let title: String
   let date: String?
   let score: EpisodeScore?
   let runtime: String?
@@ -68,15 +62,8 @@ extension EpisodeListItem {
   }
 }
 
-/// The list's blocks and what «Перейти к…» offers.
+/// The list's blocks.
 struct EpisodeListContent {
-  struct Destination: Identifiable {
-    let id: String
-    let title: String
-    let subtitle: String?
-    let systemImage: String
-  }
-
   /// A season's block beside what its head does.
   struct Season {
     let season: KinoPubBackend.Season
@@ -92,15 +79,11 @@ struct EpisodeListContent {
 
   var blocks: [EpisodeListBlock<EpisodeListItem>] = []
   var seasons: [String: Season] = [:]
-  /// «Лучшие серии»: empty for a short show.
-  var best: [EpisodeListItem] = []
   var upcomingTab: SeasonTab?
   /// «2 сезона · 13 серий».
   var subtitle: String?
+  /// The row the list opens on.
   var nextID: String?
-  /// The next episode, the coming one, the last out.
-  var episodes: [Destination] = []
-  var seasonDestinations: [Destination] = []
 }
 
 // MARK: - The rail's side
@@ -118,18 +101,13 @@ extension SeasonsRailView {
       >= EpisodeHighlights.minimumRatedForBest
   }
 
-  /// The iPhone's «…» at the season line: the list, and on a long show its best episodes.
+  /// The iPhone's «…» at the season line: the list of all episodes.
   @ViewBuilder
   var episodeListMenuItems: some View {
     Button { episodeListStart = .next } label: {
       Label("TitleStatus_AllEpisodes", systemImage: "list.bullet")
     }
     .accessibilityIdentifier("piratic.title.episodeList")
-    if isLongShow, !episodeScores.isEmpty {
-      Button { episodeListStart = .best } label: {
-        Label("EpisodeList_Best", systemImage: "trophy")
-      }
-    }
     Divider()
   }
 
@@ -189,7 +167,7 @@ extension SeasonsRailView {
   }
 
 #if DEBUG
-  /// `-PIRATICOpenEpisodeList next|best|specials`: the list opens by itself, for screenshots.
+  /// `-PIRATICOpenEpisodeList next|specials`: the list opens by itself, for screenshots.
   func debugOpenEpisodeList() async {
     guard !debugOpenedEpisodeList,
           let start = UserDefaults.standard.string(forKey: "PIRATICOpenEpisodeList")
@@ -251,9 +229,6 @@ extension SeasonsRailView {
       }
       content.blocks.append(block)
       content.seasons[block.id] = .init(season: season, number: number, mark: mark, watched: watched, total: out.count)
-      content.seasonDestinations.append(.init(id: block.id, title: info.title,
-                                              subtitle: watched == 0 ? episodes : Self.watchedCount(watched, of: out.count),
-                                              systemImage: mark == .watched ? "checkmark" : ""))
     }
 
     if let summary = specialsSummary, let season = ExternalTitle.specialsSeason {
@@ -276,10 +251,8 @@ extension SeasonsRailView {
       let block = Self.listBlock(id: "season-\(tab.id)", info: info, episodes: info.episodes, rows: [])
       content.upcomingTab = tab
       content.blocks.append(block)
-      content.seasonDestinations.append(.init(id: block.id, title: info.title, subtitle: info.years, systemImage: ""))
     }
-    content.best = bestItems(rows.episodes, chips: chips)
-    addDestinations(&content, all: rows.episodes)
+    content.nextID = nextItem(in: rows.episodes)?.id
     return content
   }
 
@@ -313,37 +286,16 @@ extension SeasonsRailView {
     }
   }
 
-  private func addDestinations(_ content: inout EpisodeListContent, all: [EpisodeListItem]) {
+  /// Where the list opens: the episode Play opens, else the first not watched, else, with
+  /// everything watched, the last one out.
+  private func nextItem(in all: [EpisodeListItem]) -> EpisodeListItem? {
     func isUnwatched(_ item: EpisodeListItem) -> Bool {
       guard case .partly = item.mark else { return item.mark == .unwatched }
       return true
     }
     let opening = openingEpisodeID.flatMap { id in all.first { $0.entry.id == id } }
-    let next = opening.flatMap { isUnwatched($0) ? $0 : nil } ?? all.first(where: isUnwatched)
-    let latest = all.last { item in
-      switch item.mark {
-      case .upcoming, nil: false
-      default: true
-      }
-    }
-    // Watched through opens on the last one out.
-    let hasWatched = all.contains { $0.mark == .watched }
-    content.nextID = (next ?? (hasWatched ? latest : nil))?.id
-
-    func destination(_ item: EpisodeListItem, _ title: String, _ image: String) -> EpisodeListContent.Destination {
-      let season = content.seasons.count > 1
-        ? item.entry.season.flatMap { content.seasons[Self.blockID($0)]?.number } : nil
-      return .init(id: item.id, title: title.localized,
-                   subtitle: EpisodeText(season: season, number: item.entry.episodeNumber).formatted(.long),
-                   systemImage: image)
-    }
-    if let next { content.episodes.append(destination(next, "EpisodeList_GoToNext", "play")) }
-    if let coming = all.first(where: { $0.mark == .upcoming }) {
-      content.episodes.append(destination(coming, "EpisodeList_GoToUpcoming", "calendar"))
-    }
-    if let latest, latest.id != next?.id {
-      content.episodes.append(destination(latest, "EpisodeList_GoToLatest", "sparkles.tv"))
-    }
+    if let next = opening.flatMap({ isUnwatched($0) ? $0 : nil }) ?? all.first(where: isUnwatched) { return next }
+    return all.contains { $0.mark == .watched } ? all.last(where: \.isOut) : nil
   }
 
   // MARK: Rows
@@ -405,7 +357,6 @@ extension SeasonsRailView {
     }
     return EpisodeListItem(id: Self.listID(entry.id), entry: entry, schedule: schedule,
                            title: EpisodeText(season: nil, number: number, name: name).listItem(),
-                           name: name,
                            date: date,
                            score: mark == .upcoming ? nil : Self.episodeScore(schedule, scores: scoresPreference),
                            runtime: seconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
@@ -430,17 +381,33 @@ extension SeasonsRailView {
     }
   }
 
-  private func bestItems(_ items: [EpisodeListItem], chips: [Int: Int]) -> [EpisodeListItem] {
-    let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    return EpisodeHighlights.best(of: Self.ranked(items)).compactMap { id in
-      guard var item = byID[id], let season = item.entry.season else { return nil }
-      item.id = "best-\(item.id)"
-      item.eyebrow = EpisodeText(season: chips[season.id] ?? season.number, number: item.entry.episodeNumber)
-        .formatted(.long)
-      item.title = item.name ?? item.title
-      item.badges = []
-      return item
-    }
+  // MARK: «Лучшие»
+
+  /// What the best are worked out from. Not again while they are on screen: cards would
+  /// change places under the finger as a season's schedule comes in.
+  struct BestEpisodesKey: Equatable {
+    let isShown: Bool
+    let episodes: Int
+    let official: Int
+    let scores: Int
+    let serviceScores: Int
+    let preference: TitleScoresPreference
+  }
+
+  var bestEpisodesKey: BestEpisodesKey {
+    BestEpisodesKey(isShown: rail.showsBest, episodes: seasons.reduce(0) { $0 + $1.episodes.count },
+                    official: officialEpisodes.count, scores: episodeScores.count,
+                    serviceScores: episodeServiceScores.count, preference: scoresPreference)
+  }
+
+  /// The best of a long show for the pill beside the seasons, best first; none for a short
+  /// one. Kept in the rail's memory: a page opened again has the pill from its first frame.
+  func updateBestEpisodes() {
+    guard !rail.showsBest, isLongShow, !(episodeScores.isEmpty && episodeServiceScores.isEmpty) else { return }
+    let items = listItems(entries, chips: seasonNumbers(tabs)).filter { $0.entry.season?.number != 0 }
+    let entryIDs = Dictionary(items.map { ($0.id, $0.entry.id) }, uniquingKeysWith: { first, _ in first })
+    let best = EpisodeHighlights.best(of: Self.ranked(items)).compactMap { entryIDs[$0] }
+    if rail.bestEntryIDs != best { rail.bestEntryIDs = best }
   }
 
   // MARK: Marks
@@ -520,12 +487,18 @@ extension SeasonsRailView {
     default:
       return []
     }
-    return entries.map(leavingList)
+    return withoutFollow(entries).map(leavingList)
+  }
+
+  /// Following is the series', on its own page: an episode's row in the list does not offer it
+  /// (Sasha, 2026-12-25). The line over it goes too.
+  private func withoutFollow(_ entries: [MediaCardContextEntry]) -> [MediaCardContextEntry] {
+    entries.filter { $0.id != "toggle-watchlist" && $0.id != "divider-follow" }
   }
 
   /// Entries that work with the list up; anything else (Play, «Где смотреть», a sheet) is
   /// the page's and waits for the list to go.
-  private static let staysInList: Set = ["info", "download", "toggle-watched", "toggle-watchlist"]
+  private static let staysInList: Set = ["info", "download", "toggle-watched"]
 
   private func leavingList(_ entry: MediaCardContextEntry) -> MediaCardContextEntry {
     guard case .action(let action) = entry,
@@ -624,11 +597,7 @@ struct EpisodeListSheet: View {
   let seasonMenu: (String) -> AnyView
   let actions: Actions
 
-  private enum Tab { case all, best }
-
-  @State private var tab: Tab
   @State private var collapsed: Set<String>
-  @State private var target: EpisodeListTarget?
   /// The season's block whose mark was pressed with some of it watched: asked first, those
   /// marks would not come back.
   @State private var asksAbout: String?
@@ -645,7 +614,6 @@ struct EpisodeListSheet: View {
     self.menuEntries = menuEntries
     self.seasonMenu = seasonMenu
     self.actions = actions
-    _tab = State(initialValue: start == .best ? .best : .all)
     var folded: Set = [EpisodeListContent.specialsBlockID]
 #if DEBUG
     if start == .specials { folded = [] }
@@ -664,11 +632,11 @@ struct EpisodeListSheet: View {
 
   private var page: some View {
     let list = AnyView(
-      shownList
-        .safeAreaBar(edge: .top, spacing: 0) {
-          if !content.best.isEmpty { tabs }
-        }
-        .pickerSheetPage(title, subtitle: content.subtitle, close: actions.close)
+      list
+        .pickerSheetPage(title, subtitle: content.subtitle,
+                         foldAll: PickerSheetFoldAll(isAllCollapsed: isAllCollapsed,
+                                                     toggle: foldable.count > 1 ? { toggleAll() } : nil),
+                         close: actions.close)
         .confirmationDialog(question, isPresented: Binding(get: { asksAbout != nil }, set: { if !$0 { asksAbout = nil } }),
                             titleVisibility: .visible, presenting: asksAbout) { id in
           Button(content.seasons[id]?.mark == .watched ? "Mark Season Unwatched" : "Mark Season Watched") {
@@ -684,45 +652,14 @@ struct EpisodeListSheet: View {
     return SeasonsRailView.watchedCount(season.watched, of: season.total)
   }
 
-  /// «Все серии | Лучшие», on a show long enough to have the second.
-  private var tabs: some View {
-    Picker("Show", selection: $tab) {
-      Text("TitleStatus_AllEpisodes").tag(Tab.all)
-      Text("EpisodeList_BestTab").tag(Tab.best)
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
-    .fixedSize()
-    .padding(.bottom, 8)
-    .frame(maxWidth: .infinity)
-    .accessibilityIdentifier("piratic.episodeList.tabs")
-  }
-
-  @ViewBuilder
-  private var shownList: some View {
-    if tab == .best, !content.best.isEmpty {
-      EpisodeBlockList(
-        blocks: [EpisodeListBlock(id: "best", title: "", rows: content.best, showsHeader: false)],
-        collapsed: .constant([]),
-        row: { row($0) },
-        trailing: { _ in EmptyView() },
-        menu: { _ in EmptyView() })
-      .accessibilityIdentifier("piratic.episodeList.best")
-    } else {
-      list
-    }
-  }
-
   private var list: some View {
     EpisodeBlockList(
       blocks: content.blocks,
       collapsed: $collapsed,
-      target: $target,
       initialID: initialID,
       row: { row($0) },
       trailing: { seasonControl($0) },
       menu: { seasonMenu($0.id) })
-    .episodeListBar(isShown: hasBar) { bar }
     .accessibilityIdentifier("piratic.episodeList")
   }
 
@@ -733,19 +670,11 @@ struct EpisodeListSheet: View {
     return content.nextID
   }
 
-  private var bar: some View {
-    EpisodeListBar(isAllCollapsed: isAllCollapsed, toggleAll: foldable.count > 1 ? { toggleAll() } : nil) {
-      EpisodeListDestinations(episodes: content.episodes, seasons: content.seasonDestinations) { id in
-        target = EpisodeListTarget(id)
-      }
-    }
-  }
-
   // MARK: Rows
 
   private func row(_ item: EpisodeListItem) -> some View {
     EpisodeListRow(
-      badges: item.badges, eyebrow: item.eyebrow, title: item.title, date: item.date,
+      badges: item.badges, title: item.title, date: item.date,
       score: item.score?.value, runtime: item.runtime,
       onPicture: { actions.press(item) },
       onText: { if item.mark != nil { actions.info(item) } },
@@ -827,36 +756,9 @@ struct EpisodeListSheet: View {
   private var foldable: Set<String> { Set(content.blocks.filter { !$0.rows.isEmpty }.map(\.id)) }
   private var isAllCollapsed: Bool { foldable.isSubset(of: collapsed) }
 
-  /// One short season fits the sheet: nowhere to go and nothing to fold.
-  private var hasBar: Bool {
-    foldable.count > 1 || content.blocks.reduce(0) { $0 + $1.rows.count } > 8
-  }
-
   private func toggleAll() {
     withAnimation(.snappy(duration: 0.3)) {
       collapsed = isAllCollapsed ? [] : foldable
-    }
-  }
-}
-
-/// «Перейти к…»: the episodes worth finding, then the seasons.
-struct EpisodeListDestinations: View {
-  let episodes: [EpisodeListContent.Destination]
-  let seasons: [EpisodeListContent.Destination]
-  let go: (String) -> Void
-
-  var body: some View {
-    Section { ForEach(episodes) { row($0) } }
-    if seasons.count > 1 {
-      Section { ForEach(seasons) { row($0) } }
-    }
-  }
-
-  private func row(_ destination: EpisodeListContent.Destination) -> some View {
-    Button { go(destination.id) } label: {
-      Text(verbatim: destination.title)
-      if let subtitle = destination.subtitle { Text(verbatim: subtitle) }
-      if !destination.systemImage.isEmpty { Image(systemName: destination.systemImage) }
     }
   }
 }
