@@ -7778,21 +7778,20 @@ private struct InfoPopupCompany: View {
   @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
   @State private var mark: CompanyMark?
 
+  private var box: CGSize {
 #if os(tvOS)
-  private static let box = CGSize(width: 150, height: 46)
-  private static let area: CGFloat = 3600
+    CGSize(width: 150 * scale, height: 52 * scale)
 #else
-  private static let box = CGSize(width: 96, height: 30)
-  private static let area: CGFloat = 1500
+    CGSize(width: 96 * scale, height: 34 * scale)
 #endif
+  }
 
   var body: some View {
     HStack(spacing: 8) {
       if let url = company.logoURL {
-        if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url, size: Self.box) {
-          let size = mark.size(area: Self.area, in: Self.box)
+        if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url, size: box) {
           mark.image
-            .frame(width: size.width * scale, height: size.height * scale)
+            .frame(width: mark.size.width, height: mark.size.height)
             .clipShape(RoundedRectangle(cornerRadius: mark.isStencil ? 0 : 4, style: .continuous))
             .accessibilityHidden(true)
             .transition(.opacity)
@@ -7802,16 +7801,17 @@ private struct InfoPopupCompany: View {
         .lineLimit(1)
     }
     // The row is as tall before the logo comes as after.
-    .frame(minHeight: company.logoURL == nil ? nil : Self.box.height * scale)
+    .frame(minHeight: company.logoURL == nil ? nil : box.height)
 #if os(tvOS)
     .font(InfoPopupMetrics.bodyFont)
 #else
     .font(InfoPopupMetrics.rowFont)
 #endif
     .foregroundStyle(Color.Piratic.text)
-    .task(id: company.logoURL) {
+    // Text size changed: the mark is made anew for it.
+    .task(id: [company.logoURL?.absoluteString ?? "", "\(scale)"]) {
       guard let url = company.logoURL else { return }
-      let loaded = try? await PiraticUI.Artwork.companyMark(for: url, size: Self.box)
+      let loaded = try? await PiraticUI.Artwork.companyMark(for: url, size: box)
       guard !Task.isCancelled else { return }
       withAnimation(.easeInOut(duration: 0.25)) { mark = loaded }
     }

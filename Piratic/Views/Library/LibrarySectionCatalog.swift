@@ -269,14 +269,14 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     var updated = filter
     transform(&updated)
     guard updated != filter else { return }
-    if updated.sort != filter.sort { userSorted = true }
+    if updated.sort != filter.sort || updated.sortDescending != filter.sortDescending { userSorted = true }
     filter = updated
     publishCards()
     loadRemainingPagesForFilter()
   }
 
   func clearFilters() {
-    filter = LibraryFilter(sort: filter.sort)
+    filter = LibraryFilter(sort: filter.sort, sortDescending: filter.sortDescending)
     publishCards()
   }
 
@@ -285,9 +285,26 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// Bookmarks are sorted on the device: by the facts a card carries, or kino.pub's
   /// order (`recentlyAdded`, the folders as listed). Views, watchers, kino.pub's rating
   /// and «updated» are not on a card, so they are not offered.
-  var sortOrders: [MediaSortOrder] { [.recentlyAdded, .title, .year, .kinopoiskRating, .imdbRating] }
+  /// The watching lists and History carry no year or scores, a device's own bookmark no scores.
+  var sortOrders: [MediaSortOrder] {
+    switch section {
+    case .folder, .allBookmarks:
+      return isGuest ? [.recentlyAdded, .title, .year]
+        : [.recentlyAdded, .title, .year, .kinopoiskRating, .imdbRating]
+    case .watchlist, .unwatched, .history, .downloads:
+      return [.recentlyAdded, .title]
+    }
+  }
   /// A card tells films from series and nothing finer.
   var filterTypes: [MediaType] { [.movie, .serial] }
+  /// kino.pub's bookmarks carry genres, and with them the finer kinds (`matches`). The other
+  /// lists know films from series and nothing finer.
+  var filterKinds: [CatalogKind] {
+    switch section {
+    case .folder, .allBookmarks: return isGuest ? [.movies, .series] : CatalogKind.allCases
+    case .watchlist, .unwatched, .history, .downloads: return [.movies, .series]
+    }
+  }
   /// A card keeps its first country's name only, so a country pick would miss
   /// co-productions: not offered.
   var offersCountryFilter: Bool { false }
@@ -325,13 +342,14 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
                                 to cards: [MediaCard],
                                 sorted: Bool) -> [MediaCard] {
     var result = cards
-    // A card knows films from series and nothing finer, so the Type chip offers those
-    // two (`filterTypes`). The chips set `contentTypes`; the Mac sections set `kinds`.
+    // The TV's Type chip sets `kinds`, the iPhone's `contentTypes`: films or series there.
     let types = filter.contentTypes.union(filter.contentType.map { [$0] } ?? [])
-    if !filter.kinds.isEmpty || !types.isEmpty {
+    if !filter.kinds.isEmpty {
+      result = result.filter { card in filter.kinds.contains { matches($0, card) } }
+    } else if !types.isEmpty {
       let episodicTypes: Set<MediaType> = [.serial, .docuserial, .tvshow]
-      let episodic = filter.kinds.contains(where: \.isEpisodic) || !types.isDisjoint(with: episodicTypes)
-      let films = filter.kinds.contains { !$0.isEpisodic } || !types.subtracting(episodicTypes).isEmpty
+      let episodic = !types.isDisjoint(with: episodicTypes)
+      let films = !types.subtracting(episodicTypes).isEmpty
       if episodic != films {
         result = result.filter { $0.isSeries == episodic }
       }
@@ -352,12 +370,45 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       }
     }
     guard sorted else { return result }
+    let descending = filter.sortDescending
+    /// A title without the value closes the list either way round.
+    func ordered(by value: (MediaCard) -> Double?) -> [MediaCard] {
+      result.sorted { lhs, rhs in
+        switch (value(lhs).flatMap { $0 > 0 ? $0 : nil }, value(rhs).flatMap { $0 > 0 ? $0 : nil }) {
+        case let (l?, r?): return descending ? l > r : l < r
+        case (_?, nil): return true
+        default: return false
+        }
+      }
+    }
     switch filter.sort {
-    case .title: return result.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-    case .year: return result.sorted { ($0.year ?? 0) > ($1.year ?? 0) }
-    case .kinopoiskRating: return result.sorted { ($0.scores.kinopoiskScore ?? 0) > ($1.scores.kinopoiskScore ?? 0) }
-    case .imdbRating: return result.sorted { ($0.scores.imdbScore ?? 0) > ($1.scores.imdbScore ?? 0) }
-    case .recentlyAdded, .recentlyUpdated, .views, .watchers, .rating: return result
+    case .title:
+      let order: ComparisonResult = descending ? .orderedDescending : .orderedAscending
+      return result.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == order }
+    case .year: return ordered { $0.year.map(Double.init) }
+    case .kinopoiskRating: return ordered { $0.scores.kinopoiskScore }
+    case .imdbRating: return ordered { $0.scores.imdbScore }
+    // The list arrives newest first.
+    case .recentlyAdded: return descending ? result : result.reversed()
+    case .recentlyUpdated, .views, .watchers, .rating: return result
+    }
+  }
+
+  /// Whether a card is of a kind the Type chip names. The payload's own type is not on the
+  /// card, but the genre it implies is (`KinoPubMediaMapping.typeMapping`): a concert carries
+  /// `concert`, a documentary `documentary`, a show `tv-show`. Films and series are the rest.
+  nonisolated static func matches(_ kind: CatalogKind, _ card: MediaCard) -> Bool {
+    let genres = Set(card.genres.map(\.id))
+    switch kind {
+    case .concerts: return genres.contains("concert")
+    case .documentaries: return genres.contains("documentary")
+    case .tvShows: return genres.contains("tv-show")
+    case .movies, .series:
+      return card.isSeries == (kind == .series)
+        && genres.isDisjoint(with: ["concert", "documentary", "tv-show"])
+    case .anime, .cartoons, .shorts, .standup:
+      guard let id = kind.genreID, !card.isSeries || kind.isEpisodic else { return false }
+      return genres.contains { GenreVocabulary.kinopubIDs(ofGenre: $0).contains(id) }
     }
   }
 

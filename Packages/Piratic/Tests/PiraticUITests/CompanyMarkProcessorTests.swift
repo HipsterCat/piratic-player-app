@@ -19,7 +19,7 @@ final class CompanyMarkProcessorTests: XCTestCase {
 
   private func mark(_ image: CGImage) throws -> (canvas: Canvas, isStencil: Bool) {
     let mark = try XCTUnwrap(CompanyMarkProcessor.mark(image))
-    return (try XCTUnwrap(Canvas(mark)), CompanyMarkProcessor.isStencil(mark))
+    return (mark, CompanyMarkProcessor.isStencil(try XCTUnwrap(mark.image())))
   }
 
   private func alpha(_ canvas: Canvas, _ x: Int, _ y: Int) -> UInt8 {
@@ -75,10 +75,31 @@ final class CompanyMarkProcessorTests: XCTestCase {
     XCTAssertFalse(mark.isStencil)
   }
 
+  func testThinLineStaysWholeWhenMadeSmall() throws {
+    // A 3 px line across a 500 px file, drawn 70 px wide: faint, but in every column.
+    let source = try XCTUnwrap(Canvas(picture(500, 400) { _, y in
+      (200..<203).contains(y) ? (0, 0, 0, 255) : (0, 0, 0, 0)
+    }))
+    let small = source.reduced(width: 70, height: 56)
+    XCTAssertEqual([small.width, small.height], [70, 56])
+    for x in 0..<70 {
+      let ink = (0..<56).reduce(0) { $0 + Int(alpha(small, x, $1)) }
+      XCTAssertEqual(ink, 255 * 3 * 56 / 400, accuracy: 3)
+    }
+  }
+
+  func testMarkIsDrawnPixelForPixel() throws {
+    let source = try picture(500, 400) { x, y in (x / 20 + y / 20) % 2 == 0 ? (0, 0, 0, 255) : (0, 0, 0, 0) }
+    let mark = try XCTUnwrap(CompanyMarkProcessor.mark(source))
+      .reduced(toFit: CGSize(width: 96, height: 34), scale: 3)
+    XCTAssertEqual(mark.height, 102)
+    XCTAssertLessThanOrEqual(mark.width, 288)
+  }
+
   func testMarksOfAnyShapeKeepTheirShapeInsideTheBox() {
     let box = CGSize(width: 96, height: 30)
     for aspect in [0.4, 1, 1.24, 3, 10] as [CGFloat] {
-      let size = CompanyMark.size(aspectRatio: aspect, area: 1500, in: box)
+      let size = CompanyMarkProcessor.size(aspectRatio: aspect, in: box)
       XCTAssertEqual(size.width / size.height, aspect, accuracy: 0.001)
       XCTAssertLessThanOrEqual(size.width, box.width + 0.001)
       XCTAssertLessThanOrEqual(size.height, box.height + 0.001)

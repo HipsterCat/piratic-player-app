@@ -19,6 +19,7 @@ final class WikidataSourceTests: XCTestCase {
       "sitelinks": {"enwiki": {"title": "The Shawshank Redemption"}, "ruwiki": {"title": "Побег из Шоушенка"}},
       "claims": {
         \(id("P345", "tt0111161")), \(id("P4947", "278")), \(id("P2603", "326")), \(id("P4529", "1292052")),
+        \(id("P12196", "190")), \(id("P4835", "81189")), \(id("P8600", "169")),
         \(id("P6127", "the-shawshank-redemption")), \(id("P1712", "movie/the-shawshank-redemption")),
         \(id("P1258", "m/shawshank_redemption")), \(id("P8013", "movies/the-shawshank-redemption-1994")),
         "P2142": [
@@ -49,9 +50,29 @@ final class WikidataSourceTests: XCTestCase {
     XCTAssertEqual(meta.budget, 25_000_000)
     XCTAssertEqual(meta.awardCounts, AwardCounts(wins: 2, nominations: 1))
     XCTAssertEqual(meta.externalLinks.map(\.site),
-                   [.wikipedia, .kinopoisk, .douban, .letterboxd, .metacritic, .rottenTomatoes, .trakt, .wikidata])
+                   [.wikipedia, .kinopoisk, .douban, .letterboxd, .metacritic, .rottenTomatoes, .trakt, .tvdb, .wikidata])
     XCTAssertEqual(meta.externalLinks.first?.url.host(), "ru.wikipedia.org")
     XCTAssertEqual(meta.externalLinks[2].url.absoluteString, "https://movie.douban.com/subject/1292052/")
+  }
+
+  /// TheTVDB's film and series ids are two properties; a film once lost its own.
+  func testTheTVDBIdFollowsTheKind() throws {
+    let response = try JSONDecoder().decode(WikidataEntitiesDTO.self, from: Data(shawshank.utf8))
+    let entity = try XCTUnwrap(response.entities["Q172241"])
+    var film = TitleMetadata()
+    WikidataSource.apply(entity, qid: "Q172241", isSeries: false, language: "ru", to: &film)
+    XCTAssertEqual(film.wikidataExternalIDs["tvdb"], "190")
+    XCTAssertNil(film.wikidataExternalIDs["tvmaze"])
+    XCTAssertEqual(film.externalLinks.first { $0.site == .tvdb }?.url.absoluteString,
+                   "https://thetvdb.com/dereferrer/movie/190")
+    var merged = TitleMetadata()
+    merged.merge(film)
+    XCTAssertEqual(merged.wikidataExternalIDs["douban"], "1292052")
+
+    var series = TitleMetadata()
+    WikidataSource.apply(entity, qid: "Q172241", isSeries: true, language: "ru", to: &series)
+    XCTAssertEqual(series.wikidataExternalIDs["tvdb"], "81189")
+    XCTAssertEqual(series.wikidataExternalIDs["tvmaze"], "169")
   }
 
   func testOtherSourcesWinOverWikidata() {

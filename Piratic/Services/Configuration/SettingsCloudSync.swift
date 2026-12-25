@@ -237,6 +237,7 @@ final class SettingsCloudSync {
     TrackPreferenceStore.shared.setCloudSyncEnabled(enabled)
     VersionSourceStore.shared.setCloudSyncEnabled(enabled)
     PlayingDevices.shared.setCloudSyncEnabled(enabled)
+    DeviceLanguages.shared.setCloudSyncEnabled(enabled)
     LocalBookmarkStore.shared.setCloudSyncEnabled(enabled)
     LocalFollowStore.shared.setCloudSyncEnabled(enabled)
     TopicFollowStore.shared.setCloudSyncEnabled(enabled)

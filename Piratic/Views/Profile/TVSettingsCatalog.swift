@@ -685,7 +685,7 @@ final class TVSettingsCatalog {
       TSKSection(title: "Audio".localized, rows: [
         languageListRow(.audio),
         TSKRow(title: "Lowest acceptable dub".localized,
-               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the languages of all your devices.".localized,
                kind: .choice(key: "minimumDubKind",
                              values: ([PlaybackLanguagePreferences.noDubFloor] + Array(0...4)).map { NSNumber(value: $0) },
                              label: { value in
@@ -694,7 +694,7 @@ final class TVSettingsCatalog {
                                  ? "Any".localized : AudioTracks.localizedKindLabel(rank: rank)
                              })),
         TSKRow(title: "Anime in the original".localized,
-               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the languages of all your devices.".localized,
                kind: .toggle(key: "animeOriginalAudio")),
       ]),
       TSKSection(title: "Subtitles".localized, rows: subtitles),
@@ -2401,7 +2401,7 @@ final class TVSettingsCatalog {
     guard editing else { return }
     Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(1.5))
-      self?.host.topController?.setEditing(true, animated: true)
+      self?.host.topController.map(TSKPageController.beginEditing)
     }
   }
 #endif
@@ -3473,6 +3473,7 @@ struct TVSettingKitSettingsView: View {
           }
         )
         catalog.host.onDepthChange = { depth = $0 }
+        catalog.host.editsFullScreen = { TVNavigationStyle.current == .sidebar }
         self.catalog = catalog
       }
       if let raw = UserDefaults.standard.string(forKey: "PIRATICOpenSettingsCategoryOnce"),

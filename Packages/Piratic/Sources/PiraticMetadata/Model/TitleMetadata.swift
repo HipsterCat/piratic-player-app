@@ -1321,6 +1321,9 @@ public struct TitleMetadata: Sendable {
   public var doubanStats: DoubanStats?
   /// Wikidata: the item, the title's pages elsewhere, worldwide box office, award counts.
   public var wikidataID: String?
+  /// The title's ids on other sites its Wikidata item lists, by Title IDs' keys (`tvdb`,
+  /// `douban`…): they fill the form's rows nothing else knows.
+  public var wikidataExternalIDs: [String: String] = [:]
   public var externalLinks: [ExternalLink] = []
   public var boxOfficeWorldwideUSD: Int?
   public var awardCounts: AwardCounts?
@@ -1498,6 +1501,7 @@ public struct TitleMetadata: Sendable {
     if reviewInsights == nil { reviewInsights = other.reviewInsights }
     if doubanStats == nil { doubanStats = other.doubanStats }
     if wikidataID == nil { wikidataID = other.wikidataID }
+    if wikidataExternalIDs.isEmpty { wikidataExternalIDs = other.wikidataExternalIDs }
     for link in other.externalLinks where !externalLinks.contains(where: { $0.site == link.site }) {
       externalLinks.append(link)
     }
