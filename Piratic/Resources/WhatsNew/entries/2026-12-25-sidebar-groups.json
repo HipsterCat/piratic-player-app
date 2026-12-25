@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": [
+    "ipad",
+    "tv"
+  ],
+  "ru": [
+    "В боковом меню нет заголовков: разделы, сервисы и жанры просто отделены друг от друга"
+  ],
+  "en": [
+    "The sidebar has no headings: sections, services and genres are simply set apart"
+  ]
+}
