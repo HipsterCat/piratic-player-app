@@ -65,11 +65,15 @@ mutations are not enough; prefer GraphQL for catalogue and list reads.
 
 `/api/animes?genre=&order=popularity` through the worker (`src/catalogs.js`, `/v1/lists/shikimori/anime-{popular|top|new}[-{genre}]`): Anime's genre shelves, which MyAnimeList's charts lack.
 
-## Page, users' score and frames (2026-12-25)
+## Page, score, lists, frames, reviews and comments (2026-12-25)
 
-Read by the worker for every anime with a MAL id (Shikimori's ids are MAL's), no key, `src/animeart.js`:
+Read by the worker for every anime with a MAL id (Shikimori's ids are MAL's), no key, `src/animeart.js` and `src/shikimori.js`:
 
 | Endpoint | Used |
 | --- | --- |
-| `/api/animes/{id}` | `url`; `rates_scores_stats` (`[{name: 1…10, value}]`) → its users' own mean and votes. `score` is MAL's copy, not used |
+| `/api/animes/{id}` | `url`, `topic_id`; `rates_scores_stats` → votes and ten bars; `rates_statuses_stats` → lists. `score` is MAL's copy, not used |
+| `/animes/{id}-{slug}` (HTML) | The site's own score, which no API gives (not the plain mean; the site recalculates it: 59415 went from 7.61 to 5.71 on 2026-12-25 with the same 70 votes), and the counts of reviews and comments |
 | `/api/animes/{id}/screenshots` | `[{original, preview}]` («Кадры») → `shikimori.screenshots` in `/v1/ratings/anime`, and backdrops in Change Images |
+| `/animes/{id}-{slug}/reviews[/page/N]` (HTML), `/api/comments` of `topic_id` | `/v1/shikimori/{id}/reviews?cursor=`: reviews, then comments, without spoilers |
+
+App: `ShikimoriScoreDTO` (score, bars, lists, counts) and `ShikimoriReviewsSource` (the ratings page's list, paged).
