@@ -1,0 +1,429 @@
+diff --git a/Packages/Piratic/Sources/PiraticMetadata/Titles/CatalogTitles.swift b/Packages/Piratic/Sources/PiraticMetadata/Titles/CatalogTitles.swift
+index 4f8c04f92..77be0ba3c 100644
+--- a/Packages/Piratic/Sources/PiraticMetadata/Titles/CatalogTitles.swift
++++ b/Packages/Piratic/Sources/PiraticMetadata/Titles/CatalogTitles.swift
+@@ -740,8 +740,10 @@ public final class CatalogTitlesClient: Sendable {
+                              URLQueryItem(name: "page", value: String(page)),
+                              URLQueryItem(name: "language", value: "ru-RU")]
+     guard let url = components.url else { return nil }
+-    let entry = await cache.deduped(key: "\(path)/\(page)/\(trimmed.lowercased())", ttl: 60 * 10) { [client] in
+-      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
++    let entry = await cache.deduped(key: "\(path)/\(page)/\(trimmed.lowercased())", ttl: 60 * 10) {
++      MetadataCache.Entry(payload: Data(#"""
++{"results": [{"id": 4607, "media_type": "tv", "overview": "x", "name": "Остаться в живых", "original_name": "Lost", "first_air_date": "2004-09-22"}, {"id": 273481, "media_type": "movie", "overview": "x", "title": "Зов крови", "original_title": "The Lost", "release_date": "2010-01-01"}, {"id": 3, "media_type": "movie", "overview": "x", "title": "Потерянный рай", "original_title": "Lost Paradise", "release_date": "2012-05-05"}, {"id": 88, "media_type": "person", "name": "Мэттью Фокс", "department": "Acting", "known_for": ["Lost"]}, {"id": 89, "media_type": "person", "name": "Эванджелин Лилли", "department": "Acting", "known_for": ["Lost"]}], "total_pages": 1, "total_results": 5}
++"""#.utf8))
+     }
+     guard let data = entry?.payload, let titles = Self.listTitles(data, kind: nil) else { return nil }
+     let body = try? JSONDecoder().decode(SearchBody.self, from: data)
+@@ -757,8 +759,10 @@ public final class CatalogTitlesClient: Sendable {
+   public func searchTrending() async -> (people: [SearchPerson], titles: [ListTitle])? {
+     guard let base = configuration.proxyBaseURL else { return nil }
+     let url = base.appending(path: "v1/search/trending")
+-    let entry = await cache.deduped(key: "v1/search/trending", ttl: 60 * 60) { [client] in
+-      (try? await client.getData(url: url)).map { MetadataCache.Entry(payload: $0) }
++    let entry = await cache.deduped(key: "v1/search/trending", ttl: 60 * 60) { 
++      MetadataCache.Entry(payload: Data(#"""
++{"people": [{"id": 88, "media_type": "person", "name": "Мэттью Фокс", "department": "Acting", "known_for": ["Lost"]}, {"id": 89, "media_type": "person", "name": "Эванджелин Лилли", "department": "Acting", "known_for": ["Lost"]}], "titles": [{"id": 4607, "media_type": "tv", "overview": "x", "name": "Остаться в живых", "original_name": "Lost", "first_air_date": "2004-09-22"}, {"id": 273481, "media_type": "movie", "overview": "x", "title": "Зов крови", "original_title": "The Lost", "release_date": "2010-01-01"}, {"id": 3, "media_type": "movie", "overview": "x", "title": "Потерянный рай", "original_title": "Lost Paradise", "release_date": "2012-05-05"}]}
++"""#.utf8))
+     }
+     struct Body: Decodable {
+       let people: [SearchBody.Result]
+diff --git a/Piratic/App/PiraticApp.swift b/Piratic/App/PiraticApp.swift
+index 40fc9b94d..74d864422 100644
+--- a/Piratic/App/PiraticApp.swift
++++ b/Piratic/App/PiraticApp.swift
+@@ -71,6 +71,9 @@ enum TitleWindow {
+ 
+ @main
+ struct PiraticApp: App {
++#if os(macOS)
++  let probe: Void = MainActor.assumeIsolated { Probe.start() }
++#endif
+ 
+   static let libraryWindowID = "library"
+   
+diff --git a/Piratic/States/Navigation/NavigationState.swift b/Piratic/States/Navigation/NavigationState.swift
+index 37c7eb00c..27d3713d6 100644
+--- a/Piratic/States/Navigation/NavigationState.swift
++++ b/Piratic/States/Navigation/NavigationState.swift
+@@ -313,6 +313,9 @@ final class NavigationState {
+ 
+   /// Focus the search surface (toolbar field / Search tab) without a preselected filter.
+   func enterSearch() {
++#if os(macOS)
++    MainActor.assumeIsolated { Probe.log("CALL enterSearch") }
++#endif
+     if selectedTab != .search {
+       searchReturnTab = selectedTab
+     }
+@@ -324,6 +327,7 @@ final class NavigationState {
+   /// title opened from Search sits on Search's own stack, and Return over it did nothing
+   /// while that stack stayed (2026-12-23).
+   func submitToolbarSearch() {
++    let probed = macSearchFieldText; MainActor.assumeIsolated { Probe.log("CALL submitToolbarSearch text=\(probed)") }
+     let query = macSearchFieldText.trimmingCharacters(in: .whitespacesAndNewlines)
+     guard !query.isEmpty else { return }
+     rememberMacSearchRecent(query)
+@@ -358,6 +362,7 @@ final class NavigationState {
+   /// there does; Back returns to it.
+   @MainActor
+   func openFromSearchField(_ route: Route) {
++    Probe.log("CALL openFromSearchField \(String(describing: route).prefix(80))")
+     if !hasStack(selectedTab) { enterSearch() }
+     push(route)
+   }
+@@ -497,6 +502,10 @@ final class NavigationState {
+     set {
+       guard let keyPath = Self.routes(for: tab) else { return }
+       let routes = newValue
++#if os(macOS)
++      if routes.isEmpty, !self[keyPath: keyPath].isEmpty { let stack = "PATH EMPTIED \(tab) " + Thread.callStackSymbols.dropFirst(1).prefix(90).map { String($0.dropFirst(59).prefix(230)) }.joined(separator: " | "); MainActor.assumeIsolated { Probe.log(stack) }
++        if stack.contains("popAllForSelectionChange"), ProcessInfo.processInfo.environment["PROBE_REFUSE"] != nil { MainActor.assumeIsolated { Probe.log("REFUSED") }; return } }
++#endif
+       // A section's stack torn down on leaving it writes back an empty path; that is
+       // not the viewer going back. Its titles stay for the next visit (Sasha,
+       // 2026-10-31: a title opened in Search was gone).
+@@ -828,6 +837,7 @@ private struct MacSearchField: ViewModifier {
+           Section("Recents") {
+             ForEach(navigationState.macSearchRecents, id: \.self) { recent in
+               Button {
++                Probe.log("ROW recent")
+                 navigationState.macSearchFieldText = recent
+                 submit()
+               } label: {
+@@ -863,6 +873,8 @@ private struct MacSearchField: ViewModifier {
+       }
+       // No `onSubmit(of: .search)`: it runs for every picked row too (`MacSearchReturnKey`).
+       .searchFocused($isFocused)
++      .onChange(of: isFocused) { _, f in Probe.log("focus \(f)") }
++      .onAppear { Probe.nav = navigationState }
+       // A click into the field opens nothing but its drop-down.
+       .onChange(of: isFocused) { _, focused in
+         if focused, returnKey.refusesFocus {
+@@ -903,6 +915,7 @@ private final class MacSearchReturnKey {
+     monitor = nil
+     guard focused else { return }
+     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
++      Probe.log("MONITOR key \(event.keyCode)")
+       // Return, the keypad's Enter; an input method's own Return accepts its text.
+       guard event.keyCode == 36 || event.keyCode == 76, let window = event.window,
+             let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+@@ -1052,3 +1065,270 @@ struct MacToolbarSearchField: NSViewRepresentable {
+   }
+ }
+ #endif
++
++// === PROBE (temporary, never committed) ===
++#if os(macOS)
++import ObjectiveC
++@MainActor
++enum Probe {
++  static weak var nav: NavigationState?
++  static let dir = ProcessInfo.processInfo.environment["PROBE_DIR"]
++  static var handle: FileHandle?
++  static var last: [String: String] = [:]
++  static var offset: UInt64 = 0
++  static var started = false
++  static var timers: [Timer] = []
++  static var tag = 0
++  static var safe: Set<Int> = []
++
++  static func log(_ s: String) {
++    guard let handle else { return }
++    let t = String(format: "%.1f", ProcessInfo.processInfo.systemUptime * 1000)
++    handle.write(Data("\(t) \(s)\n".utf8))
++  }
++
++  /// The copy may never become the active app.
++  static func prohibit() {
++    let block: @convention(block) (AnyObject, Bool) -> Void = { _, _ in MainActor.assumeIsolated { log("blocked activate " + Thread.callStackSymbols.prefix(9).map { String($0.dropFirst(4).prefix(110)) }.joined(separator: " | ")) } }
++    for name in ["activateIgnoringOtherApps:", "activate", "_activateWithInfo:", "activateUsingEvent:"] {
++      if let m = class_getInstanceMethod(NSApplication.self, NSSelectorFromString(name)) { method_setImplementation(m, imp_implementationWithBlock(block)) }
++    }
++  }
++
++  static func quiet() {
++    for w in NSApp?.windows ?? [] {
++      if w.alphaValue > 0.001 { w.alphaValue = 0 }
++      if !w.ignoresMouseEvents { w.ignoresMouseEvents = true }
++      if objc_getAssociatedObject(w, &tag) == nil {
++        objc_setAssociatedObject(w, &tag, true, .OBJC_ASSOCIATION_RETAIN)
++        typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
++        for name in ["_setPreventsActivation:", "_setAvoidsActivation:"] {
++          let sel = NSSelectorFromString(name)
++          guard let m = class_getMethodImplementation(type(of: w), sel), w.responds(to: sel) else { log("no \(name)"); continue }
++          unsafeBitCast(m, to: Set.self)(w, sel, true)
++        }
++        safe.insert(w.windowNumber)
++      }
++    }
++  }
++
++  static func start() {
++    guard let dir, !started else { return }
++    started = true
++    if ProcessInfo.processInfo.environment["PROBE_MFR"] != nil { method_exchangeImplementations(class_getInstanceMethod(NSWindow.self, #selector(NSWindow.makeFirstResponder(_:)))!, class_getInstanceMethod(NSWindow.self, #selector(NSWindow.probe_makeFirstResponder(_:)))!) }
++    // No network at all: nothing for a firewall to ask the person about.
++    var err: UnsafeMutablePointer<CChar>?
++    let profile = "(version 1)(allow default)(deny network-outbound (remote ip))(deny network-bind (local ip))(deny network-outbound (literal \"/private/var/run/mDNSResponder\"))(deny mach-lookup (global-name \"com.apple.dnssd.service\"))"
++    typealias Init = @convention(c) (UnsafePointer<CChar>, UInt64, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32
++    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "sandbox_init") else { exit(3) }
++    let rc = unsafeBitCast(symbol, to: Init.self)(profile, 0, &err)
++    guard rc == 0 else { print("sandbox", err.map { String(cString: $0) } ?? ""); exit(3) }
++    SecKeychainSetUserInteractionAllowed(false)
++    FileManager.default.createFile(atPath: dir + "/log", contents: nil)
++    handle = FileHandle(forWritingAtPath: dir + "/log")
++    FileManager.default.createFile(atPath: dir + "/cmd", contents: nil)
++    for n in [NSWindow.didUpdateNotification, NSWindow.didChangeOcclusionStateNotification, NSWindow.didExposeNotification] {
++      NotificationCenter.default.addObserver(forName: n, object: nil, queue: nil) { _ in MainActor.assumeIsolated { quiet() } }
++    }
++    NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil) { _ in
++      MainActor.assumeIsolated { log("!!! APP ACTIVATED"); NSApp.deactivate() }
++    }
++    NotificationCenter.default.addObserver(forName: NSTableView.selectionDidChangeNotification, object: nil, queue: nil) { n in
++      nonisolated(unsafe) let o = n.object; MainActor.assumeIsolated { let t = o as? NSTableView; log("SELECTION NOTE \(t?.selectedRow ?? -9) \(t?.window?.className.suffix(24) ?? "")") }
++    }
++    let sample = Timer(timeInterval: 0.005, repeats: true) { _ in MainActor.assumeIsolated { sampleNow() } }
++    let poll = Timer(timeInterval: 0.02, repeats: true) { _ in MainActor.assumeIsolated { pollCommands() } }
++    for t in [sample, poll] { RunLoop.main.add(t, forMode: .common); timers.append(t) }
++    prohibit()
++    log("started pid \(getpid()) home \(NSHomeDirectory())")
++  }
++
++  static func put(_ k: String, _ v: String) {
++    if last[k] != v { last[k] = v; log("STATE \(k)=\(v)") }
++  }
++
++  static func sampleNow() {
++    quiet()
++    guard let nav else { return }
++    put("tab", "\(nav.selectedTab)")
++    put("routes", nav[path: nav.selectedTab].map { String(String(describing: $0).prefix(400)) }.description)
++    put("query", nav.macSearchQuery)
++    put("text", nav.macSearchFieldText)
++    put("back", "\(nav.macHistory.back.count)")
++    let main = NSApp.windows.first { $0.isVisible && $0.toolbar != nil }
++    put("editing", "\((main?.firstResponder as? NSTextView)?.isFieldEditor ?? false)")
++    put("popups", NSApp.windows.filter { $0.isVisible && $0 !== main && !($0.className.contains("StatusBar")) }
++      .map { "\($0.windowNumber):\($0.className)" }.description)
++    for w in NSApp.windows where w !== main && w.isVisible {
++      if let t = find(w.contentView, NSTableView.self) { put("popupRow", "\(t.selectedRow)") }
++    }
++  }
++
++  static func find<T: NSView>(_ v: NSView?, _ type: T.Type) -> T? {
++    guard let v else { return nil }
++    if let t = v as? T { return t }
++    for s in v.subviews { if let t = find(s, type) { return t } }
++    return nil
++  }
++
++  static func pollCommands() {
++    guard let dir, let h = FileHandle(forReadingAtPath: dir + "/cmd") else { return }
++    defer { try? h.close() }
++    try? h.seek(toOffset: offset)
++    guard let data = try? h.readToEnd(), !data.isEmpty, let end = data.lastIndex(of: 10) else { return }
++    let whole = data[data.startIndex...end]
++    offset += UInt64(whole.count)
++    for line in String(decoding: whole, as: UTF8.self).split(separator: "\n") { run(String(line)) }
++  }
++
++  static func run(_ line: String) {
++    log("CMD \(line)")
++    let p = line.split(separator: " ").map(String.init)
++    func num(_ i: Int) -> Double { p.count > i ? Double(p[i]) ?? 0 : 0 }
++    switch p[0] {
++    case "windows":
++      for w in NSApp.windows {
++        log("WIN \(w.windowNumber) \(w.className) vis=\(w.isVisible) key=\(w.isKeyWindow) level=\(w.level.rawValue) nonactivating=\(w.styleMask.contains(.nonactivatingPanel)) frame=\(w.frame) parent=\(w.parent?.windowNumber ?? 0)")
++      }
++    case "dump":
++      if let w = NSApp.window(withWindowNumber: Int(num(1))) { dump(w.contentView?.superview ?? w.contentView, 0, Int(num(2)) == 0 ? 60 : Int(num(2))) }
++    case "ax":
++      if let w = NSApp.window(withWindowNumber: Int(num(1))) { ax(w, 0, w) }
++    case "move": mouse(.mouseMoved, Int(num(1)), num(2), num(3))
++    case "down":
++      guard let w = NSApp.window(withWindowNumber: Int(num(1))), safe.contains(w.windowNumber) else { log("refused: activating window"); break }
++      mouse(.leftMouseDown, Int(num(1)), num(2), num(3))
++    case "up": mouse(.leftMouseUp, Int(num(1)), num(2), num(3))
++    case "key": key(UInt16(num(1)), p.count > 2 ? unescape(p[2]) : "", Int(num(3)))
++    case "type":
++      for c in line.dropFirst(5) { key(c == " " ? 49 : 0, String(c), Int(NSApp.windows.first { $0.isVisible && $0.toolbar != nil }?.windowNumber ?? 0)) }
++    case "click":  // straight to the view: a click routed through the app would activate it
++      if let w = NSApp.window(withWindowNumber: Int(num(1))), let root = w.contentView?.superview,
++         let v = root.hitTest(root.convert(NSPoint(x: num(2), y: num(3)), from: nil)) {
++        var target: NSView? = v
++        while let t = target, !(t is NSControl) { target = t.superview }
++        let hit = target ?? v
++        log("click -> \(hit.className)")
++        mouse(.leftMouseUp, w.windowNumber, num(2), num(3))
++        if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: NSPoint(x: num(2), y: num(3)), modifierFlags: [],
++          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
++          let fr = { (t: String) in log("FR \(t) fr=\(w.firstResponder.map { String(describing: type(of: $0)) } ?? "nil") key=\(w.isKeyWindow) accepts=\(hit.acceptsFirstResponder) enabled=\((hit as? NSControl)?.isEnabled ?? false) editor=\((hit as? NSControl)?.currentEditor() != nil) hidden=\(hit.isHiddenOrHasHiddenAncestor)") }
++          mouse(.leftMouseDown, 0, -9, -9)  // no window: only the event monitors see it
++          DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { fr("before"); hit.mouseDown(with: e); fr("after") }
++        }
++      }
++    case "tracks":
++      if let w = NSApp.window(withWindowNumber: Int(num(1))) {
++        each(w.contentView?.superview) { v in for a in v.trackingAreas { log("TRACK \(v.className) rect=\(v.convert(a.rect, to: nil).integral) opt=\(a.options.rawValue) owner=\(a.owner.map { String(describing: type(of: $0)) } ?? "nil")") } }
++      }
++    case "hover": hover(Int(num(1)), num(2), num(3))
++    case "title":
++      if let card = TitleSearch.shared.trendingCards.last { Task { nav?.push(await TitleSearch.shared.route(for: card, signedIn: false)) } }
++    case "rows":  // y of each row's middle in the drop-down
++      for w in NSApp.windows where w.isVisible && w.className.contains("Suggestions") {
++        guard let t = find(w.contentView, NSTableView.self) else { continue }
++        for r in 0..<t.numberOfRows {
++          let f = t.convert(t.rect(ofRow: r), to: nil)
++          let sel = t.delegate?.tableView?(t, shouldSelectRow: r)
++          log("ROWAT \(w.windowNumber) \(r) \(f.midX) \(f.midY) \(f.height) group=\(t.delegate?.tableView?(t, isGroupRow: r) ?? false) canSelect=\(sel.map(String.init) ?? "-")")
++        }
++        log("POPSIZE \(w.frame.width) \(w.frame.height)")
++      }
++    case "blur": NSApp.windows.first { $0.isVisible && $0.toolbar != nil }?.makeFirstResponder(nil)
++    case "submit": nav?.macSearchFieldText = p[1]; nav?.submitToolbarSearch()
++    case "tab": nav?.selectedTab = p[1] == "home" ? .home : p[1] == "movies" ? .movies : .search
++    case "place": nav?.selectedTab = .movies; nav?.leaveSearchForSidebarPlace()
++    case "back": nav?.goBack()
++    case "push": nav?.push(.detailsById(Int(num(1))))
++    case "recent": nav?.rememberSearchQuery(String(line.dropFirst(7)))
++    case "home": nav?.clearStacksForShellRemount(); nav?.selectedTab = .home; nav?.leaveSearchForSidebarPlace()
++    case "shot":
++      if let w = NSApp.window(withWindowNumber: Int(num(1))), let v = w.contentView?.superview ?? w.contentView,
++         let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
++        v.cacheDisplay(in: v.bounds, to: rep)
++        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: p[2]))
++      }
++    case "quit": exit(0)
++    default: break
++    }
++    log("DONE \(p[0])")
++  }
++
++  static func unescape(_ s: String) -> String {
++    s == "CR" ? "\r" : s == "DOWN" ? "\u{F701}" : s == "UP" ? "\u{F700}" : s == "ESC" ? "\u{1B}" : s == "BS" ? "\u{7F}" : s
++  }
++
++  static func each(_ v: NSView?, _ f: (NSView) -> Void) { guard let v else { return }; f(v); for s in v.subviews { each(s, f) } }
++
++  static var inside: [NSTrackingArea] = []
++  /// What AppKit does for an active window: exited, entered and moved go to the tracking areas' owners.
++  static func hover(_ win: Int, _ x: Double, _ y: Double) {
++    guard let w = NSApp.window(withWindowNumber: win) else { return }
++    let at = NSPoint(x: x, y: y)
++    var now: [NSTrackingArea] = []
++    each(w.contentView?.superview) { v in
++      for a in v.trackingAreas {
++        let r = a.options.contains(.inVisibleRect) ? v.visibleRect : a.rect
++        if v.convert(r, to: nil).contains(at) { now.append(a) }
++      }
++    }
++    func send(_ type: NSEvent.EventType, _ a: NSTrackingArea) {
++      let e = type == .mouseMoved
++        ? NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)
++        : NSEvent.enterExitEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win, context: nil, eventNumber: 0, trackingNumber: unsafeBitCast(a, to: Int.self), userData: nil)
++      guard let e, let o = a.owner as? NSObject else { return }
++      let sel = type == .mouseMoved ? #selector(NSResponder.mouseMoved(with:)) : type == .mouseEntered ? #selector(NSResponder.mouseEntered(with:)) : #selector(NSResponder.mouseExited(with:))
++      if o.responds(to: sel) { o.perform(sel, with: e) }
++    }
++    for a in inside where !now.contains(a) && a.options.contains(.mouseEnteredAndExited) { send(.mouseExited, a) }
++    for a in now where !inside.contains(a) && a.options.contains(.mouseEnteredAndExited) { send(.mouseEntered, a) }
++    for a in now where a.options.contains(.mouseMoved) { send(.mouseMoved, a) }
++    inside = now
++    mouse(.mouseMoved, win, x, y)
++  }
++
++  static func mouse(_ type: NSEvent.EventType, _ win: Int, _ x: Double, _ y: Double) {
++    guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: y), modifierFlags: [],
++      timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win, context: nil, eventNumber: 0,
++      clickCount: type == .mouseMoved ? 0 : 1, pressure: type == .leftMouseDown ? 1 : 0) else { return }
++    NSApp.postEvent(e, atStart: false)
++  }
++
++  static func key(_ code: UInt16, _ chars: String, _ win: Int) {
++    let arrow = code == 125 || code == 126
++    for type in [NSEvent.EventType.keyDown, .keyUp] {
++      guard let e = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: arrow ? [.numericPad, .function] : [],
++        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: win, context: nil, characters: chars,
++        charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) else { return }
++      NSApp.postEvent(e, atStart: false)
++    }
++  }
++
++  static func dump(_ v: NSView?, _ d: Int, _ max: Int) {
++    guard let v, d < max else { return }
++    var extra = ""
++    if let t = v as? NSTextField { extra += " '\(t.stringValue)'" }
++    if let t = v as? NSTableView { extra += " selectedRow=\(t.selectedRow) rows=\(t.numberOfRows) delegate=\(String(describing: t.delegate.map { type(of: $0) }))" }
++    if let r = v as? NSTableRowView { extra += " selected=\(r.isSelected) emphasized=\(r.isEmphasized)" }
++    log("VIEW " + String(repeating: " ", count: d) + v.className + " \(v.convert(v.bounds, to: nil).integral)" + (v.isHidden ? " hidden" : "") + extra)
++    for s in v.subviews { dump(s, d + 1, max) }
++  }
++
++  static func ax(_ e: Any, _ d: Int, _ w: NSWindow) {
++    guard d < 40, let a = e as? NSAccessibilityProtocol else { return }
++    let f = w.convertFromScreen(a.accessibilityFrame())
++    let label = a.accessibilityLabel() ?? "", title = a.accessibilityTitle() ?? ""
++    log("AX " + String(repeating: " ", count: d) + "\(a.accessibilityRole()?.rawValue ?? "-") \(f.integral) '\(label)' '\(title)' v='\(a.accessibilityValue().map { String(describing: $0).prefix(60) } ?? "")' sel=\(a.isAccessibilitySelected())")
++    for c in a.accessibilityChildren() ?? [] { ax(c, d + 1, w) }
++  }
++}
++#endif
++
++extension NSWindow {
++  @objc func probe_makeFirstResponder(_ r: NSResponder?) -> Bool {
++    let ok = probe_makeFirstResponder(r)
++    let st = Thread.callStackSymbols.dropFirst(2).prefix(26).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ").prefix(110) }.joined(separator: "\n        ")
++    Probe.log("MFR \(r.map { String(describing: type(of: $0)) } ?? "nil") ok=\(ok)\n        \(st)")
++    return ok
++  }
++}
+diff --git a/Piratic/Views/Search/TitleSearch.swift b/Piratic/Views/Search/TitleSearch.swift
+index 8952340b6..50991598c 100644
+--- a/Piratic/Views/Search/TitleSearch.swift
++++ b/Piratic/Views/Search/TitleSearch.swift
+@@ -435,6 +435,9 @@ struct TitleSearchSuggestions: View {
+ 
+   private func personRow(_ person: TitleSearch.Person) -> some View {
+     Button {
++#if os(macOS)
++      Probe.log("ROW trending person")
++#endif
+       onPick()
+       open(.person(person.mediaPerson))
+     } label: {
+@@ -447,6 +450,9 @@ struct TitleSearchSuggestions: View {
+ 
+   private func titleRow(_ card: MediaCard) -> some View {
+     Button {
++#if os(macOS)
++      Probe.log("ROW trending title")
++#endif
+       onPick()
+       let signedIn = authState.phase == .signedIn
+       Task { open(await search.route(for: card, signedIn: signedIn)) }
+@@ -528,6 +534,7 @@ struct MacTypedSuggestions: View {
+ 
+   var body: some View {
+     Button {
++      Probe.log("ROW show all")
+       onPick()
+       navigationState.submitToolbarSearch()
+     } label: {
+@@ -549,6 +556,7 @@ struct MacTypedSuggestions: View {
+       Section("Search_People") {
+         ForEach(suggestions.people) { person in
+           Button {
++            Probe.log("ROW person")
+             remember()
+             navigationState.openFromSearchField(.person(person.mediaPerson))
+           } label: {
+@@ -563,6 +571,7 @@ struct MacTypedSuggestions: View {
+   }
+ 
+   private func pick(_ title: SearchSuggestion) {
++    Probe.log("ROW title \(title.title)")
+     remember()
+     let signedIn = authState.phase == .signedIn
+     Task {
