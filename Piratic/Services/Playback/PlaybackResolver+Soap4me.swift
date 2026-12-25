@@ -15,7 +15,14 @@ extension PlaybackResolver {
   /// in with their own soap4.me account (Sasha 2026-12-13: friends while Кинопаб is down) or
   /// this device holds the worker's admin token (the owner's paid account, 2026-11-29).
   var canPlayFromSoap4me: Bool {
-    externalMetadata.soap4meID != nil && Self.hasSoap4meAccess
+    soap4meID != nil && Self.hasSoap4meAccess
+  }
+
+  /// The series on soap4.me: from its own answer about the title, else from «Где смотреть»'s
+  /// card. The first can be older than the series there: «Гарри Поттер» was listed, and its
+  /// card led a signed-in viewer to Settings (Sasha 2026-12-25).
+  var soap4meID: Int? {
+    externalMetadata.soap4meID ?? watchOffers?.first { $0.provider.id == "soap4me" }?.soap4meSeriesID
   }
 
   /// The viewer's own soap4.me account, else the worker's on the owner's devices.
@@ -39,20 +46,26 @@ extension PlaybackResolver {
 
   /// The same, answered before it returns: a card's Play waits for it.
   func findSoap4meFiles() async {
-    guard canPlayFromSoap4me, let sid = externalMetadata.soap4meID else { return }
-    soap4meFiles = await metadataService.soap4meFiles(sid: sid)
+    guard canPlayFromSoap4me, let sid = soap4meID else { return }
+    let files = await metadataService.soap4meFiles(sid: sid)
+    guard soap4meID == sid else { return }
+    soap4meFilesSeries = sid
+    soap4meFiles = files
   }
 
   func loadSoap4meFiles() {
-    guard canPlayFromSoap4me, let sid = externalMetadata.soap4meID else {
+    guard canPlayFromSoap4me, let sid = soap4meID else {
       soap4meFilesLoad = nil
       soap4meFiles = [:]
       return
     }
+    // Another series' episodes say nothing of this one's.
+    if let known = soap4meFilesSeries, known != sid { soap4meFiles = [:] }
+    soap4meFilesSeries = sid
     soap4meFilesLoad = track { [weak self, metadataService] in
       guard let self else { return }
       let files = await metadataService.soap4meFiles(sid: sid)
-      guard self.externalMetadata.soap4meID == sid else { return }
+      guard self.soap4meID == sid else { return }
       self.soap4meFiles = files
     }
   }
@@ -64,7 +77,7 @@ extension PlaybackResolver {
   /// Numbered as TMDB / TVmaze number it.
   func soap4mePlay(season: Int, episode: Int, eid: Int? = nil) async -> ExternalVideo? {
     if eid == nil, let kept = downloadedCopy(from: "soap4me", season: season, episode: episode) { return kept }
-    guard let sid = externalMetadata.soap4meID else { return nil }
+    guard let sid = soap4meID else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
     if let eid, let picked = files.first(where: { $0.eid == eid }) {
@@ -151,7 +164,7 @@ extension PlaybackResolver {
 
   /// Whether this model has found soap4.me's copy, so its subtitles can be asked for.
   var knowsSoap4meCopy: Bool {
-    isSeriesTitle ? externalMetadata.soap4meID != nil : watchOffers != nil
+    isSeriesTitle ? soap4meID != nil : watchOffers != nil
   }
 
   /// soap4.me's subtitle files for the film or the episode (official numbering), for
@@ -160,7 +173,7 @@ extension PlaybackResolver {
     guard isSeriesTitle else { return Self.subtitles(await soap4meMoviePlayback()?.subtitles ?? []) }
     await soap4meFilesLoad?.value
     // Only the episode soap4.me has, never another one.
-    guard let season, let episode, let sid = externalMetadata.soap4meID,
+    guard let season, let episode, let sid = soap4meID,
           soap4meDefaultFile(season: season, episode: episode) != nil else { return [] }
     return Self.subtitles(await soap4mePlayback(sid: sid, season: season, episode: episode, eid: nil)?.subtitles ?? [])
   }

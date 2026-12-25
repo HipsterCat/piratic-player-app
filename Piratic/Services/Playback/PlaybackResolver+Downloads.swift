@@ -114,7 +114,7 @@ extension PlaybackResolver {
       guard let film = await soap4meMoviePlayback() else { return nil }
       return .init(url: film.streamURL, isHLS: Self.isPlaylist(film.streamURL), subtitles: Self.subtitles(film.subtitles))
     }
-    guard let season, let episode, let sid = externalMetadata.soap4meID, canPlayFromSoap4me else { return nil }
+    guard let season, let episode, let sid = soap4meID, canPlayFromSoap4me else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let voice = VersionSourceMemory.voice(for: titleID).flatMap(Int.init)
       ?? UserDefaults.standard.object(forKey: Self.soap4meTranslateKey) as? Int

@@ -2884,6 +2884,7 @@ struct MediaItemHeroView: View {
         textMaxWidth: Self.barLogoSize.width,
         alignment: .center,
         revealsWithBlur: logoBlursIn,
+        namesSoon: true,
         onMarkChange: { titleLogoMark = $0 },
         onDeliveredLanguageChange: { if let language = $0 { deliveredLogoLanguage = language } }
       ) {
@@ -3188,8 +3189,8 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private var titleBlock: some View {
-    // Same session as the Home banner: empty while a logo is expected, cached
-    // logo on the first frame, lettered title only after a confirmed miss.
+    // Same session as the Home banner: cached logo on the first frame, empty for a moment
+    // while one is expected, then the lettered title until it comes (`namesSoon`).
     // Under a logo the subtitle is no wider than the logo is drawn — a long romaji title
     // ran across the window (Sasha, 2026-10-30). Under lettered type it keeps its width.
     // The phone's caption carries the country and keeps its own width: capped to the
@@ -3207,6 +3208,7 @@ struct MediaItemHeroView: View {
         textMaxWidth: lettersTitleInBarRow ? logoMaxWidth : .infinity,
         alignment: columnAlignment,
         revealsWithBlur: logoBlursIn,
+        namesSoon: true,
         flight: bannerItemID.map { HeroFlightSpot(id: $0, end: .page) },
         onMarkChange: { titleLogoMark = $0 },
         // A slot rebuilt on coming back paints the logo from the cache and knows no

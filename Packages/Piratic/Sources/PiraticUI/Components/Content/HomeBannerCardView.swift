@@ -20,6 +20,7 @@ public struct HomeBannerCardView: View {
   }
 
   public var body: some View {
+    let _ = ShownCards.shared.note(card)
     Color.clear
       .aspectRatio(CardAspect.landscape.ratio, contentMode: .fit)
       .overlay {

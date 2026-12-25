@@ -21,6 +21,9 @@ public final class Soap4meSource: MetadataSource, Sendable {
   private let cache: MetadataCache
 
   private static let ttl: TimeInterval = 60 * 60 * 12
+  /// «soap4.me does not carry this series» holds an hour: a premiere is there within one
+  /// («Гарри Поттер», Sasha 2026-12-25).
+  private static let missTTL: TimeInterval = 60 * 60
   /// The episode list goes sooner: a new episode on soap4.me should show within hours (the
   /// worker reads the catalogue every 3 h and drops a changed series' list).
   private static let episodesTTL: TimeInterval = 60 * 60 * 3
@@ -50,8 +53,9 @@ public final class Soap4meSource: MetadataSource, Sendable {
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "soap4me/\(identity.kinopubId)/\(identity.imdb ?? "")/\(identity.kinopoisk ?? 0)",
-                                    ttl: Self.ttl) { [client] in
+    let key = "soap4me/\(identity.kinopubId)/\(identity.imdb ?? "")/\(identity.kinopoisk ?? 0)"
+    let isMiss = await cache.entry(for: key, ttl: Self.ttl)?.isNegative == true
+    let entry = await cache.deduped(key: key, ttl: isMiss ? Self.missTTL : Self.ttl) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
@@ -102,7 +106,7 @@ public final class Soap4meSource: MetadataSource, Sendable {
   /// when the episode's Info opens and kept 12 h (worker and here). Season and episode as
   /// TMDB / TVmaze number them; soap4.me numbers the same way for nearly every series.
   public func episodeInfo(sid: Int, season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
-    guard let base = configuration.proxyBaseURL,
+    guard isConfigured, let base = configuration.proxyBaseURL,
           let row = await episodeList(sid: sid)?.first(where: { $0.season == season && $0.episode == episode })
     else { return nil }
     let count = row.comments ?? 0
@@ -116,8 +120,10 @@ public final class Soap4meSource: MetadataSource, Sendable {
   }
 
   /// The series' episode list (`/v1/soap4me/{sid}/episodes`), kept 12 h here and on the worker.
+  /// Not behind Settings' switch: that one is for scores and reviews, and the viewer's own
+  /// account plays from this list.
   private func episodeList(sid: Int) async -> [Soap4meEpisodesDTO.Episode]? {
-    guard isConfigured, let base = configuration.proxyBaseURL else { return nil }
+    guard configuration.isConfigured, let base = configuration.proxyBaseURL else { return nil }
     let url = base.appending(path: "v1/soap4me/\(sid)/episodes")
     let entry = await cache.deduped(key: "soap4me/\(sid)/episodes", ttl: Self.episodesTTL) { [client] in
       do {
