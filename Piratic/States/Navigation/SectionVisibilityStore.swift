@@ -252,7 +252,7 @@ final class SectionVisibilityStore: ObservableObject {
   static let allBrowseTabs: [BrowseTabSpec] = {
     var tabs: [BrowseTabSpec] = [
       BrowseTabSpec(id: "home", tab: .home, titleKey: "Home",
-                    localizedTitle: "Home".localized, systemImage: "house.fill", defaultVisible: true),
+                    localizedTitle: "Home".localized, systemImage: HomeGlyph.filled, defaultVisible: true),
       BrowseTabSpec(id: "library", tab: .library, titleKey: "TabLibrary",
                     localizedTitle: "TabLibrary".localized, systemImage: "rectangle.stack", defaultVisible: true),
       BrowseTabSpec(id: "series", tab: .series, titleKey: "Series",
