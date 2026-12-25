@@ -2225,7 +2225,7 @@ struct MediaItemView: View {
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                    servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
-                                   filmix: itemModel.resolver.filmixFiles().isEmpty ? nil : {
+                                   filmix: itemModel.resolver.filmixRowFiles.isEmpty ? nil : {
                                      playResolved(await resolveFilmix(translation: nil))
                                    },
                                    lampac: itemModel.resolver.lampacFilmBalancers.isEmpty ? nil : {
@@ -3302,7 +3302,14 @@ struct MediaItemView: View {
   }
 
   private func resolveFilmix(translation: String?) async -> PlaybackAlternatives.Outcome {
-    let outcome = await itemModel.resolver.filmixPlay(translation: translation)
+    // A series: the episode Play opens, never another one.
+    let numbers = itemModel.resolver.filmixEpisodeToPlay
+    if let numbers, itemModel.resolver.filmixFiles(season: numbers.season, episode: numbers.episode).isEmpty {
+      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+                            WatchOffer.filmix.provider.name, numbers.season, numbers.episode))
+    }
+    let outcome = await itemModel.resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode,
+                                                      translation: translation)
     guard let video = outcome.video else {
       return .failed(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
     }

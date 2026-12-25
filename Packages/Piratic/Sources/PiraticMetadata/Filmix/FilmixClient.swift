@@ -169,6 +169,11 @@ public enum FilmixClient {
 
   // MARK: Filmix's app API
 
+  /// A page's number in its address: «seria/drama/188826-v-garri-potter-2026» → 188826.
+  public static func pageID(_ path: String) -> Int? {
+    path.split(separator: "/").last.flatMap { Int($0.prefix(while: \.isNumber)) }
+  }
+
   /// `post/{id}` as the device (its own links, its own account's qualities).
   public static func post(id: Int, token: String?, deviceID: String,
                           session: URLSession = .shared) async throws -> FilmixPost {

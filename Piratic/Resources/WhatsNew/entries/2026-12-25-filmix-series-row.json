@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": [
+    "Сериалы с Filmix появились в «Где смотреть», а вставленная ссылка открывает именно ту страницу"
+  ],
+  "en": [
+    "Where to Watch lists series from Filmix, and a pasted link opens exactly that page"
+  ]
+}

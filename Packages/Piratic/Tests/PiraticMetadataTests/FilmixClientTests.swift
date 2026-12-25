@@ -57,6 +57,11 @@ final class FilmixClientTests: XCTestCase {
     XCTAssertEqual(post.files(season: 1, episode: 3).first?.translation, "LostFilm")
   }
 
+  func testPageNumber() {
+    XCTAssertEqual(FilmixClient.pageID("seria/drama/188826-v-garri-potter-2026"), 188_826)
+    XCTAssertNil(FilmixClient.pageID("seria/drama/garri-potter"))
+  }
+
   func testProfileEmptyMeansNotLinked() {
     XCTAssertNil(FilmixProfile([:]))
     let profile = FilmixProfile(["user_data": ["login": "sasha", "is_pro": 1]])

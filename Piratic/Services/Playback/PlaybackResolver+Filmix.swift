@@ -23,21 +23,38 @@ extension PlaybackResolver {
       return
     }
     let key = identity.filmixKey
+    let page = filmixPage
+    filmixAskedPage = page
     track { [weak self] in
       let post: FilmixPost?
-      do { post = try await Self.askFilmix(identity) } catch { return }
-      guard let self, self.identity?.filmixKey == key, self.filmixPost != post else { return }
+      do { post = try await Self.askFilmix(identity, page: page) } catch { return }
+      guard let self, self.identity?.filmixKey == key, self.filmixPage == page, self.filmixPost != post else { return }
       self.filmixPost = post
     }
   }
 
-  static func findFilmix(_ identity: MediaIdentity) async -> FilmixPost? {
-    (try? await askFilmix(identity)) ?? nil
+  /// The number of the title's page on Filmix, set by a person in Title IDs.
+  var filmixPage: Int? { catalogIDs["filmix"].flatMap(FilmixClient.pageID) }
+
+  /// The title's ids came or changed: a page saved for Filmix is opened, not searched for
+  /// (Sasha 2026-12-25: «вставил ссылку на филмикс … а она не появилась в где смотреть»).
+  func reloadFilmixForPage() {
+    if filmixPage != filmixAskedPage { loadFilmix() }
   }
 
-  /// Nil: Filmix does not carry the title. Throws when it could not be asked.
-  static func askFilmix(_ identity: MediaIdentity) async throws -> FilmixPost? {
-    guard DetailsEnrichmentPreferences.metadataFetchingEnabled, identity.year > 0,
+  static func findFilmix(_ identity: MediaIdentity, page: Int? = nil) async -> FilmixPost? {
+    (try? await askFilmix(identity, page: page)) ?? nil
+  }
+
+  /// Nil: Filmix does not carry the title. Throws when it could not be asked. `page`: the
+  /// title's own page, known; the worker's match by names is not asked then.
+  static func askFilmix(_ identity: MediaIdentity, page: Int? = nil) async throws -> FilmixPost? {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return nil }
+    if let page {
+      let post = try await FilmixClient.post(id: page, token: nil, deviceID: FilmixAccount.deviceID)
+      return post.isEmpty ? nil : post
+    }
+    guard identity.year > 0,
           let base = workerBase,
           let entry = try await FilmixClient.lookup(
             base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
@@ -47,26 +64,57 @@ extension PlaybackResolver {
     return post.isEmpty ? nil : post
   }
 
-  /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
-  /// first (Filmix lists Ukrainian ones beside them).
   /// Filmix's seasons of the series, and how many episodes `season` has there.
   func filmixExtent(season: Int) -> (seasons: [Int], episodes: Int) {
     guard let post = filmixPost else { return ([], 0) }
     return (post.episodes.keys.sorted(), post.episodes[season]?.count ?? 0)
   }
 
+  /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian
+  /// first (Filmix lists Ukrainian ones beside them).
   func filmixFiles(season: Int? = nil, episode: Int? = nil) -> [FilmixFile] {
     guard let post = filmixPost else { return [] }
     let files = if let season, let episode { post.files(season: season, episode: episode) } else { post.movie }
     return files.filter { !$0.isUkrainian } + files.filter(\.isUkrainian)
   }
 
-#if os(tvOS)
-  /// The film plays from Filmix now, or will once the viewer signs in: a guest gets 480p at
-  /// most, and many films start higher.
-  var listsFilmixFilm: Bool {
+  /// The episode a series' Filmix row opens: the one Кинопаб's Play would; without Кинопаб the
+  /// one after what was last watched here, among Filmix's own. Nil for a film.
+  var filmixEpisodeToPlay: (season: Int, episode: Int)? {
+    guard isSeriesTitle, let post = filmixPost else { return nil }
+    if let numbers = title?.primaryEpisodeNumbers { return numbers }
+    let keys = post.episodes.flatMap { season, episodes in episodes.keys.map { "\(season)x\($0)" } }
+    return Self.episodeToPlay(in: keys, last: ExternalTitleProgress.last(titleID: titleID))
+  }
+
+  /// The voices of what «Где смотреть»'s Filmix row opens: the film, or that episode. An
+  /// episode Filmix lacks still leaves the series its row, by one voice of another episode:
+  /// the press then says which episode is not there.
+  /// Without the voices only PRO opens, unless there is nothing else.
+  var filmixRowFiles: [FilmixFile] {
+    let files = filmixRowVoices
     let limit = max(FilmixAccount.shared.qualityLimit, FilmixClient.accountQuality)
-    return filmixFiles().contains { $0.best(upTo: limit) != nil }
+    let playable = files.filter { $0.best(upTo: limit) != nil }
+    return playable.isEmpty ? files : playable
+  }
+
+  private var filmixRowVoices: [FilmixFile] {
+    guard isSeriesTitle else { return filmixFiles() }
+    if let next = filmixEpisodeToPlay {
+      let files = filmixFiles(season: next.season, episode: next.episode)
+      if !files.isEmpty { return files }
+    }
+    guard let post = filmixPost, let season = post.episodes.keys.min(),
+          let episode = post.episodes[season]?.keys.min() else { return [] }
+    return Array(filmixFiles(season: season, episode: episode).prefix(1))
+  }
+
+#if os(tvOS)
+  /// The title plays from Filmix now, or will once the viewer signs in: a guest gets 480p at
+  /// most, and many films start higher.
+  var listsFilmix: Bool {
+    let limit = max(FilmixAccount.shared.qualityLimit, FilmixClient.accountQuality)
+    return filmixRowFiles.contains { $0.best(upTo: limit) != nil }
   }
 
   /// The account a «Где смотреть» service needs before it plays here.
@@ -74,7 +122,7 @@ extension PlaybackResolver {
     switch offer.provider.id {
     case "soap4me": Self.hasSoap4meAccess ? nil : .soap4me
     case WatchOffer.filmix.provider.id:
-      FilmixAccount.shared.isSignedIn || filmixFiles().contains { $0.best(upTo: FilmixClient.guestQuality) != nil }
+      FilmixAccount.shared.isSignedIn || filmixRowFiles.contains { $0.best(upTo: FilmixClient.guestQuality) != nil }
         ? nil : .filmix
     default: nil
     }
@@ -88,6 +136,12 @@ extension PlaybackResolver {
     Self.filmixOpening(of: filmixFiles(season: season, episode: episode), limit: FilmixAccount.shared.qualityLimit,
                        voice: VersionSourceMemory.voice(for: titleID)
                          ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey))
+  }
+
+  /// The same for «Где смотреть»'s row.
+  var filmixRowOpening: (file: FilmixFile, quality: Int)? {
+    let next = filmixEpisodeToPlay
+    return filmixOpening(season: next?.season, episode: next?.episode)
   }
 
   nonisolated static func filmixOpening(of files: [FilmixFile], limit: Int,

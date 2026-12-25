@@ -145,7 +145,7 @@ final class MediaItemModel: PlaybackTitle {
       let offers = resolver.serverTitles.map { WatchOffer.server($0.source.kind) }
       if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
     case .filmix:
-      let voices = resolver.filmixFiles().map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
+      let voices = resolver.filmixRowFiles.map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
       if whereToWatchFeed.filmixVoices != voices { whereToWatchFeed.filmixVoices = voices }
     case .lampacOffers:
       let found = Set(resolver.lampacOffers.keys)
@@ -536,6 +536,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshingFrom?.catalogRejected = title.rejected
     if title.ids.isEmpty { externalMetadata.catalogIDs = [:] }
     resolver.reloadLampacForPages()
+    resolver.reloadFilmixForPage()
   }
 
   /// The title page's YouTube videos: `TrailerRef.forTitlePage`'s languages and order,
@@ -2993,10 +2994,10 @@ final class MediaItemModel: PlaybackTitle {
       found = WhereToWatchPreferences.foundOnline(client.searchOffers(title: title, year: nil), online: online)
         .excluding(WhereToWatchPreferences.hiddenProviders)
         .filter { !known.contains($0.provider.id) }
-      // A film Filmix surely has plays here, as on iPhone.
-      if resolver.listsFilmixFilm {
+      // What Filmix surely has plays here, as on iPhone.
+      if resolver.listsFilmix {
         var offer = WatchOffer.filmix
-        offer.quality = resolver.filmixOpening()?.quality
+        offer.quality = resolver.filmixRowOpening?.quality
         filmix = [offer]
       }
     }
@@ -3414,6 +3415,12 @@ final class MediaItemModel: PlaybackTitle {
     #else
     let catalog = ServiceCatalog.shared
     var result = WhereToWatchPreferences.linked(offers, query: query, series: series, ids: catalogIDs)
+    // A Filmix page saved in Title IDs, for a title that does not play from Filmix here (the
+    // lists leave it out where it does).
+    if let page = catalogIDs["filmix"].flatMap({ catalog.page("filmix", value: $0, series: series) }) {
+      result.removeAll { $0.provider.id == WatchOffer.filmix.provider.id }
+      result.append(WhereToWatchClient.offer(.filmix, url: page))
+    }
     var listed = Set(result.map { ServiceCatalog.nameKey($0.provider.name) })
     for rating in externalMetadata.externalRatings {
       guard let url = rating.url, let found = catalog.parse(url.absoluteString),
