@@ -303,7 +303,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Ready combos like ivi's catalog shelves («Зарубежные», «Российские», «…с высоким
   /// рейтингом»), not single facets the rows below already hold (Sasha, 2026-12-17:
   /// «популярные фильтры типа Зарубежные… Новые комедии»). Each sets only its own
-  /// fields and is on while they match; tapping again clears them.
+  /// fields and is on while they match; tapping again clears them, except what another
+  /// lit tag stands for.
   private func presetTagModels(for filter: LibraryFilter) -> [PresetTag] {
     let lastYear = currentYear - 1
     let home = homeCountryIDs
@@ -369,9 +370,13 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       guard !comedies.isEmpty else { return nil }
       func isOn(_ f: LibraryFilter) -> Bool { hasYears(f, lastYear, nil) && genres(f) == comedies }
       return PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: isOn(filter)) { f in
-        let wasOn = isOn(f)
-        setYears(&f, wasOn ? nil : lastYear, nil)
-        setGenres(&f, wasOn ? [] : comedies)
+        guard !isOn(f) else {
+          // Its years are «Новинки» too, lit beside it: that one stays on (Sasha, 2026-12-25).
+          setGenres(&f, [])
+          return
+        }
+        setYears(&f, lastYear, nil)
+        setGenres(&f, comedies)
       }
     }
     let decade = currentYear / 10 * 10

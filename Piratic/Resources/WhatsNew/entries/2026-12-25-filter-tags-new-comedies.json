@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Если выключить быстрый фильтр «Новые комедии», «Новинки» остаются включёнными"
+  ],
+  "en": [
+    "Turning off the New Comedies quick filter leaves New on"
+  ]
+}
