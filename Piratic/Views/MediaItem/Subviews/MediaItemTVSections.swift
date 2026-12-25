@@ -326,8 +326,8 @@ enum MediaItemTVSections {
       thumbs = .init(up: input.likeCount.formatted(.number.grouping(.automatic)),
                      down: input.dislikeCount.formatted(.number.grouping(.automatic)),
                      mark: mark)
-    } else if let votes = score.votes, votes > 0 {
-      caption = "\(votes.formatted(.number.grouping(.automatic))) \(ratingsUnit(votes))"
+    } else if let votes = score.votes, let count = score.votesGrouped {
+      caption = "\(count) \(ratingsUnit(votes))"
     } else if score.value != nil, let label = score.label {
       // «Критики RT» / «Зрители RT» / «Metacritic».
       caption = label
