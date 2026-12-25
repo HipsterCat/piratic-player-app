@@ -27,7 +27,7 @@ const skull = parts.filter((_, index) => !boneParts.includes(index)).join('')
 /// «выглядит как огромный баг»). tvOS flips and blurs the picture's lower half under the Dock.
 const mark = {
   icon: { share: 0.62, middle: 0.5, foot: '#cfcfd2' },
-  shelf: { share: 0.42, middle: 390 / 720, foot: '#cfcfd2' },
+  shelf: { share: 0.36, middle: 390 / 720, foot: '#8e8e93' },
 }
 
 function svg({ width, height, scale, share, middle, foot, layers }, box) {
