@@ -104,16 +104,111 @@ final class SmokeUITests: XCTestCase {
     assertAlive("back from the title page")
   }
 
+  /// The Search tab tapped again puts the cursor in the field; over an open title the first
+  /// tap only goes back to the results (Sasha, 2026-12-25).
+  func testSearchTabTappedAgainOpensTheKeyboard() throws {
+    app.launch()
+    XCTAssertTrue(searchTab.waitForExistence(timeout: 30), "no Search in the tab bar")
+    searchTab.tap()
+    let field = app.searchFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "no search field")
+    settle()
+    XCTAssertFalse(hasKeyboardFocus(field), "one tap only opens Search")
+    attachShot("search opened")
+
+    tapSearchAgain(field)
+    XCTAssertTrue(waitForKeyboardFocus(field), "the second tap left the field alone")
+    settle()
+    attachShot("search tapped again")
+
+    // The keyboard's own Search key puts it away; the tab brings it back.
+    field.typeText("Матрица")
+    settle(4)
+    submitSearch(field)
+    app.swipeUp()
+    settle()
+    XCTAssertFalse(hasKeyboardFocus(field), "the keyboard stayed over the results")
+    attachShot("results scrolled")
+    tapSearchAgain(field)
+    XCTAssertTrue(waitForKeyboardFocus(field), "no focus over scrolled results")
+    settle()
+    attachShot("results, tapped again")
+
+    submitSearch(field)
+    settle()
+    let card = try XCTUnwrap(firstCard(), "no results to open")
+    card.tap()
+    let back = app.navigationBars.buttons["BackButton"]
+    XCTAssertTrue(back.waitForExistence(timeout: 30), "the card opened nothing")
+    settle()
+    attachShot("title over the results")
+    searchTab.tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "the tab never left the title page")
+    settle()
+    XCTAssertFalse(hasKeyboardFocus(field), "going back to the results is not a call for the keyboard")
+    attachShot("back from the title")
+    tapSearchAgain(field)
+    XCTAssertTrue(waitForKeyboardFocus(field), "no focus after coming back from a title")
+    assertAlive("Search tapped again")
+  }
+
+  /// The iPad's bar at the top is no `tabBars` element; its tab is told from the keyboard's
+  /// Search key by the symbol, which the iPhone's tab does not always carry.
+  private var searchTab: XCUIElement {
+    UIDevice.current.userInterfaceIdiom == .phone
+      ? app.tabBars.buttons["Поиск"].firstMatch
+      : app.buttons.matching(NSPredicate(
+          format: "identifier == 'magnifyingglass' AND label == 'Поиск'")).firstMatch
+  }
+
+  /// A second tap where the Search tab was. The system may have put the field itself there:
+  /// the iPhone's bottom bar on iOS 26 once Search is open, the iPad's top bar while a search
+  /// is on. The iPhone's tab stays on iOS 27, so there it has to be the tab.
+  private func tapSearchAgain(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    if #available(iOS 27, *), UIDevice.current.userInterfaceIdiom == .phone {
+      XCTAssertTrue(searchTab.exists, "the Search tab is gone", file: file, line: line)
+    }
+    (searchTab.exists ? searchTab : field).tap()
+  }
+
+  /// The on-screen Search key, not `typeText("\n")`: that is a hardware keyboard to the
+  /// simulator, and when it leaves just after Return, UIKit shows the on-screen keyboard over
+  /// the tabs with no field in focus (`detachHardwareKeyboard`, iOS 27.3, 2026-12-25).
+  private func submitSearch(_ field: XCUIElement) {
+    let key = app.keyboards.buttons["Return"].firstMatch
+    if key.exists { key.tap() } else { field.typeText("\n") }
+  }
+
+  private func hasKeyboardFocus(_ element: XCUIElement) -> Bool {
+    element.value(forKey: "hasKeyboardFocus") as? Bool ?? false
+  }
+
+  private func waitForKeyboardFocus(_ element: XCUIElement) -> Bool {
+    for _ in 0..<10 {
+      if hasKeyboardFocus(element) { return true }
+      settle(0.5)
+    }
+    return false
+  }
+
+  private func attachShot(_ name: String) {
+    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
   /// A poster on Home: a button of a poster's size on screen, whatever it is called.
   private func firstCard() -> XCUIElement? {
-    let bar = app.tabBars.firstMatch.frame
+    let bar = app.tabBars.firstMatch
+    let bottom = bar.exists ? bar.frame.minY : app.frame.maxY // the iPad's bar is at the top
     for _ in 0..<15 {
       settle(1)
       let buttons = app.scrollViews.buttons.allElementsBoundByIndex.prefix(30)
       if let card = buttons.first(where: {
         let frame = $0.frame
         return frame.height > 120 && frame.width > 80 && frame.width < 300
-          && frame.midY > 120 && frame.midY < bar.minY && frame.minX >= 0 && $0.isHittable
+          && frame.midY > 120 && frame.midY < bottom && frame.minX >= 0 && $0.isHittable
       }) { return card }
       app.swipeUp(velocity: .slow)
     }

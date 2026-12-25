@@ -755,6 +755,7 @@ struct SearchView: View {
         // the way.
         TitleSearchSuggestions(text: searchFieldText)
       }
+      .modifier(SearchTabReselectFocus())
       .task { TitleSearch.shared.loadTrending() }
       .platformNavigationTitle(navigationTitleText)
 #else

@@ -584,6 +584,22 @@ struct MacTypedSuggestions: View {
 }
 #endif
 
+#if os(iOS) || os(visionOS)
+/// The Search tab chosen again at its root puts the cursor in the field, as in Apple's own
+/// apps (Sasha, 2026-12-25). With a page open over the results the first tap only goes back
+/// to them (`NavigationState.reselect`). Goes on the view that is `.searchable`.
+struct SearchTabReselectFocus: ViewModifier {
+  @Environment(NavigationState.self) private var navigationState
+  @FocusState private var isFocused: Bool
+
+  func body(content: Content) -> some View {
+    content
+      .searchFocused($isFocused)
+      .onChange(of: navigationState.scrollToTopRequests[.search]) { isFocused = true }
+  }
+}
+#endif
+
 /// Search without a source: what is current while the field is empty, then TMDB's films,
 /// series and people for what is typed — the people as the cast rail's portraits, the titles
 /// as every guest grid's cards.
@@ -645,6 +661,7 @@ struct GuestSearchView: View {
         .searchSuggestions {
           TitleSearchSuggestions(text: searchFieldText)
         }
+        .modifier(SearchTabReselectFocus())
         .platformNavigationTitle("Search".localized)
         .onChange(of: searchFieldText) { updateSearch() }
 #endif
