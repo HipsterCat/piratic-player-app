@@ -4820,7 +4820,7 @@ private struct AgeAdvisoryCard: View {
     .expandsIntoInfoPopup(title: Text("MediaItem_AgeRating")) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
         // A source is one block, signed once, and nothing in it is said twice (Sasha,
-        // 2026-12-25): the title's own mark, Common Sense's whole review, IMDb's guide.
+        // 2026-12-25): the title's own mark, Common Sense's review, IMDb's guide.
         if let certificate {
           VStack(alignment: .leading, spacing: 0) {
             Text(verbatim: certificate)
@@ -4845,6 +4845,11 @@ private struct AgeAdvisoryCard: View {
         if let guide = parentsGuide, guide.categories.contains(where: { $0.severity != nil }) {
           ParentsGuideDetails(guide: guide)
             .padding(.top, commonSense?.isEmpty == false ? InfoPopupMetrics.sectionTopSpacing : 0)
+        }
+        // The long read closes the window, under IMDb's table (Sasha, 2026-12-25).
+        if let text = commonSense?.parentsNeedToKnow {
+          CommonSenseParentsText(text: text)
+            .padding(.top, InfoPopupMetrics.sectionTopSpacing)
         }
       }
     }
@@ -5278,7 +5283,8 @@ private struct DTDDAttribution: View {
 // MARK: Common Sense
 
 /// Common Sense Media's review for parents, through Plex, as the age card's popup shows
-/// it: what parents need to know, each topic's 0…5 and the talking points. Common Sense
+/// it: its age and verdict, each topic's 0…5 and the talking points; what parents need to
+/// know is `CommonSenseParentsText`, at the popup's foot. Common Sense
 /// writes in English and the text stays as written (Sasha, 2026-11-09).
 struct CommonSenseDetails: View {
   let review: CommonSenseMedia
@@ -5292,9 +5298,6 @@ struct CommonSenseDetails: View {
           .font(InfoPopupMetrics.bodyFont.weight(.semibold))
           .foregroundStyle(Color.Piratic.text)
           .fixedSize(horizontal: false, vertical: true)
-      }
-      if let text = review.parentsNeedToKnow {
-        section("MediaItem_CommonSenseParents", text)
       }
       if !review.topics.isEmpty {
         VStack(alignment: .leading, spacing: 12) {
@@ -5311,10 +5314,7 @@ struct CommonSenseDetails: View {
                   .accessibilityLabel(Text(verbatim: "\(scale.level) / \(scale.outOf)"))
               }
               if let text = topic.text {
-                Text(verbatim: text)
-                  .font(InfoPopupMetrics.bodyFont)
-                  .foregroundStyle(.secondary)
-                  .fixedSize(horizontal: false, vertical: true)
+                CommonSenseTopicText(text: text)
               }
             }
             .accessibilityElement(children: .combine)
@@ -5366,6 +5366,80 @@ struct CommonSenseDetails: View {
       Text(title)
         .font(InfoPopupMetrics.bodyFont.weight(.semibold))
         .foregroundStyle(Color.Piratic.text)
+      Text(verbatim: text)
+        .font(InfoPopupMetrics.bodyFont)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
+/// What Common Sense says of one topic: a line of it with the synopsis' «ЕЩЁ», the whole of it
+/// after a press, and the line again after another (Sasha, 2026-12-25). A text that fits its
+/// line has nothing to open.
+private struct CommonSenseTopicText: View {
+  let text: String
+  @State private var isExpanded = false
+
+  var body: some View {
+    // Clipped to its own growing height: the whole text, fading in, lay over the topics below
+    // while they made room for it.
+    ZStack(alignment: .topLeading) {
+      if isExpanded {
+        toggle {
+          words
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+      } else {
+        ViewThatFits(in: .horizontal) {
+          words.lineLimit(1)
+          toggle {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+              words
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+              SynopsisMoreHint()
+            }
+          }
+        }
+      }
+    }
+    .clipped()
+  }
+
+  private var words: some View {
+    Text(verbatim: text)
+      .font(InfoPopupMetrics.bodyFont)
+      .foregroundStyle(.secondary)
+  }
+
+  private func toggle<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+    Button {
+      withAnimation(.snappy) { isExpanded.toggle() }
+    } label: {
+      label().contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+/// Common Sense's «Parents need to know», the last thing in the age card's popup. It stands
+/// apart from the rest of the review, so it wears the logo again.
+private struct CommonSenseParentsText: View {
+  let text: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        AdvisorySourceLogo(source: .commonSense, height: 20)
+          .accessibilityLabel(Text(verbatim: "Common Sense"))
+        Text("MediaItem_CommonSenseParents")
+          .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+          .foregroundStyle(Color.Piratic.text)
+      }
+      .accessibilityElement(children: .combine)
       Text(verbatim: text)
         .font(InfoPopupMetrics.bodyFont)
         .foregroundStyle(.secondary)

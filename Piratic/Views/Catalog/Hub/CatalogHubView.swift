@@ -381,6 +381,7 @@ struct GridAlignedShelf: ViewModifier {
 #if os(macOS)
   /// What `.scenePadding` comes to.
   @State private var sceneInset: CGFloat = 20
+  private nonisolated static let space = "gridAlignedShelf"
 #endif
 
   func body(content: Content) -> some View {
@@ -391,9 +392,14 @@ struct GridAlignedShelf: ViewModifier {
       .background(alignment: .top) {
         Color.clear
           .frame(height: 0)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sceneInset = max(0, (width - $0) / 2) }
+          .onGeometryChange(for: CGFloat.self) {
+            // Where it starts, not the width left over: compared with a width from before the
+            // resize, that threw the shelf half the difference off the grid.
+            $0.frame(in: .named(Self.space)).minX
+          } action: { sceneInset = max(0, $0) }
           .scenePadding(.horizontal)
       }
+      .coordinateSpace(.named(Self.space))
 #else
     content
 #endif
