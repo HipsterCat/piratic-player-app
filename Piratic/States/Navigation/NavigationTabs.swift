@@ -125,11 +125,19 @@ enum MediaKindFilter: String, CaseIterable, Hashable, Identifiable {
   }
 }
 
-/// A glyph by name: an SF Symbol, or one of our own genre symbols (`genre_…`, custom SF
-/// Symbols in Assets › Genres, Sasha 2026-12-25). Both take the text's weight and colour.
+/// Home's glyph: Sasha's own house (2026-12-26), a custom SF Symbol in Assets with its
+/// filled twin. Drawn with `glyph:`.
+enum HomeGlyph {
+  static let outline = "home.tab"
+  static let filled = "home.tab.fill"
+}
+
+/// A glyph by name: an SF Symbol, or one of our own symbols in Assets: a genre's
+/// (`genre_…`, Sasha 2026-12-25) or Home's. All take the text's weight and colour.
 extension Image {
   init(glyph name: String) {
-    self = name.hasPrefix("genre_") ? Image(decorative: name) : Image(systemName: name)
+    let isOurs = name.hasPrefix("genre_") || name.hasPrefix(HomeGlyph.outline)
+    self = isOurs ? Image(decorative: name) : Image(systemName: name)
   }
 }
 

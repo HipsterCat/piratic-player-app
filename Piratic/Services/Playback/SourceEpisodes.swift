@@ -37,7 +37,7 @@ final class SourceEpisodes {
       return schedule.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil }
     }
 
-    var name: String {
+    @MainActor var name: String {
       if let kinoPub { return SeasonsRailView.displayTitle(episode: kinoPub, schedule: schedule) }
       return schedule.name ?? ""
     }
@@ -92,7 +92,7 @@ final class SourceEpisodes {
         _ = title.resolver.has(playing, on: sourceID)
         _ = title.resolver.listed(on: sourceID)
       }
-    } onChange: {
+    } onChange: { [weak self] in
       Task { @MainActor [weak self] in
         guard let self else { return }
         self.isWatching = false
