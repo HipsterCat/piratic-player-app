@@ -145,6 +145,9 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   move (it takes focus off the ≡); `primaryAction` bar items never fire, target–action does;
   system Edit/Done/Cancel items draw as ✓/✕, so the buttons are titled. On the simulator a
   lifted row needs two Down presses per row — Apple's own page does the same.
+  Focus enters a row on its ≡ (the cell's `preferredFocusEnvironments`), the trash one Left away.
+  With the sidebar the list is edited in a full-screen page: `.sidebarAdaptable` opens on a failed
+  Up from a tab's first level, a lifted row's Up is one, and `.onMoveCommand` does not stop it (tvOS 27.3).
 
 - **`PlayerChromeMonitor`** (iOS and macOS skip chip) — `playerViewController(_:willTransitionToVisibilityOfTransportBar:)` is tvOS-only (`API_UNAVAILABLE` on iOS and macOS; headers, iOS 27 / macOS 27). There is no public “controls are visible” callback on the platforms that draw the chip. macOS `AVPlayerView` publishes the private KVO keys `controlsHidden` and `showsControlsPane`, and `setCanHideControls:` keeps the chrome up (probed on the macOS 27.2 SDK: pinning leaves the pane up, unpinning lets it hide; `setValue` for `controlsHidden` throws). iOS has neither key, so the chrome view is found by class name and its public `alpha` / `isHidden` are what we watch. A subtitle, audio, or speed menu pins the chrome so it cannot hide out from under the menu. Re-probe on the next SDK.
 

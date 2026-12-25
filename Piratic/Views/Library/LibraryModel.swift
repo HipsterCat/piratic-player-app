@@ -140,9 +140,11 @@ final class LibraryModel: ObservableObject {
   /// The one label the section header draws. The count *is* the title — «156
   /// непросмотренных серий», not that phrase beside «Подписки». A folder is
   /// «Всего 694», Continue «14 недосмотрено», never the bare number. History day groups
-  /// keep their own day name.
-  func headerTitle(for section: LibrarySection, cards: [MediaCard]) -> String {
+  /// keep their own day name. A narrowed grid counts what it shows, not the folder.
+  func headerTitle(for section: LibrarySection, cards: [MediaCard], isFiltered: Bool = false) -> String {
     switch section {
+    case .folder where isFiltered, .allBookmarks where isFiltered:
+      return cards.isEmpty ? title(for: section) : TotalCountText(cards.count).formatted()
     case .unwatched:
       return cards.isEmpty ? title(for: section) : UnfinishedCountText(cards.count).formatted()
     case .folder, .allBookmarks:
