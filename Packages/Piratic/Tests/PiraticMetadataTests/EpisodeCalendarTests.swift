@@ -48,6 +48,19 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertEqual(evening.day(calendar: moscow), day(25))
   }
 
+  func testTheNameInTheViewersLanguageElseTheOther() throws {
+    let episode = try JSONDecoder().decode(CalendarEpisode.self, from: Data("""
+    {"season": 2, "episode": 3, "air_date": "2026-12-26", "air_stamp": null, "name": "Young Blood",
+     "name_ru": "Свежая кровь", "still": "https://image.tmdb.org/t/p/original/a.jpg"}
+    """.utf8))
+    XCTAssertEqual(episode.title(language: .ru), "Свежая кровь")
+    XCTAssertEqual(episode.title(language: .en), "Young Blood")
+    XCTAssertEqual(episode.still, "https://image.tmdb.org/t/p/original/a.jpg")
+    XCTAssertEqual(CalendarEpisode(season: 1, episode: 1, airDate: "2026-12-26", name: "Bog").title(language: .ru), "Bog")
+    // An answer kept from before the names.
+    XCTAssertNil(CalendarEpisode(season: 1, episode: 1, airDate: "2026-12-26").title(language: .ru))
+  }
+
   func testUnwatchedCountsWhatIsOutBySeason() throws {
     // The third is out today, the fourth's minute has not come, the fifth is next week.
     let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""

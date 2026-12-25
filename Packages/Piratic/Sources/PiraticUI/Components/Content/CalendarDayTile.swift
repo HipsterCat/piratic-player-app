@@ -4,7 +4,7 @@ import PiraticMedia
 /// What a series puts out next, for a card that stands for it (`MediaCard.release`).
 public struct MediaCardRelease: Hashable, Sendable {
   public let day: Date
-  /// «2 сезон, 3 серия», or «2 сезон, 8 серий» for several in one day.
+  /// «2 сезон, 3 серия: Свежая кровь», or «2 сезон, 1–8 серии» for several in one day.
   public let episode: String
   /// The same without the season, for a caption that also has to say the day: «3 серия».
   public let shortEpisode: String

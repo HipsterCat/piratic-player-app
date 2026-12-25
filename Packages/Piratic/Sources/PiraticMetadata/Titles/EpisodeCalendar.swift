@@ -1,4 +1,5 @@
 import Foundation
+import PiraticMedia
 
 /// One coming episode as the worker's `/v1/calendar` says it (piratic-watch src/calendar.js):
 /// TVmaze's day where it numbers the series as TMDB does, else TMDB's next episode, the same
@@ -10,16 +11,30 @@ public struct CalendarEpisode: Hashable, Sendable, Codable {
   public let airDate: String
   /// The minute it airs, only when it is known.
   public let airStamp: String?
+  /// English or the original.
+  public let name: String?
+  public let nameRu: String?
+  /// TMDB's frame of the episode, else TVmaze's. Nil while neither has one.
+  public let still: String?
 
   enum CodingKeys: String, CodingKey {
-    case season, episode, airDate = "air_date", airStamp = "air_stamp"
+    case season, episode, airDate = "air_date", airStamp = "air_stamp", name, nameRu = "name_ru", still
   }
 
-  public init(season: Int, episode: Int, airDate: String, airStamp: String? = nil) {
+  public init(season: Int, episode: Int, airDate: String, airStamp: String? = nil,
+              name: String? = nil, nameRu: String? = nil, still: String? = nil) {
+    self.name = name
+    self.nameRu = nameRu
+    self.still = still
     self.season = season
     self.episode = episode
     self.airDate = airDate
     self.airStamp = airStamp
+  }
+
+  /// Its name in the app's language, else in the other one; nil when it has none yet.
+  public func title(language: MediaLanguage = .current) -> String? {
+    (language == .ru ? [nameRu, name] : [name, nameRu]).lazy.compactMap(EpisodeTitle.meaningful).first
   }
 
   /// The start of the viewer's day it comes out on: a US evening show with a known minute

@@ -152,7 +152,9 @@ public struct TitleImageRoute: Sendable, Hashable {
   /// its kino.pub route does (one file, one cache); one it does not is picked from TMDB's
   /// own images by the same rules. Nil for a malformed key or no worker.
   /// `wideChain`: as with a kino.pub id, a cover that is not there gives way to the backdrop.
-  public func url(_ kind: Kind, tmdb key: String, width: Int?, wideChain: Bool = false) -> URL? {
+  /// `season`, `episode`: with `.thumbnail`, the episode whose still is asked for.
+  public func url(_ kind: Kind, tmdb key: String, width: Int?, wideChain: Bool = false,
+                  season: Int? = nil, episode: Int? = nil) -> URL? {
     let parts = key.split(separator: "/")
     guard let baseURL, parts.count == 2, parts[0] == "movie" || parts[0] == "tv",
           let id = Int(parts[1]), id > 0 else { return nil }
@@ -163,6 +165,12 @@ public struct TitleImageRoute: Sendable, Hashable {
     var query: [URLQueryItem] = []
     if let width, width > 0 {
       query.append(URLQueryItem(name: "w", value: String(width)))
+    }
+    if let season {
+      query.append(URLQueryItem(name: "s", value: String(season)))
+    }
+    if let episode {
+      query.append(URLQueryItem(name: "e", value: String(episode)))
     }
     if let language, kind != .backdrop {
       query.append(URLQueryItem(name: "lang", value: language))
