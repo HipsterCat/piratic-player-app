@@ -256,7 +256,7 @@ struct HistoryView: View {
         })
         .pageStateScrollRoot()
       } else if cards.isEmpty {
-        UnavailableView(title: "No History", systemImage: "clock")
+        UnavailableView(title: "No History", systemImage: "clock", takesFocus: true)
           .pageStateScrollRoot()
       } else {
         MediaCardsListView(

@@ -30,19 +30,46 @@ final class TVSidebarSwitchUITests: XCTestCase {
     app.launch()
     XCTAssertTrue(title.waitForExistence(timeout: 60), "no title page")
     pause(3)
+    // The app starts with the sidebar open; the title takes the focus from it once its
+    // buttons are there. A walk begun before that loses its row half way.
+    for _ in 0..<10 where !titleHasFocus { pause(1) }
   }
 
   func testSettingsChosenOverATitle() { chooseAndComeBack("Settings") }
   func testMoviesChosenOverATitle() { chooseAndComeBack("Movies") }
   func testSeriesChosenOverATitle() { chooseAndComeBack("Series") }
 
-  /// A guest's Bookmarks are empty, and nothing on that page takes the focus: the way back
-  /// is not walked from there.
-  func testBookmarksChosenOverATitle() {
-    launch(style: "sidebar")
-    choose("Bookmarks")
-    shoot("Bookmarks-1-chosen")
-    XCTAssertFalse(title.exists, "Bookmarks: the title is still on screen")
+  /// A guest's Bookmarks are empty: the page's words hold the remote, or there is no way back.
+  func testBookmarksChosenOverATitle() { chooseAndComeBack("Bookmarks") }
+
+  /// Every place a guest has, empty or not: something holds the focus, Left opens the
+  /// sidebar and the app stays (Sasha's Apple TV, 2026-12-25: empty Bookmarks closed it).
+  func testNoPlaceOfAGuestLosesTheRemote() {
+    continueAfterFailure = true
+    app.launchArguments = ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                           "-tvNavigationStyle", "sidebar",
+                           "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+                           "-featureFlag.homeHeroTrailer", "NO",
+                           "-featureFlag.heroAmbientTrailer", "NO"]
+    app.launch()
+    pause(8)
+    for _ in 0..<8 where focusedRow == nil { press(.left, 1) }
+    let places = sidebarRows.filter { !["Catalog", "Library"].contains($0) }
+    XCTAssertTrue(places.contains("Bookmarks"), "rows: \(places)")
+    for place in places where place != "Search" {
+      choose(place)
+      shoot("guest-\(place)-1-chosen")
+      if focusedRow != nil { press(.right, 1.5) }
+      XCTAssertNotNil(focused, "\(place): nothing has the focus")
+      for _ in 0..<8 where focusedRow == nil { press(.left, 1) }
+      shoot("guest-\(place)-2-sidebar")
+      XCTAssertNotNil(focusedRow, "\(place): Left never opened the sidebar")
+      // Menu from the page: to the sidebar, not out of the app.
+      press(.right, 1.5)
+      press(.menu, 2)
+      XCTAssertEqual(app.state, .runningForeground, "\(place): Menu closed the app")
+      guard app.state == .runningForeground else { return }
+    }
   }
 
   func testSearchChosenOverATitle() { chooseAndComeBack("Search") }
@@ -112,8 +139,9 @@ final class TVSidebarSwitchUITests: XCTestCase {
     return first(in: root) { $0.elementType == .collectionView && $0.label == "Sidebar" }
   }
 
+  /// Cells only: the list's scroll bars are its children too, «0 pages» by label.
   private var sidebarRows: [String] {
-    (sidebar?.children ?? []).map(label).filter { !$0.isEmpty }
+    (sidebar?.children ?? []).filter { $0.elementType == .cell }.map(label).filter { !$0.isEmpty }
   }
 
   /// The focus is on the row's cell, which has no label of its own: its button does.

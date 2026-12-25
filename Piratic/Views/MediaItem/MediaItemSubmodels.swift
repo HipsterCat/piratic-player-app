@@ -70,6 +70,7 @@ final class MediaItemSeasonsState {
 final class MediaItemPlaybackState {
   var titlePageVideos: [TrailerRef] = []
   var titlePageVideosTotal = 0
+  var videosPlace: TitleVideosPlace = .unknown
   var skipPreview: SkipSegmentsPreview?
   var watchOffers: [WatchOffer]?
   var kinoPubCatalogID: Int?

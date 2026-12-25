@@ -123,7 +123,8 @@ struct WatchlistView: View {
       }
     } else if shown.isEmpty, coming.isEmpty, topics.isEmpty {
       UnavailableView(title: "Library_EmptySubscriptions", systemImage: "bell",
-                      message: "Library_EmptySubscriptionsMessage".localized)
+                      message: "Library_EmptySubscriptionsMessage".localized,
+                      takesFocus: true)
     } else {
       MediaCardsListView(
         cards: shown,

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Рейтинги на странице фильма больше не прыгают вниз, когда появляются трейлеры"
+  ],
+  "en": [
+    "Ratings on a title's page no longer jump down when the trailers appear"
+  ]
+}
