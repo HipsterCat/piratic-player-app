@@ -89,7 +89,7 @@ struct MediaItemReviewsTVPage: View {
     }
     let mixed = numbered.interleaved { ReviewSourceKey($0.review) }
     guard !mixed.isEmpty else { return [] }
-    let total = max((payload.summary.map(\.total) ?? 0) + criticReviews.count, mixed.count)
+    let total = max(payload.metadata.reviewCount + criticReviews.count, mixed.count)
     return [TVPageSection(id: "reviews",
                           title: "Reviews".localized,
                           count: total.formatted(.number.grouping(.automatic)),

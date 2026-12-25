@@ -73,6 +73,8 @@ public struct MediaScoreLogo: View {
     case metacriticUserUnfavorable
     /// film.ru's viewers, out of 10, through our worker.
     case filmRu
+    /// film.ru's own reviewers, out of 10, through our worker.
+    case filmRuCritics
     /// AniLibria's viewers, out of 10. Anime only.
     case aniLibria
     /// Simkl's viewers, out of 10, through our worker.
@@ -117,7 +119,7 @@ public struct MediaScoreLogo: View {
       case .metacriticUserFavorable: return "metascore_green"
       case .metacriticUser: return "metascore_yellow"
       case .metacriticUserUnfavorable: return "metascore_red"
-      case .filmRu: return "filmru"
+      case .filmRu, .filmRuCritics: return "filmru"
       case .aniLibria: return "anilibria"
       case .simkl: return "simkl"
       case .wetrakr: return "wetrakr"

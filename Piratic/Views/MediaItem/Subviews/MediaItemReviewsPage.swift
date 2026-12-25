@@ -77,6 +77,7 @@ struct MediaItemRatingsAndReviewsPage: View {
                             metadata: metadata,
                             likeCount: payload.likeCount,
                             dislikeCount: payload.dislikeCount,
+                            reviewCount: feed.total(.viewers, totals: metadata.reviewTotals),
                             rowLimit: nil)
   }
 
@@ -559,8 +560,7 @@ private final class ReviewFeed {
 
   /// How many the shown sites hold, by their own counts where they give one.
   func total(_ tab: RatingsTab, totals: [MetadataSourceID: Int]) -> Int {
-    Dictionary(grouping: reviews(tab), by: ReviewSourceKey.init)
-      .reduce(0) { $0 + max($1.value.count, totals[$1.key.totalsKey] ?? 0) }
+    TitleMetadata.reviewCount(of: reviews(tab), totals: totals)
   }
 
   // MARK: Opening

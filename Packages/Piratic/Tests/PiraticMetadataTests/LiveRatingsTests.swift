@@ -113,6 +113,18 @@ final class LiveRatingsTests: XCTestCase {
     XCTAssertEqual(ebert.score10, 8.75)
   }
 
+  /// film.ru's own reviewers beside its viewers (Слово пацана, 2026-12-25).
+  func testFilmRuCriticsAreTheirOwnScore() throws {
+    let both = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","filmru":{"url":"https://www.film.ru/serials/x","value":6.37,"votes":70104,"critics":{"url":"https://www.film.ru/serials/x#review","value":8}}}"#.utf8))
+    let ratings = CriticsLiveRatingsSource.ratings(both)
+    XCTAssertEqual(ratings.first { $0.kind == .filmRu }?.value, 6.37)
+    let critics = try XCTUnwrap(ratings.first { $0.kind == .filmRuCritics })
+    XCTAssertEqual(critics.score10, 8)
+    XCTAssertNil(critics.votes)
+    let reviewed = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","filmru":{"url":"https://www.film.ru/movies/x","value":null,"votes":null,"distribution":null,"critics":{"url":null,"value":7}}}"#.utf8))
+    XCTAssertEqual(CriticsLiveRatingsSource.ratings(reviewed).map(\.kind), [.filmRuCritics])
+  }
+
   func testCriticsLivePendingFlag() throws {
     let quick = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","metacritic":{"score":82},"pending":true,"late":["filmru"]}"#.utf8))
     XCTAssertEqual(quick.pending, true)
