@@ -254,7 +254,8 @@ final class EpisodeGridMatchTests: XCTestCase {
     }
     let started = Date()
     let result = EpisodeGridMatch.align(kino: kino, official: official)
-    XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+    // Seconds, not a hang: a busy GitHub Mac took 4.3 s (2026-12-25).
+    XCTAssertLessThan(Date().timeIntervalSince(started), 10)
     XCTAssertEqual(result.hits.count, kino.count)
     XCTAssertTrue(result.unmatchedKino.isEmpty)
     XCTAssertTrue(result.hits.allSatisfy {

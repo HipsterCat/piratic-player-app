@@ -262,6 +262,17 @@ jobs:
           echo "ios=$ios" >> "$GITHUB_OUTPUT"
           echo "tvos=$tvos" >> "$GITHUB_OUTPUT"
 
+      # Xcode films every UI test. With no GPU the film is encoded on the processor: it took
+      # 1.8 cores at a load of 295, and UI queries timed out (2026-12-25). Nobody opens the
+      # films here; the scheme in the repository, and so a local run, keeps them.
+      - name: No film of the UI tests
+        if: env.TEST_APP == 'true'
+        run: |
+          scheme=Piratic.xcodeproj/xcshareddata/xcschemes/Piratic.xcscheme
+          perl -0pi -e 's/<TestAction\n/<TestAction\n      systemAttachmentLifetime = "keepNever"\n      preferredScreenCaptureFormat = "screenshots"\n/' "$scheme"
+          grep -A3 "<TestAction" "$scheme"
+          grep -q 'systemAttachmentLifetime = "keepNever"' "$scheme"
+
       # Failures are echoed back as ::error:: annotations (readable without log access).
       # tvOS and iOS are built for testing when tests will run: one compile serves both
       # the compile check and the test steps below.
@@ -389,6 +400,7 @@ jobs:
             -skipMacroValidation \
             -test-timeouts-enabled YES \
             -maximum-test-execution-time-allowance 600 \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \
@@ -424,6 +436,7 @@ jobs:
             -skipMacroValidation \
             -test-timeouts-enabled YES \
             -maximum-test-execution-time-allowance 600 \
+            -collect-test-diagnostics never \
             CODE_SIGNING_ALLOWED=NO \
             COMPILER_INDEX_STORE_ENABLE=NO \
             $ONLY_TESTING \
@@ -447,6 +460,8 @@ jobs:
               | sort -rn | head -25
             echo "idle timeouts: $(grep -c 'idle notification not received' "$log" || true)"
           done
+          echo "== machine load during the tests (more in hang-sampler.sh)"
+          cat /tmp/machine-load.log 2>/dev/null || true
 
       # The detail-page UI tests check what the remote can query; the badges and the lock
       # are drawn, so their screenshots are the check. Job logs and artifacts are served
