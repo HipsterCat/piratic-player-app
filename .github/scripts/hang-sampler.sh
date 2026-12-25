@@ -11,6 +11,12 @@ mkdir -p /tmp/hang-samples
 seen=0; taken=0
 while [ $taken -lt 4 ]; do
   sleep 10
+  # Every two minutes, what keeps the machine busy (printed by «Test durations», green or red).
+  tick=$((${tick:-0} + 1))
+  if [ $((tick % 12)) -eq 0 ]; then
+    { echo "$(date -u +%T)$(uptime | sed 's/.*load averages/ load/')"
+      ps -Aro %cpu,comm | sed -n '2,5p' | sed -E 's|/.*/||'; } >>/tmp/machine-load.log
+  fi
   [ -f "$log" ] || continue
   count=$(grep -cE "idle notification not received|Checking existence of .*\(retry [0-9]+\)" "$log" 2>/dev/null || true)
   [ "${count:-0}" -gt "$seen" ] || continue

@@ -551,13 +551,14 @@ final class SectionStateTests: XCTestCase {
     XCTAssertLessThan(ContinuousClock.now - began, .seconds(3))
   }
 
-  /// A late answer turns the held place into the rail's, or closes it.
+  /// A late answer turns the held place into the rail's, or closes it. Late by far: a busy
+  /// machine can hold up the rows' own wait (0.25 s) for more than a second.
   func testALateAnswerSettlesTheHeldPlace() async throws {
     let video = TrailerRef(site: "YouTube", key: "piratic-test", type: "Trailer", official: true,
                            language: "en", name: "Trailer")
-    let with = try await videosPlaces(990_083, videos: [video], delay: 1, until: .coming)
+    let with = try await videosPlaces(990_083, videos: [video], delay: 3, until: .coming)
     XCTAssertEqual(with, [.unknown, .assumed, .coming])
-    let without = try await videosPlaces(990_084, videos: [], delay: 1, until: .absent)
+    let without = try await videosPlaces(990_084, videos: [], delay: 3, until: .absent)
     XCTAssertEqual(without, [.unknown, .assumed, .absent])
   }
 
