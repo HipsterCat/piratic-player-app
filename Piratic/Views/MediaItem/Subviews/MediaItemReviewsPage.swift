@@ -18,6 +18,9 @@ struct MediaItemRatingsAndReviewsPage: View {
   @State private var payload: RatingsAndReviews
   /// Something newer came while the reader was down the page.
   @State private var isBehind = false
+  /// The tab late cards last joined on: they fade in where they stand. Switched, the cards
+  /// slide with their side again.
+  @State private var joinedOn: RatingsTab?
 
   /// Opens where the card that led here says — the viewers', the critics' — or on all of it.
   @State private var tab: RatingsTab
@@ -65,6 +68,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     feed.update(live)
     isBehind = feed.reach.isReading
     guard !isBehind else { return }
+    joinedOn = tab
     withAnimation(.smooth) { payload = live }
   }
 
@@ -131,6 +135,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { revealed = true }
+    .onChange(of: tab) { joinedOn = nil }
     .task(id: feed.asks) { await feed.open(with: appContext.reviewPager) }
     .task(id: payload.episodeScores?.loadKey) {
       guard let board = await payload.episodeScores?.load(from: appContext.metadataService),
@@ -232,11 +237,15 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
   }
 
+  private func cardTransition(_ edge: Edge) -> AnyTransition {
+    joinedOn == tab ? .joiningInPlace : .opacity.combined(with: .move(edge: edge))
+  }
+
   /// The cards of one side, each on its own in the page's `ColumnFlow`. `beside`: the other
   /// side is on the page too, so this one keeps to its column.
   @ViewBuilder
   private func viewersBlock(_ summary: ScoreSummary?, beside: Bool) -> some View {
-    let edge = AnyTransition.opacity.combined(with: .move(edge: .leading))
+    let edge = cardTransition(.leading)
     let side: ColumnFlow.Place = beside ? .leading : .any
     if let summary {
       header(summary).transition(edge).columnFlow(side, rank: 0)
@@ -269,7 +278,9 @@ struct MediaItemRatingsAndReviewsPage: View {
   @ViewBuilder
   private func reviewFeed(_ shown: RatingsTab) -> some View {
     let reviews = feed.reviews(shown)
-    if reviews.isEmpty, feed.isSettled, !feed.hasFailed {
+    // The title page's sources may still bring some.
+    let isAnswering = opened.source?.model?.isMetadataAnswering ?? false
+    if reviews.isEmpty, feed.isSettled, !isAnswering, !feed.hasFailed {
       // Under the critics' scores «no reviews» would read as theirs.
       if shown != .critics { emptyNote }
     } else {
@@ -279,7 +290,7 @@ struct MediaItemRatingsAndReviewsPage: View {
         }
         ReviewColumns(reviews: reviews, maximumColumns: maximumColumns) { selectedReview = $0 }
       }
-      if !feed.isSettled || (feed.isLoading && shown != .critics) {
+      if !feed.isSettled || (reviews.isEmpty && isAnswering) || (feed.isLoading && shown != .critics) {
         ProgressView()
           .frame(maxWidth: .infinity)
           .padding(.vertical, BlockMetrics.spacing)
@@ -393,7 +404,7 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   @ViewBuilder
   private func criticsBlock(_ summary: ScoreSummary?, beside: Bool) -> some View {
-    let edge = AnyTransition.opacity.combined(with: .move(edge: .trailing))
+    let edge = cardTransition(.trailing)
     let side: ColumnFlow.Place = beside ? .trailing : .any
     if let summary {
       header(summary).transition(edge).columnFlow(side, rank: 0)

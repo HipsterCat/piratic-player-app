@@ -577,6 +577,11 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.externalMetadataLoaded }
     set { hero.externalMetadataLoaded = newValue }
   }
+  /// A source may still add scores or reviews: the pass has not begun, or its last answer is
+  /// not in. The ratings page does not say «no reviews» until then.
+  var isMetadataAnswering: Bool { !externalMetadataLoaded || metadataPassRunning }
+  private var metadataPassRunning = false
+
   /// What the player will offer to skip on this title (`SkipSegmentsPreview`); nil while
   /// it is being asked or when no skip-times source is on.
   var skipPreview: SkipSegmentsPreview? {
@@ -2658,9 +2663,11 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidatesKnown = false
     videoTVOEKnown = false
     earlyMetadata = nil
+    metadataPassRunning = true
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
+        metadataPassRunning = false
         externalMetadataLoaded = true
         // Over before it could ask for videos (no ids, metadata off): there are none.
         if !videoCandidatesKnown {
@@ -2756,6 +2763,7 @@ final class MediaItemModel: PlaybackTitle {
     earlyMetadata = nil
     meta = settled(meta)
     externalMetadata = withConcertRatings(meta)
+    metadataPassRunning = false
     remember()
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {

@@ -4247,6 +4247,14 @@ struct MediaItemRatingsCard: View {
   static let logoHeight: CGFloat = 16
 }
 
+extension AnyTransition {
+  /// A row or card that joins a list already on screen: it shows once the ones it pushes
+  /// aside have moved, so their texts never cross.
+  static var joiningInPlace: AnyTransition {
+    .asymmetric(insertion: .opacity.animation(.smooth(duration: 0.25).delay(0.35)), removal: .opacity)
+  }
+}
+
 /// The sources as full rows, for the page — where there is width for the turnout spelled
 /// out and the link the card's rows do not carry. Laid out as the card's rows (Sasha,
 /// 2026-12-15): the number with its scale, the mark with the name right after it, then the
@@ -4272,8 +4280,10 @@ struct MediaItemRatingSourceRows: View {
           if index > 0 {
             // A list's separator: from the row's text, not the card's edge.
             Divider().padding(.leading, BlockMetrics.padding)
+              .transition(.joiningInPlace)
           }
           row(score, peak: peak)
+            .transition(.joiningInPlace)
         }
       }
       // The rows run edge to edge, so a pressed row lights the whole width as a list
