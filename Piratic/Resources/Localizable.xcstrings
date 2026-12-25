@@ -23719,6 +23719,23 @@
         }
       }
     },
+    "MediaItem_VoiceCastSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Actors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Актёры озвучки"
+          }
+        }
+      }
+    },
     "MediaItem_Volume" : {
       "extractionState" : "manual",
       "localizations" : {
