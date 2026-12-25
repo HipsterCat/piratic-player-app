@@ -21,6 +21,8 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// Edits while open; catalog.filter is untouched until ✓.
   @State private var draft: LibraryFilter
   @State private var path = NavigationPath()
+  /// The filter as it was when «Новые комедии» was pressed, while that tag stays on.
+  @State private var beforeNewComedies: LibraryFilter?
   /// Off where the listing is not in the catalog's order, which this would not change.
   private let offersSort: Bool
   private var title: LocalizedStringKey { offersSort ? "Filter_And_Sort" : "Filters" }
@@ -61,6 +63,12 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
                                        leading: .close { dismiss() },
                                        confirm: { applyAndDismiss() }))
 #endif
+        .onChange(of: draft) { _, new in
+          // Put out by another choice: what was there before it no longer matters.
+          if !presetTagModels(for: new).contains(where: { $0.id == "new-comedies" && $0.selected }) {
+            beforeNewComedies = nil
+          }
+        }
         .safeAreaInset(edge: .bottom) {
           if draft.hasActiveFilters {
             clearBar
@@ -371,10 +379,17 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       func isOn(_ f: LibraryFilter) -> Bool { hasYears(f, lastYear, nil) && genres(f) == comedies }
       return PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: isOn(filter)) { f in
         guard !isOn(f) else {
-          // Its years are «Новинки» too, lit beside it: that one stays on (Sasha, 2026-12-25).
-          setGenres(&f, [])
+          // Off gives back what was there before it. When that is not known, its years
+          // stay: they are «Новинки» too, lit beside it (Sasha, 2026-12-25).
+          if let before = beforeNewComedies {
+            (f.years, f.yearFrom, f.yearTo) = (before.years, before.yearFrom, before.yearTo)
+            (f.genreID, f.genreIDs) = (before.genreID, before.genreIDs)
+          } else {
+            setGenres(&f, [])
+          }
           return
         }
+        beforeNewComedies = f
         setYears(&f, lastYear, nil)
         setGenres(&f, comedies)
       }

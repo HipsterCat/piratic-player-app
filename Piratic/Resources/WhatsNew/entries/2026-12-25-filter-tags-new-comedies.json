@@ -1,11 +1,15 @@
 {
   "date": "2026-12-25",
   "kind": "fixed",
-  "platforms": ["iphone", "ipad", "mac"],
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
   "ru": [
-    "Если выключить быстрый фильтр «Новые комедии», «Новинки» остаются включёнными"
+    "Выключение быстрого фильтра «Новые комедии» больше не сбрасывает нажатые до него «Новинки»"
   ],
   "en": [
-    "Turning off the New Comedies quick filter leaves New on"
+    "Turning off the New Comedies quick filter no longer clears New if it was on before"
   ]
 }
