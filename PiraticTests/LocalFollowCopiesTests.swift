@@ -4,7 +4,7 @@
 //
 
 import XCTest
-import KinoPubBackend
+@testable import KinoPubBackend
 @testable import Piratic
 
 @MainActor
