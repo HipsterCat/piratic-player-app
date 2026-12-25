@@ -25,6 +25,14 @@ public enum PlaybackStartup: Sendable {
   /// The last link in the chain, or a lone link, gets this long before giving up.
   public static let lastLinkReady: TimeInterval = 25
 
+  /// How much longer a stream from the viewer's own server may take while its pieces keep
+  /// coming: there is no other link to it, and starting over throws away what has arrived.
+  public static let ownServerExtra: TimeInterval = 40
+
+  /// How often it must have brought something new meanwhile. A 6 s piece at 300 KB/s took
+  /// 12–14 s (Sasha's Jellyfin over a busy Wi-Fi, 2026-12-25).
+  public static let ownServerProgress: TimeInterval = 20
+
   /// After `play()`, how long we wait for the picture to actually move. Distinct from
   /// `readyToPlay`: a host that accepted the socket and returned a stalled or empty
   /// stream can sit ready forever with a black screen.

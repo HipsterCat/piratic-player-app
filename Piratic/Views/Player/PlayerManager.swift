@@ -1524,10 +1524,12 @@ class PlayerManager: ObservableObject {
         try? await Task.sleep(for: .seconds(PlaybackStartup.lastLinkReady - timeout))
         guard !Task.isCancelled, self.playbackState == .preparing else { return }
       }
+      let waitedOn = await self.waitWhileOwnServerSends { self.playbackState != .preparing }
+      guard !Task.isCancelled, self.playbackState == .preparing else { return }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
       self.noteServerFailure(error: nil)
       if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
-      if self.recovery.isStartSpent() {
+      if waitedOn || self.recovery.isStartSpent() {
         self.fail("The stream took too long to respond".localized)
         return
       }
@@ -1537,6 +1539,52 @@ class PlayerManager: ObservableObject {
       if self.tryOtherServerOnce(reason: "fresh links timed out") { return }
       self.fail("The stream took too long to respond".localized)
     }
+  }
+
+  /// The viewer's own server is one link: while pieces of the stream keep coming a slow start
+  /// is waited out (`PlaybackStartup.ownServerExtra`). Cut at 25 s and begun again, Sasha's
+  /// Jellyfin failed with the third piece on its way (2026-12-25). A server that has sent
+  /// nothing gets no more time.
+  ///
+  /// On a network slower than the stream AVPlayer never calls the item ready, not with 12 s
+  /// loaded and the picture up, and `play()` waits just as long (measured on a 300 KB/s
+  /// server, macOS 27). `playImmediately` with the first piece in makes it ready and plays.
+  /// Says whether it waited.
+  @MainActor @discardableResult
+  private func waitWhileOwnServerSends(until isDone: () -> Bool) async -> Bool {
+    guard externalTitle?.session != nil, let item = player.currentItem else { return false }
+    let started = Date()
+    var arrived = Self.arrivedBytes(of: item)
+    guard arrived > 0 else { return false }
+    var arrivedAt = started
+    Logger.app.notice("own server slow but sending (\(arrived / 1024) KB): item \(self.playItem.id), waiting on")
+    while !isDone(), Date().timeIntervalSince(started) < PlaybackStartup.ownServerExtra,
+          Date().timeIntervalSince(arrivedAt) < PlaybackStartup.ownServerProgress {
+      // Ready and still waiting: the resume seek threw the first piece away. Paused is the viewer's.
+      let waits = item.status == .unknown || player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+      if waits, !holdsAtReady, player.timeControlStatus != .playing, Self.hasLoadedStart(of: item) {
+        Logger.app.notice("own server slow: starting item \(self.playItem.id) on what has loaded")
+        player.playImmediately(atRate: 1)
+      }
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled, player.currentItem === item, item.status != .failed else { break }
+      let now = Self.arrivedBytes(of: item)
+      if now > arrived { (arrived, arrivedAt) = (now, Date()) }
+    }
+    return true
+  }
+
+  /// A second or more of the stream lies loaded where it is to start.
+  private static func hasLoadedStart(of item: AVPlayerItem) -> Bool {
+    let here = item.currentTime().seconds
+    return item.loadedTimeRanges.contains {
+      let range = $0.timeRangeValue
+      return range.start.seconds <= here + 0.5 && range.end.seconds >= here + 1
+    }
+  }
+
+  private static func arrivedBytes(of item: AVPlayerItem) -> Int64 {
+    item.accessLog()?.events.reduce(0) { $0 + max($1.numberOfBytesTransferred, 0) } ?? 0
   }
 
   /// After `play()`, wait for the picture. Ready-to-play is cancelled separately; this
@@ -1556,6 +1604,8 @@ class PlayerManager: ObservableObject {
         try? await Task.sleep(for: .seconds(timeout))
       }
       guard !Task.isCancelled, let self, !self.sawFirstFrame else { return }
+      await self.waitWhileOwnServerSends { self.sawFirstFrame }
+      guard !Task.isCancelled, !self.sawFirstFrame else { return }
       Logger.app.error("First-frame watchdog fired: item \(self.playItem.id) silent for \(Int(timeout))s")
       // Still "never started": the item may already be `.ready` with a black screen.
       self.playbackState = .preparing
