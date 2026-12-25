@@ -44,6 +44,20 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.inTurns([]), [])
   }
 
+  /// The three pages kept their chart under one key: a film led Series (Sasha, 2026-12-25).
+  func testMoviesAndSeriesBannersDrawFromTheirOwnLists() {
+    let home = HomeCatalog.heroSources(contentType: nil, trending: true)
+    let movies = HomeCatalog.heroSources(contentType: .movie, trending: true)
+    let series = HomeCatalog.heroSources(contentType: .serial, trending: true)
+    XCTAssertEqual(home.compactMap(\.trendingKind), [.all])
+    XCTAssertEqual(movies.compactMap(\.trendingKind), [.movie])
+    XCTAssertEqual(series.compactMap(\.trendingKind), [.tv])
+    XCTAssertTrue(Set(movies.map(\.rawValue)).isDisjoint(with: series.map(\.rawValue)))
+    let charts = (home + movies + series).filter { $0.trendingKind != nil }.map(\.rawValue)
+    XCTAssertEqual(Set(charts).count, 3)
+    for key in charts { XCTAssertEqual(RowKey.homeSection(key).ttl, 3 * 60 * 60) }
+  }
+
   func testBannerPutsWhatBeganLatelyFirst() {
     XCTAssertEqual(HomeCatalog.newestFirst([2017, 2026, 2022, 2025], year: { $0 }, now: now), [2026, 2025, 2017, 2022])
   }
