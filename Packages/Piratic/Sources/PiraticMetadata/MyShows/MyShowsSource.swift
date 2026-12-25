@@ -58,9 +58,10 @@ public final class MyShowsSource: MetadataSource, Sendable {
     if let imdb = identity.imdb.flatMap(Self.imdbNumber) { lookups.append(("imdb", imdb)) }
 
     for lookup in lookups {
-      let key = "myshows/\(lookup.source)/\(lookup.id)"
+      // v3 like the site itself: v2 still gives a score the site holds back (`apply(_ ratings:)`).
+      let key = "myshows3/\(lookup.source)/\(lookup.id)"
       let entry = await cache.deduped(key: key, ttl: Self.ttl, serveStale: true) { [session] in
-        await Self.call(session: session, method: "shows.GetByExternalId",
+        await Self.call(session: session, url: Self.rpcV3URL, method: "shows.GetByExternalId",
                         params: ["id": lookup.id, "source": lookup.source])
       }
       guard let entry else {
@@ -80,11 +81,12 @@ public final class MyShowsSource: MetadataSource, Sendable {
   }
 
   /// The show by MyShows' own id, for a title it cannot find by a Kinopoisk or IMDb id
-  /// when the worker knows the id. The same call the episodes use, so they come cached.
+  /// when the worker knows the id.
   public func showMetadata(showID: Int) async -> TitleMetadata? {
     guard isConfigured else { return nil }
-    let entry = await cache.deduped(key: "myshows/show/\(showID)/episodes", ttl: Self.ttl, serveStale: true) { [session] in
-      await Self.call(session: session, method: "shows.GetById", params: ["showId": showID, "withEpisodes": true])
+    let entry = await cache.deduped(key: "myshows3/show/\(showID)", ttl: Self.ttl, serveStale: true) { [session] in
+      await Self.call(session: session, url: Self.rpcV3URL, method: "shows.GetById",
+                      params: ["showId": showID, "withEpisodes": false])
     }
     guard let entry, !entry.isNegative,
           let show = try? JSONDecoder().decode(MyShowsShowDTO.self, from: entry.payload) else { return nil }
@@ -117,21 +119,17 @@ public final class MyShowsSource: MetadataSource, Sendable {
       rated.append(score)
       meta.seasonRatings[season.seasonNumber, default: []].append(score)
     }
-    // The show's own number, as MyShows aggregates it: `totalRating` / `totalVotes`, else the
-    // one rated season's. The v2 card's `rating` / `voted` (`apply(_ show:)`) lags far behind
-    // on a new show (Sasha 2026-12-20, «Дар» 2026: the card said 4.1 from 22, the site 4.5 from
-    // 100 for its only season), so the figure counting more votes wins. Never an average of
-    // our own: episodes keep their own scores (`episodeInfo`).
-    var show: ExternalRating?
+    // The show's own score is the card's (`apply(_ show:)`), the number on the show's page.
+    // `totalRating` / `totalVotes` is another thing: every episode's score weighted by its
+    // votes, specials too. «Гарри Поттер» (2026) has 3.889 from 279 there beside its own 4.67
+    // from 140 (Sasha 2026-12-25; until then whichever counted more votes won), Ahsoka 4.16
+    // beside 3.76. It stands in only while the site shows no score of the show's own, as on
+    // «Дар» (2026): 0 on the show's page, 4.5 on its season's (Sasha 2026-12-20).
+    guard !meta.externalRatings.contains(where: { $0.kind == .myShows }) else { return }
     if let total = ratings.totalRating, total > 0, let votes = ratings.totalVotes, votes > 0 {
-      show = ExternalRating(kind: .myShows, value: total, votes: votes, url: page)
+      meta.externalRatings.append(ExternalRating(kind: .myShows, value: total, votes: votes, url: page))
     } else if rated.count == 1 {
-      show = rated[0]
-    }
-    let card = meta.externalRatings.first { $0.kind == .myShows }
-    if let show, (show.votes ?? 0) > (card?.votes ?? 0) {
-      meta.externalRatings.removeAll { $0.kind == .myShows }
-      meta.externalRatings.append(show)
+      meta.externalRatings.append(rated[0])
     }
   }
 
@@ -447,7 +445,7 @@ public final class MyShowsSource: MetadataSource, Sendable {
 
   private static func debug(_ lookup: (source: String, id: Int), _ ok: Bool, _ body: String) -> SourceDebugEntry {
     SourceDebugEntry(source: .myShows, endpoint: "shows.GetByExternalId",
-                     url: "\(rpcURL.absoluteString) \(lookup.source)=\(lookup.id)",
+                     url: "\(rpcV3URL.absoluteString) \(lookup.source)=\(lookup.id)",
                      proxied: false, succeeded: ok, responseBody: body)
   }
 }
