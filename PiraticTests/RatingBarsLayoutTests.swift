@@ -39,6 +39,10 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+#if !os(tvOS)
+  // Not on Apple TV: its ratings page is `MediaItemReviewsTVPage`, which has no bar cards, and the
+  // strips below are measured for the text and corners of an iPhone, an iPad and a Mac.
+
   /// The last bar is always named: «100» is wider than its bar on a phone, and Charts dropped it.
   func testLastBarKeepsItsLabel() throws {
     for width in widths {
@@ -90,6 +94,8 @@ final class RatingBarsLayoutTests: XCTestCase {
     context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
     return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0)
   }
+
+#endif
 
   /// What Trakt's comments praise and fault is in Trakt's card, under its numbers (Sasha, 2026-12-25).
   func testTraktCardHoldsItsInsights() throws {
