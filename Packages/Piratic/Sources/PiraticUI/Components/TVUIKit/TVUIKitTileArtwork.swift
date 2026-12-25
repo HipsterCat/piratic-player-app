@@ -112,15 +112,7 @@ public enum TVUIKitTileArtwork {
   /// matching the search person cards.
   public static func monogram(name: String, diameter: CGFloat, traits: UITraitCollection? = nil) -> UIImage {
     let traits = traits ?? .current
-    let formatter = PersonNameComponentsFormatter()
-    formatter.style = .abbreviated
-    var initials = ""
-    if let components = formatter.personNameComponents(from: name) {
-      initials = formatter.string(from: components)
-    }
-    if initials.isEmpty || initials.count > 3 {
-      initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
-    }
+    let initials = PersonInitials.of(name)
     let size = CGSize(width: diameter, height: diameter)
     let dark = traits.userInterfaceStyle == .dark
     // Solid fills, not label@alpha. Dark page: charcoal disc + white letters.

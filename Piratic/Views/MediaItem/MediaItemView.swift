@@ -2571,9 +2571,11 @@ struct MediaItemView: View {
           await itemModel.resolver.soap4mePlayMovie()
         }))
     }
-    if let file = itemModel.resolver.filmixDefaultFile(season: numbers?.season, episode: numbers?.episode) {
-      let limit = FilmixAccount.shared.qualityLimit
-      var facts = TitlePlaybackFacts(sourceQuality: limit >= 2160 ? "4K" : limit >= 720 ? "HD" : "SD", captions: false)
+    let filmixOpening = itemModel.resolver.filmixOpening(season: numbers?.season, episode: numbers?.episode)
+    if let file = filmixOpening?.file
+      ?? itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode).first {
+      var facts = TitlePlaybackFacts(sourceQuality: filmixOpening.map { TitlePlaybackFacts.mark(lines: $0.quality) },
+                                     captions: false)
       facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
       var extent: String?
       if let numbers, countsSeries {
@@ -3017,7 +3019,7 @@ struct MediaItemView: View {
   }
 
   private static func qualityRank(_ mark: String?) -> Int {
-    switch mark { case "4K": 3; case "HD": 2; case "SD": 1; default: 0 }
+    switch mark { case "4K": 3; case "HD", "720p": 2; case "SD", "480p": 1; default: 0 }
   }
 
   /// soap4.me's quality number as the hero's quality mark.

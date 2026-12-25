@@ -129,6 +129,11 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let self, self.focusedPillSection != nil else { return }
       self.updateHeaderFocusGuides()
     }
+    // The collection gets its safe area after `viewSafeAreaInsetsDidChange`. Until then
+    // `applyContentInsets` adds the overscan itself; left in place, that 60 pt stood on top
+    // of the tab bar's region until the first real data came, and then the hero's words
+    // jumped up and slid back down (2026-12-25). A layout pass drops it before the first frame.
+    view.onSafeAreaChange = { [weak self] in self?.view.setNeedsLayout() }
     view.backgroundColor = .clear
     view.clipsToBounds = false
     view.showsVerticalScrollIndicator = false
@@ -230,6 +235,8 @@ public final class TVPageCollectionViewController: UIViewController {
     heroBackdrop.isHidden = !(sections.first?.kind == .hero)
     heroBackdrop.pageIsDark = traitCollection.userInterfaceStyle != .light
     heroCarousel.backdrop = heroBackdrop
+    heroCarousel.onRecede = { [weak self] in self?.updateHeadersOverPicture() }
+    heroBackdrop.onPictureChange = { [weak self] in self?.updateHeadersOverPicture() }
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.accessibilityIdentifier = accessibilityID
     view.addSubview(collectionView)
@@ -271,6 +278,7 @@ public final class TVPageCollectionViewController: UIViewController {
     }
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
       self.heroBackdrop.pageIsDark = self.traitCollection.userInterfaceStyle != .light
+      self.updateHeadersOverPicture()
     }
     // A poster width asked for during a keyboard slide is estimated first. When the
     // width settles, the real envelope replaces it and the grid needs a new pass.
@@ -336,6 +344,8 @@ public final class TVPageCollectionViewController: UIViewController {
     // Constraint updates in `extendToWindow` can re-enter. Stop before a loop.
     if nestedLayoutCount > 4 { return }
     extendToWindow()
+    // Drops the stand-in top inset once the collection has its own safe area.
+    updateContentInsets()
     let bounds = collectionView.bounds
     let boundsChanged = lastCollectionBounds.isNull
       || abs(lastCollectionBounds.width - bounds.width) > 0.5
@@ -1217,6 +1227,28 @@ public final class TVPageCollectionViewController: UIViewController {
     heroCarousel.setRecede(span > 0 ? down / span : 0)
   }
 
+  /// Row titles standing on the hero's picture are drawn for dark, the rest for the page.
+  /// Read from where the picture ends, so it holds with Reduce Motion (no parallax) too.
+  private func updateHeadersOverPicture(animated: Bool = true) {
+    guard isViewLoaded else { return }
+    let foot = heroBackdrop.opaqueFoot(in: collectionView)
+    for case let view as TVPageHeaderView in
+      collectionView.visibleSupplementaryViews(ofKind: TVPageLayout.headerKind) {
+      setOverPicture(view, foot: foot, animated: animated)
+    }
+  }
+
+  /// `center`, not `frame`: the title's dodge over a focused card is a transform.
+  private func setOverPicture(_ view: TVPageHeaderView, foot: CGFloat?, animated: Bool) {
+    view.setOverPicture(foot.map { view.center.y < $0 } ?? false, animated: animated)
+  }
+
+  public func collectionView(_ collectionView: UICollectionView, willDisplaySupplementaryView view: UICollectionReusableView,
+                             forElementKind elementKind: String, at indexPath: IndexPath) {
+    guard let header = view as? TVPageHeaderView else { return }
+    setOverPicture(header, foot: heroBackdrop.opaqueFoot(in: collectionView), animated: false)
+  }
+
   func logHeroScroll(_ event: String) {
     guard DebugLaunch.heroScrollLog, sections.first?.kind == .hero else { return }
     NSLog("HERO-SCROLL %@ | offset %.1f inset %.1f hero %.1f section %@", event,
@@ -1234,6 +1266,7 @@ public final class TVPageCollectionViewController: UIViewController {
     let shows = hero != nil
     if isViewLoaded {
       heroBackdrop.isHidden = !shows
+      updateHeadersOverPicture()
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
       updateContentInsets()
     }
@@ -2572,6 +2605,14 @@ final class TVPageCollectionView: UICollectionView {
   override func layoutSubviews() {
     super.layoutSubviews()
     onLayout?()
+  }
+
+  /// This view's own safe area moved.
+  var onSafeAreaChange: (() -> Void)?
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    onSafeAreaChange?()
   }
 
   private var lastAdjustedTop: CGFloat = 0
