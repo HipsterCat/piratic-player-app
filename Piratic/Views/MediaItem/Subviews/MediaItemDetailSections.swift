@@ -8303,7 +8303,9 @@ struct MediaItemWhereToWatchSection: View {
                 }
               }
             }
-            ForEach(offers.filter { !WatchOfferCard.playsInApp($0) }) { offerCard($0, online: online) }
+            ForEach(WhereToWatchPreferences.besides(lampacSources, offers.filter { !WatchOfferCard.playsInApp($0) })) {
+              offerCard($0, online: online)
+            }
           }
           .animation(.snappy, value: online)
           .animation(.snappy, value: lampacSources)
@@ -8449,6 +8451,7 @@ struct WhereToWatchSheet: View {
       // Filmix after soap4.me, as in the page's row (`ordered` keeps this order).
       offers = servers.filter { !known.contains($0.provider.id) } + offers
       if filmix, !known.contains(WatchOffer.filmix.provider.id) { offers.append(.filmix) }
+      offers = WhereToWatchPreferences.besides(lampacSources, offers)
     }
     return offers
   }
@@ -8884,7 +8887,7 @@ struct WhereToWatchSheet: View {
         }
         Spacer(minLength: 0)
         if url != nil {
-          Image(systemName: "arrow.up.right")
+          Image(systemName: offer.isSearchLink ? "magnifyingglass" : "arrow.up.right")
             .font(Self.chevronFont)
             .foregroundStyle(.tertiary)
         }
@@ -9455,7 +9458,8 @@ private struct WatchOfferCard: View {
           // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
           CardPressReader { pressed in
             CardFocusReader { focused in
-              WatchCardCornerMark(glyph: play != nil ? "play.fill" : inApp ? "chevron.forward" : "arrow.up.right",
+              WatchCardCornerMark(glyph: play != nil ? "play.fill" : inApp ? "chevron.forward"
+                                    : offer.isSearchLink ? "magnifyingglass" : "arrow.up.right",
                                   visible: isHovered || focused || pressed, loading: loading)
             }
           }

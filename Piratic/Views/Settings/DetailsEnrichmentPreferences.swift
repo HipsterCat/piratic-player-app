@@ -271,10 +271,10 @@ enum SensitiveTopicsPreferences {
 /// выбраны»). He watches through a VPN, so any country — or all of them — is a real choice.
 /// The search engine a link opens when we hold no id on a service and the service has no search
 /// of its own: `site:host name year original` (Sasha, 2026-12-19: «дефолтная поисковая система из
-/// настроек»). Yandex by default: it knows Russia's services best.
+/// настроек»). Google by default (Sasha, 2026-12-25: «вести на гугл с названием сайта»).
 enum SearchEnginePreferences {
   static let key = "settings.searchEngine"
-  static let defaultEngine = WebSearchEngine.yandex
+  static let defaultEngine = WebSearchEngine.google
 
   static var engine: WebSearchEngine {
     get { UserDefaults.standard.string(forKey: key).flatMap(WebSearchEngine.init(rawValue:)) ?? defaultEngine }
@@ -308,14 +308,17 @@ enum WhereToWatchPreferences {
   static let inAppProviders: Set<String> = ["plex", "jellyfin", "emby", "soap4me", "filmix", "lampac"]
 
   /// The block's order (Sasha, 2026-11-30: «в начало такое надо … как и бесплатные»): what plays
-  /// in Piratic, then free and with ads, then the rest as the worker ranked them, searches last.
+  /// in Piratic, then the services with the title's page, then the ones we can only search
+  /// (Sasha, 2026-12-25: «сортировать … по наличию ссылки»: Poland's CDA stood above Wink and
+  /// START, which have the page); free and with ads first in each, else as the worker ranked
+  /// them; Rutube's and VK Видео's plain searches last.
   static func ordered(_ offers: [WatchOffer]) -> [WatchOffer] {
     let offers = mergingBrands(offers)
     func rank(_ offer: WatchOffer) -> Int {
       if inAppProviders.contains(offer.provider.id) { return 0 }
-      if offer.kinds.first == .free || offer.kinds.first == .ads { return 1 }
-      if offer.kinds == [.search] || offer.kinds == [.site] { return 3 }
-      return 2
+      if offer.kinds == [.search] || offer.kinds == [.site] { return 5 }
+      let isFree = offer.kinds.first == .free || offer.kinds.first == .ads
+      return (offer.hasPage ? 1 : 3) + (isFree ? 0 : 1)
     }
     return offers.enumerated()
       .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
@@ -335,16 +338,48 @@ enum WhereToWatchPreferences {
       let base = result[target]
       let kinds = base.kinds + offer.kinds.filter { !base.kinds.contains($0) }
       let countries = base.countries + offer.countries.filter { !base.countries.contains($0) }
+      let linked = base.hasPage || !offer.hasPage && base.url != nil ? base : offer
       result[target] = WatchOffer(provider: WatchProvider(id: base.provider.id, name: base.provider.name,
                                                           logo: base.provider.logo ?? offer.provider.logo),
                                   kinds: kinds, countries: countries, price: base.price ?? offer.price,
-                                  url: base.url ?? offer.url, tvos: base.tvos ?? offer.tvos)
+                                  url: linked.url, tvos: base.tvos ?? offer.tvos)
+      result[target].isSearchLink = linked.isSearchLink
     }
     return result.filter { offer in
       guard let dot = offer.provider.name.range(of: " · ") else { return true }
       let brand = String(offer.provider.name[dot.upperBound...])
       return !offers.contains { $0.provider.name == brand }
     }
+  }
+
+  /// The offers with a way in for each: one without a link opens the title's page from its
+  /// stored id (`ids`, by service key), else a search for it. Not on Apple TV: no browser.
+  static func linked(_ offers: [WatchOffer], query: WatchQuery, series: Bool, ids: [String: String] = [:]) -> [WatchOffer] {
+#if os(tvOS)
+    return offers
+#else
+    let catalog = ServiceCatalog.shared
+    let engine = SearchEnginePreferences.engine
+    return offers.map { offer in
+      guard !offer.hasPage else { return offer }
+      let name = offer.provider.name
+      let page = catalog.service(watchName: name).flatMap { service in
+        ids[service.key].flatMap { catalog.page(service.key, value: $0, series: series) }
+      }
+      if let page { return WhereToWatchClient.offer(offer, url: page) }
+      guard offer.url == nil else { return offer }
+      let search = catalog.search(watchName: name, ru: query.ru, title: query.title, year: query.year, engine: engine)
+      return search.map { WhereToWatchClient.offer(offer, url: $0, isSearch: true) } ?? offer
+    }
+#endif
+  }
+
+  /// Without the services the viewer's Lampac server already plays here under the same name (a
+  /// Kinogo page set by hand beside Lampac's Kinogo).
+  static func besides(_ sources: [LampacSourceRow], _ offers: [WatchOffer]) -> [WatchOffer] {
+    guard !sources.isEmpty else { return offers }
+    let names = Set(sources.map { ServiceCatalog.nameKey($0.provider.name) })
+    return offers.filter { !names.contains(ServiceCatalog.nameKey($0.provider.name)) }
   }
 
   static var country: String {
