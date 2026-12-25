@@ -493,6 +493,7 @@ struct MediaItemView: View {
         guard notice.object as? Int == itemModel.mediaItemId else { return }
         itemModel.refreshArtwork()
       }
+      .serverFailureAlert($serverFailure)
       .handleError(state: $errorHandler.state)
       .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
       .overlay(alignment: .bottom) {
