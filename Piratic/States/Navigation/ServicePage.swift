@@ -8,6 +8,7 @@
 
 import SwiftUI
 import KinoPubBackend
+import PiraticMetadata
 import PiraticUI
 #if canImport(UIKit)
 import UIKit
@@ -44,12 +45,28 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   /// Built from the worker's lists; Кинопаб's page is its own catalogue, by the account.
   var showsLists: Bool { self != .kinopub }
 
+  /// The anime sites' pages show the site's own score under each title (Sasha, 2026-12-25);
+  /// a title it has not scored keeps the usual ones.
+  var scoresTitles: Bool { self == .myAnimeList || self == .shikimori }
+
+  /// This service's score of a listed title, out of the list's own answer.
+  func score(of title: CatalogTitlesClient.ListTitle) -> MediaScores.Extra? {
+    let source: (key: String, logo: MediaScoreLogo.Source)
+    switch self {
+    case .myAnimeList: source = ("mal", .myAnimeList)
+    case .shikimori: source = ("shikimori", .shikimori)
+    default: return nil
+    }
+    guard let rating = title.row?.ratings[source.key], let value = rating.value, value > 0 else { return nil }
+    return .init(source: source.logo, score: value, votes: rating.votes)
+  }
+
   /// The page's shelves, the first one fronting the banner: what is new or current, never
   /// an all-time chart. The page is the service's, so no shelf names it again.
   var lists: [HomeCatalog.GuestList] {
     func list(_ path: String, _ key: String, coming: Bool = false) -> HomeCatalog.GuestList {
       .init(id: "service-\(rawValue)-\(path.replacingOccurrences(of: "/", with: "-"))",
-            path: "v1/lists/\(path)", titleKey: key, coming: coming)
+            path: "v1/lists/\(path)", titleKey: key, coming: coming, scoredBy: scoresTitles ? self : nil)
     }
     switch self {
     case .kinopub:
