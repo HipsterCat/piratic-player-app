@@ -1533,6 +1533,7 @@ struct MediaItemView: View {
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.resolver.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
+                            whereToWatchSignIn: whereToWatchSignIn,
                             whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
                             playFromConnectedSource: playFromConnectedSource,
                             openKinoPub: openKinoPub,
@@ -3067,6 +3068,16 @@ struct MediaItemView: View {
       guard let video = item as? ExternalVideo else { return }
       showExternalPlayer(video)
     }
+  }
+
+  /// The account a service of the hero's «Где смотреть» needs first; the popup elsewhere
+  /// knows it itself.
+  private var whereToWatchSignIn: ((WatchOffer) -> WatchSignIn?)? {
+#if os(tvOS)
+    { [itemModel] in itemModel.resolver.watchSignIn(for: $0) }
+#else
+    nil
+#endif
   }
 
   /// What the hero's «Где смотреть» lists: on Apple TV the row's own list.

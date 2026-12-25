@@ -50,6 +50,26 @@ extension PlaybackResolver {
     return files.filter { !$0.isUkrainian } + files.filter(\.isUkrainian)
   }
 
+#if os(tvOS)
+  /// The film plays from Filmix now, or will once the viewer signs in: a guest gets 480p at
+  /// most, and many films start higher.
+  var listsFilmixFilm: Bool {
+    let limit = max(FilmixAccount.shared.qualityLimit, FilmixClient.accountQuality)
+    return filmixFiles().contains { $0.best(upTo: limit) != nil }
+  }
+
+  /// The account a «Где смотреть» service needs before it plays here.
+  func watchSignIn(for offer: WatchOffer) -> WatchSignIn? {
+    switch offer.provider.id {
+    case "soap4me": Self.hasSoap4meAccess ? nil : .soap4me
+    case WatchOffer.filmix.provider.id:
+      FilmixAccount.shared.isSignedIn || filmixFiles().contains { $0.best(upTo: FilmixClient.guestQuality) != nil }
+        ? nil : .filmix
+    default: nil
+    }
+  }
+#endif
+
   /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
   func filmixDefaultFile(season: Int? = nil, episode: Int? = nil) -> FilmixFile? {
     let files = filmixFiles(season: season, episode: episode)
