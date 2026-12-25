@@ -43,7 +43,7 @@ struct BookmarksView: View {
         Task { await catalog.refresh() }
       }
     } else if catalog.rows.isEmpty {
-      UnavailableView(title: "No Bookmarks", systemImage: "bookmark")
+      UnavailableView(title: "No Bookmarks", systemImage: "bookmark", takesFocus: true)
     } else {
       rows
     }

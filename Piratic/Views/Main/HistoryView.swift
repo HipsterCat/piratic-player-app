@@ -256,7 +256,7 @@ struct HistoryView: View {
         })
         .pageStateScrollRoot()
       } else if cards.isEmpty {
-        UnavailableView(title: "No History", systemImage: "clock")
+        UnavailableView(title: "No History", systemImage: "clock", takesFocus: true)
           .pageStateScrollRoot()
       } else {
         MediaCardsListView(
@@ -387,6 +387,7 @@ struct HistoryView: View {
       loadError = nil
       paginationFailed = false
     } catch {
+      guard !error.isCancellation else { return }
       if isFirstPage {
         loadFailed = cards.isEmpty
         loadError = error

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "С пустой страницы закладок снова можно открыть боковое меню"
+  ],
+  "en": [
+    "The sidebar opens from an empty bookmarks page again"
+  ]
+}

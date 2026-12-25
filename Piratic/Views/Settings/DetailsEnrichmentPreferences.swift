@@ -470,6 +470,33 @@ enum WhereToWatchPreferences {
       .filter { seen.insert($0).inserted }
   }
 
+  /// The page's row. What plays in Piratic (soap4.me…) leads, then VK Видео and Rutube with
+  /// the title found, then the rest as `ordered` left them (Sasha 2026-12-25: «почему соап
+  /// четвертый он же подключен»; 2026-12-23: «найденные рутуб и вк видео выше яндекса»).
+  /// A plain site is no place to watch (2026-12-22), and a service whose search found nothing
+  /// is gone.
+  static func row(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
+    let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
+    let here = kept.filter { inAppProviders.contains($0.provider.id) }
+    let found = onlineProviders.compactMap { id -> WatchOffer? in
+      guard case .found? = online[id] else { return nil }
+      return kept.first { $0.provider.id == id }
+    }
+    let leading = here + found
+    let ids = Set(leading.map(\.id))
+    return leading + kept.filter { !ids.contains($0.id) }
+  }
+
+  /// VK Видео and Rutube as places to watch rather than searches: only where the title was
+  /// found, opening what was found. Apple TV lists these alone, having no browser for a search
+  /// page. `searches` are the services' own rows (`WhereToWatchClient.searchOffers`).
+  static func foundOnline(_ searches: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
+    searches.compactMap { offer in
+      guard case .found(_, let page)? = online[offer.provider.id] else { return nil }
+      return WatchOffer(provider: offer.provider, kinds: [.free], countries: offer.countries, url: page)
+    }
+  }
+
   /// VK Видео and Rutube: always on the popup, searched live (Sasha 2026-12-20).
   static let onlineProviders = ["vkvideo", "rutube"]
 

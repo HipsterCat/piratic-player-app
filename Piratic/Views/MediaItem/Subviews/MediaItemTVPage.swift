@@ -30,6 +30,8 @@ struct MediaItemTVPage: View {
   var fallbackInfo: AnyView?
   /// «+ ещё N»: focus goes to the versions rail.
   var focusRequest: TVPageFocusRequest?
+  /// Plays a «Где смотреть» service here (`MediaItemView.playServiceInApp`).
+  var playService: (WatchOffer) async -> Void = { _ in }
 
 #if DEBUG
   private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
@@ -52,6 +54,7 @@ struct MediaItemTVPage: View {
   @State private var popup: Popup?
   @State private var selectedReview: Review?
   @State private var showsGallery = false
+  @State private var signIn: WatchSignIn?
 
   /// What the info popup holds. Content comes from the model at the moment of the tap, so
   /// a popup is only the id of the thing that was selected.
@@ -78,7 +81,11 @@ struct MediaItemTVPage: View {
           castGroup: model.castGroup,
           revealedFacts: revealedFacts,
           skipPreview: model.playback.skipPreview,
-          watchOffers: model.playback.watchOffers,
+          watchOffers: model.tvWatchOffers,
+          online: model.tvOnlineStates,
+          kinoPubPlays: WhereToWatchPreferences.isEnabled && model.kinoPubWatchEntry != nil,
+          signInNeeded: Set((model.tvWatchOffers ?? [])
+            .filter { model.resolver.watchSignIn(for: $0) != nil }.map(\.provider.id)),
           servers: model.resolver.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
@@ -124,6 +131,11 @@ struct MediaItemTVPage: View {
     .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
       StillsGallery(stills: model.hero.externalMetadata.stills)
+    }
+    .fullScreenCover(item: $signIn) { WatchSignInCover(service: $0) }
+    // Signed in from this page: the series' files were not asked for without the account.
+    .onChange(of: Soap4meAccount.shared.isSignedIn) { _, isSignedIn in
+      if isSignedIn { model.resolver.loadSoap4meFiles() }
     }
   }
 
@@ -260,14 +272,16 @@ struct MediaItemTVPage: View {
       if spec.opensInPopup { popup = .spec(id: spec.id) }
 
     case .track(let track):
-      // A service on «Где смотреть»: its own Apple TV app, where JustWatch has the link. There
-      // is no browser on Apple TV, so a service with only a web page opens nothing.
       // A song with a time plays from it, as YouTube's chapters (Sasha, 2026-11-29).
       if track.id.hasPrefix(MediaItemTVSections.ID.songPrefix) {
         guard let index = Int(track.id.dropFirst(MediaItemTVSections.ID.songPrefix.count)),
               let song = SetlistTrack.tracks(of: model.hero.mediaItem).first(where: { $0.id == index })
         else { break }
         song.play(in: model.hero.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
+        break
+      }
+      if track.id == MediaItemTVSections.ID.kinoPubWatch, let entry = model.kinoPubWatchEntry {
+        mediaNavigation?(entry.route)
         break
       }
       if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.playback.kinoPubCatalogID {
@@ -308,8 +322,17 @@ struct MediaItemTVPage: View {
         }
         break
       }
-      if let link = model.playback.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
-        UIApplication.shared.open(link)
+      guard let offer = model.tvWatchOffers?.first(where: { $0.provider.id == id }) else { break }
+      if let service = model.resolver.watchSignIn(for: offer) {
+        signIn = service
+        break
+      }
+      Task { @MainActor in
+        if WhereToWatchPreferences.onlineProviders.contains(id) || id == WatchOffer.filmix.provider.id {
+          await playService(offer)
+        } else if await !WatchServiceApp.open(offer) {
+          errorHandler.setMessage(String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name))
+        }
       }
     }
   }
@@ -375,6 +398,38 @@ struct MediaItemTVPage: View {
 
   private func specTitle(_ id: String) -> String {
     fullSpec(id)?.title ?? ""
+  }
+}
+
+/// A service's own app on Apple TV, which has no browser: JustWatch's link into the app, else
+/// the title's web page as a universal link, which opens nothing unless an installed app
+/// claims it.
+enum WatchServiceApp {
+  @MainActor static func open(_ offer: WatchOffer) async -> Bool {
+    if let link = offer.tvos, await UIApplication.shared.open(link) { return true }
+    guard let page = offer.url else { return false }
+    return await open(page)
+  }
+
+  @MainActor static func open(_ page: URL) async -> Bool {
+    await UIApplication.shared.open(page, options: [.universalLinksOnly: true])
+  }
+}
+
+/// The sign-in of a «Где смотреть» service over the page or its list. SwiftUI's cover draws no
+/// background here, unlike UIKit's in Settings: the page showed through the fields.
+struct WatchSignInCover: View {
+  let service: WatchSignIn
+
+  var body: some View {
+    Group {
+      switch service {
+      case .soap4me: SourceSignInSheet(provider: .soap4me)
+      case .filmix: FilmixSignInSheet()
+      }
+    }
+    .presentationBackground(.thickMaterial)
+    .pageColorScheme()
   }
 }
 

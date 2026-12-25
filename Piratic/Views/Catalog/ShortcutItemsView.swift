@@ -58,7 +58,7 @@ struct ShortcutItemsView: View {
         catalog.refresh()
       })
     } else if catalog.items.isEmpty {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       grid
     }
@@ -151,7 +151,7 @@ struct FilteredShelfView: View {
                       retryTitle: "Try Again",
                       onRetry: { catalog.refresh() })
     } else if catalog.items.isEmpty {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       ContentItemsListView(
         items: $catalog.items,
@@ -306,6 +306,7 @@ final class FilteredShelfCatalog: ObservableObject {
       loadError = nil
       paginationFailed = false
     } catch {
+      guard !error.isCancellation else { return }
       if isFirstPage && items.isEmpty {
         loadFailed = true
         loadError = error
@@ -448,7 +449,8 @@ struct UnfinishedListView: View {
     } else if cards.isEmpty {
       UnavailableView(title: "Library_EmptyContinue",
                       systemImage: "play.circle",
-                      message: "Library_EmptyContinueMessage".localized)
+                      message: "Library_EmptyContinueMessage".localized,
+                      takesFocus: true)
         .pageStateScrollRoot()
     } else {
       MediaCardsListView(
@@ -482,6 +484,8 @@ struct UnfinishedListView: View {
       loadFailed = false
       loadError = nil
     } catch {
+      // Left with the page: still loading, and asked again when it is back.
+      guard !error.isCancellation else { return }
       loadError = error
       loadFailed = serials.isEmpty && movies.isEmpty
     }
@@ -555,7 +559,7 @@ struct ContinueWatchingListView: View {
                       retryTitle: "Try Again",
                       onRetry: { Task { await load() } })
     } else if cards.isEmpty {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       MediaCardsListView(
         cards: cards,
@@ -603,6 +607,7 @@ struct ContinueWatchingListView: View {
       loadError = nil
       isLoading = false
     } catch {
+      guard !error.isCancellation else { return }
       loadError = error
       loadFailed = cards.isEmpty
       isLoading = false

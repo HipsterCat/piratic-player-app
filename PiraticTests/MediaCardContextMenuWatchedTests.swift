@@ -330,7 +330,10 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
       HomeCatalog.continuePeekHint(for: .unfinished),
       String(localized: "Left Unfinished")
     )
-    XCTAssertNil(HomeCatalog.continuePeekHint(for: .watched(Date())))
+    XCTAssertEqual(
+      HomeCatalog.continuePeekHint(for: .watched(Date())),
+      String(localized: "Left Unfinished")
+    )
     XCTAssertNil(HomeCatalog.continuePeekHint(for: .released(Date())))
   }
 

@@ -37,4 +37,15 @@ final class OnlineVideoClientTests: XCTestCase {
     XCTAssertEqual(mp4?.isHLS, false)
     XCTAssertNil(OnlineVideoClient.vkStream(files: ["failover_host": "x"]))
   }
+
+  func testVideoIsReadFromItsPageOnly() {
+    func video(_ page: String) -> OnlineVideo? { OnlineVideo(page: URL(string: page)!) }
+    XCTAssertEqual(video("https://vkvideo.ru/video-232083435_456239176"), .vk(owner: -232083435, id: 456239176))
+    XCTAssertEqual(video("https://vk.com/video12_34"), .vk(owner: 12, id: 34))
+    XCTAssertNil(video("https://vkvideo.ru/playlist/-220020068_5"))
+    let rutube = "https://rutube.ru/video/0123456789abcdef0123456789abcdef/"
+    XCTAssertEqual(video(rutube)?.page?.absoluteString, rutube)
+    XCTAssertNil(video("https://rutube.ru/search/?query=x"))
+    XCTAssertNil(video("https://notvk.com/video1_2"))
+  }
 }

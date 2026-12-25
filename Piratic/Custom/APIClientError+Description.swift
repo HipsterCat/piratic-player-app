@@ -82,7 +82,7 @@ extension APIClientError: @retroactive CustomStringConvertible {
   /// Cancelled requests are superseded by newer ones, not failed — no error UI for them.
   var isCancellation: Bool {
     guard case .networkError(let error) = self else { return false }
-    return (error as? URLError)?.code == .cancelled
+    return error.isCancellation
   }
 
   /// Short text for the error toast and unavailable-content views. Tells the truth
@@ -126,6 +126,14 @@ extension APIClientError: @retroactive CustomStringConvertible {
 }
 
 extension Error {
+  /// The load was dropped (its page went away, a newer one replaced it), not failed: never
+  /// shown to the viewer. Covers `CancellationError`, a cancelled `URLSession` request and
+  /// either of them inside `APIClientError`.
+  var isCancellation: Bool {
+    if let apiError = self as? APIClientError { return apiError.isCancellation }
+    return self is CancellationError || (self as? URLError)?.code == .cancelled
+  }
+
   /// `APIClientError.userFacingMessage` when possible, the system's text otherwise —
   /// so call sites don't have to unwrap the error type themselves.
   var userFacingMessage: String {

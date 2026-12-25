@@ -3321,6 +3321,21 @@ struct MediaItemPhotosSection: View {
   let stills: [StillImage]
   /// The gallery's bar: the title's name over the pictures' source.
   var title: String? = nil
+#if os(macOS)
+  var trailerURL: URL?
+  var trailerPreview: URL?
+#endif
+#if !os(tvOS)
+  private var galleryItems: [GalleryImage] {
+    var items = stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
+#if os(macOS)
+    if let trailerURL {
+      items.append(GalleryImage(video: trailerURL, previewURL: trailerPreview))
+    }
+#endif
+    return items
+  }
+#endif
 #if os(tvOS)
   @State private var selectedStill: StillImage?
 #else
@@ -3389,7 +3404,7 @@ struct MediaItemPhotosSection: View {
 #else
       // Swiped, zoomed, out of the tapped picture (Sasha, 2026-11-30).
       .imageGallery(isPresented: $galleryOpen,
-                    images: stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) },
+                    images: galleryItems,
                     index: $galleryIndex,
                     title: title,
                     subtitle: stills.first?.source,
@@ -7991,6 +8006,12 @@ struct MetadataPathSwitch {
 
 // MARK: - Where to watch
 
+/// The account a «Где смотреть» service asks for on Apple TV before our player plays it.
+enum WatchSignIn: String, Identifiable {
+  case soap4me, filmix
+  var id: String { rawValue }
+}
+
 extension WatchOffer {
   /// Filmix on «Где смотреть»: free (480p without an account), played in our player. No
   /// logo URL: its mark is the bundled `watch/filmix` asset (`WatchServiceMark`).
@@ -8190,25 +8211,10 @@ struct MediaItemWhereToWatchSection: View {
 
   private var lampacSources: [LampacSourceRow] { lampac == nil ? [] : feed?.lampacSources ?? [] }
 
-  /// A studio's own site is no place to watch (Sasha 2026-12-22: «там никогда нет ничего если
-  /// это не стриминг»); a streaming service's homepage comes as that service. Not found by
-  /// VK Видео's or Rutube's search: gone, as in the popup.
-  ///
-  /// VK Видео and Rutube with the film found lead, as in the popup's order (Sasha 2026-12-23:
-  /// «найденные рутуб и вк видео выше яндекса должны стоять»); still searching, they stay last.
-  private func shown(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
-    let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
-    let found = WhereToWatchPreferences.onlineProviders.compactMap { id -> WatchOffer? in
-      guard case .found? = online[id] else { return nil }
-      return kept.first { $0.provider.id == id }
-    }
-    return found + kept.filter { offer in !found.contains { $0.id == offer.id } }
-  }
-
   var body: some View {
     let online = (feed?.onlineStates ?? [:]).keepingSavedPages(of: offers)
     if let all = offers ?? (kinoPubCatalogID != nil || !servers.isEmpty ? [] : nil),
-       case let offers = shown(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
+       case let offers = WhereToWatchPreferences.row(all, online: online), !offers.isEmpty || keepsEmpty || hasKinoPub {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         WhereToWatchHeader(country: country, countryChanged: countryChanged)
         if offers.isEmpty && !hasKinoPub {
@@ -8233,6 +8239,8 @@ struct MediaItemWhereToWatchSection: View {
             ForEach(servers) { offer in
               WatchOfferCard(offer: offer, country: country) { await playInApp(offer) }
             }
+            // soap4.me before Filmix (Sasha 2026-12-25: «почему соап четвертый»).
+            ForEach(offers.filter { WatchOfferCard.playsInApp($0) }) { offerCard($0, online: online) }
             if let filmix {
               WatchOfferCard(offer: .filmix, country: country, play: filmix)
             }
@@ -8245,16 +8253,18 @@ struct MediaItemWhereToWatchSection: View {
                 }
               }
             }
-            ForEach(offers) { offer in
-              WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id],
-                             play: playsInApp(offer) ? { await playInApp(offer) } : nil)
-            }
+            ForEach(offers.filter { !WatchOfferCard.playsInApp($0) }) { offerCard($0, online: online) }
           }
           .animation(.snappy, value: online)
           .animation(.snappy, value: lampacSources)
         }
       }
     }
+  }
+
+  private func offerCard(_ offer: WatchOffer, online: [String: OnlineSearchState]) -> some View {
+    WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id],
+                   play: playsInApp(offer) ? { await playInApp(offer) } : nil)
   }
 }
 
@@ -8385,9 +8395,9 @@ struct WhereToWatchSheet: View {
     // Only where a page plays them (not Home's banner).
     if playsInApp != nil {
       let known = Set(offers.map(\.provider.id))
-      let ours = (servers + [filmix ? WatchOffer.filmix : nil].compactMap { $0 })
-        .filter { !known.contains($0.provider.id) }
-      offers = ours + offers
+      // Filmix after soap4.me, as in the page's row (`ordered` keeps this order).
+      offers = servers.filter { !known.contains($0.provider.id) } + offers
+      if filmix, !known.contains(WatchOffer.filmix.provider.id) { offers.append(.filmix) }
     }
     return offers
   }

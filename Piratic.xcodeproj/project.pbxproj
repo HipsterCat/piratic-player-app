@@ -37,6 +37,7 @@
 		A7C3E9F1D2B4A5968778697A /* NotificationPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C3E9F1D2B4A5968778697B /* NotificationPermission.swift */; };
 		D5A9C1E2F3B4A5968778696A /* NewEpisodesNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5A9C1E2F3B4A5968778696B /* NewEpisodesNotifier.swift */; };
 		1F0A11C3E5D7B9A2C4E6F801 /* LocalFollowStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0A11C3E5D7B9A2C4E6F802 /* LocalFollowStore.swift */; };
+		7C41D09A52E84F13B6A0D3B1 /* LocalFollowCopies.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C41D09A52E84F13B6A0D3B2 /* LocalFollowCopies.swift */; };
 		1F0B22D4E6F8CAB3D5F70601 /* TopicFollowStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */; };
 		1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */; };
 		1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */; };
@@ -172,6 +173,7 @@
 		B8A1C0D2E3F4A5B6C7D8E9F0 /* EpisodeInfoScoresLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */; };
 		A1C0DE23122326AA00000003 /* TitleListsSortTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE23122326AA00000004 /* TitleListsSortTests.swift */; };
 		A1C0DE25122526CC00000001 /* CollectionOrdersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE25122526CC00000002 /* CollectionOrdersTests.swift */; };
+		A1C0DE26122526CC00000001 /* CollectionsRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE26122526CC00000002 /* CollectionsRefreshTests.swift */; };
 		A17C5E0D9B3F48216D0E7C03 /* TitleScoresPreferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17C5E0D9B3F48216D0E7C04 /* TitleScoresPreferenceTests.swift */; };
 		B7A1C0D2E3F4A5B6C7D8E9F0 /* RatingBarsLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */; };
 		B9A1C0D2E3F4A5B6C7D8E9F0 /* HeroCreditLineLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */; };
@@ -330,6 +332,7 @@
 		CDABD2ECAA2993F91D937E6B /* Integration.swift in Sources */ = {isa = PBXBuildFile; fileRef = C205AD88668FE7648F517132 /* Integration.swift */; };
 		CDB773355D7D1F80EE141572 /* WatchingListCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CADBEEEB9E8DF40FDD919F6B /* WatchingListCacheTests.swift */; };
 		7C41D09A52E84F13B6A0C307 /* FollowedSeriesStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C41D09A52E84F13B6A0C308 /* FollowedSeriesStoreTests.swift */; };
+		7C41D09A52E84F13B6A0D3A1 /* LocalFollowCopiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C41D09A52E84F13B6A0D3A2 /* LocalFollowCopiesTests.swift */; };
 		CE0941E72141B5214F73AE7E /* CastRanking.swift in Sources */ = {isa = PBXBuildFile; fileRef = C094DFFEB923ABB1B117DFA4 /* CastRanking.swift */; };
 		CE364EAB3806C3CB40D2E39B /* whats-new.json in Resources */ = {isa = PBXBuildFile; fileRef = C9AE5124B127CC77596C994A /* whats-new.json */; };
 		CE52A9AAD8CE5A064E7E73D9 /* DevicesListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C84F0A3CF2577D12C3A3C7B1 /* DevicesListView.swift */; };
@@ -572,6 +575,7 @@
 		A7C3E9F1D2B4A5968778697B /* NotificationPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPermission.swift; sourceTree = "<group>"; };
 		D5A9C1E2F3B4A5968778696B /* NewEpisodesNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewEpisodesNotifier.swift; sourceTree = "<group>"; };
 		1F0A11C3E5D7B9A2C4E6F802 /* LocalFollowStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFollowStore.swift; sourceTree = "<group>"; };
+		7C41D09A52E84F13B6A0D3B2 /* LocalFollowCopies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFollowCopies.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopicFollowStore.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70502 /* MergedTitleLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergedTitleLists.swift; sourceTree = "<group>"; };
 		1F0B22D4E6F8CAB3D5F70402 /* FollowTopicButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowTopicButton.swift; sourceTree = "<group>"; };
@@ -714,6 +718,7 @@
 		B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeInfoScoresLayoutTests.swift; sourceTree = "<group>"; };
 		A1C0DE23122326AA00000004 /* TitleListsSortTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleListsSortTests.swift; sourceTree = "<group>"; };
 		A1C0DE25122526CC00000002 /* CollectionOrdersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionOrdersTests.swift; sourceTree = "<group>"; };
+		A1C0DE26122526CC00000002 /* CollectionsRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionsRefreshTests.swift; sourceTree = "<group>"; };
 		A17C5E0D9B3F48216D0E7C04 /* TitleScoresPreferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleScoresPreferenceTests.swift; sourceTree = "<group>"; };
 		B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingBarsLayoutTests.swift; sourceTree = "<group>"; };
 		B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroCreditLineLayoutTests.swift; sourceTree = "<group>"; };
@@ -771,6 +776,7 @@
 		CACAD234C7B50E8AE31AD21D /* AccessTokenServiceImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessTokenServiceImpl.swift; sourceTree = "<group>"; };
 		CADBEEEB9E8DF40FDD919F6B /* WatchingListCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchingListCacheTests.swift; sourceTree = "<group>"; };
 		7C41D09A52E84F13B6A0C308 /* FollowedSeriesStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowedSeriesStoreTests.swift; sourceTree = "<group>"; };
+		7C41D09A52E84F13B6A0D3A2 /* LocalFollowCopiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFollowCopiesTests.swift; sourceTree = "<group>"; };
 		CAFB29E062466C96D6C95318 /* TitleIDsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleIDsSheet.swift; sourceTree = "<group>"; };
 		CAFD49D2FCC03369D51EC7A4 /* TVSidebarSandbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSidebarSandbox.swift; sourceTree = "<group>"; };
 		CB2A8C0AB2755BB787B8CE96 /* EPGChannelTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPGChannelTable.swift; sourceTree = "<group>"; };
@@ -1242,6 +1248,7 @@
 			children = (
 				D5A9C1E2F3B4A5968778696B /* NewEpisodesNotifier.swift */,
 				1F0A11C3E5D7B9A2C4E6F802 /* LocalFollowStore.swift */,
+				7C41D09A52E84F13B6A0D3B2 /* LocalFollowCopies.swift */,
 				1F0B22D4E6F8CAB3D5F70602 /* TopicFollowStore.swift */,
 				A7C3E9F1D2B4A5968778697B /* NotificationPermission.swift */,
 			);
@@ -1426,6 +1433,7 @@
 				C3D4E5F60718293A4B5C6D7E /* AgeRatingPresentationTests.swift */,
 				CADBEEEB9E8DF40FDD919F6B /* WatchingListCacheTests.swift */,
 				7C41D09A52E84F13B6A0C308 /* FollowedSeriesStoreTests.swift */,
+				7C41D09A52E84F13B6A0D3A2 /* LocalFollowCopiesTests.swift */,
 				FE6D3048F081FE0EE0D6DFC1 /* LocalWatchProgressStoreTests.swift */,
 				216EE03EDAC936EEEC97559D /* KinoPubKeptLibraryTests.swift */,
 				216EE03EDAC936EEEC9755B1 /* BookmarkFolderIndexTests.swift */,
@@ -1445,6 +1453,7 @@
 				B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */,
 				A1C0DE23122326AA00000004 /* TitleListsSortTests.swift */,
 				A1C0DE25122526CC00000002 /* CollectionOrdersTests.swift */,
+				A1C0DE26122526CC00000002 /* CollectionsRefreshTests.swift */,
 				A17C5E0D9B3F48216D0E7C04 /* TitleScoresPreferenceTests.swift */,
 				B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */,
 				B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */,
@@ -2239,6 +2248,7 @@
 				D4E5F60718293A4B5C6D7E8F /* AgeRatingPresentationTests.swift in Sources */,
 				CDB773355D7D1F80EE141572 /* WatchingListCacheTests.swift in Sources */,
 				7C41D09A52E84F13B6A0C307 /* FollowedSeriesStoreTests.swift in Sources */,
+				7C41D09A52E84F13B6A0D3A1 /* LocalFollowCopiesTests.swift in Sources */,
 				C7083A280843A413C8D9263C /* LocalWatchProgressStoreTests.swift in Sources */,
 				0430ECE74272CFD80E63473F /* KinoPubKeptLibraryTests.swift in Sources */,
 				0430ECE74272CFD80E6347B1 /* BookmarkFolderIndexTests.swift in Sources */,
@@ -2258,6 +2268,7 @@
 				B8A1C0D2E3F4A5B6C7D8E9F0 /* EpisodeInfoScoresLayoutTests.swift in Sources */,
 				A1C0DE23122326AA00000003 /* TitleListsSortTests.swift in Sources */,
 				A1C0DE25122526CC00000001 /* CollectionOrdersTests.swift in Sources */,
+				A1C0DE26122526CC00000001 /* CollectionsRefreshTests.swift in Sources */,
 				A17C5E0D9B3F48216D0E7C03 /* TitleScoresPreferenceTests.swift in Sources */,
 				B7A1C0D2E3F4A5B6C7D8E9F0 /* RatingBarsLayoutTests.swift in Sources */,
 				B9A1C0D2E3F4A5B6C7D8E9F0 /* HeroCreditLineLayoutTests.swift in Sources */,
@@ -2367,6 +2378,7 @@
 				D5A9C1E2F3B4A5968778695A /* DownloadSpace.swift in Sources */,
 				D5A9C1E2F3B4A5968778696A /* NewEpisodesNotifier.swift in Sources */,
 				1F0A11C3E5D7B9A2C4E6F801 /* LocalFollowStore.swift in Sources */,
+				7C41D09A52E84F13B6A0D3B1 /* LocalFollowCopies.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70601 /* TopicFollowStore.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70501 /* MergedTitleLists.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70401 /* FollowTopicButton.swift in Sources */,

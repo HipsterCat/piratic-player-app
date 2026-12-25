@@ -214,8 +214,7 @@ final class ContentStore {
     } catch {
       // Leave whatever's cached alone: a stale row beats a blank one. Cancellations
       // (superseded by a newer request) don't count as failures.
-      let cancelled = (error as? APIClientError)?.isCancellation == true || error is CancellationError
-      if !cancelled {
+      if !error.isCancellation {
         lastErrors[key] = error
       }
       Logger.app.debug("ContentStore: refresh failed for \(String(describing: key)), keeping cached value: \(error)")

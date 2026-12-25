@@ -313,7 +313,9 @@ public extension TVUIKitMediaItem {
     // Continue Watching: the title at rest; on focus the episode line or the
     // version name. Other stills keep the packed overlay caption.
     let continueWatching = !stackedCaption
-      && (card.continuePeekHint != nil || card.overlayNamesVideo)
+      && (card.continuePeekHint != nil || card.overlayNamesVideo
+        // Rows saved before a played film carried its hint still have the date.
+        || card.continueWatchingActivityDate != nil)
     let caption: String? = {
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
@@ -1334,13 +1336,18 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       loadFan(fanID, for: item)
     }
     if contentConfiguration == nil {
-      // A new or reused cell gets its content view now, not at the next layout. Menu from
-      // deep in a grid focuses a top tile that was off screen: the engine makes the cell
-      // and focuses it in one step, and an image stack built after that never lifts — a
-      // white caption on a tile at rest (Sasha, 2026-12-25).
+      // Build the stack as soon as the cell has a size, including when Menu dequeues
+      // and focuses a top tile in one step. apply(_:) handles a zero-size dequeue.
       updateConfiguration(using: configurationState)
     } else {
       setNeedsUpdateConfiguration()
+    }
+  }
+
+  override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
+    super.apply(layoutAttributes)
+    if item != nil, contentConfiguration == nil {
+      updateConfiguration(using: configurationState)
     }
   }
 
@@ -1350,6 +1357,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       contentConfiguration = nil
       return
     }
+    // TVUIKit's image overlay places its label within fixed layout margins. A
+    // zero-width content view can make those constraints unsatisfiable.
+    guard !bounds.isEmpty else { return }
 
     var config = TVMediaItemContentConfiguration.wideCell().updated(for: state)
     // Focused playable empty stills: quiet plate without the iconic SF Symbol so the
@@ -2020,14 +2030,19 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badgeLeading = badge.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.badgeInset)
     badgeTop = badge.topAnchor.constraint(equalTo: topAnchor, constant: Self.badgeInset)
 
+    // TVUIKit can size the overlay to zero while assembling the image stack.
+    // Keep the track centred and let its insets collapse on that pass.
+    let progressTrackWidth = progressTrack.widthAnchor.constraint(equalTo: widthAnchor, constant: -32)
+    progressTrackWidth.priority = .defaultHigh
     NSLayoutConstraint.activate([
       nowPlayingDim.topAnchor.constraint(equalTo: topAnchor),
       nowPlayingDim.bottomAnchor.constraint(equalTo: bottomAnchor),
       nowPlayingDim.leadingAnchor.constraint(equalTo: leadingAnchor),
       nowPlayingDim.trailingAnchor.constraint(equalTo: trailingAnchor),
 
-      progressTrack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-      progressTrack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+      progressTrack.centerXAnchor.constraint(equalTo: centerXAnchor),
+      progressTrack.widthAnchor.constraint(greaterThanOrEqualToConstant: 0),
+      progressTrackWidth,
       progressTrack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
       progressTrack.heightAnchor.constraint(equalToConstant: 6),
 

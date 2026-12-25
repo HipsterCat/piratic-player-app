@@ -1057,8 +1057,8 @@ struct MediaItemHeroView: View {
   /// Opens a kino.pub episode's Info in the season rail: the synopsis, when it speaks of
   /// the episode Play opens, leads there instead of to the title's own popup.
   var onEpisodeInfo: ((Int) -> Void)? = nil
-  /// The details are still on their way: a synopsis may come yet.
-  var awaitsDetails: Bool = false
+  /// No synopsis yet, but one may come: its lines keep their room.
+  var awaitsSynopsis: Bool = false
   /// A title kino.pub does not have (`ExternalTitle`): Play is «Где смотреть», and it lists
   /// `watchOffers` — nil while they are asked.
   var isExternalTitle: Bool = false
@@ -1077,6 +1077,8 @@ struct MediaItemHeroView: View {
   /// «Где смотреть»'s soap4.me row: whether it plays here, and playing it.
   var whereToWatchPlaysInApp: ((WatchOffer) -> Bool)? = nil
   var whereToWatchPlayInApp: (WatchOffer) async -> Void = { _ in }
+  /// Apple TV: the account a service needs before it plays here.
+  var whereToWatchSignIn: ((WatchOffer) -> WatchSignIn?)? = nil
   /// The video such a row of the popup plays, or why not: the row loads it in place.
   var whereToWatchResolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   /// Plays such a title from a connected source that has it (soap4.me, the viewer's own
@@ -1559,8 +1561,15 @@ struct MediaItemHeroView: View {
   private var padPortraitContentTop: CGFloat? {
     // With no picture there is nothing to keep clear: the words stay at the top, or the
     // upper half of the hero was empty black.
-    guard padPortraitHero, showsPicture, heroBandSize.width > 0 else { return nil }
+    guard padPortraitHero, showsPicture || holdsPicturePlace, heroBandSize.width > 0 else { return nil }
     return (padPortraitPictureHeight * Self.padPortraitWordsAt).rounded()
+  }
+
+  /// Portrait: the picture failed only for now (a timeout, no network), so its place is
+  /// kept and it fades in there if it comes. The words went up to the top on every such
+  /// failure (156 pt, 2026-12-25). The poster stays out meanwhile: its column narrows them.
+  private var holdsPicturePlace: Bool {
+    padPortraitHero && phase.heldBackdropKey == backdropKey
   }
 
   /// The logo's top in portrait, as a share of the picture: its lower part only.
@@ -1940,7 +1949,8 @@ struct MediaItemHeroView: View {
                            // people showing through the video (Sasha, 2026-11-30).
                            showsSharp: !isTrailerShowing,
                            onLoaded: { noteBackdrop(loaded: true) },
-                           onFailed: { noteBackdrop(loaded: false) })
+                           onFailed: { noteBackdrop(loaded: false) },
+                           onMissing: { noteBackdropMissing() })
           .id(localCacheEpoch)
           .onChange(of: CGSize(width: size.width,
                                height: CompactHeroPicture.fromTopPictureHeight(
@@ -2251,12 +2261,19 @@ struct MediaItemHeroView: View {
   private func noteBackdrop(loaded: Bool) {
     let key = backdropKey
     if let backdropOutcome, backdropOutcome.key == key, backdropOutcome.loaded == loaded { return }
+    // Only a place the words were already laid out for is held (`holdsPicturePlace`).
+    phase.heldBackdropKey = !loaded && showsPicture ? key : nil
     // No `withAnimation`: its transaction reached the whole hero, and when the picture
     // landed in the same update as the details payload, every structural change in it
     // (the button row, the facts line's ViewThatFits, the vibrant labels) crossfaded
     // the card's version with the title's — two button rows on screen (2026-11-30).
     // The backdrop layers animate `showsPicture` themselves.
     backdropOutcome = (key, loaded)
+  }
+
+  /// There is no picture after all (404 / 410): its place is given up.
+  private func noteBackdropMissing() {
+    if phase.heldBackdropKey == backdropKey { phase.heldBackdropKey = nil }
   }
 
   /// One crossfade for every change of what the hero is: wash → picture, poster →
@@ -2280,7 +2297,10 @@ struct MediaItemHeroView: View {
 
   /// Portrait accent whenever the catalogue sent no `wide` still.
   private var showsCornerPoster: Bool {
-    needsPosterAccent && heroPosterURL != nil
+#if !os(tvOS)
+    if holdsPicturePlace { return false }
+#endif
+    return needsPosterAccent && heroPosterURL != nil
   }
 
 #if !os(tvOS)
@@ -2406,7 +2426,8 @@ struct MediaItemHeroView: View {
         WideHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                         coveredLeading: pageMargins?.coveredLeading ?? 0,
                         onLoaded: { noteBackdrop(loaded: true) },
-                        onFailed: { noteBackdrop(loaded: false) })
+                        onFailed: { noteBackdrop(loaded: false) },
+                        onMissing: { noteBackdropMissing() })
           .id(localCacheEpoch)
           .opacity(showsPicture ? 1 : 0)
           .onChange(of: WideHeroPicture.decodeSize(width: size.width), initial: true) { _, decode in
@@ -3065,8 +3086,8 @@ struct MediaItemHeroView: View {
       // No overview at all: no paragraph, so no lone «ЕЩЁ» capsule taking focus
       // (2026-11-08). The popup's facts stay reachable from More.
       if keepsLineRoom {
-        // No synopsis once the details are in: no hole either.
-        if hasSynopsis || awaitsDetails {
+        // No synopsis and none to come: no hole either.
+        if hasSynopsis || awaitsSynopsis {
           phoneLineSlot(lines: tabletHeroLineLimit ?? 1, font: MediaItemPlotView.font)
             .padding(.vertical, Self.contentSpacing / 2)
             .frame(maxWidth: .infinity)
@@ -5451,7 +5472,8 @@ struct MediaItemHeroView: View {
                            onFocusLeftHero: { actionEntryClaimed = false })
       .modifier(newFolderAlert)
       .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
-                                   feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,
+                                   feed: whereToWatchFeed, playsInApp: whereToWatchPlaysInApp,
+                                   playInApp: whereToWatchPlayInApp, signIn: whereToWatchSignIn,
                                    kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                    openKinoPub: openKinoPub))
       .onChange(of: isWatched) { _, _ in
@@ -6150,7 +6172,9 @@ private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
   var feed: WhereToWatchFeed? = nil
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
   var playInApp: (WatchOffer) async -> Void = { _ in }
+  var signIn: ((WatchOffer) -> WatchSignIn?)? = nil
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
@@ -6168,7 +6192,7 @@ private struct WhereToWatchDialog: ViewModifier {
       }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
-                            servers: feed?.servers ?? [], pick: { picked = $0 })
+                            servers: feed?.servers ?? [], playsInApp: playsInApp, signIn: signIn, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
       }
@@ -6182,19 +6206,56 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
+  /// Whether a service's title plays in our player here (soap4.me connected), as on the page's
+  /// row. Nil over Home, which has no page to play from: VK Видео and Rutube only open there.
+  var playsInApp: ((WatchOffer) -> Bool)? = nil
+  /// The account a service needs first (soap4.me, Filmix): its row signs in, the list stays
+  /// and the row then plays.
+  var signIn: ((WatchOffer) -> WatchSignIn?)? = nil
   var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.openURL) private var openURL
   @FocusState private var focusedID: String?
+  /// Services whose app link opened nothing on this Apple TV: their rows say so.
+  @State private var notOpened: Set<String> = []
+  @State private var signingIn: WatchSignIn?
+  @State private var rowsHeight: CGFloat?
 
   private static let kinoPubID = "kinopub"
   private static let logoSide: CGFloat = 76
+  /// What the screen holds under the title: more services scroll.
+  private static let maxRowsHeight: CGFloat = 760
 
   private var country: String { WhereToWatchPreferences.country }
-  private var rows: [WatchOffer] { servers + (offers ?? []) }
+  private var rows: [WatchOffer] { servers + (offers ?? []).filter { $0.kinds != [.site] } }
 
-  private func isServer(_ offer: WatchOffer) -> Bool { MediaServers.sourceIDs.contains(offer.provider.id) }
+  private func playsHere(_ offer: WatchOffer) -> Bool {
+    if MediaServers.sourceIDs.contains(offer.provider.id) { return true }
+    guard let playsInApp else { return false }
+    return WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) || playsInApp(offer)
+  }
+
+  /// «В Пиратике» on a row that plays here, not on VK Видео in a build that can't ask it for a
+  /// stream: that one opens VK Видео's own app.
+  private func saysInApp(_ offer: WatchOffer) -> Bool {
+    playsHere(offer) && (offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo)
+  }
+
+  private func needsSignIn(_ offer: WatchOffer) -> Bool { signIn?(offer) != nil }
+
+  private func caption(_ offer: WatchOffer, hasLink: Bool) -> Text {
+    if needsSignIn(offer) {
+      return Text(verbatim: "WatchOffer_InApp".localized + " · "
+                  + "WatchOffer_SignInNeeded".localized.lowercased(with: .current))
+    }
+    if playsHere(offer) || hasLink {
+      return WatchOfferText.caption(offer, country: country, inApp: saysInApp(offer))
+    }
+    // Only the first letter goes small: the line ends in «Apple TV».
+    let noApp = "WhereToWatch_NoTVApp".localized
+    return Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
+                + noApp.prefix(1).lowercased(with: .current) + String(noApp.dropFirst()))
+  }
 
   private static let closeID = "close"
 
@@ -6207,7 +6268,7 @@ struct WhereToWatchTVSheet: View {
   private var firstID: String? {
     if kinoPubCatalogID != nil { return Self.kinoPubID }
     if needsClose { return Self.closeID }
-    return rows.first { isServer($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
+    return rows.first { playsHere($0) || needsSignIn($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
   /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
@@ -6226,81 +6287,21 @@ struct WhereToWatchTVSheet: View {
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-      VStack(spacing: 12) {
-        if let kinoPubCatalogID {
-          Button {
-            dismiss()
-            openKinoPub(kinoPubCatalogID)
-          } label: {
-            row(title: "KinoPub".localized,
-                caption: Text(verbatim: "WatchOffer_InApp".localized + " · "
-                              + (kinoPubConnected ? WatchOfferText.kind(.flatrate)
-                                 : "WatchOffer_SignInNeeded".localized).lowercased(with: .current))) {
-              KinoPubAppIcon(size: Self.logoSide)
-            }
-          }
-          .buttonStyle(.card)
-          .fixedSize(horizontal: false, vertical: true)
-          .focused($focusedID, equals: Self.kinoPubID)
-        }
-        ForEach(rows) { offer in
-          let link = MediaItemHeroView.link(for: offer)
-          let plays = isServer(offer)
-          Button {
-            if plays {
-              pick(offer)
-              dismiss()
-              return
-            }
-            guard let link else { return }
-            dismiss()
-            openURL(link)
-          } label: {
-            row(title: offer.provider.name,
-                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: true)
-                  : link == nil
-                  ? Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
-                         + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))
-                  : WatchOfferText.caption(offer, country: country, inApp: false)) {
-              WatchProviderLogo(provider: offer.provider, size: Self.logoSide)
-            }
-            .opacity(link == nil && !plays ? 0.55 : 1)
-          }
-          .buttonStyle(.card)
-          .fixedSize(horizontal: false, vertical: true)
-          .focused($focusedID, equals: offer.id)
-        }
-        if offers == nil {
-          // Still asked: the page's own request, already under way.
-          HStack(spacing: 16) {
-            ProgressView()
-            Text("MediaItem_WhereToWatchLooking")
-              .font(.callout)
-              .foregroundStyle(.secondary)
-          }
-          .frame(maxWidth: .infinity, minHeight: Self.logoSide)
-        } else if rows.isEmpty, kinoPubCatalogID == nil {
-          Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
-                                WhereToWatchPreferences.countryName(country)))
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity, minHeight: Self.logoSide)
-        }
-        if needsClose {
-          Button {
-            dismiss()
-          } label: {
-            Text("Close")
-              .frame(maxWidth: .infinity)
-              .padding(.vertical, 6)
-          }
-          .buttonStyle(.card)
-          .fixedSize(horizontal: false, vertical: true)
-          .focused($focusedID, equals: Self.closeID)
-        }
+      ScrollView(.vertical) {
+        list
       }
-      .animation(.easeOut(duration: 0.25), value: rows.map(\.id))
+      // Room for the focused card inside the clip, taken back from the sheet's padding; the
+      // height is the rows' own, up to what the screen holds (as «Выберите версию»).
+      .contentMargins(.vertical, 22, for: .scrollContent)
+      .contentMargins(.horizontal, 36, for: .scrollContent)
+      .padding(.horizontal, -36)
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
+        rowsHeight = height
+      }
+      .frame(height: min(rowsHeight ?? CGFloat(rowIDs.count) * 108 + 44, Self.maxRowsHeight))
+      .scrollClipDisabled((rowsHeight ?? 0) <= Self.maxRowsHeight)
     }
     .padding(40)
     .tvHeroSheet()
@@ -6311,6 +6312,87 @@ struct WhereToWatchTVSheet: View {
       focusedID = TVListFocus.anchored(focusedID, in: ids)
     }
     .onExitCommand { dismiss() }
+    .fullScreenCover(item: $signingIn) { WatchSignInCover(service: $0) }
+  }
+
+  private var list: some View {
+    VStack(spacing: 12) {
+      if let kinoPubCatalogID {
+        Button {
+          dismiss()
+          openKinoPub(kinoPubCatalogID)
+        } label: {
+          row(title: "KinoPub".localized,
+              caption: Text(verbatim: "WatchOffer_InApp".localized + " · "
+                            + (kinoPubConnected ? WatchOfferText.kind(.flatrate)
+                               : "WatchOffer_SignInNeeded".localized).lowercased(with: .current))) {
+            KinoPubAppIcon(size: Self.logoSide)
+          }
+        }
+        .buttonStyle(.card)
+        .fixedSize(horizontal: false, vertical: true)
+        .focused($focusedID, equals: Self.kinoPubID)
+      }
+      ForEach(rows) { offer in
+        let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
+        let plays = playsHere(offer)
+        Button {
+          if let service = signIn?(offer) {
+            signingIn = service
+            return
+          }
+          if plays {
+            pick(offer)
+            dismiss()
+            return
+          }
+          // Its page may still be claimed by the service's app; if nothing opens, the list
+          // stays, its row already says there is no app.
+          Task {
+            if await WatchServiceApp.open(offer) { dismiss() } else { notOpened.insert(offer.id) }
+          }
+        } label: {
+          row(title: offer.provider.name,
+              caption: caption(offer, hasLink: link != nil)) {
+            WatchProviderLogo(provider: offer.provider, size: Self.logoSide)
+          }
+          .opacity(link == nil && !plays && !needsSignIn(offer) ? 0.55 : 1)
+        }
+        .buttonStyle(.card)
+        .fixedSize(horizontal: false, vertical: true)
+        .focused($focusedID, equals: offer.id)
+      }
+      if offers == nil {
+        // Still asked: the page's own request, already under way.
+        HStack(spacing: 16) {
+          ProgressView()
+          Text("MediaItem_WhereToWatchLooking")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: Self.logoSide)
+      } else if rows.isEmpty, kinoPubCatalogID == nil {
+        Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
+                              WhereToWatchPreferences.countryName(country)))
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity, minHeight: Self.logoSide)
+      }
+      if needsClose {
+        Button {
+          dismiss()
+        } label: {
+          Text("Close")
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.card)
+        .fixedSize(horizontal: false, vertical: true)
+        .focused($focusedID, equals: Self.closeID)
+      }
+    }
+    .animation(.easeOut(duration: 0.25), value: rows.map(\.id))
   }
 
   private func row<Logo: View>(title: String, caption: Text, @ViewBuilder logo: () -> Logo) -> some View {

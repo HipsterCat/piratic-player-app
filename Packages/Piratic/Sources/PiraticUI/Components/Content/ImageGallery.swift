@@ -8,7 +8,7 @@
 //  chrome. On iPhone and iPad only the picture flies out of the tapped thumbnail and back
 //  into the one it ends on, the black fading in and out behind it and the bars coming
 //  after, like Photos (Sasha, 2026-12-14); a swipe down shrinks it under the finger and
-//  lets it fly home. On the Mac it is a big sheet paged with the trackpad or the arrow keys.
+//  lets it fly home. On Mac, a borderless window stays in the current Space.
 //
 //  Not `navigationTransition(.zoom)`: that zooms the whole cover, bars, close button and
 //  black page included, out of the thumbnail, and its own swipe-down dragged a second copy
@@ -30,6 +30,14 @@ import LazyPager
 public struct GalleryImage: Identifiable, Hashable, Sendable {
   public let url: URL
   public let previewURL: URL?
+#if os(macOS)
+  public private(set) var isVideo = false
+
+  public init(video: URL, previewURL: URL?) {
+    self.init(url: video, previewURL: previewURL)
+    isVideo = true
+  }
+#endif
   public var id: URL { url }
 
   public init(url: URL, previewURL: URL? = nil) {
@@ -57,10 +65,9 @@ public extension View {
         .navigationTransition(.zoom(sourceID: index.wrappedValue, in: namespace))
     }
 #else
-    sheet(isPresented: isPresented) {
-      ImageGalleryViewer(images: images, index: index, title: title, subtitle: subtitle)
-        .frame(idealWidth: ImageGalleryViewer.macSize.width,
-               idealHeight: ImageGalleryViewer.macSize.height)
+    background {
+      MacGalleryPresenter(isPresented: isPresented, images: images, index: index,
+                          title: title, subtitle: subtitle, namespace: namespace)
     }
 #endif
   }
@@ -75,7 +82,7 @@ public extension View {
 #elseif os(visionOS)
     matchedTransitionSource(id: index, in: namespace)
 #else
-    self
+    background { MacGallerySource(namespace: namespace, index: index, radius: cornerRadius) }
 #endif
   }
 }
@@ -85,7 +92,7 @@ public struct ImageGalleryViewer: View {
   @Binding var index: Int
   let title: String?
   let subtitle: String?
-  /// The thumbnails' namespace: the picture flies out of and back into them (iPhone, iPad).
+  /// The thumbnails' namespace: the picture flies out of and back into them.
   let sources: Namespace.ID?
 
   @State private var chromeHidden = false
@@ -132,11 +139,9 @@ public struct ImageGalleryViewer: View {
   private var chromeVisible: Bool { !chromeHidden }
 
 #if os(macOS)
-  /// Most of the screen: the pictures are bigger than any Mac window shows them.
-  static var macSize: CGSize {
-    let screen = NSScreen.main?.visibleFrame.size ?? CGSize(width: 1440, height: 900)
-    return CGSize(width: screen.width * 0.85, height: screen.height * 0.85)
-  }
+  @Environment(MacGallerySession.self) private var session: MacGallerySession?
+  @State private var embeddedSession = MacGallerySession()
+  @Namespace private var selectionHighlight
 #endif
 
   public var body: some View {
@@ -183,23 +188,42 @@ public struct ImageGalleryViewer: View {
     .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
     .environment(\.colorScheme, .dark)
 #else
-    VStack(spacing: 0) {
-      header
-      pager
-      strip
+    if images.indices.contains(index) {
+      macGallery
     }
-    .background(Color.black)
-    .environment(\.colorScheme, .dark)
-    .focusable()
-    .focusEffectDisabled()
-    .onKeyPress(.leftArrow) { step(-1); return .handled }
-    .onKeyPress(.rightArrow) { step(1); return .handled }
 #endif
   }
+
+#if os(macOS)
+  private var macGallery: some View {
+    MacGalleryStage(item: images[index], position: index, sources: sources) {
+      VStack(spacing: 0) {
+        header.background(LinearGradient(colors: [.black.opacity(0.72), .clear],
+                                         startPoint: .top, endPoint: .bottom))
+        Spacer()
+        strip.padding(.bottom).background(LinearGradient(colors: [.clear, .black.opacity(0.72)],
+                                                         startPoint: .top, endPoint: .bottom))
+      }
+    }
+    .environment(session ?? embeddedSession)
+    .environment(\.colorScheme, .dark)
+    .onChange(of: index, initial: true) { _, current in
+      Artwork.prefetch([current - 1, current + 1].compactMap { i in
+        images.indices.contains(i) && !images[i].isVideo ? images[i].url : nil
+      })
+    }
+  }
+#endif
 
   /// «TMDB · 3 / 12»: the source, then where you are.
   private var subtitleLine: String {
     let count = images.count > 1 ? "\(index + 1) / \(images.count)" : nil
+#if os(macOS)
+    if images[index].isVideo {
+      return [String(localized: "MediaItem_VideoSourceKinopub"), count]
+        .compactMap { $0 }.joined(separator: " · ")
+    }
+#endif
     return [subtitle, count].compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -229,7 +253,7 @@ public struct ImageGalleryViewer: View {
     }
     .ignoresSafeArea()
   }
-#else
+#elseif os(visionOS)
   @State private var scrolled: Int?
 
   private var pager: some View {
@@ -255,6 +279,7 @@ public struct ImageGalleryViewer: View {
     }
   }
 
+#else
   private var header: some View {
     ZStack {
       VStack(spacing: 2) {
@@ -269,16 +294,15 @@ public struct ImageGalleryViewer: View {
       .padding(.horizontal, 48)
       HStack {
         Spacer()
-        Button(role: .close) { dismiss() }
+        Button(role: .close) {
+          if let session { session.close() } else { dismiss() }
+        }
           .keyboardShortcut(.cancelAction)
       }
     }
     .padding()
   }
 
-  private func step(_ offset: Int) {
-    index = min(max(index + offset, 0), images.count - 1)
-  }
 #endif
 
   private func page(_ image: GalleryImage) -> some View {
@@ -316,7 +340,12 @@ public struct ImageGalleryViewer: View {
       // Any preview can sit in the middle, the first and the last too.
       .contentMargins(.horizontal, max(0, (stripWidth - narrowWidth) / 2), for: .scrollContent)
       .scrollPosition($stripPosition, anchor: .center)
+#if os(macOS)
+      .frame(height: thumbnailHeight * 1.4)
+      .animation(Self.stripAnimation, value: index)
+#else
       .frame(height: thumbnailHeight)
+#endif
       .onGeometryChange(for: CGFloat.self, of: \.size.width) { stripWidth = $0 }
       .padding(.vertical, 8)
       .onScrollPhaseChange { _, phase in
@@ -362,7 +391,13 @@ public struct ImageGalleryViewer: View {
   private static let stripAnimation = Animation.smooth(duration: 0.3)
 
   /// Upright like Photos' previews.
-  private var narrowWidth: CGFloat { (thumbnailHeight * 2 / 3).rounded() }
+  private var narrowWidth: CGFloat {
+#if os(macOS)
+    thumbnailHeight * 2
+#else
+    (thumbnailHeight * 2 / 3).rounded()
+#endif
+  }
 
   private func settle() {
     withAnimation(Self.stripAnimation) {
@@ -372,7 +407,9 @@ public struct ImageGalleryViewer: View {
   }
 
   private func thumbnail(_ position: Int) -> some View {
+#if !os(macOS)
     let square = position == settled
+#endif
     let image = images[position]
     return Button {
       guard position != index else { return }
@@ -380,11 +417,25 @@ public struct ImageGalleryViewer: View {
     } label: {
       // The row's own decode, already in memory: a strip-sized one left the previews
       // blank while the bar faded in.
+#if os(macOS)
+      CachedRemoteImage(url: image.previewURL ?? (image.isVideo ? nil : image.url), contentMode: .fill)
+        .frame(width: thumbnailHeight * 2, height: thumbnailHeight * 1.4)
+        .background(Color(white: 0.15))
+        .clipShape(.rect(cornerRadius: 5))
+        .overlay { if image.isVideo { Image(systemName: "play.circle.fill") } }
+        .overlay {
+          if position == index {
+            RoundedRectangle(cornerRadius: 5).stroke(.white, lineWidth: 2)
+              .matchedGeometryEffect(id: "selection", in: selectionHighlight)
+          }
+        }
+#else
       CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
         .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
         .background(Color(white: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         .padding(.horizontal, square ? 10 : 0)
+#endif
     }
     .buttonStyle(.plain)
     .id(position)

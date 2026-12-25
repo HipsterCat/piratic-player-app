@@ -589,9 +589,12 @@ class HomeCatalog {
   /// in TMDB's chart for months. The 4K lists fill what it leaves. Off with
   /// `FeatureFlag.homeHeroTrending`.
   enum HeroSource: String, CaseIterable, Sendable {
-    // Not `hero-tmdb-trending`: the store holds the charts with old films those keys drew
-    // until 2026-12-23.
-    case trending = "hero-current-trending"
+    // One key a chart: Home, Movies and Series shared one until 2026-12-25, so whichever page
+    // loaded first gave its titles to the other two («Рэй Ганн», a film, led Series). Not
+    // `hero-tmdb-trending` or `hero-current-trending`: the store holds those old charts.
+    case trending = "hero-trending-all"
+    case trendingMovies = "hero-trending-movie"
+    case trendingSeries = "hero-trending-tv"
     case movies = "hero-4k-movies"
     case series = "hero-4k-series"
     // A kind page's hero: what of the kind is out now (`currentLists`), any quality. Not
@@ -610,6 +613,16 @@ class HomeCatalog {
     var kind: CatalogKind? {
       guard rawValue.hasPrefix("hero-now-") else { return nil }
       return CatalogKind(rawValue: String(rawValue.dropFirst("hero-now-".count)))
+    }
+
+    /// The TMDB chart behind a trending source; nil for the rest.
+    var trendingKind: CatalogTitlesClient.TrendingKind? {
+      switch self {
+      case .trending: return .all
+      case .trendingMovies: return .movie
+      case .trendingSeries: return .tv
+      default: return nil
+      }
     }
 
     /// The picture comes from the worker by IMDb id, not kino.pub's wide still: trending
@@ -632,7 +645,7 @@ class HomeCatalog {
       }
       var filter: LibraryFilter
       switch self {
-      case .trending:
+      case .trending, .trendingMovies, .trendingSeries:
         // Not a kino.pub list: `fetchTrendingHeroItems`.
         filter = LibraryFilter(sort: .recentlyAdded)
       case .movies:
@@ -677,21 +690,15 @@ class HomeCatalog {
   /// Hero sources of this catalog.
   var heroSources: [HeroSource] {
     if let kind { return HeroSource(kind: kind).map { [$0] } ?? [] }
-    let latest: [HeroSource]
-    switch contentType {
-    case .movie: latest = [.movies]
-    case .serial: latest = [.series]
-    default: latest = [.movies, .series]
-    }
-    return FeatureFlags.homeHeroTrendingEnabled ? [.trending] + latest : latest
+    return Self.heroSources(contentType: contentType, trending: FeatureFlags.homeHeroTrendingEnabled)
   }
 
-  /// The TMDB list behind `.trending` on this tab.
-  private var trendingKind: CatalogTitlesClient.TrendingKind {
+  /// Home, Movies and Series: the page's own chart ahead of its own 4K lists.
+  nonisolated static func heroSources(contentType: MediaType?, trending: Bool) -> [HeroSource] {
     switch contentType {
-    case .movie: return .movie
-    case .serial: return .tv
-    default: return .all
+    case .movie: return (trending ? [.trendingMovies] : []) + [.movies]
+    case .serial: return (trending ? [.trendingSeries] : []) + [.series]
+    default: return (trending ? [.trending] : []) + [.movies, .series]
     }
   }
 
@@ -707,7 +714,7 @@ class HomeCatalog {
     if source == .concerts { return item.type == MediaType.concert.rawValue }
     guard let imdb = item.imdb, imdb > 0, item.type != MediaType.concert.rawValue else { return false }
     switch source {
-    case .trending:
+    case .trending, .trendingMovies, .trendingSeries:
       // What is old in the chart is dropped by `isCurrent`, by date and not by year.
       return true
     case .movies:
@@ -750,7 +757,7 @@ class HomeCatalog {
   private static let heroMaxPages = 3
 
   private func fetchHeroItems(_ source: HeroSource) async throws -> [RowItem] {
-    if source == .trending { return try await fetchTrendingHeroItems() }
+    if let chart = source.trendingKind { return try await fetchTrendingHeroItems(chart, source: source) }
     if let kind = source.kind {
       let current = await fetchCurrentHeroItems(kind, source: source)
       // Too few on kino.pub, or the worker away: kino.pub's own list of the lately added.
@@ -823,28 +830,29 @@ class HomeCatalog {
   /// worker calls, edge-cached), then each title's kino.pub card without links — kino.pub
   /// has no listing by ids. Kept for `RowKey.heroTrendingTTL`, and a card already held
   /// (`ListedItemCache`) is not asked again: only titles new to the chart are looked up.
-  private func fetchTrendingHeroItems() async throws -> [RowItem] {
+  private func fetchTrendingHeroItems(_ chart: CatalogTitlesClient.TrendingKind,
+                                      source: HeroSource) async throws -> [RowItem] {
     guard let lookup = metadataService.catalogTitles,
-          let titles = await lookup.trendingOnKinopub(trendingKind)
+          let titles = await lookup.trendingOnKinopub(chart)
     else { throw URLError(.cannotConnectToHost) }
     var seen = Set<Int>()
     let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
     // The list already carries each title's worker numbers: the details below wear them.
     WorkerScores.remember(titles)
-    logBanner("trending \(trendingKind.rawValue): \(titles.count) on kino.pub")
+    logBanner("trending \(chart.rawValue): \(titles.count) on kino.pub")
     var current: [MediaItem] = []
     var answered = false
     for lot in 0..<Self.trendingLots where current.count < Self.heroWanted {
       let next = Array(ids.dropFirst(lot * Self.trendingDetails).prefix(Self.trendingDetails))
       guard !next.isEmpty else { break }
-      let worthy = await kinopubItems(next, source: .trending)
+      let worthy = await kinopubItems(next, source: source)
       answered = answered || !worthy.isEmpty
       current += worthy.filter { Self.isCurrent($0) }
     }
     // Nothing new in the chart is an answer (the 4K lists fill the banner); no card at all
     // is kino.pub not answering.
     if !answered, !ids.isEmpty { throw URLError(.badServerResponse) }
-    logBanner("trending \(trendingKind.rawValue): \(current.count) new on kino.pub")
+    logBanner("trending \(chart.rawValue): \(current.count) new on kino.pub")
     return current.map(Self.item(for:))
   }
 
@@ -858,7 +866,7 @@ class HomeCatalog {
     for (index, id) in wanted.enumerated() {
       guard let held = ListedItemCache.shared.item(id: id) else { continue }
       // A series' last episode is as old as the held card: asked again before it is dropped.
-      if source == .trending, held.isEpisodicType, !Self.isCurrent(held) { continue }
+      if source.trendingKind != nil, held.isEpisodicType, !Self.isCurrent(held) { continue }
       heldItems[index] = WorkerScores.known(held)
     }
     let held = heldItems
@@ -1502,8 +1510,7 @@ class HomeCatalog {
         self.cursors[rowID]?.didFail = false
         self.assembleRows()
       } catch {
-        let cancelled = error is CancellationError || (error as? APIClientError)?.isCancellation == true
-        guard !cancelled, !Task.isCancelled else { return }
+        guard !error.isCancellation, !Task.isCancelled else { return }
         // The cursor stays where it was, so a retry asks for the same page again. It is
         // flagged rather than silently retried on the next scroll: a failed page that
         // looks like the end of the catalogue is the thing being fixed here.
@@ -1981,9 +1988,10 @@ class HomeCatalog {
     // turns: a film, a series, a film… so Home shows both. Wide artwork is still
     // required there (a derived `/wide/` path can 404).
     var seen = Set<Int>()
-    let trending = heroSources.contains(.trending)
-      ? store.cards(.homeSection(HeroSource.trending.rawValue)).filter { seen.insert($0.id).inserted } : []
-    let lists = heroSources.filter { $0 != .trending }.map { source in
+    let chart = heroSources.first { $0.trendingKind != nil }
+    let trending = chart.map { store.cards(.homeSection($0.rawValue)) }?
+      .filter { seen.insert($0.id).inserted } ?? []
+    let lists = heroSources.filter { $0.trendingKind == nil }.map { source in
       store.cards(.homeSection(source.rawValue))
         .filter { (!source.needsKinopubWide || isBannerEligible($0)) && seen.insert($0.id).inserted }
     }
@@ -2003,8 +2011,7 @@ class HomeCatalog {
     // tops a short banner up to six (Sasha, 2026-10-22).
     // The one exception: trending landed after a first launch had drawn only from the
     // 4K lists. Drawn again once; from then on the hero holds trending and stays put.
-    let chartAt = heroSources.contains(.trending)
-      ? store.fetchedAt(.homeSection(HeroSource.trending.rawValue)) : nil
+    let chartAt = chart.flatMap { store.fetchedAt(.homeSection($0.rawValue)) }
     if !bannerCards.isEmpty, !trending.isEmpty, !bannerCards.contains(where: { trendingIDs.contains($0.id) }) {
       bannerCards = Array(pool.prefix(6))
       bannerChartAt = chartAt
@@ -2935,9 +2942,11 @@ class HomeCatalog {
     switch reason {
     case .bookmarked:
       return String(localized: "Bookmarked")
-    case .unfinished:
+    // A film played on this device is `.watched`, and its card says the same reason
+    // (`continueReasonLabel`); without the hint tvOS drew that reason as the caption.
+    case .unfinished, .watched:
       return String(localized: "Left Unfinished")
-    case .watched, .released, .none:
+    case .released, .none:
       return nil
     }
   }

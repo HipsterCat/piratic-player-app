@@ -20,6 +20,7 @@ import SwiftUI
 import OSLog
 import Nuke
 import PiraticLogging
+import PiraticMetadata
 
 private let artLog = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Piratic", category: "Artwork")
 
@@ -40,6 +41,7 @@ public struct FallbackRemoteImage: View {
   private let fadesInFetched: Bool
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
+  private let onMissing: (() -> Void)?
   /// The bitmap of each picture it shows, for a caller reading how light it is
   /// (`ArtworkLuminance`).
   private let onImage: ((CGImage) -> Void)?
@@ -55,7 +57,10 @@ public struct FallbackRemoteImage: View {
   /// a series backdrop under an episode would be another picture first.
   /// `fadesInFetched` (with `paintsFromMemory`): a picture that had to be fetched still
   /// fades in over nothing — only the one already in memory paints at once.
-  /// `onFailed`: every candidate failed, or there was none.
+  /// `onFailed`: every candidate failed, or there was none. It may be only for now (a
+  /// timeout, no network): the candidates are asked again and `onLoaded` can still come.
+  /// `onMissing`: there is no picture — no candidates, or each answered 404 / 410. Right
+  /// after `onFailed`, or later, when an ask again finds it out.
   public init(urls: [URL], contentMode: ContentMode = .fill,
               size: CGSize = .zero,
               resizeMode: Artwork.ResizeMode = .fill,
@@ -64,6 +69,7 @@ public struct FallbackRemoteImage: View {
               standIns: [URL] = [],
               fadesInFetched: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
+              onMissing: (() -> Void)? = nil,
               onImage: ((CGImage) -> Void)? = nil) {
     self.urls = urls
     self.contentMode = contentMode
@@ -75,6 +81,7 @@ public struct FallbackRemoteImage: View {
     self.fadesInFetched = fadesInFetched
     self.onLoaded = onLoaded
     self.onFailed = onFailed
+    self.onMissing = onMissing
     self.onImage = onImage
   }
 
@@ -195,6 +202,7 @@ public struct FallbackRemoteImage: View {
     guard !urls.isEmpty else {
       artLog.debug("FallbackRemoteImage: no candidate URLs")
       onFailed?()
+      onMissing?()
       return
     }
 
@@ -202,8 +210,10 @@ public struct FallbackRemoteImage: View {
     // picture is in the memory cache by the time it is returned, and `cachedImage` would
     // then always say yes and skip the fade.
     let paintedBeforeFetch = image != nil || cachedImage != nil
+    var joinedTimeout = false
     for (rung, url) in urls.enumerated() {
       if Task.isCancelled { return }
+      let asked = ContinuousClock.now
       do {
         let loaded = try await Artwork.image(for: url, size: box, mode: resizeMode)
         guard !Task.isCancelled else { return }
@@ -228,6 +238,7 @@ public struct FallbackRemoteImage: View {
       } catch {
         if Task.isCancelled { return }
         if Artwork.isDefinitiveMiss(error) { Self.noteMiss(url) }
+        if Self.isJoinedTimeout(error, url: url, waited: ContinuousClock.now - asked) { joinedTimeout = true }
         // A 404 on a `/wide/` derivation is the normal case this view exists for, not
         // an incident — the next candidate usually paints.
         if DebugTrace.artwork {
@@ -239,7 +250,23 @@ public struct FallbackRemoteImage: View {
     if Task.isCancelled { return }
     onFailed?()
     if DebugTrace.artwork { artLog.debug("FallbackRemoteImage: all candidates failed (\(urls.count))") }
-    await upgrade(below: urls.count, key: key, box: box, retryNow: false)
+    if Self.allMissing(urls) {
+      onMissing?()
+      return
+    }
+    await upgrade(below: urls.count, key: key, box: box, retryNow: joinedTimeout)
+  }
+
+  /// A timeout sooner than a request of this view's own could have had: it joined a
+  /// download already under way (Nuke coalesces; the banner's warm-up, say) and got the
+  /// end of that one's wait. The title page opened from the banner failed 4 s after it
+  /// asked (2026-12-25), so the picture is asked for again at once. Not kino.pub's
+  /// mirrors: their attempts have shorter limits of their own.
+  static func isJoinedTimeout(_ error: any Error, url: URL, waited: Duration) -> Bool {
+    guard case ImagePipeline.Error.dataLoadingFailed(let underlying) = error,
+          (underlying as? URLError)?.code == .timedOut,
+          KinoPubArtworkCDN.origins(for: url) == nil else { return false }
+    return waited < .seconds(Artwork.requestTimeout - 1)
   }
 
   /// Seconds between the later asks for rungs above the one on screen, while the view
@@ -257,7 +284,12 @@ public struct FallbackRemoteImage: View {
       if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
       if Task.isCancelled { return }
       let better = urls.prefix(rung).filter { !Self.missedRecently($0) }
-      guard !better.isEmpty else { return }
+      guard !better.isEmpty else {
+        // Nothing on screen and nothing left to ask: another view, or the ask before,
+        // found out that the last of them is not there.
+        if rung == urls.count { onMissing?() }
+        return
+      }
       for url in better {
         if Task.isCancelled { return }
         do {
@@ -278,6 +310,10 @@ public struct FallbackRemoteImage: View {
           if Artwork.isDefinitiveMiss(error) { Self.noteMiss(url) }
         }
       }
+      if rung == urls.count, Self.allMissing(urls) {
+        onMissing?()
+        return
+      }
     }
   }
 
@@ -288,8 +324,13 @@ public struct FallbackRemoteImage: View {
 
   @MainActor private static var misses: [URL: Date] = [:]
 
+  /// Every candidate answered 404 / 410 a moment ago (or there are none): there is no
+  /// picture. One that timed out or met no network may still come.
   @MainActor
-  private static func noteMiss(_ url: URL) {
+  static func allMissing(_ urls: [URL]) -> Bool { urls.allSatisfy(missedRecently) }
+
+  @MainActor
+  static func noteMiss(_ url: URL) {
     if misses.count > 2_000 { misses.removeAll(keepingCapacity: true) }
     misses[url] = Date()
   }

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Ряд «Люди» в поиске на Mac прокручивается до краёв окна, фото больше не обрезаются на полях"
+  ],
+  "en": [
+    "The People row in Search on Mac scrolls to the window's edges, photos are no longer cut off"
+  ]
+}

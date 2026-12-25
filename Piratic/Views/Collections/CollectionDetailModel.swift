@@ -59,7 +59,6 @@ class CollectionDetailModel: ObservableObject {
 
   func fetch() async {
     isLoading = allItems.isEmpty
-    defer { isLoading = false }
     do {
       let (fetched, items) = try await collectionsService.fetchCollection(id: collectionID)
       collection = fetched
@@ -69,6 +68,8 @@ class CollectionDetailModel: ObservableObject {
       loadFailed = false
       loadError = nil
     } catch {
+      // Left with the page: still loading, and asked again when it is back.
+      guard !error.isCancellation else { return }
       Logger.app.debug("fetch collection \(self.collectionID) error: \(error)")
       if self.allItems.isEmpty {
         loadFailed = true
@@ -77,6 +78,7 @@ class CollectionDetailModel: ObservableObject {
         errorHandler.setError(error)
       }
     }
+    isLoading = false
   }
 
   // MARK: - FilterBarDriver

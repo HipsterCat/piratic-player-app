@@ -163,6 +163,13 @@ struct VersionSource: Identifiable {
   /// The same video for the player itself, in place (its failure alert's other sources).
   /// Nil for a service that opens elsewhere.
   var resolve: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
+
+  /// One row per service, the first of each: two rows with one id in the list (HDRezka, by
+  /// two of its Lampac modules) left the last row at the bottom, «Проверяю…» for good.
+  static func onePerService(_ sources: [VersionSource]) -> [VersionSource] {
+    var seen = Set<String>()
+    return sources.filter { seen.insert($0.id).inserted }
+  }
 }
 
 /// One file of a source that has several, told apart by its marks (4K, HDR10, CC).
@@ -784,6 +791,14 @@ final class VersionPickerFeed: ObservableObject {
     freezeRequested = true
   }
 
+  /// The order of a list already scrolled: rows keep the places they had, later ones go
+  /// after them, and the ones without the video still sink under everything else, so a row
+  /// being checked is never below them (Sasha 2026-12-25: «проверяемые надо над ненайденными»).
+  nonisolated static func held(_ sorted: [String], frozen: [String], missing: Set<String>) -> [String] {
+    let rows = frozen.filter(sorted.contains) + sorted.filter { !frozen.contains($0) }
+    return rows.filter { !missing.contains($0) } + rows.filter(missing.contains)
+  }
+
   /// The list closed: it flies in again next time.
   func reset() {
     shown = []
@@ -866,11 +881,11 @@ struct VersionSourceList: View {
         return left < right
       }
       .map(\.element)
-    // Once the list is scrolled, rows stay put; later ones go below. (Not on hover: the
-    // sheet opens under the pointer that pressed Play.)
+    // Once the list is scrolled, rows stay put. (Not on hover: the sheet opens under the
+    // pointer that pressed Play.)
     guard let frozen = feed.frozen else { return sorted }
-    let kept = frozen.compactMap { byID[$0] }.filter { feed.shown.contains($0.id) }
-    return kept + sorted.filter { !frozen.contains($0.id) }
+    let missing = Set(sorted.filter { rank($0) == 3 }.map(\.id))
+    return VersionPickerFeed.held(sorted.map(\.id), frozen: frozen, missing: missing).compactMap { byID[$0] }
   }
 
   /// New sources fly in one at a time, 0.15 s apart, however fast Lampac answered.

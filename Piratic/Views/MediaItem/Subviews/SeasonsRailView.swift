@@ -5781,6 +5781,8 @@ struct TrailersRailView: View {
   var showsChrome: Bool = true
   /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail.
   var isGrid: Bool = false
+  /// There are videos, none ready to show yet: cards with nothing in them, of the same height.
+  var isPlaceholder: Bool = false
   /// Every video the header counts, those whose stills are not checked yet included;
   /// nil counts the cards.
   var totalCount: Int? = nil
@@ -5858,7 +5860,18 @@ struct TrailersRailView: View {
 #if os(tvOS)
       rail
 #else
-      if isGrid { grid } else { rail }
+      if isGrid {
+        grid
+      } else {
+        ZStack(alignment: .topLeading) {
+          if isPlaceholder {
+            placeholderRail.transition(.opacity)
+          } else {
+            rail.transition(.opacity)
+          }
+        }
+        .animation(.easeOut(duration: 0.25), value: isPlaceholder)
+      }
 #endif
     }
     .animation(.easeOut(duration: 0.25), value: showsChrome)
@@ -5883,8 +5896,8 @@ struct TrailersRailView: View {
     SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
 #else
     MediaItemSectionHeader("MediaItem_TrailersAndVideos",
-                           count: headerCount.formatted(.number.grouping(.automatic)),
-                           destination: linkProvider.videos(TitleVideos(item: item, videos: videos,
+                           count: isPlaceholder ? nil : headerCount.formatted(.number.grouping(.automatic)),
+                           destination: isPlaceholder ? nil : linkProvider.videos(TitleVideos(item: item, videos: videos,
                                                                         stillURLs: stillURLs,
                                                                         pending: pendingVideos,
                                                                         showsTitleTrailer: showsTitleTrailer)))
@@ -6140,6 +6153,26 @@ struct TrailersRailView: View {
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .modifier(ContextMenuLiftRoom())
   }
+
+  /// The rail before its videos: the cards' own height, captions included.
+  private var placeholderRail: some View {
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(alignment: .top, spacing: metrics.gutter) {
+        ForEach(0..<max(metrics.columns, 1) + 1, id: \.self) { _ in
+          MediaCardView(card: Self.blankCard, caption: .always)
+            .frame(width: cardWidth)
+        }
+      }
+      .padding(.vertical, Metrics.landscapeFocusPadding)
+    }
+    .pageContentMargins(fallback: pageInset)
+    .scrollDisabled(true)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+
+  private static let blankCard = MediaCard(id: -1, posterURL: "", title: "\u{00A0}",
+                                           landscapeImageURL: "", overlayLabel: "\u{00A0}")
 
   /// Every video, the rail's columns wrapped into rows.
   private var grid: some View {

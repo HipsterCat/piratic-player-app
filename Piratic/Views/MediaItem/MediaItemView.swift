@@ -213,6 +213,8 @@ final class MediaItemHeroPhase {
   var isHeroOnScreen = true
   /// What became of the backdrop candidates, keyed by them (`MediaItemHeroView`).
   var backdropOutcome: (key: String, loaded: Bool)?
+  /// The candidates that failed only for now, whose place the portrait iPad hero keeps.
+  var heldBackdropKey: String?
   /// What became of the blurred poster behind a poster hero, keyed by its URL.
   var washOutcome: (key: String, loaded: Bool)?
   /// What the shared title slot drew, and the logo language it got.
@@ -1374,7 +1376,8 @@ struct MediaItemView: View {
                            onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
         ),
         fallbackInfo: FeatureFlags.tvDetailSections ? nil : AnyView(infoSections),
-        focusRequest: focusRequest
+        focusRequest: focusRequest,
+        playService: { offer in await playServiceInApp(offer) }
       )
     }
     .ignoresSafeArea()
@@ -1513,9 +1516,9 @@ struct MediaItemView: View {
                             onEpisodeInfo: itemModel.hero.mediaItem.seasons?.isEmpty == false
                               ? { [itemModel] id in itemModel.seasonsRail.episodeInfoRequest = id }
                               : nil,
-                            awaitsDetails: itemModel.awaitsDetails,
+                            awaitsSynopsis: itemModel.awaitsSynopsis,
                             isExternalTitle: itemModel.isExternal,
-                            watchOffers: itemModel.playback.watchOffers,
+                            watchOffers: heroWatchOffers,
                             watchCountry: itemModel.playback.watchCountry,
                             kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                             kinoPubConnected: authState.userState == .authorized,
@@ -1523,6 +1526,7 @@ struct MediaItemView: View {
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.resolver.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
+                            whereToWatchSignIn: whereToWatchSignIn,
                             whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
                             playFromConnectedSource: playFromConnectedSource,
                             openKinoPub: openKinoPub,
@@ -2075,19 +2079,25 @@ struct MediaItemView: View {
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
-      if !trailerEntriesEmpty {
+      // Empty cards until the first video is ready, so nothing under them moves.
+      if !trailerEntriesEmpty || itemModel.playback.videosPlace.isHeld {
         TrailersRailView(item: itemModel.hero.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
                          stillURLs: trailerStillURLs,
                          showsChrome: true,
+                         isPlaceholder: trailerEntriesEmpty,
                          totalCount: itemModel.playback.titlePageVideosTotal,
                          pendingVideos: itemModel.titlePageVideosPending,
                          onCardShown: { [weak model = itemModel] index in model?.titlePageVideoShown(index) })
+          .transition(.opacity)
       }
 
       infoSections
+        .modifier(HeldUntilVideosKnown(isHeld: itemModel.playback.videosPlace == .unknown))
+        .onAppear { itemModel.videosRowsAppeared() }
     }
+    .modifier(VideosPlaceClosing(place: itemModel.playback.videosPlace))
   }
 #endif
 
@@ -2228,9 +2238,17 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
+#if os(macOS)
+        MediaItemPhotosSection(stills: itemModel.hero.externalMetadata.stills,
+                               title: itemModel.hero.mediaItem.displayTitle,
+                               trailerURL: itemModel.hero.mediaItem.trailerURL,
+                               trailerPreview: trailerStillURLs.first)
+          .detailFocusSection()
+#else
         MediaItemPhotosSection(stills: itemModel.hero.externalMetadata.stills,
                                title: itemModel.hero.mediaItem.displayTitle)
           .detailFocusSection()
+#endif
 #if !os(tvOS)
         MediaItemFactsSection(facts: itemModel.hero.externalMetadata.facts)
         // Both variants are on the page while the block experiment runs: the merged
@@ -2648,7 +2666,7 @@ struct MediaItemView: View {
     // asked for by this device on play; both answer Russian addresses.
     if let numbers, let online = itemModel.resolver.onlineEpisodes {
       let services: [(id: String, name: String, seasons: [(Int, Int)])?] = [
-        itemModel.resolver.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
+        PlaybackResolver.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
         ("rutube", "Rutube", online.rutube.map { ($0.season, $0.episode) }),
       ]
       for case let service? in services where !service.seasons.isEmpty && !sources.contains(where: { $0.id == service.id }) {
@@ -2672,7 +2690,9 @@ struct MediaItemView: View {
         if has { sources.append(row) } else { lampacMissing.append(row) }
       }
     }
-    sources += lampacMissing
+    // Several Lampac modules are one service (three of them HDRezka): the row that has it, or
+    // is still asking, stands for the ones that don't.
+    sources = VersionSource.onePerService(sources + lampacMissing)
     if numbers == nil, itemModel.isConcert { sources += concertSources(besides: Set(sources.map(\.id))) }
     // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
     // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
@@ -3051,7 +3071,59 @@ struct MediaItemView: View {
     }
   }
 
+  /// The account a service of the hero's «Где смотреть» needs first; the popup elsewhere
+  /// knows it itself.
+  private var whereToWatchSignIn: ((WatchOffer) -> WatchSignIn?)? {
+#if os(tvOS)
+    { [itemModel] in itemModel.resolver.watchSignIn(for: $0) }
+#else
+    nil
+#endif
+  }
+
+  /// What the hero's «Где смотреть» lists: on Apple TV the row's own list.
+  private var heroWatchOffers: [WatchOffer]? {
+#if os(tvOS)
+    itemModel.tvWatchOffers
+#else
+    itemModel.playback.watchOffers
+#endif
+  }
+
+#if os(tvOS)
+  private func playOnline(_ offer: WatchOffer) async {
+    var page = offer.url
+    var failure = String(localized: "MediaItem_OnlinePlayFailed")
+    await itemModel.resolver.ensureOnlineEpisodes()
+    switch itemModel.resolver.onlineChoice(offer) {
+    case .noEpisode(let season, let episode):
+      errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+                                     offer.provider.name, season, episode))
+      return
+    case .pick(let pick):
+      if let video = await itemModel.resolver.onlinePlay(pick) { return showExternalPlayer(video) }
+      page = pick.video.page
+      // This build never asked VK for a stream, so VK refused nothing: only its app was missing.
+      if case .vk = pick.video, !PlaybackResolver.playsVKVideo {
+        failure = String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name)
+      }
+    case .pageOnly:
+      failure = String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name)
+    }
+    if let page, await WatchServiceApp.open(page) { return }
+    errorHandler.setMessage(failure)
+  }
+#endif
+
   private func playServiceInApp(_ offer: WatchOffer) async {
+#if os(tvOS)
+    // VK Видео and Rutube play in our player; refused here (abroad), their own app opens the
+    // video where it is installed (Sasha 2026-12-25: «хотя бы ин апп ссылками»).
+    if WhereToWatchPreferences.onlineProviders.contains(offer.provider.id),
+       itemModel.resolver.lampacOffers[offer.provider.id] == nil {
+      return await playOnline(offer)
+    }
+#endif
     playResolved(await resolveServiceInApp(offer))
   }
 
@@ -3710,6 +3782,30 @@ struct DetailStackBreak<Content: View>: View {
 }
 
 #if !os(tvOS)
+/// The rows under «Трейлеры и видео» while it is not known whether that rail comes: laid
+/// out, so the page can scroll to them, but not drawn, or the rail would push them down.
+private struct HeldUntilVideosKnown: ViewModifier {
+  let isHeld: Bool
+
+  func body(content: Content) -> some View {
+    content
+      // The opacity alone: animated with the rail landing above, the rows would slide.
+      .animation(.easeOut(duration: 0.25)) { $0.opacity(isHeld ? 0 : 1) }
+      .allowsHitTesting(!isHeld)
+      .accessibilityHidden(isHeld)
+  }
+}
+
+/// A place held for videos that turned out not to exist closes in one motion.
+private struct VideosPlaceClosing: ViewModifier {
+  let place: TitleVideosPlace
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.animation(place == .absent && !reduceMotion ? .smooth(duration: 0.35) : nil, value: place)
+  }
+}
+
 /// The rows under the hero, joining one frame after it. Built in the same pass as the
 /// hero they made one stall of 0.5–1 s on the Mac (the season rail ~190 ms, the ratings
 /// ~150, the trailers ~100; `-PIRATICPerfWalk`, 2026-12-09); in two the hero shows and

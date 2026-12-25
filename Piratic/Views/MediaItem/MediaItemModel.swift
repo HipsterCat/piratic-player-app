@@ -185,6 +185,8 @@ final class MediaItemModel: PlaybackTitle {
     cancelReloadedLoads()
     pageTasks.values.forEach { $0.task.cancel() }
     pageTasks.removeAll()
+    // Nothing is left that could answer.
+    endVideosAsk()
     resolver.cancel()
   }
 
@@ -518,6 +520,11 @@ final class MediaItemModel: PlaybackTitle {
     get { playback.titlePageVideos }
     set { playback.titlePageVideos = newValue }
   }
+  /// Whether «Трейлеры и видео» gets a place on the page (`TitleVideosPlace`).
+  private(set) var videosPlace: TitleVideosPlace {
+    get { playback.videosPlace }
+    set { playback.videosPlace = newValue }
+  }
   /// On: the page reads `/v2/title` and the Kinopoisk proxy without staff, and does not
   /// call TMDB. Off: the calls the page has always made. Starts from
   /// `FeatureFlags.titleCardMetadata` (Settings › Diagnostics); the Debug sheet can flip
@@ -778,6 +785,7 @@ final class MediaItemModel: PlaybackTitle {
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     externalMetadataLoaded = false
+    restartVideosWait()
     guard identity != nil else { return }
     trackPageTask(.load) { [weak self] in
       guard let self else { return }
@@ -1174,8 +1182,13 @@ final class MediaItemModel: PlaybackTitle {
 
   var isExternal: Bool { external != nil }
 
-  /// The page may still get its details, kino.pub's or TMDB's.
-  var awaitsDetails: Bool { !loadFailed && !(itemLoaded && externalMetadataLoaded) }
+  /// The page may still get its synopsis: from kino.pub's details, or from TMDB for a title
+  /// kino.pub does not have. A page going on without kino.pub (signed out, or it is away)
+  /// waits for neither, or the hero keeps empty lines where the synopsis would be.
+  var awaitsSynopsis: Bool {
+    guard !loadFailed else { return false }
+    return isExternal ? !externalMetadataLoaded : !(itemLoaded || kinopubDetailsMissing)
+  }
 
   /// A title kino.pub does not have that is not out yet (TMDB's status and dates; until
   /// TMDB answers, a year ahead of this one): no ratings to look for, no «Где смотреть» —
@@ -1225,6 +1238,8 @@ final class MediaItemModel: PlaybackTitle {
     if !keepFixtureMetadata, !reopened {
       externalMetadataLoaded = false
     }
+    restartVideosWait()
+    if keepFixtureMetadata { endVideosAsk() }
     if !shelvesKept {
       moreFromDirector = []
       moreWithActor = []
@@ -1365,6 +1380,7 @@ final class MediaItemModel: PlaybackTitle {
       // The card's hero stays; the view puts the failure under it, not over it.
       loadFailed = true
       isRetrying = false
+      endVideosAsk()
       externalMetadataLoaded = true
       episodeGridSettled = true
       moreFromDirectorLoaded = true
@@ -1517,6 +1533,7 @@ final class MediaItemModel: PlaybackTitle {
       await loadExternalMetadata()
       return
     }
+    updateVideosPlace()
     await ahead.task.value
     metadataAheadOfKinopub = nil
     let generation = metadataLoadGeneration
@@ -1601,9 +1618,11 @@ final class MediaItemModel: PlaybackTitle {
   /// metadata pass that answered while Кинопаб is still out (`kinopubLate`).
   var pageContentReady: Bool { itemLoaded || kinopubDetailsMissing || seededFromKeptCopy || kinopubLate }
 
-  /// Кинопаб's episodes are still to come: the rail keeps its placeholder, not a jump.
+  /// The episodes are still to come: the rail keeps its placeholder, not a jump.
   var kinopubEpisodesPending: Bool {
-    !itemLoaded && !kinopubDetailsMissing && (mediaItem.seasons?.isEmpty ?? true)
+    // A series kino.pub does not have gets its seasons with TMDB's answer.
+    if isExternal { return externalSeasons == nil && !externalMetadataLoaded }
+    return !itemLoaded && !kinopubDetailsMissing && (mediaItem.seasons?.isEmpty ?? true)
   }
 
   /// Painted from this title's kept full copy (this session's, or Continue Watching's on
@@ -2231,6 +2250,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
     copy.videoTVOE = videoTVOE
+    copy.videosPlace = videosPlace
     copy.characters = characters
     copy.titleLists = titleLists
     copy.concertMusic = concertMusic
@@ -2369,6 +2389,10 @@ final class MediaItemModel: PlaybackTitle {
     reopenedFromMemory = true
     wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
+#if !os(tvOS)
+    // The videos of any visit: the rows under them stand in their place from the first frame.
+    restoreVideos(from: copy)
+#endif
     // The rest is not asked of every source again by itself, or changes with the day (a new
     // episode, a service that dropped the title): only from a recent visit.
     guard now.timeIntervalSince(copy.keptAt) < TitlePageMemory.recent else { return }
@@ -2378,13 +2402,9 @@ final class MediaItemModel: PlaybackTitle {
     seasonLabels = copy.seasonLabels
     seasonSchedules = copy.seasonSchedules
     episodeGridSettled = copy.episodeGridSettled
-    sourceTrailers = copy.sourceTrailers
-    keepsSourceTrailers = true
-    videoCandidates = copy.videoCandidates
-    videoChecked = copy.videoChecked
-    videoAvailable = copy.videoAvailable
-    videoTVOE = copy.videoTVOE
-    publishTitlePageVideos()
+#if os(tvOS)
+    restoreVideos(from: copy)
+#endif
     characters = copy.characters
     titleLists = copy.titleLists
     titleListsID = copy.metadata.tmdbId
@@ -2504,11 +2524,23 @@ final class MediaItemModel: PlaybackTitle {
     // them the rail's candidates would change, and its cards would go and come back.
     if !keepsSourceTrailers { sourceTrailers = [] }
     keepsSourceTrailers = false
+    videoCandidatesKnown = false
+    videoTVOEKnown = false
     earlyMetadata = nil
     let started = ContinuousClock().now
     defer {
       if generation == metadataLoadGeneration {
         externalMetadataLoaded = true
+        // Over before it could ask for videos (no ids, metadata off): there are none.
+        if !videoCandidatesKnown {
+          videoCandidatesKnown = true
+          videoTVOEKnown = true
+#if !os(tvOS)
+          // Kept from the pass before, whose check of them a reload stopped: checked again.
+          probeTitlePageVideosIfNeeded(generation: generation)
+#endif
+        }
+        updateVideosPlace()
       }
     }
 #if DEBUG
@@ -2524,6 +2556,11 @@ final class MediaItemModel: PlaybackTitle {
     // Settings › Details, like every other outside source.
     trackPageTask { [weak self] in await self?.loadConcertMusic(generation: generation) }
     trackPageTask { [weak self] in await self?.loadCatalogIDs(generation: generation) }
+#if !os(tvOS)
+    // Side by side with TMDB, not after it: the rows under the rail wait for both
+    // (`videosPlace`). `checkTitlePageVideos` joins this ask.
+    trackPageTask(.load) { [weak self] in _ = await self?.tvoeTrailers() }
+#endif
     guard let identity else {
       Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no identity")
       return
@@ -2584,7 +2621,7 @@ final class MediaItemModel: PlaybackTitle {
     remember()
     // Drawn early already: only what the late sources changed is asked again.
     if early == nil || early?.trailers != meta.trailers {
-      trackPageTask { [weak self, meta] in await self?.checkTitlePageVideos(meta, generation: generation) }
+      checkTitlePageVideos(meta, generation: generation)
     }
     if early == nil || early?.tmdbId != meta.tmdbId {
       trackPageTask { [weak self, meta] in await self?.loadWatchOffers(meta, generation: generation) }
@@ -2653,6 +2690,7 @@ final class MediaItemModel: PlaybackTitle {
     return await metadataService.metadata(
       for: asking, only: nil, excluding: [], base: nil,
       earlyAfter: Self.metadataEarlyAfter, earlyNeeds: [.tmdb],
+      onNeeds: { [weak self] tmdb in await self?.noteVideos(of: tmdb, generation: generation) },
       onEarly: { [weak self] early in
         let drawn = MetadataTiming.milliseconds(since: began)
         await self?.showEarlyMetadata(early, asking: asking, generation: generation, drawnMilliseconds: drawn)
@@ -2667,6 +2705,16 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   private var earlyDrawnMilliseconds: Int?
 
+  /// TMDB answered: the videos are known now, not at the early step two seconds in. Until
+  /// then the rows under their rail wait (`videosPlace`).
+  private func noteVideos(of tmdb: TitleMetadata, generation: Int) {
+#if !os(tvOS)
+    // Without a match the caller asks again by the worker's ids.
+    guard tmdb.tmdbId != nil else { return }
+    checkTitlePageVideos(tmdb, generation: generation)
+#endif
+  }
+
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
                                  drawnMilliseconds: Int) {
     // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
@@ -2679,7 +2727,7 @@ final class MediaItemModel: PlaybackTitle {
     earlyMetadata = early
     externalMetadata = withConcertRatings(early)
     externalMetadataLoaded = true
-    trackPageTask { [weak self, early] in await self?.checkTitlePageVideos(early, generation: generation) }
+    checkTitlePageVideos(early, generation: generation)
     trackPageTask { [weak self, early] in await self?.loadWatchOffers(early, generation: generation) }
     let prefer = mediaItem.primaryEpisode?.season.number ?? mediaItem.seasons?.first?.number
     if let prefer {
@@ -2798,6 +2846,32 @@ final class MediaItemModel: PlaybackTitle {
     #endif
   }
 
+#if os(tvOS)
+  /// VK Видео's and Rutube's search as Apple TV reads it.
+  var tvOnlineStates: [String: OnlineSearchState] {
+    whereToWatchFeed.onlineStates.keepingSavedPages(of: watchOffers)
+  }
+
+  /// «Где смотреть» on Apple TV, the row's and the list's alike: the services, and Filmix,
+  /// VK Видео and Rutube where the title was found there. Nil while the services are asked.
+  var tvWatchOffers: [WatchOffer]? {
+    let online = tvOnlineStates
+    var found: [WatchOffer] = []
+    var filmix: [WatchOffer] = []
+    if WhereToWatchPreferences.isEnabled || external != nil, let client = metadataService.whereToWatch {
+      let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
+      let known = Set((watchOffers ?? []).map(\.provider.id))
+      found = WhereToWatchPreferences.foundOnline(client.searchOffers(title: title, year: nil), online: online)
+        .excluding(WhereToWatchPreferences.hiddenProviders)
+        .filter { !known.contains($0.provider.id) }
+      // A film Filmix surely has plays here, as on iPhone.
+      if resolver.listsFilmixFilm { filmix = [.filmix] }
+    }
+    guard watchOffers != nil || !found.isEmpty || !filmix.isEmpty else { return nil }
+    return WhereToWatchPreferences.row((watchOffers ?? []) + filmix + found, online: online)
+  }
+#endif
+
   /// The search rows need only the title, so «Где смотреть» is there with the page; the worker's
   /// services join them as they come (Sasha, 2026-11-29: «зачем дожидаемся … все равно останутся
   /// рутуб и вк»).
@@ -2892,7 +2966,7 @@ final class MediaItemModel: PlaybackTitle {
     }
     if !extra.isEmpty {
       sourceTrailers = extra
-      await checkTitlePageVideos(meta, generation: generation)
+      checkTitlePageVideos(meta, generation: generation)
     }
     let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
     if list != characters { characters = list }
@@ -2934,6 +3008,8 @@ final class MediaItemModel: PlaybackTitle {
     // after a save (Sasha 2026-12-23, «Home Sweet Home» tv/47123).
     async let documentIDs = metadataService.documentIDs(standIn: external.itemID)
     var tmdb = await metadataService.metadata(for: asking, only: [.tmdb], excluding: [], base: nil)
+    // Not after the worker's ids, which say nothing about videos.
+    noteVideos(of: tmdb, generation: generation)
     let held = await documentIDs
     guard generation == metadataLoadGeneration else { return }
     if asking.imdb == nil, let imdb = tmdb.tmdbIMDb {
@@ -2979,8 +3055,7 @@ final class MediaItemModel: PlaybackTitle {
     } else if watchOffers != nil {
       watchOffers = nil
     }
-    let tmdbShown = interim(tmdb)
-    trackPageTask { [weak self] in await self?.checkTitlePageVideos(tmdbShown, generation: generation) }
+    checkTitlePageVideos(interim(tmdb), generation: generation)
     // «Главы и сегменты» are asked by the IMDb id, so they need no Кинопаб: soap4.me, Filmix
     // and Lampac play the title with the same skips. Without this they said «Загрузка…»
     // for good (Sasha, 2026-12-16). A title not out yet has no markup: settled at once.
@@ -3024,7 +3099,7 @@ final class MediaItemModel: PlaybackTitle {
       if worldWatchAsked != nil { loadWorldWatchOffers() }
     }
     if all.trailers != tmdb.trailers {
-      trackPageTask { [weak self] in await self?.checkTitlePageVideos(all, generation: generation) }
+      checkTitlePageVideos(all, generation: generation)
     }
     trackPageTask { [weak self] in await self?.loadCharacters(all, generation: generation) }
     trackPageTask { [weak self] in await self?.loadTitleLists(all, generation: generation) }
@@ -3092,10 +3167,8 @@ final class MediaItemModel: PlaybackTitle {
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
     watchOffersLoading = true
-#if !os(tvOS)
     // VK Видео's and Rutube's cards say what the search found, as the popup's rows do.
     searchOnline()
-#endif
     async let services: Void = client.refreshServices()
     let found = await client.offers(query)
     _ = await services
@@ -3221,23 +3294,119 @@ final class MediaItemModel: PlaybackTitle {
     return await client.trailers(kinopub: mediaItemId)
   }
 
-  private func checkTitlePageVideos(_ meta: TitleMetadata, generation: Int) async {
+  private func checkTitlePageVideos(_ meta: TitleMetadata, generation: Int) {
+    guard generation == metadataLoadGeneration else { return }
     let ordered = TrailerRef.forTitlePage(meta.trailers + sourceTrailers,
                                           appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: meta.originalLanguage)
-    // TVOE's trailers (HLS, Russian audio, play in our player) lead, after kino.pub's own.
-    let tvoe = await tvoeTrailers()
-    guard generation == metadataLoadGeneration else { return }
-    if ordered != videoCandidates {
-      videoProbe?.cancel()
-      videoProbe = nil
-      videoCandidates = ordered
-      videoChecked = 0
-      videoAvailable = []
+#if !os(tvOS)
+    setVideoCandidates(ordered)
+    videoCandidatesKnown = true
+    updateVideosPlace()
+#endif
+    trackPageTask(.load) { [weak self] in
+      // TVOE's trailers (HLS, Russian audio, play in our player) lead, after kino.pub's own.
+      guard let tvoe = await self?.tvoeTrailers(),
+            let self, generation == self.metadataLoadGeneration else { return }
+#if os(tvOS)
+      self.setVideoCandidates(ordered)
+#endif
+      self.videoTVOE = tvoe
+      self.videoTVOEKnown = true
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
     }
-    videoTVOE = tvoe
+  }
+
+  private func setVideoCandidates(_ ordered: [TrailerRef]) {
+    guard ordered != videoCandidates else { return }
+    videoProbe?.cancel()
+    videoProbe = nil
+    videoCandidates = ordered
+    videoChecked = 0
+    videoAvailable = []
+  }
+
+  private func restoreVideos(from copy: TitlePageCopy) {
+    sourceTrailers = copy.sourceTrailers
+    keepsSourceTrailers = true
+    videoCandidates = copy.videoCandidates
+    videoChecked = copy.videoChecked
+    videoAvailable = copy.videoAvailable
+    videoTVOE = copy.videoTVOE
+    videosPlace = copy.videosPlace
     publishTitlePageVideos()
-    probeTitlePageVideosIfNeeded(generation: generation)
+  }
+
+  // MARK: The videos' place
+
+  /// `videoCandidates` are the answer, not the empty start.
+  @ObservationIgnored
+  private var videoCandidatesKnown = false
+  @ObservationIgnored
+  private var videoTVOEKnown = false
+  /// Nothing is left that could answer: the load failed, or the page was let go.
+  @ObservationIgnored
+  private var videosAskOver = false
+  /// The rows have waited `videosWaitLimit`: they show with a place held for the videos.
+  @ObservationIgnored
+  private var videosWaitOver = false
+  @ObservationIgnored
+  private var videosRowsDrawn = false
+  @ObservationIgnored
+  private var videosWait: Task<Void, Never>?
+
+  /// How long the rows under the videos wait, once drawn, to learn whether there are any.
+  static let videosWaitLimit: Swift.Duration = .milliseconds(250)
+
+  private func updateVideosPlace() {
+#if !os(tvOS)
+    // A title kino.pub does not have was never to bring its trailer.
+    let detailsKnown = isExternal || itemLoaded || kinopubDetailsMissing || loadFailed
+    let place = TitleVideosPlace.resolve(
+      hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoAvailable.isEmpty
+        || videoChecked < videoCandidates.count,
+      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown),
+      waitOver: videosWaitOver, from: videosPlace)
+    if place != videosPlace { videosPlace = place }
+    if place != .unknown { videosWait?.cancel() }
+#endif
+  }
+
+  /// The rows under the videos are laid out, not yet shown: their wait starts here, not with
+  /// the load, so it costs the same however long the page took to draw.
+  func videosRowsAppeared() {
+    guard !videosRowsDrawn else { return }
+    videosRowsDrawn = true
+    limitVideosWait()
+  }
+
+  /// Everything is asked anew: a reload dropped the wait with the load it was for.
+  private func restartVideosWait() {
+    videosAskOver = false
+    videosWaitOver = false
+    updateVideosPlace()
+    limitVideosWait()
+  }
+
+  /// No answer in time: almost every title has videos, so their place is held and the rows
+  /// show under it. Every source answering without one closes it.
+  private func limitVideosWait() {
+#if !os(tvOS)
+    videosWait?.cancel()
+    guard videosRowsDrawn, videosPlace == .unknown else { return }
+    videosWait = trackPageTask(.load) { model in
+      try? await Task.sleep(for: Self.videosWaitLimit)
+      guard !Task.isCancelled else { return }
+      model.videosWaitOver = true
+      model.updateVideosPlace()
+    }
+#endif
+  }
+
+  private func endVideosAsk() {
+    videosAskOver = true
+    updateVideosPlace()
   }
 
   /// A card of «Трейлеры и видео» came on screen (`entryIndex` counts kino.pub's card): the
@@ -3299,6 +3468,7 @@ final class MediaItemModel: PlaybackTitle {
     let available = videoTVOE + videoAvailable
     let total = available.count + videoCandidates.count - videoChecked
     if titlePageVideosTotal != total { titlePageVideosTotal = total }
+    defer { updateVideosPlace() }
     guard available != titlePageVideos else { return }
     titlePageVideos = available
   }
@@ -5115,6 +5285,36 @@ enum TitlePagePrefetch {
 }
 #endif
 
+// MARK: - TitleVideosPlace
+
+/// Whether the title page has a «Трейлеры и видео» rail, before the rail itself can be
+/// drawn: the rows under it show once this is settled, already where they stay.
+enum TitleVideosPlace: Equatable {
+  /// Not known yet: the rows under the rail are laid out but not drawn.
+  case unknown
+  /// Not known in time: held as if there were videos, the rows drawn under it.
+  case assumed
+  /// There are videos: the rail, or its empty cards, holds its height.
+  case coming
+  /// No videos: nothing stands above the rows.
+  case absent
+
+  /// - Parameters:
+  ///   - hasVideos: a trailer, or a video not found removed.
+  ///   - allAnswered: every source that names videos has answered.
+  ///   - waitOver: the rows show now (`MediaItemModel.videosWaitLimit`).
+  static func resolve(hasVideos: Bool, allAnswered: Bool, waitOver: Bool,
+                      from current: TitleVideosPlace) -> TitleVideosPlace {
+    if hasVideos { return .coming }
+    if allAnswered { return .absent }
+    // A reload asks everything again; rows already drawn stay drawn.
+    return current == .unknown && waitOver ? .assumed : current
+  }
+
+  /// The rail, or its empty cards, stands on the page.
+  var isHeld: Bool { self == .coming || self == .assumed }
+}
+
 // MARK: - TitlePageMemory
 
 /// What a title page showed when it was last left, whole enough to draw it again at once.
@@ -5147,6 +5347,7 @@ struct TitlePageCopy {
   var episodeGridSettled = false
   var heroEpisodeScores: HeroEpisodeScores?
   var sourceTrailers: [TrailerRef] = []
+  var videosPlace = TitleVideosPlace.unknown
   var videoCandidates: [TrailerRef] = []
   var videoChecked = 0
   var videoAvailable: [TrailerRef] = []

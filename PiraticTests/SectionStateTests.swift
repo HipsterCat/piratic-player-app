@@ -429,6 +429,159 @@ final class SectionStateTests: XCTestCase {
     XCTAssertFalse(watch.blinked)
   }
 
+#if !os(tvOS)
+  // MARK: - The videos' place on a title page
+
+  func testVideosPlaceRules() {
+    func place(_ has: Bool, _ all: Bool, _ over: Bool, _ from: TitleVideosPlace = .unknown) -> TitleVideosPlace {
+      .resolve(hasVideos: has, allAnswered: all, waitOver: over, from: from)
+    }
+    XCTAssertEqual(place(false, false, false), .unknown)
+    XCTAssertEqual(place(true, false, false), .coming, "one source is enough for a place")
+    XCTAssertEqual(place(false, true, false), .absent)
+    XCTAssertEqual(place(false, false, true), .assumed, "the wait is over: a place is held")
+    XCTAssertEqual(place(false, false, true, .assumed), .assumed)
+    XCTAssertEqual(place(true, false, true, .assumed), .coming)
+    XCTAssertEqual(place(false, true, true, .assumed), .absent, "every source answered without one")
+    XCTAssertEqual(place(false, false, true, .absent), .absent)
+    XCTAssertEqual(place(true, true, true, .absent), .coming, "late videos still show")
+    XCTAssertEqual(place(false, true, false, .coming), .absent, "every one was removed")
+    // A reload asks again; what is drawn stays.
+    XCTAssertEqual(place(false, false, false, .coming), .coming)
+    XCTAssertEqual(place(false, false, false, .absent), .absent)
+  }
+
+  /// A series kino.pub does not have holds its seasons' place until TMDB answers.
+  func testASeriesFromTMDBHoldsItsSeasonsPlace() async throws {
+    TitlePageMemory.shared.clear()
+    let external = ExternalTitle(tmdbID: 990_086, isSeries: true)
+    var card = TitleMetadata()
+    card.tmdbId = external.tmdbID
+    card.status = "Ended"
+    let tmdb = StubSource(.tmdb, card)
+    tmdb.set(card, delay: 0.3)
+    let model = MediaItemModel(mediaItemId: external.itemID, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler(), metadataService: MetadataService(sources: [tmdb]))
+    model.fetchData()
+    XCTAssertTrue(model.kinopubEpisodesPending)
+    try await waitUntil { !model.kinopubEpisodesPending }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+  }
+
+  /// A page of a TMDB title whose TMDB answers with `videos` after `delay` seconds.
+  private func videosPage(_ id: Int, videos: [TrailerRef], delay: Double = 0) -> MediaItemModel {
+    let external = ExternalTitle(tmdbID: id, isSeries: false)
+    var card = TitleMetadata()
+    card.tmdbId = external.tmdbID
+    card.status = "Released"
+    card.trailers = videos
+    let tmdb = StubSource(.tmdb, card)
+    tmdb.set(card, delay: delay)
+    let model = MediaItemModel(mediaItemId: external.itemID, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler(), metadataService: MetadataService(sources: [tmdb]))
+    model.reopenFromMemory()
+    return model
+  }
+
+  /// A page's places in order, up to `done`.
+  private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0,
+                            until done: TitleVideosPlace) async throws -> [TitleVideosPlace] {
+    TitlePageMemory.shared.clear()
+    let model = videosPage(id, videos: videos, delay: delay)
+    let watch = VideosPlaceWatch(model)
+    watch.arm()
+    model.fetchData()
+    model.videosRowsAppeared()
+    try await waitUntil { watch.seen.contains(done) }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+    // Up to the place waited for: the made-up video is then looked up, and found removed.
+    return Array(watch.seen.prefix { $0 != done }) + [done]
+  }
+
+  func testATitleWithVideosHoldsTheirPlace() async throws {
+    let video = TrailerRef(site: "YouTube", key: "piratic-test", type: "Trailer", official: true,
+                           language: "en", name: "Trailer")
+    let seen = try await videosPlaces(990_078, videos: [video], until: .coming)
+    XCTAssertEqual(seen, [.unknown, .coming])
+  }
+
+  func testATitleWithoutVideosNeverHoldsAPlace() async throws {
+    let seen = try await videosPlaces(990_079, videos: [], until: .absent)
+    XCTAssertEqual(seen, [.unknown, .absent])
+  }
+
+  /// TMDB does not answer in time: the rows show soon, under a place held for the videos.
+  func testTheWaitForVideosIsBounded() async throws {
+    let began = ContinuousClock.now
+    let seen = try await videosPlaces(990_080, videos: [], delay: 20, until: .assumed)
+    XCTAssertEqual(seen, [.unknown, .assumed])
+    XCTAssertLessThan(ContinuousClock.now - began, .seconds(3))
+  }
+
+  /// A late answer turns the held place into the rail's, or closes it.
+  func testALateAnswerSettlesTheHeldPlace() async throws {
+    let video = TrailerRef(site: "YouTube", key: "piratic-test", type: "Trailer", official: true,
+                           language: "en", name: "Trailer")
+    let with = try await videosPlaces(990_083, videos: [video], delay: 1, until: .coming)
+    XCTAssertEqual(with, [.unknown, .assumed, .coming])
+    let without = try await videosPlaces(990_084, videos: [], delay: 1, until: .absent)
+    XCTAssertEqual(without, [.unknown, .assumed, .absent])
+  }
+
+  /// The wait is the rows', not the load's: it starts when they are laid out.
+  func testTheWaitForVideosStartsWithTheRows() async throws {
+    TitlePageMemory.shared.clear()
+    let model = videosPage(990_085, videos: [], delay: 20)
+    model.fetchData()
+    try await Task.sleep(for: MediaItemModel.videosWaitLimit * 2)
+    XCTAssertEqual(model.videosPlace, .unknown)
+    model.videosRowsAppeared()
+    try await waitUntil { model.videosPlace == .assumed }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+  }
+
+  /// Asked again while it is not known: the wait dropped with the first load starts anew.
+  func testAReloadWhileUnknownStillShowsTheRows() async throws {
+    TitlePageMemory.shared.clear()
+    let model = videosPage(990_081, videos: [], delay: 20)
+    model.fetchData()
+    model.videosRowsAppeared()
+    model.fetchData()
+    XCTAssertEqual(model.videosPlace, .unknown)
+    try await waitUntil { model.videosPlace == .assumed }
+    // Once drawn, a reload does not hide them again.
+    model.fetchData()
+    XCTAssertEqual(model.videosPlace, .assumed)
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+  }
+
+  /// Popped while it is not known: the page let go is settled, one opened again waits anew.
+  func testAPageLeftWhileUnknownStillShowsTheRows() async throws {
+    TitlePageMemory.shared.clear()
+    let left = videosPage(990_082, videos: [], delay: 20)
+    left.fetchData()
+    left.videosRowsAppeared()
+    left.remember()
+    left.cancelPageLoads()
+    XCTAssertEqual(left.videosPlace, .absent)
+    let again = videosPage(990_082, videos: [], delay: 20)
+    XCTAssertEqual(again.videosPlace, .unknown)
+    again.fetchData()
+    again.videosRowsAppeared()
+    try await waitUntil { again.videosPlace == .assumed }
+    again.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+  }
+#endif
+
   /// The memory holds the last titles only.
   func testTitlePageMemoryIsBounded() {
     let memory = TitlePageMemory()
@@ -526,6 +679,21 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(model.folderIDsContainingItem, [3])
   }
 
+  /// Signed out of Кинопаб the page goes on without its details: the hero keeps no empty
+  /// lines for a synopsis that cannot come.
+  func testASynopsisIsNotAwaitedWithoutKinopub() async throws {
+    let model = MediaItemModel(mediaItemId: 990_091, knownItem: MediaItem.mock(id: 990_091),
+                               itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler(),
+                               metadataService: MetadataService(sources: []))
+    model.isKinopubSignedIn = { false }
+    XCTAssertTrue(model.awaitsSynopsis, "the details are not asked yet")
+    model.fetchData()
+    try await waitUntil { model.kinopubDetailsMissing }
+    XCTAssertFalse(model.awaitsSynopsis)
+  }
+
   // MARK: - Watched marks
 
   private func markedSeries(id: Int) throws -> MediaItem {
@@ -586,6 +754,25 @@ private final class RatingsBlinkWatch {
     }
   }
 }
+
+#if !os(tvOS)
+/// The places a page's videos were given, in order.
+@MainActor
+private final class VideosPlaceWatch {
+  private(set) var seen: [TitleVideosPlace] = []
+  private let model: MediaItemModel
+
+  init(_ model: MediaItemModel) { self.model = model }
+
+  func arm() {
+    withObservationTracking {
+      if seen.last != model.playback.videosPlace { seen.append(model.playback.videosPlace) }
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.arm() }
+    }
+  }
+}
+#endif
 
 #if DEBUG
 /// Leaving the player (Menu, Picture in Picture, the end of an episode) must keep the

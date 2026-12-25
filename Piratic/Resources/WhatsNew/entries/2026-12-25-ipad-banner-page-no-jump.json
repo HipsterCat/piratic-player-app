@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["ipad"],
+  "ru": ["Страница фильма, открытая с баннера, больше не подпрыгивает, если картинка грузится медленно"],
+  "en": ["A title page opened from the banner no longer jumps when its picture is slow to load"]
+}

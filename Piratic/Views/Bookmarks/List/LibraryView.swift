@@ -52,11 +52,9 @@ struct LibraryView: View {
         }
         .task(id: bookmarksSection) { await bookmarks.activate(bookmarksSection) }
         .task { await cardMenu.refreshFolders() }
-        .refreshable {
-          await SharedContentRefresh.$active.withValue(true) {
-            await catalog.refresh()
-            await bookmarks.refresh()
-          }
+        .refreshableToCompletion {
+          await catalog.refresh()
+          await bookmarks.refresh()
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
