@@ -157,8 +157,8 @@ final class SearchResultsFilter: FilterBarDriver {
   /// Within a year the later day leads, with «newest first» on. Equals keep the order of
   /// relevance either way: reversing the list put the best match of a year last.
   private func sorted<Entry>(_ entries: [Entry], card: (Entry) -> MediaCard, score: (Entry) -> Double) -> [Entry] {
-    let precedes: (Entry, Entry) -> Bool = { first, second in
-      switch self.filter.sort {
+    func precedes(_ first: Entry, _ second: Entry) -> Bool {
+      switch filter.sort {
       case .title:
         return card(first).title.localizedCaseInsensitiveCompare(card(second).title) == .orderedAscending
       case .year:
