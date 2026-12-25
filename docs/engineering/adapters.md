@@ -196,3 +196,10 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   place's stack, so a title handed over with the switch lost its page ~0.2 s later. An empty
   path is refused until a page of the new place has been on screen, and the stack is remade
   from its path. Call stack read on macOS 27, 2026-12-25. Re-probe with each SDK.
+- **`MacRowMenuRing.swift`** (macOS, `EpisodeBlockList`) — a `List` row's `.contextMenu` is
+  opened by `NSTableView.menuForEvent:`, which draws its ring round the whole `rect(ofRow:)`,
+  so a row drawn in from the table's sides or with a gap over it got a ring outside its plate.
+  `contentShape` (`.interaction`, `.focusEffect`) and where the menu is attached change
+  nothing; `.contextMenuPreview` is unavailable on macOS. A clear view the size of the drawn
+  row opens the same menu (`NSView.menu` of the hosting cell) and strokes the row's shape; the gap and the sides take no menu click.
+  Probed on macOS 27.4, SDK 27.3, 2026-12-25. Re-probe with each SDK.
