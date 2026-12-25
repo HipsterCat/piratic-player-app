@@ -737,6 +737,27 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
   public var consensus: String?
   /// Written reviews behind the votes, where the site counts them apart (Letterboxd).
   public var reviews: Int?
+  /// What the site's users have the title marked as, where it says (AniList).
+  public var listCounts: ListCounts?
+
+  /// How many of a site's users have the title on each of their lists, and in their favorites.
+  public struct ListCounts: Sendable, Hashable, Codable {
+    public let planning: Int
+    public let watching: Int
+    public let completed: Int
+    public let dropped: Int
+    public let favorites: Int
+
+    public init(planning: Int = 0, watching: Int = 0, completed: Int = 0, dropped: Int = 0, favorites: Int = 0) {
+      self.planning = planning
+      self.watching = watching
+      self.completed = completed
+      self.dropped = dropped
+      self.favorites = favorites
+    }
+
+    public var isEmpty: Bool { planning <= 0 && watching <= 0 && completed <= 0 && dropped <= 0 && favorites <= 0 }
+  }
 
   /// Reviews counted by how they were meant.
   public struct Tones: Sendable, Hashable, Codable {
