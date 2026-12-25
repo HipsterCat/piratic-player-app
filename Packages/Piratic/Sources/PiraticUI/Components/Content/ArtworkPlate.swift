@@ -69,11 +69,14 @@ public struct ArtworkPlateTitle: View {
       .font(Self.font)
       .foregroundStyle(ink)
       .multilineTextAlignment(.center)
-      .lineLimit(3)
-      .minimumScaleFactor(0.7)
+      // One size on every plate, never shrunk to fit (Sasha, 2026-12-25).
+      .lineLimit(Self.maxLines)
       .padding(10)
       .accessibilityHidden(true)
   }
+
+  /// The Apple TV bitmap (`TVUIKitTileArtwork.posterPlate`) keeps to the same limit.
+  nonisolated static let maxLines = 4
 
   private static var font: Font {
 #if os(macOS)

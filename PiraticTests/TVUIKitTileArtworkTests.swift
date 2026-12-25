@@ -114,9 +114,14 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     XCTAssertGreaterThan(leading[0], leading[1], "red corner stays top leading")
     XCTAssertGreaterThan(trailing[1], trailing[0], "green corner stays top trailing")
 
+    let word = "Человекоподобнейший"
+    let hyphenated = TVUIKitTileArtwork.softHyphenated(word)
+    XCTAssertTrue(hyphenated.contains("\u{00AD}"), "a Russian word breaks with a hyphen in any system language")
+    XCTAssertEqual(hyphenated.replacingOccurrences(of: "\u{00AD}", with: ""), word)
+
     for traits in appearances {
       for (index, title) in ["Паника", "Звёздный путь: Странные новые миры",
-                             "Человекоподобнейший", "Очень длинное название фильма, которое не помещается в три строки"].enumerated() {
+                             "Человекоподобнейший", "Очень длинное название фильма, которое никак не помещается даже в четыре строки"].enumerated() {
         for tint in [nil, colors] {
           let plate = TVUIKitTileArtwork.posterPlate(title: title, colors: tint, size: size, cornerRadius: 14, traits: traits)
           XCTAssertEqual(plate.size, size)
