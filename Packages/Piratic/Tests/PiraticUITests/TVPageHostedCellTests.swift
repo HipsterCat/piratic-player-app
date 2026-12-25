@@ -188,6 +188,27 @@ final class TVPageHostedCellTests: XCTestCase {
     XCTAssertEqual(try frame(2).minY - collection.contentOffset.y, place, accuracy: 1)
   }
 
+  /// The rows under the card go (a filter, a shorter list): the page ends sooner and stands at
+  /// its new end, not past it with the card held where it was.
+  func testRowsLeavingUnderTheFocusedCardDoNotLeaveThePagePastItsEnd() throws {
+    let (page, collection) = try page()
+    let long = sections()
+    walkDownAndBack(collection)
+    let trailers = try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 0, section: 2)))
+    scroll(collection, to: trailers.frame.minY - 100)
+    page.focusedPath = IndexPath(item: 0, section: 2)
+    page.lastFocusedItemID = long[2].itemID(at: 0)
+    collection.setNeedsLayout()
+    settle(collection)
+
+    page.apply(sections: Array(long.prefix(3)), status: .content, animated: false)
+    settle(collection)
+
+    let bottom = collection.contentSize.height - collection.bounds.height + collection.adjustedContentInset.bottom
+    XCTAssertGreaterThan(bottom, 0)
+    XCTAssertLessThanOrEqual(collection.contentOffset.y, bottom + 0.5)
+  }
+
   /// A rail first measured while the page scrolls past it moves the end of that scroll.
   func testTheScrollIntoTheHeroEndsAtTheTop() throws {
     let (page, collection) = try page()

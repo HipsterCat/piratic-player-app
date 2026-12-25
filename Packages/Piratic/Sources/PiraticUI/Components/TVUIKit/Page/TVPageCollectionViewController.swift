@@ -1233,14 +1233,16 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   private func movePage(toShow minY: CGFloat, at place: CGFloat) {
-    let y = max(minY - place, -collectionView.adjustedContentInset.top)
+    let top = -collectionView.adjustedContentInset.top
+    let bottom = max(collectionView.contentSize.height - collectionView.bounds.height
+      + collectionView.adjustedContentInset.bottom, top)
+    // Rows under the card may have gone: never further past the end than the page stands.
+    let y = max(min(minY - place, max(bottom, collectionView.contentOffset.y)), top)
     guard abs(collectionView.contentOffset.y - y) > 0.5 else { return }
     // The engine is still scrolling to the card: its scroll would end where the card was, one
     // row off. The same scroll goes on from here, to where the card is now.
     if collectionView.isDecelerating || continuesFocusScroll, let end = focusScrollEnd, end.id == lastFocusedItemID {
-      let bottom = collectionView.contentSize.height - collectionView.bounds.height
-        + collectionView.adjustedContentInset.bottom
-      let target = max(min(minY - end.place, bottom), -collectionView.adjustedContentInset.top)
+      let target = max(min(minY - end.place, bottom), top)
       collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: y), animated: false)
       continuesFocusScroll = abs(target - y) > 0.5
       guard continuesFocusScroll else { return }
