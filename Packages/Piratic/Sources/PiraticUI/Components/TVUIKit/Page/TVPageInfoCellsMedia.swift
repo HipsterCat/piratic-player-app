@@ -199,7 +199,6 @@ final class TVPageCompanyContent: TVPageCardContent {
       label.lineBreakMode = .byTruncatingTail
       addSubview(label)
     }
-    nameLabel.enablesMarqueeWhenAncestorFocused = true
     addSubview(logoView)
     applyFocusLook(false)
   }
@@ -215,6 +214,8 @@ final class TVPageCompanyContent: TVPageCardContent {
   override func applyFocusLook(_ focused: Bool) {
     logoView.tintColor = Self.ink(focused: focused)
     logoView.nameColor = Self.secondaryInk(focused: focused)
+    // Only under focus: at rest the marquee cuts a long name mid-letter, without «…».
+    nameLabel.enablesMarqueeWhenAncestorFocused = focused
     nameLabel.textColor = Self.ink(focused: focused)
     kindLabel.textColor = Self.secondaryInk(focused: focused)
   }
