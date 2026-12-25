@@ -554,7 +554,7 @@ struct MainView: View {
     let capsules = catalog.service?.capsules ?? []
     let capsuleSection = capsules.isEmpty ? nil : TVPageSection.chips(
       id: Self.capsulesSectionID, title: nil,
-      chips: capsules.map { TVPageChip(id: $0.id, title: $0.title, systemImage: $0.systemImage) })
+      chips: capsules.map { TVPageChip(id: $0.id, title: $0.title, picture: $0.picture) })
     if let capsuleSection, homeRows.first?.id != HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     for row in homeRows {
       if row.cards.first?.isLandscape == true {
@@ -630,7 +630,7 @@ struct MainView: View {
   private var capsuleRow: MediaCapsuleRow? {
     guard let capsules = catalog.service?.capsules, !capsules.isEmpty else { return nil }
     return MediaCapsuleRow(capsules: capsules.map {
-      .init(id: $0.id, title: $0.title, systemImage: $0.systemImage, destination: $0.route)
+      .init(id: $0.id, title: $0.title, image: Image(decorative: $0.picture), destination: $0.route)
     }, afterRow: HomeCatalog.continueWatchingRowID)
   }
 

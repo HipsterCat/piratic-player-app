@@ -106,7 +106,8 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   struct Capsule: Identifiable, Hashable {
     let id: String
     let title: String
-    let systemImage: String?
+    /// Its colour picture in Assets › GenreColors.
+    let picture: String
     let route: Route
   }
 
@@ -114,13 +115,18 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   /// most opened first; the names are `Genre_<id>`, so the row is whole from the first frame.
   var capsules: [Capsule] {
     guard self == .kinopub else { return [] }
-    let genres = [9, 1, 7, 4, 2, 13, 12, 8, 10, 17, 5, 6, 11, 3, 18, 15, 20, 14]
-    return [Capsule(id: "capsule-all", title: "All".localized, systemImage: "square.grid.2x2",
+    let genres: [(id: Int, picture: String)] = [
+      (9, "drama"), (1, "comedy"), (7, "thriller"), (4, "scifi"), (2, "action"), (13, "mystery"),
+      (12, "horror"), (8, "adventure"), (10, "romance"), (17, "crime"), (5, "fantasy"),
+      (6, "family"), (11, "supernatural"), (3, "biography"), (18, "history"), (15, "war"),
+      (20, "sport"), (14, "western"),
+    ]
+    return [Capsule(id: "capsule-all", title: "All".localized, picture: "genre_color_all",
                     route: .kinopubCatalog)]
-      + genres.map {
-        let title = "Genre_\($0)".localized
-        return Capsule(id: "capsule-\($0)", title: title, systemImage: nil,
-                       route: .filteredShelf(LibraryFilter(genreID: $0), title: title))
+      + genres.map { genre in
+        let title = "Genre_\(genre.id)".localized
+        return Capsule(id: "capsule-\(genre.id)", title: title, picture: "genre_color_\(genre.picture)",
+                       route: .filteredShelf(LibraryFilter(genreID: genre.id), title: title))
       }
   }
 

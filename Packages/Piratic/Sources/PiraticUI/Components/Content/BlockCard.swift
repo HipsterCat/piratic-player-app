@@ -277,18 +277,21 @@ public struct BlockRail<Content: View>: View {
   private let outset: CGFloat
   private let spacing: CGFloat
   private let snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior
+  private let compactArrows: Bool
   private let content: Content
   @Environment(\.dynamicTypeSize) private var typeSize
 
   /// `snapLimit`: `.automatic` holds a swipe on iPhone to one card (the system's limit in a
   /// compact width); `.never` is the light magnet a rail of narrow cards wants — a flick runs
   /// past several and only the landing aligns (the episode rail's, Sasha 2026-12-16).
+  /// `compactArrows`: for a rail of low capsules, see `horizontalPagingArrows`.
   public init(
     height: CGFloat? = nil,
     inset: CGFloat,
     outset: CGFloat = 0,
     spacing: CGFloat = BlockMetrics.spacing,
     snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic,
+    compactArrows: Bool = false,
     @ViewBuilder content: () -> Content
   ) {
     self.height = height
@@ -296,6 +299,7 @@ public struct BlockRail<Content: View>: View {
     self.outset = outset
     self.spacing = spacing
     self.snapLimit = snapLimit
+    self.compactArrows = compactArrows
     self.content = content()
   }
 
@@ -322,7 +326,7 @@ public struct BlockRail<Content: View>: View {
       // the next section read the same under a block rail as under a shelf.
       .padding(.vertical, Metrics.focusPadding)
     }
-    .horizontalPagingArrows()
+    .horizontalPagingArrows(compact: compactArrows)
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Aligning to the cards lands a card edge at the inset instead of stopping mid-card.
     // The system owns the deceleration.

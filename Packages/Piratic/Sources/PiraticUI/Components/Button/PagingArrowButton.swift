@@ -22,14 +22,19 @@ public struct PagingArrowButton: View {
   let direction: Direction
   let label: String
   let isShown: Bool
+  let isCompact: Bool
   let action: () -> Void
+
+  private var size: CGSize { isCompact ? PagingArrowMetrics.compact : PagingArrowMetrics.regular }
 
   @State private var isHovered = false
 
-  public init(_ direction: Direction, label: String, isShown: Bool, action: @escaping () -> Void) {
+  public init(_ direction: Direction, label: String, isShown: Bool, isCompact: Bool = false,
+              action: @escaping () -> Void) {
     self.direction = direction
     self.label = label
     self.isShown = isShown
+    self.isCompact = isCompact
     self.action = action
   }
 
@@ -37,10 +42,10 @@ public struct PagingArrowButton: View {
     let visible = isShown
     return Button(action: action) {
       Image(systemName: direction == .backward ? "chevron.compact.left" : "chevron.compact.right")
-        .font(.system(size: PagingArrowMetrics.glyph, weight: .regular))
+        .font(.system(size: isCompact ? PagingArrowMetrics.compactGlyph : PagingArrowMetrics.glyph, weight: .regular))
     }
-    .buttonStyle(PagingArrowStyle(isHovered: isHovered))
-    .frame(width: PagingArrowMetrics.width, height: PagingArrowMetrics.height)
+    .buttonStyle(PagingArrowStyle(isHovered: isHovered, size: size))
+    .frame(width: size.width, height: size.height)
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
     .opacity(visible ? 1 : 0)
@@ -57,21 +62,26 @@ public struct PagingArrowButton: View {
 enum PagingArrowMetrics {
   /// Near the Apple TV app's own (measured off its Mac shelves, 2026-12-01): a light
   /// chevron on a capsule a little taller than a finger.
-  static let width: CGFloat = 32
-  static let height: CGFloat = 56
+  static let regular = CGSize(width: 32, height: 56)
   static let glyph: CGFloat = 22
+  /// Over a row of low capsules, no taller than they are.
+  static let compact = CGSize(width: 32, height: 32)
+  static let compactGlyph: CGFloat = 17
+  /// How far past a compact arrow the capsules take to come back from nothing.
+  static let compactFade: CGFloat = 28
   /// From the scroll view's visible edge (the page's, where a sidebar covers it).
   static let edgeInset: CGFloat = 8
 }
 
 private struct PagingArrowStyle: ButtonStyle {
   let isHovered: Bool
+  let size: CGSize
   @Environment(\.colorSchemeContrast) private var contrast
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .foregroundStyle(configuration.isPressed ? .secondary : .primary)
-      .frame(width: PagingArrowMetrics.width, height: PagingArrowMetrics.height)
+      .frame(width: size.width, height: size.height)
       .background {
         Capsule()
           // Greyish, not black: a light wash over the blur reads on a dark page and on
@@ -105,15 +115,21 @@ public extension View {
   ///
   /// Pass `artwork` (the card picture's top and height inside the scroll view) on a rail
   /// whose cards carry captions, so the arrows sit on the picture's middle, not the cell's.
+  ///
+  /// Pass `compact` on a rail of low capsules: the arrow is a small circle and the capsules
+  /// fade out under it, since over a name it hid half of it (Sasha, 2026-12-26).
   @ViewBuilder
   func horizontalPagingArrows(position: Binding<ScrollPosition>? = nil,
-                              artwork: (top: CGFloat, height: CGFloat)? = nil) -> some View {
+                              artwork: (top: CGFloat, height: CGFloat)? = nil,
+                              compact: Bool = false) -> some View {
 #if os(macOS)
-    modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
+    modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) },
+                                    compact: compact))
 #elseif os(iOS) || os(visionOS)
     // Only an iPad takes a pointer; an iPhone rail keeps no scroll position for nothing.
     if UIDevice.current.userInterfaceIdiom == .pad {
-      modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) }))
+      modifier(HorizontalPagingArrows(external: position, artwork: artwork.map { RailArtwork(top: $0.top, height: $0.height) },
+                                      compact: compact))
     } else {
       self
     }
@@ -127,6 +143,7 @@ public extension View {
 private struct HorizontalPagingArrows: ViewModifier {
   let external: Binding<ScrollPosition>?
   let artwork: RailArtwork?
+  let compact: Bool
 
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -144,7 +161,7 @@ private struct HorizontalPagingArrows: ViewModifier {
   private var position: Binding<ScrollPosition> { external ?? $own }
 
   func body(content: Content) -> some View {
-    tracked(content)
+    faded(tracked(content))
       .onScrollGeometryChange(for: RailEdges.self) { geo in
         geometry.value = geo
         return RailEdges(geo)
@@ -178,6 +195,35 @@ private struct HorizontalPagingArrows: ViewModifier {
     }
   }
 
+  /// A compact rail's cards gone under the arrow that shows, and back a little past it.
+  @ViewBuilder
+  private func faded(_ content: some View) -> some View {
+    if compact {
+      content.mask {
+        HStack(spacing: 0) {
+          fade(under: isHovered && edges.back, covered: pageMargins?.coveredLeading ?? 0, from: .leading, to: .trailing)
+          Color.black
+          fade(under: isHovered && edges.forward, covered: pageMargins?.coveredTrailing ?? 0, from: .trailing, to: .leading)
+        }
+        // The capsules' glass throws a shadow past the rail's own height.
+        .padding(.vertical, -PagingArrowMetrics.compactFade)
+        .animation(.easeInOut(duration: 0.2), value: isHovered)
+        .animation(.easeInOut(duration: 0.2), value: edges)
+      }
+    } else {
+      content
+    }
+  }
+
+  private func fade(under isShown: Bool, covered: CGFloat, from start: UnitPoint, to end: UnitPoint) -> some View {
+    let hidden = covered + PagingArrowMetrics.edgeInset + PagingArrowMetrics.compact.width
+    let width = hidden + PagingArrowMetrics.compactFade
+    return LinearGradient(stops: [.init(color: .black.opacity(isShown ? 0 : 1), location: hidden / width),
+                                  .init(color: .black, location: 1)],
+                          startPoint: start, endPoint: end)
+      .frame(width: width)
+  }
+
   @ViewBuilder
   private var arrows: some View {
     if let artwork {
@@ -194,10 +240,10 @@ private struct HorizontalPagingArrows: ViewModifier {
   private var arrowRow: some View {
     HStack(spacing: 0) {
       PagingArrowButton(.backward, label: MediaActionCopy.localized("Rail.PreviousPage"),
-                        isShown: isHovered && edges.back) { turn(-1) }
+                        isShown: isHovered && edges.back, isCompact: compact) { turn(-1) }
       Spacer(minLength: 0)
       PagingArrowButton(.forward, label: MediaActionCopy.localized("Rail.NextPage"),
-                        isShown: isHovered && edges.forward) { turn(1) }
+                        isShown: isHovered && edges.forward, isCompact: compact) { turn(1) }
     }
     .padding(.leading, PagingArrowMetrics.edgeInset + (pageMargins?.coveredLeading ?? 0))
     .padding(.trailing, PagingArrowMetrics.edgeInset + (pageMargins?.coveredTrailing ?? 0))
