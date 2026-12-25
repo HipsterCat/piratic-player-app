@@ -339,15 +339,15 @@ final class NavigationState {
     macSearchQuery = ""
   }
 
-  /// Another place picked in the sidebar: the field empties, as the App Store's does (Sasha,
-  /// 2026-12-23). A title opened from the results keeps it.
-  func leaveSearchForSidebarPlace() {
+  /// Another place picked in the sidebar, or reached with Back or Forward: the field empties,
+  /// as the App Store's does (Sasha, 2026-12-23). A title opened from the results keeps it.
+  func leaveSearch() {
     if !macSearchQuery.isEmpty { macLeftSearchQuery = macSearchQuery }
     macSearchFieldText = ""
     macSearchQuery = ""
   }
 
-  /// Back or Forward to the results left through the sidebar: they need their query.
+  /// Back or Forward to the results left for another place: they need their query.
   func restoreLeftSearch() {
     guard macSearchQuery.isEmpty, !macLeftSearchQuery.isEmpty else { return }
     macSearchQuery = macLeftSearchQuery

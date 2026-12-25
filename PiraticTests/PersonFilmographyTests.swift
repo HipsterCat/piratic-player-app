@@ -687,10 +687,42 @@ final class MacSearchNavigationTests: XCTestCase {
     state.submitToolbarSearch()
     let results = state.currentLocation
     state.selectedTab = .movies
-    state.leaveSearchForSidebarPlace()
+    state.leaveSearch()
     XCTAssertEqual(state.macSearchFieldText, "")
     state.restore(results)
     XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
+  /// Back out of Search empties the field as the sidebar does; Forward brings the query back.
+  func testBackOutOfSearchEmptiesTheField() {
+    let state = NavigationState()
+    state.selectedTab = .movies
+    let place = state.currentLocation
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    state.macHistory.didMove(from: place, to: state.currentLocation)
+    let results = state.currentLocation
+    state.goBack()
+    XCTAssertEqual(state.currentLocation, place)
+    XCTAssertEqual(state.macSearchFieldText, "")
+    state.macHistory.didMove(from: results, to: place)
+    state.goForward()
+    XCTAssertEqual(state.currentLocation, results)
+    XCTAssertEqual(state.macSearchFieldText, "home")
+    XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
+  /// Back from a title opened from the results goes to the results, query and all.
+  func testBackToTheResultsKeepsTheField() {
+    let state = NavigationState()
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    let results = state.currentLocation
+    state.push(.detailsById(1))
+    state.macHistory.didMove(from: results, to: state.currentLocation)
+    state.goBack()
+    XCTAssertEqual(state.currentLocation, results)
+    XCTAssertEqual(state.macSearchFieldText, "home")
   }
 }
 #endif
