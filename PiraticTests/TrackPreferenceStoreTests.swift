@@ -159,4 +159,53 @@ final class TrackPreferenceStoreTests: XCTestCase {
     let store = TrackPreferenceStore(defaults: .suite(suiteName))
     XCTAssertEqual(store.ledger(for: .title(id: seriesID))?.audio.first?.signature, syenduk())
   }
+
+  // MARK: - Settings
+
+  /// The app's own `AppleLanguages` holds the interface language alone; an unchanged list
+  /// still shows the system's other languages, the app's first.
+  func testUnchangedAudioListLeadsWithTheAppAndKeepsTheSystems() {
+    let system = PlaybackLanguageList.systemLanguages
+    XCTAssertEqual(system.first, AppLanguage.resolvedStoredCode())
+    XCTAssertEqual(Array(system.dropFirst()), PlaybackLanguageList.deviceLanguages)
+
+    // The app's override must not reach the device's list.
+    let saved = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleLanguages"]
+    let device = PlaybackLanguageList.deviceLanguages
+    UserDefaults.standard.set(["fi"], forKey: "AppleLanguages")
+    defer { UserDefaults.standard.set(saved, forKey: "AppleLanguages") }
+    XCTAssertEqual(PlaybackLanguageList.deviceLanguages, device)
+    XCTAssertNotEqual(device, ["fi"])
+    XCTAssertEqual(PlaybackLanguagePreferences().resolvedAudioLanguages(system: ["ru", "en-US", "ru-US"]),
+                   ["ru", "en"])
+  }
+
+  /// A title remembered on another device is named by asking for it once, and kept.
+  @MainActor
+  func testRememberedTitleIsNamedOnceAndKept() async throws {
+    let section = TrackPreferenceDigest.Section(titleID: 129352, groups: [], weight: 1)
+    let answer = RememberedTitleNames.Name(ru: "Раскопки", original: "DIG")
+    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil }, fetch: { _ in answer })
+    XCTAssertFalse(names.heading(for: section).contains("129352"))
+
+    let found = await names.loadMissing(in: [section])
+    XCTAssertTrue(found)
+    XCTAssertEqual(names.heading(for: section), answer.shown)
+    let again = await names.loadMissing(in: [section])
+    XCTAssertFalse(again)
+
+    let relaunched = RememberedTitleNames(defaults: defaults, known: { _ in nil }, fetch: { _ in nil })
+    XCTAssertEqual(relaunched.name(for: 129352), answer.shown)
+  }
+
+  /// Nobody knows it: the heading says what it is, without the number.
+  @MainActor
+  func testUnknownRememberedTitleShowsNoNumber() async {
+    let section = TrackPreferenceDigest.Section(titleID: 129352, groups: [], weight: 1)
+    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil }, fetch: { _ in nil })
+    let found = await names.loadMissing(in: [section])
+    XCTAssertFalse(found)
+    XCTAssertFalse(names.heading(for: section).isEmpty)
+    XCTAssertFalse(names.heading(for: section).contains("129352"))
+  }
 }

@@ -49,9 +49,13 @@ public protocol HeroVideoSource: AnyObject {
   func want(_ cardID: Int?)
   /// Same as `want(_:)`, with why — overlay vs scroll vs a push vs a slide turn.
   func want(_ cardID: Int?, reason: AmbientTrailerWantReason)
+  /// The hero's layer has a frame of `player` on screen, or no longer has.
+  func noteFrameShown(_ shown: Bool, of player: AVPlayer)
 }
 
 public extension HeroVideoSource {
+  func noteFrameShown(_ shown: Bool, of player: AVPlayer) {}
+
   func want(_ cardID: Int?, reason: AmbientTrailerWantReason) {
     want(cardID)
   }
@@ -125,6 +129,9 @@ final class TrailerShowingReporter {
   var onShowing: (@MainActor (Bool) -> Void)?
   private var last: Bool?
 
+  /// Another player on the same view: whatever it shows is news.
+  func reset() { last = nil }
+
   func report(_ showing: Bool) {
     guard let onShowing, showing != last else { return }
     last = showing
@@ -140,7 +147,10 @@ extension TrailerVideoLayer: NSViewRepresentable {
   }
 
   public func updateNSView(_ view: TrailerCropHostView, context: Context) {
-    if view.video.player !== player { view.video.player = player }
+    if view.video.player !== player {
+      view.showing.reset()
+      view.video.player = player
+    }
     if view.video.videoGravity != gravity { view.video.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
     view.coveredLeading = coveredLeading
@@ -441,7 +451,10 @@ extension TrailerVideoLayer: UIViewRepresentable {
 
   public func updateUIView(_ view: TrailerCropHostView, context: Context) {
     let video = view.video
-    if video.playerLayer.player !== player { video.playerLayer.player = player }
+    if video.playerLayer.player !== player {
+      view.showing.reset()
+      video.playerLayer.player = player
+    }
     if video.playerLayer.videoGravity != gravity { video.playerLayer.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
     view.coveredLeading = coveredLeading

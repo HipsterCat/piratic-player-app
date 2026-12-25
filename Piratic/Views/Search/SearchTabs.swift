@@ -154,15 +154,21 @@ final class SearchResultsFilter: FilterBarDriver {
     return sorted(cards, card: { $0 }, score: { scores[$0.id] ?? Self.score($0) })
   }
 
+  /// Within a year the later day leads, with «newest first» on. Equals keep the order of
+  /// relevance either way: reversing the list put the best match of a year last.
   private func sorted<Entry>(_ entries: [Entry], card: (Entry) -> MediaCard, score: (Entry) -> Double) -> [Entry] {
-    let ascending = entries.sorted { first, second in
+    func precedes(_ first: Entry, _ second: Entry) -> Bool {
       switch filter.sort {
-      case .title: card(first).title.localizedCaseInsensitiveCompare(card(second).title) == .orderedAscending
-      case .year: (card(first).year ?? 0) < (card(second).year ?? 0)
-      default: score(first) < score(second)
+      case .title:
+        return card(first).title.localizedCaseInsensitiveCompare(card(second).title) == .orderedAscending
+      case .year:
+        return (card(first).year ?? 0, card(first).releaseDate ?? .distantPast)
+          < (card(second).year ?? 0, card(second).releaseDate ?? .distantPast)
+      default:
+        return score(first) < score(second)
       }
     }
-    return filter.sortDescending ? ascending.reversed() : ascending
+    return entries.sorted { filter.sortDescending ? precedes($1, $0) : precedes($0, $1) }
   }
 
   /// One viewer's 10 is not a rating: under ten votes a title sorts with the unrated.

@@ -19,9 +19,10 @@ struct TrackMemorySections: View {
 
   let store: TrackPreferenceStore
 
-  @Environment(\.appContext) private var appContext
   @State private var sections: [TrackPreferenceDigest.Section] = []
   @State private var showsResetAlert = false
+  /// Moves when a missing name lands, so the headings are read again.
+  @State private var namesRevision = 0
 
   /// Enough to recognise what the app is doing without turning Settings into a database
   /// browser. The rest is still remembered; it is just not worth a screen.
@@ -52,7 +53,7 @@ struct TrackMemorySections: View {
               }
             }
           } header: {
-            Text(title(for: section))
+            Text(title(for: section, revision: namesRevision))
           }
         }
 
@@ -138,18 +139,20 @@ struct TrackMemorySections: View {
     scope.displayLabel
   }
 
-  /// The title's own name when the app has seen it this session, and its id when it has
-  /// not — inventing a name for a row that steers playback would be worse than a number.
-  private func title(for section: TrackPreferenceDigest.Section) -> String {
-    guard let titleID = section.titleID else { return "Anime".localized }
-    if let snapshot = appContext.localProgressStore.snapshot(for: titleID) {
-      return snapshot.localizedTitle
-    }
-    return "#\(titleID)"
+  private func title(for section: TrackPreferenceDigest.Section, revision _: Int) -> String {
+    RememberedTitleNames.shared.heading(for: section)
   }
 
   private func reload() {
     sections = TrackPreferenceDigest.sections(from: store.storedScopes)
+    // Not a `.task`: on this Group it would hang on each section and die with the
+    // «Nothing remembered» row the first reload replaces.
+    let shown = Array(sections.prefix(Self.maxSections))
+    Task {
+      if await RememberedTitleNames.shared.loadMissing(in: shown) {
+        namesRevision += 1
+      }
+    }
   }
 }
 #endif

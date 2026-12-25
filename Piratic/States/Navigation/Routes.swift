@@ -85,10 +85,15 @@ enum Route: Hashable {
   /// One season's own page, pushed over its title's.
   case titleSeason(TitleSeason)
 
-  var isPlayerRoute: Bool {
+  var isPlayerRoute: Bool { playerRequest != nil }
+
+  /// What a player route plays; nil for a page.
+  var playerRequest: (item: any PlayableItem, mode: WatchMode, token: UUID)? {
     switch self {
-    case .player, .trailerPlayer, .livePlayer: true
-    default: false
+    case .player(let item, let token): (item, .media, token)
+    case .trailerPlayer(let item, let token): (item, .trailer, token)
+    case .livePlayer(let channel, let token): (channel, .live, token)
+    default: nil
     }
   }
 

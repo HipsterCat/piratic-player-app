@@ -73,7 +73,10 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   same store. The kino.pub session is the one Keychain item kept device-only, by design: each
   device activates on its own. Every other sign-in (soap4.me, Filmix, sakh.tv, Lampac, the
   trackers, the admin token) follows the viewer through iCloud Keychain (Sasha, 2026-12-22;
-  `SharedSourceSession`). «Наш» Lampac comes from the worker to a TestFlight build and to any
+  `SharedSourceSession`). **tvOS takes no part in iCloud Keychain** for apps (Apple's caveat on
+  `kSecAttrSynchronizable`): `AccountRelay` carries the sources' sign-ins, the servers list, MyShows
+  and the admin token there through the key-value store, sealed for each device's own key, never
+  readable in it. A sign-out is relayed only when the viewer made it. «Наш» Lampac comes from the worker to a TestFlight build and to any
   device with the admin token.
 - **New API calls go through `KinoPubBackend`** — Endpoint + model + service protocol + mock.
 - **Document an external source before integrating or extending it** — every method, field and

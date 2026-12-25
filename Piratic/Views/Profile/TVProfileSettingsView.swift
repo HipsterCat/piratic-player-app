@@ -1726,35 +1726,35 @@ private struct TVRememberedTracksPage: View {
       }
     }
     .background(Color.Piratic.background.ignoresSafeArea())
-    .onAppear {
-      groups = TrackPreferenceDigest.sections(from: AppContext.shared.trackPreferences.storedScopes)
-        .enumerated()
-        .map { index, section in
-          Group(
-            id: "\(index)",
-            title: title(for: section),
-            rows: section.groups.enumerated().compactMap { rowIndex, group in
-              guard let leader = group.audio.first ?? group.subtitles.first else { return nil }
-              return Row(id: "\(index).\(rowIndex)",
-                         scope: scopeLabel(for: group.scope),
-                         choice: "\(leader.label) · \(leader.weight)")
-            }
-          )
-        }
-        .filter { !$0.rows.isEmpty }
+    .task {
+      let sections = TrackPreferenceDigest.sections(from: AppContext.shared.trackPreferences.storedScopes)
+      show(sections)
+      if await RememberedTitleNames.shared.loadMissing(in: sections) {
+        show(sections)
+      }
     }
+  }
+
+  private func show(_ sections: [TrackPreferenceDigest.Section]) {
+    groups = sections
+      .enumerated()
+      .map { index, section in
+        Group(
+          id: "\(index)",
+          title: RememberedTitleNames.shared.heading(for: section),
+          rows: section.groups.enumerated().compactMap { rowIndex, group in
+            guard let leader = group.audio.first ?? group.subtitles.first else { return nil }
+            return Row(id: "\(index).\(rowIndex)",
+                       scope: scopeLabel(for: group.scope),
+                       choice: "\(leader.label) · \(leader.weight)")
+          }
+        )
+      }
+      .filter { !$0.rows.isEmpty }
   }
 
   private func scopeLabel(for scope: TrackMemoryScope) -> String {
     scope.displayLabel
-  }
-
-  private func title(for section: TrackPreferenceDigest.Section) -> String {
-    guard let titleID = section.titleID else { return "Anime".localized }
-    if let snapshot = AppContext.shared.localProgressStore.snapshot(for: titleID) {
-      return snapshot.localizedTitle
-    }
-    return "#\(titleID)"
   }
 }
 

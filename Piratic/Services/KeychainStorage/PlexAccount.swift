@@ -85,6 +85,16 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
     username = nil
   }
 
+  /// Another device signed in or out (`AccountRelay`): the name follows the token.
+  func reload() async {
+    let token: PlexToken? = Self.storage.object(for: .plexToken)
+    if let token {
+      if username == nil { await loadUsername(token: token.authToken) }
+    } else {
+      await forgetNameWithoutKey()
+    }
+  }
+
   func signOut() {
     cancelSignIn()
     Self.storage.setObject(nil as PlexToken?, for: .plexToken)

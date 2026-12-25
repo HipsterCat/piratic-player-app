@@ -168,6 +168,7 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   private func cells(of block: EpisodeListBlock<Row>) -> some View {
     let folded = block.showsHeader && collapsed.contains(block.id)
     let rows = folded ? [] : block.rows
+    let nextIDs = Dictionary(zip(rows, rows.dropFirst()).map { ($0.id, $1.id) }, uniquingKeysWith: { first, _ in first })
     if block.showsHeader {
       EpisodeBlockHeader(title: block.title, subtitle: block.subtitle, posters: block.posters,
                          isCollapsed: folded, canCollapse: !block.rows.isEmpty,
@@ -181,7 +182,7 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
     }
     ForEach(rows) { item in
       row(item)
-        .modifier(cell(id: item.id, in: block, next: nil,
+        .modifier(cell(id: item.id, in: block, next: nextIDs[item.id],
                        isFirst: !block.showsHeader && item.id == rows.first?.id,
                        isLast: item.id == rows.last?.id,
                        separatorInset: EpisodeListMetrics.pictureWidth + EpisodeListMetrics.pictureSpacing))
@@ -229,11 +230,13 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
 
   // MARK: Cells
 
+  /// - Parameter next: the cell below in the block, which shares this one's separator.
   private func cell(id: String, in block: EpisodeListBlock<Row>, next: String?,
                     isFirst: Bool, isLast: Bool, separatorInset: CGFloat) -> some ViewModifier {
 #if os(macOS)
-    MacBlockCell(id: id, isFirst: isFirst, isLast: isLast,
+    MacBlockCell(id: id, next: next, isFirst: isFirst, isLast: isLast,
                  gap: isFirst ? gap(above: block) : 0,
+                 bottomGap: isLast && block.id == blocks.last?.id ? EpisodeListMetrics.sheetMargin : 0,
                  separatorInset: separatorInset, margin: margin, list: listFrame,
                  hovered: $hovered, cellInset: $cellInset)
 #else
@@ -277,10 +280,13 @@ private struct ListLook: ViewModifier {
 /// row from the text's edge, the light under the pointer.
 private struct MacBlockCell: ViewModifier {
   let id: String
+  let next: String?
   let isFirst: Bool
   let isLast: Bool
   /// Above the block, outside its plate.
   let gap: CGFloat
+  /// Below the last block: it ends off the sheet's edge, as far as it stands from the sides.
+  let bottomGap: CGFloat
   let separatorInset: CGFloat
   let margin: EpisodeListMargin
   let list: CGRect
@@ -288,6 +294,8 @@ private struct MacBlockCell: ViewModifier {
   @Binding var cellInset: EdgeInsets
 
   private var isLit: Bool { hovered == id }
+  /// Neither over nor under the lit row, as in the system's lists.
+  private var showsSeparator: Bool { !isLit && (next == nil || hovered != next) }
 
   func body(content: Content) -> some View {
     let radius = EpisodeListMetrics.blockCornerRadius
@@ -307,6 +315,7 @@ private struct MacBlockCell: ViewModifier {
           Divider()
             .padding(.leading, EpisodeListMetrics.rowInsets.leading + separatorInset)
             .padding(.trailing, EpisodeListMetrics.rowInsets.trailing)
+            .opacity(showsSeparator ? 1 : 0)
         }
       }
       .contentShape(Rectangle())
@@ -314,6 +323,7 @@ private struct MacBlockCell: ViewModifier {
         if inside { hovered = id } else if hovered == id { hovered = nil }
       }
       .padding(.top, gap)
+      .padding(.bottom, bottomGap)
       .modifier(MacListMargin(margin: margin, list: list, cellInset: $cellInset, measures: true))
       .listRowBackground(Color.clear)
       .listRowSeparator(.hidden)

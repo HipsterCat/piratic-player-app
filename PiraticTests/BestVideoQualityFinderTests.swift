@@ -5,14 +5,16 @@ import KinoPubBackend
 @MainActor
 final class BestVideoQualityFinderTests: XCTestCase {
 
+  /// Every rung fits any screen the tests run on: the finder also caps the rung by the
+  /// device's own (828 px on an iPhone 11). The cap has its tests in `KinoPubProviderTests`.
   func testPrefersHighestResolutionHLS4() {
     let files = [
-      file(quality: "480p", h: 480, hls4: "https://cdn.example/480.m3u8"),
-      file(quality: "1080p", h: 1080, hls4: "https://cdn.example/1080.m3u8"),
+      file(quality: "360p", h: 360, hls4: "https://cdn.example/360.m3u8"),
       file(quality: "720p", h: 720, hls4: "https://cdn.example/720.m3u8"),
+      file(quality: "480p", h: 480, hls4: "https://cdn.example/480.m3u8"),
     ]
     XCTAssertEqual(BestVideoQualityFinder.findBestURL(for: files),
-                   "https://cdn.example/1080.m3u8")
+                   "https://cdn.example/720.m3u8")
   }
 
   func testSkipsEmptyHLS4Rungs() {
