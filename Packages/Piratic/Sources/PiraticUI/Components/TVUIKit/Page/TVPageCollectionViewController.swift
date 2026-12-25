@@ -1030,8 +1030,11 @@ public final class TVPageCollectionViewController: UIViewController {
     let header = UICollectionView.SupplementaryRegistration<TVPageHeaderView>(
       elementKind: TVPageLayout.headerKind
     ) { [weak self] view, _, indexPath in
-      guard let self, self.sections.indices.contains(indexPath.section) else { return }
-      let section = self.sections[indexPath.section]
+      // By the snapshot's section, like the cells: while a row is being inserted, the header of
+      // a row just scrolled in is asked for by its old index, and `sections` is already the
+      // new list. The scores stood under «Где смотреть», and every title below was one off.
+      guard let self, let id = self.dataSource.sectionIdentifier(for: indexPath.section),
+            let section = self.sectionsByID[id] else { return }
       view.configure(title: section.title ?? "", count: section.count, actions: section.headerActions)
       view.onChipOption = { [weak self] chip, option in self?.onChipOption?(chip, option) }
       view.onChipSelection = { [weak self] chip, selection in self?.onChipSelection?(chip, selection) }

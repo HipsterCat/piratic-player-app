@@ -188,6 +188,31 @@ final class TVPageHostedCellTests: XCTestCase {
     XCTAssertEqual(try frame(2).minY - collection.contentOffset.y, place, accuracy: 1)
   }
 
+  /// «Где смотреть» arrives in the moment the page scrolls down to the scores: their header is
+  /// drawn while the row is being inserted, and has to be drawn as their own.
+  func testARowArrivingMidScrollLeavesEveryTitleOnItsRow() throws {
+    let (page, collection) = try page()
+    func rows(_ names: [String]) -> [TVPageSection] {
+      [.hosted(id: "hero", height: 1080)] + names.map { name in
+        .posters(id: name, title: name, cards: (1...8).map { MediaCard(id: $0, posterURL: "", title: "T") })
+      }
+    }
+    page.apply(sections: rows(["Scores", "Cast", "Similar", "Facts"]), status: .content, animated: false)
+    settle(collection)
+    collection.setContentOffset(CGPoint(x: 0, y: 1000), animated: false)
+
+    let late = rows(["Watch", "Scores", "Cast", "Similar", "Facts"])
+    page.apply(sections: late, status: .content, animated: false)
+    settle(collection)
+
+    let paths = collection.indexPathsForVisibleSupplementaryElements(ofKind: TVPageLayout.headerKind)
+    XCTAssertGreaterThan(paths.count, 1)
+    for path in paths {
+      let header = collection.supplementaryView(forElementKind: TVPageLayout.headerKind, at: path)
+      XCTAssertEqual(header?.accessibilityLabel, late[path.section].title)
+    }
+  }
+
   /// The rows under the card go (a filter, a shorter list): the page ends sooner and stands at
   /// its new end, not past it with the card held where it was.
   func testRowsLeavingUnderTheFocusedCardDoNotLeaveThePagePastItsEnd() throws {
