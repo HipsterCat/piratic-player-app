@@ -1175,7 +1175,7 @@ struct TabsNavigationView: View {
             tvSidebarTab(place)
           }
         } header: {
-          Self.tvSidebarDivider("SidebarServices")
+          Self.tvSidebarDivider
         }
 
         TabSection {
@@ -1183,7 +1183,7 @@ struct TabsNavigationView: View {
             tvSidebarTab(place)
           }
         } header: {
-          Self.tvSidebarDivider("SidebarGenres")
+          Self.tvSidebarDivider
         }
       }
       .tabViewStyle(.sidebarAdaptable)
@@ -1192,10 +1192,8 @@ struct TabsNavigationView: View {
 
   /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a
   /// section's header (a `Divider` or a shape leaves nothing), and a section without one
-  /// has no gap at all (tvOS 27.3). VoiceOver reads the group's name.
-  private static func tvSidebarDivider(_ nameKey: String) -> Text {
-    Text(verbatim: "────────────").accessibilityLabel(Text(verbatim: nameKey.localized))
-  }
+  /// has no gap at all. Its accessibility label is dropped as well (tvOS 27.3).
+  private static var tvSidebarDivider: Text { Text(verbatim: "────────────") }
 
   private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
     sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && isShown($0) }
