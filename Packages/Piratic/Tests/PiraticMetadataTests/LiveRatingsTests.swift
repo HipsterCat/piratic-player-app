@@ -151,6 +151,36 @@ final class LiveRatingsTests: XCTestCase {
     live.merge(trakt)
     XCTAssertEqual(live.externalRatings.first { $0.kind == .rottenTomatoes }?.value, 95)
   }
+
+  /// «Снегурочка» (1952): Trakt relays the score of «Maiden» (2019), OMDb may copy it.
+  func testAnotherFilmsRottenTomatoesIsDroppedInAnyOrder() throws {
+    let dto = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt0045160","rotten_tomatoes":null,"letterboxd":{"value":3.41,"votes":588},"rejected":{"rottenTomatoes":"m/maiden"}}"#.utf8))
+    var live = TitleMetadata()
+    CriticsLiveRatingsSource.apply(dto, to: &live)
+    XCTAssertTrue(live.hasForeignRottenTomatoes)
+    var trakt = TitleMetadata()
+    trakt.externalRatings = [ExternalRating(kind: .trakt, value: 7, votes: 10),
+                             ExternalRating(kind: .rottenTomatoes, value: 98),
+                             ExternalRating(kind: .rottenTomatoesAudience, value: 95)]
+    var omdb = TitleMetadata()
+    omdb.externalRatings = [ExternalRating(kind: .rottenTomatoes, value: 98)]
+
+    var first = live
+    first.merge(trakt)
+    first.merge(omdb)
+    XCTAssertEqual(Set(first.externalRatings.map(\.kind)), [.letterboxd, .trakt])
+    var last = trakt
+    last.merge(omdb)
+    last.merge(live)
+    XCTAssertEqual(Set(last.externalRatings.map(\.kind)), [.letterboxd, .trakt])
+
+    let plain = try JSONDecoder().decode(CriticsLiveDTO.self, from: Data(#"{"imdb":"tt1","rotten_tomatoes":null}"#.utf8))
+    var other = TitleMetadata()
+    CriticsLiveRatingsSource.apply(plain, to: &other)
+    other.merge(trakt)
+    XCTAssertEqual(other.externalRatings.first { $0.kind == .rottenTomatoes }?.value, 98)
+  }
+
   func testCriticReviewsKeepThePublicationAndScoreApart() throws {
     let json = #"""
     {"imdb":"tt17055444","totals":{"metacritic":8},"reviews":[
