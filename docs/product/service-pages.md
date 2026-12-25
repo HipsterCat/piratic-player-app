@@ -6,7 +6,10 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Menu
 
-- On Mac «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
+- Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, «Не на Кинопабе», Загружено,
+  История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» waits in Edit), Сервисы. No «Коллекции»
+  section: «New Folder» is in Библиотека's header (Sasha, 2026-12-26). Rows carry the service's own mark.
+- iPad with one bookmark folder: «Закладки» is that folder under its name, and «Коллекции» does not repeat it.
 - iPad's sidebar draws a line in place of each group's name: Поиск, Главная, Подписки, Закладки; Сериалы,
   Фильмы, ТВ (and Весь каталог, Подборки when ticked); the services; the genres; Недосмотрено, Загружено,
   История; the folders. Edit still ticks and drags inside each group, and the closed top bar still prints
