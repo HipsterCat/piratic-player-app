@@ -1,11 +1,13 @@
 {
   "date": "2026-12-25",
   "kind": "fixed",
-  "platforms": ["mac"],
+  "platforms": [
+    "mac"
+  ],
   "ru": [
-    "Полоса прокрутки больше не перекрывает быстрые фильтры, их можно листать стрелками"
+    "Полоса прокрутки больше не перекрывает быстрые фильтры"
   ],
   "en": [
-    "The scroll bar no longer covers the quick filters; page through them with arrows"
+    "The scroll bar no longer covers the quick filters"
   ]
 }

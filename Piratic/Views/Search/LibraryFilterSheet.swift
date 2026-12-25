@@ -202,11 +202,9 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
     .scrollClipDisabled()
 #if os(macOS)
     // `.hidden` still draws a scroller for a mouse or "Always show scroll bars", and it lay
-    // across the second row (Sasha, 2026-12-25). The rails' hover arrows scroll it instead.
+    // across the second row. No paging arrows here either (Sasha, 2026-12-25): the tag cut
+    // by the edge says there is more, and a mouse scrolls it with Shift + wheel.
     .scrollIndicators(.never)
-    .horizontalPagingArrows()
-    // The margins of the page under the sheet are not the sheet's.
-    .environment(\.pageMargins, nil)
 #else
     .scrollIndicators(.hidden)
 #endif
