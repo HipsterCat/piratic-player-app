@@ -1,0 +1,18 @@
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+Xcode 26.6
+Build version 17F113
+post access: true
+2026-12-25 19:06:34.593 system_profiler[6743:24725] Device PreExisted [00000001000002f1] Apple Paravirtual device
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+== sys ee794eb1a3ce148a0f9b7509f6daee15de3afc1f 19:06:34
+sys      look                   row=3
+sys      dark                   row=3
+To https://github.com/HipsterCat/piratic-player-app
+ * [new reference]       ca89fadf48f1f0d300698354b16ed3ac653d83c0 -> refs/walk-logs/walk-51833160051-macos-26-intel-sys
+sys      look                   row=3
+sys      dark                   row=3
+== tests 19:19:37
+    builtin-copyPlist --validate --convert xml1 --macro-expansion WRAPPEDPRODUCTNAME PiraticUITests-Runner --macro-expansion WRAPPEDPRODUCTBUNDLEIDENTIFIER com.soda.kinopub.uitests.xctrunner --macro-expansion TESTPRODUCTNAME PiraticUITests --macro-expansion TESTPRODUCTBUNDLEIDENTIFIER com.soda.kinopub.uitests --copy-value UIDeviceFamily /tmp/walk/dd/Build/Products/Debug/PiraticUITests-Runner.app/Contents/PlugIns/PiraticUITests.xctest/Contents/Info.plist --outdir /tmp/walk/dd/Build/Products/Debug/PiraticUITests-Runner.app/Contents -- /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Xcode/Agents/XCTRunner.app/Contents/Info.plist
+** TEST FAILED **
