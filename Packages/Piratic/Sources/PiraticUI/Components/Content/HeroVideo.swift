@@ -580,10 +580,11 @@ public final class TrailerLayerHostView: UIView {
 /// `onChange` and the layer are read and written on the main queue only.
 final class TrailerLayerReadiness: NSObject, @unchecked Sendable {
   /// After each change is applied, on the main queue.
-  var onChange: (@MainActor () -> Void)?
+  @MainActor var onChange: (@MainActor () -> Void)?
   private var observation: NSKeyValueObservation?
   private var playerObservation: NSKeyValueObservation?
 
+  @MainActor
   func attach(to layer: AVPlayerLayer) {
     layer.opacity = layer.isReadyForDisplay ? 1 : 0
     observation = layer.observe(\.isReadyForDisplay, options: [.new]) { [weak self] layer, _ in
@@ -604,6 +605,7 @@ final class TrailerLayerReadiness: NSObject, @unchecked Sendable {
     }
   }
 
+  @MainActor
   private static func apply(_ layer: AVPlayerLayer) {
     let target: Float = layer.isReadyForDisplay ? 1 : 0
     guard layer.opacity != target else { return }
