@@ -153,7 +153,13 @@ enum PlaybackLanguageList {
     }
   }
 
-  /// What an unchanged list is made of: the app's language, then the system's own list.
+  /// What an unchanged list is made of: this device's languages and those of the viewer's
+  /// other devices (`DeviceLanguages`).
+  static var defaultLanguages: [String] {
+    DeviceLanguages.shared.merged(with: systemLanguages)
+  }
+
+  /// This device's part: the app's language, then the system's own list.
   ///
   /// `Locale.preferredLanguages` cannot answer this: `AppLanguage` writes the interface
   /// language alone into the app's `AppleLanguages`, so in here it is that one language —
@@ -178,8 +184,8 @@ enum PlaybackLanguageList {
   static func languages(_ kind: Kind) -> [String] {
     let settings = PlaybackLanguagePreferences.current
     switch kind {
-    case .audio: return settings.resolvedAudioLanguages(system: systemLanguages)
-    case .subtitles: return settings.resolvedSubtitleLanguages(system: systemLanguages)
+    case .audio: return settings.resolvedAudioLanguages(system: defaultLanguages)
+    case .subtitles: return settings.resolvedSubtitleLanguages(system: defaultLanguages)
     case .downloadAudio, .downloadSubtitles:
       let stored = UserDefaults.standard.stringArray(forKey: key(kind)) ?? []
       guard stored.isEmpty else { return stored }

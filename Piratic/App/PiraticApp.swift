@@ -117,6 +117,8 @@ struct PiraticApp: App {
       _ = AppLanguage.shared
       // Before the first screen reads a setting another device changed meanwhile.
       SettingsCloudSync.shared.start()
+      // This device's languages, for the others' unchanged audio lists.
+      DeviceLanguages.shared.publish(PlaybackLanguageList.systemLanguages)
       // Sign-ins from the viewer's other devices: iCloud Keychain does not reach an Apple TV.
       AccountRelay.shared.start()
       // Card menus read follows off the main actor (`LocalFollowStore.isFollowed`), which

@@ -83,6 +83,7 @@ final class AppLanguage {
       UserDefaults.standard.set(code, forKey: Self.storageKey)
       UserDefaults.standard.set([code], forKey: "AppleLanguages")
       self.code = code
+      DeviceLanguages.shared.publish(PlaybackLanguageList.systemLanguages)
       Artwork.clearCaches()
     }
   }
