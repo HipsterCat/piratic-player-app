@@ -136,7 +136,7 @@ final class TrailerPreviewModel: ObservableObject {
   private var observations: Set<AnyCancellable> = []
 
   init() {
-    PlaybackSession.shared.$manager
+    PlaybackSession.shared.managerChanges
       .map { $0 != nil }
       .removeDuplicates()
       .sink { [weak self] active in

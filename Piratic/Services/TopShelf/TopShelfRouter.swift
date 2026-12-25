@@ -33,7 +33,7 @@ enum TopShelfRouter {
                 navigation.mainRoutes == [.detailsById(itemID)] else { return }
           let stamped = picked.stamped(season: found.number, mediaId: item.id,
                                        seriesTitle: picked.seriesTitle)
-          navigation.mainRoutes.append(.player(stamped, token: UUID()))
+          navigation.showPlayer(.player(stamped, token: UUID()), on: .home)
         } catch {
           Logger.app.error("Link: could not load \(itemID) S\(season)E\(episode) for playback: \(error)")
         }
@@ -53,7 +53,7 @@ enum TopShelfRouter {
         let (_, playable) = try await MediaCardMenuCoordinator.resolve(card, using: context.contentService)
         // The viewer may have moved on while the details loaded.
         guard navigation.mainRoutes == [.detailsById(itemID)] else { return }
-        navigation.mainRoutes.append(.titlePlayer(playable, token: UUID()))
+        navigation.showPlayer(.titlePlayer(playable, token: UUID()), on: .home)
       } catch {
         Logger.app.error("TopShelf: could not resolve \(itemID) for playback: \(error)")
       }
