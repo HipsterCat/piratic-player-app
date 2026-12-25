@@ -17,3 +17,4 @@ and as the `kinomail` key of `/v1/ratings/all`.
   year ±1; a different IMDb id on the page rejects it.
 - robots.txt keeps crawlers out of `/search/`: it is asked only for a title a viewer opens, the
   match kept 30 days (a miss 7), the score a day. Do not walk the catalogue.
+- A page set by hand in Title IDs also gives its stills (textless backdrops) and poster to Change Images.
