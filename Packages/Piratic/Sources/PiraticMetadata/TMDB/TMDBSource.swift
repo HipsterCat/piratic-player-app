@@ -950,6 +950,7 @@ public final class TMDBSource: MetadataSource, Sendable {
       ?? credit.roles?.compactMap(\.episodeCount).max()
     return CastMember(
       name: name,
+      localizedName: credit.latinName,
       character: credit.primaryCharacter,
       photo: imageURL(path: credit.profilePath, size: .profileW185),
       department: credit.knownDepartmentOrActing,
@@ -964,6 +965,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     guard let name = credit.name, !name.isEmpty else { return nil }
     return CastMember(
       name: name,
+      localizedName: credit.latinName,
       character: credit.job,
       photo: imageURL(path: credit.profilePath, size: .profileW185),
       department: credit.department ?? credit.job,

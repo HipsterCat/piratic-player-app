@@ -26,7 +26,8 @@ enum DetailsEnrichmentPreferences {
     UserDefaults.standard.object(forKey: metadataFetchingKey) as? Bool ?? true
   }
 
-  /// Settings › Details › Characters: an animated title's characters rail (on by default).
+  /// Settings › Details › Characters: an animated title's characters rail, and a
+  /// series' cast drawn in their roles (on by default).
   static var isCharactersEnabled: Bool {
     UserDefaults.standard.object(forKey: DetailsEnrichmentItem.characters.enabledKey) as? Bool ?? true
   }

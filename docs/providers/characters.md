@@ -17,6 +17,14 @@ from Sasha's Mac at all; Shikimori's roles answer with Russian names. So when Ji
 worker builds the list from Shikimori alone and asks each character's page for its `seyu`
 (first 16, main ones first), `source: "shikimori"`.
 
+**A series' cast in their roles (Sasha, 2026-12-25: «включи вместо фото, так картинки будут как у
+эппл»).** A live-action series has no characters row: the same answer gives the cast rail its
+pictures (`MediaPresentationProfile.drawsCastInRole`, `TitleCharacter.art`). The card keeps the
+actor's name, role and episode count and opens the actor's page, which shows them as themselves; an
+actor whose character has no art keeps their own photo. Films keep photos. Measured the same day: 25
+of 26 well-known series have art for nearly all leads (Black Mirror has none); Russian series
+unchecked. Simkl's «Characters» are these very files.
+
 ## Where TheTVDB's characters come from
 
 TheTVDB keeps its own, community-edited character records: every series / movie has
