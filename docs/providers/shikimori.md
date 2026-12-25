@@ -64,3 +64,12 @@ mutations are not enough; prefer GraphQL for catalogue and list reads.
 ## Genre shelves of Anime (2026-12-23)
 
 `/api/animes?genre=&order=popularity` through the worker (`src/catalogs.js`, `/v1/lists/shikimori/anime-{popular|top|new}[-{genre}]`): Anime's genre shelves, which MyAnimeList's charts lack.
+
+## Page, users' score and frames (2026-12-25)
+
+Read by the worker for every anime with a MAL id (Shikimori's ids are MAL's), no key, `src/animeart.js`:
+
+| Endpoint | Used |
+| --- | --- |
+| `/api/animes/{id}` | `url`; `rates_scores_stats` (`[{name: 1…10, value}]`) → its users' own mean and votes. `score` is MAL's copy, not used |
+| `/api/animes/{id}/screenshots` | `[{original, preview}]` («Кадры») → `shikimori.screenshots` in `/v1/ratings/anime`, and backdrops in Change Images |
