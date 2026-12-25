@@ -2470,6 +2470,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.watchCountry = watchCountry
     copy.kinoPubCatalogID = kinoPubCatalogID
     copy.soap4meFiles = resolver.soap4meFiles
+    copy.soap4meFilesSeries = resolver.soap4meFilesSeries
     copy.likeCount = likeCount
     copy.dislikeCount = dislikeCount
     // Whole only: a shelf that failed or was still out is asked again on the next visit.
@@ -2645,6 +2646,7 @@ final class MediaItemModel: PlaybackTitle {
     appliedAlbumRating = copy.albumRating
     skipPreview = copy.skipPreview
     kinoPubCatalogID = copy.kinoPubCatalogID
+    resolver.soap4meFilesSeries = copy.soap4meFilesSeries
     resolver.soap4meFiles = copy.soap4meFiles
     if copy.watchCountry == requestedWatchCountry, WhereToWatchPreferences.isEnabled || external != nil {
       watchOffersAsked = copy.watchOffersAsked
@@ -5663,6 +5665,7 @@ struct TitlePageCopy {
   var watchCountry = ""
   var kinoPubCatalogID: Int?
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  var soap4meFilesSeries: Int?
   var likeCount = 0
   var dislikeCount = 0
   var shelves: Shelves?
