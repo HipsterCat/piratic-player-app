@@ -189,9 +189,7 @@ final class MediaServers {
       try await $0.open(copy, voice: voice, quality: quality, subtitles: subtitles)
     }
     Logger.app.info("media server \(source.kind.rawValue, privacy: .public): \(stream.isHLS ? "HLS" : "file", privacy: .public) of \(copy.container ?? "?", privacy: .public) \(copy.videoCodec ?? "?", privacy: .public)/\(voice?.codec ?? "?", privacy: .public) \(copy.qualityMark ?? "?", privacy: .public) quality=\(quality?.id ?? MediaServerQuality.originalID, privacy: .public) files=\(copies.count) voices=\(copy.voices.count) subtitles=\(copy.subtitles.count)+\(copy.embeddedSubtitles.count)")
-    let service = source.kind.title
-    var name = service
-    if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + service }
+    let name = source.kind.title
     // Asked for the server's address when it is used: it may have moved since.
     let session = ExternalVideo.Session { state, position, duration in
       guard let current = await TVSourceStore.shared.source(id: source.id) else { return }

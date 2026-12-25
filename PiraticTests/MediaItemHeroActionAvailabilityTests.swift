@@ -257,4 +257,18 @@ final class KinoPubEpisodeCopyTests: XCTestCase {
     XCTAssertEqual(found?.id, 9_003)
     XCTAssertEqual(found?.metadata.id, item.id)
   }
+
+  func testPlayerNamesAnEpisodeAsItsCardDoes() {
+    let named = MediaItemModel.episodeLine(season: 1, episode: 1, official: [
+      EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Судьба-злодейка")
+    ], sourceName: "Life's a Bitch")
+    XCTAssertTrue(named.hasSuffix(": Судьба-злодейка"), named)
+    let unnamed = MediaItemModel.episodeLine(season: 1, episode: 1, official: [], sourceName: "Life's a Bitch")
+    XCTAssertTrue(unnamed.hasSuffix(": Life's a Bitch"), unnamed)
+
+    let video = ExternalVideo(titleID: 1, titleName: "Король Фриско", name: "Rezka",
+                              streamURL: URL(fileURLWithPath: "/tmp/e.mp4"), userAgent: nil, sourceKey: "x",
+                              episodeLine: named)
+    XCTAssertEqual(video.displayTitle, "Король Фриско — \(named) · Rezka")
+  }
 }

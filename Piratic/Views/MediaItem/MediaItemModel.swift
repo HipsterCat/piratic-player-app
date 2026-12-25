@@ -2011,16 +2011,14 @@ final class MediaItemModel {
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
     guard let playback = await soap4mePlayback(sid: sid, season: season, episode: episode, eid: eid) else { return nil }
-    let number = String(format: "S%02dE%02d", season, episode)
-    let name = playback.title.map { "\(number) \($0)" } ?? number
-    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: nil,
                                  streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
                                  isHLS: Self.isPlaylist(playback.streamURL),
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
-                   season: season, episode: episode)
+                   season: season, episode: episode, sourceEpisodeName: playback.title)
   }
 
   /// soap4.me hands out films as HLS and episodes as MP4, or the other way round; only the
@@ -2219,10 +2217,25 @@ final class MediaItemModel {
   /// subtitles and the dub decided, skip times, and the resume point and the watched mark
   /// kept in kino.pub's place for it, when kino.pub carries it (Sasha, 2026-12-13: «почему
   /// разные плееры такие?»).
-  func asTitle(_ video: ExternalVideo, season: Int? = nil, episode: Int? = nil) -> ExternalVideo {
-    video.with(content: .title(season: season, episode: episode),
-               kinoPubMark: kinoPubMark(season: season, episode: episode),
-               title: mediaItem)
+  /// `sourceEpisodeName`: what the source itself calls the episode, shown only when the page
+  /// has no name for it (soap4.me gives English names, the card a Russian one).
+  func asTitle(_ video: ExternalVideo, season: Int? = nil, episode: Int? = nil,
+               sourceEpisodeName: String? = nil) -> ExternalVideo {
+    var line: String?
+    if let season, let episode {
+      line = Self.episodeLine(season: season, episode: episode, official: officialEpisodes,
+                              sourceName: sourceEpisodeName)
+    }
+    return video.with(content: .title(season: season, episode: episode),
+                      kinoPubMark: kinoPubMark(season: season, episode: episode),
+                      title: mediaItem, episodeLine: line)
+  }
+
+  /// An episode's number and the name its card shows, for the player.
+  static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?) -> String {
+    let names = official.filter { $0.seasonNumber == season && $0.episodeNumber == episode }.compactMap(\.name)
+    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names) ?? sourceName)
+      .formatted(.long)
   }
 
   /// kino.pub's place for a film, or for an episode in the official numbering (lined up
@@ -2410,8 +2423,7 @@ final class MediaItemModel {
       return FilmixPlayOutcome()
     }
     func video(_ file: FilmixFile, _ url: URL) -> ExternalVideo {
-      var name = "Filmix · \(file.displayName)"
-      if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
+      let name = episode == nil ? "Filmix · \(file.displayName)" : file.displayName
       return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
                                    streamURL: url, userAgent: nil,
                                    sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
@@ -2950,7 +2962,6 @@ final class MediaItemModel {
       }
       var name = "\(candidate.name)"
       if let voice { name += " · \(voice)" }
-      if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,
                            streamURL: found.url, userAgent: nil,
