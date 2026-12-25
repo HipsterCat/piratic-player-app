@@ -146,14 +146,15 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
         stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         leading, trailing
       ])
-      installExitGuide()
+      installExitGuide(in: container)
       installEntryGuide(below: container)
     }
 
-    private func installExitGuide() {
-      guard let bar = tabBarController?.tabBar, stack.isDescendant(of: bar) else { return }
+    /// In the container, never in the bar: UIKit throws «Cannot modify constraints for
+    /// UITabBar managed by a controller» when the page is left and the container goes.
+    private func installExitGuide(in container: UIView) {
       exitGuide.owningView?.removeLayoutGuide(exitGuide)
-      bar.addLayoutGuide(exitGuide)
+      container.addLayoutGuide(exitGuide)
       NSLayoutConstraint.activate([
         exitGuide.topAnchor.constraint(equalTo: stack.topAnchor),
         exitGuide.bottomAnchor.constraint(equalTo: stack.bottomAnchor),
