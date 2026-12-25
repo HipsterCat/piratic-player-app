@@ -59,5 +59,37 @@ final class PageBackdropVideoTests: XCTestCase {
     XCTAssertFalse(shown.hasPicture(of: PageBackdrop(id: "a", imageURLs: [poster])))
     XCTAssertFalse(shown.hasPicture(of: PageBackdrop(id: "b", imageURLs: [picture])))
   }
+
+  /// The picture decides light or dark, and the text over either reads.
+  func testTheMeshIsAsLightAsItsPicture() throws {
+    for (name, color, isLight) in [("sky", UIColor(red: 0.5, green: 0.75, blue: 0.95, alpha: 1), true),
+                                   ("night", UIColor(red: 0.05, green: 0.06, blue: 0.2, alpha: 1), false),
+                                   ("red", UIColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1), false)] {
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = 1
+      let image = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 36), format: format).image {
+        color.setFill()
+        $0.fill(CGRect(x: 0, y: 0, width: 64, height: 36))
+      }
+      let mesh = try XCTUnwrap(ArtworkMesh(image: XCTUnwrap(image.cgImage)))
+      XCTAssertEqual(mesh.isLight, isLight, name)
+      XCTAssertEqual(mesh.cells.count, 9)
+      for cell in mesh.toned(light: true) { XCTAssertGreaterThan(cell.luminance, 0.65, name) }
+      for cell in mesh.toned(light: false) { XCTAssertLessThan(cell.luminance, 0.37, name) }
+    }
+  }
+
+  /// «Без фона» and a page with no picture leave the scheme to the appearance; a light
+  /// picture turns the page light only once it is in.
+  func testThePageSchemeFollowsTheBackdrop() {
+    let pale = ArtworkColors(rawValue: "ddeeff,ddeeff,ddeeff,ddeeff")
+    let colors = PageBackdrop(id: "a", imageURLs: [], usesColors: true, meshColors: pale)
+    XCTAssertEqual(PageBackdropHost.Shown(backdrop: colors).pageScheme, .dark)
+    XCTAssertEqual(PageBackdropHost.Shown(backdrop: colors, isSettled: true).pageScheme, .light)
+    XCTAssertNil(PageBackdropHost.Shown(backdrop: PageBackdrop(id: "a", imageURLs: []), isSettled: true).pageScheme)
+    var plain = colors
+    plain.plainDetails = true
+    XCTAssertNil(PageBackdropHost.Shown(backdrop: plain, isSettled: true).pageScheme)
+  }
 }
 #endif

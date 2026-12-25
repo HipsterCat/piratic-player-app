@@ -56,6 +56,9 @@ public struct TVPage: View {
   public let onReachesLastFocusTarget: (() -> Void)?
   /// A new value moves focus, already in the page, to that section.
   public let focusRequest: TVPageFocusRequest?
+  /// Light or dark for everything on the page, hosted views too, when its background is not
+  /// the app's appearance (`PageBackdropStage.pageScheme`). Nil follows the appearance.
+  public let pageScheme: ColorScheme?
 
   @State private var belowTop = false
   @StateObject private var bridge = TVPageMenuBackBridge()
@@ -79,7 +82,8 @@ public struct TVPage: View {
               hosted: [String: AnyView] = [:],
               claimsInitialFocus: Bool = true,
               onReachesLastFocusTarget: (() -> Void)? = nil,
-              focusRequest: TVPageFocusRequest? = nil) {
+              focusRequest: TVPageFocusRequest? = nil,
+              pageScheme: ColorScheme? = nil) {
     self.sections = sections
     self.status = status
     self.sideInset = sideInset
@@ -100,6 +104,7 @@ public struct TVPage: View {
     self.claimsInitialFocus = claimsInitialFocus
     self.onReachesLastFocusTarget = onReachesLastFocusTarget
     self.focusRequest = focusRequest
+    self.pageScheme = pageScheme
     self.hostedStamp = UUID()
   }
 
@@ -129,6 +134,7 @@ public struct TVPage: View {
       claimsInitialFocus: claimsInitialFocus,
       onReachesLastFocusTarget: onReachesLastFocusTarget,
       focusRequest: focusRequest,
+      pageScheme: pageScheme,
       belowTop: $belowTop,
       bridge: bridge
     )
@@ -187,6 +193,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let claimsInitialFocus: Bool
   let onReachesLastFocusTarget: (() -> Void)?
   let focusRequest: TVPageFocusRequest?
+  let pageScheme: ColorScheme?
   @Binding var belowTop: Bool
   let bridge: TVPageMenuBackBridge
   @Environment(\.titleImageRoute) private var titleImageRoute
@@ -224,6 +231,8 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   }
 
   private func bind(_ controller: TVPageCollectionViewController) {
+    let style = UIUserInterfaceStyle(pageScheme)
+    if controller.overrideUserInterfaceStyle != style { controller.overrideUserInterfaceStyle = style }
     controller.accessibilityID = accessibilityID
     controller.onSelect = onSelect
     controller.onChipOption = onChipOption
