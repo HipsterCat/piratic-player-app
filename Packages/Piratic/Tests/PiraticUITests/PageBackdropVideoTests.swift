@@ -75,7 +75,7 @@ final class PageBackdropVideoTests: XCTestCase {
       XCTAssertEqual(mesh.isLight, isLight, name)
       XCTAssertEqual(mesh.cells.count, 9)
       for cell in mesh.toned(light: true) { XCTAssertGreaterThan(cell.luminance, 0.65, name) }
-      for cell in mesh.toned(light: false) { XCTAssertLessThan(cell.luminance, 0.37, name) }
+      for cell in mesh.toned(light: false) { XCTAssertLessThan(cell.contrastLuminance, 0.065, name) }
     }
   }
 

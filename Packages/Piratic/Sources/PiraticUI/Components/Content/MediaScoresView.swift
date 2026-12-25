@@ -286,7 +286,17 @@ public struct MediaScoreLogo: View {
   /// on the hero's scrim (Sasha, 2026-11-28).
   private var drawsAsTemplate: Bool {
     // Roger Ebert's and Shikimori's marks are one black shape: the same treatment (Sasha, 2026-11-29).
-    style == .template || assetName == "kinopub_small" || assetName == "rogerebert" || assetName == "shikimori"
+    if drawsInkTMDB { return true }
+    return style == .template || assetName == "kinopub_small" || assetName == "rogerebert" || assetName == "shikimori"
+  }
+
+  /// TMDB's teal line mark lost its letters on a light title page the colour of a sky.
+  private var drawsInkTMDB: Bool {
+#if os(tvOS)
+    source == .tmdb && style == .line && colorScheme == .light
+#else
+    false
+#endif
   }
 
   private var assetName: String {
