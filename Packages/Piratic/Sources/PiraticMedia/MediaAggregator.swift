@@ -208,7 +208,8 @@ public enum MediaAggregator {
     // (`EpisodeTitle.preferred`): kino.pub names fresh episodes in English only.
     if first.kind == .episode {
       let names = ranked(.title).compactMap { fragment in
-        EpisodeTitle.meaningful(fragment.entity.title).map { (name: $0, source: fragment.source) }
+        EpisodeTitle.meaningful(fragment.entity.title, number: fragment.entity.episodeNumber)
+          .map { (name: $0, source: fragment.source) }
       }
       let chosen = EpisodeTitle.inLanguage(names, text: \.name, language: language)
       entity.title = chosen?.name

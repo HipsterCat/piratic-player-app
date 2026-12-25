@@ -34,7 +34,8 @@ public struct Episode: Codable, Hashable, Identifiable, Sendable {
 
   /// The name to show: the one the title page settled on (`EpisodeNames`), else kino.pub's.
   public var displayName: String? {
-    EpisodeNames.shared.name(for: id) ?? EpisodeTitle.localized(title)
+    EpisodeTitle.meaningful(EpisodeNames.shared.name(for: id), number: number)
+      ?? EpisodeTitle.localized(title, number: number)
   }
 
   public var fixedTitle: String {

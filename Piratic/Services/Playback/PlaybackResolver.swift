@@ -322,7 +322,7 @@ final class PlaybackResolver {
   /// An episode's number and the name its card shows, for the player.
   static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?) -> String {
     let names = official.filter { $0.seasonNumber == season && $0.episodeNumber == episode }.compactMap(\.name)
-    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names) ?? sourceName)
+    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names, number: episode) ?? sourceName)
       .formatted(.long)
   }
 

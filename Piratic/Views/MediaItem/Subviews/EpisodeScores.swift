@@ -66,7 +66,7 @@ extension EpisodeScores {
       if let coming, position >= coming { continue }
       guard position.season > 0, let first = same.first,
             var episode = SeasonsRailView.enrichedSchedule(first, from: same), !episode.isUpcoming else { continue }
-      episode.name = KinoEpisodeGrid.preferredName(same.compactMap(\.name))
+      episode.name = KinoEpisodeGrid.preferredName(same.compactMap(\.name), number: position.episode)
       episodes[position] = episode
     }
     let cells = episodes.compactMap { position, episode in
@@ -128,7 +128,8 @@ final class EpisodeScoresModel {
   }
 
   func name(_ position: EpisodeScores.Position) -> String? {
-    EpisodeTitle.meaningful(loaded?.episodes[position]?.name) ?? EpisodeTitle.meaningful(details[position]?.name)
+    EpisodeTitle.meaningful(loaded?.episodes[position]?.name, number: position.episode)
+      ?? EpisodeTitle.meaningful(details[position]?.name, number: position.episode)
   }
 
   /// «6 сезон, 9 серия»; the number alone in a series of one season.

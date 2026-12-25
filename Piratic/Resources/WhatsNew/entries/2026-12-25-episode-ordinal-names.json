@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "tv"
+  ],
+  "ru": [
+    "«Первая серия» и «1-я» больше не выдаются за название: просто «1 серия»"
+  ],
+  "en": [
+    "“First Episode” and “1st” no longer pass for a name: just “Episode 1”"
+  ]
+}

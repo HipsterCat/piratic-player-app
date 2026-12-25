@@ -162,7 +162,7 @@ extension SeasonsRailView {
     return rows.keys.sorted().compactMap { number in
       guard let same = rows[number], let first = same.first,
             var schedule = Self.enrichedSchedule(first, from: same) else { return nil }
-      schedule.name = KinoEpisodeGrid.preferredName(same.compactMap(\.name))
+      schedule.name = KinoEpisodeGrid.preferredName(same.compactMap(\.name), number: number)
       return .unavailable(season: season, schedule: schedule)
     }
   }
@@ -400,7 +400,7 @@ extension SeasonsRailView {
         ?? (episode.showsWatched ? .watched : .unwatched)
     case .unavailable:
       let state = MissingEpisodeAirState(airDate: schedule.airDate)
-      name = EpisodeTitle.meaningful(schedule.name)
+      name = EpisodeTitle.meaningful(schedule.name, number: schedule.episodeNumber)
       date = isOutUndated(schedule) ? nil : state.caption(withTime: false)
       mark = marked.contains(Self.number(schedule)) ? .watched
         : isOut(schedule) || playsElsewhere(schedule) ? .unwatched : .upcoming
