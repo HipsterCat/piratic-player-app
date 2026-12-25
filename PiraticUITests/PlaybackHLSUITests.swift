@@ -93,10 +93,39 @@ final class PlaybackHLSUITests: XCTestCase {
     try playCard("awaiting", remembering: "soap4me", sourceAnswers: true, expecting: "soap4me")
   }
 
-  /// A source with nothing here (signed out) leaves the card to Кинопаб, and stays the pick.
-  func testCardPlaysKinoPubWhenTheSourceHasNothing() throws {
-    try playCard("film", remembering: "soap4me", sourceAnswers: false, expecting: nil)
+  /// A source with nothing here (signed out): nothing plays by itself, the alert offers
+  /// Кинопаб and the viewer picks it.
+  func testCardOffersKinoPubWhenTheSourceHasNothing() throws {
+    let app = launchCard("film", remembering: "soap4me", sourceAnswers: false)
+    defer { app.terminate() }
+    let kinoPub = try waitForOffer(app)
+#if os(tvOS)
+    // The first of the alert's buttons.
+    for _ in 0..<4 where !kinoPub.hasFocus {
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 0.5)
+    }
+    XCTAssertTrue(kinoPub.hasFocus, "the remote never reached «Смотреть на Кинопабе»")
+    XCUIRemote.shared.press(.select)
+#else
+    kinoPub.tap()
+#endif
+    try expectPlaying(app, source: nil)
+  }
+
+  /// An alert left without a pick does not change where the title goes on.
+  func testSourceWithNothingStaysThePick() throws {
+    let app = launchCard("film", remembering: "soap4me", sourceAnswers: false)
+    _ = try waitForOffer(app)
+    app.terminate()
     try playCard("film", remembering: nil, sourceAnswers: true, expecting: "soap4me")
+  }
+
+  private func waitForOffer(_ app: XCUIApplication) throws -> XCUIElement {
+    let kinoPub = app.alerts.buttons["Смотреть на Кинопабе"].firstMatch
+    XCTAssertTrue(kinoPub.waitForExistence(timeout: 45), "the alert never offered Кинопаб")
+    XCTAssertFalse(app.staticTexts["piratic.player.probe"].exists, "something played by itself")
+    return kinoPub
   }
 
   func testCardStaysOnKinoPubWhenItWasLast() throws {
@@ -105,6 +134,12 @@ final class PlaybackHLSUITests: XCTestCase {
 
   private func playCard(_ fixture: String, remembering source: String?, sourceAnswers: Bool,
                         expecting expected: String?) throws {
+    let app = launchCard(fixture, remembering: source, sourceAnswers: sourceAnswers)
+    defer { app.terminate() }
+    try expectPlaying(app, source: expected)
+  }
+
+  private func launchCard(_ fixture: String, remembering source: String?, sourceAnswers: Bool) -> XCUIApplication {
     let stream = Self.streams["basic-ts"]!
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
@@ -117,8 +152,7 @@ final class PlaybackHLSUITests: XCTestCase {
     if let source { app.launchArguments += ["-PIRATICFixtureSource", source] }
     if sourceAnswers { app.launchArguments += ["-PIRATICFixtureSourceStream", stream] }
     app.launch()
-    defer { app.terminate() }
-    try expectPlaying(app, source: expected)
+    return app
   }
 
 #if os(iOS)

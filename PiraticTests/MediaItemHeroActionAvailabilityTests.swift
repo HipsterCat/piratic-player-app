@@ -212,7 +212,7 @@ final class WhereToWatchPopupGroupsTests: XCTestCase {
   func testRussiaFirstRestFolded() {
     let groups = WhereToWatchPreferences.groups(world, country: "RU")
     XCTAssertEqual(groups.inApp.map(\.id), ["soap4me"], "soap4.me works from any country")
-    XCTAssertEqual(groups.online.map(\.id), ["vkvideo", "rutube", "site"])
+    XCTAssertEqual(groups.online.map(\.id), WhereToWatchPreferences.onlineProviders + ["site"])
     XCTAssertEqual(groups.local.map(\.id), ["kp:Яндекс", "117"], "free first")
     XCTAssertEqual(groups.abroad.map(\.id), ["8", "10"])
   }

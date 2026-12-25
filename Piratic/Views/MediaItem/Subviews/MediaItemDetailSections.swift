@@ -8291,11 +8291,11 @@ enum WatchOfferText {
     [line(offer), flags(offer, country: country)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
   }
   /// The line under a service's name, on the page's card and in Play's sheet alike: in our
-  /// player (soap4.me) the bolt and «В Пиратике» first, on the same line (Sasha, 2026-11-30:
-  /// «болт символом»; 2026-12-05: the sheet said only «По подписке»).
+  /// player (soap4.me) «В Пиратике» first, on the same line (Sasha, 2026-12-05: the sheet said
+  /// only «По подписке»). No bolt before it (2026-12-25: «молния не нужна там»).
   static func caption(_ offer: WatchOffer, country: String, inApp: Bool) -> Text {
     if inApp {
-      Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line(offer).lowercased(with: .current))")
+      Text(verbatim: "WatchOffer_InApp".localized + " · " + line(offer).lowercased(with: .current))
     } else {
       Text(verbatim: line(offer, country: country))
     }
@@ -9625,11 +9625,8 @@ private struct WatchOfferLabel<Logo: View>: View {
            maxHeight: .infinity, alignment: .leading)
   }
 
-  /// The bolt stays: it tells what plays here from what opens elsewhere.
   private func factsLine(_ facts: TitlePlaybackFacts) -> some View {
     HStack(spacing: 8) {
-      Image(systemName: "bolt.fill")
-        .accessibilityLabel(Text("WatchOffer_InApp"))
       TitlePlaybackItems(facts: facts)
     }
     .lineLimit(1)
@@ -9937,7 +9934,7 @@ private struct KinoPubConnectCard: View {
   }
 }
 
-/// The kino.pub card's face: its mark, «KinoPub» and «⚡ В Пиратике · …», as every service's.
+/// The kino.pub card's face: its mark, «KinoPub» and «В Пиратике · …», as every service's.
 private struct KinoPubWatchLabel: View {
   let line: String
   var facts: TitlePlaybackFacts? = nil
@@ -9963,7 +9960,7 @@ private struct KinoPubWatchLabel: View {
   private var cardBody: some View {
     BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
       WatchOfferLabel(title: Text("KinoPub"),
-                      caption: Text("\(Image(systemName: "bolt.fill")) \(Text("WatchOffer_InApp")) · \(line.lowercased(with: .current))"),
+                      caption: Text(verbatim: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current)),
                       facts: facts) { size in
         KinoPubAppIcon(size: size)
       }

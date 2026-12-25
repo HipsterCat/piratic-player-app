@@ -22,6 +22,11 @@ struct MediaItemReviewsTVPage: View {
 
   @State private var selectedReview: Review?
 
+  /// Кинопаб's thumb, asked from its tile here: the title page under this one can't present.
+  @State private var showsVoteChoice = false
+  @State private var showsVoteLocked = false
+  private var titleModel: MediaItemModel? { opened.source?.model }
+
   /// A MyShows film's comments, which the title page only counts.
   @State private var lateReviews: [Review] = []
   @State private var criticReviews: [Review] = []
@@ -38,6 +43,9 @@ struct MediaItemReviewsTVPage: View {
            accessibilityID: "piratic.page.reviews",
            onSelect: { _, item in select(item) })
       .mediaReviewSheet($selectedReview, item: payload.item)
+      .modifier(VoteChoicePresentation(isPresented: $showsVoteChoice, isLocked: $showsVoteLocked,
+                                       onVote: { titleModel?.vote(up: $0) }))
+      .hudToast(Binding(get: { titleModel?.hero.hudToast }, set: { titleModel?.hero.hudToast = $0 }))
       .onChange(of: payload.reviews, initial: true) { _, reviews in
         let shown = Set((opened.reviews + joinedReviews).map(\.id))
         joinedReviews += reviews.filter { !shown.contains($0.id) }.interleaved(by: ReviewSourceKey.init)
@@ -55,16 +63,11 @@ struct MediaItemReviewsTVPage: View {
   /// The viewers' sources, the critics' sources and the reviews, the side the card that led
   /// here names first (Sasha, 2026-11-09).
   private var tabbedSections: [TVPageSection] {
-    let input = MediaItemTVSections.Input(mediaItem: payload.item, metadata: payload.metadata,
-                                          likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
-    let scores = RatingSources.scores(for: payload.item, metadata: payload.metadata,
-                                      likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
-      .filter { !$0.isPlaceholder }
     let summaries = RatingSources.summaries(for: payload.item, metadata: payload.metadata,
                                             likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
     func strip(_ id: String, _ summary: ScoreSummary?, critics: Bool) -> [TVPageSection] {
-      let tiles = scores.filter { RatingSources.isCritic($0.logo) == critics }
-        .map { TVPageItem.info(.rating(MediaItemTVSections.rating($0, input))) }
+      let tiles = Self.tiles(payload, myVote: titleModel?.hero.myVote ?? .none, critics: critics)
+        .map { TVPageItem.info(.rating($0)) }
       guard !tiles.isEmpty else { return [] }
       return [.strip(id: id, title: summary?.title, count: summary?.subtitle,
                      groups: [TVPageGroup(id: "\(id)-scores", title: nil, columns: 6, items: tiles)])]
@@ -74,6 +77,18 @@ struct MediaItemReviewsTVPage: View {
     let verdicts = consensus
     // The reviews are both sides' in one grid (Sasha, 2026-12-23), so they follow both.
     return (payload.tab == .critics ? critics + viewers : viewers + critics) + verdicts + sections
+  }
+
+  /// One side's scores. Кинопаб's stands even before anyone has voted: its tile is the vote.
+  static func tiles(_ payload: RatingsAndReviews, myVote: MediaItemUserVote,
+                    critics: Bool) -> [TVPageInfoCard.Rating] {
+    var input = MediaItemTVSections.Input(mediaItem: payload.item, metadata: payload.metadata,
+                                          likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
+    input.myVote = myVote
+    return RatingSources.scores(for: payload.item, metadata: payload.metadata,
+                                likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
+      .filter { RatingSources.isCritic($0.logo) == critics && (!$0.isPlaceholder || $0.logo == .kinopub) }
+      .map { MediaItemTVSections.rating($0, input) }
   }
 
   /// Rotten Tomatoes' one-line verdicts beside each other, the viewers' and the critics', in
@@ -117,6 +132,10 @@ struct MediaItemReviewsTVPage: View {
     switch item {
     case .info(.review(let review)):
       selectedReview = review.presentation.review
+    case .info(.rating(let rating)) where rating.id == MediaItemTVSections.ID.kinoPubScore:
+      // Once: Кинопаб does not take a thumb back.
+      guard let titleModel else { return }
+      if titleModel.hero.myVote == .none { showsVoteChoice = true } else { showsVoteLocked = true }
     case .info(.rating(let rating)):
       let scores = RatingSources.scores(for: payload.item, metadata: payload.metadata,
                                         likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)

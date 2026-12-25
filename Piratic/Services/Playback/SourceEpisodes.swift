@@ -6,11 +6,9 @@
 import Foundation
 import KinoPubBackend
 import Observation
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
-#if os(tvOS)
-import PiraticMedia
-#endif
 
 /// The series behind an episode another source plays (soap4.me, Filmix, a server…), for the
 /// player's own lists: Episodes and Up Next on Apple TV, the Mac's sidebar. Numbered the
@@ -90,7 +88,10 @@ final class SourceEpisodes {
     isWatching = true
     withObservationTracking {
       _ = title.officialEpisodes.count
-      if let sourceID { _ = title.resolver.has(playing, on: sourceID) }
+      if let sourceID {
+        _ = title.resolver.has(playing, on: sourceID)
+        _ = title.resolver.listed(on: sourceID)
+      }
     } onChange: {
       Task { @MainActor [weak self] in
         guard let self else { return }
@@ -124,7 +125,30 @@ final class SourceEpisodes {
     }
   }
 
-  private var official: [EpisodeSchedule] { OfficialSeasons.merging(title.officialEpisodes, grid) }
+  /// The seasons' episodes, and what only the source lists: a show the guides do not know is
+  /// still episodes there (Rutube's nine, Sasha 2026-12-25).
+  private var official: [EpisodeSchedule] {
+    var known = OfficialSeasons.merging(title.officialEpisodes, grid)
+    if known.isEmpty { known = kinoPubNumbered }
+    var numbers = Set(known.map { Self.ownID(($0.seasonNumber, $0.episodeNumber)) })
+    let listed = (sourceID.map { title.resolver.listed(on: $0) } ?? [])
+      + [EpisodeSchedule(episodeNumber: playing.episode, seasonNumber: playing.season)]
+    return known + listed.filter { numbers.insert(Self.ownID(($0.seasonNumber, $0.episodeNumber))).inserted }
+  }
+
+  /// Кинопаб's own numbers, for a show no guide has: most of Lampac's sources say how many
+  /// episodes they hold, not which.
+  private var kinoPubNumbered: [EpisodeSchedule] {
+    guard !title.isExternal else { return [] }
+    return (title.mediaItem.seasons ?? []).flatMap { season in
+      season.episodes.map {
+        EpisodeSchedule(episodeNumber: $0.number, seasonNumber: season.number,
+                        name: EpisodeTitle.preferred(kinopub: $0.displayName, metadata: nil, number: $0.number),
+                        runtime: $0.duration >= 60 ? $0.duration / 60 : nil,
+                        still: $0.thumbnail.isEmpty ? nil : URL(string: $0.thumbnail))
+      }
+    }
+  }
 
   private func row(_ schedule: EpisodeSchedule, official: [EpisodeSchedule]) -> Row {
     let number = (season: schedule.seasonNumber, episode: schedule.episodeNumber)
@@ -169,6 +193,37 @@ extension PlaybackResolver {
       return serverTitles.isEmpty ? nil : serverHas(sourceID, season: season, episode: episode)
     default:
       return nil
+    }
+  }
+
+  /// The episodes the source itself lists, where it gives numbers.
+  func listed(on sourceID: String) -> [EpisodeSchedule] {
+    switch sourceID {
+    case "soap4me":
+      return soap4meFiles.filter { !$0.value.isEmpty }.keys.compactMap { key in
+        let numbers = key.split(separator: "x").compactMap { Int($0) }
+        return numbers.count == 2 ? EpisodeSchedule(episodeNumber: numbers[1], seasonNumber: numbers[0]) : nil
+      }
+    case "filmix":
+      return (filmixPost?.episodes ?? [:]).flatMap { season, episodes in
+        episodes.keys.map { EpisodeSchedule(episodeNumber: $0, seasonNumber: season) }
+      }
+    case "vkvideo":
+      return (onlineEpisodes?.vk ?? []).map {
+        EpisodeSchedule(episodeNumber: $0.episode, seasonNumber: $0.season, runtime: $0.duration.map { $0 / 60 })
+      }
+    case "rutube":
+      return (onlineEpisodes?.rutube ?? []).map {
+        EpisodeSchedule(episodeNumber: $0.episode, seasonNumber: $0.season, runtime: $0.duration.map { $0 / 60 })
+      }
+    case _ where MediaServers.sourceIDs.contains(sourceID):
+      return serverTitles.filter { $0.source.kind.rawValue == sourceID }.flatMap(\.episodes).flatMap { file in
+        (file.episode...max(file.episode, file.lastEpisode ?? file.episode)).map {
+          EpisodeSchedule(episodeNumber: $0, seasonNumber: file.season)
+        }
+      }
+    default:
+      return []
     }
   }
 }
@@ -232,6 +287,22 @@ extension SourceEpisodes {
   }
 
   private func stills(_ row: Row, pixelWidth: Int) -> (unique: URL?, kinoPub: URL?) {
+    let (unique, own) = plainStills(row, pixelWidth: pixelWidth)
+    guard EpisodeSpoilers.blursStill(progress: row.state.resumeFraction, isWatched: row.state.isWatched) else { return (unique, own) }
+    return (unique.map(EpisodeSpoilers.blurred), own.map(EpisodeSpoilers.blurred))
+  }
+}
+#endif
+
+extension SourceEpisodes {
+  /// The frames of the episode on screen, best first, for the player's Info.
+  func playingStills(pixelWidth: Int) -> [URL] {
+    guard let row = rows(season: playing.season).first(where: \.isPlaying) else { return [] }
+    let stills = plainStills(row, pixelWidth: pixelWidth)
+    return [stills.unique, stills.kinoPub].compactMap { $0 }
+  }
+
+  private func plainStills(_ row: Row, pixelWidth: Int) -> (unique: URL?, kinoPub: URL?) {
     var unique = row.schedule.still
     var own: URL?
     if let episode = row.kinoPub, let season = episode.metadata.season {
@@ -242,9 +313,6 @@ extension SourceEpisodes {
                                            tmdbStill: unique) ?? unique
     }
     // The tile draws its fallback only after a first picture failed, never in place of none.
-    unique = unique ?? own
-    guard EpisodeSpoilers.blursStill(progress: row.state.resumeFraction, isWatched: row.state.isWatched) else { return (unique, own) }
-    return (unique.map(EpisodeSpoilers.blurred), own.map(EpisodeSpoilers.blurred))
+    return (unique ?? own, own)
   }
 }
-#endif

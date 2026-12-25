@@ -397,7 +397,10 @@ struct PiraticApp: App {
       // as a filmography TMDB-only card opens it (`ExternalTitle`). Signed out too: the
       // page needs no kino.pub account. Runs again on sign-in, as the shell may remount.
       .task(id: authState.userState) {
-        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB") else { return }
+        // A launch argument comes decomposed («и» + breve for «й»), and the worker finds no
+        // episodes by such a name.
+        guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenTMDB")?
+          .precomposedStringWithCanonicalMapping else { return }
         let parts = raw.split(separator: ":", maxSplits: 2).map(String.init)
         let key = parts[0].split(separator: "/")
         guard key.count == 2, let tmdbID = Int(key[1]) else { return }

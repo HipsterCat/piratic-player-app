@@ -483,6 +483,8 @@ struct MediaItemView: View {
       .modifier(VoteChoicePresentation(
         isPresented: Binding(get: { itemModel.hero.showsVoteChoice },
                              set: { itemModel.hero.showsVoteChoice = $0 }),
+        isLocked: Binding(get: { itemModel.hero.showsVoteLockedNotice },
+                          set: { itemModel.hero.showsVoteLockedNotice = $0 }),
         onVote: { itemModel.vote(up: $0) }))
       .alert("MediaItem_VoteChoice".localized,
              isPresented: Binding(get: { itemModel.hero.showsVoteConfirm },
@@ -493,13 +495,6 @@ struct MediaItemView: View {
         Button("Cancel".localized, role: .cancel) {}
       } message: {
         Text("MediaItem_VoteLocked".localized)
-      }
-      .alert("MediaItem_VoteCastTitle".localized,
-             isPresented: Binding(get: { itemModel.hero.showsVoteLockedNotice },
-                                  set: { itemModel.hero.showsVoteLockedNotice = $0 })) {
-        Button("OK".localized, role: .cancel) {}
-      } message: {
-        Text("MediaItem_VoteCastBody".localized)
       }
 #if !os(tvOS)
       .downloadPrompts(itemModel)
@@ -3482,12 +3477,24 @@ extension View {
 }
 
 /// The vote chooser. tvOS's system dialog drops the image on a button, so the thumbs
-/// are drawn here. Everywhere else the system dialog keeps them.
-private struct VoteChoicePresentation: ViewModifier {
+/// are drawn here. Everywhere else the system dialog keeps them. With it, the reminder that
+/// a thumb already cast stays. The title page's, and Apple TV's ratings page's.
+struct VoteChoicePresentation: ViewModifier {
   @Binding var isPresented: Bool
+  @Binding var isLocked: Bool
   var onVote: (Bool) -> Void
 
   func body(content: Content) -> some View {
+    chooser(content)
+      .alert("MediaItem_VoteCastTitle".localized, isPresented: $isLocked) {
+        Button("OK".localized, role: .cancel) {}
+      } message: {
+        Text("MediaItem_VoteCastBody".localized)
+      }
+  }
+
+  @ViewBuilder
+  private func chooser(_ content: Content) -> some View {
 #if os(tvOS)
     content.fullScreenCover(isPresented: $isPresented) {
       VoteChoiceDialog(onUp: { choose(true) },

@@ -6366,7 +6366,6 @@ struct WhereToWatchTVSheet: View {
                   + "WatchOffer_SignInNeeded".localized.lowercased(with: .current))
     }
     if playsHere(offer) || hasLink {
-      // No bolt: only some of the rows that play here had it, and it made them taller.
       return Text(verbatim: saysInApp(offer)
         ? "WatchOffer_InApp".localized + " · " + WatchOfferText.line(offer).lowercased(with: .current)
         : WatchOfferText.line(offer, country: country))

@@ -64,6 +64,28 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(list.next()?.number.episode, 4)
   }
 
+  /// Rutube's card opens an episode as one of the series: the player lists what Rutube has,
+  /// an episode the guides do not know included.
+  func testRutubesEpisodesForThePlayer() throws {
+    let title = StubTitle(series())
+    let found = try JSONDecoder().decode(OnlineEpisodes.self, from: Data("""
+    {"rutube":{"episodes":[{"season":1,"episode":1,"id":"a"},{"season":1,"episode":3,"id":"b"},
+     {"season":1,"episode":9,"id":"c","duration":2700}]}}
+    """.utf8))
+    title.resolver.onlineEpisodes = found
+    let video = title.resolver.asTitle(ExternalVideo(titleID: title.mediaItem.id, titleName: "", name: "Rutube",
+                                                     streamURL: URL(fileURLWithPath: "/tmp/e.m3u8"), userAgent: nil,
+                                                     sourceKey: "online-rutube-a"), season: 1, episode: 1)
+    PlaybackAlternatives.shared.registerSeries(titleID: video.titleID, .init(title: title) { _, _, _ in .failed("") })
+    let list = try XCTUnwrap(SourceEpisodes(video: video, service: MetadataService(sources: [])))
+    XCTAssertEqual(list.sourceID, "rutube")
+    let rows = list.rows(season: 1)
+    XCTAssertEqual(rows.map(\.number.episode), Array(1...9))
+    XCTAssertEqual(rows.filter(\.isPlayable).map(\.number.episode), [1, 3, 9])
+    XCTAssertEqual(rows.last?.durationSeconds, 2_700)
+    XCTAssertEqual(list.next()?.number.episode, 3)
+  }
+
   /// A trailer has no episodes of its own to list.
   func testATrailerHasNoEpisodeList() {
     let title = StubTitle(series())
