@@ -30,6 +30,39 @@ final class EpisodeTitleTests: XCTestCase {
     XCTAssertEqual(EpisodeTitle.meaningful("\u{43}ерия ошибок"), "\u{43}ерия ошибок")
   }
 
+  /// Sasha, 2026-12-25: «1: Первая серия», «2: Вторая серия».
+  func testAnOrdinalOfTheSameNumberIsNotAName() {
+    let titles: [(String, Int)] = [
+      ("Первая серия", 1), ("Вторая серия", 2), ("Третья серия", 3), ("Четвёртая серия", 4),
+      ("Седьмой эпизод", 7), ("Третий выпуск", 3), ("Серия первая", 1), ("Вторая", 2),
+      ("Сороковая серия", 40), ("Двадцать первая серия", 21), ("Девяносто девятая серия", 99),
+      ("1-я", 1), ("2-я серия", 2), ("2я серия", 2), ("3-й эпизод", 3), ("10-ая серия", 10), ("5‑я серия", 5),
+      ("1st", 1), ("2nd Episode", 2), ("3rd episode", 3), ("11th Episode", 11),
+      ("First Episode", 1), ("The Second Episode", 2), ("Twenty-First Episode", 21),
+      ("Episode One", 1), ("Part Two", 2), ("Chapter Twenty-Two", 22),
+    ]
+    for (title, number) in titles {
+      XCTAssertNil(EpisodeTitle.meaningful(title, number: number), title)
+      XCTAssertEqual(EpisodeTitle.meaningful(title, number: number + 1), title, "another number")
+      XCTAssertEqual(EpisodeTitle.meaningful(title), title, "number unknown")
+    }
+    XCTAssertEqual(EpisodeText(season: nil, number: 2, name: "Вторая серия").listItem(language: .ru), "2 серия")
+    XCTAssertEqual(EpisodeText(season: nil, number: 2, name: "2nd Episode").listItem(language: .en), "Episode 2")
+  }
+
+  func testANameWithAnOrdinalAndMoreIsKept() {
+    for title in ["Первая кровь", "Первая серия, последняя ночь", "First Blood", "One", "No One",
+                  "1 и 1 серия", "Первая и вторая серия", "Part One: Pilot", "The One"] {
+      XCTAssertEqual(EpisodeTitle.meaningful(title, number: 1), title)
+    }
+  }
+
+  func testAnOrdinalLosesToARealName() {
+    XCTAssertEqual(EpisodeTitle.preferred(kinopub: "Первая серия", metadata: "Свежая кровь", number: 1, language: .ru),
+                   "Свежая кровь")
+    XCTAssertEqual(EpisodeTitle.localized("Первая серия / Pilot", number: 1, language: .ru), "Pilot")
+  }
+
   func testARealNameIsKept() {
     for title in ["Pilot", "Goodbye Earl", "Эпизод с Ревеккой", "Серия ошибок",
                   "Part of the Plan", "Зима близко"] {

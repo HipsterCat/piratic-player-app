@@ -271,8 +271,6 @@ struct MacNavigationHistoryButtons: View {
       return (bookmark.title, "bookmark")
     case .season(let season):
       return (season.title.isEmpty ? place.title : season.title, "tv")
-    case .titleSeason(let season):
-      return (season.title, "tv")
     case .ratingsAndReviews(let payload):
       return (payload.item.displayTitle, "star")
     case .episodeScores(let payload):

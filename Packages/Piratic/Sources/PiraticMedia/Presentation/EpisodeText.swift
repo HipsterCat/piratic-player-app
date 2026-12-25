@@ -16,7 +16,7 @@ public struct EpisodeText: Hashable, Sendable {
     let isSoleFirstSeason = seasonCount == 1 && season == 1
     self.season = isSoleFirstSeason ? nil : season
     self.number = number
-    self.name = EpisodeTitle.meaningful(name)
+    self.name = EpisodeTitle.meaningful(name, number: number)
   }
 
   public func formatted(_ length: TextLength, language: MediaLanguage = .current) -> String {
