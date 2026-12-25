@@ -119,8 +119,10 @@ public struct MediaCardsListView: View {
     }
   }
 
+  /// Trailers keep the one gutter: their cards are then as wide as the row's, and «Цифровой
+  /// релиз 25 декабря» is not cut on iPad.
   private var columnSpacing: CGFloat {
-    widensStillSpacing ? metrics.gutter * 1.5 : metrics.gutter
+    widensStillSpacing && cards.first?.trailer == nil ? metrics.gutter * 1.5 : metrics.gutter
   }
 
   private var rowSpacing: CGFloat {
