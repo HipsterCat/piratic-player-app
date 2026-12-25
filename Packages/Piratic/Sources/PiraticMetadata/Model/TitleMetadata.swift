@@ -1099,6 +1099,13 @@ public struct TrailerRef: Sendable, Hashable {
     return URL(string: "https://i.ytimg.com/vi/\(key)/hqdefault.jpg")
   }
 
+  /// What the rail shows while a changed list is checked: never fewer cards than are up
+  /// already, until the check is done.
+  public static func shownWhileChecking(_ shown: [TrailerRef], checked: [TrailerRef],
+                                        needsCheck: Bool) -> [TrailerRef] {
+    needsCheck && checked.count < shown.count ? shown : checked
+  }
+
   /// The title page's videos rail: YouTube only (that is where a press goes), in the app's
   /// language, English and the title's original language — no others (Sasha, 2026-11-04).
   /// Ordered by that language preference, then trailers before teasers before the rest,
