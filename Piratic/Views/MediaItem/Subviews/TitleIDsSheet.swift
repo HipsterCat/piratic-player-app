@@ -3,10 +3,10 @@
 //  Piratic
 //
 //  "Title IDs": the external ids the worker stores for a title, as a form: the KV card's
-//  and our own title table's (D1 title_key). Its rows are the worker's table of services
-//  (`/v1/services`, `ServiceCatalog`): every source we can hold an id of (Sasha 2026-12-19:
-//  «позволим мне вводить в поле в идентификаторах все что в теории мы храним»), each with how
-//  it was found. On open it looks again at every page the page's sources point at (the scores'
+//  and our own title table's (D1 title_key). A link pasted on top goes to its service, any of
+//  the worker's table (`/v1/services`, `ServiceCatalog`), and only the services that have an id
+//  get a row (Sasha 2026-12-25: «не надо сразу все поля… просто через ссылку норм будет»), each
+//  with how it was found. On open it looks again at every page the page's sources point at (the scores'
 //  pages, «Где смотреть», Trakt) and lists them as «Найдено сейчас», each with the title its page
 //  gives itself; a press opens the page, the row menu (long press, right click) confirms or rejects
 //  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
@@ -41,6 +41,11 @@ struct TitleIDsSheet: View {
   @State private var phase: Phase = .loading
   @State private var loaded = WorkerTitleIDs(ids: [:], kind: nil)
   @State private var fields: [String: String] = [:]
+  /// The fields as the form opened: the worker's ids and the ones the page knows.
+  @State private var opened: [String: String] = [:]
+  /// Services with a row: the ones that had an id, and the ones given one here. A field
+  /// emptied while editing keeps its row.
+  @State private var shown: Set<String> = []
   @State private var kind = "show"
   @State private var isSaving = false
   @State private var error: String?
@@ -92,6 +97,7 @@ struct TitleIDsSheet: View {
       .init(key: "okko", title: "Okko", prompt: "serial/metod-frejjda"),
       .init(key: "simkl", title: "Simkl", prompt: ""),
       .init(key: "kinomail", title: "Кино Mail", prompt: "tvshow_911944_provodnik"),
+      .init(key: "filmru", title: "Film.ru", prompt: "movies/slug · serials/slug"),
       .init(key: "douban", title: "Douban", prompt: ""),
     ]),
     .init(id: "anime", title: String(localized: "Anime"), rows: [
@@ -141,9 +147,17 @@ struct TitleIDsSheet: View {
     let prompt: String
   }
 
+  /// The rows on screen: services that have an id.
+  private var sections: [Group] {
+    allGroups.compactMap { group in
+      let rows = group.rows.filter { shown.contains($0.key) }
+      return rows.isEmpty ? nil : Group(id: group.id, title: group.title, rows: rows)
+    }
+  }
+
   /// The worker's table in its groups (else the fixed groups), then any other source the
   /// worker holds an id for.
-  private var sections: [Group] {
+  private var allGroups: [Group] {
     let services = ServiceCatalog.shared.services
     var groups: [Group]
     if services.isEmpty {
@@ -174,7 +188,7 @@ struct TitleIDsSheet: View {
 
   private var changes: [String: String] {
     var result: [String: String] = [:]
-    for key in sections.flatMap(\.rows).map(\.key) {
+    for key in allGroups.flatMap(\.rows).map(\.key) {
       let value = TitleIDInput.normalized(key, fields[key] ?? "")
       let pair = "\(key):\(value)"
       // A value rejected before goes again only when a person took it back here.
@@ -211,7 +225,7 @@ struct TitleIDsSheet: View {
             Text("A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id.")
           }
           pasteSection
-          if findCandidates != nil { foundSection }
+          if findCandidates != nil, newCandidates?.isEmpty != true { foundSection }
           ForEach(sections, id: \.id) { group in
             Section {
               ForEach(group.rows, id: \.key) { namespace in
@@ -252,6 +266,8 @@ struct TitleIDsSheet: View {
       TextField(text: $pasted, prompt: Text(verbatim: "https://…")) {
         Text("TitleIDs_PasteLink")
       }
+      // The section's header already says it; on the Mac the label would repeat it.
+      .labelsHidden()
       .autocorrectionDisabled()
 #if os(iOS) || os(visionOS)
       .textInputAutocapitalization(.never)
@@ -296,12 +312,10 @@ struct TitleIDsSheet: View {
       return false
     }
     let key = found.source == "shikimori" ? "mal" : found.source
-    fields[key] = found.value
-    rejections.remove("\(key):\(found.value)")
-    accepted.insert("\(key):\(found.value)")
+    take(found.value, for: key, pair: "\(key):\(found.value)")
     pasted = ""
     let name = catalog.service(found.source)?.name ?? found.source
-    pasteNote = PasteNote(text: found.value == loaded.ids[key]?.value
+    pasteNote = PasteNote(text: TitleIDInput.same(key, found.value, loaded.ids[key]?.value)
                           ? String(localized: "TitleIDs_PasteHeld \(name)")
                           : String(localized: "TitleIDs_PastePlaced \(name)"), isError: false)
     return true
@@ -318,14 +332,29 @@ struct TitleIDsSheet: View {
 
   // MARK: - Found now
 
+  /// The found pages the form did not open with: an id that is saved (or already in its row)
+  /// and one rejected before have nothing left to decide (Sasha 2026-12-25: «переоткрываю… там
+  /// все равно "найдено сейчас" после сохранения»). Nil while searching.
+  private var newCandidates: [TitleIDCandidate]? {
+    candidates?.filter { candidate in
+      let key = candidate.source == "shikimori" ? "mal" : candidate.source
+      return !TitleIDInput.same(key, candidate.value, opened[key])
+        && !loaded.rejected.contains("\(candidate.source):\(candidate.value)")
+    }
+  }
+
+  /// A person said the id is this title's: it goes to its row.
+  private func take(_ value: String, for key: String, pair: String) {
+    fields[key] = value
+    shown.insert(key)
+    rejections.remove(pair)
+    accepted.insert(pair)
+  }
+
   private var foundSection: some View {
     Section {
-      if let candidates {
-        if candidates.isEmpty {
-          Text("TitleIDs_NothingFound")
-            .foregroundStyle(.secondary)
-        }
-        ForEach(candidates) { candidate in
+      if let newCandidates {
+        ForEach(newCandidates) { candidate in
           candidateRow(candidate)
         }
       } else {
@@ -349,10 +378,10 @@ struct TitleIDsSheet: View {
   private func candidateRow(_ candidate: TitleIDCandidate) -> some View {
     let key = candidate.source == "shikimori" ? "mal" : candidate.source
     let name = ServiceCatalog.shared.service(candidate.source)?.name ?? candidate.source
-    let current = TitleIDInput.normalized(key, fields[key] ?? "")
+    let isCurrent = TitleIDInput.same(key, candidate.value, fields[key])
     let pair = "\(candidate.source):\(candidate.value)"
     let rejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
-    let chosen = current == candidate.value && !rejected
+    let chosen = isCurrent && !rejected
     let content = VStack(alignment: .leading, spacing: 3) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
         Text(verbatim: name)
@@ -389,9 +418,7 @@ struct TitleIDsSheet: View {
     .buttonStyle(.plain)
     .contextMenu {
       Button {
-        fields[key] = candidate.value
-        rejections.remove(pair)
-        accepted.insert(pair)
+        take(candidate.value, for: key, pair: pair)
       } label: {
         Label("TitleIDs_ThisIsIt", systemImage: "checkmark.circle")
       }
@@ -399,7 +426,7 @@ struct TitleIDsSheet: View {
       Button(role: .destructive) {
         rejections.insert(pair)
         accepted.remove(pair)
-        if current == candidate.value { fields[key] = "" }
+        if isCurrent { fields[key] = "" }
       } label: {
         Label("TitleIDs_NotThis", systemImage: "xmark.circle")
       }
@@ -413,14 +440,12 @@ struct TitleIDsSheet: View {
       }
     }
     .accessibilityAction(named: Text("TitleIDs_ThisIsIt")) {
-      fields[key] = candidate.value
-      rejections.remove(pair)
-      accepted.insert(pair)
+      take(candidate.value, for: key, pair: pair)
     }
     .accessibilityAction(named: Text("TitleIDs_NotThis")) {
       rejections.insert(pair)
       accepted.remove(pair)
-      if current == candidate.value { fields[key] = "" }
+      if isCurrent { fields[key] = "" }
     }
 #endif
   }
@@ -455,7 +480,7 @@ struct TitleIDsSheet: View {
     }
     let key = candidate.source == "shikimori" ? "mal" : candidate.source
     guard let stored = loaded.ids[key]?.value, !stored.isEmpty else { return origin }
-    return stored == candidate.value
+    return TitleIDInput.same(key, candidate.value, stored)
       ? origin + " · " + String(localized: "TitleIDs_Saved")
       : origin + " · " + String(localized: "TitleIDs_StoredOther") + " " + stored
   }
@@ -621,6 +646,8 @@ struct TitleIDsSheet: View {
         values[key] = value
       }
       fields = values
+      opened = values
+      shown = Set(values.filter { !$0.value.isEmpty }.keys)
       if let kind = ids.kind ?? knownKind, kind == "show" || kind == "movie" { self.kind = kind }
       phase = .loaded
     } catch {
@@ -682,7 +709,8 @@ struct TitleIDsSheet: View {
       if resolvesAgain {
         _ = try? await client.refresh(kinopubID: kinopubID, kind: .logo,
                                       imdb: imdb, kinopoisk: kinopoisk)
-        Artwork.clearCaches()
+        // This title's cards ask for the new pictures; every other title keeps its own.
+        CoverArtwork.refreshTitle(kinopubID)
       }
       // The worker's card answers with max-age=60; without this the reload below reads
       // the card from before the link, and the scores stay as they were.
@@ -749,6 +777,18 @@ enum TitleIDInput {
       return slug ?? value
     }
     return value
+  }
+
+  /// Whether two values name one page. A row may hold less than the page's address gives:
+  /// Apple TV's id without its kind, Иви's number without «compilation».
+  static func same(_ key: String, _ one: String, _ other: String?) -> Bool {
+    guard let other else { return false }
+    func bare(_ raw: String) -> String {
+      let value = normalized(key, raw)
+      return key == "ivi" ? value.split(separator: "/").last.map(String.init) ?? value : value
+    }
+    let left = bare(one)
+    return !left.isEmpty && left == bare(other)
   }
 
   /// The path of a link (host dropped) or of a typed `a/b/`, split, without query or fragment.

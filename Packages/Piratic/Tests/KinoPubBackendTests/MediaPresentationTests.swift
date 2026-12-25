@@ -84,6 +84,9 @@ final class MediaPresentationTests: XCTestCase {
 
   func testOnlyFictionGetsFacesAndAStarringLine() {
     XCTAssertTrue(MediaPresentationProfile(kind: .fiction).showsCastPortraits)
+    XCTAssertTrue(MediaPresentationProfile(kind: .fiction).drawsCastInRole(isEpisodic: true))
+    XCTAssertFalse(MediaPresentationProfile(kind: .fiction).drawsCastInRole(isEpisodic: false))
+    XCTAssertFalse(MediaPresentationProfile(kind: .documentary).drawsCastInRole(isEpisodic: true))
     XCTAssertTrue(MediaPresentationProfile(kind: .fiction).showsHeroCastLine)
     for kind in [MediaPresentationKind.documentary, .concert, .standup, .animation, .show] {
       XCTAssertFalse(MediaPresentationProfile(kind: kind).showsCastPortraits, "\(kind)")

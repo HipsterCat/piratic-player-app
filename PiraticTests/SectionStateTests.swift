@@ -269,6 +269,33 @@ final class SectionStateTests: XCTestCase {
     model.cancelPageLoads()
   }
 
+  /// New pictures replace the hero's only once they are here: over a dead connection a save in
+  /// Title IDs left the page with no logo and no backdrop (Sasha 2026-12-25).
+  func testTheHeroKeepsItsPicturesUntilNewOnesLoad() async throws {
+    let model = MediaItemModel(mediaItemId: -1_000_469_527, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler())
+    let logo = try XCTUnwrap(model.heroLogoURL)
+    let backdrop = try XCTUnwrap(model.heroBackdropURL)
+    let epoch = model.localCacheEpoch
+
+    model.heroPictureDelays = [0, 0]
+    model.loadHeroPicture = { _, _ in .failed }
+    model.refreshArtwork()
+    await model.heroPictureRenewal?.value
+    XCTAssertEqual(model.heroLogoURL, logo)
+    XCTAssertEqual(model.heroBackdropURL, backdrop)
+    XCTAssertEqual(model.localCacheEpoch, epoch)
+
+    model.loadHeroPicture = { kind, _ in kind == .logo ? .loaded : .failed }
+    model.refreshArtwork()
+    await model.heroPictureRenewal?.value
+    XCTAssertTrue(model.heroLogoURL?.query()?.contains("edit=") == true)
+    XCTAssertEqual(model.heroBackdropURL, backdrop)
+    XCTAssertEqual(model.localCacheEpoch, epoch + 1)
+  }
+
   /// `@State` builds its value on every init of the view; the model behind it is built once.
   func testLazyModelIsMadeOnFirstUseOnly() {
     var made = 0

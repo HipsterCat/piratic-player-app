@@ -375,7 +375,9 @@ extension ExternalRating.Kind {
     case .crunchyroll: "crunchyroll"
     case .aniLibria: "anilibria"
     case .simkl: "simkl"
+    case .wetrakr: "wetrakr"
     case .kinoMail: "kinomail"
+    case .filmRu: "filmru"
     default: nil
     }
   }

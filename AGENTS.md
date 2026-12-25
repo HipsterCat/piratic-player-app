@@ -170,7 +170,8 @@ Internals and history: [docs/engineering/detail-page.md](docs/engineering/detail
 
 - **tvOS backdrop is interim, to be redone** (Sasha, 2026-10-11) — do not defend or build on
   `PageBackdrop`. It never waits: a new title shows its card's poster blurred at once (never the
-  previous title's picture), and the details sit on the picture's blurred copy (2026-11-21). Decided: one full-screen picture behind the content, not in the scroll; hero and
+  previous title's picture), and the details sit on the picture's blurred copy (2026-11-21), its colour mesh or a plain
+  background, by Settings › Appearance › «Фон детальной страницы» (2026-12-25). Decided: one full-screen picture behind the content, not in the scroll; hero and
   sections stay one scroll and one focus graph.
 - **On tvOS the title page is one `TVPage`**: the hero and the playable rails are `.hosted`
   sections, `MediaItemTVSections.make` is the order and content of the rest, as data. Never put

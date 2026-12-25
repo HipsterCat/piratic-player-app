@@ -77,7 +77,8 @@ enum MediaItemTVSections {
     /// kino.pub's Oscar and festival collections as awards (`MediaItemModel.collectionAwards`):
     /// used where Kinopoisk lists none.
     var collectionAwards: [Award] = []
-    /// An animated title's characters and their voices (`MediaItemModel.characters`).
+    /// An animated title's characters and their voices, or a series' roles for its cast
+    /// (`MediaItemModel.characters`).
     var characters: [TitleCharacter] = []
     /// A concert's music (`MediaItemModel.concertMusic`): song covers and the line-up.
     var concertMusic: ConcertMusic?
@@ -286,31 +287,15 @@ enum MediaItemTVSections {
     let metadata = input.metadata
     func formatted(_ number: Int) -> String { number.formatted(.number.grouping(.automatic)) }
 
-    let total: Int
-    let tones: (positive: Int, negative: Int, neutral: Int)?
-    if let summary = metadata.reviewsSummary, !summary.isEmpty {
-      total = summary.total > 0 ? summary.total : metadata.reviews.count
-      tones = (summary.positive, summary.negative, summary.neutral)
-    } else if !metadata.reviews.isEmpty {
-      let held = metadata.reviews.map { $0.sentiment?.uppercased() }
-      total = held.count
-      tones = (held.filter { $0 == "POSITIVE" }.count, held.filter { $0 == "NEGATIVE" }.count,
-               held.filter { $0 != "POSITIVE" && $0 != "NEGATIVE" }.count)
-    } else {
-      return nil
-    }
-    guard total > 0 else { return nil }
+    let tally = ReviewTally(metadata: metadata)
+    guard tally.total > 0 else { return nil }
 
     let title = "Reviews".localized
-    var label = "\(title), \(formatted(total))"
-    var cardTones: TVPageInfoCard.Reviews.Tones?
-    if let tones {
-      cardTones = .init(positive: formatted(tones.positive), negative: formatted(tones.negative),
-                        neutral: formatted(tones.neutral))
-      label += ". \("Positive".localized) \(tones.positive), \("Negative".localized) \(tones.negative), "
-        + "\("Neutral".localized) \(tones.neutral)"
-    }
-    return TVPageInfoCard.Reviews(id: "reviews", title: title, count: formatted(total), tones: cardTones,
+    let cardTones = TVPageInfoCard.Reviews.Tones(positive: formatted(tally.positive), negative: formatted(tally.negative),
+                                                 neutral: formatted(tally.neutral))
+    let label = "\(title), \(formatted(tally.total)). \("Positive".localized) \(tally.positive), "
+      + "\("Negative".localized) \(tally.negative), \("Neutral".localized) \(tally.neutral)"
+    return TVPageInfoCard.Reviews(id: "reviews", title: title, count: formatted(tally.total), tones: cardTones,
                                   accessibilityLabel: label)
   }
 
@@ -445,6 +430,10 @@ enum MediaItemTVSections {
   private static func castCards(_ input: Input) -> [TVUIKitPerson] {
     let ordered = CastRanking.rail(names: input.mediaItem.castMembers, metadata: input.metadata,
                                    isEpisodic: input.mediaItem.isEpisodicType)
+    let inRole = input.mediaItem.presentation.drawsCastInRole(isEpisodic: input.mediaItem.isEpisodic)
+      && DetailsEnrichmentPreferences.isCharactersEnabled
+    let art = TitleCharacter.art(in: inRole ? input.characters : [],
+                                 for: ordered.map { ($0.id, $0) })
     return ordered.map { member in
       let person = MediaPerson.from(member, role: .actor,
                                     photoURL: ActorImageProvider.portraitURL(for: member) ?? member.photo,
@@ -456,7 +445,8 @@ enum MediaItemTVSections {
       if let episodes = member.episodeCount, episodes > 0 {
         parts.append(localizedEpisodeCount(episodes))
       }
-      return card(for: person, caption: parts.isEmpty ? nil : parts.joined(separator: " · "))
+      return card(for: person, caption: parts.isEmpty ? nil : parts.joined(separator: " · "),
+                  characterArt: art[member.id])
     }
   }
 
@@ -469,12 +459,14 @@ enum MediaItemTVSections {
     return person.id
   }
 
-  private static func card(for person: MediaPerson, caption: String?) -> TVUIKitPerson {
+  private static func card(for person: MediaPerson, caption: String?,
+                           characterArt: URL? = nil) -> TVUIKitPerson {
     TVUIKitPerson(id: cardID(for: person),
                   name: person.name,
                   nameComponents: TVUIKitPerson.nameComponents(from: person.name),
                   caption: caption,
-                  photoURL: person.photoURL)
+                  photoURL: person.photoURL,
+                  characterArt: characterArt)
   }
 
   /// The person a card stands for. The id is unique (TMDB when known); the name is

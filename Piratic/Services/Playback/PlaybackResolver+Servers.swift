@@ -9,6 +9,37 @@ import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
+/// Which connected source has an episode (TMDB / TVmaze numbering): the viewer's servers and
+/// soap4.me. A value, so the episode rail redraws when a source answers.
+struct ConnectedEpisodes {
+  /// Service ids by `Soap4meSource.episodeKey`.
+  var servers: [String: [String]] = [:]
+  var soap4me: [String: [Soap4mePlayback.File]] = [:]
+  /// The source last picked for the title goes first, as with the page's main Play.
+  var last: String?
+
+  func source(season: Int, episode: Int) -> String? {
+    let key = Soap4meSource.episodeKey(season: season, episode: episode)
+    let ids = (servers[key] ?? []) + (soap4me[key]?.isEmpty == false ? ["soap4me"] : [])
+    return ids.first { $0 == last } ?? ids.first
+  }
+
+  static func index(_ titles: [MediaServerTitle]) -> [String: [String]] {
+    var index: [String: [String]] = [:]
+    for title in titles {
+      let id = title.source.kind.rawValue
+      for file in title.episodes {
+        // One file may hold several episodes.
+        for number in file.episode...max(file.episode, file.lastEpisode ?? file.episode) {
+          let key = Soap4meSource.episodeKey(season: file.season, episode: number)
+          if index[key]?.contains(id) != true { index[key, default: []].append(id) }
+        }
+      }
+    }
+    return index
+  }
+}
+
 /// The viewer's own servers: Plex, Jellyfin, Emby.
 extension PlaybackResolver {
   struct ServerFileKey: Hashable {
@@ -60,8 +91,15 @@ extension PlaybackResolver {
     guard found != allServerTitles else { return }
     allServerTitles = found
     serverFiles = [:]
+    serverEpisodes = ConnectedEpisodes.index(found)
     var kinds = Set<TVSource.Kind>()
     serverTitles = found.filter { kinds.insert($0.source.kind).inserted }
+  }
+
+  /// What the episode rail and list play when Кинопаб lacks an episode.
+  var connectedEpisodes: ConnectedEpisodes {
+    ConnectedEpisodes(servers: serverEpisodes, soap4me: canPlayFromSoap4me ? soap4meFiles : [:],
+                      last: VersionSourceMemory.last(for: titleID))
   }
 
   /// The server of this service that has the film or the episode.
@@ -83,10 +121,22 @@ extension PlaybackResolver {
     return (Set(episodes.map(\.season)).filter { $0 > 0 }.sorted(), Set(numbers).count)
   }
 
+  /// What the server's Play opens of the film or episode: the file and the picture asked for.
+  /// Nil until `probeServers` has its answer.
+  func serverOpening(_ sourceID: String, season: Int?, episode: Int?) -> (copy: MediaServerCopy, quality: MediaServerQuality?)? {
+    let key = ServerFileKey(sourceID: sourceID, season: season, episode: episode)
+    guard case .found(let copies) = serverFiles[key],
+          let opening = MediaServers.opening(of: copies, titleID: titleID) else { return nil }
+    guard let source = serverTitle(sourceID, season: season, episode: episode)?.source,
+          (TVSourceStore.shared.source(id: source.id) ?? source).place == .relay else { return opening }
+    // Plex's relay sends its own small picture, whatever was asked for.
+    return (opening.copy, PlexServerClient.relayQuality(for: opening.copy))
+  }
+
   /// Asks every server what file it has of the film or this episode: quality, voices,
-  /// subtitles, for its row in «Выберите версию».
-  func probeServers(season: Int?, episode: Int?) {
-    for title in serverTitles {
+  /// subtitles, for its row in «Выберите версию». `only`: one service, the one Play opens.
+  func probeServers(season: Int?, episode: Int?, only service: String? = nil) {
+    for title in serverTitles where service == nil || title.source.kind.rawValue == service {
       let sourceID = title.source.kind.rawValue
       let key = ServerFileKey(sourceID: sourceID, season: season, episode: episode)
       // One that did not answer is asked again with the next opening.
@@ -117,13 +167,16 @@ extension PlaybackResolver {
   /// The film or an episode (TMDB / TheTVDB numbering) from the viewer's server. `file`: the
   /// one of its files picked in «Выберите версию».
   func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil,
-                  file: MediaServerCopy? = nil) async -> ExternalVideo? {
+                  file: MediaServerCopy? = nil) async -> ServerPlayOutcome {
     if let file { MediaServerPicks.shared.record(file, for: titleID) }
     guard let item = self.title?.mediaItem,
-          let title = serverTitle(sourceID, season: season, episode: episode),
-          let video = await MediaServers.shared.video(of: title, item: item, season: season, episode: episode)
-    else { return nil }
-    return asTitle(video, season: season, episode: episode)
+          let title = serverTitle(sourceID, season: season, episode: episode) else {
+      return .failed(ServerPlayFailure(source: TVSource.Kind(rawValue: sourceID)?.title ?? sourceID, reason: .noFile))
+    }
+    switch await MediaServers.shared.video(of: title, item: item, season: season, episode: episode) {
+    case .play(let video): return .play(asTitle(video, season: season, episode: episode))
+    case .failed(let failure): return .failed(failure)
+    }
   }
 
   /// A mark the viewer set by hand goes to their servers too. `episodes`: kino.pub's own

@@ -174,6 +174,17 @@ struct MediaServerCopy: Hashable, Sendable {
   /// Where the server says the viewer stopped.
   var resumeAt: TimeInterval?
 
+  /// «MKV, HEVC»: what a failure names the file by.
+  var formatName: String {
+    let codec = switch videoCodec?.lowercased() {
+    case "h264": "H.264"
+    case "h265": "HEVC"
+    case let other: other?.uppercased()
+    }
+    return [container?.split(separator: ",").first.map { $0.uppercased() }, codec]
+      .compactMap { $0 }.joined(separator: ", ")
+  }
+
   /// «4K», «HD», «SD», as the badges are named. By width too: a scope film is 1920×800.
   var qualityMark: String? {
     guard width > 0 || height > 0 else { return nil }
@@ -256,6 +267,8 @@ protocol MediaServerLibrary: Sendable {
   /// viewer's subtitle languages, most wanted first.
   func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
             subtitles: [String]) async throws -> MediaServerStream
+  /// The file as it lies on the server, for another player; nil when it can't be handed out.
+  func fileAddress(of copy: MediaServerCopy) -> URL?
   /// Tells the server where the viewer is: its own apps go on from there, and it marks the
   /// film watched near the end. `stopped` also ends the server's work on the stream; with no
   /// `seconds` (nothing was shown) that alone.

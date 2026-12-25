@@ -183,7 +183,8 @@ extension PlexServerClient: MediaServerLibrary {
     if let voice, !voice.isDefault { choice.append(URLQueryItem(name: "audioStreamID", value: voice.id)) }
     if let subtitle, !subtitle.isSelected { choice.append(URLQueryItem(name: "subtitleStreamID", value: subtitle.id)) }
     if !choice.isEmpty, let part = copy.partID, MediaServerReports.isEnabled {
-      _ = try await json("library/parts/\(part)", query: choice, method: "PUT")
+      // Its answer is empty: read as JSON it failed, and the title with it (2026-12-25).
+      try await send("library/parts/\(part)", query: choice, method: "PUT")
     } else if subtitle?.isSelected == false {
       subtitle = nil
     }
@@ -191,12 +192,17 @@ extension PlexServerClient: MediaServerLibrary {
     // The server answers 400 to a stream it was not asked to decide on first: always but for
     // the item's first one since it started, so a second play or a change of voice, file or
     // quality would fail (checked on 1.43).
-    _ = try await json("video/:/transcode/universal/decision", query: query)
+    try await send("video/:/transcode/universal/decision", query: query)
     var parts = URLComponents(url: baseURL.appending(path: "video/:/transcode/universal/start.m3u8"),
                               resolvingAgainstBaseURL: false)
     parts?.queryItems = query + [URLQueryItem(name: "X-Plex-Token", value: token)]
     guard let url = parts?.url else { throw ClientError.noStream }
     return MediaServerStream(url: url, isHLS: true, itemID: copy.itemID, versionID: copy.versionID, sessionID: session)
+  }
+
+  /// Not through the relay: a whole file does not fit there.
+  func fileAddress(of copy: MediaServerCopy) -> URL? {
+    isRelay ? nil : copy.partPath.flatMap(address(of:))
   }
 
   /// The file itself, never through the relay or when a smaller picture is wanted.

@@ -356,12 +356,13 @@ struct SeasonsRailView: View {
   var myShowsEpisode: ((_ season: Int, _ episode: Int) async -> MyShowsEpisodeInfo?)? = nil
   /// soap4.me's score for an episode (TMDB / TVmaze numbering), for its Info.
   var soap4meEpisode: ((_ season: Int, _ episode: Int) async -> Soap4meEpisodeInfo?)? = nil
-  /// An episode from soap4.me as a video for our player (TMDB / TVmaze numbering); set only
-  /// when soap4.me carries the series and this device may play it (`canPlayFromSoap4me`).
-  var soap4mePlay: ((_ season: Int, _ episode: Int, _ eid: Int?) async -> ExternalVideo?)? = nil
-  /// soap4.me's files of each episode (`Soap4meSource.episodeKey`): an episode kino.pub
-  /// lacks plays from soap4.me when it has any.
-  var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  /// The connected sources that have each episode: soap4.me, the viewer's Plex, Jellyfin and
+  /// Emby. An episode kino.pub lacks plays from there.
+  var connectedEpisodes = ConnectedEpisodes()
+  /// An episode (TMDB / TVmaze numbering) from one of them, for our player.
+  var playFromSource: ((_ sourceID: String, _ season: Int, _ episode: Int) async -> PlaybackAlternatives.Outcome)? = nil
+  /// The viewer's server gave no stream of the episode: the page says why.
+  var onServerFailure: ((ServerPlayFailure) -> Void)? = nil
   /// TMDB's frames of an episode (TMDB / TVmaze numbering), for its Info.
   var episodeStills: ((_ season: Int, _ episode: Int) async -> [URL])? = nil
   /// Rotten Tomatoes' and Metacritic's scores of one episode (worker), for its Info sheet.
@@ -2176,7 +2177,7 @@ struct SeasonsRailView: View {
     episodeInfoContent?.applyStoredScores(schedule)
     episodeInfoContent?.tmdbSeason = schedule.seasonNumber
     episodeInfoContent?.tmdbEpisode = schedule.episodeNumber
-    episodeInfoContent?.isOut = isOut(schedule) || soap4meHas(schedule)
+    episodeInfoContent?.isOut = isOut(schedule) || playsElsewhere(schedule)
     infoSeason = infoSeason(for: season, number: seasonNumber)
     infoTab = .episode
     showsEpisodeInfo = true
@@ -2652,10 +2653,10 @@ struct SeasonsRailView: View {
     case .unavailable(_, let schedule):
       // An episode kino.pub has not uploaded must not read differently from one it has —
       // only the corner says so: its date while it is still ahead («Позже» with none),
-      // the lock once it has aired. Never both (Sasha, 2026-10-04). No lock when soap4.me
-      // plays it.
+      // the lock once it has aired. Never both (Sasha, 2026-10-04). No lock when another
+      // source plays it.
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
-        .badgeText.map { .upcoming($0) } ?? (soap4meHas(schedule) ? .ready : .locked)
+        .badgeText.map { .upcoming($0) } ?? (playsElsewhere(schedule) ? .ready : .locked)
       // Same factory as a playable episode and the player's Episodes tab: unique still,
       // series backdrop as the last rung — never as the primary (that skipped the iconic
       // plate, Sasha 2026-11-14).
@@ -3173,8 +3174,8 @@ struct SeasonsRailView: View {
     case .playable(_, let episode, let schedule) where Self.clocksOut(episode, schedule):
       return follow
     case .unavailable(_, let schedule):
-      // soap4.me already has it (its files are listed): Play, from soap4.me.
-      if soap4meHas(schedule) { return .play }
+      // A connected source already has it: Play, from there.
+      if playsElsewhere(schedule) { return .play }
       guard isOut(schedule) else { return follow }
       guard onFindElsewhere != nil else { return nil }
       // Pressed before the IP address's country is known: a spinner until the popup opens.
@@ -3184,14 +3185,13 @@ struct SeasonsRailView: View {
     }
   }
 
-  /// Whether an episode kino.pub lacks is out on soap4.me (Sasha, 2026-11-30: track new
-  /// episodes there): its signed-in list names files for it. Only where this device may
-  /// play from soap4.me.
-  func soap4meHas(_ schedule: EpisodeSchedule) -> Bool {
-    guard soap4mePlay != nil else { return false }
-    let key = Soap4meSource.episodeKey(season: schedule.seasonNumber, episode: schedule.episodeNumber)
-    return !(soap4meFiles[key] ?? []).isEmpty
+  /// The connected source an episode kino.pub lacks plays from, nil when none has it.
+  func connectedSource(_ schedule: EpisodeSchedule) -> String? {
+    guard playFromSource != nil else { return nil }
+    return connectedEpisodes.source(season: schedule.seasonNumber, episode: schedule.episodeNumber)
   }
+
+  func playsElsewhere(_ schedule: EpisodeSchedule) -> Bool { connectedSource(schedule) != nil }
 
   /// Whether an episode kino.pub lacks is out.
   func isOut(_ schedule: EpisodeSchedule) -> Bool {
@@ -3227,7 +3227,7 @@ struct SeasonsRailView: View {
     switch waitingGlyph(for: entry) {
     case .play:
       if case .unavailable(_, let schedule) = entry {
-        playFromSoap4me(season: schedule.seasonNumber, episode: schedule.episodeNumber, eid: nil)
+        playFromConnectedSource(schedule)
       }
     case .follow: onToggleFollow?()
     case .findElsewhere:
@@ -3348,11 +3348,11 @@ struct SeasonsRailView: View {
                            stillURL: (schedule.still ?? seriesBackdropURL)?.absoluteString,
                            // TMDB's runtime: the same duration chip a Kinopub episode wears.
                            durationSeconds: schedule.runtime.flatMap { (1...1_000).contains($0) ? $0 * 60 : nil },
-                           // Not beside a Play that plays it from soap4.me, nor over the check.
-                           unavailableNotice: state.isAired && !isCatalogOnly && !soap4meHas(schedule) && !isWatched
+                           // Not beside a Play that plays it from another source, nor over the check.
+                           unavailableNotice: state.isAired && !isCatalogOnly && !playsElsewhere(schedule) && !isWatched
                              ? "MediaItem_NotOnKinoPubChip".localized : nil,
                            isWatched: isWatched,
-                           playsElsewhere: soap4meHas(schedule))
+                           playsElsewhere: playsElsewhere(schedule))
       let card = base.withEpisodeCaption(largeCaption(
         season: season, number: schedule.episodeNumber, name: schedule.name,
         schedule: Self.showsLargeCards ? Self.enrichedSchedule(schedule, from: officialEpisodes) : nil,
@@ -3767,19 +3767,23 @@ struct SeasonsRailView: View {
     return entries
   }
 
-  func playFromSoap4me(season: Int, episode: Int, eid: Int?) {
-    guard let soap4mePlay else { return }
+  func playFromConnectedSource(_ schedule: EpisodeSchedule) {
+    guard let playFromSource, let sourceID = connectedSource(schedule) else { return }
     Task { @MainActor in
-      guard let video = await soap4mePlay(season, episode, eid) else {
-        errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
-        return
-      }
+      switch await playFromSource(sourceID, schedule.seasonNumber, schedule.episodeNumber) {
+      case .failed(let text):
+        errorHandler.setMessage(text)
+      case .serverFailed(let failure):
+        onServerFailure?(failure)
+      case .play(let item, _):
+        guard let video = item as? ExternalVideo else { return }
 #if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindow(id: PlaybackWindowState.windowID)
+        PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+        openWindow(id: PlaybackWindowState.windowID)
 #else
-      mediaNavigation?(linkProvider.trailerPlayer(for: video))
+        mediaNavigation?(linkProvider.trailerPlayer(for: video))
 #endif
+      }
     }
   }
 

@@ -68,6 +68,28 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(next?.episode, 1, "The episode Кинопаб's Play opens")
   }
 
+  /// An episode on the viewer's server showed the magnifying glass while the series showed Play
+  /// (Sasha, 2026-12-25).
+  func testAnEpisodeOnAServerPlaysFromIt() {
+    let title = StubTitle(series())
+    title.resolver.setServerTitles([server("a", episode: 1), server("b", episode: 2)])
+    XCTAssertEqual(title.resolver.connectedEpisodes.source(season: 1, episode: 2), "jellyfin")
+    XCTAssertNil(title.resolver.connectedEpisodes.source(season: 1, episode: 3))
+    title.resolver.setServerTitles([])
+    XCTAssertNil(title.resolver.connectedEpisodes.source(season: 1, episode: 2))
+  }
+
+  func testTheSourceLastPickedGoesFirst() {
+    let file = MediaServerEpisode(season: 1, episode: 1, lastEpisode: 2, itemID: "x")
+    let url = URL(string: "http://10.0.0.2:8096")!
+    let servers = ConnectedEpisodes.index([TVSource.Kind.plex, .jellyfin].map {
+      MediaServerTitle(source: TVSource(kind: $0, name: "", url: url), itemIDs: ["x"], episodes: [file])
+    })
+    XCTAssertEqual(ConnectedEpisodes(servers: servers).source(season: 1, episode: 2), "plex")
+    XCTAssertEqual(ConnectedEpisodes(servers: servers, last: "jellyfin").source(season: 1, episode: 2), "jellyfin")
+    XCTAssertEqual(ConnectedEpisodes(servers: servers, last: "filmix").source(season: 1, episode: 2), "plex")
+  }
+
   /// The resolver does not keep its title alive, and finds nothing without it.
   func testNothingIsFoundOnceTheTitleIsGone() async {
     var title: StubTitle? = StubTitle(series())

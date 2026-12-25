@@ -106,6 +106,15 @@ public final class TVPageCollectionViewController: UIViewController {
   private let prefersFirstPosterFocus: Bool
 
   private var dataSource: UICollectionViewDiffableDataSource<String, TVPageItemID>!
+  /// One registration per hosted item, made before the snapshot that brings the item in.
+  /// A hosted cell holds live SwiftUI state (the hero's trailer and entry claim, the season
+  /// rail's place), so it is never handed to another section: one shared pool rebuilt the
+  /// hero in the episodes' old cell while focus stood below it (Sasha, 2026-12-25).
+  private var hostedRegistrations: [String: UICollectionView.CellRegistration<TVPageHostedCell, TVPageItemID>] = [:]
+  /// What each hosted cell last measured. The layout starts from it: every invalidation
+  /// forgets measured sizes, and going back to the 240 pt estimate threw the page 211 pt
+  /// up and down under the focused card each time data arrived (Sasha, 2026-12-25).
+  private var hostedHeights: [String: CGFloat] = [:]
 
   private lazy var collectionView: UICollectionView = {
     let layout = TVPageLayout.makeLayout(
@@ -118,6 +127,7 @@ public final class TVPageCollectionViewController: UIViewController {
       adjustedLeading: { [weak self] in self?.currentLeading() ?? 0 },
       stripScrolled: { [weak self] section, shifts in self?.stripTitlesMoved(section: section, shifts: shifts) },
       heroHeight: { [weak self] in self?.heroHeight ?? 0 },
+      hostedHeight: { [weak self] in self?.hostedHeights[$0] },
       screenContentWidth: { [weak self] in self?.spanningContentWidth() },
       sections: { [weak self] in self?.sections ?? [] }
     )
@@ -882,12 +892,6 @@ public final class TVPageCollectionViewController: UIViewController {
       self.applyBackdropGeometry(to: cell)
     }
 
-    let hosted = UICollectionView.CellRegistration<TVPageHostedCell, TVPageItemID> {
-      [weak self] cell, _, id in
-      guard let self, case .hosted(let hostedID, _)? = self.itemsByID[id] else { return }
-      cell.show(self.hostedContent[hostedID], parent: self)
-    }
-
     let masthead = UICollectionView.CellRegistration<TVPageMastheadCell, TVPageItemID> {
       [weak self] cell, _, id in
       guard let self, case .masthead(let header)? = self.itemsByID[id] else { return }
@@ -971,11 +975,12 @@ public final class TVPageCollectionViewController: UIViewController {
       self.updateFocusGuides(of: view, section: indexPath.section)
     }
 
-    // Registrations live for the page's life — created once here, never per `apply`.
+    // Registrations live for the page's life — created once here, never per `apply`
+    // (a hosted item's once too, when its id first appears: `registerHostedCells`).
     // Dequeue is a function of `id.registration` so reconfigure cannot pick another class.
     dataSource = UICollectionViewDiffableDataSource<String, TVPageItemID>(
       collectionView: collectionView
-    ) { collectionView, indexPath, id in
+    ) { [weak self] collectionView, indexPath, id in
       switch id.registration {
       case .poster:
         return collectionView.dequeueConfiguredReusableCell(using: poster, for: indexPath, item: id)
@@ -994,6 +999,7 @@ public final class TVPageCollectionViewController: UIViewController {
       case .masthead:
         return collectionView.dequeueConfiguredReusableCell(using: masthead, for: indexPath, item: id)
       case .hosted:
+        guard let hosted = self?.hostedRegistrations[id.item] else { return nil }
         return collectionView.dequeueConfiguredReusableCell(using: hosted, for: indexPath, item: id)
       case .groupTitle:
         return collectionView.dequeueConfiguredReusableCell(using: groupTitle, for: indexPath, item: id)
@@ -1188,7 +1194,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// The engine scrolled the page for the focus move under way (it reported a target).
   private var engineScrolledForFocus = false
   /// The focus move under way lands on a hero button.
-  private var focusHeadsIntoHero = false
+  var focusHeadsIntoHero = false
 
   /// Whether nothing below `path` can take focus: no card lower on the page than its bottom
   /// edge that is a control. Words-only cards (a spec without a popup), group titles and
@@ -1627,8 +1633,23 @@ public final class TVPageCollectionViewController: UIViewController {
     applySnapshot(animated: false)
   }
 
+  private func registerHostedCells() {
+    for section in sections where section.kind == .hosted {
+      for index in section.items.indices {
+        let key = section.itemID(at: index).item
+        guard hostedRegistrations[key] == nil else { continue }
+        hostedRegistrations[key] = .init { [weak self] cell, _, id in
+          guard let self, case .hosted(let hostedID, _)? = self.itemsByID[id] else { return }
+          cell.onMeasure = { [weak self] in self?.hostedHeights[hostedID] = $0 }
+          cell.show(self.hostedContent[hostedID], parent: self)
+        }
+      }
+    }
+  }
+
   private func applySnapshot(animated: Bool) {
     guard isViewLoaded, dataSource != nil else { return }
+    registerHostedCells()
     var snapshot = NSDiffableDataSourceSnapshot<String, TVPageItemID>()
     snapshot.appendSections(sections.map(\.id))
     for section in sections {
@@ -1847,7 +1868,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   /// The cell the engine last reported. `nil` when focus has left the collection
   /// (tab bar, a pushed page).
-  private var focusedPath: IndexPath? {
+  var focusedPath: IndexPath? {
     didSet { if focusedPath != oldValue { updateRailVideo() } }
   }
   /// The section whose header pill has focus.
@@ -2041,11 +2062,22 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     guard scrollView === collectionView else { return }
     PerfSignpost.endHomeScroll("animation")
     logHeroScroll("scroll animation ended")
+    finishScrollIntoHero()
+  }
+
+  /// A row above that is measured for the first time while the page scrolls past it grows,
+  /// and the collection moves its offset by as much: the engine's scroll then ends that far
+  /// short of the top, with the hero cut (Sasha, 2026-12-25). Asked once the scroll is over,
+  /// so it is never a second scroll on top of the engine's.
+  private func finishScrollIntoHero() {
+    guard focusHeadsIntoHero, focusedPath?.section == 0 else { return }
+    scrollToTopIfNeeded(animated: true)
   }
 
   public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
     guard scrollView === collectionView else { return }
     PerfSignpost.endHomeScroll("decelerate")
+    finishScrollIntoHero()
   }
 
   public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -2385,7 +2417,7 @@ extension TVPageCollectionViewController: UICollectionViewDataSourcePrefetching 
         : card.coverURL
       return URL(string: string)
     case .person(let person):
-      return person.photoURL
+      return person.characterArt ?? person.photoURL
     case .feature(let feature):
       return feature.backdropCandidates.first
     case .masthead(let header):

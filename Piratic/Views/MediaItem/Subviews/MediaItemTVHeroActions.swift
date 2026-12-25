@@ -22,6 +22,7 @@ struct MediaItemTVHeroActions: View {
   let buttons: [MediaItemTVHeroButton]
   let entry: MediaActionID
   let link: TVHeroActionRowLink
+  let onLightPage: Bool
   let onFocusChange: (MediaActionID?) -> Void
   let onFocusLeftHero: () -> Void
 
@@ -29,7 +30,7 @@ struct MediaItemTVHeroActions: View {
   @State private var sources = Dictionary(uniqueKeysWithValues: MediaActionID.allCases.map { ($0, UUID()) })
 
   var body: some View {
-    TVHeroActionRow(buttons.map(action), entry: entry, link: link, onFocusChange: onFocusChange,
+    TVHeroActionRow(buttons.map(action), entry: entry, link: link, onLightPage: onLightPage, onFocusChange: onFocusChange,
                     onFocusLeftHero: onFocusLeftHero)
   }
 

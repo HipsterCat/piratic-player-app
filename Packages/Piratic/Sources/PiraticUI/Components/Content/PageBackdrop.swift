@@ -36,18 +36,22 @@ public struct PageBackdrop: Equatable, Sendable {
   /// The picture's mean colours, top-leading → bottom-trailing. Drawn under the picture
   /// and on its own where there is none. Empty until a source supplies them.
   public var palette: [Color]
-  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh
-  /// wherever there is no picture (yet), instead of the blurred poster (Sasha, 2026-12-04:
-  /// «цвета постера а не постер сам»). Nil keeps the blurred placeholder.
+  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the title's colours as a mesh
+  /// in place of every blurred copy — of the poster while the picture loads (Sasha,
+  /// 2026-12-04: «цвета постера а не постер сам») and of the picture under the details.
+  /// Nil keeps the blurred copies.
   public var meshColors: ArtworkColors?
+  /// The same setting's «Без фона»: the details sit on the system background.
+  public var plainDetails: Bool
 
   public init(id: String, imageURLs: [URL], placeholderURLs: [URL] = [], palette: [Color] = [],
-              meshColors: ArtworkColors? = nil) {
+              meshColors: ArtworkColors? = nil, plainDetails: Bool = false) {
     self.id = id
     self.imageURLs = imageURLs
     self.placeholderURLs = placeholderURLs
     self.palette = palette
     self.meshColors = meshColors
+    self.plainDetails = plainDetails
   }
 }
 
@@ -318,6 +322,7 @@ struct PageBackdropHost: View {
       if let shown {
         PageBackdropLayer(palette: shown.backdrop.palette,
                           meshColors: shown.backdrop.meshColors,
+                          plainDetails: shown.backdrop.plainDetails,
                           image: shown.image,
                           wash: shown.wash,
                           video: stage.video(for: shown.backdrop.id),
@@ -490,6 +495,7 @@ enum PageBackdropWash {
 private struct PageBackdropLayer: View {
   let palette: [Color]
   var meshColors: ArtworkColors? = nil
+  var plainDetails: Bool = false
   let image: Image?
   let wash: Image?
   /// The page's trailer over the picture; shown once its first frame is drawn, so the
@@ -520,8 +526,11 @@ private struct PageBackdropLayer: View {
         only
       }
 
-      if image == nil, let meshColors {
-        ArtworkColorMesh(colors: meshColors)
+      if let meshColors {
+        // Under the light tint a mesh kept dark for white text turns to grey mud.
+        ArtworkColorMesh(colors: meshColors,
+                         brightness: inDetails && colorScheme == .light
+                           ? ArtworkColorMesh.placeholderBrightness : ArtworkColorMesh.pageBrightness)
           .transition(.opacity)
       } else if let wash {
         Color.clear
@@ -535,7 +544,7 @@ private struct PageBackdropLayer: View {
         Color.clear
           .overlay { image.resizable().aspectRatio(contentMode: .fill) }
           .clipped()
-          .opacity(inDetails && wash != nil ? 0 : 1)
+          .opacity(inDetails && (wash != nil || meshColors != nil) ? 0 : 1)
       }
 
       if let video {
@@ -554,11 +563,20 @@ private struct PageBackdropLayer: View {
         .opacity(inDetails ? 0 : 1)
 
       // The details: one flat tint of the appearance over the blur, so the sections'
-      // text (which follows the appearance there) reads in light and dark alike.
-      (colorScheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.62))
+      // text (which follows the appearance there) reads in light and dark alike. The mesh
+      // is dark by itself.
+      detailsTint
         .opacity(inDetails ? 1 : 0)
     }
+    // «Без фона»: the whole backdrop goes, and the system background under it shows
+    // (`Color.Piratic.background` is clear on tvOS, so it cannot cover the picture).
+    .opacity(inDetails && plainDetails ? 0 : 1)
     .animation(PageBackdropHost.crossfade, value: palette)
+  }
+
+  private var detailsTint: Color {
+    guard colorScheme == .dark else { return .white.opacity(0.62) }
+    return meshColors == nil ? .black.opacity(0.45) : .clear
   }
 }
 

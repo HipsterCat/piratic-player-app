@@ -248,6 +248,8 @@ struct PreparedVideo {
 final class VersionRowLoader: ObservableObject {
   @Published private(set) var loadingID: String?
   @Published private(set) var failure: (id: String, text: String)?
+  /// The server's file for another player, asked over the list.
+  @Published var serverFailure: ServerPlayFailure?
 
   /// This list, for the resume question asked over it.
   let listID = UUID()
@@ -272,6 +274,9 @@ final class VersionRowLoader: ObservableObject {
       switch outcome {
       case .failed(let text):
         self.fail(id, text, attempt: attempt)
+      case .serverFailed(let failure):
+        self.fail(id, failure.text, attempt: attempt)
+        if !failure.players.isEmpty { self.serverFailure = failure }
       case .play(let item, let mode):
 #if os(macOS)
         let token: UUID? = nil
@@ -281,7 +286,10 @@ final class VersionRowLoader: ObservableObject {
         let wait = PlaybackLauncher.ListWait(
           id: self.listID,
           dropped: { [weak self] in self?.end(attempt) },
-          failed: { [weak self] in self?.fail(id, $0, attempt: nil) })
+          failed: { [weak self] text, file in
+            self?.fail(id, text, attempt: nil)
+            if let file, !file.players.isEmpty { self?.serverFailure = file }
+          })
         PlaybackLauncher.shared.launch(item: item, mode: mode, token: token, list: wait,
                                        navigation: navigation) { [weak self] in
           guard let self, self.attempt == attempt else { return }
@@ -392,6 +400,7 @@ struct VersionPickerSheet: View {
   var body: some View {
     content
       .resumeQuestionDialog(list: loader.listID)
+      .serverFailureAlert($loader.serverFailure)
       .onDisappear {
         loader.cancel()
 #if !os(macOS)
@@ -745,66 +754,50 @@ struct TVMenuSheet<Rows: View>: View {
   let rowCount: Int
   @ViewBuilder let rows: Rows
 
-  @State private var rowsHeight: CGFloat?
-  @State private var isScrolledDown = false
+  /// The rows' and the title's, with the margins.
+  @State private var contentHeight: CGFloat?
 
-  /// What the screen holds under the title: more rows scroll.
-  private static var maxRowsHeight: CGFloat { 814 }
+  /// What the screen holds: a longer list scrolls.
+  private static var maxHeight: CGFloat { 896 }
 
-  private var scrolls: Bool { (rowsHeight ?? 0) > Self.maxRowsHeight }
+  private var scrolls: Bool { (contentHeight ?? 0) > Self.maxHeight }
 
   var body: some View {
-    VStack(spacing: 0) {
-      title
-        .font(TVMenuMetrics.titleFont)
-        .foregroundStyle(Color.Piratic.text)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 36)
-        .padding(.horizontal, 40)
-      ScrollView(.vertical) {
-        // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
-        // plain button draws the same row: bare, and the system's white platter in focus
-        // (Sasha 2026-12-23 picked it over a glass button per row).
-        VStack(spacing: 40) {
-          rows
-            .buttonStyle(.plain)
-        }
-      }
-      // The scroll view reaches the sheet's sides and bottom, so a long list goes under the
-      // sheet's own edge, not under a line inside it (Sasha 2026-12-25). The margins hold the
-      // focused platter, which grows past its row (a plain button's lies outside its label).
-      .contentMargins(.top, 36, for: .scrollContent)
-      .contentMargins(.bottom, 54, for: .scrollContent)
-      .contentMargins(.horizontal, 72, for: .scrollContent)
-      // A scroll view has no height of its own: its rows' and margins', up to what the
-      // screen holds.
-      .onScrollGeometryChange(for: CGFloat.self) {
-        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
-      } action: { _, height in
-        rowsHeight = height
-      }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentOffset.y + $0.contentInsets.top > 1
-      } action: { _, isDown in
-        isScrolledDown = isDown
-      }
-      .frame(height: min(rowsHeight ?? CGFloat(rowCount) * 100, Self.maxRowsHeight))
-      // A short list lets the focused row's shadow out; a list that scrolls keeps its clip.
-      .scrollClipDisabled(!scrolls)
-      // Scrolled rows fade out under the title instead of being cut by a line. The fade ends
-      // above the first whole row; a short list's mask lies past the focused row's shadow.
-      .mask {
-        VStack(spacing: 0) {
-          LinearGradient(colors: [.black.opacity(isScrolledDown ? 0 : 1), .black],
-                         startPoint: .top, endPoint: .bottom)
-            .frame(height: 30)
-          Color.black
-        }
-        .padding(scrolls ? 0 : -200)
-        .animation(.easeOut(duration: 0.2), value: isScrolledDown)
+    ScrollView(.vertical) {
+      // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
+      // plain button draws the same row: bare, and the system's white platter in focus
+      // (Sasha 2026-12-23 picked it over a glass button per row).
+      VStack(spacing: 40) {
+        // The title scrolls away with the rows: pinned, it cut them by a line inside the
+        // sheet. Not in the top margin: with one that tall, Up from the fifth row jumped
+        // straight to the top.
+        title
+          .font(TVMenuMetrics.titleFont)
+          .foregroundStyle(Color.Piratic.text)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.bottom, -4)
+        rows
+          .buttonStyle(.plain)
       }
     }
+    // The scroll view is the whole sheet, so a long list goes under the sheet's own edge at
+    // both ends (Sasha 2026-12-25). The margins hold the focused platter, which grows past
+    // its row (a plain button's lies outside its label).
+    .contentMargins(.top, 36, for: .scrollContent)
+    .contentMargins(.bottom, 54, for: .scrollContent)
+    .contentMargins(.horizontal, 72, for: .scrollContent)
+    // A scroll view has no height of its own: its content's and margins', up to what the
+    // screen holds.
+    .onScrollGeometryChange(for: CGFloat.self) {
+      $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+    } action: { _, height in
+      contentHeight = height
+    }
+    .frame(height: min(contentHeight ?? CGFloat(rowCount) * 100 + 82, Self.maxHeight))
+    // A short list lets the focused row's shadow out; a list that scrolls keeps its clip.
+    .scrollClipDisabled(!scrolls)
     .tvHeroSheet(clips: scrolls)
   }
 }
@@ -1049,6 +1042,7 @@ struct VersionSourceList: View {
     .animation(.easeOut(duration: 0.25), value: feed.searching)
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
     .resumeQuestionDialog(list: loader.listID)
+    .serverFailureAlert($loader.serverFailure)
     .onDisappear { loader.cancel() }
     .onChange(of: feed.freezeRequested) { _, requested in
       if requested, feed.frozen == nil { feed.frozen = orderedSources.map(\.id) }

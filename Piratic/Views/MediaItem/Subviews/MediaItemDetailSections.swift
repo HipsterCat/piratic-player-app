@@ -426,7 +426,7 @@ enum RatingSources {
     let ratings = hasTomatometer ? kept.filter { $0.kind != .kinopoiskCritics } : kept
     let order: [ExternalRating.Kind] = [.trakt, .douban, .metacritic, .rottenTomatoes, .rottenTomatoesAudience,
                                         .letterboxd, .metacriticUser, .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .filmRu, .simkl, .wetrakr, .kinoMail, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .kinopoiskCriticsRussia,
-                                        .rogerEbert]
+                                        .rogerEbert, .filmRuCritics]
     let sorted = ratings.sorted {
       (order.firstIndex(of: $0.kind) ?? order.count) < (order.firstIndex(of: $1.kind) ?? order.count)
     }
@@ -476,6 +476,9 @@ enum RatingSources {
         name = "MediaItem_RatingMetacriticUsers".localized
       case .filmRu:
         logo = .filmRu; name = "Film.ru"
+      case .filmRuCritics:
+        logo = .filmRuCritics; name = "MediaItem_RatingFilmRuCritics".localized
+        label = name
       case .aniLibria:
         logo = .aniLibria; name = "AniLibria"
       case .simkl:
@@ -523,10 +526,10 @@ enum RatingSources {
     }
   }
 
-  /// Scores for the row of sites: the critics' card keeps Roger Ebert and Kinopoisk's critics
-  /// (Sasha, 2026-11-29, 2026-12-01).
+  /// Scores for the row of sites: the critics' card keeps Roger Ebert, Kinopoisk's critics
+  /// and film.ru's (Sasha, 2026-11-29, 2026-12-01).
   static func belongsInStrip(_ score: Score) -> Bool {
-    ![.rogerEbert, .kinopoiskCritics, .kinopoiskCriticsRussia].contains(score.logo)
+    ![.rogerEbert, .kinopoiskCritics, .kinopoiskCriticsRussia, .filmRuCritics].contains(score.logo)
   }
 
   /// The same relayed scores for the synopsis line: mark (with its state) and number.
@@ -534,7 +537,7 @@ enum RatingSources {
     // Kinopoisk's critics stay on the cards: a second and third Kinopoisk mark on the
     // synopsis line would read as Kinopoisk's own score.
     // Metacritic's users too: their mark is the Metascore's, and two of it read as one score twice.
-    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .metacriticUser].contains($0.kind) },
+    relayed(metadata.externalRatings.filter { ![.kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .filmRuCritics, .metacriticUser].contains($0.kind) },
             metadata: metadata)
       .compactMap { score in
         score.value.map { MediaScores.Extra(source: score.logo, score: $0, votes: score.votes) }
@@ -631,13 +634,14 @@ extension RatingSources {
     var total: Int
   }
 
-  /// Rotten Tomatoes' critics, Metacritic and Kinopoisk's world and Russian critics: the
-  /// critics' card. Every other source is an audience, Rotten Tomatoes' own audience included.
+  /// Rotten Tomatoes' critics, Metacritic, Kinopoisk's world and Russian critics, Roger Ebert
+  /// and film.ru's reviewers: the critics' card. Every other source is an audience, Rotten
+  /// Tomatoes' own audience included.
   static func isCritic(_ logo: MediaScoreLogo.Source) -> Bool {
     switch logo {
     case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten,
          .metacriticFavorable, .metacritic, .metacriticUnfavorable,
-         .kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert:
+         .kinopoiskCritics, .kinopoiskCriticsRussia, .rogerEbert, .filmRuCritics:
       return true
     default:
       return false
@@ -648,7 +652,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .filmRuCritics, .aniLibria, .simkl, .wetrakr, .kinoMail: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"
@@ -657,11 +661,13 @@ extension RatingSources {
   }
 
   /// Both cards. `rowLimit` folds a long list's tail into one row of marks (the rail); nil
-  /// lists every source (the page).
+  /// lists every source (the page). `reviewCount`: the viewers' reviews the page counts, once
+  /// it has read more than the metadata carries.
   static func summaries(for mediaItem: MediaItem,
                         metadata: TitleMetadata,
                         likeCount: Int = 0,
                         dislikeCount: Int = 0,
+                        reviewCount: Int? = nil,
                         rowLimit: Int? = ScoreSummary.rowLimit) -> Summaries {
     let all = scores(for: mediaItem, metadata: metadata, likeCount: likeCount, dislikeCount: dislikeCount)
       .filter { !$0.isPlaceholder }
@@ -669,14 +675,14 @@ extension RatingSources {
     // Metacritic's «tbd» reviews count too (its tones are in `criticTones`); only the score
     // leaves it out.
     let critics = all.filter { isCritic($0.logo) && ($0.value != nil || ($0.logo == .metacritic && ($0.votes ?? 0) > 0)) }
-    let tally = ReviewTally(metadata: metadata)
+    let reviews = reviewCount ?? metadata.reviewCount
 
-    let viewers = viewersSummary(audience, tally: tally, rowLimit: rowLimit)
+    let viewers = viewersSummary(audience, reviews: reviews, rowLimit: rowLimit)
     let critic = criticsSummary(critics, tones: criticTones(metadata), rowLimit: rowLimit)
     // No viewers card → those votes are not a section count (KinoPub lives on its own tile).
     let votes = viewers == nil ? 0 : audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let criticReviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
-    return Summaries(viewers: viewers, critics: critic, total: votes + tally.total + criticReviews)
+    return Summaries(viewers: viewers, critics: critic, total: votes + reviews + criticReviews)
   }
 
   /// How heavily a source counts towards its card's score: the order of magnitude of its
@@ -697,16 +703,16 @@ extension RatingSources {
   /// The viewers' card: their scores, and how many reviews viewers wrote on Kinopoisk and
   /// Trakt (Sasha, 2026-11-29: those are users, not critics). No tones here: positive, neutral
   /// and negative belong to the critics (Sasha, 2026-11-29).
-  private static func viewersSummary(_ audience: [Score], tally: ReviewTally, rowLimit: Int?) -> ScoreSummary? {
+  private static func viewersSummary(_ audience: [Score], reviews: Int, rowLimit: Int?) -> ScoreSummary? {
     // KinoPub alone is not a viewers' card — its thumbs already have a tile. Any other
     // audience source, or reviews, keeps the card (Sasha, 2026-11-15).
-    if audience.allSatisfy({ $0.logo == .kinopub }) && tally.total == 0 { return nil }
+    if audience.allSatisfy({ $0.logo == .kinopub }) && reviews == 0 { return nil }
     // kino.pub's thumbs are listed, not averaged: a thumb is not a score (`scores(for:)`).
     let mean = weightedMean(audience.filter { $0.logo != .kinopub })
     let votes = audience.reduce(0) { $0 + ($1.votes ?? 0) }
     let peak = audience.compactMap(\.votes).max() ?? 0
     let lines = [votes > 0 ? votesLine(votes) : nil,
-                 tally.total > 0 ? viewerReviewsLine(tally.total) : nil].compactMap { $0 }
+                 reviews > 0 ? viewerReviewsLine(reviews) : nil].compactMap { $0 }
     return ScoreSummary(kind: .viewers,
                         title: "MediaItem_SummaryViewers".localized,
                         subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
@@ -798,9 +804,9 @@ extension RatingSources {
   }
 }
 
-/// How many reviews there are and how they were meant: the source's summary when it sent one,
-/// otherwise what the reviews we hold say. One reading for the viewers' card, the page and the
-/// tvOS row.
+/// How many reviews there are, by each source's own count, and how they were meant: the
+/// source's summary when it sent one, otherwise what the reviews we hold say. One reading for
+/// the page and the tvOS row.
 struct ReviewTally {
   let total: Int
   let positive: Int
@@ -808,18 +814,12 @@ struct ReviewTally {
   let negative: Int
 
   init(metadata: TitleMetadata) {
-    if let summary = metadata.reviewsSummary, !summary.isEmpty {
-      total = summary.total > 0 ? summary.total : metadata.reviews.count
-      positive = summary.positive
-      neutral = summary.neutral
-      negative = summary.negative
-    } else {
-      let held = metadata.reviews.map { $0.sentiment?.uppercased() }
-      total = held.count
-      positive = held.filter { $0 == "POSITIVE" }.count
-      negative = held.filter { $0 == "NEGATIVE" }.count
-      neutral = held.count - positive - negative
-    }
+    total = metadata.reviewCount
+    let summary = metadata.reviewsSummary.flatMap { $0.isEmpty ? nil : $0 }
+      ?? ReviewsSummary(total: total, tonesOf: metadata.reviews)
+    positive = summary.positive
+    neutral = summary.neutral
+    negative = summary.negative
   }
 
   /// The favourable share, a mixed review counting half. Nil with nothing counted.
@@ -1634,7 +1634,8 @@ struct MediaItemCastSection: View {
       LazyHStack(alignment: .top, spacing: Self.spacing) {
         ForEach(cast.people, id: \.person.id) { entry in
           NavigationLink(value: linkProvider.person(for: entry.person)) {
-            CastPortraitView(person: entry.person, member: entry.member)
+            CastPortraitView(person: entry.person, member: entry.member,
+                             characterArt: cast.characterArt[entry.person.id])
           }
           .railCardInnerControl()
           .keyboardFocusCard(entry.person.id) {
@@ -1830,6 +1831,9 @@ struct CastAvatarView: View {
   var style: Style = .poster
   /// Overrides the circle diameter (list rows). Ignored for `.poster`.
   var diameter: CGFloat? = nil
+  /// The person in a role, ahead of every photo of theirs, which stay up until it is here and
+  /// where it does not load. Cut like tvOS' (`TVUIKitPersonPhoto`): its face sits at the top.
+  var characterArt: URL? = nil
   @Environment(\.openURL) private var openURL
   @State private var image: Image?
   @State private var loadedName: String?
@@ -1853,10 +1857,15 @@ struct CastAvatarView: View {
   @ViewBuilder
   private func content<S: InsettableShape>(shape: S) -> some View {
     ZStack {
-      if let shown = image ?? cachedImage {
-        shown
+      if let shown {
+        shown.image
           .resizable()
           .scaledToFill()
+          .frame(width: width, height: height,
+                 alignment: showsRole ? .portraitFace : .center)
+          .clipped()
+          // A role's face fades in over the actor's photo it replaces.
+          .id(showsRole)
           .transition(.opacity)
       } else {
         placeholder
@@ -1865,20 +1874,29 @@ struct CastAvatarView: View {
     .frame(width: width, height: height)
     .clipShape(shape)
     .piraticGlassRim(in: shape)
-    .animation(.easeOut(duration: 0.2), value: image == nil && cachedImage == nil)
+    .animation(.easeOut(duration: 0.2), value: shown == nil)
+    .animation(.easeOut(duration: 0.2), value: showsRole)
+  }
+
+  private var showsRole: Bool { characterArt != nil && shown?.url == characterArt }
+
+  private var shown: (url: URL?, image: Image)? {
+    if let image { return (loadedURL, image) }
+    return cachedImage
   }
 
   /// A face decoded before — by this rail before it scrolled away, or by the rail the person
   /// page was opened from — drawn from the first frame. Without it a recycled portrait came
   /// back as initials and faded its photo in again, and the person page showed «ЛК» under
   /// the zoom from a circle that had the photo (Sasha, 2026-11-30).
-  private var cachedImage: Image? {
-    guard let platform = candidateURLs.lazy.compactMap({ PortraitCache.shared.image(for: $0) }).first
-    else { return nil }
+  private var cachedImage: (url: URL?, image: Image)? {
+    guard let hit = candidateURLs.lazy.compactMap({ url in
+      PortraitCache.shared.image(for: url).map { (url: url, image: $0) }
+    }).first else { return nil }
 #if canImport(UIKit)
-    return Image(uiImage: platform)
+    return (hit.url, Image(uiImage: hit.image))
 #else
-    return Image(nsImage: platform)
+    return (hit.url, Image(nsImage: hit.image))
 #endif
   }
 
@@ -1896,7 +1914,7 @@ struct CastAvatarView: View {
   /// The primary face, then the fallbacks, each once.
   private var candidateURLs: [URL] {
     var out: [URL] = []
-    for url in [photoURL].compactMap({ $0 }) + fallbackURLs where !out.contains(url) {
+    for url in [characterArt, photoURL].compactMap({ $0 }) + fallbackURLs where !out.contains(url) {
       out.append(url)
     }
     return out
@@ -1934,13 +1952,30 @@ struct CastAvatarView: View {
 
     let candidates = candidateURLs
     guard !candidates.isEmpty else { return }
+    // A photo of the actor, drawn or kept, does not stand in for the role's face for good.
+    if let characterArt, loadedURL != characterArt || image == nil,
+       !Self.missingPhotos.contains(characterArt) {
+      if PortraitCache.shared.image(for: characterArt) != nil {
+        image = nil
+        loadedURL = characterArt
+        return
+      }
+      switch await fetchPortrait(characterArt) {
+      case .loaded, .cancelled: return
+      case .missing: Self.missingPhotos.insert(characterArt)
+      case .failed: break
+      }
+    }
     if let loadedURL, candidates.contains(loadedURL), image != nil { return }
     if let cached = candidates.first(where: { PortraitCache.shared.image(for: $0) != nil }) {
+      // Drawn from the cache (`shown`), not from the picture that was here before.
+      image = nil
       loadedURL = cached
       return
     }
 
-    for url in candidates where !Self.missingPhotos.contains(url) {
+    // The role's face was asked above.
+    for url in candidates where url != characterArt && !Self.missingPhotos.contains(url) {
       switch await fetchPortrait(url) {
       case .loaded:
         return
@@ -2026,12 +2061,26 @@ struct CastAvatarView: View {
   static var avatarHeight: CGFloat { posterHeight }
 }
 
+/// Where a tall portrait is cut to a square: a quarter of the spare height off the top, the
+/// rest off the bottom, as `TVUIKitPersonPhoto` cuts it.
+private extension VerticalAlignment {
+  enum PortraitFace: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height / 4 }
+  }
+}
+
+private extension Alignment {
+  static let portraitFace = Alignment(horizontal: .center, vertical: VerticalAlignment(VerticalAlignment.PortraitFace.self))
+}
+
 /// Round avatar + name / character / episode count under it for the cast rail.
 struct CastPortraitView: View {
   @ScaledMetric(relativeTo: .caption) private var scaledDiameter = CastAvatarView.circleDiameter
   private var portraitSize: CGFloat { min(scaledDiameter, BlockMetrics.textCardWidth) }
   let person: MediaPerson
   let member: CastMember
+  /// The role's face, drawn instead of the person's photo (`CastSectionData.characterArt`).
+  var characterArt: URL? = nil
 
   private var episodeLine: String? {
     guard let episodeCount = member.episodeCount, episodeCount > 0 else { return nil }
@@ -2046,7 +2095,7 @@ struct CastPortraitView: View {
     VStack(spacing: 8) {
       CastAvatarView(name: person.name, photoURL: person.photoURL,
                      fallbackURLs: person.photoFallbackURL.map { [$0] } ?? [], style: .circle,
-                     diameter: portraitSize)
+                     diameter: portraitSize, characterArt: characterArt)
 
       VStack(spacing: 2) {
         Text(person.name)
@@ -7385,6 +7434,8 @@ struct MediaItemSynopsisSummary {
   }
   /// TMDB's answer: certification, air dates, s tatus. Empty until it lands.
   var metadata: TitleMetadata = TitleMetadata()
+  /// What Play opens from a connected source, on a page without Кинопаб.
+  var connected: ConnectedOpening? = nil
 }
 
 /// The synopsis popup: full plot first, then the same metadata strip as the title page
@@ -7497,11 +7548,11 @@ struct MediaItemSynopsisPopupContent: View {
   /// pieces up as the hero's one line does.
   @ViewBuilder
   private var stripLine: some View {
-    let blocks = TitleInfoStripFacts.textBlocks(mediaItem: item, metadata: metadata)
-    let playback = TitlePlaybackFacts(
-      mediaItem: item, metadata: metadata,
-      runtime: TitlePlaybackFacts.runtime(mediaItem: item),
-      ratings: stripRatings)
+    let blocks = TitleInfoStripFacts.textBlocks(mediaItem: item, metadata: metadata,
+                                                volume: summary.connected?.volume)
+    let runtime = TitlePlaybackFacts.runtime(mediaItem: item)
+    let playback = summary.connected?.line(ratings: stripRatings, runtime: runtime)
+      ?? TitlePlaybackFacts(mediaItem: item, metadata: metadata, runtime: runtime, ratings: stripRatings)
     let pictograms = FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(metadata) : []
     // Only marks left for the second line (an age, pictograms): they go at the end of the
     // first, wrapping when they do not fit (Sasha, 2026-12-07: «18+ влезет в первую строку»).
@@ -8369,6 +8420,7 @@ struct WhereToWatchSheet: View {
     .animation(.snappy, value: online)
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
     .resumeQuestionDialog(list: loader.listID)
+    .serverFailureAlert($loader.serverFailure)
     .onDisappear { loader.cancel() }
     .modifier(KeyboardRows(order: focusOrder(sections), focused: $focused, showsFocus: $showsFocus))
   }

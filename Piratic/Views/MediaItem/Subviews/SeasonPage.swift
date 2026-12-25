@@ -181,7 +181,7 @@ enum SeasonCompany {
     let crew = details.crew.map { member($0, order: nil, known: known) }
     let actors = CastRanking.ranked(listed: [], others: cast, isEpisodic: true).map { person($0, .actor, itemID) }
     let makers = leads(crew).map { person($0, .director, itemID) }
-    return .init(members: cast, crew: crew, people: actors + makers)
+    return .init(members: cast, crew: crew, people: actors + makers, characters: title.characters)
   }
 
   /// Who made the season: directing, writing, producing…, each person once under all they

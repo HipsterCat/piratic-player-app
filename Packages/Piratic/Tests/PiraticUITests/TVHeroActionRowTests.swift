@@ -51,6 +51,18 @@ final class TVHeroActionRowTests: XCTestCase {
     XCTAssertEqual(play.configuration?.title, "Replay")
   }
 
+  /// White labels on glass over a white page were white on white.
+  func testButtonsAreBackedOnALightPageOnly() {
+    let row = TVHeroActionRowView()
+    row.apply([action(.play, .playPill, title: "Play")], entry: .play)
+    XCTAssertNil(buttons(in: row)[0].backing)
+    row.onLightPage = true
+    row.apply([action(.play, .playPill, title: "Play"), action(.more)], entry: .play)
+    XCTAssertEqual(buttons(in: row).map { ($0.backing?.alpha ?? 0) > 0.5 }, [true, true])
+    row.onLightPage = false
+    XCTAssertEqual(buttons(in: row).map { $0.backing?.alpha }, [0, 0])
+  }
+
   /// An open menu keeps its button: what came meanwhile is shown once it has closed.
   func testRowHoldsStillWhileAMenuIsOpen() throws {
     let row = TVHeroActionRowView()

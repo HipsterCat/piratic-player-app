@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 @testable import Piratic
 
@@ -213,6 +214,57 @@ final class MediaServersTests: XCTestCase {
     XCTAssertNil(again.quality(for: 7))
   }
 
+  // MARK: - What the title page says before Play
+
+  @MainActor
+  func testThePageNamesTheFileThatOpens() throws {
+    let suite = "MediaServerOpeningTests"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let picks = MediaServerPicks(defaults: defaults)
+    let files = [copy("uhd", width: 3840), copy("hd", width: 1920)]
+    func opening(_ files: [MediaServerCopy], maxLines: Int? = nil) -> String? {
+      MediaServers.opening(of: files, titleID: 7, picks: picks, maxLines: maxLines)
+        .map { "\($0.copy.versionID) \($0.quality?.lines ?? 0)" }
+    }
+    XCTAssertEqual(opening(files), "uhd 0")
+    XCTAssertEqual(opening(files, maxLines: 1080), "hd 0", "the file that fits Settings")
+    XCTAssertEqual(opening([files[0]], maxLines: 1080), "uhd 1080", "the server makes it smaller")
+    picks.record(files[1], for: 7)
+    XCTAssertEqual(opening(files), "hd 0", "the file picked before")
+    picks.recordQuality("720-4000", for: 7)
+    XCTAssertEqual(opening(files), "hd 720")
+    XCTAssertNil(opening([]))
+  }
+
+  func testAPageWithoutKinopubCountsWhatItsSourceHas() {
+    let series = ExternalTitle(tmdbID: 1399, isSeries: true)
+      .item(title: "Сериал", originalTitle: nil, year: 2023, posterURL: nil)
+    var metadata = TitleMetadata()
+    func blocks(_ volume: TitleInfoStripFacts.Volume? = nil, years: String? = nil) -> [String] {
+      TitleInfoStripFacts.textBlocks(mediaItem: series, metadata: metadata, years: years, volume: volume)
+    }
+    let eight = EpisodesLeftText(8)?.formatted() ?? "", six = EpisodesLeftText(6)?.formatted() ?? ""
+    XCTAssertFalse(blocks().contains(eight))
+    metadata.numberOfSeasons = 1
+    metadata.numberOfEpisodes = 8
+    XCTAssertTrue(blocks().contains(eight), "TMDB's count while no source has it")
+    XCTAssertTrue(blocks(.init(seasons: 1, episodes: 6)).contains(six))
+    XCTAssertFalse(blocks(.init(seasons: 1, episodes: 6)).contains(eight))
+    XCTAssertTrue(blocks(.init(seasons: 3, episodes: 6)).contains(SeasonCountText(3)?.formatted() ?? ""))
+    XCTAssertFalse(blocks(years: "2027").contains(eight), "not out yet: nothing to count")
+  }
+
+  @MainActor
+  func testTheSourcesLineTakesThePagesLengthAndAge() {
+    var facts = TitlePlaybackFacts(sourceQuality: nil, captions: false)
+    XCTAssertEqual(ConnectedOpening(playback: facts).line(ratings: ["18+"], runtime: "52 мин").runtime, "52 мин")
+    facts.runtime = "49 мин"
+    let line = ConnectedOpening(playback: facts).line(ratings: ["18+"], runtime: "52 мин")
+    XCTAssertEqual(line.runtime, "49 мин")
+    XCTAssertEqual(line.ratings, ["18+"])
+  }
+
   // MARK: - Plex
 
   func testPlexFilesOfAnItem() throws {
@@ -255,6 +307,51 @@ final class MediaServersTests: XCTestCase {
     let stream = try await plex.open(copy, voice: copy.voices.first, quality: nil, subtitles: [])
     XCTAssertFalse(stream.isHLS)
     XCTAssertEqual(stream.url.path, "/library/parts/7/1/file.mp4")
+  }
+
+  /// Plex answers the pick of a voice with 200 and no body: it used to be read as JSON, and
+  /// every title with another voice or subtitles than the server's pick failed (2026-12-25).
+  func testPlexPlaysWithAnotherVoiceThanItsOwnPick() async throws {
+    StubProtocol.reset(answer: Data())
+    URLProtocol.registerClass(StubProtocol.self)
+    defer { URLProtocol.unregisterClass(StubProtocol.self) }
+    var file = MediaServerCopy(itemID: "48", versionID: "0")
+    file.partID = "80"
+    file.partPath = "/library/parts/80/1/file.mkv"
+    file.container = "mkv"
+    file.videoCodec = "h264"
+    file.voices = [.init(id: "370", name: nil, language: "ru", codec: "ac3", isDefault: true),
+                   .init(id: "371", name: nil, language: "ru", codec: "ac3", isDefault: false)]
+    let stream = try await plex.open(file, voice: file.voices[1], quality: nil, subtitles: [])
+    XCTAssertTrue(stream.isHLS)
+    XCTAssertEqual(StubProtocol.requests.compactMap { URL(string: $0)?.path() },
+                   ["/library/parts/80", "/video/:/transcode/universal/decision"])
+    XCTAssertEqual(plex.fileAddress(of: file)?.path(), "/library/parts/80/1/file.mkv")
+  }
+
+  @MainActor
+  func testAFailedStreamIsNamedByItsCause() {
+    typealias Reason = ServerPlayFailure.Reason
+    let undecodable = NSError(domain: "AVFoundationErrorDomain", code: -11833)
+    let offline = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [
+      NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost)])
+    XCTAssertEqual(Reason.stream(error: undecodable, status: -12938, comment: "HTTP 500: Internal Server Error"),
+                   .conversionFailed(500))
+    XCTAssertEqual(Reason.stream(error: undecodable, status: 0, comment: nil), .unplayable)
+    XCTAssertEqual(Reason.stream(error: offline, status: 0, comment: nil), .noAnswer)
+    let starved = NSError(domain: "CoreMediaErrorDomain", code: -12889)
+    XCTAssertEqual(Reason.stream(error: starved, status: -12889, comment: "No response for media file in 10s"), .tooSlow)
+    XCTAssertEqual(Reason.stream(error: nil, status: 0, comment: nil), .tooSlow)
+    XCTAssertEqual(MediaServers.failure(PlexServerClient.ClientError.http(401)), .signedOut)
+    XCTAssertEqual(MediaServers.failure(URLError(.timedOut)), .noAnswer)
+  }
+
+  @MainActor
+  func testAServerThatIsOffOffersNoOtherPlayer() {
+    let file = ExternalVideo.OriginalFile(url: URL(string: "https://plex.example/file.mkv")!, format: "MKV, H.264")
+    XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .noAnswer, file: file).players.isEmpty)
+    XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .tooSlow, file: file).players.isEmpty)
+    XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .unplayable, file: file).text.contains("MKV, H.264"))
   }
 
   func testPlexRepacksTheRest() {

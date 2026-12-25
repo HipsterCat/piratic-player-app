@@ -20246,6 +20246,23 @@
         }
       }
     },
+    "MediaItem_RatingFilmRuCritics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Film.ru editors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редакция Film.ru"
+          }
+        }
+      }
+    },
     "MediaItem_RatingKinopoiskCritics" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21037,13 +21054,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t play this from %@. Check that the server is on."
+            "value" : "Couldn’t play this from %@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Не удалось воспроизвести с %@. Проверьте, включён ли сервер."
+            "value" : "Не удалось воспроизвести с %@."
           }
         }
       }
@@ -30304,6 +30321,209 @@
         }
       }
     },
+    "ServerPlay_ConversionFormat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ couldn’t convert this file (%2$@) for Apple’s player: error %3$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ не смог преобразовать этот файл (%2$@) для плеера Apple: ошибка %3$@."
+          }
+        }
+      }
+    },
+    "ServerPlay_Handoff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another player can open the file itself. It will get a link with the key to your server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другой плеер может открыть сам файл. Он получит ссылку с ключом к вашему серверу."
+          }
+        }
+      }
+    },
+    "ServerPlay_NoAnswer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn’t answering. Check that the server is on."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не отвечает. Проверьте, включён ли сервер."
+          }
+        }
+      }
+    },
+    "ServerPlay_NoFile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ couldn’t find the file of this video."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не находит файл этого видео."
+          }
+        }
+      }
+    },
+    "ServerPlay_NotPrepared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ couldn’t prepare this video for Apple’s player."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не смог подготовить это видео для плеера Apple."
+          }
+        }
+      }
+    },
+    "ServerPlay_NotPreparedFormat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ couldn’t prepare this file (%2$@) for Apple’s player."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ не смог подготовить этот файл (%2$@) для плеера Apple."
+          }
+        }
+      }
+    },
+    "ServerPlay_Refused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ answered with error %2$@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ответил ошибкой %2$@."
+          }
+        }
+      }
+    },
+    "ServerPlay_SignedOut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no longer accepts the sign-in. Sign in to it again in Settings."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ больше не принимает вход. Войдите заново в настройках."
+          }
+        }
+      }
+    },
+    "ServerPlay_TooSlow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ answers, but the video arrives too slowly to watch. The network or the server is slow; the file is fine."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ отвечает, но видео приходит слишком медленно для просмотра. Дело в скорости сети или сервера, а не в файле."
+          }
+        }
+      }
+    },    "ServerPlay_Unplayable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’s player can’t play this video from %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плеер Apple не может воспроизвести это видео с %@."
+          }
+        }
+      }
+    },
+    "ServerPlay_UnplayableFormat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple’s player can’t play this file from %1$@ (%2$@)."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плеер Apple не может воспроизвести этот файл с %1$@ (%2$@)."
+          }
+        }
+      }
+    },
+    "ServerPlay_Unreadable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is on, but the app couldn’t read its answer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ работает, но приложение не разобрало его ответ."
+          }
+        }
+      }
+    },
     "Server & connection" : {
       "localizations" : {
         "ru" : {
@@ -33443,6 +33663,23 @@
         }
       }
     },
+    "Settings_Tip_TitlePageBackground_TV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What lies under the seasons and rows below the main picture. Blur: a blurred copy of it. Colours: a soft gradient of its colours. None: a plain system background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что лежит под сезонами и рядами ниже главной картинки. Размытие: размытая копия картинки. Цвета: мягкий градиент из её цветов. Без фона: обычный системный фон."
+          }
+        }
+      }
+    },
     "Settings_Tip_VideoAudio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36411,23 +36648,6 @@
         }
       }
     },
-    "TitleIDs_NothingFound" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing found"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ничего не найдено"
-          }
-        }
-      }
-    },
     "TitleIDs_NotThis" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36468,13 +36688,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A page of any service we know goes to its own row: Wink, KION, ivi, Okko, YouTube, VK Video, aniSearch…"
+            "value" : "Paste a link to the title on any service: IMDb, Film.ru, Wink, Netflix, Disney+… It gets its own row below"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Страница любого известного сервиса попадёт в свою строку: Wink, KION, Иви, Okko, YouTube, VK Видео, aniSearch…"
+            "value" : "Вставьте ссылку на страницу в любом сервисе: Кинопоиск, Film.ru, Wink, Netflix, Disney+… Она появится ниже своей строкой"
           }
         }
       }
@@ -36751,6 +36971,23 @@
         }
       }
     },
+    "TitlePageBackground_Blurred_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blur"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размытие"
+          }
+        }
+      }
+    },
     "TitlePageBackground_Colors" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36764,6 +37001,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цвета картинки"
+          }
+        }
+      }
+    },
+    "TitlePageBackground_Colors_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цвета"
           }
         }
       }

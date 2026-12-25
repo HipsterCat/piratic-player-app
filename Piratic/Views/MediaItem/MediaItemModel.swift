@@ -115,7 +115,7 @@ final class MediaItemModel: PlaybackTitle {
 
   private func noteMediaItemChanged(from oldValue: MediaItem) {
     if mediaItem.id != oldValue.id || mediaItem.cast != oldValue.cast
-      || mediaItem.isEpisodicType != oldValue.isEpisodicType {
+      || mediaItem.isEpisodicType != oldValue.isEpisodicType || mediaItem.genres != oldValue.genres {
       cachedCast = nil
     }
   }
@@ -238,13 +238,38 @@ final class MediaItemModel: PlaybackTitle {
     let members: [CastMember]
     let crew: [CastMember]
     let people: [(person: MediaPerson, member: CastMember)]
+    /// The title's characters the faces below come from; empty where the rail keeps photos.
+    let characters: [TitleCharacter]
+    /// A face in the role by `MediaPerson.id`, drawn on the card instead of the person's photo.
+    /// Never put into `person`: their own page shows them as themselves.
+    let characterArt: [String: URL]
+
+    init(members: [CastMember], crew: [CastMember], people: [(person: MediaPerson, member: CastMember)],
+         characters: [TitleCharacter] = []) {
+      self.members = members
+      self.crew = crew
+      self.people = people
+      self.characters = characters
+      characterArt = TitleCharacter.art(in: characters,
+                                        for: people.filter { $0.person.role == .actor }
+                                          .map { ($0.person.id, $0.member) })
+    }
+  }
+
+  /// The characters the cast rail draws its actors as (`drawsCastInRole`).
+  var castCharacters: [TitleCharacter] {
+    mediaItem.presentation.drawsCastInRole(isEpisodic: mediaItem.isEpisodic)
+      && DetailsEnrichmentPreferences.isCharactersEnabled ? characters : []
   }
 
   @ObservationIgnored
   private var cachedCast: CastSectionData?
 
   var castSection: CastSectionData {
-    if let cachedCast { return cachedCast }
+    // Read ahead of the cache: the page has to follow the characters, which come after the cast.
+    let characters = castCharacters
+    // Settings › Details › Characters turned off with the page open: the photos come back.
+    if let cachedCast, cachedCast.characters.isEmpty == characters.isEmpty { return cachedCast }
     let listed = TitleMetadata.enrich(names: mediaItem.castMembers, roleDepartment: "Acting", from: externalMetadata)
     let others = CastRanking.unlisted(externalMetadata.cast, besides: listed)
     let ranked = CastRanking.ranked(listed: listed, others: others, isEpisodic: mediaItem.isEpisodicType)
@@ -253,7 +278,7 @@ final class MediaItemModel: PlaybackTitle {
     // the fallback when the worker cannot answer.
     let photo = ActorImageProvider.portraitURL(for: member) ?? member.photo
       return (MediaPerson.from(member, role: .actor, photoURL: photo, sourceItemID: mediaItem.id), member)
-    })
+    }, characters: characters)
     cachedCast = data
     return data
   }
@@ -573,11 +598,14 @@ final class MediaItemModel: PlaybackTitle {
     set { playback.kinoPubCatalogID = newValue }
   }
   /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
-  /// voice cast). Empty for everything not animated, while asked, and when Settings turns
-  /// Characters off.
+  /// voice cast), or a series' ones for its cast rail (`castCharacters`). Empty for everything
+  /// else, while asked, and when Settings turns Characters off.
   var characters: [TitleCharacter]  {
     get { extras.characters }
-    set { extras.characters = newValue }
+    set {
+      extras.characters = newValue
+      cachedCast = nil
+    }
   }
   /// The lists the title is in (`listsContaining`): Trakt's, TMDB's, ivi's and kino.pub's own.
   /// Empty while asked and when there are none.
@@ -828,26 +856,94 @@ final class MediaItemModel: PlaybackTitle {
 
   private func latchedHeroURL(_ kind: String, make: () -> URL?) -> URL? {
     if let url = heroURLs[kind] { return url }
-    guard let url = make().map(withArtworkEdit) else { return nil }
+    guard let url = make() else { return nil }
     heroURLs[kind] = url
     return url
   }
 
-  /// Bumped when the admin changed this title's pictures (Change Images, Title IDs):
-  /// the hero asks for `edit=<n>`, a URL no cache has, and the worker redirects it to
+  /// The admin changed this title's pictures (Change Images, Title IDs): the hero's
+  /// picture is asked for with `edit=<n>`, a URL no cache has, and the worker answers with
   /// the file it serves now (Sasha 2026-11-29: the backdrop stayed the old one). The time
   /// of the change, not a counter: `edit=1` from an earlier launch may still sit in the
   /// edge cache with the picture before.
-  @ObservationIgnored
-  private var artworkEdit: Int64 = 0
-
-  private func withArtworkEdit(_ url: URL) -> URL {
-    guard artworkEdit > 0,
-          var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
-    components.queryItems = (components.queryItems ?? []) + [
-      URLQueryItem(name: "edit", value: String(artworkEdit)),
-    ]
+  private static func withArtworkEdit(_ url: URL, _ edit: Int64) -> URL {
+    guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+    components.queryItems = (components.queryItems ?? []) + [URLQueryItem(name: "edit", value: String(edit))]
     return components.url ?? url
+  }
+
+  /// What asking for a hero picture came to.
+  enum HeroPictureAnswer: Sendable {
+    case loaded
+    /// The worker says there is none (404 / 410).
+    case missing
+    /// A timeout, no network: nothing is known about the picture.
+    case failed
+  }
+
+  /// Loads a hero picture into the caches at the size the hero draws it. Replaced in tests.
+  @ObservationIgnored
+  var loadHeroPicture: @MainActor (TitleImageRoute.Kind, URL) async -> HeroPictureAnswer = { kind, url in
+    do {
+      if kind == .logo {
+        _ = try await Artwork.logoImage(for: url)
+      } else {
+        _ = try await Artwork.image(for: url, size: TitleHeroDecode.size ?? .zero, mode: .fillTop)
+      }
+      return .loaded
+    } catch {
+      return Artwork.isDefinitiveMiss(error) ? .missing : .failed
+    }
+  }
+
+  /// Seconds before each ask for the pictures still not here.
+  @ObservationIgnored
+  var heroPictureDelays: [Double] = [0, 3, 10, 30, 60]
+
+  @ObservationIgnored
+  private(set) var heroPictureRenewal: Task<Void, Never>?
+
+  /// Asks for the hero's logo and backdrop anew and puts each on the page only once it is
+  /// here (or the worker says there is none). The page used to drop them first: a save in
+  /// Title IDs over a stalled connection left the name in letters on an empty band, with
+  /// both pictures safe on the server (Sasha 2026-12-25: «он забыл и логотип и фон»).
+  private func renewHeroPictures() {
+    heroPictureRenewal?.cancel()
+    let images = metadataService.images
+    guard images.isConfigured, !usesTitleCard else {
+      localCacheEpoch += 1
+      return
+    }
+    let edit = Int64(Date().timeIntervalSince1970 * 1000)
+    let item = hasPaintedItem ? mediaItem : nil
+    let pictures: [(kind: TitleImageRoute.Kind, url: URL)] = [TitleImageRoute.Kind.logo, .backdrop].compactMap { kind in
+      Self.heroArtworkURL(kind, itemID: mediaItemId, item: item, images: images)
+        .map { (kind, Self.withArtworkEdit($0, edit)) }
+    }
+    let load = loadHeroPicture
+    let delays = heroPictureDelays
+    heroPictureRenewal = Task { [weak self] in
+      var waiting = pictures
+      for delay in delays where !waiting.isEmpty {
+        if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+        guard !Task.isCancelled else { return }
+        let asked = waiting.map { ask in (ask, Task { await load(ask.kind, ask.url) }) }
+        var settled: [(kind: TitleImageRoute.Kind, url: URL)] = []
+        waiting = []
+        for (ask, task) in asked {
+          if await task.value == .failed { waiting.append(ask) } else { settled.append(ask) }
+        }
+        guard let self, !Task.isCancelled else { return }
+        guard !settled.isEmpty else { continue }
+        var dropped: [URL] = []
+        for (kind, url) in settled {
+          if let old = self.heroURLs[kind.rawValue], old != url { dropped.append(old) }
+          self.heroURLs[kind.rawValue] = url
+        }
+        self.localCacheEpoch += 1
+        Artwork.remove(urls: dropped)
+      }
+    }
   }
 
   /// The people behind the author shelf — **one request each**, because `/v1/items`
@@ -2079,23 +2175,19 @@ final class MediaItemModel: PlaybackTitle {
     return schedule
   }
 
-  /// Pictures and metadata cached for this title only. The catalog row stays.
-  /// The hero reads ``localCacheEpoch`` and loads the pictures again.
-  @MainActor
   /// The title's pictures changed (a pick elsewhere, or Change Images refreshing cards): the
-  /// hero drops the URLs it latched when the page opened, which may carry an older `edit=`.
+  /// hero leaves the URLs it latched when the page opened, which may carry an older `edit=`.
   func refreshArtwork() {
-    heroURLs = [:]
-    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
-    localCacheEpoch += 1
+    renewHeroPictures()
   }
 
+  /// Pictures and metadata cached for this title only. The catalog row stays, and so do the
+  /// hero's logo and backdrop until the new ones are here (``renewHeroPictures``).
+
   func resetLocalCache() async {
-    // The hero's own URLs too: they were latched when the page opened and can differ
-    // from the ones built from the loaded item (no IMDb id before it painted).
-    Artwork.remove(urls: localImageURLs() + Array(heroURLs.values))
-    heroURLs = [:]
-    artworkEdit = Int64(Date().timeIntervalSince1970 * 1000)
+    let onPage = Set(heroURLs.values)
+    Artwork.remove(urls: localImageURLs().filter { !onPage.contains($0) })
+    renewHeroPictures()
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,
@@ -2118,7 +2210,6 @@ final class MediaItemModel: PlaybackTitle {
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
     replacesOfficialSeasons = true
-    localCacheEpoch += 1
     // What the page shows stays while it is asked again: the first, TMDB-only step of the
     // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
     // after a Title IDs save). The full answer replaces it as usual.
@@ -2587,6 +2678,13 @@ final class MediaItemModel: PlaybackTitle {
     // Settings › Details, like every other outside source.
     trackPageTask { [weak self] in await self?.loadConcertMusic(generation: generation) }
     trackPageTask { [weak self] in await self?.loadCatalogIDs(generation: generation) }
+    // Beside the metadata, so the cast rail opens on the roles' faces instead of changing to
+    // them. Without genres a cartoon is not told from a series yet: asked after the metadata.
+    if !mediaItem.genres.isEmpty {
+      trackPageTask { [weak self] in
+        await self?.loadCastCharacters(imdb: self?.identity?.imdb, generation: generation)
+      }
+    }
 #if !os(tvOS)
     // Side by side with TMDB, not after it: the rows under the rail wait for both
     // (`videosPlace`). `checkTitlePageVideos` joins this ask.
@@ -2975,11 +3073,15 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   private var appliedAlbumRating: ExternalRating?
 
-  /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
+  /// Characters for an animated title's own row (`MediaPresentationProfile.showsCharacters`): the
   /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
   /// cast; without them, TMDB's voice cast.
   private func loadCharacters(_ meta: TitleMetadata, generation: Int) async {
-    guard mediaItem.presentation.showsCharacters, DetailsEnrichmentPreferences.isCharactersEnabled else { return }
+    guard mediaItem.presentation.showsCharacters else {
+      await loadCastCharacters(imdb: identity?.imdb ?? meta.linkedIMDb, generation: generation)
+      return
+    }
+    guard DetailsEnrichmentPreferences.isCharactersEnabled else { return }
     var found: [TitleCharacter] = []
     var trailers: [TrailerRef] = []
     if let client = metadataService.characters {
@@ -3005,6 +3107,18 @@ final class MediaItemModel: PlaybackTitle {
     }
     let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
     if list != characters { characters = list }
+  }
+
+  /// A series' characters for its cast rail: TheTVDB's art of each role, on its actor's card
+  /// (`castCharacters`). Only the faces: its trailers are the page's own sources' business.
+  private func loadCastCharacters(imdb: String?, generation: Int) async {
+    guard mediaItem.presentation.drawsCastInRole(isEpisodic: mediaItem.isEpisodic),
+          DetailsEnrichmentPreferences.isCharactersEnabled, let client = metadataService.characters else { return }
+    let query = CharactersQuery(kinopub: mediaItemId, imdb: imdb, mal: nil, isSeries: true)
+    // No answer or an empty one keeps the faces already drawn.
+    guard let found = await client.characters(query), !found.isEmpty,
+          generation == metadataLoadGeneration, found != characters else { return }
+    characters = found
   }
 
   /// «Списки»: the lists the title is in. No answer keeps what a reopened page brought along.
@@ -3479,11 +3593,18 @@ final class MediaItemModel: PlaybackTitle {
     set { playback.titlePageVideosTotal = newValue }
   }
   /// The ones not checked yet, for the videos page, which checks them itself.
-  var titlePageVideosPending: [TrailerRef] { Array(videoCandidates.dropFirst(videoChecked)) }
+  var titlePageVideosPending: [TrailerRef] {
+    videoCandidates.dropFirst(videoChecked).filter { !titlePageVideos.contains($0) }
+  }
+
+  /// The rail still wants cards and there are unchecked videos to find them among.
+  private var videosNeedCheck: Bool {
+    videoTVOE.count + videoAvailable.count < videoWanted && videoChecked < videoCandidates.count
+  }
 
   private func probeTitlePageVideosIfNeeded(generation: Int) {
+    guard videoProbe == nil, videosNeedCheck else { return }
     let ready = videoTVOE.count + videoAvailable.count
-    guard videoProbe == nil, ready < videoWanted, videoChecked < videoCandidates.count else { return }
     let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
     let batch = Array(videoCandidates[videoChecked..<end])
     let candidates = videoCandidates
@@ -3504,8 +3625,9 @@ final class MediaItemModel: PlaybackTitle {
     let total = available.count + videoCandidates.count - videoChecked
     if titlePageVideosTotal != total { titlePageVideosTotal = total }
     defer { updateVideosPlace() }
-    guard available != titlePageVideos else { return }
-    titlePageVideos = available
+    let shown = TrailerRef.shownWhileChecking(titlePageVideos, checked: available, needsCheck: videosNeedCheck)
+    guard shown != titlePageVideos else { return }
+    titlePageVideos = shown
   }
 
   // MARK: - Actions

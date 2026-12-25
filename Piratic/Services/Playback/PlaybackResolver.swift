@@ -127,6 +127,8 @@ final class PlaybackResolver {
   var serverTitles: [MediaServerTitle] = [] {
     didSet { title?.sourceChanged(.servers) }
   }
+  /// The services whose servers have each episode, by `Soap4meSource.episodeKey`.
+  var serverEpisodes: [String: [String]] = [:]
   /// Their files of the film or an episode, asked as «Выберите версию» opens.
   var serverFiles: [ServerFileKey: ServerFile] = [:]
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil
@@ -334,7 +336,7 @@ final class PlaybackResolver {
       return await soap4mePlay(season: season, episode: episode)
     }
     if MediaServers.sourceIDs.contains(sourceID) {
-      return await serverPlay(sourceID, season: season, episode: episode)
+      return await serverPlay(sourceID, season: season, episode: episode).video
     }
     if sourceID == "filmix", filmixPost != nil {
       return await filmixPlay(season: season, episode: episode).video
