@@ -118,12 +118,25 @@ private enum VersionSheetChromeMetrics {
 
 public extension View {
   /// The version chooser's content-sized card. Not the info sheet.
-  func tvHeroSheet() -> some View {
-    modifier(TVHeroSheetChrome())
+  /// `clips`: a list inside scrolls under the card's own rounded edge.
+  func tvHeroSheet(clips: Bool = false) -> some View {
+    modifier(TVHeroSheetChrome(clips: clips))
+  }
+}
+
+private struct TVHeroSheetClip: Shape {
+  let shape: RoundedRectangle
+  let isOn: Bool
+
+  func path(in rect: CGRect) -> Path {
+    // Off: far enough out for a focused row's shadow.
+    isOn ? shape.path(in: rect) : Path(rect.insetBy(dx: -200, dy: -200))
   }
 }
 
 private struct TVHeroSheetChrome: ViewModifier {
+  let clips: Bool
+
   func body(content: Content) -> some View {
     let shape = RoundedRectangle(cornerRadius: VersionSheetChromeMetrics.cornerRadius, style: .continuous)
     ZStack {
@@ -131,6 +144,8 @@ private struct TVHeroSheetChrome: ViewModifier {
       content
         .frame(maxWidth: VersionSheetChromeMetrics.maxWidth)
         .fixedSize(horizontal: false, vertical: true)
+        // One modifier either way: a branch would rebuild the list and lose its focus.
+        .clipShape(TVHeroSheetClip(shape: shape, isOn: clips))
         .background {
           shape
             .fill(Color.black.opacity(0.01))

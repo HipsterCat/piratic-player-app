@@ -648,12 +648,12 @@ struct VersionPickerSheet: View {
     var body: some View {
       VStack(alignment: .leading, spacing: 4) {
         Text(title)
-          .font(.headline)
+          .font(TVMenuMetrics.nameFont)
           .multilineTextAlignment(.leading)
           .lineLimit(2)
         if let subtitle {
           Text(subtitle)
-            .font(.subheadline)
+            .font(TVMenuMetrics.lineFont)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.leading)
             .lineLimit(subtitleLines)
@@ -662,7 +662,7 @@ struct VersionPickerSheet: View {
             line(facts)
             line(facts.trimmed(studio: true))
           }
-          .font(.subheadline)
+          .font(TVMenuMetrics.lineFont)
           .foregroundStyle(.secondary)
         }
       }
@@ -748,15 +748,20 @@ struct TVMenuSheet<Rows: View>: View {
   @State private var rowsHeight: CGFloat?
 
   /// What the screen holds under the title: more rows scroll.
-  private static var maxRowsHeight: CGFloat { 760 }
+  private static var maxRowsHeight: CGFloat { 800 }
+
+  private var scrolls: Bool { (rowsHeight ?? 0) > Self.maxRowsHeight }
 
   var body: some View {
-    VStack(spacing: 18) {
+    VStack(spacing: 0) {
       title
-        .font(.title3)
+        .font(TVMenuMetrics.titleFont)
         .foregroundStyle(Color.Piratic.text)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
+        .padding(.top, 36)
+        .padding(.horizontal, 40)
+        .padding(.bottom, 14)
       ScrollView(.vertical) {
         // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
         // plain button draws the same row: bare, and the system's white platter in focus
@@ -766,12 +771,12 @@ struct TVMenuSheet<Rows: View>: View {
             .buttonStyle(.plain)
         }
       }
-      // The focused platter grows past its row (a plain button's lies wholly outside its
-      // label): room for it inside the scroll view's clip, at the sides 20 of it taken back
-      // from the sheet's padding.
-      .contentMargins(.vertical, 22, for: .scrollContent)
-      .contentMargins(.horizontal, 52, for: .scrollContent)
-      .padding(.horizontal, -20)
+      // The scroll view reaches the sheet's sides and bottom, so a long list goes under the
+      // sheet's own edge, not under a line inside it (Sasha 2026-12-25). The margins hold the
+      // focused platter, which grows past its row (a plain button's lies outside its label).
+      .contentMargins(.top, 22, for: .scrollContent)
+      .contentMargins(.bottom, 54, for: .scrollContent)
+      .contentMargins(.horizontal, 72, for: .scrollContent)
       // A scroll view has no height of its own: its rows' and margins', up to what the
       // screen holds.
       .onScrollGeometryChange(for: CGFloat.self) {
@@ -780,12 +785,19 @@ struct TVMenuSheet<Rows: View>: View {
         rowsHeight = height
       }
       .frame(height: min(rowsHeight ?? CGFloat(rowCount) * 100, Self.maxRowsHeight))
-      // The focused row grows past the list's edge; a list that scrolls keeps its clip.
-      .scrollClipDisabled((rowsHeight ?? 0) <= Self.maxRowsHeight)
+      // A short list lets the focused row's shadow out; a list that scrolls keeps its clip.
+      .scrollClipDisabled(!scrolls)
     }
-    .padding(40)
-    .tvHeroSheet()
+    .tvHeroSheet(clips: scrolls)
   }
+}
+
+/// The sizes of a `TVMenuSheet`: its lines read as the synopsis behind it, not larger
+/// (Sasha 2026-12-25).
+enum TVMenuMetrics {
+  static let titleFont = Font.headline
+  static let nameFont = Font.body
+  static let lineFont = Font.caption
 }
 
 /// A service's mark on a `TVMenuSheet` row. The focused row is white in a dark sheet: a mark

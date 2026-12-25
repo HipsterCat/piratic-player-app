@@ -6344,14 +6344,14 @@ struct WhereToWatchTVSheet: View {
       HStack(spacing: 16) {
         ProgressView()
         Text("MediaItem_WhereToWatchLooking")
-          .font(.callout)
+          .font(TVMenuMetrics.lineFont)
           .foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, minHeight: TVMenuRowMark.side)
     } else if rows.isEmpty, kinoPubCatalogID == nil {
       Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
                             WhereToWatchPreferences.countryName(country)))
-        .font(.callout)
+        .font(TVMenuMetrics.lineFont)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity, minHeight: TVMenuRowMark.side)
@@ -6361,6 +6361,7 @@ struct WhereToWatchTVSheet: View {
         dismiss()
       } label: {
         Text("Close")
+          .font(TVMenuMetrics.nameFont)
           .frame(maxWidth: .infinity)
       }
       .focused($focusedID, equals: Self.closeID)
@@ -6375,7 +6376,7 @@ struct WhereToWatchTVSheet: View {
         .modifier(TVMenuRowMark())
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: title)
-          .font(.headline)
+          .font(TVMenuMetrics.nameFont)
         HStack(spacing: MediaItemHeroView.metaSpacing) {
           caption
           if let quality {
@@ -6383,7 +6384,7 @@ struct WhereToWatchTVSheet: View {
                                                          captions: false))
           }
         }
-        .font(.subheadline)
+        .font(TVMenuMetrics.lineFont)
         .foregroundStyle(.secondary)
       }
       .lineLimit(1)
