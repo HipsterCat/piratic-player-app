@@ -681,17 +681,22 @@ private struct ReviewFooter: View {
   }()
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack {
-        attribution.fixedSize()
-        Spacer(minLength: 8)
-        counters.fixedSize()
-      }
-      // A critic's review has no reactions to put on a second line; a long name is cut.
-      if !review.hasCountedCounters { attribution }
-      VStack(alignment: .leading, spacing: 6) {
+    Group {
+      if review.hasCountedCounters {
+        ViewThatFits(in: .horizontal) {
+          HStack {
+            attribution.fixedSize()
+            Spacer(minLength: 8)
+            counters.fixedSize()
+          }
+          VStack(alignment: .leading, spacing: 6) {
+            attribution
+            counters.frame(maxWidth: .infinity, alignment: .trailing)
+          }
+        }
+      } else {
+        // No reactions to move to a second line: a critic's long name is cut.
         attribution
-        counters.frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
     .font(InfoPopupMetrics.captionFont)

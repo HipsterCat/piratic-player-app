@@ -790,6 +790,8 @@ final class TVPageReviewContent: TVPageCardContent {
   private let publicationLabel = UILabel()
   private let bodyLabel = UILabel()
   private let sourceView = UIImageView()
+  /// The critic, before the date.
+  private let criticLabel = UILabel()
   private let dateLabel = UILabel()
   private let countersLabel = UILabel()
   private var review: ReviewPresentation?
@@ -802,12 +804,13 @@ final class TVPageReviewContent: TVPageCardContent {
     publicationLabel.font = .preferredFont(forTextStyle: .body)
     publicationLabel.textAlignment = .right
     bodyLabel.font = .preferredFont(forTextStyle: .body)
+    criticLabel.font = .preferredFont(forTextStyle: .caption2)
     dateLabel.font = .preferredFont(forTextStyle: .caption2)
     countersLabel.font = .preferredFont(forTextStyle: .caption2)
     countersLabel.textAlignment = .right
     sourceView.contentMode = .scaleAspectFit
     addSubview(sourceView)
-    for label in [headlineLabel, publicationLabel, bodyLabel, dateLabel, countersLabel] {
+    for label in [headlineLabel, publicationLabel, bodyLabel, criticLabel, dateLabel, countersLabel] {
       label.adjustsFontForContentSizeCategory = true
       label.lineBreakMode = .byTruncatingTail
       addSubview(label)
@@ -821,7 +824,8 @@ final class TVPageReviewContent: TVPageCardContent {
     sourceView.image = review.source.uiImage(style: .color)
     // A critic's card carries the mark in its heading: the critic's name stands here.
     sourceView.isHidden = review.publication != nil
-    dateLabel.text = [review.critic, review.date].compactMap { $0 }.joined(separator: "  ")
+    criticLabel.text = review.critic
+    dateLabel.text = review.date
     applyFocusLook(looksFocused)
     setNeedsLayout()
   }
@@ -834,6 +838,7 @@ final class TVPageReviewContent: TVPageCardContent {
     headlineLabel.textColor = ink
     publicationLabel.textColor = ink
     bodyLabel.textColor = ink
+    criticLabel.textColor = secondary
     dateLabel.textColor = secondary
     countersLabel.textColor = secondary
     bodyLabel.setUnhyphenated(String(review.excerpt.characters))
@@ -849,8 +854,7 @@ final class TVPageReviewContent: TVPageCardContent {
       }
       heading.append(NSAttributedString(string: "  \(scoreText)/\(review.scale)"))
     } else if let publication = review.publication {
-      let scoreFont = UIFont.preferredFont(forTextStyle: .headline)
-      let bold = scoreFont.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? scoreFont
+      let bold = Self.scoreFont
       heading.append(Self.glyph(review.source.uiImage(style: .color), font: bold, color: nil, scale: 1.4))
       if let score = review.publicationScore {
         heading.append(NSAttributedString(string: "  \(score)", attributes: [.font: bold]))
@@ -895,6 +899,12 @@ final class TVPageReviewContent: TVPageCardContent {
     countersLabel.attributedText = counters
   }
 
+  /// The critic's score.
+  private static var scoreFont: UIFont {
+    let font = UIFont.preferredFont(forTextStyle: .headline)
+    return font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? font
+  }
+
   private static func face(_ tone: ReviewPresentation.Tone, font: UIFont, focused: Bool) -> NSAttributedString {
     let color: UIColor = switch tone {
     case .positive: focused ? .systemGreen.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemGreen
@@ -927,12 +937,21 @@ final class TVPageReviewContent: TVPageCardContent {
     let counterWidth = min(countersLabel.sizeThatFits(fit).width, width * 0.48)
     countersLabel.frame = CGRect(x: pad + width - counterWidth, y: footerY,
                                  width: counterWidth, height: footerHeight)
-    let dateX = sourceView.isHidden ? pad : sourceView.frame.maxX + 8
-    let dateWidth = max(countersLabel.frame.minX - dateX - 8, 0)
+    let footerX = sourceView.isHidden ? pad : sourceView.frame.maxX + 8
+    let footerWidth = max(countersLabel.frame.minX - footerX - 8, 0)
+    // A long name is cut, the date stays whole.
+    let dateRoom = min(ceil(dateLabel.sizeThatFits(fit).width), footerWidth)
+    let criticWidth = review?.critic == nil ? 0
+      : min(ceil(criticLabel.sizeThatFits(fit).width), max(footerWidth - dateRoom - 12, 0))
+    criticLabel.frame = CGRect(x: footerX, y: footerY, width: criticWidth, height: footerHeight)
+    let dateX = criticWidth > 0 ? criticLabel.frame.maxX + 12 : footerX
+    let dateWidth = max(footerX + footerWidth - dateX, 0)
     dateLabel.frame = CGRect(x: dateX, y: footerY, width: dateWidth, height: footerHeight)
 
     let hasHeading = (headlineLabel.attributedText?.length ?? 0) > 0
-    let headlineHeight = hasHeading ? headlineLabel.sizeThatFits(fit).height : 0
+    // With a score or a mark alone, the texts under critics' headings start level.
+    let scoreHeight = review?.publication == nil ? 0 : ceil(Self.scoreFont.lineHeight)
+    let headlineHeight = hasHeading ? max(headlineLabel.sizeThatFits(fit).height, scoreHeight) : 0
     headlineLabel.frame = CGRect(x: pad, y: pad, width: width, height: headlineHeight)
     if (publicationLabel.attributedText?.length ?? 0) > 0 {
       headlineLabel.frame.size.width = min(ceil(headlineLabel.sizeThatFits(fit).width), width)
