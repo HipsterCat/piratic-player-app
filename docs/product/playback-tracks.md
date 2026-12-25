@@ -190,7 +190,8 @@ downloaded copy still plays from the device. Remembered beside the source: the v
 its file (`MediaServerPicks`), Filmix's page (`FilmixPageMemory`).
 
 **prd** — When that source gives nothing, nothing else plays by itself (Sasha, 2026-12-25). The card
-says why and offers the viewer's other servers that have the title, then kino.pub; the player does the
+says why and offers the viewer's other servers that have the title, then kino.pub, and «Где смотреть»:
+the title's page, which asks every source; the player does the
 same when it is already up, and before the next episode. What is picked plays this once
 (`noteStandIn`); a source not set up on this device gives way to the pick.
 
