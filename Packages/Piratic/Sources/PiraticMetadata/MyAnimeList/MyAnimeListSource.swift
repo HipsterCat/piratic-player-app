@@ -137,10 +137,10 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
 
   /// AniList's average score and voters (its score distribution summed) for a MAL id.
   func aniListScore(mal: Int) async -> AniListScoreDTO? {
-    let query = "query($mal:Int){Media(idMal:$mal,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount}}}}"
+    let query = "query($mal:Int){Media(idMal:$mal,type:ANIME){id siteUrl averageScore meanScore popularity favourites stats{scoreDistribution{score amount} statusDistribution{status amount}}}}"
     guard let body = try? JSONSerialization.data(withJSONObject: ["query": query, "variables": ["mal": mal]])
     else { return nil }
-    let entry = await cache.deduped(key: "anilist/score/\(mal)", ttl: Self.ttl, serveStale: true) {
+    let entry = await cache.deduped(key: "anilist/score2/\(mal)", ttl: Self.ttl, serveStale: true) {
       var request = URLRequest(url: Self.aniListEndpoint, timeoutInterval: 8)
       request.httpMethod = "POST"
       request.httpBody = body
@@ -317,6 +317,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
       var rating = ExternalRating(
         kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: page)
       rating.distribution = aniList.bars
+      rating.listCounts = aniList.listCounts
       meta.externalRatings.append(rating)
     }
   }
@@ -367,6 +368,7 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
         var rating = ExternalRating(
           kind: .aniList, value: score, votes: aniList.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniListPage)
         rating.distribution = aniList.bars
+        rating.listCounts = aniList.listCounts
         meta.externalRatings.append(rating)
       }
     }
@@ -494,11 +496,14 @@ struct AniListScoreDTO: Decodable {
   let favourites: Int?
   /// Votes per score, 10…100 in steps of 10.
   let distribution: [AniListScoreResponseDTO.Media.Stats.Row]?
+  /// Users per list status: PLANNING, CURRENT, COMPLETED, DROPPED, PAUSED.
+  let statuses: [AniListScoreResponseDTO.Media.Stats.StatusRow]?
 
-  enum CodingKeys: String, CodingKey { case id, url, score, votes, popularity, favourites, distribution }
+  enum CodingKeys: String, CodingKey { case id, url, score, votes, popularity, favourites, distribution, statuses }
 
   init(id: Int, url: String?, score: Double?, votes: Int?, popularity: Int?, favourites: Int?,
-       distribution: [AniListScoreResponseDTO.Media.Stats.Row]? = nil) {
+       distribution: [AniListScoreResponseDTO.Media.Stats.Row]? = nil,
+       statuses: [AniListScoreResponseDTO.Media.Stats.StatusRow]? = nil) {
     self.id = id
     self.url = url
     self.score = score
@@ -506,6 +511,7 @@ struct AniListScoreDTO: Decodable {
     self.popularity = popularity
     self.favourites = favourites
     self.distribution = distribution
+    self.statuses = statuses
   }
 
   init(from decoder: Decoder) throws {
@@ -518,6 +524,18 @@ struct AniListScoreDTO: Decodable {
     favourites = try c.decodeIfPresent(Int.self, forKey: .favourites)
     // The bars are extra: an odd shape drops only them.
     distribution = try? c.decodeIfPresent([AniListScoreResponseDTO.Media.Stats.Row].self, forKey: .distribution)
+    statuses = try? c.decodeIfPresent([AniListScoreResponseDTO.Media.Stats.StatusRow].self, forKey: .statuses)
+  }
+
+  /// The four lists AniList's page names and its favorites; nil when it sent none of them.
+  var listCounts: ExternalRating.ListCounts? {
+    func count(_ status: String) -> Int {
+      max(statuses?.first { $0.status == status }?.amount ?? 0, 0)
+    }
+    let counts = ExternalRating.ListCounts(planning: count("PLANNING"), watching: count("CURRENT"),
+                                           completed: count("COMPLETED"), dropped: count("DROPPED"),
+                                           favorites: max(favourites ?? 0, 0))
+    return counts.isEmpty ? nil : counts
   }
 
   /// Ten bars, 10 first; nil without votes.
@@ -541,7 +559,9 @@ struct AniListScoreResponseDTO: Decodable {
   struct Media: Decodable {
     struct Stats: Decodable {
       struct Row: Decodable { let score: Int?; let amount: Int? }
+      struct StatusRow: Decodable { let status: String?; let amount: Int? }
       let scoreDistribution: [Row]?
+      let statusDistribution: [StatusRow]?
     }
     let id: Int
     let siteUrl: String?
@@ -556,7 +576,7 @@ struct AniListScoreResponseDTO: Decodable {
       let votes = (stats?.scoreDistribution ?? []).compactMap(\.amount).reduce(0, +)
       return AniListScoreDTO(id: id, url: siteUrl, score: averageScore ?? meanScore,
                              votes: votes > 0 ? votes : nil, popularity: popularity, favourites: favourites,
-                             distribution: stats?.scoreDistribution)
+                             distribution: stats?.scoreDistribution, statuses: stats?.statusDistribution)
     }
   }
   let data: Payload?

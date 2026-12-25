@@ -58,6 +58,22 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// AniList's four lists under its ten bars.
+  func testAniListCardHoldsItsLists() throws {
+    var rating = ExternalRating(kind: .aniList, value: 61, votes: 417)
+    func card(_ rating: ExternalRating) -> some View {
+      SourceBarsCard(rating: rating, logo: .aniList, bars: [19, 12, 29, 42, 79, 98, 68, 40, 16, 14],
+                     url: URL(string: "https://anilist.co/"))
+    }
+    let without = rating
+    rating.listCounts = .init(planning: 1_762, watching: 1_359, completed: 473, dropped: 400, favorites: 39)
+    for width in widths {
+      let bare = try snapshot(card(without), width: width, size: .large, name: "anilist-bare")
+      let full = try snapshot(card(rating), width: width, size: .large, name: "anilist-lists")
+      XCTAssertGreaterThan(full, bare + 30, "AniList's lists are not in its card at \(width) pt")
+    }
+  }
+
   /// MyShows' five stars beside a long count add no height, on the narrowest phone too.
   func testMyShowsStarsFitBesideTheScore() throws {
     for width in widths {

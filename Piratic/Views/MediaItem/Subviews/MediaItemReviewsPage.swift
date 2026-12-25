@@ -1128,6 +1128,8 @@ struct SourceBarsCard: View {
   let tint: Color
   let url: URL?
   var labelStep = 1
+  /// What the site's users did with the title, under its bars as Trakt's are.
+  var listCounts: ExternalRating.ListCounts?
 
   init(name: String, logo: MediaScoreLogo.Source, score: String, votes: Int?, bars: [Int], tint: Color, url: URL?) {
     self.name = name
@@ -1154,6 +1156,20 @@ struct SourceBarsCard: View {
     }
     votes = rating.votes
     self.bars = bars
+    listCounts = rating.listCounts
+  }
+
+  private var counts: [(symbol: String, title: LocalizedStringKey, value: Int)] {
+    guard let listCounts else { return [] }
+    // AniList's own order (Sasha, 2026-12-25).
+    let list: [(String, LocalizedStringKey, Int)] = [
+      ("bookmark.fill", "MediaItem_StatPlanning", listCounts.planning),
+      ("play.circle.fill", "MediaItem_DoubanWatching", listCounts.watching),
+      ("checkmark.circle.fill", "MediaItem_DoubanWatched", listCounts.completed),
+      ("xmark.circle.fill", "MediaItem_StatDropped", listCounts.dropped),
+      ("heart.fill", "MediaItem_StatFavorited", listCounts.favorites),
+    ]
+    return list.filter { $0.2 > 0 }.map { (symbol: $0.0, title: $0.1, value: $0.2) }
   }
 
   var body: some View {
@@ -1164,7 +1180,11 @@ struct SourceBarsCard: View {
                            votes: votes,
                            buckets: bars.map(Double.init),
                            tint: tint,
-                           labelStep: labelStep) { EmptyView() }
+                           labelStep: labelStep) {
+      if !counts.isEmpty {
+        SourceStatsGrid(stats: counts)
+      }
+    }
   }
 }
 

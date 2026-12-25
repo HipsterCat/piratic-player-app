@@ -21517,6 +21517,23 @@
         }
       }
     },
+    "MediaItem_StatDropped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dropped"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бросили"
+          }
+        }
+      }
+    },
     "MediaItem_StatFavorited" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21547,6 +21564,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Списки"
+          }
+        }
+      }
+    },
+    "MediaItem_StatPlanning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Планируют"
           }
         }
       }
