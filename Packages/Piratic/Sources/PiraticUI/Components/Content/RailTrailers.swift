@@ -36,7 +36,8 @@ public enum RailTrailers {
 @MainActor
 @Observable
 final class RailTrailerState {
-  var settledIndex = 0
+  /// The card the rail rests on; nil in a grid.
+  var settledIndex: Int? = 0
   var isScrolling = false
   var isVisible = false
   /// Under the pointer, or focused from the keyboard.
@@ -47,13 +48,19 @@ extension EnvironmentValues {
   @Entry var railTrailerState: RailTrailerState? = nil
 }
 
-/// On the horizontal scroll view of a shelf. Does nothing for a rail without trailers.
+/// On the horizontal scroll view of a shelf, or on a grid's. Does nothing without trailers.
 struct RailTrailerTracking: ViewModifier {
   let cards: [MediaCard]
+  /// A grid has no one card it rests on: only the one under the pointer or in focus plays.
+  var isGrid = false
 
   func body(content: Content) -> some View {
     if cards.first?.trailer != nil {
-      content.modifier(RailTrailerObserver(cards: cards))
+      if isGrid {
+        content.modifier(GridTrailerObserver(cards: cards))
+      } else {
+        content.modifier(RailTrailerObserver(cards: cards))
+      }
     } else {
       content
     }
@@ -87,6 +94,26 @@ private struct RailTrailerObserver: ViewModifier {
   }
 }
 
+private struct GridTrailerObserver: ViewModifier {
+  let cards: [MediaCard]
+  @State private var state = RailTrailerState()
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.railTrailerState, state)
+      .onScrollPhaseChange { [state] _, phase in
+        let scrolling = phase != .idle
+        if state.isScrolling != scrolling { state.isScrolling = scrolling }
+      }
+      .onAppear { [state] in
+        state.settledIndex = nil
+        state.isVisible = true
+      }
+      .onDisappear { [state] in state.isVisible = false }
+      .background { RailTrailerDriver(cards: cards, state: state) }
+  }
+}
+
 /// Tells the source which card plays. Its own view, so that a scroll or a hover runs this
 /// body and not the rail's.
 private struct RailTrailerDriver: View {
@@ -112,7 +139,8 @@ private struct RailTrailerDriver: View {
     guard isPageActive, scenePhase == .active, isWindowSeen, state.isVisible, !state.isScrolling,
           heroVideo?.isWanted != true else { return nil }
     if let engaged = state.engagedID { return engaged }
-    return cards.indices.contains(state.settledIndex) ? cards[state.settledIndex].id : nil
+    guard let settled = state.settledIndex, cards.indices.contains(settled) else { return nil }
+    return cards[settled].id
   }
 
   var body: some View {

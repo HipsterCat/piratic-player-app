@@ -136,6 +136,8 @@ final class NavigationState {
   var genresRoutes: [Route] = []
   /// One stack per catalogue kind: «Аниме» and «Мультфильмы» never share a path.
   var shelfRoutes: [SidebarShelf: [Route]] = [:]
+  /// One stack per service's page.
+  var serviceRoutes: [ServicePage: [Route]] = [:]
 #if os(iOS) || os(visionOS)
   /// The player that is up, presented over the whole app rather than pushed onto a stack
   /// (`PresentedPlayerHost`). Pushed, it was a black page of its own under AVKit's
@@ -150,6 +152,11 @@ final class NavigationState {
   subscript(shelf shelf: SidebarShelf) -> [Route] {
     get { shelfRoutes[shelf] ?? [] }
     set { shelfRoutes[shelf] = newValue }
+  }
+
+  subscript(service service: ServicePage) -> [Route] {
+    get { serviceRoutes[service] ?? [] }
+    set { serviceRoutes[service] = newValue }
   }
 
   /// Applied once when Search becomes active — genre / country / year from the
@@ -211,6 +218,8 @@ final class NavigationState {
     case "history": selectedTab = .recentlyWatched
     case "downloads": selectedTab = .downloads
     case "bookmarks": selectedTab = .bookmarks
+    case let raw? where raw.hasPrefix("service:"):
+      if let service = ServicePage(rawValue: String(raw.dropFirst("service:".count))) { selectedTab = .service(service) }
     case let raw? where raw.hasPrefix("bookmark:"):
       if let id = Int(raw.dropFirst("bookmark:".count)) { selectedTab = .bookmark(id) }
     default: break
@@ -265,6 +274,7 @@ final class NavigationState {
     continueWatchingRoutes = []
     genresRoutes = []
     shelfRoutes = [:]
+    serviceRoutes = [:]
 #if os(tvOS)
     parkedRoutes = [:]
 #endif
@@ -450,6 +460,7 @@ final class NavigationState {
     case .continueWatching, .continueWatchingKind: \.continueWatchingRoutes
     case .genres: \.genresRoutes
     case .shelf(let shelf): \.[shelf: shelf]
+    case .service(let service): \.[service: service]
     case .settings: nil
     }
   }
@@ -466,7 +477,7 @@ final class NavigationState {
     let paths = [searchRoutes, mainRoutes, catalogRoutes, moviesRoutes, seriesRoutes,
                  collectionsRoutes, tvRoutes, libraryRoutes,
                  watchlistRoutes, recentlyWatchedRoutes, bookmarksRoutes, downloadsRoutes]
-      + Array(parkedRoutes.values)
+      + Array(serviceRoutes.values) + Array(parkedRoutes.values)
     return paths.reduce(into: Set<String>()) { $0.formUnion(Route.backdropKeys(in: $1)) }
   }
 #endif
@@ -539,6 +550,8 @@ final class NavigationState {
       \.continueWatchingRoutes, \.genresRoutes,
     ] + shelfRoutes.keys.map { shelf -> ReferenceWritableKeyPath<NavigationState, [Route]> in
       \.[shelf: shelf]
+    } + serviceRoutes.keys.map { service -> ReferenceWritableKeyPath<NavigationState, [Route]> in
+      \.[service: service]
     }
     for keyPath in stacks {
       guard let first = self[keyPath: keyPath].firstIndex(where: \.isPlayerRoute) else { continue }

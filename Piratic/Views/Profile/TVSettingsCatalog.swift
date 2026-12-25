@@ -866,6 +866,7 @@ final class TVSettingsCatalog {
     ]
 
     let sidebar = sidebarPlacesList
+    let services = sidebarServicesList
     let navigationRows: [TSKRow] = [
       TSKRow(
         title: "Навигация",
@@ -880,6 +881,11 @@ final class TVSettingsCatalog {
              kind: .action(pushes: true) { [unowned self] in self.host.push(self.orderedListPage(sidebar)) },
              previewSymbol: sidebar.symbol,
              trailingValue: sidebar.summary()),
+      TSKRow(title: services.title,
+             description: services.description,
+             kind: .action(pushes: true) { [unowned self] in self.host.push(self.orderedListPage(services)) },
+             previewSymbol: services.symbol,
+             trailingValue: services.summary()),
     ]
 
     return [
@@ -1041,6 +1047,29 @@ final class TVSettingsCatalog {
         store.setSidebarPlaceVisible(!store.isSidebarPlaceVisible(place), place)
       },
       setOrder: nil)
+  }
+
+  /// «Сервисы» of the sidebar: which have a row, and in what order.
+  private var sidebarServicesList: OrderedList {
+    let store = SectionVisibilityStore.shared
+    return OrderedList(
+      title: "SidebarServices".localized,
+      description: "У каждого сервиса своя страница в боковом меню. Какие видны и в каком порядке.",
+      symbol: "play.rectangle.on.rectangle",
+      items: {
+        store.orderedServices.map {
+          .init(id: $0.rawValue, title: $0.title,
+                description: "Страница «\($0.title)» в боковом меню.\n«Изменить» — порядок и удаление.",
+                symbol: $0.systemImage)
+        }
+      },
+      isVisible: { id in SidebarPlace(rawValue: id).map { store.isSidebarPlaceVisible($0) } ?? false },
+      canToggle: { _ in true },
+      toggle: { id in
+        guard let place = SidebarPlace(rawValue: id) else { return }
+        store.setSidebarPlaceVisible(!store.isSidebarPlaceVisible(place), place)
+      },
+      setOrder: { store.setServiceOrder(shown: $0) })
   }
 
   /// The way the page of languages does it (`languageListPage`): the shown ones, *Edit*

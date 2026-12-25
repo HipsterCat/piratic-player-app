@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PiraticUI
 import UserNotifications
 #if canImport(UIKit)
 import UIKit
@@ -8,8 +9,9 @@ import UIKit
 /// The one place that asks for notification permission.
 ///
 /// HIG «Requesting permission»: ask in context, when the person just did something that
-/// notifications serve — followed a series, filed it in bookmarks, started a download,
-/// switched a notification toggle on — never at launch. Background paths (the
+/// notifications serve — followed a series, started a download, switched a notification
+/// toggle on — never at launch. Not on a bookmark: nothing is ever sent about one
+/// (Sasha, 2026-12-25). Background paths (the
 /// new-episode check, the app icon badge, download banners) only read the status
 /// through `allowsDelivery()` and never prompt (Sasha, 2026-12-03: the alert popped up
 /// over Home on launch).
@@ -20,6 +22,8 @@ final class NotificationPermission {
 
   /// Last status read from the system; `nil` until the first read.
   private(set) var status: UNAuthorizationStatus?
+
+  @ObservationIgnored private var asking: Task<Void, Never>?
 
   private init() {}
 
@@ -59,10 +63,20 @@ final class NotificationPermission {
     Self.allows(await refresh())
   }
 
-  /// The person just did something notifications are for: ask if never asked.
+  /// The person just did something notifications are for: ask if never asked, once the
+  /// toast that confirms it has left the screen (`ToastPresence`).
   /// Fire-and-forget so the action itself is not held up by the alert.
   func requestInContext() {
-    Task { await request() }
+#if os(tvOS)
+    // Only the number on the app's icon needs it there.
+    guard AppIconBadgePreferences.isEnabled else { return }
+#endif
+    guard asking == nil else { return }
+    asking = Task {
+      await ToastPresence.shared.waitUntilClear()
+      await request()
+      asking = nil
+    }
   }
 
   /// Asks only when the system has never asked; otherwise returns the current answer.
