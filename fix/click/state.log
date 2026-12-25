@@ -1,0 +1,13 @@
+1083674 tab=downloads depth=0 query=[] text=[] shown=[] editing=false list=false row=-1 own=false/false back=false items=3 key=false active=false top=-
+1084781 tab=downloads depth=0 query=[] text=[] shown=[] editing=false list=false row=-1 own=false/false back=false items=3 key=true active=true top=-
+# 1 at (118.0, 699.0) clicks=1 win=AppKitWindow hit=AppKitSearchField < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<AppK < NSHostingView<NavigationSearchField> < NSView < NSSplitViewItemAccessoryClipView < _NSSplitViewItemAccessoryViewWrapper < NSView < ContentHolderView < NSContainerConcentricGlassEffectView
+1090464 tab=downloads depth=0 query=[] text=[] shown=[] editing=true list=true row=-1 own=true/true back=false items=3 key=true active=true top=-
+1091309 tab=downloads depth=0 query=[] text=[l] shown=[l] editing=true list=true row=-1 own=true/true back=false items=3 key=true active=true top=-
+1091732 tab=downloads depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=-1 own=true/true back=false items=3 key=true active=true top=-
+1095565 tab=downloads depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=5 own=true/true back=false items=3 key=true active=true top=-
+1095633 tab=downloads depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=4 own=true/true back=false items=3 key=true active=true top=-
+1095671 tab=downloads depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=3 own=true/true back=false items=3 key=true active=true top=-
+# 1 at (65.0, 238.0) clicks=1 win=MacSearchPanel hit=PlatformGroupContainer < DocumentView < NSClipView < HostingScrollView < PlatformContainer < MacSearchHost < MacSearchBackground < NSNextStepFrame
+# 2 at (65.0, 238.0) clicks=0 win=MacSearchPanel hit=PlatformGroupContainer < DocumentView < NSClipView < HostingScrollView < PlatformContainer < MacSearchHost < MacSearchBackground < NSNextStepFrame
+1096649 tab=downloads depth=0 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=false items=3 key=true active=true top=-
+1099039 tab=downloads depth=1 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=true items=4 key=true active=true top=details(KinoPubBackend.MediaItem(id: -1000006103, type: "serial", subt
