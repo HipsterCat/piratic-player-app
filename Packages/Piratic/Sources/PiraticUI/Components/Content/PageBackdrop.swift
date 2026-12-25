@@ -37,19 +37,21 @@ public struct PageBackdrop: Equatable, Sendable {
   /// and on its own where there is none. Empty until a source supplies them.
   public var palette: [Color]
   /// Settings › «Фон детальной страницы» › «Цвета картинки»: the title's colours as a mesh
-  /// in place of every blurred copy — of the poster while the picture loads (Sasha,
-  /// 2026-12-04: «цвета постера а не постер сам») and of the picture under the details.
-  /// Nil keeps the blurred copies.
+  /// (`ArtworkMesh`) in place of every blurred copy — of the poster while the picture loads
+  /// (Sasha, 2026-12-04: «цвета постера а не постер сам») and of the picture under the details.
+  public var usesColors: Bool
+  /// Colours known before either picture is here.
   public var meshColors: ArtworkColors?
   /// The same setting's «Без фона»: the details sit on the system background.
   public var plainDetails: Bool
 
   public init(id: String, imageURLs: [URL], placeholderURLs: [URL] = [], palette: [Color] = [],
-              meshColors: ArtworkColors? = nil, plainDetails: Bool = false) {
+              usesColors: Bool = false, meshColors: ArtworkColors? = nil, plainDetails: Bool = false) {
     self.id = id
     self.imageURLs = imageURLs
     self.placeholderURLs = placeholderURLs
     self.palette = palette
+    self.usesColors = usesColors
     self.meshColors = meshColors
     self.plainDetails = plainDetails
   }
@@ -86,6 +88,8 @@ public final class PageBackdropStage {
   private var pictureLoaded: [String: Bool] = [:]
   /// A page's muted trailer, playing over its picture (`setVideo`).
   private var videos: [String: AVPlayer] = [:]
+  /// How light each page's own background is (`pageScheme`).
+  private var schemes: [String: ColorScheme] = [:]
   /// Pages whose trailer has a frame on screen.
   private var videosShowing: Set<String> = []
 
@@ -126,6 +130,18 @@ public final class PageBackdropStage {
     pictureLoaded[key]
   }
 
+  /// The scheme for everything drawn on the details' background: the picture's own, light
+  /// or dark, whatever the app's appearance is. Nil where the system background shows (no
+  /// picture, or «Без фона»): there the appearance decides.
+  public func pageScheme(for key: String) -> ColorScheme? {
+    schemes[key]
+  }
+
+  func noteScheme(_ scheme: ColorScheme?, for key: String) {
+    guard schemes[key] != scheme else { return }
+    schemes[key] = scheme
+  }
+
   func notePicture(_ loaded: Bool, for key: String) {
     guard pictureLoaded[key] != loaded else { return }
     pictureLoaded[key] = loaded
@@ -162,6 +178,7 @@ public final class PageBackdropStage {
   func keepOnly(_ keys: Set<String>) {
     published = published.filter { keys.contains($0.key) }
     pictureLoaded = pictureLoaded.filter { keys.contains($0.key) }
+    schemes = schemes.filter { keys.contains($0.key) }
     videos = videos.filter { keys.contains($0.key) }
     videosShowing.formIntersection(keys)
     inDetails.formIntersection(keys)
@@ -293,6 +310,27 @@ struct PageBackdropHost: View {
     var image: Image?
     /// Small blurred copy — of the picture once it is in, of the placeholder before.
     var wash: Image?
+    /// The colours of whichever of the two `wash` was made from.
+    var washMesh: ArtworkMesh?
+    /// The picture is in, or will not come.
+    var isSettled = false
+
+    var mesh: ArtworkMesh? { washMesh ?? backdrop.meshColors.map(ArtworkMesh.init(colors:)) }
+
+    /// Light only for a light picture that is in: until then the hero's white words stand
+    /// on this background.
+    var pageScheme: ColorScheme? {
+      guard !backdrop.plainDetails, wash != nil || (backdrop.usesColors && mesh != nil) else { return nil }
+      return isSettled && mesh?.isLight == true ? .light : .dark
+    }
+
+    init(backdrop: PageBackdrop, image: Image? = nil, wash: PageBackdropWash.Result? = nil, isSettled: Bool = false) {
+      self.backdrop = backdrop
+      self.image = image
+      self.wash = wash.map { Image(platformImage: $0.image) }
+      self.washMesh = wash?.mesh
+      self.isSettled = isSettled
+    }
 
     /// `next` is this title with the same picture, and the picture is in: only its colours
     /// or placeholder changed. While the picture is still loading the answer is no — the
@@ -302,13 +340,19 @@ struct PageBackdropHost: View {
     }
   }
 
+  private struct NotedScheme: Equatable {
+    var key: String
+    var scheme: ColorScheme?
+  }
+
   @State private var shown: Shown?
-  @Environment(\.colorScheme) private var colorScheme
 
   /// From one title's picture to the next.
   static let crossfade = Animation.easeInOut(duration: 0.7)
   /// From nothing: slow, so opening a title eases the picture in under the push.
   static let fadeIn = Animation.easeInOut(duration: 1.0)
+  /// When the page's text takes the new picture's scheme: with the fade on screen, not before it.
+  static let styleSwitchDelay = Duration.milliseconds(500)
   /// Into the details and back.
   static let details = Animation.easeInOut(duration: 0.45)
   /// To nothing: quick, and started as the pop starts, so the picture is gone by the time
@@ -321,14 +365,14 @@ struct PageBackdropHost: View {
     ZStack {
       if let shown {
         PageBackdropLayer(palette: shown.backdrop.palette,
-                          meshColors: shown.backdrop.meshColors,
+                          mesh: shown.backdrop.usesColors ? shown.mesh : nil,
                           plainDetails: shown.backdrop.plainDetails,
                           image: shown.image,
                           wash: shown.wash,
                           video: stage.video(for: shown.backdrop.id),
                           onVideoShowing: { stage.noteVideo(showing: $0, for: shown.backdrop.id) },
                           inDetails: stage.foldBlur == nil && stage.showsDetails,
-                          colorScheme: colorScheme)
+                          isLight: shown.pageScheme == .light)
           .id(shown.backdrop.id)
           .transition(.opacity)
       }
@@ -343,6 +387,9 @@ struct PageBackdropHost: View {
     .ignoresSafeArea()
     .allowsHitTesting(false)
     .accessibilityHidden(true)
+    .onChange(of: shown.map { NotedScheme(key: $0.backdrop.id, scheme: $0.pageScheme) }, initial: true) { _, noted in
+      if let noted { stage.noteScheme(noted.scheme, for: noted.key) }
+    }
     .task(id: stage.current) {
       await show(stage.current)
     }
@@ -367,7 +414,7 @@ struct PageBackdropHost: View {
       guard !Task.isCancelled else { return }
       stage.notePicture(true, for: next.id)
       withAnimation(shown == nil ? Self.fadeIn : Self.crossfade) {
-        shown = Shown(backdrop: next, image: Image(platformImage: cached), wash: wash.map(Image.init(platformImage:)))
+        shown = Shown(backdrop: next, image: Image(platformImage: cached), wash: wash, isSettled: true)
       }
       return
     }
@@ -375,11 +422,11 @@ struct PageBackdropHost: View {
     if !sameTitle {
       // Never hold the previous title's picture: its placeholder, or nothing, now.
       let placeholder = Self.cachedPlaceholder(of: next.placeholderURLs)
-      var wash: UIImage?
+      var wash: PageBackdropWash.Result?
       if let placeholder { wash = await PageBackdropWash.make(from: placeholder) }
       guard !Task.isCancelled else { return }
       withAnimation(Self.handoff) {
-        shown = Shown(backdrop: next, image: nil, wash: wash.map(Image.init(platformImage:)))
+        shown = Shown(backdrop: next, wash: wash)
       }
     } else if shown?.image == nil {
       // The page learnt more while its picture loads: new colours show at once.
@@ -393,7 +440,10 @@ struct PageBackdropHost: View {
               let wash = await PageBackdropWash.make(from: loaded),
               self.shown?.backdrop.id == next.id, self.shown?.image == nil, self.shown?.wash == nil
         else { return }
-        withAnimation(Self.handoff) { self.shown?.wash = Image(platformImage: wash) }
+        withAnimation(Self.handoff) {
+          self.shown?.wash = Image(platformImage: wash.image)
+          self.shown?.washMesh = wash.mesh
+        }
       }
     }
 
@@ -403,16 +453,19 @@ struct PageBackdropHost: View {
     guard let loaded else {
       // Nothing loaded: the placeholder wash stays as the page's picture.
       if shown?.backdrop.id != next.id {
-        withAnimation(Self.crossfade) { shown = Shown(backdrop: next, image: nil, wash: nil) }
+        withAnimation(Self.crossfade) { shown = Shown(backdrop: next, isSettled: true) }
       } else {
-        shown?.backdrop = next
+        withAnimation(Self.crossfade) {
+          shown?.backdrop = next
+          shown?.isSettled = true
+        }
       }
       return
     }
     let wash = await PageBackdropWash.make(from: loaded)
     guard !Task.isCancelled else { return }
     withAnimation(shown?.image == nil && shown?.wash == nil ? Self.fadeIn : Self.crossfade) {
-      shown = Shown(backdrop: next, image: Image(platformImage: loaded), wash: wash.map(Image.init(platformImage:)))
+      shown = Shown(backdrop: next, image: Image(platformImage: loaded), wash: wash, isSettled: true)
     }
   }
 
@@ -462,12 +515,16 @@ enum PageBackdropWash {
 
   private static let context = CIContext(options: [.useSoftwareRenderer: false])
 
-  static func make(from image: UIImage) async -> UIImage? {
+  struct Result: Sendable {
+    var image: UIImage
+    var mesh: ArtworkMesh?
+  }
+
+  static func make(from image: UIImage) async -> Result? {
     guard let source = image.cgImage else { return nil }
-    let result: CGImage? = await Task.detached(priority: .userInitiated) {
-      Self.blurred(source)
+    return await Task.detached(priority: .userInitiated) {
+      Self.blurred(source).map { Result(image: UIImage(cgImage: $0), mesh: ArtworkMesh(image: $0)) }
     }.value
-    return result.map { UIImage(cgImage: $0) }
   }
 
   nonisolated private static func blurred(_ source: CGImage) -> CGImage? {
@@ -494,7 +551,8 @@ enum PageBackdropWash {
 /// instead of a black slab with a scrim over it (Sasha, 2026-10-25).
 private struct PageBackdropLayer: View {
   let palette: [Color]
-  var meshColors: ArtworkColors? = nil
+  /// Drawn in place of `wash`.
+  var mesh: ArtworkMesh? = nil
   var plainDetails: Bool = false
   let image: Image?
   let wash: Image?
@@ -502,14 +560,15 @@ private struct PageBackdropLayer: View {
   /// picture never gives way to black.
   var video: AVPlayer? = nil
   var onVideoShowing: (Bool) -> Void = { _ in }
-  /// Focus is in the sections: the picture gives way to its blurred copy, tinted to the
-  /// appearance, instead of fading out to an empty page (Sasha, 2026-11-21).
+  /// Focus is in the sections: the picture gives way to its blurred copy or its colours,
+  /// instead of fading out to an empty page (Sasha, 2026-11-21).
   var inDetails: Bool = false
-  var colorScheme: ColorScheme = .dark
+  /// The page's own scheme (`PageBackdropStage.pageScheme`), not the app's appearance.
+  var isLight: Bool = false
   @State private var videoShowing = false
 
   var body: some View {
-    if image == nil, wash == nil, palette.isEmpty, meshColors == nil, video == nil {
+    if image == nil, wash == nil, palette.isEmpty, mesh == nil, video == nil {
       Color.clear
     } else {
       layers
@@ -526,11 +585,8 @@ private struct PageBackdropLayer: View {
         only
       }
 
-      if let meshColors {
-        // Under the light tint a mesh kept dark for white text turns to grey mud.
-        ArtworkColorMesh(colors: meshColors,
-                         brightness: inDetails && colorScheme == .light
-                           ? ArtworkColorMesh.placeholderBrightness : ArtworkColorMesh.pageBrightness)
+      if let mesh {
+        ArtworkMeshView(mesh: mesh, light: isLight)
           .transition(.opacity)
       } else if let wash {
         Color.clear
@@ -544,7 +600,7 @@ private struct PageBackdropLayer: View {
         Color.clear
           .overlay { image.resizable().aspectRatio(contentMode: .fill) }
           .clipped()
-          .opacity(inDetails && (wash != nil || meshColors != nil) ? 0 : 1)
+          .opacity(inDetails && (wash != nil || mesh != nil) ? 0 : 1)
       }
 
       if let video {
@@ -559,12 +615,12 @@ private struct PageBackdropLayer: View {
 
       // The Home hero's tuned shading, as on the Mac title page (Sasha, 2026-10-30): the
       // flat bands that were here read as a top and a bottom slab.
+      // Not under the dark words of a light page that has no picture.
       HeroLegibilityTexture(tone: .black)
-        .opacity(inDetails ? 0 : 1)
+        .opacity(inDetails || (isLight && image == nil && video == nil) ? 0 : 1)
 
-      // The details: one flat tint of the appearance over the blur, so the sections'
-      // text (which follows the appearance there) reads in light and dark alike. The mesh
-      // is dark by itself.
+      // The details: one flat tint over the blur, dark or light as the picture is, so the
+      // sections' text reads. The mesh is toned by itself.
       detailsTint
         .opacity(inDetails ? 1 : 0)
     }
@@ -575,8 +631,8 @@ private struct PageBackdropLayer: View {
   }
 
   private var detailsTint: Color {
-    guard colorScheme == .dark else { return .white.opacity(0.62) }
-    return meshColors == nil ? .black.opacity(0.45) : .clear
+    guard mesh == nil else { return .clear }
+    return isLight ? .white.opacity(0.5) : .black.opacity(0.45)
   }
 }
 

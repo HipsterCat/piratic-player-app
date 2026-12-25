@@ -122,7 +122,8 @@ struct MediaItemTVPage: View {
       hosted: hostedViews,
       claimsInitialFocus: false,
       onReachesLastFocusTarget: {},
-      focusRequest: focusRequest
+      focusRequest: focusRequest,
+      pageScheme: backdropStage?.pageScheme(for: Route.backdropKey(itemID: model.mediaItemId))
     )
     .onReceive(PlaybackLauncher.shared.$pendingSource) { source in
       let launching = source == kinoPubSource

@@ -118,6 +118,34 @@ public final class TVPageCollectionViewController: UIViewController {
   /// up and down under the focused card each time data arrived (Sasha, 2026-12-25).
   private var hostedHeights: [String: CGFloat] = [:]
 
+  /// `TVPage.pageScheme`. On the collection, not on the controller: SwiftUI writes the
+  /// environment's scheme over a represented controller's own override.
+  var pageStyle: UIUserInterfaceStyle = .unspecified {
+    didSet {
+      guard isViewLoaded, pageStyle != oldValue else { return }
+      pageStyleChange?.cancel()
+      pageStyleChange = nil
+      guard collectionView.window != nil else {
+        collectionView.overrideUserInterfaceStyle = pageStyle
+        return
+      }
+      // Partway through the background's own fade: at once, a picture that came in while the
+      // viewer was down in the rows turned the text black on a page still dark. At the top
+      // too: focus may leave the hero, whose words then take this style, before the fade ends.
+      pageStyleChange = Task { [weak self] in
+        // In steps: the rows' data often lands with the picture and holds the main thread, and
+        // the fade starts on screen only after that. A stall costs one step, not the delay.
+        for _ in 0..<10 {
+          try? await Task.sleep(for: PageBackdropHost.styleSwitchDelay / 10)
+          guard !Task.isCancelled else { return }
+        }
+        guard let self else { return }
+        collectionView.overrideUserInterfaceStyle = pageStyle
+      }
+    }
+  }
+  private var pageStyleChange: Task<Void, Never>?
+
   private lazy var collectionView: UICollectionView = {
     let layout = TVPageLayout.makeLayout(
       sideInset: { [weak self] in
@@ -255,6 +283,7 @@ public final class TVPageCollectionViewController: UIViewController {
     }
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.accessibilityIdentifier = accessibilityID
+    collectionView.overrideUserInterfaceStyle = pageStyle
     view.addSubview(collectionView)
     statusView.translatesAutoresizingMaskIntoConstraints = false
     statusView.onRetry = { [weak self] in self?.onRetry?() }

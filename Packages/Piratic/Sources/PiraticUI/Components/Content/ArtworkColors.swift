@@ -109,13 +109,16 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
   /// 3×3 mesh colours, row by row: the corners, edge midpoints mixed from their two
   /// corners, and the centre from all four.
   public var meshColors: [Color] {
+    grid.map { Color(red: $0.red, green: $0.green, blue: $0.blue) }
+  }
+
+  fileprivate var grid: [RGB] {
     let tl = topLeading, tr = topTrailing, bl = bottomLeading, br = bottomTrailing
-    let grid: [RGB] = [
+    return [
       tl, .mix([tl, tr]), tr,
       .mix([tl, bl]), .mix([tl, tr, bl, br]), .mix([tr, br]),
       bl, .mix([bl, br]), br,
     ]
-    return grid.map { Color(red: $0.red, green: $0.green, blue: $0.blue) }
   }
 }
 
@@ -166,7 +169,112 @@ public struct ArtworkColorMesh: View {
   ]
 }
 
+/// A picture as a 3×3 mesh in its own light: dark for a dark picture, light for a light one,
+/// and what is drawn over it takes its scheme from `isLight` (Sasha, 2026-12-25: «чтобы
+/// элементы поверх были dark/light не от аппеаранса а от фона»). `ArtworkColorMesh` keeps every
+/// picture under one dark ceiling and has only the four quadrant averages, which come out
+/// grey where a picture is many-coloured; here each cell leans to its vivid pixels.
+public struct ArtworkMesh: Equatable, Sendable {
+  typealias RGB = ArtworkColors.RGB
+
+  /// Row by row.
+  var cells: [RGB]
+  /// Most of the picture is lighter than mid-grey.
+  public var isLight: Bool
+
+  /// The worker's quadrant colours, until the picture itself is here.
+  public init(colors: ArtworkColors) {
+    cells = colors.grid
+    isLight = Self.mean(cells) > Self.lightThreshold
+  }
+
+  /// Of a small bitmap: every pixel is read.
+  init?(image: CGImage) {
+    let width = image.width, height = image.height
+    guard width >= 3, height >= 3, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    var bytes = [UInt8](repeating: 0, count: width * height * 4)
+    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+      guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                    bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+      context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+      return true
+    }
+    guard drawn else { return nil }
+    var sums = [(red: Double, green: Double, blue: Double, weight: Double)](repeating: (0, 0, 0, 0), count: 9)
+    var luminance = 0.0
+    for y in 0..<height {
+      for x in 0..<width {
+        let i = (y * width + x) * 4
+        let color = RGB(red: Double(bytes[i]) / 255, green: Double(bytes[i + 1]) / 255,
+                        blue: Double(bytes[i + 2]) / 255)
+        luminance += color.luminance
+        let weight = 0.12 + max(color.red, color.green, color.blue) - min(color.red, color.green, color.blue)
+        let cell = (y * 3 / height) * 3 + x * 3 / width
+        sums[cell].red += color.red * weight
+        sums[cell].green += color.green * weight
+        sums[cell].blue += color.blue * weight
+        sums[cell].weight += weight
+      }
+    }
+    cells = sums.map { RGB(red: $0.red / $0.weight, green: $0.green / $0.weight, blue: $0.blue / $0.weight) }
+    isLight = luminance / Double(width * height) > Self.lightThreshold
+  }
+
+  private static let lightThreshold = 0.5
+
+  private static func mean(_ cells: [RGB]) -> Double {
+    cells.map(\.luminance).reduce(0, +) / Double(max(cells.count, 1))
+  }
+
+  /// The cells as a background for white text (dark) or black text (`light`): more
+  /// saturated, the whole mesh brought into that range, and no cell past the luminance at
+  /// which the text over it stops reading.
+  func toned(light: Bool, increasedContrast: Bool = false) -> [RGB] {
+    let vivid = cells.map { cell in
+      let (hue, saturation, brightness) = cell.hsb
+      return RGB(hue: hue, saturation: min(1, saturation * 1.35), brightness: brightness)
+    }
+    if light {
+      let floor = increasedContrast ? 0.78 : 0.66
+      return vivid.map { cell in
+        let white = max(0, (floor - cell.luminance) / max(1 - cell.luminance, 0.001))
+        return cell.mapped { $0 + (1 - $0) * white }
+      }
+    }
+    let mean = max(Self.mean(vivid), 0.001)
+    let gain = min(2.5, min(max(mean, 0.17), 0.26) / mean)
+    let ceiling = increasedContrast ? 0.2 : 0.36
+    return vivid.map { cell in
+      let lit = cell.mapped { min(1, $0 * gain) }
+      let cut = min(1, ceiling / max(lit.luminance, 0.001))
+      return lit.mapped { $0 * cut }
+    }
+  }
+}
+
+/// Full-bleed `ArtworkMesh`. A new mesh or tone animates in place.
+struct ArtworkMeshView: View {
+  let mesh: ArtworkMesh
+  let light: Bool
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  var body: some View {
+    MeshGradient(
+      width: 3, height: 3,
+      points: [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.5, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]],
+      colors: mesh.toned(light: light, increasedContrast: contrast == .increased)
+        .map { Color(red: $0.red, green: $0.green, blue: $0.blue) },
+      smoothsColors: true
+    )
+  }
+}
+
 private extension ArtworkColors.RGB {
+  func mapped(_ transform: (Double) -> Double) -> Self {
+    Self(red: transform(red), green: transform(green), blue: transform(blue))
+  }
+
   var hsb: (Double, Double, Double) {
     let maxC = max(red, green, blue), minC = min(red, green, blue)
     let delta = maxC - minC
