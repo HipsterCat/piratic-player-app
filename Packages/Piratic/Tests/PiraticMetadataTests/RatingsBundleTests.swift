@@ -275,6 +275,44 @@ final class RatingsBundleTests: XCTestCase {
     XCTAssertEqual(result.externalRatings.first { $0.kind == .ivi }?.value, 6.5)
   }
 
+  /// A slow network: the bundle misses its deadline. The page draws the other sources, and
+  /// the scores join it when they come (Frieren, 2026-12-25: they never did).
+  func testABundlePastItsDeadlineIsWaitedForOnceMore() async {
+    let fetcher = StubFetcher(delays: [5]) { keys, _, _ in RatingsBundle(answers: answered(keys)) }
+    let service = lateRatingsService(fetcher)
+    let draws = Draws()
+    let result = await service.metadata(for: matrix, only: nil, excluding: [], base: nil,
+                                        earlyAfter: nil, earlyNeeds: [], onEarly: nil,
+                                        onProgress: { await draws.note($0) })
+    XCTAssertEqual(result.externalRatings.first { $0.kind == .ivi }?.value, 8.2)
+    let first = await draws.all.first
+    XCTAssertEqual(first?.kinopoiskID, 301)
+    XCTAssertEqual(first?.externalRatings.isEmpty, true)
+    let calls = await fetcher.calls
+    XCTAssertEqual(calls.map(\.cached), [true, true])
+  }
+
+  /// No answer the second time either: the page goes on without the scores.
+  func testABundleIsNotWaitedForForever() async {
+    let fetcher = StubFetcher(delays: [5, 5, 5]) { keys, _, _ in RatingsBundle(answers: answered(keys)) }
+    let result = await lateRatingsService(fetcher).metadata(for: matrix)
+    XCTAssertTrue(result.externalRatings.isEmpty)
+    XCTAssertEqual(result.kinopoiskID, 301)
+    let calls = await fetcher.calls
+    XCTAssertEqual(calls.count, 2)
+  }
+
+  private func lateRatingsService(_ fetcher: StubFetcher) -> MetadataService {
+    MetadataService(sources: [
+      Plain(id: .wikidata, kinopoiskID: 301),
+      StubMember(id: .ivi, bundleKeys: ["ivi"]) { _, _ in
+        var meta = TitleMetadata()
+        meta.externalRatings = [ExternalRating(kind: .ivi, value: 8.2)]
+        return meta
+      },
+    ], ratingsBundle: fetcher, ratingsDeadline: 0.3)
+  }
+
   /// «Дар»: no Kinopoisk score by the IMDb id; another source named the id: the bundle is
   /// asked again with it, for Kinopoisk alone.
   func testKinopoiskAskedAgainThroughTheBundleByTheFoundID() async {
@@ -333,14 +371,21 @@ private actor StubFetcher: RatingsBundleFetching {
   private(set) var calls: [Call] = []
   private let respond: @Sendable (Set<String>, MediaIdentity, Int) -> RatingsBundle?
 
-  init(respond: @escaping @Sendable (Set<String>, MediaIdentity, Int) -> RatingsBundle?) {
+  /// Seconds each call takes, in turn; the calls past the list answer at once.
+  private let delays: [Double]
+
+  init(delays: [Double] = [],
+       respond: @escaping @Sendable (Set<String>, MediaIdentity, Int) -> RatingsBundle?) {
+    self.delays = delays
     self.respond = respond
   }
 
   func bundle(for identity: MediaIdentity, keys: Set<String>, cached: Bool,
               previous: RatingsBundle?) async -> RatingsBundle? {
     calls.append(Call(keys: keys, cached: cached, previousMissing: previous?.missing, kinopoisk: identity.kinopoisk))
-    return respond(keys, identity, calls.count)
+    let call = calls.count
+    if call <= delays.count { try? await Task.sleep(for: .seconds(delays[call - 1])) }
+    return respond(keys, identity, call)
   }
 }
 

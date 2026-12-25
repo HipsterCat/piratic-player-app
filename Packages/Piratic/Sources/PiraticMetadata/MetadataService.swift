@@ -15,6 +15,8 @@ public actor MetadataService {
   /// Every worker-side score of a title in one call (`/v1/ratings/all`). Nil: each rating
   /// source asks the worker on its own, as before.
   private let ratingsBundle: (any RatingsBundleFetching)?
+  /// `sourceDeadline`; the tests shorten it.
+  private let ratingsDeadline: Double
   /// «Где смотреть» (`/v1/watch`). Nil where the worker URL is not configured.
   public nonisolated let whereToWatch: WhereToWatchClient?
   /// Which TMDB ids are on kino.pub, many at once (`/v1/title`). Nil without the worker.
@@ -38,9 +40,11 @@ public actor MetadataService {
               contentTopics: ContentTopicsClient? = nil,
               tvoeTrailers: TVOETrailersClient? = nil,
               concertMusic: ConcertMusicClient? = nil,
-              ratingsBundle: (any RatingsBundleFetching)? = nil) {
+              ratingsBundle: (any RatingsBundleFetching)? = nil,
+              ratingsDeadline: Double? = nil) {
     self.sources = sources
     self.ratingsBundle = ratingsBundle
+    self.ratingsDeadline = ratingsDeadline ?? Self.sourceDeadline
     self.cache = cache
     self.images = images
     self.titleCard = titleCard
@@ -697,6 +701,7 @@ public actor MetadataService {
     // The worker's rating sources in one call (`RatingsBundle`), not one call each: they keep
     // their place in the merge order, their parts arrive together and draw once.
     let ratingsBundle = self.ratingsBundle
+    let ratingsDeadline = self.ratingsDeadline
     let bundleMembers = ratingsBundle == nil ? [] : Self.bundleMembers(of: configured)
     let bundled = Set(bundleMembers.map(\.index))
     // IMDb by season (its episodes' average) lives on the worker's card: asked apart when
@@ -720,7 +725,7 @@ public actor MetadataService {
       if let ratingsBundle, !bundleMembers.isEmpty {
         group.addTask {
           let began = ContinuousClock.now
-          let answer = await withDeadline(seconds: Self.sourceDeadline) {
+          let answer = await withDeadline(seconds: ratingsDeadline) {
             await Self.bundledParts(ratingsBundle, members: bundleMembers, identity: identity, previous: nil)
           } ?? nil
           return .bundle(answer, MetadataTiming.milliseconds(since: began), again: false)
@@ -730,6 +735,7 @@ public actor MetadataService {
       // What the page is made of is in, and the early step is `settleDelay` away.
       var settling = false
       var bundleIn = false
+      var bundleWaitedAgain = false
       var sentEarly = false
       var sentNeeds = needed.isEmpty
       // `onProgress`: a draw is owed (`progressOwed`), the last one's time, and whether a
@@ -759,15 +765,31 @@ public actor MetadataService {
         case .bundle(let answer, let ms, let again):
           let waiting = bundleMembers.filter { sourceMilliseconds[$0.index] == nil }
           guard let answer else {
-            if !again, ms < Int(Self.sourceDeadline * 1000) {
+            if !again, ms < Int(ratingsDeadline * 1000) {
               // No bundle (an older worker, a failed call): each source asks on its own, as before.
               Logger.metadata.error("metadata ratings bundle failed after \(ms) ms: \(waiting.count) sources asked one by one")
               for item in waiting {
                 let source = configured[item.index]
                 group.addTask { await Self.sourceArrival(index: item.index, source: source, identity: identity, service: self) }
               }
+            } else if !again, !bundleWaitedAgain, let ratingsBundle {
+              // Every worker score of the page hangs on this one call. On a slow network it
+              // missed the deadline and the page stood without them until the app was opened
+              // again (Frieren, 2026-12-25). The request itself runs on (`MetadataCache.deduped`),
+              // so this waits for its answer, or asks anew if it has died; the page draws the
+              // other sources meanwhile.
+              bundleWaitedAgain = true
+              Logger.metadata.error("metadata ratings bundle gave no answer in \(ms) ms: waiting once more")
+              group.addTask {
+                let began = ContinuousClock.now
+                let late = await withDeadline(seconds: ratingsDeadline * 2) {
+                  await Self.bundledParts(ratingsBundle, members: bundleMembers, identity: identity, previous: nil)
+                } ?? nil
+                return .bundle(late, MetadataTiming.milliseconds(since: began), again: false)
+              }
             } else {
-              // Timed out, or the follow-up failed: what was drawn stays.
+              // Timed out for good, or the follow-up failed: what was drawn stays.
+              Logger.metadata.error("metadata ratings bundle: no answer after \(ms) ms, \(waiting.count) sources left out")
               for item in waiting { sourceMilliseconds[item.index] = ms }
             }
             break
