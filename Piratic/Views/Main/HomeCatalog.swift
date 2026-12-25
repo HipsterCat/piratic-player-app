@@ -61,6 +61,8 @@ class HomeCatalog {
       case collections
       /// The worker's list of what comes out at home soon, with trailers (`trailersPath`).
       case trailers
+      /// One row out of every ticked service's list (`HomeMix`).
+      case mixed(HomeMix)
     }
 
     let id: String
@@ -499,9 +501,28 @@ class HomeCatalog {
 
   var activeHomeSections: [HomeSectionSpec] {
     if let kind { return Array(Self.kindSections(kind).prefix(visibleSectionLimit)) }
-    let all = allVisibleSectionMetas.compactMap { Self.homeSectionSpecsByID[$0.id] }
-    let shown = all.prefix(visibleSectionLimit)
-    return service == .kinopub ? shown.map(Self.namedOnItsOwnPage) : Array(shown)
+    return Array(allVisibleSections.prefix(visibleSectionLimit))
+  }
+
+  private var allVisibleSections: [HomeSectionSpec] {
+    let own = allVisibleSectionMetas.compactMap { Self.homeSectionSpecsByID[$0.id] }
+    guard contentType == nil else { return own }
+    let common: Set<String> = [Self.trailersRowID, Self.topBookmarksRowID]
+    if service == .kinopub {
+      return own.filter { !common.contains($0.id) }.map(Self.namedOnItsOwnPage)
+    }
+    // Home is every service's; Кинопаб's shelves are on its own page. Apple TV's top tabs
+    // have no such page, so there they stay on Home, under the common rows.
+    return Self.mixedSections + own.filter { common.contains($0.id) }
+      + (Self.homeKeepsKinopubShelves ? own.filter { !common.contains($0.id) } : [])
+  }
+
+  private static var homeKeepsKinopubShelves: Bool {
+#if os(tvOS)
+    TVNavigationStyle.current == .tabBar
+#else
+    false
+#endif
   }
 
   /// The page is Кинопаб's own, so its shelves do not name it again (Sasha, 2026-12-25).
@@ -514,7 +535,7 @@ class HomeCatalog {
   var hasMoreSections: Bool {
     if showsServiceLists { return visibleSectionLimit < serviceLists.count }
     if let kind { return visibleSectionLimit < Self.kindSections(kind).count }
-    return visibleSectionLimit < allVisibleSectionMetas.count
+    return visibleSectionLimit < allVisibleSections.count
   }
 
   /// Shelves are asked for a few at a time as the page scrolls down to them (Sasha,
@@ -702,7 +723,9 @@ class HomeCatalog {
   /// Hero sources of this catalog.
   var heroSources: [HeroSource] {
     if let kind { return HeroSource(kind: kind).map { [$0] } ?? [] }
-    return Self.heroSources(contentType: contentType, trending: FeatureFlags.homeHeroTrendingEnabled)
+    // The chart is Home's; Кинопаб's page opens with what is new on Кинопаб itself.
+    return Self.heroSources(contentType: contentType,
+                            trending: FeatureFlags.homeHeroTrendingEnabled && service == nil)
   }
 
   /// Home, Movies and Series: the page's own chart ahead of its own 4K lists.
@@ -1228,6 +1251,19 @@ class HomeCatalog {
         self.spawn { await self.fetch() }
       }
       .store(in: &bag)
+    if isHome {
+      // A service ticked or unticked in the menu joins or leaves the common rows.
+      SectionVisibilityStore.shared.$sidebarPlaceVisibility
+        .dropFirst()
+        .removeDuplicates()
+        .receive(on: RunLoop.main)
+        .sink { [weak self] _ in
+          guard let self else { return }
+          self.supersedeFetch()
+          self.spawn { await self.fetch() }
+        }
+        .store(in: &bag)
+    }
     NotificationCenter.default.publisher(for: .serviceListsDidChange)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.applyServiceListChoice() }
@@ -1329,6 +1365,8 @@ class HomeCatalog {
         if store.lastError(.homeSection(spec.id)) != nil { return true }
       case .collections:
         if store.lastError(.collections) != nil { return true }
+      case .mixed(let mix):
+        if mixHasFailed.contains(mix) || store.lastError(.homeSection(mix.kinopubSection)) != nil { return true }
       case .liveTV, .trailers:
         break
       }
@@ -1453,6 +1491,8 @@ class HomeCatalog {
           }
         case .trailers:
           group.addTask { [weak self] in await self?.fetchTrailers() }
+        case .mixed(let mix):
+          group.addTask { [weak self] in await self?.fetchMix(mix) }
         case .collections:
           group.addTask { [weak self, store] in
             if collectionsNeedMigration {
@@ -1482,9 +1522,12 @@ class HomeCatalog {
     // Catalog shelves always have content when the network cooperates, so an empty
     // screen with at least one failed shelf means an outage, not an empty account.
     let firstError = homeSections.lazy
-      .compactMap { self.store.lastError(.homeSection($0.id)) }
+      .compactMap { spec in
+        if case .mixed(let mix) = spec.source { return self.store.lastError(.homeSection(mix.kinopubSection)) }
+        return self.store.lastError(.homeSection(spec.id))
+      }
       .first
-    loadFailed = rows.isEmpty && firstError != nil
+    loadFailed = rows.isEmpty && (firstError != nil || !mixHasFailed.isEmpty)
     loadError = rows.isEmpty ? firstError : nil
   }
 
@@ -1583,7 +1626,7 @@ class HomeCatalog {
         reconcileCursor(rowID: spec.id, key: .homeSection(spec.id))
       case .collections:
         reconcileCursor(rowID: Self.collectionsRowID, key: .collections)
-      case .topBookmarks, .liveTV, .trailers:
+      case .topBookmarks, .liveTV, .trailers, .mixed:
         break
       }
     }
@@ -1731,6 +1774,8 @@ class HomeCatalog {
         guard !trailerCards.isEmpty else { continue }
         assembled.append(MediaRow(id: spec.id, title: spec.title, cards: trailerCards,
                                   destination: Self.trailersPage(title: spec.title)))
+      case .mixed(let mix):
+        if let row = mixedRow(mix, in: assembled) { assembled.append(row) }
       case .collections:
         let collectionsCards = store.cards(.collections)
         if !collectionsCards.isEmpty {
@@ -3282,7 +3327,16 @@ class HomeCatalog {
   /// has kino.pub too.
   private func paintServiceRows() {
     guard let guestRows else { return }
-    let lists = Self.withoutRepeats(Self.guestRowsUnderHero(guestRows, hero: bannerCards))
+    var lists = Self.guestRowsUnderHero(guestRows, hero: bannerCards)
+    if isHome, !lists.isEmpty {
+      // Under the banner's own list, which is what is watched now.
+      let mixed = Self.mixedSections.compactMap { spec -> MediaRow? in
+        guard case .mixed(let mix) = spec.source else { return nil }
+        return mixedRow(mix, in: [])
+      }
+      lists.insert(contentsOf: mixed, at: 1)
+    }
+    lists = Self.withoutRepeats(lists)
     rows = (continueWatchingRow.map { [$0] } ?? []) + lists
     seedListPages(guestRows, shown: lists)
   }
@@ -3339,7 +3393,7 @@ class HomeCatalog {
     // rather than drawn and taken away.
     return activeHomeSections.compactMap { spec in
       switch spec.source {
-      case .filter, .shortcut:
+      case .filter, .shortcut, .mixed:
         return MediaRow(id: spec.id, title: spec.title, cards: [], isPlaceholder: true)
       case .collections:
         return MediaRow(id: Self.collectionsRowID, title: spec.title, cards: [], isPlaceholder: true)
@@ -3493,7 +3547,9 @@ class HomeCatalog {
     var guestCursorSeeds: [String: PageCursor] = [:]
     let digitalOnly = digitalOnly
     let asked = lists.enumerated().filter { kept[$0.element.id] == nil }.map { (index: $0.offset, list: $0.element) }
+    async let mixes: Void = fetchHomeMixes()
     let answers = await Self.openings(of: asked, hasRows: !kept.isEmpty, digitalOnly: digitalOnly, lookup: lookup)
+    await mixes
     guard !Task.isCancelled else { return }
     var built: [MediaRow] = []
     var items: [Int: MediaItem] = [:]
@@ -3605,6 +3661,105 @@ class HomeCatalog {
       guard cursors[rowID]?.hasMore == true else { return }
       page += 1
     }
+  }
+
+  // MARK: Home's common rows
+
+  /// The page common to every service (Sasha, 2026-12-25: «да главная общая»).
+  var isHome: Bool { contentType == nil && kind == nil && genre == nil && service == nil }
+
+  static let mixedSections = HomeMix.allCases.map {
+    HomeSectionSpec(id: $0.rowID, title: $0.titleKey, source: .mixed($0))
+  }
+
+  /// Each ticked service's part of a row, in the menu's order; Кинопаб's own part is read
+  /// from the store, which its page fills too.
+  @ObservationIgnored private var mixLists: [HomeMix: [ServicePage: [MediaCard]]] = [:]
+  @ObservationIgnored private var mixHasFailed: Set<HomeMix> = []
+
+  private var mixedServices: [ServicePage] {
+    let store = SectionVisibilityStore.shared
+    return store.orderedServices
+      .filter { store.isSidebarPlaceVisible($0) }
+      .compactMap(\.service)
+      .filter { $0 != .kinopub || !isGuest }
+  }
+
+  private func fetchHomeMixes() async {
+    guard isHome else { return }
+    async let episodes: Void = fetchMix(.newEpisodes)
+    async let novelties: Void = fetchMix(.novelties)
+    _ = await (episodes, novelties)
+  }
+
+  private func fetchMix(_ mix: HomeMix) async {
+    let services = mixedServices
+    async let kinopub: Void = fetchKinopubPart(of: mix, isOn: services.contains(.kinopub))
+    let lists = services.flatMap { service in mix.paths(of: service).map { (service: service, path: $0) } }
+    if let lookup = metadataService.catalogTitles, !lists.isEmpty {
+      let asked = lists.enumerated().map { index, entry in
+        (index: index, list: GuestList(id: "\(mix.rowID)-\(index)", path: entry.path, titleKey: mix.titleKey))
+      }
+      // The row is drawn without a service that is late, whichever it is.
+      let answers = await Self.openings(of: asked, hasRows: true, digitalOnly: digitalOnly, lookup: lookup)
+      guard !Task.isCancelled else { return }
+      var parts: [ServicePage: [[MediaCard]]] = [:]
+      for (index, entry) in lists.enumerated() {
+        guard let titles = answers[index]?.shown else { continue }
+        let entries = listEntries(titles, images: metadataService.images)
+        for entry in entries { if let item = entry.item { guestItems[entry.card.id] = item } }
+        parts[entry.service, default: []].append(entries.map(\.card))
+      }
+      mixLists[mix] = parts.mapValues { Self.mixed($0) }
+      if answers.isEmpty { mixHasFailed.insert(mix) } else { mixHasFailed.remove(mix) }
+    } else {
+      mixLists[mix] = [:]
+      mixHasFailed.remove(mix)
+    }
+    await kinopub
+  }
+
+  private func fetchKinopubPart(of mix: HomeMix, isOn: Bool) async {
+    guard isOn, let spec = Self.homeSectionSpecsByID[mix.kinopubSection] else { return }
+    let excludeConcerts = SectionVisibilityStore.shared.excludeConcertsOnHome
+    await refreshStoredRow(.homeSection(spec.id)) { [weak self] in
+      guard let self else { throw CancellationError() }
+      return try await self.fetchHomeSectionItems(spec, excludeConcerts: excludeConcerts)
+    }
+  }
+
+  /// Nil until the services have answered, so the row does not reshuffle under the viewer.
+  private func mixedRow(_ mix: HomeMix, in above: [MediaRow]) -> MediaRow? {
+    guard let parts = mixLists[mix] else { return nil }
+    let lists = mixedServices.map { service in
+      let cards = service == .kinopub ? store.cards(.homeSection(mix.kinopubSection)) : parts[service] ?? []
+      return cards.filter(mix.admits)
+    }
+    let cards = Self.mixed(lists)
+    guard !cards.isEmpty else { return nil }
+    let row = MediaRow(id: mix.rowID, title: mix.titleKey.localized, cards: cards)
+    let mixes = above.filter { row in HomeMix.allCases.contains { $0.rowID == row.id } }
+    return Self.withoutRepeats(mixes + [row]).last
+  }
+
+  /// The lists taken in turns, a card from each, every title once: by its id, and by its name
+  /// with the year and the kind for a title one of the services has under an id of its own.
+  static func mixed(_ lists: [[MediaCard]]) -> [MediaCard] {
+    var ids = Set<Int>()
+    var names = Set<String>()
+    var out: [MediaCard] = []
+    for index in 0..<(lists.map(\.count).max() ?? 0) {
+      for list in lists where index < list.count {
+        let card = list[index]
+        guard ids.insert(card.id).inserted else { continue }
+        if let year = card.year {
+          let name = "\(card.title.lowercased())|\(year)|\(card.isSeries)"
+          guard names.insert(name).inserted else { continue }
+        }
+        out.append(card)
+      }
+    }
+    return out
   }
 
   // MARK: «Трейлеры и тизеры»

@@ -121,7 +121,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
                  showsRating: Bool = false, omittingGenreIDs: Set<String> = []) {
     place(recipe: recipe)
     applyCaption(caption, title: card.title,
-                 detail: Self.posterSubtitle(for: card, caption: caption, omittingGenreIDs: omittingGenreIDs))
+                 detail: Self.posterSubtitle(for: card, caption: caption, omittingGenreIDs: omittingGenreIDs),
+                 part: caption == .alwaysWithPart ? card.creditRole : nil)
 
     let posterID = "piratic.poster.\(card.id)"
     accessibilityIdentifier = posterID
@@ -196,7 +197,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     switch caption {
     case .never:
       return nil
-    case .always, .onFocus:
+    case .always, .alwaysWithPart, .onFocus:
       return EpisodesLeftText(card.unwatchedEpisodes)?.formatted()
         ?? card.catalogCaption(omittingGenreIDs: omittingGenreIDs)
     }
@@ -279,16 +280,17 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       y: recipe.artInsets.top + recipe.artSize.height + Self.footerGap + size.height / 2)
   }
 
-  /// The caption is ours — two lines in `TVPageCaptionView` — and the lockup never has a
+  /// The caption is ours — two or three lines in `TVPageCaptionView` — and the lockup never has a
   /// footer. `.onFocus` shows it only while the cover is focused.
-  private func applyCaption(_ caption: TVPageCaption, title: String?, detail: String?) {
+  private func applyCaption(_ caption: TVPageCaption, title: String?, detail: String?, part: String? = nil) {
     self.caption = caption
     switch caption {
     case .never:
       captionView.isHidden = true
       captionView.configure(title: nil, detail: nil, category: TVPageCellMetrics.contentSizeCategory)
-    case .always, .onFocus:
-      captionView.configure(title: title, detail: detail, category: TVPageCellMetrics.contentSizeCategory)
+    case .always, .alwaysWithPart, .onFocus:
+      captionView.configure(title: title, detail: detail, part: part, lines: caption.lineCount,
+                            category: TVPageCellMetrics.contentSizeCategory)
       captionView.isHidden = false
       captionView.alpha = caption == .onFocus && !isFocused ? 0 : 1
       if isFocused {

@@ -39,8 +39,8 @@ final class TVSidebarSwitchUITests: XCTestCase {
   func testMoviesChosenOverATitle() { chooseAndComeBack("Movies") }
   func testSeriesChosenOverATitle() { chooseAndComeBack("Series") }
 
-  /// A guest's Bookmarks are empty: the page's words hold the remote, or there is no way back.
-  func testBookmarksChosenOverATitle() { chooseAndComeBack("Bookmarks") }
+  /// A guest's Library is empty: the page's words hold the remote, or there is no way back.
+  func testLibraryChosenOverATitle() { chooseAndComeBack("Library") }
 
   /// Every place a guest has, empty or not: something holds the focus, Left opens the
   /// sidebar and the app stays (Sasha's Apple TV, 2026-12-25: empty Bookmarks closed it).
@@ -54,8 +54,9 @@ final class TVSidebarSwitchUITests: XCTestCase {
     app.launch()
     pause(8)
     for _ in 0..<8 where focusedRow == nil { press(.left, 1) }
-    let places = sidebarRows.filter { !["Catalog", "Library"].contains($0) }
-    XCTAssertTrue(places.contains("Bookmarks"), "rows: \(places)")
+    let places = sidebarRows
+    // One list, no headers: what is watched most, then Settings, then the services.
+    XCTAssertEqual(Array(places.prefix(6)), ["Search", "Home", "Library", "Series", "Movies", "TV"], "rows: \(places)")
     for place in places where place != "Search" {
       choose(place)
       shoot("guest-\(place)-1-chosen")
