@@ -7991,6 +7991,12 @@ struct MetadataPathSwitch {
 
 // MARK: - Where to watch
 
+/// The account a «Где смотреть» service asks for on Apple TV before our player plays it.
+enum WatchSignIn: String, Identifiable {
+  case soap4me, filmix
+  var id: String { rawValue }
+}
+
 extension WatchOffer {
   /// Filmix on «Где смотреть»: free (480p without an account), played in our player. No
   /// logo URL: its mark is the bundled `watch/filmix` asset (`WatchServiceMark`).

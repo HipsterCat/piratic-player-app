@@ -65,7 +65,7 @@ enum MediaItemTVSections {
     var online: [String: OnlineSearchState] = [:]
     /// kino.pub's own page: its card plays what the hero's Play does (Sasha, 2026-12-25).
     var kinoPubPlays = false
-    /// Services that play here once their account is connected (soap4.me): their cards say so.
+    /// Services that play here once their account is connected (soap4.me, Filmix): their cards say so.
     var signInNeeded: Set<String> = []
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
     var servers: [WatchOffer] = []

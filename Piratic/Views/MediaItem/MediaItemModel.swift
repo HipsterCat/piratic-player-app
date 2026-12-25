@@ -2865,7 +2865,7 @@ final class MediaItemModel: PlaybackTitle {
         .excluding(WhereToWatchPreferences.hiddenProviders)
         .filter { !known.contains($0.provider.id) }
       // A film Filmix surely has plays here, as on iPhone.
-      if !resolver.filmixFiles().isEmpty { filmix = [.filmix] }
+      if resolver.listsFilmixFilm { filmix = [.filmix] }
     }
     guard watchOffers != nil || !found.isEmpty || !filmix.isEmpty else { return nil }
     return WhereToWatchPreferences.row((watchOffers ?? []) + filmix + found, online: online)
