@@ -3520,6 +3520,9 @@ struct MediaItemHeroView: View {
   private func phoneLineSlot(lines: Int, font: Font) -> some View {
     Text(verbatim: Array(repeating: " ", count: max(lines, 1)).joined(separator: "\n"))
       .font(font)
+      // Never squeezed to fewer lines: the words over it do not shrink, and the synopsis
+      // ran over the playback line beside a corner poster (iPad mini, 2026-12-25).
+      .fixedSize(horizontal: false, vertical: true)
       .hidden()
       .accessibilityHidden(true)
   }
