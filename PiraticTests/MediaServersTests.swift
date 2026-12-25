@@ -277,6 +277,7 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(plex.fileAddress(of: file)?.path(), "/library/parts/80/1/file.mkv")
   }
 
+  @MainActor
   func testAFailedStreamIsNamedByItsCause() {
     typealias Reason = ServerPlayFailure.Reason
     let undecodable = NSError(domain: "AVFoundationErrorDomain", code: -11833)
