@@ -283,7 +283,8 @@ private struct PickerSheetPageChrome: ViewModifier {
 
   /// The whole circle takes the click.
   private struct MacBarCircleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
+    // Spelled out: the app has a `Configuration` of its own.
+    func makeBody(configuration: ButtonStyleConfiguration) -> some View {
       configuration.label
         .font(.body.weight(.medium))
         .foregroundStyle(.primary)

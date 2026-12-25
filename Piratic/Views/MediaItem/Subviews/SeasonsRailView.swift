@@ -1302,8 +1302,15 @@ struct SeasonsRailView: View {
       if MediaItemPhoneSections.isOn {
         HStack(spacing: 0) {
           content
-            // The strip draws past its bounds for a focused pill; here that is under «…».
-            .clipShape(Rectangle())
+            // The strip draws past its bounds for a focused pill; here that is under «…». Pills
+            // fade out before it: a last word cut mid-letter read as broken («Лучши»).
+            .mask {
+              HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                  .frame(width: 20)
+              }
+            }
           Menu {
             DeferredMenuContent { items() }
           } label: {
@@ -3375,7 +3382,8 @@ struct SeasonsRailView: View {
     return String(format: "MediaItem_AirsOn".localized, airDateLabel(date, withTime: withTime))
   }
 
-  /// - Parameter namesSeason: the card says its season («Лучшие»).
+  /// - Parameter namesSeason: the card says its season («Лучшие»), and not that it is the
+  ///   finale: the line has no room for both.
   @ViewBuilder
   private func railCard(for entry: RailEntry, namesSeason: Bool = false) -> some View {
     switch entry {
@@ -3421,7 +3429,7 @@ struct SeasonsRailView: View {
                            // (Sasha, 2026-12-01).
                            // …and the finale, as a Kinopub episode's caption says it.
                            dateLabel: [namesSeason ? seasonNote(season) : nil, state.caption(withTime: false),
-                                       schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
+                                       schedule.isSeasonFinale && !namesSeason ? "MediaItem_SeasonFinale".localized : nil]
                              .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
                            stillURL: schedule.still?.absoluteString,
                            backdropURLs: seriesBackdropURLs.map(\.absoluteString),
@@ -3975,7 +3983,7 @@ struct SeasonsRailView: View {
                                                : nil),
               dateLabel: [namesSeason ? seasonNote(season) : nil,
                           Self.dateLabel(episode: episode, schedule: schedule,
-                                         isSeasonFinale: schedule?.isSeasonFinale == true)]
+                                         isSeasonFinale: schedule?.isSeasonFinale == true && !namesSeason)]
                 .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
               stillURL: unique?.absoluteString ?? kinopub,
               primaryAction: primaryAction)
