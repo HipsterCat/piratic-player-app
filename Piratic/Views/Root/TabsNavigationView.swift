@@ -568,7 +568,7 @@ struct TabsNavigationView: View {
         }
         // Home on its own, above the sections, as Music's and TV's Home are; what kino.pub
         // has is a section of its own under it (Sasha, 2026-11-30).
-        Label("Home", systemImage: "house").tag(NavigationTabs.home)
+        Label("Home".localized, glyph: HomeGlyph.outline).tag(NavigationTabs.home)
           .sidebarReselect(.home, using: sidebarReselect)
 
         // Every service's own page; Edit ticks them and drags them into order (Sasha, 2026-12-25).
@@ -948,7 +948,7 @@ struct TabsNavigationView: View {
   /// A sidebar place's name and glyph as the sidebar shows them, for the Back / Forward
   /// menus.
   private func macPlaceLabel(_ tab: NavigationTabs) -> (title: String, systemImage: String) {
-    if tab == .home { return ("Home".localized, "house") }
+    if tab == .home { return ("Home".localized, HomeGlyph.outline) }
     if tab == .catalog { return ("Catalog".localized, "square.grid.2x2") }
     if let place = SidebarPlace.available.first(where: { $0.tab == tab }) {
       return (place.title, place.systemImage)
@@ -969,7 +969,7 @@ struct TabsNavigationView: View {
     case .downloads: return ("Downloaded".localized, "arrow.down.circle")
     case .bookmark(let id):
       return (sidebarFolders.first(where: { $0.id == id })?.title ?? "Bookmarks".localized, "bookmark")
-    default: return ("Home".localized, "house")
+    default: return ("Home".localized, HomeGlyph.outline)
     }
   }
 #endif
@@ -1154,8 +1154,10 @@ struct TabsNavigationView: View {
           SearchView(catalog: session.catalog)
         }
 
-        Tab("Home", systemImage: "house", value: NavigationTabs.home) {
+        Tab(value: NavigationTabs.home) {
           content(for: .home)
+        } label: {
+          Label("Home".localized, glyph: HomeGlyph.outline)
         }
 
         // What is the viewer's, on one page with its own list of sections.
@@ -1259,8 +1261,10 @@ struct TabsNavigationView: View {
     .customizationID("place.search")
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
 
-    Tab("Home", systemImage: "house", value: NavigationTabs.home) {
+    Tab(value: NavigationTabs.home) {
       content(for: .home)
+    } label: {
+      Label("Home".localized, glyph: HomeGlyph.outline)
     }
     .customizationID("place.home")
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
@@ -1589,7 +1593,7 @@ struct TabsNavigationView: View {
       if let place {
         place.label
       } else {
-        Label("Home", systemImage: "house")
+        Label("Home".localized, glyph: HomeGlyph.filled)
       }
     }
   }
@@ -1601,13 +1605,17 @@ struct TabsNavigationView: View {
   @TabContentBuilder<NavigationTabs>
   private func browseTab(_ spec: TabSpec) -> some TabContent<NavigationTabs> {
     if spec.tab == .watchlist {
-      Tab(spec.title, systemImage: spec.systemImage, value: spec.tab) {
+      Tab(value: spec.tab) {
         tabRoot(spec.tab)
+      } label: {
+        Label { Text(spec.title) } icon: { Image(glyph: spec.systemImage) }
       }
       .badge(unwatchedEpisodesCount)
     } else {
-      Tab(spec.title, systemImage: spec.systemImage, value: spec.tab) {
+      Tab(value: spec.tab) {
         tabRoot(spec.tab)
+      } label: {
+        Label { Text(spec.title) } icon: { Image(glyph: spec.systemImage) }
       }
     }
   }
@@ -3735,7 +3743,7 @@ private struct PhoneSectionMenuButton: View {
     let offered = PhoneSection.offered(barTabs: barTabs)
     Menu {
       Picker(selection: Binding(get: { section.place }, set: { section.place = $0 })) {
-        Label("Home", systemImage: "house").tag(SidebarPlace?.none)
+        Label("Home".localized, glyph: HomeGlyph.outline).tag(SidebarPlace?.none)
         Section("SidebarServices") {
           ForEach(offered.filter { $0.group == .services }) { place in
             place.label.tag(Optional(place))
