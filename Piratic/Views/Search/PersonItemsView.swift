@@ -73,11 +73,11 @@ struct PersonItemsView: View {
   @State private var waitingCatalogue = false
   /// The merged timeline, built when its inputs change rather than on every read.
   @State private var allCards: [MediaCard] = []
-  /// What is still to come: folded away inside «Работы» over the grid and counted with it
-  /// (Sasha, 2026-12-25), on the TV a rail under it.
+  /// What is still to come: a shelf over the grid, narrowed and counted with it (Sasha,
+  /// 2026-12-25), on the TV a rail under it.
   @State private var comingCards: [MediaCard] = []
 #if !os(tvOS)
-  @State private var showsComing = false
+  @State private var showsComing = true
 #endif
   /// Each card's parts, for the department filter.
   @State private var cardRoles: [Int: Set<PersonCreditRole>] = [:]
@@ -204,11 +204,6 @@ struct PersonItemsView: View {
   /// Everything the person has a part in, what is still to come included.
   private var allWorks: [MediaCard] { comingCards + allCards }
 
-  /// The works wherever they can be watched: what the «13 из 46» counts.
-  private var cardsFromAnywhere: [MediaCard] {
-    narrowing.with(\.source, .all).cards(allWorks, roles: cardRoles)
-  }
-
   private func rebuildTimeline() {
     let descending = catalog.filter.sort != .year || catalog.filter.sortDescending
     let byKinopub = PersonFilmography.creditsByKinopubID(credits: personMetadata.credits,
@@ -306,7 +301,6 @@ struct PersonItemsView: View {
               .padding(.top, 40)
           }
         } else {
-          releasedHeader
           if gridLayout == .list {
             timelineList
           } else {
@@ -347,8 +341,8 @@ struct PersonItemsView: View {
   /// What is to come under the filters picked.
   private var shownComing: [MediaCard] { narrowing.cards(comingCards, roles: cardRoles) }
 
-  /// «Скоро», folded by default, as on a studio's page; under «Работы» and its filters, which
-  /// narrow it too.
+  /// «Скоро», open until folded, under the filters, which narrow it too. The wide gap under it,
+  /// folded or not, keeps the released titles from reading as its content (Sasha, 2026-12-25).
   @ViewBuilder
   private var comingShelf: some View {
     let coming = shownComing
@@ -365,20 +359,9 @@ struct PersonItemsView: View {
         contextMenuProvider: { timelineMenuEntries($0) }
       )
       .modifier(GridAlignedShelf(width: containerWidth))
-      .padding(.vertical, Self.verticalPadding)
+      .padding(.top, Self.verticalPadding)
+      .padding(.bottom, Self.comingSpacing)
       .transition(.opacity)
-    }
-  }
-
-  /// Names the grid while «Скоро» stands over it, as a studio's titles are: folded, its header
-  /// read as the heading of the released titles under it.
-  @ViewBuilder
-  private var releasedHeader: some View {
-    if !shownComing.isEmpty {
-      SectionHeader("Person_Released", count: timelineCards.count.formatted())
-        .contentTransition(.numericText())
-        .cardGridMargins(pageInset)
-        .padding(.top, Self.releasedSpacing)
     }
   }
 
@@ -766,29 +749,10 @@ struct PersonItemsView: View {
 
   // MARK: - Credits row
 
-  /// The section's name and count with posters / list at its end, then sort and the
-  /// pull-downs in a row that scrolls, as on a studio's page.
+  /// Sort and the pull-downs in a row that scrolls, posters / list at its end. No heading: the
+  /// pull-downs carry the numbers (Sasha, 2026-12-25).
   private var creditsHeader: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      HStack(spacing: 8) {
-        SectionHeader(
-          "Credits",
-          count: creditsResolved && !allCards.isEmpty ? creditsCountLabel : nil
-        )
-        Spacer(minLength: 0)
-        Picker("Layout", selection: $layoutRaw) {
-          ForEach(MediaGridLayout.allCases) { layout in
-            Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
-              .labelStyle(.iconOnly)
-              .tag(layout.rawValue)
-          }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-      }
-      .cardGridMargins(pageInset)
-
+    HStack(spacing: LibraryFilterMetrics.spacing) {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: LibraryFilterMetrics.spacing) {
           // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
@@ -797,23 +761,34 @@ struct PersonItemsView: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, LibraryFilterMetrics.verticalPadding)
-        .cardGridMargins(pageInset)
+        .padding(.trailing, Self.filterFade)
+      }
+      .scrollClipDisabled()
+      // Out to the page's leading edge, but gone before the switch on a narrow screen.
+      .mask {
+        HStack(spacing: 0) {
+          Rectangle()
+          LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+            .frame(width: Self.filterFade)
+        }
+        .padding(.leading, -pageInset)
+        .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
       }
       .accessibilityIdentifier("piratic.person-filters")
-    }
-    .padding(.vertical, Self.verticalPadding)
-  }
 
-  /// «13 из 46»: how many of the credits shown can be watched on kino.pub, of all of them
-  /// (in the chosen part and type). The bar's «N на Кинопабе» said the same less clearly and
-  /// drifted with kino.pub's paging (Sasha, 2026-11-30).
-  /// Without kino.pub the plain total: «19 из 185» counted titles of a source nobody
-  /// connected.
-  private var creditsCountLabel: String {
-    let cards = cardsFromAnywhere
-    guard kinopubConnected else { return "\(cards.count)" }
-    let available = cards.filter { $0.id > 0 }.count
-    return String(format: "Person_AvailableOfTotal".localized, available, cards.count)
+      Picker("Layout", selection: $layoutRaw) {
+        ForEach(MediaGridLayout.allCases) { layout in
+          Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
+            .labelStyle(.iconOnly)
+            .tag(layout.rawValue)
+        }
+      }
+      .pickerStyle(.segmented)
+      .labelsHidden()
+      .fixedSize()
+    }
+    .cardGridMargins(pageInset)
+    .padding(.vertical, Self.verticalPadding)
   }
 
   /// Where to watch, which part and films or series, a pull-down each, with how many titles
@@ -1131,8 +1106,10 @@ struct PersonItemsView: View {
 #if !os(tvOS)
   static let heroSpacing: CGFloat = 16
   static let verticalPadding: CGFloat = 8
-  /// Over «Вышедшие», with the shelf's own padding a studio page's gap between sections (24).
-  static let releasedSpacing: CGFloat = 16
+  /// Between «Скоро» and the released titles: twice a studio page's gap between sections.
+  static let comingSpacing: CGFloat = 48
+  /// Where the filters fade out before the posters / list switch.
+  static let filterFade: CGFloat = 16
   /// The biography's lines before «ЕЩЁ».
   static let bioLines = 3
   static let nameFont: Font = .title2.bold()
