@@ -224,7 +224,8 @@ jobs:
                   break
           "
           }
-          # The self-hosted Mac is Sasha's own: CI uses its own simulators, never his.
+          # Finds the device by name or creates it. The self-hosted Mac is Sasha's own: CI uses
+          # its own simulators there, never his.
           own() {
             local name="$1" type="$2" runtime
             runtime=$(xcrun simctl list runtimes available -j | python3 -c "
@@ -245,7 +246,12 @@ jobs:
             ios=$(own "Piratic CI iPhone" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro iOS)
             tvos=$(own "Piratic CI Apple TV" "com.apple.CoreSimulator.SimDeviceType.Apple-TV-4K-3rd-generation-4K" tvOS)
           else
-            ios=$(pick iOS ''); tvos=$(pick tvOS 1080p)
+            # An iPhone 11 has the large iPhone's layout with half the pixels of the 17 Pro.
+            # Drawing those on the processor left the app without an answer for 30 s, in another
+            # test every run, while its main thread was idle (2026-12-25).
+            ios=$(own "Piratic CI iPhone 11" com.apple.CoreSimulator.SimDeviceType.iPhone-11 iOS) || true
+            [ -n "$ios" ] || { echo "::warning::No iPhone 11 simulator, taking the first iPhone"; ios=$(pick iOS ''); }
+            tvos=$(pick tvOS 1080p)
           fi
           if [ -z "$ios" ] || [ -z "$tvos" ]; then
             echo "::error::Missing simulator (iOS '$ios', tvOS '$tvos') on this runner image"

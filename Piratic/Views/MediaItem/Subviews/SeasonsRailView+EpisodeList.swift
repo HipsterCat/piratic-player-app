@@ -660,8 +660,6 @@ struct EpisodeListSheet: View {
 #if os(macOS)
     page
       .frame(minWidth: 500, idealWidth: 600, minHeight: 460, idealHeight: 700)
-      // Info over this sheet is a sheet of its own, not a panel on the page under it.
-      .environment(\.infoPopupHost, nil)
 #else
     NavigationStack { page }
 #endif

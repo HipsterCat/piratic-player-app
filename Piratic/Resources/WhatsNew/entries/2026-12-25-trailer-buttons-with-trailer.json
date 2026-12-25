@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac", "ipad", "iphone"],
+  "ru": ["Кнопки звука и полного экрана видны, только когда трейлер действительно на экране"],
+  "en": ["The sound and full screen buttons show only while a trailer is actually on screen"]
+}

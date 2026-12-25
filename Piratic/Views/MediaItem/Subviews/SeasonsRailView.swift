@@ -1215,6 +1215,11 @@ struct SeasonsRailView: View {
       .sheet(item: $episodeListStart, onDismiss: runAfterEpisodeList) { start in
         episodeListSheet(start)
           .modifier(infoPopup(inList: true))
+#if os(macOS)
+          // Outside the popup's modifier, which reads it: Info over the list is a sheet of
+          // its own, not a panel on the page under it.
+          .environment(\.infoPopupHost, nil)
+#endif
           .pageColorScheme()
       }
       .sheet(item: $browsingSeason) { info in

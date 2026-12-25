@@ -16,13 +16,16 @@ import PiraticUI
 /// frame: SwiftUI warned `Update NavigationAuthority bound path tried to update multiple
 /// times per frame` (Sasha's Mac, 2026-12-07). Measured on a guest launch with his
 /// settings: the shell ran eight times, three without the write.
-@MainActor private struct AppContextKey: @preconcurrency EnvironmentKey {
-  @preconcurrency
-  static var defaultValue: AppContextProtocol { AppContext.shared }
+///
+/// Read from any thread, so not `@MainActor`: SwiftUI's async renderer asks for the default
+/// on its own thread, and the actor check in a `@preconcurrency` conformance stopped the app
+/// there (Apple TV, 2026-12-25: scrolling the title page, whose hosted rows each write
+/// `appContext`; a write reads the old value first).
+private struct AppContextKey: EnvironmentKey {
+  static var defaultValue: AppContextProtocol { AppContext.environmentDefault.context }
 }
 
 extension EnvironmentValues {
-  @MainActor
   var appContext: AppContextProtocol {
     get { self[AppContextKey.self] }
     set { self[AppContextKey.self] = newValue }
@@ -434,6 +437,19 @@ struct AppContext: AppContextProtocol {
 #endif
     return context
   }()
+
+  // MARK: - Environment default
+
+  /// Carries the context across threads. Only the reference to it is read off the main
+  /// thread; its stores keep their own isolation.
+  struct EnvironmentDefault: @unchecked Sendable {
+    let context: AppContextProtocol
+  }
+
+  /// `shared` for `EnvironmentValues.appContext`. `shared` can only be built on the main
+  /// thread, so `PiraticApp.init` touches this before any view exists. Never hop to the main
+  /// thread here instead: it may be waiting for the very render that asks.
+  static let environmentDefault = MainActor.assumeIsolated { EnvironmentDefault(context: shared) }
 
   // MARK: - API Client building
 
