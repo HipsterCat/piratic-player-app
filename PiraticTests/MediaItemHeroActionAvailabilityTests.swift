@@ -258,6 +258,16 @@ final class KinoPubEpisodeCopyTests: XCTestCase {
     XCTAssertEqual(found?.metadata.id, item.id)
   }
 
+  /// The card drew no Play on hover though pressing it played from soap4.me (Sasha, 2026-12-25).
+  func testEpisodeAnotherSourcePlaysWearsPlay() {
+    func card(playsElsewhere: Bool) -> MediaCard {
+      MediaCard(unavailableEpisodeID: 1, number: 1, title: nil, episodeLabel: nil, dateLabel: nil,
+                stillURL: "https://example.com/still.jpg", playsElsewhere: playsElsewhere)
+    }
+    XCTAssertTrue(card(playsElsewhere: true).opensPlayerOnSelect)
+    XCTAssertFalse(card(playsElsewhere: false).opensPlayerOnSelect)
+  }
+
   func testPlayerNamesAnEpisodeAsItsCardDoes() {
     let named = MediaItemModel.episodeLine(season: 1, episode: 1, official: [
       EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Судьба-злодейка")

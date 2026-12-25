@@ -3347,7 +3347,8 @@ struct SeasonsRailView: View {
                            // Not beside a Play that plays it from soap4.me, nor over the check.
                            unavailableNotice: state.isAired && !isCatalogOnly && !soap4meHas(schedule) && !isWatched
                              ? "MediaItem_NotOnKinoPubChip".localized : nil,
-                           isWatched: isWatched)
+                           isWatched: isWatched,
+                           playsElsewhere: soap4meHas(schedule))
       let card = base.withEpisodeCaption(largeCaption(
         season: season, number: schedule.episodeNumber, name: schedule.name,
         schedule: Self.showsLargeCards ? Self.enrichedSchedule(schedule, from: officialEpisodes) : nil,
