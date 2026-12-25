@@ -1170,21 +1170,31 @@ struct TabsNavigationView: View {
           settingsContent
         }
 
-        // Sections without a name: only set apart from what is above.
         TabSection {
           ForEach(tvSidebarPlaces(.services)) { place in
             tvSidebarTab(place)
           }
+        } header: {
+          Self.tvSidebarDivider("SidebarServices")
         }
 
         TabSection {
           ForEach(tvSidebarPlaces(.browse).filter { !$0.leadsCatalog }) { place in
             tvSidebarTab(place)
           }
+        } header: {
+          Self.tvSidebarDivider("SidebarGenres")
         }
       }
       .tabViewStyle(.sidebarAdaptable)
     }
+  }
+
+  /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a
+  /// section's header (a `Divider` or a shape leaves nothing), and a section without one
+  /// has no gap at all (tvOS 27.3). VoiceOver reads the group's name.
+  private static func tvSidebarDivider(_ nameKey: String) -> Text {
+    Text(verbatim: "────────────").accessibilityLabel(Text(verbatim: nameKey.localized))
   }
 
   private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
@@ -1221,9 +1231,8 @@ struct TabsNavigationView: View {
   private var padTabBar: some View {
     TabView(selection: tabSelection) {
       padTopTabs
-      padCatalogSection
       padServicesSection
-      padGenresSection
+      padCatalogSection
       padMineSection
       padFoldersSection
       // No Settings tab: Settings is the sheet the Home banner's and Library's gear open,
@@ -1299,62 +1308,55 @@ struct TabsNavigationView: View {
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
-  /// The catalogue under the lists: series, films, channels. A `TabSection`, since the
-  /// system's Edit reorders rows only inside one (`TabViewCustomization` keeps an order per
-  /// section, none for the top level): as top-level tabs they had ticks but no handles
-  /// (Sasha, 2026-12-23). The sections have no names, only a gap between them, as on
-  /// Apple TV (Sasha, 2026-12-25). Sidebar rows only by default; the optional ones wait
-  /// unticked in Edit.
-  @TabContentBuilder<NavigationTabs>
-  private var padCatalogSection: some TabContent<NavigationTabs> {
-    TabSection {
-      ForEach(padDeclaredPlaces.filter(\.leadsCatalog)) { place in
-        padSidebarTab(place)
-      }
-    }
-    .customizationID(Self.padBrowseSectionID)
-    .defaultVisibility(.hidden, for: .tabBar)
-  }
-
-  /// Each service's own page. Edit ticks and drags them, as on the Mac.
+  /// «Сервисы»: each service's own page. Edit ticks and drags them, as on the Mac.
   @TabContentBuilder<NavigationTabs>
   private var padServicesSection: some TabContent<NavigationTabs> {
-    TabSection {
+    TabSection("SidebarServices".localized) {
       ForEach(SidebarPlace.places(in: .services)) { place in
-        padSidebarTab(place)
+        Tab(value: place.tab) {
+          padPlaceContent(place)
+        } label: {
+          place.label
+        }
+        .customizationID(Self.padCustomizationID(place))
+        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+        .defaultVisibility(.hidden, for: .tabBar)
+        .hidden(!isAvailable(place))
       }
     }
     .customizationID(Self.padServicesSectionID)
     .defaultVisibility(.hidden, for: .tabBar)
   }
 
+  /// «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
+  /// the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
+  /// order per section, none for the top level): as top-level tabs they had ticks but
+  /// no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
+  /// wait unticked in Edit.
   @TabContentBuilder<NavigationTabs>
-  private var padGenresSection: some TabContent<NavigationTabs> {
-    TabSection {
-      ForEach(padDeclaredPlaces.filter { !$0.leadsCatalog }) { place in
-        padSidebarTab(place)
+  private var padCatalogSection: some TabContent<NavigationTabs> {
+    TabSection("Catalog".localized) {
+      ForEach(padDeclaredPlaces) { place in
+        Tab(value: place.tab) {
+          padPlaceContent(place)
+        } label: {
+          Label(place.title, glyph: place.systemImage)
+        }
+        .customizationID(Self.padCustomizationID(place))
+        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+        .defaultVisibility(.hidden, for: .tabBar)
+        .hidden(!isAvailable(place))
       }
     }
-    .customizationID(Self.padGenresSectionID)
+    .customizationID(Self.padBrowseSectionID)
     .defaultVisibility(.hidden, for: .tabBar)
   }
 
-  private func padSidebarTab(_ place: SidebarPlace) -> some TabContent<NavigationTabs> {
-    Tab(value: place.tab) {
-      padPlaceContent(place)
-    } label: {
-      place.label
-    }
-    .customizationID(Self.padCustomizationID(place))
-    .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-    .defaultVisibility(.hidden, for: .tabBar)
-    .hidden(!isAvailable(place))
-  }
-
-  /// «Моё»: the rest of the viewer's places. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
+  /// «Моё»: the rest of the viewer's places, a plain section the system collapses with
+  /// its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
   @TabContentBuilder<NavigationTabs>
   private var padMineSection: some TabContent<NavigationTabs> {
-    TabSection {
+    TabSection("TabLibrary".localized) {
       ForEach(Self.padMinePlaces) { place in
         Tab(value: place.tab) {
           padPlaceContent(place)
@@ -1439,7 +1441,6 @@ struct TabsNavigationView: View {
 
   private static let padBrowseSectionID = "section.browse"
   private static let padServicesSectionID = "section.services"
-  private static let padGenresSectionID = "section.genres"
 
   /// The services as dragged in the sidebar's Edit; empty until one was.
   private var padServiceOrder: [String] {
@@ -1459,15 +1460,8 @@ struct TabsNavigationView: View {
   /// not name yet.
   private var padBrowsePlaces: [SidebarPlace] {
     let places = padDeclaredPlaces
-    // An order saved before the genres had a section of their own names them among the rest.
-    let order = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
-      + (padCustomization[sectionID: Self.padGenresSectionID] ?? [])
-    var dragged: [SidebarPlace] = []
-    for id in order {
-      guard let place = places.first(where: { Self.padCustomizationID($0) == id }),
-            !dragged.contains(place) else { continue }
-      dragged.append(place)
-    }
+    let dragged = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
+      .compactMap { id in places.first { Self.padCustomizationID($0) == id } }
     return dragged + places.filter { !dragged.contains($0) }
   }
 

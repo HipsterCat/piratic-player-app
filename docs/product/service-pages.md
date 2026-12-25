@@ -6,7 +6,7 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Menu
 
-- On Mac «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
+- On Mac and iPad «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
 - Which services show and in what order is set in the sidebar's own Edit: a tick and a drag
   (Mac, iPad). There is no separate settings window for it. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
@@ -16,10 +16,6 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
   Настройки, a divider, the services, a divider, the genres (Аниме first). Подписки, История,
   Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
-- iPad's sidebar has no section names either, only gaps: Поиск, Главная, Подписки, Закладки; Сериалы,
-  Фильмы, ТВ (and Весь каталог, Подборки when ticked); the services; the genres; Недосмотрено, Загружено,
-  История. Edit still ticks and drags inside each group. «Коллекции» keeps its name: its header holds
-  the folders' sort menu (Sasha, 2026-12-25).
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
 ## Page

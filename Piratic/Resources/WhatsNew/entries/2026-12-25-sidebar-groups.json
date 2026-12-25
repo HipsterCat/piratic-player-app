@@ -2,13 +2,12 @@
   "date": "2026-12-25",
   "kind": "improved",
   "platforms": [
-    "ipad",
     "tv"
   ],
   "ru": [
-    "В боковом меню нет заголовков: разделы, сервисы и жанры просто отделены друг от друга"
+    "В боковом меню тонкие линии отделяют сервисы и жанры от основных разделов"
   ],
   "en": [
-    "The sidebar has no headings: sections, services and genres are simply set apart"
+    "In the sidebar, thin lines set services and genres apart from the main sections"
   ]
 }
