@@ -492,7 +492,8 @@ final class TVPageBannerCell: UICollectionViewCell {
           number.tag = 100
           number.font = roundedScoreFont
           number.adjustsFontForContentSizeCategory = true
-          number.textColor = .white
+          // White on the dark cells; the Home hero with no picture stands on a light page.
+          number.textColor = .label
           number.text = item.displayScore
           group.addArrangedSubview(number)
         }

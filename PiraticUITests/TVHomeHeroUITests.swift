@@ -166,6 +166,24 @@ final class TVHomeHeroUITests: XCTestCase {
     XCTAssertTrue(focusedHeroQuery.firstMatch.exists, "Up did not come back to the hero")
   }
 
+  /// Light appearance, no picture (the gallery's hero never has one): words and buttons
+  /// follow the light page instead of white on white (2026-12-25). Colours: see the shots.
+  func testHeroWithNoPictureInLightAppearance() throws {
+    app.terminate()
+    app.launchArguments = ["-ui-testing", "-PIRATICTemplatesGallery", "-PIRATICTemplatesHero",
+                           "-PIRATICForceColorScheme", "light"]
+    app.launch()
+    let first = try waitForFocusedButton("light launch, no picture")
+    try shoot("nopic-0-rest")
+    XCUIRemote.shared.press(.down)
+    Thread.sleep(forTimeInterval: 1.8)
+    try shoot("nopic-1-down")
+    XCUIRemote.shared.press(.up)
+    Thread.sleep(forTimeInterval: 1.8)
+    try shoot("nopic-2-up")
+    XCTAssertEqual(try focusedButton(), first, "Up did not come back to the button focus left")
+  }
+
   // MARK: - Helpers
 
   private var focusedHeroQuery: XCUIElementQuery {
