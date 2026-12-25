@@ -1112,12 +1112,12 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: sortMenu(filter),
+      menu: sortMenu(filter, orders: catalog.sortOrders),
       isActive: false,
       alignment: sortAlignment,
       showsTitle: showsTitle
     )
-    return includeType ? [sortChip, typeChip(for: filter)] : [sortChip]
+    return includeType ? [sortChip, typeChip(for: filter, kinds: catalog.filterKinds)] : [sortChip]
   }
 
   @MainActor
@@ -1173,16 +1173,16 @@ enum TVSearchFilters {
   /// Type — "Все" on top, checked by default. Types combine freely; the presets
   /// (anime, cartoons, shorts, stand-up) stand alone under a divider.
   @MainActor
-  static func typeChip(for filter: LibraryFilter) -> TVPageChip {
+  static func typeChip(for filter: LibraryFilter, kinds offered: [CatalogKind]) -> TVPageChip {
     let kinds = selectedKinds(filter)
-    let presets: [CatalogKind] = [.anime, .cartoons, .shorts, .standup]
+    let presets = [CatalogKind.anime, .cartoons, .shorts, .standup].filter(offered.contains)
     let kindOption = { (kind: CatalogKind) in option(kind.rawValue, kind.titleKey.localized, kinds.contains(kind)) }
     return TVPageChip(
       id: type,
       title: kindsTitle(kinds),
       menu: .init(nodes: [.section(title: nil, children: [option(any, "All".localized, kinds.isEmpty)]
-                                    + CatalogKind.allCases.filter { $0.axis == .type }.map(kindOption)),
-                          .section(title: nil, children: presets.map(kindOption))],
+                                    + offered.filter { $0.axis == .type }.map(kindOption))]
+                    + (presets.isEmpty ? [] : [.section(title: nil, children: presets.map(kindOption))]),
                   keepsPresented: true, exclusiveOptionID: any,
                   optionGroups: Dictionary(uniqueKeysWithValues: CatalogKind.allCases.map {
                     ($0.rawValue, $0.axis == .type ? 0 : 1)
@@ -1206,8 +1206,8 @@ enum TVSearchFilters {
   /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
   /// platforms): names that never change, the checked one with its direction under it;
   /// picking it again turns the direction round (`apply`).
-  static func sortMenu(_ filter: LibraryFilter) -> TVPageChip.Menu {
-    .init(options: MediaSortOrder.allCases.map { order in
+  static func sortMenu(_ filter: LibraryFilter, orders: [MediaSortOrder]) -> TVPageChip.Menu {
+    .init(options: orders.map { order in
       let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
       return .init(id: order.rawValue, title: order.titleKey.localized,
                    systemImage: SortMenuIcon.symbol(for: order.titleKey),
@@ -1224,7 +1224,7 @@ enum TVSearchFilters {
     let filter = catalog.filter
     let kinds = selectedKinds(filter)
     let genreAxis = kinds.contains { $0.axis == .genre }
-    let typeChip = Self.typeChip(for: filter)
+    let typeChip = Self.typeChip(for: filter, kinds: catalog.filterKinds)
 
     // Genre — one list, a divider between sets, each set largest first; only the sets
     // the chosen kinds use. Gone while a preset is on: the preset owns the `genre`
@@ -1297,7 +1297,7 @@ enum TVSearchFilters {
       id: sort,
       title: filter.sort.titleKey.localized,
       systemImage: "arrow.up.arrow.down",
-      menu: sortMenu(filter),
+      menu: sortMenu(filter, orders: catalog.sortOrders),
       showsTitle: false
     )
     let facetsLabel = facetsTitle(filter)

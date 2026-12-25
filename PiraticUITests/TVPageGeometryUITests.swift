@@ -526,6 +526,58 @@ final class TVPageGeometryUITests: XCTestCase {
     app.terminate()
   }
 
+  /// A folder of a film, a concert, a documentary and a series: Type narrows it to the kind
+  /// picked, the header counts what is left, and a kind the folder has none of leaves the
+  /// chip in reach.
+  func testLibraryTypeChipNarrowsAFolder() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-AppleLanguages", "(en)"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    let folder = app.descendants(matching: .any)["piratic.library.section.folder:9906001"]
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<8 where !folder.hasFocus { press(.down, wait: 0.8) }
+    XCTAssertTrue(folder.hasFocus, "never reached the folder: \(focusDescription(app))")
+    press(.right, wait: 1.5)
+    let posters = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH %@", "piratic.poster."))
+    XCTAssertEqual(posters.count, 4)
+    try shoot(app, name: "lib-type-0-all")
+
+    let chip = app.descendants(matching: .any)["piratic.chip.type"]
+    func pick(_ names: [String]) {
+      press(.up, wait: 1)
+      for _ in 0..<4 where !chip.hasFocus { press(.right, wait: 0.6) }
+      XCTAssertTrue(chip.hasFocus, "Type is out of reach: \(focusDescription(app))")
+      press(.select, wait: 1.5)
+      for name in names {
+        let option = app.descendants(matching: .any)
+          .matching(NSPredicate(format: "label == %@ AND hasFocus == true", name)).firstMatch
+        for _ in 0..<12 where !option.exists { press(.up, wait: 0.3) }
+        for _ in 0..<12 where !option.exists { press(.down, wait: 0.4) }
+        XCTAssertTrue(option.exists, "no \(name) in the Type menu")
+        press(.select, wait: 0.8)
+      }
+      try? shoot(app, name: "lib-type-menu-\(names.joined(separator: "-"))")
+      press(.menu, wait: 2)
+    }
+    pick(["Concerts"])
+    try shoot(app, name: "lib-type-1-concerts")
+    XCTAssertEqual(posters.count, 1)
+    XCTAssertTrue(app.staticTexts["Total 1"].exists, "the header still counts the whole folder")
+
+    // Concerts off, TV shows on: the folder has none.
+    pick(["Concerts", "TV Shows"])
+    try shoot(app, name: "lib-type-2-none")
+    XCTAssertEqual(posters.count, 0)
+    pick(["All"])
+    try shoot(app, name: "lib-type-3-all-again")
+    XCTAssertEqual(posters.count, 4)
+    app.terminate()
+  }
+
   private func sidebarRowHasFocus(in app: XCUIApplication) -> Bool {
     focusedSidebarRow(in: app) != nil
   }

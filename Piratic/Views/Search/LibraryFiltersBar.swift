@@ -29,6 +29,8 @@ protocol FilterBarDriver: ObservableObject {
   func sortHasDirection(_ order: MediaSortOrder) -> Bool
   /// The types the Type menu offers.
   var filterTypes: [MediaType] { get }
+  /// The kinds the TV's Type menu offers.
+  var filterKinds: [CatalogKind] { get }
   /// Whether the Country menu shows: a listing filtered on the device may not know them.
   var offersCountryFilter: Bool { get }
   /// Whether the listing can be narrowed by picture quality: only what kino.pub plays has one.
@@ -50,6 +52,7 @@ extension FilterBarDriver {
   func sortTitleKey(_ order: MediaSortOrder) -> String { order.titleKey }
   func sortHasDirection(_ order: MediaSortOrder) -> Bool { true }
   var filterTypes: [MediaType] { MediaType.allCases }
+  var filterKinds: [CatalogKind] { CatalogKind.allCases }
   var offersCountryFilter: Bool { true }
   var offersQualityFilter: Bool { true }
   var ratingFilter: LibraryRatingFilter { .kinopub }
