@@ -100,7 +100,8 @@ actor EPGServiceImpl: EPGService {
   private func fetch() async -> Cached? {
     do {
       var request = URLRequest(url: Self.guideURL)
-      request.timeoutInterval = 15
+      // One request for every channel: worth waiting for on a slow network.
+      request.timeoutInterval = 30
       let activity = NetworkActivity.begin(request)
       defer { NetworkActivity.end(activity) }
       let (data, response) = try await session.data(for: request)
