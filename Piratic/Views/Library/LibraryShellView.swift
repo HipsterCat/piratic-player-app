@@ -242,7 +242,7 @@ struct LibraryShellView: View {
         LibrarySidebarRow(section: section,
                           title: model.title(for: section),
                           count: model.count(for: section),
-                          systemImage: section.systemImage)
+                          systemImage: model.symbol(for: section))
       },
       selection: model.selection,
       layout: $sidebarLayout,
@@ -626,15 +626,49 @@ private final class LibrarySidebarController: UITableViewController {
   }
 
   func setRows(_ rows: [LibrarySidebarRow], selection: LibrarySection) {
-    let rowsChanged = rows != self.rows
-    self.rows = rows
     self.selection = selection
-    guard isViewLoaded else { return }
-    if rowsChanged {
+    guard isViewLoaded else {
+      self.rows = rows
+      return
+    }
+    if rows.map(\.section) != self.rows.map(\.section) {
+      replaceRows(with: rows)
+      publishWidth()
+    } else if rows != self.rows {
+      self.rows = rows
       tableView.reloadData()
       publishWidth()
     }
     applySelection()
+  }
+
+  /// A folder made or deleted. Inserted and removed as rows, never `reloadData`: that gives
+  /// focus back by position, so a folder coming above took it from the one the remote was on.
+  private func replaceRows(with rows: [LibrarySidebarRow]) {
+    let held = tableView.visibleCells.contains(where: \.isFocused)
+    // A focused row that goes hands focus to the selected one.
+    hasFocusedOnce = false
+    let change = rows.map(\.section).difference(from: self.rows.map(\.section))
+    UIView.performWithoutAnimation {
+      tableView.performBatchUpdates {
+        self.rows = rows
+        for step in change {
+          switch step {
+          case .remove(let row, _, _): tableView.deleteRows(at: [IndexPath(row: row, section: 0)], with: .none)
+          case .insert(let row, _, _): tableView.insertRows(at: [IndexPath(row: row, section: 0)], with: .none)
+          }
+        }
+      }
+      tableView.reconfigureRows(at: tableView.indexPathsForVisibleRows ?? [])
+      tableView.layoutIfNeeded()
+    }
+    guard held else { return }
+    if tableView.visibleCells.contains(where: \.isFocused) {
+      hasFocusedOnce = true
+    } else {
+      setNeedsFocusUpdate()
+      updateFocusIfNeeded()
+    }
   }
 
   /// Selects `selection`, or the first row when that is still the default.
@@ -762,12 +796,15 @@ private final class LibrarySidebarController: UITableViewController {
     return laidOut > text && laidOut < probeWidth / 2 ? ceil(laidOut) : text
   }
 
+  private static let emptySymbol = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+
   private static func content(for row: LibrarySidebarRow, in cell: UITableViewCell) -> UIListContentConfiguration {
     var content = cell.defaultContentConfiguration()
     content.text = row.title
     // One line: the marquee runs on single-line labels only.
     content.textProperties.numberOfLines = 1
-    content.image = row.systemImage.flatMap { UIImage(systemName: $0) }
+    // Without a symbol the slot stays, empty: the title keeps the other titles' line.
+    content.image = row.systemImage.flatMap { UIImage(systemName: $0) } ?? emptySymbol
     // The symbol follows the row's text style at medium scale, so it grows with Dynamic Type.
     // Its slot is the system's standard one, which lines its leading edge up with a folder
     // label's (Sasha, 2026-10-17).
