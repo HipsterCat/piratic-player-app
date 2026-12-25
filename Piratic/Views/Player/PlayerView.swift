@@ -53,6 +53,24 @@ struct PlayerView: View {
 #endif
   }
 
+  /// The Mac's alert shows three buttons, and a fourth takes «Закрыть» away: another player
+  /// and other sources go before another try.
+  private var shownAlternatives: [PlaybackAlternatives.Alternative] {
+#if os(macOS)
+    Array(playerManager.failureAlternatives.prefix(playerManager.externalOption == nil ? 2 : 1))
+#else
+    playerManager.failureAlternatives
+#endif
+  }
+
+  private var showsTryAgain: Bool {
+#if os(macOS)
+    shownAlternatives.count + (playerManager.externalOption == nil ? 0 : 1) < 2
+#else
+    true
+#endif
+  }
+
   var body: some View {
     ZStack(alignment: .top) {
       videoPlayer
@@ -111,10 +129,10 @@ struct PlayerView: View {
           }
         }
         // Other sources of the same film or episode, the viewer's pick (Sasha, 2026-12-11).
-        ForEach(playerManager.failureAlternatives) { alternative in
+        ForEach(shownAlternatives) { alternative in
           Button(alternative.title) { playerManager.playAlternative(alternative) }
         }
-        Button("Try Again") { playerManager.retryAfterFailure() }
+        if showsTryAgain { Button("Try Again") { playerManager.retryAfterFailure() } }
       }
       Button("Close", role: .cancel) { closeAfterFailure() }
     } message: { message in
