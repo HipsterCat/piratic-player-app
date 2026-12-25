@@ -633,6 +633,7 @@ final class TVPageChipView: UIView {
     } else {
       configuration.image = chip.systemImage.flatMap { UIImage(systemName: $0) }
       configuration.preferredSymbolConfigurationForImage = symbol
+      if chip.showsChevron { configuration.attributedTitle = titleWithChevron("") }
     }
     return configuration
   }
@@ -647,7 +648,7 @@ final class TVPageChipView: UIView {
     let capHeight = UIFont.preferredFont(forTextStyle: .body).capHeight
     attachment.bounds = CGRect(x: 0, y: (capHeight - chevron.size.height) / 2,
                                width: chevron.size.width, height: chevron.size.height)
-    let text = NSMutableAttributedString(string: title + "\u{00A0}\u{00A0}")
+    let text = NSMutableAttributedString(string: title.isEmpty ? "" : title + "\u{00A0}\u{00A0}")
     text.append(NSAttributedString(attachment: attachment))
     return AttributedString(text)
   }
@@ -710,7 +711,7 @@ final class TVPageChipView: UIView {
   /// exactly (a flexible edge over estimated widths lands short). An icon-only pill
   /// is a circle: as wide as the row is tall.
   static func fittingWidth(for chip: TVPageChip) -> CGFloat {
-    if !chip.showsTitle { return rowHeight }
+    if !chip.showsTitle, !chip.showsChevron { return rowHeight }
     let category = TVPageCellMetrics.contentSizeCategory
     let key = WidthKey(title: chip.title, systemImage: chip.systemImage, isActive: chip.isActive,
                        hasMenu: chip.menu != nil, showsTitle: chip.showsTitle, category: category)
