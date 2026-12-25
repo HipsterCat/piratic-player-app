@@ -28,6 +28,8 @@ final class TrendingKeysTests: XCTestCase {
     XCTAssertEqual(hbo.country, "US")
     XCTAssertEqual(hbo.headquarters, "New York City, New York")
     XCTAssertEqual(hbo.logoURL?.lastPathComponent, "tuomPhY2UtuPTqqFnKMVHvSb724.png")
+    let proxied = CatalogTitlesClient.company(Data(json.utf8), proxyBase: URL(string: "https://proxy.example"))
+    XCTAssertNotEqual(proxied?.logoURL?.host, "image.tmdb.org", "blocked in some networks")
     let bare = CatalogTitlesClient.company(Data(#"{"id":1,"name":"A","headquarters":"","logo_path":null}"#.utf8))
     XCTAssertNil(bare?.headquarters)
     XCTAssertNil(bare?.logoURL)

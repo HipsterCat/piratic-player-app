@@ -1,6 +1,8 @@
 # Pages of companies and tags, and following them
 
-Asked for by Sasha on 2026-12-23, after another app's pages. iPhone, iPad and Mac; Apple TV has none.
+Asked for by Sasha on 2026-12-23, after another app's pages. iPhone, iPad and Mac;
+Apple TV since 2026-12-25, opened from «Компании» on a title page: the logo, name and place, the order,
+the titles. No filters and no «Подписаться» there.
 Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
 
 - **prd** — A studio and a TV network open with their logo, name and «Подписаться»; a genre, a theme
@@ -28,7 +30,8 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   there is no such heading (Sasha, 2026-12-25).
 - **prd** — The bar names a person, a studio or a tag only once the name on the page has scrolled away,
   as on the title page (Sasha, 2026-12-25).
-- **idea** — On Apple TV the same titles are a «Скоро» row under the works.
+- **idea** — On Apple TV the same titles are a «Скоро» row under the works, and a company's under its
+  titles.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With
   nothing out yet the titles stay in the grid.
 - **prd** — People can be followed as well, from their page. Followed people and companies stand under

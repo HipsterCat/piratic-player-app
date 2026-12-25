@@ -103,11 +103,7 @@ struct RouteDestination: View {
       GuestListView(path: path, title: title, coming: coming, fromRow: fromRow,
                     seed: fromRow ? HomeCatalog.guestListSeeds[path] : nil)
     case .hub(let hub):
-#if os(tvOS)
-      GuestListView(path: hub.released(LibraryFilter()).first?.path ?? "", title: hub.name, coming: false)
-#else
       CatalogHubView(hub: hub, isGuest: authState.userState != .authorized)
-#endif
     case .serviceGenre(let genre):
       ServiceGenreView(genre: genre)
     case .guestCollections(let id):

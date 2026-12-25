@@ -305,9 +305,11 @@ public struct CompanyMark {
   /// The size to draw it at in a line of text: one of its pixels to one of the screen's.
   public let size: CGSize
   private let picture: Image
+  private let source: PlatformImage
 
   init(_ image: PlatformImage) {
     picture = Image(platformImage: image)
+    source = image
     isStencil = LogoContrastProcessor.cgImage(of: image).map(CompanyMarkProcessor.isStencil) ?? false
     size = image.size
   }
@@ -315,6 +317,11 @@ public struct CompanyMark {
   public var image: Image {
     picture.renderingMode(isStencil ? .template : .original).interpolation(.high).resizable()
   }
+
+#if canImport(UIKit)
+  /// The same for a `UIImageView`: a stencil takes its tint.
+  var uiImage: UIImage { source.withRenderingMode(isStencil ? .alwaysTemplate : .alwaysOriginal) }
+#endif
 }
 
 extension Artwork {
