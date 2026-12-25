@@ -149,16 +149,10 @@ private struct HorizontalPagingArrows: ViewModifier {
         geometry.value = geo
         return RailEdges(geo)
       } action: { _, new in
-        // The arrows show only under the pointer: a state written by every rail as the page
-        // is first laid out drew each of them again in the same frame.
-        if isHovered { edges = new }
+        edges = new
       }
       .overlay { arrows }
       .onHover { inside in
-        if inside, let value = geometry.value {
-          let now = RailEdges(value)
-          if edges != now { edges = now }
-        }
         isHovered = inside
         if inside {
           PointerRail.current = railID
