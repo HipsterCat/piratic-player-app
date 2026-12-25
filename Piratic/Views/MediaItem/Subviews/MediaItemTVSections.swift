@@ -77,7 +77,8 @@ enum MediaItemTVSections {
     /// kino.pub's Oscar and festival collections as awards (`MediaItemModel.collectionAwards`):
     /// used where Kinopoisk lists none.
     var collectionAwards: [Award] = []
-    /// An animated title's characters and their voices (`MediaItemModel.characters`).
+    /// An animated title's characters and their voices, or a series' roles for its cast
+    /// (`MediaItemModel.characters`).
     var characters: [TitleCharacter] = []
     /// A concert's music (`MediaItemModel.concertMusic`): song covers and the line-up.
     var concertMusic: ConcertMusic?
@@ -429,6 +430,10 @@ enum MediaItemTVSections {
   private static func castCards(_ input: Input) -> [TVUIKitPerson] {
     let ordered = CastRanking.rail(names: input.mediaItem.castMembers, metadata: input.metadata,
                                    isEpisodic: input.mediaItem.isEpisodicType)
+    let inRole = input.mediaItem.presentation.drawsCastInRole(isEpisodic: input.mediaItem.isEpisodic)
+      && DetailsEnrichmentPreferences.isCharactersEnabled
+    let art = TitleCharacter.art(in: inRole ? input.characters : [],
+                                 for: ordered.map { ($0.id, $0) })
     return ordered.map { member in
       let person = MediaPerson.from(member, role: .actor,
                                     photoURL: ActorImageProvider.portraitURL(for: member) ?? member.photo,
@@ -440,7 +445,8 @@ enum MediaItemTVSections {
       if let episodes = member.episodeCount, episodes > 0 {
         parts.append(localizedEpisodeCount(episodes))
       }
-      return card(for: person, caption: parts.isEmpty ? nil : parts.joined(separator: " · "))
+      return card(for: person, caption: parts.isEmpty ? nil : parts.joined(separator: " · "),
+                  characterArt: art[member.id])
     }
   }
 
@@ -453,12 +459,14 @@ enum MediaItemTVSections {
     return person.id
   }
 
-  private static func card(for person: MediaPerson, caption: String?) -> TVUIKitPerson {
+  private static func card(for person: MediaPerson, caption: String?,
+                           characterArt: URL? = nil) -> TVUIKitPerson {
     TVUIKitPerson(id: cardID(for: person),
                   name: person.name,
                   nameComponents: TVUIKitPerson.nameComponents(from: person.name),
                   caption: caption,
-                  photoURL: person.photoURL)
+                  photoURL: person.photoURL,
+                  characterArt: characterArt)
   }
 
   /// The person a card stands for. The id is unique (TMDB when known); the name is

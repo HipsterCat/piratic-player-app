@@ -84,6 +84,66 @@ public extension TitleCharacter {
     }
   }
 
+  /// Each actor's face in the role, by the caller's own key: the art of the first character
+  /// (the list leads with the main ones) that actor plays. TheTVDB names actors in Latin
+  /// letters, the cast often in Russian ones, so they are matched as `TitleMetadata.enrich`
+  /// matches a cast: by name in either spelling, by sound, then by the closest name among
+  /// this title's own actors («Рузиль Минекаев» is its «Ruzil Minekaev»). Whoever has no
+  /// character with art is left out and keeps their own photo.
+  static func art<Key: Hashable>(in characters: [TitleCharacter],
+                                 for people: [(key: Key, member: CastMember)]) -> [Key: URL] {
+    // Actors without art stay in: they take their own name, which else goes to a namesake.
+    var images: [URL?] = []
+    var spellings: [[PersonNameMatch.Prepared]] = []
+    var byName: [String: Int] = [:]
+    var bySound: [String: Int] = [:]
+    for character in characters {
+      for voice in character.voices {
+        let names = [voice.name, voice.localizedName].compactMap { $0 }
+          .filter { !TitleMetadata.normalize($0).isEmpty }
+        guard !names.isEmpty else { continue }
+        if let index = names.lazy.compactMap({ byName[TitleMetadata.normalize($0)] }).first {
+          images[index] = images[index] ?? character.image
+          continue
+        }
+        for name in names {
+          byName[TitleMetadata.normalize(name)] = images.count
+          let sound = TitleMetadata.soundKey(name)
+          if !sound.isEmpty, bySound[sound] == nil { bySound[sound] = images.count }
+        }
+        images.append(character.image)
+        spellings.append(names.map(PersonNameMatch.Prepared.init))
+      }
+    }
+    guard images.contains(where: { $0 != nil }) else { return [:] }
+    var art: [Key: URL] = [:]
+    var taken = Set<Int>()
+    var unmatched: [(key: Key, names: [String])] = []
+    for (key, member) in people {
+      let names = [member.localizedName, member.name].compactMap { $0 }
+        .filter { !TitleMetadata.normalize($0).isEmpty }
+      if let index = names.lazy.compactMap({ byName[TitleMetadata.normalize($0)] }).first
+        ?? names.lazy.compactMap({ bySound[TitleMetadata.soundKey($0)] }).first {
+        taken.insert(index)
+        art[key] = images[index]
+      } else if !names.isEmpty {
+        unmatched.append((key, names))
+      }
+    }
+    for (key, names) in unmatched where taken.count < images.count {
+      let queries = names.map(PersonNameMatch.Prepared.init)
+      let scores = spellings.map { spelled in
+        queries.flatMap { query in
+          spelled.map { PersonNameMatch.score(query, $0, floor: PersonNameMatch.decisiveFloor) }
+        }.max() ?? 0
+      }
+      guard let hit = PersonNameMatch.pickBest(scores: scores, excluding: taken) else { continue }
+      taken.insert(hit.index)
+      art[key] = images[hit.index]
+    }
+    return art
+  }
+
   /// TMDB's voice cast where no character source has the title: «Woody (voice)» → Woody,
   /// voiced by Tom Hanks, with his photo (no character art: TMDB has none).
   static func fromVoiceCast(_ cast: [CastMember]) -> [TitleCharacter] {

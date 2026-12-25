@@ -2417,7 +2417,7 @@ extension TVPageCollectionViewController: UICollectionViewDataSourcePrefetching 
         : card.coverURL
       return URL(string: string)
     case .person(let person):
-      return person.photoURL
+      return person.characterArt ?? person.photoURL
     case .feature(let feature):
       return feature.backdropCandidates.first
     case .masthead(let header):
