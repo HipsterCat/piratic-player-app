@@ -939,6 +939,11 @@ struct MediaItemView: View {
     // Must and Yandex ids the page's own asks found, before the worker has them in D1.
     if let must = metadata.mustID { ids["must"] = String(must) }
     if let yandex = metadata.yandexObjectID, !yandex.isEmpty { ids["yandex"] = yandex }
+    // Simkl and WeTrakr are matched by the title's own ids: their page is this title's.
+    for rating in metadata.externalRatings where rating.kind == .simkl || rating.kind == .wetrakr {
+      guard let url = rating.url, let found = ServiceCatalog.shared.parse(url.absoluteString) else { continue }
+      ids[found.source] = found.value
+    }
     // What only the Wikidata item knows (a film's TheTVDB id comes from nowhere else).
     return ids.merging(metadata.wikidataExternalIDs) { known, _ in known }
   }

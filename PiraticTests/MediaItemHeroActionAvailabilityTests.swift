@@ -101,6 +101,16 @@ final class TitleIDInputTests: XCTestCase {
     }
   }
 
+  /// A saved id is not offered again, however its row keeps it (Sasha 2026-12-25).
+  func testASavedIDIsTheFoundOne() {
+    XCTAssertTrue(TitleIDInput.same("apple", "show/umc.cmc.2hriranlm91ligb2k8uj4qjjd", "umc.cmc.2hriranlm91ligb2k8uj4qjjd"))
+    XCTAssertTrue(TitleIDInput.same("ivi", "9187", "compilation/9187"))
+    XCTAssertTrue(TitleIDInput.same("simkl", "2274099", "2274099"))
+    XCTAssertFalse(TitleIDInput.same("simkl", "2274099", "11121"))
+    XCTAssertFalse(TitleIDInput.same("simkl", "2274099", nil))
+    XCTAssertFalse(TitleIDInput.same("simkl", "", ""))
+  }
+
 #if !os(tvOS)
   /// Title IDs rows say what is behind an id: the page's own title without the site's name.
   func testPageTitlesLoseTheSiteName() {
