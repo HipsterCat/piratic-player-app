@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "На только что открытой странице название под выбранным постером снова отодвигается вниз"
+  ],
+  "en": [
+    "On a page just opened, the name under the focused poster moves down again"
+  ]
+}
