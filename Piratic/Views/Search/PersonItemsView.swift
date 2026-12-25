@@ -534,8 +534,9 @@ struct PersonItemsView: View {
         catalog.loadMoreContent(after: last)
       },
       contextMenuProvider: { card in timelineMenuEntries(card) },
-      onRetry: { Task { await catalog.refresh() } },
-      prefersFirstPosterFocus: true
+      onRetry: { Task { await catalog.refresh() } }
+      // Focus enters on the header: the first poster is below the first screen, and landing
+      // on it opened the page scrolled, the name and the photo's top gone.
     )
     .infoPopup(Text("Information"), isPresented: $showingInfo) {
       PersonInfoPopupContent(name: resolvedPerson.name,
@@ -768,7 +769,7 @@ struct PersonItemsView: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: LibraryFilterMetrics.spacing) {
           // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
-          LibrarySortMenu(catalog: catalog, inPage: true)
+          LibrarySortMenu(catalog: catalog, showsTitle: !isCompact, inPage: true)
           narrowingMenus
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -788,6 +789,28 @@ struct PersonItemsView: View {
       }
       .accessibilityIdentifier("piratic.person-filters")
 
+      layoutSwitch
+    }
+    .cardGridMargins(pageInset)
+    .padding(.vertical, Self.verticalPadding)
+  }
+
+  /// A phone's width: there the row says its number once and drops what it can, so that sort,
+  /// part and type are all on screen beside the switch.
+  private var isCompact: Bool { containerWidth < 520 }
+
+  @ViewBuilder
+  private var layoutSwitch: some View {
+    if isCompact {
+      // One button to the other layout, by its picture.
+      let other: MediaGridLayout = gridLayout == .list ? .posters : .list
+      Button { layoutRaw = other.rawValue } label: {
+        Label(LocalizedStringKey(other.titleKey), systemImage: other.systemImage)
+          .labelStyle(.iconOnly)
+      }
+      .fixedSize()
+      .modifier(LibraryFilterGlassStyle(isProminent: false))
+    } else {
       Picker("Layout", selection: $layoutRaw) {
         ForEach(MediaGridLayout.allCases) { layout in
           Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
@@ -799,8 +822,6 @@ struct PersonItemsView: View {
       .labelsHidden()
       .fixedSize()
     }
-    .cardGridMargins(pageInset)
-    .padding(.vertical, Self.verticalPadding)
   }
 
   /// Where to watch, which part and films or series, a pull-down each, with how many titles
@@ -811,12 +832,14 @@ struct PersonItemsView: View {
     if creditsResolved {
       if departments.count > 1 {
         narrowingMenu("Person_Department", symbol: "person", part: \.department,
+                      compact: .init(showsCount: true),
                       choices: [nil] + departments.map(Optional.some)) { role in
           role.map { PersonRoleLine.title($0, gender: personMetadata.gender) } ?? "Person_Dept_All".localized
         }
       }
       if Set(allWorks.map(\.isSeries)).count > 1 {
         narrowingMenu("Type", symbol: "movieclapper", part: \.kind,
+                      compact: .init(symbolUntilPicked: departments.count > 1, showsCount: departments.count <= 1),
                       choices: [nil, .movies, .series]) { kind in
           (kind?.titleKey ?? "All").localized
         }
@@ -828,10 +851,19 @@ struct PersonItemsView: View {
     }
   }
 
+  /// How a pull-down shortens on a phone. Every one of them has the same number, what is left
+  /// under all the picks, so one says it.
+  private struct CompactChip {
+    /// «Все» beside «Все роли» says nothing without its picture, and the picture is enough.
+    var symbolUntilPicked = false
+    var showsCount = false
+  }
+
   /// `choices`: the first narrows nothing.
   private func narrowingMenu<Value: Hashable>(
     _ title: LocalizedStringKey, symbol: String,
     part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
+    compact: CompactChip = .init(),
     choices: [Value], name: (Value) -> String
   ) -> some View {
     let picked = narrowing[keyPath: part]
@@ -839,6 +871,7 @@ struct PersonItemsView: View {
       let count = narrowing.with(part, choice).cards(allWorks, roles: cardRoles).count
       labels[choice] = "\(name(choice)) (\(count.formatted()))"
     }
+    let short = compact.showsCount ? labels[picked] ?? "" : name(picked)
     return Menu {
       Picker(title, selection: Binding(get: { picked }, set: { narrowing[keyPath: part] = $0 })) {
         ForEach(choices, id: \.self) { choice in
@@ -847,9 +880,17 @@ struct PersonItemsView: View {
       }
       .pickerStyle(.inline)
     } label: {
-      Label(labels[picked] ?? "", systemImage: symbol)
-        .labelStyle(.titleAndIcon)
-        .lineLimit(1)
+      if !isCompact {
+        Label(labels[picked] ?? "", systemImage: symbol)
+          .labelStyle(.titleAndIcon)
+          .lineLimit(1)
+      } else if compact.symbolUntilPicked, picked == choices.first {
+        Label(title, systemImage: symbol)
+          .labelStyle(.iconOnly)
+      } else {
+        Text(verbatim: short)
+          .lineLimit(1)
+      }
     }
     .fixedSize()
     .accessibilityLabel(Text(title))
