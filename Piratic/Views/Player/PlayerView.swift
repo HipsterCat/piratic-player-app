@@ -2223,7 +2223,12 @@ private struct PlaybackProbe: View {
     // Which episode, and the Skip on offer: tvOS's Skip is AVKit's contextual action, which
     // the app's accessibility tree does not show (PlayerTabsUITests credits test).
     let metadata = manager.playItem.metadata
-    let episode = metadata.video.map { " e\(metadata.season ?? 0)x\($0)" } ?? ""
+    var numbers = (season: metadata.season, episode: metadata.video)
+    // A title Кинопаб does not have carries no mark of it: the video itself says which.
+    if numbers.episode == nil, case .title(let season, let episode)? = (manager.playItem as? ExternalVideo)?.content {
+      numbers = (season, episode)
+    }
+    let episode = numbers.episode.map { " e\(numbers.season ?? 0)x\($0)" } ?? ""
     let skip = manager.skipOffer.map { " skip:\($0.kind.rawValue)" } ?? ""
     let source = (manager.playItem as? ExternalVideo)
       .flatMap { VersionSourceMemory.id(forSourceKey: $0.sourceKey) }.map { " src:\($0)" } ?? ""
