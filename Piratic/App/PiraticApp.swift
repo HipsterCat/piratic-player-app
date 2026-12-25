@@ -591,6 +591,9 @@ struct PiraticApp: App {
           let item = try await service.fetchDetails(for: "\(id)").item
           let playable = try await MediaCardMenuCoordinator.resolve(MediaCard(item), using: service).playable
           navigation.push(.titlePlayer(playable, token: UUID()))
+        } catch let unavailable as SourceUnavailable {
+          let card = try? await MediaCard(AppContext.shared.contentService.fetchDetails(for: "\(id)").item)
+          if let card { navigation.push(.player(DeferredCardPlayback(card: card, failure: unavailable), token: UUID())) }
         } catch {
           Logger.app.error("PIRATICPlayCard: \(error)")
         }
