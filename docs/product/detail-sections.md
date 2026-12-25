@@ -248,7 +248,8 @@ the cast. The cards of words are only read: they take no focus.
 
 iPhone, iPad and Mac, from the age card. **One block a source, signed once, and nothing in a block
 said twice** (Sasha, 2026-12-25): Common Sense's age, verdict and topics (named in the app's
-language), then IMDb's Parents Guide. «Что нужно знать родителям», the long text, is always last. The title's own mark leads only when Common Sense gives no
+language), then IMDb's Parents Guide. «Что нужно знать родителям», the long text, is always last. A topic's text is
+one line with «ещё», which opens it in place. The title's own mark leads only when Common Sense gives no
 scales. Common Sense's prose stays in English.
 
 ## Select, everywhere on the page

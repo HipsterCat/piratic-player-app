@@ -5314,10 +5314,7 @@ struct CommonSenseDetails: View {
                   .accessibilityLabel(Text(verbatim: "\(scale.level) / \(scale.outOf)"))
               }
               if let text = topic.text {
-                Text(verbatim: text)
-                  .font(InfoPopupMetrics.bodyFont)
-                  .foregroundStyle(.secondary)
-                  .fixedSize(horizontal: false, vertical: true)
+                CommonSenseTopicText(text: text)
               }
             }
             .accessibilityElement(children: .combine)
@@ -5374,6 +5371,54 @@ struct CommonSenseDetails: View {
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
+  }
+}
+
+/// What Common Sense says of one topic: a line of it with the synopsis' «ЕЩЁ», the whole of it
+/// after a press, and the line again after another (Sasha, 2026-12-25). A text that fits its
+/// line has nothing to open.
+private struct CommonSenseTopicText: View {
+  let text: String
+  @State private var isExpanded = false
+
+  var body: some View {
+    Group {
+      if isExpanded {
+        toggle {
+          words
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+      } else {
+        ViewThatFits(in: .horizontal) {
+          words.lineLimit(1)
+          toggle {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+              words
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+              SynopsisMoreHint()
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private var words: some View {
+    Text(verbatim: text)
+      .font(InfoPopupMetrics.bodyFont)
+      .foregroundStyle(.secondary)
+  }
+
+  private func toggle<Label: View>(@ViewBuilder label: () -> Label) -> some View {
+    Button {
+      withAnimation(.snappy) { isExpanded.toggle() }
+    } label: {
+      label().contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
   }
 }
 
