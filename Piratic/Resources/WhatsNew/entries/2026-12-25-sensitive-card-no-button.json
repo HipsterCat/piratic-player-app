@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["На карточке «Чувствительные сцены» больше нет кнопки со ссылкой, она осталась внутри"],
+  "en": ["The Sensitive Content card no longer has a link button, the link is inside"]
+}

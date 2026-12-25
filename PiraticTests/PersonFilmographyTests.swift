@@ -15,6 +15,23 @@ import PiraticUI
 
 final class PersonFilmographyTests: XCTestCase {
 
+  /// Talk shows and award nights are a choice of their own in the filter, and a guest who
+  /// also played a part there is under both.
+  func testAppearancesAsThemselvesAreAPart() {
+    for character in ["Self", "Himself - Host", "Self- Narrator", "Self (archive footage)", "Herself / Guest"] {
+      XCTAssertEqual(PersonCreditRole.cast(character: character), .asSelf, character)
+    }
+    for character in ["Rocky Balboa", "Selfie Guy", "Self-Help Guru", "", nil] {
+      XCTAssertEqual(PersonCreditRole.cast(character: character), .acting, character ?? "nil")
+    }
+    let cards = [1, 2, 3].map {
+      MediaCard(id: $0, posterURL: "", title: "", isSeries: false, year: 2026, primaryAction: .openDetail)
+    }
+    let roles: [Int: Set<PersonCreditRole>] = [1: [.asSelf], 2: [.acting], 3: [.asSelf, .acting]]
+    let narrowing = PersonFilmography.Narrowing(department: .asSelf)
+    XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [1, 3])
+  }
+
   /// The number beside a choice is what the grid shows once it is picked.
   func testNarrowingCombinesSourcePartAndKind() {
     let film = MediaCard(id: 1, posterURL: "", title: "Film", isSeries: false, primaryAction: .openDetail)
@@ -349,6 +366,12 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(CreditWording.castCaption("Herself - Judge Mentor"),
                    "Person_AsSelf".localized + " · Judge Mentor")
     XCTAssertEqual(CreditWording.castCaption("Selfie Guy"), "Selfie Guy")
+    XCTAssertEqual(PersonFilmography.characterTitle("Self - Honoree"),
+                   "Person_AsSelf".localized + " · " + "Person_Self_Honoree".localized)
+    XCTAssertEqual(PersonFilmography.characterTitle("Self - Nominee / Presenter", gender: .female),
+                   "Person_AsSelf".localized + " · " + "Person_Self_Nominee_F".localized
+                     + " / " + "Person_Self_Host_F".localized)
+    XCTAssertEqual(PersonFilmography.characterTitle("Self (archival footage)"), "Person_AsSelf".localized)
     let host = "Person_Self_Host_F".localized
     XCTAssertEqual(CreditWording.castCaption("Self - Host", gender: .female, compact: true),
                    host.prefix(1).uppercased() + host.dropFirst())
@@ -665,6 +688,21 @@ final class MacSearchNavigationTests: XCTestCase {
     XCTAssertEqual(state.macSearchQuery, "home sweet")
   }
 
+  /// A row picked in the drop-down opens over the page on screen: no Search page, the
+  /// submitted query as it was, Back to where it was picked.
+  func testPickedRowOpensOverThePage() {
+    let state = NavigationState()
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    state.selectedTab = .movies
+    state.push(.detailsById(1))
+    let page = state.currentLocation
+    state.macSearchFieldText = "lost"
+    state.openFromSearchField(.detailsById(2))
+    XCTAssertEqual(state.currentLocation, NavigationLocation(tab: .movies, path: page.path + [.detailsById(2)]))
+    XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
   /// The sidebar empties the field; Back to the results brings the query back.
   func testSidebarPlaceEmptiesTheField() {
     let state = NavigationState()
@@ -672,10 +710,42 @@ final class MacSearchNavigationTests: XCTestCase {
     state.submitToolbarSearch()
     let results = state.currentLocation
     state.selectedTab = .movies
-    state.leaveSearchForSidebarPlace()
+    state.leaveSearch()
     XCTAssertEqual(state.macSearchFieldText, "")
     state.restore(results)
     XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
+  /// Back out of Search empties the field as the sidebar does; Forward brings the query back.
+  func testBackOutOfSearchEmptiesTheField() {
+    let state = NavigationState()
+    state.selectedTab = .movies
+    let place = state.currentLocation
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    state.macHistory.didMove(from: place, to: state.currentLocation)
+    let results = state.currentLocation
+    state.goBack()
+    XCTAssertEqual(state.currentLocation, place)
+    XCTAssertEqual(state.macSearchFieldText, "")
+    state.macHistory.didMove(from: results, to: place)
+    state.goForward()
+    XCTAssertEqual(state.currentLocation, results)
+    XCTAssertEqual(state.macSearchFieldText, "home")
+    XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
+  /// Back from a title opened from the results goes to the results, query and all.
+  func testBackToTheResultsKeepsTheField() {
+    let state = NavigationState()
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    let results = state.currentLocation
+    state.push(.detailsById(1))
+    state.macHistory.didMove(from: results, to: state.currentLocation)
+    state.goBack()
+    XCTAssertEqual(state.currentLocation, results)
+    XCTAssertEqual(state.macSearchFieldText, "home")
   }
 }
 #endif

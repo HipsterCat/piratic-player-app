@@ -651,6 +651,7 @@ struct TabsNavigationView: View {
           ToolbarItem(placement: .automatic) {
             MacSidebarDownloadsItem(center: appContext.downloadsCenter) {
               navigationState.selectedTab = .downloads
+              navigationState.leaveSearch()
             }
           }
         }
@@ -1000,7 +1001,7 @@ struct TabsNavigationView: View {
           navigationState.enterSearch()
         } else {
           navigationState.selectedTab = tab
-          navigationState.leaveSearchForSidebarPlace()
+          navigationState.leaveSearch()
         }
       }
     )

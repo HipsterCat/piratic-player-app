@@ -26145,6 +26145,24 @@
         }
       }
     },
+    "Person_Self_Cameo" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Cameo»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cameo"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "камео"
+          }
+        }
+      }
+    },
     "Person_Self_CoHost" : {
       "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Co-Host»), after «В роли себя ·».",
       "extractionState" : "manual",
@@ -26217,6 +26235,24 @@
         }
       }
     },
+    "Person_Self_Filmmaker" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Filmmaker»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "filmmaker"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "кинематографист"
+          }
+        }
+      }
+    },
     "Person_Self_Guest" : {
       "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Guest»), after «В роли себя ·».",
       "extractionState" : "manual",
@@ -26231,6 +26267,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "гость"
+          }
+        }
+      }
+    },
+    "Person_Self_Honoree" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Honoree»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "honoree"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "лауреат"
           }
         }
       }
@@ -26267,6 +26321,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ведущая"
+          }
+        }
+      }
+    },
+    "Person_Self_Interviewee" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Interviewee»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "interviewee"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "в интервью"
           }
         }
       }
@@ -26339,6 +26411,114 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "рассказчица"
+          }
+        }
+      }
+    },
+    "Person_Self_Nominee" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Nominee»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nominee"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "номинант"
+          }
+        }
+      }
+    },
+    "Person_Self_Nominee_F" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Nominee, a woman»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nominee"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "номинантка"
+          }
+        }
+      }
+    },
+    "Person_Self_Performer" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Performer»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "performer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "артист"
+          }
+        }
+      }
+    },
+    "Person_Self_Performer_F" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Performer, a woman»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "performer"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "артистка"
+          }
+        }
+      }
+    },
+    "Person_Self_SpecialGuest" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Special Guest»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "special guest"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "специальный гость"
+          }
+        }
+      }
+    },
+    "Person_Self_Winner" : {
+      "comment" : "Cast caption / filmography: what a person does on a show where they appear as themselves (TMDB «Self - Winner»), after «В роли себя ·».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "winner"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "лауреат"
           }
         }
       }

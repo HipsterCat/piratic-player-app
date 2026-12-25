@@ -339,15 +339,15 @@ final class NavigationState {
     macSearchQuery = ""
   }
 
-  /// Another place picked in the sidebar: the field empties, as the App Store's does (Sasha,
-  /// 2026-12-23). A title opened from the results keeps it.
-  func leaveSearchForSidebarPlace() {
+  /// Another place picked in the sidebar, or reached with Back or Forward: the field empties,
+  /// as the App Store's does (Sasha, 2026-12-23). A title opened from the results keeps it.
+  func leaveSearch() {
     if !macSearchQuery.isEmpty { macLeftSearchQuery = macSearchQuery }
     macSearchFieldText = ""
     macSearchQuery = ""
   }
 
-  /// Back or Forward to the results left through the sidebar: they need their query.
+  /// Back or Forward to the results left for another place: they need their query.
   func restoreLeftSearch() {
     guard macSearchQuery.isEmpty, !macLeftSearchQuery.isEmpty else { return }
     macSearchQuery = macLeftSearchQuery
@@ -805,7 +805,6 @@ private struct MacSearchField: ViewModifier {
 
   /// A row was picked or the query submitted: the drop-down goes with the field's focus.
   private func close() {
-    returnKey.isHandled = true
     isFocused = false
   }
 
@@ -862,11 +861,7 @@ private struct MacSearchField: ViewModifier {
           navigationState.submitToolbarSearch()
         }
       }
-      .onSubmit(of: .search) {
-        // The chosen row's own action follows and opens its page.
-        guard !returnKey.takesChosenRow else { return }
-        submit()
-      }
+      // No `onSubmit(of: .search)`: it runs for every picked row too (`MacSearchReturnKey`).
       .searchFocused($isFocused)
       // A click into the field opens nothing but its drop-down.
       .onChange(of: isFocused) { _, focused in
@@ -888,58 +883,50 @@ private struct MacSearchField: ViewModifier {
 
 // MARK: - Return over the drop-down (adapter)
 
-/// Adapter — with `.searchable`'s drop-down open and no row chosen, SwiftUI spends Return on
-/// closing it and `onSubmit(of: .search)` never runs: only a second Return searched (Sasha,
-/// 2026-12-23: «ентер не спасает»; reproduced on macOS 27, Xcode 27.3). The key still goes to
-/// SwiftUI; when nothing took it, it submits. After an arrow it is the chosen row's alone:
-/// SwiftUI runs `onSubmit` for it as well, and the row's action later.
-/// Expires when `onSubmit` runs for that Return.
+/// Adapter — `onSubmit(of: .search)` cannot tell a search from a pick (probed on macOS 27,
+/// Xcode 27.3). With the drop-down open and no row highlighted SwiftUI spends Return on
+/// closing it and never calls it: only a second Return searched (Sasha, 2026-12-23: «ентер не
+/// спасает»). For a row picked by click or Return it runs beside the row's action, so the
+/// Search page opened first (Sasha, 2026-12-25). So Return submits from here: the key still
+/// goes to SwiftUI, and with a row highlighted it is that row's alone.
+/// Expires when `onSubmit` runs for each Return without a row, and only then.
 @MainActor
 private final class MacSearchReturnKey {
   /// The field's text as last typed, or as the app last set it.
   var typedText = ""
   /// The app has just changed the text: the focus SwiftUI gives the field is not the person's.
   var refusesFocus = false
-  /// A pick or a submit answered the last Return.
-  var isHandled = false
-  /// The arrows moved into the drop-down since the last letter.
-  private var isChoosing = false
-  /// The last key was a Return on a row chosen with the arrows.
-  private(set) var takesChosenRow = false
   private var monitor: Any?
 
   func watch(_ focused: Bool, submit: @escaping () -> Void) {
     if let monitor { NSEvent.removeMonitor(monitor) }
     monitor = nil
-    isChoosing = false
     guard focused else { return }
-    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      guard let self, let editor = event.window?.firstResponder as? NSTextView, editor.isFieldEditor,
-            editor.delegate is NSSearchField else { return event }
-      takesChosenRow = false
-      switch event.keyCode {
-      case 125, 126:  // Down, Up
-        isChoosing = true
-        return event
-      case 36, 76:  // Return, the keypad's Enter; an input method's own Return accepts its text
-        guard !editor.hasMarkedText() else { return event }
-        if isChoosing {
-          // Once: a second Return, with the drop-down closed, searches.
-          isChoosing = false
-          takesChosenRow = true
-          return event
-        }
-      default:
-        isChoosing = false
-        return event
-      }
-      isHandled = false
-      DispatchQueue.main.async { [weak self] in
-        guard let self, !isHandled else { return }
-        submit()
-      }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+      // Return, the keypad's Enter; an input method's own Return accepts its text.
+      guard event.keyCode == 36 || event.keyCode == 76, let window = event.window,
+            let editor = window.firstResponder as? NSTextView, editor.isFieldEditor,
+            editor.delegate is NSSearchField, !editor.hasMarkedText(),
+            !Self.hasHighlightedRow(under: window) else { return event }
+      DispatchQueue.main.async { submit() }
       return event
     }
+  }
+
+  /// The drop-down is a child window with a list; the mouse and the arrows both highlight a
+  /// row by selecting it there.
+  private static func hasHighlightedRow(under window: NSWindow) -> Bool {
+    (window.childWindows ?? []).contains { child in
+      child.isVisible && (child.contentView.flatMap(firstTable(in:))?.selectedRow ?? -1) >= 0
+    }
+  }
+
+  private static func firstTable(in view: NSView) -> NSTableView? {
+    if let table = view as? NSTableView { return table }
+    for subview in view.subviews {
+      if let table = firstTable(in: subview) { return table }
+    }
+    return nil
   }
 }
 

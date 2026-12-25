@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Поле поиска очищается и при уходе в другой раздел кнопками «Назад» и «Вперёд»"],
+  "en": ["The search field also empties when Back or Forward takes you to another section"]
+}

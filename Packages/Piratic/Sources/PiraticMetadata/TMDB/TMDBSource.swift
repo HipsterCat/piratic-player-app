@@ -671,7 +671,8 @@ public final class TMDBSource: MetadataSource, Sendable {
     let aliases = (details.alsoKnownAs ?? [])
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty }
-    let credits = mapPersonCredits(details.combinedCredits, english: english?.combinedCredits)
+    let gender = PersonGender(tmdb: details.gender ?? english?.gender)
+    let credits = mapPersonCredits(details.combinedCredits, english: english?.combinedCredits, gender: gender)
     let nameCandidates = [details.name, english?.name].compactMap { $0 } + aliases
     var meta = PersonMetadata(
       // Emoji-decorated template bios («🏆Главные награды🏆:») read as plain prose.
@@ -684,7 +685,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         ?? english?.placeOfBirth.flatMap { $0.isEmpty ? nil : $0 },
       photo: imageURL(path: details.profilePath ?? english?.profilePath, size: .profileW342),
       knownForDepartment: details.knownForDepartment ?? english?.knownForDepartment,
-      gender: PersonGender(tmdb: details.gender ?? english?.gender),
+      gender: gender,
       name: LocalePreferredText.preferRuEn(nameCandidates),
       alsoKnownAs: aliases,
       credits: credits,
@@ -699,13 +700,14 @@ public final class TMDBSource: MetadataSource, Sendable {
     return meta
   }
 
-  /// Titles per role across every cast and crew row, each title once per role.
+  /// Titles per role across every cast and crew row, each title once per role. Appearances
+  /// as themselves are not a trade and stay out.
   static func roleCounts(_ combined: TMDBPersonCombinedCredits?) -> [PersonCreditRole: Int] {
     guard let combined else { return [:] }
     var seen = Set<String>()
     var counts: [PersonCreditRole: Int] = [:]
     func count(_ credit: TMDBPersonCredit, _ role: PersonCreditRole?) {
-      guard let role, let id = credit.id else { return }
+      guard let role, role != .asSelf, let id = credit.id else { return }
       guard seen.insert("\(role.rawValue):\(credit.mediaType ?? ""):\(id)").inserted else { return }
       counts[role, default: 0] += 1
     }
@@ -717,7 +719,8 @@ public final class TMDBSource: MetadataSource, Sendable {
   /// Cast first (acting filmography), then crew rows not already listed as cast.
   /// Sorted newest / most popular — a person page reads as a timeline with known-for weight.
   private func mapPersonCredits(_ combined: TMDBPersonCombinedCredits?,
-                                english: TMDBPersonCombinedCredits? = nil) -> [PersonCredit] {
+                                english: TMDBPersonCombinedCredits? = nil,
+                                gender: PersonGender? = nil) -> [PersonCredit] {
     guard let combined else { return [] }
     var englishTitles: [String: String] = [:]
     for credit in (english?.cast ?? []) + (english?.crew ?? []) {
@@ -780,6 +783,7 @@ public final class TMDBSource: MetadataSource, Sendable {
       rows[index].roles = roles[rows[index].id] ?? []
       rows[index].episodeCount = episodes[rows[index].id]
       rows[index].parts = parts[rows[index].id] ?? []
+      rows[index].gender = gender
     }
     rows.sort { lhs, rhs in
       switch (lhs.releaseDate, rhs.releaseDate) {

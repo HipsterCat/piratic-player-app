@@ -5104,8 +5104,9 @@ struct AdvisoryDots: View {
 
 /// «Чувствительные сцены»: what Does the Dog Die?'s community says is in the title, each
 /// topic as a coloured dot (its DTDD group) and how many said yes; the whole list, with
-/// how many said no and how graphic, in the popup. Its licence wants «Powered by
-/// DoesTheDogDie.com», linked, wherever its data shows — on the card and in the popup.
+/// how many said no and how graphic, in the popup. DTDD's terms (§6) ask for a linked
+/// «Powered by DoesTheDogDie.com» on every view; Sasha's decision (2026-12-25) is the
+/// source's name in the card's subtitle and that link in the popup only.
 /// Topic names stay as DTDD writes them (English) until they are translated.
 private struct SensitiveContentCard: View {
   let warnings: ContentWarnings
@@ -5158,8 +5159,6 @@ private struct SensitiveContentCard: View {
             }
           }
         }
-        Spacer(minLength: ScoreSummaryMetrics.rowSpacing)
-        DTDDAttribution()
       }
     }
     .expandsIntoInfoPopup(title: Text("MediaItem_SensitiveContent"), subtitle: Text(verbatim: "Does the Dog Die?")) {
