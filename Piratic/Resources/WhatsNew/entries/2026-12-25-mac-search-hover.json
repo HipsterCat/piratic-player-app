@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Наведение на подсказку поиска больше не закрывает открытую справа страницу"],
+  "en": ["Moving over search suggestions no longer closes the page that is open"]
+}

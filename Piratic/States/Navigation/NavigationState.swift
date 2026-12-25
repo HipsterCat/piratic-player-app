@@ -793,6 +793,12 @@ private struct MacSearchField: ViewModifier {
   @EnvironmentObject private var authState: AuthState
   @FocusState private var isFocused: Bool
   @State private var returnKey = MacSearchReturnKey()
+  @State private var dropDown = MacSearchDropDown()
+
+  private var sections: [MacSearchSection] {
+    MacSearchSection.current(navigationState, signedIn: authState.phase == .signedIn,
+                             close: { close() }, submit: { submit() })
+  }
 
   /// What the person types; `fieldTextChanged` tells it from the app's own changes.
   private var typedText: Binding<String> {
@@ -834,35 +840,11 @@ private struct MacSearchField: ViewModifier {
         text: typedText,
         placement: inSidebar ? .sidebar : .toolbar,
         prompt: "Search"
-      ) {
-        // Recents first, as Safari and Music put them: under ten trending rows they fell
-        // off the bottom of the drop-down.
-        if navigationState.macSearchFieldText.isEmpty, !navigationState.macSearchRecents.isEmpty {
-          Section("Recents") {
-            ForEach(navigationState.macSearchRecents, id: \.self) { recent in
-              Button {
-                navigationState.macSearchFieldText = recent
-                submit()
-              } label: {
-                Text(verbatim: recent)
-              }
-            }
-            Button("Clear") {
-              navigationState.clearMacSearchRecents()
-            }
-          }
-        }
-
-        // Empty: who and what is current right now (TMDB, IMDb, Trakt), not fixed examples.
-        // Typing: quick results — people and titles that open in one click (`TitleSearch`).
-        if navigationState.macSearchFieldText.trimmingCharacters(in: .whitespaces).isEmpty {
-          TitleSearchSuggestions(text: "", onPick: { close() })
-        } else {
-          MacTypedSuggestions(onPick: { close() })
-        }
-      }
+      )
+      .modifier(MacSystemSearchSuggestions(sections: MacSearchDropDown.usesSystemList ? sections : []))
       .onChange(of: navigationState.macSearchFieldText) { _, text in
         fieldTextChanged(to: text)
+        dropDown.textChanged()
         navigationState.toolbarSearchTextChanged()
         SearchSuggestions.shared.update(query: text, signedIn: authState.phase == .signedIn)
       }
@@ -883,9 +865,23 @@ private struct MacSearchField: ViewModifier {
           return
         }
         if focused { navigationState.reloadMacSearchRecents() }
-        returnKey.watch(focused) { submit() }
+        if MacSearchDropDown.usesSystemList {
+          returnKey.watch(focused) { submit() }
+        } else if focused {
+          dropDown.begin { submit() }
+        } else {
+          dropDown.end()
+        }
       }
-      .onDisappear { returnKey.watch(false) {} }
+      .onDisappear {
+        returnKey.watch(false) {}
+        dropDown.end()
+      }
+      .background {
+        if !MacSearchDropDown.usesSystemList {
+          MacSearchDropDownAnchor(dropDown: dropDown, sections: sections)
+        }
+      }
       // Notes' magnifier menu: where the query looks.
       .background {
         MacSearchFieldMenu(field: navigationState.macSearchField,
@@ -902,7 +898,8 @@ private struct MacSearchField: ViewModifier {
 /// спасает»). For a row picked by click or Return it runs beside the row's action, so the
 /// Search page opened first (Sasha, 2026-12-25). So Return submits from here: the key still
 /// goes to SwiftUI, and with a row highlighted it is that row's alone.
-/// Expires when `onSubmit` runs for each Return without a row, and only then.
+/// Expires when `onSubmit` runs for each Return without a row, and only then. The app's own
+/// drop-down (`MacSearchDropDown`) reads its keys itself.
 @MainActor
 private final class MacSearchReturnKey {
   /// The field's text as last typed, or as the app last set it.
@@ -943,6 +940,24 @@ private final class MacSearchReturnKey {
   }
 }
 
+extension NSWindow {
+  /// The field `.searchable` made, in the toolbar or in the sidebar. Not the cast page's own.
+  var appSearchField: NSSearchField? {
+    toolbar?.items
+      .compactMap { ($0 as? NSSearchToolbarItem)?.searchField }
+      .first { !($0 is MacToolbarSearchField.Field) }
+      ?? contentView.flatMap(Self.firstSearchField(in:))
+  }
+
+  private static func firstSearchField(in view: NSView) -> NSSearchField? {
+    if let field = view as? NSSearchField, !(field is MacToolbarSearchField.Field) { return field }
+    for subview in view.subviews {
+      if let field = firstSearchField(in: subview) { return field }
+    }
+    return nil
+  }
+}
+
 // MARK: - Magnifier menu (adapter)
 
 /// Adapter — SwiftUI's `.searchable` has no way to give the Mac field the menu Notes has
@@ -967,12 +982,7 @@ private struct MacSearchFieldMenu: NSViewRepresentable {
     var field: SearchItemsRequest.Field?
 
     func apply(in window: NSWindow?) {
-      guard let window else { return }
-      let searchField = window.toolbar?.items
-        .compactMap { ($0 as? NSSearchToolbarItem)?.searchField }
-        .first { !($0 is MacToolbarSearchField.Field) }
-        ?? window.contentView.flatMap(Self.firstSearchField(in:))
-      guard let searchField else { return }
+      guard let searchField = window?.appSearchField else { return }
       let menu = NSMenu()
       for (index, option) in MacSearchFieldMenu.options.enumerated() {
         let item = NSMenuItem(title: option.titleKey.localized, action: #selector(pick(_:)), keyEquivalent: "")
@@ -982,14 +992,6 @@ private struct MacSearchFieldMenu: NSViewRepresentable {
         menu.addItem(item)
       }
       searchField.searchMenuTemplate = menu
-    }
-
-    private static func firstSearchField(in view: NSView) -> NSSearchField? {
-      if let field = view as? NSSearchField, !(field is MacToolbarSearchField.Field) { return field }
-      for subview in view.subviews {
-        if let field = firstSearchField(in: subview) { return field }
-      }
-      return nil
     }
 
     @objc func pick(_ item: NSMenuItem) {
