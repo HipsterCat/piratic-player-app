@@ -5009,7 +5009,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Фильмография"
+            "value" : "Работы"
           }
         }
       }
@@ -26672,7 +26672,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загружаем фильмографию с TMDB…"
+            "value" : "Загружаем работы с TMDB…"
           }
         }
       }

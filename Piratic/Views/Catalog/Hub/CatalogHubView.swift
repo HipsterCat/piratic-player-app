@@ -29,6 +29,8 @@ struct CatalogHubView: View {
   @State private var showsComing = false
   @State private var showsFilters = false
   @State private var headerScrolledAway = false
+  /// Where the header's name ends in the page's content.
+  @State private var nameBottom: CGFloat = 0
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
@@ -49,16 +51,19 @@ struct CatalogHubView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         header
-          .onGeometryChange(for: Bool.self) { proxy in
-            proxy.frame(in: .scrollView(axis: .vertical)).maxY < 0
-          } action: { headerScrolledAway = $0 }
         comingShelf
         titlesHeader
         titles
         PaginationFooter(state: model.pagination, onRetry: { model.loadMore() })
       }
+      .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
     }
     .remembersScroll()
+    .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
+      ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)
+    } action: { _, away in
+      headerScrolledAway = away
+    }
     .background(Color.Piratic.background)
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
     .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
@@ -204,6 +209,9 @@ struct CatalogHubView: View {
         .font(.largeTitle.weight(.bold))
         .foregroundStyle(Color.Piratic.text)
         .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+          proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
+        } action: { nameBottom = $0 }
         .accessibilityAddTraits(.isHeader)
       Text(LocalizedStringKey(hub.kindTitleKey))
         .font(.subheadline)
@@ -400,14 +408,36 @@ struct GridAlignedShelf: ViewModifier {
   }
 }
 
-/// The bar names the page only once the header has scrolled away (`PersonItemsView`).
+/// The bar names the page only once the header has scrolled away, as the title page's does:
+/// people, studios and tags spell their name out in the header (Sasha, 2026-12-25).
 struct ScrolledTitleBar: ViewModifier {
   let title: String
   let showsTitle: Bool
 
+  /// The page's scroll content, which the name's place is measured in.
+  nonisolated static let contentSpace = "scrolled-title-content"
+
+  /// The page's own name is out of sight, so the bar's can come in: neither two names at once
+  /// nor a stretch with none.
+  nonisolated static func isNameGone(_ geometry: ScrollGeometry, nameBottom: CGFloat) -> Bool {
+#if os(macOS)
+    // The toolbar blurs what goes under it.
+    let seenUnderBar: CGFloat = 0
+#else
+    // The bar is clear: the name is still read through its lower part (seen on an iPad).
+    let seenUnderBar: CGFloat = 30
+#endif
+    return nameBottom > 0
+      && geometry.contentOffset.y + geometry.contentInsets.top > nameBottom + seenUnderBar
+  }
+
   func body(content: Content) -> some View {
 #if os(macOS)
-    content.macPageTitle(Text(verbatim: title), isBlank: true, windowTitle: title)
+    content
+      .navigationTitle(showsTitle ? title : "")
+      // Window › keeps the page's name while the bar has none.
+      .preference(key: MacWindowMenuTitleKey.self, value: title)
+      .scrollEdgeEffectStyle(.soft, for: .top)
 #else
     content
       .navigationTitle(title)
