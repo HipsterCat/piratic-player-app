@@ -667,6 +667,12 @@ struct TabsNavigationView: View {
       // on the column kept the width from the split view, whose limits stayed at 140 pt
       // and up — the sidebar came in at 144 and the pin moved it mid-layout.
       .navigationSplitViewColumnWidth(Self.macSidebarWidth)
+    } content: {
+      // Empty and collapsed (`MacFixedSidebar`). The search field's drop-down is a list of the
+      // sidebar column, and SwiftUI takes each row highlighted there, by the mouse too, for a
+      // new choice in the sidebar and pops the next column's stack: hovering closed the title
+      // page (`popAllForSelectionChange`, macOS 27, 2026-12-25). The next column is this one.
+      Color.clear
     } detail: {
       // Focus lives in the page, not the list, as in Apple's own sidebar apps: the
       // selection then sits grey under bold type instead of the blue of a focused list,
@@ -3410,6 +3416,8 @@ import AppKit
 /// in an earlier session (Sasha's Settings window, 2026-11-08: dragged to zero and no way
 /// back) is open at its width again on the next open. Put it on the detail column too:
 /// a collapsed sidebar's own content may not come back to run it.
+///
+/// Of three columns the middle one is the main window's empty one: collapsed for good.
 struct MacFixedSidebar: NSViewRepresentable {
   let width: CGFloat
 
@@ -3447,6 +3455,12 @@ struct MacFixedSidebar: NSViewRepresentable {
       sidebar.maximumThickness = width
       sidebar.holdingPriority = .defaultHigh
       if sidebar.isCollapsed { sidebar.isCollapsed = false }
+      if controller.splitViewItems.count == 3 {
+        let empty = controller.splitViewItems[1]
+        empty.minimumThickness = 0
+        empty.canCollapse = true
+        if !empty.isCollapsed { empty.isCollapsed = true }
+      }
       if movesDivider, split.arrangedSubviews.first?.frame.width != width {
         split.setPosition(width, ofDividerAt: 0)
       }
