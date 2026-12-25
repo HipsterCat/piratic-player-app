@@ -29,18 +29,27 @@ class CollectionDetailModel: ObservableObject {
   @Published public private(set) var loadFailed: Bool = false
   @Published public private(set) var loadError: Error?
 
-  /// The order the page opens in: year, newest first. A title page's shelf for this
-  /// collection shows the same order, so its first cards are the page's first cards.
+  /// The order a collection opens in until another is picked on its page: year, newest
+  /// first. The pick is kept per collection (`CollectionOrders`), and every shelf of the
+  /// collection shows that order, so its first cards are the page's first cards.
   nonisolated static let defaultFilter = LibraryFilter(sort: .year)
 
-  /// Sort only. Default year desc; other fields stay at their defaults.
-  @Published public private(set) var filter = CollectionDetailModel.defaultFilter
+  /// Sort only: the collection's kept order; other fields stay at their defaults.
+  @Published public private(set) var filter: LibraryFilter
 
   private let collectionID: Int
   private let collectionsService: CollectionsService
   private let errorHandler: ErrorHandler
+  private let previews: CollectionPreviewStore
+  /// `updated` as the list that opened the page has it: what its shelf checks against.
+  private let listedUpdate: Int?
 
-  init(collection: Collection, collectionsService: CollectionsService, errorHandler: ErrorHandler) {
+  init(collection: Collection, collectionsService: CollectionsService, errorHandler: ErrorHandler,
+       previews: CollectionPreviewStore? = nil) {
+    let previews = previews ?? .shared
+    self.previews = previews
+    self.filter = previews.orders.filter(for: collection.id)
+    self.listedUpdate = collection.updated
     self.collectionID = collection.id
     self.collection = collection
     self.title = collection.displayTitle
@@ -91,9 +100,12 @@ class CollectionDetailModel: ObservableObject {
     applySort()
   }
 
-  /// Reorders the fetched list. Year desc is the default the chip shows.
+  /// Reorders the fetched list, and hands it to the collection's shelves in that order.
   private func applySort() {
     items = filter.sortingLocally(allItems)
+    previews.orders.set(filter, for: collectionID)
+    guard !allItems.isEmpty else { return }
+    previews.keep(allItems, of: collectionID, updated: listedUpdate ?? collection.updated)
   }
 }
 

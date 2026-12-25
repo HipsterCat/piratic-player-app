@@ -149,12 +149,14 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       ])
       entryGuide.preferredFocusEnvironments = stack.arrangedSubviews
       if focusObserver == nil {
+        let contextKey = UIFocusSystem.focusUpdateContextUserInfoKey
         focusObserver = NotificationCenter.default.addObserver(
           forName: UIFocusSystem.didUpdateNotification, object: nil, queue: .main
         ) { [weak self] note in
-          let context = note.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext
-          let focused = context?.nextFocusedItem as? UIView
-          MainActor.assumeIsolated { self?.updateEntryGuide(focused: focused) }
+          let context = note.userInfo?[contextKey] as? UIFocusUpdateContext
+          MainActor.assumeIsolated {
+            self?.updateEntryGuide(focused: context?.nextFocusedItem as? UIView)
+          }
         }
       }
       updateEntryGuide(focused: UIFocusSystem.focusSystem(for: host)?.focusedItem as? UIView)

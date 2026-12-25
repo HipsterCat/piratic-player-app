@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "«Где смотреть» остаётся открытым, пока источник проверяется, и показывает ход и ошибку в его строке"
+  ],
+  "en": [
+    "Where to Watch stays open while a source is checked and shows progress or the error on its row"
+  ]
+}

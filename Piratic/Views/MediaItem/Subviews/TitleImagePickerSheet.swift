@@ -1627,6 +1627,7 @@ enum TitleImageSource {
     case "smotreshka": "Смотрёшка"
     case "deep": "Deep"
     case "kinoflex": "Flex"
+    case "kinomail": "Кино Mail"
     case "kion": "KION"
     case "wink": "Wink"
     case "okko": "Okko"
