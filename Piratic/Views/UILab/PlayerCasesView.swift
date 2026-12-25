@@ -25,6 +25,11 @@ struct PlayerCasesView: View {
 
   @Environment(\.appContext) private var appContext
   @StateObject private var model = PlayerCasesModel()
+#if os(tvOS)
+  /// The case that is up. Settings has no stack the app's players go on
+  /// (`NavigationState.hasStack`), so this page presents its own.
+  @State private var playing: Route?
+#endif
 
   var body: some View {
     ZStack {
@@ -39,7 +44,7 @@ struct PlayerCasesView: View {
           .disabled(model.isLoading)
 
           ForEach(model.cases) { playerCase in
-            PlayerCaseRow(playerCase: playerCase)
+            row(playerCase)
               // For a UI test to drive the same list: `playerCase.episode-named`, …
               .accessibilityIdentifier("playerCase.\(playerCase.id)")
           }
@@ -48,8 +53,19 @@ struct PlayerCasesView: View {
         .padding()
       }
     }
+#if os(tvOS)
+    .fullScreenCover(isPresented: Binding(get: { playing != nil }, set: { if !$0 { playing = nil } })) {
+      if let token = playing?.playerRequest?.token {
+        ClaimedPlayer(token: token) { manager in
+          PlayerView(manager: manager, onClose: { playing = nil })
+        }
+        .id(token)
+      }
+    }
+#else
     // The Settings stacks register no `Route` destinations of their own.
     .appRouteDestinations()
+#endif
     .task {
       if model.cases.allSatisfy({ $0.playable == nil }) {
         await model.load(context: appContext)
@@ -59,22 +75,38 @@ struct PlayerCasesView: View {
     .platformNavigationTitle("Player cases")
 #endif
   }
+
+  private func row(_ playerCase: PlayerCase) -> some View {
+#if os(tvOS)
+    PlayerCaseRow(playerCase: playerCase) { route in
+      PlaybackSession.shared.begin(route)
+      playing = route
+    }
+#else
+    PlayerCaseRow(playerCase: playerCase)
+#endif
+  }
 }
 
 private struct PlayerCaseRow: View {
   let playerCase: PlayerCase
+#if os(tvOS)
+  let play: (Route) -> Void
+#endif
+
+  private func route(to playable: any PlayableItem) -> Route {
+    playerCase.mode == .trailer ? .trailerPlayer(playable, token: UUID()) : .player(playable, token: UUID())
+  }
 
   var body: some View {
     if let playable = playerCase.playable {
-      PlayerLink(route: playerCase.mode == .trailer
-                   ? Route.trailerPlayer(playable, token: UUID())
-                   : Route.player(playable, token: UUID()),
-                 item: playable,
-                 mode: playerCase.mode) {
+#if os(tvOS)
+      Button { play(route(to: playable)) } label: { content }
+        .buttonStyle(.card)
+#else
+      PlayerLink(route: route(to: playable), item: playable, mode: playerCase.mode) {
         content
       }
-#if os(tvOS)
-      .buttonStyle(.card)
 #endif
     } else {
       // Focusable on tvOS too, so a missing case can still be read.

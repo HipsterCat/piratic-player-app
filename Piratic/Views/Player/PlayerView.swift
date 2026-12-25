@@ -32,8 +32,8 @@ struct PlayerView: View {
   @StateObject private var liveChrome = MacLiveChrome()
 #endif
 
-  /// How this screen leaves when it is not a route (`PresentedPlayerHost`): the player
-  /// is presented over the app and nothing is there to pop.
+  /// How this screen leaves when it is not a route (`PresentedPlayerHost`, Player cases on
+  /// Apple TV): the player is presented over the app and nothing is there to pop.
   private let onClose: (() -> Void)?
 
   init(manager: PlayerManager, onClose: (() -> Void)? = nil) {
@@ -47,8 +47,7 @@ struct PlayerView: View {
   /// by AVKit's own error state.)
   private var liveManager: PlayerManager {
 #if os(tvOS)
-    // `currentManager` is live even before the `@Published` mirror catches up after `play`.
-    playbackSession.currentManager ?? playbackSession.manager ?? playerManager
+    playbackSession.manager ?? playerManager
 #else
     playerManager
 #endif
@@ -233,7 +232,7 @@ struct PlayerView: View {
   /// Uses `dismissPlayer`, not SwiftUI `dismiss`: on the sidebar overlay `dismiss()`
   /// takes the title down with the player (`NavigationState.dismissPlayer`).
   private func goToTitle(_ itemID: Int) {
-    navigationState.dismissPlayer()
+    leave()
     let path = navigationState.path(for: navigationState.selectedTab)
     var routes = path.wrappedValue
     if routes.last?.detailsItemID != itemID {
@@ -308,7 +307,7 @@ struct PlayerView: View {
     // The system player screen is the whole point: its transport bar is the only chrome,
     // and it's fully Siri-Remote navigable. `PlayerManager` hangs the title, subtitle and
     // the Subtitles/Audio menus off the controller.
-    TVVideoPlayer(manager: liveManager, onMenuPress: { navigationState.dismissPlayer() },
+    TVVideoPlayer(manager: liveManager, onMenuPress: leave,
                   onGoToTitle: goToTitle,
                   onRestoreFromPictureInPicture: { [origin = navigationState.selectedTab] route in
                     restoreFromPictureInPicture(route, origin: origin)
@@ -1262,39 +1261,18 @@ extension View {
 /// the page it was opened from and its tab bar, which never hide.
 struct PresentedPlayerHost: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
-  @Environment(\.appContext) private var appContext
 
   func body(content: Content) -> some View {
     content.background {
-      if let route = navigationState.presentedPlayer, let player = player(for: route) {
-        player
-          .id(route)
-          .frame(width: 0, height: 0)
-          .accessibilityHidden(true)
+      if let route = navigationState.presentedPlayer, let token = route.playerRequest?.token {
+        ClaimedPlayer(token: token) { [navigationState] manager in
+          PlayerView(manager: manager, onClose: { navigationState.playerDidClose(route) })
+        }
+        .id(route)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
       }
     }
-  }
-
-  private func player(for route: Route) -> PlayerView? {
-    let item: any PlayableItem
-    let mode: WatchMode
-    let token: UUID
-    switch route {
-    case .player(let playable, let id): (item, mode, token) = (playable, .media, id)
-    case .trailerPlayer(let playable, let id): (item, mode, token) = (playable, .trailer, id)
-    case .livePlayer(let channel, let id): (item, mode, token) = (channel, .live, id)
-    default: return nil
-    }
-    let navigationState = navigationState
-    return PlayerView(manager: PlaybackSession.shared.play(
-      item: item,
-      mode: mode,
-      token: token,
-      downloadedFilesDatabase: appContext.downloadedFilesDatabase,
-      actionsService: appContext.actionsService
-    ), onClose: {
-      navigationState.playerDidClose(route)
-    })
   }
 }
 
@@ -1750,6 +1728,30 @@ private struct MacPlayerTitlebarChrome: NSViewRepresentable {
 
 #endif
 
+#if !os(macOS)
+/// A player route's screen: draws the stream that was started for it
+/// (`NavigationState.showPlayer`) and keeps it for as long as the screen lives. Read again
+/// while the screen is leaving, it still has the stream that ended, and starts nothing.
+struct ClaimedPlayer<Screen: View>: View {
+  @State private var manager: PlayerManager?
+  private let screen: (PlayerManager) -> Screen
+
+  init(token: UUID, @ViewBuilder screen: @escaping (PlayerManager) -> Screen) {
+    _manager = State(initialValue: PlaybackSession.shared.manager(forRoute: token))
+    self.screen = screen
+  }
+
+  var body: some View {
+    if let manager {
+      screen(manager)
+    } else {
+      Color.black.ignoresSafeArea()
+        .onAppear { Logger.app.error("Player: a route came up with no stream started for it") }
+    }
+  }
+}
+#endif
+
 /// Opens the player wherever the platform puts it, so no call site has to know.
 ///
 /// tvOS and iOS push it onto the navigation stack — on TV the system player screen owns
@@ -1816,10 +1818,9 @@ struct PlayerLink<Label: View>: View {
         PlaybackLauncher.shared.nextSource = source
         navigationState.push(playerRoute)
       } label: { marked }
-    } else if let playerRoute = route as? Route, Self.presentsOverApp(playerRoute) {
-      // A trailer or a channel too goes up over the app (`PresentedPlayerHost`): a
-      // `NavigationLink` would push it onto the stack, a black page of its own with the
-      // tab bar hidden.
+    } else if let playerRoute = route as? Route, playerRoute.isPlayerRoute {
+      // A trailer or a channel too: a `NavigationLink` would put the route on the stack
+      // with no stream started for it (`NavigationState.showPlayer`).
       Button {
         navigationState.push(playerRoute)
       } label: { label }
@@ -1830,17 +1831,6 @@ struct PlayerLink<Label: View>: View {
     }
 #endif
   }
-
-#if !os(macOS)
-  /// iPhone/iPad/Vision: every player route is presented, never pushed.
-  private static func presentsOverApp(_ route: Route) -> Bool {
-#if os(iOS) || os(visionOS)
-    route.isPlayerRoute
-#else
-    false
-#endif
-  }
-#endif
 
   private var marked: some View {
     PlaybackLaunchMark(itemID: item.id, source: source, style: launchIndicator,
