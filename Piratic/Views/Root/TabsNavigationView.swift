@@ -180,9 +180,11 @@ struct TabsNavigationView: View {
       .onAppear { restoreSelectedTab() }
       .onChange(of: navigationState.selectedTab, initial: true) { _, tab in
         storedTab = Self.storageKey(for: tab) ?? storedTab
+        showOnlyFolderAsBookmarks()
       }
       // A remembered folder that is gone falls back to Home once the folders are known.
       .onChange(of: sidebarFolders) { _, folders in
+        showOnlyFolderAsBookmarks()
         if case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
            !folders.isEmpty, !folders.contains(where: { $0.id == id }) {
           navigationState.selectBrowseTab(.home)
@@ -300,6 +302,15 @@ struct TabsNavigationView: View {
     guard FeatureFlags.macSidebarEnabled || activeBrowseTabs.contains(where: { $0.tab == tab }) else { return }
 #endif
     navigationState.selectBrowseTab(tab)
+  }
+
+  /// iPad: the only folder has no row of its own, «Закладки» shows it.
+  private func showOnlyFolderAsBookmarks() {
+#if os(iOS) || os(visionOS)
+    guard usesPadShell, let folder = padOnlyFolder,
+          navigationState.selectedTab == .bookmark(folder.id) else { return }
+    navigationState.selectBrowseTab(.bookmarks)
+#endif
   }
 
 #if os(macOS)
@@ -553,10 +564,9 @@ struct TabsNavigationView: View {
   /// sidebar `List` is what AppKit draws there — `NSSplitView`, then an `NSOutlineView`
   /// named «Sidebar» with a row per item — the same tree the TV app's own sidebar has.
   ///
-  /// Search, Home and the catalog without a header; the Library's places under it; every
-  /// bookmark folder under Collections, the way the TV app lists playlists; the account
-  /// at the foot. Settings is the Settings window (⌘,). Each destination keeps its own
-  /// stack for pushes.
+  /// Search and Home without a header; Библиотека with the bookmark folders in it, Каталог,
+  /// Сервисы (Sasha, 2026-12-26); the account at the foot. Settings is the Settings window (⌘,).
+  /// Each destination keeps its own stack for pushes.
   private var macSidebarShell: some View {
     NavigationSplitView(columnVisibility: .constant(.all)) {
       VStack(spacing: 0) {
@@ -571,15 +581,9 @@ struct TabsNavigationView: View {
         Label("Home".localized, glyph: HomeGlyph.outline).tag(NavigationTabs.home)
           .sidebarReselect(.home, using: sidebarReselect)
 
-        // Every service's own page; Edit ticks them and drags them into order (Sasha, 2026-12-25).
-        Section {
-          ForEach(sidebarRows(.services)) { place in
-            macSidebarRow(place)
-          }
-          .onMove(perform: sidebarEditing == .services ? { moveServices(from: $0, to: $1) } : nil)
-        } header: {
-          macSidebarHeader("SidebarServices".localized, group: .services)
-        }
+        // The viewer's own first: Подписки at the top, the bookmark folders among the places,
+        // not in a section of their own (Sasha, 2026-12-26).
+        macLibrarySection
 
         Section {
           ForEach(sidebarRows(.browse)) { place in
@@ -593,63 +597,14 @@ struct TabsNavigationView: View {
           macSidebarHeader("Catalog".localized, group: .browse)
         }
 
-        // Signed in, the header (and its Edit) stays even with every place unticked.
-        if hasSource || !sidebarRows(.library).isEmpty || sidebarEditing == .library {
+        // Every service's own page; Edit ticks them and drags them into order (Sasha, 2026-12-25).
         Section {
-          ForEach(sidebarRows(.library)) { place in
-            if place == .unfinished, sidebarEditing != .library {
-              // kino.pub's unfinished lists as they are, not the Home row's ranking
-              // (2026-11-29). Series / Films under it, as Mail lists its accounts under
-              // All Inboxes.
-              SidebarKindGroup(title: place.title,
-                               systemImage: place.systemImage,
-                               tag: .continueWatching,
-                               kindTag: { .continueWatchingKind($0) },
-                               isExpanded: unfinishedExpandedBinding,
-                               reselect: sidebarReselect)
-            } else {
-              macSidebarRow(place)
-            }
+          ForEach(sidebarRows(.services)) { place in
+            macSidebarRow(place)
           }
+          .onMove(perform: sidebarEditing == .services ? { moveServices(from: $0, to: $1) } : nil)
         } header: {
-          macSidebarHeader("Library".localized, group: .library)
-        }
-        }
-
-        // Always there while kino.pub is, so Mail's «new folder» button in its header is
-        // too; its folders are kino.pub's bookmarks.
-        if hasSource {
-        Section {
-          ForEach(sidebarFolders, id: \.id) { folder in
-            Label(folder.title, systemImage: "bookmark")
-              .tag(NavigationTabs.bookmark(folder.id))
-              .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
-          }
-          if showsLocalBookmarksRow {
-            Label("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark")
-              .tag(NavigationTabs.bookmark(LocalBookmarkStore.folderID))
-              .sidebarReselect(.bookmark(LocalBookmarkStore.folderID), using: sidebarReselect)
-          }
-        } header: {
-          macSidebarHeader("BookmarkCollections".localized) {
-            Button("New Folder", systemImage: "folder.badge.plus") {
-              newFolderName = ""
-              newFolderPrompt = true
-            }
-            .labelStyle(.iconOnly)
-            .help(Text("New Folder".localized))
-          }
-        }
-        } else {
-          // Without kino.pub: the device's own list, synced by iCloud (Sasha, 2026-12-06:
-          // «не скрывай»).
-          Section {
-            Label("Bookmarks".localized, systemImage: "bookmark")
-              .tag(NavigationTabs.bookmarks)
-              .sidebarReselect(.bookmarks, using: sidebarReselect)
-          } header: {
-            macSidebarHeader("BookmarkCollections".localized) { EmptyView() }
-          }
+          macSidebarHeader("SidebarServices".localized, group: .services)
         }
       }
       .listStyle(.sidebar)
@@ -801,8 +756,14 @@ struct TabsNavigationView: View {
   /// does not report it (the selection does not change), so each row also sees its own
   /// clicks — and ignores the one that just selected it.
   private func sidebarReselect(_ tab: NavigationTabs) {
-    guard tab == navigationState.selectedTab,
-          sidebarReselectGuard.allows(at: .now) else { return }
+    guard tab == navigationState.selectedTab else {
+      // On macOS 26 a row that sees its own clicks keeps them from the list, so the pick is
+      // made here (probed on 26.7; macOS 27.0's list still gets them). In Edit the click is
+      // the checkbox's.
+      if #unavailable(macOS 27), sidebarEditing == nil { sidebarSelection.wrappedValue = tab }
+      return
+    }
+    guard sidebarReselectGuard.allows(at: .now) else { return }
     navigationState.reselect(tab)
   }
 
@@ -812,6 +773,64 @@ struct TabsNavigationView: View {
     let places = sectionStore.orderedPlaces(in: group).filter(isAvailable)
     if sidebarEditing == group { return places }
     return places.filter { isShown($0) }
+  }
+
+  /// «Библиотека»: the places, and the bookmark folders after «Недосмотрено». Signed out, the
+  /// device's own list stands for the folders (Sasha, 2026-12-06: «не скрывай»).
+  private var macLibrarySection: some View {
+    let places = sidebarRows(.library)
+    let leading: [SidebarPlace] = [.subscriptions, .unfinished]
+    return Section {
+      ForEach(places.filter(leading.contains)) { macLibraryRow($0) }
+      if hasSource {
+        ForEach(sidebarFolders, id: \.id) { folder in
+          Label(folder.title, systemImage: "bookmark")
+            .tag(NavigationTabs.bookmark(folder.id))
+            .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+        }
+        if showsLocalBookmarksRow {
+          Label("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark")
+            .tag(NavigationTabs.bookmark(LocalBookmarkStore.folderID))
+            .sidebarReselect(.bookmark(LocalBookmarkStore.folderID), using: sidebarReselect)
+        }
+      } else {
+        Label("Bookmarks".localized, systemImage: "bookmark")
+          .tag(NavigationTabs.bookmarks)
+          .sidebarReselect(.bookmarks, using: sidebarReselect)
+      }
+      ForEach(places.filter { !leading.contains($0) }) { macLibraryRow($0) }
+    } header: {
+      macSidebarHeader("Library".localized, pinned: sidebarEditing == .library) {
+        HStack(spacing: 8) {
+          // Mail's «new folder»: the folders are kino.pub's.
+          if hasSource {
+            Button("New Folder", systemImage: "folder.badge.plus") {
+              newFolderName = ""
+              newFolderPrompt = true
+            }
+            .labelStyle(.iconOnly)
+            .help(Text("New Folder".localized))
+          }
+          sidebarEditButton(.library)
+        }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func macLibraryRow(_ place: SidebarPlace) -> some View {
+    if place == .unfinished, sidebarEditing != .library {
+      // kino.pub's unfinished lists as they are, not the Home row's ranking (2026-11-29).
+      // Series / Films under it, as Mail lists its accounts under All Inboxes.
+      SidebarKindGroup(title: place.title,
+                       systemImage: place.systemImage,
+                       tag: .continueWatching,
+                       kindTag: { .continueWatchingKind($0) },
+                       isExpanded: unfinishedExpandedBinding,
+                       reselect: sidebarReselect)
+    } else {
+      macSidebarRow(place)
+    }
   }
 
   private func moveServices(from source: IndexSet, to destination: Int) {
@@ -882,14 +901,16 @@ struct TabsNavigationView: View {
 
   /// A section header with Music's Edit / Done.
   private func macSidebarHeader(_ title: String, group: SidebarPlace.Group) -> some View {
-    macSidebarHeader(title, pinned: sidebarEditing == group) {
-      Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
-        // No animation: the TV app swaps straight to Edit; animated, the list
-        // faded every row out and back in.
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { sidebarEditing = sidebarEditing == group ? nil : group }
-      }
+    macSidebarHeader(title, pinned: sidebarEditing == group) { sidebarEditButton(group) }
+  }
+
+  private func sidebarEditButton(_ group: SidebarPlace.Group) -> some View {
+    Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
+      // No animation: the TV app swaps straight to Edit; animated, the list
+      // faded every row out and back in.
+      var instant = Transaction()
+      instant.disablesAnimations = true
+      withTransaction(instant) { sidebarEditing = sidebarEditing == group ? nil : group }
     }
   }
 
@@ -1232,8 +1253,9 @@ struct TabsNavigationView: View {
   private var padTabBar: some View {
     TabView(selection: tabSelection) {
       padTopTabs
-      padServicesSection
       padCatalogSection
+      padServicesSection
+      padGenresSection
       padMineSection
       padFoldersSection
       // No Settings tab: Settings is the sheet the Home banner's and Library's gear open,
@@ -1241,6 +1263,10 @@ struct TabsNavigationView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewCustomization($padCustomization)
+    // «Коллекции» keeps its name: touch and hold on it is the folders' sort menu.
+    .background {
+      PadSidebarDividers(named: ["BookmarkCollections".localized]).accessibilityHidden(true)
+    }
     .onChange(of: padCustomization) { _, value in PadSidebarCustomization.save(value) }
     // One tick per place: Settings › Боковое меню and the sidebar's own Edit write the
     // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
@@ -1294,8 +1320,16 @@ struct TabsNavigationView: View {
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
     .hidden(!hasSource)
 
-    Tab("Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
-      if hasSource {
+    Tab(padOnlyFolder?.title ?? "Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
+      if let folder = padOnlyFolder {
+        RouteStack(tab: .bookmarks) {
+          BookmarkView(model: BookmarkModel(bookmark: folder,
+                                            itemsService: appContext.contentService,
+                                            errorHandler: errorHandler))
+            .id(folder.id)
+        }
+        .requiresKinoPub()
+      } else if hasSource {
         BookmarksView(catalog: BookmarksCatalog(itemsService: appContext.contentService,
                                                 authState: authState,
                                                 errorHandler: errorHandler))
@@ -1311,52 +1345,59 @@ struct TabsNavigationView: View {
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
-  /// «Сервисы»: each service's own page. Edit ticks and drags them, as on the Mac.
-  @TabContentBuilder<NavigationTabs>
-  private var padServicesSection: some TabContent<NavigationTabs> {
-    TabSection("SidebarServices".localized) {
-      ForEach(SidebarPlace.places(in: .services)) { place in
-        Tab(value: place.tab) {
-          padPlaceContent(place)
-        } label: {
-          place.label
-        }
-        .customizationID(Self.padCustomizationID(place))
-        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .hidden(!isAvailable(place))
-      }
-    }
-    .customizationID(Self.padServicesSectionID)
-    .defaultVisibility(.hidden, for: .tabBar)
-  }
-
-  /// «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
-  /// the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
-  /// order per section, none for the top level): as top-level tabs they had ticks but
-  /// no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
-  /// wait unticked in Edit.
+  /// The catalogue under the lists: series, films, channels. A `TabSection`, since the
+  /// system's Edit reorders rows only inside one (`TabViewCustomization` keeps an order per
+  /// section, none for the top level): as top-level tabs they had ticks but no handles
+  /// (Sasha, 2026-12-23). The sidebar draws a line for each section's name, as on Apple TV
+  /// (`PadSidebarDividers`; Sasha, 2026-12-25). Sidebar rows only by default; the optional ones wait
+  /// unticked in Edit.
   @TabContentBuilder<NavigationTabs>
   private var padCatalogSection: some TabContent<NavigationTabs> {
     TabSection("Catalog".localized) {
-      ForEach(padDeclaredPlaces) { place in
-        Tab(value: place.tab) {
-          padPlaceContent(place)
-        } label: {
-          Label(place.title, glyph: place.systemImage)
-        }
-        .customizationID(Self.padCustomizationID(place))
-        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .hidden(!isAvailable(place))
+      ForEach(padDeclaredPlaces.filter(\.leadsCatalog)) { place in
+        padSidebarTab(place)
       }
     }
     .customizationID(Self.padBrowseSectionID)
     .defaultVisibility(.hidden, for: .tabBar)
   }
 
-  /// «Моё»: the rest of the viewer's places, a plain section the system collapses with
-  /// its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
+  /// Each service's own page. Edit ticks and drags them, as on the Mac.
+  @TabContentBuilder<NavigationTabs>
+  private var padServicesSection: some TabContent<NavigationTabs> {
+    TabSection("SidebarServices".localized) {
+      ForEach(SidebarPlace.places(in: .services)) { place in
+        padSidebarTab(place)
+      }
+    }
+    .customizationID(Self.padServicesSectionID)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  @TabContentBuilder<NavigationTabs>
+  private var padGenresSection: some TabContent<NavigationTabs> {
+    TabSection("SidebarGenres".localized) {
+      ForEach(padDeclaredPlaces.filter { !$0.leadsCatalog }) { place in
+        padSidebarTab(place)
+      }
+    }
+    .customizationID(Self.padGenresSectionID)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  private func padSidebarTab(_ place: SidebarPlace) -> some TabContent<NavigationTabs> {
+    Tab(value: place.tab) {
+      padPlaceContent(place)
+    } label: {
+      place.label
+    }
+    .customizationID(Self.padCustomizationID(place))
+    .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+    .defaultVisibility(.hidden, for: .tabBar)
+    .hidden(!isAvailable(place))
+  }
+
+  /// «Моё»: the rest of the viewer's places. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
   @TabContentBuilder<NavigationTabs>
   private var padMineSection: some TabContent<NavigationTabs> {
     TabSection("TabLibrary".localized) {
@@ -1376,12 +1417,18 @@ struct TabsNavigationView: View {
     .defaultVisibility(.hidden, for: .tabBar)
   }
 
+  /// The account's one folder: «Закладки» is that folder then, under its name, and
+  /// «Коллекции» does not list it again (Sasha, 2026-12-26).
+  private var padOnlyFolder: Bookmark? {
+    hasSource && sidebarFolders.count == 1 ? sidebarFolders.first : nil
+  }
+
   /// The folders in the chosen order, «New Folder» last (Music's Playlists). Always
   /// there, so «New Folder» is too; every folder at once is Закладки above.
   @TabContentBuilder<NavigationTabs>
   private var padFoldersSection: some TabContent<NavigationTabs> {
     TabSection("BookmarkCollections".localized) {
-      ForEach(padFolderSort.sorted(sidebarFolders), id: \.id) { folder in
+      ForEach(padOnlyFolder == nil ? padFolderSort.sorted(sidebarFolders) : [], id: \.id) { folder in
         Tab(folder.title, systemImage: "bookmark", value: NavigationTabs.bookmark(folder.id)) {
           RouteStack(tab: .bookmark(folder.id)) {
             BookmarkView(model: BookmarkModel(bookmark: folder,
@@ -1444,6 +1491,7 @@ struct TabsNavigationView: View {
 
   private static let padBrowseSectionID = "section.browse"
   private static let padServicesSectionID = "section.services"
+  private static let padGenresSectionID = "section.genres"
 
   /// The services as dragged in the sidebar's Edit; empty until one was.
   private var padServiceOrder: [String] {
@@ -1463,8 +1511,15 @@ struct TabsNavigationView: View {
   /// not name yet.
   private var padBrowsePlaces: [SidebarPlace] {
     let places = padDeclaredPlaces
-    let dragged = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
-      .compactMap { id in places.first { Self.padCustomizationID($0) == id } }
+    // An order saved before the genres had a section of their own names them among the rest.
+    let order = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
+      + (padCustomization[sectionID: Self.padGenresSectionID] ?? [])
+    var dragged: [SidebarPlace] = []
+    for id in order {
+      guard let place = places.first(where: { Self.padCustomizationID($0) == id }),
+            !dragged.contains(place) else { continue }
+      dragged.append(place)
+    }
     return dragged + places.filter { !dragged.contains($0) }
   }
 

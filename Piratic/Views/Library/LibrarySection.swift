@@ -10,7 +10,8 @@ import KinoPubBackend
 /// tab — each shows its own vertical poster grid, none of them is a shelf row.
 ///
 /// Order (Sasha, 2026-10-11): Подписки, Продолжить, Все закладки, bookmark folders,
-/// История at the bottom.
+/// История at the bottom. Apple TV has no «Все закладки» row beside the folders
+/// (`LibraryModel.bookmarkRows`).
 ///
 /// `folder` carries only the id on purpose. A `Bookmark` value changes whenever its
 /// item count or `updated` stamp does, so selecting on the whole model would drop the
@@ -40,7 +41,8 @@ enum LibrarySection: Hashable, Codable {
   /// Legacy name used by macOS's `List` of non-folder rows.
   static var fixed: [LibrarySection] { leadingFixed + trailingFixed }
 
-  /// SF Symbol for a fixed row. Folders have none — the slot stays so labels align.
+  /// SF Symbol for a fixed row. Folders have none here; Apple TV gives them the bookmark
+  /// (`LibraryModel.symbol(for:)`).
   var systemImage: String? {
     switch self {
     case .watchlist: return "bell.fill"

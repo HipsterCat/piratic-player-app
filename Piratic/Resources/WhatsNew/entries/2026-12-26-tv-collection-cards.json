@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Длинное название подборки прокручивается, а просмотры и сохранения показаны значками"
+  ],
+  "en": [
+    "A long collection name scrolls, and its views and saves are shown as symbols"
+  ]
+}

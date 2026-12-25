@@ -182,7 +182,7 @@ struct PickerSheetFoldAll {
   /// Nil with nothing to fold: no button; the close button leads all the same.
   let toggle: (() -> Void)?
 
-  fileprivate func button(_ toggle: @escaping () -> Void) -> some View {
+  @MainActor fileprivate func button(_ toggle: @escaping () -> Void) -> some View {
     let title: LocalizedStringKey = isAllCollapsed ? "EpisodeList_ExpandAll" : "EpisodeList_CollapseAll"
     return Button(action: toggle) {
       Label(title, systemImage: isAllCollapsed ? "arrow.up.and.line.horizontal.and.arrow.down"

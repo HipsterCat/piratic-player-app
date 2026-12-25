@@ -758,10 +758,10 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   /// The page's first section counts from the screen's own top edge, with no inset for the bar's
-  /// region: a hosted hero, and a person's header, whose portrait keeps the side margin above it.
-  private var startsAtScreenTop: Bool { startsWithScreenTallHero || startsWithPersonHeader }
+  /// region: a hosted hero, and a page's header, which keeps the side margin above it.
+  private var startsAtScreenTop: Bool { startsWithScreenTallHero || startsWithHeader }
 
-  private var startsWithPersonHeader: Bool { sections.first?.startsWithPersonHeader == true }
+  private var startsWithHeader: Bool { sections.first?.isHeader == true }
 
   /// A hosted hero is a whole screen tall and starts at the screen's own top edge, its
   /// buttons near the bottom one: any top inset pushes them off the screen.
@@ -789,8 +789,8 @@ public final class TVPageCollectionViewController: UIViewController {
     // The window extension comes back as content inset, so the first row starts where
     // the page's own view starts — the extension only keeps cells alive past it.
     let extended = windowExtension.map { -$0.constant }
-    // A person's page is laid out under the bar's region, and its header counts from the screen.
-    var top = startsWithPersonHeader ? 0 : extended.first ?? 0
+    // A page with a header is laid out under the bar's region, and its header counts from the screen.
+    var top = startsWithHeader ? 0 : extended.first ?? 0
     // When the host ignored the safe area and automatic adjustment did not pick
     // the tab bar up, keep the first title below the chrome.
     if !startsAtScreenTop, collectionView.safeAreaInsets.top < 1 {
@@ -861,8 +861,13 @@ public final class TVPageCollectionViewController: UIViewController {
       let stacked = section?.flow == .grid
       switch self.itemsByID[id] {
       case .card(let card)?:
-        cell.configure(TVUIKitMediaItem(card: card, stackedCaption: stacked)
-                         .focusingStill(of: card, images: self.titleImageRoute),
+        var item = TVUIKitMediaItem(card: card, stackedCaption: stacked)
+          .focusingStill(of: card, images: self.titleImageRoute)
+        if section?.caption == .alwaysWithPart {
+          item.drawsOwnCaption = true
+          item.captionDetail = TVPageLockupPosterCell.posterSubtitle(for: card, caption: .always)
+        }
+        cell.configure(item,
                        captionOnFocus: captionOnFocus,
                        overlayOnFocus: section?.overlayOnFocus ?? false)
       case .tile(let tile)?:
@@ -936,12 +941,6 @@ public final class TVPageCollectionViewController: UIViewController {
     }
 
     let masthead = UICollectionView.CellRegistration<TVPageMastheadCell, TVPageItemID> {
-      [weak self] cell, _, id in
-      guard let self, case .masthead(let header)? = self.itemsByID[id] else { return }
-      cell.configure(header)
-    }
-
-    let personHeader = UICollectionView.CellRegistration<TVPagePersonHeaderCell, TVPageItemID> {
       [weak self] cell, _, id in
       guard let self, case .masthead(let header)? = self.itemsByID[id] else { return }
       cell.onAction = { [weak self] chip in
@@ -1065,8 +1064,6 @@ public final class TVPageCollectionViewController: UIViewController {
         return collectionView.dequeueConfiguredReusableCell(using: hero, for: indexPath, item: id)
       case .masthead:
         return collectionView.dequeueConfiguredReusableCell(using: masthead, for: indexPath, item: id)
-      case .personHeader:
-        return collectionView.dequeueConfiguredReusableCell(using: personHeader, for: indexPath, item: id)
       case .hosted:
         guard let hosted = self?.hostedRegistrations[id.item] else { return nil }
         return collectionView.dequeueConfiguredReusableCell(using: hosted, for: indexPath, item: id)
@@ -1270,10 +1267,11 @@ public final class TVPageCollectionViewController: UIViewController {
   /// That scroll was sent on to a moved card (`movePage`) and has not ended.
   private var continuesFocusScroll = false
 
-  /// Nil for the hero: with focus on it the page stands at its top, whatever arrives below.
+  /// Nil where the page stands at its top, whatever arrives: the hero, and the row under a header,
+  /// which grows when a studio's logo comes in.
   private func focusedCard() -> (id: TVPageItemID, minY: CGFloat)? {
     guard focusedPath != nil, let id = lastFocusedItemID, let path = dataSource?.indexPath(for: id), path.section > 0,
-          let minY = collectionView.layoutAttributesForItem(at: path)?.frame.minY else { return nil }
+          !standsAtTop(path), let minY = collectionView.layoutAttributesForItem(at: path)?.frame.minY else { return nil }
     return (id, minY)
   }
 
@@ -1859,7 +1857,7 @@ public final class TVPageCollectionViewController: UIViewController {
     // already applied. Masthead rest geometry is fixed per style; detail / bio /
     // stats text must not invalidate (that jump stole focus off the first poster).
     if case .masthead(let header) = section.items.first {
-      signature += "|\(header.style)|\(header.stats.isEmpty ? 0 : 1)"
+      signature += "|\(header.style)|\(header.companyLogoURL == nil ? 0 : 1)|\(header.actions.isEmpty ? 0 : 1)"
     }
     if case .hosted(_, let height) = section.items.first {
       signature += "|\(height)"
@@ -2117,12 +2115,14 @@ public final class TVPageCollectionViewController: UIViewController {
     sections.firstIndex { $0.items.contains(where: \.takesFocus) }
   }
 
-  /// The page stands at its top while focus is in this section: the hero, or a person's header
-  /// and the filters right under it.
-  private func standsAtTop(section: Int?) -> Bool {
-    guard let section, let first = sections.first else { return false }
-    if first.kind == .hero || first.kind == .hosted { return section == 0 }
-    return startsWithPersonHeader && section <= (topSectionIndex ?? 0)
+  /// The page stands at its top while focus is here: the hero, or the header and the row right
+  /// under it, the filters or a list's first cards.
+  private func standsAtTop(_ path: IndexPath?) -> Bool {
+    guard let path, let first = sections.first else { return false }
+    if first.kind == .hero || first.kind == .hosted { return path.section == 0 }
+    guard startsWithHeader else { return false }
+    let top = topSectionIndex ?? 0
+    return path.section < top || (path.section == top && path.item < topSectionFirstRowItemCount)
   }
 
   private var topIndexPath: IndexPath? {
@@ -2216,7 +2216,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   /// short of the top, with the hero cut (Sasha, 2026-12-25). Asked once the scroll is over,
   /// so it is never a second scroll on top of the engine's.
   private func finishScrollIntoHero() {
-    guard focusHeadsIntoHero, standsAtTop(section: focusedPath?.section) else { return }
+    guard focusHeadsIntoHero, standsAtTop(focusedPath) else { return }
     scrollToTopIfNeeded(animated: true)
   }
 
@@ -2277,8 +2277,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   }
 
   public func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
-    // Skeleton tiles are not destinations. The masthead is: Up from the grid reaches
-    // person / collection detail. Empty grid keeps its escape on the sort chip.
+    // Skeleton tiles are not destinations. An empty grid keeps its escape on the sort chip.
     guard let id = dataSource.itemIdentifier(for: indexPath), let item = itemsByID[id] else { return false }
     // Another list, focus still outside it: the only way in is its first card. Focus
     // re-entering through a SwiftUI `focusSection` (Right from the Library sidebar, Down
@@ -2290,8 +2289,9 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     switch item {
     // The hero's buttons take focus, not its cell.
     case .placeholder, .groupTitle, .hero, .hosted: return false
-    // Nor a person's header: its buttons do.
-    case .masthead(let header): return header.style != .person
+    // Nor the header: its buttons do. Only while the page has nothing else to hold focus (a list
+    // without filters on its way, or empty) does the header hold it, unseen, so Menu still leads out.
+    case .masthead: return topIndexPath == nil
     default: return true
     }
   }
@@ -2302,11 +2302,11 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if prefersFirstPosterFocus { return firstPosterIndexPath }
     // A page that opens with focus in it (no tab bar above) starts on the hero — the
     // cell names the button. Once: after that the engine's own geometry decides.
-    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithPersonHeader,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader,
        focusedPath == nil, !hasPickedInitialHeroFocus {
       hasPickedInitialHeroFocus = true
-      // A person's page: the first filter, the order (Sasha, 2026-12-25).
-      return startsWithPersonHeader ? topIndexPath : IndexPath(item: 0, section: 0)
+      // Under a header: the first filter, the order (Sasha, 2026-12-25).
+      return startsWithHeader ? topIndexPath : IndexPath(item: 0, section: 0)
     }
     // The page asked for focus again — back out of a page or the player over it, when
     // UIKit has no view of its own to restore (the trailer's player took the window's
@@ -2399,15 +2399,15 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
     }
     publishBelowTopIfNeeded()
-    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithPersonHeader,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader,
        let next = context.nextFocusedView, next.isDescendant(of: collectionView) {
       let section = resolved?.section
       engineScrolledForFocus = false
-      focusHeadsIntoHero = standsAtTop(section: section)
+      focusHeadsIntoHero = standsAtTop(resolved)
       logHeroScroll("focus \(previousSection.map(String.init) ?? "-")->\(section.map(String.init) ?? "-")")
       coordinator.addCoordinatedAnimations(nil) { [weak self] in
-        guard let self, self.standsAtTop(section: section),
-              self.standsAtTop(section: self.focusedPath?.section) else { return }
+        guard let self, self.standsAtTop(resolved),
+              self.standsAtTop(self.focusedPath) else { return }
         self.logHeroScroll("focus animation done")
         // The one scroll the page asks for itself (AGENTS.md; Plozz's `onFocusGained`):
         // back to the top when a hero button takes focus. Only when the engine did not
