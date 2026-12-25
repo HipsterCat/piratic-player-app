@@ -1165,7 +1165,7 @@ struct MediaItemHeroView: View {
   /// The words above Play on the phone, as tall as they are: the poster ends over them.
   @State private var phoneTitleHeight: CGFloat = 0
 #endif
-#if os(iOS) || os(visionOS)
+#if !os(macOS)
   @Environment(NavigationState.self) private var navigationState
 #endif
 #if os(macOS)
@@ -1198,20 +1198,17 @@ struct MediaItemHeroView: View {
   /// row once focus moves on (`runtimeVersion`).
   @State private var lastFocusedVersionID: Int?
 #if os(tvOS)
-  /// Play (or Follow-primary) has held focus at least once: `defaultFocus` drops
-  /// to `.automatic` so a later body pass cannot steal from More / Trailer, and
-  /// the synopsis may join the chain (Up from Play).
+  /// The button of the row that has focus. The row is UIKit's (`TVHeroActionRow`), so
+  /// `focus` cannot name it.
+  @State private var rowFocus: MediaActionID?
+  /// Ties the row to the guide over its band.
+  @State private var rowLink = TVHeroActionRowLink()
+  /// Play (or Follow when it leads) has held focus: the synopsis may join the chain
+  /// (Up from Play). Before that it is the topmost control and would take the opening.
   @State private var actionEntryClaimed = false
-  /// The plot Button was just inserted or unlocked. If focus jumps to it from an
-  /// action, bounce back — that is the async-data steal, not a remote Up.
-  @State private var suppressInsertedPlotFocus = false
-  /// `…` Menu is up: freeze the action-row membership so a Trailer button arriving
-  /// (or a ratings refresh) cannot rebuild the Menu.
-  @State private var overflowMenuHold = false
-  @State private var heldActionAppearances: [MediaActionAppearance]?
   /// The page is covered — the player, or another pushed page — so the next `onAppear`
-  /// is a return rather than the first appearance. A return leaves focus to UIKit's own
-  /// restoration (the control or card that was focused when the page was covered).
+  /// is a return rather than the first appearance: focus gone under a cover is no move
+  /// into the sections. UIKit puts it back on the control or card that had it.
   @State private var isCovered = false
   /// Focus is in the sections below, not in the hero: the app's backdrop puts the
   /// material over the picture (`pageBackdropDetails`).
@@ -1366,9 +1363,11 @@ struct MediaItemHeroView: View {
       }
 #endif
 #if os(tvOS)
-      // `focus` is non-nil exactly while a hero control holds focus. Read here rather
-      // than on the page, so a focus move re-renders the hero and nothing else.
-      .onChange(of: focus) { old, target in
+      // Non-nil exactly while a hero control holds focus (or its menu is up). Read here
+      // rather than on the page, so a focus move re-renders the hero and nothing else.
+      // Focus on the page is the system's: the row and its cell name the entry control,
+      // UIKit restores it after the player or a pushed page, and nothing here writes it.
+      .onChange(of: heldFocus) { old, target in
         if let target, let id = Self.actionID(forPlay: target), let version = choice(for: id) {
           lastFocusedVersionID = version.id
         }
@@ -1377,73 +1376,15 @@ struct MediaItemHeroView: View {
           // means the details: it is the synopsis popup, which is not a presented
           // controller and slips past the overlay probe — the picture faded and the
           // text flipped scheme behind it (Sasha, 2026-10-25).
-          if old == .more {
-            // SwiftUI's `Menu` takes `@FocusState` off More. Freeze the row and wait
-            // to see whether focus landed in the menu (keep the hero) or in the
-            // sections (fade the picture).
-            overflowMenuHold = true
-            heldActionAppearances = actionAppearances
-            Task { @MainActor in
-              try? await Task.sleep(for: .milliseconds(80))
-              if TVFocusProbe.focusedItemIsOverlay || TVAmbientFocus.isOverlayActive {
-                return
-              }
-              overflowMenuHold = false
-              heldActionAppearances = nil
-              if focus == nil { noteFocusLeftHero() }
-            }
-            return
-          }
           if old != .plot { noteFocusLeftHero() }
-          return
-        }
-        overflowMenuHold = false
-        heldActionAppearances = nil
-        if target == .plot,
-           MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
-            previous: old, suppressInsertedPlot: suppressInsertedPlotFocus
-           ) {
-          suppressInsertedPlotFocus = false
-          FocusLog.decision("hero: plot stole focus from \(old.map { "\($0)" } ?? "nil"), returning to entry")
-          claim(old ?? actionEntryTarget, reason: "inserted plot stole focus")
-          return
-        }
-        if target == .plot { suppressInsertedPlotFocus = false }
-        // Up from the sections lands on the entry control. To UIKit the whole SwiftUI
-        // hero is one focus item (the hosting scroll view's group container); which
-        // control inside it gets focus is SwiftUI's own search, and that went to the
-        // circle nearest the card («…») or over the row onto the synopsis (Sasha,
-        // 2026-11-17). Focus is already in the hero here, so this is a move between
-        // two SwiftUI controls, not a write that pulls focus out of a UIKit card.
-        if inDetails, old == nil, target != actionEntryTarget,
-           target == .plot || target.isActionControl {
-          FocusLog.decision("hero: up from the sections landed on \(target), entry is \(actionEntryTarget)")
-          inDetails = false
-          claim(actionEntryTarget, reason: "up from the sections")
           return
         }
         inDetails = false
         onFocusEntered?()
-        if target.isActionControl, !actionEntryClaimed {
-          // Landed on Play/Follow: drop `defaultFocus` to `.automatic`. Unlocking
-          // the synopsis can insert a Button above Play — suppress that steal.
-          actionEntryClaimed = true
-          if hasSynopsis { suppressInsertedPlotFocus = true }
-        }
+        if target.isActionControl { actionEntryClaimed = true }
       }
-      // First appearance: Play (or Follow when it leads) in the same turn, with the
-      // synopsis out of the chain until it lands (`allowsFocus`).
-      // Focus on the page is the system's: `.defaultFocus` on the row seeds the first
-      // focus, UIKit restores it after the player or a pushed page, and nothing here
-      // writes it again a moment later. The timed re-claims that used to follow every
-      // appearance, row change and Follow promotion (0.08…0.9 s retry loops) moved focus
-      // the viewer could see land, and were removed (Sasha, 2026-12-01).
       .onAppear {
-        if isCovered {
-          isCovered = false
-          return
-        }
-        claimActionEntryFocus()
+        isCovered = false
       }
       .onDisappear {
         isCovered = true
@@ -1464,22 +1405,9 @@ struct MediaItemHeroView: View {
   }
 
 #if os(tvOS)
-  /// Entry control for the action row: Follow when promote-Follow leads, else Play
-  /// (whatever it reads — Replay included).
-  private var actionEntryTarget: MediaItemFocusTarget {
-    .entry(promotesFollow: actionContext.promoteFollow)
-  }
-
-  private func claimActionEntryFocus() {
-    if focus == nil || focus == .plot {
-      FocusLog.decision("hero: entry claim \(actionEntryTarget) on appearing (focus was \(focus.map { "\($0)" } ?? "nil"))")
-      focus = actionEntryTarget
-    }
-  }
-
-  private func claim(_ target: MediaItemFocusTarget, reason: String) {
-    FocusLog.decision("hero: claim \(target) — \(reason)")
-    focus = target
+  /// The hero control with focus: a button of the row, or the synopsis.
+  private var heldFocus: MediaItemFocusTarget? {
+    rowFocus.map(MediaItemFocusTarget.init(action:)) ?? focus
   }
 
   /// Focus left the hero. It is the details only once something below has it and the
@@ -1498,7 +1426,7 @@ struct MediaItemHeroView: View {
   private func noteFocusLeftHero() {
     Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(120))
-      guard focus == nil, !isCovered, !TVFocusProbe.nothingFocused else { return }
+      guard heldFocus == nil, !isCovered, !TVFocusProbe.nothingFocused else { return }
       guard !TVFocusProbe.focusedItemIsOverlay else { return }
       inDetails = true
     }
@@ -1520,10 +1448,7 @@ struct MediaItemHeroView: View {
           // Full width of the hero, the height of the button band. Up from a card
           // to the right of the buttons hits the guide and lands on Play (or Follow
           // when it leads), not on the ellipsis and not through the row.
-          HeroButtonRowGuide(
-            entryIdentifier: actionContext.promoteFollow ? "piratic.hero.follow" : "piratic.hero.play",
-            suspended: focus?.isActionControl == true
-          )
+          HeroButtonRowGuide(link: rowLink)
           .frame(maxWidth: .infinity)
           .frame(height: 96)
           .allowsHitTesting(false)
@@ -4553,37 +4478,28 @@ struct MediaItemHeroView: View {
   /// light and dark. tvOS keeps them dark everywhere; iPhone / Mac follow the appearance
   /// with no picture behind.
   private var actions: some View {
+#if os(tvOS)
+    tvActions
+#else
+    rowActions
+#endif
+  }
+
+#if !os(tvOS)
+  private var rowActions: some View {
     // Half the row's gap between the phone's buttons (Sasha, 2026-12-16: «уменьши в два
     // раза отступ между кнопками горизонтально»).
     MediaActionRow(alignment: columnAlignment,
                    spacing: centersColumn ? MediaActionMetrics.rowSpacing / 2 : MediaActionMetrics.rowSpacing) {
-      ForEach(displayedActionAppearances) { appearance in
+      ForEach(actionAppearances) { appearance in
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
-#if os(tvOS)
-          // Where the button-row guide finds the entry control's focus item.
-          .background {
-            if appearance.id == (actionContext.promoteFollow ? .follow : .play) {
-              HeroEntryMarker()
-            }
-          }
-          // The row does not animate on tvOS at all — not as the page opens or closes,
-          // not when the details call adds a button. Scaling glass in from 85 % was the
-          // flicker and blur on every visit (Sasha, 2026-11-05).
-          .transition(.identity)
-#else
           .transition(.asymmetric(
             insertion: .scale(scale: 0.85).combined(with: .opacity),
             removal: .scale(scale: 0.85).combined(with: .opacity)
           ))
-#endif
       }
     }
-#if os(tvOS)
-    // Always dark, the way the Apple TV app keeps them: light circles on the light
-    // details were the brightest thing on screen (Sasha, 2026-10-25).
-    .environment(\.colorScheme, .dark)
-#else
     .environment(\.colorScheme, heroChromeColorScheme)
     // The trial landscape heroes' buttons: the toolbar's height with a smaller, medium
     // label (Sasha, 2026-12-17: the regular size was a step too small — «такого же
@@ -4591,29 +4507,9 @@ struct MediaItemHeroView: View {
     .environment(\.mediaActionControlSize, landscapeVariant == .standard ? nil : .regular)
     .environment(\.mediaActionLabelHeight, landscapeVariant == .standard ? nil : Self.landscapeActionLabelHeight)
     .environment(\.mediaActionLabelFont, landscapeVariant == .standard ? nil : Self.landscapeActionLabelFont)
-#endif
-#if os(tvOS)
-    // Own focus section so Down from the plot section enters here at `defaultFocus`
-    // Play — never `.disabled` on siblings to steer the remote (that killed Menus).
-    .focusSection()
-    // Seeds the first landing only. `.userInitiated` on every later body pass
-    // stole from More back to Play and rebuilt an open `…` Menu.
-    .defaultFocus(
-      $focus,
-      actionEntryTarget,
-      priority: MediaItemHeroFocusPolicy.entryDefaultFocusPriority(hasLanded: actionEntryClaimed)
-    )
-    .onChange(of: hasSynopsis) { _, present in
-      if present, focus?.isActionControl == true {
-        suppressInsertedPlotFocus = true
-      }
-    }
-#endif
     // Animate only membership changes (Mark Watched appearing/disappearing) — not
     // glyph swaps inside a stable id, which used to look like the gaps grew.
-#if !os(tvOS)
     .animation(detailChangeAnimation(.easeOut(duration: 0.25)), value: actionAppearances.map(\.id))
-#endif
     .onChange(of: isWatched) { _, _ in
       loadingActions.remove(.markWatched)
     }
@@ -4633,6 +4529,7 @@ struct MediaItemHeroView: View {
       await ensureBookmarkFoldersLoaded?()
     }
   }
+#endif
 
   /// The grid's season, when it has one, else the number already on the button
   /// (the title's, which is the chip's).
@@ -4803,15 +4700,6 @@ struct MediaItemHeroView: View {
     return seasons.count > 5
   }
 
-  /// Membership shown in the row. While the `…` Menu is open the list is frozen so
-  /// a Trailer button or ratings refresh cannot rebuild it.
-  private var displayedActionAppearances: [MediaActionAppearance] {
-#if os(tvOS)
-    if overflowMenuHold, let held = heldActionAppearances { return held }
-#endif
-    return actionAppearances
-  }
-
   private var actionAppearances: [MediaActionAppearance] {
 #if os(macOS)
     // The bell is in the window toolbar on a Mac, as in the iPhone's navigation bar, and
@@ -4935,6 +4823,7 @@ struct MediaItemHeroView: View {
   }
 #endif
 
+#if !os(tvOS)
   @ViewBuilder
   private func actionControl(for appearance: MediaActionAppearance) -> some View {
     switch appearance.id {
@@ -5013,12 +4902,10 @@ struct MediaItemHeroView: View {
         } label: {
           Label("All Episodes", systemImage: "arrow.down.to.line")
         }
-#if !os(tvOS)
         Divider()
         Toggle(isOn: AutoDownloads.shared.binding(for: mediaItem.id)) {
           Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
         }
-#endif
       }
     }}
   }
@@ -5039,6 +4926,7 @@ struct MediaItemHeroView: View {
       MediaActionButton(appearance) {}
     }
   }
+#endif
 
   private var randomUnwatchedEpisode: Episode? {
     guard let seasons = mediaItem.seasons else { return nil }
@@ -5052,6 +4940,7 @@ struct MediaItemHeroView: View {
     return pool.randomElement()
   }
 
+#if !os(tvOS)
   /// Play, or one version's pill — same control, different target. A multi-version
   /// film's single Play opens «Choose a Version» instead of jumping straight in.
   @ViewBuilder
@@ -5123,11 +5012,7 @@ struct MediaItemHeroView: View {
           loadingActions.remove(.play)
         }
       } else {
-#if os(tvOS)
-        showsWhereToWatch = true
-#else
         whereToWatchRequest = true
-#endif
       }
     } label: {
       MediaActionLabel(appearance)
@@ -5142,11 +5027,7 @@ struct MediaItemHeroView: View {
       guard WhereToWatchAutoOpen.take(itemID: mediaItem.id) else { return }
       try? await Task.sleep(for: .milliseconds(400))
       guard !Task.isCancelled, !isUnreleasedTitle else { return }
-#if os(tvOS)
-      showsWhereToWatch = true
-#else
       whereToWatchRequest = true
-#endif
     }
 #if DEBUG && !os(tvOS)
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenWhereToWatch YES`: the popup
@@ -5168,12 +5049,6 @@ struct MediaItemHeroView: View {
       }
     }
 #endif
-#if os(tvOS)
-    .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
-                                 feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,
-                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
-                                 openKinoPub: openKinoPub))
-#else
     // The shared info sheet: the window's appearance, the glass xmark (Sasha, 2026-12-04),
     // a grouped form of the whole world (2026-12-20).
     .modifier(WhereToWatchPopup(request: $whereToWatchRequest, title: mediaItem.displayTitle,
@@ -5182,8 +5057,8 @@ struct MediaItemHeroView: View {
                                 openKinoPub: openKinoPub,
                                 playsInApp: whereToWatchPlaysInApp, resolveInApp: whereToWatchResolveInApp,
                                 willOpen: prepareWhereToWatch))
-#endif
   }
+#endif
 
   /// A hero drawn without a page (previews): an empty popup.
   private static let noWhereToWatchFeed = WhereToWatchFeed()
@@ -5197,6 +5072,7 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+#if !os(tvOS)
   /// The phone's Play is never the smaller button beside Trailer: «Play» alone read
   /// as a stub (Sasha, 2026-11-16, his 110 pt).
   private func playMinWidth(_ appearance: MediaActionAppearance) -> CGFloat? {
@@ -5228,6 +5104,7 @@ struct MediaItemHeroView: View {
       kinopubTrailerControl(appearance)
     }
   }
+#endif
 
   private static func open(_ video: TrailerRef, with openURL: OpenURLAction) {
 #if os(tvOS)
@@ -5237,6 +5114,7 @@ struct MediaItemHeroView: View {
 #endif
   }
 
+#if !os(tvOS)
   @ViewBuilder
   private func kinopubTrailerControl(_ appearance: MediaActionAppearance) -> some View {
 #if os(iOS) || os(visionOS)
@@ -5258,6 +5136,7 @@ struct MediaItemHeroView: View {
     trailerLink(appearance)
 #endif
   }
+#endif
 
   private static func loading(_ appearance: MediaActionAppearance, _ isLoading: Bool) -> MediaActionAppearance {
     var copy = appearance
@@ -5265,6 +5144,7 @@ struct MediaItemHeroView: View {
     return copy
   }
 
+#if !os(tvOS)
   private func trailerLink(_ appearance: MediaActionAppearance) -> some View {
     PlayerLink(route: linkProvider.trailerPlayer(for: mediaItem), item: mediaItem, mode: .trailer) {
       MediaActionLabel(appearance)
@@ -5307,12 +5187,14 @@ struct MediaItemHeroView: View {
       bookmarkFolderMenu(appearance)
     }
   }
+#endif
 
   private var newFolderAlert: NewFolderAlert {
     NewFolderAlert(isPresented: $showNewFolderAlert, name: $newFolderName,
                    onCreate: { onCreateFolder?($0) })
   }
 
+#if !os(tvOS)
   @ViewBuilder
   private var bookmarkMenuContent: some View {
     DeferredMenuContent {
@@ -5354,8 +5236,6 @@ struct MediaItemHeroView: View {
 #if os(macOS)
     .menuIndicator(.hidden)
     .help("Bookmarks")
-#elseif os(tvOS)
-    .menuActionDismissBehavior(.disabled)
 #endif
     .mediaActionStyle(appearance)
     .focused($focus, equals: .bookmark)
@@ -5431,7 +5311,6 @@ struct MediaItemHeroView: View {
     }}
   }
 
-#if !os(tvOS)
   /// «Открыть в» (what Play would play, in another installed player) and «Перейти в»
   /// (the title's pages elsewhere), as in an episode's menu (Sasha, 2026-11-29).
   @ViewBuilder
@@ -5494,6 +5373,7 @@ struct MediaItemHeroView: View {
     return imageAdmin != nil
   }
 
+#if !os(tvOS)
   @ViewBuilder
   private func moreControl(_ appearance: MediaActionAppearance) -> some View {
     Menu { DeferredMenuContent {
@@ -5523,9 +5403,7 @@ struct MediaItemHeroView: View {
         }
         .systemDestructiveTint()
       }
-#if !os(tvOS)
       externalMenus
-#endif
       if let imageAdmin {
         Divider()
         TitleImageAdminMenuItems(actions: imageAdmin)
@@ -5554,6 +5432,240 @@ struct MediaItemHeroView: View {
     }
     .focused($focus, equals: .moreVersions)
   }
+#endif
+
+#if os(tvOS)
+  // MARK: - The row on Apple TV
+
+  private var entryAction: MediaActionID { actionContext.promoteFollow ? .follow : .play }
+
+  /// The buttons as UIKit draws them (`TVHeroActionRow`). What they open, a cover or an
+  /// alert, is presented from here.
+  private var tvActions: some View {
+    MediaItemTVHeroActions(buttons: actionAppearances.map(tvButton), entry: entryAction,
+                           link: rowLink, onFocusChange: { rowFocus = $0 })
+      .modifier(newFolderAlert)
+      .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
+                                   feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,
+                                   kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
+                                   openKinoPub: openKinoPub))
+      .onChange(of: isWatched) { _, _ in
+        loadingActions.remove(.markWatched)
+      }
+      .onChange(of: isInWatchlist) { _, _ in
+        loadingActions.remove(.follow)
+      }
+      // What Play opens is asked for before the press.
+      .task(id: tvWarmIDs) {
+        if isExternalTitle || continuingSource != nil { return }
+        if presentsVersionPicker {
+          for variant in mediaItem.playbackVariants.prefix(3) {
+            await PlaybackPreflight.shared.warm(variant)
+          }
+        } else {
+          for appearance in actionAppearances where Self.isPlay(appearance.id) {
+            await PlaybackPreflight.shared.warm(playTarget(for: appearance.id))
+          }
+        }
+      }
+      // A guest banner's «Смотреть» opened this page: its sheet comes up once the page has
+      // settled, as if this button was pressed (Sasha, 2026-12-14).
+      .task(id: mediaItem.id) {
+        guard isExternalTitle, WhereToWatchAutoOpen.take(itemID: mediaItem.id) else { return }
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled, !isUnreleasedTitle else { return }
+        showsWhereToWatch = true
+      }
+      .task {
+        // Folder names live in BookmarkFoldersStore; cold installs have nothing until
+        // Library/Bookmarks adopt. Ask once so the menu is not an empty "New Folder".
+        await ensureBookmarkFoldersLoaded?()
+      }
+  }
+
+  private static func isPlay(_ id: MediaActionID) -> Bool {
+    id == .play || id == .playAlternate || id == .playThird
+  }
+
+  private var tvWarmIDs: [Int] {
+    if isExternalTitle || continuingSource != nil { return [] }
+    if presentsVersionPicker { return mediaItem.playbackVariants.map(\.id) }
+    return actionAppearances.filter { Self.isPlay($0.id) }.map { playTarget(for: $0.id).id }
+  }
+
+  private func tvButton(_ appearance: MediaActionAppearance) -> MediaItemTVHeroButton {
+    var button = MediaItemTVHeroButton(appearance: appearance)
+    switch appearance.id {
+    case .play, .playAlternate, .playThird:
+      tvPlay(&button)
+    case .moreVersions:
+      button.press = { _ in onShowMoreVersions?() }
+    case .trailer:
+      tvTrailer(&button)
+    case .bookmark:
+      // Safari's: a press adds or removes at once, the folders are the long press. The
+      // device's own «Закладки» is one list, no folders to pick.
+      if let onBookmarkTap { button.press = { _ in onBookmarkTap() } }
+      if !isExternalTitle || onBookmarkTap == nil {
+        button.menu = { flipCheck in tvBookmarkRows(flipCheck) }
+        button.opensMenuOnPress = onBookmarkTap == nil
+      }
+    case .follow:
+      button.press = { _ in
+        guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
+        loadingActions.insert(.follow)
+        onToggleWatchlist?()
+      }
+    case .markWatched:
+      button.press = { _ in tvMarkWatched(appearance) { onWatchedToggle() } }
+      if let (season, episode) = mediaItem.primaryEpisode {
+        button.menu = { _ in tvWatchedRows(appearance, season: season, episode: episode) }
+      }
+    case .shuffle:
+      button.press = { source in
+        guard let target = randomUnwatchedEpisode else { return }
+        tvOpen(linkProvider.player(for: target), from: source)
+      }
+    case .more:
+      button.menu = { flipCheck in tvMoreRows(flipCheck) }
+      button.opensMenuOnPress = true
+    case .download:
+      // Nothing downloads on Apple TV: the row never has it.
+      break
+    }
+    return button
+  }
+
+  /// A player's route starts its stream first and spins the pressed button meanwhile
+  /// (`NavigationState.push`, `PlaybackLauncher`), as `PlayerLink` does.
+  private func tvOpen(_ route: any Hashable, from source: UUID) {
+    guard let route = route as? Route else { return }
+    if case .player = route { PlaybackLauncher.shared.nextSource = source }
+    navigationState.push(route)
+  }
+
+  private func tvPlay(_ button: inout MediaItemTVHeroButton) {
+    let id = button.appearance.id
+    if isExternalTitle, id == .play {
+      // A title kino.pub does not have: its Bookmarks when it is not out yet, the connected
+      // source that has it, else «Где смотреть». One button in every state, so focus stays
+      // on it as the answers come (Sasha, 2026-12-04).
+      button.press = { _ in
+        if isUnreleasedTitle, let onBookmarkTap {
+          onBookmarkTap()
+        } else if let playFromConnectedSource {
+          guard loadingActions.insert(.play).inserted else { return }
+          Task { @MainActor in
+            await playFromConnectedSource()
+            loadingActions.remove(.play)
+          }
+        } else {
+          showsWhereToWatch = true
+        }
+      }
+    } else if let source = continuingSource, id == .play {
+      button.press = { _ in source.play() }
+    } else if presentsVersionPicker, id == .play {
+      button.hint = "Choose a Version".localized
+      button.press = { _ in showsVersionPicker = true }
+    } else {
+      button.hint = "Starts playback".localized
+      button.press = { source in tvOpen(linkProvider.player(for: playTarget(for: id)), from: source) }
+    }
+  }
+
+  private func tvTrailer(_ button: inout MediaItemTVHeroButton) {
+    guard isExternalTitle, let externalTrailer else {
+      button.press = { source in tvOpen(linkProvider.trailerPlayer(for: mediaItem), from: source) }
+      return
+    }
+    // Played here (`playExternalTrailer`); without the page's player, YouTube's app.
+    button.appearance = Self.loading(button.appearance, externalTrailerLoading)
+    button.press = { _ in
+      guard let playExternalTrailer else { return Self.open(externalTrailer, with: openURL) }
+      guard !externalTrailerLoading else { return }
+      externalTrailerLoading = true
+      Task { @MainActor in
+        await playExternalTrailer()
+        externalTrailerLoading = false
+      }
+    }
+  }
+
+  private func tvMarkWatched(_ appearance: MediaActionAppearance, _ mark: () -> Void) {
+    guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
+    beginMarkWatched()
+    mark()
+  }
+
+  private func tvBookmarkRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
+    MediaItemTVHeroMenus.bookmarkFolders(
+      folders, containing: folderIDsContainingItem, toggle: onFolderToggle,
+      newFolder: onCreateFolder == nil ? nil : {
+        newFolderName = ""
+        showNewFolderAlert = true
+      },
+      flipCheck: flipCheck)
+  }
+
+  /// Long press on the checkmark of a series: episode, season, the rest of the season, all.
+  private func tvWatchedRows(_ appearance: MediaActionAppearance, season: Season,
+                             episode: Episode) -> [UIMenuElement] {
+    let episodeText = EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu)
+    var rows: [UIMenuElement] = [
+      MediaItemTVHeroMenus.row("\("Mark Episode Watched".localized) · \(episodeText)", symbol: "checkmark") {
+        tvMarkWatched(appearance) { onWatchedToggle() }
+      }
+    ]
+    if let onSeasonWatchedToggle {
+      let seasonText = SeasonText(season.number).formatted(MediaSurface.contextMenu.textLength)
+      rows.append(MediaItemTVHeroMenus.row("\("Mark Season Watched".localized) · \(seasonText)",
+                                           symbol: "checkmark.circle") {
+        tvMarkWatched(appearance) { onSeasonWatchedToggle(season) }
+      })
+    }
+    if let onMarkUnwatchedInSeason {
+      rows.append(MediaItemTVHeroMenus.row("Mark Unwatched in Season".localized, symbol: "checkmark.circle") {
+        tvMarkWatched(appearance) { onMarkUnwatchedInSeason(season) }
+      })
+    }
+    if let onMarkAllEpisodesWatched {
+      rows.append(MediaItemTVHeroMenus.row("Mark All Episodes Watched".localized,
+                                           symbol: "checkmark.circle.fill") {
+        tvMarkWatched(appearance) { onMarkAllEpisodesWatched() }
+      })
+    }
+    return rows
+  }
+
+  private func tvMoreRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
+    var rows: [UIMenuElement] = []
+    if let onRate {
+      rows.append(MediaItemTVHeroMenus.row(RateLabel.title(ownScore), symbol: RateLabel.symbol(ownScore), onRate))
+    }
+    if isInWatchHistory {
+      rows.append(MediaItemTVHeroMenus.row("Remove from Recently Watched".localized, symbol: "trash",
+                                           onClearFromContinueWatching))
+    }
+    if isWatched {
+      rows.append(MediaItemTVHeroMenus.row("Menu_MarkUnwatched".localized,
+                                           symbol: MediaCardContextMenus.unwatchedGlyph, onWatchedToggle))
+    }
+    if isSeries, isBookmarked, let onBrowseWatchlist {
+      rows.append(MediaItemTVHeroMenus.row("Browse My Watchlist".localized, symbol: "square.grid.2x2",
+                                           onBrowseWatchlist))
+    }
+    if onBookmarkTap != nil, !isExternalTitle {
+      // The folders the Bookmarks circle does not open on a press (Safari's «Add Bookmark to…»).
+      rows.append(UIMenu(title: "Add Bookmark to…".localized,
+                         image: UIImage(systemName: "folder.badge.plus"),
+                         children: tvBookmarkRows(flipCheck)))
+    }
+    guard let imageAdmin else { return rows }
+    return [MediaItemTVHeroMenus.group("", rows),
+            MediaItemTVHeroMenus.group("", imageAdmin.tvMenuRows())]
+  }
+#endif
 
   /// What a play pill opens. A title shown as version pills: that version, by position
   /// in `playChoices` (the catalog's `versions` are the same list). One choice left: that

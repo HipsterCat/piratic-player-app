@@ -3,83 +3,49 @@
 //  HeroButtonRowGuide.swift
 //  PiraticUI
 //
-//  Up into the title hero's button row from the right used to land on whichever circle is
-//  nearest (the ellipsis). A full-width `UIFocusGuide` over that band redirects to the
-//  entry control — Play, or Follow when it leads. The guide is disabled while a button
-//  already has focus, so Left and Right stay between the buttons. It does not become the
-//  focused item, and nothing writes `@FocusState`.
+//  Up into the title hero from a card right of the buttons has nothing above it in the
+//  row's band, and went over the row onto the synopsis. A full-width `UIFocusGuide` over
+//  that band leads to the row's entry control: Play, or Follow when it leads. Off while a
+//  button has focus, so Left and Right stay between the buttons.
 //
 
 import SwiftUI
 import UIKit
 
 public struct HeroButtonRowGuide: UIViewRepresentable {
-  /// For the log only: which control the marker stands on.
-  var entryIdentifier: String
-  /// Focus is already on a hero button: the guide must not sit on top of Left/Right.
-  var suspended: Bool
+  private let link: TVHeroActionRowLink
 
-  public init(entryIdentifier: String, suspended: Bool) {
-    self.entryIdentifier = entryIdentifier
-    self.suspended = suspended
+  public init(link: TVHeroActionRowLink) {
+    self.link = link
   }
 
   public func makeUIView(context: Context) -> HeroButtonRowGuideView {
     let view = HeroButtonRowGuideView()
     view.isUserInteractionEnabled = false
     view.isAccessibilityElement = false
-    view.entryIdentifier = entryIdentifier
-    view.suspended = suspended
-    return view
-  }
-
-  public func updateUIView(_ view: HeroButtonRowGuideView, context: Context) {
-    view.entryIdentifier = entryIdentifier
-    view.suspended = suspended
+    view.link = link
+    link.guide = view
     view.retarget()
-  }
-}
-
-/// Put behind the entry control (Play, or Follow when it leads). The guide finds the
-/// control's focus item under it.
-///
-/// Why a marker: a SwiftUI button is not a `UIView` with an `accessibilityIdentifier`.
-/// The identifier lives in the accessibility tree only, so the guide that looked the
-/// control up by identifier among UIKit views never found it, stayed disabled, and Up
-/// from the right of the row went to «…» or flew over the row onto the synopsis
-/// (Sasha, 2026-11-17). The focus item itself is what the hosting view hands out
-/// through `UIFocusItemContainer`, at the marker's place.
-public struct HeroEntryMarker: UIViewRepresentable {
-  public init() {}
-
-  public func makeUIView(context: Context) -> HeroEntryMarkerView {
-    let view = HeroEntryMarkerView()
-    view.isUserInteractionEnabled = false
-    view.isAccessibilityElement = false
     return view
   }
 
-  public func updateUIView(_ view: HeroEntryMarkerView, context: Context) {}
-}
-
-public final class HeroEntryMarkerView: UIView {
-  public override var canBecomeFocused: Bool { false }
+  public func updateUIView(_ view: HeroButtonRowGuideView, context: Context) {}
 }
 
 public final class HeroButtonRowGuideView: UIView {
-  let guide = UIFocusGuide()
-  var entryIdentifier = "piratic.hero.play"
-  var suspended = false
-  private var reportedMissingEntry = false
+  private let guide = UIFocusGuide()
+  weak var link: TVHeroActionRowLink?
+  /// Focus is on a hero button already.
+  var suspended = false {
+    didSet { if suspended != oldValue { retarget() } }
+  }
 
   public override var canBecomeFocused: Bool { false }
 
-  /// The guide prefers this view, and this view answers with the entry control's focus
-  /// item at the moment the engine asks — SwiftUI rebuilds its items, so a stored one
-  /// goes stale.
+  /// The guide prefers this view, and this view answers when the engine asks: which button
+  /// is the entry changes with the title's state.
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
-    if let target = resolveEntry() { return [target] }
-    return []
+    link?.row?.preferredFocusEnvironments ?? []
   }
 
   public override init(frame: CGRect) {
@@ -96,110 +62,8 @@ public final class HeroButtonRowGuideView: UIView {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  public override func didMoveToWindow() {
-    super.didMoveToWindow()
-    if window != nil { retarget() }
-  }
-
-  public override func layoutSubviews() {
-    super.layoutSubviews()
-    retarget()
-  }
-
   func retarget() {
-    let found = window != nil && marker != nil
-    guide.isEnabled = !suspended && found
-    if window != nil, !found, !reportedMissingEntry {
-      reportedMissingEntry = true
-      FocusLog.rejected(heading: "up", preferred: entryIdentifier, chosen: "—",
-                        reason: "the button-row guide found no entry marker on its page; the guide is off")
-    }
-  }
-
-  // MARK: Finding the entry control
-
-  private var marker: HeroEntryMarkerView? {
-    guard let root = enclosingScroll ?? window else { return nil }
-    return Self.firstMarker(in: root)
-  }
-
-  private static func firstMarker(in view: UIView) -> HeroEntryMarkerView? {
-    if let marker = view as? HeroEntryMarkerView, marker.window != nil { return marker }
-    for subview in view.subviews {
-      if let found = firstMarker(in: subview) { return found }
-    }
-    return nil
-  }
-
-  private func resolveEntry() -> UIFocusItem? { marker.flatMap(Self.entryItem(under:)) }
-
-  /// The entry control of the hero drawn in `view`: Menu back to the hero and the page's
-  /// first focus (`TVPageHostedCell`) land on it.
-  static func entryItem(in view: UIView) -> UIFocusItem? {
-    firstMarker(in: view).flatMap(entryItem(under:))
-  }
-
-  /// The smallest focusable item that covers the marker's centre, asked of the focus item
-  /// containers above the marker, nearest first.
-  private static func entryItem(under marker: HeroEntryMarkerView) -> UIFocusItem? {
-    let center = CGPoint(x: marker.bounds.midX, y: marker.bounds.midY)
-    var container: UIView? = marker.superview
-    while let view = container {
-      if let itemContainer = view.focusItemContainer {
-        let space = itemContainer.coordinateSpace
-        let point = marker.convert(center, to: space)
-        // The marker's own rectangle, wherever the page is scrolled: Menu asks while the
-        // scroll back to the hero is still running.
-        let items = itemContainer.focusItems(in: marker.convert(marker.bounds, to: space))
-        if let best = smallestFocusable(in: items, covering: point, space: space, depth: 0) {
-          return best
-        }
-      }
-      container = view.superview
-    }
-    return nil
-  }
-
-  private static func smallestFocusable(in items: [UIFocusItem], covering point: CGPoint,
-                                        space: UICoordinateSpace, depth: Int) -> UIFocusItem? {
-    var best: (item: UIFocusItem, area: CGFloat)?
-    for item in items {
-      guard !(item is HeroEntryMarkerView), !(item is HeroButtonRowGuideView) else { continue }
-      let frame = frameOf(item, in: space)
-      guard frame.contains(point) else { continue }
-      if item.canBecomeFocused {
-        let area = frame.width * frame.height
-        if best == nil || area < best!.area { best = (item, area) }
-      } else if depth < 4, let nested = item.focusItemContainer {
-        let probe = CGRect(origin: point, size: .zero).insetBy(dx: -1, dy: -1)
-        let children = nested.focusItems(in: space.convert(probe, to: nested.coordinateSpace))
-        if let found = smallestFocusable(in: children, covering: point, space: space, depth: depth + 1) {
-          let area = frameOf(found, in: space).width * frameOf(found, in: space).height
-          if best == nil || area < best!.area { best = (found, area) }
-        }
-      }
-    }
-    return best?.item
-  }
-
-  /// A focus item's frame is in its parent container's coordinate space.
-  private static func frameOf(_ item: UIFocusItem, in space: UICoordinateSpace) -> CGRect {
-    if let view = item as? UIView, let superview = view.superview {
-      return superview.convert(view.frame, to: space)
-    }
-    guard let parentSpace = item.parentFocusEnvironment?.focusItemContainer?.coordinateSpace else {
-      return item.frame
-    }
-    return parentSpace.convert(item.frame, to: space)
-  }
-
-  private var enclosingScroll: UIScrollView? {
-    var view: UIView? = superview
-    while let current = view {
-      if let scroll = current as? UIScrollView { return scroll }
-      view = current.superview
-    }
-    return nil
+    guide.isEnabled = !suspended && link?.row != nil
   }
 }
 #endif

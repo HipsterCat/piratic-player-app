@@ -416,7 +416,7 @@ final class TVPageRatingChip: UIView {
 /// `UIContextMenuInteractionDelegate` calls `UIControl` already implements for the menu
 /// it presents (tvOS 17).
 @MainActor
-final class TVPageMenuButton: UIButton {
+class TVPageMenuButton: UIButton {
   var onMenuWillShow: (() -> Void)?
   var onMenuDidEnd: (() -> Void)?
 
@@ -439,6 +439,25 @@ final class TVPageMenuButton: UIButton {
       return
     }
     animator.addCompletion { [weak self] in self?.onMenuDidEnd?() }
+  }
+
+  /// The open menu's checkmark for a row just toggled (`UIAction.identifier`): the menu on
+  /// screen is updated through its interaction, the way the page's filter chips keep theirs.
+  func flipCheck(_ id: String) {
+    contextMenuInteraction?.updateVisibleMenu { visible in
+      Self.flippingCheck(id, in: visible)
+    }
+  }
+
+  private static func flippingCheck(_ id: String, in menu: UIMenu) -> UIMenu {
+    menu.replacingChildren(menu.children.map { element in
+      if let action = element as? UIAction, action.identifier.rawValue == id {
+        action.state = action.state == .on ? .off : .on
+        return action
+      }
+      if let submenu = element as? UIMenu { return flippingCheck(id, in: submenu) }
+      return element
+    })
   }
 }
 

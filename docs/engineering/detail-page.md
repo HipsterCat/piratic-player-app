@@ -56,10 +56,12 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   cell), the rest is `MediaItemTVSections.make` — the order and the content, as data. One
   collection scrolls it all, so the hero and the sections stay one scroll and one focus graph.
   A hosted root is its own SwiftUI graph: what it reads from the environment is written onto it in
-  `MediaItemTVPage.wrap`, and the hero's `@FocusState` lives in `TVDetailHeroHost`. The entry
-  control is a SwiftUI focus item, not a view: `HeroEntryMarker` marks it, `HeroButtonRowGuide`
-  (Up from the right) and the hero's cell (opening, Menu back) find it there — never by
-  `accessibilityIdentifier`. «+ ещё N» moves focus with `TVPageFocusRequest`. Two titled groups in one row are a `.strip`
+  `MediaItemTVPage.wrap`, and the synopsis's `@FocusState` lives in `TVDetailHeroHost`. The hero's
+  buttons are UIKit (`TVHeroActionRow`, one `UIButton` each; the words above them stay SwiftUI). The
+  row names its entry control, Play or Follow when it leads: the hero's cell asks it (opening, Menu
+  back), `HeroButtonRowGuide` leads to it (Up from the right), and until focus is in the row no
+  other button of it takes focus. The row keeps focus when nobody pressed anything (a synopsis that
+  arrives) and holds its buttons still while a menu is open. «+ ещё N» moves focus with `TVPageFocusRequest`. Two titled groups in one row are a `.strip`
   (`TVPageSection.groups`): one orthogonal section whose cell frames all come from
   `TVPageStripPlan`, group titles being non-focusable cells that dodge together and **stay on the
   page's side margin while any of their group is on screen** (`stickyShifts`: the *label* moves
