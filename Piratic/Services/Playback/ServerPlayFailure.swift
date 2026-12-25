@@ -9,6 +9,7 @@
 
 import AVFoundation
 import KinoPubBackend
+import PiraticUI
 import SwiftUI
 
 enum ServerPlayOutcome {
@@ -106,8 +107,7 @@ struct ServerPlayFailure: Identifiable {
   @MainActor var players: [ExternalPlayer] {
     guard file != nil, ![.noAnswer, .signedOut, .noFile, .tooSlow].contains(reason) else { return [] }
     // QuickTime decodes what our player does, and Documents only downloads.
-    // Two: the Mac's alert shows three buttons, and with three players it dropped «Закрыть».
-    return Array(ExternalPlayer.installed.filter { !["quicktime", "documents"].contains($0.id) }.prefix(2))
+    return ExternalPlayer.installed.filter { !["quicktime", "documents"].contains($0.id) }
   }
 
   /// With what the other player is handed, when one is offered.
@@ -119,17 +119,18 @@ struct ServerPlayFailure: Identifiable {
 extension View {
   /// The reason with «Открыть в IINA» and the like, for a failure before the player is up.
   func serverFailureAlert(_ failure: Binding<ServerPlayFailure?>) -> some View {
-    alert("Couldn't Load".localized,
-          isPresented: Binding(get: { failure.wrappedValue != nil }, set: { if !$0 { failure.wrappedValue = nil } }),
-          presenting: failure.wrappedValue) { failure in
-      if let file = failure.file {
-        ForEach(failure.players) { player in
-          Button(String(format: String(localized: "Lampac_OpenIn"), player.name)) { player.open(stream: file.url) }
+    choiceAlert("Couldn't Load".localized,
+                isPresented: Binding(get: { failure.wrappedValue != nil },
+                                     set: { if !$0 { failure.wrappedValue = nil } }),
+                presenting: failure.wrappedValue) { failure in
+      let players = failure.file.map { file in
+        failure.players.map { player in
+          ChoiceAlertAction(String(format: String(localized: "Lampac_OpenIn"), player.name)) {
+            player.open(stream: file.url)
+          }
         }
-      }
-      Button("Close", role: .cancel) {}
-    } message: { failure in
-      Text(verbatim: failure.message)
-    }
+      } ?? []
+      return players + [ChoiceAlertAction("Close".localized, role: .cancel)]
+    } message: { $0.message }
   }
 }
