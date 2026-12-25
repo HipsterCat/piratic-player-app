@@ -1456,9 +1456,10 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   private var metadataAheadOfKinopub: (key: String, task: Task<Void, Never>)?
 
-  /// What decides the answer of the metadata pass: the ids it looks the title up by.
+  /// What decides the answer of the metadata pass: the ids it looks the title up by, and
+  /// whether the anime sources are among those asked.
   private static func metadataAskKey(_ identity: MediaIdentity) -> String {
-    "\(identity.imdb ?? "-")|\(identity.kinopoisk.map(String.init) ?? "-")|\(identity.isSeries)"
+    "\(identity.imdb ?? "-")|\(identity.kinopoisk.map(String.init) ?? "-")|\(identity.isSeries)|\(identity.isAnime)"
   }
 
   /// **Our sources never wait for Кинопаб** (Sasha, 2026-12-14: «сначала ждём их, а потом
@@ -2186,6 +2187,13 @@ final class MediaItemModel: PlaybackTitle {
       meta.merge(part)
       meta.parts[source] = part
     }
+    // The calendar's seasons belong to no source: they stay when none of them named any.
+    if meta.seasonSummaries.isEmpty {
+      meta.seasonSummaries = previous.seasonSummaries
+      meta.numberOfSeasons = meta.numberOfSeasons ?? previous.numberOfSeasons
+      meta.numberOfEpisodes = meta.numberOfEpisodes ?? previous.numberOfEpisodes
+      meta.nextEpisode = meta.nextEpisode ?? previous.nextEpisode
+    }
     return meta
   }
 
@@ -2314,13 +2322,19 @@ final class MediaItemModel: PlaybackTitle {
   /// No copy of the page in this session: what is on disk of it. Nothing counts as loaded,
   /// every source is asked as on a first visit.
   private func openOnFacts() {
-    guard external == nil, let facts = TitlePageFactsStore.shared.facts(id: mediaItemId) else { return }
+    guard external == nil, let facts = TitlePageFactsStore.shared.facts(id: mediaItemId) else {
+      openOnCalendar()
+      return
+    }
     // Bookmarks are the account's, whatever the sources.
     if BookmarkMembershipStore.shared.knownFolderIDs(for: mediaItemId) == nil,
        !hasPaintedItem || mediaItem.bookmarks == nil {
       folderIDsContainingItem = facts.folderIDs
     }
-    guard facts.context == factsContext, !facts.context.sources.isEmpty else { return }
+    guard facts.context == factsContext, !facts.context.sources.isEmpty else {
+      openOnCalendar()
+      return
+    }
     opensOnKnownPage = true
     wasReopened = !facts.ratings.isEmpty
     seedFromKeptCopy()
@@ -2353,6 +2367,23 @@ final class MediaItemModel: PlaybackTitle {
       seasonsFromFacts = Set(facts.episodes.map(\.seasonNumber))
       applyEpisodeGridLabels(facts.episodes)
     }
+  }
+
+  /// Nothing kept of the page: of a followed series «Календарь» still knows how many episodes
+  /// each season has and which one is next, so the rail and the facts stand from the first frame.
+  private func openOnCalendar() {
+    guard DetailsEnrichmentPreferences.metadataFetchingEnabled,
+          let answer = SubscriptionCalendar.shared.answer(for: mediaItemId) else { return }
+    let seasons = answer.seasonSummaries
+    guard !seasons.isEmpty else { return }
+    var meta = externalMetadata
+    meta.seasonSummaries = seasons
+    meta.numberOfSeasons = seasons.count
+    meta.numberOfEpisodes = seasons.reduce(0) { $0 + ($1.episodeCount ?? 0) }
+    meta.nextEpisode = answer.nextEpisode()
+    externalMetadata = meta
+    refreshingFrom = meta
+    if external != nil { externalSeasons = ExternalTitle.seasons(seasons) }
   }
 
   /// Seasons of `officialEpisodes` that are `TitlePageFacts`' copy: the answer replaces them
@@ -4832,7 +4863,10 @@ extension MediaIdentity {
       title: mediaItem.localizedTitle,
       originalTitle: mediaItem.originalTitle,
       year: mediaItem.year,
-      isSeries: mediaItem.isSeries,
+      // Before the details there are neither seasons nor videos, and the type says it. A
+      // series opened from a card was asked of every source as a film, then all over again.
+      isSeries: mediaItem.isSeries
+        || (mediaItem.seasons == nil && mediaItem.videos == nil && mediaItem.isEpisodicType),
       runtimeMinutes: mediaItem.duration.average > 0
         ? Int((mediaItem.duration.average / 60).rounded())
         : nil,

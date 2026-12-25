@@ -917,7 +917,8 @@ enum LibraryFixture {
       let day = Calendar.current.date(byAdding: .day, value: row.days, to: Date()) ?? Date()
       let key = "kinopub:\(9_903_000 + row.index)"
       known[key] = .init(askedAt: Date(), episodes: (known[key]?.episodes ?? []) + row.episodes.map {
-        CalendarEpisode(season: row.season, episode: $0, airDate: day.formatted(style))
+        CalendarEpisode(season: row.season, episode: $0, airDate: day.formatted(style),
+                        name: "Young Blood", nameRu: $0 % 2 == 0 ? nil : "Свежая кровь")
       })
     }
   }

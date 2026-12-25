@@ -5652,7 +5652,8 @@ struct MediaItemInfoColumns: View {
     var sections: [InfoSection] = []
     let meta = externalMetadata
 
-    if !mediaItem.isSeries {
+    // By its type too: before the details a series has no seasons yet.
+    if !mediaItem.isEpisodic {
       if let date = meta.releaseDate {
         sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                     values: [InfoValue(id: "release", title: Self.longDate(date))]))
@@ -5738,7 +5739,9 @@ struct MediaItemInfoColumns: View {
   /// A series announced but with nothing aired yet — the first known future date.
   private var announcedReleaseDate: Date? {
     if let first = externalMetadata.firstAirDate, first > Date() { return first }
-    if let next = externalMetadata.nextEpisode?.airDate, next > Date() { return next }
+    // The very first one: a running series' next episode is no release of it.
+    if let next = externalMetadata.nextEpisode, next.seasonNumber <= 1, next.episodeNumber <= 1,
+       let date = next.airDate, date > Date() { return date }
     return nil
   }
 
@@ -5765,7 +5768,7 @@ struct MediaItemInfoColumns: View {
   /// "Премьера 19 сезона" when the next episode opens a new season, "Следующая серия"
   /// when it continues the current one — date primary, countdown secondary.
   private var upcomingEpisodeSection: InfoSection? {
-    guard mediaItem.isSeries,
+    guard mediaItem.isEpisodic,
           let next = externalMetadata.nextEpisode,
           let date = next.airDate, date > Date() else { return nil }
 
@@ -5774,7 +5777,7 @@ struct MediaItemInfoColumns: View {
         .filter { ($0.airDate ?? .distantFuture).isOnOrBefore(Date()) }
         .map(\.seasonNumber)
         .max()
-    let isSeasonPremiere = lastAiredSeason.map { next.seasonNumber > $0 } ?? false
+    let isSeasonPremiere = lastAiredSeason.map { next.seasonNumber > $0 } ?? (next.episodeNumber == 1)
     let caption = isSeasonPremiere
       ? String(format: "MediaItem_SeasonPremiere".localized, next.seasonNumber)
       : "MediaItem_NextEpisode".localized
@@ -5795,7 +5798,7 @@ struct MediaItemInfoColumns: View {
   /// "18 сезонов, 386 серий" — TMDB totals (specials excluded), with a specials note
   /// when season 0 exists and kino.pub doesn't carry everything.
   private var totalExistsText: String? {
-    guard mediaItem.isSeries,
+    guard mediaItem.isEpisodic,
           let seasonsTotal = externalMetadata.numberOfSeasons, seasonsTotal > 0 else { return nil }
     var text = "\(seasonsTotal) \(Self.unit(seasonsTotal, .season))"
     guard let episodesTotal = externalMetadata.numberOfEpisodes, episodesTotal > 0 else { return text }
@@ -5839,7 +5842,11 @@ struct MediaItemInfoColumns: View {
   }
 
   /// "через 12 дней" / "in 12 days" — localized by the system, plural rules included.
+  /// In calendar days, as «Календарь» counts them: whole 24 hours said «через 2 дня» of a
+  /// day its card calls «Через 3 дня». Hours on the day itself, months further on.
   private static func relativeCountdown(to date: Date) -> String {
+    let days = SeasonsRailView.calendarDays(from: Date(), to: date)
+    if (1...30).contains(days) { return SeasonsRailView.relativeDays(days) }
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .full
     return formatter.localizedString(for: date, relativeTo: Date())
