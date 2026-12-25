@@ -63,22 +63,46 @@ extension PlaybackResolver {
                           tvdb: ids["tvdb"].flatMap(Int.init), plex: externalMetadata.plexID, isSeries: identity.isSeries)
   }
 
-  /// Looks the title up on the viewer's servers, again when another of its ids turned up.
+  /// Looks the title up on the viewer's servers, again when another of its ids turned up. What
+  /// is kept of their libraries answers first, the servers themselves correct it.
   func loadServerTitles() {
     guard let ids = currentServerIDs, ids != serverIDs, !TVSourceStore.shared.servers.isEmpty else { return }
     serverIDs = ids
     track { [weak self] in
+      await MediaServers.shared.readKept()
+      if let self, self.serverIDs == ids, self.allServerTitles.isEmpty {
+        self.setServerTitles(MediaServers.shared.knownTitles(for: ids))
+      }
       let found = await MediaServers.shared.titles(for: ids)
       guard let self, self.serverIDs == ids else { return }
       self.setServerTitles(found)
     }
   }
 
-  /// The same, answered before it returns: a card's Play waits for it.
-  func findServerTitles() async {
+  /// The same, answered before it returns: a card's Play waits for it. `sourceID`: a server
+  /// of this service known to have the title is enough, none is asked.
+  func findServerTitles(on sourceID: String? = nil) async {
     guard let ids = currentServerIDs, ids != serverIDs else { return }
     serverIDs = ids
+    await MediaServers.shared.readKept()
+    let known = MediaServers.shared.knownTitles(for: ids)
+    if let sourceID, known.contains(where: { $0.source.kind.rawValue == sourceID }) { return setServerTitles(known) }
     setServerTitles(await MediaServers.shared.titles(for: ids))
+  }
+
+  /// The title on every server, by their own answers.
+  func askEveryServer() async {
+    guard let ids = currentServerIDs else { return }
+    serverIDs = ids
+    setServerTitles(await MediaServers.shared.titles(for: ids))
+  }
+
+  /// What was known of the title turned out wrong: the servers are asked.
+  private func findServerTitlesAgain() async {
+    guard let ids = currentServerIDs else { return }
+    serverIDs = ids
+    // A series' episodes are read with it; a film's file is only missed when it is opened.
+    setServerTitles(await MediaServers.shared.titles(for: ids, rereading: !ids.isSeries))
   }
 
   /// A server was connected or signed out while the page is open.
@@ -89,8 +113,17 @@ extension PlaybackResolver {
 
   func setServerTitles(_ found: [MediaServerTitle]) {
     guard found != allServerTitles else { return }
+    let before = allServerTitles
     allServerTitles = found
-    serverFiles = [:]
+    // The files of what is still the same item stay: the row does not go back to «Проверяю».
+    serverFiles = serverFiles.filter { key, _ in
+      func holder(_ titles: [MediaServerTitle]) -> [String]? {
+        titles.first { $0.source.kind.rawValue == key.sourceID && !$0.items(season: key.season, episode: key.episode).isEmpty }
+          .map { [$0.source.id.uuidString] + $0.items(season: key.season, episode: key.episode) }
+      }
+      guard let now = holder(found) else { return false }
+      return now == holder(before)
+    }
     serverEpisodes = ConnectedEpisodes.index(found)
     var kinds = Set<TVSource.Kind>()
     serverTitles = found.filter { kinds.insert($0.source.kind).inserted }
@@ -102,11 +135,14 @@ extension PlaybackResolver {
                       last: VersionSourceMemory.last(for: titleID))
   }
 
-  /// The server of this service that has the film or the episode.
+  /// The server of this service that has the film or the episode: the one it was last played
+  /// from, else the first.
   func serverTitle(_ sourceID: String, season: Int?, episode: Int?) -> MediaServerTitle? {
-    allServerTitles.first {
+    let holders = allServerTitles.filter {
       $0.source.kind.rawValue == sourceID && !$0.items(season: season, episode: episode).isEmpty
     }
+    guard holders.count > 1, let played = MediaServerPicks.shared.played(for: titleID) else { return holders.first }
+    return holders.first { $0.source.id == played.serverID } ?? holders.first
   }
 
   func serverHas(_ sourceID: String, season: Int?, episode: Int?) -> Bool {
@@ -134,7 +170,8 @@ extension PlaybackResolver {
   }
 
   /// Asks every server what file it has of the film or this episode: quality, voices,
-  /// subtitles, for its row in «Выберите версию». `only`: one service, the one Play opens.
+  /// subtitles, for its row in «Выберите версию». What is known of the files is shown at once,
+  /// then the server's answer. `only`: one service, the one Play opens.
   func probeServers(season: Int?, episode: Int?, only service: String? = nil) {
     for title in serverTitles where service == nil || title.source.kind.rawValue == service {
       let sourceID = title.source.kind.rawValue
@@ -148,7 +185,8 @@ extension PlaybackResolver {
         serverFiles[key] = .missing
         continue
       }
-      serverFiles[key] = .checking
+      let known = MediaServers.shared.knownCopies(of: holder, season: season, episode: episode)
+      serverFiles[key] = known.isEmpty ? .checking : .found(known)
       track { [weak self] in
         let answer: ServerFile
         do {
@@ -169,9 +207,22 @@ extension PlaybackResolver {
   func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil,
                   file: MediaServerCopy? = nil) async -> ServerPlayOutcome {
     if let file { MediaServerPicks.shared.record(file, for: titleID) }
+    let first = await openOnServer(sourceID, season: season, episode: episode)
+    guard case .failed(let failure) = first, failure.reason == .noFile else { return first }
+    // Opened by what was known of the server: the file was added anew, or the episode is new.
+    let before = serverTitle(sourceID, season: season, episode: episode)
+    await findServerTitlesAgain()
+    guard let now = serverTitle(sourceID, season: season, episode: episode), now != before else { return first }
+    return await openOnServer(sourceID, season: season, episode: episode)
+  }
+
+  private func openOnServer(_ sourceID: String, season: Int?, episode: Int?) async -> ServerPlayOutcome {
     guard let item = self.title?.mediaItem,
           let title = serverTitle(sourceID, season: season, episode: episode) else {
       return .failed(ServerPlayFailure(source: TVSource.Kind(rawValue: sourceID)?.title ?? sourceID, reason: .noFile))
+    }
+    guard await MediaServers.shared.answers(title.source) else {
+      return .failed(ServerPlayFailure(source: title.source.kind.title, reason: .noAnswer))
     }
     switch await MediaServers.shared.video(of: title, item: item, season: season, episode: episode) {
     case .play(let video): return .play(asTitle(video, season: season, episode: episode))

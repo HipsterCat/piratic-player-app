@@ -39,17 +39,19 @@ enum HeroTrailerSource {
 
   /// Where a muted preview of `url` starts: TVOE's trailers all open on the TVOE logo, so
   /// past it and a couple of seconds more (Sasha, 2026-12-10). Nil = from the top.
+  /// TVOE's come from its CDN or through our worker (`/v1/trailers/hls/…`, its playlists
+  /// with honest bit rates); known by the CDN's host alone, the worker's opened on the logo
+  /// whenever a trailer restarted by itself (Sasha, 2026-12-25).
   static func introSkip(for url: URL) -> CMTime? {
-    switch url.host() {
-    case "hls.cdn.tvoe.live": return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
-    default: return nil
-    }
+    guard url.host() == "hls.cdn.tvoe.live" || url.path().hasPrefix("/v1/trailers/hls/") else { return nil }
+    return CMTime(seconds: tvoeIntro, preferredTimescale: 600)
   }
 
-  /// The preview's first second for `url`: where an earlier preview found the trailer's
-  /// own picture past its logo (`TrailerIntroMemory`), when later than `start` and this
-  /// is a start, not a resume mid-way.
+  /// The preview's first second for `url`: the source's own `start`, never before the end of
+  /// TVOE's logo (`introSkip`), or where an earlier preview found the trailer's own picture
+  /// (`TrailerIntroMemory`) when that is later. For a start, not a resume mid-way.
   @MainActor static func start(for url: URL, from start: CMTime?) -> CMTime? {
+    let start = [start, introSkip(for: url)].compactMap { $0 }.filter(\.isValid).max()
     let from = start?.seconds ?? 0
     guard from <= 12, let measured = TrailerIntroMemory.seconds(for: url), measured > from + 0.25 else { return start }
     return CMTime(seconds: measured, preferredTimescale: 600)

@@ -51,7 +51,7 @@ struct MediaServerIDs: Hashable, Sendable {
 
 /// A server's films or series by catalogue id. Several items for one id: the same film in a
 /// 4K library and an HD one.
-struct MediaServerIndex: Sendable {
+struct MediaServerIndex: Codable, Equatable, Sendable {
   private(set) var items: [String: [String]] = [:]
 
   mutating func add(_ itemID: String, keys: [String]) {
@@ -65,7 +65,7 @@ struct MediaServerIndex: Sendable {
 }
 
 /// An episode as the server numbers it (TMDB's or TheTVDB's aired order).
-struct MediaServerEpisode: Hashable, Sendable {
+struct MediaServerEpisode: Codable, Hashable, Sendable {
   let season: Int
   let episode: Int
   /// The last episode of a file that holds several.
@@ -108,8 +108,15 @@ struct MediaServerTitle: Hashable, Sendable {
 }
 
 /// One file of a film or an episode on a server.
-struct MediaServerCopy: Hashable, Sendable {
-  struct Voice: Hashable, Sendable {
+struct MediaServerCopy: Codable, Hashable, Sendable {
+  /// What is kept on the device (`MediaServerCache`). Not `subtitles`, whose links carry the
+  /// server's address and token, and not `resumeAt`, which moves on.
+  private enum CodingKeys: String, CodingKey {
+    case itemID, versionID, partID, partPath, container, videoCodec, videoTag, videoBitDepth, width, height, range,
+         bitrate, size, edition, duration, voices, embeddedSubtitles, hasSubtitles
+  }
+
+  struct Voice: Codable, Hashable, Sendable {
     let id: String
     /// The track's own title: a studio («LostFilm»), «Original».
     var name: String?
@@ -136,7 +143,7 @@ struct MediaServerCopy: Hashable, Sendable {
   }
 
   /// Text subtitles inside the file, which Plex adds to the stream one at a time.
-  struct EmbeddedSubtitle: Hashable, Sendable {
+  struct EmbeddedSubtitle: Codable, Hashable, Sendable {
     let id: String
     let language: String
     var isForced = false

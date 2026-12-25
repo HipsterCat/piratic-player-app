@@ -7,6 +7,7 @@
 
 import XCTest
 @testable import PiraticMetadata
+import PiraticMedia
 import PiraticUI
 @testable import Piratic
 
@@ -126,6 +127,42 @@ final class ServerContinueTests: XCTestCase {
     XCTAssertEqual(entry(title).name, "Server", "never named yet")
     let kinopub = ServerContinue.Title(tmdb: "tv/234763", kinopubIDs: [5], name: "Как на Кинопабе")
     XCTAssertEqual(ServerContinue.named(kinopub, by: [row.key: row], before: nil), kinopub)
+  }
+
+  /// One season on the viewer's server: the card says «1 серия», as Кинопаб's do. The count
+  /// is there from the first frame after a relaunch.
+  func testSeasonsOfATitleKinoPubLacksAreKept() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let answer = Data(#"{"results":[{"type":"tv","title":"Слово пацана","ids":{"tmdb":"tv/234763"},"tv":{"seasons":1,"episodes":8}}]}"#.utf8)
+    let row = try XCTUnwrap(CatalogTitlesClient.rows(answer)?.first)
+    let store = SeasonCountStore(directory: directory)
+    XCTAssertTrue(store.learn([row.key: row]))
+    XCTAssertFalse(store.learn([row.key: row]), "nothing new")
+    let relaunched = SeasonCountStore(directory: directory)
+    let count = relaunched.count(of: ExternalTitle(tmdbID: 234763, isSeries: true).itemID)
+    XCTAssertEqual(count, 1)
+    XCTAssertEqual(EpisodeText(season: 1, number: 1, seasonCount: count).text(for: .continueWatchingCard, language: .ru), "1 серия")
+    XCTAssertNil(relaunched.count(of: 82354), "a Кинопаб card has its own seasons")
+  }
+
+  func testACardFromAnySourceHasItsEpisodesFrame() throws {
+    let images = TitleImageRoute(baseURL: URL(string: "https://images.example"), language: "ru")
+    func card(_ id: Int, still: String? = nil, series: Bool = true) -> MediaCard {
+      MediaCard(id: id, posterURL: "", title: "T", progress: 0.1, landscapeImageURL: "https://images.example/wide.jpg",
+                hoverStillURL: still, itemID: id, video: 2, season: series ? 1 : nil, isSeries: series)
+    }
+    func pointed(_ card: MediaCard) -> URL? {
+      HomeCatalog.withEpisodeStill(card, images: images).pointerArtwork(images: images, points: 320, scale: 2)?.primary
+    }
+    let standIn = try XCTUnwrap(pointed(card(ExternalTitle(tmdbID: 234763, isSeries: true).itemID)))
+    XCTAssertEqual(standIn.path, "/img/thumbnail/by/tmdb/tv/234763")
+    XCTAssertTrue(standIn.query?.contains("s=1&e=2") == true)
+    XCTAssertEqual(pointed(card(82354))?.path, "/img/thumbnail/by/kinopub/82354")
+    let own = "https://m.staticpop.net/thumb/0/1/hash/still.jpg"
+    XCTAssertEqual(HomeCatalog.withEpisodeStill(card(82354, still: own), images: images).hoverStillURL, own)
+    XCTAssertNil(HomeCatalog.withEpisodeStill(card(7, series: false), images: images).hoverStillURL)
   }
 
   func testAnEpisodeIsNamedInTheAppsLanguage() {

@@ -1365,7 +1365,7 @@ class HomeCatalog {
     let guest = authState.userState != .authorized
     if isGuest != guest { isGuest = guest }
     ServerContinue.shared.usesKinoPub = !guest
-    if includesContinueWatching { spawn { await ServerContinue.shared.refresh() } }
+    if includesContinueWatching { refreshOtherSources() }
     if isGuest { subscribeForAuth() }
     guard !showsServiceLists else {
       // Leaving a session: the last account's shelves go now, not when TMDB answers.
@@ -1648,6 +1648,14 @@ class HomeCatalog {
     assembleRows()
   }
 
+  /// What the row shows beyond kino.pub's lists: the viewer's servers, and how many seasons
+  /// the series played here from other sources have.
+  private func refreshOtherSources() {
+    spawn { await ServerContinue.shared.refresh() }
+    let played = Array(localProgressStore.lastPlayedByItemID().keys)
+    spawn { await SeasonCountStore.shared.refresh(for: played) }
+  }
+
   /// A watch-family invalidate forces a refresh. Foreground checks the row's TTL
   /// so activity on another device can show up without restarting the app.
   ///
@@ -1655,7 +1663,7 @@ class HomeCatalog {
   /// path is the only network that should run then.
   func refreshContinueWatching(onlyIfStale: Bool = false) async {
     // The viewer's own servers keep their own minute, whatever kino.pub's row does.
-    if includesContinueWatching { spawn { await ServerContinue.shared.refresh() } }
+    if includesContinueWatching { refreshOtherSources() }
     guard includesContinueWatching, authState.userState == .authorized else {
       assembleRows()
       return
@@ -1845,7 +1853,8 @@ class HomeCatalog {
           ?? EpisodeSpoilers.hidesTitle(progress: mutation.progress, isWatched: base.isWatched)
         updatedOverlay = Self.overlayLabel(isSeries: true, season: mutation.season,
                                            episode: mutation.video,
-                                           seasonCount: seasons?.count ?? base.seasonCount,
+                                           seasonCount: seasons?.count ?? base.seasonCount
+                                             ?? SeasonCountStore.shared.count(of: id),
                                            name: hideTitle ? nil : updatedEpisode?.displayName)
       } else if wasBookmarked, !base.isSeries, mutation.progress != nil {
         updatedOverlay = Self.continueReasonLabel(for: .unfinished)
@@ -1863,9 +1872,27 @@ class HomeCatalog {
                                        durationSeconds: updatedEpisode?.duration,
                                        hoverStillURL: hideStill ? nil : updatedEpisode?.thumbnail)
     }
-    return Array(withServerPlaces(painted, localProgressStore: localProgressStore, rules: rules, now: now)
-      .prefix(rules.maxItems))
+    let images = AppContext.shared.metadataService.images
+    return withServerPlaces(painted, localProgressStore: localProgressStore, rules: rules, now: now)
+      .prefix(rules.maxItems).map { withEpisodeStill($0, images: images) }
   }
+
+  /// The card with a frame to bring up under the pointer or in focus, whichever source it
+  /// goes on from: kino.pub sends one with its own episodes only, the rest is our worker's
+  /// still by the title's id. With no still there either the cover stays.
+  static func withEpisodeStill(_ card: MediaCard, images: TitleImageRoute) -> MediaCard {
+    guard card.isSeries, card.hoverStillURL?.isEmpty != false,
+          let season = card.season, let episode = card.video else { return card }
+    let still = if let external = ExternalTitle(itemID: card.itemID) {
+      images.url(.thumbnail, tmdb: external.tmdbKey, width: episodeStillWidth, season: season, episode: episode)
+    } else {
+      images.episodeStill(kinopubID: card.itemID, imdb: card.imdbID, season: season, episode: episode,
+                          pixelWidth: episodeStillWidth, kinopubThumb: nil)
+    }
+    return still.map { card.withHoverStill($0.absoluteString) } ?? card
+  }
+
+  private static let episodeStillWidth = 800
 
   /// `cards` with what the viewer started on their own servers: one card a title, whichever
   /// source has it (`ContinueWatchingServerMerge`).
@@ -1902,8 +1929,9 @@ class HomeCatalog {
   private static func serverCard(_ id: Int, entry: ServerContinue.Entry, over card: MediaCard?) -> MediaCard? {
     let place = entry.place
     let name = EpisodeSpoilers.hidesTitle(progress: place.progress, isWatched: false) ? nil : entry.episodeName
+    let seasonCount = card?.seasonCount ?? SeasonCountStore.shared.count(tmdb: entry.title?.tmdb)
     let label = overlayLabel(isSeries: place.isSeries, season: place.season, episode: place.episode,
-                             seasonCount: card?.seasonCount, name: EpisodeTitle.meaningful(name))
+                             seasonCount: seasonCount, name: EpisodeTitle.meaningful(name))
     var shown: MediaCard
     if let card {
       let wasBookmarked = card.overlayLabel == String(localized: "Bookmarked")
@@ -1922,7 +1950,8 @@ class HomeCatalog {
       guard let cover else { return nil }
       shown = MediaCard(id: id, posterURL: poster?.absoluteString ?? "", title: entry.name,
                         progress: place.progress, landscapeImageURL: cover, overlayLabel: label,
-                        itemID: id, video: place.episode, season: place.season, isSeries: place.isSeries,
+                        itemID: id, video: place.episode, season: place.season, seasonCount: seasonCount,
+                        isSeries: place.isSeries,
                         year: place.year, durationSeconds: place.duration.map { Int($0) }, primaryAction: .play)
       shown.fallbackLandscapeURL = external.flatMap { images.url(.backdrop, tmdb: $0.tmdbKey, width: ArtworkPixelWidth.wideCard) }?
         .absoluteString
@@ -2203,7 +2232,9 @@ class HomeCatalog {
     store.setItems(cards.prefix(ContinueWatchingPreferences.rules.maxItems).map(RowItem.card),
                    for: .continueWatching)
     NotificationCenter.default.post(name: .continueWatchingReplaced, object: nil)
+    let images = metadataService.images
     return Self.withServerPlaces(cards, localProgressStore: localProgressStore, rules: ContinueWatchingPreferences.rules)
+      .map { Self.withEpisodeStill($0, images: images) }
   }
 
   /// Past the sideways row, still short of a years-long abandoned list.
@@ -2795,7 +2826,8 @@ class HomeCatalog {
       .first { $0.number == season }?.episodes
       .first { $0.number == video }
     let localSeasons = local?.item.seasons
-    let seasonCount = (detail?.seasons ?? localSeasons)?.count
+    let seasonCount = (detail?.seasons ?? localSeasons)?.count ?? cached?.seasonCount
+      ?? SeasonCountStore.shared.count(of: item.id)
     let localEpisode = localSeasons?.first { $0.number == season }?.episodes
       .first { $0.number == video }
     let filmVideo = detail?.videos?.first { $0.number == video }

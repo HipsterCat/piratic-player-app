@@ -195,7 +195,7 @@ private struct PiraticAppearancePreferenceModifier: ViewModifier {
   func body(content: Content) -> some View {
 #if DEBUG
     if let forced = LaunchAppearance.forcedColorScheme {
-      content.preferredColorScheme(forced)
+      force(forced, on: content)
     } else {
       apply(content)
     }
@@ -208,9 +208,54 @@ private struct PiraticAppearancePreferenceModifier: ViewModifier {
   private func apply(_ content: Content) -> some View {
     let preference = AppearancePreference(rawValue: rawValue) ?? .system
     if let scheme = preference.preferredColorScheme {
-      content.preferredColorScheme(scheme)
+      force(scheme, on: content)
     } else {
       content
     }
   }
+
+  private func force(_ scheme: ColorScheme, on content: Content) -> some View {
+    content
+#if os(iOS)
+      .modifier(StatusBarOverDarkPage(isLight: scheme == .light))
+#endif
+      .preferredColorScheme(scheme)
+  }
 }
+
+#if os(iOS)
+/// The page on screen is dark under the status bar while the app may be light (the title
+/// page, `PhoneTitlePageBar`). Set by that page, read at the app root.
+struct StatusBarOverDarkKey: PreferenceKey {
+  static let defaultValue = false
+  static func reduce(value: inout Bool, nextValue: () -> Bool) {
+    value = value || nextValue()
+  }
+}
+
+/// Light clock and icons over a dark page with Theme > Light. The root's
+/// `preferredColorScheme` answers for the status bar itself and never asks the page's
+/// navigation bar, as it does with System, so they were black on black (2026-12-25).
+/// Said by the page's own `toolbarColorScheme` it had no effect: only above the navigation
+/// stack. The placement is iOS 27 only; on iOS 26 they stay black.
+private struct StatusBarOverDarkPage: ViewModifier {
+  /// Theme > Light. Under Dark they are light already.
+  let isLight: Bool
+  @State private var isOverDark = false
+
+  func body(content: Content) -> some View {
+#if compiler(>=6.4)
+    // Fixed for the life of the process, so the root keeps its identity.
+    if #available(iOS 27.0, *) {
+      content
+        .toolbarColorScheme(isLight && isOverDark ? .dark : nil, for: .statusBar)
+        .onPreferenceChange(StatusBarOverDarkKey.self) { isOverDark = $0 }
+    } else {
+      content
+    }
+#else
+    content
+#endif
+  }
+}
+#endif

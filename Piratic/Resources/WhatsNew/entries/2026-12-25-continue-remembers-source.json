@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "ru": [
+    "«Продолжить» открывает фильм или серию сразу из того источника, где вы остановились",
+    "Библиотеки Plex и Jellyfin хранятся на устройстве и открываются без загрузки",
+    "Если источник недоступен, приложение сразу скажет почему и предложит другой"
+  ],
+  "en": [
+    "Continue Watching opens right from the source where you stopped",
+    "Plex and Jellyfin libraries are kept on the device and open without loading",
+    "If a source is unavailable, the app says why at once and offers another"
+  ]
+}

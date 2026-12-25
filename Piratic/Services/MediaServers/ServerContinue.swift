@@ -106,6 +106,7 @@ final class ServerContinue {
   /// nobody sees the row then.
   func refresh(olderThan age: TimeInterval = freshness) async {
     startWatching()
+    await MediaServers.shared.readKept()
     if let refreshing { return await refreshing.value }
     guard PlaybackSession.shared.currentManager == nil else { return }
     let sources = TVSourceStore.shared.servers
@@ -135,20 +136,29 @@ final class ServerContinue {
         }
       }
     }
-    await nameTitles()
+    let counted = await nameTitles()
     await nameEpisodes()
-    guard places != before else { return }
+    readAhead()
+    guard places != before || counted else { return }
     save()
     // Home repaints as it does for a fresher list: once the player is gone, if one is up.
     NotificationCenter.default.post(name: .continueWatchingReplaced, object: nil)
   }
 
+  /// The latest places' episodes and files, behind the row.
+  private func readAhead() {
+    let latest = TVSourceStore.shared.servers.flatMap { source in
+      (places[source.id] ?? []).filter { !isDismissed($0.place) }.map { (source: source, place: $0.place) }
+    }.sorted { $0.place.playedAt > $1.place.playedAt }
+    Task { await MediaServers.shared.readAhead(latest) }
+  }
+
   /// Every read asks: a title kino.pub got since goes by its card there. The client keeps an
-  /// answer for hours, so mostly nothing is sent.
-  private func nameTitles() async {
+  /// answer for hours, so mostly nothing is sent. True when a series' season count is news.
+  private func nameTitles() async -> Bool {
     let keys = places.values.flatMap { $0 }.flatMap { Self.queries(for: $0.place) }
     guard !keys.isEmpty, let titles = AppContext.shared.metadataService.catalogTitles,
-          let found = await titles.byAny(keys) else { return }
+          let found = await titles.byAny(keys) else { return false }
     var matched = places.mapValues { entries in
       entries.map { entry in
         var entry = entry
@@ -156,9 +166,9 @@ final class ServerContinue {
         return entry
       }
     }
-    // Those kino.pub lacks have no name in that answer.
-    let nameless = matched.values.flatMap { $0 }.compactMap { $0.title?.name == nil ? $0.title?.tmdb : nil }
-    let rows = nameless.isEmpty ? [:] : await titles.rows(tmdb: nameless) ?? [:]
+    // Those kino.pub lacks have no name in that answer; how many seasons there are, none has.
+    let asked = matched.values.flatMap { $0 }.compactMap { $0.title?.name == nil || $0.place.isSeries ? $0.title?.tmdb : nil }
+    let rows = asked.isEmpty ? [:] : await titles.rows(tmdb: asked) ?? [:]
     for (id, entries) in matched {
       let before = Dictionary((places[id] ?? []).map { ($0.place.itemID, $0.title) }, uniquingKeysWith: { first, _ in first })
       matched[id] = entries.map { entry in
@@ -168,6 +178,7 @@ final class ServerContinue {
       }
     }
     places = matched
+    return SeasonCountStore.shared.learn(rows)
   }
 
   /// The title with our row's names, when it has none of its own; not answered this time, it

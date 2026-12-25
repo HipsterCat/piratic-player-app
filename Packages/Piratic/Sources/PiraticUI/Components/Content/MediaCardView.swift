@@ -122,7 +122,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// The still of the episode or video the card offers, when the card itself draws the
   /// title's wide cover: shown in its place while the pointer is over the card (Sasha,
   /// 2026-10-30).
-  public let hoverStillURL: String?
+  public private(set) var hoverStillURL: String?
 
   /// The title this card belongs to. For an episode card this is the series id;
   /// for a normal poster it matches `id`.
@@ -649,6 +649,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     card.fallbackBackdropURL = fallbackBackdropURL
     card.unavailableNotice = unavailableNotice
     card.trailer = trailer
+    return card
+  }
+
+  public func withHoverStill(_ url: String?) -> MediaCard {
+    var card = self
+    card.hoverStillURL = url
     return card
   }
 

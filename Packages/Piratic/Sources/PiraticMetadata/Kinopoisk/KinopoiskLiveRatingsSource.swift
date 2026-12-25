@@ -46,12 +46,18 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
     meta.debugLog = kinopoisk.log + imdb.log
     if let dto = kinopoisk.dto { Self.apply(dto, to: &meta) }
     if let dto = imdb.dto { Self.applyIMDb(dto, to: &meta) }
+    if !kinopoisk.answered { meta.scoreStates[.kinopoisk] = .unanswered }
+    if !imdb.answered { meta.scoreStates[.imdb] = .unanswered }
     return meta
   }
 
+  /// `answered`: false when the site or the worker could not be reached, which is not the same
+  /// as having no score. A title it has nothing to ask by counts as answered.
+  private typealias Reading = (dto: KinopoiskLiveRatingsDTO?, log: [SourceDebugEntry], answered: Bool)
+
   /// Kinopoisk's page: its own score, its copy of IMDb's, its critics.
   private func kinopoiskRatings(_ identity: MediaIdentity, base: URL,
-                                kinopub: [URLQueryItem]) async -> (dto: KinopoiskLiveRatingsDTO?, log: [SourceDebugEntry]) {
+                                kinopub: [URLQueryItem]) async -> Reading {
     guard let kinopoisk = identity.kinopoisk, kinopoisk > 0 else {
       // A title without kino.pub (TMDB only) has no Kinopoisk id: the worker finds it by the
       // IMDb id (its titles, Wikidata, kinopoiskapiunofficial). The KP score had vanished
@@ -63,7 +69,7 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
       }
       return (nil, [SourceDebugEntry(source: .kinopoiskLive, endpoint: "ratings", url: "(no kinopoisk id)",
                                      proxied: true, succeeded: false,
-                                     responseBody: "Skipped — no Kinopoisk or IMDb id on this title.")])
+                                     responseBody: "Skipped — no Kinopoisk or IMDb id on this title.")], true)
     }
     return await fetch(path: "v1/ratings/kinopoisk/\(kinopoisk)", base: base, query: kinopub,
                        cacheKey: "kinopoiskLive/\(kinopoisk)", endpoint: "ratings",
@@ -72,19 +78,19 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
 
   /// IMDb's own score, as IMDb shows it now.
   private func imdbRatings(_ identity: MediaIdentity, base: URL,
-                           kinopub: [URLQueryItem]) async -> (dto: KinopoiskLiveRatingsDTO?, log: [SourceDebugEntry]) {
-    guard let imdb = identity.imdb, imdb.hasPrefix("tt"), imdb.count > 2 else { return (nil, []) }
+                           kinopub: [URLQueryItem]) async -> Reading {
+    guard let imdb = identity.imdb, imdb.hasPrefix("tt"), imdb.count > 2 else { return (nil, [], true) }
     return await fetch(path: "v1/ratings/imdb/\(imdb)", base: base, query: kinopub,
                        cacheKey: "imdbLive/\(imdb)", endpoint: "imdb",
                        missing: "IMDb has no rating for this title yet.")
   }
 
   private func fetch(path: String, base: URL, query: [URLQueryItem], cacheKey: String, endpoint: String,
-                     missing: String) async -> (dto: KinopoiskLiveRatingsDTO?, log: [SourceDebugEntry]) {
+                     missing: String) async -> Reading {
     var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)
     // The worker files the scores under our kino.pub title (title_key / title_score).
     if !query.isEmpty { components?.queryItems = query }
-    guard let url = components?.url else { return (nil, []) }
+    guard let url = components?.url else { return (nil, [], true) }
     let start = ContinuousClock().now
     let entry = await cache.deduped(key: cacheKey, ttl: Self.ttl, serveStale: true) { [client] in
       do {
@@ -102,11 +108,11 @@ public final class KinopoiskLiveRatingsSource: MetadataSource, Sendable {
         source: .kinopoiskLive, endpoint: endpoint, url: url.absoluteString, proxied: true, succeeded: false,
         responseBody: entry == nil ? "No response — network error or the worker could not reach the source."
           : missing,
-        elapsedMilliseconds: elapsed)])
+        elapsedMilliseconds: elapsed)], entry != nil)
     }
     return (dto, [SourceDebugEntry(
       source: .kinopoiskLive, endpoint: endpoint, url: url.absoluteString, proxied: true, succeeded: true,
-      responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)])
+      responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)], true)
   }
 
   /// IMDb's own reading over Kinopoisk's copy of it when it has at least as many votes.
@@ -213,6 +219,13 @@ extension KinopoiskLiveRatingsSource: RatingsBundleMember {
     meta.debugLog = log
     if let dto = kinopoisk.value { Self.apply(dto, to: &meta) }
     if let dto = imdb.value { Self.applyIMDb(dto, to: &meta) }
+    for (key, site) in [("kinopoisk", TitleMetadata.ScoreSite.kinopoisk), ("imdb", .imdb)] {
+      switch bundle.outcome(key) {
+      case .pending?, .noAnswer?: meta.scoreStates[site] = .unanswered
+      case .body? where bundle.missing.contains(key): meta.scoreStates[site] = .unanswered
+      default: break
+      }
+    }
     return meta
   }
 }

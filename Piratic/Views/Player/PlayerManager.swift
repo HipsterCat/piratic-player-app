@@ -1673,7 +1673,7 @@ class PlayerManager: ObservableObject {
       isPreparing: playbackState == .preparing, sawFirstFrame: hasPlayed, isStubClip: isStubClip
     ), playsTitle, !staysOnPickedSource else { return false }
     triedAlternativeIDs.insert(currentAlternativeID)
-    let candidates = failureAlternatives
+    let candidates = failureAlternatives.filter { !$0.needsPick }
     guard let nextID = PlaybackStartup.nextCandidate(tried: triedAlternativeIDs, among: candidates.map(\.id)),
           let alternative = candidates.first(where: { $0.id == nextID }) else { return false }
     Logger.app.notice(
@@ -4416,6 +4416,9 @@ extension PlayerManager {
           do {
             let resolved = try await MediaCardMenuCoordinator.resolve(card, using: contentService)
             self?.onPlay?(resolved.playable)
+          } catch let unavailable as SourceUnavailable {
+            // The player says why and offers the other sources.
+            self?.onPlay?(DeferredCardPlayback(card: card, failure: unavailable))
           } catch {
             Logger.app.error("Up Next: could not open item \(card.itemID): \(error.localizedDescription)")
           }
