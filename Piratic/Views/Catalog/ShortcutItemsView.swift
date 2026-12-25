@@ -1007,6 +1007,119 @@ struct GuestListView: View {
   }
 }
 
+#if !os(tvOS)
+/// «Трейлеры и тизеры» in full, behind the row's «›»: the row's own cards in its order (soonest
+/// first), so no Sort and no list layout. A still plays its trailer with sound, its caption opens
+/// the title; under the pointer the trailer plays on the still, as in the row. tvOS rows have
+/// no «›».
+struct TrailersListView: View {
+  let title: String
+
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(ErrorHandler.self) private var errorHandler
+  @EnvironmentObject private var authState: AuthState
+  @Environment(\.openURL) private var openURL
+  @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  @State private var cards: [MediaCard]
+  @State private var items: [Int: MediaItem]
+  @State private var loadFailed = false
+  @State private var hasLoaded: Bool
+  /// Made with the cards: the page may be built many times before it is ever shown.
+  @State private var trailer: HomeHeroTrailer?
+
+  init(title: String, seed: HomeCatalog.GuestListSeed?) {
+    self.title = title
+    _cards = State(initialValue: seed?.cards ?? [])
+    _items = State(initialValue: seed?.items ?? [:])
+    _hasLoaded = State(initialValue: seed != nil)
+  }
+
+  var body: some View {
+    content
+      .platformNavigationTitle(title)
+      .background(Color.Piratic.background)
+      .environment(\.railVideo, trailer)
+      .environment(\.railVideoIsActive, isFront)
+      .task {
+        cardMenu.bind(errorHandler: errorHandler)
+        if !hasLoaded { await load() }
+        prepareTrailer()
+      }
+      .task { await cardMenu.refreshFolders() }
+      .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  /// Nothing pushed over the page.
+  private var isFront: Bool {
+    navigationState.path(for: navigationState.selectedTab).wrappedValue.last == HomeCatalog.trailersPage(title: title)
+  }
+
+  @ViewBuilder
+  private var content: some View {
+    if !cards.isEmpty {
+      MediaCardsListView(
+        cards: cards,
+        onLoadMoreContent: { _ in },
+        navigationLinkProvider: { route(to: $0) },
+        onPlay: { card in cardMenu.playTrailer(card) { navigationState.push($0) } },
+        contextMenuProvider: { menuEntries(for: $0) }
+      )
+    } else if loadFailed {
+      UnavailableView(title: "Couldn't Load",
+                      systemImage: "wifi.exclamationmark",
+                      message: "Check your connection and try again.".localized,
+                      retryTitle: "Try Again",
+                      onRetry: { Task { await load() } })
+    } else if hasLoaded {
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+    } else {
+      LoadingIndicatorView()
+    }
+  }
+
+  private func route(to card: MediaCard) -> Route {
+    items[card.id].map { .details($0) } ?? .detailsById(card.itemID)
+  }
+
+  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    let youTube = MediaCardContextMenus.youTubeEntries(for: card, menu: cardMenu)
+    if ExternalTitle(itemID: card.id) != nil {
+      return youTube + MediaCardContextMenus.externalEntries(
+        for: card, menu: cardMenu,
+        onGoToTitle: { navigationState.push(route(to: card)) },
+        openURL: { openURL($0) },
+        pushRoute: { navigationState.push($0) })
+    }
+    return youTube + MediaCardContextMenus.entries(
+      for: card, surface: .shelf, menu: cardMenu,
+      pushRoute: { navigationState.push($0) },
+      openURL: { openURL($0) },
+      onPlay: { cardMenu.play(card, navigation: navigationState) })
+  }
+
+  private func load() async {
+    loadFailed = false
+    let entries = await HomeCatalog.trailersList(metadata: AppContext.shared.metadataService,
+                                                 isGuest: authState.userState != .authorized)
+    guard !Task.isCancelled else { return }
+    guard let entries else {
+      loadFailed = true
+      return
+    }
+    for entry in entries { items[entry.card.id] = entry.item }
+    cards = entries.map(\.card)
+    hasLoaded = true
+    prepareTrailer()
+  }
+
+  private func prepareTrailer() {
+    guard trailer == nil, !cards.isEmpty else { return }
+    let byID = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    trailer = HomeCatalog.trailerPlayer(metadata: AppContext.shared.metadataService) { byID[$0] }
+  }
+}
+#endif
+
 /// How an opened guest list orders what it has loaded (its Sort menu). The list's own
 /// order first: a franchise in story order, a curator's ranking.
 enum GuestListItemSort: String, CaseIterable, Hashable {

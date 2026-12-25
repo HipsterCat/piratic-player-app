@@ -393,6 +393,7 @@ public struct MediaCardsListView: View {
     }
 #if !os(tvOS)
     .remembersScroll()
+    .modifier(RailTrailerTracking(cards: cards, isGrid: true))
 #endif
 
     .onGeometryChange(for: CGFloat.self) { proxy in

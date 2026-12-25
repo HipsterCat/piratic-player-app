@@ -1043,18 +1043,19 @@ class HomeCatalog {
   /// `@ObservationIgnored`: same `lazy` rule as `heroTrailer`.
   @ObservationIgnored
   lazy var rowTrailer: HomeHeroTrailer = {
-    let trailer = HomeHeroTrailer(leadIn: .zero)
-    trailer.resolve = { [weak self] cardID in
-      guard let self, let card = self.shownTrailer(cardID), let asked = card.trailer else { return nil }
-      return await self.rowTrailerStream(asked)
-    }
-    trailer.titleFor = { [weak self] cardID in self?.shownTrailer(cardID)?.title ?? "" }
-    return trailer
+    Self.trailerPlayer(metadata: metadataService) { [weak self] in self?.shownTrailer($0) }
   }()
 
-  /// Called straight from `resolve`, it does not compile: `lazy` loses the closure's isolation.
-  private func rowTrailerStream(_ asked: MediaCardTrailer) async -> HeroTrailerStream? {
-    await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadataService)
+  /// Plays the cards of the trailers' row, or of its page (`TrailersListView`), over their stills.
+  static func trailerPlayer(metadata: MetadataService,
+                            card: @escaping @MainActor (Int) -> MediaCard?) -> HomeHeroTrailer {
+    let trailer = HomeHeroTrailer(leadIn: .zero)
+    trailer.resolve = { cardID in
+      guard let asked = card(cardID)?.trailer else { return nil }
+      return await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadata)
+    }
+    trailer.titleFor = { card($0)?.title ?? "" }
+    return trailer
   }
 
   private func shownTrailer(_ id: Int) -> MediaCard? {
@@ -1715,7 +1716,8 @@ class HomeCatalog {
         break
       case .trailers:
         guard !trailerCards.isEmpty else { continue }
-        assembled.append(MediaRow(id: spec.id, title: spec.title, cards: trailerCards))
+        assembled.append(MediaRow(id: spec.id, title: spec.title, cards: trailerCards,
+                                  destination: Self.trailersPage(title: spec.title)))
       case .collections:
         let collectionsCards = store.cards(.collections)
         if !collectionsCards.isEmpty {
@@ -3273,6 +3275,7 @@ class HomeCatalog {
   private func seedListPages(_ all: [MediaRow], shown: [MediaRow]) {
     let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
     for row in all {
+      // The trailers hand their page the cards as they are fetched (`seedTrailersPage`).
       guard let list = serviceLists.first(where: { $0.id == row.id }), !list.isTrailers,
             !row.cards.isEmpty else { continue }
       // With kino.pub the row holds its own cards, which have no item for the page to list:
@@ -3479,7 +3482,9 @@ class HomeCatalog {
       if list.isTrailers {
         let entries = trailerEntries(answered.shown, images: images)
         for entry in entries { items[entry.card.id] = entry.item }
-        built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card)))
+        Self.seedTrailersPage(entries)
+        built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
+                              destination: Self.trailersPage(title: title)))
         continue
       }
       let entries = listEntries(answered.shown, images: images)
@@ -3587,15 +3592,40 @@ class HomeCatalog {
     let entries = trailerEntries(titles, images: metadataService.images)
     for entry in entries { guestItems[entry.card.id] = entry.item }
     trailerCards = entries.map(\.card)
+    Self.seedTrailersPage(entries)
+  }
+
+  /// The row's «›»: every trailer of the list in a grid (`TrailersListView`).
+  static func trailersPage(title: String) -> Route {
+    .tmdbList(path: trailersPath, title: title, coming: true, fromRow: true)
+  }
+
+  /// The page opens on the row's cards. The list is one page: there is no next one to ask.
+  private static func seedTrailersPage(_ entries: [(card: MediaCard, item: MediaItem?)]) {
+    guard !entries.isEmpty else { return }
+    let items = Dictionary(entries.compactMap { entry in entry.item.map { (entry.card.id, $0) } },
+                           uniquingKeysWith: { first, _ in first })
+    guestListSeeds[trailersPath] = GuestListSeed(cards: entries.map(\.card), items: items, nextPage: 2, reachedEnd: true)
+  }
+
+  /// The list for its page when no row has it. Nil when the worker did not answer.
+  static func trailersList(metadata: MetadataService, isGuest: Bool) async -> [(card: MediaCard, item: MediaItem?)]? {
+    guard let lookup = metadata.catalogTitles, let titles = await trailerTitles(lookup) else { return nil }
+    return trailerEntries(titles, images: metadata.images, isGuest: isGuest)
   }
 
   private func trailerEntries(_ titles: [CatalogTitlesClient.ListTitle],
                               images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
+    Self.trailerEntries(titles, images: images, isGuest: isGuest)
+  }
+
+  private static func trailerEntries(_ titles: [CatalogTitlesClient.ListTitle], images: TitleImageRoute,
+                                     isGuest: Bool) -> [(card: MediaCard, item: MediaItem?)] {
     var seen = Set<Int>()
     return titles.compactMap { title in
-      guard let entry = listEntries([title], images: images).first,
+      guard let entry = listEntries([title], images: images, isGuest: isGuest).first,
             seen.insert(entry.card.id).inserted else { return nil }
-      return (Self.trailerCard(entry.card, title: title), entry.item)
+      return (trailerCard(entry.card, title: title), entry.item)
     }
   }
 
