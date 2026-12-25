@@ -104,5 +104,96 @@ final class TVHeroActionRowTests: XCTestCase {
     XCTAssertEqual(row.fittingSize, CGSize(width: TVHeroButtonStyle.circleSide * 2 + MediaActionMetrics.rowSpacing,
                                            height: TVHeroButtonStyle.circleSide))
   }
+
+  // MARK: Room
+
+  /// The longest row: a started episode of a followed series, in Russian.
+  private func longest() -> [TVHeroAction] {
+    var play = action(.play, .playPill, title: "Продолжить")
+    play.appearance.progress = 0.1
+    return [play, action(.markWatched, .pill, title: "Просмотрено"), action(.trailer, .pill, title: "Трейлер"),
+            action(.bookmark), action(.follow), action(.shuffle), action(.more)]
+  }
+
+  /// Lays the row out as SwiftUI does: asks for its size in `width`, then sets it.
+  private func lay(_ row: TVHeroActionRowView, in width: CGFloat) {
+    row.frame = CGRect(origin: .zero, size: row.size(in: width))
+    row.setNeedsLayout()
+    row.layoutIfNeeded()
+  }
+
+  private func shown(in row: TVHeroActionRowView) -> [MediaActionID] {
+    buttons(in: row).filter { !$0.isHidden }.map(\.action.id)
+  }
+
+  /// A row wider than its place pushed the whole title page past the screen's left margin.
+  func testRowIsNeverWiderThanItsPlace() {
+    let row = TVHeroActionRowView()
+    row.apply(longest(), entry: .play)
+    let full = row.size(in: nil).width
+    XCTAssertEqual(row.fittingSize.width, full, accuracy: 2)
+    for width in stride(from: full, through: 700, by: -20) {
+      XCTAssertLessThanOrEqual(row.size(in: width).width, width)
+      lay(row, in: width)
+      XCTAssertLessThanOrEqual(row.fittingSize.width, width + 2, "\(shown(in: row)) in \(width)")
+    }
+    XCTAssertEqual(row.size(in: 0).width, 0)
+    XCTAssertEqual(row.size(in: .infinity).width, full)
+  }
+
+  /// Trailer first, then the checkmark's label, then Shuffle; all are back with the room.
+  func testWhatGivesWayFirst() throws {
+    let row = TVHeroActionRowView()
+    row.apply(longest(), entry: .play)
+    let full = row.size(in: nil).width
+    let mark = try XCTUnwrap(buttons(in: row).first { $0.action.id == .markWatched })
+
+    lay(row, in: full - 10)
+    XCTAssertEqual(shown(in: row), [.play, .markWatched, .bookmark, .follow, .shuffle, .more])
+    XCTAssertEqual(mark.configuration?.title, "Просмотрено")
+
+    lay(row, in: row.bounds.width - 10)
+    XCTAssertEqual(shown(in: row), [.play, .markWatched, .bookmark, .follow, .shuffle, .more])
+    XCTAssertNil(mark.configuration?.title)
+    XCTAssertEqual(mark.bounds.width, TVHeroButtonStyle.circleSide, accuracy: 1)
+    XCTAssertEqual(mark.accessibilityLabel, "Просмотрено")
+
+    lay(row, in: row.bounds.width - 10)
+    XCTAssertEqual(shown(in: row), [.play, .markWatched, .bookmark, .follow, .more])
+
+    lay(row, in: full)
+    XCTAssertEqual(shown(in: row), longest().map(\.id))
+    XCTAssertEqual(mark.configuration?.title, "Просмотрено")
+    XCTAssertEqual(row.fittingSize.width, full, accuracy: 2)
+  }
+
+  /// The checkmark's spinner is narrower than its label: Trailer must not come for a moment.
+  func testLoadingBringsNothingBack() {
+    let row = TVHeroActionRowView()
+    var actions = longest()
+    row.apply(actions, entry: .play)
+    let width = row.size(in: nil).width - 10
+    lay(row, in: width)
+    let before = shown(in: row)
+    actions[1].appearance.isLoading = true
+    row.apply(actions, entry: .play)
+    lay(row, in: width)
+    XCTAssertEqual(shown(in: row), before)
+  }
+
+  /// The button the viewer has open stays under their hand; it goes once they are done.
+  func testAButtonInUseIsNotTakenAway() throws {
+    let row = TVHeroActionRowView()
+    row.apply(longest(), entry: .play)
+    let full = row.size(in: nil).width
+    lay(row, in: full)
+    let trailer = try XCTUnwrap(buttons(in: row).first { $0.action.id == .trailer })
+    trailer.onMenuWillShow?()
+    lay(row, in: full - 10)
+    XCTAssertFalse(trailer.isHidden)
+    trailer.onMenuDidEnd?()
+    lay(row, in: full - 10)
+    XCTAssertTrue(trailer.isHidden)
+  }
 }
 #endif

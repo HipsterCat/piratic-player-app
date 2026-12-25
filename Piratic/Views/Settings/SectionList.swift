@@ -52,7 +52,8 @@ enum SectionList: Hashable {
   @MainActor var title: String {
     switch self {
     case .tabs: "Settings_Tabs".localized
-    case .home: "Home".localized
+    // The shelves of Кинопаб's own page; Home is made of every service's.
+    case .home: "Collection_SourceName".localized
     case .movies: "Movies".localized
     case .series: "Series".localized
     case .service(let page): page.title

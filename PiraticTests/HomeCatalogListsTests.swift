@@ -307,6 +307,27 @@ final class HomeCatalogListsTests: XCTestCase {
     }
   }
 
+  func testHomesCommonRowsTakeServicesInTurnsAndEachTitleOnce() {
+    func card(_ id: Int, _ title: String, year: Int?) -> MediaCard {
+      MediaCard(id: id, posterURL: "", title: title, year: year)
+    }
+    let mixed = HomeCatalog.mixed([
+      [card(1, "A", year: 2026), card(2, "B", year: 2026)],
+      [card(-5, "a", year: 2026), card(-6, "B", year: 2025), card(1, "A", year: 2026)],
+    ])
+    // The same name and year is one title; another year is another title.
+    XCTAssertEqual(mixed.map(\.id), [1, 2, -6])
+    XCTAssertFalse(HomeMix.novelties.admits(card(1, "A", year: 1994)))
+    for mix in HomeMix.allCases {
+      XCTAssertNotNil(HomeCatalog.homeSectionSpecsByID[mix.kinopubSection])
+      XCTAssertNotEqual(mix.titleKey.localized, "NewEpisodesTitle")
+      for service in ServicePage.allCases {
+        // Only lists the service's own page shows too.
+        XCTAssertTrue(Set(mix.paths(of: service)).isSubset(of: service.lists.map(\.path)), service.rawValue)
+      }
+    }
+  }
+
   func testServicePlacesAreAGroupOfTheirOwn() {
     let services = SidebarPlace.places(in: .services)
     XCTAssertEqual(services.compactMap(\.service), ServicePage.allCases)

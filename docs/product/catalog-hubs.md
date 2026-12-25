@@ -32,7 +32,8 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
 - **prd** — The bar names a person, a studio or a tag only once the name on the page has scrolled away,
   as on the title page (Sasha, 2026-12-25).
 - **prd** — On Apple TV a person's page has the same parts as elsewhere: the portrait, name, roles and
-  dates, «Подписаться», the filters with their numbers, «Скоро» and «Вышедшие» (Sasha, 2026-12-25). The
+  dates, «Подписаться», the filters with their numbers, «Скоро» and «Вышедшие», the part under each
+  poster (Sasha, 2026-12-25). The
   header itself never takes focus: its buttons do, and the page opens at its top on «Подписаться».
 - **idea** — There the whole biography is behind a button of its own beside «Подписаться», and there is
   no grid and list switch: every page of titles on Apple TV is a grid.

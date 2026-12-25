@@ -566,12 +566,12 @@ struct PersonItemsView: View {
     let coming = creditsResolved ? shownComing : []
     if !coming.isEmpty {
       sections.append(.posters(id: "coming", title: "Coming soon".localized, count: coming.count.formatted(),
-                               caption: .always, cards: coming))
+                               caption: .alwaysWithPart, cards: coming))
     }
     if !cards.isEmpty {
       sections.append(.posters(id: "credits", title: coming.isEmpty ? nil : "Person_Released".localized,
                                count: coming.isEmpty ? nil : cards.count.formatted(),
-                               flow: .grid, caption: .always,
+                               flow: .grid, caption: .alwaysWithPart,
                                loadsMore: catalog.hasMorePages, cards: cards))
     }
     return sections

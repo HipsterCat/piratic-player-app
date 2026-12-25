@@ -21,6 +21,8 @@ final class LibraryModel: ObservableObject {
   /// Library always has a selection; `.watchlist` is the product default when there
   /// is nothing remembered or the remembered folder is gone.
   @Published var selection: LibrarySection = .watchlist
+  /// Whether «Не на Кинопабе» has anything to list (`LibrarySection.notOnKinopub`).
+  @Published private(set) var showsNotOnKinopub = false
   @Published private(set) var foldersFailed = false
   @Published private(set) var foldersError: Error?
 
@@ -42,10 +44,6 @@ final class LibraryModel: ObservableObject {
   private var bag = Set<AnyCancellable>()
 
   private static let selectionKey = "libraryLastSection"
-  /// The one section this model shows when a TV sidebar row is the Library section
-  /// itself (Подписки, Недосмотрено, История, a folder): no list of sections beside it,
-  /// and nothing remembered — the row is the selection.
-  let pinned: LibrarySection?
   /// «Моё» without Кинопаб (Apple TV): the same shell, its rows this device's own
   /// Закладки and История (Sasha, 2026-12-16: «Моё» stays the page he knows).
   let isGuest: Bool
@@ -59,9 +57,7 @@ final class LibraryModel: ObservableObject {
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
        defaults: UserDefaults = .standard,
-       pinned: LibrarySection? = nil,
        isGuest: Bool = false) {
-    self.pinned = pinned
     self.isGuest = isGuest
     self.contentService = contentService
     self.actionsService = actionsService
@@ -69,26 +65,35 @@ final class LibraryModel: ObservableObject {
     self.errorHandler = errorHandler
     self.store = store
     self.defaults = defaults
-    if let pinned {
-      selection = pinned
-    } else if let saved = defaults.string(forKey: Self.selectionKey),
+    if let saved = defaults.string(forKey: Self.selectionKey),
        let section = LibrarySection(persistenceID: saved),
        // A remembered Downloads selection outlives the flag being turned off.
        section != .downloads || FeatureFlags.downloadsEnabled {
       selection = section
     }
-    if isGuest, pinned == nil, !Self.guestSections.contains(selection) {
+    if isGuest, !Self.guestSections.contains(selection) {
       selection = .allBookmarks
     }
+#if os(tvOS)
+    LocalBookmarkStore.shared.$hasBookmarks
+      .receive(on: RunLoop.main)
+      .sink { [weak self] any in
+        guard let self, !self.isGuest else { return }
+        self.showsNotOnKinopub = any
+        if !any, self.selection == .notOnKinopub { self.selection = .watchlist }
+      }
+      .store(in: &bag)
+#endif
   }
 
   // MARK: - Sidebar contents
 
   /// Every row the sidebar draws: Подписки, Продолжить, Все закладки, folders,
-  /// История at the bottom.
+  /// «Не на Кинопабе» while there is any, История at the bottom.
   var sections: [LibrarySection] {
     if isGuest { return Self.guestSections }
-    return LibrarySection.leadingFixed + folders.map { .folder($0.id) } + LibrarySection.trailingFixed
+    return LibrarySection.leadingFixed + folders.map { .folder($0.id) }
+      + (showsNotOnKinopub ? [.notOnKinopub] : []) + LibrarySection.trailingFixed
   }
 
   func title(for section: LibrarySection) -> String {
@@ -108,7 +113,7 @@ final class LibraryModel: ObservableObject {
     case .folder(let id):
       guard let value = folders.first(where: { $0.id == id })?.count, !value.isEmpty else { return nil }
       return value
-    case .allBookmarks where isGuest:
+    case .allBookmarks where isGuest, .notOnKinopub:
       let total = LocalBookmarkStore.shared.bookmarks.count
       return total > 0 ? "\(total)" : nil
     case .allBookmarks:
@@ -132,7 +137,7 @@ final class LibraryModel: ObservableObject {
     case .allBookmarks:
       let total = folders.compactMap { Int($0.count) }.reduce(0, +)
       return total > 0 ? "\(total)" : (cards.isEmpty ? nil : "\(cards.count)")
-    case .unwatched, .history, .downloads:
+    case .unwatched, .history, .downloads, .notOnKinopub:
       return cards.isEmpty ? nil : "\(cards.count)"
     }
   }
@@ -143,11 +148,11 @@ final class LibraryModel: ObservableObject {
   /// keep their own day name. A narrowed grid counts what it shows, not the folder.
   func headerTitle(for section: LibrarySection, cards: [MediaCard], isFiltered: Bool = false) -> String {
     switch section {
-    case .folder where isFiltered, .allBookmarks where isFiltered:
+    case .folder where isFiltered, .allBookmarks where isFiltered, .notOnKinopub where isFiltered:
       return cards.isEmpty ? title(for: section) : TotalCountText(cards.count).formatted()
     case .unwatched:
       return cards.isEmpty ? title(for: section) : UnfinishedCountText(cards.count).formatted()
-    case .folder, .allBookmarks:
+    case .folder, .allBookmarks, .notOnKinopub:
       guard let raw = headerCount(for: section, cards: cards), let count = Int(raw) else {
         return title(for: section)
       }
@@ -195,7 +200,7 @@ final class LibraryModel: ObservableObject {
   /// A remembered folder can be deleted from another device between launches; fall
   /// back to the default rather than showing a section that no longer exists.
   private func validateSelection() {
-    guard pinned == nil, case .folder(let id) = selection else { return }
+    guard case .folder(let id) = selection else { return }
     guard !folders.isEmpty || !foldersFailed else { return }
     if folders.contains(where: { $0.id == id }) == false {
       selection = .watchlist
@@ -204,7 +209,6 @@ final class LibraryModel: ObservableObject {
 
   func select(_ section: LibrarySection) {
     selection = section
-    guard pinned == nil else { return }
     defaults.set(section.persistenceID, forKey: Self.selectionKey)
   }
 
@@ -271,7 +275,7 @@ final class LibraryModel: ObservableObject {
     Task {
       do {
         try await actionsService.removeBookmarkFolder(id: id)
-        if selection == .folder(id), pinned == nil {
+        if selection == .folder(id) {
           select(.watchlist)
         }
         store.invalidate(family: .bookmarks)

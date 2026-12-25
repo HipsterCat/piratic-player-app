@@ -75,7 +75,18 @@ public enum TVPageFlow: Hashable, Sendable {
 public enum TVPageCaption: Hashable, Sendable {
   case onFocus
   case always
+  /// Always, with a third line under a cover: the part a person had in it (`MediaCard.creditRole`).
+  case alwaysWithPart
   case never
+
+  /// The lines under a cover.
+  var lineCount: Int {
+    switch self {
+    case .never: return 0
+    case .onFocus, .always: return 2
+    case .alwaysWithPart: return 3
+    }
+  }
 }
 
 public struct TVPageChip: Identifiable, Hashable, Sendable {
