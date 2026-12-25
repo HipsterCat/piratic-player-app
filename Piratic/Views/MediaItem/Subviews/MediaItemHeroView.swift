@@ -6070,7 +6070,6 @@ struct WhereToWatchTVSheet: View {
   var pick: (WatchOffer) -> Void = { _ in }
 
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.openURL) private var openURL
   @FocusState private var focusedID: String?
 
   private static let kinoPubID = "kinopub"
@@ -6140,9 +6139,9 @@ struct WhereToWatchTVSheet: View {
               dismiss()
               return
             }
-            guard let link else { return }
-            dismiss()
-            openURL(link)
+            // Its page may still be claimed by the service's app; if nothing opens, the list
+            // stays, its row already says there is no app.
+            Task { if await WatchServiceApp.open(offer) { dismiss() } }
           } label: {
             row(title: offer.provider.name,
                 caption: plays ? WatchOfferText.caption(offer, country: country, inApp: true)

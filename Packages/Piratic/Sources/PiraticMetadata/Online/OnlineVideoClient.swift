@@ -164,6 +164,18 @@ public enum OnlineVideoClient {
     return try? JSONDecoder().decode(OnlineFilm.self, from: data)
   }
 
+  /// Whether the service's file server gives the stream to this device: a link can be handed
+  /// out and its playlist still refused by address.
+  public static func answers(_ stream: OnlineStream, session: URLSession = .shared) async -> Bool {
+    var request = URLRequest(url: stream.url)
+    request.timeoutInterval = 8
+    stream.headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+    if !stream.isHLS { request.setValue("bytes=0-1", forHTTPHeaderField: "Range") }
+    guard let (_, response) = try? await session.data(for: request),
+          let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+    return (200..<300).contains(status)
+  }
+
   // MARK: Rutube
 
   /// Rutube's HLS for a video (`/api/play/options/{id}/`), nil when it refuses (abroad: a geo stub).

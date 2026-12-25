@@ -3082,6 +3082,7 @@ struct MediaItemView: View {
   private func playOnline(_ offer: WatchOffer) async {
     var page = offer.url
     var failure = String(localized: "MediaItem_OnlinePlayFailed")
+    await itemModel.resolver.ensureOnlineEpisodes()
     switch itemModel.resolver.onlineChoice(offer) {
     case .noEpisode(let season, let episode):
       errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),

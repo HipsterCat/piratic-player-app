@@ -94,8 +94,16 @@ extension PlaybackResolver {
     return .pick(OnlinePick(video: video, season: numbers.season, episode: numbers.episode))
   }
 
+  /// The episode list for a press that came before it, or after the worker failed to give it.
+  func ensureOnlineEpisodes() async {
+    guard onlineEpisodes == nil, let identity, identity.isSeries else { return }
+    let found = await Self.findOnlineEpisodes(identity)
+    if onlineEpisodes == nil { onlineEpisodes = found }
+  }
+
+  /// Nil also when the stream itself is refused here, so the caller can open the service's app.
   func onlinePlay(_ pick: OnlinePick) async -> ExternalVideo? {
-    await onlinePlay(pick.video, season: pick.season, episode: pick.episode)
+    await onlinePlay(pick.video, season: pick.season, episode: pick.episode, checksStream: true)
   }
 
   /// The film from the service it was last watched on, found again (a card's Play).
@@ -110,7 +118,8 @@ extension PlaybackResolver {
     return nil
   }
 
-  private func onlinePlay(_ video: OnlineVideo, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+  private func onlinePlay(_ video: OnlineVideo, season: Int? = nil, episode: Int? = nil,
+                          checksStream: Bool = false) async -> ExternalVideo? {
     let stream: OnlineStream?
     let name: String
     let sourceKey: String
@@ -126,6 +135,7 @@ extension PlaybackResolver {
       sourceKey = "online-rutube-\(id)"
     }
     guard let stream else { return nil }
+    if checksStream, await !OnlineVideoClient.answers(stream) { return nil }
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: name,
                                  streamURL: stream.url, userAgent: nil, sourceKey: sourceKey,
                                  isHLS: stream.isHLS, pageURL: video.page, httpHeaders: stream.headers),
