@@ -54,6 +54,10 @@ enum TopShelfRouter {
         // The viewer may have moved on while the details loaded.
         guard navigation.mainRoutes == [.detailsById(itemID)] else { return }
         navigation.showPlayer(.titlePlayer(playable, token: UUID()), on: .home)
+      } catch let unavailable as SourceUnavailable {
+        guard navigation.mainRoutes == [.detailsById(itemID)] else { return }
+        // The player says why and offers the other sources.
+        navigation.showPlayer(.player(DeferredCardPlayback(card: card, failure: unavailable), token: UUID()), on: .home)
       } catch {
         Logger.app.error("TopShelf: could not resolve \(itemID) for playback: \(error)")
       }

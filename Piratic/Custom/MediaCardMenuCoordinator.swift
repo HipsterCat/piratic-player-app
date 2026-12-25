@@ -36,6 +36,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   /// The title a card's «Скачать» is downloading: a series' episodes sheet over it, or a
   /// film's quality/cellular/no-room questions (`CardDownloadHost`).
   @Published var downloadModel: MediaItemModel?
+  /// The source a card goes on in gave nothing: the reason, and the other sources to pick from.
+  @Published var unavailableSource: UnavailableSource?
   /// A series' «Скачать» opens the detail page's episodes sheet.
   @Published var showsDownloadSheet = false
   /// Views on screen that present what «Скачать» opens (`CardDownloadHost`). A screen
@@ -197,9 +199,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let lookup = Task { () throws -> any PlayableItem & Sendable in
       try Task.checkCancellation()
       do {
-        let (item, playable) = try await Self.resolve(card, using: contentService, preferCachedTitle: inHero)
+        let playable = try await Self.resolve(card, using: contentService, preferCachedTitle: inHero).playable
         try Task.checkCancellation()
-        membership.seed(from: item)
         return playable
       } catch {
         // No answer for the title (a plane): its download plays, as from «Загружено».
@@ -248,7 +249,58 @@ final class MediaCardMenuCoordinator: ObservableObject {
       } catch {
         guard canPresent() else { return }
         launcher.endResolving(ticket)
-        errorHandler?.setError(error)
+        if let unavailable = error as? SourceUnavailable {
+          offerSources(for: card, instead: unavailable.text, inHero: inHero, navigation: navigation)
+        } else {
+          errorHandler?.setError(error)
+        }
+      }
+    }
+  }
+
+  // MARK: Another source, by the viewer's pick
+
+  /// The alert over the card (`mediaCardNewFolderAlert` hosts it).
+  struct UnavailableSource {
+    let text: String
+    let alternatives: [PlaybackAlternatives.Alternative]
+    let play: @MainActor (PlaybackAlternatives.Alternative) -> Void
+  }
+
+  /// `tried`: the sources picked already, which gave nothing either.
+  private func offerSources(for card: MediaCard, instead text: String, tried: Set<String> = [], inHero: Bool,
+                            navigation: NavigationState) {
+    let failed = DeferredCardPlayback(card: card, failure: SourceUnavailable(text: text))
+    // The Mac's alert shows three buttons, one of them Close.
+    let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }.prefix(2)
+    unavailableSource = UnavailableSource(text: text, alternatives: Array(others)) { [weak self] alternative in
+      self?.play(alternative, for: card, tried: tried.union([alternative.id]), inHero: inHero, navigation: navigation)
+    }
+  }
+
+  private func play(_ alternative: PlaybackAlternatives.Alternative, for card: MediaCard, tried: Set<String>,
+                    inHero: Bool, navigation: NavigationState) {
+    let launcher = PlaybackLauncher.shared
+    let origin = PlaybackLauncher.place(of: navigation)
+    var lookup: Task<Void, Never>?
+    guard let (ticket, _) = launcher.beginResolving(cardID: card.id, inHero: inHero,
+                                                    cancelLookup: { lookup?.cancel() }) else { return }
+    lookup = Task {
+      let outcome = await alternative.resolve()
+      guard launcher.isCurrent(ticket) else { return }
+      guard PlaybackLauncher.appIsActive, PlaybackLauncher.place(of: navigation) == origin else {
+        return launcher.endResolving(ticket)
+      }
+      switch outcome {
+      case let .play(playable, _):
+        if playable is ExternalVideo { launcher.endResolving(ticket, keepsLookup: true) }
+        navigation.push(.titlePlayer(playable, token: ticket))
+      case .failed(let text):
+        launcher.endResolving(ticket)
+        offerSources(for: card, instead: text, tried: tried, inHero: inHero, navigation: navigation)
+      case .serverFailed(let failure):
+        launcher.endResolving(ticket)
+        offerSources(for: card, instead: failure.text, tried: tried, inHero: inHero, navigation: navigation)
       }
     }
   }
@@ -257,51 +309,105 @@ final class MediaCardMenuCoordinator: ObservableObject {
   /// the player, and the episode the card points at (or the title's next one). One answer
   /// for every surface that plays a card: Home, and the player's own Up Next tab. In the
   /// source the title was last watched from (`RememberedSourcePlayback`), else kino.pub's.
+  /// Throws `SourceUnavailable` when that source gives nothing: another is the viewer's pick.
   static func resolve(_ card: MediaCard, using contentService: VideoContentService,
-                      preferCachedTitle: Bool = false)
-    async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
-    if let place = ServerContinue.shared.entry(for: card), let source = TVSourceStore.shared.source(id: place.sourceID) {
-      return try await resolveOnServer(card, place, source: source, using: contentService)
+                      preferCachedTitle: Bool = false) async throws -> Resolved {
+    let details = Task { try await resolveOnKinoPub(card, using: contentService, preferCachedTitle: preferCachedTitle) }
+    return try await withTaskCancellationHandler {
+      if let place = ServerContinue.shared.entry(for: card), let source = TVSourceStore.shared.source(id: place.sourceID) {
+        return try await resolveOnServer(card, place, source: source, details: details)
+      }
+      return try await resolve(card, details: details)
+    } onCancel: {
+      details.cancel()
     }
-    let own: (item: MediaItem, playable: any PlayableItem & Sendable)
-    do {
-      own = try await resolveOnKinoPub(card, using: contentService, preferCachedTitle: preferCachedTitle)
-    } catch {
-      // kino.pub is down; the source the title goes on in may well not be.
-      guard !(error is CancellationError), !Task.isCancelled,
-            let kept = AppContext.shared.localProgressStore.snapshot(for: card.itemID),
-            let copy = await RememberedSourcePlayback.copy(of: kept, playing: playable(from: kept, preferring: card)) else { throw error }
-      return (kept, copy)
-    }
-    let copy = await RememberedSourcePlayback.copy(of: own.item, playing: own.playable)
-    try Task.checkCancellation()
-    return copy.map { (own.item, $0) } ?? own
   }
 
-  /// A card that shows the place of the viewer's own server goes on there; kino.pub's copy
-  /// of the same film or episode plays when the server does not answer.
-  private static func resolveOnServer(_ card: MediaCard, _ entry: ServerContinue.Entry, source: TVSource,
-                                      using contentService: VideoContentService)
-    async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
-    var own: (item: MediaItem, playable: any PlayableItem & Sendable)?
-    if card.itemID > 0 {
-      // kino.pub's item keeps the resume point and the marks; without it the server plays all the same.
-      own = try? await resolveOnKinoPub(card, using: contentService, preferCachedTitle: false)
+  typealias Resolved = (item: MediaItem, playable: any PlayableItem & Sendable)
+
+  private static func resolve(_ card: MediaCard, details: Task<Resolved, Error>) async throws -> Resolved {
+    guard RememberedSourcePlayback.source(for: card.itemID) != nil else { return try await details.value }
+    // Another source plays: Кинопаб is only asked where the viewer stopped, and what is kept
+    // of the title says that too when Кинопаб is slow or down.
+    let kept = kept(card)
+    let own: Resolved
+    if let fresh = await answer(of: details, waiting: kept?.isWhole == true ? headStart : nil) {
+      own = fresh
+    } else if let kept, !Task.isCancelled {
+      own = kept.title
+    } else {
+      own = try await details.value
+    }
+    switch await RememberedSourcePlayback.open(own.item, playing: own.playable,
+                                               kinoPub: { try? await details.value.playable }) {
+    case .own:
+      // Downloaded, or a part other sources don't carry.
+      return try await details.value
+    case .copy(let video):
       try Task.checkCancellation()
+      return (own.item, video)
+    case .unavailable(let failure):
+      try Task.checkCancellation()
+      throw failure
     }
-    if let item = own?.item ?? AppContext.shared.localProgressStore.snapshot(for: card.itemID) ?? entry.item,
-       let video = await RememberedSourcePlayback.copy(of: entry.place, on: source, item: item) {
-      return (item, video)
-    }
+  }
+
+  /// A card that shows the place of the viewer's own server goes on there.
+  private static func resolveOnServer(_ card: MediaCard, _ entry: ServerContinue.Entry, source: TVSource,
+                                      details: Task<Resolved, Error>) async throws -> Resolved {
+    // kino.pub's item keeps the resume point and the marks; without it the server plays all the same.
+    let hasKinoPub = card.itemID > 0
+    let kept = AppContext.shared.localProgressStore.snapshot(for: card.itemID) ?? entry.item
+    let own = hasKinoPub ? await answer(of: details, waiting: kept == nil ? nil : headStart) : nil
     try Task.checkCancellation()
-    guard let own else { throw ServerPlaceError(kind: source.kind) }
-    VersionSourceStore.shared.noteStandIn(VersionSourceMemory.kinoPub, for: own.item.id)
-    return own
+    guard let item = own?.item ?? kept else { throw ServerPlaceError(kind: source.kind) }
+    let kinoPub: @MainActor () async -> (any PlayableItem)? = { try? await details.value.playable }
+    switch await RememberedSourcePlayback.open(entry.place, on: source, item: item, kinoPub: hasKinoPub ? kinoPub : nil) {
+    case .copy(let video):
+      try Task.checkCancellation()
+      return (item, video)
+    case .unavailable(let failure):
+      try Task.checkCancellation()
+      throw failure
+    case .own:
+      return try await details.value
+    }
+  }
+
+  /// How long Кинопаб may keep a card waiting that plays from another source.
+  private static let headStart: Swift.Duration = .seconds(1)
+
+  /// The title as this device keeps it. `isWhole`: it has the very episode of the card, or it
+  /// is a film; otherwise only Кинопаб knows what comes next, and this will do when it is down.
+  private static func kept(_ card: MediaCard) -> (title: Resolved, isWhole: Bool)? {
+    guard let item = AppContext.shared.localProgressStore.snapshot(for: card.itemID) else { return nil }
+    let playable = playable(from: item, preferring: card)
+    let isWhole = item.isSeries
+      ? card.season != nil && playable.metadata.season == card.season && playable.metadata.video == card.video
+      : !(item.videos ?? []).isEmpty
+    return ((item, playable), isWhole)
+  }
+
+  /// Nil when it failed, or did not come within `limit`.
+  private static func answer(of details: Task<Resolved, Error>, waiting limit: Swift.Duration?) async -> Resolved? {
+    guard let limit else { return try? await details.value }
+    let (answers, first) = AsyncStream.makeStream(of: Resolved?.self)
+    let asking = Task { first.yield(try? await details.value) }
+    let timer = Task {
+      try? await Task.sleep(for: limit)
+      first.yield(nil)
+    }
+    defer {
+      asking.cancel()
+      timer.cancel()
+      first.finish()
+    }
+    for await answer in answers { return answer }
+    return nil
   }
 
   private static func resolveOnKinoPub(_ card: MediaCard, using contentService: VideoContentService,
-                                       preferCachedTitle: Bool)
-    async throws -> (item: MediaItem, playable: any PlayableItem & Sendable) {
+                                       preferCachedTitle: Bool) async throws -> Resolved {
     if preferCachedTitle, let (item, season, episode) = cachedBannerEpisode(card) {
       var playable = episode.stamped(season: season.number, mediaId: item.id,
                                      seriesTitle: item.localizedTitle)
@@ -330,6 +436,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
     // on the item id and an episode carries it only from here.
     item.stampSeasons()
     AppContext.shared.localProgressStore.cacheItem(item)
+    BookmarkMembershipStore.shared.seed(from: item)
     return (item, playable(from: item, preferring: card))
   }
 
@@ -789,6 +896,13 @@ final class DeferredCardPlayback: PlayableItem {
   init(card: MediaCard, lookup: Task<any PlayableItem & Sendable, Error>) {
     self.card = card
     self.lookup = lookup
+  }
+
+  /// A lookup that has already come to nothing: the player opens on the reason and the other
+  /// sources, and «Попробовать снова» looks again.
+  @MainActor
+  convenience init(card: MediaCard, failure: SourceUnavailable) {
+    self.init(card: card, lookup: Task { throw failure })
   }
 
   @MainActor
