@@ -186,7 +186,7 @@ extension MediaServerCopy {
   /// file's name says of its picture.
   private static let knownStudios: [(title: String, words: String, joined: String)] = {
     let sources: Set<String> = ["amazon", "itunes", "bluray", "bluraycee", "bluerayeur", "superbit", "custom", "description",
-                                "totaldvd", "dvdclassic"]
+                                "totaldvd", "dvdclassic", "yandex"]
     return VoiceoverAuthor.catalog.compactMap { author in
       let words = tokens(of: author.title)
       let joined = words.joined()
