@@ -1182,8 +1182,13 @@ final class MediaItemModel: PlaybackTitle {
 
   var isExternal: Bool { external != nil }
 
-  /// The page may still get its details, kino.pub's or TMDB's.
-  var awaitsDetails: Bool { !loadFailed && !(itemLoaded && externalMetadataLoaded) }
+  /// The page may still get its synopsis: from kino.pub's details, or from TMDB for a title
+  /// kino.pub does not have. A page going on without kino.pub (signed out, or it is away)
+  /// waits for neither, or the hero keeps empty lines where the synopsis would be.
+  var awaitsSynopsis: Bool {
+    guard !loadFailed else { return false }
+    return isExternal ? !externalMetadataLoaded : !(itemLoaded || kinopubDetailsMissing)
+  }
 
   /// A title kino.pub does not have that is not out yet (TMDB's status and dates; until
   /// TMDB answers, a year ahead of this one): no ratings to look for, no «Где смотреть» —
