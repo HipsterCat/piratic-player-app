@@ -150,7 +150,7 @@ public enum FilmixClient {
   /// surely (or the worker did not answer).
   public static func lookup(base: URL, imdb: String?, kinopoisk: Int?, nameRu: String?, nameOriginal: String?,
                             year: Int?, isSeries: Bool, runtime: Int?,
-                            session: URLSession = .shared) async -> FilmixEntry? {
+                            session: URLSession = .shared) async throws -> FilmixEntry? {
     guard let year, year > 0, nameRu?.isEmpty == false || nameOriginal?.isEmpty == false else { return nil }
     var components = URLComponents(url: base.appending(path: "v1/filmix"), resolvingAgainstBaseURL: false)
     var items = [URLQueryItem(name: "year", value: String(year)),
@@ -161,9 +161,9 @@ public enum FilmixClient {
     if let nameOriginal, !nameOriginal.isEmpty { items.append(URLQueryItem(name: "name_original", value: nameOriginal)) }
     if let runtime, runtime > 0 { items.append(URLQueryItem(name: "runtime", value: String(runtime))) }
     components?.queryItems = items
-    guard let url = components?.url,
-          let (data, response) = try? await session.data(from: url),
-          (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+    guard let url = components?.url else { return nil }
+    let (data, response) = try await session.data(from: url)
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FilmixError.unreachable }
     return try? JSONDecoder().decode(FilmixEntry.self, from: data)
   }
 
