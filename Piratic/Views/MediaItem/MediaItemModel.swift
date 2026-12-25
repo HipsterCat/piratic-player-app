@@ -4808,14 +4808,17 @@ final class MediaItemModel: PlaybackTitle {
 #if os(tvOS)
     return nil
 #else
-    guard FeatureFlags.downloadsEnabled, !isExternal || !downloadSources.isEmpty else { return nil }
+    guard FeatureFlags.downloadsEnabled else { return nil }
     let target = currentDownloadTarget
     switch libraryState.downloadStatus(
       itemId: mediaItemId,
       video: target.video,
       season: target.season
     ) {
-    case .none: return isPreparingDownload ? .preparing : .idle
+    case .none:
+      // A title Кинопаб lacks, and no source of it known: nothing to offer.
+      if isExternal, downloadSources.isEmpty, downloadSeasons.isEmpty { return nil }
+      return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
     }
@@ -4897,6 +4900,12 @@ final class MediaItemModel: PlaybackTitle {
     guard external?.isSeries == true else { return [] }
     let connected = resolver.connectedEpisodes
     let keys = Set(connected.servers.keys).union(connected.soap4me.filter { !$0.value.isEmpty }.keys)
+    // What is on the device or on its way stays listed when its source is off.
+      .union(downloadedMetas.compactMap { meta in
+        meta.metadata.season.flatMap { season in
+          meta.metadata.video.map { Soap4meSource.episodeKey(season: season, episode: $0) }
+        }
+      })
     let numbers = Dictionary(grouping: keys.compactMap(Soap4meSource.numbers(ofKey:)).filter { $0.season > 0 }, by: \.season)
     let schedule = Dictionary(officialEpisodes.map { ("\($0.seasonNumber)|\($0.episodeNumber)", $0) },
                               uniquingKeysWith: { first, _ in first })
@@ -4908,6 +4917,18 @@ final class MediaItemModel: PlaybackTitle {
                        watching: EpisodeWatching(status: -1, time: 0), subtitles: [], files: [])
       })
     }
+  }
+
+  private var downloadedMetas: [DownloadMeta] {
+    let center = AppContext.shared.downloadsCenter
+    return (center.downloaded.map(\.meta) + center.activities.map(\.meta)).filter { $0.id == mediaItemId }
+  }
+
+  /// On a page without Кинопаб: what of the title is on the device, as the player opens it.
+  var downloadedVideos: [ExternalVideo] {
+    guard isExternal else { return [] }
+    return AppContext.shared.downloadsCenter.downloaded.filter { $0.meta.id == mediaItemId }
+      .compactMap { $0.meta.asExternalVideo(at: $0.localURL) }
   }
 
   private func sourceMeta(from sourceID: String, _ episode: Episode? = nil, in season: Season? = nil) -> DownloadMeta {

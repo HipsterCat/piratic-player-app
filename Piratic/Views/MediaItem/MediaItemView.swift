@@ -644,6 +644,10 @@ struct MediaItemView: View {
               bellToolbarButton
             }
           }
+          // Once a source is known to have the title: a bar item that starts empty stays empty.
+          if barCarriesDownload, itemModel.downloadPhase != nil {
+            HeroDownloadToolbarItem(phase: itemModel.heroPhase) { downloadToolbarButton }
+          }
           ToolbarItem(placement: .primaryAction) {
             externalOverflowMenu
           }
@@ -3149,6 +3153,11 @@ struct MediaItemView: View {
     _ = ExternalPlaybackChanges.shared.revision
     var sources: [ConnectedSource] = []
     let isSeries = itemModel.hero.mediaItem.isSeriesTitle
+    let kept = itemModel.downloadedVideos
+    // A film on the device plays from it, whether its source answers or not.
+    if !isSeries, let film = kept.first, let id = VersionSourceMemory.id(forSourceKey: film.sourceKey) {
+      return ConnectedSource(id: id, play: { showExternalPlayer(film) })
+    }
     for title in itemModel.resolver.serverTitles {
       let offer = WatchOffer.server(title.source.kind)
       let id = offer.provider.id
@@ -3171,6 +3180,19 @@ struct MediaItemView: View {
     } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
               itemModel.resolver.playsSoap4meInApp(offer) {
       sources.append(ConnectedSource(id: "soap4me", play: { playResolved(await resolveServiceInApp(offer)) }))
+    }
+    // No source answers: what of the series is on the device.
+    if isSeries, sources.isEmpty {
+      let videos = Dictionary(kept.compactMap { video in
+        video.officialEpisode.map { (Soap4meSource.episodeKey(season: $0.season, episode: $0.episode), video) }
+      }, uniquingKeysWith: { first, _ in first })
+      let last = ExternalTitleProgress.last(titleID: itemModel.hero.mediaItem.id)
+      if let next = PlaybackResolver.episodeToPlay(in: Array(videos.keys), last: last),
+         let video = videos[Soap4meSource.episodeKey(season: next.season, episode: next.episode)],
+         let id = VersionSourceMemory.id(forSourceKey: video.sourceKey) {
+        return ConnectedSource(id: id, episode: EpisodeNumbers(season: next.season, episode: next.episode),
+                               play: { showExternalPlayer(video) })
+      }
     }
     let last = VersionSourceMemory.last(for: itemModel.hero.mediaItem.id)
     return sources.first { $0.id == last } ?? sources.first

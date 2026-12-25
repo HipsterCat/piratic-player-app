@@ -60,12 +60,20 @@ final class RememberedTitle: PlaybackTitle {
   func prepare(from sourceID: String, kinoSeason: Int?) async {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
     var asking = MediaIdentity(mediaItem: mediaItem)
-    if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) { asking = linked }
+    if let external {
+      // Its stand-in id says nothing to the worker or a server; its TMDB id does.
+      asking = asking.withLinked(imdb: asking.imdb, tmdb: external.tmdbKey)
+    } else if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
+      asking = linked
+    }
     identity = asking
     async let copy: Void = findCopy(on: sourceID, identity: asking)
     if let kinoSeason {
       await loadOfficialMetadata(asking, sourceID: sourceID)
       await ensureSeasonSchedule(kinoSeason)
+    } else if external != nil, asking.imdb == nil {
+      // A server may know the film by its IMDb id alone.
+      await loadOfficialMetadata(asking, sourceID: sourceID)
     }
     await copy
     // The episode's numbers came with more of the title's ids.

@@ -732,7 +732,10 @@ private struct DownloadEntryRow: View {
     if let activity {
       if activity.phase == .failed {
         VStack(alignment: .leading, spacing: 2) {
-          DownloadActivityStatus(activity: activity)
+          HStack(spacing: 6) {
+            if let mark = activity.meta.qualityMark { MediaBadgeImages([mark]) }
+            DownloadActivityStatus(activity: activity)
+          }
           DownloadElsewhereButton(activity: activity)
         }
       } else {
@@ -1131,11 +1134,12 @@ struct DownloadElsewhereButton: View {
 
   var body: some View {
     let offers = sources.offers(for: activity.meta)
-    Group {
+    // A stack, not a Group: a Group with nothing in it never runs its task.
+    VStack(alignment: .leading, spacing: 0) {
       if offers.count == 1, let id = offers.first {
         Button(SourceDownloads.actionTitle(id)) { sources.download(activity.meta, from: id) }
       } else if !offers.isEmpty {
-        Menu("Downloads_FromMenu") {
+        Menu(String(format: "%@…", "Downloads_FromMenu".localized)) {
           ForEach(offers, id: \.self) { id in
             Button(VersionSourceMemory.name(of: id)) { sources.download(activity.meta, from: id) }
           }

@@ -58,7 +58,7 @@ extension PlaybackResolver {
   var currentServerIDs: MediaServerIDs? {
     guard let identity else { return nil }
     let ids = externalMetadata.catalogIDs
-    return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? ids["imdb"],
+    return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? externalMetadata.tmdbIMDb ?? ids["imdb"],
                           linkedTMDB: identity.linkedTMDB, tmdb: externalMetadata.tmdbId,
                           tvdb: ids["tvdb"].flatMap(Int.init), plex: externalMetadata.plexID, isSeries: identity.isSeries)
   }
