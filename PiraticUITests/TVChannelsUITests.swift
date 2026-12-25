@@ -146,6 +146,23 @@ final class TVChannelsUITests: XCTestCase {
       note("\(scheme) up from the first channel")
       try shoot("bar-\(scheme)-sort-focused")
       XCTAssertTrue(sort.hasFocus, "Up from the first channel: \(focusedDescription)")
+      // Towards the tabs is this page's tab, not the nearest one: that would open its page.
+      XCUIRemote.shared.press(.right)
+      Thread.sleep(forTimeInterval: 1.5)
+      note("\(scheme) right from sort")
+      try shoot("bar-\(scheme)-right-from-sort")
+      XCTAssertFalse(sort.hasFocus, "Right did not leave sort: \(focusedDescription)")
+      XCTAssertTrue(sort.exists && cell(id: firstChannelID).isHittable,
+                    "Right from sort opened another tab: \(focusedDescription)")
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertTrue(isFocusInGrid, "Down from the tab: \(focusedDescription)")
+      while focusedTileID != "piratic.tile.\(firstChannelID)" {
+        try press(.left, expectingMove: true, note: "\(scheme) left to the first")
+      }
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertTrue(sort.hasFocus, "Up to sort again: \(focusedDescription)")
       XCUIRemote.shared.press(.down)
       Thread.sleep(forTimeInterval: 1)
       XCTAssertTrue(isFocusInGrid, "Down from sort: \(focusedDescription)")
