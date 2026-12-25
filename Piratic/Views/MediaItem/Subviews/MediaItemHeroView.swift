@@ -1053,6 +1053,9 @@ struct MediaItemHeroView: View {
   var whereToWatchPlayInApp: (WatchOffer) async -> Void = { _ in }
   /// The video such a row of the popup plays, or why not: the row loads it in place.
   var whereToWatchResolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
+  /// Plays such a title from a connected source that has it (soap4.me, the viewer's own
+  /// server). Nil: Play is the magnifying glass and opens «Где смотреть».
+  var playFromConnectedSource: (() async -> Void)? = nil
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
@@ -4664,6 +4667,7 @@ struct MediaItemHeroView: View {
       // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
       // lists the services and the sources that play here (Sasha, 2026-12-14).
       whereToWatchTitle: isExternalTitle ? "Play".localized : nil,
+      playsElsewhere: playFromConnectedSource != nil,
       showsBookmark: isExternalTitle && onBookmarkTap != nil,
       // Not out yet: nothing to watch, so Bookmarks is the big button (Sasha, 2026-12-06).
       // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
@@ -5095,6 +5099,12 @@ struct MediaItemHeroView: View {
     Button {
       if isUnreleasedTitle, let onBookmarkTap {
         onBookmarkTap()
+      } else if let playFromConnectedSource {
+        guard loadingActions.insert(.play).inserted else { return }
+        Task { @MainActor in
+          await playFromConnectedSource()
+          loadingActions.remove(.play)
+        }
       } else {
 #if os(tvOS)
         showsWhereToWatch = true
