@@ -28,10 +28,15 @@ public struct UnavailableView: View {
   /// and a system spinner with a label shows under the button. One state at a time —
   /// never a loader drawn over the error.
   private let isRetrying: Bool
+  /// tvOS: the page has nothing else to focus, so the words hold the remote themselves.
+  private let takesFocus: Bool
 
   /// The remote needs somewhere to land when this is the only thing on screen.
   @FocusState private var retryFocused: Bool
 
+  /// - Parameter takesFocus: tvOS: true where this is the whole page and has no button. With
+  ///   no focus on screen Left never opens the sidebar and Menu closes the app. False beside
+  ///   header chips or a filter: the remote belongs on them.
   public init(
     title: LocalizedStringKey,
     systemImage: String,
@@ -41,9 +46,11 @@ public struct UnavailableView: View {
     onRetry: (() -> Void)? = nil,
     secondaryTitle: LocalizedStringKey? = nil,
     onSecondary: (() -> Void)? = nil,
-    isRetrying: Bool = false
+    isRetrying: Bool = false,
+    takesFocus: Bool = false
   ) {
     self.isRetrying = isRetrying
+    self.takesFocus = takesFocus
     self.title = Text(title)
     self.systemImage = systemImage
     self.message = message
@@ -65,6 +72,7 @@ public struct UnavailableView: View {
     isRetrying: Bool = false
   ) {
     self.isRetrying = isRetrying
+    self.takesFocus = false
     self.title = Text(verbatim: verbatimTitle)
     self.systemImage = systemImage
     self.message = message
@@ -76,6 +84,25 @@ public struct UnavailableView: View {
   }
 
   public var body: some View {
+#if os(tvOS)
+    if takesFocus, onRetry == nil, onSecondary == nil {
+      // Not asked for on appear: the system comes here by itself when there is nowhere
+      // else, and stays in the tab bar or the sidebar when it is there.
+      content
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
+        .focusable()
+        .accessibilityElement(children: .combine)
+        .focusSection()
+    } else {
+      content
+    }
+#else
+    content
+#endif
+  }
+
+  private var content: some View {
     ContentUnavailableView {
       Label { title } icon: { Image(systemName: systemImage) }
     } description: {

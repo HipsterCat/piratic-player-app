@@ -48,7 +48,8 @@ struct LocalBookmarksView: View {
     if bookmarks.isEmpty {
       UnavailableView(title: "LocalBookmarks_Empty_Title",
                       systemImage: "bookmark",
-                      message: "LocalBookmarks_Empty_Message".localized)
+                      message: "LocalBookmarks_Empty_Message".localized,
+                      takesFocus: true)
     } else {
       let items = Dictionary(bookmarks.compactMap { b in Self.item(for: b).map { (b.itemID, $0) } },
                              uniquingKeysWith: { first, _ in first })
