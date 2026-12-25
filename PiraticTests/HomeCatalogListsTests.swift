@@ -119,6 +119,16 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(HomeCatalog.withoutRepeats(rows.reversed()).last?.cards.map(\.id), [1, 2])
   }
 
+  @MainActor
+  func testTrailersRowOpensItsOwnList() {
+    guard case .tmdbList(let path, let title, _, let fromRow) = HomeCatalog.trailersPage(title: "Трейлеры") else {
+      return XCTFail("not a list")
+    }
+    XCTAssertEqual(path, HomeCatalog.trailersPath)
+    XCTAssertEqual(title, "Трейлеры")
+    XCTAssertTrue(fromRow)
+  }
+
   func testNewSectionComesAfterTheOneItFollowsByDefault() {
     let defaults = ["a", "b", "new", "c"]
     XCTAssertEqual(SectionVisibilityStore.merged(["c", "b", "a"], defaults: defaults), ["c", "b", "new", "a"])
@@ -262,5 +272,46 @@ final class HomeCatalogListsTests: XCTestCase {
   func testGuestRowsOpenAsRows() {
     XCTAssertNotEqual(Route.tmdbList(path: "tv/popular", title: "", coming: false, fromRow: true),
                       Route.tmdbList(path: "tv/popular", title: "", coming: false))
+  }
+
+  // MARK: Service pages
+
+  func testEveryServicePageHasItsOwnShelves() {
+    var ids = Set<String>()
+    for service in ServicePage.allCases where service.showsLists {
+      XCTAssertGreaterThanOrEqual(service.lists.count, 6, service.rawValue)
+      XCTAssertFalse(service.lists[0].coming, service.rawValue)
+      for list in service.lists {
+        XCTAssertTrue(ids.insert(list.id).inserted, list.id)
+        XCTAssertNotEqual(list.titleKey.localized, list.titleKey)
+        // One service's lists only.
+        XCTAssertEqual(list.source, service.title, list.path)
+      }
+    }
+    XCTAssertTrue(ServicePage.kinopub.lists.isEmpty)
+  }
+
+  func testKinopubCapsulesStartWithEverythingAndAreNamed() {
+    let capsules = ServicePage.kinopub.capsules
+    XCTAssertEqual(capsules.first?.route, .kinopubCatalog)
+    XCTAssertEqual(Set(capsules.map(\.id)).count, capsules.count)
+    for capsule in capsules { XCTAssertFalse(capsule.title.hasPrefix("Genre_"), capsule.title) }
+  }
+
+  func testKinopubPageDoesNotNameItselfOnItsShelves() throws {
+    for meta in SectionVisibilityStore.allHomeSections {
+      let spec = try XCTUnwrap(HomeCatalog.homeSectionSpecsByID[meta.id])
+      let named = HomeCatalog.namedOnItsOwnPage(spec)
+      XCTAssertEqual(named.id, spec.id)
+      XCTAssertFalse(named.title.contains("Кинопаб") || named.title.contains("Kinopub"), named.title)
+    }
+  }
+
+  func testServicePlacesAreAGroupOfTheirOwn() {
+    let services = SidebarPlace.places(in: .services)
+    XCTAssertEqual(services.compactMap(\.service), ServicePage.allCases)
+    XCTAssertTrue(services.allSatisfy { SidebarPlace.place(for: $0.tab) == $0 })
+    XCTAssertFalse(SidebarPlace.kinopub.worksWithoutSource)
+    XCTAssertFalse(SidebarPlace.trakt.defaultVisible)
   }
 }

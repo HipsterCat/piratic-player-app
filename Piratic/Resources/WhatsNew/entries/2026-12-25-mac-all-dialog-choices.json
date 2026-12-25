@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": [
+    "На Маке в окнах с выбором видны все варианты: качество загрузки, другой источник, другой плеер"
+  ],
+  "en": [
+    "On the Mac, dialogs show every choice: download quality, another source, another player"
+  ]
+}

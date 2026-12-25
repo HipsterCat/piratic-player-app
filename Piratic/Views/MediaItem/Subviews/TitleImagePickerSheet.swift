@@ -173,24 +173,15 @@ struct TitleImagePickerSheet: View {
       }
     }
 #endif
-    .alert(linkAlertTitle, isPresented: $showsLinkEntry) {
-      TextField("https://image.tmdb.org/t/p/original/…", text: $linkText)
-#if os(iOS) || os(visionOS)
-        .keyboardType(.URL)
-        .textInputAutocapitalization(.never)
-#endif
-        .autocorrectionDisabled()
-      if kind.picksPerLanguage {
-        ForEach(model.languageOrder(for: kind), id: \.self) { language in
-          Button(language.pickerTitle) { pinLink(language: language) }
-        }
-      } else {
-        Button("Pin") { pinLink(language: .und) }
-      }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text(linkAlertMessage)
-    }
+    .choiceAlert(linkAlertTitle, isPresented: $showsLinkEntry, presenting: kind,
+                 urlField: ChoiceAlertURLField(prompt: "https://image.tmdb.org/t/p/original/…", text: $linkText)) { kind in
+      let pins = kind.picksPerLanguage
+        ? model.languageOrder(for: kind).map { language in
+            ChoiceAlertAction(language.pickerTitle) { pinLink(language: language) }
+          }
+        : [ChoiceAlertAction("Pin".localized) { pinLink(language: .und) }]
+      return pins + [ChoiceAlertAction("Cancel".localized, role: .cancel)]
+    } message: { _ in linkAlertMessage }
 #if os(iOS) || os(visionOS)
     .presentationDragIndicator(.visible)
 #endif
@@ -207,21 +198,21 @@ struct TitleImagePickerSheet: View {
 #endif
   }
 
-  private var linkAlertTitle: LocalizedStringKey {
+  private var linkAlertTitle: String {
     switch kind {
-    case .logo: "Logo by Link"
-    case .cover: "Cover by Link"
-    case .poster: "Poster by Link"
-    case .backdrop: "Backdrop by Link"
+    case .logo: "Logo by Link".localized
+    case .cover: "Cover by Link".localized
+    case .poster: "Poster by Link".localized
+    case .backdrop: "Backdrop by Link".localized
     }
   }
 
-  private var linkAlertMessage: LocalizedStringKey {
+  private var linkAlertMessage: String {
     switch kind {
-    case .logo: "Replaces the logo of the language you choose."
-    case .cover: "Replaces the cover of the language you choose."
-    case .poster: "Replaces the poster of the language you choose."
-    case .backdrop: "Replaces the title's backdrop."
+    case .logo: "Replaces the logo of the language you choose.".localized
+    case .cover: "Replaces the cover of the language you choose.".localized
+    case .poster: "Replaces the poster of the language you choose.".localized
+    case .backdrop: "Replaces the title's backdrop.".localized
     }
   }
 
@@ -316,11 +307,11 @@ struct TitleImagePickerSheet: View {
     .fixedSize()
     .disabled(model.isSaving)
     // On the button: the iPad popover points at «Добавить», not at the sheet's edge.
-    .confirmationDialog("Upload For", isPresented: uploadLanguageBinding, titleVisibility: .visible) {
-      ForEach(model.languageOrder(for: kind), id: \.self) { language in
-        Button(language.pickerTitle) { upload(language: language) }
-      }
-      Button("Cancel", role: .cancel) { pendingUpload = nil }
+    .choiceAlert("Upload For".localized, style: .confirmationDialog,
+                 isPresented: uploadLanguageBinding, presenting: kind) { kind in
+      model.languageOrder(for: kind).map { language in
+        ChoiceAlertAction(language.pickerTitle) { upload(language: language) }
+      } + [ChoiceAlertAction("Cancel".localized, role: .cancel) { pendingUpload = nil }]
     }
   }
 

@@ -88,7 +88,60 @@ public struct MediaTileRow {
   }
 }
 
+/// One line of capsules among the shelves, each opening a page: «Все», then the genres.
+public struct MediaCapsuleRow {
+  public struct Capsule: Identifiable {
+    public let id: String
+    public let title: String
+    public let systemImage: String?
+    public let destination: any Hashable
+
+    public init(id: String, title: String, systemImage: String?, destination: any Hashable) {
+      self.id = id
+      self.title = title
+      self.systemImage = systemImage
+      self.destination = destination
+    }
+  }
+
+  public let capsules: [Capsule]
+  /// The row it stands under; first on the page while that row is not there.
+  public let afterRow: String
+
+  public init(capsules: [Capsule], afterRow: String) {
+    self.capsules = capsules
+    self.afterRow = afterRow
+  }
+}
+
 #if !os(tvOS)
+/// `MediaCapsuleRow` as the App Store's row of light capsules, each as wide as its name.
+private struct MediaCapsuleShelf: View {
+  let row: MediaCapsuleRow
+  let inset: CGFloat
+
+  var body: some View {
+    BlockRail(inset: inset, spacing: 10, snapLimit: .never) {
+      ForEach(row.capsules) { capsule in
+        NavigationLink(value: capsule.destination) {
+          Group {
+            if let systemImage = capsule.systemImage {
+              Label(capsule.title, systemImage: systemImage)
+            } else {
+              Text(verbatim: capsule.title)
+            }
+          }
+          .font(.subheadline.weight(.semibold))
+          .fixedSize()
+        }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+      }
+    }
+  }
+}
+
 /// `MediaTileRow` as a shelf: the shelves' header, then collection cards with their own art.
 private struct MediaTileShelf: View {
   let row: MediaTileRow
@@ -163,6 +216,8 @@ public struct MediaRowsView: View {
   /// Drawn on the page margin between the hero (or banner) and the first row: Home's
   /// «connect a source» card while no source is.
   private let header: AnyView?
+  /// A service page's «Все» and genres, after its Continue Watching.
+  private let capsules: MediaCapsuleRow?
   /// Under the last shelf: the streaming services' cards.
   private let footer: MediaTileRow?
 
@@ -230,6 +285,7 @@ public struct MediaRowsView: View {
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
               header: AnyView? = nil,
+              capsules: MediaCapsuleRow? = nil,
               footer: MediaTileRow? = nil) {
     self.rows = rows
     self.bannerCards = bannerCards
@@ -253,6 +309,7 @@ public struct MediaRowsView: View {
     self.onSectionsFootVisible = onSectionsFootVisible
     self.contextMenuProvider = contextMenuProvider
     self.header = header
+    self.capsules = capsules
     self.footer = footer
   }
 
@@ -455,7 +512,20 @@ public struct MediaRowsView: View {
         .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
     }
 
-    ForEach(rows) { row in
+    // The capsules split the shelves in two runs, so each run keeps one view per row.
+    let split = capsules.map { capsules in
+      (rows.firstIndex { $0.id == capsules.afterRow }).map { $0 + 1 } ?? 0
+    } ?? 0
+    ForEach(rows.prefix(split)) { row in
+      isolatedRow(row)
+        .equatable()
+    }
+#if !os(tvOS)
+    if let capsules {
+      MediaCapsuleShelf(row: capsules, inset: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
+    }
+#endif
+    ForEach(rows.dropFirst(split)) { row in
       isolatedRow(row)
         .equatable()
     }
