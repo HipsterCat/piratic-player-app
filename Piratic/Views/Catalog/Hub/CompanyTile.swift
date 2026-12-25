@@ -11,12 +11,6 @@ import PiraticUI
 import PiraticMetadata
 
 #if !os(tvOS)
-#if os(macOS)
-private typealias PlatformImage = NSImage
-#else
-private typealias PlatformImage = UIImage
-#endif
-
 struct CompanyTile: View {
   let company: ProductionCompany
   let isNetwork: Bool
@@ -41,28 +35,25 @@ struct CompanyTile: View {
   }
 }
 
-/// The company's logo in the page's ink, its name where TMDB has none. Some of TMDB's files
-/// have no transparency (Darkwoods Productions, 801 Productions): inked, one is a blank
-/// rectangle, so it is drawn as it came.
+/// The company's logo in the page's ink, its name where TMDB has none
+/// (`CompanyMarkProcessor` makes the ink; a photograph stays as it came).
 struct CompanyLogo: View {
   let company: ProductionCompany
   var nameFont: Font = TypeScale.actionLabel
   /// On the company's own page the name holds the logo's place; a tile has it underneath.
   var namesWhileLoading = false
-  @State private var logo: (image: PlatformImage, isOpaque: Bool)?
+  @State private var mark: CompanyMark?
   @State private var failed = false
 
   var body: some View {
     if let url = company.logoURL {
       ZStack {
         // Fetched already (the tile it was opened from): no name for a moment first.
-        if let logo = logo ?? PiraticUI.Artwork.cachedImage(for: url).map({ (image: $0, isOpaque: Self.isOpaque($0)) }) {
-          image(logo.image)
-            .renderingMode(logo.isOpaque ? .original : .template)
-            .resizable()
+        if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url) {
+          mark.image
             .scaledToFit()
             .foregroundStyle(Color.Piratic.text)
-            .clipShape(RoundedRectangle(cornerRadius: logo.isOpaque ? 6 : 0, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: mark.isStencil ? 0 : 6, style: .continuous))
             .transition(.opacity)
         } else if namesWhileLoading || failed {
           name
@@ -72,11 +63,11 @@ struct CompanyLogo: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .accessibilityHidden(true)
       .task(id: url) {
-        let image = try? await PiraticUI.Artwork.image(for: url)
+        let loaded = try? await PiraticUI.Artwork.companyMark(for: url)
         guard !Task.isCancelled else { return }
         withAnimation(.easeInOut(duration: 0.25)) {
-          logo = image.map { (image: $0, isOpaque: Self.isOpaque($0)) }
-          failed = image == nil
+          mark = loaded
+          failed = loaded == nil
         }
       }
     } else {
@@ -93,34 +84,6 @@ struct CompanyLogo: View {
       .lineLimit(3)
       .minimumScaleFactor(0.5)
       .accessibilityHidden(true)
-  }
-
-  private func image(_ picture: PlatformImage) -> Image {
-#if os(macOS)
-    Image(nsImage: picture)
-#else
-    Image(uiImage: picture)
-#endif
-  }
-
-  /// By the picture and not by its format: an RGBA file can be solid all over. Sixteen
-  /// points a side say enough.
-  private static func isOpaque(_ image: PlatformImage) -> Bool {
-#if os(macOS)
-    guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
-#else
-    guard let picture = image.cgImage else { return false }
-#endif
-    let side = 16
-    var alpha = [UInt8](repeating: 0, count: side * side)
-    let isDrawn = alpha.withUnsafeMutableBytes { bytes -> Bool in
-      guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8,
-                                    bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
-                                    bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
-      context.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
-      return true
-    }
-    return isDrawn && alpha.allSatisfy { $0 > 240 }
   }
 }
 
