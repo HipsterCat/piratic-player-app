@@ -22,12 +22,14 @@ const bones = parts.filter((_, index) => boneParts.includes(index)).join('')
 const skull = parts.filter((_, index) => !boneParts.includes(index)).join('')
 
 /// The mark's share of the picture's height, where its middle sits, and its lower edge's grey.
-/// The icon's stays inside the zone the focused icon never crops. The shelf's is centred in the
-/// room above the Dock, level with the Settings gear (390 of 720; Sasha, 2026-12-26: any higher
-/// «выглядит как огромный баг»). tvOS flips and blurs the picture's lower half under the Dock.
+/// The icon's stays inside the zone the focused icon never crops. The shelf's is level with the
+/// Settings gear, the middle of the room above the Dock (Sasha, 2026-12-26: any higher «выглядит
+/// как огромный баг»). tvOS 27 draws the 720 rows 785 points high, then fills the screen below
+/// with rows 720…450 flipped and blurred: a mark reaching past 450 glows under the Dock, so its
+/// size is what fits above that line.
 const mark = {
   icon: { share: 0.62, middle: 0.5, foot: '#cfcfd2' },
-  shelf: { share: 0.36, middle: 390 / 720, foot: '#8e8e93' },
+  shelf: { share: 0.28, middle: 358 / 720, foot: '#b4b4b8' },
 }
 
 function svg({ width, height, scale, share, middle, foot, layers }, box) {
