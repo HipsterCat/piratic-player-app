@@ -1,0 +1,4 @@
+fix      press                  15/2:ok 15/7:ok 15/8:ok 120/2:ok 120/7:ok 120/8:ok 600/2:ok 600/7:ok 600/8:ok twice:no down key:no | home/0/ > service(Piratic.ServicePage.soap4me)/0/ > series/0/ > movies/0/ > service(Piratic.ServicePage.soap4me)/0/ > series/0/ > movies/0/ > service(Piratic.ServicePage.soap4me)/0/ > series/0/ > movies/0/
+fix      side                   service(Piratic.ServicePage.soap4me)/0/ > service(Piratic.ServicePage.myAnimeList)/0/
+fix      lost-0                 ok ok ok ok
+fix      lost-1                 ok ok ok ok
