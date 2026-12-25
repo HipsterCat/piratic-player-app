@@ -81,8 +81,13 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
     meta.debugLog = [SourceDebugEntry(
       source: .criticsLive, endpoint: "critics", url: url.absoluteString, proxied: true, succeeded: true,
       responseBody: String(data: entry.payload, encoding: .utf8) ?? "", elapsedMilliseconds: elapsed)]
-    meta.externalRatings = Self.ratings(dto)
+    Self.apply(dto, to: &meta)
     return meta
+  }
+
+  static func apply(_ dto: CriticsLiveDTO, to meta: inout TitleMetadata) {
+    meta.externalRatings = ratings(dto)
+    meta.hasForeignRottenTomatoes = dto.rottenTomatoes == nil && dto.rejected?.rottenTomatoes != nil
   }
 
   static func ratings(_ dto: CriticsLiveDTO) -> [ExternalRating] {
@@ -331,6 +336,12 @@ struct CriticsLiveDTO: Decodable, Sendable {
   let pending: Bool?
   /// The worker's copy past its 24 h, served while it reads the sites again.
   let stale: Bool?
+  /// Pages other services link for this title that turned out to be another one's.
+  let rejected: Rejected?
+
+  struct Rejected: Decodable, Sendable {
+    let rottenTomatoes: String?
+  }
 
   struct MetacriticTBD: Decodable, Sendable {
     let url: String?
@@ -346,7 +357,7 @@ struct CriticsLiveDTO: Decodable, Sendable {
     case metacriticUser = "metacritic_user"
     case filmRu = "filmru"
     case metacriticTBD = "metacritic_tbd"
-    case metacritic, letterboxd, crunchyroll, pending, stale
+    case metacritic, letterboxd, crunchyroll, pending, stale, rejected
   }
 
   init(from decoder: Decoder) throws {
@@ -359,6 +370,7 @@ struct CriticsLiveDTO: Decodable, Sendable {
     metacriticUser = try? container.decodeIfPresent(Metacritic.self, forKey: .metacriticUser)
     filmRu = try? container.decodeIfPresent(FilmRu.self, forKey: .filmRu)
     metacriticTBD = try? container.decodeIfPresent(MetacriticTBD.self, forKey: .metacriticTBD)
+    rejected = try? container.decodeIfPresent(Rejected.self, forKey: .rejected)
     pending = try? container.decodeIfPresent(Bool.self, forKey: .pending)
     stale = try? container.decodeIfPresent(Bool.self, forKey: .stale)
   }
@@ -383,7 +395,7 @@ extension CriticsLiveRatingsSource: RatingsBundleMember {
     let critics = bundle.decoded(CriticsLiveDTO.self, key: "critics", source: .criticsLive, endpoint: "critics",
                                  miss: "Nothing for this title.")
     meta.debugLog = critics.log.map { [$0] } ?? []
-    if let dto = critics.value { meta.externalRatings = Self.ratings(dto) }
+    if let dto = critics.value { Self.apply(dto, to: &meta) }
     return meta
   }
 }
