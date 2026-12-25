@@ -410,10 +410,15 @@ final class SearchTabsTests: XCTestCase {
 #if !os(tvOS)
   func testCountIsTheSourcesTotalOrWhatHasCome() {
     func found(_ number: String) -> String { String(format: "Catalog_Found".localized, number) }
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, isWhole: true), found("129"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, added: 3, isWhole: false), found("132+"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: nil, isWhole: false), found("20+"))
-    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 0, total: 0, isWhole: true), "")
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, reachedEnd: false), found("129"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: 129, shown: 23, reachedEnd: false, addsMore: true), found("132+"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 20, total: nil, reachedEnd: false), found("20+"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 0, total: 0, reachedEnd: true), "")
+    // Every page is in: what the page shows, not the source's estimate.
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 74, total: 80, shown: 87, reachedEnd: true), found("87"))
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 74, total: 80, shown: 72, reachedEnd: true), found("72"))
+    // Stopped at our own page limit with more behind it.
+    XCTAssertEqual(LibraryBrowserSubtitle.foundText(loaded: 100, total: 253, reachedEnd: true, isCut: true), found("100+"))
   }
 #endif
 
