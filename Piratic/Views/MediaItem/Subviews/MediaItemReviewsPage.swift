@@ -10,9 +10,14 @@ import KinoPubBackend
 import PiraticMetadata
 
 #if !os(tvOS)
-/// The title's scores and reviews, from the metadata already carried in the route.
+/// The title's scores and reviews, from the metadata already carried in the route. A source
+/// that answers after the page opened joins it by itself.
 struct MediaItemRatingsAndReviewsPage: View {
-  let payload: RatingsAndReviews
+  private let opened: RatingsAndReviews
+  /// What is drawn: the route's, then the title page's as its sources answer (`take`).
+  @State private var payload: RatingsAndReviews
+  /// Something newer came while the reader was down the page.
+  @State private var isBehind = false
 
   /// Opens where the card that led here says — the viewers', the critics' — or on all of it.
   @State private var tab: RatingsTab
@@ -32,7 +37,8 @@ struct MediaItemRatingsAndReviewsPage: View {
   @Environment(\.dynamicTypeSize) private var typeSize
 
   init(payload: RatingsAndReviews) {
-    self.payload = payload
+    opened = payload
+    _payload = State(initialValue: payload)
     _tab = State(initialValue: payload.tab)
     _feed = State(initialValue: ReviewFeed(payload: payload))
   }
@@ -43,13 +49,24 @@ struct MediaItemRatingsAndReviewsPage: View {
   /// instead of 49).
   private var metadata: TitleMetadata {
     var meta = payload.metadata
-    guard let late = feed.kinopoiskPart else { return meta }
+    guard let late = feed.kinopoiskPart, !payload.hasKinopoiskReviews else { return meta }
     meta.reviews = late.reviews + meta.reviews
     if let total = late.reviewTotals[.kinopoisk] { meta.reviewTotals[.kinopoisk] = total }
     return meta
   }
 
   private var reviews: [Review] { feed.kinopoiskPart == nil ? payload.reviews : metadata.reviews }
+
+  /// Takes what the title's sources have answered since. The new rows and cards go in above
+  /// the reviews, so under a reader already down the page they wait until the top is back
+  /// in view; only the reviews join at once, at the list's end.
+  private func take() {
+    guard let live = opened.live else { return }
+    feed.update(live)
+    isBehind = feed.reach.isReading
+    guard !isBehind else { return }
+    withAnimation(.smooth) { payload = live }
+  }
 
   /// A phone keeps one column in either orientation; the largest text needs the width.
   private var maximumColumns: Int {
@@ -68,6 +85,9 @@ struct MediaItemRatingsAndReviewsPage: View {
       }
     }
     .mediaReviewSheet($selectedReview, item: payload.item)
+    .onChange(of: opened.live, initial: true) { take() }
+    // Not part of the payload's equality.
+    .onChange(of: opened.live?.episodeScores?.loadKey) { take() }
   }
 
   // MARK: Tabs
@@ -111,12 +131,17 @@ struct MediaItemRatingsAndReviewsPage: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { revealed = true }
-    .task { await feed.open(with: appContext.reviewPager) }
-    .task { episodeBoard = await payload.episodeScores?.load(from: appContext.metadataService) }
+    .task(id: feed.asks) { await feed.open(with: appContext.reviewPager) }
+    .task(id: payload.episodeScores?.loadKey) {
+      guard let board = await payload.episodeScores?.load(from: appContext.metadataService),
+            !Task.isCancelled else { return }
+      episodeBoard = board
+    }
     .onScrollGeometryChange(for: ReviewFeed.Reach.self) { geometry in
       ReviewFeed.Reach(geometry)
     } action: { _, reach in
       feed.reach = reach
+      if isBehind, !reach.isReading { take() }
       if shown != .critics { feed.loadMore() }
     }
 #if os(iOS) || os(visionOS)
@@ -500,7 +525,7 @@ private struct ReviewColumns: View {
 /// mixed the same way. Nothing is kept once the page closes (Sasha, 2026-11-30).
 @MainActor
 @Observable
-private final class ReviewFeed {
+final class ReviewFeed {
   /// Where the reader is: into the page, and near its end. The height is part of it, so a
   /// page that did not fill the screen asks for the next.
   struct Reach: Equatable {
@@ -528,7 +553,20 @@ private final class ReviewFeed {
   private(set) var isLoading = false
   @ObservationIgnored var reach = Reach()
 
-  private let payload: RatingsAndReviews
+  /// What the page asks for itself. A source the title page hears from later can make more of
+  /// it possible (a Kinopoisk or MyShows id, a Metacritic score), and then it is asked again.
+  struct Asks: Hashable {
+    let kinopoisk: ReviewPager.Feed?
+    let unread: [ReviewPager.Feed]
+    let critics: Bool
+  }
+
+  private var payload: RatingsAndReviews
+  @ObservationIgnored private var answered: Asks?
+  /// The sites whose pages the list has begun on: one that ran out does not start over.
+  @ObservationIgnored private var started: Set<ReviewSourceKey> = []
+  /// Pages past the first are in the list: it is only added to from then on.
+  @ObservationIgnored private var hasPaged = false
   @ObservationIgnored private var pager: ReviewPager?
   /// What the sites sent when the page opened, by site.
   @ObservationIgnored private var late: [Review] = []
@@ -565,8 +603,24 @@ private final class ReviewFeed {
 
   // MARK: Opening
 
+  var asks: Asks {
+    Asks(kinopoisk: payload.feed(for: ReviewSourceKey(id: nil)),
+         unread: payload.unreadFeeds.map(\.feed),
+         critics: payload.criticsIMDb != nil)
+  }
+
+  /// More of the title's sources have answered: their reviews join the list.
+  func update(_ payload: RatingsAndReviews) {
+    let before = self.payload
+    self.payload = payload
+    guard payload.reviews != before.reviews else { return }
+    withAnimation(.smooth) { mix() }
+    if isSettled { startPaging() }
+  }
+
   func open(with pager: ReviewPager?) async {
-    guard !isSettled else { return }
+    let asks = asks
+    guard answered != asks else { return }
     guard let pager else {
       isSettled = true
       return
@@ -577,15 +631,21 @@ private final class ReviewFeed {
     async let written: Void = loadCritics(pager)
     _ = await (kinopoisk, unread, written)
     guard !Task.isCancelled else { return }
-    for key in Set(reviews.filter { !$0.isByCritic }.map(ReviewSourceKey.init)).union(failed) {
-      cursors[key] = payload.feed(for: key)?.firstCursor
-    }
+    answered = asks
+    startPaging()
     isSettled = true
     if reach.endHeight != nil { loadMore() }
   }
 
+  private func startPaging() {
+    for key in Set(reviews.filter { !$0.isByCritic }.map(ReviewSourceKey.init)).union(failed) {
+      guard let feed = payload.feed(for: key), started.insert(key).inserted else { continue }
+      cursors[key] = feed.firstCursor
+    }
+  }
+
   private func loadKinopoisk(_ pager: ReviewPager) async {
-    guard kinopoiskPart == nil, !payload.reviews.contains(where: { ReviewSourceKey($0).id == nil }),
+    guard kinopoiskPart == nil, !payload.hasKinopoiskReviews,
           case .kinopoisk(let filmID)? = payload.feed(for: ReviewSourceKey(id: nil)) else { return }
     let part = await pager.kinopoiskFirstPage(filmID: filmID)
     guard !part.reviews.isEmpty else { return }
@@ -618,9 +678,10 @@ private final class ReviewFeed {
   /// Lays the first answers out in turn. Under a reader already in the list nothing moves:
   /// what came late goes to its end.
   private func mix() {
-    let mixed = (critics + (kinopoiskPart?.reviews ?? []) + payload.reviews + late)
+    let kinopoisk = payload.hasKinopoiskReviews ? [] : kinopoiskPart?.reviews ?? []
+    let mixed = (critics + kinopoisk + payload.reviews + late)
       .interleaved(by: ReviewSourceKey.init)
-    if !reach.isReading {
+    if !reach.isReading, !hasPaged {
       reviews = []
       seen = []
     }
@@ -673,6 +734,7 @@ private final class ReviewFeed {
       cursors[ask.key] = page.next
       fresh += page.reviews.filter { !seen.contains($0.id) }
     }
+    if !fresh.isEmpty { hasPaged = true }
     append(fresh.interleaved(by: ReviewSourceKey.init))
   }
 }
@@ -745,10 +807,26 @@ extension RatingsAndReviews {
     }
   }
 
+  var hasKinopoiskReviews: Bool { reviews.contains { ReviewSourceKey($0).id == nil } }
+
+  /// The IMDb id to ask the critics' reviews by; nil: no critics' page is known.
+  var criticsIMDb: String? {
+    guard externalRatings.contains(where: { $0.kind == .metacritic || $0.kind == .rottenTomatoes }) else { return nil }
+    return item.imdb.flatMap { $0 > 0 ? TMDBIDFormatter.imdbString(from: $0) : nil } ?? linkedIMDb
+  }
+
+  /// The sources the title page counts but does not read (`unreadReviews`).
+  var unreadFeeds: [(key: ReviewSourceKey, feed: ReviewPager.Feed)] {
+    [ReviewSourceKey(id: .myShows)].compactMap { key in
+      guard (reviewTotals[key.totalsKey] ?? 0) > 0, !reviews.contains(where: { ReviewSourceKey($0) == key }),
+            let source = feed(for: key) else { return nil }
+      return (key, source)
+    }
+  }
+
   /// The critics' reviews, for a title Metacritic or Rotten Tomatoes has a page for.
   func criticReviews(from pager: ReviewPager) async -> [Review] {
-    let own = item.imdb.flatMap { $0 > 0 ? TMDBIDFormatter.imdbString(from: $0) : nil }
-    guard let imdb = own ?? linkedIMDb, externalRatings.contains(where: { $0.kind == .metacritic || $0.kind == .rottenTomatoes }) else { return [] }
+    guard let imdb = criticsIMDb else { return [] }
     return await pager.criticReviews(imdb: imdb, isSeries: item.isSeries, kinopubID: item.id)
   }
 
@@ -756,11 +834,7 @@ extension RatingsAndReviews {
   /// film's comments. The ratings page asks when it opens; nil: the source did not
   /// answer. One with nothing readable, or switched off in Settings since, is not sent.
   func unreadReviews(from pager: ReviewPager) -> AsyncStream<(ReviewSourceKey, [Review]?)> {
-    let asked: [(key: ReviewSourceKey, feed: ReviewPager.Feed)] = [ReviewSourceKey(id: .myShows)].compactMap { key in
-      guard (reviewTotals[key.totalsKey] ?? 0) > 0, !reviews.contains(where: { ReviewSourceKey($0) == key }),
-            let source = feed(for: key) else { return nil }
-      return (key, source)
-    }
+    let asked = unreadFeeds
     return AsyncStream { continuation in
       let task = Task {
         for (key, source) in asked {

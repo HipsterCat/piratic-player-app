@@ -885,7 +885,7 @@ struct MediaItemView: View {
               let tab = RatingsTab(rawValue: raw) else { return }
         Self.debugOpenedRatings = true
         try? await Task.sleep(for: .seconds(6))
-        navigationState.push(.ratingsAndReviews(Self.ratingsPayload(itemModel, tab: tab)))
+        navigationState.push(.ratingsAndReviews(itemModel.ratingsPayload(tab: tab)))
       }
       // `-PIRATICOpenEpisodeScores YES`, likewise: «Оценки серий».
       .task {
@@ -1705,7 +1705,7 @@ struct MediaItemView: View {
     nil
 #else
     itemModel.hero.isUnreleased ? nil : { [navigationState, itemModel] in
-      navigationState.push(.ratingsAndReviews(Self.ratingsPayload(itemModel)))
+      navigationState.push(.ratingsAndReviews(itemModel.ratingsPayload()))
     }
 #endif
   }
@@ -2336,17 +2336,10 @@ struct MediaItemView: View {
   }
 
   private func ratingsAndReviewsDestination(tab: RatingsTab) -> any Hashable {
-    itemModel.linkProvider.ratingsAndReviews(Self.ratingsPayload(itemModel, tab: tab))
+    itemModel.linkProvider.ratingsAndReviews(itemModel.ratingsPayload(tab: tab))
   }
 
   /// The ratings page's payload, with the way on to «Оценки серий».
-  private static func ratingsPayload(_ model: MediaItemModel, tab: RatingsTab = .all) -> RatingsAndReviews {
-    var payload = RatingsAndReviews(item: model.hero.mediaItem, metadata: model.hero.externalMetadata,
-                                    likeCount: model.hero.likeCount, dislikeCount: model.hero.dislikeCount, tab: tab)
-    payload.episodeScores = model.episodeScores
-    return payload
-  }
-
   /// tvOS: the plain page — it draws nothing behind itself; the stack's backdrop is
   /// what shows through (`tvBackdrop`). iOS / macOS keep the optional blurred-poster
   /// wash behind the whole page.

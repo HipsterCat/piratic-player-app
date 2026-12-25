@@ -1842,6 +1842,15 @@ final class MediaItemModel: PlaybackTitle {
                                                     kinopub: isExternal ? nil : mediaItemId)
   }
 
+  /// What «Оценки и рецензии» shows of this title now.
+  func ratingsPayload(tab: RatingsTab = .all) -> RatingsAndReviews {
+    var payload = RatingsAndReviews(item: hero.mediaItem, metadata: hero.externalMetadata,
+                                    likeCount: hero.likeCount, dislikeCount: hero.dislikeCount, tab: tab)
+    payload.episodeScores = episodeScores
+    payload.source = RatingsAndReviews.Source(self)
+    return payload
+  }
+
   /// What «Оценки серий» is opened with; nil for a film and for a series not out yet.
   var episodeScores: EpisodeScores? {
     guard mediaItem.isEpisodic, !isUnreleased else { return nil }

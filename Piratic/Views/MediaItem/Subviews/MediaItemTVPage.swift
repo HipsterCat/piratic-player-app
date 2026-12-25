@@ -338,9 +338,7 @@ struct MediaItemTVPage: View {
   }
 
   private func openRatingsAndReviews(_ tab: RatingsTab) {
-    mediaNavigation?(model.linkProvider.ratingsAndReviews(
-      RatingsAndReviews(item: model.hero.mediaItem, metadata: model.hero.externalMetadata,
-                        likeCount: model.hero.likeCount, dislikeCount: model.hero.dislikeCount, tab: tab)))
+    mediaNavigation?(model.linkProvider.ratingsAndReviews(model.ratingsPayload(tab: tab)))
   }
 
   // MARK: - Popup
