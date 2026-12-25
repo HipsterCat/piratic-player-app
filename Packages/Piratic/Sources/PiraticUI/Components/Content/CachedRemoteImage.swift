@@ -27,6 +27,9 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
   private let placeholder: () -> Placeholder
   private let failure: () -> Failure
   @State private var sticky: Image?
+  /// The picture was on screen before its own load: the load replaces it with no fade, which
+  /// dimmed it for a moment as the two crossed.
+  @State private var wasHeld = false
 
   public init(
     url: URL?,
@@ -51,7 +54,7 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
       switch phase {
       case .success(let image):
         resized(image)
-          .transition(.opacity)
+          .transition(wasHeld ? .identity : .opacity)
           .task(id: url) { sticky = image }
       case .failure:
         if let sticky { resized(sticky) } else { failure() }
@@ -61,6 +64,8 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
         } else if let held = url.flatMap(Artwork.anyCachedImage(for:)) {
           // The same picture as another view decoded it: the card's poster on the page it opens.
           resized(Image(platformImage: held))
+            .transition(.identity)
+            .onAppear { wasHeld = true }
         } else if let colors = placeholderColors {
           ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
         } else {
@@ -69,6 +74,7 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
       }
     }
     .onChange(of: url) { _, newURL in
+      wasHeld = false
       if newURL == nil { sticky = nil }
     }
   }
