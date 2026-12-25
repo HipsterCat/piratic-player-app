@@ -6,20 +6,25 @@
 import Foundation
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 
 /// **What to call the titles in Settings › Playback › Remembered tracks.** The memory is
 /// keyed by kino.pub's id and arrives from the viewer's other devices too, so a title may
 /// never have been opened on this one, and its section was headed «#129352».
 ///
-/// The name comes from what this device already holds; only a title nothing here knows is
-/// asked for, once, and its name is kept.
+/// The name comes from what this device already holds, else from the worker's catalogue,
+/// once, and is kept. Never from kino.pub: it answers 404 for a title it has taken down
+/// (129352 is one, 2026-12-25), and the worker still knows it.
 @MainActor
 final class RememberedTitleNames {
   static let shared = RememberedTitleNames()
 
-  private struct Name: Codable {
-    let localized: String
-    let original: String
+  struct Name: Codable, Equatable, Sendable {
+    /// The Russian name.
+    var ru: String?
+    var original: String?
+
+    var shown: String? { MediaTitleText.preferred(localized: ru, original: original) }
   }
 
   static let storageKey = "rememberedTitleNames.v1"
@@ -28,24 +33,22 @@ final class RememberedTitleNames {
   static let requestLimit = 24
 
   private let defaults: UserDefaults
-  private let known: @MainActor (Int) -> MediaItem?
+  private let known: @MainActor (Int) -> String?
+  private let fetch: @Sendable (Int) async -> Name?
   private var kept: [String: Name]
   /// Asked this run without an answer: not asked again on every redraw.
   private var missed: Set<Int> = []
   private var requestsLeft = RememberedTitleNames.requestLimit
   private var isLoading = false
 
-  init(defaults: UserDefaults = .standard, known: @escaping @MainActor (Int) -> MediaItem? = RememberedTitleNames.onDevice) {
+  init(defaults: UserDefaults = .standard,
+       known: @escaping @MainActor (Int) -> String? = { RememberedTitleNames.onDevice($0) },
+       fetch: @escaping @Sendable (Int) async -> Name? = { await RememberedTitleNames.fromWorker($0) }) {
     self.defaults = defaults
     self.known = known
+    self.fetch = fetch
     kept = defaults.data(forKey: Self.storageKey)
       .flatMap { try? JSONDecoder().decode([String: Name].self, from: $0) } ?? [:]
-  }
-
-  static func onDevice(_ id: Int) -> MediaItem? {
-    AppContext.shared.localProgressStore.snapshot(for: id)
-      ?? ListedItemCache.shared.item(id: id)
-      ?? ContinueWatchingDetailCache.shared.anyItem(id: id)
   }
 
   /// A section's heading. A title nobody can name is said to be one, never numbered.
@@ -55,15 +58,12 @@ final class RememberedTitleNames {
   }
 
   func name(for id: Int) -> String? {
-    if let item = known(id) { return item.displayTitle }
-    guard let name = kept[String(id)] else { return nil }
-    return MediaTitleText.preferred(localized: name.localized, original: name.original)
+    kept[String(id)]?.shown ?? known(id).nonBlank
   }
 
   /// Asks for the names of the sections nothing here can name. True when one was found,
   /// i.e. the page has something to redraw.
-  func loadMissing(in sections: [TrackPreferenceDigest.Section],
-                   using service: VideoContentService) async -> Bool {
+  func loadMissing(in sections: [TrackPreferenceDigest.Section]) async -> Bool {
     guard !isLoading else { return false }
     let ids = sections.compactMap(\.titleID)
       .filter { $0 > 0 && !missed.contains($0) && name(for: $0) == nil }
@@ -75,13 +75,10 @@ final class RememberedTitleNames {
     var found = false
     for id in ids {
       requestsLeft -= 1
-      do {
-        let item = try await service.fetchDetails(for: String(id), excludeLinks: true).item
-        // A stand-in answer (mocks, fixtures) must not name somebody else's section.
-        guard item.id == id else { missed.insert(id); continue }
-        kept[String(id)] = Name(localized: item.localizedTitle, original: item.originalTitle)
+      if let name = await fetch(id), name.shown != nil {
+        kept[String(id)] = name
         found = true
-      } catch {
+      } else {
         missed.insert(id)
       }
     }
@@ -89,5 +86,32 @@ final class RememberedTitleNames {
       defaults.set(data, forKey: Self.storageKey)
     }
     return found
+  }
+
+  // MARK: - Sources
+
+  private static func onDevice(_ id: Int) -> String? {
+    let context = AppContext.shared
+    if let item = context.localProgressStore.snapshot(for: id)
+        ?? ListedItemCache.shared.item(id: id)
+        ?? ContinueWatchingDetailCache.shared.anyItem(id: id) {
+      return item.displayTitle
+    }
+    let watched = context.contentStore.cards(.continueWatching) + context.contentStore.cards(.history)
+    return watched.first { $0.itemID == id }?.title
+  }
+
+  /// `GET /v1/title?kinopub=`, open to every build.
+  private nonisolated static func fromWorker(_ id: Int) async -> Name? {
+    struct Answer: Decodable {
+      struct Title: Decodable { let title: Name? }
+      let results: [Title]
+    }
+    guard let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)),
+          var components = URLComponents(url: base.appending(path: "v1/title"), resolvingAgainstBaseURL: false)
+    else { return nil }
+    components.queryItems = [URLQueryItem(name: "kinopub", value: String(id))]
+    guard let url = components.url else { return nil }
+    return try? await MetadataHTTPClient().get(Answer.self, url: url).results.first?.title
   }
 }

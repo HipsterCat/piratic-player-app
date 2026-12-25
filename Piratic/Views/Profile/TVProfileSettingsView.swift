@@ -1729,7 +1729,7 @@ private struct TVRememberedTracksPage: View {
     .task {
       let sections = TrackPreferenceDigest.sections(from: AppContext.shared.trackPreferences.storedScopes)
       show(sections)
-      if await RememberedTitleNames.shared.loadMissing(in: sections, using: AppContext.shared.contentService) {
+      if await RememberedTitleNames.shared.loadMissing(in: sections) {
         show(sections)
       }
     }

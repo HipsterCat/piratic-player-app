@@ -150,7 +150,7 @@ struct TrackMemorySections: View {
     // «Nothing remembered» row the first reload replaces.
     let shown = Array(sections.prefix(Self.maxSections))
     Task {
-      if await RememberedTitleNames.shared.loadMissing(in: shown, using: appContext.contentService) {
+      if await RememberedTitleNames.shared.loadMissing(in: shown) {
         namesRevision += 1
       }
     }

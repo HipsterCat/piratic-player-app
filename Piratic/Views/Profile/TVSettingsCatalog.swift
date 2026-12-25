@@ -2306,7 +2306,7 @@ final class TVSettingsCatalog {
         return rows.isEmpty ? nil : TSKSection(title: RememberedTitleNames.shared.heading(for: section), rows: rows)
       }
       Task { [weak self] in
-        guard await RememberedTitleNames.shared.loadMissing(in: digest, using: AppContext.shared.contentService)
+        guard await RememberedTitleNames.shared.loadMissing(in: digest)
         else { return }
         self?.host.reloadPages()
       }

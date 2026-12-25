@@ -184,27 +184,28 @@ final class TrackPreferenceStoreTests: XCTestCase {
   @MainActor
   func testRememberedTitleIsNamedOnceAndKept() async throws {
     let section = TrackPreferenceDigest.Section(titleID: 129352, groups: [], weight: 1)
-    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil })
+    let answer = RememberedTitleNames.Name(ru: "Раскопки", original: "DIG")
+    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil }, fetch: { _ in answer })
     XCTAssertFalse(names.heading(for: section).contains("129352"))
 
-    let service = VideoContentServiceMock(details: { MediaItem.mock(id: $0) })
-    let found = await names.loadMissing(in: [section], using: service)
+    let found = await names.loadMissing(in: [section])
     XCTAssertTrue(found)
-    XCTAssertEqual(names.heading(for: section), MediaItem.mock(id: 129352).displayTitle)
-    let again = await names.loadMissing(in: [section], using: service)
+    XCTAssertEqual(names.heading(for: section), answer.shown)
+    let again = await names.loadMissing(in: [section])
     XCTAssertFalse(again)
 
-    let relaunched = RememberedTitleNames(defaults: defaults, known: { _ in nil })
-    XCTAssertEqual(relaunched.name(for: 129352), MediaItem.mock(id: 129352).displayTitle)
+    let relaunched = RememberedTitleNames(defaults: defaults, known: { _ in nil }, fetch: { _ in nil })
+    XCTAssertEqual(relaunched.name(for: 129352), answer.shown)
   }
 
-  /// The mock answers with item 1 for an id it does not have: no section takes its name.
+  /// Nobody knows it: the heading says what it is, without the number.
   @MainActor
-  func testAnotherTitlesAnswerNamesNothing() async {
+  func testUnknownRememberedTitleShowsNoNumber() async {
     let section = TrackPreferenceDigest.Section(titleID: 129352, groups: [], weight: 1)
-    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil })
-    let found = await names.loadMissing(in: [section], using: VideoContentServiceMock())
+    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil }, fetch: { _ in nil })
+    let found = await names.loadMissing(in: [section])
     XCTAssertFalse(found)
-    XCTAssertNil(names.name(for: 129352))
+    XCTAssertFalse(names.heading(for: section).isEmpty)
+    XCTAssertFalse(names.heading(for: section).contains("129352"))
   }
 }
