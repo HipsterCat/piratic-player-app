@@ -1,0 +1,127 @@
+//
+//  LocalFollowCopies.swift
+//  Piratic
+//
+//  Кинопаб's own card of a series followed on its TMDB page (`LocalFollowStore`). Followed
+//  before Кинопаб had it, or from a page opened without it, and then watched on Кинопаб's:
+//  the two have different ids, so the follow never heard of the episodes watched there and
+//  «Подписки» kept all of them as new (Sasha, 2026-12-25: «Король Фриско», three episodes).
+//
+
+import Foundation
+import KinoPubBackend
+import Observation
+import PiraticMetadata
+
+@MainActor
+@Observable
+final class LocalFollowCopies {
+  static let shared = LocalFollowCopies()
+
+  struct Copy: Codable, Equatable {
+    var kinopubID: Int
+    /// What Кинопаб said is watched, from any device.
+    var watched: Set<EpisodeNumber> = []
+    /// When it said so. Nil: only the id is known yet.
+    var askedAt: Date?
+  }
+
+  /// By the follow's stand-in item id. Kept, so the first count of a launch is right already.
+  private(set) var copies: [Int: Copy]
+
+  static let storageKey = "localFollows.kinopubCopies.v1"
+  /// How long Кинопаб's word on a series stands, and how many are asked in one go.
+  static let answerTTL: TimeInterval = 2 * 60 * 60
+  static let askedAtOnce = 5
+
+  @ObservationIgnored private let defaults: UserDefaults
+  @ObservationIgnored private var running: Task<Void, Never>?
+
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    copies = defaults.data(forKey: Self.storageKey)
+      .flatMap { try? JSONDecoder().decode([Int: Copy].self, from: $0) } ?? [:]
+  }
+
+  /// Every episode of the follow watched here or on Кинопаб: marked in an episode list or
+  /// played to the end under either id, or watched by Кинопаб's own word.
+  func watched(itemID: Int, marks: EpisodeMarkStore = .shared,
+               progress: LocalWatchProgressStore) -> Set<EpisodeNumber> {
+    let copy = copies[itemID]
+    var watched = copy?.watched ?? []
+    for id in [itemID, copy?.kinopubID].compactMap({ $0 }) {
+      watched.formUnion(marks.watched(itemID: id))
+      for record in progress.records(forItem: id) {
+        guard let season = record.season, let episode = record.episode else { continue }
+        let number = EpisodeNumber(season: season, episode: episode)
+        if record.watch.isFinished {
+          watched.insert(number)
+        } else if record.watch.state == .unwatched, let askedAt = copy?.askedAt, record.updatedAt > askedAt {
+          // The mark was taken back here after Кинопаб was asked.
+          watched.remove(number)
+        }
+      }
+    }
+    return watched
+  }
+
+  /// Finds the follows' cards on Кинопаб (the worker's catalogue) and, signed in, asks it
+  /// what is watched of the ones in `released`.
+  func refresh(_ follows: [LocalFollow], released: Set<Int>, client: CatalogTitlesClient,
+               service: VideoContentService?, force: Bool = false, now: Date = Date()) async {
+    // Its own task: «Подписки» asks anew, and cancels, as its list loads.
+    if let running { return await running.value }
+    let task = Task { await run(follows, released: released, client: client, service: service, force: force, now: now) }
+    running = task
+    await task.value
+    running = nil
+  }
+
+  private func run(_ follows: [LocalFollow], released: Set<Int>, client: CatalogTitlesClient,
+                   service: VideoContentService?, force: Bool, now: Date) async {
+    let before = copies
+    let keys = follows.compactMap { follow in follow.external.map { (follow.itemID, $0.tmdbKey) } }
+    // No answer keeps what was known.
+    if let found = await client.byTMDB(keys.map(\.1)) {
+      place(Dictionary(keys.compactMap { itemID, key in
+        found[key]?.kinopubIDs.first.map { (itemID, $0) }
+      }, uniquingKeysWith: { first, _ in first }))
+    }
+    if let service {
+      for itemID in due(among: released, force: force, now: now) {
+        guard let id = copies[itemID]?.kinopubID,
+              let item = try? await service.fetchDetails(for: "\(id)", excludeLinks: true).item else { break }
+        if copies[itemID]?.kinopubID == id { note(item, for: itemID, at: now) }
+      }
+    }
+    guard copies != before else { return }
+    defaults.set(try? JSONEncoder().encode(copies), forKey: Self.storageKey)
+  }
+
+  /// Which follow is which Кинопаб card. One that is not there any more, or is another card
+  /// now, loses what the old one said.
+  func place(_ kinopubIDs: [Int: Int]) {
+    copies = Dictionary(uniqueKeysWithValues: kinopubIDs.map { itemID, id in
+      (itemID, copies[itemID].flatMap { $0.kinopubID == id ? $0 : nil } ?? Copy(kinopubID: id))
+    })
+  }
+
+  func note(_ item: MediaItem, for itemID: Int, at now: Date) {
+    copies[itemID]?.askedAt = now
+    copies[itemID]?.watched = Set((item.seasons ?? []).flatMap { season in
+      season.episodes.filter(\.isWatched).map {
+        EpisodeNumber(season: KinoPubMediaMapping.seasonNumber(season), episode: $0.number)
+      }
+    })
+  }
+
+  /// Never asked first, then the longest ago.
+  func due(among itemIDs: Set<Int>, force: Bool = false, now: Date) -> [Int] {
+    copies.filter { itemID, copy in
+      itemIDs.contains(itemID)
+        && (force || copy.askedAt.map { now.timeIntervalSince($0) >= Self.answerTTL } ?? true)
+    }
+    .sorted { ($0.value.askedAt ?? .distantPast, $0.key) < ($1.value.askedAt ?? .distantPast, $1.key) }
+    .prefix(Self.askedAtOnce).map(\.key)
+  }
+}
