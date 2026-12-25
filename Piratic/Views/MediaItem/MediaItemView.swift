@@ -1532,6 +1532,7 @@ struct MediaItemView: View {
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
+                            playFromConnectedSource: playFromConnectedSource,
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
@@ -3060,6 +3061,34 @@ struct MediaItemView: View {
 
   private func playServiceInApp(_ offer: WatchOffer) async {
     playResolved(await resolveServiceInApp(offer))
+  }
+
+  /// Play on a page opened without Кинопаб (Sasha, 2026-12-25, card «Сразу включать, значок ▶»):
+  /// the film, or the episode to go on with, from a connected source that has it. The source
+  /// last picked for the title goes first. Nil when none has it.
+  private var playFromConnectedSource: (() async -> Void)? {
+    guard itemModel.isExternal, !itemModel.hero.isUnreleased else { return nil }
+    var sources: [(id: String, play: () async -> Void)] = []
+    let isSeries = itemModel.hero.mediaItem.isSeriesTitle
+    for title in itemModel.playback.serverTitles {
+      let offer = WatchOffer.server(title.source.kind)
+      let id = offer.provider.id
+      if isSeries {
+        guard let next = itemModel.serverEpisodeToPlay(id),
+              itemModel.serverHas(id, season: next.season, episode: next.episode) else { continue }
+      }
+      sources.append((id, { playResolved(await resolveFromServer(offer)) }))
+    }
+    if isSeries {
+      if itemModel.canPlayFromSoap4me, itemModel.playback.soap4meFiles.contains(where: { !$0.value.isEmpty }) {
+        sources.append(("soap4me", { playResolved(await resolveSoap4meSeries()) }))
+      }
+    } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
+              itemModel.playsSoap4meInApp(offer) {
+      sources.append(("soap4me", { playResolved(await resolveServiceInApp(offer)) }))
+    }
+    let last = VersionSourceMemory.last(for: itemModel.hero.mediaItem.id)
+    return (sources.first { $0.id == last } ?? sources.first)?.play
   }
 
   /// The Lampac source a «Где смотреть» row or card named (`lampacPick`), else any in order.
