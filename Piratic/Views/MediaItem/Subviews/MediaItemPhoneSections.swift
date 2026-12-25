@@ -471,26 +471,6 @@ struct TitleAgeRating {
     imdbURL = guide.isEmpty ? nil
       : imdbID.flatMap { URL(string: "https://www.imdb.com/title/\($0)/parentalguide/") }
   }
-
-  /// What a mark means, in a sentence.
-  static func meaning(_ mark: String) -> String {
-    let bare = (mark.split(separator: "/").last.map(String.init) ?? mark).uppercased().filter { $0 != " " }
-    return switch bare {
-    case "0+", "0": "AgeRating_0".localized
-    case "6+", "6": "AgeRating_6".localized
-    case "12+", "12": "AgeRating_12".localized
-    case "16+", "16": "AgeRating_16".localized
-    case "18+", "18": "AgeRating_18".localized
-    case "G", "TV-G", "TV-Y": "AgeRating_Everyone".localized
-    case "PG", "TV-PG": "AgeRating_Guidance".localized
-    case "TV-Y7": "AgeRating_From7".localized
-    case "PG-13": "AgeRating_From13".localized
-    case "TV-14", "14+", "14": "AgeRating_From14".localized
-    case "R": "AgeRating_Restricted".localized
-    case "NC-17", "TV-MA": "AgeRating_From17".localized
-    default: "MediaItem_LegendAgeRating".localized
-    }
-  }
 }
 
 /// How much of one thing there is: a name and bars. IMDb says it in four words, none, mild,
@@ -611,7 +591,7 @@ private struct AgeRatingSheet: View {
             ForEach(age.marks, id: \.self) { mark in
               HStack(spacing: 12) {
                 AgeMarkBadge(mark: mark)
-                Text(verbatim: TitleAgeRating.meaning(mark))
+                Text(verbatim: AdvisoryText.meaning(mark) ?? "MediaItem_LegendAgeRating".localized)
                   .foregroundStyle(.primary)
               }
               .accessibilityElement(children: .combine)

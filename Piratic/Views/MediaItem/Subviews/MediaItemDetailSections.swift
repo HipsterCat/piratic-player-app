@@ -4762,12 +4762,6 @@ private struct VideoCard: View {
 }
 #endif
 
-/// The checkmark and the age together, then **always** the sentence that says what an
-/// age rating even is (`MediaItem_LegendAgeRating`) — decoded on the card itself, not
-/// filed behind a tap. Whatever real advisory kino.pub sent follows; never an invented
-/// content sentence, so a title with an age rating but no advisories reads "16+ —
-/// Age classification for this title." and stops there rather than manufacturing a
-/// reason for the number.
 /// One scale on the age card: a label and how much of it there is, as dots.
 struct AdvisoryScale: Identifiable, Hashable {
   let id: String
@@ -4809,35 +4803,41 @@ private struct AgeAdvisoryCard: View {
     }
     .expandsIntoInfoPopup(title: Text("MediaItem_AgeRating")) {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-        header(glyph: 32, font: .system(.largeTitle, design: .rounded, weight: .semibold))
-        if age != nil {
-          Text("MediaItem_LegendAgeRating")
-            .font(InfoPopupMetrics.bodyFont)
-            .foregroundStyle(.secondary)
-        }
-        ForEach(advisories, id: \.self) { advisory in
-          Text(advisory)
-            .font(InfoPopupMetrics.bodyFont)
-            .foregroundStyle(Color.Piratic.subtitle)
-        }
-        if let guide = parentsGuide, guide.categories.contains(where: { $0.severity != nil }) {
-          VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: "IMDb Parents Guide")
-              .font(.caption)
-              .foregroundStyle(.secondary)
-            ForEach(guide.categories.filter { $0.severity != nil }) { category in
-              AdvisoryScaleRow(scale: AdvisoryScale(id: category.kind.rawValue, label: AdvisoryText.label(category.kind),
-                                                    level: category.severity ?? 0, outOf: ParentsGuide.maxSeverity),
-                               caption: AdvisoryText.severityName(category.severity))
+        // A source is one block, signed once, and nothing in it is said twice (Sasha,
+        // 2026-12-25): the title's own mark, Common Sense's whole review, IMDb's guide.
+        if let certificate {
+          VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: certificate)
+              .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+              .foregroundStyle(Color.Piratic.text)
+            if let meaning = AdvisoryText.meaning(certificate) {
+              Text(verbatim: meaning)
+                .font(InfoPopupMetrics.bodyFont)
+                .foregroundStyle(Color.Piratic.subtitle)
             }
           }
-          .font(InfoPopupMetrics.bodyFont)
+          .accessibilityElement(children: .combine)
+        }
+        ForEach(advisories, id: \.self) { advisory in
+          Text(verbatim: advisory)
+            .font(InfoPopupMetrics.bodyFont)
+            .foregroundStyle(Color.Piratic.text)
         }
         if let commonSense, !commonSense.isEmpty {
           CommonSenseDetails(review: commonSense)
         }
+        if let guide = parentsGuide, guide.categories.contains(where: { $0.severity != nil }) {
+          ParentsGuideDetails(guide: guide)
+            .padding(.top, commonSense?.isEmpty == false ? InfoPopupMetrics.sectionTopSpacing : 0)
+        }
       }
     }
+  }
+
+  /// The title's own mark, for the popup. Not beside Common Sense's scales: the card then
+  /// wears Common Sense's age, and its block in the popup opens with it.
+  private var certificate: String? {
+    scaleSource == .commonSense ? nil : AdvisoryText.certificate(ageRating: ageRating, guide: parentsGuide)
   }
 
   /// The scales, as many as the rail holds, most first; else the sentence that says what an
@@ -4846,8 +4846,8 @@ private struct AgeAdvisoryCard: View {
   private var rows: some View {
     if scales.isEmpty {
       VStack(alignment: .leading, spacing: ScoreSummaryMetrics.rowSpacing) {
-        if age != nil {
-          Text("MediaItem_LegendAgeRating")
+        if let age {
+          Text(verbatim: AdvisoryText.meaning(age) ?? "MediaItem_LegendAgeRating".localized)
             .foregroundStyle(Color.secondary)
         }
         if !advisories.isEmpty {
@@ -4871,37 +4871,6 @@ private struct AgeAdvisoryCard: View {
       }
     }
   }
-
-  private func header(glyph: CGFloat, font: Font) -> some View {
-    HStack(spacing: 10) {
-      if let age {
-        AdvisorySourceLogo(source: scaleSource, height: glyph)
-        VStack(alignment: .leading, spacing: 0) {
-          Text(verbatim: age)
-            .font(font)
-            .foregroundStyle(Color.Piratic.text)
-          if let source {
-            Text(verbatim: source)
-              .font(TypeScale.detailBody)
-              .foregroundStyle(Color.Piratic.subtitle)
-          }
-        }
-      } else {
-        VStack(alignment: .leading, spacing: 0) {
-          Text("MediaItem_AgeRating")
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(Color.Piratic.text)
-          if let source {
-            Text(verbatim: source)
-              .font(TypeScale.detailBody)
-              .foregroundStyle(Color.Piratic.subtitle)
-          }
-        }
-      }
-    }
-    .accessibilityElement(children: .combine)
-  }
-
 }
 
 /// «16+» in the gauge's place: the gauge's own figure (large title, rounded, semibold) over
@@ -4953,9 +4922,33 @@ enum AdvisoryText {
     if scaleSource(commonSense: commonSense, guide: guide) == .commonSense, let age = commonSense?.age {
       return String(format: "MediaItem_CommonSenseAge".localized, age)
     }
-    return guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" }
-      ?? ageRating
+    return certificate(ageRating: ageRating, guide: guide)
       ?? commonSense?.age.map { String(format: "MediaItem_CommonSenseAge".localized, $0) }
+  }
+
+  /// The title's own mark: Russia's certificate, else the metadata's rating.
+  static func certificate(ageRating: String?, guide: ParentsGuide?) -> String? {
+    guide?.certificates["RU"].map { $0.hasSuffix("+") ? $0 : $0 + "+" } ?? ageRating
+  }
+
+  /// What a mark means, in a sentence; nil for a mark with nothing to say beyond itself.
+  static func meaning(_ mark: String) -> String? {
+    let bare = (mark.split(separator: "/").last.map(String.init) ?? mark).uppercased().filter { $0 != " " }
+    return switch bare {
+    case "0+", "0": "AgeRating_0".localized
+    case "6+", "6": "AgeRating_6".localized
+    case "12+", "12": "AgeRating_12".localized
+    case "16+", "16": "AgeRating_16".localized
+    case "18+", "18": "AgeRating_18".localized
+    case "G", "TV-G", "TV-Y": "AgeRating_Everyone".localized
+    case "PG", "TV-PG": "AgeRating_Guidance".localized
+    case "TV-Y7": "AgeRating_From7".localized
+    case "PG-13": "AgeRating_From13".localized
+    case "TV-14", "14+", "14": "AgeRating_From14".localized
+    case "R": "AgeRating_Restricted".localized
+    case "NC-17", "TV-MA": "AgeRating_From17".localized
+    default: nil
+    }
   }
 
   /// Whose scales the card shows, and so whose logo it wears.
@@ -4975,10 +4968,7 @@ enum AdvisoryText {
     if let commonSense, !commonSense.topics.isEmpty {
       let scales = commonSense.topics
         .filter { !$0.label.lowercased().contains("product") }
-        .map {
-          AdvisoryScale(id: $0.label, label: commonSenseLabel($0.label), level: Int($0.rating.rounded()),
-                        outOf: 5, isPositive: $0.isPositive || isPositiveTopic($0.label))
-        }
+        .map(scale)
       return stableSorted(scales.filter { !$0.isPositive }, by: byLevel)
         + stableSorted(scales.filter(\.isPositive), by: byLevel)
     }
@@ -4988,6 +4978,12 @@ enum AdvisoryText {
                            level: severity, outOf: ParentsGuide.maxSeverity)
     }
     return stableSorted(scales, by: byLevel)
+  }
+
+  /// One Common Sense topic as the card and the popup both draw it.
+  static func scale(_ topic: CommonSenseMedia.Topic) -> AdvisoryScale {
+    AdvisoryScale(id: topic.label, label: commonSenseLabel(topic.label), level: Int(topic.rating.rounded()),
+                  outOf: 5, isPositive: topic.isPositive || isPositiveTopic(topic.label))
   }
 
   private static func stableSorted(_ scales: [AdvisoryScale], by order: (AdvisoryScale, AdvisoryScale) -> Bool) -> [AdvisoryScale] {
@@ -5066,7 +5062,7 @@ struct AdvisoryScaleRow: View {
   var body: some View {
     HStack(spacing: 6) {
       Text(verbatim: scale.label)
-        .foregroundStyle(Color.Piratic.subtitle)
+        .foregroundStyle(caption == nil ? Color.Piratic.subtitle : Color.Piratic.text)
         .lineLimit(1)
       if scale.isPositive {
         Image(systemName: "face.smiling")
@@ -5274,16 +5270,13 @@ struct CommonSenseDetails: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-      if let age = review.age {
-        Text(String(format: "MediaItem_CommonSenseAge".localized, age))
-          .font(.system(.largeTitle, design: .rounded, weight: .semibold))
-          .foregroundStyle(Color.Piratic.subtitle)
-      }
+      header
       ages
       if let line = review.oneLiner {
         Text(verbatim: line)
           .font(InfoPopupMetrics.bodyFont.weight(.semibold))
-          .foregroundStyle(Color.Piratic.subtitle)
+          .foregroundStyle(Color.Piratic.text)
+          .fixedSize(horizontal: false, vertical: true)
       }
       if let text = review.parentsNeedToKnow {
         section("MediaItem_CommonSenseParents", text)
@@ -5291,12 +5284,16 @@ struct CommonSenseDetails: View {
       if !review.topics.isEmpty {
         VStack(alignment: .leading, spacing: 12) {
           ForEach(review.topics, id: \.label) { topic in
+            let scale = AdvisoryText.scale(topic)
             VStack(alignment: .leading, spacing: 4) {
               HStack {
-                Text(verbatim: topic.label)
+                Text(verbatim: scale.label)
                   .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+                  .foregroundStyle(Color.Piratic.text)
                 Spacer(minLength: 8)
-                level(topic)
+                AdvisoryDots(level: scale.level, outOf: scale.outOf, isPositive: scale.isPositive)
+                  .accessibilityElement()
+                  .accessibilityLabel(Text(verbatim: "\(scale.level) / \(scale.outOf)"))
               }
               if let text = topic.text {
                 Text(verbatim: text)
@@ -5318,6 +5315,25 @@ struct CommonSenseDetails: View {
     }
   }
 
+  /// Whose review it is, and the age it gives: said here and nowhere below.
+  private var header: some View {
+    HStack(spacing: 10) {
+      AdvisorySourceLogo(source: .commonSense, height: 32)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 0) {
+        if let age = review.age {
+          Text(String(format: "MediaItem_CommonSenseAge".localized, age))
+            .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+            .foregroundStyle(Color.Piratic.text)
+        }
+        Text(verbatim: "Common Sense")
+          .font(TypeScale.detailBody)
+          .foregroundStyle(Color.Piratic.subtitle)
+      }
+    }
+    .accessibilityElement(children: .combine)
+  }
+
   @ViewBuilder
   private var ages: some View {
     let parts = [review.parentsAge.map { String(format: "MediaItem_CommonSenseParentsAge".localized, $0) },
@@ -5333,25 +5349,40 @@ struct CommonSenseDetails: View {
   private func section(_ title: LocalizedStringKey, _ text: String) -> some View {
     VStack(alignment: .leading, spacing: 4) {
       Text(title)
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+        .foregroundStyle(Color.Piratic.text)
       Text(verbatim: text)
         .font(InfoPopupMetrics.bodyFont)
-        .foregroundStyle(Color.Piratic.subtitle)
+        .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
   }
+}
 
-  /// Five dots, filled to the topic's 0…5.
-  private func level(_ topic: CommonSenseMedia.Topic) -> some View {
-    HStack(spacing: 3) {
-      ForEach(0..<5, id: \.self) { index in
-        Circle()
-          .fill(Double(index) < topic.rating.rounded() ? Color.Piratic.subtitle : Color.primary.opacity(0.15))
-          .frame(width: 7, height: 7)
+// MARK: IMDb Parents Guide
+
+/// IMDb's Parents Guide in the age card's popup: its name once, then a row a category.
+private struct ParentsGuideDetails: View {
+  let guide: ParentsGuide
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(spacing: 8) {
+        AdvisorySourceLogo(source: .imdb, height: 20)
+          .accessibilityLabel(Text(verbatim: "IMDb"))
+        Text(verbatim: "Parents Guide")
+          .font(InfoPopupMetrics.bodyFont.weight(.semibold))
+          .foregroundStyle(Color.Piratic.text)
+      }
+      .accessibilityElement(children: .combine)
+      .padding(.bottom, 4)
+      ForEach(guide.categories.filter { $0.severity != nil }) { category in
+        AdvisoryScaleRow(scale: AdvisoryScale(id: category.kind.rawValue, label: AdvisoryText.label(category.kind),
+                                              level: category.severity ?? 0, outOf: ParentsGuide.maxSeverity),
+                         caption: AdvisoryText.severityName(category.severity))
       }
     }
-    .accessibilityLabel(Text(verbatim: "\(Int(topic.rating.rounded())) / 5"))
+    .font(InfoPopupMetrics.bodyFont)
   }
 }
 
