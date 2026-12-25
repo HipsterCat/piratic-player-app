@@ -264,7 +264,7 @@ final class PlayerSidebarModel {
                          isWatched: source.state.isWatched, isSeries: true, durationSeconds: source.durationSeconds,
                          primaryAction: .play)
     let date = source.schedule.isUpcoming ? MissingEpisodeAirState(airDate: source.schedule.airDate).caption(withTime: false)
-      : source.schedule.airDate.map(SeasonsRailView.airDateLabel)
+      : source.schedule.airDate.map { SeasonsRailView.airDateLabel($0) }
     let meta = [meta(duration: source.durationSeconds, progress: progress), date].compactMap { $0 }.joined(separator: " · ")
     return Row(id: source.id, card: card, title: title, meta: meta.isEmpty ? nil : meta, isNowPlaying: source.isPlaying,
                overview: overview(source.schedule.overview), isPlayable: source.isPlayable)

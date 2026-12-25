@@ -364,9 +364,13 @@ final class PlayerTabsUITests: XCTestCase {
   }
 
   private func openInfo() {
-    // The sample stream takes a while to start, slower on tvOS 26.5; until it does AVKit
-    // has no Info tab and the walk below would be off by one.
-    Thread.sleep(forTimeInterval: 10)
+    // The sample stream takes a while to start, longer on a busy Mac; until it plays the
+    // strip has Info alone and the walk below would be off by one.
+    let probe = app.staticTexts["piratic.player.probe"]
+    XCTAssertTrue(waitFor(90) {
+      let parts = probe.exists ? probe.label.split(separator: " ") : []
+      return parts.count >= 3 && parts[0] == "ready" && parts[1] == "playing" && (Int(parts[2]) ?? 0) >= 8
+    }, "the stream never played")
 
     // AVKit's strip exists only once the stream is up and the controls show.
     let strip = app.collectionViews["AVInfoMenuCollection"]

@@ -4191,7 +4191,7 @@ extension PlayerManager {
     let episodes = MainActor.assumeIsolated {
       externalTitle == nil ? makeEpisodesTab() : makeSourceEpisodesTab()
     }
-    let upNext = makeUpNextTab()
+    let upNext = MainActor.assumeIsolated { makeUpNextTab() }
     controller.customInfoViewControllers = [episodes, upNext].compactMap { $0 }
   }
 
@@ -4442,6 +4442,7 @@ extension PlayerManager {
   /// Nothing watched, ever. Selecting a tile plays it in place: an episode directly, a
   /// Continue Watching card through the same resolution Home's Play uses
   /// (`MediaCardMenuCoordinator.resolve`).
+  @MainActor
   private func makeUpNextTab() -> UIViewController? {
     let playingID = playItem.metadata.id
     let series = titleContext
@@ -4459,10 +4460,8 @@ extension PlayerManager {
         localProgressStore: AppContext.shared.localProgressStore)
     }.filter { $0.itemID != playingID && !$0.isWatched }
 
-    let sourceNext = MainActor.assumeIsolated {
-      currentSourceEpisodes().flatMap { list in
-        list.next().map { (number: $0.number, tile: list.upNextTile($0, pixelWidth: tabStillPixelWidth)) }
-      }
+    let sourceNext = currentSourceEpisodes().flatMap { list in
+      list.next().map { (number: $0.number, tile: list.upNextTile($0, pixelWidth: tabStillPixelWidth)) }
     }
 
     guard next != nil || sourceNext != nil || !continueWatching.isEmpty else {

@@ -7,9 +7,9 @@ import Foundation
 import KinoPubBackend
 import Observation
 import PiraticMetadata
+import PiraticUI
 #if os(tvOS)
 import PiraticMedia
-import PiraticUI
 #endif
 
 /// The series behind an episode another source plays (soap4.me, Filmix, a server…), for the
@@ -228,7 +228,7 @@ extension SourceEpisodes {
   private var backdrop: URL? { title.mediaItem.posters.wide.flatMap(URL.init(string:)) }
 
   private func timeLabel(_ row: Row) -> String? {
-    row.durationSeconds.map { RuntimeText(seconds: $0).text(for: .timeBadge) }
+    row.durationSeconds.flatMap { RuntimeText(seconds: $0).text(for: .timeBadge) }
   }
 
   private func stills(_ row: Row, pixelWidth: Int) -> (unique: URL?, kinoPub: URL?) {
@@ -241,6 +241,8 @@ extension SourceEpisodes {
                                            episode: episode.number, pixelWidth: pixelWidth, kinopubThumb: thumbnail,
                                            tmdbStill: unique) ?? unique
     }
+    // The tile draws its fallback only after a first picture failed, never in place of none.
+    unique = unique ?? own
     guard EpisodeSpoilers.blursStill(progress: row.state.resumeFraction, isWatched: row.state.isWatched) else { return (unique, own) }
     return (unique.map(EpisodeSpoilers.blurred), own.map(EpisodeSpoilers.blurred))
   }

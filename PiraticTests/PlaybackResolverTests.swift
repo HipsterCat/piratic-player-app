@@ -48,10 +48,10 @@ final class PlaybackResolverTests: XCTestCase {
   /// episode behind each it has, and a server's gaps not offered.
   func testAnotherSourcesEpisodesForThePlayer() throws {
     let title = StubTitle(series())
-    title.resolver.serverTitles = [server("Дом", episode: 2), server("Дача", episode: 4)]
+    title.resolver.setServerTitles([server("Дом", episode: 2), server("Дача", episode: 4)])
     let video = ExternalVideo(titleID: title.mediaItem.id, titleName: "", name: nil,
                               streamURL: URL(fileURLWithPath: "/tmp/e.mp4"), userAgent: nil,
-                              sourceKey: "jellyfin", content: .title(season: 1, episode: 2))
+                              sourceKey: "jellyfin-Дом-2", content: .title(season: 1, episode: 2))
     PlaybackAlternatives.shared.registerSeries(titleID: video.titleID, .init(title: title) { _, _, _ in .failed("") })
     let list = try XCTUnwrap(SourceEpisodes(video: video, service: MetadataService(sources: [])))
     XCTAssertEqual(list.sourceID, "jellyfin")
