@@ -56,6 +56,46 @@ final class WatchNowHigShotsUITests: XCTestCase {
     try openMenuOnHomeVerticalPoster()
   }
 
+  /// «Трейлеры и тизеры»: Select plays the trailer, so the way to the title's page is the
+  /// held Select's menu (Sasha, 2026-12-25: it did not open). Held while the trailer plays
+  /// in the card, on a guest's Home with live lists.
+  func testTrailerCardMenuOpensTheTitlePage() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-featureFlag.homeHeroTrailer", "NO",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let home = app.collectionViews["piratic.page.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 90), "no Home")
+
+    // The focused card of a row that plays shows the centre Play.
+    let playGlyph = app.descendants(matching: .any)["piratic.rail.playGlyph"].firstMatch
+    var found = false
+    for _ in 0..<24 where !found {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1)
+      found = playGlyph.exists
+    }
+    try XCTSkipUnless(found, "no row of trailers on Home today")
+    Thread.sleep(forTimeInterval: 8)
+    softScreenshot(app, colorScheme: "dark", suffix: "trailer-card-focused")
+
+    XCUIRemote.shared.press(.select, forDuration: 2)
+    Thread.sleep(forTimeInterval: 1.5)
+    softScreenshot(app, colorScheme: "dark", suffix: "trailer-card-menu")
+    let details = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", "Перейти к деталям")).firstMatch
+    XCTAssertTrue(details.waitForExistence(timeout: 5), "the held Select opened no menu")
+    for _ in 0..<10 where !details.hasFocus {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 0.4)
+    }
+    XCUIRemote.shared.press(.select)
+    XCTAssertTrue(app.descendants(matching: .any)["piratic.hero.play"].firstMatch.waitForExistence(timeout: 30),
+                  "the menu did not open the title's page")
+    softScreenshot(app, colorScheme: "dark", suffix: "trailer-card-title-page")
+  }
+
   // MARK: - Home path (CI + signed-in local)
 
   /// Same launchArguments as `TVPageGeometryUITests` / caption shots that go green on CI
