@@ -124,6 +124,11 @@ public final class TVPageCollectionViewController: UIViewController {
     let view = TVPageCollectionView(frame: .zero, collectionViewLayout: layout)
     // Search, the one page that spans the screen: set before its view loads.
     view.staysAtTopUnderGrowingChrome = spansScreenWidth
+    view.onLayout = { [weak self] in
+      // A sort or a filter picked from a pill swaps the cards under it.
+      guard let self, self.focusedPillSection != nil else { return }
+      self.updateHeaderFocusGuides()
+    }
     view.backgroundColor = .clear
     view.clipsToBounds = false
     view.showsVerticalScrollIndicator = false
@@ -937,6 +942,7 @@ public final class TVPageCollectionViewController: UIViewController {
       view.transform = indexPath.section == self.focusedSectionIndex
         ? self.headerDodge(for: indexPath.section)
         : .identity
+      self.updateFocusGuides(of: view, section: indexPath.section)
     }
 
     // Registrations live for the page's life — created once here, never per `apply`.
@@ -1517,7 +1523,40 @@ public final class TVPageCollectionViewController: UIViewController {
             let view = header(at: index) as? TVPageHeaderView else { continue }
       let section = sections[index]
       view.configure(title: section.title ?? "", count: section.count, actions: section.headerActions)
+      updateFocusGuides(of: view, section: index)
     }
+  }
+
+  // MARK: Header pills and focus
+
+  private func updateHeaderFocusGuides() {
+    for path in collectionView.indexPathsForVisibleSupplementaryElements(ofKind: TVPageLayout.headerKind) {
+      guard let view = header(at: path.section) as? TVPageHeaderView else { continue }
+      updateFocusGuides(of: view, section: path.section)
+    }
+  }
+
+  private func updateFocusGuides(of view: TVPageHeaderView, section: Int) {
+    let pillFocused = focusedPillSection == section
+    view.updateFocusGuides(cardsFocused: !pillFocused && focusedPath?.section == section,
+                           returnCard: pillFocused ? firstRowCard(in: section) : nil)
+  }
+
+  /// Down from a header pill: the first-row card focus left for it, else that row's last,
+  /// the one nearest the pills.
+  private func firstRowCard(in section: Int) -> UIView? {
+    guard sections.indices.contains(section), sections[section].flow == .grid else { return nil }
+    let count = min(sections[section].loadedCount, gridColumns(for: sections[section]))
+    guard count > 0 else { return nil }
+    let left = lastFocusedPath.flatMap { $0.section == section && $0.item < count ? $0.item : nil }
+    return collectionView.cellForItem(at: IndexPath(item: left ?? count - 1, section: section))
+  }
+
+  /// The section whose header pill `view` is in.
+  private func pillSection(of view: UIView?) -> Int? {
+    guard let view, view.isDescendant(of: collectionView) else { return nil }
+    return collectionView.indexPathsForVisibleSupplementaryElements(ofKind: TVPageLayout.headerKind)
+      .first { path in header(at: path.section).map(view.isDescendant(of:)) ?? false }?.section
   }
 
   /// Cover language changed under a page that is still on screen. Reconfigure what
@@ -1760,6 +1799,8 @@ public final class TVPageCollectionViewController: UIViewController {
   private var focusedPath: IndexPath? {
     didSet { if focusedPath != oldValue { updateRailVideo() } }
   }
+  /// The section whose header pill has focus.
+  private var focusedPillSection: Int?
   /// One-shot: `indexPathForPreferredFocusedView` answers the top row, then
   /// `didUpdateFocus` clears it. Same shape as `didRequestPosterFocus`.
   private var wantsTopFocus = false
@@ -2113,6 +2154,8 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     } else {
       parkReturnFocus(leaving: true)
     }
+    focusedPillSection = resolved == nil ? pillSection(of: context.nextFocusedView) : nil
+    updateHeaderFocusGuides()
     let nextSection = resolved?.section ?? context.nextFocusedIndexPath?.section
     focusedSectionIndex = nextSection
     if wantsTopFocus, context.nextFocusedView != nil {
@@ -2511,6 +2554,15 @@ final class TVPageCollectionView: UICollectionView {
   /// system leaves the offset where it was — the first row stayed cut off under the bar
   /// (grid keyboard, measured 26.5 and 27.3, 2026-12-23).
   var staysAtTopUnderGrowingChrome = false
+
+  /// After every layout pass: the cells are the current list's.
+  var onLayout: (() -> Void)?
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    onLayout?()
+  }
+
   private var lastAdjustedTop: CGFloat = 0
 
   override func adjustedContentInsetDidChange() {
