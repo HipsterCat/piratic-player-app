@@ -1150,7 +1150,7 @@ private struct FilterCheckListPage: View {
           Group {
             switch leading {
             case .emoji(let emoji): Text(verbatim: emoji)
-            case .symbol(let name): Image(systemName: name).foregroundStyle(.primary)
+            case .symbol(let name): Image(glyph: name).foregroundStyle(.primary)
             case .none, .blank: Color.clear
             }
           }
