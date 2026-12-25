@@ -1665,6 +1665,7 @@ struct TitleCharactersRow {
     let name: String
     let caption: String?
     let photo: URL?
+    var photoFallback: URL?
     var id: String { character.id }
   }
 
@@ -1682,7 +1683,8 @@ struct TitleCharactersRow {
       cards = characters.compactMap { character in
         character.voice.map {
           Card(character: character, name: $0.displayName,
-               caption: TitleCharacter.roleName(character.displayName), photo: $0.photo)
+               caption: TitleCharacter.roleName(character.displayName),
+               photo: $0.face, photoFallback: $0.photo)
         }
       }
     }
@@ -1692,6 +1694,15 @@ struct TitleCharactersRow {
 extension VoiceCredit {
   var displayName: String {
     AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+
+  /// The cast rail's face (the worker leaves out Kinopoisk's «no photo» card) for a voice
+  /// known to TMDB, else the source's own photo.
+  var face: URL? {
+    guard let tmdbPersonId else { return photo }
+    let russian = [localizedName, name].compactMap { $0 }
+      .first { $0.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } }
+    return ActorImageProvider.portraitURL(name: russian ?? name, tmdbPersonId: tmdbPersonId) ?? photo
   }
 
   /// The voice actor's person page, asked by both spellings.
@@ -1735,7 +1746,8 @@ struct MediaItemCharactersSection: View {
   private func portrait(_ item: TitleCharactersRow.Card) -> some View {
     let character = item.character
     // The portrait's own types: the card's name as the person, its caption as the line under it.
-    let shown = MediaPerson(name: item.name, role: .actor, photoURL: item.photo)
+    let shown = MediaPerson(name: item.name, role: .actor, photoURL: item.photo,
+                            photoFallbackURL: item.photoFallback)
     let line = CastMember(name: item.name, character: item.caption)
     let card = CastPortraitView(person: shown, member: line)
     if let voice = character.voice {
