@@ -7,6 +7,7 @@ import Foundation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
+import PiraticUI
 
 /// **A title played without its page**: a card's Play in the source remembered for it
 /// (`RememberedSourcePlayback`), another source's subtitles (`SubtitlePool`), a mark for the
