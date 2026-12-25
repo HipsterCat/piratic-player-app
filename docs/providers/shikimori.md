@@ -72,7 +72,7 @@ Read by the worker for every anime with a MAL id (Shikimori's ids are MAL's), no
 | Endpoint | Used |
 | --- | --- |
 | `/api/animes/{id}` | `url`, `topic_id`; `rates_scores_stats` → votes and ten bars; `rates_statuses_stats` → lists. `score` is MAL's copy, not used |
-| `/animes/{id}-{slug}` (HTML) | The site's own score, which no API gives (59415: 7.61, while the plain mean of its 70 votes is 5.43), and the counts of reviews and comments |
+| `/animes/{id}-{slug}` (HTML) | The site's own score, which no API gives (not the plain mean; the site recalculates it: 59415 went from 7.61 to 5.71 on 2026-12-25 with the same 70 votes), and the counts of reviews and comments |
 | `/api/animes/{id}/screenshots` | `[{original, preview}]` («Кадры») → `shikimori.screenshots` in `/v1/ratings/anime`, and backdrops in Change Images |
 | `/animes/{id}-{slug}/reviews[/page/N]` (HTML), `/api/comments` of `topic_id` | `/v1/shikimori/{id}/reviews?cursor=`: reviews, then comments, without spoilers |
 
