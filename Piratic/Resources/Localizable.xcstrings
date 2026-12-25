@@ -3515,19 +3515,19 @@
         }
       }
     },
-    "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's." : {
+    "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the languages of all your devices." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's."
+            "value" : "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the languages of all your devices."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если озвучка хуже допустимой, играет оригинал с субтитрами. Пока список языков не изменён, в нём язык приложения, затем языки системы."
+            "value" : "Если озвучка хуже допустимой, играет оригинал с субтитрами. Пока список языков не изменён, в нём языки всех ваших устройств."
           }
         }
       }
@@ -33348,13 +33348,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The app's language, then the system's languages, until you change the list."
+            "value" : "The languages of all your devices, until you change the list."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пока список не изменён, в нём язык приложения, затем языки системы."
+            "value" : "Пока список не изменён, в нём языки всех ваших устройств."
           }
         }
       }
@@ -33382,13 +33382,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In order of preference. The app's language and the system's until you change it — add a language, move it up or down, or remove it."
+            "value" : "In order of preference. The languages of all your devices until you change it — add a language, move it up or down, or remove it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В порядке предпочтения. Пока вы его не измените, здесь язык приложения и языки системы: добавьте язык, поднимите, опустите или уберите."
+            "value" : "В порядке предпочтения. Пока вы его не измените, здесь языки всех ваших устройств: добавьте язык, поднимите, опустите или уберите."
           }
         }
       }
