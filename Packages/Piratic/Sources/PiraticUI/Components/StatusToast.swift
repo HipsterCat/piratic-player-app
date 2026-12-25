@@ -104,6 +104,7 @@ private struct StatusToastModifier: ViewModifier {
   @State private var shown: String?
   @State private var generation: UInt64 = 0
   @State private var dismissTask: Task<Void, Never>?
+  @State private var host = UUID()
 
   func body(content: Content) -> some View {
     content
@@ -127,7 +128,10 @@ private struct StatusToastModifier: ViewModifier {
       .onChange(of: message) { _, _ in
         if isPresented { present() }
       }
-      .onDisappear { dismissTask?.cancel() }
+      .onDisappear {
+        dismissTask?.cancel()
+        ToastPresence.shared.hide(host)
+      }
   }
 
   private func present() {
@@ -136,6 +140,7 @@ private struct StatusToastModifier: ViewModifier {
     let expected = generation
     dismissTask?.cancel()
     withAnimation(.easeInOut(duration: 0.2)) { shown = message }
+    ToastPresence.shared.show(host)
     AccessibilityNotification.Announcement(message).post()
     dismissTask = Task { @MainActor in
       try? await Task.sleep(for: duration)
@@ -149,6 +154,7 @@ private struct StatusToastModifier: ViewModifier {
     dismissTask?.cancel()
     dismissTask = nil
     withAnimation(.easeInOut(duration: 0.3)) { shown = nil }
+    ToastPresence.shared.hide(host)
   }
 }
 

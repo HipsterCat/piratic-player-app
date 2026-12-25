@@ -21909,7 +21909,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кадры из фильма"
+            "value" : "Кадры"
           }
         }
       }
@@ -24805,13 +24805,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Piratic also asks when you follow a series, add a bookmark or start a download."
+            "value" : "Piratic also asks when you follow a series or start a download."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал, добавите закладку или начнёте загрузку."
+            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал или начнёте загрузку."
+          }
+        }
+      }
+    },
+    "Notifications_NotAskedFooterTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piratic also asks when you follow a series."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал."
           }
         }
       }

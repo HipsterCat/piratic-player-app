@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "В светлой теме видно, что выбрана шапка на странице студии или человека"
+  ],
+  "en": [
+    "In light appearance the selected header of a studio's or a person's page stands out"
+  ]
+}

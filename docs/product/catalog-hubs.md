@@ -23,13 +23,15 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   it is «…».
 - **prd** — A person's titles have no common heading: the filters over them carry the numbers, and the grid
   and list switch stands in the filters' row (Sasha, 2026-12-25). They narrow by part and by films or
-  series, each choice with its number: what is left once it is picked.
+  series, each choice with its number: what is left once it is picked. On an iPhone sort, part and
+  type all fit beside the switch: the switch is one button, and only the part says its number.
 - **prd** — What a person has still to come stands under the filters and over the grid, open from the
   start; it is counted with the rest and follows the filters. A wide gap, folded or not, parts it from
   the released titles, which then stand under «Вышедшие» with their own number; with nothing to come
   there is no such heading (Sasha, 2026-12-25).
 - **prd** — The bar names a person, a studio or a tag only once the name on the page has scrolled away,
   as on the title page (Sasha, 2026-12-25).
+- **prd** — On Apple TV a person's page opens at its top, focus on the header.
 - **idea** — On Apple TV the same titles are a «Скоро» row under the works, and a company's under its
   titles.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With

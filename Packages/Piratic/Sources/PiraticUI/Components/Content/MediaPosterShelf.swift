@@ -150,9 +150,18 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   }
 
   private var metrics: ShelfMetrics {
-    isLandscape
+    let metrics: ShelfMetrics = isLandscape
       ? .landscape(width: layoutWidth, typeSize: typeSize, safeArea: containerSafeArea)
       : .posters(width: layoutWidth, typeSize: typeSize, safeArea: containerSafeArea)
+#if os(tvOS)
+    return metrics
+#else
+    // The page's margin sizes the cards too: over a Mac grid on the scene padding (20) the
+    // rail's cards, sized for its own 40, were narrower than the grid's.
+    guard let base = pageMargins?.base else { return metrics }
+    return ShelfMetrics(inset: base, gutter: metrics.gutter, columns: metrics.columns,
+                        fixedCardWidth: metrics.fixedCardWidth)
+#endif
   }
 
   /// The artwork box only: captions sit under the card, and the tile has no caption.

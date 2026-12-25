@@ -53,15 +53,22 @@ final class PlaybackAlternatives {
   private var providers: [(titleID: Int, provider: @MainActor (any PlayableItem) -> [Alternative])] = []
   /// Same pages, for the next official episode in the source the viewer last picked.
   private var continuations: [(titleID: Int, advance: @MainActor (any PlayableItem) async -> Outcome?)] = []
+  /// The series a source's episode belongs to, for the player's episode lists
+  /// (`SourceEpisodes`), and how to open another of its episodes from the same source.
+  struct Series {
+    let title: any PlaybackTitle
+    let open: @MainActor (_ playing: ExternalVideo, _ season: Int, _ episode: Int) async -> Outcome
+  }
+  private var series: [(titleID: Int, series: Series)] = []
   private static let kept = 3
   /// What a card started with no page behind it (`RememberedSourcePlayback`): the last one
   /// only. A page of the same title knows more sources and goes first.
   private var card: (titleID: Int, provider: @MainActor (any PlayableItem) -> [Alternative],
-                     advance: @MainActor (any PlayableItem) async -> Outcome?)?
+                     advance: @MainActor (any PlayableItem) async -> Outcome?, series: Series?)?
 
   func setCard(titleID: Int, provider: @escaping @MainActor (any PlayableItem) -> [Alternative],
-               advance: @escaping @MainActor (any PlayableItem) async -> Outcome?) {
-    card = (titleID, provider, advance)
+               advance: @escaping @MainActor (any PlayableItem) async -> Outcome?, series: Series? = nil) {
+    card = (titleID, provider, advance, series)
   }
 
   /// The page of `titleID` offers these; a later page of the same title replaces them.
@@ -81,6 +88,19 @@ final class PlaybackAlternatives {
     if continuations.count > Self.kept {
       continuations.removeFirst(continuations.count - Self.kept)
     }
+  }
+
+  func registerSeries(titleID: Int, _ found: Series) {
+    guard titleID != 0 else { return }
+    series.removeAll { $0.titleID == titleID }
+    series.append((titleID, found))
+    if series.count > Self.kept { series.removeFirst(series.count - Self.kept) }
+  }
+
+  /// Nil once the page and the card are gone.
+  func series(of video: ExternalVideo) -> Series? {
+    series.last { $0.titleID == video.titleID }?.series
+      ?? card.flatMap { $0.titleID == video.titleID ? $0.series : nil }
   }
 
   func alternatives(for item: any PlayableItem) -> [Alternative] {

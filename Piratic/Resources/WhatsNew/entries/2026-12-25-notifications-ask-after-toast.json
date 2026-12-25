@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "ru": [
+    "Запрос на уведомления больше не закрывает сообщение «Добавлено» и не появляется из‑за закладок"
+  ],
+  "en": [
+    "The notifications request no longer covers the “Added” message or appears for bookmarks"
+  ]
+}

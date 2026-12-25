@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv", "mac"],
+  "ru": ["В плеере soap4.me, Filmix и других источников теперь есть список серий и «Далее», как у Кинопаба"],
+  "en": ["The player lists episodes and Up Next for soap4.me, Filmix and other sources, as for Kinopub"]
+}
