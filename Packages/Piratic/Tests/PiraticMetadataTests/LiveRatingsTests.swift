@@ -234,6 +234,7 @@ final class LiveRatingsTests: XCTestCase {
     let filmRu = try XCTUnwrap(ratings.first { $0.kind == .filmRu })
     XCTAssertEqual(filmRu.value, 8.09)
     XCTAssertEqual(filmRu.distribution?.last, 462)
+    XCTAssertEqual(filmRu.kind.serviceKey, "filmru")
     XCTAssertEqual(ratings.first { $0.kind == .letterboxd }?.reviews, 370_726)
     XCTAssertEqual(ratings.first { $0.kind == .crunchyroll }?.distribution, [2, 1, 1, 3, 93])
 

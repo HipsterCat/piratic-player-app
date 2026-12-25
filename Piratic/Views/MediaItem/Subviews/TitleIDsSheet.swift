@@ -92,6 +92,7 @@ struct TitleIDsSheet: View {
       .init(key: "okko", title: "Okko", prompt: "serial/metod-frejjda"),
       .init(key: "simkl", title: "Simkl", prompt: ""),
       .init(key: "kinomail", title: "Кино Mail", prompt: "tvshow_911944_provodnik"),
+      .init(key: "filmru", title: "Film.ru", prompt: "movies/slug · serials/slug"),
       .init(key: "douban", title: "Douban", prompt: ""),
     ]),
     .init(id: "anime", title: String(localized: "Anime"), rows: [

@@ -376,6 +376,7 @@ extension ExternalRating.Kind {
     case .aniLibria: "anilibria"
     case .simkl: "simkl"
     case .kinoMail: "kinomail"
+    case .filmRu: "filmru"
     default: nil
     }
   }

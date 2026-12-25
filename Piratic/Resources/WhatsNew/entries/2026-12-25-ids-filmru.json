@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["«Идентификаторы» принимают ссылки на страницы Film.ru"],
+  "en": ["Title IDs takes links to Film.ru pages"]
+}
