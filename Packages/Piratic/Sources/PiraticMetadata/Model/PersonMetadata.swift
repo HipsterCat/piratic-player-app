@@ -91,7 +91,7 @@ public enum PersonCreditRole: String, Sendable, Hashable, CaseIterable {
   /// Acting unless the character is the person themselves (talk shows, documentaries).
   public static func cast(character: String?) -> PersonCreditRole {
     let isSelf = character?.range(
-      of: #"^\s*(self|himself|herself|themselves|себя|камео|cameo)(\s|[:/,(]|[-–—]\s|$)"#,
+      of: #"^\s*(archive( footage)?\s*/\s*)?(self|himself|herself|themselves|себя|камео|cameo)(\s|[:/,(]|[-–—]\s|$)"#,
       options: [.regularExpression, .caseInsensitive]) != nil
     return isSelf ? .asSelf : .acting
   }

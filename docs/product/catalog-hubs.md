@@ -19,13 +19,16 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   there until the logo comes, or instead of it.
 - **prd** — A bar menu that only leads elsewhere («Перейти в») is an arrow; with anything to do in it,
   it is «…».
-- **prd** — A person's filmography narrows by part and by films or series, each choice with its number:
-  what the grid shows once it is picked.
-- **prd** — What is still to come stands folded over a person's filmography, as «Скоро» on a
-  studio's page, and is not counted in it (Sasha, 2026-12-25).
-- **idea** — On Apple TV the same titles are a «Скоро» row under the filmography.
+- **prd** — A person's titles stand under «Работы» (Credits), not «Фильмография»: talk shows and award
+  nights are there too (Sasha, 2026-12-25). They narrow by part and by films or series, each choice
+  with its number: what is left once it is picked.
+- **prd** — What is still to come stands folded inside «Работы», over the grid, is counted with it and
+  follows its filters (Sasha, 2026-12-25).
+- **prd** — The bar names a person, a studio or a tag only once the name on the page has scrolled away,
+  as on the title page (Sasha, 2026-12-25).
+- **idea** — On Apple TV the same titles are a «Скоро» row under the works.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With
-  nothing out yet the titles stay in the filmography.
+  nothing out yet the titles stay in the grid.
 - **prd** — People can be followed as well, from their page. Followed people and companies stand under
   the calendar on «Подписки».
 - **idea** — A followed person or company is looked at twice a day at most; one notification names

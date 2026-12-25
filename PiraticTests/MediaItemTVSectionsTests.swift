@@ -283,6 +283,23 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(kinoPub?.thumbs?.mark, .some(.none))
   }
 
+  /// «Оценок нет» is what a site answered: one still asked, or one that did not answer, says so.
+  func testNoRatingsIsSaidOnlyOnceTheSiteHasAnswered() throws {
+    func caption(_ state: TitleMetadata.ScoreState?) throws -> String? {
+      var metadata = TitleMetadata()
+      metadata.kinopoiskID = 301
+      metadata.scoreStates[.kinopoisk] = state
+      let score = try XCTUnwrap(RatingSources.scores(for: ExternalTitle(tmdbID: 603, isSeries: false)
+        .item(title: "The Matrix", originalTitle: nil, year: 1999, posterURL: nil), metadata: metadata)
+        .first { $0.logo == .kinopoisk })
+      XCTAssertTrue(score.isPlaceholder)
+      return MediaItemTVSections.rating(score, input()).caption
+    }
+    XCTAssertEqual(try caption(.awaited), "Loading…".localized)
+    XCTAssertEqual(try caption(.unanswered), "Settings_Network_NoAnswer".localized)
+    XCTAssertEqual(try caption(nil), "MediaItem_NoRatings".localized)
+  }
+
   /// Kinopoisk counts voters long before it prints a number: the card has no number — it
   /// draws a dash, which is the cell's — and still says how many voted.
   func testASourceWithVotersButNoScoreHasNoNumberAndSaysHowManyVoted() {

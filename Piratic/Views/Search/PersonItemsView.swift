@@ -73,8 +73,8 @@ struct PersonItemsView: View {
   @State private var waitingCatalogue = false
   /// The merged timeline, built when its inputs change rather than on every read.
   @State private var allCards: [MediaCard] = []
-  /// What is still to come, not counted in the filmography: folded away over it, on the TV
-  /// a rail under it.
+  /// What is still to come: folded away inside «Работы» over the grid and counted with it
+  /// (Sasha, 2026-12-25), on the TV a rail under it.
   @State private var comingCards: [MediaCard] = []
 #if !os(tvOS)
   @State private var showsComing = false
@@ -91,6 +91,8 @@ struct PersonItemsView: View {
   @FocusState private var bioFocus: MediaItemFocusTarget?
   /// The header (photo and name) is out of view: the bar shows the name.
   @State private var headerScrolledAway = false
+  /// Where the header's name ends in the page's content.
+  @State private var nameBottom: CGFloat = 0
   /// The header portrait opens the person's photos in the gallery: the face on the page
   /// first, then TMDB's portraits, swiped through (Sasha, 2026-12-16: «фотка не кликается…
   /// листание аватарок»). Taken at the tap, so the pages do not shift under the finger.
@@ -199,9 +201,12 @@ struct PersonItemsView: View {
     return narrowing.cards(allCards, roles: cardRoles)
   }
 
-  /// The timeline wherever it can be watched: what the «13 из 46» counts.
+  /// Everything the person has a part in, what is still to come included.
+  private var allWorks: [MediaCard] { comingCards + allCards }
+
+  /// The works wherever they can be watched: what the «13 из 46» counts.
   private var cardsFromAnywhere: [MediaCard] {
-    narrowing.with(\.source, .all).cards(allCards, roles: cardRoles)
+    narrowing.with(\.source, .all).cards(allWorks, roles: cardRoles)
   }
 
   private func rebuildTimeline() {
@@ -239,24 +244,8 @@ struct PersonItemsView: View {
         }
     } else {
       content
-#if os(macOS)
-        // The header spells the name out in large type already: no second large title.
-        .macPageTitle(Text(resolvedPerson.name), isBlank: true, windowTitle: resolvedPerson.name)
-#else
-        // Named in the bar for Back's history, drawn there only once the header's name has
-        // scrolled away (as the title page does).
-        .navigationTitle(resolvedPerson.name)
-        .toolbarTitleDisplayMode(.inline)
-        .toolbar {
-          ToolbarItem(placement: .principal) {
-            Text(verbatim: resolvedPerson.name)
-              .font(.headline)
-              .lineLimit(1)
-              .opacity(headerScrolledAway ? 1 : 0)
-              .animation(.easeInOut(duration: 0.2), value: headerScrolledAway)
-          }
-        }
-#endif
+        // Named in the bar only once the header's name has scrolled away, as the title page.
+        .modifier(ScrolledTitleBar(title: resolvedPerson.name, showsTitle: headerScrolledAway))
         .toolbar {
           ToolbarItem(placement: .primaryAction) {
             personLinksMenu
@@ -276,8 +265,8 @@ struct PersonItemsView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         hero
-        comingShelf
         creditsHeader
+        comingShelf
         if catalog.loadFailed && catalog.items.isEmpty && allCards.isEmpty {
           UnavailableView(
             title: "Couldn't Load",
@@ -310,9 +299,12 @@ struct PersonItemsView: View {
             .frame(maxWidth: .infinity)
             .padding(.top, 40)
         } else if timelineCards.isEmpty, !allCards.isEmpty {
-          UnavailableView(title: "Nothing Matches These Filters", systemImage: "line.3.horizontal.decrease")
-            .frame(maxWidth: .infinity)
-            .padding(.top, 40)
+          // «Скоро» over it may still hold what matches.
+          if shownComing.isEmpty {
+            UnavailableView(title: "Nothing Matches These Filters", systemImage: "line.3.horizontal.decrease")
+              .frame(maxWidth: .infinity)
+              .padding(.top, 40)
+          }
         } else if gridLayout == .list {
           timelineList
         } else {
@@ -320,10 +312,11 @@ struct PersonItemsView: View {
         }
         PaginationFooter(state: catalog.paginationState, onRetry: { catalog.retryPagination() })
       }
+      .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
     }
     .remembersScroll()
-    .onScrollGeometryChange(for: Bool.self) { geometry in
-      geometry.contentOffset.y + geometry.contentInsets.top > Self.headerScrollThreshold
+    .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
+      ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)
     } action: { _, away in
       headerScrolledAway = away
     }
@@ -348,14 +341,19 @@ struct PersonItemsView: View {
     )
   }
 
-  /// «Скоро», folded by default, as on a studio's page.
+  /// What is to come under the filters picked.
+  private var shownComing: [MediaCard] { narrowing.cards(comingCards, roles: cardRoles) }
+
+  /// «Скоро», folded by default, as on a studio's page; under «Работы» and its filters, which
+  /// narrow it too.
   @ViewBuilder
   private var comingShelf: some View {
-    if creditsResolved, !comingCards.isEmpty {
+    let coming = shownComing
+    if creditsResolved, !coming.isEmpty {
       MediaPosterShelf<Int>(
         title: "Coming soon".localized,
-        count: comingCards.count.formatted(),
-        cards: comingCards,
+        count: coming.count.formatted(),
+        cards: coming,
         expansion: $showsComing,
         navigationLinkProvider: { card in
           PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits)
@@ -638,6 +636,9 @@ struct PersonItemsView: View {
             .font(Self.nameFont)
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+              proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
+            } action: { nameBottom = $0 }
           if !roleTitle.isEmpty {
             Text(roleTitle)
               .font(Self.roleFont)
@@ -812,7 +813,7 @@ struct PersonItemsView: View {
           role.map { PersonRoleLine.title($0, gender: personMetadata.gender) } ?? "Person_Dept_All".localized
         }
       }
-      if Set(allCards.map(\.isSeries)).count > 1 {
+      if Set(allWorks.map(\.isSeries)).count > 1 {
         narrowingMenu("Type", symbol: "movieclapper", part: \.kind,
                       choices: [nil, .movies, .series]) { kind in
           (kind?.titleKey ?? "All").localized
@@ -833,7 +834,7 @@ struct PersonItemsView: View {
   ) -> some View {
     let picked = narrowing[keyPath: part]
     let labels = choices.reduce(into: [Value: String]()) { labels, choice in
-      let count = narrowing.with(part, choice).cards(allCards, roles: cardRoles).count
+      let count = narrowing.with(part, choice).cards(allWorks, roles: cardRoles).count
       labels[choice] = "\(name(choice)) (\(count.formatted()))"
     }
     return Menu {
@@ -1117,8 +1118,6 @@ struct PersonItemsView: View {
   static let verticalPadding: CGFloat = 8
   /// The biography's lines before «ЕЩЁ».
   static let bioLines = 3
-  /// About the photo's height: past it the header's name is gone from view.
-  static let headerScrollThreshold: CGFloat = 120
   static let nameFont: Font = .title2.bold()
   static let roleFont: Font = .system(size: 14, weight: .regular)
   static let metaFont: Font = .system(size: 13, weight: .regular)

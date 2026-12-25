@@ -2,6 +2,6 @@
   "date": "2026-12-25",
   "kind": "new",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["В фильмографии можно оставить только передачи и фильмы, где человек появляется в роли себя"],
-  "en": ["A filmography can be narrowed to the titles where the person appears as themselves"]
+  "ru": ["В работах человека можно оставить только передачи и фильмы, где человек появляется в роли себя"],
+  "en": ["A person's credits can be narrowed to the titles where the person appears as themselves"]
 }
