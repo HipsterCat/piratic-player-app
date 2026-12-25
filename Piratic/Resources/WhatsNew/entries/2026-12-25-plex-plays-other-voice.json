@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": [
+    "Видео с Plex снова включается, когда нужна не та озвучка или субтитры, что выбраны на сервере"
+  ],
+  "en": [
+    "Plex videos play again when you want another audio track or subtitles than the server has picked"
+  ]
+}

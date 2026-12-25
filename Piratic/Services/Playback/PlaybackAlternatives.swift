@@ -29,6 +29,8 @@ final class PlaybackAlternatives {
   enum Outcome {
     case play(any PlayableItem, WatchMode)
     case failed(String)
+    /// The viewer's own server: the reason, and its file for another player.
+    case serverFailed(ServerPlayFailure)
   }
 
   struct Alternative: Identifiable {

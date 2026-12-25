@@ -309,6 +309,51 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(stream.url.path, "/library/parts/7/1/file.mp4")
   }
 
+  /// Plex answers the pick of a voice with 200 and no body: it used to be read as JSON, and
+  /// every title with another voice or subtitles than the server's pick failed (2026-12-25).
+  func testPlexPlaysWithAnotherVoiceThanItsOwnPick() async throws {
+    StubProtocol.reset(answer: Data())
+    URLProtocol.registerClass(StubProtocol.self)
+    defer { URLProtocol.unregisterClass(StubProtocol.self) }
+    var file = MediaServerCopy(itemID: "48", versionID: "0")
+    file.partID = "80"
+    file.partPath = "/library/parts/80/1/file.mkv"
+    file.container = "mkv"
+    file.videoCodec = "h264"
+    file.voices = [.init(id: "370", name: nil, language: "ru", codec: "ac3", isDefault: true),
+                   .init(id: "371", name: nil, language: "ru", codec: "ac3", isDefault: false)]
+    let stream = try await plex.open(file, voice: file.voices[1], quality: nil, subtitles: [])
+    XCTAssertTrue(stream.isHLS)
+    XCTAssertEqual(StubProtocol.requests.compactMap { URL(string: $0)?.path() },
+                   ["/library/parts/80", "/video/:/transcode/universal/decision"])
+    XCTAssertEqual(plex.fileAddress(of: file)?.path(), "/library/parts/80/1/file.mkv")
+  }
+
+  @MainActor
+  func testAFailedStreamIsNamedByItsCause() {
+    typealias Reason = ServerPlayFailure.Reason
+    let undecodable = NSError(domain: "AVFoundationErrorDomain", code: -11833)
+    let offline = NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [
+      NSUnderlyingErrorKey: NSError(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost)])
+    XCTAssertEqual(Reason.stream(error: undecodable, status: -12938, comment: "HTTP 500: Internal Server Error"),
+                   .conversionFailed(500))
+    XCTAssertEqual(Reason.stream(error: undecodable, status: 0, comment: nil), .unplayable)
+    XCTAssertEqual(Reason.stream(error: offline, status: 0, comment: nil), .noAnswer)
+    let starved = NSError(domain: "CoreMediaErrorDomain", code: -12889)
+    XCTAssertEqual(Reason.stream(error: starved, status: -12889, comment: "No response for media file in 10s"), .tooSlow)
+    XCTAssertEqual(Reason.stream(error: nil, status: 0, comment: nil), .tooSlow)
+    XCTAssertEqual(MediaServers.failure(PlexServerClient.ClientError.http(401)), .signedOut)
+    XCTAssertEqual(MediaServers.failure(URLError(.timedOut)), .noAnswer)
+  }
+
+  @MainActor
+  func testAServerThatIsOffOffersNoOtherPlayer() {
+    let file = ExternalVideo.OriginalFile(url: URL(string: "https://plex.example/file.mkv")!, format: "MKV, H.264")
+    XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .noAnswer, file: file).players.isEmpty)
+    XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .tooSlow, file: file).players.isEmpty)
+    XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .unplayable, file: file).text.contains("MKV, H.264"))
+  }
+
   func testPlexRepacksTheRest() {
     let copy = copy("1", width: 1920)
     XCTAssertFalse(plex.opensAsItIs(copy, voice: copy.voices.first, quality: nil))

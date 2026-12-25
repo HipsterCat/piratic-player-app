@@ -248,6 +248,8 @@ struct PreparedVideo {
 final class VersionRowLoader: ObservableObject {
   @Published private(set) var loadingID: String?
   @Published private(set) var failure: (id: String, text: String)?
+  /// The server's file for another player, asked over the list.
+  @Published var serverFailure: ServerPlayFailure?
 
   /// This list, for the resume question asked over it.
   let listID = UUID()
@@ -272,6 +274,9 @@ final class VersionRowLoader: ObservableObject {
       switch outcome {
       case .failed(let text):
         self.fail(id, text, attempt: attempt)
+      case .serverFailed(let failure):
+        self.fail(id, failure.text, attempt: attempt)
+        if !failure.players.isEmpty { self.serverFailure = failure }
       case .play(let item, let mode):
 #if os(macOS)
         let token: UUID? = nil
@@ -281,7 +286,10 @@ final class VersionRowLoader: ObservableObject {
         let wait = PlaybackLauncher.ListWait(
           id: self.listID,
           dropped: { [weak self] in self?.end(attempt) },
-          failed: { [weak self] in self?.fail(id, $0, attempt: nil) })
+          failed: { [weak self] text, file in
+            self?.fail(id, text, attempt: nil)
+            if let file, !file.players.isEmpty { self?.serverFailure = file }
+          })
         PlaybackLauncher.shared.launch(item: item, mode: mode, token: token, list: wait,
                                        navigation: navigation) { [weak self] in
           guard let self, self.attempt == attempt else { return }
@@ -392,6 +400,7 @@ struct VersionPickerSheet: View {
   var body: some View {
     content
       .resumeQuestionDialog(list: loader.listID)
+      .serverFailureAlert($loader.serverFailure)
       .onDisappear {
         loader.cancel()
 #if !os(macOS)
@@ -1033,6 +1042,7 @@ struct VersionSourceList: View {
     .animation(.easeOut(duration: 0.25), value: feed.searching)
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
     .resumeQuestionDialog(list: loader.listID)
+    .serverFailureAlert($loader.serverFailure)
     .onDisappear { loader.cancel() }
     .onChange(of: feed.freezeRequested) { _, requested in
       if requested, feed.frozen == nil { feed.frozen = orderedSources.map(\.id) }

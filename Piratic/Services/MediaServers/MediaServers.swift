@@ -168,23 +168,27 @@ final class MediaServers {
   /// the viewer's (a voice's id or its `key`), else the one remembered for the title, else by
   /// the audio languages in Settings.
   func video(of title: MediaServerTitle, item: MediaItem, season: Int?, episode: Int?,
-             voice picked: String? = nil) async -> ExternalVideo? {
+             voice picked: String? = nil) async -> ServerPlayOutcome {
+    var file: ExternalVideo.OriginalFile?
     do {
       let copies = try await copies(of: title, season: season, episode: episode)
-      guard let (copy, quality) = Self.opening(of: copies, titleID: item.id) else { return nil }
-      return try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
-                             episode: episode, picked: picked)
+      guard let (copy, quality) = Self.opening(of: copies, titleID: item.id) else {
+        return .failed(ServerPlayFailure(source: title.source.kind.title, reason: .noFile))
+      }
+      file = original(copy, on: title.source)
+      return .play(try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
+                                   episode: episode, picked: picked, file: file))
     } catch {
       if !Self.isCancelled(error) {
         Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): no stream (\(Self.reason(error), privacy: .public))")
       }
-      return nil
+      return .failed(ServerPlayFailure(source: title.source.kind.title, reason: Self.failure(error), file: file))
     }
   }
 
   private func video(_ copy: MediaServerCopy, among copies: [MediaServerCopy], quality: MediaServerQuality?,
                      of title: MediaServerTitle, item: MediaItem, season: Int?, episode: Int?,
-                     picked: String?) async throws -> ExternalVideo {
+                     picked: String?, file: ExternalVideo.OriginalFile?) async throws -> ExternalVideo {
     let source = title.source
     let voice = copy.voice(picked: picked ?? VersionSourceMemory.voice(for: item.id),
                            languages: PlaybackLanguageList.languages(.audio))
@@ -202,7 +206,7 @@ final class MediaServers {
     // Every pick opens the title anew, its files read again: the voice now playing is the
     // server's own choice there. The voice stays through a change of file or quality.
     let again: @MainActor @Sendable (String?) async -> ExternalVideo? = { [weak self] voice in
-      await self?.video(of: title, item: item, season: season, episode: episode, voice: voice)
+      await self?.video(of: title, item: item, season: season, episode: episode, voice: voice).video
     }
     // The file itself brings all its voices to the player's own menu; the server's stream
     // carries the one it was opened with.
@@ -232,9 +236,15 @@ final class MediaServers {
                          isHLS: stream.isHLS, resumeAt: copy.resumeAt,
                          subtitleFiles: Self.files(copy.subtitles),
                          voices: voices, files: files, qualities: qualities, session: session,
+                         originalFile: file,
                          skipMarks: ExternalVideo.SkipMarks { [weak self] in
                            (try? await self?.ask(source) { try await $0.skipMarks(of: copy.itemID) }) ?? []
                          })
+  }
+
+  private func original(_ copy: MediaServerCopy, on source: TVSource) -> ExternalVideo.OriginalFile? {
+    let current = TVSourceStore.shared.source(id: source.id) ?? source
+    return Self.library(of: current)?.fileAddress(of: copy).map { .init(url: $0, format: copy.formatName) }
   }
 
   /// The player's list of files: «4K · HDR10», «1080p · 8 ГБ».
@@ -377,6 +387,18 @@ final class MediaServers {
 
   private static func isCancelled(_ error: Error) -> Bool {
     error is CancellationError || (error as? URLError)?.code == .cancelled
+  }
+
+  static func failure(_ error: Error) -> ServerPlayFailure.Reason {
+    switch error {
+    case is URLError: .noAnswer
+    case PlexServerClient.ClientError.http(401), JellyfinClient.ClientError.http(401): .signedOut
+    case PlexServerClient.ClientError.http(404), JellyfinClient.ClientError.http(404): .noFile
+    case PlexServerClient.ClientError.http(let code), JellyfinClient.ClientError.http(let code): .refused(code)
+    case PlexServerClient.ClientError.noStream, JellyfinClient.ClientError.noStream,
+         JellyfinClient.ClientError.playback: .notPrepared
+    default: .unreadable
+    }
   }
 
   /// The error's kind alone: its text names the server's address.

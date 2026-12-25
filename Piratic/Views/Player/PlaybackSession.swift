@@ -428,7 +428,8 @@ final class PlaybackLauncher: ObservableObject {
     let id: UUID
     /// The wait ended with nothing to show: cancelled, or the page was left.
     let dropped: @MainActor () -> Void
-    let failed: @MainActor (String) -> Void
+    /// Why, and the server's file for another player when that is what failed.
+    let failed: @MainActor (String, ServerPlayFailure?) -> Void
   }
   private var pending: Pending?
 
@@ -565,8 +566,9 @@ final class PlaybackLauncher: ObservableObject {
         }
         if let list, case .failed(let message) = manager.playbackState {
           Logger.app.notice("play launch: item \(item.id) failed on its row")
+          let server = manager.serverFailure
           self?.cancel()
-          list.failed(message)
+          list.failed(server?.text ?? message, server)
           return
         }
         let now = clock.now

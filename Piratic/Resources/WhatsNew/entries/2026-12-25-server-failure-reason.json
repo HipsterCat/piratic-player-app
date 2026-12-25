@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Если видео с вашего сервера не включилось, видна причина и кнопка открыть файл в другом плеере"
+  ],
+  "en": [
+    "When a video from your server won’t play, you see why and can open the file in another player"
+  ]
+}

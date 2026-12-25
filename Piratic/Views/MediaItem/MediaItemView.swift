@@ -270,6 +270,8 @@ struct MediaItemView: View {
   /// The Title IDs form, while open.
   /// «Оценить» was pressed: what for.
   @State private var ratingTarget: RatingTarget?
+  /// The viewer's server gave no stream, and another player here can open its file.
+  @State private var serverFailure: ServerPlayFailure?
   @State private var idsTarget: TitleImagePickerTarget?
   /// The title's trailers and the hand choice, for the admin «Trailer ›» menu.
   @State private var trailerOptions: TrailerOptions?
@@ -491,6 +493,7 @@ struct MediaItemView: View {
         guard notice.object as? Int == itemModel.mediaItemId else { return }
         itemModel.refreshArtwork()
       }
+      .serverFailureAlert($serverFailure)
       .handleError(state: $errorHandler.state)
       .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
       .overlay(alignment: .bottom) {
@@ -573,6 +576,7 @@ struct MediaItemView: View {
     .hostsInfoPopups()
 #endif
     .sheet(item: $ratingTarget) { ratingSheet($0) }
+    .serverFailureAlert($serverFailure)
     .handleError(state: $errorHandler.state)
     .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
     .task {
@@ -898,6 +902,19 @@ struct MediaItemView: View {
         Self.debugPlayedFilmix = true
         guard let video = await itemModel.resolver.filmixPlay(translation: nil).video else { return }
         showExternalPlayer(video)
+      }
+      // `-PIRATICPlayServer YES`, likewise: the copy on the viewer's own server, with the log
+      // naming what came of it. `fail`: the alert of a file the server could not convert.
+      .task(id: itemModel.resolver.serverTitles.first?.source.id) {
+        guard let mode = UserDefaults.standard.string(forKey: "PIRATICPlayServer"), !Self.debugPlayedFilmix,
+              let kind = itemModel.resolver.serverTitles.first?.source.kind else { return }
+        Self.debugPlayedFilmix = true
+        if mode == "fail", let url = URL(string: "https://server.example/file.mkv") {
+          playResolved(.serverFailed(ServerPlayFailure(source: kind.title, reason: .conversionFailed(500),
+                                                       file: .init(url: url, format: "MKV, H.264"))))
+        } else {
+          playResolved(await resolveFromServer(.server(kind)))
+        }
       }
 #endif
       // A Plex or Jellyfin server connected while the page is open: ask it now.
@@ -2042,13 +2059,14 @@ struct MediaItemView: View {
                     },
                     connectedEpisodes: itemModel.resolver.connectedEpisodes,
                     playFromSource: { [itemModel] sourceID, season, episode in
-                      let failure = TVSource.Kind(rawValue: sourceID).map {
-                        String(format: String(localized: "MediaItem_ServerPlayFailed"), WatchOffer.server($0).provider.name)
-                      } ?? String(localized: "MediaItem_Soap4mePlayFailed")
-                      return await Self.resolver(failure: failure) {
+                      if MediaServers.sourceIDs.contains(sourceID) {
+                        return await itemModel.resolver.serverPlay(sourceID, season: season, episode: episode).alternative
+                      }
+                      return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
                         await itemModel.resolver.playCopy(from: sourceID, season: season, episode: episode)
                       }()
                     },
+                    onServerFailure: { playResolved(.serverFailed($0)) },
                     episodeStills: { [itemModel] season, episode in
                       await itemModel.episodeStills(season: season, episode: episode)
                     },
@@ -2863,7 +2881,6 @@ struct MediaItemView: View {
     itemModel.resolver.serverTitles.map { title in
       let id = title.source.kind.rawValue
       let key = PlaybackResolver.ServerFileKey(sourceID: id, season: numbers?.season, episode: numbers?.episode)
-      let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), title.source.kind.title)
       let has = itemModel.resolver.serverHas(id, season: numbers?.season, episode: numbers?.episode)
       let file = itemModel.resolver.serverFiles[key]
       var facts: TitlePlaybackFacts?
@@ -2890,8 +2907,8 @@ struct MediaItemView: View {
                                        quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
           facts.note = note
           return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts,
-                            resolve: Self.resolver(failure: failure) { [itemModel] in
-            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
+                            resolve: { [itemModel] in
+            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy).alternative
           })
         }
       case nil:
@@ -2909,12 +2926,12 @@ struct MediaItemView: View {
         id: id, name: title.source.kind.title, facts: facts, detail: detail, status: status, extent: extent,
         files: files,
         play: { [itemModel] in
-          playSource(failure: failure) {
-            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+          Task { @MainActor in
+            playResolved(await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative)
           }
         },
-        resolve: Self.resolver(failure: failure) { [itemModel] in
-          await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+        resolve: { [itemModel] in
+          await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative
         })
     }
   }
@@ -3106,6 +3123,8 @@ struct MediaItemView: View {
   private func playResolved(_ outcome: PlaybackAlternatives.Outcome) {
     switch outcome {
     case .failed(let text): errorHandler.setMessage(text)
+    case .serverFailed(let failure):
+      if failure.players.isEmpty { errorHandler.setMessage(failure.text) } else { serverFailure = failure }
     case .play(let item, _):
       guard let video = item as? ExternalVideo else { return }
       showExternalPlayer(video)
@@ -3321,9 +3340,7 @@ struct MediaItemView: View {
       return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"),
                             offer.provider.name, numbers.season, numbers.episode))
     }
-    return await Self.resolver(failure: failure) { [numbers] in
-      await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
-    }()
+    return await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative
   }
 
   /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
