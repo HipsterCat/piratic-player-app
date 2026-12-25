@@ -299,7 +299,12 @@ final class PlaybackResolver {
     case WatchOffer.filmix.provider.id: !filmixRowFiles.isEmpty
     case WatchOffer.lampac.provider.id: !lampacFilmBalancers.isEmpty
     case let id where MediaServers.sourceIDs.contains(id): serverTitles.contains { $0.source.kind.rawValue == id }
-    default: playsSoap4meInApp(offer)
+    default:
+#if os(tvOS)
+      playsSoap4meInApp(offer) || Self.isLampacSite(offer) && Self.hasLampac
+#else
+      playsSoap4meInApp(offer)
+#endif
     }
   }
 

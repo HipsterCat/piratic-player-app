@@ -3089,6 +3089,11 @@ final class MediaItemModel: PlaybackTitle {
   }
 
 #if os(tvOS)
+  /// The title's number on Кинопоиск, for its app.
+  var kinopoiskPageID: Int? {
+    [mediaItem.kinopoisk, externalMetadata.kinopoiskID].compactMap { $0 }.first { $0 > 0 }
+  }
+
   /// VK Видео's and Rutube's search as Apple TV reads it.
   var tvOnlineStates: [String: OnlineSearchState] {
     whereToWatchFeed.onlineStates.keepingSavedPages(of: watchOffers)
@@ -3114,7 +3119,8 @@ final class MediaItemModel: PlaybackTitle {
       }
     }
     guard watchOffers != nil || !found.isEmpty || !filmix.isEmpty else { return nil }
-    return WhereToWatchPreferences.row((watchOffers ?? []) + filmix + found, online: online)
+    let services = (watchOffers ?? []).filter { PlaybackResolver.hasLampac || !PlaybackResolver.isLampacSite($0) }
+    return WhereToWatchPreferences.row(services + filmix + found, online: online)
   }
 #endif
 

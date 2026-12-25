@@ -67,6 +67,27 @@ public enum TVPageInfoCard: Hashable {
     }
   }
 
+  /// What Select on a card does, in its top-trailing corner under focus, as the Mac's cards
+  /// show it under the pointer; a spinner in its place while what was pressed loads.
+  public struct Corner: Hashable {
+    public enum Glyph: String {
+      /// Plays here.
+      case plays = "play.fill"
+      /// Leads to another page of ours.
+      case opensPage = "chevron.forward"
+      /// Leaves for another app.
+      case leaves = "arrow.up.right"
+    }
+
+    public var glyph: Glyph?
+    public var isLoading: Bool
+
+    public init(_ glyph: Glyph? = nil, isLoading: Bool = false) {
+      self.glyph = glyph
+      self.isLoading = isLoading
+    }
+  }
+
   // MARK: Score
 
   /// One source's score: its mark, the number, and how many people stand behind it.
@@ -86,6 +107,7 @@ public enum TVPageInfoCard: Hashable {
     public let faint: Bool
     /// A known source nobody has rated. The mark stands alone; `caption` says so.
     public let hidesNumber: Bool
+    public let corner: Corner
 
     public struct Thumbs: Hashable {
       public enum Mark: Hashable {
@@ -106,7 +128,7 @@ public enum TVPageInfoCard: Hashable {
 
     public init(id: String, source: MediaScoreLogo.Source?, title: String,
                 value: String?, caption: String? = nil, thumbs: Thumbs? = nil,
-                faint: Bool = false, hidesNumber: Bool = false) {
+                faint: Bool = false, hidesNumber: Bool = false, corner: Corner = Corner()) {
       self.id = id
       self.source = source
       self.title = title
@@ -115,6 +137,7 @@ public enum TVPageInfoCard: Hashable {
       self.thumbs = thumbs
       self.faint = faint
       self.hidesNumber = hidesNumber
+      self.corner = corner
     }
   }
 
@@ -260,12 +283,13 @@ public enum TVPageInfoCard: Hashable {
     /// `artworkMark` is a white mark set small on a black app-icon square (Кинопаб's,
     /// as `KinoPubAppIcon` draws it on the other platforms), not a full icon of its own.
     public let artworkMarkOnBlack: Bool
+    public let corner: Corner
 
     public var hasArtwork: Bool { artwork != nil || artworkInitial != nil || artworkMark != nil }
 
     public init(id: String, number: String, title: String, subtitle: String? = nil,
                 artwork: URL? = nil, artworkInitial: String? = nil, artworkMark: String? = nil,
-                artworkMarkOnBlack: Bool = false) {
+                artworkMarkOnBlack: Bool = false, corner: Corner = Corner()) {
       self.id = id
       self.number = number
       self.title = title
@@ -274,6 +298,7 @@ public enum TVPageInfoCard: Hashable {
       self.artworkInitial = artworkInitial
       self.artworkMark = artworkMark
       self.artworkMarkOnBlack = artworkMarkOnBlack
+      self.corner = corner
     }
   }
 

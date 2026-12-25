@@ -159,6 +159,57 @@ class TVPageCardContent: UIView {
   }
 }
 
+/// `TVPageInfoCard.Corner` as a card draws it: over the content, so the words never move.
+@MainActor
+final class TVPageCornerMark: UIView {
+  private let glyphView = UIImageView()
+  private let spinner = UIActivityIndicatorView(style: .medium)
+  private var corner = TVPageInfoCard.Corner()
+
+  static let side: CGFloat = 26
+  /// From the card's top and trailing edges.
+  static let inset: CGFloat = 14
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    glyphView.contentMode = .center
+    glyphView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .caption2)
+      .applying(UIImage.SymbolConfiguration(weight: .bold))
+    spinner.hidesWhenStopped = true
+    addSubview(glyphView)
+    addSubview(spinner)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(_ corner: TVPageInfoCard.Corner, focused: Bool) {
+    if corner.glyph != self.corner.glyph || glyphView.image == nil {
+      glyphView.image = corner.glyph.flatMap { UIImage(systemName: $0.rawValue) }
+    }
+    self.corner = corner
+    if corner.isLoading { spinner.startAnimating() } else { spinner.stopAnimating() }
+    applyFocusLook(focused)
+  }
+
+  func applyFocusLook(_ focused: Bool) {
+    let ink = TVPageCardContent.secondaryInk(focused: focused)
+    glyphView.tintColor = ink
+    spinner.color = ink
+    glyphView.alpha = focused && !corner.isLoading ? 1 : 0
+  }
+
+  func place(in bounds: CGRect) {
+    frame = CGRect(x: bounds.width - Self.inset - Self.side, y: Self.inset, width: Self.side, height: Self.side)
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    glyphView.frame = bounds
+    spinner.center = CGPoint(x: bounds.midX, y: bounds.midY)
+  }
+}
+
 /// A `TVCardView` holding one `TVPageCardContent`. Subclasses install their content once.
 @MainActor
 class TVPageInfoCardCell: UICollectionViewCell {
@@ -285,6 +336,7 @@ final class TVPageRatingContent: TVPageCardContent {
   private let valueLabel = UILabel()
   private let captionLabel = UILabel()
   private let thumbsLabel = UILabel()
+  private let cornerMark = TVPageCornerMark()
   private var thumbs: TVPageInfoCard.Rating.Thumbs?
   private var hasValue = true
   private var hidesNumber = false
@@ -352,6 +404,7 @@ final class TVPageRatingContent: TVPageCardContent {
     valueLabel.minimumScaleFactor = 0.6
     addSubview(logoView)
     for label in [nameLabel, valueLabel, captionLabel, thumbsLabel] { addSubview(label) }
+    addSubview(cornerMark)
     applyFocusLook(false)
   }
 
@@ -383,6 +436,7 @@ final class TVPageRatingContent: TVPageCardContent {
     thumbs = rating.thumbs
     shownMark = nextMark
     thumbsLabel.isHidden = rating.thumbs == nil
+    cornerMark.configure(rating.corner, focused: looksFocused)
     applyFocusLook(looksFocused)
     setNeedsLayout()
     if voteJustLanded { bounceThumbs() }
@@ -452,10 +506,12 @@ final class TVPageRatingContent: TVPageCardContent {
     captionLabel.textColor = Self.secondaryInk(focused: focused)
     thumbsLabel.textColor = Self.secondaryInk(focused: focused)
     renderThumbs()
+    cornerMark.applyFocusLook(focused)
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    cornerMark.place(in: bounds)
     let pad = Self.padding
     let width = max(bounds.width - pad * 2, 1)
     let unbounded = CGSize(width: width, height: .greatestFiniteMagnitude)
@@ -1007,6 +1063,8 @@ final class TVPageTrackContent: TVPageCardContent {
   private let artTile = UIView()
   private let artInitial = UILabel()
   private let artView = UIImageView()
+  private let cornerMark = TVPageCornerMark()
+  private var looksFocused = false
   private var artURL: URL?
   private var artTask: Task<Void, Never>?
   private var hasArtwork = false
@@ -1052,6 +1110,7 @@ final class TVPageTrackContent: TVPageCardContent {
     artTile.addSubview(artView)
     artTile.isHidden = true
     addSubview(artTile)
+    addSubview(cornerMark)
     applyFocusLook(false)
   }
 
@@ -1062,6 +1121,7 @@ final class TVPageTrackContent: TVPageCardContent {
     titleLabel.setUnhyphenated(track.title)
     subtitleLabel.text = track.subtitle
     subtitleLabel.isHidden = track.subtitle == nil
+    cornerMark.configure(track.corner, focused: looksFocused)
     hasArtwork = track.hasArtwork
     numberLabel.isHidden = hasArtwork
     artTile.isHidden = !hasArtwork
@@ -1163,6 +1223,8 @@ final class TVPageTrackContent: TVPageCardContent {
   static var artSide: CGFloat { height - padding * 2 }
 
   override func applyFocusLook(_ focused: Bool) {
+    looksFocused = focused
+    cornerMark.applyFocusLook(focused)
     artInitial.textColor = Self.secondaryInk(focused: focused)
     numberLabel.textColor = Self.secondaryInk(focused: focused)
     titleLabel.textColor = Self.ink(focused: focused)
@@ -1171,6 +1233,7 @@ final class TVPageTrackContent: TVPageCardContent {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    cornerMark.place(in: bounds)
     let pad = Self.padding
     let pitch = Self.titleFont.linePitch
     let textX: CGFloat

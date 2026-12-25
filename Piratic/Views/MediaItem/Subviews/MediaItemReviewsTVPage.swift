@@ -136,6 +136,11 @@ struct MediaItemReviewsTVPage: View {
       // Once: Кинопаб does not take a thumb back.
       guard let titleModel else { return }
       if titleModel.hero.myVote == .none { showsVoteChoice = true } else { showsVoteLocked = true }
+    case .info(.rating(let rating)):
+      let scores = RatingSources.scores(for: payload.item, metadata: payload.metadata,
+                                        likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
+      guard let score = scores.first(where: { $0.id == rating.id }) else { return }
+      Task { await WatchServiceApp.open(score) }
     default:
       break
     }

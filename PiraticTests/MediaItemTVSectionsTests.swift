@@ -1262,6 +1262,24 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertNotEqual(subtitles.last, subtitles.first)
   }
 
+  /// ▶ on what plays here, an arrow on what leaves, nothing where no app exists; the pressed
+  /// card spins.
+  func testWatchCardsSayWhatSelectDoes() throws {
+    let service = { (id: String, name: String) in
+      WatchOffer(provider: WatchProvider(id: id, name: name), kinds: [.flatrate], countries: ["RU"])
+    }
+    let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(input {
+      $0.kinoPubPlays = true
+      $0.watchOffers = [self.offer("filmix", [.free]), service("557", "Wink"), service("35", "Rakuten TV")]
+      $0.playsHere = ["filmix"]
+      $0.loadingCard = MediaItemTVSections.ID.watchPrefix + "filmix"
+    }).first)
+    let corners = section.groups.flatMap(\.items).compactMap { item -> TVPageInfoCard.Corner? in
+      if case .info(.track(let track)) = item { return track.corner } else { return nil }
+    }
+    XCTAssertEqual(corners, [.init(.plays), .init(.plays, isLoading: true), .init(.leaves), .init()])
+  }
+
   private func kinopubOnlyItem() throws -> MediaItem {
     let json: [String: Any] = [
       "id": 42, "type": "movie", "subtype": "", "title": "Без оценок", "year": 2024,

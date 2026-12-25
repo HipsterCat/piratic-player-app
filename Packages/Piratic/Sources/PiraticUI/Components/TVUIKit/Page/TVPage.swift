@@ -38,6 +38,9 @@ public struct TVPage: View {
   /// `TVPage` list shares this. Search uses the same collection controller
   /// through `TVSearchPage`.
   public let returnsToTopOnMenu: Bool
+  /// While set, Menu below the top row does this instead of returning there: it cancels
+  /// what a card is loading.
+  public let onMenu: (() -> Void)?
   /// What the page shows; a new value starts the page at its top
   /// (`TVPageCollectionViewController.contentIdentity`).
   public let contentID: String?
@@ -71,6 +74,7 @@ public struct TVPage: View {
               onRetry: (() -> Void)? = nil,
               prefersFirstPosterFocus: Bool = false,
               returnsToTopOnMenu: Bool = true,
+              onMenu: (() -> Void)? = nil,
               contentID: String? = nil,
               hosted: [String: AnyView] = [:],
               claimsInitialFocus: Bool = true,
@@ -90,6 +94,7 @@ public struct TVPage: View {
     self.onRetry = onRetry
     self.prefersFirstPosterFocus = prefersFirstPosterFocus
     self.returnsToTopOnMenu = returnsToTopOnMenu
+    self.onMenu = onMenu
     self.contentID = contentID
     self.hosted = hosted
     self.claimsInitialFocus = claimsInitialFocus
@@ -117,6 +122,7 @@ public struct TVPage: View {
       onRetry: onRetry,
       prefersFirstPosterFocus: prefersFirstPosterFocus,
       returnsToTopOnMenu: returnsToTopOnMenu,
+      onMenu: onMenu,
       contentID: contentID,
       hosted: hosted,
       hostedStamp: hostedStamp,
@@ -174,6 +180,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let onRetry: (() -> Void)?
   let prefersFirstPosterFocus: Bool
   let returnsToTopOnMenu: Bool
+  let onMenu: (() -> Void)?
   let contentID: String?
   let hosted: [String: AnyView]
   let hostedStamp: UUID
@@ -230,6 +237,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.heroBookmarkEntries = heroBookmarkEntries
     controller.onRetry = onRetry
     controller.returnsToTopOnMenu = returnsToTopOnMenu
+    controller.onMenu = onMenu
     controller.contentIdentity = contentID
     controller.hostedContent = hosted
     controller.claimsInitialFocus = claimsInitialFocus

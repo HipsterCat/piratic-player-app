@@ -5969,14 +5969,6 @@ struct TrailersRailView: View {
   @State private var resolveTask: Task<Void, Never>?
   /// How long a press waits for the stream before it hands the video to YouTube instead.
   static let resolveDeadline: Swift.Duration = .seconds(10)
-  /// A YouTube video the system had nothing to open with (no YouTube app on the Apple TV):
-  /// a system alert, not a toast — a toast was unreadable, gone too fast and offered
-  /// nothing to press (Sasha, 2026-11-05).
-  @State private var showsYouTubeMissing = false
-
-  /// YouTube in the App Store (`itms-apps` opens the App Store app on tvOS and iOS).
-  private static let youTubeStoreURL = URL(string: "itms-apps://apps.apple.com/app/id544007664")!
-
   /// One card of the rail: kino.pub's trailer, or a video somewhere else.
   enum Entry: Identifiable {
     case kinopub
@@ -6037,12 +6029,6 @@ struct TrailersRailView: View {
       proxy.size.width
     } action: { width in
       if width > 0 { railWidth = width }
-    }
-    .alert("MediaItem_YouTubeMissingTitle", isPresented: $showsYouTubeMissing) {
-      Button("MediaItem_YouTubeOpenAppStore") { openURL(Self.youTubeStoreURL) }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("MediaItem_YouTubeUnavailable")
     }
   }
 
@@ -6203,10 +6189,7 @@ struct TrailersRailView: View {
 
   private func open(_ video: TrailerRef) {
 #if os(tvOS)
-    guard let url = video.appURL else { return }
-    UIApplication.shared.open(url, options: [:]) { accepted in
-      if !accepted { showsYouTubeMissing = true }
-    }
+    Task { await WatchServiceApp.openYouTube(video) }
 #else
     guard let url = video.webURL else { return }
     openURL(url)
