@@ -26026,6 +26026,24 @@
         }
       }
     },
+    "Person_Released" : {
+      "comment" : "Person page: heading of the titles already out, under the folded «Coming soon».",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Released"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вышедшие"
+          }
+        }
+      }
+    },
     "Person_Role_Actor" : {
       "extractionState" : "manual",
       "localizations" : {

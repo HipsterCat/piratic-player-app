@@ -23,7 +23,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   nights are there too (Sasha, 2026-12-25). They narrow by part and by films or series, each choice
   with its number: what is left once it is picked.
 - **prd** — What is still to come stands folded inside «Работы», over the grid, is counted with it and
-  follows its filters (Sasha, 2026-12-25).
+  follows its filters (Sasha, 2026-12-25). The grid under it is then headed «Вышедшие».
 - **prd** — The bar names a person, a studio or a tag only once the name on the page has scrolled away,
   as on the title page (Sasha, 2026-12-25).
 - **idea** — On Apple TV the same titles are a «Скоро» row under the works.

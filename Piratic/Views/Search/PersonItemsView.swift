@@ -305,10 +305,13 @@ struct PersonItemsView: View {
               .frame(maxWidth: .infinity)
               .padding(.top, 40)
           }
-        } else if gridLayout == .list {
-          timelineList
         } else {
-          timelineGrid
+          releasedHeader
+          if gridLayout == .list {
+            timelineList
+          } else {
+            timelineGrid
+          }
         }
         PaginationFooter(state: catalog.paginationState, onRetry: { catalog.retryPagination() })
       }
@@ -364,6 +367,18 @@ struct PersonItemsView: View {
       .modifier(GridAlignedShelf(width: containerWidth))
       .padding(.vertical, Self.verticalPadding)
       .transition(.opacity)
+    }
+  }
+
+  /// Names the grid while «Скоро» stands over it, as a studio's titles are: folded, its header
+  /// read as the heading of the released titles under it.
+  @ViewBuilder
+  private var releasedHeader: some View {
+    if !shownComing.isEmpty {
+      SectionHeader("Person_Released", count: timelineCards.count.formatted())
+        .contentTransition(.numericText())
+        .cardGridMargins(pageInset)
+        .padding(.top, Self.releasedSpacing)
     }
   }
 
@@ -1116,6 +1131,8 @@ struct PersonItemsView: View {
 #if !os(tvOS)
   static let heroSpacing: CGFloat = 16
   static let verticalPadding: CGFloat = 8
+  /// Over «Вышедшие», with the shelf's own padding a studio page's gap between sections (24).
+  static let releasedSpacing: CGFloat = 16
   /// The biography's lines before «ЕЩЁ».
   static let bioLines = 3
   static let nameFont: Font = .title2.bold()
