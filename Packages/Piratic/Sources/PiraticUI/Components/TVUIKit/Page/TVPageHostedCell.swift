@@ -14,8 +14,9 @@ import UIKit
 
 final class TVPageHostedCell: UICollectionViewCell {
   private var host: UIHostingController<AnyView>?
-  /// Hero: focus given to the cell goes to Play, or Follow when it leads.
-  var namesHeroEntry = false
+  /// The hero's buttons, when this cell holds them (the row says so itself): focus given to
+  /// the cell goes to Play, or Follow when it leads.
+  weak var heroRow: TVHeroActionRowView?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -32,8 +33,7 @@ final class TVPageHostedCell: UICollectionViewCell {
     // — the same rule as `TVPageHeroCell`.
     if holdsFocus { return [] }
     guard let view = host?.view else { return super.preferredFocusEnvironments }
-    // A SwiftUI button is a focus item, not a view: it is found under its marker.
-    if namesHeroEntry, let entry = HeroButtonRowGuideView.entryItem(in: view) { return [entry] }
+    if let heroRow, heroRow.isDescendant(of: view), let entry = heroRow.entryButton { return [entry] }
     return [view]
   }
 
@@ -72,11 +72,6 @@ final class TVPageHostedCell: UICollectionViewCell {
       host.didMove(toParent: parent)
       self.host = host
     }
-  }
-
-  override func prepareForReuse() {
-    super.prepareForReuse()
-    namesHeroEntry = false
   }
 
   override func preferredLayoutAttributesFitting(

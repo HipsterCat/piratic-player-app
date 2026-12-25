@@ -1193,37 +1193,6 @@ final class TVPageHeroCell: UICollectionViewCell {
 
   // MARK: Buttons
 
-  /// The detail page's label type (`MediaActionMetrics.labelFont`, body semibold) and its
-  /// glyph scale (`.imageScale(.medium)`): UIKit's default glass type and its large-scale
-  /// symbols made the banner's icons bigger than the title page's (Sasha, 2026-12-16:
-  /// «у снаружи иконки больше и ужаснее чем внутри»).
-  static let labelFont = weightedFont(.body, .semibold)
-
-  /// UIKit's glass at its default size is ~6 pt lower than SwiftUI's `.glass` at the title
-  /// page's `controlSize(.regular)` with the same type (pill 59 vs 66 pt, circle 58.5 vs
-  /// 66 pt, measured on tvOS 27.3, 2026-12-16): the padding is grown to the title page's.
-  private static let pillExtraInset: CGFloat = 3.5
-  private static let circleExtraInset: CGFloat = 3.75
-
-  private static func sized(_ configuration: UIButton.Configuration, circle: Bool = false) -> UIButton.Configuration {
-    var configuration = configuration
-    let extra = circle ? circleExtraInset : pillExtraInset
-    configuration.contentInsets.top += extra
-    configuration.contentInsets.bottom += extra
-    if circle {
-      configuration.contentInsets.leading += extra
-      configuration.contentInsets.trailing += extra
-    }
-    let font = labelFont
-    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-      var outgoing = incoming
-      outgoing.font = font
-      return outgoing
-    }
-    configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(font: font, scale: .medium)
-    return configuration
-  }
-
   private func configureButtons() {
     // Plain glass like its neighbours: only focus turns a button white. Prominent glass
     // kept Play white at rest, which read as focus sitting on two buttons. The title
@@ -1235,7 +1204,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     // its own bounds: back from the player, with «Продолжить …» and the bar, the row kept
     // 43 pt it no longer needed and stretched Bookmark into a capsule (round 15).
     play.titleLineBreakMode = .byTruncatingTail
-    playButton.configuration = Self.sized(play)
+    playButton.configuration = TVHeroButtonStyle.sized(play)
     playButton.accessibilityIdentifier = "piratic.hero.play"
     playButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
@@ -1261,7 +1230,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     // `.contentTransition(.symbolEffect(.replace))`): the configuration's own symbol
     // transition, run by UIKit when `image` changes (Sasha, 2026-12-16).
     bookmark.symbolContentTransition = UISymbolContentTransition(.replace)
-    bookmarkButton.configuration = Self.sized(bookmark, circle: true)
+    bookmarkButton.configuration = TVHeroButtonStyle.sized(bookmark, circle: true)
     bookmarkButton.accessibilityIdentifier = "piratic.hero.bookmark"
     bookmarkButton.showsMenuAsPrimaryAction = true
     bookmarkButton.addAction(UIAction { [weak self] _ in
@@ -1279,7 +1248,7 @@ final class TVPageHeroCell: UICollectionViewCell {
 
     var details = UIButton.Configuration.glass()
     details.cornerStyle = .capsule
-    detailsButton.configuration = Self.sized(details)
+    detailsButton.configuration = TVHeroButtonStyle.sized(details)
     detailsButton.accessibilityIdentifier = "piratic.hero.details"
     detailsButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
@@ -1289,7 +1258,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     var next = UIButton.Configuration.glass()
     next.image = UIImage(systemName: "chevron.right")
     next.cornerStyle = .capsule
-    nextButton.configuration = Self.sized(next, circle: true)
+    nextButton.configuration = TVHeroButtonStyle.sized(next, circle: true)
     nextButton.accessibilityIdentifier = "piratic.hero.next"
     nextButton.addAction(UIAction { [weak self] _ in
       self?.carousel?.step(1)
@@ -1317,7 +1286,7 @@ final class TVPageHeroCell: UICollectionViewCell {
                attributes: .keepsMenuPresented,
                state: folder.isOn ? .on : .off) { [weak self] _ in
         folder.handler()
-        self?.flipCheck(folder.id)
+        self?.bookmarkButton.flipCheck(folder.id)
       }
     }
     if toggles.isEmpty, let empty = appliedLabels?.noBookmarkFolders, !empty.isEmpty {
@@ -1334,25 +1303,6 @@ final class TVPageHeroCell: UICollectionViewCell {
       }))
     }
     return elements
-  }
-
-  /// The open menu's checkmark for a folder just toggled: the menu on screen is updated
-  /// through its interaction, the way the page's filter chips keep theirs.
-  private func flipCheck(_ id: String) {
-    bookmarkButton.contextMenuInteraction?.updateVisibleMenu { visible in
-      Self.flippingCheck(id, in: visible)
-    }
-  }
-
-  private static func flippingCheck(_ id: String, in menu: UIMenu) -> UIMenu {
-    menu.replacingChildren(menu.children.map { element in
-      if let action = element as? UIAction, action.identifier.rawValue == id {
-        action.state = action.state == .on ? .off : .on
-        return action
-      }
-      if let submenu = element as? UIMenu { return flippingCheck(id, in: submenu) }
-      return element
-    })
   }
 
   // MARK: Play
@@ -1404,36 +1354,9 @@ final class TVPageHeroCell: UICollectionViewCell {
   }
 
   private func paintPlayImage() {
-    let font = Self.labelFont
     paintedPlayFont = playButton.titleLabel?.font
-    let symbol = UIImage(systemName: playGlyph,
-                         withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .medium))
-    playButton.configuration?.image = playProgress.map { Self.image(symbol, withBar: $0) } ?? symbol
-  }
-
-  /// The glyph and the detail page's resume bar (`MediaActionProgressTrack`: same size,
-  /// same gap) as one template image, so the button tints both with its own foreground
-  /// and they invert together on focus, as the SwiftUI bar does with `.primary` /
-  /// `.tertiary`. UIButton has no slot for a bar of its own.
-  private static func image(_ symbol: UIImage?, withBar progress: Double) -> UIImage? {
-    guard let symbol else { return nil }
-    let bar = CGSize(width: MediaActionMetrics.progressWidth, height: MediaActionMetrics.progressHeight)
-    let gap = MediaActionMetrics.contentSpacing
-    let size = CGSize(width: symbol.size.width + gap + bar.width,
-                      height: max(symbol.size.height, bar.height))
-    let image = UIGraphicsImageRenderer(size: size).image { _ in
-      symbol.withTintColor(.black, renderingMode: .alwaysOriginal)
-        .draw(at: CGPoint(x: 0, y: (size.height - symbol.size.height) / 2))
-      let track = CGRect(x: symbol.size.width + gap, y: (size.height - bar.height) / 2,
-                         width: bar.width, height: bar.height)
-      UIColor.black.withAlphaComponent(0.3).setFill()
-      UIBezierPath(roundedRect: track, cornerRadius: bar.height / 2).fill()
-      var played = track
-      played.size.width = max(6, bar.width * min(max(progress, 0), 1))
-      UIColor.black.setFill()
-      UIBezierPath(roundedRect: played, cornerRadius: bar.height / 2).fill()
-    }
-    return image.withRenderingMode(.alwaysTemplate)
+    let symbol = UIImage(systemName: playGlyph, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
+    playButton.configuration?.image = TVHeroButtonStyle.image(symbol, withBar: playProgress)
   }
 
   private var appliedLabels: TVPageHero.Labels?
