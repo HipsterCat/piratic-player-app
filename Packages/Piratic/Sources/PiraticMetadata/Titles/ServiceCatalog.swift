@@ -238,6 +238,19 @@ public final class ServiceCatalog: @unchecked Sendable {
     return siteQuery(key, ru: ru, title: title, year: year).flatMap(engine.url(for:))
   }
 
+  /// A service «Где смотреть» lists with no page of the title (Sasha 2026-12-25: «где ссылки нет …
+  /// вести на гугл с названием сайта»): a service of the table by its own search or `site:`, any
+  /// other by its name — «CDA The Boy's Word 2023».
+  public func search(watchName: String, ru: String?, title: String?, year: Int?, engine: WebSearchEngine) -> URL? {
+    if let known = service(watchName: watchName),
+       let url = link(known.key, value: nil, series: false, ru: ru, title: title, year: year, engine: engine) {
+      return url
+    }
+    guard let text = [title, ru].compactMap({ $0?.trimmingCharacters(in: .whitespacesAndNewlines) })
+      .first(where: { !$0.isEmpty }) else { return nil }
+    return engine.url(for: ([watchName, text] + (year.map { [String($0)] } ?? [])).joined(separator: " "))
+  }
+
   /// A pasted page → the service and the id to store, or nil. `only` keeps it to one service.
   public func parse(_ text: String, only: String? = nil) -> (source: String, value: String)? {
     guard let (url, host) = Self.link(text) else { return nil }
