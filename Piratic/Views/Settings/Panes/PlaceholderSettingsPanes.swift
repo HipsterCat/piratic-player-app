@@ -692,17 +692,42 @@ struct SidebarSettingsPane: View {
   var body: some View {
     Form {
       if SettingsCategory.hasSidebar {
+        placesSection(.services, header: "SidebarServices")
         placesSection(.browse, header: "Catalog")
         placesSection(.library, header: "Library")
+      } else {
+        // iPhone has no sidebar to edit: the services its «Главная ⌄» menu lists.
+        placesSection(.services, header: "SidebarServices")
       }
       SectionsSettingsSections(showsTabs: showsTabs)
     }
     .formStyle(.grouped)
   }
 
+  /// Where there is a sidebar the services are dragged in its own Edit.
+  private func movesServices(_ group: SidebarPlace.Group) -> Bool {
+    group == .services && !SettingsCategory.hasSidebar
+  }
+
+  private func moveServices(from source: IndexSet, to destination: Int) {
+    var ids = store.orderedServices.map(\.rawValue)
+    ids.move(fromOffsets: source, toOffset: destination)
+    store.setServiceOrder(shown: ids)
+  }
+
+  @ViewBuilder
+  private func placeIcon(_ place: SidebarPlace) -> some View {
+    if let service = place.service {
+      service.mark
+    } else {
+      Image(glyph: place.systemImage).foregroundStyle(.tint)
+    }
+  }
+
   private func placesSection(_ group: SidebarPlace.Group, header: LocalizedStringKey) -> some View {
-    Section {
-      ForEach(SidebarPlace.places(in: group)) { place in
+    let move: ((IndexSet, Int) -> Void)? = movesServices(group) ? { moveServices(from: $0, to: $1) } : nil
+    return Section {
+      ForEach(store.orderedPlaces(in: group)) { place in
         Toggle(isOn: Binding(
           get: { store.isSidebarPlaceVisible(place, withoutSource: authState.phase != .signedIn) },
           set: { store.setSidebarPlaceVisible($0, place) }
@@ -711,15 +736,15 @@ struct SidebarSettingsPane: View {
             Text(verbatim: place.title)
           } icon: {
             // One column for every glyph, so the names line up.
-            Image(glyph: place.systemImage)
-              .foregroundStyle(.tint)
-              .frame(width: SettingsLeadingIcon.width, alignment: .center)
+            placeIcon(place)
+            .frame(width: SettingsLeadingIcon.width, alignment: .center)
           }
         }
 #if os(macOS)
         .toggleStyle(.checkbox)
 #endif
       }
+      .onMove(perform: move)
     } header: {
       Text(header)
     }
