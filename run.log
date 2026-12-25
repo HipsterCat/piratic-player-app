@@ -1,0 +1,18 @@
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+Xcode 26.6
+Build version 17F113
+post access: true
+2026-12-25 19:00:50.986 system_profiler[7521:26790] Device PreExisted [00000001000002ee] Apple Paravirtual device
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+== main 1023d433686830ce39eb3887439a0388b306b5b2 19:00:51
+main     side                   
+main     lost-0                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) DEAD(editing=false,list=false) ok(text lostlostlost)(left on click never)(text kept lostlostlost)
+main     lost-1                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+main     lost-2                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+To https://github.com/HipsterCat/piratic-player-app
+ * [new reference]       982128daa4abccdfedeae31e99222ff9bf196498 -> refs/walk-logs/walk-51832605164-macos-26-intel-a
+== before 5aee176ad88b692d9860f8ec6483b945c949caf2 19:22:58
+before side: no search field
+fatal: unable to access 'https://github.com/HipsterCat/piratic-player-app/': Could not resolve host: github.com

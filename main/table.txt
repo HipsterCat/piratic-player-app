@@ -1,0 +1,4 @@
+main     side                   
+main     lost-0                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) DEAD(editing=false,list=false) ok(text lostlostlost)(left on click never)(text kept lostlostlost)
+main     lost-1                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
+main     lost-2                 ok(left on click never)(text kept lost) ok(text lostlost)(left on click never)(text kept lostlost) ok(text lostlostlost)(left on click never)(text kept lostlostlost) ok(text lostlostlostlost)(left on click never)(text kept lostlostlostlost)
