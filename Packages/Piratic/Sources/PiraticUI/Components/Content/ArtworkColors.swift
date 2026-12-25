@@ -139,7 +139,7 @@ public struct ArtworkColorMesh: View {
 
   /// The same with the title's name over it. White on the lightest grey this lets
   /// through is 4.7:1; at `placeholderBrightness` names on pale covers were lost.
-  public static let titledBrightness = 0.45
+  public nonisolated static let titledBrightness = 0.45
 
   public var body: some View {
     let toned = colors.backdrop(brightness: contrast == .increased ? brightness * 0.65 : brightness)

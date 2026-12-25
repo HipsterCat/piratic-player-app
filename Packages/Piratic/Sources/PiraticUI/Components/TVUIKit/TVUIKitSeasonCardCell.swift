@@ -110,7 +110,7 @@ final class TVUIKitSeasonCardCell: UICollectionViewCell {
     let size = contentView.bounds.size
     guard let card, size.width > 0, size.height > 0, size != drawnSize else { return }
     drawnSize = size
-    posterView.image = TVUIKitTileArtwork.placeholder(size: size, cornerRadius: Self.cornerRadius,
+    posterView.image = TVUIKitTileArtwork.posterPlate(size: size, cornerRadius: Self.cornerRadius,
                                                       traits: traitCollection)
     plateStack.isHidden = false
     loadPoster(card, size: size)
