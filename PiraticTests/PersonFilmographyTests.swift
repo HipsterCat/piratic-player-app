@@ -33,6 +33,35 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [-3])
   }
 
+  /// «Скоро» takes what has a later day or none, soonest first; the filmography keeps the rest.
+  func testComingTitlesLeaveTheFilmography() {
+    let now = date(2026)
+    let credits = [
+      PersonCredit(tmdbId: 1, mediaType: "movie", title: "Later", releaseDate: date(2028)),
+      PersonCredit(tmdbId: 2, mediaType: "movie", title: "Next", releaseDate: date(2027)),
+      PersonCredit(tmdbId: 3, mediaType: "movie", title: "Out", releaseDate: date(2020)),
+      PersonCredit(tmdbId: 4, mediaType: "movie", title: "Announced"),
+      PersonCredit(tmdbId: 5, mediaType: "tv", title: "Old, no day", voteCount: 3),
+      PersonCredit(tmdbId: 6, mediaType: "movie", title: "On Kinopub")
+    ]
+    let catalog = ["movie/6": CatalogTitle(query: "tmdb:movie/6", kinopubIDs: [77])]
+    // Signed out: the title Кинопаб has is a card with a TMDB id too.
+    let cards = credits.map {
+      MediaCard(id: PersonFilmography.external($0).itemID, posterURL: "", title: $0.title,
+                primaryAction: .openDetail)
+    }
+
+    let split = PersonFilmography.splitComing(cards, credits: credits, catalog: catalog, now: now)
+    XCTAssertEqual(split.coming.map(\.title), ["Next", "Later", "Announced"])
+    XCTAssertEqual(split.coming.first?.releaseDate, date(2027))
+    XCTAssertEqual(split.out.map(\.title), ["Out", "Old, no day", "On Kinopub"])
+
+    // Nothing out yet: the filmography is not left empty under a folded row.
+    let debut = PersonFilmography.splitComing([cards[3]], credits: credits, now: now)
+    XCTAssertEqual(debut.out.map(\.title), ["Announced"])
+    XCTAssertTrue(debut.coming.isEmpty)
+  }
+
   func testYearWindowWithholdsOlderCreditsUntilLoaded() {
     let kinopub = [
       sampleItem(title: "New Film / New Film", year: 2024),
