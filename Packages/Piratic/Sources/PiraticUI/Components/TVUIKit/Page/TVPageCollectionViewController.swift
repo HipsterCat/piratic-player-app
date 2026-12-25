@@ -732,14 +732,28 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   /// The hero picture is a screen tall from the page's top, including the tab bar's
-  /// region. The cell gets that size from here so it never reads the scroll view.
+  /// region, and as wide as the screen even when the host keeps the side safe area (Home
+  /// with the sidebar): the words stay inside it, the picture never does. The cell gets
+  /// all of it from here so it never reads the scroll view.
   private func publishHeroBackdropGeometry() {
     guard isViewLoaded, sections.first?.kind == .hero else { return }
-    let pageSize = collectionView.bounds.size
-    let topInset = collectionView.adjustedContentInset.top
     for cell in collectionView.visibleCells {
-      (cell as? TVPageHeroCell)?.applyBackdropGeometry(pageSize: pageSize, topInset: topInset)
+      if let hero = cell as? TVPageHeroCell { applyBackdropGeometry(to: hero) }
     }
+  }
+
+  private func applyBackdropGeometry(to hero: TVPageHeroCell) {
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    if let window = view.window {
+      let page = view.convert(view.bounds, to: window)
+      leading = max(page.minX, 0)
+      trailing = max(window.bounds.maxX - page.maxX, 0)
+    }
+    let bounds = collectionView.bounds
+    hero.applyBackdropGeometry(pageSize: CGSize(width: bounds.width + leading + trailing, height: bounds.height),
+                               topInset: collectionView.adjustedContentInset.top,
+                               leading: leading)
   }
 
   // MARK: - Data source
@@ -846,8 +860,7 @@ public final class TVPageCollectionViewController: UIViewController {
       cell.bookmarkEntries = self.heroBookmarkEntries.map { entries in { entries($0.card) } }
       cell.configure(carousel: self.heroCarousel, sideInset: self.resolvedSideInset)
       cell.host(backdrop: self.heroBackdrop)
-      cell.applyBackdropGeometry(pageSize: self.collectionView.bounds.size,
-                                 topInset: self.collectionView.adjustedContentInset.top)
+      self.applyBackdropGeometry(to: cell)
     }
 
     let hosted = UICollectionView.CellRegistration<TVPageHostedCell, TVPageItemID> {
