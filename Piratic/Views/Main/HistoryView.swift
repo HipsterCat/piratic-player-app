@@ -387,6 +387,7 @@ struct HistoryView: View {
       loadError = nil
       paginationFailed = false
     } catch {
+      guard !error.isCancellation else { return }
       if isFirstPage {
         loadFailed = cards.isEmpty
         loadError = error
