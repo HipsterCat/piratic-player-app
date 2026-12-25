@@ -1102,8 +1102,13 @@ struct TraktDistributionCard: View {
         AudienceStatsTiles(stats: stats, afterCredits: afterCredits, duringCredits: duringCredits)
       }
       if let insights {
-        ReviewInsightsGroups(insights: insights)
-          .padding(.top, 2)
+        VStack(alignment: .leading, spacing: 8) {
+          Text("MediaItem_ReviewInsightsSubtitle")
+            .font(TypeScale.detailBody.weight(.semibold))
+            .foregroundStyle(.secondary)
+          ReviewInsightsList(insights: insights)
+        }
+        .padding(.top, 2)
       }
     }
   }
@@ -1547,7 +1552,7 @@ struct DoubanStatsCard: View {
     guard let stats else { return [] }
     let list: [(String, LocalizedStringKey, Int?)] = [
       ("checkmark.circle.fill", "MediaItem_DoubanWatched", stats.watched),
-      ("bookmark.fill", "MediaItem_DoubanWantToWatch", stats.wantToWatch),
+      ("bookmark.fill", "MediaItem_StatPlanning", stats.wantToWatch),
       ("play.circle.fill", "MediaItem_DoubanWatching", stats.watching),
     ]
     return list.compactMap { entry in
@@ -1651,43 +1656,40 @@ struct ReviewInsightsCard: View {
         // Where it comes from is the title, Trakt's mark first: no footnote under the list
         // (Sasha, 2026-11-30).
         SourceCardHeading(title: Text("MediaItem_ReviewInsightsTitle"), logo: .trakt, isLink: false)
-        ReviewInsightsGroups(insights: insights)
+        ReviewInsightsList(insights: insights)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 }
 
-/// «Хвалят» and «Ругают», as Trakt sums its comments up. Its phrases are English; they are
+/// What Trakt's comments praise (+) and fault (−), one list: the marks say which is which
+/// (Sasha, 2026-12-25), and VoiceOver hears it in words. Its phrases are English; they are
 /// shown as written.
-private struct ReviewInsightsGroups: View {
+private struct ReviewInsightsList: View {
   let insights: ReviewInsights
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      group("MediaItem_ReviewInsightsGood", symbol: "plus.circle.fill", tint: .green, points: insights.good)
-      group("MediaItem_ReviewInsightsBad", symbol: "minus.circle.fill", tint: .red, points: insights.bad)
+    VStack(alignment: .leading, spacing: 8) {
+      ForEach(insights.good, id: \.self) { point in
+        row(point, symbol: "plus.circle.fill", tint: .green, meaning: "MediaItem_ReviewInsightsGood")
+      }
+      ForEach(insights.bad, id: \.self) { point in
+        row(point, symbol: "minus.circle.fill", tint: .red, meaning: "MediaItem_ReviewInsightsBad")
+      }
     }
   }
 
-  @ViewBuilder
-  private func group(_ title: LocalizedStringKey, symbol: String, tint: Color, points: [String]) -> some View {
-    if !points.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(title)
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(Color.Piratic.text)
-        ForEach(points, id: \.self) { point in
-          Label {
-            Text(verbatim: point)
-              .foregroundStyle(Color.Piratic.text)
-              .fixedSize(horizontal: false, vertical: true)
-          } icon: {
-            Image(systemName: symbol).foregroundStyle(tint)
-          }
-          .font(TypeScale.detailBody)
-        }
-      }
+  private func row(_ point: String, symbol: String, tint: Color, meaning: LocalizedStringKey) -> some View {
+    Label {
+      Text(verbatim: point)
+        .foregroundStyle(Color.Piratic.text)
+        .fixedSize(horizontal: false, vertical: true)
+    } icon: {
+      Image(systemName: symbol)
+        .foregroundStyle(tint)
+        .accessibilityLabel(Text(meaning))
     }
+    .font(TypeScale.detailBody)
   }
 }

@@ -18750,23 +18750,6 @@
         }
       }
     },
-    "MediaItem_DoubanWantToWatch" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Want to watch"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Хотят посмотреть"
-          }
-        }
-      }
-    },
     "MediaItem_DoubanWatched" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -20482,6 +20465,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сводка Trakt по комментариям."
+          }
+        }
+      }
+    },
+    "MediaItem_ReviewInsightsSubtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What People Say"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём пишут"
           }
         }
       }
