@@ -18,7 +18,8 @@ final class PersonFilmographyTests: XCTestCase {
   /// Talk shows and award nights are a choice of their own in the filter, and a guest who
   /// also played a part there is under both.
   func testAppearancesAsThemselvesAreAPart() {
-    for character in ["Self", "Himself - Host", "Self- Narrator", "Self (archive footage)", "Herself / Guest"] {
+    for character in ["Self", "Himself - Host", "Self- Narrator", "Self (archive footage)", "Herself / Guest",
+                      "Archive / Himself"] {
       XCTAssertEqual(PersonCreditRole.cast(character: character), .asSelf, character)
     }
     for character in ["Rocky Balboa", "Selfie Guy", "Self-Help Guru", "", nil] {
@@ -371,6 +372,7 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(PersonFilmography.characterTitle("Self - Nominee / Presenter", gender: .female),
                    "Person_AsSelf".localized + " · " + "Person_Self_Nominee_F".localized
                      + " / " + "Person_Self_Host_F".localized)
+    XCTAssertEqual(PersonFilmography.characterTitle("Archive / Himself"), "Person_AsSelf".localized)
     XCTAssertEqual(PersonFilmography.characterTitle("Self (archival footage)"), "Person_AsSelf".localized)
     let host = "Person_Self_Host_F".localized
     XCTAssertEqual(CreditWording.castCaption("Self - Host", gender: .female, compact: true),
