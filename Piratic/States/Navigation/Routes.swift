@@ -335,6 +335,7 @@ struct RatingsAndReviews: Hashable {
   let kinopoiskID: Int?
   let mustID: Int?
   let mustIsShow: Bool
+  let shikimoriID: Int?
   /// MyShows' own id, for a film's comments, asked only on its reviews page.
   let myShowsID: Int?
   let myShowsIsMovie: Bool
@@ -397,6 +398,7 @@ struct RatingsAndReviews: Hashable {
     self.kinopoiskID = metadata.kinopoiskID
     self.mustID = metadata.mustID
     self.mustIsShow = metadata.mustIsShow
+    self.shikimoriID = metadata.shikimoriID
     self.myShowsID = metadata.myShowsID
     self.myShowsIsMovie = metadata.myShowsIsMovie
   }
@@ -435,6 +437,7 @@ struct RatingsAndReviews: Hashable {
     meta.kinopoiskID = kinopoiskID
     meta.mustID = mustID
     meta.mustIsShow = mustIsShow
+    meta.shikimoriID = shikimoriID
     meta.myShowsID = myShowsID
     meta.myShowsIsMovie = myShowsIsMovie
     return meta

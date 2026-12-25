@@ -121,6 +121,37 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(meta.externalLinks.last?.url.absoluteString, "https://anidb.net/anime/6107")
   }
 
+  func testShikimoriMarksListsAndCounts() throws {
+    let json = #"{"id":59415,"mean":5.85,"shikimori":{"id":59415,"url":"https://shikimori.io/animes/59415-x","score":7.61,"average":5.43,"votes":70,"distribution":[3,2,5,12,13,16,9,7,0,3],"lists":{"planning":1063,"completed":56,"watching":170,"dropped":116,"on_hold":39},"reviews":1,"comments":40}}"#
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8)), to: &meta)
+    let rating = try XCTUnwrap(meta.externalRatings.first { $0.kind == .shikimori })
+    XCTAssertEqual(rating.value, 7.61)
+    XCTAssertEqual(rating.distribution, [3, 2, 5, 12, 13, 16, 9, 7, 0, 3])
+    XCTAssertEqual(rating.listCounts,
+                   ExternalRating.ListCounts(planning: 1063, watching: 170, completed: 56, dropped: 116, onHold: 39))
+    XCTAssertEqual(meta.shikimoriID, 59415)
+    XCTAssertEqual(meta.reviewTotals[.shikimori], 41)
+    var page = TitleMetadata()
+    page.merge(meta)
+    XCTAssertEqual(page.shikimoriID, 59415)
+  }
+
+  func testShikimoriReviewAndCommentRows() throws {
+    let json = #"{"next":1001,"reviews":[{"id":142634,"kind":"review","body":"Слабо","date":"2026-12-24T11:33:22.674787+03:00","opinion":"negative","likes":3,"dislikes":1,"replies":2,"url":"https://shikimori.io/animes/59415-x/reviews/142634","user":{"name":"A","avatar":"https://shikimori.io/a.png"}},{"id":7,"kind":"comment","body":"ok","date":"2026-12-25T14:09:42.922+03:00","opinion":null,"likes":0,"dislikes":0,"replies":0,"url":"https://shikimori.io/comments/7","user":{"name":null,"avatar":null}}]}"#
+    let page = try JSONDecoder().decode(ShikimoriReviewsPageDTO.self, from: Data(json.utf8))
+    XCTAssertEqual(page.next, 1001)
+    let review = page.reviews[0].review
+    XCTAssertEqual(review.tone, .negative)
+    XCTAssertEqual(review.source, .shikimori)
+    XCTAssertNotNil(review.postedAt)
+    XCTAssertEqual(review.pageURL?.lastPathComponent, "142634")
+    let comment = page.reviews[1].review
+    XCTAssertNil(comment.tone)
+    XCTAssertEqual(comment.author, "Shikimori")
+    XCTAssertNotNil(comment.postedAt)
+  }
+
   func testAniListOwnAnswerMapsToTheWorkerShape() throws {
     let json = #"{"data":{"Media":{"id":154587,"siteUrl":"https://anilist.co/anime/154587","averageScore":90,"favourites":39,"stats":{"scoreDistribution":[{"score":100,"amount":5},{"score":90,"amount":2}],"statusDistribution":[{"status":"CURRENT","amount":1359},{"status":"PLANNING","amount":1762},{"status":"COMPLETED","amount":473},{"status":"DROPPED","amount":400},{"status":"PAUSED","amount":80}]}}}}"#
     let media = try XCTUnwrap(JSONDecoder().decode(AniListScoreResponseDTO.self, from: Data(json.utf8)).data?.media)

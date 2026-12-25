@@ -335,15 +335,21 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
         ExternalRating(kind: .myAnimeList, value: mean, votes: votes, url: page)
       ]
     }
-    // Shikimori's page, its own users' score and its frames, then AniLibria's release.
+    // Shikimori's page, its score with the marks and lists behind it, and its frames, then AniLibria's release.
     if let shikimori = dto.shikimori, shikimori.id > 0 {
       let shikimoriPage = shikimori.url.flatMap(URL.init(string:))
         ?? URL(string: "https://shikimori.io/animes/\(shikimori.id)")
       if let shikimoriPage { meta.externalLinks.append(ExternalLink(site: .shikimori, url: shikimoriPage)) }
       if let score = shikimori.score, score > 0 {
-        meta.externalRatings.append(ExternalRating(
-          kind: .shikimori, value: score, votes: shikimori.votes.flatMap { $0 > 0 ? $0 : nil }, url: shikimoriPage))
+        var rating = ExternalRating(
+          kind: .shikimori, value: score, votes: shikimori.votes.flatMap { $0 > 0 ? $0 : nil }, url: shikimoriPage)
+        rating.distribution = shikimori.bars
+        rating.listCounts = shikimori.lists?.counts
+        meta.externalRatings.append(rating)
       }
+      meta.shikimoriID = shikimori.id
+      let written = max(shikimori.reviews ?? 0, 0) + max(shikimori.comments ?? 0, 0)
+      if written > 0 { meta.reviewTotals[.shikimori] = written }
       meta.stills = (shikimori.screenshots ?? []).compactMap { frame in
         guard let url = URL(string: frame.url) else { return nil }
         return StillImage(url: url, previewURL: frame.preview.flatMap(URL.init(string:)), source: StillImage.shikimori)
@@ -582,14 +588,44 @@ struct AniListScoreResponseDTO: Decodable {
   let data: Payload?
 }
 
-/// `shikimori` in the worker's answer: Shikimori's users' score, 0…10, and its frames.
+/// `shikimori` in the worker's answer: the site's own score, 0…10, the marks and lists of its
+/// users, how much is written there, and its frames.
 struct ShikimoriScoreDTO: Decodable {
+  struct Lists: Decodable {
+    let planning: Int?
+    let watching: Int?
+    let completed: Int?
+    let dropped: Int?
+    let onHold: Int?
+
+    enum CodingKeys: String, CodingKey {
+      case planning, watching, completed, dropped
+      case onHold = "on_hold"
+    }
+
+    var counts: ExternalRating.ListCounts? {
+      let counts = ExternalRating.ListCounts(planning: planning ?? 0, watching: watching ?? 0,
+                                             completed: completed ?? 0, dropped: dropped ?? 0, onHold: onHold)
+      return counts.isEmpty ? nil : counts
+    }
+  }
   struct Frame: Decodable { let url: String; let preview: String? }
   let id: Int
   let url: String?
   let score: Double?
   let votes: Int?
   let screenshots: [Frame]?
+  /// Marks 1…10, how many of each.
+  let distribution: [Int]?
+  let lists: Lists?
+  let reviews: Int?
+  let comments: Int?
+
+  /// Ten bars, 1 first; nil without votes.
+  var bars: [Int]? {
+    guard let distribution, distribution.count == 10, distribution.contains(where: { $0 > 0 }) else { return nil }
+    return distribution.map { max($0, 0) }
+  }
 }
 
 /// `anidb` in the worker's answer: AniDB's permanent rating, 0…10.
