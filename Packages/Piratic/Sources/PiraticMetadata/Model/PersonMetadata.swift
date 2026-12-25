@@ -27,6 +27,8 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   /// Each credit TMDB lists for this title, cast first: «Executive Producer (20 eps.)»,
   /// «as Dexter Morgan (20 eps.)». The list row shows every one.
   public var parts: [PersonCreditPart] = []
+  /// The person's own gender, to word their part («ведущая»).
+  public var gender: PersonGender? = nil
 
   public var year: Int? {
     guard let releaseDate else { return nil }
@@ -82,15 +84,16 @@ public struct PersonCreditPart: Sendable, Hashable {
 /// («Актриса, Продюсер, Режиссёр»), counted once per title.
 public enum PersonCreditRole: String, Sendable, Hashable, CaseIterable {
   case acting, directing, producing, writing, music, camera, editing
+  /// On screen as themselves: talk shows, award nights, documentaries. A choice in the
+  /// filmography's filter, not a trade: the header's role line never counts it.
+  case asSelf
 
   /// Acting unless the character is the person themselves (talk shows, documentaries).
-  public static func cast(character: String?) -> PersonCreditRole? {
-    let lower = (character ?? "").lowercased()
-    let selfWords = ["self", "himself", "herself", "themselves", "себя", "камео", "cameo"]
-    if selfWords.contains(where: { lower == $0 || lower.hasPrefix($0 + " ") || lower.hasPrefix($0 + " -") || lower.hasPrefix($0 + " (") }) {
-      return nil
-    }
-    return .acting
+  public static func cast(character: String?) -> PersonCreditRole {
+    let isSelf = character?.range(
+      of: #"^\s*(self|himself|herself|themselves|себя|камео|cameo)(\s|[:/,(]|[-–—]\s|$)"#,
+      options: [.regularExpression, .caseInsensitive]) != nil
+    return isSelf ? .asSelf : .acting
   }
 
   /// A crew row by its TMDB job, else its department.
