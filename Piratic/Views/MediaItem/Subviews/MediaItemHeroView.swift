@@ -1108,12 +1108,22 @@ struct HeroTrailerButtons: ToolbarContent {
       Button {
         TrailerFullScreenPresenter.present(trailer)
       } label: {
+#if os(macOS)
         // The glyph keeps its place under the spinner, so neither button moves.
         Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
           .opacity(trailer.isPreparing ? 0 : 1)
           .overlay {
             if trailer.isPreparing { ProgressView().controlSize(.small) }
           }
+#else
+        // iOS's bar takes only the image out of a label and drops what is drawn over it, so
+        // there the spinner is the label; the bar keeps its button one size.
+        if trailer.isPreparing {
+          ProgressView().accessibilityLabel("Full Screen")
+        } else {
+          Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+        }
+#endif
       }
       .help("Full Screen")
       .disabled(trailer.isPreparing)
