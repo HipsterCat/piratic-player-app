@@ -1878,14 +1878,14 @@ private struct TitleTrailerMenu: View {
   }
 
   /// «Flex · Frisco King Season 1», «Apple TV · Official Teaser».
-  private static func label(_ trailer: HeroTrailerRef) -> String {
+  static func label(_ trailer: HeroTrailerRef) -> String {
     let source = TitleImageSource.name(trailer.source)
     guard let name = trailer.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return source }
     return "\(source) · \(name)"
   }
 
   /// A chosen link is matched by its file: signed links change only their query.
-  private static func tag(_ choice: TrailerChoice, in all: [HeroTrailerRef]) -> String {
+  static func tag(_ choice: TrailerChoice, in all: [HeroTrailerRef]) -> String {
     switch choice {
     case .automatic: return "auto"
     case .off: return "off"
@@ -1895,7 +1895,7 @@ private struct TitleTrailerMenu: View {
     }
   }
 
-  private static func choice(for tag: String, in all: [HeroTrailerRef]) -> TrailerChoice {
+  static func choice(for tag: String, in all: [HeroTrailerRef]) -> TrailerChoice {
     switch tag {
     case "auto": return .automatic
     case "off": return .off
@@ -1905,6 +1905,52 @@ private struct TitleTrailerMenu: View {
     }
   }
 }
+
+#if os(tvOS)
+extension TitleImageAdminActions {
+  /// `TitleImageAdminMenuItems` for the title hero's «…», whose menu is UIKit's there.
+  @MainActor
+  func tvMenuRows() -> [UIMenuElement] {
+    typealias Menus = MediaItemTVHeroMenus
+    let refreshSymbol = "arrow.clockwise"
+    var rows: [UIMenuElement] = [
+      Menus.row("Change Images".localized, symbol: "photo.on.rectangle", onChangeImages),
+      Menus.row("Title IDs".localized, symbol: "number", onEditIDs)
+    ]
+    if let options = trailers, !options.all.isEmpty || options.choice != .automatic {
+      let chosen = TitleTrailerMenu.tag(options.choice, in: options.all)
+      let choices = [("auto", "Automatic".localized)]
+        + options.all.map { ($0.url.absoluteString, TitleTrailerMenu.label($0)) }
+        + [("off", "No Trailer".localized)]
+      rows.append(UIMenu(title: "Trailer".localized, image: UIImage(systemName: "film"),
+                         options: .singleSelection, children: choices.map { tag, title in
+        UIAction(title: title, state: tag == chosen ? .on : .off) { _ in
+          chooseTrailer(TitleTrailerMenu.choice(for: tag, in: options.all))
+        }
+      }))
+    }
+    rows.append(UIMenu(title: "More Image Actions".localized, image: UIImage(systemName: "ellipsis.circle"), children: [
+      Menus.group("", [
+        Menus.row("Refresh Logo".localized, symbol: refreshSymbol) { refresh(.logo) },
+        Menus.row("Refresh Poster".localized, symbol: refreshSymbol) { refresh(.poster) },
+        Menus.row("Refresh Cover".localized, symbol: refreshSymbol) { refresh(.cover) },
+        Menus.row("Refresh Backdrop".localized, symbol: refreshSymbol) { refresh(.backdrop) }
+      ]),
+      Menus.group("", [
+        Menus.row("Forget Logo".localized, symbol: "trash", destructive: true) { forget(.logo) },
+        Menus.row("Forget Poster".localized, symbol: "trash", destructive: true) { forget(.poster) },
+        Menus.row("Forget Cover".localized, symbol: "trash", destructive: true) { forget(.cover) },
+        Menus.row("Forget Backdrop".localized, symbol: "trash", destructive: true) { forget(.backdrop) }
+      ]),
+      Menus.group("", [
+        Menus.row("Reset Local Cache".localized, symbol: "externaldrive.badge.xmark") { resetLocalCache() },
+        Menus.row("Worker Stats".localized, symbol: "chart.bar") { showStats() }
+      ])
+    ]))
+    return rows
+  }
+}
+#endif
 
 // MARK: - Preview
 

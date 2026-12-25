@@ -175,8 +175,9 @@ Internals and history: [docs/engineering/detail-page.md](docs/engineering/detail
 - **On tvOS the title page is one `TVPage`**: the hero and the playable rails are `.hosted`
   sections, `MediaItemTVSections.make` is the order and content of the rest, as data. Never put
   the cards back under a SwiftUI scroll view with controls in it (every poster looks focused).
-- **Play is the entry focus, by name** (`defaultFocus(priority: .userInitiated)`), and the hero
-  reclaims it (or Follow when it leads) on return from the player.
+- **Play is the entry focus** (or Follow when it leads): on tvOS the hero's buttons are UIKit
+  (`TVHeroActionRow`) and the page's cell names the button. Back from the player UIKit restores the
+  button it left; nothing re-claims focus.
 - Hero prose on tvOS is a `.borderless` button whose Select opens the info popup — no
   `.focusable()` wrapper on it.
 - Hero content is forced dark; the scrim sits where the text is. Light-mode behavior of the hero is

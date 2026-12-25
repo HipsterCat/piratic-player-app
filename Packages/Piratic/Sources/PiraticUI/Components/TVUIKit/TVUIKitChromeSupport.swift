@@ -211,7 +211,7 @@ final class TVUIKitNonFocusablePosterView: TVUIKitDeferredPosterView {
 public enum TVContextMenuHandoff {
   private static var pending: (() -> Void)?
 
-  static func afterMenuCloses(_ work: @escaping () -> Void) {
+  public static func afterMenuCloses(_ work: @escaping () -> Void) {
     pending = work
     DispatchQueue.main.async {
       // No collection claimed it: nothing was lifted.

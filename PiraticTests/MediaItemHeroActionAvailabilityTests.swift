@@ -53,22 +53,13 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     XCTAssertTrue(MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: true))
   }
 
-  /// A plot Button inserted above Play (async plot/ratings) must not keep focus.
-  /// A later Up from Play is a real move (`suppressInsertedPlot == false`).
-  func testInsertedPlotFocusIsReturnedToTheAction() {
-    XCTAssertTrue(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
-      previous: .play, suppressInsertedPlot: true))
-    XCTAssertFalse(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
-      previous: .play, suppressInsertedPlot: false))
-    XCTAssertFalse(MediaItemHeroFocusPolicy.shouldReturnFocusFromPlot(
-      previous: nil, suppressInsertedPlot: true))
-  }
-
-  /// After Play has landed, `defaultFocus` must not run as `.userInitiated` or a
-  /// ratings/trailer refresh steals from More and rebuilds the `…` Menu.
-  func testEntryDefaultFocusIsAutomaticAfterLanding() {
-    XCTAssertTrue(MediaItemHeroFocusPolicy.entryDefaultFocusIsUserInitiated(hasLanded: false))
-    XCTAssertFalse(MediaItemHeroFocusPolicy.entryDefaultFocusIsUserInitiated(hasLanded: true))
+  /// Every button of the row has a focus target of its own: two sharing one froze focus.
+  func testEveryRowButtonHasItsOwnFocusTarget() {
+    let targets = MediaActionID.allCases.map(MediaItemFocusTarget.init(action:))
+    XCTAssertEqual(Set(targets).count, MediaActionID.allCases.count)
+    XCTAssertTrue(targets.allSatisfy(\.isActionControl))
+    XCTAssertEqual(MediaItemFocusTarget(action: .follow), .entry(promotesFollow: true))
+    XCTAssertEqual(MediaItemFocusTarget(action: .play), .entry(promotesFollow: false))
   }
 
   /// Trailer arriving later is an insert, not a new Play identity.
