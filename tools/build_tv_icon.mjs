@@ -21,13 +21,16 @@ const boneParts = [0, 1, 6, 7]
 const bones = parts.filter((_, index) => boneParts.includes(index)).join('')
 const skull = parts.filter((_, index) => !boneParts.includes(index)).join('')
 
-/// The mark's share of the picture's height, and where its middle sits. The icon's stays inside
-/// the zone the focused icon never crops. The shelf's stays in the upper half: tvOS fills the
-/// screen under the picture with its lower half, flipped and blurred, and the bones showed
-/// there as white smudges.
-const mark = { icon: { share: 0.62, middle: 0.5 }, shelf: { share: 0.32, middle: 0.27 } }
+/// The mark's share of the picture's height, where its middle sits, and its lower edge's grey.
+/// The icon's stays inside the zone the focused icon never crops. The shelf's is centred in the
+/// room above the Dock, level with the Settings gear (390 of 720; Sasha, 2026-12-26: any higher
+/// «выглядит как огромный баг»). tvOS flips and blurs the picture's lower half under the Dock.
+const mark = {
+  icon: { share: 0.62, middle: 0.5, foot: '#cfcfd2' },
+  shelf: { share: 0.42, middle: 390 / 720, foot: '#cfcfd2' },
+}
 
-function svg({ width, height, scale, share, middle, layers }, box) {
+function svg({ width, height, scale, share, middle, foot, layers }, box) {
   const k = (height * share) / box.height
   const x = width / 2 - k * (box.x + box.width / 2)
   const y = height * middle - k * (box.y + box.height / 2)
@@ -35,7 +38,7 @@ function svg({ width, height, scale, share, middle, layers }, box) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}">
     <defs>
       <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1c1c1e"/><stop offset="1" stop-color="#0a0a0b"/></linearGradient>
-      <linearGradient id="mark" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${box.y}" y2="${box.y + box.height}"><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="#cfcfd2"/></linearGradient>
+      <linearGradient id="mark" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${box.y}" y2="${box.y + box.height}"><stop offset=".35" stop-color="#fff"/><stop offset="1" stop-color="${foot}"/></linearGradient>
     </defs>
     ${layers.includes('back') ? `<rect width="${width}" height="${height}" fill="url(#back)"/>` : ''}
     ${layers.includes('bones') ? path(bones) : ''}
