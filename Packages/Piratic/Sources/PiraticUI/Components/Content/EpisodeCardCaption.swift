@@ -34,7 +34,7 @@ public struct EpisodeCardCaption: Hashable, Sendable {
   public init(season: Int, number: Int, seasonCount: Int? = nil, name: String?,
               summary: Summary, durationSeconds: Int?, dateLabel: String?, score: Double?,
               language: MediaLanguage = .current) {
-    if let name = EpisodeTitle.meaningful(name) {
+    if let name = EpisodeTitle.meaningful(name, number: number) {
       reference = EpisodeText(season: season, number: number, seasonCount: seasonCount)
         .formatted(.short, language: language)
       title = name

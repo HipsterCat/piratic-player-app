@@ -312,20 +312,21 @@ below are Claude's reading of «в рамках овервью», not Sasha's wo
 - Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
 - Debug: `-PIRATICOpenEpisodeScores YES` with `-PIRATICOpenTMDB …` or `-PIRATICOpenItem …`.
 
-## A season's page (Sasha, 2026-12-23)
+## A season's Info (Sasha, 2026-12-25)
 
-«У сезона свои трейлеры и видео и своя команда… можно перейти в сезон». `Route.titleSeason`, over
-the title's page and on its model; iPhone, iPad, Mac. On Apple TV a season stays an Info popup.
+A season opens in the same tabbed popup as an episode («думал это будет шитом как и все»), never on
+a page of its own: the page of 2026-12-23 is gone. All platforms.
 
 - Reached by «Подробности» of a season (card, pill, «…», the episode list) and by pressing the pill
   of one season Кинопаб lacks or that is only announced.
-- Top to bottom: poster, the series' name over the season's, date and count, scores, «Оценить», description; episodes; cast and
-  crew of that season with their episode counts; its own videos; when and where it aired.
-- Nothing is drawn for this page alone: the episodes are `SeasonsRailView` narrowed to one season
-  (`page`), the people and videos the title page's rows. The series' own trailer is not among them.
+- Name, count and years, scores, «Оценить», description, posters, when and where it aired; then the
+  season's own cast and crew with their episode counts and its own videos («у сезона свои трейлеры и
+  видео и своя команда», 2026-12-23); then its episodes.
+- People and videos are the title page's rows on iPhone, iPad, Mac; Apple TV names the people in
+  words, without episode counts, and has no videos or «Оценить» there (its menus rate). The series' own trailer is not among the videos. A person, or a row's header, closes the
+  popup and opens the page.
 - The season's release day is its first episode's as the card has it, not TMDB's network day.
-- An announced season shows the dated episodes TMDB has, or no episodes at all.
-- The description and an episode's Info still open the tabbed popup.
+- An announced season lists the dated episodes TMDB has, or none.
 - `-PIRATICOpenSeason 2` with `-PIRATICOpenTMDB "tv/108545:2024:3 Body Problem"` opens it.
 
 ## Tabbed popups on Mac

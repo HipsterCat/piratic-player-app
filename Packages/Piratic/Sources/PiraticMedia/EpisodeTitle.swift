@@ -20,15 +20,21 @@ public enum EpisodeTitle {
   /// "Pilot", "Эпизод с Ревеккой", "Part of the Plan" — false: any other word makes it a
   /// name. A bare number counts as a placeholder, which costs the rare episode really
   /// called "1984".
-  public static func isPlaceholder(_ title: String) -> Bool {
+  ///
+  /// With the episode's `number` known, a name that says that number as an ordinal is one
+  /// too: «Первая серия», «1-я серия», "1st Episode", "Episode One" (`EpisodeOrdinal`).
+  public static func isPlaceholder(_ title: String, number: Int? = nil) -> Bool {
     let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive,
                                          .widthInsensitive], locale: nil)
     let tokens = folded
       .replacingOccurrences(of: #"s\d+\s*e\d+"#, with: " ", options: .regularExpression)
       .split { !$0.isLetter && !$0.isNumber }
       .map(String.init)
+      .map(cyrillicSpelling)
     let words = tokens.filter { !$0.allSatisfy(\.isNumber) }
-    return words.allSatisfy { numberingWords.contains(cyrillicSpelling($0)) }
+    if words.allSatisfy({ numberingWords.contains($0) }) { return true }
+    guard let number else { return false }
+    return EpisodeOrdinal.number(in: tokens) == number
   }
 
   /// Latin letters that look the same as a Cyrillic one, lowercased.
@@ -46,17 +52,21 @@ public enum EpisodeTitle {
   }
 
   /// The name, or nil when there is none — blank, or only a number spelled out.
-  public static func meaningful(_ title: String?) -> String? {
-    guard let title = title.nonBlank, !isPlaceholder(title) else { return nil }
+  /// `number` is the episode's in the source the name came from.
+  public static func meaningful(_ title: String?, number: Int? = nil) -> String? {
+    guard let title = title.nonBlank, !isPlaceholder(title, number: number) else { return nil }
     return title
   }
 
   /// KinoPub's bilingual names put Russian first, then the international name.
-  public static func localized(_ title: String?, language: MediaLanguage = .current) -> String? {
+  public static func localized(_ title: String?, number: Int? = nil,
+                               language: MediaLanguage = .current) -> String? {
     guard let title else { return nil }
-    guard let separator = title.range(of: " / ") else { return meaningful(title) }
-    let russian = meaningful(String(title[..<separator.lowerBound]))
-    let original = meaningful(String(title[separator.upperBound...]))
+    guard let separator = title.range(of: " / ") else {
+      return meaningful(title, number: number)
+    }
+    let russian = meaningful(String(title[..<separator.lowerBound]), number: number)
+    let original = meaningful(String(title[separator.upperBound...]), number: number)
     return MediaTitleText.preferred(localized: russian, original: original, language: language)
   }
 
@@ -65,10 +75,10 @@ public enum EpisodeTitle {
   /// often names a fresh episode in English only, «Young Blood», while TMDB already has
   /// «Свежая кровь»). With both in the right language kino.pub's comes first in Russian,
   /// TMDB's (the English row) in English.
-  public static func preferred(kinopub: String?, metadata: String?,
+  public static func preferred(kinopub: String?, metadata: String?, number: Int? = nil,
                                language: MediaLanguage = .current) -> String? {
-    let supplied = localized(kinopub, language: language)
-    let scheduled = meaningful(metadata)
+    let supplied = localized(kinopub, number: number, language: language)
+    let scheduled = meaningful(metadata, number: number)
     let candidates = (language == .en ? [scheduled, supplied] : [supplied, scheduled]).compactMap { $0 }
     return candidates.first { hasCyrillic($0) == (language == .ru) } ?? candidates.first
   }
@@ -87,6 +97,86 @@ public enum EpisodeTitle {
 
   static func hasCyrillic(_ text: String) -> Bool {
     text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+  }
+}
+
+/// The number a name says when it says nothing else: «Вторая серия», «2-я», "2nd Episode",
+/// "Part Two". Words go up to 99.
+enum EpisodeOrdinal {
+  private static let nouns: Set<String> = [
+    "эпизод", "серия", "серія", "выпуск", "часть", "эп", "episode", "ep", "part", "chapter",
+  ]
+  /// «1-я», «2й», "3rd": what follows the digits, й folded to и.
+  private static let suffixes: Set<String> = [
+    "st", "nd", "rd", "th", "я", "ая", "ья", "и", "ыи", "ии", "ои", "е", "ое", "ье",
+  ]
+  private static let russianEndings = ["ая", "ья", "ыи", "ии", "ои", "ое", "ье"]
+  private static let russianStems: [String: Int] = [
+    "перв": 1, "втор": 2, "трет": 3, "четверт": 4, "пят": 5, "шест": 6, "седьм": 7, "восьм": 8,
+    "девят": 9, "десят": 10, "одиннадцат": 11, "двенадцат": 12, "тринадцат": 13,
+    "четырнадцат": 14, "пятнадцат": 15, "шестнадцат": 16, "семнадцат": 17, "восемнадцат": 18,
+    "девятнадцат": 19, "двадцат": 20, "тридцат": 30, "сороков": 40, "пятидесят": 50,
+    "шестидесят": 60, "семидесят": 70, "восьмидесят": 80, "девяност": 90,
+  ]
+  private static let englishOrdinals = numbered([
+    "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+    "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth",
+    "eighteenth", "nineteenth",
+  ]).merging(["twentieth": 20, "thirtieth": 30, "fortieth": 40, "fiftieth": 50, "sixtieth": 60,
+              "seventieth": 70, "eightieth": 80, "ninetieth": 90]) { first, _ in first }
+  private static let englishCardinals = numbered([
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+    "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+  ])
+  private static let englishTens: [String: Int] = [
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+    "eighty": 80, "ninety": 90,
+  ]
+  private static let russianTens: [String: Int] = [
+    "двадцать": 20, "тридцать": 30, "сорок": 40, "пятьдесят": 50, "шестьдесят": 60,
+    "семьдесят": 70, "восемьдесят": 80, "девяносто": 90,
+  ]
+
+  private static func numbered(_ words: [String]) -> [String: Int] {
+    Dictionary(uniqueKeysWithValues: zip(words, 1...))
+  }
+
+  /// Nil when any other word is there, or more than one number. `tokens` are lowercased,
+  /// without diacritics. A number as plain words ("One") needs «episode» or «part» beside
+  /// it: alone it is a name.
+  static func number(in tokens: [String]) -> Int? {
+    let said = tokens.filter { !nouns.contains($0) && $0 != "the" }
+    let hasNoun = tokens.contains { nouns.contains($0) }
+    switch said.count {
+    case 1:
+      return digits(said[0]) ?? ordinal(said[0])
+        ?? (hasNoun ? englishCardinals[said[0]] ?? englishTens[said[0]] : nil)
+    case 2:
+      if let value = Int(said[0]) { return suffixes.contains(said[1]) ? value : nil }
+      if let tens = russianTens[said[0]], let unit = russianOrdinal(said[1]), unit < 10 { return tens + unit }
+      guard let tens = englishTens[said[0]],
+            let unit = englishOrdinals[said[1]] ?? (hasNoun ? englishCardinals[said[1]] : nil),
+            unit < 10 else { return nil }
+      return tens + unit
+    default:
+      return nil
+    }
+  }
+
+  /// "1st", «1я».
+  private static func digits(_ word: String) -> Int? {
+    let digits = word.prefix { $0.isNumber }
+    guard !digits.isEmpty, suffixes.contains(String(word.dropFirst(digits.count))) else { return nil }
+    return Int(digits)
+  }
+
+  private static func ordinal(_ word: String) -> Int? {
+    englishOrdinals[word] ?? russianOrdinal(word)
+  }
+
+  private static func russianOrdinal(_ word: String) -> Int? {
+    guard russianEndings.contains(where: word.hasSuffix) else { return nil }
+    return russianStems[String(word.dropLast(2))]
   }
 }
 

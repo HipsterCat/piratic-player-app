@@ -34,7 +34,8 @@ public struct CalendarEpisode: Hashable, Sendable, Codable {
 
   /// Its name in the app's language, else in the other one; nil when it has none yet.
   public func title(language: MediaLanguage = .current) -> String? {
-    (language == .ru ? [nameRu, name] : [name, nameRu]).lazy.compactMap(EpisodeTitle.meaningful).first
+    (language == .ru ? [nameRu, name] : [name, nameRu]).lazy
+      .compactMap { EpisodeTitle.meaningful($0, number: episode) }.first
   }
 
   /// The start of the viewer's day it comes out on: a US evening show with a known minute

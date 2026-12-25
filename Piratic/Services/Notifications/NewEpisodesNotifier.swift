@@ -211,7 +211,8 @@ final class NewEpisodesNotifier {
         season: entry.season, episode: entry.episode.number,
         reference: EpisodeText(season: entry.season, number: entry.episode.number,
                                seasonCount: seasons.count).formatted(.long, language: language),
-        name: EpisodeTitle.meaningful(Self.episodeName(entry.episode, season: entry.season, schedule: schedule)),
+        name: EpisodeTitle.meaningful(Self.episodeName(entry.episode, season: entry.season, schedule: schedule),
+                                      number: entry.episode.number),
         overview: listed?.overview.flatMap { $0.isEmpty ? nil : $0 },
         durationSeconds: entry.episode.duration,
         aired: aired,
@@ -305,7 +306,7 @@ final class NewEpisodesNotifier {
         season: entry.seasonNumber, episode: entry.episodeNumber,
         reference: EpisodeText(season: entry.seasonNumber, number: entry.episodeNumber,
                                seasonCount: seasonCount).formatted(.long, language: language),
-        name: EpisodeTitle.meaningful(entry.name),
+        name: EpisodeTitle.meaningful(entry.name, number: entry.episodeNumber),
         overview: entry.overview.flatMap { $0.isEmpty ? nil : $0 },
         durationSeconds: (entry.runtime ?? 0) * 60,
         aired: aired,
@@ -377,7 +378,8 @@ final class NewEpisodesNotifier {
     let supplied = episode.displayName
     guard MediaLanguage.current == .ru, !(supplied?.containsCyrillic ?? false) else { return supplied }
     let russian = EpisodeTitle.meaningful(
-      schedule.first(where: { $0.seasonNumber == season && $0.episodeNumber == episode.number })?.name)
+      schedule.first(where: { $0.seasonNumber == season && $0.episodeNumber == episode.number })?.name,
+      number: episode.number)
     return russian?.containsCyrillic == true ? russian : supplied
   }
 
