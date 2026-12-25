@@ -477,7 +477,8 @@ struct HistoryView: View {
         subtitle: HistoryEventText(watchedAt)?.formatted(),
         watchedAt: watchedAt,
         progress: entry.progress,
-        landscapeImageURL: MediaCard.titleWideArtwork(posters: item.posters),
+        landscapeImageURL: MediaCard.titleWideArtwork(posters: item.posters)
+          ?? ExternalTitle.wideCover(itemID: item.id, imdb: item.imdb, kinopoisk: item.kinopoisk),
         itemID: item.id,
         video: entry.episode,
         season: entry.season,
@@ -495,6 +496,7 @@ struct HistoryView: View {
     // Episode thumb is parked (Sasha, 2026-10-10): History shows the title's wide art.
     // let still = entry.media?.thumbnail
     let landscape = MediaCard.titleWideArtwork(posters: posters)
+      ?? ExternalTitle.wideCover(itemID: entry.item.id)
     let names = entry.item.titleParts
     let profile = MediaPresentationProfile(type: entry.item.type ?? "", genres: [])
     let title: String

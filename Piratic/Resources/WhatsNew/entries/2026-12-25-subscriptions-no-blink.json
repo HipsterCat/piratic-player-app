@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "«Подписки» открываются сразу с обложками и больше не моргают"
+  ],
+  "en": [
+    "Subscriptions opens with its covers in place and no longer flickers"
+  ]
+}

@@ -167,6 +167,7 @@ struct TabsNavigationView: View {
             case "home": navigationState.selectedTab = .home
             case "search": navigationState.enterSearch()
             case "series": navigationState.selectedTab = .series
+            case "subscriptions": navigationState.selectedTab = .watchlist
             case "reselect": navigationState.reselect(navigationState.selectedTab)
             default: break
             }

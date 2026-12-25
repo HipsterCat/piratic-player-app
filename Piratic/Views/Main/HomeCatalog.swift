@@ -2981,7 +2981,8 @@ class HomeCatalog {
                      badge: newCount.map { "+\($0)" },
                      backdropURL: wide,
                      hasSpecifiedWideArtwork: posters.hasSpecifiedWide,
-                     landscapeImageURL: wide,
+                     landscapeImageURL: wide ?? ExternalTitle.wideCover(
+                       itemID: item.id, imdb: detail?.imdb ?? local?.item.imdb, kinopoisk: detail?.kinopoisk ?? item.kinopoisk),
                      overlayLabel: overlay,
                      offeredName: offeredVersion?.name,
                      hoverStillURL: hoverStill.flatMap { $0.isEmpty ? nil : $0 },

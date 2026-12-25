@@ -32,11 +32,18 @@ struct WatchlistView: View {
   var settings: AnyView? = nil
   @State private var showsSettings = false
 
-  @State private var cards: [MediaCard] = []
+  /// The list as `load` last read it; nil until then.
+  @State private var loadedCards: [MediaCard]?
   @State private var isLoaded = false
   @State private var loadFailed = false
   @State private var loadError: Error?
   private let calendar = SubscriptionCalendar.shared
+
+  /// The kept list from the page's first pass: waiting for `load` opened it empty, with the
+  /// covers coming a moment later (Sasha, 2026-12-25: «моргает»).
+  private var cards: [MediaCard] {
+    loadedCards ?? appContext.contentStore.cards(.watchlist)
+  }
 
   var body: some View {
     if embedded {
@@ -174,11 +181,14 @@ struct WatchlistView: View {
 
   private func load(force: Bool = false) async {
     let store = appContext.contentStore
-    await calendar.prepare(client: appContext.metadataService.catalogTitles)
-    cards = store.cards(.watchlist)
-    isLoaded = !cards.isEmpty
+    loadedCards = store.cards(.watchlist)
+    // A later pass over a list that is loaded and empty keeps saying so; after a failure
+    // the page waits again.
+    isLoaded = !cards.isEmpty || (isLoaded && !loadFailed)
     loadFailed = false
     loadError = nil
+    // Read at launch already; here for a page opened before that.
+    await calendar.prepare(client: appContext.metadataService.catalogTitles)
 
     let willFetch = force || store.isStale(.watchlist)
     let service = appContext.contentService
@@ -194,7 +204,7 @@ struct WatchlistView: View {
       await store.refreshIfStale(.watchlist, fetch: fetch)
     }
 
-    cards = store.cards(.watchlist)
+    loadedCards = store.cards(.watchlist)
     isLoaded = true
     loadFailed = cards.isEmpty && store.lastError(.watchlist) != nil
     loadError = cards.isEmpty ? store.lastError(.watchlist) : nil
