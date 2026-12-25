@@ -90,7 +90,6 @@ final class TVPageMastheadCell: UICollectionViewCell {
     logoRow.addSubview(logo)
 
     nameLabel.textColor = .label
-    nameLabel.adjustsFontSizeToFitWidth = true
     nameLabel.minimumScaleFactor = 0.6
     detailsLabel.font = UIFont.preferredFont(forTextStyle: .body)
     detailsLabel.textColor = .secondaryLabel
@@ -202,6 +201,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
     contentView.accessibilityIdentifier = isPerson ? "piratic.person-header" : "piratic.masthead"
     photo.isHidden = !isPerson
     nameLabel.font = UIFont.preferredFont(forTextStyle: isPerson || isUnder ? .title2 : .title3)
+    // A list's name can be a sentence: it takes a second line. A person's shrinks to keep one.
+    nameLabel.numberOfLines = isPerson ? 1 : 2
+    nameLabel.adjustsFontSizeToFitWidth = isPerson
     rolesLabel.font = UIFont.preferredFont(forTextStyle: isPerson ? .headline : .callout)
     rolesLabel.textColor = isPerson ? .label : .secondaryLabel
     logoRow.isHidden = header.companyLogoURL == nil
@@ -220,7 +222,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     show(header.portraits)
   }
 
-  static func hasActionsUnderText(_ header: TVPageMasthead) -> Bool {
+  nonisolated static func hasActionsUnderText(_ header: TVPageMasthead) -> Bool {
     header.style != .person && !header.actions.isEmpty
   }
 
@@ -355,6 +357,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     let beside = photo.isHidden ? 0 : Self.photoSize.width + Self.photoGap
     let lineWidth = min(width - beside - buttons - Self.actionsGap, Self.textWidth)
     detailsLabel.preferredMaxLayoutWidth = lineWidth
+    nameLabel.preferredMaxLayoutWidth = lineWidth
     biography.preferredMaxLayoutWidth = lineWidth
     let fitting = contentView.systemLayoutSizeFitting(
       CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),

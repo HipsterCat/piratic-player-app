@@ -1238,10 +1238,11 @@ public final class TVPageCollectionViewController: UIViewController {
   /// That scroll was sent on to a moved card (`movePage`) and has not ended.
   private var continuesFocusScroll = false
 
-  /// Nil for the hero: with focus on it the page stands at its top, whatever arrives below.
+  /// Nil where the page stands at its top, whatever arrives: the hero, and the row under a header,
+  /// which grows when a studio's logo comes in.
   private func focusedCard() -> (id: TVPageItemID, minY: CGFloat)? {
     guard focusedPath != nil, let id = lastFocusedItemID, let path = dataSource?.indexPath(for: id), path.section > 0,
-          let minY = collectionView.layoutAttributesForItem(at: path)?.frame.minY else { return nil }
+          !standsAtTop(path), let minY = collectionView.layoutAttributesForItem(at: path)?.frame.minY else { return nil }
     return (id, minY)
   }
 

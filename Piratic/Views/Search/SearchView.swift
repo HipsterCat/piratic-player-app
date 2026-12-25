@@ -1170,7 +1170,8 @@ enum TVSearchFilters {
       }, selectedID: style.rawValue))
     // Last: it comes once something is watched, and moves none of the others.
     let watched = hidesWatched.map {
-      TVPageChip(id: hideWatched, title: "Downloads_HideWatched".localized, systemImage: "eye.slash", isActive: $0)
+      // A checkmark while on, never filled: white without focus looked like a second focus.
+      TVPageChip(id: hideWatched, title: "Downloads_HideWatched".localized, systemImage: $0 ? "checkmark" : "eye.slash")
     }
     return .chips(id: "filters", title: nil, chips: [order, works, shape, watched].compactMap { $0 })
   }
@@ -1197,6 +1198,11 @@ enum TVSearchFilters {
     }
     return .stills(id: id, title: nil, columns: 4, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
                    cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
+  }
+
+  /// The grid's skeleton, in the picked shape too.
+  static func titlePlaceholder(id: String, style: MediaCardRailStyle) -> TVPageSection {
+    .placeholder(id: id, title: nil, kind: style == .wide ? .still : .poster, columns: style == .wide ? 4 : 6, flow: .grid)
   }
 
   /// The watched among `cards`, as this device and the account's other devices know them.

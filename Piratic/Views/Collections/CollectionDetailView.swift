@@ -155,7 +155,7 @@ struct CollectionDetailView: View {
       catalog: model, works: hasBothKinds ? TVSearchFilters.worksChip(kind) { cards($0).count } : nil,
       style: cardStyle, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
     if model.allItems.isEmpty && model.isLoading {
-      return [header, controls, .placeholder(id: "collection", title: nil, kind: .poster, columns: 6, flow: .grid)]
+      return [header, controls, TVSearchFilters.titlePlaceholder(id: "collection", style: cardStyle)]
     }
     let shown = cards(kind)
     guard !shown.isEmpty else { return [header, controls] }

@@ -557,7 +557,7 @@ struct CatalogHubView: View {
         // A new studio may have nothing out yet, only films on the way.
         return model.coming.isEmpty || pickedKind != nil ? [header, controls] : [header, comingRail]
       }
-      return [header, controls, .placeholder(id: "titles", title: nil, kind: .poster, columns: 6, flow: .grid)]
+      return [header, controls, TVSearchFilters.titlePlaceholder(id: "titles", style: cardStyle)]
     }
     let reachedEnd = model.pagination.phase == .complete
     var sections = [header, controls,
