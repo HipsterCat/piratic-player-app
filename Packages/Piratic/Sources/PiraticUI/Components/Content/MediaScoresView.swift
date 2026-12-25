@@ -84,6 +84,11 @@ public struct MediaScoreLogo: View {
     /// Кино Mail's viewers, out of 10, through our worker.
     case kinoMail
 
+    /// The critics' mark for a Tomatometer: rotten below 60, as Rotten Tomatoes draws the line.
+    public static func tomatometer(_ percent: Double) -> Source {
+      percent >= 90 ? .rottenTomatoesCertified : percent >= 60 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+    }
+
     /// Sasha's full-colour marks for the sources that have no small set.
     fileprivate var extraAssetName: String? {
       switch self {
@@ -154,16 +159,16 @@ public struct MediaScoreLogo: View {
 
     /// Colour marks for the synopsis line, exported at 32 pt. Width is the file's.
     ///
-    /// Rotten Tomatoes is always the tomato and always the popcorn here: at a line's height
-    /// the certified, rotten, spilled and verified marks cannot be told apart (Sasha,
-    /// 2026-11-09). The states stay on the big cards.
+    /// The green splat reads at a line's height, so a rotten score wears it here too (Sasha,
+    /// 2026-12-25). The certified, spilled and verified marks cannot be told apart that small
+    /// (Sasha, 2026-11-09): the plain tomato and the popcorn stand for them.
     fileprivate var lineAssetName: String {
       switch self {
       case .imdb: return "imdb_line"
       case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: return "kp_small_colorful"
       case .tmdb: return "tmdb_line"
       case .kinopub: return "kinopub_small"
-      case .rottenTomatoesCertified, .rottenTomatoesFresh, .rottenTomatoesRotten:
+      case .rottenTomatoesCertified, .rottenTomatoesFresh:
         return "rotten_tomatoes_critics_big_color"
       case .rottenTomatoesAudienceVerified, .rottenTomatoesAudienceUpright, .rottenTomatoesAudienceSpilled:
         return "rotten_tomatoes_audience_positive_big_color"

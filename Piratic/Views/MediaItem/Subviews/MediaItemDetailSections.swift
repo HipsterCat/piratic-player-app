@@ -435,15 +435,14 @@ enum RatingSources {
       let name: String
       var label: String?
       // The marks' states by the number alone — a guess until we see what Trakt's
-      // `state` really carries (Sasha, 2026-11-09): Rotten Tomatoes ≥ 90 certified /
-      // verified, ≥ 40 fresh / upright, below that rotten / spilled; Metascore above 60
+      // `state` really carries (Sasha, 2026-11-09): the Tomatometer by `tomatometer`,
+      // its audience ≥ 90 verified, ≥ 40 upright, below that spilled; Metascore above 60
       // green, above 30 yellow, else red.
       switch rating.kind {
       case .trakt:
         logo = .trakt; name = "Trakt"
       case .rottenTomatoes:
-        logo = rating.value >= 90 ? .rottenTomatoesCertified
-          : rating.value >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+        logo = .tomatometer(rating.value)
         name = "Tomatometer"
         label = "MediaItem_RatingCritics".localized
       case .rottenTomatoesAudience:

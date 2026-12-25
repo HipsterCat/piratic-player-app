@@ -4512,8 +4512,7 @@ struct EpisodeInfoContent: Equatable {
     }
     // The marks' colours as on the title page (MediaItemDetailSections.externalScoreItems).
     if let rt = siteRatings?.rottenTomatoes {
-      let logo: MediaScoreLogo.Source = rt >= 90 ? .rottenTomatoesCertified
-        : rt >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+      let logo = MediaScoreLogo.Source.tomatometer(rt)
       // The marks print 0…10 as a percent (×10).
       extras.append(.init(source: logo, score: rt / 10, votes: siteRatings?.rottenTomatoesVotes))
     }

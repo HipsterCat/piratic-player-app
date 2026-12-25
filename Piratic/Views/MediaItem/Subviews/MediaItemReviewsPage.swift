@@ -401,7 +401,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     if let rating = payload.externalRatings.first(where: { $0.kind == kind }), let text = rating.consensus {
       // The same mark as its row (`RatingSources.relayed`).
       let logo: MediaScoreLogo.Source = kind == .rottenTomatoes
-        ? (rating.value >= 90 ? .rottenTomatoesCertified : rating.value >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten)
+        ? .tomatometer(rating.value)
         : (rating.value >= 90 ? .rottenTomatoesAudienceVerified
            : rating.value >= 40 ? .rottenTomatoesAudienceUpright : .rottenTomatoesAudienceSpilled)
       ConsensusCard(title: kind == .rottenTomatoes ? "MediaItem_RTCriticsConsensus" : "MediaItem_RTAudienceSays",
@@ -997,7 +997,7 @@ private struct MediaReviewReader: View {
   /// The whole review on its site, a critic's on the publication's own (Sasha, 2026-12-25).
   private func pageLink(_ presentation: ReviewPresentation) -> InfoPopupPageLink? {
     sourceURL.map { url in
-      InfoPopupPageLink(Text("Open on \(review.publication ?? presentation.sourceName)"), url: url)
+      InfoPopupPageLink(Text(String(format: "Collections_OpenOnSite".localized, review.publication ?? presentation.sourceName)), url: url)
     }
   }
 
