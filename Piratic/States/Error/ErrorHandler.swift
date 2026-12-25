@@ -19,8 +19,8 @@ final class ErrorHandler {
   /// by newer ones, not failed — they never raise the toast.
   /// - Parameter error: The error to be set.
   func setError(_ error: Error) {
+    guard !error.isCancellation else { return }
     if let apiError = error as? APIClientError {
-      guard !apiError.isCancellation else { return }
       self.state = State(error: apiError.userFacingMessage, showError: true)
     } else {
       self.state = State(error: error.localizedDescription, showError: true)

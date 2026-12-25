@@ -107,6 +107,7 @@ class BookmarksCatalog: ObservableObject {
       foldersError = nil
     } catch {
       Logger.app.debug("fetch bookmarks error: \(error)")
+      guard !error.isCancellation else { return }
       foldersFetchFailed = true
       foldersError = error
     }

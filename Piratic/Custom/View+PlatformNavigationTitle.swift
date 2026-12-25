@@ -219,12 +219,22 @@ public extension View {
   @ViewBuilder
   func pullToRefresh(_ action: @escaping @Sendable () async -> Void) -> some View {
 #if os(iOS) || os(visionOS)
-    refreshable {
-      await SharedContentRefresh.$active.withValue(true) { await action() }
-    }
+    refreshableToCompletion(action)
 #else
     self
 #endif
+  }
+
+  /// `.refreshable` whose load always runs to its end. SwiftUI cancels the action's task when
+  /// the scroll view that was pulled leaves the page, and a page that swaps its content for a
+  /// spinner mid-refresh does just that: the load died with `CancellationError` («Подборки»,
+  /// Sasha, 2026-12-25). A task of its own is out of that reach.
+  func refreshableToCompletion(_ action: @escaping @Sendable () async -> Void) -> some View {
+    refreshable {
+      await SharedContentRefresh.$active.withValue(true) {
+        await Task { await action() }.value
+      }
+    }
   }
 }
 

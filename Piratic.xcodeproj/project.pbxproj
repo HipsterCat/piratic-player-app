@@ -173,6 +173,7 @@
 		B8A1C0D2E3F4A5B6C7D8E9F0 /* EpisodeInfoScoresLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */; };
 		A1C0DE23122326AA00000003 /* TitleListsSortTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE23122326AA00000004 /* TitleListsSortTests.swift */; };
 		A1C0DE25122526CC00000001 /* CollectionOrdersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE25122526CC00000002 /* CollectionOrdersTests.swift */; };
+		A1C0DE26122526CC00000001 /* CollectionsRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE26122526CC00000002 /* CollectionsRefreshTests.swift */; };
 		A17C5E0D9B3F48216D0E7C03 /* TitleScoresPreferenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17C5E0D9B3F48216D0E7C04 /* TitleScoresPreferenceTests.swift */; };
 		B7A1C0D2E3F4A5B6C7D8E9F0 /* RatingBarsLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */; };
 		B9A1C0D2E3F4A5B6C7D8E9F0 /* HeroCreditLineLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */; };
@@ -716,6 +717,7 @@
 		B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeInfoScoresLayoutTests.swift; sourceTree = "<group>"; };
 		A1C0DE23122326AA00000004 /* TitleListsSortTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleListsSortTests.swift; sourceTree = "<group>"; };
 		A1C0DE25122526CC00000002 /* CollectionOrdersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionOrdersTests.swift; sourceTree = "<group>"; };
+		A1C0DE26122526CC00000002 /* CollectionsRefreshTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionsRefreshTests.swift; sourceTree = "<group>"; };
 		A17C5E0D9B3F48216D0E7C04 /* TitleScoresPreferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleScoresPreferenceTests.swift; sourceTree = "<group>"; };
 		B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingBarsLayoutTests.swift; sourceTree = "<group>"; };
 		B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeroCreditLineLayoutTests.swift; sourceTree = "<group>"; };
@@ -1449,6 +1451,7 @@
 				B8A1C0D2E3F4A5B6C7D8E9F1 /* EpisodeInfoScoresLayoutTests.swift */,
 				A1C0DE23122326AA00000004 /* TitleListsSortTests.swift */,
 				A1C0DE25122526CC00000002 /* CollectionOrdersTests.swift */,
+				A1C0DE26122526CC00000002 /* CollectionsRefreshTests.swift */,
 				A17C5E0D9B3F48216D0E7C04 /* TitleScoresPreferenceTests.swift */,
 				B7A1C0D2E3F4A5B6C7D8E9F1 /* RatingBarsLayoutTests.swift */,
 				B9A1C0D2E3F4A5B6C7D8E9F1 /* HeroCreditLineLayoutTests.swift */,
@@ -2262,6 +2265,7 @@
 				B8A1C0D2E3F4A5B6C7D8E9F0 /* EpisodeInfoScoresLayoutTests.swift in Sources */,
 				A1C0DE23122326AA00000003 /* TitleListsSortTests.swift in Sources */,
 				A1C0DE25122526CC00000001 /* CollectionOrdersTests.swift in Sources */,
+				A1C0DE26122526CC00000001 /* CollectionsRefreshTests.swift in Sources */,
 				A17C5E0D9B3F48216D0E7C03 /* TitleScoresPreferenceTests.swift in Sources */,
 				B7A1C0D2E3F4A5B6C7D8E9F0 /* RatingBarsLayoutTests.swift in Sources */,
 				B9A1C0D2E3F4A5B6C7D8E9F0 /* HeroCreditLineLayoutTests.swift in Sources */,

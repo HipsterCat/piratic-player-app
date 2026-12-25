@@ -306,6 +306,7 @@ final class FilteredShelfCatalog: ObservableObject {
       loadError = nil
       paginationFailed = false
     } catch {
+      guard !error.isCancellation else { return }
       if isFirstPage && items.isEmpty {
         loadFailed = true
         loadError = error
@@ -483,6 +484,8 @@ struct UnfinishedListView: View {
       loadFailed = false
       loadError = nil
     } catch {
+      // Left with the page: still loading, and asked again when it is back.
+      guard !error.isCancellation else { return }
       loadError = error
       loadFailed = serials.isEmpty && movies.isEmpty
     }
@@ -604,6 +607,7 @@ struct ContinueWatchingListView: View {
       loadError = nil
       isLoading = false
     } catch {
+      guard !error.isCancellation else { return }
       loadError = error
       loadFailed = cards.isEmpty
       isLoading = false

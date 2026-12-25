@@ -210,7 +210,7 @@ final class DeviceSettingsPaneModel: ObservableObject {
       confirmed = fetched
     } catch {
       // A quiet refresh behind values already on screen stays quiet.
-      if hadValues { return }
+      if hadValues || error.isCancellation { return }
       loadFailed = true
       errorHandler.setError(error)
     }
