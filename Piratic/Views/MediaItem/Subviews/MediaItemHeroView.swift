@@ -6334,7 +6334,7 @@ struct WhereToWatchTVSheet: View {
             caption: caption(offer, hasLink: link != nil)) {
           WatchProviderLogo(provider: offer.provider, size: TVMenuRowMark.side)
         }
-        .opacity(link == nil && !plays && !needsSignIn(offer) ? 0.55 : 1)
+        .modifier(TVMenuRowDimming(isDimmed: link == nil && !plays && !needsSignIn(offer)))
       }
       .focused($focusedID, equals: offer.id)
     }

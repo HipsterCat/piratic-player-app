@@ -789,6 +789,16 @@ struct TVMenuRowMark: ViewModifier {
     content.environment(\.colorScheme, isFocused ? .light : colorScheme)
   }
 }
+
+/// A `TVMenuSheet` row that opens nothing here: faded, but readable on the white focused row.
+struct TVMenuRowDimming: ViewModifier {
+  let isDimmed: Bool
+  @Environment(\.isFocused) private var isFocused
+
+  func body(content: Content) -> some View {
+    content.opacity(isDimmed && !isFocused ? 0.55 : 1)
+  }
+}
 #endif
 
 #if !os(tvOS)
