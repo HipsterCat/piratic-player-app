@@ -556,7 +556,8 @@ struct TitlePlaybackItems: View {
   }
 
   /// The one quality `badges/` has no drawing for.
-  static let typedQuality = "720p"
+  /// `nonisolated`: `TitlePlaybackFacts.mark(lines:)` reads it off the main actor.
+  nonisolated static let typedQuality = "720p"
   /// The HDR kinds it has one for; «HDR10» and «HLG» are typed.
   private static let rangeAssets = ["Dolby Vision": "dolby-vision", "HDR10+": "hdr10+"]
 
