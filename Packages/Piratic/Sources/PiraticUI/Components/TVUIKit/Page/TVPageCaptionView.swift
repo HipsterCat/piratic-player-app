@@ -110,8 +110,9 @@ final class TVPageCaptionView: UIView {
 
   /// The lines, at the size the page is measured at. `lines` is the room the page gives every
   /// caption, whatever this one has to say.
+  /// `facts`: a list's numbers for the detail line, which then runs with the title when too long.
   func configure(title text: String?, detail detailText: String?, part partText: String? = nil, lines: Int = 2,
-                 category: UIContentSizeCategory) {
+                 facts: [TVPageFact] = [], category: UIContentSizeCategory) {
     let isThree = lines == 3
     if thirds.isActive != isThree {
       NSLayoutConstraint.deactivate([halves, thirds])
@@ -124,6 +125,8 @@ final class TVPageCaptionView: UIView {
     // No year known: the part stands right under the title, not under an empty line.
     let hasDetail = detailText?.isEmpty == false
     detail.text = hasDetail || !isThree ? detailText : partText
+    detail.scrolls = !facts.isEmpty
+    if !facts.isEmpty { detail.attributedText = facts.line(font: detail.font, color: .secondaryLabel) }
     part.text = hasDetail && isThree ? partText : nil
     part.isHidden = part.text == nil
     // A new cover starts at rest, whatever the cell showed before.
@@ -160,10 +163,12 @@ final class TVPageCaptionView: UIView {
 
   func startScrolling() {
     title.startScrolling()
+    detail.startScrolling()
   }
 
   func stopScrolling() {
     title.stopScrolling()
+    detail.stopScrolling()
   }
 
   /// The focused look, immediately: a cell configured while it already holds focus.
@@ -206,6 +211,15 @@ final class TVPageMarqueeLine: UIView {
     set {
       label.text = newValue
       echo.text = newValue
+      stopScrolling()
+    }
+  }
+
+  var attributedText: NSAttributedString? {
+    get { label.attributedText }
+    set {
+      label.attributedText = newValue
+      echo.attributedText = newValue
       stopScrolling()
     }
   }

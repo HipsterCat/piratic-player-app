@@ -6,7 +6,15 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Menu
 
-- On Mac and iPad «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
+- Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, «Не на Кинопабе», Загружено,
+  История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» waits in Edit), Сервисы. No «Коллекции»
+  section: «New Folder» is in Библиотека's header (Sasha, 2026-12-26). Rows carry the service's own mark.
+- iPad with one bookmark folder: «Закладки» is that folder under its name, and «Коллекции» does not repeat it.
+- iPad's sidebar draws a line in place of each group's name: Поиск, Главная, Подписки, Закладки; Сериалы,
+  Фильмы, ТВ (and Весь каталог, Подборки when ticked); the services; the genres; Недосмотрено, Загружено,
+  История; the folders. Edit still ticks and drags inside each group, and the closed top bar still prints
+  the group's name. «Коллекции» keeps its name: its header holds the folders' sort menu
+  (Sasha, 2026-12-25).
 - Which services show and in what order is set in the sidebar's own Edit: a tick and a drag
   (Mac, iPad). There is no separate settings window for it. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
@@ -16,6 +24,9 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
   Весь каталог and Подборки when ticked, Настройки, a divider, the services, a divider, the genres (Аниме first). Подписки, История,
   Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
+- Inside Моё on Apple TV there are as many rows of bookmarks as folders, each with the bookmark symbol
+  and the folder's name, and no «Все закладки» beside them; without a folder the one row is «Закладки»
+  (Sasha, 2026-12-26). «Не на Кинопабе» stays its own row while it has anything.
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
 ## Page
