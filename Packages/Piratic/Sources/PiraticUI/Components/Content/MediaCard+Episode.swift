@@ -113,7 +113,7 @@ public extension MediaCard {
                                      episodeLabel: String?,
                                      dateLabel: String?,
                                      fallbackTitle: String) -> (title: String, meta: String?) {
-    let meaningful = EpisodeTitle.meaningful(name)
+    let meaningful = EpisodeTitle.meaningful(name, number: number)
     let title = EpisodeText(season: nil, number: number, name: meaningful).listItem()
     let meta = dateLabel.flatMap { $0.isEmpty ? nil : $0 }
     // Keep a non-empty title even if listItem somehow cannot form one.

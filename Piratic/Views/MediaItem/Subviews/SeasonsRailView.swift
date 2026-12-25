@@ -203,8 +203,9 @@ enum KinoEpisodeGrid {
     return official
   }
 
-  static func preferredName(_ titles: some Sequence<String>) -> String? {
-    let names = titles.compactMap { EpisodeTitle.meaningful($0) }
+  /// `number` is the episode's in the list the titles came from.
+  static func preferredName(_ titles: some Sequence<String>, number: Int?) -> String? {
+    let names = titles.compactMap { EpisodeTitle.meaningful($0, number: number) }
     return MediaLanguage.current == .en ? names.last : names.first
   }
 
@@ -215,7 +216,8 @@ enum KinoEpisodeGrid {
     struct Slot: Hashable { let season: Int, number: Int }
     var matched: [Slot: String] = [:]
     for hit in alignment.hits {
-      matched[Slot(season: hit.kino.blockID, number: hit.kino.number)] = preferredName(hit.official.titles)
+      matched[Slot(season: hit.kino.blockID, number: hit.kino.number)] = preferredName(hit.official.titles,
+                                                                                          number: hit.official.number)
     }
     let numbered = Dictionary(grouping: official) { Slot(season: $0.seasonNumber, number: $0.episodeNumber) }
     var answers: [EpisodeNames.Answer] = []
@@ -225,10 +227,11 @@ enum KinoEpisodeGrid {
       for episode in season.episodes {
         let metadata = matched[Slot(season: season.id, number: episode.number)]
           ?? numbered[Slot(season: shownSeason, number: episode.number)]
-            .flatMap { preferredName($0.compactMap(\.name)) }
+            .flatMap { preferredName($0.compactMap(\.name), number: episode.number) }
         guard let metadata else { continue }
         answers.append(.init(id: episode.id, supplied: episode.title,
-                             shown: EpisodeTitle.preferred(kinopub: episode.title, metadata: metadata)))
+                             shown: EpisodeTitle.preferred(kinopub: episode.title, metadata: metadata,
+                                                           number: episode.number)))
       }
     }
     EpisodeNames.shared.remember(answers)
@@ -242,9 +245,9 @@ enum KinoEpisodeGrid {
                               language: MediaLanguage = .current) -> [EpisodeNames.Answer] {
     let byNumber = Dictionary(grouping: rows, by: \.episodeNumber)
     return season.episodes.compactMap { episode in
-      guard let supplied = EpisodeTitle.localized(episode.title, language: language),
+      guard let supplied = EpisodeTitle.localized(episode.title, number: episode.number, language: language),
             !EpisodeTitle.isWritten(supplied, in: language),
-            let names = byNumber[episode.number]?.compactMap({ EpisodeTitle.meaningful($0.name) }),
+            let names = byNumber[episode.number]?.compactMap({ EpisodeTitle.meaningful($0.name, number: $0.episodeNumber) }),
             EpisodeGridMatch.titleScore(supplied, names) >= 60,
             let shown = names.first(where: { EpisodeTitle.isWritten($0, in: language) }) else { return nil }
       return EpisodeNames.Answer(id: episode.id, supplied: episode.title, shown: shown)
@@ -254,7 +257,7 @@ enum KinoEpisodeGrid {
   static func schedule(_ episode: EpisodeGridMatch.OfficialEpisode) -> EpisodeSchedule {
     var schedule = EpisodeSchedule(episodeNumber: episode.number,
                     seasonNumber: episode.season,
-                    name: preferredName(episode.titles),
+                    name: preferredName(episode.titles, number: episode.number),
                     overview: episode.overview,
                     airDate: episode.airDate,
                     runtime: episode.runtimeMinutes,
@@ -1853,7 +1856,7 @@ struct SeasonsRailView: View {
       guard isOut(schedule),
             !season.episodes.contains(where: { $0.number == schedule.episodeNumber }) else { return nil }
       let numbers = EpisodeText(season: schedule.seasonNumber, number: schedule.episodeNumber).formatted(.long)
-      let name = EpisodeTitle.meaningful(schedule.name)
+      let name = EpisodeTitle.meaningful(schedule.name, number: schedule.episodeNumber)
       return RatingTarget(itemID: itemID, isSeries: true, season: season.number, episode: schedule.episodeNumber,
                           official: EpisodeNumber(season: schedule.seasonNumber, episode: schedule.episodeNumber),
                           heading: name == nil ? seriesTitle : numbers, name: name ?? numbers,
@@ -2080,7 +2083,7 @@ struct SeasonsRailView: View {
                                  isWatched: episode.showsWatched, isAvailable: true)
       case .unavailable(let season, let schedule) where season.id == seasonID:
         return SeasonEpisodeLine(id: entry.id, number: schedule.episodeNumber,
-                                 name: EpisodeTitle.meaningful(schedule.name),
+                                 name: EpisodeTitle.meaningful(schedule.name, number: schedule.episodeNumber),
                                  date: schedule.airDate.map { Self.absoluteAirDate($0) },
                                  isWatched: missingIsWatched(schedule), isAvailable: false)
       default:
@@ -2153,10 +2156,10 @@ struct SeasonsRailView: View {
     let tmdbScore = schedule.voteAverage.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
     episodeInfoContent = EpisodeInfoContent(
       episodeID: entryID,
-      name: EpisodeTitle.meaningful(schedule.name),
+      name: EpisodeTitle.meaningful(schedule.name, number: schedule.episodeNumber),
       numberLine: episodeInfoTitle,
-      originalName: Self.originalEpisodeName(kinopub: nil, schedule: schedule, official: officialEpisodes,
-                                             shown: EpisodeTitle.meaningful(schedule.name)),
+      originalName: Self.originalEpisodeName(kinopub: nil, number: schedule.episodeNumber, schedule: schedule, official: officialEpisodes,
+                                             shown: EpisodeTitle.meaningful(schedule.name, number: schedule.episodeNumber)),
       dateLabel: date,
       fullDate: schedule.airDate.map { day in
         let full = Self.fullAirDate(day, withTime: schedule.hasAirTime)
@@ -2218,7 +2221,7 @@ struct SeasonsRailView: View {
       episodeID: episode.id,
       name: hidesName ? nil : name.nilIfEmpty,
       numberLine: episodeInfoTitle,
-      originalName: hidesName ? nil : Self.originalEpisodeName(kinopub: episode.title, schedule: schedule,
+      originalName: hidesName ? nil : Self.originalEpisodeName(kinopub: episode.title, number: episode.number, schedule: schedule,
                                                                official: officialEpisodes, shown: name.nilIfEmpty),
       dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
                                 isSeasonFinale: schedule?.isSeasonFinale == true),
@@ -2304,7 +2307,7 @@ struct SeasonsRailView: View {
   /// The episode's name in the original, small after «1 сезон, 6 серия» (Sasha,
   /// 2026-11-29): the official grid's English row, else kino.pub's «Русское / Original».
   /// Nil when it is the name already shown, or the app is in English.
-  static func originalEpisodeName(kinopub: String?, schedule: EpisodeSchedule?,
+  static func originalEpisodeName(kinopub: String?, number: Int, schedule: EpisodeSchedule?,
                                   official: [EpisodeSchedule], shown: String?) -> String? {
     guard MediaLanguage.current != .en else { return nil }
     var candidates: [String] = []
@@ -2313,9 +2316,9 @@ struct SeasonsRailView: View {
       let rows = official.filter {
         $0.seasonNumber == schedule.seasonNumber && $0.episodeNumber == schedule.episodeNumber
       }
-      candidates += rows.compactMap { EpisodeTitle.meaningful($0.name) }.reversed()
+      candidates += rows.compactMap { EpisodeTitle.meaningful($0.name, number: $0.episodeNumber) }.reversed()
     }
-    if let international = EpisodeTitle.localized(kinopub, language: .en) {
+    if let international = EpisodeTitle.localized(kinopub, number: number, language: .en) {
       candidates.insert(international, at: 0)
     }
     let shownKey = shown?.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
@@ -2381,8 +2384,8 @@ struct SeasonsRailView: View {
     if merged.tvmazeRating == nil { merged.tvmazeRating = full.tvmazeRating }
     if merged.runtime == nil { merged.runtime = full.runtime }
     if full.isSeasonFinale { merged.isSeasonFinale = true }
-    merged.name = EpisodeTitle.meaningful(schedule?.name)
-      ?? KinoEpisodeGrid.preferredName(matching.compactMap(\.name))
+    merged.name = EpisodeTitle.meaningful(schedule?.name, number: full.episodeNumber)
+      ?? KinoEpisodeGrid.preferredName(matching.compactMap(\.name), number: full.episodeNumber)
     return merged
   }
 
@@ -3924,7 +3927,7 @@ struct SeasonsRailView: View {
   /// kino.pub's name, else TMDB's — and neither when it is only the number spelled out
   /// («Эпизод 1»): the caption already says which episode it is (`EpisodeTitle`).
   static func displayTitle(episode: Episode, schedule: EpisodeSchedule?) -> String {
-    EpisodeTitle.preferred(kinopub: episode.displayName, metadata: schedule?.name) ?? ""
+    EpisodeTitle.preferred(kinopub: episode.displayName, metadata: schedule?.name, number: episode.number) ?? ""
   }
 
   /// Unique still only (worker, then TMDB). kino.pub thumb and series backdrop are

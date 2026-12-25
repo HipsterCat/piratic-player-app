@@ -49,7 +49,7 @@ public enum EpisodeSpoilers {
   /// The name a caption may show. Nil when titles are hidden — `EpisodeText` then
   /// reads «S2 E4» / «2 сезон, 4 серия».
   public static func shownTitle(_ name: String?, of episode: Episode) -> String? {
-    hidesTitle(of: episode) ? nil : EpisodeTitle.meaningful(name)
+    hidesTitle(of: episode) ? nil : EpisodeTitle.meaningful(name, number: episode.number)
   }
 
   /// Hover / focus must not swap a series cover for the episode's frame.
@@ -154,7 +154,7 @@ public enum EpisodeSpoilers {
     fallbackTitle: String = "",
     language: MediaLanguage = .current
   ) -> UpNextCopy {
-    let shownName = hideTitle ? nil : EpisodeTitle.meaningful(name)
+    let shownName = hideTitle ? nil : EpisodeTitle.meaningful(name, number: number)
     let caption = EpisodeText(season: season, number: number, name: shownName,
                               seasonCount: seasonCount)
       .text(for: .upNextTile, language: language)
