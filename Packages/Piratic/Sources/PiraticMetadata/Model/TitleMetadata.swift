@@ -1235,6 +1235,17 @@ public struct SourceDebugEntry: Sendable, Hashable, Identifiable {
 
 /// Merged overlay the UI reads. kino.pub remains the base; this only fills gaps.
 public struct TitleMetadata: Sendable {
+  /// A site whose card stands on the page before its score does.
+  public enum ScoreSite: Hashable, Sendable, CaseIterable { case imdb, kinopoisk, tmdb }
+
+  /// Why such a card has no score yet, when it is not that nobody rated the title.
+  public enum ScoreState: Hashable, Sendable {
+    /// The source is still being asked.
+    case awaited
+    /// It did not answer: an error, or its time ran out.
+    case unanswered
+  }
+
   /// The first known colours of `kinds` in order, each in the order of `languages` and
   /// then any language. Raw `tl,tr,bl,br`.
   public func pictureColors(kinds: [String], languages: [String]) -> String? {
@@ -1461,6 +1472,9 @@ public struct TitleMetadata: Sendable {
   /// (cast, artwork, awards…). Once those surfaces read the media model, the overlay can
   /// stop gap-filling and become `parts` alone.
   public var parts: [MetadataSourceID: TitleMetadata] = [:]
+  /// The sites with no score here whose word is not in: «Оценок нет» is only for one that
+  /// has answered (a site absent from this map). Filled by `MetadataService`.
+  public var scoreStates: [ScoreSite: ScoreState] = [:]
   /// Every raw HTTP call any source made for this title, across the whole merge —
   /// concatenated, not "fill gap" like the other fields. Dev/debug only.
   public var debugLog: [SourceDebugEntry] = []
@@ -1635,6 +1649,7 @@ public struct TitleMetadata: Sendable {
     pictureColors.merge(other.pictureColors) { mine, _ in mine }
     fragments.append(contentsOf: other.fragments)
     parts.merge(other.parts) { mine, _ in mine }
+    scoreStates.merge(other.scoreStates) { mine, _ in mine }
     debugLog.append(contentsOf: other.debugLog)
   }
 

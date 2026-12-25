@@ -3841,12 +3841,14 @@ private struct PhoneTitlePageBar: ViewModifier {
   func body(content: Content) -> some View {
     let past = phase.isHeroPastToolbar
     let underTabBar = phase.isHeroUnderTabBar && phase.showsPicture
+    let isBarDark = forcesDark || (!past && phase.showsPicture)
     content
 #if os(iOS)
       // The bar's tint goes white over the picture, and over the page's own blurred one
       // (the bar is dark there too); this page keeps the monochrome one.
       .keepsMonochromeTint()
       .preference(key: TabBarOverPictureKey.self, value: isShown && (underTabBar || forcesDark))
+      .preference(key: StatusBarOverDarkKey.self, value: isShown && isBarDark)
       .onAppear { isShown = true }
       .onDisappear { isShown = false }
 #endif
@@ -3870,7 +3872,7 @@ private struct PhoneTitlePageBar: ViewModifier {
       // there is under the bar's glass, as on Home. A `.bar` backing here (and Home's)
       // was a grey band across the top that slid with the page on a swipe back
       // (Sasha, 2026-12-01).
-      .toolbarColorScheme(forcesDark || (!past && phase.showsPicture) ? .dark : colorScheme, for: .navigationBar)
+      .toolbarColorScheme(isBarDark ? .dark : colorScheme, for: .navigationBar)
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       // Dark too while the hero's picture is under it, with the white selected tab
