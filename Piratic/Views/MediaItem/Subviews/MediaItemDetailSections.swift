@@ -1247,7 +1247,7 @@ private struct RatingTile: View {
 
   private var caption: String? {
     if score.isPlaceholder { return "MediaItem_NoRatings".localized }
-    guard let votes = score.votes, votes > 0 else {
+    guard let votes = score.votes, let count = score.votesGrouped else {
       if score.value != nil, let label = score.label { return label }
       if score.value == nil { return "MediaItem_NotEnoughRatings".localized }
       // A score whose vote count we don't know: the source's name, so the tile's
@@ -1260,7 +1260,7 @@ private struct RatingTile: View {
     case 1: unit = "MediaItem_UnitRatingFew".localized
     default: unit = "MediaItem_UnitRatingMany".localized
     }
-    return "\(votes.formatted(.number.grouping(.automatic))) \(unit)"
+    return "\(count) \(unit)"
   }
 #else
   private var tileContent: some View {
@@ -1295,8 +1295,8 @@ private struct RatingTile: View {
             .font(MediaItemRatingsSection.captionFont)
             .foregroundStyle(Color.Piratic.subtitle)
             .fixedSize(horizontal: false, vertical: true)
-        } else if let votes = score.votes, votes > 0 {
-          Text("\(votes.formatted(.number.grouping(.automatic))) \("votes".localized)")
+        } else if let votes = score.votesGrouped {
+          Text("\(votes) \("votes".localized)")
             .font(MediaItemRatingsSection.captionFont)
             .foregroundStyle(Color.Piratic.subtitle)
             .fixedSize(horizontal: false, vertical: true)
