@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "tv"
+  ],
+  "ru": [
+    "Серия без названия больше не подписана номером дважды: «1 серия» вместо «1: Серия 1»"
+  ],
+  "en": [
+    "An episode with no name no longer has its number twice: “Episode 1”, not “1: Серия 1”"
+  ]
+}

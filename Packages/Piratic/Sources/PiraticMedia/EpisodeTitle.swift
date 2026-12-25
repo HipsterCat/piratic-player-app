@@ -28,7 +28,21 @@ public enum EpisodeTitle {
       .split { !$0.isLetter && !$0.isNumber }
       .map(String.init)
     let words = tokens.filter { !$0.allSatisfy(\.isNumber) }
-    return words.allSatisfy { numberingWords.contains($0) }
+    return words.allSatisfy { numberingWords.contains(cyrillicSpelling($0)) }
+  }
+
+  /// Latin letters that look the same as a Cyrillic one, lowercased.
+  private static let cyrillicLookalikes: [Character: Character] = [
+    "a": "а", "b": "в", "c": "с", "e": "е", "h": "н", "i": "і", "k": "к", "m": "м", "o": "о",
+    "p": "р", "t": "т", "x": "х", "y": "у",
+  ]
+
+  /// A Cyrillic word typed with a stray Latin letter, put right: TMDB's Russian names of
+  /// «Слово пацана» are «Cерия 1» with a Latin C (Sasha, 2026-12-25: «1: Cерия 1»).
+  /// Latin words stay as they are.
+  private static func cyrillicSpelling(_ word: String) -> String {
+    guard hasCyrillic(word) else { return word }
+    return String(word.map { cyrillicLookalikes[$0] ?? $0 })
   }
 
   /// The name, or nil when there is none — blank, or only a number spelled out.
