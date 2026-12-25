@@ -18,9 +18,10 @@ struct MediaItemRatingsAndReviewsPage: View {
   @State private var payload: RatingsAndReviews
   /// Something newer came while the reader was down the page.
   @State private var isBehind = false
-  /// The tab late cards last joined on: they fade in where they stand. Switched, the cards
-  /// slide with their side again.
-  @State private var joinedOn: RatingsTab?
+  /// Late cards are joining: they fade in where they stand. Off again once they are in, before
+  /// a switch of tabs: a card leaves by the transition it was last drawn with.
+  @State private var isJoining = false
+  @State private var joins = 0
 
   /// Opens where the card that led here says — the viewers', the critics' — or on all of it.
   @State private var tab: RatingsTab
@@ -68,7 +69,8 @@ struct MediaItemRatingsAndReviewsPage: View {
     feed.update(live)
     isBehind = feed.reach.isReading
     guard !isBehind else { return }
-    joinedOn = tab
+    isJoining = true
+    joins += 1
     withAnimation(.smooth) { payload = live }
   }
 
@@ -135,7 +137,10 @@ struct MediaItemRatingsAndReviewsPage: View {
       .frame(maxWidth: .infinity, alignment: .leading)
     }
     .onAppear { revealed = true }
-    .onChange(of: tab) { joinedOn = nil }
+    .task(id: joins) {
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled { isJoining = false }
+    }
     .task(id: feed.asks) { await feed.open(with: appContext.reviewPager) }
     .task(id: payload.episodeScores?.loadKey) {
       guard let board = await payload.episodeScores?.load(from: appContext.metadataService),
@@ -238,7 +243,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   private func cardTransition(_ edge: Edge) -> AnyTransition {
-    joinedOn == tab ? .joiningInPlace : .opacity.combined(with: .move(edge: edge))
+    isJoining ? .joiningInPlace : .opacity.combined(with: .move(edge: edge))
   }
 
   /// The cards of one side, each on its own in the page's `ColumnFlow`. `beside`: the other
