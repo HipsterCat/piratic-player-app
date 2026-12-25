@@ -1202,8 +1202,12 @@ public final class TVPageCollectionViewController: UIViewController {
       // A snapshot reconfigures items, never a section's header: a section that kept its
       // id but changed its title or count («0 unwatched episodes» while it was empty)
       // would keep the header it was first drawn with.
+      // When a row came or went, every title is drawn again: one stayed where it was while its
+      // row moved down, and «Где смотреть» stood over the scores.
       let previousByID = sectionsByID
+      let rowsMoved = sections.map(\.id) != newSections.map(\.id)
       let headersChanged = newSections.filter { section in
+        if rowsMoved { return true }
         guard let previous = previousByID[section.id] else { return false }
         return previous.title != section.title || previous.count != section.count
           || previous.headerActions != section.headerActions
