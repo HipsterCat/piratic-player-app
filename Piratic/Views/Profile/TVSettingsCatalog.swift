@@ -405,8 +405,7 @@ final class TVSettingsCatalog {
     if provider == .filmix {
       present(FilmixSignInSheet().onDisappear(perform: reload), inStack: false)
     } else if let kind = provider.tvKind {
-      // See-through by default: the settings showed through the form (`TVChannelsView`).
-      present(TVSourceSheet(kind: kind).background(.thickMaterial).onDisappear(perform: reload), inStack: false)
+      present(TVSourceSheet(kind: kind).onDisappear(perform: reload), inStack: false)
     } else {
       present(SourceSignInSheet(provider: provider).onDisappear(perform: reload), inStack: false)
     }
@@ -2373,7 +2372,7 @@ final class TVSettingsCatalog {
     present(lab.page)
   }
 
-  /// `-PIRATICSettingsSourceForm soap4me|lampac`: a source's sign-in screen over Settings.
+  /// `-PIRATICSettingsSourceForm soap4me|lampac|filmix|plex|jellyfin|emby`: a source's sign-in screen over Settings.
   func openSourceFormForDebugging(_ raw: String) {
     guard let provider = SourceProvider(rawValue: raw) else { return }
     presentSourceForm(provider)

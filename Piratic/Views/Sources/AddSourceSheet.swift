@@ -682,26 +682,48 @@ struct SourceSignInTVLayout<Fields: View>: View {
   @ViewBuilder let fields: Fields
 
   var body: some View {
+    SourceTVColumn(provider: provider) {
+      fields.disabled(isBusy)
+    } message: {
+      // The footer's place is held by the error, so the button never moves.
+      if let error {
+        Text(verbatim: error).foregroundStyle(.red)
+      } else if let footer {
+        footer.foregroundStyle(.secondary)
+      }
+    } actions: {
+      // As wide as the fields above it, as the system's own sign-in screens.
+      TVSourcePrimaryButton(title: confirmTitle, isEnabled: canConfirm, isBusy: isBusy,
+                            maxWidth: .infinity, action: confirm)
+    }
+  }
+}
+
+/// The column every source screen on Apple TV is laid out in: the logo as the only title,
+/// the fields or rows, a line under them, the buttons. It draws no background of its own:
+/// the full-screen presentation brings the system's blurred one, and a material over that
+/// left Plex, Jellyfin and Emby almost black (Sasha 2026-12-25).
+struct SourceTVColumn<Content: View, Message: View, Actions: View>: View {
+  let provider: SourceProvider
+  @ViewBuilder let content: Content
+  @ViewBuilder let message: Message
+  @ViewBuilder let actions: Actions
+
+  var body: some View {
     VStack(spacing: 44) {
       SourceLogo(provider: provider)
       VStack(spacing: 20) {
-        fields
+        content
       }
-      .disabled(isBusy)
-      // The footer's place is held by the error, so the button never moves.
       Group {
-        if let error {
-          Text(verbatim: error).foregroundStyle(.red)
-        } else if let footer {
-          footer.foregroundStyle(.secondary)
-        }
+        message
       }
       .font(.caption)
       .multilineTextAlignment(.center)
       .fixedSize(horizontal: false, vertical: true)
-      // As wide as the fields above it, as the system's own sign-in screens.
-      TVSourcePrimaryButton(title: confirmTitle, isEnabled: canConfirm, isBusy: isBusy,
-                            maxWidth: .infinity, action: confirm)
+      VStack(spacing: 20) {
+        actions
+      }
     }
     .frame(maxWidth: 900)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
