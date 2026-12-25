@@ -29,6 +29,27 @@ final class MetadataProgressTests: XCTestCase {
     XCTAssertLessThan(first.map { $0.at.timeIntervalSince(started) } ?? 99, 1)
   }
 
+  /// The page learns what a needed source said at once: not with the early step's clock, not
+  /// with a slow source, and once.
+  func testANeededSourceIsToldAtOnce() async {
+    let service = MetadataService(sources: [
+      StubTitleSource(id: .tmdb, delay: 0.05) { _ in
+        var meta = TitleMetadata()
+        meta.tmdbId = 7
+        return meta
+      },
+      StubTitleSource(id: .douban, delay: 2) { _ in TitleMetadata() },
+    ])
+    let told = Drawn()
+    let started = Date()
+    _ = await service.metadata(for: gift, only: nil, excluding: [], base: nil,
+                               earlyAfter: 1.5, earlyNeeds: [.tmdb],
+                               onNeeds: { meta in await told.note(meta, at: Date()) }, onEarly: { _ in })
+    let all = await told.all
+    XCTAssertEqual(all.map(\.meta.tmdbId), [7])
+    XCTAssertLessThan(all.first.map { $0.at.timeIntervalSince(started) } ?? 99, 1)
+  }
+
   /// The live source found no Kinopoisk id by IMDb; Wikidata (or MyShows) named one: the
   /// score is asked again by it, and its votes without a score land.
   func testKinopoiskLiveIsAskedAgainByTheFoundID() async {
