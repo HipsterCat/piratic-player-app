@@ -33,10 +33,11 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   as on the title page (Sasha, 2026-12-25).
 - **prd** — On Apple TV a person's page has the same parts as elsewhere: the portrait, name, roles and
   dates, «Подписаться», the filters with their numbers, «Скоро» and «Вышедшие», the part under each
-  poster (Sasha, 2026-12-25). The
-  header itself never takes focus: its buttons do, and the page opens at its top on «Подписаться».
-- **idea** — There the whole biography is behind a button of its own beside «Подписаться», and there is
-  no grid and list switch: every page of titles on Apple TV is a grid.
+  poster. The header itself never takes focus, its controls do. The page opens at its top on the order,
+  the first of the filters; the portrait is as far from the top as from the side and as tall as the
+  text; «Подписаться» is in the top right corner; two lines of the biography fade into «ЕЩЁ», and
+  Select on them opens the whole (Sasha, 2026-12-25).
+- **idea** — There is no grid and list switch there: every page of titles on Apple TV is a grid.
 - **idea** — A follow made on Apple TV notifies on the other devices, where iCloud takes it.
 - **idea** — On Apple TV a company's titles to come are a «Скоро» row under its titles.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With

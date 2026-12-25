@@ -84,7 +84,7 @@ struct PersonItemsView: View {
   /// Filmography filters: where it can be watched, which part they had (Sasha, 2026-11-30),
   /// films or series.
   @State private var narrowing = PersonFilmography.Narrowing()
-  /// The person's Info: biography whole, facts, portraits (on the TV: its button in the header).
+  /// The person's Info: biography whole, facts, portraits (on the TV: the biography in the header).
   @State private var showingInfo = false
 #if os(tvOS)
   @ObservedObject private var follows = TopicFollowStore.shared
@@ -505,8 +505,7 @@ struct PersonItemsView: View {
       accessibilityID: "piratic.page.person",
       onSelect: { section, item in
         if section.id == "person-header" {
-          guard case .chip(let chip) = item else { return }
-          pressed(headerButton: chip.id)
+          if case .chip = item { toggleFollow() } else { showingInfo = true }
           return
         }
         guard let card = item.card else { return }
@@ -536,8 +535,8 @@ struct PersonItemsView: View {
       },
       contextMenuProvider: { card in timelineMenuEntries(card) },
       onRetry: { Task { await catalog.refresh() } }
-      // Focus enters on the header's button: the first poster is below the first screen, and
-      // landing on it opened the page scrolled, the name and the photo's top gone.
+      // Focus enters on the order, the first of the filters (Sasha, 2026-12-25), not on a poster:
+      // that opened the page scrolled, the name and the photo's top gone.
     )
     // A pick can leave too few titles for the grid's end to ask for the next page.
     .onChange(of: narrowing) { _, _ in loadRestWhileNarrowed() }
@@ -583,37 +582,25 @@ struct PersonItemsView: View {
                    subtitle: roleTitle,
                    details: lifeLines,
                    biography: biography,
+                   biographyMore: "Synopsis_More".localized,
                    portraits: photoCandidates.map { .init(url: $0, largeURL: Self.largePortraitURL($0)) },
-                   actions: headerButtons)
+                   actions: followButton.map { [$0] } ?? [])
   }
 
   private var topic: TopicFollow? { TopicFollow(person: resolvedPerson, photoURL: personMetadata.photo) }
 
-  private var headerButtons: [TVPageChip] {
-    var buttons: [TVPageChip] = []
-    if let topic {
-      let isFollowed = follows.contains(topic.id)
-      // A plus, then a checkmark, as `FollowTopicButton` has it. Not filled as there: a filled
-      // button on Apple TV is as white as the one under focus, and two looked focused at once.
-      buttons.append(TVPageChip(id: "follow", title: (isFollowed ? "Tracking" : "Track").localized,
-                                systemImage: isFollowed ? "checkmark" : "plus"))
-    }
-    if biography != nil {
-      buttons.append(TVPageChip(id: "biography", title: "Biography".localized))
-    }
-    return buttons
+  private var followButton: TVPageChip? {
+    guard let topic else { return nil }
+    let isFollowed = follows.contains(topic.id)
+    // A plus, then a checkmark, as `FollowTopicButton` has it. Not filled as there: a filled
+    // button on Apple TV is as white as the one under focus, and two looked focused at once.
+    return TVPageChip(id: "follow", title: (isFollowed ? "Tracking" : "Track").localized,
+                      systemImage: isFollowed ? "checkmark" : "plus")
   }
 
-  private func pressed(headerButton id: String) {
-    switch id {
-    case "follow":
-      // The notifications come on the devices that have them; the list goes there by iCloud.
-      if let topic { follows.toggle(topic) }
-    case "biography":
-      showingInfo = true
-    default:
-      break
-    }
+  private func toggleFollow() {
+    // The notifications come on the devices that have them; the list goes there by iCloud.
+    if let topic { follows.toggle(topic) }
   }
 
   // MARK: Filters
