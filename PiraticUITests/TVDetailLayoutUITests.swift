@@ -25,10 +25,37 @@ final class TVDetailLayoutUITests: XCTestCase {
   }
 
   override func tearDownWithError() throws {
+    guard !log.isEmpty else { return }
     let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try log.joined(separator: "\n").write(to: dir.appendingPathComponent("layout-focus.txt"),
                                           atomically: true, encoding: .utf8)
+  }
+
+  func testGalleryRemoteAndFocusReturn() throws {
+    launch("film")
+    try waitForHeroFocus()
+    guard seek(.down, until: "piratic.gallery", limit: 14) else {
+      return XCTFail("Cannot reach gallery: \(focusedDescription)")
+    }
+    XCUIRemote.shared.press(.select)
+    let page = app.staticTexts["piratic.viewer.page"]
+    XCTAssertTrue(page.waitForExistence(timeout: 5))
+    XCTAssertTrue(page.label.contains("1 /"), page.label)
+    // Navigate after the controls have gone away, then explicitly hide them and go back.
+    Thread.sleep(forTimeInterval: 3.5)
+    XCUIRemote.shared.press(.right)
+    let second = NSPredicate(format: "label CONTAINS '2 /'")
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: second, object: page)],
+                                  timeout: 4), .completed, focusedDescription)
+    XCUIRemote.shared.press(.select)
+    XCUIRemote.shared.press(.left)
+    let first = NSPredicate(format: "label CONTAINS '1 /'")
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: first, object: page)],
+                                  timeout: 4), .completed, focusedDescription)
+    XCUIRemote.shared.press(.menu)
+    XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(focusedDescription.contains("piratic.gallery"), focusedDescription)
   }
 
   /// Down through every row, then Right through each two-column row.
@@ -955,6 +982,36 @@ final class TVDetailLayoutUITests: XCTestCase {
     let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try screenshot.pngRepresentation.write(to: dir.appendingPathComponent("layout-\(name).png"))
+  }
+}
+#endif
+
+#if os(iOS)
+import XCTest
+
+final class ImageGalleryUITests: XCTestCase {
+  @MainActor func testPageAndDismiss() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", "film"]
+    app.launch()
+    let still = app.buttons["piratic.still.0"]
+    for _ in 0..<15 {
+      if still.isHittable { break }
+      app.swipeUp()
+    }
+    XCTAssertTrue(still.isHittable)
+    still.tap()
+    let first = app.buttons["piratic.viewer.thumbnail.0"]
+    XCTAssertTrue(first.waitForExistence(timeout: 5))
+    let second = app.buttons["piratic.viewer.thumbnail.1"]
+    second.tap()
+    XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 2))
+    XCTAssertTrue(second.waitForNonExistence(timeout: 6))
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    XCTAssertTrue(second.waitForExistence(timeout: 4))
+    app.swipeDown()
+    XCTAssertTrue(app.buttons["piratic.still.1"].waitForExistence(timeout: 5))
   }
 }
 #endif

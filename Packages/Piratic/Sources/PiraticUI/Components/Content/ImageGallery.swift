@@ -19,25 +19,31 @@
 //  zooming `UIScrollView`s, the part SwiftUI still has no API for.
 //
 
-#if !os(tvOS)
 import SwiftUI
 #if os(iOS)  // LazyPager does not compile for visionOS (`UIScreen`); it pages with the ScrollView below.
 import LazyPager
+import AVKit
 #endif
 
-/// One picture: `url` is shown, `previewURL` (the thumbnail the row already loaded)
-/// stands in while it loads.
+/// A gallery page. A movie URL must never go through the artwork pipeline.
 public struct GalleryImage: Identifiable, Hashable, Sendable {
   public let url: URL
   public let previewURL: URL?
-#if os(macOS)
   public private(set) var isVideo = false
 
   public init(video: URL, previewURL: URL?) {
     self.init(url: video, previewURL: previewURL)
     isVideo = true
   }
-#endif
+  var thumbnail: URL? { previewURL ?? (isVideo ? nil : url) }
+
+  static func prefetch(_ images: [Self], around current: Int) {
+    Artwork.prefetch([current - 1, current + 1].compactMap { i in
+      guard images.indices.contains(i) else { return nil }
+      return images[i].isVideo ? images[i].previewURL : images[i].url
+    })
+  }
+
   public var id: URL { url }
 
   public init(url: URL, previewURL: URL? = nil) {
@@ -46,6 +52,7 @@ public struct GalleryImage: Identifiable, Hashable, Sendable {
   }
 }
 
+#if !os(tvOS)
 public extension View {
   /// Opens `images` at `index` over everything. `index` follows the pages, so the row
   /// that opened it can keep the current thumbnail in view and the cover zooms back
@@ -100,6 +107,9 @@ public struct ImageGalleryViewer: View {
   /// The bars and the strip fade in once the picture has landed and out as it leaves
   /// (Photos), apart from the tap that hides them.
   @State private var barsUp = false
+  @State private var playing: GalleryImage?
+  @State private var activity = 0
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var flight: GalleryFlight = .opening
   /// The flying picture, in the cover's own coordinates.
   @State private var flyRect: CGRect = .zero
@@ -162,6 +172,20 @@ public struct ImageGalleryViewer: View {
     .statusBarHidden(chromeHidden)
     .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
     .environment(\.colorScheme, .dark)
+    .fullScreenCover(item: $playing) { movie in
+      GalleryPlayback(url: movie.url).ignoresSafeArea()
+    }
+    .task(id: activity) {
+      guard !voiceOver, !chromeHidden, !scrubbing, playing == nil, flight == .shown else { return }
+      do { try await Task.sleep(for: .seconds(3)) } catch { return }
+      withAnimation(Self.barsAnimation) { chromeHidden = true }
+    }
+    .onChange(of: scrubbing) { activity += 1 }
+    .onChange(of: playing) { activity += 1 }
+    .onChange(of: index, initial: true) { _, now in
+      GalleryImage.prefetch(images, around: now)
+      activity += 1
+    }
     .onChange(of: index) { _, now in
       // The thumbnail of the picture on screen is the one away, like Photos' tile.
       if let key = sourceKey(now) { GalleryZoomRegistry.shared.hidden = key }
@@ -208,9 +232,7 @@ public struct ImageGalleryViewer: View {
     .environment(session ?? embeddedSession)
     .environment(\.colorScheme, .dark)
     .onChange(of: index, initial: true) { _, current in
-      Artwork.prefetch([current - 1, current + 1].compactMap { i in
-        images.indices.contains(i) && !images[i].isVideo ? images[i].url : nil
-      })
+      GalleryImage.prefetch(images, around: current)
     }
   }
 #endif
@@ -218,8 +240,8 @@ public struct ImageGalleryViewer: View {
   /// «TMDB · 3 / 12»: the source, then where you are.
   private var subtitleLine: String {
     let count = images.count > 1 ? "\(index + 1) / \(images.count)" : nil
-#if os(macOS)
-    if images[index].isVideo {
+#if os(macOS) || os(iOS)
+    if images.indices.contains(index), images[index].isVideo {
       return [String(localized: "MediaItem_VideoSourceKinopub"), count]
         .compactMap { $0 }.joined(separator: " · ")
     }
@@ -243,6 +265,7 @@ public struct ImageGalleryViewer: View {
       if now != zoomed { zoomed = now }
     }
     .onTap {
+      activity += 1
       withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
     }
     .pageSpacing(16)
@@ -305,7 +328,12 @@ public struct ImageGalleryViewer: View {
 
 #endif
 
+  @ViewBuilder
   private func page(_ image: GalleryImage) -> some View {
+#if os(iOS)
+    GalleryPicture(item: image, mode: .fit)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+#else
     CachedRemoteImage(url: image.url, contentMode: .fit) {
       // The row's thumbnail, sharp enough to look at while the big one loads.
       CachedRemoteImage(url: image.previewURL, contentMode: .fit)
@@ -316,6 +344,7 @@ public struct ImageGalleryViewer: View {
         .foregroundStyle(.secondary)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+#endif
   }
 
   // MARK: Previews
@@ -418,7 +447,7 @@ public struct ImageGalleryViewer: View {
       // The row's own decode, already in memory: a strip-sized one left the previews
       // blank while the bar faded in.
 #if os(macOS)
-      CachedRemoteImage(url: image.previewURL ?? (image.isVideo ? nil : image.url), contentMode: .fill)
+      CachedRemoteImage(url: image.thumbnail, contentMode: .fill)
         .frame(width: thumbnailHeight * 2, height: thumbnailHeight * 1.4)
         .background(Color(white: 0.15))
         .clipShape(.rect(cornerRadius: 5))
@@ -430,15 +459,19 @@ public struct ImageGalleryViewer: View {
           }
         }
 #else
-      CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
+      CachedRemoteImage(url: image.thumbnail, contentMode: .fill)
         .frame(width: square ? thumbnailHeight : narrowWidth, height: thumbnailHeight)
         .background(Color(white: 0.15))
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+        .overlay { if image.isVideo { Image(systemName: "play.circle.fill") } }
         .padding(.horizontal, square ? 10 : 0)
+        // The fill crop extends over neighbouring buttons even after clipping.
+        .contentShape(Rectangle())
 #endif
     }
     .buttonStyle(.plain)
     .id(position)
+    .accessibilityIdentifier("piratic.viewer.thumbnail.\(position)")
     .accessibilityLabel(Text(verbatim: "\(position + 1) / \(images.count)"))
     .accessibilityAddTraits(position == index ? .isSelected : [])
   }
@@ -518,6 +551,16 @@ extension ImageGalleryViewer {
       pager
         // Only while the picture rests; the flying copy stands in for it the rest of the
         // time, at the same place, so the swap never shows.
+        .overlay {
+          if images.indices.contains(index), images[index].isVideo {
+            Button { playing = images[index] } label: {
+              Image(systemName: "play.fill").font(.largeTitle).padding()
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .accessibilityLabel(Text("Trailer"))
+          }
+        }
         .opacity(flight == .shown ? 1 : 0)
         .containerBackground(.clear, for: .navigation)
         .navigationTitle(title ?? "")
@@ -539,15 +582,7 @@ extension ImageGalleryViewer {
     let image = images.indices.contains(index) ? images[index] : images.first
     return ZStack {
       if let image {
-        // Drawn from memory in the first frame when it can be: the async path came a
-        // frame or three late, so the thumbnail's slot showed empty (iPad, 2026-12-14).
-        if let decoded = Artwork.cachedImage(for: image.url)
-            ?? image.previewURL.flatMap({ Artwork.cachedImage(for: $0) }) {
-          Image(uiImage: decoded).resizable().aspectRatio(contentMode: .fill)
-        } else {
-          CachedRemoteImage(url: image.previewURL ?? image.url, contentMode: .fill)
-        }
-        CachedRemoteImage(url: image.url, contentMode: .fill)
+        GalleryPicture(item: image, mode: .fill)
       }
     }
     .frame(width: max(flyRect.width, 1), height: max(flyRect.height, 1))
@@ -581,7 +616,7 @@ extension ImageGalleryViewer {
       let image = images[position]
       // Full-size decodes only: any other size of the URL is centre-cropped to some
       // tile's shape (the strip's squares, a card), not the picture's own.
-      size = (Artwork.cachedImage(for: image.url)
+      size = ((image.isVideo ? nil : Artwork.cachedImage(for: image.url))
               ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) })?.size
     }
     let aspect = size.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
@@ -628,6 +663,7 @@ extension ImageGalleryViewer {
     withAnimation(Self.barsAnimation) { barsUp = true } completion: {
       guard flight == .opening || flight == .dragging else { return }
       flight = .shown
+      activity += 1
     }
   }
 
@@ -903,4 +939,51 @@ private struct PagerDismissPan: UIViewRepresentable {
 
 #endif
 
+#endif
+
+#if os(iOS)
+/// Keep the row's decode on screen from the first frame, including on a failed upgrade.
+private struct GalleryPicture: View {
+  let item: GalleryImage
+  let mode: ContentMode
+
+  var body: some View {
+    ArtworkImage(url: item.isVideo ? nil : item.url,
+                 transaction: Transaction(animation: .easeOut(duration: 0.18))) { phase in
+      if let image = phase.image {
+        image.resizable().aspectRatio(contentMode: mode).transition(.opacity)
+      } else if let cached = (item.isVideo ? nil : Artwork.cachedImage(for: item.url))
+                  ?? item.thumbnail.flatMap({ Artwork.anyCachedImage(for: $0) }) {
+        Image(uiImage: cached).resizable().aspectRatio(contentMode: mode)
+      } else if let preview = item.previewURL {
+        CachedRemoteImage(url: preview, contentMode: mode) { Color.clear } failure: {
+          Image(systemName: "photo.badge.exclamationmark")
+        }
+      } else if phase.error != nil {
+        Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
+      } else {
+        Color.clear
+      }
+    }
+    .id(item)
+  }
+}
+
+private struct GalleryPlayback: UIViewControllerRepresentable {
+  let url: URL
+
+  func makeUIViewController(context: Context) -> AVPlayerViewController {
+    let controller = AVPlayerViewController()
+    controller.player = AVPlayer(url: url)
+    controller.player?.play()
+    return controller
+  }
+
+  func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+
+  static func dismantleUIViewController(_ controller: AVPlayerViewController, coordinator: ()) {
+    controller.player?.pause()
+    controller.player = nil
+  }
+}
 #endif

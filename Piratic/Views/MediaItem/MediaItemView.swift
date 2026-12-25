@@ -2247,17 +2247,11 @@ struct MediaItemView: View {
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
-#if os(macOS)
         MediaItemPhotosSection(stills: itemModel.hero.externalMetadata.stills,
                                title: itemModel.hero.mediaItem.displayTitle,
                                trailerURL: itemModel.hero.mediaItem.trailerURL,
                                trailerPreview: trailerStillURLs.first)
           .detailFocusSection()
-#else
-        MediaItemPhotosSection(stills: itemModel.hero.externalMetadata.stills,
-                               title: itemModel.hero.mediaItem.displayTitle)
-          .detailFocusSection()
-#endif
 #if !os(tvOS)
         MediaItemFactsSection(facts: itemModel.hero.externalMetadata.facts)
         // Both variants are on the page while the block experiment runs: the merged

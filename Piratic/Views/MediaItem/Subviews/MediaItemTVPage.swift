@@ -130,7 +130,11 @@ struct MediaItemTVPage: View {
 #endif
     .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
-      StillsGallery(stills: model.hero.externalMetadata.stills)
+      TVImageGallery(items: GalleryImage.pages(model.hero.externalMetadata.stills,
+                                                trailer: model.hero.mediaItem.trailerURL,
+                                                preview: model.heroBackdropURL),
+                     title: model.hero.mediaItem.displayTitle)
+        .ignoresSafeArea()
     }
     .fullScreenCover(item: $signIn) { WatchSignInCover(service: $0) }
     // Signed in from this page: the series' files were not asked for without the account.
@@ -524,49 +528,6 @@ private struct BoxOfficePopupTable: View {
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
           .padding(.top, 48)
-      }
-    }
-  }
-}
-
-// MARK: - Gallery
-
-/// The title's stills, one to a page: Left and Right turn it (a swipe on the remote's
-/// surface is the same move), Menu closes it. Paged by hand rather than by a page-style
-/// `TabView` — that pages on swipes only, and a D-pad press went nowhere.
-private struct StillsGallery: View {
-  let stills: [StillImage]
-  @State private var page = 0
-
-  var body: some View {
-    ZStack(alignment: .bottom) {
-      Color.black.ignoresSafeArea()
-      if stills.indices.contains(page) {
-        CachedRemoteImage(url: stills[page].url, contentMode: .fit,
-                          placeholder: { ProgressView() },
-                          failure: {
-                            Image(systemName: "photo.badge.exclamationmark")
-                              .font(.largeTitle)
-                              .foregroundStyle(.secondary)
-                          })
-          .id(page)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .padding(60)
-          .transition(.opacity)
-      }
-      Text("\(page + 1) / \(stills.count)")
-        .font(.callout.monospacedDigit())
-        .foregroundStyle(.secondary)
-        .padding(.bottom, 24)
-    }
-    .animation(.easeOut(duration: 0.2), value: page)
-    // Nothing here is a control; a focusable surface is what receives the remote's moves.
-    .focusable()
-    .onMoveCommand { direction in
-      switch direction {
-      case .left: page = max(page - 1, 0)
-      case .right: page = min(page + 1, max(stills.count - 1, 0))
-      default: break
       }
     }
   }
