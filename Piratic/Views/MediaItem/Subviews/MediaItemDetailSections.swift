@@ -5382,7 +5382,9 @@ private struct CommonSenseTopicText: View {
   @State private var isExpanded = false
 
   var body: some View {
-    Group {
+    // Clipped to its own growing height: the whole text, fading in, lay over the topics below
+    // while they made room for it.
+    ZStack(alignment: .topLeading) {
       if isExpanded {
         toggle {
           words
@@ -5404,6 +5406,7 @@ private struct CommonSenseTopicText: View {
         }
       }
     }
+    .clipped()
   }
 
   private var words: some View {
