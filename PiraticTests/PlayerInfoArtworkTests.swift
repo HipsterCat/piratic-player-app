@@ -70,6 +70,15 @@ final class PlayerInfoArtworkTests: XCTestCase {
     XCTAssertEqual(candidates.dropFirst().first, PlayerInfoArtwork.posterURL(for: showEntity))
   }
 
+  /// Info shows the frame of the episode's tile, not the one the guides gave the context.
+  func testTheTilesStillLeadsTheContextsOwn() {
+    let tile = URL(string: "https://worker.test/img/thumbnail/by/kinopub/1?w=600&s=1&e=5")!
+    let episode = MediaEntity(kind: .episode, title: "Pilot", seasonNumber: 1, episodeNumber: 5,
+                              artwork: ArtworkSet(still: still))
+    let candidates = PlayerInfoArtwork.candidates(from: MediaContext(item: episode), still: [tile])
+    XCTAssertEqual(Array(candidates.prefix(2)), [tile, still])
+  }
+
   func testImdbIdsDropTheTtPrefix() {
     XCTAssertEqual(PlayerInfoArtwork.imdbNumber("tt0903747"), 903_747)
     XCTAssertEqual(PlayerInfoArtwork.imdbNumber("903747"), 903_747)

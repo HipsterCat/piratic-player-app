@@ -38728,6 +38728,24 @@
         }
       }
     },
+    "TVMediaItem_Playing" : {
+      "comment" : "tvOS player's Episodes tab: top-leading badge of the episode on screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Играет"
+          }
+        }
+      }
+    },
     "TVMediaItem_Watched" : {
       "comment" : "tvOS media-item rail: top-leading badge for a fully watched tile.",
       "extractionState" : "manual",

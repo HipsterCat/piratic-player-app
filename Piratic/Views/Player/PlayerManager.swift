@@ -3378,7 +3378,7 @@ extension PlayerManager {
   /// re-encoded follows from `attachArtworkIfNeeded`, off the main actor.
   private func attachCachedArtwork() {
     guard let context = externalMetadataContext else { return }
-    let candidates = PlayerInfoArtwork.candidates(from: context)
+    let candidates = PlayerInfoArtwork.candidates(from: context, still: playingStills(in: context))
     guard let best = candidates.first else { return }
     if best != externalMetadataArtworkURL {
       externalMetadataArtworkURL = best
@@ -3389,11 +3389,56 @@ extension PlayerManager {
     externalMetadataArtwork = PlayerInfo.artworkItem(data)
   }
 
+  /// The frame of the episode on screen, exactly as its tile in the Episodes tab asks for it:
+  /// the worker's still, then Кинопаб's own. The guides' still in `context` may be another
+  /// frame, and the two tabs then show different pictures (Sasha, 2026-12-25).
+  private func playingStills(in context: MediaContext) -> [URL] {
+#if os(tvOS)
+    let width = tabStillPixelWidth
+#else
+    let width = 1280
+#endif
+    if let video = externalTitle {
+#if os(tvOS)
+      let list = currentSourceEpisodes()
+#else
+      let list = SourceEpisodes(video: video)
+#endif
+      return list?.playingStills(pixelWidth: width) ?? []
+    }
+    guard let episode = playItem as? Episode else { return [] }
+    let title = titleContext
+    let thumbnail = episode.thumbnail.isEmpty ? nil : episode.thumbnail
+#if os(tvOS)
+    let guideStill = episodesMatchedSchedule[episode.number]?.still
+#else
+    let guideStill = context.item.artwork.still
+#endif
+    let season = title.flatMap { KinoPubMediaMapping.seasonContaining(episode, in: $0)?.number } ?? episode.seasonNumber
+    let still = season.flatMap {
+      metadataService.images.episodeStill(kinopubID: title?.id ?? episode.metadata.id, imdb: title?.imdb, season: $0,
+                                          episode: episode.number, pixelWidth: width, kinopubThumb: thumbnail,
+                                          tmdbStill: guideStill)
+    }
+    return [still, thumbnail.flatMap(URL.init(string:))].compactMap { $0 }
+  }
+
+#if os(tvOS)
+  /// The Episodes tab learned more about its stills: Info's picture follows.
+  private func refreshPlayingStill() {
+    guard let item = player.currentItem, externalMetadataContext != nil else { return }
+    let shown = externalMetadataArtworkURL
+    attachCachedArtwork()
+    if externalMetadataArtworkURL != shown, externalMetadataArtwork != nil { restampExternalMetadata(on: item) }
+    attachArtworkIfNeeded(to: item)
+  }
+#endif
+
   /// Downloads the best picture the context offers — and again only when a later stamp
   /// offers a better one, such as TMDB's still for an episode kino.pub had no frame for.
   private func attachArtworkIfNeeded(to item: AVPlayerItem) {
     guard let context = externalMetadataContext else { return }
-    let candidates = PlayerInfoArtwork.candidates(from: context)
+    let candidates = PlayerInfoArtwork.candidates(from: context, still: playingStills(in: context))
     guard let best = candidates.first else { return }
     if best != externalMetadataArtworkURL {
       externalMetadataArtworkURL = best
@@ -4307,6 +4352,7 @@ extension PlayerManager {
         self.episodesSchedule = holes
         self.episodesMatchedSchedule = matched
         self.rebuildContentTabs()
+        self.refreshPlayingStill()
       }
     }
   }
@@ -4389,11 +4435,13 @@ extension PlayerManager {
     list.watch { [weak self, weak list] in
       guard let self, let list, self.sourceEpisodes === list else { return }
       self.rebuildContentTabs()
+      self.refreshPlayingStill()
     }
     Task { @MainActor [weak self] in
       await list.load()
       guard let self, self.sourceEpisodes === list else { return }
       self.rebuildContentTabs()
+      self.refreshPlayingStill()
     }
     return list
   }

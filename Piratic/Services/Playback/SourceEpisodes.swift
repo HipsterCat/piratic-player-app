@@ -287,6 +287,22 @@ extension SourceEpisodes {
   }
 
   private func stills(_ row: Row, pixelWidth: Int) -> (unique: URL?, kinoPub: URL?) {
+    let (unique, own) = plainStills(row, pixelWidth: pixelWidth)
+    guard EpisodeSpoilers.blursStill(progress: row.state.resumeFraction, isWatched: row.state.isWatched) else { return (unique, own) }
+    return (unique.map(EpisodeSpoilers.blurred), own.map(EpisodeSpoilers.blurred))
+  }
+}
+#endif
+
+extension SourceEpisodes {
+  /// The frames of the episode on screen, best first, for the player's Info.
+  func playingStills(pixelWidth: Int) -> [URL] {
+    guard let row = rows(season: playing.season).first(where: \.isPlaying) else { return [] }
+    let stills = plainStills(row, pixelWidth: pixelWidth)
+    return [stills.unique, stills.kinoPub].compactMap { $0 }
+  }
+
+  private func plainStills(_ row: Row, pixelWidth: Int) -> (unique: URL?, kinoPub: URL?) {
     var unique = row.schedule.still
     var own: URL?
     if let episode = row.kinoPub, let season = episode.metadata.season {
@@ -297,9 +313,6 @@ extension SourceEpisodes {
                                            tmdbStill: unique) ?? unique
     }
     // The tile draws its fallback only after a first picture failed, never in place of none.
-    unique = unique ?? own
-    guard EpisodeSpoilers.blursStill(progress: row.state.resumeFraction, isWatched: row.state.isWatched) else { return (unique, own) }
-    return (unique.map(EpisodeSpoilers.blurred), own.map(EpisodeSpoilers.blurred))
+    return (unique ?? own, own)
   }
 }
-#endif

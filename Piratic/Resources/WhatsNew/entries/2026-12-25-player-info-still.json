@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["В «Сведениях» плеера у серии тот же кадр, что и в списке серий"],
+  "en": ["The player's Info shows the same episode picture as the episode list"]
+}

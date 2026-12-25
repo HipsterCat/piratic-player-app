@@ -21,7 +21,10 @@ enum PlayerInfoArtwork {
 
   /// Pictures the Info tab should try, best first — worker poster (user pick / TMDB /
   /// Kinopoisk inside the worker), then the context's own files as fallbacks.
-  static func candidates(from context: MediaContext) -> [URL] {
+  ///
+  /// `still`: the playing episode's frame as its tile in the Episodes tab draws it, ahead of
+  /// the one the context merged.
+  static func candidates(from context: MediaContext, still: [URL] = []) -> [URL] {
     var seen = Set<URL>()
     var urls: [URL] = []
     func append(_ url: URL?) {
@@ -32,6 +35,7 @@ enum PlayerInfoArtwork {
     case .movie, .show:
       append(posterURL(for: context.item) ?? posterURL(for: context.parent))
     case .episode:
+      still.forEach { append($0) }
       append(context.item.artwork.still)
       append(posterURL(for: context.season))
       append(posterURL(for: context.parent))
