@@ -6,11 +6,9 @@
 import Foundation
 import KinoPubBackend
 import Observation
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
-#if os(tvOS)
-import PiraticMedia
-#endif
 
 /// The series behind an episode another source plays (soap4.me, Filmix, a server…), for the
 /// player's own lists: Episodes and Up Next on Apple TV, the Mac's sidebar. Numbered the
