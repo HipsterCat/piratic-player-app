@@ -1655,9 +1655,54 @@ extension TitleCharacter {
   }
 }
 
+/// The characters row's header and cards, the same on every platform. With the characters'
+/// art it is «Персонажи»: the art, the character's name, the voice under it; a character
+/// without art keeps its initials. Without art it is «Актёры озвучки»: the actor's photo and
+/// name, the character under it (`TitleCharacter.hasCharacterArt`).
+struct TitleCharactersRow {
+  struct Card: Identifiable {
+    let character: TitleCharacter
+    let name: String
+    let caption: String?
+    let photo: URL?
+    var photoFallback: URL?
+    var id: String { character.id }
+  }
+
+  let titleKey: String
+  let cards: [Card]
+
+  init(_ characters: [TitleCharacter]) {
+    if characters.allSatisfy({ $0.voice == nil }) || TitleCharacter.hasCharacterArt(characters) {
+      titleKey = "MediaItem_CharactersSection"
+      cards = characters.map {
+        Card(character: $0, name: $0.displayName, caption: $0.voice?.displayName, photo: $0.image)
+      }
+    } else {
+      titleKey = "MediaItem_VoiceCastSection"
+      cards = characters.compactMap { character in
+        character.voice.map {
+          Card(character: character, name: $0.displayName,
+               caption: TitleCharacter.roleName(character.displayName),
+               photo: $0.face, photoFallback: $0.photo)
+        }
+      }
+    }
+  }
+}
+
 extension VoiceCredit {
   var displayName: String {
     AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name
+  }
+
+  /// The cast rail's face (the worker leaves out Kinopoisk's «no photo» card) for a voice
+  /// known to TMDB, else the source's own photo.
+  var face: URL? {
+    guard let tmdbPersonId else { return photo }
+    let russian = [localizedName, name].compactMap { $0 }
+      .first { $0.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) } }
+    return ActorImageProvider.portraitURL(name: russian ?? name, tmdbPersonId: tmdbPersonId) ?? photo
   }
 
   /// The voice actor's person page, asked by both spellings.
@@ -1668,9 +1713,9 @@ extension VoiceCredit {
 }
 
 #if !os(tvOS)
-/// An animated title's characters on the cast rail's portrait: the character's art, its name,
-/// and who voices it under the name (Sasha, 2026-11-29, after TheTVDB's anime pages). Each one
-/// opens its voice's page. tvOS draws the same row in `MediaItemTVSections.characters`.
+/// An animated title's characters, or its voice actors where no source has the characters' art
+/// (`TitleCharactersRow`), on the cast rail's portrait (Sasha, 2026-11-29, after TheTVDB's
+/// anime pages). Each one opens its voice's page. tvOS draws the same row in `MediaItemTVSections.characters`.
 struct MediaItemCharactersSection: View {
   let characters: [TitleCharacter]
   let mediaItemID: Int
@@ -1679,12 +1724,13 @@ struct MediaItemCharactersSection: View {
 
   var body: some View {
     if !characters.isEmpty {
+      let row = TitleCharactersRow(characters)
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
-        MediaItemSectionHeader("MediaItem_CharactersSection")
+        MediaItemSectionHeader(LocalizedStringKey(row.titleKey))
         ScrollView(.horizontal, showsIndicators: false) {
           LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
-            ForEach(characters) { character in
-              portrait(character)
+            ForEach(row.cards) { card in
+              portrait(card)
             }
           }
           .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
@@ -1697,11 +1743,12 @@ struct MediaItemCharactersSection: View {
   }
 
   @ViewBuilder
-  private func portrait(_ character: TitleCharacter) -> some View {
-    let name = character.displayName
-    // The portrait's own types: the character as the person on the card, its voice as the line under it.
-    let shown = MediaPerson(name: name, role: .actor, photoURL: character.image ?? character.voice?.photo)
-    let line = CastMember(name: name, character: character.voice?.displayName)
+  private func portrait(_ item: TitleCharactersRow.Card) -> some View {
+    let character = item.character
+    // The portrait's own types: the card's name as the person, its caption as the line under it.
+    let shown = MediaPerson(name: item.name, role: .actor, photoURL: item.photo,
+                            photoFallbackURL: item.photoFallback)
+    let line = CastMember(name: item.name, character: item.caption)
     let card = CastPortraitView(person: shown, member: line)
     if let voice = character.voice {
       let person = voice.person(sourceItemID: mediaItemID)
@@ -6700,6 +6747,12 @@ struct MediaItemPlotView: View {
   @State private var fullHeight: CGFloat = 0
   @State private var clampedHeight: CGFloat = 0
   @State private var isPresented = false
+#if !os(tvOS)
+  @State private var debugOpenRequest = 0
+#if DEBUG
+  @MainActor private static var debugOpenedInfo = false
+#endif
+#endif
 
   /// Whether the paragraph + «ЕЩЁ» exceeds `lineLimit` and needs the bottom-trailing
   /// cutout + fade rather than an inline capsule after the last word.
@@ -6776,9 +6829,20 @@ struct MediaItemPlotView: View {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
         .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
-                              openRequest: openRequest) {
+                              openRequest: openRequest + debugOpenRequest) {
           popupContent
         }
+#if DEBUG
+        // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenInfo YES`: «Информация»
+        // opens by itself once the page has loaded, for screenshots without a tap.
+        .task {
+          guard UserDefaults.standard.bool(forKey: "PIRATICOpenInfo"), !Self.debugOpenedInfo else { return }
+          try? await Task.sleep(for: .seconds(6))
+          guard !Task.isCancelled, !Self.debugOpenedInfo else { return }
+          Self.debugOpenedInfo = true
+          debugOpenRequest += 1
+        }
+#endif
     }
 #endif
   }
@@ -7674,7 +7738,8 @@ struct InfoPopupCompaniesFact: View {
 #endif
 
   var body: some View {
-    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing) {
+    // A tall logo fills its row to the top, where a line of text has air of its own.
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.factLabelSpacing + 6) {
       label
 #if os(tvOS)
         .font(InfoPopupMetrics.captionFont)
@@ -7706,35 +7771,50 @@ struct InfoPopupCompaniesFact: View {
   }
 }
 
+/// A studio's logo and name on one line. The logo takes exactly the room it is drawn in: a
+/// fixed box left blank sides round a squarish one (Sasha, 2026-12-25).
 private struct InfoPopupCompany: View {
   let company: ProductionCompany
-  @ScaledMetric(relativeTo: .callout) private var logoHeight: CGFloat = 18
+  @ScaledMetric(relativeTo: .callout) private var scale: CGFloat = 1
+  @State private var mark: CompanyMark?
+
+#if os(tvOS)
+  private static let box = CGSize(width: 150, height: 46)
+  private static let area: CGFloat = 3600
+#else
+  private static let box = CGSize(width: 96, height: 30)
+  private static let area: CGFloat = 1500
+#endif
 
   var body: some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 8) {
       if let url = company.logoURL {
-        ArtworkImage(url: url) { phase in
-          if let image = phase.image {
-            image
-              .renderingMode(.template)
-              .resizable()
-              .scaledToFit()
-          } else {
-            Color.clear
-          }
+        if let mark = mark ?? PiraticUI.Artwork.cachedCompanyMark(for: url, size: Self.box) {
+          let size = mark.size(area: Self.area, in: Self.box)
+          mark.image
+            .frame(width: size.width * scale, height: size.height * scale)
+            .clipShape(RoundedRectangle(cornerRadius: mark.isStencil ? 0 : 4, style: .continuous))
+            .accessibilityHidden(true)
+            .transition(.opacity)
         }
-        .frame(maxWidth: logoHeight * 3.5, maxHeight: logoHeight)
-        .accessibilityHidden(true)
       }
       Text(verbatim: company.name)
         .lineLimit(1)
     }
+    // The row is as tall before the logo comes as after.
+    .frame(minHeight: company.logoURL == nil ? nil : Self.box.height * scale)
 #if os(tvOS)
     .font(InfoPopupMetrics.bodyFont)
 #else
     .font(InfoPopupMetrics.rowFont)
 #endif
     .foregroundStyle(Color.Piratic.text)
+    .task(id: company.logoURL) {
+      guard let url = company.logoURL else { return }
+      let loaded = try? await PiraticUI.Artwork.companyMark(for: url, size: Self.box)
+      guard !Task.isCancelled else { return }
+      withAnimation(.easeInOut(duration: 0.25)) { mark = loaded }
+    }
   }
 }
 
@@ -8629,7 +8709,11 @@ struct WhereToWatchSheet: View {
             .lineLimit(failure == nil || isLoading ? 1 : 3)
             .contentTransition(.opacity)
         }
-        Spacer(minLength: 0)
+        // A longer line (the failure) fades in at its full height while the row still grows to
+        // it: cut to the row, so it never lies over the next one. Full width first, or the cut
+        // would uncover the text from the left as well.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
         if isLoading {
           ProgressView().controlSize(.small)
             .transition(.opacity)

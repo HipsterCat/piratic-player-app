@@ -23719,6 +23719,23 @@
         }
       }
     },
+    "MediaItem_VoiceCastSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Actors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Актёры озвучки"
+          }
+        }
+      }
+    },
     "MediaItem_Volume" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38277,23 +38294,6 @@
         }
       }
     },
-    "TVSource_Plex_Footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in with a code at plex.tv/link, then pick your server."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Войдите по коду на plex.tv/link и выберите свой сервер."
-          }
-        }
-      }
-    },
     "TVSource_Plex_InsecureConnect" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38341,23 +38341,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Серверы %@"
-          }
-        }
-      }
-    },
-    "TVSource_Plex_SignIn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign In to Plex…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Войти в Plex…"
           }
         }
       }

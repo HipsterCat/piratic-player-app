@@ -854,6 +854,9 @@ final class TVPageHeroCell: UICollectionViewCell {
   /// controller publishes these; the cell never walks up to a scroll view.
   private var backdropPageSize: CGSize = .zero
   private var backdropTopInset: CGFloat = 0
+  /// How far left of the collection the picture starts: the page's own distance from the
+  /// screen edge (the sidebar's host keeps the overscan safe area).
+  private var backdropLeading: CGFloat = 0
   /// The item frame from the last layout attributes, in collection content space.
   private var backdropItemFrame: CGRect = .zero
 
@@ -865,15 +868,18 @@ final class TVPageHeroCell: UICollectionViewCell {
     setNeedsLayout()
   }
 
-  /// Geometry the picture needs: the collection's bounds and the inset above the
-  /// first row (tab bar / overscan). Called by the page, not read off `superview`.
-  func applyBackdropGeometry(pageSize: CGSize, topInset: CGFloat) {
+  /// Geometry the picture needs: the screen's width and the page's height, the inset above
+  /// the first row (tab bar / overscan), and how far the page stands from the screen's
+  /// leading edge. Called by the page, not read off `superview`.
+  func applyBackdropGeometry(pageSize: CGSize, topInset: CGFloat, leading: CGFloat) {
     let sizeMoved = abs(pageSize.width - backdropPageSize.width) > 0.5
       || abs(pageSize.height - backdropPageSize.height) > 0.5
     let insetMoved = abs(topInset - backdropTopInset) > 0.5
-    guard sizeMoved || insetMoved else { return }
+    let leadingMoved = abs(leading - backdropLeading) > 0.5
+    guard sizeMoved || insetMoved || leadingMoved else { return }
     backdropPageSize = pageSize
     backdropTopInset = topInset
+    backdropLeading = leading
     setNeedsLayout()
   }
 
@@ -894,7 +900,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     let pageWidth = backdropPageSize.width > 1 ? backdropPageSize.width : bounds.width
     let pageHeight = backdropPageSize.height > 1 ? backdropPageSize.height : bounds.height
     let topInset = backdropPageSize.height > 1 ? backdropTopInset : safeAreaInsets.top
-    let placed = CGRect(x: -item.minX, y: -(item.minY + topInset),
+    let placed = CGRect(x: -(item.minX + backdropLeading), y: -(item.minY + topInset),
                         width: pageWidth, height: pageHeight)
     if backdrop.frame != placed { backdrop.frame = placed }
   }

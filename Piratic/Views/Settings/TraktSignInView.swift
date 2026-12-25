@@ -42,11 +42,15 @@ struct AccountSignInView: View {
   private let mark: Image?
   private let fallbackIcon: Integration?
   private let placeholderTiles: Int
+  /// Off where the code screen is the first step of a longer sheet: Plex goes on to the
+  /// account's servers in the same place (`TVSourceSheet`).
+  private let closesWhenSignedIn: Bool
   @State private var hudToast: HudToast?
   /// When the code on screen arrived: the start of the ring.
   @State private var codeShownAt = Date()
 
-  init(integration: Integration) {
+  init(integration: Integration, closesWhenSignedIn: Bool = true) {
+    self.closesWhenSignedIn = closesWhenSignedIn
     self.account = integration.account ?? TraktAccount.shared
     self.title = integration == .trakt ? "Trakt_SignIn_Title".localized
       : String(format: "Account_SignIn_Title".localized, integration.name)
@@ -66,6 +70,7 @@ struct AccountSignInView: View {
   /// from «Добавить источник»).
   init(account: any AccountSigningIn, name: String, host: String, mark: Image?, placeholderTiles: Int) {
     self.account = account
+    self.closesWhenSignedIn = true
     self.title = String(format: "Account_SignIn_Title".localized, name)
     self.name = name
     self.host = host
@@ -119,7 +124,7 @@ struct AccountSignInView: View {
       codeShownAt = Date()
     }
     .onChange(of: account.isSignedIn) { _, signedIn in
-      if signedIn { dismiss() }
+      if signedIn, closesWhenSignedIn { dismiss() }
     }
 #if os(tvOS)
     // No cross on Apple TV: Menu closes the page, and stops asking the service.

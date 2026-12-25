@@ -12,8 +12,8 @@
 //  different settings never overwrite each other.
 //
 //  Which settings travel is `SyncedSettings`: what the viewer chooses about how the app
-//  looks and plays. Not caches, not navigation state, not account names (their tokens are
-//  in this device's Keychain and do not travel), not things that are about the device
+//  looks and plays. Not caches, not navigation state, not accounts (`AccountRelay` and
+//  iCloud Keychain carry those), not things that are about the device
 //  (stream quality, appearance, downloads).
 //
 //  What the app remembers per title travels too, under the same switch: dub and subtitle
@@ -244,6 +244,7 @@ final class SettingsCloudSync {
     EpisodeMarkStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
     if enabled {
+      AccountRelay.shared.scheduleSync()
       started = true
       observe()
       cloud.synchronize()

@@ -41,33 +41,20 @@ final class PlaybackSession: ObservableObject {
     }
   }
 
-  @Published private(set) var request: Request?
-  @Published private(set) var manager: PlayerManager?
+  private(set) var request: Request?
+  private(set) var manager: PlayerManager?
 
-  /// Always-current session identity. `@Published` `manager` / `request` catch up on
-  /// the next main-actor turn so a SwiftUI view body that calls `play`
-  /// (`RouteDestination.systemPlayer`) does not publish during an update.
-  private var activeRequest: Request?
-  private var activeManager: PlayerManager?
+  /// What is playing now; nil when nothing is.
+  var currentManager: PlayerManager? { manager }
 
-  /// Live manager even before the `@Published` mirror updates. Prefer this for
-  /// "is something playing?" checks that must not wait a turn.
-  var currentManager: PlayerManager? { activeManager }
+  /// `manager`, sent once it and `request` are both in place.
+  var managerChanges: AnyPublisher<PlayerManager?, Never> { managerSubject.eraseToAnyPublisher() }
+  private let managerSubject = CurrentValueSubject<PlayerManager?, Never>(nil)
 
-  /// Requests whose playback has ended, by strict identity (token included). A
-  /// navigation destination is re-evaluated while its route is leaving, and creating
-  /// a manager there is what re-armed a dismissed stream — the "player reopens
-  /// forever" loop. A tombstoned request instead hands the dying view an inert
-  /// manager: `preparePlayback` on it is a no-op and its player has no item. A legit
-  /// replay never collides — a fresh push mints a fresh token.
-  private var tombstonedRequests: Set<Request> = []
-  /// Insertion order for `tombstonedRequests` so repeated Play / dismiss cycles cannot
-  /// retain an unbounded set of route identities across a long Mac session.
-  private var tombstoneOrder: [Request] = []
-  private static let maxTombstones = 24
-  /// The most recently torn-down manager, kept so a dying destination has something
-  /// inert to hold. Which dead manager it is doesn't matter — the view is leaving.
-  private var stoppedManager: PlayerManager?
+  /// The player screen the stream was started for. Up Next plays on in the same screen
+  /// without a token of its own, so this outlives `request`'s.
+  private var routeToken: UUID?
+
   /// Routes that asked to start from the beginning (`startFromBeginning`), by token.
   private var fromBeginningTokens: Set<UUID> = []
   /// Where the next play of an item opens instead of its resume point — a setlist song's
@@ -76,32 +63,28 @@ final class PlaybackSession: ObservableObject {
 
   private init() {}
 
-  private func rememberTombstone(_ request: Request) {
-    if tombstonedRequests.insert(request).inserted {
-      tombstoneOrder.append(request)
-    }
-    while tombstoneOrder.count > Self.maxTombstones {
-      let oldest = tombstoneOrder.removeFirst()
-      tombstonedRequests.remove(oldest)
-    }
+  private func setActive(manager: PlayerManager?, request: Request?, routeToken: UUID?) {
+    self.routeToken = routeToken
+    let isAnother = self.manager !== manager
+    guard isAnother || self.request != request else { return }
+    objectWillChange.send()
+    self.manager = manager
+    self.request = request
+    if isAnother { managerSubject.send(manager) }
   }
 
-  /// Installs the live identity immediately, then mirrors into `@Published` off the
-  /// current view-update turn.
-  private func setActive(manager: PlayerManager?, request: Request?) {
-    activeManager = manager
-    activeRequest = request
-    Task { @MainActor [weak self] in
-      guard let self else { return }
-      // A later `play` / `stop` may have won before this turn ran.
-      guard self.activeManager === manager, self.activeRequest == request else { return }
-      if self.manager !== manager { self.manager = manager }
-      if self.request != request { self.request = request }
-    }
+  /// The stream started for the player screen `token` names; nil when it has ended or
+  /// another took its place. Only looks: a screen being drawn never starts a film.
+  func manager(forRoute token: UUID) -> PlayerManager? {
+    routeToken == token ? manager : nil
   }
 
   /// Returns the shared manager for `item`, replacing the previous request when the
   /// id/mode changes so only one stream runs at a time.
+  ///
+  /// Called from an action, never from a view's body: a body is read again while its
+  /// screen is leaving, and that started the closed film over. A screen finds its stream
+  /// with `manager(forRoute:)`.
   @discardableResult
   func play(
     item: any PlayableItem,
@@ -111,48 +94,31 @@ final class PlaybackSession: ObservableObject {
     actionsService: UserActionsService
   ) -> PlayerManager {
     let next = Request(itemID: item.id, mode: mode, token: token)
-    if let activeManager, let activeRequest, activeRequest.matches(next),
+    if let manager, let request, request.matches(next),
        token != nil || !(item is DeferredCardPlayback) {
-      applyPendingStart(itemID: item.id, to: activeManager, jump: true)
-      return activeManager
+      applyPendingStart(itemID: item.id, to: manager, jump: true)
+      if let token { routeToken = token }
+      return manager
     }
     // Same film or episode, another source: keep the playhead. Capture before the
     // outgoing stream is torn down. An explicit start (from the beginning, a setlist
     // song) wins.
     let usedExplicit = hasExplicitStart(itemID: item.id, token: token)
     let preserved = usedExplicit ? nil : preservedPositionIfSwitching(to: item, mode: mode)
-    // A tokenless play while a manager is live is the Mac window switching episodes in
-    // place (`retarget` below), never a dying route re-rendering: going back to an episode
-    // this window already played found its tombstone and handed back the manager that was
-    // playing the other one, so nothing started (7 → 2 → 7 stayed on 2).
-    let switchesInPlace = token == nil && activeManager != nil
-    // Only a route has a token, and only a route can be dying and re-rendering. A tokenless
-    // play is the Mac window's `show` — an action, never a body — so a tombstone must not
-    // answer it: closing 1x01 and then pressing an episode played and closed before handed
-    // the window 1x01's dead manager, black with «1 серия» on top (Sasha, 2026-12-10).
-    if token != nil, tombstonedRequests.contains(next), let stoppedManager {
-      return stoppedManager
-    }
     // The stream a card's spinner already prepared (`PlaybackLauncher`): the screen takes
     // that one, ready and at its position, instead of starting the load over.
     if let warm = prewarmed, warm.request == next {
       prewarmed = nil
       // The same title from another source: its place moves on.
       if mode != .media { WarmPlaybackCache.shared.clear() }
-      if let activeRequest {
-        rememberTombstone(activeRequest)
-        stoppedManager = activeManager
-      }
-      if let outgoing = activeManager {
-        Task { @MainActor in outgoing.tearDownForReplacement() }
-      }
-      setActive(manager: warm.manager, request: next)
+      let outgoing = manager
+      setActive(manager: warm.manager, request: next, routeToken: token)
+      outgoing?.tearDownForReplacement()
       if let preserved { warm.manager.start(at: preserved, jump: true) }
       warm.manager.releaseHold()
       return warm.manager
     }
-    // The stream that just closed (`WarmPlaybackCache`). Only here, once a new stream is
-    // certain: a leaving route's body calls `play` again, and must not use the entry up.
+    // The stream that just closed (`WarmPlaybackCache`).
     var item = item
     if mode == .media, let warm = WarmPlaybackCache.shared.consume(matching: item) {
       item = warm.item
@@ -166,32 +132,20 @@ final class PlaybackSession: ObservableObject {
     // Siri Suggestions hear of the play once its picture moves
     // (`PlayerManager.donatePlayIfNew`), whatever started it.
 
-    if let activeRequest, !switchesInPlace {
-      rememberTombstone(activeRequest)
-      stoppedManager = activeManager
-    }
-    tombstonedRequests.remove(next)
     let profile = Self.trackProfile(for: item)
     let plan = PlaybackPreflight.shared.plan(for: item, profile: profile)
     // macOS window (and other tokenless) swaps: retarget the live manager so the picture
     // stays up until the next item replaces it — tearing down to nil first was the wipe
     // between concert parts (KP-35). Routed plays keep minting a fresh manager.
-    if let activeManager, token == nil {
+    if let manager, token == nil {
       if let media = item as? MediaItem {
         AppContext.shared.localProgressStore.cacheItem(media)
       }
-      activeManager.retarget(playItem: item, watchMode: mode, trackProfile: profile, plan: plan,
-                             resumeAt: preserved)
-      applyPendingStart(itemID: item.id, to: activeManager, jump: false)
-      setActive(manager: activeManager, request: next)
-      return activeManager
-    }
-    // The outgoing manager is torn down on the next turn: a route's destination builder
-    // calls `play` from a view body, and the teardown publishes on the old manager
-    // («Publishing changes from within view updates»). It is a different object from the
-    // one returned, so nothing about the new stream waits on it.
-    if let outgoing = activeManager {
-      Task { @MainActor in outgoing.tearDownForReplacement() }
+      manager.retarget(playItem: item, watchMode: mode, trackProfile: profile, plan: plan,
+                       resumeAt: preserved)
+      applyPendingStart(itemID: item.id, to: manager, jump: false)
+      setActive(manager: manager, request: next, routeToken: routeToken)
+      return manager
     }
     if let media = item as? MediaItem {
       AppContext.shared.localProgressStore.cacheItem(media)
@@ -212,14 +166,38 @@ final class PlaybackSession: ObservableObject {
     }
     applyPendingStart(itemID: item.id, to: created, jump: false)
     if let preserved { created.start(at: preserved, jump: false) }
-    setActive(manager: created, request: next)
+    let outgoing = manager
+    setActive(manager: created, request: next, routeToken: token)
+    outgoing?.tearDownForReplacement()
     return created
+  }
+
+  /// Starts the stream of a player route, just before its screen goes up
+  /// (`NavigationState.showPlayer`).
+  func begin(_ route: Route) {
+    guard let play = route.playerRequest, !Self.fixtureStandsIn else { return }
+    let context = AppContext.shared
+    self.play(item: play.item, mode: play.mode, token: play.token,
+              downloadedFilesDatabase: context.downloadedFilesDatabase,
+              actionsService: context.actionsService)
+  }
+
+  /// UI tests of the detail page on Apple TV: the stand-in records the title as watched and
+  /// waits for Menu (`DetailFixture`). Neither fixture has a stream of its own, so both
+  /// get the stand-in unless asked for the real player (`-PIRATICFixtureRealPlayer`),
+  /// which then plays Apple's sample stream.
+  static var fixtureStandsIn: Bool {
+#if DEBUG && os(tvOS)
+    (DetailFixture.isActive || TVChannelsFixture.isActive) && !DebugLaunch.fixtureRealPlayer
+#else
+    false
+#endif
   }
 
   /// Current playhead when `item` is the same film or episode in another source.
   /// Nil for a trailer, a live channel, the next episode, or a stream that has not moved.
   private func preservedPositionIfSwitching(to item: any PlayableItem, mode: WatchMode) -> TimeInterval? {
-    guard let active = activeManager else { return nil }
+    guard let active = manager else { return nil }
     let toTitle = mode == .media || (mode == .trailer && (item as? ExternalVideo)?.isTitle == true)
     let fromID = PlaybackStartup.titleIdentity(of: active.playItem, playsTitle: active.playsTitle)
     let toID = PlaybackStartup.titleIdentity(of: item, playsTitle: toTitle)
@@ -325,15 +303,16 @@ final class PlaybackSession: ObservableObject {
   /// again. False when the session has moved on to something else.
   @discardableResult
   func adopt(_ manager: PlayerManager, token: UUID) -> Bool {
-    guard activeManager === manager, let activeRequest else { return false }
+    guard self.manager === manager, let request else { return false }
     setActive(manager: manager,
-              request: Request(itemID: activeRequest.itemID, mode: activeRequest.mode, token: token))
+              request: Request(itemID: request.itemID, mode: request.mode, token: token),
+              routeToken: token)
     return true
   }
 
   func clear() {
-    activeManager?.tearDownForReplacement()
-    setActive(manager: nil, request: nil)
+    manager?.tearDownForReplacement()
+    setActive(manager: nil, request: nil, routeToken: nil)
   }
 
   /// **Leaving the player ends the stream.** Called when the player surface goes away —
@@ -349,12 +328,8 @@ final class PlaybackSession: ObservableObject {
   func stop(_ manager: PlayerManager) -> Bool {
     retainWarmSession(from: manager)
     manager.tearDownForReplacement()
-    guard activeManager === manager else { return false }
-    if let activeRequest {
-      rememberTombstone(activeRequest)
-    }
-    stoppedManager = manager
-    setActive(manager: nil, request: nil)
+    guard self.manager === manager else { return false }
+    setActive(manager: nil, request: nil, routeToken: nil)
     return true
   }
 

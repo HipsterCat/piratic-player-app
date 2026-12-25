@@ -184,69 +184,41 @@ struct RouteDestination: View {
 #else
       MediaItemView(season: season, model: titleModel(for: season.item.id, knownItem: season.item))
 #endif
-    case .player(let item, let token):
-#if os(macOS)
-      MacPlayerRouteGuard(item: item, mode: .media)
+    case .player, .trailerPlayer, .livePlayer:
+#if os(iOS) || os(visionOS)
+      // Presented over the app, never a page of a stack (`PresentedPlayerHost`).
+      EmptyView()
 #else
-      player(item, mode: .media, token: token)
+      if let play = route.playerRequest {
+#if os(macOS)
+        MacPlayerRouteGuard(item: play.item, mode: play.mode)
+#else
+        player(play.item, mode: play.mode, token: play.token)
 #endif
-    case .trailerPlayer(let item, let token):
-#if os(macOS)
-      MacPlayerRouteGuard(item: item, mode: .trailer)
-#else
-      player(item, mode: .trailer, token: token)
-#endif
-    case .livePlayer(let channel, let token):
-#if os(macOS)
-      MacPlayerRouteGuard(item: channel, mode: .live)
-#else
-      player(channel, mode: .live, token: token)
+      }
 #endif
     }
   }
 
-#if !os(macOS)
+#if os(tvOS)
   @ViewBuilder
   private func player(_ item: any PlayableItem, mode: WatchMode, token: UUID) -> some View {
-#if DEBUG && os(tvOS)
-    // UI tests of the detail page: the stand-in records the title as watched and
-    // waits for Menu (`DetailFixture`). Neither fixture has a stream of its own, so both
-    // get the stand-in unless asked for the real player (`-PIRATICFixtureRealPlayer`),
-    // which then plays Apple's sample stream.
-    if (DetailFixture.isActive || TVChannelsFixture.isActive) && !DebugLaunch.fixtureRealPlayer {
+#if DEBUG
+    if PlaybackSession.fixtureStandsIn {
       DetailFixturePlayer(item: item, mode: mode)
     } else {
-      systemPlayer(item, mode: mode, token: token)
+      systemPlayer(token: token)
     }
 #else
-    systemPlayer(item, mode: mode, token: token)
+    systemPlayer(token: token)
 #endif
   }
 
-  @ViewBuilder
-  private func systemPlayer(_ item: any PlayableItem, mode: WatchMode, token: UUID) -> some View {
-#if os(tvOS)
-    TVFullScreenPlayerStage { playerView(item, mode: mode, token: token) }
-#else
-    playerView(item, mode: mode, token: token)
-#endif
-  }
-
-  private func playerView(_ item: any PlayableItem, mode: WatchMode, token: UUID) -> some View {
-    PlayerView(manager: PlaybackSession.shared.play(
-      item: item,
-      mode: mode,
-      token: token,
-      downloadedFilesDatabase: appContext.downloadedFilesDatabase,
-      actionsService: appContext.actionsService
-    ))
-#if os(iOS) || os(visionOS)
-    // Only a route appended to a stack by hand lands here; every Play goes through
-    // `NavigationState.push`, which presents the player over the app instead
-    // (`PresentedPlayerHost`).
-    .navigationBarHidden(true)
-    .toolbar(.hidden, for: .tabBar)
-#endif
+  private func systemPlayer(token: UUID) -> some View {
+    ClaimedPlayer(token: token) { manager in
+      TVFullScreenPlayerStage { PlayerView(manager: manager) }
+    }
+    .id(token)
   }
 #endif
 
