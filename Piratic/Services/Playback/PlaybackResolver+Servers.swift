@@ -9,6 +9,37 @@ import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
+/// Which connected source has an episode (TMDB / TVmaze numbering): the viewer's servers and
+/// soap4.me. A value, so the episode rail redraws when a source answers.
+struct ConnectedEpisodes {
+  /// Service ids by `Soap4meSource.episodeKey`.
+  var servers: [String: [String]] = [:]
+  var soap4me: [String: [Soap4mePlayback.File]] = [:]
+  /// The source last picked for the title goes first, as with the page's main Play.
+  var last: String?
+
+  func source(season: Int, episode: Int) -> String? {
+    let key = Soap4meSource.episodeKey(season: season, episode: episode)
+    let ids = (servers[key] ?? []) + (soap4me[key]?.isEmpty == false ? ["soap4me"] : [])
+    return ids.first { $0 == last } ?? ids.first
+  }
+
+  static func index(_ titles: [MediaServerTitle]) -> [String: [String]] {
+    var index: [String: [String]] = [:]
+    for title in titles {
+      let id = title.source.kind.rawValue
+      for file in title.episodes {
+        // One file may hold several episodes.
+        for number in file.episode...max(file.episode, file.lastEpisode ?? file.episode) {
+          let key = Soap4meSource.episodeKey(season: file.season, episode: number)
+          if index[key]?.contains(id) != true { index[key, default: []].append(id) }
+        }
+      }
+    }
+    return index
+  }
+}
+
 /// The viewer's own servers: Plex, Jellyfin, Emby.
 extension PlaybackResolver {
   struct ServerFileKey: Hashable {
@@ -60,8 +91,15 @@ extension PlaybackResolver {
     guard found != allServerTitles else { return }
     allServerTitles = found
     serverFiles = [:]
+    serverEpisodes = ConnectedEpisodes.index(found)
     var kinds = Set<TVSource.Kind>()
     serverTitles = found.filter { kinds.insert($0.source.kind).inserted }
+  }
+
+  /// What the episode rail and list play when Кинопаб lacks an episode.
+  var connectedEpisodes: ConnectedEpisodes {
+    ConnectedEpisodes(servers: serverEpisodes, soap4me: canPlayFromSoap4me ? soap4meFiles : [:],
+                      last: VersionSourceMemory.last(for: titleID))
   }
 
   /// The server of this service that has the film or the episode.

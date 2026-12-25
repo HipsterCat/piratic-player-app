@@ -403,7 +403,7 @@ extension SeasonsRailView {
       name = EpisodeTitle.meaningful(schedule.name)
       date = isOutUndated(schedule) ? nil : state.caption(withTime: false)
       mark = marked.contains(Self.number(schedule)) ? .watched
-        : isOut(schedule) || soap4meHas(schedule) ? .unwatched : .upcoming
+        : isOut(schedule) || playsElsewhere(schedule) ? .unwatched : .upcoming
     case .missingSeasons, .upcomingSeason:
       break
     }
@@ -505,8 +505,8 @@ extension SeasonsRailView {
     switch item.entry {
     case .playable where item.mark != .upcoming, .placeholder where item.mark != nil && item.mark != .upcoming:
       leaveEpisodeList { playEpisodeFromMenu(id: item.entry.id) }
-    case .unavailable(_, let schedule) where soap4meHas(schedule):
-      leaveEpisodeList { playFromSoap4me(season: schedule.seasonNumber, episode: schedule.episodeNumber, eid: nil) }
+    case .unavailable(_, let schedule) where playsElsewhere(schedule):
+      leaveEpisodeList { playFromConnectedSource(schedule) }
     case .unavailable(_, let schedule) where item.isOut && onFindElsewhere != nil:
       leaveEpisodeList { onFindElsewhere?(schedule.seasonNumber, schedule.episodeNumber) }
     default:
@@ -593,12 +593,12 @@ extension SeasonsRailView {
     case .placeholder(let season, let episode) where episode.id > 0:
       return card(for: episode, in: season, schedule: nil, fallbackStill: seriesBackdropURL)
     default:
-      var fromSoap4me = false
-      if case .unavailable(_, let schedule) = item.entry { fromSoap4me = soap4meHas(schedule) }
+      var fromSource = false
+      if case .unavailable(_, let schedule) = item.entry { fromSource = playsElsewhere(schedule) }
       return MediaCard(unavailableEpisodeID: item.entry.id, number: item.entry.episodeNumber,
                        title: item.schedule?.name, episodeLabel: nil, dateLabel: nil,
                        stillURL: (item.schedule?.still ?? seriesBackdropURL)?.absoluteString,
-                       playsElsewhere: fromSoap4me)
+                       playsElsewhere: fromSource)
     }
   }
 }
