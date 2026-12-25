@@ -14,8 +14,9 @@ final class TVHeroActionRowTests: XCTestCase {
                  menu: menu, press: press)
   }
 
-  private func buttons(in view: UIView) -> [TVHeroActionButton] {
-    view.subviews.flatMap { ($0 as? TVHeroActionButton).map { [$0] } ?? buttons(in: $0) }
+  /// In the order they stand in: a stack keeps that in `arrangedSubviews`, not `subviews`.
+  private func buttons(in row: TVHeroActionRowView) -> [TVHeroActionButton] {
+    row.subviews.compactMap { $0 as? UIStackView }.flatMap(\.arrangedSubviews).compactMap { $0 as? TVHeroActionButton }
   }
 
   func testEntryIsTheNamedButtonElseTheFirst() {
@@ -30,6 +31,10 @@ final class TVHeroActionRowTests: XCTestCase {
 
   func testOnlyTheEntryTakesFocusFromOutside() {
     let row = TVHeroActionRowView()
+    // UIKit lets no button without a window take focus.
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    window.isHidden = false
+    window.addSubview(row)
     row.apply([action(.play, .playPill, title: "Play"), action(.bookmark), action(.more)], entry: .play)
     XCTAssertEqual(buttons(in: row).filter(\.canBecomeFocused).map(\.action.id), [.play])
   }
@@ -63,8 +68,8 @@ final class TVHeroActionRowTests: XCTestCase {
   func testPressRunsTheLatestAction() throws {
     let row = TVHeroActionRowView()
     var pressed: [Int] = []
-    row.apply([action(.play, .playPill, title: "Play") { pressed.append(1) }], entry: .play)
-    row.apply([action(.play, .playPill, title: "Play") { pressed.append(2) }], entry: .play)
+    row.apply([action(.play, .playPill, title: "Play", press: { pressed.append(1) })], entry: .play)
+    row.apply([action(.play, .playPill, title: "Play", press: { pressed.append(2) })], entry: .play)
     try XCTUnwrap(row.entryButton).sendActions(for: .primaryActionTriggered)
     XCTAssertEqual(pressed, [2])
   }
