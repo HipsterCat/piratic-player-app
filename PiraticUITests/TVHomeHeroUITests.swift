@@ -135,6 +135,37 @@ final class TVHomeHeroUITests: XCTestCase {
     XCTAssertEqual(entry.frame.minY, restY, accuracy: 2, "the page did not come back to the top")
   }
 
+  /// Light appearance: the row title under the hero stands on the picture's black foot at
+  /// the top of the page and on the light page once Down has scrolled it clear. It was dark
+  /// on black (Sasha, 2026-12-25). The real app as a guest, like `SmokeUITests`: the
+  /// gallery's hero has no pictures and its next row no title. The colours are read off the
+  /// shots; the walk itself only proves the page still comes back.
+  func testRowTitleUnderTheHeroInLightAppearance() throws {
+    app.terminate()
+    app.launchArguments = ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                           "-PIRATICForceColorScheme", "light",
+                           "-featureFlag.homeHeroTrailer", "NO",
+                           "-featureFlag.heroAmbientTrailer", "NO"]
+    app.launch()
+    Thread.sleep(forTimeInterval: 12)
+    for _ in 0..<3 where !focusedHeroQuery.firstMatch.exists {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1.5)
+    }
+    _ = try waitForFocusedButton("light launch")
+    try shoot("light-0-rest")
+
+    XCUIRemote.shared.press(.down)
+    Thread.sleep(forTimeInterval: 1.8)
+    try shoot("light-1-down")
+    XCTAssertFalse(focusedHeroQuery.firstMatch.exists, "Down did not leave the hero")
+
+    XCUIRemote.shared.press(.up)
+    Thread.sleep(forTimeInterval: 1.8)
+    try shoot("light-2-up")
+    XCTAssertTrue(focusedHeroQuery.firstMatch.exists, "Up did not come back to the hero")
+  }
+
   // MARK: - Helpers
 
   private var focusedHeroQuery: XCUIElementQuery {

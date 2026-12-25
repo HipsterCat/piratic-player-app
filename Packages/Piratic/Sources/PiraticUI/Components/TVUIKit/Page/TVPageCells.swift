@@ -1177,6 +1177,22 @@ final class TVPageHeaderView: UICollectionReusableView {
     rebuildActions(actions)
   }
 
+  /// The row under a hero stands on the picture's black foot while the page is at the top:
+  /// in light appearance its title is drawn for dark there, like the hero's own words, and
+  /// goes back to the page's appearance once the picture has cleared it.
+  func setOverPicture(_ over: Bool, animated: Bool) {
+    let style: UIUserInterfaceStyle = over ? .dark : .unspecified
+    guard overrideUserInterfaceStyle != style else { return }
+    guard animated, window != nil else {
+      overrideUserInterfaceStyle = style
+      return
+    }
+    UIView.transition(with: self, duration: 0.2,
+                      options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
+      self.overrideUserInterfaceStyle = style
+    }
+  }
+
   /// Joins the pills and the cards under them. Each guide is on only while focus is on the
   /// other side of it, so neither catches a move from the tab bar or the sidebar.
   /// - Parameters:

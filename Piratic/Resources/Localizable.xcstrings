@@ -40905,13 +40905,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Apple TV app"
+            "value" : "No app"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нет приложения для Apple TV"
+            "value" : "Нет приложения"
           }
         }
       }

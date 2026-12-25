@@ -70,12 +70,19 @@ extension PlaybackResolver {
   }
 #endif
 
-  /// The voice `filmixPlay` opens without a pick: the remembered one, else the first.
-  func filmixDefaultFile(season: Int? = nil, episode: Int? = nil) -> FilmixFile? {
-    let files = filmixFiles(season: season, episode: episode)
-    let wanted = VersionSourceMemory.voice(for: titleID)
-      ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
-    return files.first { FilmixFile.voiceKey($0.translation) == wanted } ?? files.first
+  /// The voice `filmixPlay` opens without a pick — the remembered one, else the first — and
+  /// the quality it opens in for this viewer: the file's best within what the account plays.
+  /// Nil when every file starts above that.
+  func filmixOpening(season: Int? = nil, episode: Int? = nil) -> (file: FilmixFile, quality: Int)? {
+    Self.filmixOpening(of: filmixFiles(season: season, episode: episode), limit: FilmixAccount.shared.qualityLimit,
+                       voice: VersionSourceMemory.voice(for: titleID)
+                         ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey))
+  }
+
+  nonisolated static func filmixOpening(of files: [FilmixFile], limit: Int,
+                                        voice: String?) -> (file: FilmixFile, quality: Int)? {
+    let playable = files.compactMap { file in file.best(upTo: limit).map { (file: file, quality: $0) } }
+    return playable.first { FilmixFile.voiceKey($0.file.translation) == voice } ?? playable.first
   }
 
   /// What one `filmixPlay` call gave: the video, or why not (nil: the generic «не отдал»).

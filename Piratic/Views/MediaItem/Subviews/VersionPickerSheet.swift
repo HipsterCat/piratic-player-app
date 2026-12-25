@@ -200,6 +200,17 @@ extension TitlePlaybackFacts {
     self.captions = captions
     ratings = []
   }
+
+  /// The mark of a picture of so many lines, where the exact file is known: «720p» and
+  /// «480p» by their number, not as «HD» and «SD».
+  static func mark(lines: Int) -> String {
+    switch lines {
+    case 2160...: "4K"
+    case 1080...: "HD"
+    case 720...: TitlePlaybackItems.typedQuality
+    default: "480p"
+    }
+  }
 }
 
 /// One row of the sheet: a kino.pub edition, kino.pub's own stream of a film with one
@@ -511,40 +522,9 @@ struct VersionPickerSheet: View {
   /// кнопки»): a centred title, then the system's own rows, bare until focused and white
   /// in focus. No navigation bar — that bar was the green truncated header.
   private var tvSheet: some View {
-    VStack(spacing: 18) {
-      Text("Choose a Version")
-        .font(.title3)
-        .foregroundStyle(Color.Piratic.text)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-      ScrollView(.vertical) {
-        // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
-        // plain button draws the same row: bare, and the system's white platter in focus
-        // (Sasha 2026-12-23 picked it over a glass button per row).
-        VStack(spacing: 40) {
-          rowButtons
-            .buttonStyle(.plain)
-        }
-      }
-      // The focused platter grows past its row (a plain button's lies wholly outside its
-      // label): room for it inside the scroll view's clip, at the sides 20 of it taken back
-      // from the sheet's padding.
-      .contentMargins(.vertical, 22, for: .scrollContent)
-      .contentMargins(.horizontal, 52, for: .scrollContent)
-      .padding(.horizontal, -20)
-      // A scroll view has no height of its own: its rows' and margins', up to what the
-      // screen holds.
-      .onScrollGeometryChange(for: CGFloat.self) {
-        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
-      } action: { _, height in
-        rowsHeight = height
-      }
-      .frame(height: min(rowsHeight ?? CGFloat(entries.count) * 100, Self.maxRowsHeight))
-      // The focused row grows past the list's edge; a list that scrolls keeps its clip.
-      .scrollClipDisabled((rowsHeight ?? 0) <= Self.maxRowsHeight)
+    TVMenuSheet(title: Text("Choose a Version"), rowCount: entries.count) {
+      rowButtons
     }
-    .padding(40)
-    .tvHeroSheet()
     .defaultFocus($focusedID, TVListFocus.anchored(focusedID, in: entries.map(\.id)))
     .onAppear { if focusedID == nil { focusedID = entries.first?.id } }
     .onChange(of: entries.map(\.id)) { _, ids in
@@ -552,8 +532,6 @@ struct VersionPickerSheet: View {
     }
     .onExitCommand { dismiss() }
   }
-
-  private static let maxRowsHeight: CGFloat = 760
 
   private var rowButtons: some View {
     ForEach(entries) { entry in
@@ -625,8 +603,8 @@ struct VersionPickerSheet: View {
   private func rowLabel(_ entry: VersionPickerEntry) -> some View {
     HStack(alignment: .center, spacing: 20) {
       if !sources.isEmpty {
-        mark(of: entry, size: 44)
-          .modifier(MarkOnFocusedRow())
+        mark(of: entry, size: TVMenuRowMark.side)
+          .modifier(TVMenuRowMark())
       }
       VersionRowText(title: title(of: entry), subtitle: tvSubtitle(of: entry), facts: tvFacts(of: entry),
                      subtitleLines: loader.failure(of: entry.id) == nil ? 1 : 2)
@@ -641,17 +619,6 @@ struct VersionPickerSheet: View {
     }
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
     .accessibilityValue(loader.loadingID == entry.id ? Text("Loading…") : Text(""))
-  }
-
-  /// The focused row is white in a dark sheet: a mark with a dark and a light form
-  /// (Кинопаб's disc) takes the one for a light page there.
-  private struct MarkOnFocusedRow: ViewModifier {
-    @Environment(\.isFocused) private var isFocused
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-      content.environment(\.colorScheme, isFocused ? .light : colorScheme)
-    }
   }
 
   /// The TV's one line in words: an edition's audio, a source's own words, why it failed.
@@ -767,6 +734,83 @@ struct VersionPickerSheet: View {
     }
   }
 }
+
+#if os(tvOS)
+/// The tvOS menu over a hero, one for «Выберите версию» and «Где смотреть» (Sasha 2026-12-25:
+/// the two had come apart): a centred title, then plain rows, bare until focused and white in
+/// focus.
+struct TVMenuSheet<Rows: View>: View {
+  let title: Text
+  /// For the first frame's height, before the rows are measured.
+  let rowCount: Int
+  @ViewBuilder let rows: Rows
+
+  @State private var rowsHeight: CGFloat?
+
+  /// What the screen holds under the title: more rows scroll.
+  private static var maxRowsHeight: CGFloat { 760 }
+
+  var body: some View {
+    VStack(spacing: 18) {
+      title
+        .font(.title3)
+        .foregroundStyle(Color.Piratic.text)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+      ScrollView(.vertical) {
+        // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
+        // plain button draws the same row: bare, and the system's white platter in focus
+        // (Sasha 2026-12-23 picked it over a glass button per row).
+        VStack(spacing: 40) {
+          rows
+            .buttonStyle(.plain)
+        }
+      }
+      // The focused platter grows past its row (a plain button's lies wholly outside its
+      // label): room for it inside the scroll view's clip, at the sides 20 of it taken back
+      // from the sheet's padding.
+      .contentMargins(.vertical, 22, for: .scrollContent)
+      .contentMargins(.horizontal, 52, for: .scrollContent)
+      .padding(.horizontal, -20)
+      // A scroll view has no height of its own: its rows' and margins', up to what the
+      // screen holds.
+      .onScrollGeometryChange(for: CGFloat.self) {
+        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+      } action: { _, height in
+        rowsHeight = height
+      }
+      .frame(height: min(rowsHeight ?? CGFloat(rowCount) * 100, Self.maxRowsHeight))
+      // The focused row grows past the list's edge; a list that scrolls keeps its clip.
+      .scrollClipDisabled((rowsHeight ?? 0) <= Self.maxRowsHeight)
+    }
+    .padding(40)
+    .tvHeroSheet()
+  }
+}
+
+/// A service's mark on a `TVMenuSheet` row. The focused row is white in a dark sheet: a mark
+/// with a dark and a light form (Кинопаб's disc) takes the one for a light page there.
+struct TVMenuRowMark: ViewModifier {
+  static let side: CGFloat = 44
+
+  @Environment(\.isFocused) private var isFocused
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+    content.environment(\.colorScheme, isFocused ? .light : colorScheme)
+  }
+}
+
+/// A `TVMenuSheet` row that opens nothing here: faded, but readable on the white focused row.
+struct TVMenuRowDimming: ViewModifier {
+  let isDimmed: Bool
+  @Environment(\.isFocused) private var isFocused
+
+  func body(content: Content) -> some View {
+    content.opacity(isDimmed && !isFocused ? 0.55 : 1)
+  }
+}
+#endif
 
 #if !os(tvOS)
 /// What «Выберите версию» lists, kept by the page while the list is up: the sources as they

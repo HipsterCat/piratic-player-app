@@ -52,13 +52,7 @@ struct TVChannelsView: View {
       .onChange(of: sort) { history = TVChannelHistory.ledger() }
       // Full screen, as the sign-in is: the system sheet is a small platter that cut the
       // form's title and its focused rows (Sasha 2026-12-17).
-      .fullScreenCover(item: $adding) { kind in
-        TVSourceSheet(kind: kind)
-          // The cover is see-through by default: the page's empty state and the tab bar
-          // showed through the form. The system's thick material keeps the page as a
-          // blurred backdrop, as Apple TV's own full-screen forms do.
-          .presentationBackground(.thickMaterial)
-      }
+      .tvFullScreenForm(item: $adding) { TVSourceSheet(kind: $0) }
       // The page's buttons in the top bar, as the Mac's toolbar has them (Sasha 2026-12-17):
       // the order left of the tabs, add right of them (Sasha 2026-12-25). Order only once
       // there are channels to order.

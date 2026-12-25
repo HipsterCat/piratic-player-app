@@ -32,6 +32,9 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   public var soap4meMovieID: Int? = nil
   /// The url is a search for the title on the service (no page known): not a copy to play.
   public var isSearchLink = false
+  /// The picture's lines our player will open it in for this viewer (Filmix: 480 without an
+  /// account), where that is known before playing.
+  public var quality: Int? = nil
 
   public var id: String { provider.id }
 
