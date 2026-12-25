@@ -63,15 +63,11 @@ enum HeroTrailerSource {
   /// ivi's «ПРЕМЬЕРА» card (~3 s) plus one.
   static let iviIntro: Double = 4
 
-  /// The best trailer with sound; one without (ivi's background cut) only when the title has
-  /// no other, or when it was chosen by hand. It came first, and the page played a video
-  /// with no speaker and no full screen, for no reason anyone could see (Sasha, 2026-12-26).
-  /// The rest follow as `alternatives`, `last` after them all.
+  /// The worker's order, ivi's silent background cut first where there is one: it is made
+  /// for a background (Sasha, 2026-12-26: «немой ок для фона, оптимизирован»). The rest
+  /// follow as `alternatives`, `last` after them all, for a server that does not deliver.
   static func pick(_ options: TrailerOptions, last: HeroTrailerStream? = nil) -> HeroTrailerStream? {
-    var streams = options.play.map(HeroTrailerStream.init)
-    if options.choice == .automatic {
-      streams = streams.filter(\.hasSound) + streams.filter { !$0.hasSound }
-    }
+    let streams = options.play.map(HeroTrailerStream.init)
     guard var best = streams.first else { return nil }
     best.alternatives = Array(streams.dropFirst()) + [last].compactMap { $0 }
     return best
@@ -89,8 +85,8 @@ enum HeroTrailerSource {
 }
 
 /// What a hero plays, and whether it has sound: a source says so with its URL (ivi's
-/// background cut has no sound track), and a silent one gets no speaker and no full
-/// screen (Sasha, 2026-12-10).
+/// background cut has no sound track), and a silent one gets no speaker
+/// (Sasha, 2026-12-10); full screen stays (2026-12-26).
 struct HeroTrailerStream: Hashable, Sendable {
   let url: URL
   var hasSound = true

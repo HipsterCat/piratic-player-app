@@ -1093,9 +1093,8 @@ struct HeroTrailerButtons: ToolbarContent {
 
   var body: some ToolbarContent {
     // A cut with no sound track has nothing to turn on or to watch full screen.
-    if trailer.hasSound {
     ToolbarItemGroup(placement: placement) {
-      if showsSound {
+      if showsSound, trailer.hasSound {
         Button {
           trailer.setMuted(!trailer.isMuted)
         } label: {
@@ -1121,7 +1120,6 @@ struct HeroTrailerButtons: ToolbarContent {
 #if !os(visionOS)
     ToolbarSpacer(.fixed, placement: placement)
 #endif
-    }
   }
 }
 #endif

@@ -155,17 +155,16 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertFalse(home.isPreparing)
   }
 
-  /// A silent cut plays only when nothing with sound exists, or by hand.
-  func testTrailerWithSoundComesFirst() throws {
+  /// ivi's silent background cut leads, as the worker lists it; the others are its fallback.
+  func testWorkersOrderIsKept() throws {
     let silent = HeroTrailerRef(source: "ivi", url: film, hasSound: false, startSeconds: 0, expires: nil, language: "ru")
     let sounded = HeroTrailerRef(source: "start", url: series, hasSound: true, startSeconds: 3, expires: nil, language: "ru")
-    func pick(_ play: [HeroTrailerRef], _ choice: TrailerChoice = .automatic) -> HeroTrailerStream? {
-      HeroTrailerSource.pick(TrailerOptions(play: play, all: play, choice: choice))
+    func pick(_ play: [HeroTrailerRef]) -> HeroTrailerStream? {
+      HeroTrailerSource.pick(TrailerOptions(play: play, all: play, choice: .automatic))
     }
-    XCTAssertEqual(pick([silent, sounded])?.url, series)
-    XCTAssertEqual(pick([silent, sounded])?.alternatives.map(\.url), [film])
+    XCTAssertEqual(pick([silent, sounded])?.url, film)
+    XCTAssertEqual(pick([silent, sounded])?.alternatives.map(\.url), [series])
     XCTAssertEqual(pick([silent])?.url, film)
-    XCTAssertEqual(pick([silent, sounded], .trailer(film, source: "ivi"))?.url, film)
     XCTAssertNil(pick([]))
   }
 
