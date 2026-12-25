@@ -114,8 +114,9 @@ extension View {
   /// A picker sheet page's chrome: its title in the bar and the sheet's close button, on
   /// the root and on every pushed page alike (the TV app keeps the cross on the episodes
   /// page beside Back).
-  func pickerSheetPage(_ title: String, subtitle: String? = nil, close: @escaping () -> Void) -> some View {
-    modifier(PickerSheetPageChrome(title: title, subtitle: subtitle, close: close))
+  func pickerSheetPage(_ title: String, subtitle: String? = nil, foldAll: PickerSheetFoldAll? = nil,
+                       close: @escaping () -> Void) -> some View {
+    modifier(PickerSheetPageChrome(title: title, subtitle: subtitle, foldAll: foldAll, close: close))
   }
 }
 
@@ -173,9 +174,31 @@ extension View {
   }
 }
 
+/// «Свернуть все» / «Развернуть все» in the bar's top right corner, for a sheet that lists
+/// seasons (Sasha, 2026-12-25). The close button stands across from it, as beside the Info
+/// popup's «…».
+struct PickerSheetFoldAll {
+  let isAllCollapsed: Bool
+  /// Nil with nothing to fold: no button; the close button leads all the same.
+  let toggle: (() -> Void)?
+
+  fileprivate func button(_ toggle: @escaping () -> Void) -> some View {
+    let title: LocalizedStringKey = isAllCollapsed ? "EpisodeList_ExpandAll" : "EpisodeList_CollapseAll"
+    return Button(action: toggle) {
+      Label(title, systemImage: isAllCollapsed ? "arrow.up.and.line.horizontal.and.arrow.down"
+                                               : "arrow.down.and.line.horizontal.and.arrow.up")
+        .labelStyle(.iconOnly)
+        .contentTransition(.symbolEffect(.replace))
+    }
+    .help(Text(title))
+    .accessibilityIdentifier("piratic.episodeList.collapseAll")
+  }
+}
+
 private struct PickerSheetPageChrome: ViewModifier {
   let title: String
   let subtitle: String?
+  let foldAll: PickerSheetFoldAll?
   let close: () -> Void
 
   func body(content: Content) -> some View {
@@ -185,8 +208,11 @@ private struct PickerSheetPageChrome: ViewModifier {
       .modifier(Subtitle(text: subtitle))
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItem(placement: foldAll == nil ? .topBarTrailing : .cancellationAction) {
           Button(role: .close, action: close)
+        }
+        if let foldAll, let toggle = foldAll.toggle {
+          ToolbarItem(placement: .primaryAction) { foldAll.button(toggle) }
         }
       }
 #else
@@ -220,6 +246,9 @@ private struct PickerSheetPageChrome: ViewModifier {
     HStack {
       SheetCloseButton(action: close)
       Spacer(minLength: 0)
+      if let foldAll, let toggle = foldAll.toggle {
+        macFoldButton(foldAll, toggle)
+      }
     }
     .overlay {
       VStack(spacing: 1) {
@@ -237,6 +266,30 @@ private struct PickerSheetPageChrome: ViewModifier {
     .padding(.horizontal, SheetCloseButton.inset)
     .padding(.top, SheetCloseButton.inset)
     .padding(.bottom, 6)
+  }
+
+  /// The xmark's own circle: its hidden glyph sizes it, whatever the symbol over it.
+  private func macFoldButton(_ foldAll: PickerSheetFoldAll, _ toggle: @escaping () -> Void) -> some View {
+    Image(systemName: "xmark")
+      .font(.title3.weight(.medium))
+      .padding(9)
+      .hidden()
+      .overlay {
+        foldAll.button(toggle)
+          .buttonStyle(MacBarCircleStyle())
+      }
+      .piraticGlass(in: Circle(), interactive: true)
+  }
+
+  /// The whole circle takes the click.
+  private struct MacBarCircleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+      configuration.label
+        .font(.body.weight(.medium))
+        .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Circle())
+    }
   }
 #endif
 }

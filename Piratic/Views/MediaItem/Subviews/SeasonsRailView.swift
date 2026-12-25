@@ -63,6 +63,10 @@ final class SeasonsRailMemory {
   /// The hero's synopsis asks for this kino.pub episode's Info: the rail owns the popup
   /// with its «Сериал | Сезон | Серия» tabs (Sasha, 2026-11-29).
   var episodeInfoRequest: Int?
+  /// «Лучшие» is picked: the rail holds the best episodes instead of the seasons.
+  var showsBest = false
+  /// Those episodes' `RailEntry.id`s, best first. Empty for a short show: no such pill.
+  var bestEntryIDs: [Int] = []
 }
 
 /// What the episode rail has on screen, kept out of SwiftUI's dependency tracking.
@@ -421,7 +425,7 @@ struct SeasonsRailView: View {
   /// The block under the pointer / holding the keyboard: lights the season line.
   @State private var blockEngagement = SeasonBlockEngagement()
   @State private var ownMemory = SeasonsRailMemory()
-  private var rail: SeasonsRailMemory { memory ?? ownMemory }
+  var rail: SeasonsRailMemory { memory ?? ownMemory }
   /// The selected `SeasonTab.id`: a `Season.id`, or the id of a trailing card.
   private var selectedTabID: Int? {
     get { rail.selectedTabID }
@@ -488,6 +492,8 @@ struct SeasonsRailView: View {
   /// The opening card, waiting for the rail's real insets before the rail is scrolled to it
   /// (see `placeOpeningPosition`). The cards stay transparent meanwhile.
   @State private var pendingLanding: String?
+  /// The «Лучшие» row's own position.
+  @State private var bestPosition = ScrollPosition(idType: String.self)
   /// The identity of the episode row, stepped when it has to be laid out anew (see
   /// `rebuildRowIfSeasonCardsCameFirst`).
   @State private var rowGeneration = 0
@@ -1145,8 +1151,8 @@ struct SeasonsRailView: View {
         // would be an empty focus stop on the way up out of the rail; the strip draws
         // none for one season.
         if showsChrome {
-          SeasonTabStrip(tabs: tabs,
-                         selectedID: selectedTab?.id,
+          SeasonTabStrip(tabs: stripTabs,
+                         selectedID: showsBest ? SeasonTab.best.id : selectedTab?.id,
                          inset: pageInset,
                          title: stripTitle,
                          count: stripCount,
@@ -1156,12 +1162,12 @@ struct SeasonsRailView: View {
             .modifier(SeasonLineMenu(inset: pageMargins?.trailing ?? MediaItemLayout.horizontalInset,
                                      showsList: { episodeListStart = .next }) {
               episodeListMenuItems
-              if let selectedTab { tabMenu(selectedTab) }
+              if !showsBest, let selectedTab { tabMenu(selectedTab) }
             })
             .transition(.opacity)
         }
 
-        episodeRail
+        if showsBest { bestRail } else { episodeRail }
       }
       // Any episode under the pointer or holding the keyboard, or the line's whole width,
       // lights the pills — not only the pills' own run (Sasha, 2026-12-07).
@@ -1214,6 +1220,10 @@ struct SeasonsRailView: View {
       .task(id: tabs.count) { await debugOpenSeason() }
 #endif
       .task(id: seasons.count) { await loadEpisodeScores() }
+      .task(id: bestEpisodesKey) { updateBestEpisodes() }
+#if DEBUG
+      .task(id: rail.bestEntryIDs.isEmpty) { debugShowBest() }
+#endif
       .sheet(item: $episodeListStart, onDismiss: runAfterEpisodeList) { start in
         episodeListSheet(start)
           .modifier(infoPopup(inList: true))
@@ -1340,6 +1350,11 @@ struct SeasonsRailView: View {
   /// season (Sasha, 2026-10-30).
   private func pick(_ tab: SeasonTab, proxy: ScrollViewProxy) {
 #if !os(tvOS)
+    if tab.status == .best {
+      if !showsBest { bestPosition = ScrollPosition(idType: String.self) }
+      rail.showsBest = true
+      return
+    }
     // One season kino.pub lacks («4 🔒», or the announced «5 📅»): its Info, on «Сезон».
     // A run («4–7») goes to its seasons' cards (Sasha, 2026-12-08).
     if tab.status != .available, tab.first == tab.last {
@@ -1347,9 +1362,74 @@ struct SeasonsRailView: View {
       return
     }
     markRailMovedByUser()
+    if showsBest {
+      leaveBest(for: tab, proxy: proxy)
+      return
+    }
 #endif
     selectTab(tab.id, proxy: proxy, animated: true)
   }
+
+#if !os(tvOS)
+  // MARK: «Лучшие»
+
+  /// On a long show the best episodes are a pill after the seasons, and the rail shows them
+  /// in place of the seasons (Sasha, 2026-12-25: «таб-кнопку в рамках рейла»). After, not
+  /// before: the scores come later than the page, and a pill in front would push the rest.
+  private var stripTabs: [SeasonTab] {
+    rail.bestEntryIDs.isEmpty ? tabs : tabs + [.best]
+  }
+
+  private var showsBest: Bool { rail.showsBest && !rail.bestEntryIDs.isEmpty }
+
+  /// Back to the seasons, at the one picked. The row is a new one, so it is placed as the
+  /// page's opening is: once its insets are real, the cards transparent until then.
+  private func leaveBest(for tab: SeasonTab, proxy: ScrollViewProxy) {
+    railVisibility.hasFinalInsets = false
+    railVisibility.scroll = nil
+    railVisibility.standing = nil
+    railVisibility.anchors = []
+    railPosition = ScrollPosition(idType: String.self)
+    rail.showsBest = false
+    selectTab(tab.id, proxy: proxy, animated: false)
+    pendingLanding = railVisibility.landing
+  }
+
+  /// The best episodes on the rail's own grid, with the rail's own cards.
+  private var bestRail: some View {
+    let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let best = rail.bestEntryIDs.compactMap { byID[$0] }
+    return ScrollView(.horizontal, showsIndicators: false) {
+      LazyHStack(alignment: .top, spacing: metrics.gutter) {
+        ForEach(best) { entry in
+          railCard(for: entry, namesSeason: true)
+            .frame(width: cardWidth)
+            .buttonStyle(MediaCardButtonStyle())
+            .id(Self.episodeAnchor(entry.id))
+        }
+      }
+      .scrollTargetLayout()
+      .padding(.vertical, Metrics.landscapeFocusPadding)
+      .environment(\.mediaCardTitleFont, TypeScale.episodeCardTitle)
+    }
+    .keyboardFocusRail()
+    .horizontalPagingArrows(position: $bestPosition,
+                            artwork: (top: Metrics.landscapeFocusPadding, height: stillHeight))
+    .pageContentMargins(fallback: pageInset)
+    .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
+    .scrollPosition($bestPosition, anchor: .leading)
+    .modifier(ContextMenuLiftRoom())
+    .accessibilityIdentifier("piratic.title.bestEpisodes")
+  }
+
+#if DEBUG
+  /// `-PIRATICShowBestEpisodes YES`: «Лучшие» is picked once there is one, for screenshots.
+  private func debugShowBest() {
+    guard UserDefaults.standard.bool(forKey: "PIRATICShowBestEpisodes"), !rail.bestEntryIDs.isEmpty else { return }
+    rail.showsBest = true
+  }
+#endif
+#endif
 
 #if !os(tvOS)
   /// The «Сезон» Info of a season kino.pub lacks: a stand-in's with its TMDB episodes, or
@@ -1404,7 +1484,9 @@ struct SeasonsRailView: View {
   /// A season tab's menu: the season card's own. Only seasons kino.pub has get one.
   @ViewBuilder
   private func tabMenu(_ tab: SeasonTab) -> some View {
-    if tab.status == .available, let season = seasons.first(where: { $0.id == tab.id }) {
+    if tab.status == .best {
+      EmptyView()
+    } else if tab.status == .available, let season = seasons.first(where: { $0.id == tab.id }) {
       seasonMenu(season: season, number: tab.first)
     } else if tab.first == tab.last {
       Button { presentSeasonInfo(standInInfo(for: tab)) } label: {
@@ -3293,8 +3375,9 @@ struct SeasonsRailView: View {
     return String(format: "MediaItem_AirsOn".localized, airDateLabel(date, withTime: withTime))
   }
 
+  /// - Parameter namesSeason: the card says its season («Лучшие»).
   @ViewBuilder
-  private func railCard(for entry: RailEntry) -> some View {
+  private func railCard(for entry: RailEntry, namesSeason: Bool = false) -> some View {
     switch entry {
     case .playable(let season, let episode, let schedule) where !Self.clocksOut(episode, schedule):
       // Still plays, caption opens the episode's Info, as Continue Watching's cards split
@@ -3302,13 +3385,13 @@ struct SeasonsRailView: View {
       PlayerSplitCard(route: linkProvider.player(for: filled(episode, in: season)),
                       item: filled(episode, in: season),
                       mode: .media,
-                      card: card(for: episode, in: season, schedule: schedule),
+                      card: card(for: episode, in: season, schedule: schedule, namesSeason: namesSeason),
                       keyboardID: Self.episodeAnchor(entry.id),
                       onCaption: { presentEpisodeInfo(entryID: entry.id) })
       .modifier(MediaCardContextMenuModifier(
         isEnabled: true,
         entriesProvider: { contextEntries(for: episode, season: season) },
-        previewCard: card(for: episode, in: season, schedule: schedule),
+        previewCard: card(for: episode, in: season, schedule: schedule, namesSeason: namesSeason),
         previewSurface: .episodeRail
       ))
 
@@ -3337,7 +3420,7 @@ struct SeasonsRailView: View {
                            // The card says the day only; the minute is in the episode Info
                            // (Sasha, 2026-12-01).
                            // …and the finale, as a Kinopub episode's caption says it.
-                           dateLabel: [state.caption(withTime: false),
+                           dateLabel: [namesSeason ? seasonNote(season) : nil, state.caption(withTime: false),
                                        schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
                              .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
                            stillURL: schedule.still?.absoluteString,
@@ -3872,7 +3955,8 @@ struct SeasonsRailView: View {
   func card(for episode: Episode,
             in season: Season,
             schedule: EpisodeSchedule?,
-            primaryAction: MediaCardPrimaryAction = .play) -> MediaCard {
+            primaryAction: MediaCardPrimaryAction = .play,
+            namesSeason: Bool = false) -> MediaCard {
     let schedule = railSchedule(schedule, for: episode, in: season)
     // Ladder: unique still (worker / TMDB) first; kino.pub + series backdrop are
     // fallbacks — MediaCardView paints iconic → backdrop → unique → kinopub on 404.
@@ -3889,8 +3973,10 @@ struct SeasonsRailView: View {
                                                ? (tabs.first { $0.id == season.id }?.first
                                                   ?? KinoPubMediaMapping.seasonNumber(season))
                                                : nil),
-              dateLabel: Self.dateLabel(episode: episode, schedule: schedule,
-                                        isSeasonFinale: schedule?.isSeasonFinale == true),
+              dateLabel: [namesSeason ? seasonNote(season) : nil,
+                          Self.dateLabel(episode: episode, schedule: schedule,
+                                         isSeasonFinale: schedule?.isSeasonFinale == true)]
+                .compactMap { $0 }.joined(separator: " · ").nilIfEmpty,
               stillURL: unique?.absoluteString ?? kinopub,
               primaryAction: primaryAction)
     // First, as the copy it makes keeps none of the fallbacks set below.
@@ -3910,6 +3996,14 @@ struct SeasonsRailView: View {
       dateLabel: card.overlayLabel,
       hidesSummary: EpisodeSpoilers.hidesDescription(of: episode))
     return card
+  }
+
+  /// «5 сезон» before the date, where cards of different seasons stand side by side. The
+  /// large card says it already.
+  private func seasonNote(_ season: Season) -> String? {
+    guard seasons.count > 1, !Self.showsLargeCards else { return nil }
+    return SeasonText(tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season))
+      .formatted(.long)
   }
 
   /// kino.pub's name, else TMDB's — and neither when it is only the number spelled out

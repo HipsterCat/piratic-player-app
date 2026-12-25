@@ -54,6 +54,15 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertNil(SeasonTab(id: -6, first: 30, last: 30, status: .soon).premiereDateLabel)
   }
 
+  /// «Лучшие» stands beside the seasons and is none of them: no number, no word «сезон».
+  func testTheBestPillSaysNoSeason() {
+    XCTAssertEqual(SeasonTab.best.label, "EpisodeList_BestTab".localized)
+    XCTAssertEqual(SeasonTab.best.selectedLabel, SeasonTab.best.label)
+    XCTAssertNil(SeasonTab.best.selectedWord)
+    XCTAssertNil(SeasonTab.best.status.symbol)
+    XCTAssertEqual(SeasonTab.best.spokenLabel, "EpisodeList_Best".localized)
+  }
+
   func testOnlySeasonsNotOnKinoPubCarryAGlyph() {
     XCTAssertNil(SeasonTab.Status.available.symbol)
     XCTAssertEqual(SeasonTab.Status.soon.symbol, "calendar")
