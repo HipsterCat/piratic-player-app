@@ -43,18 +43,15 @@ struct SeasonTab: Identifiable, Equatable {
   let premiereDate: Date?
   /// The year alone when no day is announced («30 📅 2027», Sasha 2026-12-07).
   let premiereYear: Int?
-  /// Episode count for a soon chip's leading counter («8 📅 29 дек 2026»). Nil → season number.
-  let episodeCount: Int?
 
   init(id: Int, first: Int, last: Int, status: Status,
-       premiereDate: Date? = nil, premiereYear: Int? = nil, episodeCount: Int? = nil) {
+       premiereDate: Date? = nil, premiereYear: Int? = nil) {
     self.id = id
     self.first = first
     self.last = last
     self.status = status
     self.premiereDate = premiereDate
     self.premiereYear = premiereYear
-    self.episodeCount = episodeCount
   }
 
   /// Short localized premiere for a soon pill («29 дек. 2026»), not template «… г.».
@@ -70,26 +67,19 @@ struct SeasonTab: Identifiable, Equatable {
     return formatter.string(from: premiereDate)
   }
 
-  /// Leading counter on a dated soon chip: episode count when known, else the season number.
-  var soonCounter: String? {
-    guard status == .soon, hasPremiereLabel else { return nil }
-    if let episodeCount, episodeCount > 0 { return "\(episodeCount)" }
-    return first == last ? "\(first)" : "\(first)–\(last)"
-  }
-
-  /// "4", or "19–20" for a run. Dated soon chips show the counter only — calendar + short
-  /// date are composed beside it in `SeasonPill` / `TVSeasonTabCell` (Sasha, 2026-11-14).
+  /// "4", or "19–20" for a run: the season's number on every chip. An announced one's
+  /// episode count stood here, and read as a second «1» (Sasha, 2026-12-25). Its calendar and
+  /// short date are composed beside it in `SeasonPill` / `TVSeasonTabCell` (Sasha, 2026-11-14).
   var label: String {
-    if let soonCounter { return soonCounter }
-    return first == last ? "\(first)" : "\(first)–\(last)"
+    first == last ? "\(first)" : "\(first)–\(last)"
   }
 
   /// The selected pill's text: «1 сезон» / "Season 1" for one season, the run as it is.
-  /// Dated soon chips keep the counter form — not «N сезон» from a rename.
+  /// Dated soon chips keep the bare number — not «N сезон» from a rename.
   /// It stands in for the word «Сезон» the line used to start with, which scrolled away
   /// with the pills (Sasha, 2026-11-10).
   var selectedLabel: String {
-    if soonCounter != nil { return label }
+    if status == .soon, hasPremiereLabel { return label }
     return first == last ? SeasonText(first).formatted(.long) : label
   }
 
@@ -360,7 +350,7 @@ struct SeasonPill: View {
   }
 
   /// A dated soon pill: the number at every other pill's size and weight, then the calendar
-  /// and the date smaller and medium — «8 📅 22 янв. 2027» (Sasha, 2026-12-08: the number
+  /// and the date smaller and medium — «2 📅 22 янв. 2027» (Sasha, 2026-12-08: the number
   /// was a size of its own, neither 1–3's nor «4–7»'s). One baseline, so the small date
   /// sits on the number's line.
   private var datedLabel: some View {

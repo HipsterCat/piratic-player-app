@@ -979,10 +979,8 @@ struct SeasonsRailView: View {
       case .missingSeasons(let from, let to, _, _, _):
         return SeasonTab(id: entry.id, first: from, last: to, status: .unavailable)
       case .upcomingSeason(let number, let date, let year, _):
-        let episodes = externalMetadata.seasonSummaries
-          .first { $0.seasonNumber == number }?.episodeCount
         return SeasonTab(id: entry.id, first: number, last: number, status: .soon,
-                         premiereDate: date, premiereYear: year, episodeCount: episodes)
+                         premiereDate: date, premiereYear: year)
       case .playable, .unavailable, .placeholder:
         return nil
       }
@@ -1321,7 +1319,7 @@ struct SeasonsRailView: View {
   /// season (Sasha, 2026-10-30).
   private func pick(_ tab: SeasonTab, proxy: ScrollViewProxy) {
 #if !os(tvOS)
-    // One season kino.pub lacks («4 🔒», or the announced «8 📅»): its Info, on «Сезон».
+    // One season kino.pub lacks («4 🔒», or the announced «5 📅»): its Info, on «Сезон».
     // A run («4–7») goes to its seasons' cards (Sasha, 2026-12-08).
     if tab.status != .available, tab.first == tab.last {
       presentSeasonInfo(standInInfo(for: tab))
@@ -4110,8 +4108,12 @@ extension SeasonsRailView {
           }.flatMap { $0 > Date() ? $0 : nil }
           return SeasonTab(id: season.seasonNumber, first: season.seasonNumber, last: season.seasonNumber,
                            status: premiere == nil ? .available : .soon,
-                           premiereDate: premiere, episodeCount: season.episodeCount)
+                           premiereDate: premiere)
         }
+    }
+
+    private static func episodeCount(_ tab: SeasonTab, _ metadata: TitleMetadata) -> Int? {
+      metadata.seasonSummaries.first { $0.seasonNumber == tab.first }?.episodeCount
     }
 
     /// The season that is on now: the next episode's, else the last one out.
@@ -4130,7 +4132,7 @@ extension SeasonsRailView {
         } else {
           SeasonTabStrip(tabs: tabs, selectedID: Self.openingTab(tabs, metadata)?.id, inset: pageInset,
                          title: tabs.count == 1 ? SeasonText(tabs[0].first).formatted(.long) : nil,
-                         count: tabs.count == 1 ? tabs[0].episodeCount.map(String.init) : nil,
+                         count: tabs.count == 1 ? Self.episodeCount(tabs[0], metadata).map(String.init) : nil,
                          onSelect: { _ in })
         }
         ScrollView(.horizontal, showsIndicators: false) {
