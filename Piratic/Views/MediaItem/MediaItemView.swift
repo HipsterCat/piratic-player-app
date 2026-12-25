@@ -554,9 +554,8 @@ struct MediaItemView: View {
 #endif
         } else if !itemModel.hero.itemLoaded && !itemModel.hasPaintedItem {
 #if !os(tvOS)
-          LoadingIndicatorView(delay: .milliseconds(700))
-            // Black on the black page in the light theme otherwise.
-            .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+          // Black on the black page in the light theme otherwise.
+          LoadingIndicatorView(delay: .milliseconds(700), isOverDark: usesBlurredBackdrop)
 #endif
         }
       }
@@ -3652,9 +3651,18 @@ struct MediaItemBlurredBackdrop: View {
       ZStack {
         Color.black
         ZStack {
+          // A card whose picture had not come yet opened a black page: the colours it is known
+          // by, then its smallest copy, which a slow line brings long before the poster.
+          if let colors = placeholder.flatMap(Artwork.colors(for:)) ?? cardColors {
+            ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+          }
+          if let placeholder, Artwork.anyCachedImage(for: placeholder) == nil,
+             let small = Artwork.smallestURL(for: placeholder) {
+            FallbackRemoteImage(urls: [small], contentMode: .fill, size: Self.buffer)
+          }
           if let placeholder, urls.first != placeholder {
             FallbackRemoteImage(urls: [placeholder], contentMode: .fill, size: Self.buffer,
-                                paintsFromMemory: true)
+                                paintsFromMemory: true, paintsAnySize: true)
           }
           // Over the poster, a fetched picture fades in rather than cutting (the colour
           // jump was visible on the 2026-12-03 recording).

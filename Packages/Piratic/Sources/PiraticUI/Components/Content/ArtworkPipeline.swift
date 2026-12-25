@@ -240,6 +240,14 @@ public enum Artwork {
     colorsByRequestURL.set(colors, for: url)
   }
 
+  /// The worker's smallest copy of a picture (a poster's is 8 KB, the card's own 185), for a
+  /// blur that needs no more while the card's is still on its way. Nil for other hosts' files.
+  public static func smallestURL(for url: URL) -> URL? {
+    guard measuresColors(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+    parts.queryItems = (parts.queryItems ?? []).filter { $0.name != "w" } + [URLQueryItem(name: "w", value: "92")]
+    return parts.url
+  }
+
   /// Worker routes that carry colours: `/img/{poster|backdrop|cover}/…`.
   public static func measuresColors(_ url: URL) -> Bool {
     let parts = url.pathComponents
