@@ -13,27 +13,38 @@ import PiraticUI
 extension PlaybackResolver {
   /// Finds the title on Filmix (worker, strict match) and reads its voices as a guest.
   /// Only explicit playback uses the saved account token. A miss leaves `filmixPost` nil.
+  ///
+  /// Asked again each time the title's ids or names become known. What was found stays until
+  /// the new answer is in: dropped meanwhile, it took «Где смотреть» and the focus on its card
+  /// with it (Sasha, 2026-12-25). No answer at all changes nothing either.
   func loadFilmix() {
-    filmixPost = nil
-    guard let identity, !isConcert else { return }
+    guard let identity, !isConcert else {
+      if filmixPost != nil { filmixPost = nil }
+      return
+    }
     let key = identity.filmixKey
     track { [weak self] in
-      let post = await Self.findFilmix(identity)
-      guard let self, self.identity?.filmixKey == key, let post else { return }
+      let post: FilmixPost?
+      do { post = try await Self.askFilmix(identity) } catch { return }
+      guard let self, self.identity?.filmixKey == key, self.filmixPost != post else { return }
       self.filmixPost = post
     }
   }
 
   static func findFilmix(_ identity: MediaIdentity) async -> FilmixPost? {
+    (try? await askFilmix(identity)) ?? nil
+  }
+
+  /// Nil: Filmix does not carry the title. Throws when it could not be asked.
+  static func askFilmix(_ identity: MediaIdentity) async throws -> FilmixPost? {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled, identity.year > 0,
           let base = workerBase,
-          let entry = await FilmixClient.lookup(
+          let entry = try await FilmixClient.lookup(
             base: base, imdb: identity.imdb, kinopoisk: identity.kinopoisk,
             nameRu: identity.title, nameOriginal: identity.originalTitle, year: identity.year,
-            isSeries: identity.isSeries, runtime: identity.runtimeMinutes),
-          let post = try? await FilmixClient.post(id: entry.id, token: nil, deviceID: FilmixAccount.deviceID),
-          !post.isEmpty else { return nil }
-    return post
+            isSeries: identity.isSeries, runtime: identity.runtimeMinutes) else { return nil }
+    let post = try await FilmixClient.post(id: entry.id, token: nil, deviceID: FilmixAccount.deviceID)
+    return post.isEmpty ? nil : post
   }
 
   /// The voices Filmix offers for a film, or an episode (TMDB / TVmaze numbering), Russian

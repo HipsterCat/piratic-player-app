@@ -1,5 +1,5 @@
 @testable import KinoPubBackend
-import PiraticMetadata
+@testable import PiraticMetadata
 import XCTest
 @testable import Piratic
 
@@ -10,7 +10,7 @@ final class PlaybackResolverTests: XCTestCase {
     let resolver = PlaybackResolver(metadataService: MetadataService(sources: []))
     let mediaItem: MediaItem
     let isExternal = false
-    let identity: MediaIdentity? = nil
+    var identity: MediaIdentity?
     let externalMetadata = TitleMetadata()
     let catalogIDs: [String: String] = [:]
     let officialEpisodes = (1...8).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Эпизод \($0)") }
@@ -88,6 +88,26 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(ConnectedEpisodes(servers: servers).source(season: 1, episode: 2), "plex")
     XCTAssertEqual(ConnectedEpisodes(servers: servers, last: "jellyfin").source(season: 1, episode: 2), "jellyfin")
     XCTAssertEqual(ConnectedEpisodes(servers: servers, last: "filmix").source(season: 1, episode: 2), "plex")
+  }
+
+  /// A page learns the title's ids one source at a time and asks Filmix again each time. What
+  /// was found stays meanwhile: without it «Где смотреть» went, and focus flew from its card
+  /// up to Play (Sasha, 2026-12-25).
+  func testFilmixStaysWhileTheTitleIsAskedAgain() {
+    let title = StubTitle(MediaItem.mock())
+    let old = MediaIdentity(mediaItem: title.mediaItem)
+    title.identity = old
+    let post = FilmixPost(id: 81_482, pageURL: nil, movie: [], episodes: [:], blocked: false)
+    title.resolver.filmixPost = post
+    title.changes = []
+
+    title.identity = old.withLinked(imdb: "tt0816692", tmdb: nil)
+    XCTAssertNotEqual(title.identity?.filmixKey, old.filmixKey)
+    title.resolver.identityChanged(from: old)
+
+    XCTAssertEqual(title.resolver.filmixPost, post)
+    XCTAssertFalse(title.changes.contains(.filmix))
+    title.resolver.cancel()
   }
 
   /// The resolver does not keep its title alive, and finds nothing without it.
