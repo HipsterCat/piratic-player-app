@@ -55,8 +55,8 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
-  /// False for a cut without a sound track (ivi's background loop): no speaker, no full
-  /// screen for it (Sasha, 2026-12-10).
+  /// False for a cut without a sound track (ivi's background loop): no speaker for it
+  /// (Sasha, 2026-12-10).
   @Published private(set) var hasSound: Bool = true
   /// Shown full screen (iOS) or in the player window (Mac) — `setFullScreen`.
   @Published private(set) var isExpanded: Bool = false
@@ -1092,7 +1092,8 @@ struct HeroTrailerButtons: ToolbarContent {
   var placement: ToolbarItemPlacement = .primaryAction
 
   var body: some ToolbarContent {
-    // A cut with no sound track has nothing to turn on or to watch full screen.
+    // A cut with no sound track has nothing to turn on; full screen stays, a bar losing both
+    // buttons read as broken (Sasha, 2026-12-26).
     ToolbarItemGroup(placement: placement) {
       if showsSound, trailer.hasSound {
         Button {
