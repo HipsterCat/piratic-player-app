@@ -194,6 +194,11 @@ final class PlaybackResolverTests: XCTestCase {
     title.resolver.filmixPost = FilmixPost(id: 1, pageURL: nil, movie: [],
                                            episodes: [1: [5: [file("ColdFilm", [480])]]], blocked: false)
     XCTAssertEqual(title.resolver.filmixRowFiles.count, 1)
+    // Only for PRO: Filmix would give a clip in its place, so no row.
+    guard FilmixAccount.shared.qualityLimit <= FilmixClient.accountQuality else { return }
+    title.resolver.filmixPost = FilmixPost(id: 1, pageURL: nil, movie: [],
+                                           episodes: [1: [1: [file("HEVC 4K AC3", [2160])]]], blocked: false)
+    XCTAssertFalse(title.resolver.playsInPiratic(.filmix))
   }
 
   /// A saved page is opened once: names the title learns later do not ask for it again.

@@ -460,7 +460,9 @@ enum TSKPreview {
   /// The tinted, vibrant symbol the Settings app shows for its own panes.
   static func symbolView(_ symbol: String) -> UIView? {
     let configuration = UIImage.SymbolConfiguration(pointSize: 400, weight: .thin)
-    guard let image = UIImage(systemName: symbol, withConfiguration: configuration),
+    // The genre symbols are ours, in the app's catalogue, not SF Symbols.
+    guard let image = UIImage(systemName: symbol, withConfiguration: configuration)
+            ?? UIImage(named: symbol, in: nil, with: configuration),
           let cls = TVSettingKit.vibrantImageClass as? UIView.Type else { return nil }
     typealias Init = @convention(c) (AnyObject, Selector, UIImage, NSString) -> UIView?
     let sel = NSSelectorFromString("initWithImage:identifier:")

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Круглые кнопки рядом со «Смотреть», например закладка, теперь одной с ней высоты"
+  ],
+  "en": [
+    "The round buttons beside Play, such as Bookmarks, are now as tall as Play"
+  ]
+}
