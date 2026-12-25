@@ -95,8 +95,22 @@ extension PlaybackResolver {
     if let numbers = title?.primaryEpisodeNumbers { return numbers }
     guard title?.isExternal == true else { return nil }
     await soap4meFilesLoad?.value
-    return Self.episodeToPlay(in: soap4meFiles.filter { !$0.value.isEmpty }.map(\.key),
-                              last: ExternalTitleProgress.last(titleID: titleID))
+    return soap4meNextEpisode
+  }
+
+  /// The same on a page without Кинопаб, among the files known so far.
+  var soap4meNextEpisode: (season: Int, episode: Int)? {
+    Self.episodeToPlay(in: soap4meFiles.filter { !$0.value.isEmpty }.map(\.key),
+                       last: ExternalTitleProgress.last(titleID: titleID))
+  }
+
+  /// The seasons of the series on soap4.me, and how many episodes `season` has there.
+  func soap4meExtent(season: Int) -> (seasons: [Int], episodes: Int) {
+    let keys = soap4meFiles.keys.compactMap { key -> (Int, Int)? in
+      let parts = key.split(separator: "x").compactMap { Int($0) }
+      return parts.count == 2 ? (parts[0], parts[1]) : nil
+    }
+    return (Array(Set(keys.map(\.0))).sorted(), keys.filter { $0.0 == season }.count)
   }
 
   /// The last watched episode while it is unfinished, else the next one there is; the first

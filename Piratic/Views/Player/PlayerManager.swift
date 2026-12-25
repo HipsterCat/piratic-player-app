@@ -1966,7 +1966,9 @@ class PlayerManager: ObservableObject {
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the
     // server instead of being dropped as "too soon after the last one".
+    let leavesExternalTitle = externalTitle != nil
     finalizeCurrentPlayback(clearItem: true, keepsLiveSession: keepsLiveSession)
+    if leavesExternalTitle { ExternalPlaybackChanges.shared.note() }
   }
 
   /// A stream that failed *through our master rewrite* gets one more try without it,
@@ -4810,6 +4812,16 @@ extension PlayerManager {
     if mode == .trailer, let video = item as? ExternalVideo, let page = video.pageURL { return page }
     return piraticWebURL(itemID: item.metadata.id)
   }
+}
+
+/// Another source's film or episode was left: its place, and the voice or file picked in the
+/// player, may differ from what an open title page read of them.
+@MainActor
+@Observable
+final class ExternalPlaybackChanges {
+  static let shared = ExternalPlaybackChanges()
+  private(set) var revision = 0
+  func note() { revision += 1 }
 }
 
 /// Where this device stopped in another source's film or episode that kino.pub doesn't
