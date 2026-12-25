@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Рамка при правом клике в списках серий и загрузок теперь идёт ровно по строке"],
+  "en": ["In episode and download lists, the right-click outline now follows the row exactly"]
+}
