@@ -309,6 +309,9 @@ public enum Artwork {
     /// ``fit``, then a mostly dark logo gets its lightness flipped so it reads over the
     /// dark hero backdrop (``LogoContrastProcessor``). Title logos only.
     case logo
+    /// A studio's or a network's logo as a one-ink stencil without margins
+    /// (``CompanyMarkProcessor``), then ``fit``.
+    case companyMark
   }
 
   /// Largest title-logo slot on this platform, in points. Every logo load (session,
@@ -328,7 +331,7 @@ public enum Artwork {
   /// Longer side we will decode to, in pixels. Matches TMDB's last non-original
   /// token: 1280 for `.fit` / `.logo` (posters / logos), 1920 for `.fill` / `.fillTop` (backdrops).
   public static func maxDecodePixels(for mode: ResizeMode) -> CGFloat {
-    mode == .fit || mode == .logo ? 1280 : 1920
+    mode == .fill || mode == .fillTop ? 1920 : 1280
   }
 
   /// Decode-width step, in points. Nearby display sizes share one Nuke memory entry
@@ -341,7 +344,7 @@ public enum Artwork {
   /// stay as given — logos share ``logoDecodeSize``, and a full-resolution request
   /// is still a full-resolution request.
   public static func bucketedSize(_ size: CGSize, mode: ResizeMode = .fill) -> CGSize {
-    guard size.width > 0, size.height > 0, mode != .logo else { return size }
+    guard size.width > 0, size.height > 0, mode != .logo, mode != .companyMark else { return size }
     let width = (size.width / decodeWidthStep).rounded(.up) * decodeWidthStep
     guard width != size.width else { return size }
     let scale = width / size.width
@@ -398,6 +401,9 @@ public enum Artwork {
     case .logo:
       processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false),
                     LogoContrastProcessor()]
+    case .companyMark:
+      processors = [CompanyMarkProcessor(),
+                    ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false)]
     }
     let pixels = pixelDimensions(box, unit: unit)
     let maxPixel = max(pixels.width, pixels.height)
@@ -407,7 +413,8 @@ public enum Artwork {
       >= HeroStill.minimumPixelWidth
     let check: [any ImageProcessing] = isHero && showsFileSize ? [HeroStillProcessor(wide: plain)] : []
     var request = ImageRequest(url: url, processors: check + processors + srgb + blur)
-    if maxPixel > 0 {
+    // A company's mark is cut out of the whole file and only then made small.
+    if maxPixel > 0, mode != .companyMark {
       request.thumbnail = ImageRequest.ThumbnailOptions(maxPixelSize: Float(maxPixel))
     }
     return request
