@@ -8,6 +8,7 @@
 
 import XCTest
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 @testable import Piratic
 
@@ -211,6 +212,57 @@ final class MediaServersTests: XCTestCase {
     let again = MediaServerPicks(defaults: defaults)
     XCTAssertEqual(again.file(for: 7), .init(id: "1-hd", key: "1080p"))
     XCTAssertNil(again.quality(for: 7))
+  }
+
+  // MARK: - What the title page says before Play
+
+  @MainActor
+  func testThePageNamesTheFileThatOpens() throws {
+    let suite = "MediaServerOpeningTests"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let picks = MediaServerPicks(defaults: defaults)
+    let files = [copy("uhd", width: 3840), copy("hd", width: 1920)]
+    func opening(_ files: [MediaServerCopy], maxLines: Int? = nil) -> String? {
+      MediaServers.opening(of: files, titleID: 7, picks: picks, maxLines: maxLines)
+        .map { "\($0.copy.versionID) \($0.quality?.lines ?? 0)" }
+    }
+    XCTAssertEqual(opening(files), "uhd 0")
+    XCTAssertEqual(opening(files, maxLines: 1080), "hd 0", "the file that fits Settings")
+    XCTAssertEqual(opening([files[0]], maxLines: 1080), "uhd 1080", "the server makes it smaller")
+    picks.record(files[1], for: 7)
+    XCTAssertEqual(opening(files), "hd 0", "the file picked before")
+    picks.recordQuality("720-4000", for: 7)
+    XCTAssertEqual(opening(files), "hd 720")
+    XCTAssertNil(opening([]))
+  }
+
+  func testAPageWithoutKinopubCountsWhatItsSourceHas() {
+    let series = ExternalTitle(tmdbID: 1399, isSeries: true)
+      .item(title: "Сериал", originalTitle: nil, year: 2023, posterURL: nil)
+    var metadata = TitleMetadata()
+    func blocks(_ volume: TitleInfoStripFacts.Volume? = nil, years: String? = nil) -> [String] {
+      TitleInfoStripFacts.textBlocks(mediaItem: series, metadata: metadata, years: years, volume: volume)
+    }
+    let eight = EpisodesLeftText(8)?.formatted() ?? "", six = EpisodesLeftText(6)?.formatted() ?? ""
+    XCTAssertFalse(blocks().contains(eight))
+    metadata.numberOfSeasons = 1
+    metadata.numberOfEpisodes = 8
+    XCTAssertTrue(blocks().contains(eight), "TMDB's count while no source has it")
+    XCTAssertTrue(blocks(.init(seasons: 1, episodes: 6)).contains(six))
+    XCTAssertFalse(blocks(.init(seasons: 1, episodes: 6)).contains(eight))
+    XCTAssertTrue(blocks(.init(seasons: 3, episodes: 6)).contains(SeasonCountText(3)?.formatted() ?? ""))
+    XCTAssertFalse(blocks(years: "2027").contains(eight), "not out yet: nothing to count")
+  }
+
+  @MainActor
+  func testTheSourcesLineTakesThePagesLengthAndAge() {
+    var facts = TitlePlaybackFacts(sourceQuality: nil, captions: false)
+    XCTAssertEqual(ConnectedOpening(playback: facts).line(ratings: ["18+"], runtime: "52 мин").runtime, "52 мин")
+    facts.runtime = "49 мин"
+    let line = ConnectedOpening(playback: facts).line(ratings: ["18+"], runtime: "52 мин")
+    XCTAssertEqual(line.runtime, "49 мин")
+    XCTAssertEqual(line.ratings, ["18+"])
   }
 
   // MARK: - Plex

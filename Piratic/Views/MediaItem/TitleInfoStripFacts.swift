@@ -15,6 +15,29 @@ import PiraticUI
 /// Text blocks and badges for the title info strip / matching modal line.
 enum TitleInfoStripFacts {
 
+  /// How much of a series there is to watch: Кинопаб's seasons; on a page without Кинопаб
+  /// (a stand-in id below zero) what the source Play opens has, else TMDB's count.
+  struct Volume: Equatable {
+    var seasons: Int
+    /// Of the one season, where there is one.
+    var episodes: Int
+
+    init(seasons: Int, episodes: Int) {
+      self.seasons = seasons
+      self.episodes = episodes
+    }
+
+    init?(_ mediaItem: MediaItem) {
+      guard let own = mediaItem.seasons, !own.isEmpty else { return nil }
+      self.init(seasons: own.count, episodes: own.reduce(0) { $0 + $1.episodes.count })
+    }
+
+    init?(_ metadata: TitleMetadata) {
+      guard let episodes = metadata.numberOfEpisodes, episodes > 0 else { return nil }
+      self.init(seasons: metadata.numberOfSeasons ?? 1, episodes: episodes)
+    }
+  }
+
   /// Kind / years / volume / genres / country — same wording as the hero facts line.
   /// `genreLimit` nil → every useful genre (kino.pub returns a handful; do not truncate
   /// when they fit — Sasha, 2026-11-25).
@@ -24,10 +47,11 @@ enum TitleInfoStripFacts {
     genreLimit: Int? = nil,
     showsPlace: Bool = true,
     dropsSeriesKind: Bool = false,
-    years yearsOverride: String? = nil
+    years yearsOverride: String? = nil,
+    volume: Volume? = nil
   ) -> [String] {
     parts(mediaItem: mediaItem, metadata: metadata, showsPlace: showsPlace,
-          dropsSeriesKind: dropsSeriesKind, years: yearsOverride)
+          dropsSeriesKind: dropsSeriesKind, years: yearsOverride, volume: volume)
       .blocks(genreLimit: genreLimit)
   }
 
@@ -39,10 +63,11 @@ enum TitleInfoStripFacts {
     metadata: TitleMetadata,
     showsPlace: Bool = true,
     dropsSeriesKind: Bool = false,
-    years yearsOverride: String? = nil
+    years yearsOverride: String? = nil,
+    volume: Volume? = nil
   ) -> (blocks: [String], genres: String?) {
     let parts = parts(mediaItem: mediaItem, metadata: metadata, showsPlace: showsPlace,
-                      dropsSeriesKind: dropsSeriesKind, years: yearsOverride)
+                      dropsSeriesKind: dropsSeriesKind, years: yearsOverride, volume: volume)
     return (parts.blocks(genreLimit: nil), parts.genreBlock(genreLimit: nil))
   }
 
@@ -55,10 +80,11 @@ enum TitleInfoStripFacts {
     metadata: TitleMetadata,
     showsPlace: Bool = true,
     dropsSeriesKind: Bool = false,
-    years yearsOverride: String? = nil
+    years yearsOverride: String? = nil,
+    volume: Volume? = nil
   ) -> [[String]] {
     let parts = parts(mediaItem: mediaItem, metadata: metadata, showsPlace: showsPlace,
-                      dropsSeriesKind: dropsSeriesKind, years: yearsOverride)
+                      dropsSeriesKind: dropsSeriesKind, years: yearsOverride, volume: volume)
     return (0...parts.genres.count).reversed().map { parts.blocks(genreLimit: $0) }
   }
 
@@ -106,7 +132,8 @@ enum TitleInfoStripFacts {
     metadata: TitleMetadata,
     showsPlace: Bool,
     dropsSeriesKind: Bool,
-    years yearsOverride: String?
+    years yearsOverride: String?,
+    volume: Volume?
   ) -> Parts {
     let card = MediaCard(mediaItem)
     let profile = mediaItem.presentation
@@ -128,11 +155,12 @@ enum TitleInfoStripFacts {
     if !statusJoins, let status { blocks.append(status) }
 
     if isSeries {
-      let seasons = mediaItem.seasons ?? []
-      let episodes = seasons.reduce(0) { $0 + $1.episodes.count }
-      if seasons.count > 1, let text = SeasonCountText(seasons.count)?.formatted() {
+      // A title not out yet (`yearsOverride`) has no episodes to count.
+      let external = mediaItem.id < 0 && yearsOverride == nil ? volume ?? Volume(metadata) : nil
+      let counted = Volume(mediaItem) ?? external
+      if let seasons = counted?.seasons, seasons > 1, let text = SeasonCountText(seasons)?.formatted() {
         blocks.append(text)
-      } else if let text = EpisodesLeftText(episodes)?.formatted() {
+      } else if let text = EpisodesLeftText(counted?.episodes)?.formatted() {
         blocks.append(text)
       }
     }
@@ -301,6 +329,31 @@ struct TitlePlaybackFacts: Equatable {
   private static func hasViewerSubtitles(mediaItem: MediaItem, viewer: [String]) -> Bool {
     let keys = Set(mediaItem.subtitleLanguageGroups(preferredLanguages: mediaItemPreferredLanguages()).map(\.key))
     return viewer.contains(where: keys.contains)
+  }
+}
+
+/// What Play opens on a page without Кинопаб, from the connected source that has it (Sasha,
+/// 2026-12-25: «где качество и параметры звука которые включатся? где длительность? или
+/// количество серий… когда нет кинопаба то другой источник»). The hero and the Info sheet
+/// read it.
+struct ConnectedOpening: Equatable {
+  /// The file's length, quality and voice; only the length until the source has named its file.
+  var playback: TitlePlaybackFacts
+  /// How much of a series the source has.
+  var volume: TitleInfoStripFacts.Volume?
+
+  /// The playback line with the marks Settings leaves on, closed by the page's age `ratings`.
+  @MainActor
+  func line(ratings: [String], runtime fallback: String?) -> TitlePlaybackFacts {
+    var line = playback
+    if !MediaItemDisplayPreferences.showQualityBadges {
+      line.quality = []
+      line.range = nil
+    }
+    line.captions = line.captions && MediaItemDisplayPreferences.showCaptionsBadge
+    line.runtime = line.runtime ?? fallback
+    line.ratings = ratings
+    return line
   }
 }
 

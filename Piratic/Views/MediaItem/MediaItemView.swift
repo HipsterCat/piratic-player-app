@@ -1462,7 +1462,8 @@ struct MediaItemView: View {
   /// collection does that itself when the hero takes focus.
   private func detailHero(focus: FocusState<MediaItemFocusTarget?>.Binding,
                           onFocusEntered: (() -> Void)?) -> some View {
-          MediaItemHeroView(mediaItem: itemModel.hero.mediaItem,
+          let connected = connectedSource
+          return MediaItemHeroView(mediaItem: itemModel.hero.mediaItem,
                             focus: focus,
                             trailer: trailer,
                             phase: itemModel.heroPhase,
@@ -1535,7 +1536,8 @@ struct MediaItemView: View {
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             whereToWatchSignIn: whereToWatchSignIn,
                             whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
-                            playFromConnectedSource: playFromConnectedSource,
+                            playFromConnectedSource: connected?.play,
+                            connectedOpening: connected.map(opening(of:)),
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
@@ -1552,6 +1554,12 @@ struct MediaItemView: View {
                             pageBottomInset: heroPageBottomInset)
       .id(Self.heroAnchor)
       .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
+      // The file Play opens from the viewer's own server, named above the button.
+      .task(id: connected?.probe) {
+        guard let connected, connected.server != nil else { return }
+        itemModel.resolver.probeServers(season: connected.episode?.season, episode: connected.episode?.episode,
+                                        only: connected.id)
+      }
   }
 
   /// The details call failed under a hero painted from the card: what went wrong and
@@ -2055,7 +2063,8 @@ struct MediaItemView: View {
                       originalTitle: itemModel.hero.mediaItem.originalTitle != itemModel.hero.mediaItem.displayTitle
                         ? itemModel.hero.mediaItem.originalTitle : nil,
                       summary: MediaItemSynopsisSummary(mediaItem: itemModel.hero.mediaItem,
-                                                        metadata: itemModel.hero.externalMetadata)),
+                                                        metadata: itemModel.hero.externalMetadata,
+                                                        connected: connectedSource.map(opening(of:)))),
                     imdbID: itemModel.hero.mediaItem.imdb,
                     seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
                     seriesServiceScores: { [itemModel] in await itemModel.seriesServiceScores() },
@@ -2570,22 +2579,11 @@ struct MediaItemView: View {
         // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
         // пишешь»): its best quality, voice-over and/or original, subtitles; and the seasons.
         let files = itemModel.resolver.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
-        var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
-                                       captions: files.contains { $0.translate == 2 || $0.translate == 3 })
-        // Written like Кинопаб's line (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian
-        // dub, «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг». Of the
-        // file that opens alone.
-        let voiced = file.translate == 3 || file.translate == 4
-        facts.say(voiced ? OpeningVoice(language: OpeningVoice.shortLanguage("ru"), voicing: "DUB")
-                    : OpeningVoice(language: itemModel.hero.externalMetadata.titleLanguages.originalKey
-                                     .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
+        let facts = soap4meFacts(files, opening: file)
+        let extent = itemModel.resolver.soap4meExtent(season: numbers.season)
         var counted = LampacSourceFacts(state: .found)
-        let keys = itemModel.resolver.soap4meFiles.keys.compactMap { key -> (Int, Int)? in
-          let parts = key.split(separator: "x").compactMap { Int($0) }
-          return parts.count == 2 ? (parts[0], parts[1]) : nil
-        }
-        counted.seasons = Array(Set(keys.map(\.0))).sorted()
-        counted.episodes = keys.filter { $0.0 == numbers.season }.count
+        counted.seasons = extent.seasons
+        counted.episodes = extent.episodes
         sources.append(VersionSource(
           id: "soap4me", name: "soap4.me",
           facts: facts,
@@ -2921,6 +2919,19 @@ struct MediaItemView: View {
     }
   }
 
+  /// soap4.me's line: the best quality and the subtitles of `files`, the voice of the one that
+  /// opens. Written like Кинопаб's (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian dub,
+  /// «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг».
+  private func soap4meFacts(_ files: [Soap4mePlayback.File], opening file: Soap4mePlayback.File) -> TitlePlaybackFacts {
+    var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
+                                   captions: files.contains { $0.translate == 2 || $0.translate == 3 })
+    let voiced = file.translate == 3 || file.translate == 4
+    facts.say(voiced ? OpeningVoice(language: OpeningVoice.shortLanguage("ru"), voicing: "DUB")
+                : OpeningVoice(language: itemModel.hero.externalMetadata.titleLanguages.originalKey
+                                 .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
+    return facts
+  }
+
   /// A server's file as marks: its quality and HDR, the voice it opens with, CC.
   private static func serverFacts(_ copy: MediaServerCopy, titleID: Int, quality: String?) -> TitlePlaybackFacts {
     var line = TitlePlaybackFacts(sourceQuality: quality, captions: copy.hasSubtitles)
@@ -3160,29 +3171,94 @@ struct MediaItemView: View {
   /// Play on a page opened without Кинопаб (Sasha, 2026-12-25, card «Сразу включать, значок ▶»):
   /// the film, or the episode to go on with, from a connected source that has it. The source
   /// last picked for the title goes first. Nil when none has it.
-  private var playFromConnectedSource: (() async -> Void)? {
+  private var connectedSource: ConnectedSource? {
     guard itemModel.isExternal, !itemModel.hero.isUnreleased else { return nil }
-    var sources: [(id: String, play: () async -> Void)] = []
+    // Read so that a closed player's new place, voice or file is named here at once.
+    _ = ExternalPlaybackChanges.shared.revision
+    var sources: [ConnectedSource] = []
     let isSeries = itemModel.hero.mediaItem.isSeriesTitle
     for title in itemModel.resolver.serverTitles {
       let offer = WatchOffer.server(title.source.kind)
       let id = offer.provider.id
+      var numbers: EpisodeNumbers?
       if isSeries {
         guard let next = itemModel.resolver.serverEpisodeToPlay(id),
               itemModel.resolver.serverHas(id, season: next.season, episode: next.episode) else { continue }
+        numbers = EpisodeNumbers(season: next.season, episode: next.episode)
       }
-      sources.append((id, { playResolved(await resolveFromServer(offer)) }))
+      sources.append(ConnectedSource(id: id, episode: numbers, server: title,
+                                     play: { playResolved(await resolveFromServer(offer)) }))
     }
     if isSeries {
       if itemModel.resolver.canPlayFromSoap4me, itemModel.resolver.soap4meFiles.contains(where: { !$0.value.isEmpty }) {
-        sources.append(("soap4me", { playResolved(await resolveSoap4meSeries()) }))
+        let next = itemModel.resolver.soap4meNextEpisode
+        sources.append(ConnectedSource(id: "soap4me",
+                                       episode: next.map { EpisodeNumbers(season: $0.season, episode: $0.episode) },
+                                       play: { playResolved(await resolveSoap4meSeries()) }))
       }
     } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
               itemModel.resolver.playsSoap4meInApp(offer) {
-      sources.append(("soap4me", { playResolved(await resolveServiceInApp(offer)) }))
+      sources.append(ConnectedSource(id: "soap4me", play: { playResolved(await resolveServiceInApp(offer)) }))
     }
     let last = VersionSourceMemory.last(for: itemModel.hero.mediaItem.id)
-    return (sources.first { $0.id == last } ?? sources.first)?.play
+    return sources.first { $0.id == last } ?? sources.first
+  }
+
+  /// The connected source Play opens on a page without Кинопаб.
+  private struct ConnectedSource {
+    let id: String
+    /// The episode it opens; nil for a film.
+    var episode: EpisodeNumbers?
+    /// The title on the viewer's own server, when it is one.
+    var server: MediaServerTitle?
+    let play: () async -> Void
+
+    /// What the server is asked about; asked again when its answer about the title changes.
+    var probe: Probe? { server.map { Probe(server: $0, episode: episode) } }
+
+    struct Probe: Hashable {
+      let server: MediaServerTitle
+      let episode: EpisodeNumbers?
+    }
+  }
+
+  /// What that source's Play opens, for the lines above the button: the very file, as Кинопаб's
+  /// line names its own, and how much of the series the source has.
+  private func opening(of source: ConnectedSource) -> ConnectedOpening {
+    let resolver = itemModel.resolver
+    let season = source.episode?.season, episode = source.episode?.episode
+    var facts = TitlePlaybackFacts(sourceQuality: nil, captions: false)
+    var seconds: TimeInterval?
+    var volume: TitleInfoStripFacts.Volume?
+    func count(_ extent: (Int) -> (seasons: [Int], episodes: Int)) {
+      guard let season else { return }
+      let seasons = extent(season).seasons.filter { $0 > 0 }
+      volume = .init(seasons: seasons.count, episodes: extent(seasons.first ?? season).episodes)
+    }
+    if source.server != nil {
+      if let (copy, quality) = resolver.serverOpening(source.id, season: season, episode: episode) {
+        facts = Self.serverFacts(copy, titleID: itemModel.hero.mediaItem.id,
+                                 quality: quality.map { TitlePlaybackFacts.mark(lines: $0.lines) } ?? copy.qualityMark)
+        // A picture the server makes smaller loses its HDR.
+        if quality != nil { facts.range = nil }
+        seconds = copy.duration
+      }
+      count { resolver.serverExtent(source.id, season: $0) }
+    } else if let season, let episode {
+      if let file = resolver.soap4meDefaultFile(season: season, episode: episode) {
+        facts = soap4meFacts([file], opening: file)
+      }
+      count { resolver.soap4meExtent(season: $0) }
+    }
+    if seconds ?? 0 <= 0, let season, let episode {
+      seconds = itemModel.officialEpisodes
+        .first { $0.seasonNumber == season && $0.episodeNumber == episode }?
+        .runtime.map { TimeInterval($0 * 60) }
+    }
+    facts.runtime = seconds.flatMap {
+      $0 > 0 ? RuntimeText(seconds: $0).formatted(MediaItemHeroView.runtimeLength) : nil
+    }
+    return ConnectedOpening(playback: facts, volume: volume)
   }
 
   /// The Lampac source a «Где смотреть» row or card named (`lampacPick`), else any in order.
@@ -4004,7 +4080,7 @@ private struct VersionsScrollAnchor: ViewModifier {
 #endif
 
 /// A season and an episode, TMDB / TVmaze numbering.
-private struct EpisodeNumbers: Equatable {
+private struct EpisodeNumbers: Hashable {
   let season: Int
   let episode: Int
 }

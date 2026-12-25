@@ -121,10 +121,22 @@ extension PlaybackResolver {
     return (Set(episodes.map(\.season)).filter { $0 > 0 }.sorted(), Set(numbers).count)
   }
 
+  /// What the server's Play opens of the film or episode: the file and the picture asked for.
+  /// Nil until `probeServers` has its answer.
+  func serverOpening(_ sourceID: String, season: Int?, episode: Int?) -> (copy: MediaServerCopy, quality: MediaServerQuality?)? {
+    let key = ServerFileKey(sourceID: sourceID, season: season, episode: episode)
+    guard case .found(let copies) = serverFiles[key],
+          let opening = MediaServers.opening(of: copies, titleID: titleID) else { return nil }
+    guard let source = serverTitle(sourceID, season: season, episode: episode)?.source,
+          (TVSourceStore.shared.source(id: source.id) ?? source).place == .relay else { return opening }
+    // Plex's relay sends its own small picture, whatever was asked for.
+    return (opening.copy, PlexServerClient.relayQuality(for: opening.copy))
+  }
+
   /// Asks every server what file it has of the film or this episode: quality, voices,
-  /// subtitles, for its row in «Выберите версию».
-  func probeServers(season: Int?, episode: Int?) {
-    for title in serverTitles {
+  /// subtitles, for its row in «Выберите версию». `only`: one service, the one Play opens.
+  func probeServers(season: Int?, episode: Int?, only service: String? = nil) {
+    for title in serverTitles where service == nil || title.source.kind.rawValue == service {
       let sourceID = title.source.kind.rawValue
       let key = ServerFileKey(sourceID: sourceID, season: season, episode: episode)
       // One that did not answer is asked again with the next opening.

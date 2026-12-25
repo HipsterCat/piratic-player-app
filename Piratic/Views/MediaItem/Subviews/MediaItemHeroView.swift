@@ -1087,6 +1087,8 @@ struct MediaItemHeroView: View {
   /// Plays such a title from a connected source that has it (soap4.me, the viewer's own
   /// server). Nil: Play is the magnifying glass and opens «Где смотреть».
   var playFromConnectedSource: (() async -> Void)? = nil
+  /// What it opens: the playback line and the count of episodes speak of it.
+  var connectedOpening: ConnectedOpening? = nil
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
@@ -1885,7 +1887,8 @@ struct MediaItemHeroView: View {
               centered: true,
               focus: $focus,
               popupSubtitle: popupOriginalTitle,
-              summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+              summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
+                                                connected: connectedOpening),
               onOpen: episodeInfoAction,
               openRequest: infoOpenRequest
             )
@@ -2734,7 +2737,8 @@ struct MediaItemHeroView: View {
           centered: centersColumn,
           focus: $focus,
           popupSubtitle: popupOriginalTitle,
-          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+          summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
+                                                connected: connectedOpening),
           onOpen: episodeInfoAction,
           openRequest: infoOpenRequest
         )
@@ -3052,7 +3056,8 @@ struct MediaItemHeroView: View {
         focus: $focus,
         allowsFocus: MediaItemHeroFocusPolicy.plotAllowsFocus(entryLanded: actionEntryClaimed),
         popupSubtitle: popupOriginalTitle,
-        summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+        summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
+                                                connected: connectedOpening),
         onOpen: episodeInfoAction
       )
       .padding(.vertical, Self.contentSpacing / 2)
@@ -3066,7 +3071,8 @@ struct MediaItemHeroView: View {
         maxLines: tabletHeroLineLimit,
         focus: $focus,
         popupSubtitle: popupOriginalTitle,
-        summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata),
+        summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
+                                                connected: connectedOpening),
         onOpen: episodeInfoAction,
         openRequest: infoOpenRequest
       )
@@ -3614,7 +3620,8 @@ struct MediaItemHeroView: View {
           metadata: externalMetadata,
           showsPlace: !captionCarriesCountry,
           dropsSeriesKind: centersColumn,
-          years: upcomingReleaseText
+          years: upcomingReleaseText,
+          volume: connectedOpening?.volume
         )
     let blocks = facts.blocks
     // On a phone the age rating closes the playback line instead (Sasha, 2026-11-16).
@@ -3721,7 +3728,8 @@ struct MediaItemHeroView: View {
       genreLimit: genreLimit,
       showsPlace: showsPlace,
       dropsSeriesKind: centersColumn,
-      years: upcomingReleaseText
+      years: upcomingReleaseText,
+      volume: connectedOpening?.volume
     )
   }
 
@@ -3741,7 +3749,8 @@ struct MediaItemHeroView: View {
       metadata: externalMetadata,
       showsPlace: false,
       dropsSeriesKind: centersColumn,
-      years: upcomingReleaseText
+      years: upcomingReleaseText,
+      volume: connectedOpening?.volume
     )
     ViewThatFits(in: .horizontal) {
       // Keyed by genre count, as before: the same count keeps its identity when genres arrive.
@@ -4036,10 +4045,11 @@ struct MediaItemHeroView: View {
   }
 
   private var playbackFacts: TitlePlaybackFacts {
-    TitlePlaybackFacts(
+    let ratings = playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : []
+    if let connectedOpening { return connectedOpening.line(ratings: ratings, runtime: runtimeText) }
+    return TitlePlaybackFacts(
       mediaItem: mediaItem, metadata: externalMetadata, runtime: runtimeText,
-      ratings: playbackLineCarriesAge ? MediaItemDisplayPreferences.ageRatingsForInfoStrip(ageRating) : [],
-      opening: runtimeVersion)
+      ratings: ratings, opening: runtimeVersion)
   }
 
   @ViewBuilder
