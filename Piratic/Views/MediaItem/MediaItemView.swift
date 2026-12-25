@@ -902,6 +902,19 @@ struct MediaItemView: View {
         guard let video = await itemModel.resolver.filmixPlay(translation: nil).video else { return }
         showExternalPlayer(video)
       }
+      // `-PIRATICPlayServer YES`, likewise: the copy on the viewer's own server, with the log
+      // naming what came of it. `fail`: the alert of a file the server could not convert.
+      .task(id: itemModel.resolver.serverTitles.first?.source.id) {
+        guard let mode = UserDefaults.standard.string(forKey: "PIRATICPlayServer"), !Self.debugPlayedFilmix,
+              let kind = itemModel.resolver.serverTitles.first?.source.kind else { return }
+        Self.debugPlayedFilmix = true
+        if mode == "fail", let url = URL(string: "https://server.example/file.mkv") {
+          playResolved(.serverFailed(ServerPlayFailure(source: kind.title, reason: .conversionFailed(500),
+                                                       file: .init(url: url, format: "MKV, H.264"))))
+        } else {
+          playResolved(await resolveFromServer(.server(kind)))
+        }
+      }
 #endif
       // A Plex or Jellyfin server connected while the page is open: ask it now.
       .onChange(of: TVSourceStore.shared.servers.map(\.id)) { itemModel.resolver.serversChanged() }
