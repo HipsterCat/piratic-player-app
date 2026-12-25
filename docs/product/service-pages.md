@@ -28,5 +28,12 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Главная
 
-Decided: it is common to all services. Until that is built it keeps Кинопаб's shelves, so for a
-signed-in viewer it repeats Кинопаб's page.
+Common to all services, with or without Кинопаб. Code: `HomeMix`, `HomeCatalog.isHome`.
+
+- Banner, Продолжить (every source), «Новые серии», «Новинки», «Трейлеры и тизеры». Without
+  Кинопаб TMDB's charts stay around them.
+- «Новые серии» and «Новинки» are one row each out of the services ticked in the menu, taken in
+  turns in the menu's order, every title once, with no service named. Shikimori and Trakt have
+  no list by date and add nothing. «Новинки» leaves out titles older than last year.
+- Кинопаб's shelves are on its own page, whose banner is Кинопаб's latest 4K, not Home's chart.
+  Apple TV with the tabs on top has no service pages, so there Home keeps them under the common rows.

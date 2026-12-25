@@ -131,7 +131,7 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   private var markScale: CGFloat { self == .shikimori ? 1.35 : 1 }
 
 #if os(tvOS)
-  private static let markSide: CGFloat = 40
+  private static let markSide: CGFloat = 30
 #elseif os(macOS)
   private static let markSide: CGFloat = 16
 #else

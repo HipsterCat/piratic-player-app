@@ -355,3 +355,50 @@ struct StreamingService: Identifiable, Hashable {
     path(for: contentType).map { .tmdbList(path: $0, title: name, coming: false) }
   }
 }
+
+/// Home's rows common to every service: each takes the matching list of every service
+/// ticked in the menu (Sasha, 2026-12-25). `docs/product/service-pages.md`.
+enum HomeMix: CaseIterable, Hashable, Sendable {
+  case newEpisodes, novelties
+
+  var rowID: String {
+    switch self {
+    case .newEpisodes: "home-new-episodes"
+    case .novelties: "home-novelties"
+    }
+  }
+
+  var titleKey: String {
+    switch self {
+    case .newEpisodes: "NewEpisodesTitle"
+    case .novelties: "Новинки"
+    }
+  }
+
+  /// Кинопаб's part: a shelf of its own page (`HomeCatalog.homeSectionSpecsByID`).
+  var kinopubSection: String {
+    switch self {
+    case .newEpisodes: "recently-updated"
+    case .novelties: "fresh"
+    }
+  }
+
+  /// The worker's lists by service. Shikimori and Trakt have charts only, nothing by date.
+  func paths(of service: ServicePage) -> [String] {
+    switch (self, service) {
+    case (.newEpisodes, .soap4me): ["v1/lists/soap4me/series"]
+    case (.novelties, .soap4me): ["v1/lists/soap4me/movies"]
+    case (.novelties, .myAnimeList): ["v1/lists/mal/season"]
+    case (.novelties, .ivi): ["v1/lists/ivi/films-new", "v1/lists/ivi/series-new"]
+    default: []
+    }
+  }
+
+  /// A service also calls new what it has only just added: an old film is not news here.
+  func admits(_ card: MediaCard) -> Bool {
+    switch self {
+    case .newEpisodes: card.isSeries
+    case .novelties: card.year.map { $0 >= HomeCatalog.lastYear } ?? true
+    }
+  }
+}
