@@ -106,6 +106,7 @@ final class ServerContinue {
   /// nobody sees the row then.
   func refresh(olderThan age: TimeInterval = freshness) async {
     startWatching()
+    await MediaServers.shared.readKept()
     if let refreshing { return await refreshing.value }
     guard PlaybackSession.shared.currentManager == nil else { return }
     let sources = TVSourceStore.shared.servers
@@ -137,10 +138,19 @@ final class ServerContinue {
     }
     let counted = await nameTitles()
     await nameEpisodes()
+    readAhead()
     guard places != before || counted else { return }
     save()
     // Home repaints as it does for a fresher list: once the player is gone, if one is up.
     NotificationCenter.default.post(name: .continueWatchingReplaced, object: nil)
+  }
+
+  /// The latest places' episodes and files, behind the row.
+  private func readAhead() {
+    let latest = TVSourceStore.shared.servers.flatMap { source in
+      (places[source.id] ?? []).filter { !isDismissed($0.place) }.map { (source: source, place: $0.place) }
+    }.sorted { $0.place.playedAt > $1.place.playedAt }
+    Task { await MediaServers.shared.readAhead(latest) }
   }
 
   /// Every read asks: a title kino.pub got since goes by its card there. The client keeps an

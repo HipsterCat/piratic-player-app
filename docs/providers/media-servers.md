@@ -27,8 +27,24 @@ library. `guid=imdb://…` finds nothing there, and a library on the old agents 
 empty answer falls back to the index below.
 
 Neither has a lookup by catalogue id that every version answers, so the ids of the whole library are
-read in pages of 500 and kept in memory for 10 minutes; a known title is answered at once and the
-list read again behind it. A server that did not answer is left alone for a minute.
+read in pages of 500 and kept; a known title is answered at once and a list older than 10 minutes is
+read again behind it. A server that did not answer is left alone for a minute.
+
+### The library on the device
+
+`MediaServerCache` keeps two JSON files a server in `Caches/MediaServers`: the ids of its films and
+series, and the episodes and files read so far (300 series, 500 items). A page and a card's Play answer
+from them at once, then the server corrects them. They go with the server when it is removed.
+
+- Never in them: an address, a token, the server's name, subtitle links (they carry a token), the place.
+- A server that does not answer still has what it had: its row stays, and says so when pressed and in
+  «Выберите версию».
+- What is known may be wrong: a file that is not there any more is looked for once more, by the
+  server's fresh list, before «не находит файл».
+- After «Продолжить» is read, the episodes and files of its first 8 places are read ahead, and the
+  whole lists when they are older than 6 hours, never while something plays.
+- Before a stream is asked for, the server is asked whether it is on (`/identity`,
+  `/System/Info/Public`, 4 s): one that is off is told within seconds.
 
 | | Plex | Jellyfin |
 | --- | --- | --- |
