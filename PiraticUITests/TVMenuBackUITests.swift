@@ -272,7 +272,7 @@ final class TVMenuBackUITests: XCTestCase {
       let target = row(id)
       func on(_ e: XCUIElement) -> Bool { e.exists && e.hasFocus }
       for _ in 0..<10 where !on(target) {
-        let ids = ["watchlist", "unwatched", "allBookmarks", "folder:9906001", "folder:9906002", "downloads", "history"]
+        let ids = ["watchlist", "unwatched", "folder:9906001", "folder:9906002", "downloads", "history"]
         let current = ids.firstIndex { on(row($0)) }
         guard let current, let goal = ids.firstIndex(of: id) else { press(.left); continue }
         press(goal > current ? .down : .up, wait: 1.2)
