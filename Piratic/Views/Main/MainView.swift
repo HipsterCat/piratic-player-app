@@ -6,7 +6,7 @@ import PiraticMetadata
 /// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as
 /// the root of the tab's `RouteStack`.
 ///
-/// The stack is here, not in `MainView`: the page observes its catalog, which publishes
+/// The stack is here, not in `MainView`: the page observes its catalog, which updates
 /// many times while a launch fills the rows (cache, then each shelf, then artwork), and
 /// a stack built in the page's body was rebuilt on every one of them — on a guest
 /// launch, twice within 2 ms. Two rebuilds in one frame is what SwiftUI warns about as
@@ -102,7 +102,8 @@ struct MainView: View {
 #endif
 
   private let tab: NavigationTabs
-  @StateObject private var catalog: HomeCatalog
+  @State private var catalogStorage: LazyModel<HomeCatalog>
+  private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   /// The guest banner's «Смотреть»: «Где смотреть» over Home (`openGuestTitle`).
   @StateObject private var guestWhereToWatch = GuestWhereToWatch()
@@ -200,7 +201,7 @@ struct MainView: View {
     self.tab = tab
     self.settings = settings
     self.isPushed = isPushed
-    _catalog = StateObject(wrappedValue: catalog())
+    _catalogStorage = State(wrappedValue: LazyModel(catalog))
   }
 
   private var title: LocalizedStringKey {
@@ -284,6 +285,11 @@ struct MainView: View {
         // run again, so a row older than its minute is asked for here.
         if catalog.includesContinueWatching {
           Task { await catalog.refreshContinueWatching(onlyIfStale: true) }
+        }
+        // A shelf or the hero that failed on the last fetch is asked again; `.task`
+        // does not re-run, and a hole should not wait for pull-to-refresh.
+        if catalog.hasFailedLoads {
+          Task { await catalog.fetch() }
         }
         flushWatchMarks()
       }

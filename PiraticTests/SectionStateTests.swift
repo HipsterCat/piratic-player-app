@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import Observation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
@@ -121,6 +122,56 @@ final class SectionStateTests: XCTestCase {
     cache.keep(only: [], on: .search)
     _ = cache.model(tab: .search, itemID: 7, make: make)
     XCTAssertEqual(made, 2)
+  }
+
+  /// Watched pressed just before Back: the page's loads stop, the action goes on to its end.
+  func testAnActionOutlivesThePageAndItsLoads() async {
+    let cache = MediaItemModelCache()
+    let model = cache.model(tab: .search, itemID: 11) {
+      MediaItemModel(mediaItemId: 11, itemsService: VideoContentServiceMock(),
+                     downloadManager: AppContext.shared.downloadManager,
+                     linkProvider: AppRoutesLinkProvider(),
+                     errorHandler: ErrorHandler())
+    }
+    var actionWasCut = true
+    var loadWasCut = false
+    let action = model.runUserAction { _ in
+      try? await Task.sleep(for: .milliseconds(100))
+      actionWasCut = Task.isCancelled
+    }
+    let load = model.trackPageTask(.load) {
+      try? await Task.sleep(for: .seconds(30))
+      loadWasCut = Task.isCancelled
+    }
+    await Task.yield()
+    cache.keep(only: [], on: .search)
+    await action.value
+    await load.value
+    XCTAssertFalse(actionWasCut)
+    XCTAssertTrue(loadWasCut || load.isCancelled)
+  }
+
+  /// A page asked again keeps the sources it asks once per title (soap4.me, Plex, Lampac).
+  func testAReloadKeepsTheSourcesOnTheirWay() async {
+    let model = MediaItemModel(mediaItemId: 12, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler())
+    let source = model.trackPageTask { try? await Task.sleep(for: .milliseconds(100)) }
+    let load = model.trackPageTask(.load) { try? await Task.sleep(for: .seconds(30)) }
+    model.fetchData()
+    XCTAssertFalse(source.isCancelled)
+    XCTAssertTrue(load.isCancelled)
+    model.cancelPageLoads()
+  }
+
+  /// `@State` builds its value on every init of the view; the model behind it is built once.
+  func testLazyModelIsMadeOnFirstUseOnly() {
+    var made = 0
+    let lazy = LazyModel { made += 1; return NSObject() }
+    XCTAssertEqual(made, 0)
+    XCTAssertTrue(lazy.value === lazy.value)
+    XCTAssertEqual(made, 1)
   }
 
   /// The memory a page scrolls with outlives the page itself.
@@ -265,14 +316,13 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(value(again, .trakt), 7, "drawn before anything is asked")
     XCTAssertEqual(value(again, .must), 6)
     XCTAssertEqual(again.mediaItem.plot, "Plot")
-    var blinked = false
-    let watch = again.$externalMetadata.sink { if $0.externalRatings.count < 2 { blinked = true } }
+    let watch = RatingsBlinkWatch(again)
+    watch.arm()
     again.fetchData()
     XCTAssertTrue(again.externalMetadataLoaded)
     try await waitUntil { value(again, .trakt) == 8 }
     XCTAssertEqual(value(again, .must), 6, "a source that failed keeps its last score")
-    XCTAssertFalse(blinked)
-    watch.cancel()
+    XCTAssertFalse(watch.blinked)
   }
 
   /// The memory holds the last titles only.
@@ -413,6 +463,23 @@ final class SectionStateTests: XCTestCase {
 
     model.toggleWatched(episode: second, season: season)
     XCTAssertEqual(model.mediaItem.seasons?[0].episodes.map(\.isWatched), [true, false, false])
+  }
+}
+
+/// Re-arms `withObservationTracking` so a ratings blink during refetch is seen.
+@MainActor
+private final class RatingsBlinkWatch {
+  var blinked = false
+  private let model: MediaItemModel
+
+  init(_ model: MediaItemModel) { self.model = model }
+
+  func arm() {
+    withObservationTracking {
+      if model.externalMetadata.externalRatings.count < 2 { blinked = true }
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.arm() }
+    }
   }
 }
 

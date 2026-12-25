@@ -540,6 +540,7 @@ final class TVPageBannerCell: UICollectionViewCell {
       .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.bold]
     ])
     label.font = UIFont(descriptor: boldDesc, size: font.pointSize)
+    label.adjustsFontForContentSizeCategory = true
     label.text = rating.formatted
 
     if rating.tier == .awarded {

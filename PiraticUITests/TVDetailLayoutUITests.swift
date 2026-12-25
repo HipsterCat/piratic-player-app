@@ -70,16 +70,17 @@ final class TVDetailLayoutUITests: XCTestCase {
     try waitForHeroFocus()
     for _ in 1...9 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.9) }
     note("bottom")
-    XCTAssertTrue(detailPageHasFocus, "the walk down never reached the sections: \(focusedDescription)")
+    // The hero is a section of the same collection: the control tells which part has focus.
+    XCTAssertTrue(detailPageHasFocus && !heroHasFocus,
+                  "the walk down never reached the sections: \(focusedDescription)")
     for step in 1...10 {
       XCUIRemote.shared.press(.up)
       Thread.sleep(forTimeInterval: 0.9)
       note("up \(step)")
-      if !detailPageHasFocus { break }
+      if heroHasFocus { break }
     }
     try shoot("up-end")
-    XCTAssertFalse(detailPageHasFocus, "Up never got out of the sections: \(focusedDescription)")
-    XCTAssertFalse(focusedDescription == "nothing", "focus was lost on the way up")
+    XCTAssertTrue(heroHasFocus, "Up never got back to the hero: \(focusedDescription)")
   }
 
   func testReviewOnTheTitleOpensItsFullTextAndRestoresFocus() throws {
@@ -216,9 +217,9 @@ final class TVDetailLayoutUITests: XCTestCase {
   /// - Up from the tabs is the hero's main button, and Down again is the episode you left —
   ///   the rail is where you left it (only reopening the page puts it back on S2E4).
   func testSeasonRailFocusWalk() throws {
-    // Numbered tabs (`TVSeasonRail`). Rivulet is off; the same Down/Menu walk on the
-    // numbered rail is `TVDetailPageUITests.testSeasonRailDownKeepsFocusOnScreen`.
-    launch("seasonStrip", extra: ["-featureFlag.rivuletSeasonRail", "<false/>"])
+    // Numbered tabs (`TVSeasonRail`). The same Down/Menu walk is
+    // `TVDetailPageUITests.testSeasonRailDownKeepsFocusOnScreen`.
+    launch("seasonStrip")
     try waitForHeroFocus()
     try shoot("seasons-00-open")
 
@@ -284,7 +285,7 @@ final class TVDetailLayoutUITests: XCTestCase {
 
   /// Focused playable episode shows the centre Play glyph (checklist play-on-focus).
   func testSeasonRailPlayGlyphOnFocus() throws {
-    launch("seasonStrip", extra: ["-featureFlag.rivuletSeasonRail", "<false/>"])
+    launch("seasonStrip")
     try waitForHeroFocus()
     let s2e4 = railItem(season: 2, number: 4)
     XCTAssertTrue(s2e4.waitForExistence(timeout: 15),
@@ -309,8 +310,8 @@ final class TVDetailLayoutUITests: XCTestCase {
                      .matching(NSPredicate(format: "identifier BEGINSWITH %@", "piratic.season.tab.")).firstMatch.exists,
                    "a one-season show has a season tab to press")
     let onEpisode = app.descendants(matching: .any).matching(NSPredicate(
-      format: "(identifier BEGINSWITH %@ OR identifier BEGINSWITH %@) AND hasFocus == true",
-      "piratic.rail.item.", "piratic.rivulet.still.")).firstMatch
+      format: "identifier BEGINSWITH %@ AND hasFocus == true",
+      "piratic.rail.item.")).firstMatch
     XCTAssertTrue(onEpisode.exists,
                   "Down from the hero did not land on an episode: \(focusedDescription)")
   }

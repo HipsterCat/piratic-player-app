@@ -165,8 +165,8 @@ final class TVPageCaptionView: UIView {
 /// edge. `startScrolling()` runs it left, and a second copy follows a gap behind, so the run
 /// is a loop rather than a trip to the end and back. Not the system label
 /// (`enablesMarqueeWhenAncestorFocused`): a lockup's caption must not scroll because some
-/// *ancestor* holds focus (on the detail page that is the SwiftUI scroll view's container, an
-/// ancestor of every cell — see `TVPosterArtFocus`), so the cell says when it is focused.
+/// *ancestor* holds focus (under a SwiftUI scroll view that is the scroll view's container, an
+/// ancestor of every cell), so the cell says when it is focused.
 ///
 /// `scrolls == false`: the same line, truncated with an ellipsis. The year / genre / tour
 /// under a cover.
@@ -215,8 +215,10 @@ final class TVPageMarqueeLine: UIView {
     clipsToBounds = true
     label.textAlignment = .center
     label.lineBreakMode = .byClipping
+    label.adjustsFontForContentSizeCategory = true
     echo.textAlignment = .left
     echo.lineBreakMode = .byClipping
+    echo.adjustsFontForContentSizeCategory = true
     echo.isHidden = true
     addSubview(label)
     addSubview(echo)

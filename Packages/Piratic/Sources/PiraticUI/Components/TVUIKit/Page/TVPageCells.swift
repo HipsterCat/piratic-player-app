@@ -37,7 +37,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// The **cell** is the focused leaf — same shape as Continue Watching /
   /// `TVPageWideCardCell` — so the collection's context-menu delegate sees Play-Pause.
   /// `canBecomeFocused = false` alone left focus on `_TVPosterContentView`
-  /// (7a8bd62): lift looked right, PCM never opened. Internal for `TVPosterArtFocusTests`.
+  /// (7a8bd62): lift looked right, PCM never opened.
   let posterView = TVUIKitNonFocusablePosterView(image: nil)
   /// Two lines under a captioned cover; hidden for a cover without one.
   let captionView = TVPageCaptionView()
@@ -79,8 +79,6 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     contentView.addSubview(posterView)
     contentView.addSubview(captionView)
     captionView.isHidden = true
-    // The art follows this cell's focus and nothing else's — see `TVPosterArtFocus`.
-    TVPosterArtFocus.bind(posterView.imageView, to: self)
     // The lockup is the item minus the caption: the whole item for a cover without one.
     lockupHeight = posterView.heightAnchor.constraint(equalToConstant: 0)
     NSLayoutConstraint.activate([

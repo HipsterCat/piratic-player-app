@@ -7901,9 +7901,9 @@ struct MetadataPathSwitch {
 
   @MainActor
   init(model: MediaItemModel) {
-    usesTitleCard = model.usesTitleCard
-    milliseconds = model.metadataPathMilliseconds
-    loaded = model.externalMetadataLoaded
+    usesTitleCard = model.hero.usesTitleCard
+    milliseconds = model.hero.metadataPathMilliseconds
+    loaded = model.hero.externalMetadataLoaded
     summary = model.metadataCompareSummary
     select = { [weak model] in model?.setUsesTitleCard($0) }
   }
@@ -9380,7 +9380,7 @@ struct WatchIconTile<Logo: View>: View {
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(Text(verbatim: name) + Text(verbatim: ", ") + caption)
+    .accessibilityLabel(Text("\(Text(verbatim: name)), \(caption)"))
     .accessibilityAddTraits(.isButton)
   }
 }

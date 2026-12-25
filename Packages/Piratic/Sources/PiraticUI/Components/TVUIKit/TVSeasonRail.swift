@@ -168,7 +168,10 @@ public final class TVSeasonRailController: UIViewController {
 
   static func tabFont(compatibleWith traits: UITraitCollection? = nil) -> UIFont {
     let base = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
-    return UIFont.systemFont(ofSize: base.pointSize, weight: .semibold)
+    let descriptor = base.fontDescriptor.addingAttributes([
+      .traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]
+    ])
+    return UIFont(descriptor: descriptor, size: 0)
   }
 
   public static func tabRowHeight(compatibleWith traits: UITraitCollection? = nil) -> CGFloat {
@@ -482,31 +485,6 @@ public final class TVSeasonRailController: UIViewController {
     updateGuides()
   }
 
-  private var consumedMenuPress = false
-
-  public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if presses.contains(where: { $0.type == .menu }), DetailPageMenu.consumeIfFocusIsInPage() {
-      consumedMenuPress = true
-      return
-    }
-    super.pressesBegan(presses, with: event)
-  }
-
-  public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if consumedMenuPress, presses.contains(where: { $0.type == .menu }) {
-      consumedMenuPress = false
-      return
-    }
-    super.pressesEnded(presses, with: event)
-  }
-
-  public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if consumedMenuPress, presses.contains(where: { $0.type == .menu }) {
-      consumedMenuPress = false
-      return
-    }
-    super.pressesCancelled(presses, with: event)
-  }
 
   /// Walks the focus-environment chain: SwiftUI's items are not always views.
   private static func environment(_ item: UIFocusEnvironment?, isInside container: UIView) -> Bool {
@@ -613,6 +591,7 @@ final class TVSeasonTitleCell: UICollectionViewCell {
   override init(frame: CGRect) {
     super.init(frame: frame)
     label.textColor = .secondaryLabel
+    label.adjustsFontForContentSizeCategory = true
     label.translatesAutoresizingMaskIntoConstraints = false
     contentView.addSubview(label)
     NSLayoutConstraint.activate([
@@ -670,6 +649,7 @@ final class TVSeasonTabCell: UICollectionViewListCell {
     content.attributedText = Self.text(for: tab, font: font)
     content.textProperties.alignment = .center
     content.textProperties.numberOfLines = 1
+    content.textProperties.adjustsFontForContentSizeCategory = true
     content.directionalLayoutMargins = NSDirectionalEdgeInsets(
       top: TVSeasonRailController.tabVerticalPadding, leading: 0,
       bottom: TVSeasonRailController.tabVerticalPadding, trailing: 0)

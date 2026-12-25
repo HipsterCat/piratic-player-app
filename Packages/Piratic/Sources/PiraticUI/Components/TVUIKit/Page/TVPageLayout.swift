@@ -170,6 +170,8 @@ public enum TVPageLayout {
       layoutSection = bannerRail(containerWidth: containerWidth, sideInset: sideInset)
     case (.hero, _):
       layoutSection = hero(containerWidth: containerWidth, height: heroHeight)
+    case (.hosted, _):
+      layoutSection = hosted(section, containerWidth: containerWidth)
     case (.strip, _):
       layoutSection = strip(section, contentWidth: contentWidth, sideInset: sideInset, scrolled: stripScrolled)
     case (_, .rail):
@@ -357,10 +359,12 @@ public enum TVPageLayout {
 
   /// Wrapping rows. A fractional item in `repeatingSubitem:count:` grows to fill a
   /// short last group, and a poster lockup then draws its 2:3 art across the whole
-  /// cell — the footer title disappears (collection grids, 2026-10-01). One custom
-  /// group places every cell at the measured envelope (`recipe.itemSize`): a short
-  /// last row keeps the same poster size as a full one, leftover width stays empty,
-  /// and the recipe cache key always matches what the cell is given.
+  /// cell — the footer title disappears (collection grids, 2026-10-01). Absolute
+  /// item widths and fixed `interItemSpacing` keep every poster at the measured
+  /// envelope (`recipe.itemSize`): a short last row stays left-aligned at that
+  /// size, leftover width stays empty, and the recipe cache key always matches
+  /// what the cell is given. One repeating row group, not one custom group of
+  /// every item: an invalidation recomputes a row, not N frames.
   @MainActor
   private static func grid(_ section: TVPageSection,
                            contentWidth: CGFloat,
@@ -382,25 +386,22 @@ public enum TVPageLayout {
     } else {
       rowGap = gridRowSpacing + recipe.belowItem - recipe.artInsets.top - recipe.artInsets.bottom
     }
-    let count = max(section.items.count, 1)
     let cols = max(columns, 1)
-    let rows = Int(ceil(Double(count) / Double(cols)))
-    let height = CGFloat(rows) * itemH + CGFloat(max(rows - 1, 0)) * rowGap
-    let group = NSCollectionLayoutGroup.custom(
-      layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1),
-                                         heightDimension: .absolute(max(height, itemH)))
-    ) { _ in
-      (0..<count).map { index in
-        let col = index % cols
-        let row = index / cols
-        let frame = CGRect(x: CGFloat(col) * (itemW + spacing),
-                           y: CGFloat(row) * (itemH + rowGap),
-                           width: itemW,
-                           height: itemH)
-        return NSCollectionLayoutGroupCustomItem(frame: frame)
-      }
-    }
+    let itemSize = NSCollectionLayoutSize(widthDimension: .absolute(itemW),
+                                          heightDimension: .absolute(itemH))
+    let item = NSCollectionLayoutItem(layoutSize: itemSize)
+    // Absolute group width is one full row of envelopes. A fractional group would
+    // hand leftover width to the last incomplete row.
+    let rowWidth = CGFloat(cols) * itemW + CGFloat(max(cols - 1, 0)) * spacing
+    let group = NSCollectionLayoutGroup.horizontal(
+      layoutSize: NSCollectionLayoutSize(widthDimension: .absolute(max(rowWidth, itemW)),
+                                         heightDimension: .absolute(itemH)),
+      repeatingSubitem: item,
+      count: cols
+    )
+    group.interItemSpacing = .fixed(spacing)
     let layoutSection = NSCollectionLayoutSection(group: group)
+    layoutSection.interGroupSpacing = rowGap
     var edges = insets(for: recipe, sideInset: sideInset, titled: section.title != nil,
                        captioned: hasStandingCaption(section))
     if section.kind == .still {
@@ -412,6 +413,27 @@ public enum TVPageLayout {
     layoutSection.contentInsets = edges
     return layoutSection
   }
+
+  /// One hosted SwiftUI block, the container's full width. A positive height is
+  /// absolute (the title hero is the screen); 0 is estimated and the cell measures.
+  @MainActor
+  private static func hosted(_ section: TVPageSection, containerWidth: CGFloat) -> NSCollectionLayoutSection {
+    let stated: CGFloat
+    if case .hosted(_, let height) = section.items.first { stated = height } else { stated = 0 }
+    let dimension: NSCollectionLayoutDimension = stated > 0 ? .absolute(stated) : .estimated(240)
+    let size = NSCollectionLayoutSize(widthDimension: .absolute(max(containerWidth, 1)),
+                                      heightDimension: dimension)
+    let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,
+                                                   subitems: [NSCollectionLayoutItem(layoutSize: size)])
+    let layoutSection = NSCollectionLayoutSection(group: group)
+    // The hero ends at the screen's bottom edge: the first row stands off it by the gap
+    // the sections keep between them.
+    if stated > 0 { layoutSection.contentInsets.bottom = hostedHeroGap }
+    return layoutSection
+  }
+
+  /// `MediaItemLayout.pageSpacing` on tvOS.
+  private static let hostedHeroGap: CGFloat = 44
 
   /// One full-width focusable header that scrolls with the page. Estimated height is
   /// Rest height is estimated; the cell measures for Dynamic Type so a long title
@@ -808,6 +830,10 @@ public enum TVPageCellMetrics {
       let size = CGSize(width: key.width, height: height)
       return TVPageCellRecipe(itemSize: size, artInsets: .zero, belowItem: 0,
                               artSize: size, posterContentSize: size)
+    case .hosted:
+      let size = CGSize(width: key.width, height: 240)
+      return TVPageCellRecipe(itemSize: size, artInsets: .zero, belowItem: 0,
+                              artSize: size, posterContentSize: size)
     }
   }
 
@@ -921,6 +947,8 @@ public enum TVPageCellMetrics {
       probe.contentViewInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: -TVPageLockupPosterCell.footerGap, trailing: 0)
       envelope = probe.intrinsicContentSize
       probe.frame = CGRect(origin: .zero, size: envelope)
+      // The lockup publishes the envelope, not where the unfocused art landed.
+      // `contentView.frame` is empty until this probe lays out.
       probe.layoutIfNeeded()
       landed = probe.contentView.frame
       guard landed.width > 1 else { break }
@@ -964,6 +992,7 @@ public enum TVPageCellMetrics {
       envelope = probe.intrinsicContentSize
       if envelope.width < 1 || envelope.height < 1 { envelope = contentSize }
       probe.frame = CGRect(origin: .zero, size: envelope)
+      // Same as the poster probe: the platter's resting frame is only known after layout.
       probe.layoutIfNeeded()
       landed = probe.contentView.frame
       guard landed.width > 1 else { break }

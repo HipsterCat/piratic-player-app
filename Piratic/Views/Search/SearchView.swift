@@ -118,7 +118,7 @@ struct SearchView: View {
             navigationState.push(.person(match))
           case .chip(let chip) where chip.id == TVSearchFilters.clear:
             catalog.clearFilters()
-          case .chip, .tile, .feature, .hero, .masthead, .info, .groupTitle, .placeholder:
+          case .chip, .tile, .feature, .hero, .masthead, .info, .groupTitle, .placeholder, .hosted:
             break
           }
         },

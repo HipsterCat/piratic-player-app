@@ -1366,11 +1366,6 @@ struct MediaItemHeroView: View {
           return
         }
         if target == .plot { suppressInsertedPlotFocus = false }
-        // «+ ещё N» sent focus to the versions rail: that is the details, not the hero.
-        guard target != .versionsRail else {
-          inDetails = true
-          return
-        }
         // Up from the sections lands on the entry control. To UIKit the whole SwiftUI
         // hero is one focus item (the hosting scroll view's group container); which
         // control inside it gets focus is SwiftUI's own search, and that went to the
