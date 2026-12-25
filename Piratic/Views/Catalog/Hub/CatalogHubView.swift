@@ -399,7 +399,7 @@ struct GridAlignedShelf: ViewModifier {
       .background(alignment: .top) {
         Color.clear
           .frame(height: 0)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sceneInset = max(0, (width - $0) / 2) }
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { sceneInset = max(0, (width - $0) / 2) } }
           .scenePadding(.horizontal)
       }
 #else
