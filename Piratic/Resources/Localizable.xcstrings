@@ -33460,6 +33460,23 @@
         }
       }
     },
+    "Settings_Tip_TitlePageBackground_TV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What lies under the seasons and rows below the main picture. Blur: a blurred copy of it. Colours: a soft gradient of its colours. None: a plain system background."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что лежит под сезонами и рядами ниже главной картинки. Размытие: размытая копия картинки. Цвета: мягкий градиент из её цветов. Без фона: обычный системный фон."
+          }
+        }
+      }
+    },
     "Settings_Tip_VideoAudio" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36751,6 +36768,23 @@
         }
       }
     },
+    "TitlePageBackground_Blurred_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blur"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размытие"
+          }
+        }
+      }
+    },
     "TitlePageBackground_Colors" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36764,6 +36798,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Цвета картинки"
+          }
+        }
+      }
+    },
+    "TitlePageBackground_Colors_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colours"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цвета"
           }
         }
       }

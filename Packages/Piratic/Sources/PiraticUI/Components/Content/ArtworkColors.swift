@@ -129,13 +129,16 @@ public struct ArtworkColorMesh: View {
   private let brightness: Double
   @Environment(\.colorSchemeContrast) private var contrast
 
-  public init(colors: ArtworkColors, brightness: Double = 0.34) {
+  public init(colors: ArtworkColors, brightness: Double = Self.pageBrightness) {
     self.colors = colors
     self.brightness = brightness
   }
 
+  /// Brightness for a page background under white text.
+  public nonisolated static let pageBrightness = 0.34
+
   /// Brightness for a mesh standing in for a picture that is still loading.
-  public static let placeholderBrightness = 0.7
+  public nonisolated static let placeholderBrightness = 0.7
 
   /// The same with the title's name over it. White on the lightest grey this lets
   /// through is 4.7:1; at `placeholderBrightness` names on pale covers were lost.

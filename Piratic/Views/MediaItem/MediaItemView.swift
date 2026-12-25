@@ -365,7 +365,9 @@ struct MediaItemView: View {
 #if os(tvOS)
   @AppStorage(ArtworkColorBackdropPreference.storageKey)
   private var tvColorBackdrop = ArtworkColorBackdropPreference.isOn
-  @State private var tvFetchedPosterColors: ArtworkColors?
+  @AppStorage(TitlePageBackdropPreference.storageKey)
+  private var tvBackdropChosen = TitlePageBackdropPreference.isChosen
+  @State private var tvFetchedColors: ArtworkColors?
 #endif
   /// Owns folder state + context-menu wiring for the related-item rows (Similar /
   /// More from Director / More with Actor) as ONE coordinator shared across all of
@@ -628,7 +630,7 @@ struct MediaItemView: View {
       // Behind the page, not in it: the stack's one backdrop shows this title's
       // picture while the hero and the sections scroll over it.
       .pageBackdrop(tvBackdrop)
-      .task(id: backdropPlaceholders) { await loadTVPosterColors() }
+      .task(id: tvColorSources) { await loadTVColors() }
 #endif
       .overlay {
         // Full-page error only when there is nothing to paint. Under a hero drawn from
@@ -2338,15 +2340,7 @@ struct MediaItemView: View {
     if let poster, !urls.contains(poster) {
       urls.append(poster)
     }
-    // The colours the card brought, for the picture the page draws first (backdrop, then a
-    // cover, then the poster): the mesh paints before any picture is fetched.
-    // Not the cover's when the hero turned the cover down.
-    let kinds = MediaItemHeroView.hasUnfitWide(item)
-      ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
-    let colors = itemModel.hero.externalMetadata
-      .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])
-      .flatMap(ArtworkColors.init(rawValue:))
-    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: colors)
+    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: cardPictureColors)
 #if os(macOS)
       .ignoresSafeArea(edges: .top)
 #else
@@ -2354,6 +2348,17 @@ struct MediaItemView: View {
 #endif
   }
 #endif
+
+  /// The colours the card brought, for the picture the page draws first (backdrop, then a
+  /// cover, then the poster): the mesh paints before any picture is fetched.
+  /// Not the cover's when the hero turned the cover down.
+  private var cardPictureColors: ArtworkColors? {
+    let kinds = MediaItemHeroView.hasUnfitWide(itemModel.hero.mediaItem)
+      ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
+    return itemModel.hero.externalMetadata
+      .pictureColors(kinds: kinds, languages: ["und", "ru", "en"])
+      .flatMap(ArtworkColors.init(rawValue:))
+  }
 
   /// What the page sits on with `detailAmbientBackdropEnabled` off: the app background
   /// and nothing else — no still, no blur buffer, nothing decoded for it.
@@ -2394,34 +2399,55 @@ struct MediaItemView: View {
   /// picture up, and an empty backdrop is what says "system background".
   private var tvBackdrop: PageBackdrop? {
     _ = coverLanguage
-    let urls = MediaItemHeroView.backdropCandidates(
-      for: itemModel.hero.mediaItem,
-      preferredBackdropURL: itemModel.heroBackdropURL
-    )
+    let style = TitlePageBackgroundStyle(blurred: tvBackdropChosen, colors: tvColorBackdrop)
     return PageBackdrop(id: Route.backdropKey(itemID: itemModel.mediaItemId),
-                        imageURLs: urls,
+                        imageURLs: tvBackdropURLs,
                         placeholderURLs: backdropPlaceholders,
-                        meshColors: tvColorBackdrop ? tvPosterColors : nil)
+                        meshColors: style == .colors ? tvColors : nil,
+                        plainDetails: style == .none)
   }
 
-  /// The poster's colours for the «Цвета картинки» backdrop: known from an earlier
-  /// download of the poster, else the card's (`TitleMetadata.pictureColors`), else asked
-  /// of the worker once (`loadTVPosterColors`).
-  private var tvPosterColors: ArtworkColors? {
-    tvFetchedPosterColors
-      ?? backdropPlaceholders.lazy.compactMap(Artwork.colors(for:)).first
-      ?? itemModel.hero.externalMetadata.pictureColors(kinds: ["poster"], languages: ["und", "ru", "en"])
-        .flatMap(ArtworkColors.init(rawValue:))
+  private var tvBackdropURLs: [URL] {
+    MediaItemHeroView.backdropCandidates(for: itemModel.hero.mediaItem,
+                                         preferredBackdropURL: itemModel.heroBackdropURL)
   }
 
-  private func loadTVPosterColors() async {
-    guard tvColorBackdrop, tvPosterColors == nil else { return }
-    for url in backdropPlaceholders {
-      if let colors = await Artwork.fetchColors(for: url) {
+  /// The pictures whose colours the page asks for; empty unless «Цвета картинки» is chosen.
+  private var tvColorSources: [URL] {
+    guard TitlePageBackgroundStyle(blurred: tvBackdropChosen, colors: tvColorBackdrop) == .colors else { return [] }
+    return tvBackdropURLs + backdropPlaceholders
+  }
+
+  /// The title's colours for the «Цвета картинки» backdrop, as on the Mac: the picture's
+  /// own (then the poster's) once a download has said them, the card's until then.
+  private var tvColors: ArtworkColors? {
+    tvFetchedColors
+      ?? tvColorSources.lazy.compactMap(Artwork.colors(for:)).first
+      ?? cardPictureColors
+  }
+
+  private func loadTVColors() async {
+    let sources = tvColorSources
+    guard !sources.isEmpty else { return }
+    // Another picture's colours never stay up behind this one.
+    tvFetchedColors = nil
+    // Nothing to paint yet: the poster is the first to answer.
+    if tvColors == nil {
+      for url in backdropPlaceholders {
+        guard let colors = await Artwork.fetchColors(for: url) else { continue }
         guard !Task.isCancelled else { return }
-        tvFetchedPosterColors = colors
-        return
+        tvFetchedColors = colors
+        break
       }
+    }
+    // After the picture itself: a new backdrop value while it loads restarts that load.
+    for url in sources {
+      guard !Task.isCancelled else { return }
+      guard (try? await Artwork.image(for: url, size: CGSize(width: 160, height: 90))) != nil,
+            let colors = await Artwork.fetchColors(for: url) else { continue }
+      guard !Task.isCancelled else { return }
+      tvFetchedColors = colors
+      return
     }
   }
 
