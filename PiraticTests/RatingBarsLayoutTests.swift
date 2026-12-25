@@ -12,6 +12,7 @@
 
 import SwiftUI
 import XCTest
+import PiraticMetadata
 @testable import Piratic
 @testable import PiraticUI
 
@@ -38,11 +39,70 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// What Trakt's comments praise and fault is in Trakt's card, under its numbers (Sasha, 2026-12-25).
+  func testTraktCardHoldsItsInsights() throws {
+    let insights = ReviewInsights(good: ["Stunning visuals and animation"], bad: ["Plot sometimes deteriorates"],
+                                  commentCount: 20)
+    func card(_ insights: ReviewInsights?) -> some View {
+      TraktDistributionCard(score: ExternalRating(kind: .trakt, value: 8.2, votes: 739),
+                            distribution: [1: 5, 6: 60, 8: 250, 10: 320],
+                            stats: AudienceStats(watchers: 3_100, plays: 3_500, collectors: 0, comments: 20,
+                                                 lists: 1_900, votes: 739, favorited: 118),
+                            insights: insights,
+                            url: URL(string: "https://trakt.tv/"))
+    }
+    for width in widths {
+      let without = try snapshot(card(nil), width: width, size: .large, name: "trakt-bare")
+      let with = try snapshot(card(insights), width: width, size: .large, name: "trakt")
+      XCTAssertGreaterThan(with, without + 60, "Trakt's insights are not in its card at \(width) pt")
+    }
+  }
+
+  /// AniList's four lists under its ten bars.
+  func testAniListCardHoldsItsLists() throws {
+    var rating = ExternalRating(kind: .aniList, value: 61, votes: 417)
+    func card(_ rating: ExternalRating) -> some View {
+      SourceBarsCard(rating: rating, logo: .aniList, bars: [19, 12, 29, 42, 79, 98, 68, 40, 16, 14],
+                     url: URL(string: "https://anilist.co/"))
+    }
+    let without = rating
+    rating.listCounts = .init(planning: 1_762, watching: 1_359, completed: 473, dropped: 400, favorites: 39)
+    for width in widths {
+      let bare = try snapshot(card(without), width: width, size: .large, name: "anilist-bare")
+      let full = try snapshot(card(rating), width: width, size: .large, name: "anilist-lists")
+      XCTAssertGreaterThan(full, bare + 30, "AniList's lists are not in its card at \(width) pt")
+    }
+  }
+
+  /// MyShows' five stars beside a long count add no height, on the narrowest phone too.
+  func testMyShowsStarsFitBesideTheScore() throws {
+    for width in widths {
+      for size in [DynamicTypeSize.large, .xxxLarge] {
+        func card(stars: Double?) -> some View {
+          RatingDistributionCard(title: "MediaItem_MyShowsRatingTitle", logo: .myShows, url: nil, score: "4.4",
+                                 votes: 1_234_567, buckets: [], stars: stars, tint: .red) { EmptyView() }
+        }
+        let bare = try snapshot(card(stars: nil), width: width, size: size, name: "stars-none")
+        let stars = try snapshot(card(stars: 4.4), width: width, size: size, name: "stars")
+        XCTAssertEqual(stars, bare, accuracy: 0.5, "The stars made the card taller at \(width) pt, \(size)")
+      }
+      let score = ExternalRating(kind: .myShows, value: 4.4, votes: 126)
+      _ = try snapshot(MyShowsStatsCard(score: score, stats: MyShowsStats(watching: 0, watchingTotal: 0, watched: 383), url: URL(string: "https://myshows.me/")),
+                       width: width, size: .large, name: "myshows")
+    }
+  }
+
   /// The card's height at this width and text size.
   private func render(buckets: [Double], labelStep: Int, width: CGFloat, size: DynamicTypeSize,
                       name: String) throws -> CGFloat {
-    let card = RatingDistributionCard(title: Text(verbatim: "Оценки IMDb"), score: "6.3", votes: 9_499,
+    let card = RatingDistributionCard(title: Text(verbatim: "Оценки IMDb"), logo: .imdb,
+                                      url: URL(string: "https://www.imdb.com/"), score: "6.3", votes: 9_499,
                                       buckets: buckets, tint: .yellow, labelStep: labelStep) { EmptyView() }
+    return try snapshot(card, width: width, size: size, name: name)
+  }
+
+  private func snapshot(_ card: some View, width: CGFloat, size: DynamicTypeSize, name: String) throws -> CGFloat {
+    let card = card
       .frame(width: width)
       .environment(\.dynamicTypeSize, size)
       .environment(\.colorScheme, .dark)
