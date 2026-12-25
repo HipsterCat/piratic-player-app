@@ -1,0 +1,52 @@
+name: TEMP trailer card menu
+on:
+  push:
+    branches: [claude/project-thread-clxyod]
+concurrency:
+  group: temp-trailer-menu
+  cancel-in-progress: true
+jobs:
+  tv:
+    runs-on: macos-26-intel
+    timeout-minutes: 100
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/select-xcode-26.sh
+      - run: xcodebuild -downloadComponent MetalToolchain || true
+      - uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../spm-clones
+          key: spm-${{ runner.os }}-${{ hashFiles('Piratic.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+      - name: Test
+        run: |
+          set -o pipefail
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          ds = json.load(sys.stdin)['devices']
+          for r in sorted(ds, reverse=True):
+              if 'SimRuntime.tvOS' in r and ds[r]:
+                  print(next((d for d in ds[r] if '1080p' in d['name']), ds[r][0])['udid']); break
+          ")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination "id=$udid" \
+            -clonedSourcePackagesDirPath "$PWD/../spm-clones" -skipMacroValidation \
+            -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            -only-testing:PiraticUITests/WatchNowHigShotsUITests/testTrailerCardMenuOpensTheTitlePage \
+            test 2>&1 | tee /tmp/test.log | grep -E "error:|Test Case|Test Suite|\*\* |t = " 
+      - name: Keep shots and log
+        if: always()
+        run: |
+          d="$RUNNER_TEMP/out"; mkdir -p "$d"
+          cp /tmp/piratic-pr21-shots/*trailer-card* "$d/" || true
+          for f in "$d"/*.png; do [ -f "$f" ] && sips -s format jpeg -Z 1280 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
+          xcrun simctl spawn "$UDID" log show --last 20m --info --predicate 'category == "PCM"' > "$d/pcm.txt" || true
+          grep -E "error:|Test Case|\*\* |t = " /tmp/test.log > "$d/test.txt" || true
+          export GIT_INDEX_FILE="$RUNNER_TEMP/idx"
+          git --git-dir="$PWD/.git" --work-tree="$d" -C "$d" add -A .
+          t=$(git write-tree)
+          c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree "$t" -m "trailer menu ${{ github.run_id }}")
+          git push origin "$c:refs/ci-trailer-menu/${{ github.run_id }}"
