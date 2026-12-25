@@ -22,8 +22,9 @@ public struct MediaCardsListView: View {
   /// before, and still the default.
   private let sections: [MediaCardSection]
   private let onRetryPagination: (() -> Void)?
-  /// Content above the grid, in the same scroll (Search's people rail). Given the grid's
-  /// leading page margin, so what it draws starts where the first card does.
+  /// Content above the grid, in the same scroll (Search's people rail). As wide as the page
+  /// and given the grid's margin to apply inside, so a rail starts on the first card and
+  /// scrolls to the page's edges.
   private let header: ((_ inset: CGFloat) -> AnyView)?
   /// A rail under the grid, in the same scroll: it runs to the page's edges, its first card
   /// on the grid's margin (`pageMargins`).
@@ -47,7 +48,7 @@ public struct MediaCardsListView: View {
 #if !os(tvOS)
   @State private var isWidthMeasured = false
 #endif
-  /// What `.scenePadding` comes to on the Mac, for the footer's rail.
+  /// What `.scenePadding` comes to on the Mac, for the header and the footer's rail.
   @State private var sceneInset: CGFloat = 20
 
 #if os(tvOS)
@@ -363,12 +364,10 @@ public struct MediaCardsListView: View {
     ScrollView {
       if let header {
         // The grid's own margin: on the Mac the scene padding, not the shelf inset, which
-        // put the Downloads tip 25 pt inside the first card (Sasha, 2026-12-13).
-        if usesScenePadding {
-          header(0).scenePadding(.horizontal)
-        } else {
-          header(metrics.inset)
-        }
+        // put the Downloads tip 25 pt inside the first card (Sasha, 2026-12-13). Handed over,
+        // not padded here: padding around Search's people rail cut its portraits at the margin
+        // instead of the page's edge (Sasha, 2026-12-25).
+        bleedingRail(header(usesScenePadding ? sceneInset : metrics.inset))
       }
       // No cards, no empty grid: the footer's section is then the page's first.
       if !cards.isEmpty || footer == nil {
