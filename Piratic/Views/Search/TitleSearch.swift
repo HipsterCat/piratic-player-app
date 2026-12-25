@@ -85,6 +85,11 @@ final class TitleSearch {
 
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
 
+  /// The worker's row of a found title Kinopub has, by its Kinopub id.
+  func linkedTitle(kinopubID: Int) -> CatalogTitle? {
+    links.values.first { $0.kinopubIDs.contains(kinopubID) }
+  }
+
   static let typingPause: Swift.Duration = .milliseconds(250)
 
   /// Follows the field. A short pause in typing asks; a new letter cancels the question.
@@ -268,6 +273,7 @@ final class TitleSearch {
     if signedIn, let key = keys[card.id], !checkedKeys.contains(key),
        let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key],
        let id = found.kinopubIDs.first {
+      links[key] = found
       return .detailsById(id)
     }
     return items[card.id].map { Route.details($0) } ?? .detailsById(card.id)

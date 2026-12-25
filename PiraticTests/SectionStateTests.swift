@@ -407,6 +407,45 @@ final class SectionStateTests: XCTestCase {
     XCTAssertTrue(condition())
   }
 
+  /// A title opened by its id alone (search) is drawn from the worker's row while Кинопаб is
+  /// still out: the page was plain black until it answered (Sasha, 2026-12-25).
+  func testAPageOpenedByIDIsDrawnBeforeKinopubAnswers() async throws {
+    let id = 990_091
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("SectionStateTests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let cache = MetadataCache(directory: directory)
+    let row = Data(#"{"results":[{"query":"kinopub:990091","kind":"show","title":{"ru":"Видения","original":"Visions"},"year":2021,"ids":{"imdb":"tt13622982"}}]}"#.utf8)
+    _ = await cache.deduped(key: "v1/title/any/kinopub:\(id)", ttl: 60) { MetadataCache.Entry(payload: row) }
+    let worker = CatalogTitlesClient(
+      configuration: MetadataConfiguration(proxyBaseURL: URL(string: "https://worker.invalid")), cache: cache)
+    var service = VideoContentServiceMock()
+    service.details = { _ in
+      Thread.sleep(forTimeInterval: 2)
+      return nil
+    }
+    let model = MediaItemModel(mediaItemId: id, itemsService: service,
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler(),
+                               metadataService: MetadataService(sources: [], catalogTitles: worker))
+    XCTAssertFalse(model.hasPaintedItem)
+    model.fetchData()
+    try await waitUntil { model.hasPaintedItem }
+    XCTAssertFalse(model.itemLoaded)
+    XCTAssertEqual(model.mediaItem.title, "Видения / Visions")
+    XCTAssertEqual(model.mediaItem.imdb, 13_622_982)
+    model.cancelPageLoads()
+  }
+
+  /// What the drop-down's row says is enough for the page's first frame.
+  func testAnOpeningCopyFromNamesAlone() {
+    let item = MediaItemModel.standIn(for: 7, title: "Видения", originalTitle: "Visions", year: 2021,
+                                      isSeries: true, images: TitleImageRoute(baseURL: nil))
+    XCTAssertEqual(item.id, 7)
+    XCTAssertEqual(item.title, "Видения / Visions")
+    XCTAssertTrue(item.isSeries)
+  }
+
   /// Closed and opened again, a title has its scores before anything is asked; the sources
   /// answering again change them in place, and one that fails does not take its score away.
   func testAReopenedTitleKeepsItsScores() async throws {

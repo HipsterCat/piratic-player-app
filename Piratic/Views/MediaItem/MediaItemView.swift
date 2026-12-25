@@ -562,6 +562,8 @@ struct MediaItemView: View {
         } else if !itemModel.hero.itemLoaded && !itemModel.hasPaintedItem {
 #if !os(tvOS)
           LoadingIndicatorView(delay: .milliseconds(700))
+            // Black on the black page in the light theme otherwise.
+            .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
 #endif
         }
       }
