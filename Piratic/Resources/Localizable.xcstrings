@@ -3895,23 +3895,6 @@
         }
       }
     },
-    "Collection_Source" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Source"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Источник"
-          }
-        }
-      }
-    },
     "Collection_SourceName" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3925,23 +3908,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Кинопаб"
-          }
-        }
-      }
-    },
-    "Collection_Watchers" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Watchers"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зрители"
           }
         }
       }
@@ -4494,24 +4460,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Всего %@"
-          }
-        }
-      }
-    },
-    "Collections_TotalCaption" : {
-      "comment" : "Collection masthead: caption under the number of items. Never «тайтлов».",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "in total"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "всего"
           }
         }
       }
