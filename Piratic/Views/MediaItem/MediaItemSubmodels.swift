@@ -83,6 +83,7 @@ final class MediaItemPlaybackState {
   var skipPreview: SkipSegmentsPreview?
   var watchOffers: [WatchOffer]?
   var kinoPubCatalogID: Int?
+  var kinoPubCopy: MediaItemModel.KinoPubCopy?
   var watchCountry: String = WhereToWatchPreferences.country
   var watchCountryChanged = false
   var watchOffersLoading = false

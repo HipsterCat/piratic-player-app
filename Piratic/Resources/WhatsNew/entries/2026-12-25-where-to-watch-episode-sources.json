@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "«Где смотреть» у серии показывает, есть ли именно она на Кинопабе и soap4.me, и включает её сразу"
+  ],
+  "en": [
+    "An episode's Where to Watch says if Kinopub and soap4.me have that episode, and plays it at once"
+  ]
+}
