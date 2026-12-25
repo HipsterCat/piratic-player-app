@@ -1203,8 +1203,9 @@ struct MediaItemHeroView: View {
   @State private var rowFocus: MediaActionID?
   /// Ties the row to the guide over its band.
   @State private var rowLink = TVHeroActionRowLink()
-  /// Play (or Follow when it leads) has held focus: the synopsis may join the chain
-  /// (Up from Play). Before that it is the topmost control and would take the opening.
+  /// A button of the row has had focus since focus came into the hero: the synopsis may join
+  /// the chain (Up from Play). Without that it would take the page's opening, and Right from
+  /// the sidebar or the return from a system alert, which belong to Play.
   @State private var actionEntryClaimed = false
   /// The page is covered — the player, or another pushed page — so the next `onAppear`
   /// is a return rather than the first appearance: focus gone under a cover is no move
@@ -1381,7 +1382,6 @@ struct MediaItemHeroView: View {
         }
         inDetails = false
         onFocusEntered?()
-        if target.isActionControl { actionEntryClaimed = true }
       }
       .onAppear {
         isCovered = false
@@ -5443,7 +5443,12 @@ struct MediaItemHeroView: View {
   /// alert, is presented from here.
   private var tvActions: some View {
     MediaItemTVHeroActions(buttons: actionAppearances.map(tvButton), entry: entryAction,
-                           link: rowLink, onFocusChange: { rowFocus = $0 })
+                           link: rowLink,
+                           onFocusChange: { target in
+                             rowFocus = target
+                             if target != nil { actionEntryClaimed = true }
+                           },
+                           onFocusLeftHero: { actionEntryClaimed = false })
       .modifier(newFolderAlert)
       .modifier(WhereToWatchDialog(isPresented: $showsWhereToWatch, offers: watchOffers,
                                    feed: whereToWatchFeed, playInApp: whereToWatchPlayInApp,

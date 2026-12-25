@@ -23,12 +23,14 @@ struct MediaItemTVHeroActions: View {
   let entry: MediaActionID
   let link: TVHeroActionRowLink
   let onFocusChange: (MediaActionID?) -> Void
+  let onFocusLeftHero: () -> Void
 
   @ObservedObject private var launcher = PlaybackLauncher.shared
   @State private var sources = Dictionary(uniqueKeysWithValues: MediaActionID.allCases.map { ($0, UUID()) })
 
   var body: some View {
-    TVHeroActionRow(buttons.map(action), entry: entry, link: link, onFocusChange: onFocusChange)
+    TVHeroActionRow(buttons.map(action), entry: entry, link: link, onFocusChange: onFocusChange,
+                    onFocusLeftHero: onFocusLeftHero)
   }
 
   private func action(_ button: MediaItemTVHeroButton) -> TVHeroAction {

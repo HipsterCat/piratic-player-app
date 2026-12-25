@@ -68,14 +68,19 @@ public struct TVHeroActionRow: UIViewRepresentable {
   private let entry: MediaActionID
   private let link: TVHeroActionRowLink
   private let onFocusChange: (MediaActionID?) -> Void
+  private let onFocusLeftHero: () -> Void
 
   /// `entry`: the control focus comes in on — Play, or Follow when it leads.
+  /// `onFocusLeftHero`: focus went from a button past the whole hero (the cards, the sidebar,
+  /// a cover, a system alert), not to the synopsis above.
   public init(_ actions: [TVHeroAction], entry: MediaActionID, link: TVHeroActionRowLink,
-              onFocusChange: @escaping (MediaActionID?) -> Void) {
+              onFocusChange: @escaping (MediaActionID?) -> Void,
+              onFocusLeftHero: @escaping () -> Void = {}) {
     self.actions = actions
     self.entry = entry
     self.link = link
     self.onFocusChange = onFocusChange
+    self.onFocusLeftHero = onFocusLeftHero
   }
 
   public func makeUIView(context: Context) -> TVHeroActionRowView {
@@ -83,13 +88,17 @@ public struct TVHeroActionRow: UIViewRepresentable {
     row.link = link
     link.row = row
     row.onFocusChange = onFocusChange
+    row.onFocusLeftHero = onFocusLeftHero
     row.apply(actions, entry: entry)
     return row
   }
 
   public func updateUIView(_ row: TVHeroActionRowView, context: Context) {
     row.onFocusChange = onFocusChange
+    row.onFocusLeftHero = onFocusLeftHero
+    row.isUpdatedBySwiftUI = true
     row.apply(actions, entry: entry)
+    row.isUpdatedBySwiftUI = false
   }
 
   public func sizeThatFits(_ proposal: ProposedViewSize, uiView row: TVHeroActionRowView,
@@ -103,6 +112,7 @@ public struct TVHeroActionRow: UIViewRepresentable {
 @MainActor
 public final class TVHeroActionRowView: UIView {
   var onFocusChange: ((MediaActionID?) -> Void)?
+  var onFocusLeftHero: (() -> Void)?
   weak var link: TVHeroActionRowLink?
 
   private let stack = UIStackView()
@@ -111,6 +121,9 @@ public final class TVHeroActionRowView: UIView {
   private var held: (actions: [TVHeroAction], entry: MediaActionID)?
   private weak var menuButton: TVHeroActionButton?
   private var reportedFocus: MediaActionID?
+  /// A button with focus removed in SwiftUI's update moves focus in that same call, and the
+  /// hero's state may not be written in it: what it is told waits for the next turn.
+  var isUpdatedBySwiftUI = false
 
   /// Every button may take focus. Closed while focus is elsewhere on the page or in the
   /// sidebar: then only the entry control may, so whichever way focus comes in it lands
@@ -272,7 +285,21 @@ public final class TVHeroActionRowView: UIView {
         isOpen = false
       }
     }
+    // With a menu up the viewer is still on its button.
+    var leftHero = false
+    if menuButton == nil, let from = context.previouslyFocusedItem, contains(from) {
+      leftHero = context.nextFocusedItem.map { hostedCell?.contains($0) != true } ?? true
+    }
+    guard !isUpdatedBySwiftUI else {
+      DispatchQueue.main.async { [weak self] in
+        guard let self else { return }
+        self.reportFocus()
+        if leftHero, self.reportedFocus == nil { self.onFocusLeftHero?() }
+      }
+      return
+    }
     reportFocus()
+    if leftHero { onFocusLeftHero?() }
   }
 
   private func reportFocus() {
@@ -415,7 +442,9 @@ final class TVHeroActionButton: TVPageMenuButton {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    // The resume bar is part of the image: it dims with the label.
     titleLabel?.alpha = showsSpinner ? 0.6 : 1
+    imageView?.alpha = showsSpinner ? 0.6 : 1
     guard let spinner, let imageView, let look = UIImage(
       systemName: action.appearance.systemImage, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
     else { return }
