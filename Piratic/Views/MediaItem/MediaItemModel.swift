@@ -2187,6 +2187,13 @@ final class MediaItemModel: PlaybackTitle {
       meta.merge(part)
       meta.parts[source] = part
     }
+    // The calendar's seasons belong to no source: they stay when none of them named any.
+    if meta.seasonSummaries.isEmpty {
+      meta.seasonSummaries = previous.seasonSummaries
+      meta.numberOfSeasons = meta.numberOfSeasons ?? previous.numberOfSeasons
+      meta.numberOfEpisodes = meta.numberOfEpisodes ?? previous.numberOfEpisodes
+      meta.nextEpisode = meta.nextEpisode ?? previous.nextEpisode
+    }
     return meta
   }
 
@@ -2324,7 +2331,10 @@ final class MediaItemModel: PlaybackTitle {
        !hasPaintedItem || mediaItem.bookmarks == nil {
       folderIDsContainingItem = facts.folderIDs
     }
-    guard facts.context == factsContext, !facts.context.sources.isEmpty else { return }
+    guard facts.context == factsContext, !facts.context.sources.isEmpty else {
+      openOnCalendar()
+      return
+    }
     opensOnKnownPage = true
     wasReopened = !facts.ratings.isEmpty
     seedFromKeptCopy()

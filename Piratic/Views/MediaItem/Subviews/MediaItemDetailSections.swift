@@ -5762,7 +5762,7 @@ struct MediaItemInfoColumns: View {
         .filter { ($0.airDate ?? .distantFuture).isOnOrBefore(Date()) }
         .map(\.seasonNumber)
         .max()
-    let isSeasonPremiere = lastAiredSeason.map { next.seasonNumber > $0 } ?? false
+    let isSeasonPremiere = lastAiredSeason.map { next.seasonNumber > $0 } ?? (next.episodeNumber == 1)
     let caption = isSeasonPremiere
       ? String(format: "MediaItem_SeasonPremiere".localized, next.seasonNumber)
       : "MediaItem_NextEpisode".localized

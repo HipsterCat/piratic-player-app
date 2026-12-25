@@ -4128,7 +4128,7 @@ extension SeasonsRailView {
         .map { season in
           let premiere = metadata.nextEpisode.flatMap {
             $0.seasonNumber == season.seasonNumber && $0.episodeNumber == 1 ? $0.airDate : nil
-          }
+          }.flatMap { $0 > Date() ? $0 : nil }
           return SeasonTab(id: season.seasonNumber, first: season.seasonNumber, last: season.seasonNumber,
                            status: premiere == nil ? .available : .soon,
                            premiereDate: premiere, episodeCount: season.episodeCount)

@@ -244,10 +244,10 @@ final class SubscriptionCalendar {
   func standIn(for itemID: Int) -> MediaItem? {
     guard itemID > 0, let answer = answer(for: itemID), let year = answer.year,
           let imdb = answer.ids?["imdb"].flatMap({ Int($0.dropFirst(2)) }),
-          let card = following.first(where: { $0.itemID == itemID })
-            ?? FollowedSeriesStore.shared.series[itemID]?.card else { return nil }
+          // Emptied with the account; `following` may still be the last one's.
+          let kept = FollowedSeriesStore.shared.series[itemID] else { return nil }
+    let card = following.first { $0.itemID == itemID } ?? kept.card
     let original = card.originalTitle ?? card.subtitle ?? ""
-    let isFollowed = FollowedSeriesStore.shared.series[itemID]?.isFollowed
     return MediaItem(
       id: itemID, type: "serial", subtype: "",
       title: original.isEmpty || original == card.title ? card.title : "\(card.title) / \(original)",
@@ -258,7 +258,7 @@ final class SubscriptionCalendar {
       rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
       posters: Posters(small: card.posterURL, medium: card.posterURL, big: card.posterURL, wide: card.backdropURL),
       trailer: nil, finished: false, advert: false, poorQuality: false,
-      createdAt: 0, updatedAt: 0, inWatchlist: isFollowed, subscribed: isFollowed, ac3: nil,
+      createdAt: 0, updatedAt: 0, inWatchlist: kept.isFollowed, subscribed: kept.isFollowed, ac3: nil,
       bookmarks: nil, seasons: nil, videos: nil)
   }
 
