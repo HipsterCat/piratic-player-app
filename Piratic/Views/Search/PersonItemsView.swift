@@ -105,6 +105,7 @@ struct PersonItemsView: View {
   /// body, below the view that reads it, so the segment switched nothing.
   private var gridLayout: MediaGridLayout { MediaGridLayout.resolved(from: layoutRaw) }
   @State private var containerWidth: CGFloat = 1920
+  @ScaledMetric(relativeTo: .body) private var compactLabelHeight: CGFloat = 22
 #endif
 
   init(person: MediaPerson,
@@ -769,12 +770,11 @@ struct PersonItemsView: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: LibraryFilterMetrics.spacing) {
           // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
-          LibrarySortMenu(catalog: catalog, showsTitle: !isCompact, inPage: true)
+          LibrarySortMenu(catalog: catalog, showsTitle: !isCompact, inPage: true, labelHeight: chipLabelHeight)
           narrowingMenus
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, LibraryFilterMetrics.verticalPadding)
-        .padding(.trailing, Self.filterFade)
       }
       .scrollClipDisabled()
       // Out to the page's leading edge, but gone before the switch on a narrow screen.
@@ -782,9 +782,11 @@ struct PersonItemsView: View {
         HStack(spacing: 0) {
           Rectangle()
           LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-            .frame(width: Self.filterFade)
+            .frame(width: LibraryFilterMetrics.spacing)
         }
         .padding(.leading, -pageInset)
+        // In the gap before the switch, so a chip that fits is whole.
+        .padding(.trailing, -LibraryFilterMetrics.spacing)
         .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
       }
       .accessibilityIdentifier("piratic.person-filters")
@@ -799,6 +801,10 @@ struct PersonItemsView: View {
   /// part and type are all on screen beside the switch.
   private var isCompact: Bool { containerWidth < 520 }
 
+  /// One height for the phone's chips: a symbol and a word are not equally tall, and each made
+  /// its own.
+  private var chipLabelHeight: CGFloat? { isCompact ? compactLabelHeight : nil }
+
   @ViewBuilder
   private var layoutSwitch: some View {
     if isCompact {
@@ -807,6 +813,7 @@ struct PersonItemsView: View {
       Button { layoutRaw = other.rawValue } label: {
         Label(LocalizedStringKey(other.titleKey), systemImage: other.systemImage)
           .labelStyle(.iconOnly)
+          .frame(height: chipLabelHeight)
       }
       .fixedSize()
       .modifier(LibraryFilterGlassStyle(isProminent: false))
@@ -880,17 +887,20 @@ struct PersonItemsView: View {
       }
       .pickerStyle(.inline)
     } label: {
-      if !isCompact {
-        Label(labels[picked] ?? "", systemImage: symbol)
-          .labelStyle(.titleAndIcon)
-          .lineLimit(1)
-      } else if compact.symbolUntilPicked, picked == choices.first {
-        Label(title, systemImage: symbol)
-          .labelStyle(.iconOnly)
-      } else {
-        Text(verbatim: short)
-          .lineLimit(1)
+      Group {
+        if !isCompact {
+          Label(labels[picked] ?? "", systemImage: symbol)
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+        } else if compact.symbolUntilPicked, picked == choices.first {
+          Label(title, systemImage: symbol)
+            .labelStyle(.iconOnly)
+        } else {
+          Text(verbatim: short)
+            .lineLimit(1)
+        }
       }
+      .frame(height: chipLabelHeight)
     }
     .fixedSize()
     .accessibilityLabel(Text(title))
@@ -1161,8 +1171,6 @@ struct PersonItemsView: View {
   static let verticalPadding: CGFloat = 8
   /// Between «Скоро» and the released titles: twice a studio page's gap between sections.
   static let comingSpacing: CGFloat = 48
-  /// Where the filters fade out before the posters / list switch.
-  static let filterFade: CGFloat = 16
   /// The biography's lines before «ЕЩЁ».
   static let bioLines = 3
   static let nameFont: Font = .title2.bold()
