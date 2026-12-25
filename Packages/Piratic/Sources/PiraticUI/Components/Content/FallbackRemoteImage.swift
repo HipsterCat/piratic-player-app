@@ -200,7 +200,7 @@ public struct FallbackRemoteImage: View {
     if !keepsImageWhileReloading && !paintsFromMemory { image = nil }
 
     guard !urls.isEmpty else {
-      artLog.debug("FallbackRemoteImage: no candidate URLs")
+      if DebugTrace.artwork { artLog.debug("FallbackRemoteImage: no candidate URLs") }
       onFailed?()
       onMissing?()
       return

@@ -2879,7 +2879,7 @@ struct SeasonsRailView: View {
       railVisibility.hasFinalInsets = ready
       return ready
     } action: { _, ready in
-      if ready { applyPendingLanding() }
+      if ready { landAfterLayout() }
     }
     .onScrollGeometryChange(for: RailScrollReading.self) { geometry in
       RailScrollReading(geometry)
@@ -2887,7 +2887,7 @@ struct SeasonsRailView: View {
       let standing = railVisibility.standing
       railVisibility.scroll = new
       railVisibility.standing = standingAnchor(in: cells, reading: new)
-      if railVisibility.hasFinalInsets { applyPendingLanding() }
+      if railVisibility.hasFinalInsets { landAfterLayout() }
       // A jump to an episode near the end of what was built stopped at the rail's end:
       // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
@@ -3656,6 +3656,14 @@ struct SeasonsRailView: View {
     } else {
       pendingLanding = anchor
     }
+  }
+
+  /// The scroll observers run inside the layout pass: a scroll from there lays the rail out
+  /// again in the same frame, and SwiftUI logged «tried to update multiple times per frame»
+  /// for each of them (2026-12-25). The cards are transparent until it lands.
+  private func landAfterLayout() {
+    guard pendingLanding != nil else { return }
+    Task { @MainActor in applyPendingLanding() }
   }
 
   private func applyPendingLanding() {
