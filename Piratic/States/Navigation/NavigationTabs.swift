@@ -67,7 +67,7 @@ enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
     case .tvShows: "tv.and.mediabox"
     case .concerts: "music.quarternote.3"
     case .standup: "music.mic"
-    case .shorts: "timer"
+    case .shorts: "genre_short"
     case .uhd4K: "4k.tv"
     }
   }

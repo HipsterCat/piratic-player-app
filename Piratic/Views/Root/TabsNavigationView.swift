@@ -3432,7 +3432,7 @@ enum MacGenreSymbol {
     "nature": "leaf",
     "aliens": "person.fill.questionmark",
     "psychology": "brain.head.profile",
-    "travel": "suitcase.rolling",
+    "travel": "genre_travel",
     "investigation": "doc.text.magnifyingglass",
     "religion": "hands.sparkles",
     "construction": "hammer",
@@ -3492,8 +3492,8 @@ enum MacGenreSymbol {
     ("воен", "genre_war"), ("вестерн", "genre_western"), ("истор", "genre_history"), ("музык", "music.note"),
     ("спорт", "sportscourt"), ("биограф", "genre_biography"), ("детск", "teddybear"),
     ("реалити", "genre_reality"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
-    ("кулинар", "fork.knife"), ("путешеств", "suitcase.rolling"), ("природ", "leaf"),
-    ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage),
+    ("кулинар", "fork.knife"), ("путешеств", "genre_travel"), ("природ", "leaf"),
+    ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage), ("короткометраж", "genre_short"),
   ]
 }
 #endif
