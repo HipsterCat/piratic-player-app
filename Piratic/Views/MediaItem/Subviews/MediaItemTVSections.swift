@@ -310,7 +310,7 @@ enum MediaItemTVSections {
         : nil
       return TVPageInfoCard.Rating(id: score.id, source: score.logo, title: score.id,
                                    value: nil,
-                                   caption: thumbs == nil ? "MediaItem_NoRatings".localized : nil,
+                                   caption: thumbs == nil ? score.placeholderText : nil,
                                    thumbs: thumbs,
                                    hidesNumber: true)
     }

@@ -315,6 +315,8 @@ struct RatingsAndReviews: Hashable {
   let reviewInsights: ReviewInsights?
   let doubanStats: DoubanStats?
   let myShowsStats: MyShowsStats?
+  /// Which sites' scores are still to come, or did not come.
+  let scoreStates: [TitleMetadata.ScoreSite: TitleMetadata.ScoreState]
   let relayedIMDbRating: Double?
   let relayedIMDbVotes: Int?
   let relayedKinopoiskRating: Double?
@@ -379,6 +381,7 @@ struct RatingsAndReviews: Hashable {
     self.reviewInsights = metadata.reviewInsights
     self.doubanStats = metadata.doubanStats
     self.myShowsStats = metadata.myShowsStats
+    self.scoreStates = metadata.scoreStates
     self.relayedIMDbRating = metadata.relayedIMDbRating
     self.relayedIMDbVotes = metadata.relayedIMDbVotes
     self.relayedKinopoiskRating = metadata.relayedKinopoiskRating
@@ -420,6 +423,7 @@ struct RatingsAndReviews: Hashable {
     meta.reviewInsights = reviewInsights
     meta.doubanStats = doubanStats
     meta.myShowsStats = myShowsStats
+    meta.scoreStates = scoreStates
     meta.relayedIMDbRating = relayedIMDbRating
     meta.relayedIMDbVotes = relayedIMDbVotes
     meta.relayedKinopoiskRating = relayedKinopoiskRating

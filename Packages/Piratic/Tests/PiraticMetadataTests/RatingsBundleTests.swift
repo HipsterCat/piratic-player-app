@@ -302,6 +302,35 @@ final class RatingsBundleTests: XCTestCase {
     XCTAssertEqual(calls.count, 2)
   }
 
+  /// Whose score is still to come, as the page draws; nothing once the site has answered.
+  func testAnUnansweredScoreIsNotAMissingOne() async {
+    func service(_ fetcher: StubFetcher) -> MetadataService {
+      MetadataService(sources: [
+        Plain(id: .wikidata, kinopoiskID: 301),
+        StubMember(id: .kinopoiskLive, bundleKeys: ["kinopoisk", "imdb"]) { _, _ in TitleMetadata() },
+      ], ratingsBundle: fetcher, ratingsDeadline: 0.3)
+    }
+    let draws = Draws()
+    let late = await service(StubFetcher(delays: [5]) { keys, _, _ in RatingsBundle(answers: answered(keys)) })
+      .metadata(for: matrix, only: nil, excluding: [], base: nil, earlyAfter: nil, earlyNeeds: [], onEarly: nil,
+                onProgress: { await draws.note($0) })
+    let first = await draws.all.first
+    XCTAssertEqual(first?.scoreStates, [.kinopoisk: .awaited, .imdb: .awaited])
+    XCTAssertEqual(late.scoreStates, [:])
+
+    let never = await service(StubFetcher(delays: [5, 5]) { keys, _, _ in RatingsBundle(answers: answered(keys)) })
+      .metadata(for: matrix)
+    XCTAssertEqual(never.scoreStates, [.kinopoisk: .unanswered, .imdb: .unanswered])
+  }
+
+  /// Kinopoisk's route failed on the worker, IMDb's said the title has no score.
+  func testAFailedRouteIsNotAMissingScore() async {
+    let bundle = RatingsBundle(answers: ["imdb": .init(status: 404, body: Data("null".utf8))], failed: ["kinopoisk"])
+    let source = KinopoiskLiveRatingsSource(configuration: MetadataConfiguration(proxyBaseURL: base))
+    let part = await source.bundlePart(bundle, identity: matrix)
+    XCTAssertEqual(part.scoreStates, [.kinopoisk: .unanswered])
+  }
+
   private func lateRatingsService(_ fetcher: StubFetcher) -> MetadataService {
     MetadataService(sources: [
       Plain(id: .wikidata, kinopoiskID: 301),

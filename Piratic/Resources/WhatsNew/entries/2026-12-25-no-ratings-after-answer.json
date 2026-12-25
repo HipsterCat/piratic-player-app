@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": [
+    "«Оценок нет» пишется, только когда сайт так ответил, а до этого — «Загрузка…»"
+  ],
+  "en": [
+    "“No ratings” shows only once the site has said so; until then it says “Loading…”"
+  ]
+}

@@ -842,7 +842,8 @@ public actor MetadataService {
         }
         if !sentNeeds, let onNeeds, needed.isSubset(of: Set(sourceMilliseconds.keys)) {
           sentNeeds = true
-          await onNeeds(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp))
+          await onNeeds(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp,
+                                    answered: Set(sourceMilliseconds.keys), followUpPending: followUpPending))
         }
         if sourceMilliseconds.count == configured.count, !followUpPending {
           group.cancelAll()  // only the clock or a tick can still be running
@@ -867,7 +868,8 @@ public actor MetadataService {
           let at = MetadataTiming.milliseconds(since: started)
           drawnAt = at
           Logger.metadata.info("metadata early at \(at) ms, still waiting: \(waiting)")
-          await onEarly(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp))
+          await onEarly(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp,
+                                    answered: Set(sourceMilliseconds.keys), followUpPending: followUpPending))
           progressOwed = false
           lastProgress = ContinuousClock.now
           continue
@@ -877,7 +879,8 @@ public actor MetadataService {
         if since >= .seconds(Self.progressInterval) {
           progressOwed = false
           lastProgress = ContinuousClock.now
-          await onProgress(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp))
+          await onProgress(Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp,
+                                    answered: Set(sourceMilliseconds.keys), followUpPending: followUpPending))
         } else if !tickSet {
           // Answers close together draw once; the tick draws the owed one if nothing else does.
           tickSet = true
@@ -891,7 +894,8 @@ public actor MetadataService {
       owedProgressDraw = progressOwed && onProgress != nil && (sentEarly || !hasEarlyStep)
     }
     let mergeStarted = ContinuousClock.now
-    result = Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp)
+    result = Self.assembled(base: base, parts: parts, configured: configured, followUp: followUp,
+                                    answered: Set(sourceMilliseconds.keys), followUpPending: followUpPending)
     let merge = MetadataTiming.milliseconds(since: mergeStarted)
     // The last answers' draw was still owed (its tick cancelled with the group): drawn now,
     // not after the season IMDb request.
@@ -1047,8 +1051,10 @@ public actor MetadataService {
   /// `followUp` (Kinopoisk's live score asked again by a found id) goes last.
   private static func assembled(base: TitleMetadata?, parts: [Int: TitleMetadata],
                                 configured: [any MetadataSource],
-                                followUp: TitleMetadata? = nil) -> TitleMetadata {
+                                followUp: TitleMetadata? = nil,
+                                answered: Set<Int>, followUpPending: Bool) -> TitleMetadata {
     var result = base ?? TitleMetadata()
+    result.scoreStates = result.scoreStates.filter { $0.value != .awaited }
     for index in parts.keys.sorted() {
       guard let part = parts[index] else { continue }
       result.merge(part)
@@ -1062,11 +1068,39 @@ public actor MetadataService {
       live.merge(followUp)
       result.parts[.kinopoiskLive] = live
     }
+    for (index, source) in configured.enumerated() {
+      for site in scoreSites(of: source.id) {
+        if !answered.contains(index) {
+          result.scoreStates[site] = .awaited
+        } else if parts[index] == nil {
+          result.scoreStates[site] = .unanswered
+        }
+      }
+    }
+    if followUpPending { result.scoreStates[.kinopoisk] = .awaited }
     if let show = result.tvmaze { TVmazeOverlay.apply(show, to: &result) }
     if let show = result.tvdb {
       TVDBOverlay.apply(show, to: &result, russian: configured.contains { ($0 as? TVDBSource)?.wantsRussian == true })
     }
     return result
+  }
+
+  /// The sites `source` has the last word on: whether they rated the title at all.
+  private static func scoreSites(of source: MetadataSourceID) -> [TitleMetadata.ScoreSite] {
+    switch source {
+    case .kinopoiskLive: [.imdb, .kinopoisk]
+    case .tmdb: [.tmdb]
+    default: []
+    }
+  }
+
+  /// The state of a page whose sources are about to be asked.
+  public nonisolated func awaitedScores(excluding: Set<MetadataSourceID> = []) -> [TitleMetadata.ScoreSite: TitleMetadata.ScoreState] {
+    var states: [TitleMetadata.ScoreSite: TitleMetadata.ScoreState] = [:]
+    for source in sources where source.isConfigured && !excluding.contains(source.id) {
+      for site in Self.scoreSites(of: source.id) { states[site] = .awaited }
+    }
+    return states
   }
 
   /// How long one source may take before the page goes on without it. One source with
