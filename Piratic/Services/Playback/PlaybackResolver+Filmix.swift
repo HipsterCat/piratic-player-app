@@ -117,12 +117,14 @@ extension PlaybackResolver {
   /// The voices of what «Где смотреть»'s Filmix row opens: the film, or that episode. An
   /// episode Filmix lacks still leaves the series its row, by one voice of another episode:
   /// the press then says which episode is not there.
-  /// Without the voices only PRO opens, unless there is nothing else.
-  var filmixRowFiles: [FilmixFile] {
-    let files = filmixRowVoices
+  /// Without the voices only PRO opens: Filmix gives a ten-second clip in their place
+  /// («Дюна: Часть вторая», only «HEVC 4K AC3», 2026-12-25), so with nothing else there is no row.
+  var filmixRowFiles: [FilmixFile] { Self.filmixWithinReach(filmixRowVoices) }
+
+  /// The files this viewer plays, or would once signed in.
+  static func filmixWithinReach(_ files: [FilmixFile]) -> [FilmixFile] {
     let limit = max(FilmixAccount.shared.qualityLimit, FilmixClient.accountQuality)
-    let playable = files.filter { $0.best(upTo: limit) != nil }
-    return playable.isEmpty ? files : playable
+    return files.filter { $0.best(upTo: limit) != nil }
   }
 
   private var filmixRowVoices: [FilmixFile] {

@@ -2564,8 +2564,9 @@ struct MediaItemView: View {
         }))
     }
     let filmixOpening = itemModel.resolver.filmixOpening(season: numbers?.season, episode: numbers?.episode)
-    if let file = filmixOpening?.file
-      ?? itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode).first {
+    let filmixFiles = PlaybackResolver.filmixWithinReach(
+      itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode))
+    if let file = filmixOpening?.file ?? filmixFiles.first {
       var facts = TitlePlaybackFacts(sourceQuality: filmixOpening.map { TitlePlaybackFacts.mark(lines: $0.quality) },
                                      captions: false)
       facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
@@ -2581,7 +2582,7 @@ struct MediaItemView: View {
         id: "filmix", name: "Filmix",
         facts: facts,
         detail: file.displayName,
-        voices: itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode).count,
+        voices: filmixFiles.count,
         extent: extent,
         play: { [itemModel] in
           playFilmix { await itemModel.resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
