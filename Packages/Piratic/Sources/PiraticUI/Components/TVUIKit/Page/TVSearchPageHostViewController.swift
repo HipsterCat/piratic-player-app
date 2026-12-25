@@ -79,6 +79,7 @@ final class TVSearchPageHostViewController: UIViewController {
       tabEntryGuideHeight?.constant = height
     }
     noteOnScreenIfNeeded()
+    fadeSuggestionRowEnds()
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -140,9 +141,48 @@ final class TVSearchPageHostViewController: UIViewController {
     }
   }
 
+  private weak var suggestionClip: UIView?
+
+  /// Beside the grid keyboard the suggestion row scrolls sideways inside a plain clipping
+  /// view, 50 pt before its first item, and was cut in mid-word there. UIKit offers no edge
+  /// effect for it, so that view gets the results' fade (adapters.md). It is found by shape —
+  /// the search controller's one collection that is not the results — and, not found, the row
+  /// stays as UIKit draws it.
+  func fadeSuggestionRowEnds() {
+    guard let results, results.isBesideGridKeyboard else {
+      suggestionClip?.layer.mask = nil
+      suggestionClip = nil
+      return
+    }
+    if suggestionClip?.window == nil {
+      suggestionClip?.layer.mask = nil
+      suggestionClip = suggestionRow(in: searchController.view, excluding: results.view)?.superview
+    }
+    guard let clip = suggestionClip, clip.clipsToBounds else { return }
+    let fade = clip.layer.mask ?? PaneEdgeFade.makeLayer()
+    if clip.layer.mask == nil { clip.layer.mask = fade }
+    // The two ends only: the top of the fade stands above the view, out of play.
+    let frame = CGRect(x: 0, y: -400, width: clip.bounds.width, height: clip.bounds.height + 800)
+    guard fade.frame != frame else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fade.frame = frame
+    CATransaction.commit()
+  }
+
+  private func suggestionRow(in view: UIView, excluding results: UIView) -> UICollectionView? {
+    if view === results { return nil }
+    if let row = view as? UICollectionView, row.superview?.clipsToBounds == true { return row }
+    for child in view.subviews {
+      if let row = suggestionRow(in: child, excluding: results) { return row }
+    }
+    return nil
+  }
+
   override func didUpdateFocus(in context: UIFocusUpdateContext,
                                with coordinator: UIFocusAnimationCoordinator) {
     super.didUpdateFocus(in: context, with: coordinator)
+    fadeSuggestionRowEnds()
     if let next = context.nextFocusedView {
       tabEntryGuide.isEnabled = !isInsidePage(next)
     }

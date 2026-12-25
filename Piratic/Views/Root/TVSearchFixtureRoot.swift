@@ -35,6 +35,8 @@ struct TVSearchFixtureRoot: View {
             suggestions: [TVSearchSuggestion("Нолан", kind: .recent),
                           TVSearchSuggestion("Тарантино", kind: .suggested),
                           TVSearchSuggestion("Вильнёв", kind: .suggested)],
+            // As `SearchView`: the sources come with the third letter.
+            scopes: text.count >= 3 ? ["Все", "TMDB", "Filmix"] : [],
             onTextChange: { text = $0 },
             onSelect: { _, _ in }
           )

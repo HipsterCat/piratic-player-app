@@ -99,6 +99,8 @@ struct SearchView: View {
         suggestions: tvSuggestions,
         scopes: tvSearching ? tvTabs.map { $0.title(signedIn: !isGuest) } : [],
         selectedScope: tvTabs.firstIndex(of: tab) ?? 0,
+        // «Источник», as the iPhone's pill: «Все» alone, beside «Тип», says nothing.
+        scopeMenuTitle: tab == .all && !isGuest ? "Source".localized : nil,
         onTextChange: { searchFieldText = $0 },
         onScopeChange: { index in
           guard tvSearching, tvTabs.indices.contains(index) else { return }
@@ -636,17 +638,18 @@ struct SearchView: View {
 
   /// Empty field: recent queries, then starters. Typing: recents that still match,
   /// then kino.pub's own type-ahead — or, offline, titles the device knows that start
-  /// with what was typed.
+  /// with what was typed. Never empty: the system takes the whole row away with its last
+  /// suggestion, and the results jumped up and back down between letters (Sasha,
+  /// 2026-12-26), so with nothing to complete the empty field's row stays.
   private var tvSuggestions: [TVSearchSuggestion] {
     let query = trimmedQuery
     let recents = SearchHistory.recent
-    guard !query.isEmpty else {
-      let starters = SearchStarters.current.filter { starter in
-        !recents.contains { $0.caseInsensitiveCompare(starter) == .orderedSame }
-      }
-      return (recents.map { TVSearchSuggestion($0, kind: .recent) }
-        + starters.map { TVSearchSuggestion($0, kind: .suggested) }).prefix(8).map { $0 }
+    let starters = SearchStarters.current.filter { starter in
+      !recents.contains { $0.caseInsensitiveCompare(starter) == .orderedSame }
     }
+    let resting = (recents.map { TVSearchSuggestion($0, kind: .recent) }
+      + starters.map { TVSearchSuggestion($0, kind: .suggested) }).prefix(8).map { $0 }
+    guard !query.isEmpty else { return resting }
     let matchingRecents = recents.filter {
       $0.localizedCaseInsensitiveContains(query) && $0.caseInsensitiveCompare(query) != .orderedSame
     }
@@ -665,7 +668,8 @@ struct SearchView: View {
     var seen = Set<String>([query.lowercased()])
     let items = matchingRecents.map { TVSearchSuggestion($0, kind: .recent) }
       + completions.map { TVSearchSuggestion($0, kind: .suggested) }
-    return items.filter { seen.insert($0.text.lowercased()).inserted }.prefix(6).map { $0 }
+    let matches = items.filter { seen.insert($0.text.lowercased()).inserted }.prefix(6)
+    return matches.isEmpty ? resting : Array(matches)
   }
 #endif
 
@@ -1235,14 +1239,13 @@ enum TVSearchFilters {
 
   /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
   /// platforms): names that never change, the checked one with its direction under it;
-  /// picking it again turns the direction round (`apply`).
+  /// picking it again turns the direction round (`apply`). No icons on the TV (Sasha, 2026-12-26).
   @MainActor
   static func sortMenu<Catalog: FilterBarDriver>(_ catalog: Catalog) -> TVPageChip.Menu {
     let filter = catalog.filter
     return .init(options: catalog.sortOrders.map { order in
       let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
       return .init(id: order.rawValue, title: catalog.sortTitleKey(order).localized,
-                   systemImage: SortMenuIcon.symbol(for: order.titleKey),
                    subtitle: order == filter.sort && catalog.sortHasDirection(order) ? direction.localized : nil)
     }, selectedID: filter.sort.rawValue)
   }
