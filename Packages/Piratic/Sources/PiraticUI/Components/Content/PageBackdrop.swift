@@ -283,12 +283,19 @@ private struct PageBackdropDetailsReporter: ViewModifier {
 struct PageBackdropHost: View {
   let stage: PageBackdropStage
 
-  private struct Shown: Equatable {
+  struct Shown: Equatable {
     var backdrop: PageBackdrop
     /// The picture; nil while it loads, or when nothing loaded.
     var image: Image?
     /// Small blurred copy — of the picture once it is in, of the placeholder before.
     var wash: Image?
+
+    /// `next` is this title with the same picture, and the picture is in: only its colours
+    /// or placeholder changed. While the picture is still loading the answer is no — the
+    /// change cancelled that load, so it has to be asked for again.
+    func hasPicture(of next: PageBackdrop) -> Bool {
+      image != nil && backdrop.id == next.id && backdrop.imageURLs == next.imageURLs
+    }
   }
 
   @State private var shown: Shown?
@@ -343,7 +350,7 @@ struct PageBackdropHost: View {
       withAnimation(Self.fadeOut) { shown = nil }
       return
     }
-    if let shown, shown.backdrop.id == next.id, shown.backdrop.imageURLs == next.imageURLs {
+    if let shown, shown.hasPicture(of: next) {
       withAnimation(Self.crossfade) { self.shown?.backdrop = next }
       return
     }
@@ -369,16 +376,19 @@ struct PageBackdropHost: View {
       withAnimation(Self.handoff) {
         shown = Shown(backdrop: next, image: nil, wash: wash.map(Image.init(platformImage:)))
       }
-      if wash == nil, !next.placeholderURLs.isEmpty {
-        // Not in memory: from disk or the network, racing the picture — whichever is
-        // first is drawn; the picture always wins once it is in.
-        Task {
-          guard let loaded = await Self.firstImage(of: next.placeholderURLs, id: next.id, logs: false),
-                let wash = await PageBackdropWash.make(from: loaded),
-                self.shown?.backdrop.id == next.id, self.shown?.image == nil, self.shown?.wash == nil
-          else { return }
-          withAnimation(Self.handoff) { self.shown?.wash = Image(platformImage: wash) }
-        }
+    } else if shown?.image == nil {
+      // The page learnt more while its picture loads: new colours show at once.
+      withAnimation(Self.crossfade) { shown?.backdrop = next }
+    }
+    if shown?.image == nil, shown?.wash == nil, !next.placeholderURLs.isEmpty {
+      // Not in memory: from disk or the network, racing the picture — whichever is
+      // first is drawn; the picture always wins once it is in.
+      Task {
+        guard let loaded = await Self.firstImage(of: next.placeholderURLs, id: next.id, logs: false),
+              let wash = await PageBackdropWash.make(from: loaded),
+              self.shown?.backdrop.id == next.id, self.shown?.image == nil, self.shown?.wash == nil
+        else { return }
+        withAnimation(Self.handoff) { self.shown?.wash = Image(platformImage: wash) }
       }
     }
 
