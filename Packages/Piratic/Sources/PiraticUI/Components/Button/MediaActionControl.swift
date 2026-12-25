@@ -81,14 +81,15 @@ public struct MediaActionLabel: View {
 #if !os(tvOS)
     if let labelFontOverride { return labelFontOverride }
 #endif
-    if appearance.chrome != .circle {
+    // Circles take the pills' type too: their side is that type's line (`MediaActionGlyphSlot`).
 #if os(macOS)
-      return TypeScale.largeActionLabel
-#elseif os(iOS) || os(visionOS)
-      if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.largeActionLabel }
+    return TypeScale.largeActionLabel
+#else
+#if os(iOS) || os(visionOS)
+    if UIDevice.current.userInterfaceIdiom == .pad { return TypeScale.largeActionLabel }
 #endif
-    }
     return MediaActionMetrics.labelFont
+#endif
   }
 
   @ViewBuilder
@@ -234,9 +235,10 @@ private struct PlayPillLabelColor: ViewModifier {
 /// One box for every circle's glyph, so `bell` → `bell.and.waves…` (or a spinner)
 /// cannot widen the button and look like the row's spacing grew.
 ///
-/// tvOS: the measured slot. iOS / macOS: the square of the label's own type — a hidden
-/// `square` symbol at the current font and Dynamic Type size — with the glyph centred
-/// over it, so every circle is the same size and grows with the control's type.
+/// tvOS: the measured slot. iOS / macOS: a square as tall as a line of the label's own
+/// type at the current Dynamic Type size, with the glyph centred over it, so a circle is
+/// exactly as tall as the pills beside it (Sasha, 2026-12-25: Bookmarks was smaller than
+/// Play and Trailer; the `square` symbol measured here before is shorter than a line).
 private struct MediaActionGlyphSlot<Content: View>: View {
   @ViewBuilder var content: Content
 
@@ -246,12 +248,28 @@ private struct MediaActionGlyphSlot<Content: View>: View {
       .frame(width: MediaActionMetrics.circleGlyphSlot,
              height: MediaActionMetrics.circleGlyphSlot)
 #else
-    Image(systemName: "square")
+    LineHeightSquare { Text(verbatim: "0") }
       .hidden()
       .overlay { content }
 #endif
   }
 }
+
+#if !os(tvOS)
+/// A square whose side is the height of the line inside it.
+private struct LineHeightSquare: Layout {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let side = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+    return CGSize(width: side, height: side)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    for subview in subviews {
+      subview.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
+    }
+  }
+}
+#endif
 
 // MARK: - Plain button
 
@@ -301,7 +319,9 @@ public struct MediaActionRow<Content: View>: View {
       content
     }
 #else
-    // One line while the labels fit. When they do not, the next ones drop to
+    // One line while the labels fit. When they do not, Trailer leaves the row first: the
+    // trailers have their own row under the hero (Sasha, 2026-12-25). Only if the rest is
+    // still too wide (several versions, accessibility type) do the next ones drop to
     // another line — a label is never cut down to "Play…".
     ActionWrapLayout(spacing: spacing, centersRows: alignment == .center) {
       content
@@ -310,56 +330,87 @@ public struct MediaActionRow<Content: View>: View {
   }
 }
 
-/// Left-to-right rows that wrap once the next control does not fit.
+#if !os(tvOS)
+/// The control leaves the row when the row has no room for it.
+private struct LeavesFullRow: LayoutValueKey {
+  static let defaultValue = false
+}
+#endif
+
+public extension View {
+  /// Lets `MediaActionRow` drop Trailer when the row does not fit on one line. Decided in
+  /// the layout pass, so the first frame is already right and nothing blinks. Offered no
+  /// width, the control is not drawn at all: no click, focus or VoiceOver stop is left.
+  @ViewBuilder
+  func leavesFullActionRow(_ appearance: MediaActionAppearance) -> some View {
+#if os(tvOS)
+    self
+#else
+    if appearance.id == .trailer {
+      ViewThatFits(in: .horizontal) {
+        self.fixedSize(horizontal: true, vertical: false)
+        Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
+      }
+      .layoutValue(key: LeavesFullRow.self, value: true)
+    } else {
+      self
+    }
+#endif
+  }
+}
+
+#if !os(tvOS)
+/// Left-to-right rows: one line without Trailer if need be, wrapped once even that does
+/// not fit.
 private struct ActionWrapLayout: Layout {
   var spacing: CGFloat
   var centersRows = false
 
-  private func measured(_ subview: LayoutSubview, limit: CGFloat) -> CGSize {
-    let ideal = subview.sizeThatFits(.unspecified)
-    guard ideal.width > limit else { return ideal }
-    return subview.sizeThatFits(ProposedViewSize(width: limit, height: nil))
-  }
+  private typealias Line = [(subview: LayoutSubview, size: CGSize)]
 
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    let limit = proposal.width ?? .greatestFiniteMagnitude
+  private func lines(_ subviews: Subviews, limit: CGFloat) -> (shown: [Line], dropped: [LayoutSubview]) {
+    let all: Line = subviews.map { ($0, $0.sizeThatFits(.unspecified)) }
+    if width(of: all) <= limit { return ([all], []) }
+    let dropped = subviews.filter { $0[LeavesFullRow.self] }
+    let kept = all.filter { !$0.subview[LeavesFullRow.self] }
+    guard !kept.isEmpty else { return ([all], []) }
+
+    var lines: [Line] = [[]]
     var x: CGFloat = 0
-    var y: CGFloat = 0
-    var rowHeight: CGFloat = 0
-    var used: CGFloat = 0
-    for subview in subviews {
-      let size = measured(subview, limit: limit)
+    for (subview, ideal) in kept {
+      let size = ideal.width > limit
+        ? subview.sizeThatFits(ProposedViewSize(width: limit, height: nil))
+        : ideal
       if x > 0, x + size.width > limit {
-        used = max(used, x - spacing)
-        x = 0
-        y += rowHeight + spacing
-        rowHeight = 0
-      }
-      rowHeight = max(rowHeight, size.height)
-      x += size.width + spacing
-    }
-    used = max(used, max(0, x - spacing))
-    return CGSize(width: proposal.width ?? used, height: y + rowHeight)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    // Lines first, then each placed from where its alignment starts it.
-    var lines: [[(Subviews.Element, CGSize)]] = [[]]
-    var x: CGFloat = 0
-    for subview in subviews {
-      let size = measured(subview, limit: bounds.width)
-      if x > 0, x + size.width > bounds.width {
         lines.append([])
         x = 0
       }
       lines[lines.count - 1].append((subview, size))
       x += size.width + spacing
     }
+    return (lines, dropped)
+  }
+
+  private func width(of line: Line) -> CGFloat {
+    line.map(\.size.width).reduce(0, +) + spacing * CGFloat(max(0, line.count - 1))
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    let lines = lines(subviews, limit: proposal.width ?? .greatestFiniteMagnitude).shown
+    let height = lines.map { $0.map(\.size.height).max() ?? 0 }.reduce(0, +)
+      + spacing * CGFloat(max(0, lines.count - 1))
+    return CGSize(width: proposal.width ?? lines.map(width(of:)).max() ?? 0, height: height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    let (lines, dropped) = lines(subviews, limit: bounds.width)
+    for subview in dropped {
+      subview.place(at: bounds.origin, proposal: .zero)
+    }
     var y = bounds.minY
     for line in lines where !line.isEmpty {
-      let used = line.map(\.1.width).reduce(0, +) + spacing * CGFloat(line.count - 1)
-      var x = centersRows ? bounds.minX + max(0, (bounds.width - used) / 2) : bounds.minX
-      let rowHeight = line.map(\.1.height).max() ?? 0
+      var x = centersRows ? bounds.minX + max(0, (bounds.width - width(of: line)) / 2) : bounds.minX
+      let rowHeight = line.map(\.size.height).max() ?? 0
       for (subview, size) in line {
         subview.place(at: CGPoint(x: x, y: y + (rowHeight - size.height) / 2),
                       proposal: ProposedViewSize(size))
@@ -369,6 +420,7 @@ private struct ActionWrapLayout: Layout {
     }
   }
 }
+#endif
 
 /// Typed row over appearances — use when every slot is a plain `MediaActionButton`.
 /// Hero / detail pass a custom content builder because Play is a `PlayerLink` and
@@ -391,6 +443,7 @@ public struct MediaActionButtonRow: View {
         MediaActionButton(appearance) {
           action(appearance.id)
         }
+        .leavesFullActionRow(appearance)
         .transition(.asymmetric(
           insertion: .scale(scale: 0.85).combined(with: .opacity),
           removal: .scale(scale: 0.85).combined(with: .opacity)

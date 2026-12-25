@@ -2177,7 +2177,7 @@ struct MediaItemHeroView: View {
   /// Band width breakpoints, widest first: a full Mac window or a landscape iPad Pro,
   /// a half-screen window or a portrait iPad, anything narrower.
   static let posterAccentBandShares: [(minWidth: CGFloat, share: CGFloat)] = [
-    (1200, 0.5), (900, 0.42), (0, 0.34)
+    (1200, 0.5), (900, 0.42), (800, 0.34), (0, 0.3)
   ]
   /// Black over the blurred poster behind a poster hero, so the light chrome reads.
   static let posterWashDim: Double = 0.35
@@ -3028,9 +3028,7 @@ struct MediaItemHeroView: View {
           .frame(width: creditsColumnWidth, alignment: .leading)
       }
 #if !os(tvOS)
-      // The corner poster's column stays clear all the way down: the whole synopsis ran
-      // under it (Sasha, 2026-11-08).
-      if showsCornerPoster, !phoneHeroGrows {
+      if posterColumnReachesWords {
         Color.clear
           .frame(width: max(0, posterColumnWidth - Self.columnGutter))
           .accessibilityHidden(true)
@@ -3522,6 +3520,9 @@ struct MediaItemHeroView: View {
   private func phoneLineSlot(lines: Int, font: Font) -> some View {
     Text(verbatim: Array(repeating: " ", count: max(lines, 1)).joined(separator: "\n"))
       .font(font)
+      // Never squeezed to fewer lines: the words over it do not shrink, and the synopsis
+      // ran over the playback line beside a corner poster (iPad mini, 2026-12-25).
+      .fixedSize(horizontal: false, vertical: true)
       .hidden()
       .accessibilityHidden(true)
   }
@@ -4167,31 +4168,38 @@ struct MediaItemHeroView: View {
   static let voicingBadgeAssets: [String: String] = ["DUB": "dub"]
 
 
+#if !os(tvOS)
+  /// The room the longest row of buttons, Trailer aside, needs to stay on one line; grows with the type.
+  @ScaledMetric(relativeTo: .body) private var actionsMinWidth = MediaActionMetrics.minimumRowWidth
+  /// Narrower than this the people's column is not worth its place.
+  private static let creditsColumnMinWidth: CGFloat = 180
+#endif
+
   /// The column on the right, on every screen but a phone's — never moved under the
-  /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09). Beside
-  /// a corner poster it sits left of the poster's column.
+  /// synopsis: the synopsis and the column both narrow instead (Sasha, 2026-11-09).
   private var showsCreditsColumn: Bool {
 #if os(iOS)
     // Use the full measure for the synopsis at accessibility sizes. The cast
     // and crew are still available in their own section below the hero.
     guard !pageTypeSize.isAccessibilitySize else { return false }
 #endif
-    // A title kino.pub does not have keeps the column from the first frame: its people
-    // come with TMDB's answer, and a column arriving then moved the synopsis and scores.
+    // Kept from the first frame: people can come with a later answer, and a column
+    // arriving then moved the synopsis and scores.
     guard !creditLines.isEmpty || reservesCreditsColumn else { return false }
 #if os(tvOS)
     return true
 #else
     // Keep both columns readable in narrow windows and beside a portrait poster.
     guard !phoneHeroGrows, landscapeVariant == .standard, let available = creditsRoom else { return false }
-    return available >= MediaItemPlotView.maxWidth * 0.65
+    // …and the buttons on one line beside the people (Sasha, 2026-12-25).
+    return available >= max(MediaItemPlotView.maxWidth * 0.65, actionsMinWidth + Self.creditsColumnMinWidth)
 #endif
   }
 
-  /// A TMDB-only film or series whose hero names its people: the column stays whether
-  /// TMDB has answered yet or not (its scores live there either way).
+  /// A title whose hero names its people: the column stays whether they have arrived yet
+  /// or not (its scores live there either way). TMDB-only titles first, every title since
+  /// 2026-12-25: a card without a cast moved the synopsis and scores once the details came.
   private var reservesCreditsColumn: Bool {
-    guard isExternalTitle else { return false }
     let profile = mediaItem.presentation
     return profile.showsHeroCastLine || (profile.showsHeroAuthorLine && !isSeries)
   }
@@ -4210,8 +4218,21 @@ struct MediaItemHeroView: View {
     guard heroBandSize.width > 0 else { return nil }
     let margins = pageMargins.map { $0.leading + $0.trailing } ?? 2 * Self.horizontalInset
     var available = heroBandSize.width - margins - Self.columnGutter
-    if showsCornerPoster { available -= posterColumnWidth }
+    if posterColumnReachesWords { available -= posterColumnWidth }
     return available
+  }
+
+  /// Whether the corner poster's column stays clear down to the buttons. Only where the
+  /// words reach up beside the poster: a phone on its side, accessibility type. Elsewhere
+  /// the synopsis is cut to a few lines and stands under the poster, so the words lie the
+  /// same with a picture, a poster or neither. The poster hero comes late, when the
+  /// picture has failed, and its column pushed the people and scores left (Sasha, 2026-12-25).
+  private var posterColumnReachesWords: Bool {
+    guard showsCornerPoster, !phoneHeroGrows else { return false }
+#if os(iOS)
+    if pageTypeSize.isAccessibilitySize { return true }
+#endif
+    return isPhoneOnItsSide
   }
 #endif
 
@@ -4228,7 +4249,9 @@ struct MediaItemHeroView: View {
     guard let available = creditsRoom, available > 0 else { return widest }
     // 360 pt wherever the window has the room — a third of it left them at 280; never
     // wider, or the people crowd the synopsis (Sasha, 2026-12-01).
-    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded())
+    // The buttons beside it keep one line: the people give way first.
+    return min(Self.creditsColumnMaxWidth, (available * Self.creditsColumnRoomShare).rounded(),
+               max(0, (available - actionsMinWidth).rounded(.down)))
 #endif
   }
 
@@ -4586,6 +4609,7 @@ struct MediaItemHeroView: View {
       ForEach(actionAppearances) { appearance in
         actionControl(for: appearance)
           .accessibilityIdentifier("piratic.hero.\(appearance.id.rawValue)")
+          .leavesFullActionRow(appearance)
           .transition(.asymmetric(
             insertion: .scale(scale: 0.85).combined(with: .opacity),
             removal: .scale(scale: 0.85).combined(with: .opacity)

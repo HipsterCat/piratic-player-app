@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["ipad", "mac"],
+  "ru": [
+    "Актёры и оценки на странице фильма больше не съезжают влево, если картинка не загрузилась"
+  ],
+  "en": [
+    "The cast and scores on a title page no longer slide left when the picture fails to load"
+  ]
+}
