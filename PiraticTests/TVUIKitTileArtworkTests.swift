@@ -10,16 +10,33 @@
 //
 
 #if os(tvOS)
-import PiraticUI
 import TVUIKit
 import UIKit
 import XCTest
+@testable import PiraticUI
 
 @MainActor
 final class TVUIKitTileArtworkTests: XCTestCase {
 
   private let appearances = [UITraitCollection(userInterfaceStyle: .light),
                              UITraitCollection(userInterfaceStyle: .dark)]
+
+  func testWideArtworkIsInstalledWhenTheCellGetsItsSize() throws {
+    let cell = TVUIKitMediaItemCell(frame: .zero)
+    let item = TVUIKitMediaItem(id: 1, caption: "Episode", badgeText: "4K")
+    cell.configure(item)
+    XCTAssertNil(cell.contentConfiguration)
+
+    let attributes = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: 0, section: 0))
+    attributes.frame = CGRect(x: 0, y: 0, width: 400, height: 225)
+    cell.frame = attributes.frame
+    cell.apply(attributes)
+
+    let configuration = try XCTUnwrap(cell.contentConfiguration as? TVMediaItemContentConfiguration)
+    XCTAssertNotNil(configuration.image)
+    XCTAssertNotNil(configuration.overlayView)
+    XCTAssertEqual(configuration.badgeText, "4K")
+  }
 
   /// The probe's sizes and the tile sizes, on both appearances: the placeholder is black
   /// or white at a twelfth, the monogram a grey disc — content with no colour in it.
