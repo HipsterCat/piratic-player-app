@@ -745,66 +745,55 @@ struct TVMenuSheet<Rows: View>: View {
   let rowCount: Int
   @ViewBuilder let rows: Rows
 
-  @State private var rowsHeight: CGFloat?
-  @State private var isScrolledDown = false
+  /// The rows' and the title's, with the margins.
+  @State private var contentHeight: CGFloat?
+  /// One line until measured.
+  @State private var titleHeight: CGFloat = 46
 
-  /// What the screen holds under the title: more rows scroll.
-  private static var maxRowsHeight: CGFloat { 814 }
+  /// What the screen holds: a longer list scrolls.
+  private static var maxHeight: CGFloat { 896 }
 
-  private var scrolls: Bool { (rowsHeight ?? 0) > Self.maxRowsHeight }
+  private var scrolls: Bool { (contentHeight ?? 0) > Self.maxHeight }
 
   var body: some View {
-    VStack(spacing: 0) {
-      title
-        .font(TVMenuMetrics.titleFont)
-        .foregroundStyle(Color.Piratic.text)
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.top, 36)
-        .padding(.horizontal, 40)
-      ScrollView(.vertical) {
-        // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
-        // plain button draws the same row: bare, and the system's white platter in focus
-        // (Sasha 2026-12-23 picked it over a glass button per row).
-        VStack(spacing: 40) {
-          rows
-            .buttonStyle(.plain)
-        }
+    ScrollView(.vertical) {
+      // Not a `List`: on tvOS it reports no content size, so the sheet can't fit it. The
+      // plain button draws the same row: bare, and the system's white platter in focus
+      // (Sasha 2026-12-23 picked it over a glass button per row).
+      VStack(spacing: 40) {
+        rows
+          .buttonStyle(.plain)
       }
-      // The scroll view reaches the sheet's sides and bottom, so a long list goes under the
-      // sheet's own edge, not under a line inside it (Sasha 2026-12-25). The margins hold the
-      // focused platter, which grows past its row (a plain button's lies outside its label).
-      .contentMargins(.top, 36, for: .scrollContent)
-      .contentMargins(.bottom, 54, for: .scrollContent)
-      .contentMargins(.horizontal, 72, for: .scrollContent)
-      // A scroll view has no height of its own: its rows' and margins', up to what the
-      // screen holds.
-      .onScrollGeometryChange(for: CGFloat.self) {
-        $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
-      } action: { _, height in
-        rowsHeight = height
-      }
-      .onScrollGeometryChange(for: Bool.self) {
-        $0.contentOffset.y + $0.contentInsets.top > 1
-      } action: { _, isDown in
-        isScrolledDown = isDown
-      }
-      .frame(height: min(rowsHeight ?? CGFloat(rowCount) * 100, Self.maxRowsHeight))
-      // A short list lets the focused row's shadow out; a list that scrolls keeps its clip.
-      .scrollClipDisabled(!scrolls)
-      // Scrolled rows fade out under the title instead of being cut by a line. The fade ends
-      // above the first whole row; a short list's mask lies past the focused row's shadow.
-      .mask {
-        VStack(spacing: 0) {
-          LinearGradient(colors: [.black.opacity(isScrolledDown ? 0 : 1), .black],
-                         startPoint: .top, endPoint: .bottom)
-            .frame(height: 30)
-          Color.black
-        }
-        .padding(scrolls ? 0 : -200)
-        .animation(.easeOut(duration: 0.2), value: isScrolledDown)
+      // The title lies in the top margin and scrolls away with the rows: pinned, it cut them
+      // by a line inside the sheet. In the margin, not among the rows, it comes back whole
+      // with the first row, which focus never scrolls under a margin.
+      .overlay(alignment: .top) {
+        title
+          .font(TVMenuMetrics.titleFont)
+          .foregroundStyle(Color.Piratic.text)
+          .multilineTextAlignment(.center)
+          .frame(maxWidth: .infinity)
+          .fixedSize(horizontal: false, vertical: true)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
+          .offset(y: -(titleHeight + 36))
       }
     }
+    // The scroll view is the whole sheet, so a long list goes under the sheet's own edge at
+    // both ends (Sasha 2026-12-25). The margins hold the focused platter, which grows past
+    // its row (a plain button's lies outside its label).
+    .contentMargins(.top, 36 + titleHeight + 36, for: .scrollContent)
+    .contentMargins(.bottom, 54, for: .scrollContent)
+    .contentMargins(.horizontal, 72, for: .scrollContent)
+    // A scroll view has no height of its own: its content's and margins', up to what the
+    // screen holds.
+    .onScrollGeometryChange(for: CGFloat.self) {
+      $0.contentSize.height + $0.contentInsets.top + $0.contentInsets.bottom
+    } action: { _, height in
+      contentHeight = height
+    }
+    .frame(height: min(contentHeight ?? CGFloat(rowCount) * 100 + 82, Self.maxHeight))
+    // A short list lets the focused row's shadow out; a list that scrolls keeps its clip.
+    .scrollClipDisabled(!scrolls)
     .tvHeroSheet(clips: scrolls)
   }
 }
