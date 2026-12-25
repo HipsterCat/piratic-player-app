@@ -2009,13 +2009,16 @@ struct SeasonsRailView: View {
     return Self.announcedLines(officialEpisodes, season: info.number)
   }
 
+  /// One line per dated episode: the grid holds a row per language, Russian first.
   static func announcedLines(_ official: [EpisodeSchedule], season: Int) -> [SeasonEpisodeLine] {
-    official.filter { $0.seasonNumber == season }
-      .sorted { $0.episodeNumber < $1.episodeNumber }
-      .map { SeasonEpisodeLine(id: $0.episodeNumber, number: $0.episodeNumber,
-                               name: EpisodeTitle.meaningful($0.name),
-                               date: $0.airDate.map { absoluteAirDate($0) },
-                               isWatched: false, isAvailable: false) }
+    Dictionary(grouping: official.filter { $0.seasonNumber == season }, by: \.episodeNumber)
+      .sorted { $0.key < $1.key }
+      .compactMap { number, rows in
+        guard let date = rows.lazy.compactMap(\.airDate).first else { return nil }
+        return SeasonEpisodeLine(id: number, number: number,
+                                 name: KinoEpisodeGrid.preferredName(rows.compactMap(\.name)),
+                                 date: absoluteAirDate(date), isWatched: false, isAvailable: false)
+      }
   }
 
   /// The season's episodes for its tab: number, name, date, ✓ — so the tab says something

@@ -323,7 +323,7 @@ a page of its own: the page of 2026-12-23 is gone. All platforms.
   season's own cast and crew with their episode counts and its own videos («у сезона свои трейлеры и
   видео и своя команда», 2026-12-23); then its episodes.
 - People and videos are the title page's rows on iPhone, iPad, Mac; Apple TV names the people in
-  words. The series' own trailer is not among the videos. A person, or a row's header, closes the
+  words, without episode counts, and has no videos or «Оценить» there (its menus rate). The series' own trailer is not among the videos. A person, or a row's header, closes the
   popup and opens the page.
 - The season's release day is its first episode's as the card has it, not TMDB's network day.
 - An announced season lists the dated episodes TMDB has, or none.
