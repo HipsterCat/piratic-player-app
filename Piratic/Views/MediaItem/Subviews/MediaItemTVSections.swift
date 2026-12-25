@@ -12,6 +12,7 @@
 //
 //      Ratings (and how many reviews there are)
 //      Cast & Crew   (one row of portraits — fiction only)
+//      Companies     (networks, then studios; each opens its page)
 //      Similar:      the same actors | this director | by genre   (Sasha, 2026-10-11)
 //      Stills          | Facts (| Awards)
 //      Collections
@@ -107,6 +108,8 @@ enum MediaItemTVSections {
     static let characterPrefix = "character."
     /// A performer of a concert's line-up: this, then `ConcertPerformer.id`.
     static let performerPrefix = "performer."
+    /// A company's card: this, then `TitleCompany.id`. Select opens its page.
+    static let companyPrefix = "company."
     /// The count of the lists the title is in, in the table. Select opens the page of them.
     static let listsSpec = "title-lists"
   }
@@ -119,6 +122,7 @@ enum MediaItemTVSections {
       + whereToWatch(input)
       + credits(input)
       + characters(input)
+      + companies(input)
       + similar(input)
       + stillsAndFacts(input)
       + selections(input)
@@ -397,6 +401,31 @@ enum MediaItemTVSections {
     guard !cards.isEmpty else { return [] }
     return [.strip(id: "characters", title: row.titleKey.localized,
                    groups: [TVPageGroup(id: "characters", title: nil, columns: 3, items: cards.map(TVPageItem.person))])]
+  }
+
+  // MARK: - Companies
+
+  /// Who shows it and who made it, after the people as on the other platforms
+  /// (Sasha, 2026-12-25): a series' networks, then the studios.
+  static func companies(_ input: Input) -> [TVPageSection] {
+    let companies = TitleCompany.companies(input.metadata, isSeries: input.mediaItem.isEpisodic)
+    guard !companies.isEmpty else { return [] }
+    let items = companies.map { item -> TVPageItem in
+      .info(.company(TVPageInfoCard.Company(
+        id: ID.companyPrefix + item.id,
+        name: item.company.name,
+        kind: (item.isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio").localized,
+        logo: item.company.logoURL)))
+    }
+    return [.strip(id: "companies", title: "MediaItem_Companies".localized,
+                   count: companies.count.formatted(),
+                   groups: [TVPageGroup(id: "companies", title: nil, columns: 5, items: items)])]
+  }
+
+  /// The page a company's card opens; nil for one TMDB gave no id for.
+  static func companyHub(for card: TVPageInfoCard.Company, in input: Input) -> CatalogHub? {
+    TitleCompany.companies(input.metadata, isSeries: input.mediaItem.isEpisodic)
+      .first { ID.companyPrefix + $0.id == card.id }?.hub
   }
 
   /// The voice actor a character card stands for, for the person page; nil for any other card.

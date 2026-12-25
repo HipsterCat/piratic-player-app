@@ -31,6 +31,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
   private let collectionColumn = UIStackView()
   private let symbolView = UIImageView()
+  private let companyLogo = CompanyMarkView()
   private let collectionTitle = UILabel()
   private let collectionSubtitle = UILabel()
   private let statsRow = UIStackView()
@@ -141,6 +142,14 @@ final class TVPageMastheadCell: UICollectionViewCell {
       symbolView.widthAnchor.constraint(equalToConstant: 44)
     ])
 
+    companyLogo.translatesAutoresizingMaskIntoConstraints = false
+    companyLogo.tintColor = .label
+    companyLogo.isHidden = true
+    NSLayoutConstraint.activate([
+      companyLogo.heightAnchor.constraint(equalToConstant: 140),
+      companyLogo.widthAnchor.constraint(equalToConstant: 520)
+    ])
+
     collectionTitle.font = UIFont.preferredFont(forTextStyle: .title1)
     collectionTitle.adjustsFontForContentSizeCategory = true
     collectionTitle.textColor = .label
@@ -163,6 +172,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     collectionColumn.spacing = 18
     collectionColumn.translatesAutoresizingMaskIntoConstraints = false
     collectionColumn.addArrangedSubview(symbolView)
+    collectionColumn.addArrangedSubview(companyLogo)
     collectionColumn.addArrangedSubview(collectionTitle)
     collectionColumn.addArrangedSubview(collectionSubtitle)
     collectionColumn.addArrangedSubview(statsRow)
@@ -215,6 +225,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
       } else {
         symbolView.isHidden = true
       }
+      companyLogo.isHidden = header.companyLogoURL == nil
+      companyLogo.configure(url: header.companyLogoURL, name: nil)
       // Stats live in the focus band itself — always part of the header, not a
       // second row that appears later and jumps the grid.
       rebuildStats(header.stats)

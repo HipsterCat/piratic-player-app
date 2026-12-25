@@ -960,6 +960,12 @@ public final class TVPageCollectionViewController: UIViewController {
       cell.apply(recipe: self.infoRecipe(at: indexPath, cell: cell))
       cell.configure(track)
     }
+    let company = UICollectionView.CellRegistration<TVPageCompanyCell, TVPageItemID> {
+      [weak self] cell, indexPath, id in
+      guard let self, case .info(.company(let company))? = self.itemsByID[id] else { return }
+      cell.apply(recipe: self.infoRecipe(at: indexPath, cell: cell))
+      cell.configure(company)
+    }
 
     let header = UICollectionView.SupplementaryRegistration<TVPageHeaderView>(
       elementKind: TVPageLayout.headerKind
@@ -1018,6 +1024,8 @@ public final class TVPageCollectionViewController: UIViewController {
         return collectionView.dequeueConfiguredReusableCell(using: spec, for: indexPath, item: id)
       case .track:
         return collectionView.dequeueConfiguredReusableCell(using: track, for: indexPath, item: id)
+      case .company:
+        return collectionView.dequeueConfiguredReusableCell(using: company, for: indexPath, item: id)
       case .scoreSummary:
         return collectionView.dequeueConfiguredReusableCell(using: scoreSummary, for: indexPath, item: id)
       }

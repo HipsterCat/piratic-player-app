@@ -307,6 +307,7 @@ extension TVPageInfoCard {
     case .rating, .reviews: return TVPageRatingContent.height
     case .review, .fact, .gallery: return TVPageLayout.infoCardHeight
     case .track: return TVPageTrackContent.height
+    case .company: return TVPageCompanyContent.height
     case .scoreSummary(let summary): return TVPageScoreSummaryCell.height(for: summary)
     }
   }
