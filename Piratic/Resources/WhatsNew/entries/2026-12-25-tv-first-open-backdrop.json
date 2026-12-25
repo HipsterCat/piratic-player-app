@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "При первом открытии фильма или сериала фоновая картинка больше не остаётся размытой"
+  ],
+  "en": [
+    "Opening a film or series for the first time no longer leaves its background picture blurred"
+  ]
+}
