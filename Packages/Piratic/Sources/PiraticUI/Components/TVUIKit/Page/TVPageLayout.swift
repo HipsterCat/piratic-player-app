@@ -457,11 +457,11 @@ public enum TVPageLayout {
     let item = NSCollectionLayoutItem(layoutSize: size)
     let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [item])
     let layoutSection = NSCollectionLayoutSection(group: group)
-    // A person's header ends in buttons: more air before the filters, or the two rows read as one.
-    let bottom: CGFloat = section.items.first.map { item in
-      if case .masthead(let header) = item { return header.style == .person ? 28 : 8 } else { return 8 }
-    } ?? 8
-    layoutSection.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: sideInset, bottom: bottom, trailing: sideInset)
+    // A person's page starts at the screen's own top, so the portrait is as far from it as from the
+    // side (Sasha, 2026-12-25).
+    let isPerson = section.startsWithPersonHeader
+    layoutSection.contentInsets = NSDirectionalEdgeInsets(top: isPerson ? TVHIGGrid.sideInset : 12, leading: sideInset,
+                                                          bottom: isPerson ? 28 : 8, trailing: sideInset)
     return layoutSection
   }
 

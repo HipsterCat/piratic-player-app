@@ -622,6 +622,9 @@ final class TVPageChipView: UIView {
         configuration.image = UIImage(systemName: systemImage)
         configuration.imagePlacement = .leading
         configuration.preferredSymbolConfigurationForImage = symbol
+        // The button has one image: a pull-down with a symbol of its own carries the chevron
+        // at the end of its title.
+        if chip.menu != nil { configuration.attributedTitle = titleWithChevron(chip.title) }
       } else if chip.menu != nil {
         configuration.image = UIImage(systemName: "chevron.down")
         configuration.imagePlacement = .trailing
@@ -632,6 +635,21 @@ final class TVPageChipView: UIView {
       configuration.preferredSymbolConfigurationForImage = symbol
     }
     return configuration
+  }
+
+  private static func titleWithChevron(_ title: String) -> AttributedString {
+    let small = UIImage.SymbolConfiguration(textStyle: .caption1, scale: .small)
+    guard let chevron = UIImage(systemName: "chevron.down", withConfiguration: small) else {
+      return AttributedString(title)
+    }
+    // A template, so it takes the title's colour, dark under focus.
+    let attachment = NSTextAttachment(image: chevron.withRenderingMode(.alwaysTemplate))
+    let capHeight = UIFont.preferredFont(forTextStyle: .body).capHeight
+    attachment.bounds = CGRect(x: 0, y: (capHeight - chevron.size.height) / 2,
+                               width: chevron.size.width, height: chevron.size.height)
+    let text = NSMutableAttributedString(string: title + "\u{00A0}\u{00A0}")
+    text.append(NSAttributedString(attachment: attachment))
+    return AttributedString(text)
   }
 
   /// The system menu for a chip's `Menu`: options become `UIAction`s (checked ones
