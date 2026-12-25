@@ -189,6 +189,9 @@ struct TabsNavigationView: View {
       }
 #endif
 #if os(tvOS)
+      // The sidebar shell: the left place's pages first, then the place, then its own pages.
+      .onChange(of: navigationState.selectedTab, initial: true) { navigationState.showSelectedPlace() }
+      .onChange(of: navigationState.shownTab) { navigationState.shownPlaceDidAppear() }
       // The one backdrop, behind the tab bar and every stack, and everything over it
       // transparent. The selected tab's path says whose picture is in front; the title's
       // page publishes what that picture is (`pageBackdrop`).
@@ -224,6 +227,9 @@ struct TabsNavigationView: View {
           sessionEpoch &+= 1
           sidebarFolders = []
           sidebarSyncedAt = nil
+#if os(tvOS)
+          if authState.phase == .signedOut { navigationState.forgetParkedPages() }
+#endif
           // What Кинопаб's «keep after sign-out» switches kept goes into the guest lists.
           if authState.phase == .signedOut { await KinoPubKeptLibrary.shared.handOverIfPending() }
           return
@@ -357,7 +363,8 @@ struct TabsNavigationView: View {
         let tab = navigationState.selectedTab
         return usesPadShell && tab == .library ? (hasSource ? .watchlist : .bookmarks) : tab
 #else
-        navigationState.selectedTab
+        TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar
+          ? navigationState.shownTab : navigationState.selectedTab
 #endif
       },
       set: { newValue in
