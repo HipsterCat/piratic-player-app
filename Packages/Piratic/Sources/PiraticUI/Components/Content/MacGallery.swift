@@ -95,7 +95,7 @@ private final class GalleryWindow: NSWindow {
     case .scrollWheel:
       session.wake()
       if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-        withAnimation(.smooth(duration: 0.17)) { session.swipePosition = nil }
+        session.swipePosition = nil
         travel = 0
         break
       }
@@ -210,8 +210,13 @@ struct MacGalleryStage<Controls: View>: View {
   @State private var loaded: (URL, NSImage)?
   @State private var failed = false
 
-  private var picture: NSImage? {
-    if let loaded, loaded.0 == item.url || loaded.0 == item.previewURL { return loaded.1 }
+  private var original: NSImage? {
+    if let loaded, loaded.0 == item.url { return loaded.1 }
+    return Artwork.cachedImage(for: item.url)
+  }
+
+  private var preview: NSImage? {
+    if let loaded, loaded.0 == item.previewURL { return loaded.1 }
     return Artwork.anyCachedImage(for: item.url)
       ?? item.previewURL.flatMap { Artwork.anyCachedImage(for: $0) }
   }
@@ -221,13 +226,16 @@ struct MacGalleryStage<Controls: View>: View {
       let top = session.window?.screen?.safeAreaInsets.top ?? 0
       let bounds = CGRect(x: 0, y: top, width: proxy.size.width,
                           height: max(1, proxy.size.height - top - 95))
-      let image = picture
-      let natural = image.map { nativeSize($0) } ?? bounds.size
+      let full = original
+      let image = full ?? preview
+      // A resized cache entry can have the original URL. Only the full decode
+      // tells us the pixel limit. A preview supplies just the aspect ratio.
+      let aspect = image.map { nativeSize($0) } ?? bounds.size
       // Leave room for the 80 pt strip and its bottom inset without shifting the photo.
       let clearance: CGFloat = proxy.size.width < 880 ? 80 : 32
       let available = bounds.insetBy(dx: 0, dy: min(clearance, bounds.height / 4))
-      let fitted = AVMakeRect(aspectRatio: natural, insideRect: available)
-      let size = fitted.width < natural.width ? fitted.size : natural
+      let fitted = AVMakeRect(aspectRatio: aspect, insideRect: available)
+      let size = full == nil || fitted.width < aspect.width ? fitted.size : aspect
       let small = target?.0 ?? bounds
       let scale = max(small.width / max(1, size.width), small.height / max(1, size.height))
       let rect = expanded ? bounds : small

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["На Mac превью открывается крупно, а выделение в ленте миниатюр перемещается плавно."],
+  "en": ["On Mac, previews open large and the thumbnail selection moves smoothly."]
+}

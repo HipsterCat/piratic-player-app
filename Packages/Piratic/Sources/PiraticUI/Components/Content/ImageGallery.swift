@@ -312,7 +312,7 @@ public struct ImageGalleryViewer: View {
   // MARK: Previews
 
   /// Paging transfers the expanded width between neighbours. While scrubbing the strip
-  /// itself, keep every target the same width until the scroll (including inertia) ends.
+  /// itself on touch devices, keep every target the same width until the scroll (including inertia) ends.
   @ViewBuilder
   private var strip: some View {
     if images.count > 1 {
@@ -323,6 +323,10 @@ public struct ImageGalleryViewer: View {
           }
         }
         .scrollTargetLayout()
+#if os(macOS)
+        // Animate the layout transaction so neighbours move with the expanding cell.
+        .animation(macStripAnimation, value: interactivePage ?? CGFloat(index))
+#endif
       }
       .scrollIndicators(.never)
 #if !os(macOS)
@@ -365,6 +369,11 @@ public struct ImageGalleryViewer: View {
 
 #if os(macOS)
   private static let previewSpacing: CGFloat = 4
+
+  private var macStripAnimation: Animation? {
+    guard !reduceMotion else { return nil }
+    return interactivePage == nil ? .smooth(duration: 0.22) : .interactiveSpring(duration: 0.12)
+  }
 #else
   private static let previewSpacing: CGFloat = 3
 #endif
@@ -391,7 +400,12 @@ public struct ImageGalleryViewer: View {
 
   private func thumbnail(_ position: Int) -> some View {
     let page = interactivePage
-    let expansion = scrubbing ? 0 : max(0, 1 - abs(CGFloat(position) - (page ?? CGFloat(index))))
+    let distance = abs(CGFloat(position) - (page ?? CGFloat(index)))
+#if os(macOS)
+    let expansion = max(0, 1 - distance)
+#else
+    let expansion = scrubbing ? 0 : max(0, 1 - distance)
+#endif
     let image = images[position]
     return Button {
       guard position != index else { return }
@@ -401,7 +415,8 @@ public struct ImageGalleryViewer: View {
       // blank while the bar faded in.
 #if os(macOS)
       CachedRemoteImage(url: image.thumbnail, contentMode: .fill)
-        .frame(width: narrowWidth * (1 + expansion), height: thumbnailHeight * 2)
+        .frame(width: thumbnailHeight * 2, height: thumbnailHeight * 2)
+        .frame(width: narrowWidth * (1 + expansion))
         .background(Color(white: 0.15))
         .overlay { Color.black.opacity(0.35 * (1 - Double(expansion))) }
         .clipShape(.rect(cornerRadius: 5))
@@ -417,7 +432,9 @@ public struct ImageGalleryViewer: View {
 #endif
     }
     .buttonStyle(.plain)
+#if !os(macOS)
     .animation(page == nil && !scrubbing ? stripAnimation : nil, value: index)
+#endif
     .id(position)
     .accessibilityIdentifier("piratic.viewer.thumbnail.\(position)")
     .accessibilityLabel(Text(verbatim: "\(position + 1) / \(images.count)"))
