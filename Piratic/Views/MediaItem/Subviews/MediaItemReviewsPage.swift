@@ -1378,6 +1378,9 @@ private struct RatingBarsChart: View {
   private static let stubHeight: CGFloat = 4
   /// The least gap between two score labels, growing with the text so «1» and «2» never read as «12».
   @ScaledMetric(relativeTo: .body) private var labelGap: CGFloat = 5
+  /// Room past the end bars for a label wider than its bar. Charts drops a label that leaves
+  /// the chart, so AniList's «100» was missing on a phone and IMDb's «10» at the largest text.
+  @ScaledMetric(relativeTo: .body) private var labelOverhang: CGFloat = 12
 
   /// One bar, worked out before the chart so its marks stay simple to type-check.
   private struct Bar: Identifiable {
@@ -1407,6 +1410,7 @@ private struct RatingBarsChart: View {
       trackMark(bar)
       valueMark(bar)
     }
+    .chartXScale(range: .plotDimension(padding: labelOverhang))
     .chartYScale(domain: 0...peak)
     .chartYAxis(.hidden)
     .chartXAxis {
@@ -1415,6 +1419,8 @@ private struct RatingBarsChart: View {
       }
     }
     .chartPlotStyle { $0.frame(height: Self.plotHeight) }
+    // The overhang lies over the card's own margins: the bars keep the width given.
+    .padding(.horizontal, -labelOverhang)
     // Five bars as wide as they were (56 pt each, 10 pt apart), not stretched across an iPad.
     .frame(maxWidth: CGFloat(buckets.count) * 66)
     // Half the gap beside the end bar is the plot's own: out of the way, so the bar itself
