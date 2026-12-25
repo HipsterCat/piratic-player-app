@@ -8,7 +8,7 @@
 
 import XCTest
 import KinoPubBackend
-import PiraticMetadata
+@testable import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -37,6 +37,30 @@ final class HomeCatalogListsTests: XCTestCase {
       XCTAssertFalse(lists.isEmpty)
       for list in lists { XCTAssertTrue(list.contains("date.gte=") && list.contains("date.lte="), list) }
     }
+  }
+
+  /// The anime sites' own scores stand on their own pages only (Sasha, 2026-12-25); a title
+  /// the site has not scored keeps the usual ones.
+  func testAnimeServicePagesShowTheirOwnScores() throws {
+    XCTAssertTrue(ServicePage.myAnimeList.lists.allSatisfy { $0.scoredBy == .myAnimeList })
+    XCTAssertTrue(ServicePage.shikimori.lists.allSatisfy { $0.scoredBy == .shikimori })
+    XCTAssertTrue(ServicePage.ivi.lists.allSatisfy { $0.scoredBy == nil })
+    XCTAssertTrue(HomeCatalog.guestLists(contentType: nil, kind: .anime, now: now).allSatisfy { $0.scoredBy == nil })
+
+    let images = AppContext.shared.metadataService.images
+    var title = CatalogTitlesClient.ListTitle(
+      tmdbID: 209_867, isSeries: true, title: "Фрирен", originalTitle: nil, year: 2023, posterPath: nil,
+      voteAverage: 8.8, voteCount: 1065, overview: nil)
+    let row = #"{"ratings": {"imdb": {"value": 8.9, "votes": 88977}, "mal": {"value": 9.24, "votes": 963464}}}"#
+    title.row = try JSONDecoder().decode(CatalogTitlesClient.CatalogRow.self, from: Data(row.utf8))
+    let onMAL = HomeCatalog.guestCard(title, images: images, scoredBy: .myAnimeList).scores
+    XCTAssertEqual(onMAL.heroScores.map(\.source), [.myAnimeList])
+    XCTAssertEqual(onMAL.imdb, 8.9)
+    XCTAssertEqual(HomeCatalog.guestCard(title, images: images, scoredBy: .shikimori).scores.heroScores.map(\.source),
+                   [.imdb, .tmdb])
+    XCTAssertEqual(HomeCatalog.guestCard(title, images: images).scores.heroScores.map(\.source), [.imdb, .tmdb])
+    XCTAssertNotEqual(Route.tmdbList(path: "v1/lists/mal/top", title: "", coming: false, scoredBy: .myAnimeList),
+                      Route.tmdbList(path: "v1/lists/mal/top", title: "", coming: false))
   }
 
   func testListsAreTakenInTurnsEachIdOnce() {
@@ -121,7 +145,7 @@ final class HomeCatalogListsTests: XCTestCase {
 
   @MainActor
   func testTrailersRowOpensItsOwnList() {
-    guard case .tmdbList(let path, let title, _, let fromRow) = HomeCatalog.trailersPage(title: "Трейлеры") else {
+    guard case .tmdbList(let path, let title, _, let fromRow, _) = HomeCatalog.trailersPage(title: "Трейлеры") else {
       return XCTFail("not a list")
     }
     XCTAssertEqual(path, HomeCatalog.trailersPath)

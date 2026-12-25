@@ -618,7 +618,11 @@ final class TVPageChipView: UIView {
     let symbol = UIImage.SymbolConfiguration(textStyle: .body)
     if chip.showsTitle {
       configuration.title = chip.title
-      if let systemImage = chip.systemImage {
+      if let picture = chip.picture {
+        configuration.image = Self.picture(picture)
+        configuration.imagePlacement = .leading
+        configuration.imagePadding = 14
+      } else if let systemImage = chip.systemImage {
         configuration.image = UIImage(systemName: systemImage)
         configuration.imagePlacement = .leading
         configuration.preferredSymbolConfigurationForImage = symbol
@@ -635,6 +639,21 @@ final class TVPageChipView: UIView {
       configuration.preferredSymbolConfigurationForImage = symbol
     }
     return configuration
+  }
+
+  private static var pictures: [String: UIImage] = [:]
+
+  /// A chip's colour picture, as tall as a line of its title.
+  private static func picture(_ name: String) -> UIImage? {
+    let height = ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight)
+    let key = "\(name)@\(height)"
+    if let drawn = pictures[key] { return drawn }
+    guard let source = UIImage(named: name), source.size.height > 0 else { return nil }
+    let size = CGSize(width: ceil(source.size.width * height / source.size.height), height: height)
+    let drawn = UIGraphicsImageRenderer(size: size).image { _ in source.draw(in: CGRect(origin: .zero, size: size)) }
+      .withRenderingMode(.alwaysOriginal)
+    pictures[key] = drawn
+    return drawn
   }
 
   private static func titleWithChevron(_ title: String) -> AttributedString {
@@ -683,6 +702,7 @@ final class TVPageChipView: UIView {
   private struct WidthKey: Hashable {
     let title: String
     let systemImage: String?
+    let picture: String?
     let isActive: Bool
     let hasMenu: Bool
     let showsTitle: Bool
@@ -712,7 +732,7 @@ final class TVPageChipView: UIView {
   static func fittingWidth(for chip: TVPageChip) -> CGFloat {
     if !chip.showsTitle { return rowHeight }
     let category = TVPageCellMetrics.contentSizeCategory
-    let key = WidthKey(title: chip.title, systemImage: chip.systemImage, isActive: chip.isActive,
+    let key = WidthKey(title: chip.title, systemImage: chip.systemImage, picture: chip.picture, isActive: chip.isActive,
                        hasMenu: chip.menu != nil, showsTitle: chip.showsTitle, category: category)
     if let cached = widthCache[key] { return cached }
     let width = ceil(measuredSize(for: chip).width)
