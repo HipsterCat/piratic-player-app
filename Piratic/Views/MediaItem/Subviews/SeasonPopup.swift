@@ -1,11 +1,10 @@
 //
-//  SeasonPage.swift
+//  SeasonPopup.swift
 //  Piratic
 //
-//  A season's own page (`Route.titleSeason`): the header over its episodes and the
-//  sections under them. The episodes, menus and Info are the rail's (`SeasonsRailView.page`);
-//  the people and the videos are the title page's own rows, given the season's
-//  (Sasha, 2026-12-23: «у сезона свои трейлеры и видео и своя команда»). iPhone, iPad, Mac.
+//  What a season's Info («Сезон» tab, `SeasonInfoPopupContent`) shows as the title page does:
+//  its people and its videos (Sasha, 2026-12-23: «у сезона свои трейлеры и видео и своя
+//  команда»; 2026-12-25: a popup like the others, not a page). iPhone, iPad, Mac.
 //
 
 import SwiftUI
@@ -15,112 +14,44 @@ import PiraticUI
 
 #if !os(tvOS)
 
-/// The poster, the name, «8 серий · 2024», the scores, «Оценить», then the description.
-struct SeasonPageHeader: View {
-  static let posterWidth: CGFloat = 120
-  private static let spacing: CGFloat = 16
-  private static let descriptionLines = 4
-
-  let info: SeasonsRailView.SeasonCardInfo
-  /// Over the season's name.
-  let seriesTitle: String?
-  var ownScore: Int?
-  var onRate: (() -> Void)?
-  /// Looks through the season's posters.
-  var onPosters: (() -> Void)?
-  /// The season's Info, with the whole description.
-  let onOverview: () -> Void
-
-  @Environment(\.dynamicTypeSize) private var typeSize
-  @FocusState private var focus: MediaItemFocusTarget?
-
-  private var shape: RoundedRectangle {
-    RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: Self.spacing) {
-      // Beside the poster while there is room; at accessibility sizes under it.
-      let row = typeSize.isAccessibilitySize
-        ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.spacing))
-        : AnyLayout(HStackLayout(alignment: .center, spacing: Self.spacing))
-      row {
-        poster
-        VStack(alignment: .leading, spacing: 10) {
-          VStack(alignment: .leading, spacing: 2) {
-            if let seriesTitle {
-              Text(verbatim: seriesTitle)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-            }
-            InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
-              .accessibilityAddTraits(.isHeader)
-          }
-          if info.scores.hasDisplayableScore {
-            // The counts go first when they do not fit, then the last scores.
-            ViewThatFits(in: .horizontal) {
-              MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
-              MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
-            }
-            // `minWidth: 0`: at the largest text the scores are wider than the page, and
-            // without it they pushed the description past its edge.
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-            .clipped()
-          }
-          if let onRate { InfoRateButton(score: ownScore, action: onRate) }
-        }
-      }
-      if let overview = info.overview ?? info.details?.overview {
-        MediaItemPlotView(title: info.title, plot: overview, maxLines: Self.descriptionLines,
-                          focus: $focus, onOpen: onOverview)
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  @ViewBuilder
-  private var poster: some View {
-    let picture = CachedRemoteImage(
-      url: info.posterURL,
-      contentMode: .fill,
-      placeholder: { ArtworkPlate() },
-      failure: {
-        CachedRemoteImage(url: info.fallbackPosterURL, contentMode: .fill,
-                          placeholder: { ArtworkPlate() }, failure: { ArtworkPlate() })
-      })
-      .frame(width: Self.posterWidth, height: Self.posterWidth / CardAspect.poster.ratio)
-      .clipShape(shape)
-      .piraticGlassRim(in: shape)
-      .contentShape(shape)
-    if let onPosters {
-      Button(action: onPosters) { picture }
-        .buttonStyle(MediaCardButtonStyle())
-        .accessibilityLabel(Text("Season Images"))
-    } else {
-      picture
-        .accessibilityHidden(true)
-    }
-  }
-}
-
-/// Under the season's episodes: its people, its videos, when and where it aired.
-struct SeasonPageSections: View {
-  let info: SeasonsRailView.SeasonCardInfo
+/// The «Сезон» tab's cast, crew and videos: the title page's own rows, given the season's.
+struct SeasonPopupCompany: View {
+  let details: SeasonDetails
   let item: MediaItem
   /// The title's people: their Russian names and faces are already here.
   let titleCast: MediaItemModel.CastSectionData
   let originalLanguage: String?
   let linkProvider: NavigationLinkProvider
+  /// Closes the popup, then opens the page.
+  let open: (any Hashable) -> Void
 
   @State private var videos = SeasonVideos()
+  @State private var width = InfoPopupMetrics.maxWidth
+
+  /// Nil until TMDB has answered, and when it has neither people nor videos: an announced season.
+  init?(info: SeasonsRailView.SeasonCardInfo, item: MediaItem, titleCast: MediaItemModel.CastSectionData,
+        originalLanguage: String?, linkProvider: NavigationLinkProvider, open: @escaping (any Hashable) -> Void) {
+    guard let details = info.details,
+          !(details.cast.isEmpty && details.crew.isEmpty && details.videos.isEmpty) else { return nil }
+    self.details = details
+    self.item = item
+    self.titleCast = titleCast
+    self.originalLanguage = originalLanguage
+    self.linkProvider = linkProvider
+    self.open = open
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
-      if let details = info.details, item.presentation.showsCastPortraits {
+    VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing + InfoPopupMetrics.sectionTopSpacing) {
+      // Names in words where faces are not shown: a show, a documentary (`presentation`).
+      if item.presentation.showsCastPortraits {
         let cast = SeasonCompany.make(details, title: titleCast, itemID: item.id)
         MediaItemCastSection(
           mediaItem: item, linkProvider: linkProvider, cast: cast,
           destination: linkProvider.castAndCrew(CastAndCrew(item: item, cast: cast.members, crew: cast.crew)))
+      } else {
+        SeasonPeopleText(details: details)
+          .padding(.horizontal, InfoPopupMetrics.padding)
       }
       if !videos.available.isEmpty {
         TrailersRailView(item: item, videos: videos.available, linkProvider: linkProvider,
@@ -128,29 +59,19 @@ struct SeasonPageSections: View {
                          onCardShown: { [videos] in videos.shown($0) },
                          showsTitleTrailer: false)
       }
-      let facts = facts
-      if !facts.isEmpty {
-        VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
-          MediaItemSectionHeader("Information")
-          VStack(alignment: .leading, spacing: InfoPopupMetrics.factSpacing) {
-            ForEach(facts, id: \.label) { fact in
-              InfoPopupFact(Text(verbatim: fact.label), value: fact.value)
-            }
-          }
-          .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
-        }
-      }
     }
-    .onChange(of: info.details?.videos ?? [], initial: true) { _, all in
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+    // The rails run to the popup's edges, their first card on its margin.
+    .padding(.horizontal, -InfoPopupMetrics.padding)
+    .environment(\.pageMargins, PageMargins(leading: InfoPopupMetrics.padding, trailing: InfoPopupMetrics.padding,
+                                            contentWidth: width, base: InfoPopupMetrics.padding))
+    .environment(\.opensPageFromPopup, open)
+    .padding(.top, InfoPopupMetrics.sectionTopSpacing)
+    .onChange(of: details.videos, initial: true) { _, all in
       videos.show(TrailerRef.forTitlePage(all, appLanguage: Bundle.main.preferredLocalizations.first ?? "ru",
                                           originalLanguage: originalLanguage))
     }
-  }
-
-  /// Names in words where faces are not shown: a show, a documentary (`presentation`).
-  private var facts: [SeasonInfoPopupContent.Fact] {
-    let people = item.presentation.showsCastPortraits ? nil : info.details.map(SeasonInfoPopupContent.people)
-    return SeasonInfoPopupContent.facts(info) + (people ?? [])
   }
 }
 
