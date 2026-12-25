@@ -1531,6 +1531,7 @@ struct MediaItemView: View {
                             prepareWhereToWatch: { [itemModel] in itemModel.prepareWhereToWatch() },
                             whereToWatchPlaysInApp: { [itemModel] in itemModel.playsInPiratic($0) },
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
+                            whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
                             openKinoPub: openKinoPub,
                             isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
@@ -1885,8 +1886,8 @@ struct MediaItemView: View {
                                 playsInApp: !itemModel.isExternal ? nil : { [itemModel] offer in
                                   MediaServers.sourceIDs.contains(offer.provider.id) && itemModel.playsInPiratic(offer)
                                 },
-                                playInApp: { [episode = whereToWatchEpisode] offer in
-                                  await playFromServer(offer, episode: episode)
+                                resolveInApp: { [episode = whereToWatchEpisode] offer in
+                                  await resolveFromServer(offer, episode: episode)
                                 },
                                 episodeFeed: whereToWatchEpisode == nil || itemModel.isExternal
                                   ? nil : episodeSourcesFeed,
@@ -2124,15 +2125,10 @@ struct MediaItemView: View {
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                    servers: itemModel.playback.serverTitles.map { .server($0.source.kind) },
                                    filmix: itemModel.filmixFiles().isEmpty ? nil : {
-                                     let outcome = await itemModel.filmixPlay(translation: nil)
-                                     guard let video = outcome.video else {
-                                       errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-                                       return
-                                     }
-                                     showExternalPlayer(video)
+                                     playResolved(await resolveFilmix(translation: nil))
                                    },
                                    lampac: itemModel.lampacFilmBalancers.isEmpty ? nil : {
-                                     await playPickedLampacSource()
+                                     playResolved(await resolvePickedLampacSource())
                                    },
                                    feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
@@ -2598,7 +2594,9 @@ struct MediaItemView: View {
           }
         },
         resolve: Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) { [itemModel] in
-          await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
+          // The list's row spins and says what went wrong: no toast under it.
+          await itemModel.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode,
+                                     announces: false)
         })
       // A source without the episode, or silent, goes below the ones that have it.
       if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
@@ -2999,90 +2997,101 @@ struct MediaItemView: View {
     }
   }
 
-  /// What a «Где смотреть» card plays, awaited so the card spins meanwhile; a toast when
-  /// the source gives nothing.
-  private func playResolved(failure: String, _ resolve: @MainActor () async -> ExternalVideo?) async {
-    guard let video = await resolve() else {
-      errorHandler.setMessage(failure)
-      return
+  /// A «Где смотреть» card on the page: it spins until its video is ready, a toast when the
+  /// source gives nothing. The popup's rows load in place instead (`WhereToWatchSheet`).
+  private func playResolved(_ outcome: PlaybackAlternatives.Outcome) {
+    switch outcome {
+    case .failed(let text): errorHandler.setMessage(text)
+    case .play(let item, _):
+      guard let video = item as? ExternalVideo else { return }
+      showExternalPlayer(video)
     }
-    showExternalPlayer(video)
+  }
+
+  private func playServiceInApp(_ offer: WatchOffer) async {
+    playResolved(await resolveServiceInApp(offer))
   }
 
   /// The Lampac source a «Где смотреть» row or card named (`lampacPick`), else any in order.
-  private func playPickedLampacSource() async {
+  private func resolvePickedLampacSource() async -> PlaybackAlternatives.Outcome {
     let pick = itemModel.whereToWatchFeed.lampacPick
     itemModel.whereToWatchFeed.lampacPick = nil
     let balancer = pick.flatMap { id in itemModel.playback.lampacBalancers.first { $0.id == id } }
-    await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-      await itemModel.lampacPlay(balancer: balancer)
-    }
+    return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+      // A named source is on the row or card that was pressed, with its own spinner.
+      await itemModel.lampacPlay(balancer: balancer, announces: balancer == nil)
+    }()
   }
 
-  /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
-  /// only when soap4.me has that episode; else a toast naming it, never another episode
-  /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
-  /// A service's card or «Где смотреть» row that plays here: a Lampac source, else soap4.me's
-  /// series or film.
-  private func playServiceInApp(_ offer: WatchOffer) async {
+  private func resolveFilmix(translation: String?) async -> PlaybackAlternatives.Outcome {
+    let outcome = await itemModel.filmixPlay(translation: translation)
+    guard let video = outcome.video else {
+      return .failed(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
+    }
+    return .play(video, .trailer)
+  }
+
+  /// What a service's card or «Где смотреть» row plays here: a Lampac source, else
+  /// soap4.me's series or film.
+  private func resolveServiceInApp(_ offer: WatchOffer) async -> PlaybackAlternatives.Outcome {
     if offer.provider.id == WatchOffer.filmix.provider.id {
       // The popup's voice row says which; the row and the card play the remembered one.
       let pick = itemModel.whereToWatchFeed.filmixPick
       itemModel.whereToWatchFeed.filmixPick = nil
-      let outcome = await itemModel.filmixPlay(translation: pick)
-      guard let video = outcome.video else {
-        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-        return
-      }
-      showExternalPlayer(video)
-    } else if MediaServers.sourceIDs.contains(offer.provider.id) {
-      await playFromServer(offer)
-    } else if offer.provider.id == WatchOffer.lampac.provider.id {
-      await playPickedLampacSource()
-    } else if let found = itemModel.playback.lampacOffers[offer.provider.id] {
-      await playResolved(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-        await itemModel.lampacPlay(offer: found)
-      }
-    } else if itemModel.hero.mediaItem.isSeriesTitle {
-      await playSoap4meSeries()
-    } else {
-      await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
-        await itemModel.soap4mePlayMovie()
-      }
+      return await resolveFilmix(translation: pick)
     }
+    if MediaServers.sourceIDs.contains(offer.provider.id) {
+      return await resolveFromServer(offer)
+    }
+    if offer.provider.id == WatchOffer.lampac.provider.id {
+      return await resolvePickedLampacSource()
+    }
+    if let found = itemModel.playback.lampacOffers[offer.provider.id] {
+      return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {
+        await itemModel.lampacPlay(offer: found)
+      }()
+    }
+    if itemModel.hero.mediaItem.isSeriesTitle {
+      return await resolveSoap4meSeries()
+    }
+    return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+      await itemModel.soap4mePlayMovie()
+    }()
   }
 
   /// The viewer's Plex or Jellyfin server: the film, or an episode — `picked`, whose popup it
   /// was (its magnifying glass), else the one Play would open.
-  private func playFromServer(_ offer: WatchOffer, episode picked: EpisodeNumbers? = nil) async {
+  private func resolveFromServer(_ offer: WatchOffer,
+                                 episode picked: EpisodeNumbers? = nil) async -> PlaybackAlternatives.Outcome {
     let id = offer.provider.id
+    let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), offer.provider.name)
     var numbers = picked.map { (season: $0.season, episode: $0.episode) }
     if numbers == nil, itemModel.hero.mediaItem.isSeriesTitle {
       numbers = itemModel.serverEpisodeToPlay(id)
-      guard numbers != nil else { return }
+      guard numbers != nil else { return .failed(failure) }
     }
     if let numbers, !itemModel.serverHas(id, season: numbers.season, episode: numbers.episode) {
-      errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
-                                     offer.provider.name, numbers.season, numbers.episode))
-      return
+      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+                            offer.provider.name, numbers.season, numbers.episode))
     }
-    await playResolved(failure: String(format: String(localized: "MediaItem_ServerPlayFailed"), offer.provider.name)) {
+    return await Self.resolver(failure: failure) { [numbers] in
       await itemModel.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
-    }
+    }()
   }
 
-  private func playSoap4meSeries() async {
+  /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
+  /// only when soap4.me has that episode; else its number is named, never another episode
+  /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
+  private func resolveSoap4meSeries() async -> PlaybackAlternatives.Outcome {
     guard let (season, episode) = await itemModel.soap4meEpisodeToPlay() else {
-      errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
-      return
+      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
     }
     guard itemModel.soap4meDefaultFile(season: season, episode: episode) != nil else {
-      errorHandler.setMessage(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
-      return
+      return .failed(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
     }
-    await playResolved(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
+    return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
       await itemModel.soap4mePlay(season: season, episode: episode)
-    }
+    }()
   }
 
   /// The hero's Trailer on a title kino.pub does not have, played in our own player
