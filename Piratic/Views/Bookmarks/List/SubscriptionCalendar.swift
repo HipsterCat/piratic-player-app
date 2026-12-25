@@ -367,7 +367,8 @@ final class SubscriptionCalendar {
       // back by the card, `EpisodeSpoilers.hidesPointerStill`).
       let name = EpisodeSpoilers.hidesTitles ? nil : first.title()
       return MediaCardRelease(day: release.day,
-                              episode: EpisodeText(season: first.season, number: first.episode, name: name).titled(.short),
+                              episode: EpisodeText(season: first.season, number: first.episode).formatted(.short),
+                              name: name,
                               shortEpisode: EpisodeText(season: nil, number: first.episode).formatted(.short))
     }
     // «1–8 серии»: which ones, not how many. «8 серий» was read as the eighth (Sasha, 2026-12-23).
