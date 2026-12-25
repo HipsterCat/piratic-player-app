@@ -570,7 +570,7 @@ struct LibraryFilterGlassStyle: ViewModifier {
 private struct MacFilterChipStyle: ButtonStyle {
   let isProminent: Bool
 
-  func makeBody(configuration: Configuration) -> some View {
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
     Chip(configuration: configuration, isProminent: isProminent)
   }
 
