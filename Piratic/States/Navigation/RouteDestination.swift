@@ -263,9 +263,11 @@ struct RouteDestination: View {
     MediaItemModelCache.shared.model(tab: navigationState.selectedTab, itemID: id) {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
-      // last details payload, else the listing the card was drawn from.
+      // last details payload, else the listing the card was drawn from, else what
+      // «Календарь» knows of a followed series.
+      let known = knownItem ?? SubscriptionCalendar.shared.standIn(for: id)
       let model = MediaItemModel(mediaItemId: id,
-                                 knownItem: knownItem.map(WatchingListCache.shared.reconciled),
+                                 knownItem: known.map(WatchingListCache.shared.reconciled),
                                  itemsService: appContext.contentService,
                                  downloadManager: appContext.downloadManager,
                                  linkProvider: linkProvider,

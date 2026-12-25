@@ -548,7 +548,7 @@ struct MediaItemView: View {
         } else if itemModel.hero.loadFailed {
           detailsFailure
         } else {
-          SeasonsRailView.Placeholder()
+          SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
         }
       }
       .padding(.vertical, MediaItemLayout.pageSpacing)
@@ -2066,7 +2066,7 @@ struct MediaItemView: View {
       }
       if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.hero.loadFailed,
          itemModel.hero.mediaItem.isEpisodic {
-        SeasonsRailView.Placeholder()
+        SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
       }
 
       // Versions of one film sit under the episodes (Sasha, 2026-11-04: seasons/episodes,

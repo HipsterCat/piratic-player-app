@@ -191,20 +191,13 @@ final class SubscriptionCalendar {
     }
   }
 
-#if os(tvOS)
-  /// The rail: every coming day of every series. tvOS headings do not open a page of their
-  /// own, so the rail is the whole list there.
+  /// The rail: every coming day of every series. It had only the nearest day of each off
+  /// tvOS, which read as a cut schedule (Sasha, 2026-12-25: «урезаешь??»).
   func cards(following cards: [MediaCard], images: TitleImageRoute, now: Date = Date()) -> [MediaCard] {
-    entries(following: cards, images: images, now: now) { CalendarRelease.all(of: $0, now: now) }.map(\.card)
-  }
-#else
-  /// The rail: one card a series, its nearest coming day and what comes that day.
-  func cards(following cards: [MediaCard], images: TitleImageRoute, now: Date = Date()) -> [MediaCard] {
-    entries(following: cards, images: images, now: now) {
-      Array(CalendarRelease.all(of: $0, now: now).prefix(1))
-    }.map(\.card)
+    entries(following: cards, images: images, now: now).map(\.card)
   }
 
+#if !os(tvOS)
   /// The calendar's own page: every coming day of every series under its date.
   func days(images: TitleImageRoute, now: Date = Date()) -> [MediaCardSection] {
     // The heading has the date, the cards say how soon: «Завтра», «Через 9 дней».
@@ -212,9 +205,7 @@ final class SubscriptionCalendar {
       SeasonsRailView.relativeDays(SeasonsRailView.calendarDays(from: now, to: day),
                                    context: .beginningOfSentence, locale: .current)
     }
-    let all = entries(following: following, images: images, now: now, label: label) {
-      CalendarRelease.all(of: $0, now: now)
-    }
+    let all = entries(following: following, images: images, now: now, label: label)
     return Dictionary(grouping: all, by: \.day).sorted { $0.key < $1.key }.map { day, entries in
       MediaCardSection(id: "\(day.timeIntervalSince1970)", title: Self.dayTitle(day, now: now),
                        cards: entries.map(\.card))
@@ -239,23 +230,54 @@ final class SubscriptionCalendar {
                                   posterURL: card.posterURL.isEmpty ? nil : card.posterURL))
   }
 
+  // MARK: - The series' page
+
+  /// What the calendar knows of the series, for its page's first frame: how long the seasons
+  /// are and what comes next (Sasha, 2026-12-25: «заранее будем знать детали скока там серий»).
+  func answer(for itemID: Int) -> CatalogTitlesClient.CalendarAnswer? {
+    known[ExternalTitle(itemID: itemID).map { "tmdb:\($0.tmdbKey)" } ?? "kinopub:\(itemID)"]
+  }
+
+  /// A followed Кинопаб series as an item its page opens on, when no fuller copy of it is held:
+  /// the page draws, and asks its sources, without waiting for the details. Nil without the
+  /// series' ids: the sources would be asked again once the details name them.
+  func standIn(for itemID: Int) -> MediaItem? {
+    guard itemID > 0, let answer = answer(for: itemID), let year = answer.year,
+          let imdb = answer.ids?["imdb"].flatMap({ Int($0.dropFirst(2)) }),
+          // Emptied with the account; `following` may still be the last one's.
+          let kept = FollowedSeriesStore.shared.series[itemID] else { return nil }
+    let card = following.first { $0.itemID == itemID } ?? kept.card
+    let original = card.originalTitle ?? card.subtitle ?? ""
+    return MediaItem(
+      id: itemID, type: "serial", subtype: "",
+      title: original.isEmpty || original == card.title ? card.title : "\(card.title) / \(original)",
+      year: year, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
+      imdb: imdb, imdbRating: nil, imdbVotes: nil,
+      kinopoisk: answer.ids?["kinopoisk"].flatMap(Int.init), kinopoiskRating: nil, kinopoiskVotes: nil,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: card.posterURL, medium: card.posterURL, big: card.posterURL, wide: card.backdropURL),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: kept.isFollowed, subscribed: kept.isFollowed, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
+  }
+
   // MARK: - Private
 
-  /// Cards for what `releases` picks of each series, by day. Worded now, from days: «Завтра»
+  /// Cards for every coming day of each series, by day. Worded now, from days: «Завтра»
   /// is never kept.
   private func entries(following cards: [MediaCard], images: TitleImageRoute, now: Date,
-                       label: ((Date) -> String?)? = nil,
-                       releases: ([CalendarEpisode]) -> [CalendarRelease]) -> [(day: Date, card: MediaCard)] {
+                       label: ((Date) -> String?)? = nil) -> [(day: Date, card: MediaCard)] {
     guard !known.isEmpty else { return [] }
     let label = label ?? { Self.dayLabel($0, now: now) }
     func coming(_ ref: String?) -> EnumeratedSequence<[CalendarRelease]> {
-      releases(ref.flatMap { known[$0]?.episodes } ?? []).enumerated()
+      CalendarRelease.all(of: ref.flatMap { known[$0]?.episodes } ?? [], now: now).enumerated()
     }
     let cards = (cards + Self.finished(besides: cards)).filter {
       !FollowedSeriesStore.shared.isUnfollowed($0.itemID)
     }
     var entries: [(day: Date, card: MediaCard)] = cards.flatMap { card in
-      coming(Self.ref(card)).map { ($1.day, Self.card(for: card, release: $1, place: $0, label: label($1.day))) }
+      coming(Self.ref(card)).map { ($1.day, Self.card(for: card, release: $1, place: $0, images: images, label: label($1.day))) }
     }
     let listed = Set(cards.map(\.itemID))
     for follow in LocalFollowStore.shared.follows where !listed.contains(follow.itemID) {
@@ -277,30 +299,49 @@ final class SubscriptionCalendar {
     follow.external.map { "tmdb:\($0.tmdbKey)" }
   }
 
-  private static func card(for card: MediaCard, release: CalendarRelease, place: Int, label: String?) -> MediaCard {
+  private static func card(for card: MediaCard, release: CalendarRelease, place: Int,
+                           images: TitleImageRoute, label: String?) -> MediaCard {
     let wide = card.backdropURL.flatMap { $0.isEmpty ? nil : $0 } ?? card.posterURL
-    return Self.card(itemID: card.itemID, title: card.title, posterURL: card.posterURL, wide: wide,
+    let still = pictured(release).flatMap {
+      images.episodeStill(kinopubID: card.itemID, imdb: card.imdbID, season: $0.season, episode: $0.episode,
+                          pixelWidth: wideWidth, kinopubThumb: nil, tmdbStill: $0.still.flatMap(URL.init(string:)))
+    }
+    return Self.card(itemID: card.itemID, title: card.title, posterURL: card.posterURL, wide: wide, still: still,
                      release: release, place: place, label: label)
   }
 
   private static func card(for follow: LocalFollow, release: CalendarRelease, place: Int,
                            images: TitleImageRoute, label: String?) -> MediaCard {
     let poster = follow.posterRoute(images: images) ?? ""
+    let still = pictured(release).flatMap { episode in
+      follow.external.flatMap {
+        images.url(.thumbnail, tmdb: $0.tmdbKey, width: wideWidth, season: episode.season, episode: episode.episode)
+      }
+    }
     return card(itemID: follow.itemID, title: follow.title, posterURL: poster,
-                wide: wide(of: follow, images: images) ?? poster,
+                wide: wide(of: follow, images: images) ?? poster, still: still,
                 release: release, place: place, label: label)
   }
 
+  /// The episode the card shows under the pointer and in focus: the first of the day with a
+  /// frame. Without one nothing is asked, and the cover stays.
+  private static func pictured(_ release: CalendarRelease) -> CalendarEpisode? {
+    release.episodes.first { $0.still != nil }
+  }
+
+  private static let wideWidth = 800
+
   private static func wide(of follow: LocalFollow, images: TitleImageRoute) -> String? {
     follow.external.flatMap {
-      images.url(.cover, tmdb: $0.tmdbKey, width: 800, wideChain: true)?.absoluteString
+      images.url(.cover, tmdb: $0.tmdbKey, width: wideWidth, wideChain: true)?.absoluteString
     }
   }
 
-  private static func card(itemID: Int, title: String, posterURL: String, wide: String,
+  private static func card(itemID: Int, title: String, posterURL: String, wide: String, still: URL?,
                            release: CalendarRelease, place: Int, label: String?) -> MediaCard {
     var card = MediaCard(id: itemID * 1000 + place, posterURL: posterURL, title: title,
                          landscapeImageURL: wide, overlayLabel: label,
+                         hoverStillURL: still?.absoluteString,
                          itemID: itemID, isSeries: true, viewerState: ViewerState(isFollowing: true),
                          primaryAction: .openDetail)
     card.fallbackLandscapeURL = posterURL
@@ -322,8 +363,12 @@ final class SubscriptionCalendar {
   static func cardRelease(_ release: CalendarRelease) -> MediaCardRelease? {
     guard let first = release.episodes.first else { return nil }
     guard release.episodes.count > 1 else {
+      // Settings › Spoilers: an episode ahead keeps its name to itself (its frame is held
+      // back by the card, `EpisodeSpoilers.hidesPointerStill`).
+      let name = EpisodeSpoilers.hidesTitles ? nil : first.title()
       return MediaCardRelease(day: release.day,
                               episode: EpisodeText(season: first.season, number: first.episode).formatted(.short),
+                              name: name,
                               shortEpisode: EpisodeText(season: nil, number: first.episode).formatted(.short))
     }
     // «1–8 серии»: which ones, not how many. «8 серий» was read as the eighth (Sasha, 2026-12-23).

@@ -4,14 +4,20 @@ import PiraticMedia
 /// What a series puts out next, for a card that stands for it (`MediaCard.release`).
 public struct MediaCardRelease: Hashable, Sendable {
   public let day: Date
-  /// «2 сезон, 3 серия», or «2 сезон, 8 серий» for several in one day.
+  /// «2 сезон, 3 серия», or «2 сезон, 1–8 серии» for several in one day.
   public let episode: String
+  /// What the episode is called, when it has a name and is the only one of the day.
+  public let name: String?
   /// The same without the season, for a caption that also has to say the day: «3 серия».
   public let shortEpisode: String
 
-  public init(day: Date, episode: String, shortEpisode: String) {
+  /// «2 сезон, 3 серия: Свежая кровь», where one line has the room.
+  public var titledEpisode: String { [episode, name].compactMap { $0 }.joined(separator: ": ") }
+
+  public init(day: Date, episode: String, name: String? = nil, shortEpisode: String) {
     self.day = day
     self.episode = episode
+    self.name = name
     self.shortEpisode = shortEpisode
   }
 }
