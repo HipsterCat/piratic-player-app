@@ -27,6 +27,8 @@ enum NavigationTabs: Hashable {
   /// A kind of the catalogue as a sidebar place of its own — Anime, Cartoons, 4K… — the
   /// way the TV app's sidebar lists «4K HDR» beside Movies (Mac and iPad, 2026-11-30).
   case shelf(SidebarShelf)
+  /// A service's own page: Кинопаб, soap4.me, MyAnimeList…
+  case service(ServicePage)
   case bookmarks
   /// A bookmark folder pinned as its own sidebar tab (macOS).
   case bookmark(Int)

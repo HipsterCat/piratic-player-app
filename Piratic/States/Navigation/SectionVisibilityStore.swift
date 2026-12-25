@@ -45,19 +45,22 @@ struct BrowseTabSpec: Identifiable, Hashable {
 /// mode — the TV app's «Library › Edit» (Sasha, 2026-11-30). Home is not one: it is
 /// always there, above the sections.
 enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
-  // «Каталог»: what kino.pub has.
-  case series, movies, catalog, collections, tv, genres
+  // «Сервисы»: each service's own page (`ServicePage`).
+  case kinopub, soap4me, myAnimeList, shikimori, ivi, trakt
+  // «Каталог»: what every service has together.
+  case series, tv, movies, catalog, collections, genres
   case anime, cartoons, documentaries, tvShows, concerts, standup, shorts, uhd4K
   // «Библиотека»: what is the viewer's.
-  case subscriptions, unfinished, history, downloads
+  case subscriptions, unfinished, downloads, history
 
-  enum Group: Hashable { case browse, library }
+  enum Group: Hashable { case services, browse, library }
 
   var id: String { rawValue }
 
   var group: Group {
     switch self {
     case .subscriptions, .unfinished, .history, .downloads: .library
+    case .kinopub, .soap4me, .myAnimeList, .shikimori, .ivi, .trakt: .services
     default: .browse
     }
   }
@@ -74,11 +77,12 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     case .unfinished: .continueWatching
     case .history: .recentlyWatched
     case .downloads: .downloads
-    default: .shelf(shelf!)
+    default: service.map(NavigationTabs.service) ?? .shelf(shelf!)
     }
   }
 
   var shelf: SidebarShelf? { SidebarShelf(rawValue: rawValue) }
+  var service: ServicePage? { ServicePage(rawValue: rawValue) }
 
   /// The browse tab whose visibility this is, so the sidebar and Settings › Sections
   /// switch the same thing.
@@ -102,7 +106,7 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     case .unfinished: "Library_Unfinished".localized
     case .history: "History".localized
     case .downloads: "Downloaded".localized
-    default: shelf?.title ?? rawValue
+    default: service?.title ?? shelf?.title ?? rawValue
     }
   }
 
@@ -119,7 +123,8 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     case .unfinished: "play.circle"
     case .history: "clock.arrow.circlepath"
     case .downloads: "arrow.down.circle"
-    default: shelf?.systemImage ?? "film"
+    // A service has its own mark (`label`); this is for where only a glyph can go.
+    default: shelf?.systemImage ?? "play.rectangle"
     }
   }
 
@@ -131,6 +136,8 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     switch self {
     case .series, .movies, .downloads, .anime, .cartoons, .documentaries, .tvShows,
          .concerts, .standup, .shorts: true
+    // The worker's lists of those services.
+    case .soap4me, .myAnimeList, .shikimori, .ivi, .trakt: true
     // The viewer's own channels (a playlist, Plex, Jellyfin) are added on the TV page.
     case .tv: true
     // Franchises, Trakt's, ivi's and kino.pub's collections through the worker.
@@ -149,6 +156,7 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   var defaultVisible: Bool {
     switch self {
     case .series, .movies, .catalog, .genres, .subscriptions, .unfinished, .history, .downloads: true
+    case .kinopub, .soap4me, .myAnimeList, .shikimori, .ivi: true
 #if os(tvOS)
     // A tab of the TV's top bar from the start, so a row of its sidebar too.
     case .tv: true
@@ -225,6 +233,7 @@ final class SectionVisibilityStore: ObservableObject {
   private let orderedSeriesSectionsKey = "orderedSeriesSectionIDs"
   private let excludeConcertsKey = "homeExcludeConcerts"
   private let sidebarPlacesKey = "sidebarPlaceVisibility"
+  private let serviceOrderKey = "sidebarServiceOrder"
 
   @Published private(set) var hiddenIDs: Set<String>
   @Published private(set) var orderedTabIDs: [String]
@@ -237,6 +246,8 @@ final class SectionVisibilityStore: ObservableObject {
   /// The sidebar places the viewer ticked on or off, by id; the rest keep their default.
   /// Browse tabs are not here: they are `hiddenIDs`, shared with Settings.
   @Published private(set) var sidebarPlaceVisibility: [String: Bool]
+  /// «Сервисы» in the order the viewer dragged them into; empty is the default one.
+  @Published private(set) var serviceOrder: [String]
   @Published var excludeConcertsOnHome: Bool {
     didSet {
       UserDefaults.standard.set(excludeConcertsOnHome, forKey: excludeConcertsKey)
@@ -608,6 +619,7 @@ final class SectionVisibilityStore: ObservableObject {
     }
 
     sidebarPlaceVisibility = UserDefaults.standard.dictionary(forKey: sidebarPlacesKey) as? [String: Bool] ?? [:]
+    serviceOrder = UserDefaults.standard.stringArray(forKey: serviceOrderKey) ?? []
 
     if UserDefaults.standard.object(forKey: excludeConcertsKey) != nil {
       excludeConcertsOnHome = UserDefaults.standard.bool(forKey: excludeConcertsKey)
@@ -733,7 +745,7 @@ final class SectionVisibilityStore: ObservableObject {
   func isSidebarPlaceVisible(_ place: SidebarPlace, withoutSource: Bool = false) -> Bool {
     if let id = place.browseTabID { return isTabVisible(id) }
     return sidebarPlaceVisibility[place.rawValue]
-      ?? (place.defaultVisible || (withoutSource && place.worksWithoutSource))
+      ?? (place.defaultVisible || (withoutSource && place.worksWithoutSource && place.service == nil))
   }
 
   func setSidebarPlaceVisible(_ visible: Bool, _ place: SidebarPlace) {
@@ -743,6 +755,28 @@ final class SectionVisibilityStore: ObservableObject {
     }
     sidebarPlaceVisibility[place.rawValue] = visible
     UserDefaults.standard.set(sidebarPlaceVisibility, forKey: sidebarPlacesKey)
+  }
+
+  /// The services in the viewer's order, one an update added after its default neighbour.
+  var orderedServices: [SidebarPlace] {
+    let places = SidebarPlace.places(in: .services)
+    let known = Set(places.map(\.rawValue))
+    let saved = serviceOrder.filter(known.contains)
+    guard !saved.isEmpty else { return places }
+    return Self.merged(saved, defaults: places.map(\.rawValue)).compactMap(SidebarPlace.init(rawValue:))
+  }
+
+  /// `shown`: the rows that were dragged, in their new order; services not among them (one
+  /// that is not connected) keep their slots.
+  func setServiceOrder(shown: [String]) {
+    let order = SectionOrder.merged(orderedServices.map(\.rawValue), shown: shown)
+    guard order != orderedServices.map(\.rawValue) else { return }
+    serviceOrder = order
+    UserDefaults.standard.set(order, forKey: serviceOrderKey)
+  }
+
+  func orderedPlaces(in group: SidebarPlace.Group) -> [SidebarPlace] {
+    group == .services ? orderedServices : SidebarPlace.places(in: group)
   }
 
   /// Whether a sidebar destination is shown: places by their tick, everything else
@@ -966,7 +1000,9 @@ final class SectionVisibilityStore: ObservableObject {
     orderedSeriesSectionIDs = Self.allSeriesSections.map(\.id)
     excludeConcertsOnHome = true
     sidebarPlaceVisibility = [:]
+    serviceOrder = []
 
+    UserDefaults.standard.removeObject(forKey: serviceOrderKey)
     UserDefaults.standard.removeObject(forKey: sidebarPlacesKey)
     UserDefaults.standard.removeObject(forKey: hiddenTabsKey)
     UserDefaults.standard.removeObject(forKey: orderedTabsKey)

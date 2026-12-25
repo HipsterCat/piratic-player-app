@@ -210,6 +210,7 @@ struct MainView: View {
     case .movies: return "Movies"
     case .series: return "Series"
     case .shelf(let shelf): return LocalizedStringKey(shelf.title)
+    case .service(let service): return LocalizedStringKey(service.title)
     default: return "Home"
     }
   }
@@ -221,6 +222,7 @@ struct MainView: View {
     case .movies: return "Movies".localized
     case .series: return "Series".localized
     case .shelf(let shelf): return shelf.title
+    case .service(let service): return service.title
     default: return "Home".localized
     }
   }
@@ -516,6 +518,8 @@ struct MainView: View {
   /// Only once there are titles: an empty hero would be inert space above the first row.
   private static let heroSectionID = "home-hero"
   private static let streamingSectionID = "streaming-services"
+  /// «Все» and the genres on Кинопаб's page, under Continue Watching.
+  private static let capsulesSectionID = "service-capsules"
 
   private var pageSections: [TVPageSection] {
     var result: [TVPageSection] = []
@@ -546,6 +550,11 @@ struct MainView: View {
 
     // No genre shortcut chips on any tab: Home lost them 2026-11-14 (they jumped to
     // Catalog and wiped active filters), Movies / Series 2026-12-16 (Sasha).
+    let capsules = catalog.service?.capsules ?? []
+    let capsuleSection = capsules.isEmpty ? nil : TVPageSection.chips(
+      id: Self.capsulesSectionID, title: nil,
+      chips: capsules.map { TVPageChip(id: $0.id, title: $0.title, systemImage: $0.systemImage) })
+    if let capsuleSection, homeRows.first?.id != HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     for row in homeRows {
       if row.cards.first?.isLandscape == true {
         let columns = row.id == HomeCatalog.continueWatchingRowID ? Self.continueWatchingColumns : Self.stillColumns
@@ -562,9 +571,10 @@ struct MainView: View {
         // a rail. Catalog / collection / profile grids name every cover.
         result.append(.posters(id: row.id, title: row.title, count: row.count, cards: row.cards))
       }
+      if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }
 
-    if tab == .home,
+    if catalog.includesWatchNowExtras,
        catalog.activeHomeSections.contains(where: { $0.id == HomeCatalog.liveTVRowID }),
        !catalog.liveChannels.isEmpty {
       result.append(
@@ -615,6 +625,14 @@ struct MainView: View {
 #endif
   }
 
+  /// «Все» and the genres on Кинопаб's page, in one row after Continue Watching.
+  private var capsuleRow: MediaCapsuleRow? {
+    guard let capsules = catalog.service?.capsules, !capsules.isEmpty else { return nil }
+    return MediaCapsuleRow(capsules: capsules.map {
+      .init(id: $0.id, title: $0.title, systemImage: $0.systemImage, destination: $0.route)
+    }, afterRow: HomeCatalog.continueWatchingRowID)
+  }
+
   private var sourceConnectHeader: AnyView? {
 #if os(tvOS)
     nil // tvOS offers it as the page's chips (`sourceConnectSection`).
@@ -645,7 +663,7 @@ struct MainView: View {
                    revealsSections: true)
       )
     }
-    if tab == .home {
+    if catalog.includesWatchNowExtras {
       let excludeConcerts = sectionStore.excludeConcertsOnHome
       chips.append(
         TVPageChip(
@@ -684,7 +702,9 @@ struct MainView: View {
         navigationState.selectedTab = .settings
       }
     default:
-      break
+      if let capsule = catalog.service?.capsules.first(where: { $0.id == chip.id }) {
+        navigationState.push(capsule.route)
+      }
     }
   }
 
@@ -707,6 +727,7 @@ struct MainView: View {
     case .movies: String(localized: "Movies")
     case .series: String(localized: "Series")
     case .shelf(let shelf): shelf.title
+    case .service(let service): service.title
     default: String(localized: "Home")
     }
   }
@@ -850,6 +871,7 @@ struct MainView: View {
         return youTubeEntries(for: card) + menuEntries(for: card, surface: surface, isContinueWatching: card.isLandscape && card.trailer == nil)
       },
       header: sourceConnectHeader,
+      capsules: capsuleRow,
       footer: streamingRow
     )
 #if os(iOS) || os(visionOS)

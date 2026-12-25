@@ -42,6 +42,8 @@ enum Route: Hashable {
   /// A kino.pub list shelf (hot / fresh / popular) narrowed to several types or a genre,
   /// opened as its own paginated grid: the list's own order, the shelf's filter.
   case shortcutShelf(MediaShortcut, LibraryFilter, title: String)
+  /// Кинопаб's whole catalogue with its filters, from «Все» on its page.
+  case kinopubCatalog
   /// A TMDB list row of the guest pages (no source) opened as its own paginated grid:
   /// `path` is the list (`trending/all/week`, `discover/tv?…`), `coming` keeps only what
   /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
@@ -189,6 +191,8 @@ enum Route: Hashable {
       hasher.combine(hub)
     case .localBookmarks:
       hasher.combine(28)
+    case .kinopubCatalog:
+      hasher.combine(34)
     case .serviceGenre(let genre):
       hasher.combine(29)
       hasher.combine(genre)
@@ -276,6 +280,7 @@ enum Route: Hashable {
       return a == b
     case (.continueWatching, .continueWatching), (.unfinished, .unfinished),
          (.downloads, .downloads), (.localBookmarks, .localBookmarks),
+         (.kinopubCatalog, .kinopubCatalog),
          (.calendar, .calendar):
       return true
     case (.downloadedSeries(let a), .downloadedSeries(let b)):

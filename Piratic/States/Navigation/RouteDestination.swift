@@ -112,6 +112,13 @@ struct RouteDestination: View {
       ServiceGenreView(genre: genre)
     case .guestCollections(let id):
       GuestCollectionsSubcategoryView(id: id)
+    case .kinopubCatalog:
+      FilterCatalogTabView(isPushed: true, catalog: LibraryCatalog(
+        itemsService: appContext.contentService,
+        authState: authState,
+        errorHandler: errorHandler,
+        savedFilterKey: "catalog.tab.filter"
+      ))
     case .localBookmarks:
       LocalBookmarksView()
     case .watchlist:

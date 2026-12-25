@@ -45,6 +45,8 @@ class HomeCatalog {
   let kind: CatalogKind?
   /// A genre's page: that genre's lists of every service, no hero (`ServiceGenre`).
   let genre: ServiceGenre?
+  /// A service's own page: Кинопаб's catalogue, or the service's lists (`ServicePage`).
+  let service: ServicePage?
 
   /// Configurable Home section specification backed by `/v1/items` filters, bookmarks,
   /// live TV channels, or collections.
@@ -559,11 +561,12 @@ class HomeCatalog {
 
   /// Typed Movies / Series catalogs have their own section lists and hero banner,
   /// while Continue Watching and Collections live on Watch Now (`contentType == nil`).
-  var includesWatchNowExtras: Bool { contentType == nil && kind == nil }
+  var includesWatchNowExtras: Bool { contentType == nil && kind == nil && service?.showsLists != true }
   /// Every catalog shows Continue Watching under its hero; the Movies and Series tabs
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
   /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
-  var includesContinueWatching: Bool { kind == nil && genre == nil }
+  /// A service's page of lists has nothing to go on with either.
+  var includesContinueWatching: Bool { kind == nil && genre == nil && service?.showsLists != true }
   /// Without kino.pub the hero fronts the page's TMDB trending row (`guestBannerCards`),
   /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
   /// was missed on guest Home). A kind page has one only where TMDB lists the kind.
@@ -989,7 +992,7 @@ class HomeCatalog {
   /// or the viewer chose them for Movies, Series and the kinds (`ServiceListStore`). Home of
   /// a signed-in viewer is always kino.pub's.
   var showsServiceLists: Bool {
-    isGuest || genre != nil || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
+    isGuest || genre != nil || service?.showsLists == true || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
                 && (kind.map(Self.guestKinds.contains) ?? true))
   }
   /// The first fetch has come back from the network, not just the cache. Until then an
@@ -1116,6 +1119,7 @@ class HomeCatalog {
        contentType: MediaType? = nil,
        kind: CatalogKind? = nil,
        genre: ServiceGenre? = nil,
+       service: ServicePage? = nil,
        watchesHome: Bool = true) {
     self.itemsService = itemsService
     self.authState = authState
@@ -1128,6 +1132,7 @@ class HomeCatalog {
     self.contentType = contentType
     self.kind = kind
     self.genre = genre
+    self.service = service
     self.isGuest = authState.userState != .authorized
     // Signed out under a mounted page (the shell stays now): the guest page replaces
     // kino.pub's rows, so the last account's shelves are not left showing.
@@ -1731,7 +1736,7 @@ class HomeCatalog {
     refreshBannerCards(from: assembled)
 #if os(tvOS)
     // Watch Now is what the Top Shelf mirrors; a typed catalog is not.
-    if includesWatchNowExtras, authState.userState == .authorized {
+    if includesWatchNowExtras, service == nil, authState.userState == .authorized {
       TopShelfPublisher.publish(rows: assembled, store: store)
     }
 #endif
@@ -1743,6 +1748,8 @@ class HomeCatalog {
     let cards = paintedContinueWatchingCards().filter { card in
       // Without kino.pub the row is what the viewer's own servers go on with.
       if isGuest, card.serverID == nil { return false }
+      // Кинопаб's page goes on with Кинопаб's own titles.
+      if service == .kinopub, card.serverID != nil || ExternalTitle(itemID: card.itemID) != nil { return false }
       switch contentType {
       case .movie: return !card.isSeries
       case .serial: return card.isSeries
@@ -1761,7 +1768,7 @@ class HomeCatalog {
   /// local «Закладки», then the guest Home's TMDB shelves (`TopShelfPublisher.publishGuest`).
   private func publishGuestTopShelf() {
 #if os(tvOS)
-    guard includesWatchNowExtras, authState.userState != .authorized, let guestRows else { return }
+    guard includesWatchNowExtras, service == nil, authState.userState != .authorized, let guestRows else { return }
     TopShelfPublisher.publishGuest(continueWatching: paintedContinueWatchingCards(),
                                    bookmarks: LocalBookmarkStore.shared.bookmarks,
                                    rows: guestRows, store: store)
@@ -3225,6 +3232,7 @@ class HomeCatalog {
 
   /// The lists this page shows, as the viewer arranged them.
   private var serviceLists: [GuestList] {
+    if let service, service.showsLists { return service.lists }
     if let genre { return genre.lists().filter { !digitalOnly || !$0.isInCinemas } }
     return ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)

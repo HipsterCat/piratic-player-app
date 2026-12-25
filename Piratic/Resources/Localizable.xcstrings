@@ -31321,6 +31321,57 @@
         }
       }
     },
+    "Service_TopRatedSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top rated series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшие сериалы"
+          }
+        }
+      }
+    },
+    "Service_TrendingSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы в тренде"
+          }
+        }
+      }
+    },
+    "Service_TrendingFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы в тренде"
+          }
+        }
+      }
+    },
     "Service_NewFilms" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34510,6 +34561,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Весь каталог"
+          }
+        }
+      }
+    },
+    "SidebarServices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервисы"
           }
         }
       }
