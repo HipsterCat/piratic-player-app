@@ -32,6 +32,7 @@ final class AccountRelayTests: XCTestCase {
     init(_ cloud: Cloud, session: String? = nil, list: Bool = false) {
       self.session = session.map { Data($0.utf8) }
       let key = Curve25519.KeyAgreement.PrivateKey()
+      let join: @MainActor (Data, Data) -> Data = { mine, theirs in theirs + mine }
       let item = AccountRelay.Item(
         name: "account",
         read: { [unowned self] in
@@ -39,7 +40,7 @@ final class AccountRelayTests: XCTestCase {
           return self.session
         },
         write: { [unowned self] in self.session = $0 },
-        merge: list ? { $1 + $0 } : nil)
+        merge: list ? join : nil)
       relay = AccountRelay(items: [item], cloud: cloud, defaults: UserDefaults(suiteName: suite)!,
                            loadKey: { key }, onApplied: { [unowned self] in applied += 1 })
     }
