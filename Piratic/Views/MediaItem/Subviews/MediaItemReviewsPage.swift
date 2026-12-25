@@ -897,6 +897,8 @@ private struct MediaReviewSheet: ViewModifier {
         .modifier(FittedReviewSheet())
 #else
         .frame(idealWidth: InfoPopupMetrics.maxWidth)
+        // As beside the Info panel (Sasha, 2026-12-25).
+        .modifier(SheetClosesOnOutsideClick(close: { selection = nil }))
 #endif
     }
 #endif

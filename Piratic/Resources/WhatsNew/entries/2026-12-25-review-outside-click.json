@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Открытый отзыв закрывается щелчком мимо него"
+  ],
+  "en": [
+    "An open review closes with a click outside it"
+  ]
+}
