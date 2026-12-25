@@ -381,6 +381,7 @@ final class TVPageSpecRowView: UIView {
     let single = height(for: row.style)
     guard wraps(row) else { return single }
     probe.font = font(for: row.style)
+    probe.adjustsFontForContentSizeCategory = true
     probe.numberOfLines = row.lineLimit ?? 0
     probe.lineBreakMode = row.lineLimit == nil ? .byWordWrapping : .byTruncatingTail
     probe.setUnhyphenated(row.text)
@@ -441,6 +442,7 @@ final class TVPageSpecRowView: UIView {
     while badgeLabels.count < row.badges.count {
       let badge = UILabel()
       badge.font = TVPageFonts.font(.caption2, weight: .bold)
+      badge.adjustsFontForContentSizeCategory = true
       badge.textAlignment = .center
       badge.layer.cornerRadius = 6
       badge.layer.cornerCurve = .continuous

@@ -85,9 +85,11 @@ struct TVPageStripPlan {
       let size = CGSize(width: width, height: infoHeight ?? TVPageSpecContent.height(for: spec, cardWidth: width))
       return Metrics(art: size, insets: .zero, envelope: size)
     case .info(.scoreSummary(let summary)):
-      // Borderless, as the table's columns: nothing lifts, so it needs no room around it.
-      let size = CGSize(width: width, height: infoHeight ?? TVPageScoreSummaryCell.height(for: summary))
-      return Metrics(art: size, insets: .zero, envelope: size)
+      // Nothing lifts, but the envelope is its neighbours': Down from the hero goes to the
+      // cell whose top edge is nearest, and with no room of its own the leading card started
+      // 20 pt under the score beside it and lost focus to it.
+      return Metrics(TVPageCellMetrics.cardRecipe(
+        artWidth: width, height: infoHeight ?? TVPageScoreSummaryCell.height(for: summary)))
     case .info(let card):
       return Metrics(TVPageCellMetrics.cardRecipe(artWidth: card.width(inColumn: width),
                                                   height: infoHeight ?? card.height(forWidth: width)))

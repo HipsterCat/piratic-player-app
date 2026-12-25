@@ -118,7 +118,7 @@ struct SearchView: View {
             navigationState.push(.person(match))
           case .chip(let chip) where chip.id == TVSearchFilters.clear:
             catalog.clearFilters()
-          case .chip, .tile, .feature, .hero, .masthead, .info, .groupTitle, .placeholder:
+          case .chip, .tile, .feature, .hero, .masthead, .info, .groupTitle, .placeholder, .hosted:
             break
           }
         },
@@ -854,10 +854,8 @@ struct SearchView: View {
 #if os(macOS)
     if let sourceSearch { return LibraryBrowserSubtitle.text(for: sourceSearch) }
     if showsUnifiedResults {
-      // Kinopub's own finds come on top of TMDB's total; the overlap is counted once.
-      return LibraryBrowserSubtitle.text(for: titleSearch,
-                                         added: max(0, unifiedCards.count - titleSearch.cards.count),
-                                         addsMore: catalog.hasMorePages)
+      return LibraryBrowserSubtitle.text(for: titleSearch, shown: unifiedCards.count,
+                                         addsMore: catalog.hasMorePages || catalog.isLoading)
     }
 #else
     if showsUnifiedResults || sourceSearch != nil { return "" }
@@ -952,7 +950,8 @@ struct SearchView: View {
         },
         header: people.isEmpty ? nil : { inset in
           AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
-        }
+        },
+        offersListLayout: true
       )
     }
   }

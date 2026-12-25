@@ -57,6 +57,10 @@ public enum TVPageCellKind: Hashable, Sendable {
   /// `columns`. Where the other kinds are one family of cells in a rail, this is a rail of
   /// families, and the only way a page puts two things side by side.
   case strip
+  /// A full-width SwiftUI view the page hosts in one cell — the title hero, a season
+  /// rail, versions, trailers. The cell is not a focus stop; its controls are.
+  /// Height 0 lets the cell measure; a positive height is absolute.
+  case hosted
 }
 
 public enum TVPageFlow: Hashable, Sendable {
@@ -418,6 +422,8 @@ public enum TVPageItem: Hashable {
   case info(TVPageInfoCard)
   /// The title over one group of a strip. Not a control: focus skips it.
   case groupTitle(id: String, text: String)
+  /// Hosted SwiftUI. `height` 0 means the cell measures itself.
+  case hosted(id: String, height: CGFloat)
   case placeholder(Int)
 
   /// Stable within one section. Two sections can hold the same card, so the page
@@ -433,6 +439,7 @@ public enum TVPageItem: Hashable {
     case .masthead: return "masthead"
     case .info(let card): return "info.\(card.id)"
     case .groupTitle(let id, _): return "title.\(id)"
+    case .hosted(let id, _): return "hosted.\(id)"
     case .placeholder(let n): return "placeholder.\(n)"
     }
   }
@@ -450,7 +457,7 @@ public enum TVPageItem: Hashable {
 /// that moves from a poster grid to a still grid (Library Following → Continue) is a
 /// new identity and is reloaded, not reconfigured into a different cell class.
 public enum TVPageRegistration: Hashable, Sendable {
-  case poster, still, person, chip, card, banner, hero, masthead, groupTitle
+  case poster, still, person, chip, card, banner, hero, masthead, groupTitle, hosted
   case rating, reviews, review, fact, gallery, spec, track, scoreSummary
 }
 
@@ -698,6 +705,12 @@ public struct TVPageSection: Identifiable, Hashable {
                   caption: .never, items: [.hero(hero)])
   }
 
+  /// One hosted SwiftUI block. `height` 0 lets the cell measure its content.
+  public static func hosted(id: String, height: CGFloat = 0) -> TVPageSection {
+    TVPageSection(id: id, title: nil, kind: .hosted, flow: .rail, columns: 1,
+                  caption: .never, items: [.hosted(id: id, height: height)])
+  }
+
   /// The scrolling header above a catalog. Focusable so Up from the grid reaches it;
   /// entry focus still prefers the first poster when the page asks for that.
   public static func masthead(id: String, _ masthead: TVPageMasthead) -> TVPageSection {
@@ -828,6 +841,7 @@ public struct TVPageSection: Identifiable, Hashable {
     case .masthead: return .masthead
     case .feature: return .banner
     case .hero: return .hero
+    case .hosted: return .hosted
     case .tile: return .still
     case .card, .placeholder:
       return groupCell == .poster ? .poster : .card
@@ -846,6 +860,7 @@ public struct TVPageSection: Identifiable, Hashable {
     case .masthead: return .masthead
     case .feature: return .banner
     case .hero: return .hero
+    case .hosted: return .hosted
     case .tile:
       switch sectionKind {
       case .poster, .square: return .poster
@@ -868,6 +883,7 @@ public struct TVPageSection: Identifiable, Hashable {
     case .masthead: return .masthead
     case .infoCard: return .spec
     case .strip: return .card
+    case .hosted: return .hosted
     }
   }
 

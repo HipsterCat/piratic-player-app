@@ -700,7 +700,9 @@ private enum TVSettingsLab: String, CaseIterable, Identifiable, Hashable {
   case playerCases
   case tvUIKitGallery
   case bannerLab
+#if DEBUG
   case navFocusLab
+#endif
   case libraryLab
   case typeStyles
   case streamSurvey
@@ -712,7 +714,9 @@ private enum TVSettingsLab: String, CaseIterable, Identifiable, Hashable {
     case .playerCases: "Player cases"
     case .tvUIKitGallery: "TVUIKit Gallery"
     case .bannerLab: "Home Banner Lab"
+#if DEBUG
     case .navFocusLab: "Navigation / Focus Lab"
+#endif
     case .libraryLab: "Library Sidebar Lab"
     case .typeStyles: "Type Styles"
     case .streamSurvey: "Stream survey"
@@ -725,7 +729,9 @@ private enum TVSettingsLab: String, CaseIterable, Identifiable, Hashable {
     case .playerCases: PlayerCasesView()
     case .tvUIKitGallery: TVUIKitComponentGalleryView()
     case .bannerLab: TVPageBannerLabView()
+#if DEBUG
     case .navFocusLab: NavigationFocusLabView()
+#endif
     case .libraryLab: LibrarySidebarLabView()
     case .typeStyles: SystemTypeStylesCatalogView()
     case .streamSurvey: StreamSurveyView()

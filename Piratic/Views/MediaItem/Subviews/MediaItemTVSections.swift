@@ -4,7 +4,7 @@
 //  Piratic
 //
 //  The tvOS detail page under the hero, as data: one list of typed `TVPageSection`s, in
-//  the order the page reads, drawn by one `TVEmbeddedPage`. The order is **here and only
+//  the order the page reads, drawn by the page's `TVPage`. The order is **here and only
 //  here** (AGENTS.md › The detail page: "Sections are data, empty ones simply absent,
 //  order defined in one place").
 //

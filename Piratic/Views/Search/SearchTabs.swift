@@ -436,7 +436,8 @@ struct SourceSearchResults: View {
       onRetryPagination: { search.retry() },
       header: people.isEmpty ? nil : { inset in
         AnyView(SearchPeopleRail(title: "Search_People", people: people, inset: inset))
-      }
+      },
+      offersListLayout: true
     )
   }
 

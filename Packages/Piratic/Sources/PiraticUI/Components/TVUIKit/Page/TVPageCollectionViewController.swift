@@ -78,19 +78,14 @@ public final class TVPageCollectionViewController: UIViewController {
   public var heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
   public var onRetry: (() -> Void)?
   /// Menu below the top row returns there; at the top it passes through. On for
-  /// every `TVPage` list and Search's results collection. Off on an embedded
-  /// page so the detail's Menu still pops. See `StagedMenuBack`.
+  /// every `TVPage` list, Search's results collection and the title page, whose top
+  /// row is its hero. See `StagedMenuBack`.
   public var returnsToTopOnMenu = true
-  /// This page is one region of a bigger scroll — the detail page's sections under the
-  /// hero. The collection is as tall as its content and does not scroll: the host's
-  /// scroll view owns the vertical axis, so the hero, its artwork and these sections stay
-  /// one view and focus graph and the focus engine scrolls the one page. It stays out of
-  /// the tab bar's scroll-edge observation and never claims first focus. Set before the
-  /// view loads. See `TVEmbeddedPage`.
-  public var isEmbedded = false
   /// Focus landed on the last card it can reach, and the page goes on under it in words
-  /// only. An embedded page does not scroll itself, so its host brings its end on screen.
+  /// only: the page scrolls to its end. Set on the pages that end in words.
   public var onReachesLastFocusTarget: (() -> Void)?
+  /// SwiftUI roots for `.hosted` items, keyed by the item id.
+  public var hostedContent: [String: AnyView] = [:]
   /// SwiftUI `.onExitCommand` is attached only while this is true, so at the top
   /// row the modifier is `nil` and the tab bar keeps the system default.
   public var onBelowTopRowChange: ((Bool) -> Void)?
@@ -138,8 +133,7 @@ public final class TVPageCollectionViewController: UIViewController {
     // it observes, and opting out of the adjustment left the bar pinned. Horizontal
     // safe area is zero on a tab page but 80 inside the search container; the layout
     // subtracts it (`adjustedLeading`), so the side inset is 80 from the edge either way.
-    view.contentInsetAdjustmentBehavior = isEmbedded ? .never : .automatic
-    view.isScrollEnabled = !isEmbedded
+    view.contentInsetAdjustmentBehavior = .automatic
     view.delegate = self
     view.prefetchDataSource = self
     return view
@@ -266,7 +260,9 @@ public final class TVPageCollectionViewController: UIViewController {
     collectionView.remembersLastFocusedIndexPath = remembersFocusNow && !prefersFirstPosterFocus
     // Dynamic Type: captions and card text change height, so every recipe is re-measured.
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
-      self.collectionView.collectionViewLayout.invalidateLayout()
+      self.scheduleLayoutWork { [weak self] in
+        self?.collectionView.collectionViewLayout.invalidateLayout()
+      }
     }
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
       self.heroBackdrop.pageIsDark = self.traitCollection.userInterfaceStyle != .light
@@ -304,8 +300,7 @@ public final class TVPageCollectionViewController: UIViewController {
     // Report the scroll view from the start. A controller *presented* by a search
     // controller need not get `viewDidAppear`, and the search screen uses this scroll
     // view to collapse its keyboard over the results and bring it back at the top.
-    // An embedded page has no scroll of its own to report — the host's is the page's.
-    if !isEmbedded { setContentScrollView(collectionView, for: .top) }
+    setContentScrollView(collectionView, for: .top)
   }
 
   public override func viewSafeAreaInsetsDidChange() {
@@ -335,7 +330,7 @@ public final class TVPageCollectionViewController: UIViewController {
     defer { nestedLayoutCount -= 1 }
     // Constraint updates in `extendToWindow` can re-enter. Stop before a loop.
     if nestedLayoutCount > 4 { return }
-    if !isEmbedded { extendToWindow() }
+    extendToWindow()
     let bounds = collectionView.bounds
     let boundsChanged = lastCollectionBounds.isNull
       || abs(lastCollectionBounds.width - bounds.width) > 0.5
@@ -348,6 +343,7 @@ public final class TVPageCollectionViewController: UIViewController {
     if boundsChanged {
       scheduleLayoutWork { [weak self] in self?.refreshLoadingTails() }
     }
+    publishHeroBackdropGeometry()
     if !statusView.isHidden {
       updateStatusPlacementBelowChrome()
     }
@@ -453,7 +449,11 @@ public final class TVPageCollectionViewController: UIViewController {
     let pinned = pinSpanningWidth()
     updateTopClip(besideGridKeyboard: pinned)
     let trailing = pinned ? windowExtension[2].constant : CGFloat(0)
-    let wanted = [-max(frame.minY, 0), CGFloat(0), trailing, -max(window.bounds.maxY - frame.maxY, 0)]
+    // Under a hosted hero, a screen tall, the next section starts below the screen: without
+    // a cell there is no rail for the first Down, or for «+ ещё N», to land on.
+    let below = startsAtScreenTop ? (window.bounds.height / 2).rounded() : 0
+    let wanted = [-max(frame.minY, 0), CGFloat(0), trailing,
+                  -max(window.bounds.maxY - frame.maxY, 0) - below]
     var changed = false
     for (constraint, constant) in zip(windowExtension, wanted) where abs(constraint.constant - constant) > 0.5 {
       constraint.constant = constant
@@ -554,7 +554,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   public override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
-    if !isEmbedded { observeTabBar() }
+    observeTabBar()
     resetStrandedFocusAppearance()
     heroCarousel.isPageVisible = true
     updateRailVideo()
@@ -692,28 +692,54 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// A hosted hero is a whole screen tall and starts at the screen's own top edge, its
+  /// buttons near the bottom one: any top inset pushes them off the screen.
+  private var startsAtScreenTop: Bool {
+    guard case .hosted(_, let height)? = sections.first?.items.first else { return false }
+    return height > 0
+  }
+
   /// The page runs under the tab bar (the host ignores the safe area); the bar's region
   /// arrives as the adjusted top inset, so the first row starts right under it and
   /// scrolls beneath it. Ours is only the HIG 60 pt bottom page inset.
   private func updateContentInsets() {
-    // An embedded page is exactly its content: no bar above it, no page inset below.
-    guard !isEmbedded else {
-      if collectionView.contentInset != .zero { collectionView.contentInset = .zero }
-      return
+    let behavior: UIScrollView.ContentInsetAdjustmentBehavior = startsAtScreenTop ? .never : .automatic
+    if collectionView.contentInsetAdjustmentBehavior != behavior {
+      let wasAtTop = collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
+      collectionView.contentInsetAdjustmentBehavior = behavior
+      applyContentInsets()
+      if wasAtTop { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
+    } else {
+      applyContentInsets()
     }
+  }
+
+  private func applyContentInsets() {
     // The window extension comes back as content inset, so the first row starts where
     // the page's own view starts — the extension only keeps cells alive past it.
     let extended = windowExtension.map { -$0.constant }
     var top = extended.first ?? 0
     // When the host ignored the safe area and automatic adjustment did not pick
     // the tab bar up, keep the first title below the chrome.
-    if collectionView.safeAreaInsets.top < 1 {
+    if !startsAtScreenTop, collectionView.safeAreaInsets.top < 1 {
       top = max(top, windowCoveredSafeArea.top)
     }
     let bottom = extended.count == 4 ? extended[3] : 0
     let insets = UIEdgeInsets(top: top, left: 0, bottom: TVHIGGrid.verticalInset + bottom, right: 0)
     guard collectionView.contentInset != insets else { return }
     collectionView.contentInset = insets
+    publishHeroBackdropGeometry()
+  }
+
+  /// The hero picture is a screen tall from the page's top, including the tab bar's
+  /// region. The cell gets that size from here so it never reads the scroll view.
+  private func publishHeroBackdropGeometry() {
+    guard isViewLoaded, sections.first?.kind == .hero else { return }
+    let pageSize = collectionView.bounds.size
+    let topInset = collectionView.adjustedContentInset.top
+    for cell in collectionView.visibleCells {
+      (cell as? TVPageHeroCell)?.applyBackdropGeometry(pageSize: pageSize, topInset: topInset)
+    }
   }
 
   // MARK: - Data source
@@ -820,6 +846,15 @@ public final class TVPageCollectionViewController: UIViewController {
       cell.bookmarkEntries = self.heroBookmarkEntries.map { entries in { entries($0.card) } }
       cell.configure(carousel: self.heroCarousel, sideInset: self.resolvedSideInset)
       cell.host(backdrop: self.heroBackdrop)
+      cell.applyBackdropGeometry(pageSize: self.collectionView.bounds.size,
+                                 topInset: self.collectionView.adjustedContentInset.top)
+    }
+
+    let hosted = UICollectionView.CellRegistration<TVPageHostedCell, TVPageItemID> {
+      [weak self] cell, _, id in
+      guard let self, case .hosted(let hostedID, _)? = self.itemsByID[id] else { return }
+      cell.namesHeroEntry = hostedID == "hero"
+      cell.show(self.hostedContent[hostedID], parent: self)
     }
 
     let masthead = UICollectionView.CellRegistration<TVPageMastheadCell, TVPageItemID> {
@@ -926,6 +961,8 @@ public final class TVPageCollectionViewController: UIViewController {
         return collectionView.dequeueConfiguredReusableCell(using: hero, for: indexPath, item: id)
       case .masthead:
         return collectionView.dequeueConfiguredReusableCell(using: masthead, for: indexPath, item: id)
+      case .hosted:
+        return collectionView.dequeueConfiguredReusableCell(using: hosted, for: indexPath, item: id)
       case .groupTitle:
         return collectionView.dequeueConfiguredReusableCell(using: groupTitle, for: indexPath, item: id)
       case .rating:
@@ -1015,19 +1052,6 @@ public final class TVPageCollectionViewController: UIViewController {
     collectionView.remembersLastFocusedIndexPath = false
   }
 
-  /// How tall the sections are at `width` — what an embedded page tells its host. The
-  /// layout answers it: lay the collection out at that width and read the content size,
-  /// so the host's number can never disagree with what the cells are given.
-  public func contentHeight(forWidth width: CGFloat) -> CGFloat {
-    loadViewIfNeeded()
-    if abs(view.bounds.width - width) > 0.5 {
-      view.frame = CGRect(x: 0, y: 0, width: width, height: max(view.bounds.height, 1))
-    }
-    view.layoutIfNeeded()
-    collectionView.layoutIfNeeded()
-    return ceil(collectionView.collectionViewLayout.collectionViewContentSize.height)
-  }
-
   /// The sections as the owner gave them; `sections` is these plus each grid's loading
   /// tail (`withLoadingTail`).
   private var givenSections: [TVPageSection] = []
@@ -1087,6 +1111,8 @@ public final class TVPageCollectionViewController: UIViewController {
       pendingReconfigure = changed
       if layoutAffecting, isViewLoaded {
         // Column count / kind / flow moved: the section provider must run again.
+        // A grid growing by a page of items is not in the signature — repeating
+        // row groups pick the new count up from the snapshot.
         collectionView.collectionViewLayout.invalidateLayout()
       }
       let nextRatings = newSections.first { $0.id == "ratings" }
@@ -1151,7 +1177,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private static func takesFocus(_ item: TVPageItem) -> Bool {
     switch item {
-    case .groupTitle, .placeholder: return false
+    case .groupTitle, .placeholder, .hosted: return false
     case .info(.spec(let spec)): return spec.opensInPopup
     default: return true
     }
@@ -1191,6 +1217,7 @@ public final class TVPageCollectionViewController: UIViewController {
     if isViewLoaded {
       heroBackdrop.isHidden = !shows
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
+      updateContentInsets()
     }
   }
 
@@ -1323,7 +1350,8 @@ public final class TVPageCollectionViewController: UIViewController {
   /// would also catch Down from the tab bar. `leaving` is set from `didUpdateFocus`,
   /// where the focus system can still report the cell this collection is giving up.
   private func parkReturnFocus(leaving: Bool = false) {
-    guard remembersFocus, leaving || !ownsFocus, sections.first?.kind != .hero,
+    guard remembersFocus, leaving || !ownsFocus,
+          sections.first?.kind != .hero, sections.first?.kind != .hosted,
           let path = rememberedIndexPath() else { return }
     if prefersFirstPosterFocus, !didPlacePosterFocus { return }
     handoffPath = path
@@ -1387,6 +1415,21 @@ public final class TVPageCollectionViewController: UIViewController {
       self.collectionView.updateFocusIfNeeded()
     }
     return true
+  }
+
+  /// Focus asked for from outside the page: the hero's «+ ещё N» goes to the versions rail.
+  public var focusRequest: TVPageFocusRequest? {
+    didSet {
+      guard let focusRequest, focusRequest != oldValue else { return }
+      // A turn later: the section's new content (the card to land on) is drawn first.
+      DispatchQueue.main.async { [weak self] in self?.moveFocus(toSection: focusRequest.sectionID) }
+    }
+  }
+
+  private func moveFocus(toSection id: String) {
+    guard isViewLoaded, ownsFocus, let index = sections.firstIndex(where: { $0.id == id }),
+          !sections[index].items.isEmpty else { return }
+    handFocus(to: .item(IndexPath(item: 0, section: index)), now: true)
   }
 
   private func handFocus(to handoff: FocusHandoff, now: Bool) {
@@ -1536,6 +1579,19 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// Redraw hosted cells whose SwiftUI root changed under the same item id.
+  func refreshHostedCells() {
+    guard isViewLoaded else { return }
+    for cell in collectionView.visibleCells {
+      guard let hosted = cell as? TVPageHostedCell,
+            let path = collectionView.indexPath(for: cell),
+            let id = dataSource.itemIdentifier(for: path),
+            case .hosted(let hostedID, _)? = itemsByID[id] else { continue }
+      hosted.namesHeroEntry = hostedID == "hero"
+      hosted.show(hostedContent[hostedID], parent: self)
+    }
+  }
+
   /// Everything the layout reads from a section — not its items, except a chip row's
   /// titles (a filter row places each pill at its measured width).
   /// A filter row's pills are laid out at their measured widths, so a title change
@@ -1548,14 +1604,14 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private static func layoutSignature(_ section: TVPageSection) -> String {
     var signature = "\(section.id)|\(section.kind)|\(section.flow)|\(section.columns)|\(section.caption)|\(section.title != nil)|\(section.rows)|\(section.loadsMore)|\(section.kind == .chip ? chipSignature(section) : "")|\(section.headerActions.map(\.title).joined(separator: ","))"
-    // Grid height is one custom group sized from item count — a page of results
-    // must remeasure. Masthead rest geometry is fixed per style; detail / bio /
+    // Repeating grid rows take their height from the item count the snapshot
+    // already applied. Masthead rest geometry is fixed per style; detail / bio /
     // stats text must not invalidate (that jump stole focus off the first poster).
-    if section.flow == .grid {
-      signature += "|\(section.items.count)"
-    }
     if case .masthead(let header) = section.items.first {
       signature += "|\(header.style)|\(header.stats.isEmpty ? 0 : 1)"
+    }
+    if case .hosted(_, let height) = section.items.first {
+      signature += "|\(height)"
     }
     // A strip places every cell by hand from what the cards are: a column of specs is as
     // tall as its rows, a pill as wide as its title, a group as wide as its heading.
@@ -1606,10 +1662,23 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// True when a chrome row is on the page but the layout has not produced its
+  /// attributes yet — the one case status placement still needs a layout pass.
+  private func chromeLayoutAttributesMissing() -> Bool {
+    for (index, section) in sections.enumerated()
+    where section.kind == .chip || section.kind == .masthead {
+      guard !section.items.isEmpty else { continue }
+      let last = IndexPath(item: section.items.count - 1, section: index)
+      if collectionView.layoutAttributesForItem(at: last) == nil { return true }
+    }
+    return false
+  }
+
   /// Center the status in the space under masthead + chip rows when those stay visible.
   private func updateStatusPlacementBelowChrome() {
-    view.layoutIfNeeded()
-    collectionView.layoutIfNeeded()
+    if chromeLayoutAttributesMissing() {
+      collectionView.layoutIfNeeded()
+    }
     var chromeBottomInView: CGFloat = view.safeAreaInsets.top
     for (index, section) in sections.enumerated()
     where section.kind == .chip || section.kind == .masthead {
@@ -1658,7 +1727,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// Coming back to the page without the tab bar — out of a pushed page, the player —
   /// still lands on that card: `indexPathForPreferredFocusedView` answers it.
   private var remembersFocusNow: Bool {
-    remembersFocus && sections.first?.kind != .hero
+    remembersFocus && sections.first?.kind != .hero && sections.first?.kind != .hosted
   }
 
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
@@ -1709,7 +1778,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// True when this collection currently owns focus and that focus is below
   /// the first row. Used to arm `.onExitCommand` only then.
   public var isBelowTopRow: Bool {
-    guard returnsToTopOnMenu, !isEmbedded, ownsFocus else { return false }
+    guard returnsToTopOnMenu, ownsFocus else { return false }
     guard let top = topSectionIndex else { return false }
     return StagedMenuBack.shouldReturnToTop(
       focusedSection: focusedPath?.section,
@@ -1752,14 +1821,13 @@ public final class TVPageCollectionViewController: UIViewController {
   /// True when the focus leaf is the cell at `path` (not the collection wrapping it).
   private func cellOwnsFocus(at path: IndexPath) -> Bool {
     guard let cell = collectionView.cellForItem(at: path),
-          let item = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem as? UIView
+          let item = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem
     else { return false }
-    return item === cell || item.isDescendant(of: cell)
+    return item === cell || cell.contains(item)
   }
 
   public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    if presses.contains(where: { $0.type == .menu }),
-       DetailPageMenu.consumeIfFocusIsInPage() || returnToTopRow() {
+    if presses.contains(where: { $0.type == .menu }), returnToTopRow() {
       consumedMenuPress = true
       return
     }
@@ -1784,8 +1852,8 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private var ownsFocus: Bool {
     guard let item = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem else { return false }
-    guard let view = item as? UIView else { return false }
-    return view === collectionView || view.isDescendant(of: collectionView)
+    // Not a `UIView` test: a SwiftUI button in a hosted section is a focus item only.
+    return item === collectionView || collectionView.contains(item)
   }
 
   private var topSectionIndex: Int? {
@@ -1856,7 +1924,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     // `didEndScrollingAnimation` / drag-end without deceleration). Focus-driven
     // moves skip dragging; `noteHomeScroll`'s short idle is the fallback so
     // each remote press is its own interval. No-op unless a recording is on.
-    if !isEmbedded { PerfSignpost.noteHomeScroll("scroll") }
+    PerfSignpost.noteHomeScroll("scroll")
     updateHeroStageFromScroll()
   }
 
@@ -1879,18 +1947,18 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
 
   public func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
     guard scrollView === collectionView else { return }
-    if !isEmbedded { PerfSignpost.endHomeScroll("animation") }
+    PerfSignpost.endHomeScroll("animation")
     logHeroScroll("scroll animation ended")
   }
 
   public func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
     guard scrollView === collectionView else { return }
-    if !isEmbedded { PerfSignpost.endHomeScroll("decelerate") }
+    PerfSignpost.endHomeScroll("decelerate")
   }
 
   public func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
     guard scrollView === collectionView, !decelerate else { return }
-    if !isEmbedded { PerfSignpost.endHomeScroll("drag") }
+    PerfSignpost.endHomeScroll("drag")
   }
 
   public func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
@@ -1951,7 +2019,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if wantsTopFocus, let top = topIndexPath, indexPath != top, !ownsFocus { return false }
     switch item {
     // The hero's buttons take focus, not its cell.
-    case .placeholder, .groupTitle, .hero: return false
+    case .placeholder, .groupTitle, .hero, .hosted: return false
     default: return true
     }
   }
@@ -1962,14 +2030,15 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if prefersFirstPosterFocus { return firstPosterIndexPath }
     // A page that opens with focus in it (no tab bar above) starts on the hero — the
     // cell names the button. Once: after that the engine's own geometry decides.
-    if sections.first?.kind == .hero, focusedPath == nil, !hasPickedInitialHeroFocus {
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted,
+       focusedPath == nil, !hasPickedInitialHeroFocus {
       hasPickedInitialHeroFocus = true
       return IndexPath(item: 0, section: 0)
     }
     // The page asked for focus again — back out of a page or the player over it, when
     // UIKit has no view of its own to restore (the trailer's player took the window's
     // focus): the card focus last left, not the hero at the top (Sasha, 2026-10-23).
-    if sections.first?.kind == .hero {
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted {
       if let path = rememberedIndexPath() { return path }
       guard let last = lastFocusedPath, sections.indices.contains(last.section),
             dataSource.itemIdentifier(for: last) != nil else { return IndexPath(item: 0, section: 0) }
@@ -2010,7 +2079,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     // only at its top. The engine scrolls only as far as the cell it leaves needed, so a
     // page left short of the top — an interrupted focus scroll, a list swapped under it —
     // kept the bar cut off at the top edge while it had focus (Sasha, 2026-11-17).
-    if !isEmbedded, let bar = tabBarController?.tabBar, let next = context.nextFocusedView,
+    if let bar = tabBarController?.tabBar, let next = context.nextFocusedView,
        next.isDescendant(of: bar), context.previouslyFocusedView?.isDescendant(of: collectionView) == true {
       coordinator.addCoordinatedAnimations({ [weak self] in self?.scrollToTopIfNeeded(animated: false) })
     }
@@ -2055,7 +2124,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
     }
     publishBelowTopIfNeeded()
-    if sections.first?.kind == .hero,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted,
        let next = context.nextFocusedView, next.isDescendant(of: collectionView) {
       let section = resolved?.section
       engineScrolledForFocus = false
@@ -2079,14 +2148,20 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     // office) that no focus move can ever bring on screen: the host scrolls to its end
     // (Sasha, 2026-12-16: «не проскроллить к боксофису»).
     if let onReachesLastFocusTarget, let resolved,
-       !(sections.first?.kind == .hero && resolved.section == 0),
+       !((sections.first?.kind == .hero || sections.first?.kind == .hosted) && resolved.section == 0),
        let next = context.nextFocusedView, next.isDescendant(of: collectionView),
        context.previouslyFocusedView?.isDescendant(of: collectionView) == true,
        !context.focusHeading.contains(.up), isLastFocusTarget(resolved) {
       // After the engine's own scroll to the card, never on top of it.
       coordinator.addCoordinatedAnimations(nil) { [weak self] in
-        guard self?.focusedPath == resolved else { return }
+        guard let self, self.focusedPath == resolved else { return }
         onReachesLastFocusTarget()
+        let bottom = self.collectionView.contentSize.height - self.collectionView.bounds.height
+          + self.collectionView.adjustedContentInset.bottom
+        let top = -self.collectionView.adjustedContentInset.top
+        let y = max(bottom, top)
+        guard self.collectionView.contentOffset.y < y - 1 else { return }
+        self.collectionView.setContentOffset(CGPoint(x: 0, y: y), animated: true)
       }
     }
     if prefersFirstPosterFocus, !didPlacePosterFocus,
@@ -2223,7 +2298,7 @@ extension TVPageCollectionViewController: UICollectionViewDataSourcePrefetching 
       return header.photoURL
     case .info(.gallery(let gallery)):
       return gallery.images.first
-    case .chip, .tile, .placeholder, .info, .groupTitle, .hero:
+    case .chip, .tile, .placeholder, .info, .groupTitle, .hero, .hosted:
       return nil
     }
   }

@@ -356,7 +356,8 @@ struct UnfinishedListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.openURL) private var openURL
-  @StateObject private var catalog: HomeCatalog
+  @State private var catalogStorage: LazyModel<HomeCatalog>
+  private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @State private var serials: [MediaCard] = []
   @State private var movies: [MediaCard] = []
@@ -367,7 +368,7 @@ struct UnfinishedListView: View {
   private let externalKind: Binding<MediaKindFilter>?
 
   init(catalog: @autoclosure @escaping () -> HomeCatalog, kind: Binding<MediaKindFilter>? = nil) {
-    _catalog = StateObject(wrappedValue: catalog())
+    _catalogStorage = State(wrappedValue: LazyModel(catalog))
     externalKind = kind
   }
 
@@ -505,7 +506,8 @@ struct ContinueWatchingListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.openURL) private var openURL
-  @StateObject private var catalog: HomeCatalog
+  @State private var catalogStorage: LazyModel<HomeCatalog>
+  private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @State private var cards: [MediaCard] = []
   @State private var isLoading = true
@@ -513,7 +515,7 @@ struct ContinueWatchingListView: View {
   @State private var loadError: Error?
 
   init(catalog: @autoclosure @escaping () -> HomeCatalog) {
-    _catalog = StateObject(wrappedValue: catalog())
+    _catalogStorage = State(wrappedValue: LazyModel(catalog))
   }
 
   var body: some View {

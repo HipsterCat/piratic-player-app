@@ -172,9 +172,9 @@ Internals and history: [docs/engineering/detail-page.md](docs/engineering/detail
   `PageBackdrop`. It never waits: a new title shows its card's poster blurred at once (never the
   previous title's picture), and the details sit on the picture's blurred copy (2026-11-21). Decided: one full-screen picture behind the content, not in the scroll; hero and
   sections stay one scroll and one focus graph.
-- **On tvOS everything under the hero is one embedded TVUIKit page**, inside the hero's scroll
-  view, with its own full-width `.focusSection()`. `MediaItemTVSections.make` is the order and
-  content, as data.
+- **On tvOS the title page is one `TVPage`**: the hero and the playable rails are `.hosted`
+  sections, `MediaItemTVSections.make` is the order and content of the rest, as data. Never put
+  the cards back under a SwiftUI scroll view with controls in it (every poster looks focused).
 - **Play is the entry focus, by name** (`defaultFocus(priority: .userInitiated)`), and the hero
   reclaims it (or Follow when it leads) on return from the player.
 - Hero prose on tvOS is a `.borderless` button whose Select opens the info popup — no
