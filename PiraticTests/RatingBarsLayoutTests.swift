@@ -58,6 +58,24 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// MyShows' five stars beside a long count add no height, on the narrowest phone too.
+  func testMyShowsStarsFitBesideTheScore() throws {
+    for width in widths {
+      for size in [DynamicTypeSize.large, .xxxLarge] {
+        func card(stars: Double?) -> some View {
+          RatingDistributionCard(title: "MediaItem_MyShowsRatingTitle", logo: .myShows, url: nil, score: "4.4",
+                                 votes: 1_234_567, buckets: [], stars: stars, tint: .red) { EmptyView() }
+        }
+        let bare = try snapshot(card(stars: nil), width: width, size: size, name: "stars-none")
+        let stars = try snapshot(card(stars: 4.4), width: width, size: size, name: "stars")
+        XCTAssertEqual(stars, bare, accuracy: 0.5, "The stars made the card taller at \(width) pt, \(size)")
+      }
+      let score = ExternalRating(kind: .myShows, value: 4.4, votes: 126)
+      _ = try snapshot(MyShowsStatsCard(score: score, stats: nil, url: URL(string: "https://myshows.me/")),
+                       width: width, size: .large, name: "myshows")
+    }
+  }
+
   /// The card's height at this width and text size.
   private func render(buckets: [Double], labelStep: Int, width: CGFloat, size: DynamicTypeSize,
                       name: String) throws -> CGFloat {

@@ -1262,6 +1262,9 @@ struct RatingDistributionCard<Footer: View>: View {
   let votes: Int?
   /// Votes or shares per bar, lowest score first; only their proportions matter.
   let buckets: [Double]
+  /// The score out of five, drawn as stars where the bars stand: for a site that publishes
+  /// no breakdown of its votes.
+  var stars: Double? = nil
   let tint: Color
   /// What one bar is worth on the source's own scale: AniList's ten bars read 10…100.
   var labelStep: Int = 1
@@ -1273,7 +1276,7 @@ struct RatingDistributionCard<Footer: View>: View {
     // Accessibility sizes put the bars under the score: beside it they would keep no width.
     let layout = dynamicTypeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-      : AnyLayout(HStackLayout(alignment: .bottom, spacing: 24))
+      : AnyLayout(HStackLayout(alignment: stars == nil ? .bottom : .center, spacing: 24))
     SourceLinkCard(url: url) {
       VStack(alignment: .leading, spacing: 12) {
         SourceCardHeading(title: title, logo: logo, isLink: url != nil)
@@ -1292,11 +1295,44 @@ struct RatingDistributionCard<Footer: View>: View {
           if !buckets.isEmpty {
             RatingBarsChart(buckets: buckets, tint: tint, labelStep: labelStep,
                             alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+          } else if let stars {
+            FiveStars(value: stars, tint: tint)
+              .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
           }
         }
         footer
       }
     }
+  }
+}
+
+/// Five stars filled to the score, the last one in part: MyShows' own look (Sasha, 2026-12-25).
+/// The number is beside them, so VoiceOver skips them.
+private struct FiveStars: View {
+  let value: Double
+  let tint: Color
+
+  @ScaledMetric(relativeTo: .title) private var side: CGFloat = 30
+
+  var body: some View {
+    HStack(spacing: 6) {
+      ForEach(0..<5, id: \.self) { index in
+        star.foregroundStyle(Color.primary.opacity(0.08))
+          .overlay {
+            star.foregroundStyle(tint.opacity(0.9))
+              .mask {
+                Rectangle().scaleEffect(x: min(max(value - Double(index), 0), 1), anchor: .leading)
+              }
+          }
+          // Narrower beside a long count on a small phone, never cut.
+          .frame(maxWidth: side)
+      }
+    }
+    .accessibilityHidden(true)
+  }
+
+  private var star: some View {
+    Image(systemName: "star.fill").resizable().scaledToFit()
   }
 }
 
@@ -1400,13 +1436,14 @@ private struct RatingBarsChart: View {
 
 extension RatingDistributionCard {
   init(title: LocalizedStringKey, logo: MediaScoreLogo.Source, url: URL?, score: String, votes: Int?,
-       buckets: [Double], tint: Color, @ViewBuilder footer: () -> Footer) {
-    self.init(title: Text(title), logo: logo, url: url, score: score, votes: votes, buckets: buckets, tint: tint, footer: footer)
+       buckets: [Double], stars: Double? = nil, tint: Color, @ViewBuilder footer: () -> Footer) {
+    self.init(title: Text(title), logo: logo, url: url, score: score, votes: votes, buckets: buckets,
+              stars: stars, tint: tint, footer: footer)
   }
 }
 
 /// MyShows' side of a series: its five-star score and how many people follow it. MyShows
-/// publishes no breakdown of its votes, so the card has no bars (Sasha, 2026-11-09).
+/// publishes no breakdown of its votes, so its stars stand where the others have bars.
 struct MyShowsStatsCard: View {
   let score: ExternalRating
   let stats: MyShowsStats?
@@ -1431,6 +1468,7 @@ struct MyShowsStatsCard: View {
                            score: String(format: "%.1f", score.value),
                            votes: score.votes,
                            buckets: [],
+                           stars: score.value,
                            tint: .red) {
       if !counts.isEmpty {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12, alignment: .leading)],
