@@ -114,7 +114,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         self?.membershipChanged(itemID: change.itemID, folderIDs: change.folderIDs)
       }
       .store(in: &bag)
-    PlaybackSession.shared.$manager
+    PlaybackSession.shared.managerChanges
       .receive(on: RunLoop.main)
       .sink { [weak self] manager in
         guard manager == nil else { return }

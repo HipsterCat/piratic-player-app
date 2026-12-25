@@ -55,4 +55,23 @@ final class ReviewPresentationTests: XCTestCase {
     XCTAssertNil(PublicationLogo("Time Out"))
     XCTAssertNil(PublicationLogo("InSession Film"))
   }
+
+  func testNewPublicationNamesResolveToTheirOwnLogos() {
+    let namesAndAssets = [
+      ("Associated Press", "associatedpress"),
+      ("AP", "associatedpress"),
+      ("BBC", "bbc"),
+      ("BBC.com", "bbc"),
+      ("BBC Culture", "bbc"),
+      ("Esquire", "esquire"),
+      ("Mashable", "mashable"),
+      ("Newsweek", "newsweek"),
+      ("The New Yorker", "thenewyorker"),
+      ("The Times (UK)", "thetimes"),
+      ("Time", "time"),
+    ]
+    for (name, asset) in namesAndAssets {
+      XCTAssertEqual(PublicationLogo(name)?.asset, "publications/\(asset)", name)
+    }
+  }
 }

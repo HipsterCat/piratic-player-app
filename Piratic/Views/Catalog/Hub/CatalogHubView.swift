@@ -306,9 +306,11 @@ struct CatalogHubView: View {
       grid
         .cardGridMargins(inset)
         .padding(.vertical, 8)
-        // The old answer steps back while the filter's new one is on its way.
+        // The old answer steps back while the filter's new one is on its way. The new one
+        // takes its place at once: animated, every poster flew to its new cell, and a menu
+        // opened on the Mac meanwhile froze them halfway (Sasha, 2026-12-25).
         .opacity(model.isLoading ? 0.4 : 1)
-        .animation(.easeInOut(duration: 0.2), value: model.isLoading)
+        .animation(model.isLoading ? .easeInOut(duration: 0.2) : nil, value: model.isLoading)
     }
   }
 

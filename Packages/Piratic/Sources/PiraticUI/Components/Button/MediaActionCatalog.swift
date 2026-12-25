@@ -128,6 +128,9 @@ public struct MediaActionContext: Equatable, Sendable {
   /// A title kino.pub does not have: Play is this labelled «Где смотреть» pill, beside the
   /// trailer when there is one, and nothing of the library (Sasha, 2026-11-29).
   public var whereToWatchTitle: String?
+  /// A connected source plays that title here: the pill wears Play and plays, no magnifying
+  /// glass (Sasha, 2026-12-25).
+  public var playsElsewhere: Bool
   /// That title's own Bookmarks circle, right after the lead: kept on the device and
   /// synced by iCloud, with or without an account (Sasha, 2026-12-06).
   public var showsBookmark: Bool
@@ -155,6 +158,7 @@ public struct MediaActionContext: Equatable, Sendable {
     loading: Set<MediaActionID> = [],
     seasonCount: Int? = nil,
     whereToWatchTitle: String? = nil,
+    playsElsewhere: Bool = false,
     showsBookmark: Bool = false,
     bookmarkLeads: Bool = false
   ) {
@@ -175,6 +179,7 @@ public struct MediaActionContext: Equatable, Sendable {
     self.loading = loading
     self.seasonCount = seasonCount
     self.whereToWatchTitle = whereToWatchTitle
+    self.playsElsewhere = playsElsewhere
     self.showsBookmark = showsBookmark
     self.bookmarkLeads = bookmarkLeads
   }
@@ -226,8 +231,10 @@ public enum MediaActionCatalog {
       // (Sasha, 2026-12-06).
       var row = [context.bookmarkLeads
         ? leadBookmark(for: context)
-        : MediaActionAppearance(id: .play, chrome: .playPill, systemImage: whereToWatchGlyph,
-                                title: title, accessibilityLabel: title)]
+        : MediaActionAppearance(id: .play, chrome: .playPill,
+                                systemImage: context.playsElsewhere ? "play.fill" : whereToWatchGlyph,
+                                title: title, accessibilityLabel: title,
+                                isLoading: context.loading.contains(.play))]
 #if os(tvOS)
       // Apple TV: Play, Trailer, Bookmarks, as on a title Кинопаб has; then the device's
       // own watched checkmark and «…» when it holds something (Sasha, 2026-12-16).

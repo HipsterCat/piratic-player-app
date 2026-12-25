@@ -132,6 +132,9 @@ public struct ExternalVideo: PlayableItem, Sendable {
     public func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
   }
   public let skipMarks: SkipMarks?
+  /// «1 сезон, 1 серия: Name» of an episode, as its card on the title page says it; `name`
+  /// then only says whose file it is.
+  public let episodeLine: String?
   public let content: Content
   /// kino.pub's own place for the same film or episode, when kino.pub carries it: the
   /// player keeps the resume point, Continue Watching and the watched mark there, as it
@@ -154,7 +157,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
               title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:],
               voices: Choice? = nil, files: Choice? = nil, qualities: Choice? = nil, session: Session? = nil,
-              skipMarks: SkipMarks? = nil) {
+              skipMarks: SkipMarks? = nil, episodeLine: String? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -176,6 +179,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.qualities = qualities
     self.session = session
     self.skipMarks = skipMarks
+    self.episodeLine = episodeLine
   }
 
   /// The film or an episode itself, not a video about it.
@@ -192,13 +196,14 @@ public struct ExternalVideo: PlayableItem, Sendable {
 
   /// The same video with the stream another source resolved (`Fallback`), keeping what
   /// it is.
-  public func with(content: Content, kinoPubMark: WatchingMetadata?, title: MediaItem?) -> ExternalVideo {
+  public func with(content: Content, kinoPubMark: WatchingMetadata?, title: MediaItem?,
+                   episodeLine: String?) -> ExternalVideo {
     ExternalVideo(titleID: titleID, titleName: titleName, name: name, streamURL: streamURL,
                   userAgent: userAgent, sourceKey: sourceKey, isHLS: isHLS, resumeAt: resumeAt,
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
                   httpHeaders: httpHeaders, voices: voices, files: fileChoice, qualities: qualities,
-                  session: session, skipMarks: skipMarks)
+                  session: session, skipMarks: skipMarks, episodeLine: episodeLine)
   }
 
   public var id: Int { titleID }
@@ -208,10 +213,14 @@ public struct ExternalVideo: PlayableItem, Sendable {
   public var metadata: WatchingMetadata { kinoPubMark ?? WatchingMetadata(id: titleID) }
   public var subtitles: [Subtitle] { subtitleFiles }
 
-  /// «Film — Official Trailer», or the film alone.
+  /// «Film — Official Trailer», «Series — 1 сезон, 1 серия: Name · Source», or the title alone.
   public var displayTitle: String {
     let film = titleName.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return film }
+    let name = [episodeLine, self.name]
+      .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+      .filter { !$0.isEmpty }
+      .joined(separator: " · ")
+    guard !name.isEmpty else { return film }
     return film.isEmpty ? name : "\(film) — \(name)"
   }
 }

@@ -117,6 +117,8 @@ final class HomeHeroTrailer: HeroVideoSource {
   @ObservationIgnored let model = TrailerPreviewModel()
 
   private(set) var playing: HeroVideoPlayback?
+  /// `playing` has a frame on screen: the bar's buttons are for a trailer someone sees.
+  private(set) var isShowing = false
   private(set) var holdingID: Int?
   private(set) var isWanted = false
 
@@ -146,7 +148,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   init(leadIn: Swift.Duration = HomeHeroTrailer.leadInDelay) {
     leadInDelay = leadIn
     model.surface = .home
-    model.$player.combineLatest(model.$isReady, model.$isExpanded)
+    model.$player.combineLatest(model.$isReady, model.$isExpanded, model.$isFrameShown)
       .sink { [weak self] _ in
         // `@Published` sends before it sets: read the model on the next turn.
         Task { @MainActor in self?.refresh() }
@@ -170,6 +172,8 @@ final class HomeHeroTrailer: HeroVideoSource {
       return HeroVideoPlayback(cardID: id, player: player)
     }()
     if playing != shown { playing = shown }
+    let isShowing = shown != nil && model.isShowing
+    if self.isShowing != isShowing { self.isShowing = isShowing }
     // A trailer that came in after the patience ran out still keeps the banner on it
     // until it ends, rather than being cut off at the next turn.
     if let shown, holdingID == nil { holdingID = shown.cardID }
@@ -185,6 +189,10 @@ final class HomeHeroTrailer: HeroVideoSource {
     if holdingID != nil, holdingID == loadedID, model.player == nil, leadIn == nil {
       holdingID = nil
     }
+  }
+
+  func noteFrameShown(_ shown: Bool, of player: AVPlayer) {
+    model.noteFrameShown(shown, of: player)
   }
 
   func want(_ cardID: Int?) {
@@ -316,7 +324,7 @@ struct HomeHeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if let source, source.playing != nil {
+      if let source, source.isShowing {
         HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement)
       }
     }

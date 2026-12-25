@@ -346,7 +346,7 @@ extension JellyfinClient: MediaServerLibrary {
     if state == .stopped { Self.started.withLock { _ = $0.remove(stream.sessionID) } }
     if stream.isHLS, state == .stopped {
       _ = try? await sendRaw(["Videos", "ActiveEncodings"], method: "DELETE", body: nil,
-                             query: [URLQueryItem(name: "DeviceId", value: Self.deviceID),
+                             query: [URLQueryItem(name: "DeviceId", value: callingDeviceID),
                                      URLQueryItem(name: "PlaySessionId", value: stream.sessionID)])
     }
   }

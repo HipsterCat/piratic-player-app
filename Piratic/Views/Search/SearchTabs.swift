@@ -140,6 +140,37 @@ final class SearchResultsFilter: FilterBarDriver {
     if filter != LibraryFilter() { filter = LibraryFilter() }
   }
 
+  /// The common list sorted across TMDB's finds and Kinopub's own. A Kinopub card has no TMDB
+  /// score, so it is taken from the hit it stands for.
+  func sorted(_ cards: [MediaCard], hits: [UnifiedSearch.Hit], links: [String: CatalogTitle]) -> [MediaCard] {
+    guard filter.sort != .recentlyAdded else { return cards }
+    var scores: [Int: Double] = [:]
+    if filter.sort == .rating {
+      for hit in hits {
+        let score = Self.score(hit.card)
+        for id in [hit.card.id] + (links[hit.key]?.kinopubIDs ?? []) { scores[id] = score }
+      }
+    }
+    return sorted(cards, card: { $0 }, score: { scores[$0.id] ?? Self.score($0) })
+  }
+
+  /// Within a year the later day leads, with «newest first» on. Equals keep the order of
+  /// relevance either way: reversing the list put the best match of a year last.
+  private func sorted<Entry>(_ entries: [Entry], card: (Entry) -> MediaCard, score: (Entry) -> Double) -> [Entry] {
+    func precedes(_ first: Entry, _ second: Entry) -> Bool {
+      switch filter.sort {
+      case .title:
+        return card(first).title.localizedCaseInsensitiveCompare(card(second).title) == .orderedAscending
+      case .year:
+        return (card(first).year ?? 0, card(first).releaseDate ?? .distantPast)
+          < (card(second).year ?? 0, card(second).releaseDate ?? .distantPast)
+      default:
+        return score(first) < score(second)
+      }
+    }
+    return entries.sorted { filter.sortDescending ? precedes($1, $0) : precedes($0, $1) }
+  }
+
   /// One viewer's 10 is not a rating: under ten votes a title sorts with the unrated.
   private static func score(_ card: MediaCard) -> Double {
     (card.scores.tmdbVotes ?? 0) >= 10 ? card.scores.tmdb ?? 0 : 0
@@ -158,15 +189,8 @@ final class SearchResultsFilter: FilterBarDriver {
         || hit.genreIDs.contains { !wanted.isDisjoint(with: GenreVocabulary.kinopubIDs(ofGenre: $0)) }
     }
     guard filter.sort != .recentlyAdded else { return kept }
-    let ascending = kept.sorted { first, second in
-      switch filter.sort {
-      case .title: first.card.title.localizedCaseInsensitiveCompare(second.card.title) == .orderedAscending
-      case .year: (first.card.year ?? 0) < (second.card.year ?? 0)
-      default: Self.score(first.card) < Self.score(second.card)
-      }
-    }
     // One page: `UnifiedSearch.merge` keeps pages apart, and a sort goes across them.
-    return (filter.sortDescending ? ascending.reversed() : ascending).map {
+    return sorted(kept, card: { $0.card }, score: { Self.score($0.card) }).map {
       UnifiedSearch.Hit(card: $0.card, key: $0.key, page: 1, names: $0.names, genreIDs: $0.genreIDs)
     }
   }

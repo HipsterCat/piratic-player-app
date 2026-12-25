@@ -3515,19 +3515,19 @@
         }
       }
     },
-    "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list." : {
+    "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list."
+            "value" : "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если озвучка хуже допустимой, играет оригинал с субтитрами. Языки берутся из системы, пока вы не измените список."
+            "value" : "Если озвучка хуже допустимой, играет оригинал с субтитрами. Пока список языков не изменён, в нём язык приложения, затем языки системы."
           }
         }
       }
@@ -23719,6 +23719,23 @@
         }
       }
     },
+    "MediaItem_VoiceCastSection" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Actors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Актёры озвучки"
+          }
+        }
+      }
+    },
     "MediaItem_Volume" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -33325,19 +33342,53 @@
         }
       }
     },
+    "Settings_AudioLanguagesFollow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app's language, then the system's languages, until you change the list."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока список не изменён, в нём язык приложения, затем языки системы."
+          }
+        }
+      }
+    },
+    "Settings_RememberedTitleUnnamed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movie or series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильм или сериал"
+          }
+        }
+      }
+    },
     "Settings_Tip_LanguageList" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In order of preference. Taken from the system until you change it — add a language, move it up or down, or remove it."
+            "value" : "In order of preference. The app's language and the system's until you change it — add a language, move it up or down, or remove it."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В порядке предпочтения. Берётся из системы, пока вы его не измените: добавьте язык, поднимите, опустите или уберите."
+            "value" : "В порядке предпочтения. Пока вы его не измените, здесь язык приложения и языки системы: добавьте язык, поднимите, опустите или уберите."
           }
         }
       }
@@ -38243,23 +38294,6 @@
         }
       }
     },
-    "TVSource_Plex_Footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in with a code at plex.tv/link, then pick your server."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Войдите по коду на plex.tv/link и выберите свой сервер."
-          }
-        }
-      }
-    },
     "TVSource_Plex_InsecureConnect" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38307,23 +38341,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Серверы %@"
-          }
-        }
-      }
-    },
-    "TVSource_Plex_SignIn" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign In to Plex…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Войти в Plex…"
           }
         }
       }

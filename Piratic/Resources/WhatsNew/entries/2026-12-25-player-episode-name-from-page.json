@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": [
+    "Серия из soap4.me и других источников называется в плеере так же, как на странице сериала"
+  ],
+  "en": [
+    "An episode from soap4.me or another source has the same name in the player as on its page"
+  ]
+}

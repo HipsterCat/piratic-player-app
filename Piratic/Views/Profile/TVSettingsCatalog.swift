@@ -206,7 +206,7 @@ final class TVSettingsCatalog {
     let soap4me = Soap4meAccount.shared
     let filmix = FilmixAccount.shared
     let lampac = LampacAccount.shared
-    SourceAccounts.reload()  // another device may have signed in or out (iCloud Keychain)
+    SourceAccounts.reload()
     let lampacValue: String? = if lampac.usesBuiltIn {
       "Source_Lampac_BuiltIn".localized
     } else {
@@ -405,8 +405,7 @@ final class TVSettingsCatalog {
     if provider == .filmix {
       present(FilmixSignInSheet().onDisappear(perform: reload), inStack: false)
     } else if let kind = provider.tvKind {
-      // See-through by default: the settings showed through the form (`TVChannelsView`).
-      present(TVSourceSheet(kind: kind).background(.thickMaterial).onDisappear(perform: reload), inStack: false)
+      present(TVSourceSheet(kind: kind).onDisappear(perform: reload), inStack: false)
     } else {
       present(SourceSignInSheet(provider: provider).onDisappear(perform: reload), inStack: false)
     }
@@ -686,7 +685,7 @@ final class TVSettingsCatalog {
       TSKSection(title: "Audio".localized, rows: [
         languageListRow(.audio),
         TSKRow(title: "Lowest acceptable dub".localized,
-               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.".localized,
                kind: .choice(key: "minimumDubKind",
                              values: ([PlaybackLanguagePreferences.noDubFloor] + Array(0...4)).map { NSNumber(value: $0) },
                              label: { value in
@@ -695,7 +694,7 @@ final class TVSettingsCatalog {
                                  ? "Any".localized : AudioTracks.localizedKindLabel(rank: rank)
                              })),
         TSKRow(title: "Anime in the original".localized,
-               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.".localized,
                kind: .toggle(key: "animeOriginalAudio")),
       ]),
       TSKSection(title: "Subtitles".localized, rows: subtitles),
@@ -2303,7 +2302,12 @@ final class TVSettingsCatalog {
                         description: "Settings_Tip_RememberedTracks".localized,
                         kind: .info(value: "\(leader.label) · \(leader.weight)"))
         }
-        return rows.isEmpty ? nil : TSKSection(title: self.trackTitle(section), rows: rows)
+        return rows.isEmpty ? nil : TSKSection(title: RememberedTitleNames.shared.heading(for: section), rows: rows)
+      }
+      Task { [weak self] in
+        guard await RememberedTitleNames.shared.loadMissing(in: digest)
+        else { return }
+        self?.host.reloadPages()
       }
       guard !sections.isEmpty else {
         return [TSKSection(rows: [
@@ -2373,7 +2377,7 @@ final class TVSettingsCatalog {
     present(lab.page)
   }
 
-  /// `-PIRATICSettingsSourceForm soap4me|lampac`: a source's sign-in screen over Settings.
+  /// `-PIRATICSettingsSourceForm soap4me|lampac|filmix|plex|jellyfin|emby`: a source's sign-in screen over Settings.
   func openSourceFormForDebugging(_ raw: String) {
     guard let provider = SourceProvider(rawValue: raw) else { return }
     presentSourceForm(provider)
@@ -2810,11 +2814,6 @@ final class TVSettingsCatalog {
     scope.displayLabel
   }
 
-  private func trackTitle(_ section: TrackPreferenceDigest.Section) -> String {
-    guard let titleID = section.titleID else { return "Anime".localized }
-    return AppContext.shared.localProgressStore.snapshot(for: titleID)?.localizedTitle ?? "#\(titleID)"
-  }
-
   private static func flagKey(_ flag: FeatureFlag) -> String { "flag_\(flag.rawValue)" }
 
   // MARK: - Bindings
@@ -3236,10 +3235,15 @@ final class TVSettingsCatalog {
   }
 
   /// The iCloud row's description is read when the page is built; a sync that finishes
-  /// (or a full store reported) later must rebuild it.
+  /// (or a full store reported) later must rebuild it. So must a sign-in made on another
+  /// device (`AccountRelay`) while Accounts is open.
   private func watchCloudSyncStatus() {
     withObservationTracking {
       _ = SettingsCloudSync.shared.statusText
+      _ = Soap4meAccount.shared.session
+      _ = FilmixAccount.shared.username
+      _ = LampacAccount.shared.server
+      _ = TVSourceStore.shared.servers
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }

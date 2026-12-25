@@ -998,7 +998,6 @@ class PlayerManager: ObservableObject {
        source.path.lowercased().contains(".m3u8"),
        let subtitles = makeExternalSubtitleInjection(
         own: video.subtitleFiles,
-        // An episode's name says nothing about whose file it is.
         ownName: video.sourceKey.hasPrefix("soap4me") ? "soap4.me" : video.name ?? ""),
        let masked = HLSMasterResourceLoader.maskedURL(for: source) {
       let loader = HLSMasterResourceLoader(remote: source, tracks: [], userAgent: video.userAgent,
@@ -1368,7 +1367,8 @@ class PlayerManager: ObservableObject {
         return
       }
       // Another source for the same film or episode: still the title, with its place.
-      self.playItem = next.with(content: video.content, kinoPubMark: video.kinoPubMark, title: video.title)
+      self.playItem = next.with(content: video.content, kinoPubMark: video.kinoPubMark, title: video.title,
+                                episodeLine: video.episodeLine)
       self.sourceChain = nil
       self.bypassesMasterRewrite = false
       self.reload()
@@ -2047,7 +2047,8 @@ class PlayerManager: ObservableObject {
         return
       }
       let position = self.player.currentTime().seconds
-      self.retarget(playItem: video.with(content: current.content, kinoPubMark: current.kinoPubMark, title: current.title),
+      self.retarget(playItem: video.with(content: current.content, kinoPubMark: current.kinoPubMark, title: current.title,
+                                         episodeLine: current.episodeLine),
                     watchMode: self.watchMode, trackProfile: self.trackProfile, plan: self.plan,
                     resumeAt: position.isFinite && position > 0 ? position : nil)
     }

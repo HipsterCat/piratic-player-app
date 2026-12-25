@@ -91,6 +91,9 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   var asSubmenu = false
   /// Search on iPhone and iPad: a menu for where the query looks, before Sort.
   var showsSearchField = false
+  /// The Sort menu's own driver where the listing is not in `catalog`'s order (Search across
+  /// sources).
+  var sourceSort: SearchResultsFilter?
 
   private var years: [YearRange] {
     YearRange.decades(upTo: Calendar.current.component(.year, from: Date()))
@@ -136,7 +139,11 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 #if !os(tvOS)
     if showsSearchField { searchFieldMenu }
 #endif
-    sortMenu
+    if let sourceSort {
+      FilterBarSortMenu(catalog: sourceSort)
+    } else {
+      sortMenu
+    }
     filterMenus
   }
 
@@ -226,7 +233,7 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
   }
 #endif
 
-  private var sortMenu: some View {
+  fileprivate var sortMenu: some View {
     glassMenu(
       label: LocalizedStringKey(catalog.sortTitleKey(catalog.filter.sort)),
       icon: "arrow.up.arrow.down",
@@ -487,12 +494,20 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
 struct FilterBarMenus<Catalog: FilterBarDriver>: View {
   @ObservedObject var catalog: Catalog
   var showsSearchField = false
+  var sourceSort: SearchResultsFilter?
 
   var body: some View {
-    LibraryFiltersBar(catalog: catalog, showsSearchField: showsSearchField).menus
+    LibraryFiltersBar(catalog: catalog, showsSearchField: showsSearchField, sourceSort: sourceSort).menus
   }
 }
 #endif
+
+/// The bar's Sort alone, following a driver of its own.
+private struct FilterBarSortMenu<Catalog: FilterBarDriver>: View {
+  @ObservedObject var catalog: Catalog
+
+  var body: some View { LibraryFiltersBar(catalog: catalog).sortMenu }
+}
 
 /// The filter capsules' metrics — a generic `LibraryFiltersBar` cannot hold static
 /// stored properties, so they live here.
@@ -538,36 +553,99 @@ struct LibraryFilterGlassStyle: ViewModifier {
 //              /* */ .buttonStyle(.glass)
             .buttonStyle(.bordered)
         }
-      } else if isProminent {
-        content.piraticSelectedGlassButton()
       } else {
 #if os(macOS)
         // On the Mac `.buttonStyle(.glass)` over a page draws a solid light-grey slab, not
         // the dark rimmed glass the toolbar gives its Sort beside it (Sasha, 2026-12-02):
-        // the glass surface itself, under a plain button.
+        // the glass surface itself. One style picked or not: the system's prominent button
+        // was a third lower, so a chip shrank when picked (Sasha, 2026-12-25).
         content
-          // Borderless keeps the pop-up's ⌄ that the toolbar's Sort shows; plain lost it.
-          .buttonStyle(.borderless)
-          .menuIndicator(.visible)
-          .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
-          .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
-          .contentShape(.capsule)
-          .piraticGlass(in: .capsule, interactive: true)
+          .buttonStyle(MacFilterChipStyle(isProminent: isProminent))
 #else
-        content
-          // System glass — required for accessory-bar filter chips (UI Lab path).
-          .buttonStyle(.glass)
+        if isProminent {
+          content.piraticSelectedGlassButton()
+        } else {
+          content
+            // System glass — required for accessory-bar filter chips (UI Lab path).
+            .buttonStyle(.glass)
+        }
 #endif
       }
     }
     .buttonBorderShape(.capsule)
     .controlSize(controlSize)
 #if os(macOS)
-    // A Mac `Menu` is its own bordered pop-up until it is told to be a button.
-    .menuStyle(.button)
+    .menuStyle(MacFilterChipMenuStyle(isProminent: isProminent, isSolid: useSolid))
 #endif
   }
 }
+
+#if os(macOS)
+/// A chip's glass capsule on the Mac, the same size picked and not. The padding is inside
+/// the button, so the whole capsule takes the click.
+private struct MacFilterChipStyle: ButtonStyle {
+  let isProminent: Bool
+  /// A `Menu` drops its own ⌄ under a custom button style, so the chip draws it.
+  var showsMenuIndicator = false
+
+  func makeBody(configuration: ButtonStyleConfiguration) -> some View {
+    Chip(configuration: configuration, isProminent: isProminent,
+         showsMenuIndicator: showsMenuIndicator)
+  }
+
+  private struct Chip: View {
+    let configuration: ButtonStyleConfiguration
+    let isProminent: Bool
+    let showsMenuIndicator: Bool
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+      let solid = reduceTransparency || contrast == .increased
+      // Glass drops its tint in an inactive window: the label goes back to the page's ink.
+      let onTint = isProminent && (appearsActive || solid)
+      let ink: Color = onTint ? (colorScheme == .dark ? .black : .white) : .primary
+      HStack(spacing: 4) {
+        configuration.label
+        if showsMenuIndicator {
+          Image(systemName: "chevron.down")
+            .font(.caption.bold())
+            .imageScale(.small)
+            .accessibilityHidden(true)
+        }
+      }
+      .foregroundStyle(ink)
+      .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
+      .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
+      .contentShape(.capsule)
+      .piraticGlass(in: .capsule,
+                    tint: isProminent ? Color.primary.opacity(solid ? 1 : 0.9) : nil,
+                    interactive: true)
+      .opacity(isEnabled ? 1 : 0.5)
+    }
+  }
+}
+
+/// A Mac `Menu` is its own bordered pop-up until it is told to be a button.
+private struct MacFilterChipMenuStyle: MenuStyle {
+  let isProminent: Bool
+  let isSolid: Bool
+
+  @ViewBuilder
+  func makeBody(configuration: MenuStyleConfiguration) -> some View {
+    if isSolid {
+      Menu(configuration).menuStyle(.button)
+    } else {
+      Menu(configuration)
+        .menuStyle(.button)
+        .buttonStyle(MacFilterChipStyle(isProminent: isProminent, showsMenuIndicator: true))
+    }
+  }
+}
+#endif
 
 #if DEBUG
 #Preview("Library filters") {
@@ -593,9 +671,12 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
   @ObservedObject var catalog: Catalog
   var chrome: LibraryFiltersBarChrome = .full
   @Binding var showingFilters: Bool
-  /// Off while another source's search is up: the filters and the sort are kino.pub's. The
-  /// buttons keep their places.
+  /// Off while another source's search is up: the filters are kino.pub's. The button keeps
+  /// its place.
   var filtersEnabled = true
+  /// Sorts in `catalog`'s place where the listing is not in its order: Search across sources is
+  /// by relevance, and «Дата добавления» over it was not true (2026-12-25).
+  var sourceSort: SearchResultsFilter?
   @Environment(\.toolbarShowsLabels) private var showsLabels
 
   var body: some ToolbarContent {
@@ -620,8 +701,11 @@ struct LibraryFiltersToolbar<Catalog: FilterBarDriver>: ToolbarContent {
       ToolbarSpacer(.fixed, placement: .primaryAction)
 #endif
       ToolbarItem(placement: .primaryAction) {
-        LibrarySortMenu(catalog: catalog, showsTitle: showsLabels)
-          .disabled(!filtersEnabled)
+        if let sourceSort {
+          LibrarySortMenu(catalog: sourceSort, showsTitle: showsLabels)
+        } else {
+          LibrarySortMenu(catalog: catalog, showsTitle: showsLabels)
+        }
       }
     }
   }

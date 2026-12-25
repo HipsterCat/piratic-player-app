@@ -74,7 +74,8 @@ public extension MediaCard {
        stillURL: String?,
        durationSeconds: Int? = nil,
        unavailableNotice: String? = nil,
-       isWatched: Bool = false) {
+       isWatched: Bool = false,
+       playsElsewhere: Bool = false) {
     let still = stillURL ?? ""
     let caption = Self.episodeCaption(name: title ?? "",
                                       number: number,
@@ -89,7 +90,8 @@ public extension MediaCard {
               isWatched: isWatched,
               isSeries: true,
               durationSeconds: durationSeconds.flatMap { $0 >= 60 ? $0 : nil },
-              primaryAction: .openDetail)
+              // Another source plays it: the card wears Play as any episode does.
+              primaryAction: playsElsewhere ? .play : .openDetail)
     self.unavailableNotice = unavailableNotice
   }
 

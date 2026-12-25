@@ -1335,7 +1335,7 @@ final class MediaItemModel {
     // old «Ещё 37м» (Sasha, 2026-11-22). One repaint when the session goes idle — no
     // progress subscription, so a hidden page is not redrawn on every player tick.
     // `stop` writes the final position before the session's `manager` turns nil.
-    PlaybackSession.shared.$manager
+    PlaybackSession.shared.managerChanges
       .map { $0 == nil }
       .removeDuplicates()
       .dropFirst()
@@ -2011,16 +2011,14 @@ final class MediaItemModel {
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
     guard let playback = await soap4mePlayback(sid: sid, season: season, episode: episode, eid: eid) else { return nil }
-    let number = String(format: "S%02dE%02d", season, episode)
-    let name = playback.title.map { "\(number) \($0)" } ?? number
-    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
+    return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: nil,
                                  streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
                                  isHLS: Self.isPlaylist(playback.streamURL),
                                  resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
                                                                         eid: playback.eid),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
-                   season: season, episode: episode)
+                   season: season, episode: episode, sourceEpisodeName: playback.title)
   }
 
   /// soap4.me hands out films as HLS and episodes as MP4, or the other way round; only the
@@ -2219,10 +2217,25 @@ final class MediaItemModel {
   /// subtitles and the dub decided, skip times, and the resume point and the watched mark
   /// kept in kino.pub's place for it, when kino.pub carries it (Sasha, 2026-12-13: «почему
   /// разные плееры такие?»).
-  func asTitle(_ video: ExternalVideo, season: Int? = nil, episode: Int? = nil) -> ExternalVideo {
-    video.with(content: .title(season: season, episode: episode),
-               kinoPubMark: kinoPubMark(season: season, episode: episode),
-               title: mediaItem)
+  /// `sourceEpisodeName`: what the source itself calls the episode, shown only when the page
+  /// has no name for it (soap4.me gives English names, the card a Russian one).
+  func asTitle(_ video: ExternalVideo, season: Int? = nil, episode: Int? = nil,
+               sourceEpisodeName: String? = nil) -> ExternalVideo {
+    var line: String?
+    if let season, let episode {
+      line = Self.episodeLine(season: season, episode: episode, official: officialEpisodes,
+                              sourceName: sourceEpisodeName)
+    }
+    return video.with(content: .title(season: season, episode: episode),
+                      kinoPubMark: kinoPubMark(season: season, episode: episode),
+                      title: mediaItem, episodeLine: line)
+  }
+
+  /// An episode's number and the name its card shows, for the player.
+  static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?) -> String {
+    let names = official.filter { $0.seasonNumber == season && $0.episodeNumber == episode }.compactMap(\.name)
+    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names) ?? sourceName)
+      .formatted(.long)
   }
 
   /// kino.pub's place for a film, or for an episode in the official numbering (lined up
@@ -2246,12 +2259,72 @@ final class MediaItemModel {
   /// player's failure alert offers it when another source failed). Nil when it didn't line up.
   func kinoPubEpisode(season: Int, episode: Int) -> Episode? {
     guard !isExternal else { return nil }
-    let seasons = mediaItem.seasons ?? []
-    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: officialEpisodes)
+    return Self.kinoPubEpisode(season: season, episode: episode, in: mediaItem, official: officialEpisodes)
+  }
+
+  static func kinoPubEpisode(season: Int, episode: Int, in item: MediaItem,
+                             official: [EpisodeSchedule]) -> Episode? {
+    let seasons = item.seasons ?? []
+    let alignment = KinoEpisodeGrid.alignment(seasons: seasons, official: official)
     guard let hit = alignment.hits.first(where: { $0.official.season == season && $0.official.number == episode }),
           let block = seasons.first(where: { $0.id == hit.kino.blockID }),
           let found = block.episodes.first(where: { $0.number == hit.kino.number }) else { return nil }
-    return found.stamped(season: block.number, mediaId: block.mediaId ?? mediaItem.id, seriesTitle: mediaItem.displayTitle)
+    return found.stamped(season: block.number, mediaId: block.mediaId ?? item.id, seriesTitle: item.displayTitle)
+  }
+
+  // MARK: Кинопаб's copy of a page opened without it
+
+  /// Кинопаб's card of a title whose page is TMDB's, read for its list of episodes: the
+  /// catalogue only says that the series is there, never which episodes (Sasha 2026-12-25:
+  /// «уверен ли ты что кинопаб 3 серия есть?? нет же»).
+  enum KinoPubCopy {
+    case checking
+    case found(MediaItem)
+    case noAnswer
+  }
+
+  /// What Кинопаб has of one episode (official numbering), for «Где смотреть».
+  enum KinoPubEpisodeAnswer {
+    case checking
+    case found(Episode)
+    case missing
+    case noAnswer
+  }
+
+  /// Asks Кинопаб for its card once per page; one that did not answer is asked again with
+  /// the next opening.
+  func loadKinoPubCopy() {
+    guard isExternal, isKinopubSignedIn(), let id = kinoPubCatalogID else { return }
+    switch playback.kinoPubCopy {
+    case .checking: return
+    case .found(let item) where item.id == id: return
+    default: break
+    }
+    playback.kinoPubCopy = .checking
+    trackPageTask { [weak self, itemsService] in
+      // The list of episodes only; a played one gets its links as on Кинопаб's own page.
+      var item = try? await itemsService.fetchDetails(for: "\(id)", excludeLinks: FeatureFlags.seriesDetailsWithoutLinks).item
+      item?.stampSeasons()
+      guard let self else { return }
+      self.playback.kinoPubCopy = item.map { .found($0) } ?? .noAnswer
+      // Another card was matched meanwhile.
+      if self.kinoPubCatalogID != id { self.loadKinoPubCopy() }
+    }
+  }
+
+  /// Nil while Кинопаб has not been asked: signed out, or not in its catalogue.
+  func kinoPubCopyEpisode(season: Int, episode: Int) -> KinoPubEpisodeAnswer? {
+    guard kinoPubCatalogID != nil else { return nil }
+    switch playback.kinoPubCopy {
+    case nil: return nil
+    case .checking: return .checking
+    case .noAnswer: return .noAnswer
+    case .found(let item):
+      guard let found = Self.kinoPubEpisode(season: season, episode: episode, in: item, official: officialEpisodes),
+            EpisodePlayability.onService(fileCount: found.files.count, durationSeconds: found.duration)
+      else { return .missing }
+      return .found(found)
+    }
   }
 
   /// The official season and episode of kino.pub's own episode (its season block's number and
@@ -2350,8 +2423,7 @@ final class MediaItemModel {
       return FilmixPlayOutcome()
     }
     func video(_ file: FilmixFile, _ url: URL) -> ExternalVideo {
-      var name = "Filmix · \(file.displayName)"
-      if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + file.displayName }
+      let name = episode == nil ? "Filmix · \(file.displayName)" : file.displayName
       return asTitle(ExternalVideo(titleID: mediaItem.id, titleName: mediaItem.displayTitle, name: name,
                                    streamURL: url, userAgent: nil,
                                    sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
@@ -2890,7 +2962,6 @@ final class MediaItemModel {
       }
       var name = "\(candidate.name)"
       if let voice { name += " · \(voice)" }
-      if let season, let episode { name = String(format: "S%02dE%02d", season, episode) + " · " + name }
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,
                            streamURL: found.url, userAgent: nil,
