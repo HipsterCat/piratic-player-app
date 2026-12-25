@@ -33,8 +33,9 @@ import Testing
     #expect(await listed([trailer("ivi", "cut", sound: false)], lengths: [:]) == ["ivi/cut"])
   }
 
-  @Test func oneServicesTrailersOfTheSameLengthBothStay() async {
-    #expect(await listed([trailer("start", "a"), trailer("start", "b")], lengths: ["start/a": 60, "start/b": 60])
+  @Test func oneServiceRepeatsOnlyToTheFrame() async {
+    #expect(await listed([trailer("start", "a"), trailer("start", "promo"), trailer("start", "b")],
+                         lengths: ["start/a": 143.042, "start/promo": 143.042, "start/b": 143.5])
             == ["start/a", "start/b"])
   }
 
