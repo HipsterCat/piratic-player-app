@@ -68,6 +68,9 @@ player also lists the quality («Качество»). The place, the voice and t
   Never through Plex's relay.
 - A stream that answers but starves (`-12889`, or our own wait running out) is `tooSlow`, not the file's fault, and
   offers no other player.
+- While pieces of the stream keep coming a start gets 40 s more than the usual 25 (`PlaybackStartup.ownServerExtra`);
+  a server that sent nothing does not. With the first piece in, the player is started by `playImmediately`: on a
+  network slower than the stream AVPlayer never reports the item ready by itself.
 
 ## Plex's addresses
 

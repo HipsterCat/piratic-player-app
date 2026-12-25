@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": [
+    "«Закрыть» в ошибке плеера закрывает и окно плеера"
+  ],
+  "en": [
+    "Close in a player error closes the player window too"
+  ]
+}

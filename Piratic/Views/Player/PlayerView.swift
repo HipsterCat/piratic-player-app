@@ -268,10 +268,12 @@ struct PlayerView: View {
   /// The failure alert's way out: end the session, then leave the way this platform's
   /// player leaves — a route pop, or the window's own close on the Mac.
   private func closeAfterFailure() {
-    endPlayback()
 #if os(macOS)
-    dismissWindow(id: PlaybackWindowState.windowID)
+    // The window goes first and `onDisappear` ends the session: ended here, the screen gave
+    // way to «Nothing is playing» under an alert that was still up.
+    PlaybackWindowState.shared.closeWindow()
 #else
+    endPlayback()
     leave()
 #endif
   }
@@ -2025,6 +2027,21 @@ final class PlaybackWindowState: ObservableObject {
   /// SwiftUI's window opener, for callers that are not views — the Dock menu, Open Recent
   /// after its fetch. Kept by the main window and the player window as they appear.
   var opener: OpenWindowAction?
+
+  /// Closes the window once nothing hangs off it. An alert's button acts while the alert is
+  /// still the window's sheet, and AppKit does not close a window that has one:
+  /// `dismissWindow` did nothing, and «Close» left a dead, empty player (Sasha, 2026-12-25).
+  func closeWindow() {
+    guard let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix(Self.windowID) == true })
+    else { return }
+    Task { @MainActor in
+      if window.attachedSheet != nil {
+        let ended = NotificationCenter.default.notifications(named: NSWindow.didEndSheetNotification, object: window)
+        for await _ in ended { break }
+      }
+      window.close()
+    }
+  }
 
   /// Put a film in the window and bring the window up.
   func open(item: any PlayableItem, mode: WatchMode, from navigation: NavigationState? = nil) {
