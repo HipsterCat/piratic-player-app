@@ -134,6 +134,19 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(title.resolver.filmixRowFiles.count, 1)
   }
 
+  /// A saved page is opened once: names the title learns later do not ask for it again.
+  func testFilmixPageIsAskedOnce() {
+    let title = StubTitle(MediaItem.mock())
+    title.identity = MediaIdentity(mediaItem: title.mediaItem)
+    title.catalogIDs = ["filmix": "seria/drama/188826-v-garri-potter-2026"]
+    title.resolver.loadFilmix()
+    XCTAssertEqual(title.resolver.filmixAsking, .page(188_826))
+    title.resolver.cancel()
+    title.resolver.filmixPost = FilmixPost(id: 188_826, pageURL: nil, movie: [], episodes: [:], blocked: false)
+    title.resolver.loadFilmix()
+    XCTAssertNil(title.resolver.filmixAsking)
+  }
+
   /// Filmix's saved page, where nothing plays here, is a site's page, not «В Пиратике».
   func testFilmixPageAloneIsASite() {
     let page = WhereToWatchClient.offer(.filmix, url: URL(string: "https://filmix.my/seria/drama/1-a.html"))

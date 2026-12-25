@@ -23,10 +23,12 @@ extension PlaybackResolver {
       if filmixPost != nil { filmixPost = nil }
       return
     }
-    let ask = FilmixAsk(title: identity.filmixKey, page: filmixPage)
-    // The title's ids and its saved page come together: one ask, not two.
+    // A saved page is the title's own whatever names it has: names that come later do not
+    // open it again (it was opened twice in 5 openings of 6, 2026-12-25).
+    let ask = filmixPage.map(FilmixAsk.page) ?? .names(identity.filmixKey)
     guard filmixAsking != ask else { return }
-    filmixAskedPage = ask.page
+    if let page = filmixPage, filmixPost?.id == page { return }
+    filmixAskedPage = filmixPage
     filmixAsking = ask
     track { [weak self] in
       // Filmix leaves some requests without an answer (3 pages of 15 opened, 2026-12-25), and
@@ -35,7 +37,7 @@ extension PlaybackResolver {
         if pause > 0 { try? await Task.sleep(for: .seconds(pause)) }
         guard !Task.isCancelled, self?.filmixAsking == ask else { return }
         let post: FilmixPost?
-        do { post = try await Self.askFilmix(identity, page: ask.page) } catch { continue }
+        do { post = try await Self.askFilmix(identity, page: ask.pageID) } catch { continue }
         guard let self, self.filmixAsking == ask else { return }
         self.filmixAsking = nil
         if self.filmixPost != post { self.filmixPost = post }
@@ -46,9 +48,13 @@ extension PlaybackResolver {
   }
 
   /// What Filmix is asked for: the title by its names, or its saved page.
-  struct FilmixAsk: Equatable {
-    let title: String
-    let page: Int?
+  enum FilmixAsk: Equatable {
+    case names(String)
+    case page(Int)
+
+    var pageID: Int? {
+      if case .page(let id) = self { id } else { nil }
+    }
   }
 
   /// The number of the title's page on Filmix, set by a person in Title IDs.
