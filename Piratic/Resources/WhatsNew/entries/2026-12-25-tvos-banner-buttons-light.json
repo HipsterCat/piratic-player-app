@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "В светлой теме кнопки баннера видны, пока его картинка не загрузилась"
+  ],
+  "en": [
+    "In the light theme the banner's buttons are visible before its picture loads"
+  ]
+}

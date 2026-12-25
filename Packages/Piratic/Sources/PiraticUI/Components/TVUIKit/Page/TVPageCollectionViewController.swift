@@ -236,7 +236,10 @@ public final class TVPageCollectionViewController: UIViewController {
     heroBackdrop.pageIsDark = traitCollection.userInterfaceStyle != .light
     heroCarousel.backdrop = heroBackdrop
     heroCarousel.onRecede = { [weak self] in self?.updateHeadersOverPicture() }
-    heroBackdrop.onPictureChange = { [weak self] in self?.updateHeadersOverPicture() }
+    heroBackdrop.onPictureChange = { [weak self] in
+      self?.updateHeadersOverPicture()
+      self?.heroCarousel.updateInk(animated: true)
+    }
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.accessibilityIdentifier = accessibilityID
     view.addSubview(collectionView)
@@ -279,6 +282,7 @@ public final class TVPageCollectionViewController: UIViewController {
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
       self.heroBackdrop.pageIsDark = self.traitCollection.userInterfaceStyle != .light
       self.updateHeadersOverPicture()
+      self.heroCarousel.updateInk(animated: true)
     }
     // A poster width asked for during a keyboard slide is estimated first. When the
     // width settles, the real envelope replaces it and the grid needs a new pass.
