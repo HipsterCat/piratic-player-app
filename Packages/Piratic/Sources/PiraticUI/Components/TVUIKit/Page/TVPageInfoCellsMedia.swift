@@ -184,9 +184,10 @@ final class TVPageCompanyContent: TVPageCardContent {
   static let kindFont = TVPageFonts.font(.caption1, weight: .regular)
   static let logoHeight: CGFloat = 104
   static let logoGap: CGFloat = 20
+  static let nameLines = 2
 
   static var height: CGFloat {
-    padding * 2 + logoHeight + logoGap + nameFont.linePitch + ceil(kindFont.lineHeight)
+    padding * 2 + logoHeight + logoGap + nameFont.linePitch * CGFloat(nameLines) + ceil(kindFont.lineHeight)
   }
 
   override init(frame: CGRect) {
@@ -199,6 +200,9 @@ final class TVPageCompanyContent: TVPageCardContent {
       label.lineBreakMode = .byTruncatingTail
       addSubview(label)
     }
+    // Two lines, not a marquee: once it has run, a marquee leaves a long name cut mid-letter,
+    // without «…», after focus has gone.
+    nameLabel.numberOfLines = Self.nameLines
     addSubview(logoView)
     applyFocusLook(false)
   }
@@ -208,14 +212,13 @@ final class TVPageCompanyContent: TVPageCardContent {
   func configure(_ company: TVPageInfoCard.Company) {
     nameLabel.text = company.name
     kindLabel.text = company.kind
+    setNeedsLayout()
     logoView.configure(url: company.logo, name: company.name)
   }
 
   override func applyFocusLook(_ focused: Bool) {
     logoView.tintColor = Self.ink(focused: focused)
     logoView.nameColor = Self.secondaryInk(focused: focused)
-    // Only under focus: at rest the marquee cuts a long name mid-letter, without «…».
-    nameLabel.enablesMarqueeWhenAncestorFocused = focused
     nameLabel.textColor = Self.ink(focused: focused)
     kindLabel.textColor = Self.secondaryInk(focused: focused)
   }
@@ -225,11 +228,13 @@ final class TVPageCompanyContent: TVPageCardContent {
     let pad = Self.padding
     let width = max(bounds.width - pad * 2, 1)
     let kindHeight = ceil(Self.kindFont.lineHeight)
-    let nameHeight = Self.nameFont.linePitch
-    kindLabel.frame = CGRect(x: pad, y: bounds.height - pad - kindHeight, width: width, height: kindHeight)
-    nameLabel.frame = CGRect(x: pad, y: kindLabel.frame.minY - nameHeight, width: width, height: nameHeight)
-    logoView.frame = CGRect(x: pad, y: pad, width: width,
-                            height: max(nameLabel.frame.minY - Self.logoGap - pad, 1))
+    let nameRoom = Self.nameFont.linePitch * CGFloat(Self.nameLines)
+    let nameTop = bounds.height - pad - kindHeight - nameRoom
+    let nameHeight = min(ceil(nameLabel.sizeThatFits(CGSize(width: width, height: nameRoom)).height), nameRoom)
+    logoView.frame = CGRect(x: pad, y: pad, width: width, height: max(nameTop - Self.logoGap - pad, 1))
+    nameLabel.frame = CGRect(x: pad, y: nameTop, width: width, height: nameHeight)
+    // Right under the name, so a one-line name does not leave a gap between the two.
+    kindLabel.frame = CGRect(x: pad, y: nameLabel.frame.maxY, width: width, height: kindHeight)
   }
 }
 
