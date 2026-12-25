@@ -95,31 +95,10 @@ struct PlayerView: View {
     // buffers, Done/Menu/the window close button to get out. The one thing it can't
     // show on its own is *why* a stream failed, so that alone gets a system alert, and
     // we stay in the player rather than bouncing back to the page underneath it.
-    .alert((playerManager.failedDownloadURL == nil ? "Couldn't Load" : "Download Won't Open").localized,
-           isPresented: $showsFailureAlert, presenting: failureMessage) { _ in
-      if playerManager.failedDownloadURL != nil {
-        Button("Watch Online") { playerManager.playOnlineAfterDownloadFailure() }
-        Button("Delete Download", role: .destructive) {
-          playerManager.deleteFailedDownload()
-          closeAfterFailure()
-        }
-      } else {
-        if let option = playerManager.externalOption {
-          Button(String(format: String(localized: "Lampac_OpenIn"), option.player.name)) {
-            option.player.open(stream: option.url)
-            closeAfterFailure()
-          }
-        }
-        // Other sources of the same film or episode, the viewer's pick (Sasha, 2026-12-11).
-        ForEach(playerManager.failureAlternatives) { alternative in
-          Button(alternative.title) { playerManager.playAlternative(alternative) }
-        }
-        Button("Try Again") { playerManager.retryAfterFailure() }
-      }
-      Button("Close", role: .cancel) { closeAfterFailure() }
-    } message: { message in
-      Text(message)
-    }
+    .choiceAlert((playerManager.failedDownloadURL == nil ? "Couldn't Load" : "Download Won't Open").localized,
+                 isPresented: $showsFailureAlert, presenting: failureMessage) { _ in
+      failureActions
+    } message: { $0 }
     .onChange(of: playerManager.playbackState) { _, state in
       if case .failed(let message) = state {
 #if os(tvOS)
@@ -347,6 +326,32 @@ struct PlayerView: View {
         await playerManager.preparePlayback()
       }
 #endif
+  }
+
+  private var failureActions: [ChoiceAlertAction] {
+    var actions: [ChoiceAlertAction] = []
+    if playerManager.failedDownloadURL != nil {
+      actions = [
+        ChoiceAlertAction("Watch Online".localized) { playerManager.playOnlineAfterDownloadFailure() },
+        ChoiceAlertAction("Delete Download".localized, role: .destructive) {
+          playerManager.deleteFailedDownload()
+          closeAfterFailure()
+        }
+      ]
+    } else {
+      if let option = playerManager.externalOption {
+        actions.append(ChoiceAlertAction(String(format: String(localized: "Lampac_OpenIn"), option.player.name)) {
+          option.player.open(stream: option.url)
+          closeAfterFailure()
+        })
+      }
+      // Other sources of the same film or episode, the viewer's pick (Sasha, 2026-12-11).
+      actions += playerManager.failureAlternatives.map { alternative in
+        ChoiceAlertAction(alternative.title) { playerManager.playAlternative(alternative) }
+      }
+      actions.append(ChoiceAlertAction("Try Again".localized) { playerManager.retryAfterFailure() })
+    }
+    return actions + [ChoiceAlertAction("Close".localized, role: .cancel) { closeAfterFailure() }]
   }
 
   /// `nil` outside `.failed`, so the alert's `presenting:` item controls its own

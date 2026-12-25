@@ -271,9 +271,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   private func offerSources(for card: MediaCard, instead text: String, tried: Set<String> = [], inHero: Bool,
                             navigation: NavigationState) {
     let failed = DeferredCardPlayback(card: card, failure: SourceUnavailable(text: text))
-    // The Mac's alert shows three buttons, one of them Close.
-    let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }.prefix(2)
-    unavailableSource = UnavailableSource(text: text, alternatives: Array(others)) { [weak self] alternative in
+    let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }
+    unavailableSource = UnavailableSource(text: text, alternatives: others) { [weak self] alternative in
       self?.play(alternative, for: card, tried: tried.union([alternative.id]), inHero: inHero, navigation: navigation)
     }
   }

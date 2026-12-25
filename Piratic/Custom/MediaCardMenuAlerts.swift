@@ -24,17 +24,13 @@ extension View {
       // On the dark title page (its rows' cards) the sheet would inherit forced dark.
       .unforcingColorScheme()
     }
-    .alert("Couldn't Load".localized, isPresented: Binding(
+    .choiceAlert("Couldn't Load".localized, isPresented: Binding(
       get: { menu.unavailableSource != nil },
       set: { if !$0 { menu.unavailableSource = nil } }
     ), presenting: menu.unavailableSource) { source in
-      ForEach(source.alternatives) { other in
-        Button(other.title) { source.play(other) }
-      }
-      Button("Close", role: .cancel) {}
-    } message: { source in
-      Text(verbatim: source.text)
-    }
+      source.alternatives.map { other in ChoiceAlertAction(other.title) { source.play(other) } }
+        + [ChoiceAlertAction("Close".localized, role: .cancel)]
+    } message: { $0.text }
 #if !os(tvOS)
     .modifier(CardDownloadHost(menu: menu))
     .modifier(CardWhereToWatchHost(menu: menu))
