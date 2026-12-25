@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В окне возрастного рейтинга нет повторов: сначала обзор Common Sense, затем оценки IMDb"],
+  "en": ["The age rating window repeats nothing: Common Sense's review first, then IMDb's guide"]
+}
