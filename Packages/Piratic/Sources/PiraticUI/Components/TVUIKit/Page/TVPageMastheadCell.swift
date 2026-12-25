@@ -201,7 +201,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     }
     contentView.accessibilityIdentifier = isPerson ? "piratic.person-header" : "piratic.masthead"
     photo.isHidden = !isPerson
-    nameLabel.font = UIFont.preferredFont(forTextStyle: isPerson || header.companyLogoURL != nil ? .title2 : .title3)
+    nameLabel.font = UIFont.preferredFont(forTextStyle: isPerson || isUnder ? .title2 : .title3)
     rolesLabel.font = UIFont.preferredFont(forTextStyle: isPerson ? .headline : .callout)
     rolesLabel.textColor = isPerson ? .label : .secondaryLabel
     logoRow.isHidden = header.companyLogoURL == nil
