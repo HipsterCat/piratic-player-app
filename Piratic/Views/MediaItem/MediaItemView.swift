@@ -2503,8 +2503,6 @@ struct MediaItemView: View {
   }
 #endif
 
-  /// A vertical cover (`medium` / `big` / `small`) in the viewer's cover language.
-  /// Wide art is left alone: this only runs when the caller already chose a poster size.
   /// The series' own pictures for an episode with no still: its backdrop, then kino.pub's wide
   /// cover as it is (the hero's limits on size and lettering are not a card's).
   private var episodeStandInURLs: [URL] {
@@ -2529,6 +2527,8 @@ struct MediaItemView: View {
     return urls
   }
 
+  /// A vertical cover (`medium` / `big` / `small`) in the viewer's cover language.
+  /// Wide art is left alone: this only runs when the caller already chose a poster size.
   private func verticalCover(_ url: String) -> String {
     _ = coverLanguage
     return CoverArtwork.resolve(url: url, kinopoiskID: itemModel.hero.mediaItem.kinopoisk)
