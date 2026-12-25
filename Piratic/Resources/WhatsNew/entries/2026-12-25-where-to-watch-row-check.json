@@ -3,9 +3,9 @@
   "kind": "fixed",
   "platforms": ["iphone", "ipad", "mac"],
   "ru": [
-    "«Где смотреть» не закрывается, пока выбранный источник проверяется: ход проверки и ошибка видны прямо в его строке"
+    "«Где смотреть» остаётся открытым, пока источник проверяется, и показывает ход и ошибку в его строке"
   ],
   "en": [
-    "Where to Watch stays open while the source you picked is checked, and shows the progress or the error on its row"
+    "Where to Watch stays open while a source is checked and shows progress or the error on its row"
   ]
 }
