@@ -491,7 +491,7 @@ public enum LampacVoiceLabel {
     "не требуется", "перевод не требуется", "без перевода", "по умолчанию", "default", "неизвестно",
     "unknown", "озвучка", "перевод", "delete",
   ]
-  private static let qualityWords: Set<String> = ["p", "k", "hd", "fhd", "uhd", "fullhd"]
+  private static let qualityWords: Set<String> = ["p", "k", "hd", "fhd", "uhd", "fullhd", "hevc", "avc", "hdr", "sdr"]
   private static let notNeeded: Set<String> = ["не требуется", "перевод не требуется", "без перевода"]
   private static let originalWords: Set<String> = ["оригинал", "оригинальный", "оригинальная", "ориг", "original"]
   private static let soundWords: Set<String> = ["озвучка", "дорожка", "звук", "язык"]
