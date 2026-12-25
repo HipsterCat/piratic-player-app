@@ -3321,6 +3321,21 @@ struct MediaItemPhotosSection: View {
   let stills: [StillImage]
   /// The gallery's bar: the title's name over the pictures' source.
   var title: String? = nil
+#if os(macOS)
+  var trailerURL: URL?
+  var trailerPreview: URL?
+#endif
+#if !os(tvOS)
+  private var galleryItems: [GalleryImage] {
+    var items = stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
+#if os(macOS)
+    if let trailerURL {
+      items.append(GalleryImage(video: trailerURL, previewURL: trailerPreview))
+    }
+#endif
+    return items
+  }
+#endif
 #if os(tvOS)
   @State private var selectedStill: StillImage?
 #else
@@ -3389,7 +3404,7 @@ struct MediaItemPhotosSection: View {
 #else
       // Swiped, zoomed, out of the tapped picture (Sasha, 2026-11-30).
       .imageGallery(isPresented: $galleryOpen,
-                    images: stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) },
+                    images: galleryItems,
                     index: $galleryIndex,
                     title: title,
                     subtitle: stills.first?.source,
