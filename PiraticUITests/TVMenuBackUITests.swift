@@ -349,9 +349,70 @@ final class TVMenuBackUITests: XCTestCase {
       XCTAssertFalse(collectionFocused(), "round \(round): Down from the bar focused the collection view itself")
       XCTAssertTrue(page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.exists,
                     "round \(round): no card focused after Down: \(libFocus(app))")
-      press(.up, wait: 1.5); snap("r\(round)-up-again")
+      // Up from a card stops on the header's pills, then the bar.
+      press(.up, wait: 1.5)
+      if !tabBarFocused(in: app) { press(.up, wait: 1.5) }
+      snap("r\(round)-up-again")
       XCTAssertTrue(tabBarFocused(in: app), "round \(round): Up did not go back to the bar: \(libFocus(app))")
       press(.down, wait: 1.5)
+    }
+    app.terminate()
+  }
+
+  /// Up from any card of the first row reaches the sort and filter pills at the trailing
+  /// edge, and Down from them returns to that card, on a short row too (Sasha, 2026-12-25:
+  /// «отсюда наверх не зафокуситься никак» — Unfinished, History).
+  func testLibraryUpFromFirstRowReachesFilters() throws {
+    continueAfterFailure = true
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-PIRATICFixtureInTabs", "YES"]
+    app.launch()
+    let page = app.collectionViews["piratic.page.library"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30), "no Library page")
+    Thread.sleep(forTimeInterval: 2)
+    func press(_ b: XCUIRemote.Button, wait: TimeInterval = 1) {
+      XCUIRemote.shared.press(b); Thread.sleep(forTimeInterval: wait)
+    }
+    func focusedID(_ prefix: String) -> String? {
+      let hit = app.descendants(matching: .any).matching(
+        NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true", prefix)).firstMatch
+      return hit.exists ? hit.identifier : nil
+    }
+    func focusFrame() -> CGRect {
+      let hit = page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+      return hit.exists ? hit.frame : .null
+    }
+    if tabBarFocused(in: app) { press(.down, wait: 1.5) }
+    for section in ["unwatched", "folder:9906001", "history"] {
+      let row = "piratic.library.section.\(section)"
+      for _ in 0..<6 where focusedID("piratic.library.section.") == nil { press(.left) }
+      for _ in 0..<8 where focusedID("piratic.library.section.") != "piratic.library.section.watchlist" { press(.up, wait: 0.7) }
+      for _ in 0..<8 where focusedID("piratic.library.section.") != row { press(.down, wait: 0.9) }
+      XCTAssertEqual(focusedID("piratic.library.section."), row)
+      Thread.sleep(forTimeInterval: 1.5)
+      press(.right, wait: 1.5)
+      for column in 0..<3 {
+        let card = focusFrame()
+        press(.up)
+        print("LIBRARY-UP \(section) column \(column) card \(card) up \(libFocus(app))")
+        try? shoot(app, name: "lib-up-\(section.prefix(6))-\(column)")
+        XCTAssertNotNil(focusedID("piratic.chip."), "\(section) column \(column): Up missed the pills: \(libFocus(app))")
+        press(.down)
+        print("LIBRARY-UP \(section) column \(column) down \(libFocus(app))")
+        XCTAssertEqual(focusFrame().midX, card.midX, accuracy: 2,
+                       "\(section) column \(column): Down did not return to the card: \(libFocus(app))")
+        press(.right)
+      }
+      press(.up); press(.right)
+      XCTAssertNotNil(focusedID("piratic.chip."), "\(section): Right along the pills: \(libFocus(app))")
+      press(.up)
+      XCTAssertTrue(tabBarFocused(in: app), "\(section): Up from the pills did not reach the bar: \(libFocus(app))")
+      press(.down, wait: 1.5)
+      print("LIBRARY-UP \(section) from bar \(libFocus(app))")
+      press(.down)
+      print("LIBRARY-UP \(section) from bar, down \(libFocus(app))")
+      XCTAssertNil(focusedID("piratic.chip."), "\(section): Down stuck on the pills")
     }
     app.terminate()
   }

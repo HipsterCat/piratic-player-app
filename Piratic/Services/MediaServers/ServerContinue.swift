@@ -174,7 +174,7 @@ final class ServerContinue {
   /// moved on.
   private func startWatching() {
     guard watching == nil else { return }
-    watching = PlaybackSession.shared.$manager
+    watching = PlaybackSession.shared.managerChanges
       .map { $0 != nil }
       .removeDuplicates()
       .dropFirst()

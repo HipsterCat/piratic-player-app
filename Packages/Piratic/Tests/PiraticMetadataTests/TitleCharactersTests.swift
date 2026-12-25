@@ -56,6 +56,25 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertEqual(list.first?.voice?.tmdbPersonId, 31)
   }
 
+  func testActorPhotosAreNotCharacterArt() {
+    func character(_ index: Int, art: Bool) -> TitleCharacter {
+      TitleCharacter(id: "\(index)", name: "C\(index)", image: art ? URL(string: "https://img/\(index).jpg") : nil,
+                     voices: [VoiceCredit(name: "V\(index)", photo: URL(string: "https://img/v\(index).jpg"))])
+    }
+    XCTAssertFalse(TitleCharacter.hasCharacterArt([]))
+    XCTAssertFalse(TitleCharacter.hasCharacterArt((0..<7).map { character($0, art: false) }))
+    // One drawn character among twelve is still the voices' row.
+    XCTAssertFalse(TitleCharacter.hasCharacterArt((0..<12).map { character($0, art: $0 == 1) }))
+    // The leads are drawn, the long tail is not.
+    XCTAssertTrue(TitleCharacter.hasCharacterArt((0..<30).map { character($0, art: $0 < 4) }))
+  }
+
+  func testRoleNameDropsVoiceTag() {
+    XCTAssertEqual(TitleCharacter.roleName("Tigger (voice)"), "Tigger")
+    XCTAssertEqual(TitleCharacter.roleName("Roo (Honey Tree) (voice)"), "Roo (Honey Tree)")
+    XCTAssertEqual(TitleCharacter.roleName("Katya"), "Katya")
+  }
+
   func testMostlyVoicesIsAnAnimatedCast() {
     let anime = [
       CastMember(name: "Natsuki Hanae", character: "Tanjiro Kamado (voice)", department: "Acting", order: 0),
