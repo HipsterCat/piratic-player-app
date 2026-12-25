@@ -8313,7 +8313,9 @@ struct MediaItemWhereToWatchSection: View {
                 }
               }
             }
-            ForEach(WhereToWatchPreferences.besides(lampacSources, offers.filter { !WatchOfferCard.playsInApp($0) })) {
+            ForEach(WhereToWatchPreferences.besides(lampacSources, offers.filter {
+              !WatchOfferCard.playsInApp($0) && !(filmix != nil && WhereToWatchPreferences.isFilmixPage($0))
+            })) {
               offerCard($0, online: online)
             }
           }
@@ -8457,6 +8459,8 @@ struct WhereToWatchSheet: View {
     }
     // Only where a page plays them (not Home's banner).
     if playsInApp != nil {
+      // Filmix plays here: its row, not its saved page.
+      if filmix { offers.removeAll(where: WhereToWatchPreferences.isFilmixPage) }
       let known = Set(offers.map(\.provider.id))
       // Filmix after soap4.me, as in the page's row (`ordered` keeps this order).
       offers = servers.filter { !known.contains($0.provider.id) } + offers
@@ -9374,7 +9378,7 @@ private struct WatchOfferCard: View {
   /// Services our own player plays (soap4.me, through the worker): the card leads to signing
   /// in to them here, not to their site (Sasha, 2026-11-29).
   static func playsInApp(_ offer: WatchOffer) -> Bool {
-    WhereToWatchPreferences.inAppProviders.contains(offer.provider.id)
+    WhereToWatchPreferences.isInApp(offer)
   }
 
   private var inApp: Bool { Self.playsInApp(offer) }

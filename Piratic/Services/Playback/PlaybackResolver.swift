@@ -184,6 +184,11 @@ final class PlaybackResolver {
   /// ask, asks again.
   @ObservationIgnored
   var lampacPages: [String: URLQueryItem] = [:]
+  /// The saved Filmix page `filmixPost` was asked with, nil when it was looked up by names.
+  @ObservationIgnored var filmixAskedPage: Int?
+  /// The ask still out, so the same one is not sent twice and an older one is dropped.
+  @ObservationIgnored var filmixAsking: FilmixAsk?
+  @ObservationIgnored var filmixLoad: Task<Void, Never>?
   @ObservationIgnored
   var lampacSearch: Task<Void, Never>?
   @ObservationIgnored
@@ -202,6 +207,7 @@ final class PlaybackResolver {
   func cancel() {
     tasks.values.forEach { $0.cancel() }
     tasks.removeAll()
+    filmixAsking = nil
     soap4meFilesLoad?.cancel()
     soap4meFilesLoad = nil
     lampacSearch?.cancel()
@@ -256,7 +262,7 @@ final class PlaybackResolver {
       // A series is found by its id, which comes with the metadata, a film by «Где смотреть».
       break
     case "filmix":
-      filmixPost = await Self.findFilmix(identity)
+      filmixPost = await Self.findFilmix(identity, page: filmixPage)
       if filmixPost == nil { await findLampacCopy(on: sourceID, identity: identity) }
     case "vkvideo", "rutube":
       if identity.isSeries {
@@ -286,7 +292,7 @@ final class PlaybackResolver {
   /// this device may, Filmix and Lampac where they have it.
   func playsInPiratic(_ offer: WatchOffer) -> Bool {
     switch offer.provider.id {
-    case WatchOffer.filmix.provider.id: !filmixFiles().isEmpty
+    case WatchOffer.filmix.provider.id: !filmixRowFiles.isEmpty
     case WatchOffer.lampac.provider.id: !lampacFilmBalancers.isEmpty
     case let id where MediaServers.sourceIDs.contains(id): serverTitles.contains { $0.source.kind.rawValue == id }
     default: playsSoap4meInApp(offer)

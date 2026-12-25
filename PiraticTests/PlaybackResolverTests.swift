@@ -12,7 +12,7 @@ final class PlaybackResolverTests: XCTestCase {
     let isExternal = false
     var identity: MediaIdentity?
     let externalMetadata = TitleMetadata()
-    let catalogIDs: [String: String] = [:]
+    var catalogIDs: [String: String] = [:]
     let officialEpisodes = (1...8).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Эпизод \($0)") }
     let watchOffers: [WatchOffer]? = nil
     var changes: [PlaybackResolver.Source] = []
@@ -108,6 +108,51 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(title.resolver.filmixPost, post)
     XCTAssertFalse(title.changes.contains(.filmix))
     title.resolver.cancel()
+  }
+
+  /// A Filmix page saved in Title IDs is the title's page (Sasha 2026-12-25: «вставил ссылку на
+  /// филмикс … а она не появилась в где смотреть»), and a series gets a row, by the voices of
+  /// the episode Play opens; a voice for PRO alone is not offered to others.
+  func testFilmixSeriesHasItsRow() {
+    let title = StubTitle(series())
+    title.catalogIDs = ["filmix": "seria/drama/188826-v-garri-potter-2026"]
+    XCTAssertEqual(title.resolver.filmixPage, 188_826)
+    XCTAssertFalse(title.resolver.playsInPiratic(.filmix))
+    func file(_ name: String, _ qualities: [Int]) -> FilmixFile {
+      FilmixFile(translation: name, qualities: qualities, template: "https://h/\(name)_{q}.mp4")
+    }
+    title.resolver.filmixPost = FilmixPost(
+      id: 188_826, pageURL: nil, movie: [],
+      episodes: [1: [1: [file("ColdFilm", [480, 720]), file("Дубляж", [480]), file("Плеер", [2160])],
+                     2: [file("ColdFilm", [480])]]], blocked: false)
+    XCTAssertEqual(title.resolver.filmixEpisodeToPlay?.episode, 1, "The episode Кинопаб's Play opens")
+    XCTAssertEqual(title.resolver.filmixRowFiles.map(\.translation).prefix(2), ["ColdFilm", "Дубляж"])
+    XCTAssertTrue(title.resolver.playsInPiratic(.filmix))
+    // Filmix has only another episode: the row stays.
+    title.resolver.filmixPost = FilmixPost(id: 1, pageURL: nil, movie: [],
+                                           episodes: [1: [5: [file("ColdFilm", [480])]]], blocked: false)
+    XCTAssertEqual(title.resolver.filmixRowFiles.count, 1)
+  }
+
+  /// A saved page is opened once: names the title learns later do not ask for it again.
+  func testFilmixPageIsAskedOnce() {
+    let title = StubTitle(MediaItem.mock())
+    title.identity = MediaIdentity(mediaItem: title.mediaItem)
+    title.catalogIDs = ["filmix": "seria/drama/188826-v-garri-potter-2026"]
+    title.resolver.loadFilmix()
+    XCTAssertEqual(title.resolver.filmixAsking, .page(188_826))
+    title.resolver.cancel()
+    title.resolver.filmixPost = FilmixPost(id: 188_826, pageURL: nil, movie: [], episodes: [:], blocked: false)
+    title.resolver.loadFilmix()
+    XCTAssertNil(title.resolver.filmixAsking)
+  }
+
+  /// Filmix's saved page, where nothing plays here, is a site's page, not «В Пиратике».
+  func testFilmixPageAloneIsASite() {
+    let page = WhereToWatchClient.offer(.filmix, url: URL(string: "https://filmix.my/seria/drama/1-a.html"))
+    XCTAssertTrue(WhereToWatchPreferences.isInApp(.filmix))
+    XCTAssertFalse(WhereToWatchPreferences.isInApp(page))
+    XCTAssertEqual(WhereToWatchPreferences.groups([page], country: "RU").local.map(\.provider.id), ["filmix"])
   }
 
   /// The resolver does not keep its title alive, and finds nothing without it.

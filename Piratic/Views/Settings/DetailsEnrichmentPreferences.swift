@@ -307,6 +307,16 @@ enum WhereToWatchPreferences {
   /// card leads to signing in here, not to their site (Sasha, 2026-11-29/30).
   static let inAppProviders: Set<String> = ["plex", "jellyfin", "emby", "soap4me", "filmix", "lampac"]
 
+  /// Filmix with a link is only its page, saved in Title IDs: nothing there plays here (the
+  /// row that plays has none), so it stands among the sites.
+  static func isInApp(_ offer: WatchOffer) -> Bool {
+    inAppProviders.contains(offer.provider.id) && !isFilmixPage(offer)
+  }
+
+  static func isFilmixPage(_ offer: WatchOffer) -> Bool {
+    offer.provider.id == WatchOffer.filmix.provider.id && offer.url != nil
+  }
+
   /// The block's order (Sasha, 2026-11-30: «в начало такое надо … как и бесплатные»): what plays
   /// in Piratic, then the services with the title's page, then the ones we can only search
   /// (Sasha, 2026-12-25: «сортировать … по наличию ссылки»: Poland's CDA stood above Wink and
@@ -315,7 +325,7 @@ enum WhereToWatchPreferences {
   static func ordered(_ offers: [WatchOffer]) -> [WatchOffer] {
     let offers = mergingBrands(offers)
     func rank(_ offer: WatchOffer) -> Int {
-      if inAppProviders.contains(offer.provider.id) { return 0 }
+      if isInApp(offer) { return 0 }
       if offer.kinds == [.search] || offer.kinds == [.site] { return 5 }
       let isFree = offer.kinds.first == .free || offer.kinds.first == .ads
       return (offer.hasPage ? 1 : 3) + (isFree ? 0 : 1)
@@ -513,7 +523,7 @@ enum WhereToWatchPreferences {
   /// is gone.
   static func row(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
     let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
-    let here = kept.filter { inAppProviders.contains($0.provider.id) }
+    let here = kept.filter(isInApp)
     let found = onlineProviders.compactMap { id -> WatchOffer? in
       guard case .found? = online[id] else { return nil }
       return kept.first { $0.provider.id == id }
@@ -550,7 +560,7 @@ enum WhereToWatchPreferences {
     var groups = WhereToWatchGroups()
     for offer in ordered(offers) {
       let id = offer.provider.id
-      if inAppProviders.contains(id) {
+      if isInApp(offer) {
         groups.inApp.append(offer)
       } else if onlineProviders.contains(id) || offer.kinds == [.site] || offer.kinds == [.search] {
         groups.online.append(offer)
