@@ -686,7 +686,7 @@ final class TVSettingsCatalog {
       TSKSection(title: "Audio".localized, rows: [
         languageListRow(.audio),
         TSKRow(title: "Lowest acceptable dub".localized,
-               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.".localized,
                kind: .choice(key: "minimumDubKind",
                              values: ([PlaybackLanguagePreferences.noDubFloor] + Array(0...4)).map { NSNumber(value: $0) },
                              label: { value in
@@ -695,7 +695,7 @@ final class TVSettingsCatalog {
                                  ? "Any".localized : AudioTracks.localizedKindLabel(rank: rank)
                              })),
         TSKRow(title: "Anime in the original".localized,
-               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Languages follow the system until you change the list.".localized,
+               description: "Below the lowest acceptable dub, the original is played with subtitles instead. Until you change the list, it holds the app's language, then the system's.".localized,
                kind: .toggle(key: "animeOriginalAudio")),
       ]),
       TSKSection(title: "Subtitles".localized, rows: subtitles),
@@ -2303,7 +2303,12 @@ final class TVSettingsCatalog {
                         description: "Settings_Tip_RememberedTracks".localized,
                         kind: .info(value: "\(leader.label) · \(leader.weight)"))
         }
-        return rows.isEmpty ? nil : TSKSection(title: self.trackTitle(section), rows: rows)
+        return rows.isEmpty ? nil : TSKSection(title: RememberedTitleNames.shared.heading(for: section), rows: rows)
+      }
+      Task { [weak self] in
+        guard await RememberedTitleNames.shared.loadMissing(in: digest, using: AppContext.shared.contentService)
+        else { return }
+        self?.host.reloadPages()
       }
       guard !sections.isEmpty else {
         return [TSKSection(rows: [
@@ -2808,11 +2813,6 @@ final class TVSettingsCatalog {
 
   private func scopeLabel(_ scope: TrackMemoryScope) -> String {
     scope.displayLabel
-  }
-
-  private func trackTitle(_ section: TrackPreferenceDigest.Section) -> String {
-    guard let titleID = section.titleID else { return "Anime".localized }
-    return AppContext.shared.localProgressStore.snapshot(for: titleID)?.localizedTitle ?? "#\(titleID)"
   }
 
   private static func flagKey(_ flag: FeatureFlag) -> String { "flag_\(flag.rawValue)" }

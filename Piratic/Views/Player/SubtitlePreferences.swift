@@ -153,12 +153,29 @@ enum PlaybackLanguageList {
     }
   }
 
+  /// What an unchanged list is made of: the app's language, then the system's own list.
+  ///
+  /// `Locale.preferredLanguages` cannot answer this: `AppLanguage` writes the interface
+  /// language alone into the app's `AppleLanguages`, so in here it is that one language —
+  /// a Mac set to English and Russian showed only «Русский» (Sasha, 2026-12-25). The
+  /// app's language leads so that the sound a title opens with does not move.
+  static var systemLanguages: [String] {
+    [AppLanguage.resolvedStoredCode()] + deviceLanguages
+  }
+
+  /// Settings › Language & Region, below the app's own override.
+  private static var deviceLanguages: [String] {
+    CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication,
+                           kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]
+      ?? Locale.preferredLanguages
+  }
+
   /// The list as it decides, most preferred first.
   static func languages(_ kind: Kind) -> [String] {
     let settings = PlaybackLanguagePreferences.current
     switch kind {
-    case .audio: return settings.resolvedAudioLanguages(system: Locale.preferredLanguages)
-    case .subtitles: return settings.resolvedSubtitleLanguages(system: Locale.preferredLanguages)
+    case .audio: return settings.resolvedAudioLanguages(system: systemLanguages)
+    case .subtitles: return settings.resolvedSubtitleLanguages(system: systemLanguages)
     case .downloadAudio, .downloadSubtitles:
       let stored = UserDefaults.standard.stringArray(forKey: key(kind)) ?? []
       guard stored.isEmpty else { return stored }

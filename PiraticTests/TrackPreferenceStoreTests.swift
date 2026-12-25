@@ -159,4 +159,47 @@ final class TrackPreferenceStoreTests: XCTestCase {
     let store = TrackPreferenceStore(defaults: .suite(suiteName))
     XCTAssertEqual(store.ledger(for: .title(id: seriesID))?.audio.first?.signature, syenduk())
   }
+
+  // MARK: - Settings
+
+  /// The app's own `AppleLanguages` holds the interface language alone; an unchanged list
+  /// still shows the system's other languages, the app's first.
+  func testUnchangedAudioListLeadsWithTheAppAndKeepsTheSystems() throws {
+    let system = PlaybackLanguageList.systemLanguages
+    XCTAssertEqual(system.first, AppLanguage.resolvedStoredCode())
+    let device = try XCTUnwrap(CFPreferencesCopyValue(
+      "AppleLanguages" as CFString, kCFPreferencesAnyApplication,
+      kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String])
+    XCTAssertEqual(Array(system.dropFirst()), device)
+    XCTAssertEqual(PlaybackLanguagePreferences().resolvedAudioLanguages(system: ["ru", "en-US", "ru-US"]),
+                   ["ru", "en"])
+  }
+
+  /// A title remembered on another device is named by asking for it once, and kept.
+  @MainActor
+  func testRememberedTitleIsNamedOnceAndKept() async throws {
+    let section = TrackPreferenceDigest.Section(titleID: 129352, groups: [], weight: 1)
+    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil })
+    XCTAssertFalse(names.heading(for: section).contains("129352"))
+
+    let service = VideoContentServiceMock(details: { MediaItem.mock(id: $0) })
+    let found = await names.loadMissing(in: [section], using: service)
+    XCTAssertTrue(found)
+    XCTAssertEqual(names.heading(for: section), MediaItem.mock(id: 129352).displayTitle)
+    let again = await names.loadMissing(in: [section], using: service)
+    XCTAssertFalse(again)
+
+    let relaunched = RememberedTitleNames(defaults: defaults, known: { _ in nil })
+    XCTAssertEqual(relaunched.name(for: 129352), MediaItem.mock(id: 129352).displayTitle)
+  }
+
+  /// The mock answers with item 1 for an id it does not have: no section takes its name.
+  @MainActor
+  func testAnotherTitlesAnswerNamesNothing() async {
+    let section = TrackPreferenceDigest.Section(titleID: 129352, groups: [], weight: 1)
+    let names = RememberedTitleNames(defaults: defaults, known: { _ in nil })
+    let found = await names.loadMissing(in: [section], using: VideoContentServiceMock())
+    XCTAssertFalse(found)
+    XCTAssertNil(names.name(for: 129352))
+  }
 }
