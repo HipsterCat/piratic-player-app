@@ -30,6 +30,9 @@ final class TVSidebarSwitchUITests: XCTestCase {
     app.launch()
     XCTAssertTrue(title.waitForExistence(timeout: 60), "no title page")
     pause(3)
+    // The app starts with the sidebar open; the title takes the focus from it once its
+    // buttons are there. A walk begun before that loses its row half way.
+    for _ in 0..<10 where !titleHasFocus { pause(1) }
   }
 
   func testSettingsChosenOverATitle() { chooseAndComeBack("Settings") }
@@ -136,8 +139,9 @@ final class TVSidebarSwitchUITests: XCTestCase {
     return first(in: root) { $0.elementType == .collectionView && $0.label == "Sidebar" }
   }
 
+  /// Cells only: the list's scroll bars are its children too, «0 pages» by label.
   private var sidebarRows: [String] {
-    (sidebar?.children ?? []).map(label).filter { !$0.isEmpty }
+    (sidebar?.children ?? []).filter { $0.elementType == .cell }.map(label).filter { !$0.isEmpty }
   }
 
   /// The focus is on the row's cell, which has no label of its own: its button does.
