@@ -56,6 +56,70 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(title.items(season: nil, episode: nil), [], "a series has no file of its own")
   }
 
+  // MARK: - The library on the device
+
+  /// Another launch knows the library; an address, a token or a place is never on disk.
+  @MainActor
+  func testTheLibraryIsKeptWithoutAddressesAndTokens() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let id = UUID()
+    let ids = MediaServerIDs(imdb: "tt0903747", linkedTMDB: "tv/1396", isSeries: true)
+    var copy = copy("v", width: 3840)
+    copy.partPath = "/library/parts/7/file.mkv"
+    copy.subtitles = [.init(language: "ru", url: URL(string: "https://plex.example:32400/s.srt?X-Plex-Token=secret")!)]
+    copy.hasSubtitles = true
+    copy.resumeAt = 600
+    let cache = MediaServerCache(directory: directory)
+    await cache.load([id])
+    cache.keep(items: ["show"], for: ids, on: id)
+    cache.keep([MediaServerEpisode(season: 1, episode: 1, itemID: "e1")], ofSeries: "show", on: id)
+    cache.keep([copy], of: "e1", on: id)
+    cache.flush()
+
+    let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+    XCTAssertEqual(files.count, 2)
+    for file in files {
+      let text = try String(contentsOf: file, encoding: .utf8)
+      XCTAssertFalse(text.contains("secret") || text.contains("plex.example"))
+    }
+    let next = MediaServerCache(directory: directory)
+    XCTAssertNil(next.index(isSeries: true, on: id))
+    await next.load([id])
+    XCTAssertEqual(next.index(isSeries: true, on: id)?.value.items(for: ids), ["show"])
+    XCTAssertEqual(next.index(isSeries: true, on: id)?.readAt, .distantPast, "the list itself was never read")
+    XCTAssertEqual(next.episodes(ofSeries: "show", on: id)?.map(\.itemID), ["e1"])
+    let kept = try XCTUnwrap(next.copies(of: "e1", on: id)?.first)
+    XCTAssertEqual(kept.qualityMark, "4K")
+    XCTAssertEqual(kept.voices, copy.voices)
+    XCTAssertTrue(kept.hasSubtitles)
+    XCTAssertNil(kept.resumeAt)
+
+    next.forget(id)
+    next.flush()
+    XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), [])
+  }
+
+  /// A better file that came to the server in the middle of a film does not take over.
+  @MainActor
+  func testAWatchedFileGoesOn() throws {
+    let name = "MediaServersTests.played"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let hd = copy("hd", width: 1920), uhd = copy("uhd", width: 3840)
+    MediaServerPicks(defaults: defaults).recordPlayed(hd, on: UUID(), for: 7)
+    let picks = MediaServerPicks(defaults: defaults)
+    func opens(_ titleID: Int, _ copies: [MediaServerCopy], maxLines: Int? = nil) -> String? {
+      MediaServers.opening(of: copies, titleID: titleID, picks: picks, maxLines: maxLines)?.copy.versionID
+    }
+    XCTAssertEqual(opens(7, [uhd, hd]), "hd")
+    XCTAssertEqual(opens(8, [uhd, hd]), "uhd")
+    XCTAssertEqual(opens(7, [uhd]), "uhd", "it is gone")
+    XCTAssertEqual(opens(7, [copy("sd", width: 1280), hd], maxLines: 720), "sd", "Settings ask for less")
+    picks.record(uhd, for: 7)
+    XCTAssertEqual(opens(7, [uhd, hd]), "uhd", "the viewer's own pick")
+  }
+
   // MARK: - Choosing
 
   private func copy(_ version: String, width: Int, container: String = "mkv", codec: String = "h264",

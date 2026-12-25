@@ -853,6 +853,11 @@ private struct PlayerSidebarHost: ViewModifier {
           // A later click (or the film moving on) wins over a slow resolve.
           guard model.isLatestPick(pick) else { return }
           PlaybackWindowState.shared.show(item: resolved.playable, mode: resolved.playable.titleWatchMode, from: navigationState)
+        } catch let unavailable as SourceUnavailable {
+          guard model.isLatestPick(pick) else { return }
+          // The player says why and offers the other sources.
+          PlaybackWindowState.shared.show(item: DeferredCardPlayback(card: card, failure: unavailable), mode: .media,
+                                          from: navigationState)
         } catch {
           guard model.isLatestPick(pick), !(error is CancellationError) else { return }
           Logger.app.error("Player sidebar: could not open \(card.itemID) — \(error.localizedDescription, privacy: .public)")

@@ -143,8 +143,11 @@ final class TVSourceStore {
         guard let info = try? await client.publicInfo(),
               let session = try? await client.signIn(user: parts[1], password: parts[2]) else { return }
         let kind: TVSource.Kind = info.product == .emby ? .emby : .jellyfin
-        let source = TVSource(kind: kind, name: kind.title, url: url, accountID: session.userID,
+        var source = TVSource(kind: kind, name: kind.title, url: url, accountID: session.userID,
                               userName: session.userName, token: session.token)
+        // The same id with every launch, so that what is kept of its library is met again.
+        let bytes = Array((url.absoluteString.utf8.reversed() + Array(repeating: UInt8(0), count: 16)).prefix(16))
+        source.id = NSUUID(uuidBytes: bytes) as UUID
         unsaved.insert(source.id)
         add(source)
       }
@@ -238,6 +241,7 @@ final class TVSourceStore {
     errors[id] = nil
     loadedAt[id] = nil
     if let url = Self.cacheURL(id) { try? FileManager.default.removeItem(at: url) }
+    if source.kind != .playlist { MediaServers.shared.forget(id) }
   }
 
   private func save() {
