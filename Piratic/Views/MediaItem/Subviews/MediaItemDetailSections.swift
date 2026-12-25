@@ -1193,21 +1193,7 @@ private struct RatingTile: View {
     RatingSources.serviceName(score.logo, fallback: score.id)
   }
 
-  @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = MediaItemRatingsSection.iconSize
-
-  private var scoreHeader: some View {
-    HStack(alignment: .center, spacing: 10) {
-      MediaScoreLogo(score.logo, height: scoreSize, style: .card)
-      if !score.isPlaceholder {
-        ScoreValueText(score.value == nil ? "?" : score.display,
-                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
-          .foregroundStyle(score.drawsFaint || score.value == nil
-                           ? Color.Piratic.subtitle : Color.Piratic.text)
-      }
-    }
-    .frame(height: MediaItemRatingsSection.lineHeight * scoreSize / MediaItemRatingsSection.iconSize)
-    .contentShape(Rectangle())
-  }
+  private var scoreHeader: some View { RatingTileHeader(score: score) }
 
   /// Outline thumbs at rest; pills appear on hover/press; the cast thumb fills a solid pill.
   private func thumbsLine(_ thumbs: (up: Int, down: Int, mine: MediaItemUserVote)) -> some View {
@@ -1324,6 +1310,31 @@ private struct RatingTile: View {
 }
 
 #if !os(tvOS)
+/// A rating tile's mark and number. Always its own full width: TMDB's mark is a fraction
+/// of a point wide (34.3 pt), and where the tile landed between two pixels the number got a
+/// hair less than it needs: «85%» turned into «85…» (Sasha, Mac, 2026-12-25). The row scrolls, so nothing here has
+/// to give way.
+struct RatingTileHeader: View {
+  let score: RatingSources.Score
+  @ScaledMetric(relativeTo: .largeTitle) private var scoreSize = MediaItemRatingsSection.iconSize
+
+  var body: some View {
+    HStack(alignment: .center, spacing: 10) {
+      MediaScoreLogo(score.logo, height: scoreSize, style: .card)
+      if !score.isPlaceholder {
+        ScoreValueText(score.value == nil ? "?" : score.display,
+                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
+          .foregroundStyle(score.drawsFaint || score.value == nil
+                           ? Color.Piratic.subtitle : Color.Piratic.text)
+      }
+    }
+    .lineLimit(1)
+    .fixedSize(horizontal: true, vertical: false)
+    .frame(height: MediaItemRatingsSection.lineHeight * scoreSize / MediaItemRatingsSection.iconSize)
+    .contentShape(Rectangle())
+  }
+}
+
 /// Pill chrome for a kino.pub thumb: basic → hover/press capsule → solid cast colour.
 private struct PiraticThumbButtonStyle: ButtonStyle {
   var up: Bool
@@ -1415,6 +1426,8 @@ private struct ViewsRatingTile: View {
           .foregroundStyle(Color.Piratic.text)
           .accessibilityLabel(views.formatted(.number.grouping(.automatic)))
       }
+      .lineLimit(1)
+      .fixedSize(horizontal: true, vertical: false)
       .frame(height: MediaItemRatingsSection.lineHeight)
   }
 }
