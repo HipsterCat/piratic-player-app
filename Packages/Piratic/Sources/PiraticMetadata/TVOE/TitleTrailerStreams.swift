@@ -44,10 +44,11 @@ public enum TitleTrailerStreams {
       }
     }
 
-    /// The same length, with or without the services' cards. One service does not list a
-    /// clip twice, so its own are never taken for each other.
+    /// The same length, with or without the services' cards. Of one service, the same to the
+    /// frame: START gave «Живая книга» one clip as its trailer and as its promo, both
+    /// 143.042 s (2026-12-26).
     public func isSame(as other: Clip) -> Bool {
-      guard source != other.source else { return false }
+      guard source != other.source else { return abs(seconds - other.seconds) < 0.04 }
       return [0, card].contains { mine in
         [0, other.card].contains { theirs in abs((seconds - mine) - (other.seconds - theirs)) <= 1 }
       }
