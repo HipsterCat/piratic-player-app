@@ -231,10 +231,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   }
 
   private func bind(_ controller: TVPageCollectionViewController) {
-    let style = UIUserInterfaceStyle(pageScheme)
-    // On the view: the controller's own override SwiftUI writes over with the environment's.
-    let collection = controller.collectionView
-    if collection.overrideUserInterfaceStyle != style { collection.overrideUserInterfaceStyle = style }
+    controller.pageStyle = UIUserInterfaceStyle(pageScheme)
     controller.accessibilityID = accessibilityID
     controller.onSelect = onSelect
     controller.onChipOption = onChipOption

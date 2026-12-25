@@ -118,6 +118,15 @@ public final class TVPageCollectionViewController: UIViewController {
   /// up and down under the focused card each time data arrived (Sasha, 2026-12-25).
   private var hostedHeights: [String: CGFloat] = [:]
 
+  /// `TVPage.pageScheme`. On the collection, not on the controller: SwiftUI writes the
+  /// environment's scheme over a represented controller's own override.
+  var pageStyle: UIUserInterfaceStyle = .unspecified {
+    didSet {
+      guard isViewLoaded, collectionView.overrideUserInterfaceStyle != pageStyle else { return }
+      collectionView.overrideUserInterfaceStyle = pageStyle
+    }
+  }
+
   private lazy var collectionView: UICollectionView = {
     let layout = TVPageLayout.makeLayout(
       sideInset: { [weak self] in
@@ -255,6 +264,7 @@ public final class TVPageCollectionViewController: UIViewController {
     }
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.accessibilityIdentifier = accessibilityID
+    collectionView.overrideUserInterfaceStyle = pageStyle
     view.addSubview(collectionView)
     statusView.translatesAutoresizingMaskIntoConstraints = false
     statusView.onRetry = { [weak self] in self?.onRetry?() }
