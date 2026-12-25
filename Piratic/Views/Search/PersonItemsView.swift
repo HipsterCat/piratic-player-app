@@ -593,9 +593,10 @@ struct PersonItemsView: View {
     var buttons: [TVPageChip] = []
     if let topic {
       let isFollowed = follows.contains(topic.id)
-      // A plus, then a checkmark, as `FollowTopicButton` has it.
+      // A plus, then a checkmark, as `FollowTopicButton` has it. Not filled as there: a filled
+      // button on Apple TV is as white as the one under focus, and two looked focused at once.
       buttons.append(TVPageChip(id: "follow", title: (isFollowed ? "Tracking" : "Track").localized,
-                                systemImage: isFollowed ? "checkmark" : "plus", isActive: !isFollowed))
+                                systemImage: isFollowed ? "checkmark" : "plus"))
     }
     if biography != nil {
       buttons.append(TVPageChip(id: "biography", title: "Biography".localized))
