@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Кнопка ▶ больше не мелькает на карточках трейлеров, пока грузится картинка"],
+  "en": ["The ▶ button no longer flashes on trailer cards while their picture loads"]
+}
