@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "В светлой теме заголовок ряда под баннером снова читается: он светлый поверх картинки"
+  ],
+  "en": [
+    "In the light theme the row title under the banner is readable: it is light over the picture"
+  ]
+}
