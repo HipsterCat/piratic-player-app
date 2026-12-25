@@ -41,16 +41,10 @@ struct LibraryShellView: View {
     HistorySectioning(rawValue: historySectioning) ?? .byDate
   }
 
-  /// The tab whose stack this is: Library's own, or — for one section opened from the
-  /// TV's sidebar (`LibraryModel.pinned`) — that row's, so two rows never share a path.
-  private let stackTab: NavigationTabs
-
   init(model: @autoclosure @escaping () -> LibraryModel,
-       catalog: @autoclosure @escaping () -> LibrarySectionCatalog,
-       stackTab: NavigationTabs = .library) {
+       catalog: @autoclosure @escaping () -> LibrarySectionCatalog) {
     _model = StateObject(wrappedValue: model())
     _catalog = StateObject(wrappedValue: catalog())
-    self.stackTab = stackTab
   }
 
   var body: some View {
@@ -67,7 +61,7 @@ struct LibraryShellView: View {
     // pane's width beside a sidebar that never goes anywhere — section switching is
     // separate state (`model.selection`), not a stack push, so it is unaffected by
     // where the stack sits.
-    RouteStack(tab: stackTab, zoom: true) {
+    RouteStack(tab: .library, zoom: true) {
       libraryColumns
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .environment(\.hidesMediaCardBookmarkSymbol, model.selection.hidesCardBookmarkSymbol)
@@ -101,7 +95,7 @@ struct LibraryShellView: View {
     // grid underneath never went away, so nothing above runs again. Activating repaints
     // from the store and refetches what went stale meanwhile — a title watched to the
     // end invalidates the watching rows (`LibrarySectionCatalog.rowsWatchingChanges`).
-    .onChange(of: navigationState.path(for: stackTab).wrappedValue.isEmpty) { _, atRoot in
+    .onChange(of: navigationState.path(for: .library).wrappedValue.isEmpty) { _, atRoot in
       guard atRoot else { return }
       Task { await catalog.activate(model.selection) }
     }
@@ -158,20 +152,7 @@ struct LibraryShellView: View {
   }
 
 #if os(tvOS)
-  @ViewBuilder
   private var libraryColumns: some View {
-    if model.pinned == .downloads {
-      detail
-    } else if model.pinned != nil {
-      // A row of the TV's sidebar: that row is the list of sections, so only its grid.
-      sectionContent(sideInset: TVHIGGrid.sideInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    } else {
-      sectionColumns
-    }
-  }
-
-  private var sectionColumns: some View {
     // The grid keeps its own side inset on both edges, so from the sidebar's rows to the
     // first column is that one inset, as from the last column to the screen's edge. The
     // sidebar's trailing margin is only the room its focused row grows into, so the
@@ -327,13 +308,11 @@ struct LibraryShellView: View {
   /// The same page collection as the tabs, in grid flow: the same cards at the same
   /// class size, wrapping instead of running off the edge. Recently Watched keeps its
   /// month (or week) sections as titled grids.
-  private var sectionContent: some View { sectionContent(sideInset: 0) }
-
-  private func sectionContent(sideInset: CGFloat) -> some View {
+  private var sectionContent: some View {
     TVPage(
       sections: librarySections,
       status: libraryStatus,
-      sideInset: sideInset,
+      sideInset: 0,
       accessibilityID: "piratic.page.library",
       onSelect: { section, item in
         guard case .card(let card) = item else { return }

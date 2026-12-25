@@ -903,6 +903,16 @@ public final class TVPageCollectionViewController: UIViewController {
       cell.configure(header)
     }
 
+    let personHeader = UICollectionView.CellRegistration<TVPagePersonHeaderCell, TVPageItemID> {
+      [weak self] cell, _, id in
+      guard let self, case .masthead(let header)? = self.itemsByID[id] else { return }
+      cell.onAction = { [weak self] chip in
+        guard let self, let section = self.sectionsByID[id.section] else { return }
+        self.onSelect?(section, .chip(chip))
+      }
+      cell.configure(header)
+    }
+
     let groupTitle = UICollectionView.CellRegistration<TVPageGroupTitleCell, TVPageItemID> {
       [weak self] cell, indexPath, id in
       guard let self, case .groupTitle(_, let text)? = self.itemsByID[id] else { return }
@@ -1009,6 +1019,8 @@ public final class TVPageCollectionViewController: UIViewController {
         return collectionView.dequeueConfiguredReusableCell(using: hero, for: indexPath, item: id)
       case .masthead:
         return collectionView.dequeueConfiguredReusableCell(using: masthead, for: indexPath, item: id)
+      case .personHeader:
+        return collectionView.dequeueConfiguredReusableCell(using: personHeader, for: indexPath, item: id)
       case .hosted:
         guard let hosted = self?.hostedRegistrations[id.item] else { return nil }
         return collectionView.dequeueConfiguredReusableCell(using: hosted, for: indexPath, item: id)
@@ -2052,21 +2064,18 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   private var topSectionIndex: Int? {
-    sections.firstIndex { section in
-      section.items.contains { item in
-        if case .placeholder = item { return false }
-        return true
-      }
-    }
+    sections.firstIndex { $0.items.contains(where: \.takesFocus) }
+  }
+
+  /// The page starts with a person's header, whose buttons take focus.
+  private var startsWithHeaderButtons: Bool {
+    guard case .masthead(let header)? = sections.first?.items.first else { return false }
+    return header.style == .person && !header.actions.isEmpty
   }
 
   private var topIndexPath: IndexPath? {
     guard let section = topSectionIndex else { return nil }
-    let item = sections[section].items.firstIndex { item in
-      if case .placeholder = item { return false }
-      return true
-    }
-    guard let item else { return nil }
+    guard let item = sections[section].items.firstIndex(where: \.takesFocus) else { return nil }
     return IndexPath(item: item, section: section)
   }
 
@@ -2229,6 +2238,8 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     switch item {
     // The hero's buttons take focus, not its cell.
     case .placeholder, .groupTitle, .hero, .hosted: return false
+    // Nor a person's header: its buttons do.
+    case .masthead(let header): return header.style != .person
     default: return true
     }
   }
@@ -2239,7 +2250,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if prefersFirstPosterFocus { return firstPosterIndexPath }
     // A page that opens with focus in it (no tab bar above) starts on the hero — the
     // cell names the button. Once: after that the engine's own geometry decides.
-    if sections.first?.kind == .hero || sections.first?.kind == .hosted,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeaderButtons,
        focusedPath == nil, !hasPickedInitialHeroFocus {
       hasPickedInitialHeroFocus = true
       return IndexPath(item: 0, section: 0)
@@ -2506,7 +2517,7 @@ extension TVPageCollectionViewController: UICollectionViewDataSourcePrefetching 
     case .feature(let feature):
       return feature.backdropCandidates.first
     case .masthead(let header):
-      return header.photoURL
+      return header.portraits.first?.url
     case .info(.gallery(let gallery)):
       return gallery.images.first
     case .chip, .tile, .placeholder, .info, .groupTitle, .hero, .hosted:

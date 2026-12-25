@@ -109,6 +109,15 @@ final class PlayerTabsUITests: XCTestCase {
     try shoot("player-source-4-picked")
     XCTAssertNotEqual(episode(in: probe.label), opened, "the pick did not open: \(probe.label)")
     XCTAssertTrue(probe.label.contains("src:soap4me"), "left the source: \(probe.label)")
+    // From its start: the last episode's place, saved under this one, opened it there.
+    var place = Int.max
+    XCTAssertTrue(waitFor(40) {
+      let parts = probe.label.split(separator: " ")
+      guard parts.count >= 3, parts[0] == "ready", parts[1] == "playing", let seconds = Int(parts[2]) else { return false }
+      place = seconds
+      return true
+    }, "the pick never played: \(probe.label)")
+    XCTAssertLessThan(place, 10, "opened at the last episode's place: \(probe.label)")
   }
 
   /// «e2x4» of the probe's line.

@@ -46,17 +46,20 @@ public extension TVUIKitMediaItem {
       fallbackImageURL: fallback
     )
     item.fallbackBackdropImageURL = fallbackBackdrop
+    item.showsPlayingBadge = isNowPlaying
     return item
   }
 }
 
-/// When the now-playing stroke is drawn. It sits around the *resting* still only:
+/// When the now-playing stroke is drawn: on the live player's channels and programmes. An
+/// episode says «Играет» in the badge corner instead, a white ring there passed for focus
+/// (Sasha, 2026-12-25). It sits around the *resting* still only:
 /// focused, the system focus effect (including Increase Focus Visibility) is the
 /// one outline. Guessing the focus zoom to hug a second ring produced two white
 /// borders with different corner radii.
 public enum TVUIKitNowPlayingChrome {
-  public static func drawsRing(isNowPlaying: Bool, isFocused: Bool) -> Bool {
-    isNowPlaying && !isFocused
+  public static func drawsRing(isNowPlaying: Bool, isFocused: Bool, showsBadge: Bool = false) -> Bool {
+    isNowPlaying && !isFocused && !showsBadge
   }
 }
 #endif

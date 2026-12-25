@@ -161,6 +161,30 @@ final class TVPosterCoverTests: XCTestCase {
     XCTAssertEqual(bare.captionHeight, 0)
   }
 
+  /// A person's titles say the part under the year: one line more, the cover as it was.
+  func testAPartAddsOneLineUnderTheSameCover() async throws {
+    let two = try await measuredRecipe(caption: .always)
+    let three = try await measuredRecipe(caption: .alwaysWithPart)
+    let line = TVPageCaptionView.lineHeight(category: TVPageCellMetrics.contentSizeCategory)
+    XCTAssertEqual(three.captionHeight, two.captionHeight + line)
+    XCTAssertEqual(three.itemSize.height, two.itemSize.height + line)
+    XCTAssertEqual(three.lockupHeight, two.lockupHeight)
+    XCTAssertEqual(three.artSize, two.artSize)
+  }
+
+  func testAPartTakesTheYearsLineWhenThereIsNoYear() {
+    let caption = TVPageCaptionView()
+    let category = TVPageCellMetrics.contentSizeCategory
+    caption.configure(title: "A", detail: "2019", part: "Producer", lines: 3, category: category)
+    XCTAssertEqual(caption.detailText, "2019")
+    XCTAssertEqual(caption.partText, "Producer")
+    caption.configure(title: "A", detail: nil, part: "Producer", lines: 3, category: category)
+    XCTAssertEqual(caption.detailText, "Producer")
+    XCTAssertNil(caption.partText)
+    caption.configure(title: "A", detail: "2019", category: category)
+    XCTAssertNil(caption.partText)
+  }
+
   /// Every captioned cover of a row has its two lines, at one place under its art, and no
   /// footer of the lockup's own — a title with no year included.
   func testEveryCaptionedCoverHasTwoLinesUnderItsArt() async throws {

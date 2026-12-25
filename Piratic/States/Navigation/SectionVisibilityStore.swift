@@ -48,7 +48,7 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   // «Сервисы»: each service's own page (`ServicePage`).
   case kinopub, soap4me, myAnimeList, shikimori, ivi, trakt
   // «Каталог»: what every service has together.
-  case series, tv, movies, catalog, collections, genres
+  case series, movies, tv, catalog, collections, genres
   case anime, cartoons, documentaries, tvShows, concerts, standup, shorts, uhd4K
   // «Библиотека»: what is the viewer's.
   case subscriptions, unfinished, downloads, history
@@ -178,16 +178,10 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-  /// The Library section a TV sidebar row opens; `nil` for what kino.pub has.
-  var librarySection: LibrarySection? {
-    switch self {
-    case .subscriptions: .watchlist
-    case .unfinished: .unwatched
-    case .history: .history
-    case .downloads: .downloads
-    default: nil
-    }
-  }
+#if os(tvOS)
+  /// Above Settings in the TV's sidebar; the rest of the catalogue is under the services.
+  var leadsTVSidebar: Bool { [.series, .movies, .tv, .anime].contains(self) }
+#endif
 
   static func places(in group: Group) -> [SidebarPlace] {
     available.filter { $0.group == group }

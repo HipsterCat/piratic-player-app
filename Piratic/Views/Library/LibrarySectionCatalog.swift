@@ -69,6 +69,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
   /// not from the store.
   private let isGuest: Bool
+  /// The cards are this device's own list: a guest's sections and «Не на Кинопабе».
+  private var isLocal: Bool { isGuest || section == .notOnKinopub }
   private var localBase: [MediaCard] = []
   private var pagination: Pagination?
   private var isFetchingPage = false
@@ -121,14 +123,17 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         self?.flushPendingWatchInvalidate()
       }
       .store(in: &bag)
+    // A title bookmarked or played elsewhere on this device (or synced from another)
+    // shows up here at once.
+    LocalBookmarkStore.shared.$records
+      .dropFirst()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, self.isLocal else { return }
+        self.loadLocal()
+      }
+      .store(in: &bag)
     if isGuest {
-      // A title bookmarked or played elsewhere on this device (or synced from another)
-      // shows up here at once.
-      LocalBookmarkStore.shared.$records
-        .dropFirst()
-        .receive(on: RunLoop.main)
-        .sink { [weak self] _ in self?.loadLocal() }
-        .store(in: &bag)
       NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
         .sink { [weak self] _ in
@@ -191,7 +196,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       isLoaded = true
       return
     }
-    guard !isGuest else {
+    guard !isLocal else {
       loadLocal()
       return
     }
@@ -232,10 +237,11 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   /// «Моё» without Кинопаб: the device's own Закладки (iCloud-synced `LocalBookmarkStore`)
-  /// and История (the plays the player kept: Lampac, soap4.me, Filmix…).
+  /// and История (the plays the player kept: Lampac, soap4.me, Filmix…). With Кинопаб the
+  /// same list is «Не на Кинопабе».
   private func loadLocal() {
     switch section {
-    case .allBookmarks:
+    case .allBookmarks, .notOnKinopub:
       localBase = LocalBookmarkStore.shared.bookmarks.compactMap { bookmark in
         LocalBookmarksView.item(for: bookmark).map(MediaCard.init)
       }
@@ -253,7 +259,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   private func publishCards() {
-    if isGuest {
+    if isLocal {
       cards = Self.apply(filter, to: localBase, sorted: userSorted)
       return
     }
@@ -288,8 +294,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// The watching lists and History carry no year or scores, a device's own bookmark no scores.
   var sortOrders: [MediaSortOrder] {
     switch section {
-    case .folder, .allBookmarks:
-      return isGuest ? [.recentlyAdded, .title, .year]
+    case .folder, .allBookmarks, .notOnKinopub:
+      return isLocal ? [.recentlyAdded, .title, .year]
         : [.recentlyAdded, .title, .year, .kinopoiskRating, .imdbRating]
     case .watchlist, .unwatched, .history, .downloads:
       return [.recentlyAdded, .title]
@@ -301,7 +307,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// lists know films from series and nothing finer.
   var filterKinds: [CatalogKind] {
     switch section {
-    case .folder, .allBookmarks: return isGuest ? [.movies, .series] : CatalogKind.allCases
+    case .folder, .allBookmarks, .notOnKinopub: return isLocal ? [.movies, .series] : CatalogKind.allCases
     case .watchlist, .unwatched, .history, .downloads: return [.movies, .series]
     }
   }
@@ -540,8 +546,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
                         pagination: data.pagination)
     case .allBookmarks:
       return try await allBookmarkCards(page: page, using: service)
-    case .downloads:
-      // Local files — `DownloadsView` owns that section, this catalog never fetches it.
+    case .downloads, .notOnKinopub:
+      // Both are on the device: `DownloadsView` and `loadLocal` own them.
       return PageResult(cards: [], pagination: nil)
     }
   }

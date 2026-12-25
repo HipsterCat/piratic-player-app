@@ -131,9 +131,9 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   private var markScale: CGFloat { self == .shikimori ? 1.35 : 1 }
 
 #if os(tvOS)
-  private static let markSide: CGFloat = 40
+  private static let markSide: CGFloat = 30
 #elseif os(macOS)
-  private static let markSide: CGFloat = 16
+  private static let markSide: CGFloat = 20
 #else
   private static let markSide: CGFloat = 22
 #endif
@@ -163,10 +163,17 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   @MainActor private static func markImage(_ name: String, scale: CGFloat) -> UIImage? {
     if let image = marks[name] { return image }
     guard let source = ProviderMark.uiImage(named: name) else { return nil }
+#if os(tvOS)
+    // Apple TV's sidebar stretches a picture to its 50 pt slot whatever its size, so the
+    // mark is drawn at a glyph's size inside a canvas of the slot's.
+    let size = CGSize(width: 50, height: 50)
+    let scale = scale * markSide / size.width
+#else
     // iPad's sidebar starts a name after its icon: as wide as the glyphs' column, so the
     // services' names stand in line with the other rows'.
     let isPad = UIDevice.current.userInterfaceIdiom == .pad
     let size = CGSize(width: isPad ? 28 : markSide, height: markSide)
+#endif
     let drawn = UIGraphicsImageRenderer(size: size).image { _ in
       let fit = min(size.width / source.size.width, size.height / source.size.height) * scale
       let fitted = CGSize(width: source.size.width * fit, height: source.size.height * fit)

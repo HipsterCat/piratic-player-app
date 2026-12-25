@@ -33,13 +33,13 @@ import UIKit
 @MainActor
 final class TVPageCaptionView: UIView {
   /// One line's height at a Dynamic Type size. The caption is exactly two of them, the way the
-  /// footer it replaces was (2 × 37 pt at the default size).
+  /// footer it replaces was (2 × 37 pt at the default size), or three with a person's part.
   static func lineHeight(category: UIContentSizeCategory) -> CGFloat {
     font(category: category).lineHeight.rounded(.up)
   }
 
-  static func height(category: UIContentSizeCategory) -> CGFloat {
-    2 * lineHeight(category: category)
+  static func height(category: UIContentSizeCategory, lines: Int = 2) -> CGFloat {
+    CGFloat(lines) * lineHeight(category: category)
   }
 
   /// Callout, medium. The box under the art is still two of these lines tall.
@@ -65,9 +65,14 @@ final class TVPageCaptionView: UIView {
 
   private let title = TVPageMarqueeLine()
   private let detail = TVPageMarqueeLine()
+  /// The third line; no height in a caption of two.
+  private let part = TVPageMarqueeLine()
+  private lazy var halves = title.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 1 / 2)
+  private lazy var thirds = title.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 1 / 3)
 
   var titleText: String? { title.text }
   var detailText: String? { detail.text }
+  var partText: String? { part.text }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -79,28 +84,48 @@ final class TVPageCaptionView: UIView {
     detail.translatesAutoresizingMaskIntoConstraints = false
     detail.textColor = .secondaryLabel
     detail.scrolls = false
+    part.translatesAutoresizingMaskIntoConstraints = false
+    part.textColor = .secondaryLabel
+    part.scrolls = false
     addSubview(title)
     addSubview(detail)
+    addSubview(part)
     NSLayoutConstraint.activate([
       title.topAnchor.constraint(equalTo: topAnchor),
       title.leadingAnchor.constraint(equalTo: leadingAnchor),
       title.trailingAnchor.constraint(equalTo: trailingAnchor),
-      title.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 0.5),
+      halves,
       detail.topAnchor.constraint(equalTo: title.bottomAnchor),
       detail.leadingAnchor.constraint(equalTo: leadingAnchor),
       detail.trailingAnchor.constraint(equalTo: trailingAnchor),
-      detail.bottomAnchor.constraint(equalTo: bottomAnchor)
+      detail.heightAnchor.constraint(equalTo: title.heightAnchor),
+      part.topAnchor.constraint(equalTo: detail.bottomAnchor),
+      part.leadingAnchor.constraint(equalTo: leadingAnchor),
+      part.trailingAnchor.constraint(equalTo: trailingAnchor),
+      part.heightAnchor.constraint(equalTo: title.heightAnchor)
     ])
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// Both lines, at the size the page is measured at.
-  func configure(title text: String?, detail detailText: String?, category: UIContentSizeCategory) {
+  /// The lines, at the size the page is measured at. `lines` is the room the page gives every
+  /// caption, whatever this one has to say.
+  func configure(title text: String?, detail detailText: String?, part partText: String? = nil, lines: Int = 2,
+                 category: UIContentSizeCategory) {
+    let isThree = lines == 3
+    if thirds.isActive != isThree {
+      NSLayoutConstraint.deactivate([halves, thirds])
+      (isThree ? thirds : halves).isActive = true
+    }
     title.font = Self.font(category: category)
     detail.font = Self.detailFont(category: category)
+    part.font = Self.detailFont(category: category)
     title.text = text
-    detail.text = detailText
+    // No year known: the part stands right under the title, not under an empty line.
+    let hasDetail = detailText?.isEmpty == false
+    detail.text = hasDetail || !isThree ? detailText : partText
+    part.text = hasDetail && isThree ? partText : nil
+    part.isHidden = part.text == nil
     // A new cover starts at rest, whatever the cell showed before.
     alpha = 1
     resetToRest()
