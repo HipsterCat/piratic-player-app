@@ -449,7 +449,9 @@ final class TVHeroActionButton: TVPageMenuButton {
       widthAnchor.constraint(equalToConstant: TVHeroButtonStyle.circleSide),
       heightAnchor.constraint(equalToConstant: TVHeroButtonStyle.circleSide)
     ]
-    setContentCompressionResistancePriority(.required, for: .horizontal)
+    // One under required: a stack hides a view by a required zero width.
+    circle[0].priority = UILayoutPriority(999)
+    setContentCompressionResistancePriority(UILayoutPriority(999), for: .horizontal)
     setContentHuggingPriority(.required, for: .horizontal)
     accessibilityIdentifier = "piratic.hero.\(action.id.rawValue)"
     preferredMenuElementOrder = .fixed
