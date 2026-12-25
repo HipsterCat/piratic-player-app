@@ -1,0 +1,115 @@
+    let screenshot = app.screenshot()
+  private func press(_ button: XCUIRemote.Button, _ times: Int = 1, wait: TimeInterval = 0.7) {
+  private func press(_ button: XCUIRemote.Button, _ times: Int = 1, wait: TimeInterval = 0.7) {
+    let screenshot = app.screenshot()
+      let sort = app.buttons["piratic.tv.sort"]
+      let sort = app.buttons["piratic.tv.sort"]
+    let text = focused.staticTexts.firstMatch
+    let text = focused.staticTexts.firstMatch
+    let screenshot = app.screenshot()
+    let screenshot = app.screenshot()
+    let screenshot = app.screenshot()
+    let screenshot = app.screenshot()
+    let first = app.descendants(matching: .any)
+    let plot = app.descendants(matching: .any)
+    let screenshot = app.screenshot()
+    let left = app.staticTexts["2 серии"]
+    let left = app.staticTexts["2 серии"]
+        if let hit = candidates.first(where: { $0.exists }) { return hit }
+    let screenshot = app.screenshot()
+      let hit = app.descendants(matching: .any).matching(
+      let hit = app.descendants(matching: .any).matching(
+      let hit = app.descendants(matching: .any).matching(
+      let hit = app.descendants(matching: .any).matching(
+      let hit = app.descendants(matching: .any).matching(
+      let hit = app.descendants(matching: .any).matching(
+      let hit = page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+      let hit = page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+      let hit = page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    let screenshot = app.screenshot()
+    let first = app.buttons["piratic.fixture.awaiting"]
+    let first = app.buttons["piratic.fixture.awaiting"]
+    let anyContent = app.descendants(matching: .any).firstMatch
+    let anyContent = app.descendants(matching: .any).firstMatch
+      last = probe.label
+      last = probe.label
+    let sort = app.buttons["piratic.tv.sort"]
+    let sort = app.buttons["piratic.tv.sort"]
+    let count = tabs.count
+    let hit = posters.firstMatch
+    let hit = app.descendants(matching: .any).matching(
+    let hit = app.descendants(matching: .any).matching(
+      screenshot = app.screenshot()
+      screenshot = XCUIScreen.main.screenshot()
+      screenshot = XCUIScreen.main.screenshot()
+    let first = poster.frame
+  private func press(_ button: XCUIRemote.Button, _ times: Int = 1, wait: TimeInterval = 0.7) {
+  private func press(_ button: XCUIRemote.Button, _ times: Int = 1, wait: TimeInterval = 0.7) {
+    let hit = app.descendants(matching: .any).matching(
+    let hit = app.descendants(matching: .any).matching(
+    let hit = app.descendants(matching: .any).matching(
+    let hit = app.descendants(matching: .any).matching(
+    let screenshot = app.screenshot()
+Test Case '-[PiraticUITests.WatchNowHigShotsUITests testTrailerCardMenuOpensTheTitlePage]' started.
+    t =     0.00s Start Test at 2026-12-25 13:39:49.292
+    t =     1.12s Set Up
+    t =     1.14s Open com.soda.kinopub
+    t =     1.14s     Launch com.soda.kinopub
+    t =     7.24s         Setting up automation session
+2026-12-25 13:39:56.684096+0000 PiraticUITests-Runner[48039:124829] [Common] Snapshot request 0x600000c42ac0 complete with error: <NSError: 0x600000c202d0; domain: FBSSceneSnapshotErrorDomain; code: 4; "an unrelated condition or state was not satisfied"> {
+2026-12-25 13:39:56.878772+0000 PiraticUITests-Runner[48039:124825] [Common] Snapshot request 0x600000c43360 complete with error: <NSError: 0x600000c48c60; domain: FBSSceneSnapshotErrorDomain; code: 4; "an unrelated condition or state was not satisfied"> {
+    t =    14.58s         Wait for com.soda.kinopub to idle
+    t =    20.20s Waiting 90.0s for "piratic.page.home" CollectionView to exist
+    t =    21.27s     Checking `Expect predicate `existsNoRetry == 1` for object "piratic.page.home" CollectionView`
+    t =    21.28s         Checking existence of `"piratic.page.home" CollectionView`
+    t =    21.58s Pressing Down button
+    t =    23.34s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    24.22s Pressing Down button
+    t =    25.52s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    26.43s Pressing Down button
+    t =    27.75s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    28.67s Pressing Down button
+    t =    29.93s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    30.86s Pressing Down button
+    t =    32.10s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    32.68s Pressing Down button
+    t =    33.93s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    34.46s Pressing Down button
+    t =    35.69s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    36.15s Pressing Down button
+    t =    37.39s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    37.89s Pressing Down button
+    t =    39.13s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    39.57s Pressing Down button
+    t =    40.81s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    41.27s Pressing Down button
+    t =    42.50s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    42.93s Pressing Down button
+    t =    44.16s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    44.70s Pressing Down button
+    t =    45.93s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    46.38s Pressing Down button
+    t =    47.61s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    48.11s Pressing Down button
+    t =    49.35s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    49.85s Pressing Down button
+    t =    51.09s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    51.55s Pressing Down button
+    t =    52.78s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    53.30s Pressing Down button
+    t =    54.53s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    54.97s Pressing Down button
+    t =    56.20s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    56.66s Pressing Down button
+    t =    57.89s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    58.36s Pressing Down button
+    t =    59.60s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    60.14s Pressing Down button
+    t =    61.38s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    61.84s Pressing Down button
+    t =    63.08s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    63.54s Pressing Down button
+    t =    64.78s Checking existence of `"piratic.rail.playGlyph" Any`
+    t =    65.25s Tear Down
+Test Case '-[PiraticUITests.WatchNowHigShotsUITests testTrailerCardMenuOpensTheTitlePage]' skipped (65.786 seconds).
+** TEST SUCCEEDED **
