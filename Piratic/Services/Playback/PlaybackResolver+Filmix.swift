@@ -30,7 +30,9 @@ extension PlaybackResolver {
     if let page = filmixPage, filmixPost?.id == page { return }
     filmixAskedPage = filmixPage
     filmixAsking = ask
-    track { [weak self] in
+    // A search by names still out would end by opening the same page a second time.
+    filmixLoad?.cancel()
+    filmixLoad = track { [weak self] in
       // Filmix leaves some requests without an answer (3 pages of 15 opened, 2026-12-25), and
       // the title then had no Filmix until it was opened again: asked twice more.
       for pause in [0, 2, 5] {

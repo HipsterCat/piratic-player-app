@@ -188,6 +188,7 @@ final class PlaybackResolver {
   @ObservationIgnored var filmixAskedPage: Int?
   /// The ask still out, so the same one is not sent twice and an older one is dropped.
   @ObservationIgnored var filmixAsking: FilmixAsk?
+  @ObservationIgnored var filmixLoad: Task<Void, Never>?
   @ObservationIgnored
   var lampacSearch: Task<Void, Never>?
   @ObservationIgnored
