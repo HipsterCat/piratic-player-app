@@ -236,8 +236,8 @@ public struct MediaScoreLogo: View {
   private var mark: some View {
     let image = Image(assetName, bundle: .module)
       .renderingMode(drawsAsTemplate ? .template : .original)
-    if style == .line, source.extraAssetName != nil {
-      // The relayed sources have no 32 pt line PNGs: their vector card marks, at the
+    if style == .line, source.extraAssetName != nil || source == .kinopub {
+      // The relayed sources and Кинопаб have no 32 pt line PNGs: their vector marks, at the
       // line's height (on iOS / macOS the row sizes them to the score's line height).
 #if os(tvOS)
       image
@@ -251,7 +251,7 @@ public struct MediaScoreLogo: View {
 #endif
     } else if style == .line {
 #if os(tvOS)
-      // Already 32 pt tall. `fixedSize` keeps each file's width; the row must not
+      // PNGs already 32 pt tall. `fixedSize` keeps each file's width; the row must not
       // stretch them into one box.
       image.fixedSize()
 #else
