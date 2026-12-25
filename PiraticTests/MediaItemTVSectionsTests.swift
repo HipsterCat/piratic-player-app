@@ -1002,6 +1002,18 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertNotNil(ratings.count, "every vote and review beside the title")
   }
 
+  /// Rotten Tomatoes counts its audience in bands: «100+ Ratings» is not 100 (Sasha, 2026-12-25).
+  func testAudienceBandKeepsItsPlusUnderTheScore() throws {
+    var metadata = TitleMetadata()
+    metadata.externalRatings = [ExternalRating(kind: .rottenTomatoesAudience, value: 89, votes: 100),
+                                ExternalRating(kind: .rottenTomatoes, value: 80, votes: 10)]
+    let scores = RatingSources.scores(for: input().mediaItem, metadata: metadata)
+    let audience = try XCTUnwrap(scores.first { $0.logo.countsInBands })
+    XCTAssertEqual(MediaItemTVSections.rating(audience, input()).caption, "100+ \("MediaItem_UnitRatingMany".localized)")
+    let critics = try XCTUnwrap(scores.first { $0.id == "Tomatometer" })
+    XCTAssertFalse(try XCTUnwrap(MediaItemTVSections.rating(critics, input()).caption).contains("+"))
+  }
+
   /// The critics' card is Rotten Tomatoes' and Metacritic's critics alone, counted by theirs.
   func testCriticsCardIsTheCriticsAlone() throws {
     var metadata = TitleMetadata()
