@@ -85,7 +85,7 @@ struct ServiceGenreView: View {
                                   authState: authState,
                                   errorHandler: errorHandler,
                                   contentType: genre.contentType,
-                                  genre: genre),
+                                  listPage: .init(title: genre.title, lists: genre.lists())),
              isPushed: true)
   }
 }
@@ -185,6 +185,8 @@ struct MainView: View {
   /// Pushed, not a tab's root: iPhone's More list pushes Movies and the rest
   /// (`MainStack` reads it).
   private let isPushed: Bool
+  /// How deep its stack was with this page on top.
+  @State private var pushedDepth = Int.max
   /// The Settings sheet the hero's gear opens on iPhone, as Library's gear does.
   private let settings: AnyView?
   @State private var showsSettings = false
@@ -205,7 +207,7 @@ struct MainView: View {
   }
 
   private var title: LocalizedStringKey {
-    if let genre = catalog.genre { return LocalizedStringKey(genre.title) }
+    if let page = catalog.listPage { return LocalizedStringKey(page.title) }
     switch tab {
     case .movies: return "Movies"
     case .series: return "Series"
@@ -217,7 +219,7 @@ struct MainView: View {
 
   /// Window › keeps the page's name even while the hero hides the visible toolbar title.
   private var windowTitle: String {
-    if let genre = catalog.genre { return genre.title }
+    if let page = catalog.listPage { return page.title }
     switch tab {
     case .movies: return "Movies".localized
     case .series: return "Series".localized
@@ -283,6 +285,7 @@ struct MainView: View {
 #endif
       }
       .onAppear {
+        if isPushed { pushedDepth = navigationState[path: navigationState.selectedTab].count }
         catalog.repaintFromLocalProgress()
         // Back from a pushed page (the «Продолжить» list, a detail page): `.task` does not
         // run again, so a row older than its minute is asked for here.
@@ -424,6 +427,14 @@ struct MainView: View {
       status: pageStatus,
       accessibilityID: "piratic.page.\(tab)",
       onSelect: { section, item in
+        if let feed = catalog.feed, feed.owns(section.id), item.card == nil {
+          if let route = HomeFeedTV.route(for: item, in: section.id, feed: feed) {
+            navigationState.push(route)
+          } else {
+            SourceConnection.shared.connectKinoPub()
+          }
+          return
+        }
         if case .chip(let chip) = item {
           handleChipSelection(chip)
           return
@@ -442,7 +453,12 @@ struct MainView: View {
           return
         }
         // A TMDB title (`ExternalTitle`, ids ≤ -1e9) opens its page too: Home without kino.pub.
-        guard let card = item.card, card.id > 0 || ExternalTitle(itemID: card.id) != nil else { return }
+        guard let card = item.card, card.id > 0 || ExternalTitle(itemID: card.id) != nil
+          || catalog.feed?.isOnCalendar(card) == true else { return }
+        if catalog.feed?.isOnCalendar(card) == true {
+          navigationState.push(SubscriptionCalendar.route(for: card))
+          return
+        }
         // The hero's Details opens the title, whatever a card's own Select would do.
         // No zoom: the banner has no matched source; a shelf poster behind it would
         // be the zoom origin and crashed on iPhone Duo (CVPixelBuffer -6680).
@@ -469,8 +485,16 @@ struct MainView: View {
         guard isUncovered else { return }
         catalog.loadMore(rowID: section.id)
       },
+      onNearBottom: catalog.isHome ? {
+        // Out of the collection's own layout pass.
+        Task {
+          guard isUncovered else { return }
+          catalog.loadMoreSections()
+        }
+      } : nil,
       contextMenuProvider: { card in
         guard !card.opensCollection else { return [] }
+        if let entries = calendarMenu(for: card) { return entries }
         // A TMDB card on guest Home: no kino.pub item behind it to play or bookmark; its
         // page and Change Images, as on the rows.
         if ExternalTitle(itemID: card.id) != nil {
@@ -557,7 +581,9 @@ struct MainView: View {
       chips: capsules.map { TVPageChip(id: $0.id, title: $0.title, systemImage: $0.systemImage) })
     if let capsuleSection, homeRows.first?.id != HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     for row in homeRows {
-      if row.cards.first?.isLandscape == true {
+      if row.places != nil {
+        if let section = HomeFeedTV.section(for: row, feed: catalog.feed) { result.append(section) }
+      } else if row.cards.first?.isLandscape == true {
         let columns = row.id == HomeCatalog.continueWatchingRowID ? Self.continueWatchingColumns : Self.stillColumns
         let caption: TVPageCaption = row.id == HomeCatalog.continueWatchingRowID ? .always : .onFocus
         // Continue Watching: the runtime and the bar on the focused card only, as the
@@ -765,7 +791,10 @@ struct MainView: View {
   /// The page is the one on screen: its section chosen and nothing pushed over it.
   /// Read when a rail asks for more, never in `body`.
   private var isUncovered: Bool {
-    navigationState.selectedTab == tab && navigationState[path: tab].isEmpty
+    // A page pushed on another section's stack is not that stack's root: what covers it is
+    // whatever came after it.
+    if isPushed { return navigationState[path: navigationState.selectedTab].count <= pushedDepth }
+    return navigationState.selectedTab == tab && navigationState[path: tab].isEmpty
   }
 
   @ViewBuilder
@@ -825,7 +854,9 @@ struct MainView: View {
         if heroPhase.isUnderBar != under { heroPhase.isUnderBar = under }
       },
       navigationLinkProvider: { card in
-        if let item = catalog.guestItem(for: card.id) {
+        if catalog.feed?.isOnCalendar(card) == true {
+          SubscriptionCalendar.route(for: card)
+        } else if let item = catalog.guestItem(for: card.id) {
           Route.details(item)
         } else if card.opensCollection {
           Route.collection(CollectionMediaCard.routeCollection(from: card))
@@ -837,6 +868,7 @@ struct MainView: View {
         if playRowTrailer(card) { return }
         cardMenu.play(card, navigation: navigationState)
       },
+      onRowAppear: loadsAheadOfFoot ? { row in catalog.rowAppeared(row.id) } : nil,
       // Horizontal paging: the shelf reports its last card, the catalog decides whether
       // a next page exists. Continue Watching declines inside `loadMore`.
       onLoadMore: { row, _ in
@@ -860,6 +892,7 @@ struct MainView: View {
       onSectionsFootVisible: catalog.hasMoreSections ? { catalog.setSectionsFootVisible($0) } : nil,
       contextMenuProvider: { card, surface in
         guard !card.opensCollection else { return [] }
+        if let entries = calendarMenu(for: card) { return entries }
         // A TMDB card (no kino.pub) has no bookmarks, marks or play to offer: its page and
         // its pictures' URLs (Sasha, 2026-12-04: the menu was gone, no poster URL to see).
         if ExternalTitle(itemID: card.id) != nil {
@@ -873,7 +906,10 @@ struct MainView: View {
       },
       header: sourceConnectHeader,
       capsules: capsuleRow,
-      footer: streamingRow
+      footer: streamingRow,
+      placesProvider: { row in
+        AnyView(HomeFeedShelf(row: row, feed: catalog.feed))
+      }
     )
 #if os(iOS) || os(visionOS)
     // Edge to edge, as the title page: the banner's picture runs under the iPad's open
@@ -895,7 +931,7 @@ struct MainView: View {
   /// Continue Watching included: a longer cut of the same ranking, not the Library tab
   /// and not Catalog.
   private var homeRows: [MediaRow] {
-    catalog.rows
+    catalog.pageRows
   }
 
   /// The rows as drawn: under the hero's skeleton, the shelves' headers over skeleton
@@ -920,6 +956,27 @@ struct MainView: View {
                     play: catalog.bannerPlay[$0.id],
                     isBookmarked: heroIsBookmarked($0))
     }
+  }
+
+  /// A lazy page makes its rows as they come near, so the last ones coming up asks for the
+  /// next before its foot is seen. iOS 26's page makes every row at once, where that would
+  /// ask without end (`MediaRowsView.stack`).
+  private var loadsAheadOfFoot: Bool {
+#if os(iOS)
+    if #available(iOS 27, *) { return catalog.isHome }
+    return false
+#else
+    return catalog.isHome
+#endif
+  }
+
+  /// A card of Home's calendar row: the series' own menu, as on «Подписки».
+  private func calendarMenu(for card: MediaCard) -> [MediaCardContextEntry]? {
+    guard catalog.feed?.isOnCalendar(card) == true else { return nil }
+    return SubscriptionCalendar.menuEntries(for: card, following: SubscriptionCalendar.shared.following,
+                                            menu: cardMenu,
+                                            pushRoute: { navigationState.push($0) },
+                                            openURL: { openURL($0) })
   }
 
   /// The banner's filled Bookmarks glyph: kino.pub's folders, or the device's own list
@@ -973,7 +1030,7 @@ struct MainView: View {
 
   /// This page is the one looked at: its section chosen, nothing pushed over it, no Settings.
   private var isFront: Bool {
-    navigationState.selectedTab == tab && navigationState.path(for: tab).wrappedValue.isEmpty && !showsSettings
+    isUncovered && !showsSettings
   }
 
   /// A card of the trailers' row: its trailer with sound, in our player.

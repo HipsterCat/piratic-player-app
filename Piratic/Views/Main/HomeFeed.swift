@@ -1,0 +1,337 @@
+//
+//  HomeFeed.swift
+//  Piratic
+//
+//  Home after its own rows: every part of the app in turn, then ready collections and ideas
+//  for as long as the page is scrolled (Sasha, 2026-12-25: «она должна суммаризировать по всем
+//  разделам и быть бесконечной лентой»). The same for a guest and a viewer with Кинопаб.
+//  `docs/product/service-pages.md`.
+//
+
+import Foundation
+import KinoPubBackend
+import Observation
+import PiraticMedia
+import PiraticMetadata
+import PiraticUI
+
+@MainActor
+@Observable
+final class HomeFeed {
+  /// A row that is not of titles.
+  enum Places {
+    case services([Service])
+    case streaming([StreamingService])
+    case studios([CatalogHub])
+    case people([TitleSearch.Person])
+    case channels([TVChannel])
+  }
+
+  /// A service to look into: its page and the first of what is there.
+  struct Service: Identifiable {
+    let page: ServicePage
+    let cards: [MediaCard]
+    /// Кинопаб without an account: its card connects it.
+    let needsConnecting: Bool
+    var id: String { page.rawValue }
+  }
+
+  private(set) var rows: [MediaRow] = []
+  private(set) var hasMore = true
+  /// What is on the air, by channel; it arrives after the channels do.
+  private(set) var schedules: [Int: [EPGProgram]] = [:]
+  private var cursors: [String: Cursor] = [:]
+
+  @ObservationIgnored private(set) var places: [String: Places] = [:]
+  @ObservationIgnored private(set) var capsuleRoutes: [String: Route] = [:]
+  @ObservationIgnored private var lists: [String: HomeCatalog.GuestList] = [:]
+  @ObservationIgnored private var items: [Int: MediaItem] = [:]
+  @ObservationIgnored private var calendarIDs: Set<Int> = []
+  /// What is still to be shown, in order; nil until the first ask.
+  @ObservationIgnored private var entries: [HomeFeedEntry]?
+  @ObservationIgnored private var position = 0
+  @ObservationIgnored private var isGuest = false
+  @ObservationIgnored private var digitalOnly = false
+  /// Answers asked for before a `reset` belong to a feed that is gone.
+  @ObservationIgnored private var generation = 0
+  @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+
+  @ObservationIgnored private let metadata: MetadataService
+  @ObservationIgnored private let contentService: VideoContentService
+  @ObservationIgnored private let store: ContentStore
+
+  private struct Cursor {
+    var loaded: Int
+    var isWhole: Bool
+    var isLoading = false
+    var didFail = false
+  }
+
+  private static let batch = 4
+  /// Fewer titles than this is not a shelf.
+  private static let fewestCards = 5
+  /// iOS 26's page keeps every row it has made (`MediaRowsView.stack`), so there the feed
+  /// ends; the others drop what is far away.
+  private static let mostRows: Int = {
+#if os(iOS)
+    if #available(iOS 27, *) { return .max }
+    return 60
+#else
+    return .max
+#endif
+  }()
+
+  init(metadata: MetadataService, contentService: VideoContentService, store: ContentStore) {
+    self.metadata = metadata
+    self.contentService = contentService
+    self.store = store
+  }
+
+  isolated deinit {
+    for task in tasks.values { task.cancel() }
+  }
+
+  func reset() {
+    generation += 1
+    for task in tasks.values { task.cancel() }
+    tasks = [:]
+    if !rows.isEmpty { rows = [] }
+    hasMore = true
+    cursors = [:]
+    schedules = [:]
+    places = [:]
+    capsuleRoutes = [:]
+    lists = [:]
+    items = [:]
+    calendarIDs = []
+    entries = nil
+    position = 0
+  }
+
+  func owns(_ rowID: String) -> Bool { rowID.hasPrefix(HomeFeedEntry.idPrefix) }
+
+  func item(for cardID: Int) -> MediaItem? { items[cardID] }
+
+  /// A card of the calendar's row: it stands for a day, and its id is of its own.
+  func isOnCalendar(_ card: MediaCard) -> Bool { calendarIDs.contains(card.id) }
+
+  // MARK: - Down the page
+
+  /// The next few rows. `head`: the rows above the feed, which the first ones do not repeat;
+  /// `taken`: the lists those are made of. False when nothing answered, and the same rows are
+  /// asked for next time.
+  func loadNext(under head: [MediaRow], besides taken: Set<String>, isGuest: Bool, digitalOnly: Bool) async -> Bool {
+    guard hasMore, let lookup = metadata.catalogTitles else { return false }
+    self.isGuest = isGuest
+    self.digitalOnly = digitalOnly
+    let current = generation
+    if entries == nil {
+      // The ready collections come last in the feed: without them it is still a feed.
+      let sections = await lookup.listSections() ?? []
+      guard current == generation, !Task.isCancelled else { return false }
+      entries = HomeFeedEntry.feed(collections: sections.flatMap(\.lists), taken: taken)
+    }
+    guard let entries else { return false }
+    let next = Array(entries.dropFirst(position).prefix(Self.batch))
+    guard !next.isEmpty else {
+      hasMore = false
+      return false
+    }
+
+    let asked = next.enumerated().compactMap { index, entry -> (index: Int, list: HomeCatalog.GuestList)? in
+      if case .list(let list) = entry.kind { return (index, list) }
+      return nil
+    }
+    // Nothing waits for a service that is slow: its row is left out.
+    async let openings = HomeCatalog.openings(of: asked, hasRows: true, digitalOnly: digitalOnly, lookup: lookup)
+    var made: [Int: MediaRow] = [:]
+    for (index, entry) in next.enumerated() {
+      if let row = await placesRow(for: entry, lookup: lookup) { made[index] = row }
+      guard current == generation else { return false }
+    }
+    let answers = await openings
+    guard current == generation, !Task.isCancelled else { return false }
+    // The network is gone, not these lists.
+    if !asked.isEmpty, answers.isEmpty, made.isEmpty { return false }
+
+    for (index, list) in asked {
+      guard let opening = answers[index] else { continue }
+      let found = HomeCatalog.listEntries(opening.shown, images: metadata.images, isGuest: isGuest)
+      guard found.count >= Self.fewestCards else { continue }
+      for entry in found { if let item = entry.item { items[entry.card.id] = item } }
+      lists[list.id] = list
+      if !list.coming {
+        cursors[list.id] = Cursor(loaded: opening.pages, isWhole: opening.isWhole)
+      }
+      let title = list.titleKey.localized
+      made[index] = MediaRow(id: list.id, title: title, cards: found.map(\.card),
+                             destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true))
+      seedPage(of: list, cards: found.map(\.card))
+    }
+    position += next.count
+    let fresh = made.sorted { $0.key < $1.key }.map(\.value)
+    if !fresh.isEmpty {
+      let above = (head + rows).suffix(6)
+      rows += HomeCatalog.withoutRepeats(above + fresh).suffix(fresh.count)
+    }
+    if position >= entries.count || rows.count >= Self.mostRows { hasMore = false }
+    return true
+  }
+
+  private func placesRow(for entry: HomeFeedEntry, lookup: CatalogTitlesClient) async -> MediaRow? {
+    func row(_ content: Places, title: String, destination: Route? = nil) -> MediaRow {
+      places[entry.id] = content
+      return MediaRow(id: entry.id, title: title, cards: [], destination: destination, places: .drawnByPage)
+    }
+    switch entry.kind {
+    case .list:
+      return nil
+    case .capsules(let titleKey, let capsules):
+      for capsule in capsules { capsuleRoutes[capsule.id] = capsule.route }
+      return MediaRow(id: entry.id, title: titleKey.localized, cards: [],
+                      places: .capsules(capsules.map {
+                        .init(id: $0.id, title: $0.title, systemImage: nil, destination: $0.route)
+                      }))
+    case .calendar:
+      return await calendarRow(id: entry.id, lookup: lookup)
+    case .services:
+      let services = await services(lookup: lookup)
+      return row(.services(services), title: "HomeFeed_Services".localized)
+    case .streaming:
+      return row(.streaming(StreamingService.all), title: "Service_Streaming".localized)
+    case .studios(let ids):
+      let hubs = await studios(ids, lookup: lookup)
+      return hubs.isEmpty ? nil : row(.studios(hubs), title: "HomeFeed_Studios".localized)
+    case .people:
+      let people = await lookup.searchTrending()?.people ?? []
+      guard !people.isEmpty else { return nil }
+      return row(.people(people.map { TitleSearch.person($0, images: metadata.images) }), title: "HomeFeed_People".localized)
+    case .channels:
+      let channels = await channels()
+      return channels.isEmpty ? nil : row(.channels(channels), title: "HomeFeed_OnTV".localized,
+                                            destination: .homePlace(.tv))
+    }
+  }
+
+  /// The coming episodes of what is followed; no row for a viewer who follows nothing.
+  private func calendarRow(id: String, lookup: CatalogTitlesClient) async -> MediaRow? {
+    let calendar = SubscriptionCalendar.shared
+    let followed = calendar.following.isEmpty && !isGuest ? store.cards(.watchlist) : calendar.following
+    await calendar.refresh(cards: isGuest ? [] : followed, client: lookup)
+    let cards = calendar.cards(following: isGuest ? [] : followed, images: metadata.images)
+    guard !cards.isEmpty else { return nil }
+    calendarIDs = Set(cards.map(\.id))
+    return MediaRow(id: id, title: "Library_Calendar".localized, cards: cards, destination: Route.calendar)
+  }
+
+  /// Every service there is, ticked in the menu or not: the row is for looking into them.
+  private func services(lookup: CatalogTitlesClient) async -> [Service] {
+    let pages = ServicePage.allCases
+    let asked = pages.enumerated().compactMap { index, page in
+      page.lists.first.map { (index: index, list: $0) }
+    }
+    let answers = await HomeCatalog.openings(of: asked, hasRows: true, digitalOnly: false, lookup: lookup)
+    return pages.enumerated().map { index, page in
+      let cards = page == .kinopub
+        ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
+        : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
+      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && isGuest)
+    }
+  }
+
+  private func studios(_ ids: [Int], lookup: CatalogTitlesClient) async -> [CatalogHub] {
+    await withTaskGroup(of: (Int, CatalogTitlesClient.Company?).self) { group in
+      for id in ids { group.addTask { (id, await lookup.company(id: id, isNetwork: false)) } }
+      var found: [Int: CatalogTitlesClient.Company] = [:]
+      for await (id, company) in group { found[id] = company }
+      return ids.compactMap { id in
+        found[id].map { CatalogHub(kind: .company, key: String(id), name: $0.name, logoURL: $0.logoURL) }
+      }
+    }
+  }
+
+  /// Кинопаб's channels, then those of the viewer's own sources that play at once.
+  private func channels() async -> [TVChannel] {
+    let own = TVSourceStore.shared.channelSources.flatMap { TVSourceStore.shared.channels[$0.id] ?? [] }
+    let kinopub = isGuest ? [] : (try? await contentService.fetchTVChannels()) ?? []
+    let shown = Array((kinopub + own).filter { !$0.stream.isEmpty }.prefix(HomeCatalog.shelfPageSize * 2))
+    let listed = shown.filter { !TVSourceStore.isOwn($0) }
+    if !listed.isEmpty {
+      // The guide is slow the first time; the channels do not wait for it.
+      tasks["schedules"]?.cancel()
+      tasks["schedules"] = Task { [weak self] in
+        let guide = await EPGServiceImpl.shared.schedules(for: listed)
+        guard !Task.isCancelled else { return }
+        self?.schedules = guide
+      }
+    }
+    return shown
+  }
+
+  func onAir(_ channel: TVChannel, at date: Date) -> EPGProgram? {
+    let schedule = TVSourceStore.isOwn(channel) ? TVSourceStore.shared.schedules[channel.id] : schedules[channel.id]
+    return schedule?.live(at: date)
+  }
+
+  // MARK: - Along a row
+
+  func paginationState(rowID: String, loadedCount: Int) -> PaginationState {
+    guard let cursor = cursors[rowID] else { return .idle }
+    if cursor.isLoading { return PaginationState(phase: .loading, loadedCount: loadedCount) }
+    if cursor.didFail { return PaginationState(phase: .failed, loadedCount: loadedCount) }
+    if cursor.isWhole || cursor.loaded >= HomeCatalog.guestLastPage {
+      return PaginationState(phase: .complete, loadedCount: loadedCount)
+    }
+    return .idle
+  }
+
+  func retry(rowID: String) {
+    cursors[rowID]?.didFail = false
+    loadMore(rowID: rowID)
+  }
+
+  func loadMore(rowID: String) {
+    guard let cursor = cursors[rowID], let list = lists[rowID], !cursor.isLoading, !cursor.didFail,
+          !cursor.isWhole, cursor.loaded < HomeCatalog.guestLastPage else { return }
+    cursors[rowID]?.isLoading = true
+    tasks[rowID] = Task { [weak self] in await self?.fetchMore(of: list) }
+  }
+
+  /// The next page after what the row shows; one that adds nothing asks for the one after it.
+  private func fetchMore(of list: HomeCatalog.GuestList) async {
+    let current = generation
+    defer { if current == generation { cursors[list.id]?.isLoading = false } }
+    while let cursor = cursors[list.id], !cursor.isWhole, cursor.loaded < HomeCatalog.guestLastPage {
+      let page = await metadata.catalogTitles?.tmdbListPage(list.path, page: cursor.loaded + 1)
+      guard current == generation, !Task.isCancelled else { return }
+      guard let page else {
+        cursors[list.id]?.didFail = true
+        return
+      }
+      cursors[list.id]?.loaded += 1
+      cursors[list.id]?.isWhole = page.isLast
+      guard let index = rows.firstIndex(where: { $0.id == list.id }) else { return }
+      let row = rows[index]
+      let seen = Set(row.cards.map(\.id))
+      let shown = HomeCatalog.guestShown(page.titles, coming: false, digitalOnly: digitalOnly)
+      let fresh = HomeCatalog.listEntries(shown, images: metadata.images, isGuest: isGuest)
+        .filter { !seen.contains($0.card.id) }
+      guard !fresh.isEmpty else { continue }
+      for entry in fresh { if let item = entry.item { items[entry.card.id] = item } }
+      rows[index] = MediaRow(id: row.id, title: row.title, count: row.count, cards: row.cards + fresh.map(\.card),
+                             destination: row.destination)
+      seedPage(of: list, cards: rows[index].cards)
+      return
+    }
+  }
+
+  /// The row's «›» page opens on what the row holds and goes on from there.
+  private func seedPage(of list: HomeCatalog.GuestList, cards: [MediaCard]) {
+    // With kino.pub the cards have no item for the page to list: it asks for the list itself.
+    HomeCatalog.seedListPage(list.path, isGuest ? .init(
+      cards: cards,
+      items: cards.reduce(into: [:]) { $0[$1.id] = items[$1.id] },
+      nextPage: (cursors[list.id]?.loaded ?? 1) + 1,
+      reachedEnd: list.coming || cursors[list.id]?.isWhole == true) : nil)
+  }
+}

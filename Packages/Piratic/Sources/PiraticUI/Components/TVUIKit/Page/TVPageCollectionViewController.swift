@@ -69,6 +69,9 @@ public final class TVPageCollectionViewController: UIViewController {
   public var onChipSelection: ((String, Set<String>) -> Void)?
   /// The section's last loaded item came on screen; the owner decides if there is more.
   public var onNearEnd: ((TVPageSection) -> Void)?
+  /// One of the last few sections came on screen (`TVPage.onNearBottom`).
+  public var onNearBottom: (() -> Void)?
+  private static let sectionsNearBottom = 4
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   /// Worker image route for focused episode stills (same as macOS hover).
   public var titleImageRoute = TitleImageRoute(baseURL: nil)
@@ -2250,6 +2253,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if DebugLaunch.layoutDebug { cell.contentView.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.25) }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
+    if indexPath.section >= sections.count - Self.sectionsNearBottom { onNearBottom?() }
     // A chip row or the banner has no pages, and skeleton tiles are not data.
     guard section.kind != .chip, section.kind != .masthead, section.kind != .banner,
           section.kind != .hero, section.kind != .strip, section.kind != .infoCard,
