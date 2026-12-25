@@ -1138,7 +1138,7 @@ struct TabsNavigationView: View {
   /// The Apple TV app's own sidebar, as an option (Sasha, 2026-12-01; Plozz offers both):
   /// `TabView` `.sidebarAdaptable`, which on tvOS is always the sidebar. One list with no
   /// headers (Sasha, 2026-12-25: there is no Edit beside them here): Search, Home, «Моё»,
-  /// Series, Movies, TV, Anime, Settings, then the services and the rest of the catalogue.
+  /// Series, Movies, TV, Settings, a divider, the services, a divider, the genres.
   ///
   /// The places are the ones ticked in Settings › Вкладки и Главная › Боковое меню: tvOS
   /// has no `TabViewCustomization` and no `defaultVisibility` (both
@@ -1170,12 +1170,17 @@ struct TabsNavigationView: View {
           settingsContent
         }
 
-        ForEach(tvSidebarPlaces(.services)) { place in
-          tvSidebarTab(place)
+        // Sections without a name: only set apart from what is above.
+        TabSection {
+          ForEach(tvSidebarPlaces(.services)) { place in
+            tvSidebarTab(place)
+          }
         }
 
-        ForEach(tvSidebarPlaces(.browse).filter { !$0.leadsTVSidebar }) { place in
-          tvSidebarTab(place)
+        TabSection {
+          ForEach(tvSidebarPlaces(.browse).filter { !$0.leadsTVSidebar }) { place in
+            tvSidebarTab(place)
+          }
         }
       }
       .tabViewStyle(.sidebarAdaptable)

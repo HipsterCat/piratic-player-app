@@ -179,8 +179,8 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   }
 
 #if os(tvOS)
-  /// Above Settings in the TV's sidebar; the rest of the catalogue is under the services.
-  var leadsTVSidebar: Bool { [.series, .movies, .tv, .anime].contains(self) }
+  /// Above Settings in the TV's sidebar; the genres are under the services.
+  var leadsTVSidebar: Bool { [.series, .movies, .tv].contains(self) }
 #endif
 
   static func places(in group: Group) -> [SidebarPlace] {

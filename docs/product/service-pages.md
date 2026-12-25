@@ -14,7 +14,7 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - On from the start: all but Trakt. Кинопаб is there only while it is connected (iPhone's
   menu keeps it and its page offers to connect); the others need no account.
 - Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
-  Аниме, Настройки, then the services, then the rest of the catalogue. Подписки, История,
+  Настройки, a divider, the services, a divider, the genres (Аниме first). Подписки, История,
   Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
