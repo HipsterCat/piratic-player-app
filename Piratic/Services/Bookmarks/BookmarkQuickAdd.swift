@@ -231,7 +231,6 @@ enum BookmarkQuickAdd {
     do {
       let folderID = try await services.actions.createBookmarkFolder(title: title)
       try await services.content.toggleBookmark(itemId: itemID, folderId: folderID)
-      NotificationPermission.shared.requestInContext()
       var next = BookmarkMembershipStore.shared.folderIDs(for: itemID, serverHint: current)
       next.insert(folderID)
       BookmarkMembershipStore.shared.replace(itemID: itemID, folderIDs: next)
@@ -405,6 +404,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
   @State private var dismissTask: Task<Void, Never>?
   /// «Изменить закладку» open from the chevron; the banner waits for it.
   @State private var editing: BookmarkAddedBanner?
+  @State private var host = UUID()
 
   func body(content: Content) -> some View {
     content
@@ -420,6 +420,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       }
       .animation(.spring(duration: 0.35), value: visible)
       .onChange(of: item?.id) { _, _ in present(item) }
+      .onDisappear { ToastPresence.shared.hide(host) }
       .onChange(of: editing == nil) { _, closed in
         // Left alone while the sheet is open; the clock starts again once it closes.
         if closed { scheduleDismiss() } else { dismissTask?.cancel() }
@@ -521,6 +522,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       banner.subject = shown.subject
     }
     visible = banner
+    ToastPresence.shared.show(host)
     item = nil
     AccessibilityNotification.Announcement(banner.spokenText).post()
     scheduleDismiss()
@@ -532,6 +534,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       try? await Task.sleep(for: .seconds(Metrics.visibleSeconds))
       guard !Task.isCancelled, editing == nil else { return }
       visible = nil
+      ToastPresence.shared.hide(host)
     }
   }
 

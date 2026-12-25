@@ -45,6 +45,8 @@ class HomeCatalog {
   let kind: CatalogKind?
   /// A genre's page: that genre's lists of every service, no hero (`ServiceGenre`).
   let genre: ServiceGenre?
+  /// A service's own page: Кинопаб's catalogue, or the service's lists (`ServicePage`).
+  let service: ServicePage?
 
   /// Configurable Home section specification backed by `/v1/items` filters, bookmarks,
   /// live TV channels, or collections.
@@ -498,7 +500,15 @@ class HomeCatalog {
   var activeHomeSections: [HomeSectionSpec] {
     if let kind { return Array(Self.kindSections(kind).prefix(visibleSectionLimit)) }
     let all = allVisibleSectionMetas.compactMap { Self.homeSectionSpecsByID[$0.id] }
-    return Array(all.prefix(visibleSectionLimit))
+    let shown = all.prefix(visibleSectionLimit)
+    return service == .kinopub ? shown.map(Self.namedOnItsOwnPage) : Array(shown)
+  }
+
+  /// The page is Кинопаб's own, so its shelves do not name it again (Sasha, 2026-12-25).
+  static func namedOnItsOwnPage(_ spec: HomeSectionSpec) -> HomeSectionSpec {
+    let titles = ["new-arrivals": "Недавно добавленные", "hot": "Горячие сериалы", "fresh": "Новинки"]
+    guard let title = titles[spec.id] else { return spec }
+    return HomeSectionSpec(id: spec.id, title: title, source: spec.source)
   }
 
   var hasMoreSections: Bool {
@@ -559,11 +569,12 @@ class HomeCatalog {
 
   /// Typed Movies / Series catalogs have their own section lists and hero banner,
   /// while Continue Watching and Collections live on Watch Now (`contentType == nil`).
-  var includesWatchNowExtras: Bool { contentType == nil && kind == nil }
+  var includesWatchNowExtras: Bool { contentType == nil && kind == nil && service?.showsLists != true }
   /// Every catalog shows Continue Watching under its hero; the Movies and Series tabs
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
   /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
-  var includesContinueWatching: Bool { kind == nil && genre == nil }
+  /// A service's page of lists has nothing to go on with either.
+  var includesContinueWatching: Bool { kind == nil && genre == nil && service?.showsLists != true }
   /// Without kino.pub the hero fronts the page's TMDB trending row (`guestBannerCards`),
   /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
   /// was missed on guest Home). A kind page has one only where TMDB lists the kind.
@@ -989,7 +1000,7 @@ class HomeCatalog {
   /// or the viewer chose them for Movies, Series and the kinds (`ServiceListStore`). Home of
   /// a signed-in viewer is always kino.pub's.
   var showsServiceLists: Bool {
-    isGuest || genre != nil || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
+    isGuest || genre != nil || service?.showsLists == true || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
                 && (kind.map(Self.guestKinds.contains) ?? true))
   }
   /// The first fetch has come back from the network, not just the cache. Until then an
@@ -1043,18 +1054,19 @@ class HomeCatalog {
   /// `@ObservationIgnored`: same `lazy` rule as `heroTrailer`.
   @ObservationIgnored
   lazy var rowTrailer: HomeHeroTrailer = {
-    let trailer = HomeHeroTrailer(leadIn: .zero)
-    trailer.resolve = { [weak self] cardID in
-      guard let self, let card = self.shownTrailer(cardID), let asked = card.trailer else { return nil }
-      return await self.rowTrailerStream(asked)
-    }
-    trailer.titleFor = { [weak self] cardID in self?.shownTrailer(cardID)?.title ?? "" }
-    return trailer
+    Self.trailerPlayer(metadata: metadataService) { [weak self] in self?.shownTrailer($0) }
   }()
 
-  /// Called straight from `resolve`, it does not compile: `lazy` loses the closure's isolation.
-  private func rowTrailerStream(_ asked: MediaCardTrailer) async -> HeroTrailerStream? {
-    await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadataService)
+  /// Plays the cards of the trailers' row, or of its page (`TrailersListView`), over their stills.
+  static func trailerPlayer(metadata: MetadataService,
+                            card: @escaping @MainActor (Int) -> MediaCard?) -> HomeHeroTrailer {
+    let trailer = HomeHeroTrailer(leadIn: .zero)
+    trailer.resolve = { cardID in
+      guard let asked = card(cardID)?.trailer else { return nil }
+      return await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadata)
+    }
+    trailer.titleFor = { card($0)?.title ?? "" }
+    return trailer
   }
 
   private func shownTrailer(_ id: Int) -> MediaCard? {
@@ -1116,6 +1128,7 @@ class HomeCatalog {
        contentType: MediaType? = nil,
        kind: CatalogKind? = nil,
        genre: ServiceGenre? = nil,
+       service: ServicePage? = nil,
        watchesHome: Bool = true) {
     self.itemsService = itemsService
     self.authState = authState
@@ -1128,6 +1141,7 @@ class HomeCatalog {
     self.contentType = contentType
     self.kind = kind
     self.genre = genre
+    self.service = service
     self.isGuest = authState.userState != .authorized
     // Signed out under a mounted page (the shell stays now): the guest page replaces
     // kino.pub's rows, so the last account's shelves are not left showing.
@@ -1715,7 +1729,8 @@ class HomeCatalog {
         break
       case .trailers:
         guard !trailerCards.isEmpty else { continue }
-        assembled.append(MediaRow(id: spec.id, title: spec.title, cards: trailerCards))
+        assembled.append(MediaRow(id: spec.id, title: spec.title, cards: trailerCards,
+                                  destination: Self.trailersPage(title: spec.title)))
       case .collections:
         let collectionsCards = store.cards(.collections)
         if !collectionsCards.isEmpty {
@@ -1731,7 +1746,7 @@ class HomeCatalog {
     refreshBannerCards(from: assembled)
 #if os(tvOS)
     // Watch Now is what the Top Shelf mirrors; a typed catalog is not.
-    if includesWatchNowExtras, authState.userState == .authorized {
+    if includesWatchNowExtras, service == nil, authState.userState == .authorized {
       TopShelfPublisher.publish(rows: assembled, store: store)
     }
 #endif
@@ -1743,6 +1758,8 @@ class HomeCatalog {
     let cards = paintedContinueWatchingCards().filter { card in
       // Without kino.pub the row is what the viewer's own servers go on with.
       if isGuest, card.serverID == nil { return false }
+      // Кинопаб's page goes on with Кинопаб's own titles.
+      if service == .kinopub, card.serverID != nil || ExternalTitle(itemID: card.itemID) != nil { return false }
       switch contentType {
       case .movie: return !card.isSeries
       case .serial: return card.isSeries
@@ -1761,7 +1778,7 @@ class HomeCatalog {
   /// local «Закладки», then the guest Home's TMDB shelves (`TopShelfPublisher.publishGuest`).
   private func publishGuestTopShelf() {
 #if os(tvOS)
-    guard includesWatchNowExtras, authState.userState != .authorized, let guestRows else { return }
+    guard includesWatchNowExtras, service == nil, authState.userState != .authorized, let guestRows else { return }
     TopShelfPublisher.publishGuest(continueWatching: paintedContinueWatchingCards(),
                                    bookmarks: LocalBookmarkStore.shared.bookmarks,
                                    rows: guestRows, store: store)
@@ -3225,6 +3242,7 @@ class HomeCatalog {
 
   /// The lists this page shows, as the viewer arranged them.
   private var serviceLists: [GuestList] {
+    if let service, service.showsLists { return service.lists }
     if let genre { return genre.lists().filter { !digitalOnly || !$0.isInCinemas } }
     return ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)
@@ -3273,6 +3291,7 @@ class HomeCatalog {
   private func seedListPages(_ all: [MediaRow], shown: [MediaRow]) {
     let shownByID = Dictionary(shown.map { ($0.id, $0.cards) }, uniquingKeysWith: { first, _ in first })
     for row in all {
+      // The trailers hand their page the cards as they are fetched (`seedTrailersPage`).
       guard let list = serviceLists.first(where: { $0.id == row.id }), !list.isTrailers,
             !row.cards.isEmpty else { continue }
       // With kino.pub the row holds its own cards, which have no item for the page to list:
@@ -3378,25 +3397,46 @@ class HomeCatalog {
   }
 
   /// The page shows its shelves together, so a service that is slow or down (Ivi answers
-  /// through Russia) must not hold the others: without an answer in time its shelf is left out.
-  nonisolated private static func openingInTime(of list: GuestList, digitalOnly: Bool,
-                                                lookup: CatalogTitlesClient) async -> ListOpening? {
-    guard GuestList.isCatalogue(list.path) else {
-      return await opening(of: list, digitalOnly: digitalOnly, lookup: lookup)
+  /// through Russia) must not hold the others: a worker's list with no answer in 8 s is left
+  /// out. Only once there is something to show, though: while every list is late the page
+  /// goes on waiting for the first of them instead of offering Retry.
+  nonisolated private static func openings(of lists: [(index: Int, list: GuestList)], hasRows: Bool,
+                                           digitalOnly: Bool,
+                                           lookup: CatalogTitlesClient) async -> [Int: ListOpening] {
+    enum Event: Sendable {
+      case answer(Int, ListOpening?)
+      case timeUp
     }
-    // Not a task group: it would wait for the late answer too, which the metadata cache
+    guard !lists.isEmpty else { return [:] }
+    // Not a task group: it would wait for the late answers too, which the metadata cache
     // finishes and keeps for the next visit.
-    let (answers, answer) = AsyncStream.makeStream(of: ListOpening?.self)
-    Task {
-      answer.yield(await opening(of: list, digitalOnly: digitalOnly, lookup: lookup))
-      answer.finish()
+    let (events, event) = AsyncStream.makeStream(of: Event.self)
+    for (index, list) in lists {
+      Task { event.yield(.answer(index, await opening(of: list, digitalOnly: digitalOnly, lookup: lookup))) }
     }
-    Task {
+    let clock = Task {
       try? await Task.sleep(for: .seconds(8))
-      answer.finish()
+      event.yield(.timeUp)
     }
-    for await opening in answers { return opening }
-    return nil
+    defer { clock.cancel() }
+
+    var waiting = Set(lists.map(\.index))
+    let limited = Set(lists.filter { $0.list.path.hasPrefix("v1/lists/") }.map(\.index))
+    var hasRows = hasRows
+    var isTimeUp = false
+    var out: [Int: ListOpening] = [:]
+    for await event in events {
+      switch event {
+      case .answer(let index, let opening):
+        waiting.remove(index)
+        out[index] = opening
+        if opening?.shown.isEmpty == false { hasRows = true }
+      case .timeUp:
+        isTimeUp = true
+      }
+      if waiting.isEmpty || (isTimeUp && hasRows && waiting.isSubset(of: limited)) { break }
+    }
+    return out
   }
 
   /// The banner's six and a screen of cards after them. A page can hold few that may be shown
@@ -3452,14 +3492,8 @@ class HomeCatalog {
       ? Dictionary((guestRows ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
     var guestCursorSeeds: [String: PageCursor] = [:]
     let digitalOnly = digitalOnly
-    let answers = await withTaskGroup(of: (Int, ListOpening?).self) { group in
-      for (index, list) in lists.enumerated() where kept[list.id] == nil {
-        group.addTask { (index, await Self.openingInTime(of: list, digitalOnly: digitalOnly, lookup: lookup)) }
-      }
-      var out: [Int: ListOpening] = [:]
-      for await (index, opening) in group { out[index] = opening }
-      return out
-    }
+    let asked = lists.enumerated().filter { kept[$0.element.id] == nil }.map { (index: $0.offset, list: $0.element) }
+    let answers = await Self.openings(of: asked, hasRows: !kept.isEmpty, digitalOnly: digitalOnly, lookup: lookup)
     guard !Task.isCancelled else { return }
     var built: [MediaRow] = []
     var items: [Int: MediaItem] = [:]
@@ -3479,7 +3513,9 @@ class HomeCatalog {
       if list.isTrailers {
         let entries = trailerEntries(answered.shown, images: images)
         for entry in entries { items[entry.card.id] = entry.item }
-        built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card)))
+        Self.seedTrailersPage(entries)
+        built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
+                              destination: Self.trailersPage(title: title)))
         continue
       }
       let entries = listEntries(answered.shown, images: images)
@@ -3587,15 +3623,40 @@ class HomeCatalog {
     let entries = trailerEntries(titles, images: metadataService.images)
     for entry in entries { guestItems[entry.card.id] = entry.item }
     trailerCards = entries.map(\.card)
+    Self.seedTrailersPage(entries)
+  }
+
+  /// The row's «›»: every trailer of the list in a grid (`TrailersListView`).
+  static func trailersPage(title: String) -> Route {
+    .tmdbList(path: trailersPath, title: title, coming: true, fromRow: true)
+  }
+
+  /// The page opens on the row's cards. The list is one page: there is no next one to ask.
+  private static func seedTrailersPage(_ entries: [(card: MediaCard, item: MediaItem?)]) {
+    guard !entries.isEmpty else { return }
+    let items = Dictionary(entries.compactMap { entry in entry.item.map { (entry.card.id, $0) } },
+                           uniquingKeysWith: { first, _ in first })
+    guestListSeeds[trailersPath] = GuestListSeed(cards: entries.map(\.card), items: items, nextPage: 2, reachedEnd: true)
+  }
+
+  /// The list for its page when no row has it. Nil when the worker did not answer.
+  static func trailersList(metadata: MetadataService, isGuest: Bool) async -> [(card: MediaCard, item: MediaItem?)]? {
+    guard let lookup = metadata.catalogTitles, let titles = await trailerTitles(lookup) else { return nil }
+    return trailerEntries(titles, images: metadata.images, isGuest: isGuest)
   }
 
   private func trailerEntries(_ titles: [CatalogTitlesClient.ListTitle],
                               images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
+    Self.trailerEntries(titles, images: images, isGuest: isGuest)
+  }
+
+  private static func trailerEntries(_ titles: [CatalogTitlesClient.ListTitle], images: TitleImageRoute,
+                                     isGuest: Bool) -> [(card: MediaCard, item: MediaItem?)] {
     var seen = Set<Int>()
     return titles.compactMap { title in
-      guard let entry = listEntries([title], images: images).first,
+      guard let entry = listEntries([title], images: images, isGuest: isGuest).first,
             seen.insert(entry.card.id).inserted else { return nil }
-      return (Self.trailerCard(entry.card, title: title), entry.item)
+      return (trailerCard(entry.card, title: title), entry.item)
     }
   }
 

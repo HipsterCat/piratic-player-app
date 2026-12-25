@@ -97,7 +97,8 @@ final class RememberedSourcePlayback {
     guard !Task.isCancelled else { return .unavailable(SourceUnavailable(text: Self.noAnswer(sourceID))) }
     PlaybackAlternatives.shared.setCard(titleID: title.mediaItem.id,
                                         provider: { self.alternatives(for: $0) },
-                                        advance: { await self.next(after: $0) })
+                                        advance: { await self.next(after: $0) },
+                                        series: .init(title: title) { await self.open($1, $2, insteadOf: $0) })
     let took = String(describing: started.duration(to: .now))
     switch found {
     case .play(let video):
@@ -292,6 +293,17 @@ final class RememberedSourcePlayback {
       kinoPub = nil
       let card = MediaCard(episode: own, title: title.mediaItem.displayTitle)
       return .play(DeferredCardPlayback(card: card, failure: SourceUnavailable(text: text)), .media)
+    }
+  }
+
+  /// Another episode of the series, from the source `playing` came from.
+  private func open(_ season: Int, _ episode: Int, insteadOf playing: ExternalVideo) async -> PlaybackAlternatives.Outcome {
+    let id = VersionSourceMemory.id(forSourceKey: playing.sourceKey) ?? sourceID
+    // Its name and Кинопаб's place for it come with the season.
+    await title.ensureOfficialSeasonSchedule(season)
+    switch await play(from: id, (season, episode)) {
+    case .play(let video): return .play(video, .trailer)
+    case .failed(let text): return .failed(text)
     }
   }
 

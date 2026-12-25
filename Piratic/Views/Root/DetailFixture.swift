@@ -481,6 +481,9 @@ enum DetailFixture: String, CaseIterable, Identifiable {
     // days, E9 in twenty; E10 undated.
     case (.missing, 1): days = [-514, -507, -500, -3, -2, -1, 0, 2, 20, nil]
     case (.rewatch, 1): days = [-400, -393, -386]
+    // A card's Play in another source goes by the official numbers; the page has none here.
+    case (.seasonStrip, 1...3) where DebugLaunch.fixtureCard:
+      days = (0..<[6, 8, 5][season - 1]).map { -365 * (4 - season) + 7 * $0 }
     default: return []
     }
     return days.enumerated().map { index, day in
@@ -498,6 +501,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
     switch self {
     case .awaiting: schedule(season: 1) + schedule(season: 2)
     case .missing, .rewatch: schedule(season: 1)
+    case .seasonStrip: (1...3).flatMap(schedule(season:))
     default: []
     }
   }

@@ -855,6 +855,9 @@ struct MediaItemView: View {
         PlaybackAlternatives.shared.registerContinuation(titleID: itemModel.hero.mediaItem.id) { finished in
           await nextEpisodeFromRememberedSource(after: finished)
         }
+        PlaybackAlternatives.shared.registerSeries(titleID: itemModel.hero.mediaItem.id, .init(title: itemModel) {
+          await episodeFromSource(of: $0, season: $1, episode: $2)
+        })
       }
       .mediaCardNewFolderAlert(relatedRowsMenu)
   }
@@ -2190,12 +2193,8 @@ struct MediaItemView: View {
                                      mediaItemID: itemModel.hero.mediaItem.id,
                                      linkProvider: itemModel.linkProvider)
         }
-#if os(iOS)
-        if MediaItemPhoneSections.isOn {
-          MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
-                                                                      isSeries: itemModel.hero.mediaItem.isEpisodic))
-        }
-#endif
+        MediaItemCompaniesSection(companies: TitleCompany.companies(itemModel.hero.externalMetadata,
+                                                                    isSeries: itemModel.hero.mediaItem.isEpisodic))
 #endif
         MediaItemAwardsSection(awards: itemModel.awards,
                                destination: itemModel.awards.isEmpty ? nil
@@ -3016,9 +3015,23 @@ struct MediaItemView: View {
       guard let kinoPub = itemModel.kinoPubEpisode(season: next.season, episode: next.episode) else { return nil }
       return .play(kinoPub, .media)
     }
-    let sources = versionSources(for: (next.season, next.episode))
+    let sources = versionSources(for: (next.season, next.episode), onExternalPage: true)
     guard let source = sources.first(where: { $0.id == sourceID }), let resolve = source.resolve else {
       return nil
+    }
+    return await resolve()
+  }
+
+  /// An episode picked in the player's own list, from the source that plays there now.
+  private func episodeFromSource(of playing: ExternalVideo, season: Int,
+                                 episode: Int) async -> PlaybackAlternatives.Outcome {
+    // Its name and Кинопаб's place for it come with the season.
+    await itemModel.ensureOfficialSeasonSchedule(season)
+    let id = sourceID(of: playing)
+    guard let source = versionSources(for: (season, episode), onExternalPage: true).first(where: { $0.id == id }),
+          let resolve = source.resolve else {
+      return .failed(String(format: String(localized: "SourceUnavailable_NoVideo"),
+                            id.map(VersionSourceMemory.name) ?? playing.name ?? ""))
     }
     return await resolve()
   }

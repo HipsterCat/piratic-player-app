@@ -21909,7 +21909,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Кадры из фильма"
+            "value" : "Кадры"
           }
         }
       }
@@ -24805,13 +24805,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Piratic also asks when you follow a series, add a bookmark or start a download."
+            "value" : "Piratic also asks when you follow a series or start a download."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал, добавите закладку или начнёте загрузку."
+            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал или начнёте загрузку."
+          }
+        }
+      }
+    },
+    "Notifications_NotAskedFooterTV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piratic also asks when you follow a series."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piratic спросит и сам, когда вы подпишетесь на сериал."
           }
         }
       }
@@ -31373,6 +31390,57 @@
         }
       }
     },
+    "Service_TopRatedSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Top rated series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшие сериалы"
+          }
+        }
+      }
+    },
+    "Service_TrendingSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы в тренде"
+          }
+        }
+      }
+    },
+    "Service_TrendingFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trending films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы в тренде"
+          }
+        }
+      }
+    },
     "Service_NewFilms" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34562,6 +34630,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Весь каталог"
+          }
+        }
+      }
+    },
+    "SidebarServices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Services"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервисы"
           }
         }
       }
@@ -42037,6 +42122,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Горячие"
+          }
+        }
+      }
+    },
+    "Горячие сериалы" : {
+      "comment" : "Home / Movies / Series shelf title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hot Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Горячие сериалы"
           }
         }
       }

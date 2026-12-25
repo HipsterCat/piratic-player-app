@@ -119,8 +119,10 @@ public struct MediaCardsListView: View {
     }
   }
 
+  /// Trailers keep the one gutter: their cards are then as wide as the row's, and «Цифровой
+  /// релиз 25 декабря» is not cut on iPad.
   private var columnSpacing: CGFloat {
-    widensStillSpacing ? metrics.gutter * 1.5 : metrics.gutter
+    widensStillSpacing && cards.first?.trailer == nil ? metrics.gutter * 1.5 : metrics.gutter
   }
 
   private var rowSpacing: CGFloat {
@@ -332,6 +334,9 @@ public struct MediaCardsListView: View {
           Color.clear
             .frame(height: 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+              // An empty header (Downloads with no tip) is only its own margins wide, so this
+              // reads 0; half the page as the margin then widened it, and the two took turns.
+              guard width > 0 else { return }
               sceneInset = max(0, (containerWidth - width) / 2)
             }
             .scenePadding(.horizontal)
@@ -393,6 +398,7 @@ public struct MediaCardsListView: View {
     }
 #if !os(tvOS)
     .remembersScroll()
+    .modifier(RailTrailerTracking(cards: cards, isGrid: true))
 #endif
 
     .onGeometryChange(for: CGFloat.self) { proxy in

@@ -25,6 +25,8 @@ public enum TVPageInfoCard: Hashable {
   case gallery(Gallery)
   case spec(Spec)
   case track(Track)
+  /// A studio or a TV network, by its logo.
+  case company(Company)
   /// The viewers' or the critics' card that leads Ratings and Reviews (`ScoreSummary`).
   case scoreSummary(ScoreSummary)
 
@@ -37,6 +39,7 @@ public enum TVPageInfoCard: Hashable {
     case .gallery(let gallery): return "gallery.\(gallery.id)"
     case .spec(let spec): return "spec.\(spec.id)"
     case .track(let track): return "track.\(track.id)"
+    case .company(let company): return "company.\(company.id)"
     case .scoreSummary(let summary): return "summary.\(summary.kind.rawValue)"
     }
   }
@@ -50,6 +53,7 @@ public enum TVPageInfoCard: Hashable {
     case .gallery: return .gallery
     case .spec: return .spec
     case .track: return .track
+    case .company: return .company
     case .scoreSummary: return .scoreSummary
     }
   }
@@ -270,6 +274,24 @@ public enum TVPageInfoCard: Hashable {
       self.artworkInitial = artworkInitial
       self.artworkMark = artworkMark
       self.artworkMarkOnBlack = artworkMarkOnBlack
+    }
+  }
+
+  // MARK: Company
+
+  public struct Company: Hashable {
+    public let id: String
+    public let name: String
+    /// «Студия», «Телесеть».
+    public let kind: String
+    /// Nil: the name stands in the logo's place.
+    public let logo: URL?
+
+    public init(id: String, name: String, kind: String, logo: URL?) {
+      self.id = id
+      self.name = name
+      self.kind = kind
+      self.logo = logo
     }
   }
 

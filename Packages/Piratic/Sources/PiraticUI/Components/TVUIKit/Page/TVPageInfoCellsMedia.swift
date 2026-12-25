@@ -151,6 +151,156 @@ final class TVPageGalleryContent: TVPageCardContent {
   }
 }
 
+// MARK: - Company
+
+@MainActor
+final class TVPageCompanyCell: TVPageInfoCardCell {
+  private let body = TVPageCompanyContent()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    install(body)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(_ company: TVPageInfoCard.Company) {
+    body.configure(company)
+    accessibilityIdentifier = "piratic.company.\(company.id)"
+    accessibilityLabel = "\(company.name), \(company.kind)"
+    accessibilityTraits = .button
+  }
+}
+
+/// A studio's or a network's logo in the card's ink, dark on the focused platter
+/// (`CompanyMarkProcessor`), over its name and what it is.
+@MainActor
+final class TVPageCompanyContent: TVPageCardContent {
+  private let logoView = CompanyMarkView()
+  private let nameLabel = UILabel()
+  private let kindLabel = UILabel()
+
+  static let nameFont = TVPageFonts.font(.body, weight: .regular)
+  static let kindFont = TVPageFonts.font(.caption1, weight: .regular)
+  static let logoHeight: CGFloat = 104
+  static let logoGap: CGFloat = 20
+  static let nameLines = 2
+
+  static var height: CGFloat {
+    padding * 2 + logoHeight + logoGap + nameFont.linePitch * CGFloat(nameLines) + ceil(kindFont.lineHeight)
+  }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    nameLabel.font = Self.nameFont
+    kindLabel.font = Self.kindFont
+    for label in [nameLabel, kindLabel] {
+      label.adjustsFontForContentSizeCategory = true
+      label.textAlignment = .center
+      label.lineBreakMode = .byTruncatingTail
+      addSubview(label)
+    }
+    // Two lines, not a marquee: once it has run, a marquee leaves a long name cut mid-letter,
+    // without «…», after focus has gone.
+    nameLabel.numberOfLines = Self.nameLines
+    addSubview(logoView)
+    applyFocusLook(false)
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(_ company: TVPageInfoCard.Company) {
+    nameLabel.text = company.name
+    kindLabel.text = company.kind
+    setNeedsLayout()
+    logoView.configure(url: company.logo, name: company.name)
+  }
+
+  override func applyFocusLook(_ focused: Bool) {
+    logoView.tintColor = Self.ink(focused: focused)
+    logoView.nameColor = Self.secondaryInk(focused: focused)
+    nameLabel.textColor = Self.ink(focused: focused)
+    kindLabel.textColor = Self.secondaryInk(focused: focused)
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let pad = Self.padding
+    let width = max(bounds.width - pad * 2, 1)
+    let kindHeight = ceil(Self.kindFont.lineHeight)
+    let nameRoom = Self.nameFont.linePitch * CGFloat(Self.nameLines)
+    let nameTop = bounds.height - pad - kindHeight - nameRoom
+    let nameHeight = min(ceil(nameLabel.sizeThatFits(CGSize(width: width, height: nameRoom)).height), nameRoom)
+    logoView.frame = CGRect(x: pad, y: pad, width: width, height: max(nameTop - Self.logoGap - pad, 1))
+    nameLabel.frame = CGRect(x: pad, y: nameTop, width: width, height: nameHeight)
+    // Right under the name, so a one-line name does not leave a gap between the two.
+    kindLabel.frame = CGRect(x: pad, y: nameLabel.frame.maxY, width: width, height: kindHeight)
+  }
+}
+
+/// A company's logo in the view's tint, whole; its name where there is none to show.
+@MainActor
+final class CompanyMarkView: UIView {
+  private let imageView = UIImageView()
+  private let label = UILabel()
+  private var url: URL?
+  private var task: Task<Void, Never>?
+
+  var nameFont: UIFont {
+    get { label.font }
+    set { label.font = newValue }
+  }
+
+  var nameColor: UIColor = .secondaryLabel {
+    didSet { label.textColor = nameColor }
+  }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    imageView.contentMode = .scaleAspectFit
+    label.font = TVPageFonts.font(.headline, weight: .semibold)
+    label.adjustsFontForContentSizeCategory = true
+    label.textAlignment = .center
+    label.numberOfLines = 2
+    label.adjustsFontSizeToFitWidth = true
+    label.minimumScaleFactor = 0.6
+    label.textColor = nameColor
+    for view in [imageView, label] {
+      view.frame = bounds
+      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      addSubview(view)
+    }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func configure(url: URL?, name: String) {
+    label.text = name
+    guard url != self.url || (imageView.image == nil && task == nil) else { return }
+    task?.cancel()
+    task = nil
+    self.url = url
+    imageView.image = nil
+    label.isHidden = false
+    guard let url else { return }
+    if let mark = Artwork.cachedCompanyMark(for: url) {
+      imageView.image = mark.uiImage
+      label.isHidden = true
+      return
+    }
+    task = Task { [weak self] in
+      let mark = try? await Artwork.companyMark(for: url)
+      guard let self, !Task.isCancelled, self.url == url else { return }
+      self.task = nil
+      UIView.transition(with: self, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        self.imageView.image = mark?.uiImage
+        self.label.isHidden = mark != nil
+      }
+    }
+  }
+}
+
 // MARK: - Specifications
 
 /// An item of the table: **borderless** (Sasha, 2026-10-11) — no platter, no white. At rest it is

@@ -28,6 +28,8 @@ enum NavigationTabs: Hashable {
   /// A kind of the catalogue as a sidebar place of its own — Anime, Cartoons, 4K… — the
   /// way the TV app's sidebar lists «4K HDR» beside Movies (Mac and iPad, 2026-11-30).
   case shelf(SidebarShelf)
+  /// A service's own page: Кинопаб, soap4.me, MyAnimeList…
+  case service(ServicePage)
   case bookmarks
   /// A bookmark folder pinned as its own sidebar tab (macOS).
   case bookmark(Int)
@@ -59,13 +61,13 @@ enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
   var systemImage: String {
     switch self {
     // The same glyphs the old Movies / Series preset chips had.
-    case .anime: "wand.and.stars"
+    case .anime: "genre_anime"
     case .cartoons: "genre_animation"
     case .documentaries: "genre_documentary"
-    case .tvShows: "tv.and.mediabox"
+    case .tvShows: "genre_tvshow"
     case .concerts: "music.quarternote.3"
     case .standup: "music.mic"
-    case .shorts: "timer"
+    case .shorts: "genre_short"
     case .uhd4K: "4k.tv"
     }
   }
