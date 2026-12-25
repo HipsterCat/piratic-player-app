@@ -1,0 +1,13 @@
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+Xcode 26.6
+Build version 17F113
+post access: true
+2026-12-25 21:25:54.822 system_profiler[7678:27328] Device PreExisted [00000001000002e5] Apple Paravirtual device
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+== new 10ddc03fb5921cef9ce95bb17dc1375cf9954126 21:25:55
+new      press                  15/2:no 15/6:no 15/8:no 120/2:no 120/6:no 120/8:no 600/2:no 600/6:no 600/8:no 1500/2:no 1500/6:no 1500/8:no twice:no down key:ok | home/0/ > service(Piratic.ServicePage.soap4me)/0/
+To https://github.com/HipsterCat/piratic-player-app
+ * [new reference]       1c28d98a10f1ca38a7b2166f281c441ee7898b7b -> refs/walk-logs/walk-51845246912-macos-26-intel-press
+new      press                  15/2:no 15/6:no 15/8:no 120/2:no 120/6:no 120/8:no 600/2:no 600/6:no 600/8:no 1500/2:no 1500/6:no 1500/8:no twice:no down key:ok | home/0/ > service(Piratic.ServicePage.soap4me)/0/
