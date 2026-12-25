@@ -1374,7 +1374,7 @@ public struct MediaCardView: View {
   }
 
   private var accessibilityTitle: String {
-    if let release = card.release { return "\(card.title), \(release.episode)" }
+    if let release = card.release { return "\(card.title), \(release.titledEpisode)" }
     if let subtitle = card.subtitle, !subtitle.isEmpty, subtitle != card.title {
       return "\(card.title), \(subtitle)"
     }
@@ -1479,8 +1479,9 @@ public struct MediaCardView: View {
 #if !os(tvOS)
       // Cheap pointer affordance — dim the still, keep the glass rim on top.
         // Not on a landscape card with nothing to play (an episode not out, or not on
-        // kino.pub): the dim is the play affordance there (Sasha, 2026-10-30).
-        Color.black.opacity(card.usesStillChrome && !playsOnSelect ? 0
+        // kino.pub): the dim is the play affordance there (Sasha, 2026-10-30). A «Календарь»
+        // card opens its title, as a poster does, and answers the pointer the same way.
+        Color.black.opacity(card.usesStillChrome && !playsOnSelect && card.release == nil ? 0
                             : (isEngaged && !card.isWatched && dimsWatchedArtwork) ? 0.1
                             : (isEngaged && !dimsWatchedArtwork) ? 0.1 : 0)
         .allowsHitTesting(false)
@@ -2016,6 +2017,17 @@ public struct MediaCardView: View {
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
+      // «Календарь»: the name on its own line. After «2 сезон, 9 серия» only its first
+      // letters fit a card.
+      if card.usesStillChrome, let name = card.release?.name {
+        Text(verbatim: name)
+          .font(TypeScale.cardMeta)
+          .secondaryLabelStyle()
+          .lineLimit(1)
+          .help(name)
+          .frame(maxWidth: .infinity, alignment: .center)
+      }
+
       if showsCreditRoleLine, let role = card.creditRole {
         Text(verbatim: role)
           .font(TypeScale.cardMeta)
@@ -2168,6 +2180,7 @@ public struct MediaCardView: View {
     if card.watchedAt != nil || landscapeSubtitleLine(for: card) != nil {
       lines += 1
     }
+    if card.release?.name != nil { lines += 1 }
     return lines
   }
 
@@ -2181,7 +2194,9 @@ public struct MediaCardView: View {
   /// under it — not two blank lines that read as a gap before the next rail (Sasha,
   /// 2026-12-09, wide covers on Home).
   private var reservedCaptionLines: Int {
-    if card.usesStillChrome { return Self.landscapeReservedCaptionLines }
+    // A calendar card may have the episode's name for a third: kept for all of the rail, which
+    // would grow under the pointer once it is scrolled to one that has it.
+    if card.usesStillChrome { return Self.landscapeReservedCaptionLines + (card.release == nil ? 0 : 1) }
     return Self.posterReservedCaptionLines(
       showTitle: showTitle,
       showsMetaLine: showYear || showGenre || showCountry,

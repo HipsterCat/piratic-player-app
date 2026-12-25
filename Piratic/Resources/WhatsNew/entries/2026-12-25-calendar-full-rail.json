@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Полка «Календарь» в подписках показывает все ближайшие серии, а не по одной на сериал"
+  ],
+  "en": [
+    "The Calendar row in Subscriptions lists every coming episode, not just one per series"
+  ]
+}

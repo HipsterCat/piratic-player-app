@@ -54,6 +54,23 @@ enum MediaItemFocusTarget: Hashable {
     }
   }
 
+  /// The target of a button of the row.
+  init(action: MediaActionID) {
+    switch action {
+    case .play: self = .play
+    case .playAlternate: self = .playAlternate
+    case .playThird: self = .playThird
+    case .moreVersions: self = .moreVersions
+    case .markWatched: self = .watched
+    case .trailer: self = .trailer
+    case .bookmark: self = .bookmark
+    case .follow: self = .watchlist
+    case .download: self = .download
+    case .shuffle: self = .shuffle
+    case .more: self = .more
+    }
+  }
+
   /// The row's main control: labelled Follow when it leads, else Play — whatever Play
   /// reads, Replay included. Focus lands here on opening the page and on coming back
   /// to it (Sasha, 2026-10-03).
@@ -62,37 +79,12 @@ enum MediaItemFocusTarget: Hashable {
   }
 }
 
-/// tvOS Details hero: when the plot may take focus, and when Play's `defaultFocus`
-/// is allowed to run as `.userInitiated`.
-///
-/// Two real bugs share this policy. (1) Inserting a plot Button *above* Play when
-/// the plot/ratings/trailer arrive — or swapping Text→Button because Play already
-/// landed — makes tvOS jump to the synopsis. Suppress that jump; a later Up from
-/// Play is a real move and must stand. (2) `.userInitiated` `defaultFocus` on every
-/// body pass steals from More back to Play and rebuilds an open `Menu`.
+/// tvOS Details hero: when the plot may take focus. The row above whose arrival it once
+/// stole focus from keeps it by itself now (`TVHeroActionRowView.shouldUpdateFocus`).
 enum MediaItemHeroFocusPolicy {
   /// Plot is in the chain once Play (or Follow-primary) has landed, so Up reaches it.
   static func plotAllowsFocus(entryLanded: Bool) -> Bool {
     entryLanded
-  }
-
-  /// A newly inserted / newly unlocked plot Button stole focus from an action.
-  /// Bounce back. A later Up from Play (`suppressInsertedPlot == false`) is kept.
-  static func shouldReturnFocusFromPlot(
-    previous: MediaItemFocusTarget?,
-    suppressInsertedPlot: Bool
-  ) -> Bool {
-    suppressInsertedPlot && (previous?.isActionControl ?? false)
-  }
-
-  /// First landing needs `.userInitiated` so tvOS does not take the topmost view.
-  /// After that, `.automatic` so a refresh cannot yank focus off More / Trailer.
-  static func entryDefaultFocusIsUserInitiated(hasLanded: Bool) -> Bool {
-    !hasLanded
-  }
-
-  static func entryDefaultFocusPriority(hasLanded: Bool) -> DefaultFocusEvaluationPriority {
-    entryDefaultFocusIsUserInitiated(hasLanded: hasLanded) ? .userInitiated : .automatic
   }
 
   /// Trailer readiness, ratings and plot text are not part of the action-row identity.
@@ -556,7 +548,7 @@ struct MediaItemView: View {
         } else if itemModel.hero.loadFailed {
           detailsFailure
         } else {
-          SeasonsRailView.Placeholder()
+          SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
         }
       }
       .padding(.vertical, MediaItemLayout.pageSpacing)
@@ -1392,12 +1384,11 @@ struct MediaItemView: View {
   }
 
   private func tvHostedHero(height: CGFloat) -> some View {
-    TVDetailHeroHost(entry: entryFocus) { focus in
+    TVDetailHeroHost { focus in
       MediaItemObservationHost(model: itemModel) {
         detailHero(focus: focus, onFocusEntered: nil)
           .frame(height: height)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .focusSection()
       }
     }
   }
@@ -2075,7 +2066,7 @@ struct MediaItemView: View {
       }
       if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.hero.loadFailed,
          itemModel.hero.mediaItem.isEpisodic {
-        SeasonsRailView.Placeholder()
+        SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
       }
 
       // Versions of one film sit under the episodes (Sasha, 2026-11-04: seasons/episodes,

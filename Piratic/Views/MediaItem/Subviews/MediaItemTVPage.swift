@@ -531,20 +531,15 @@ private struct BoxOfficePopupTable: View {
   }
 }
 
-/// Owns the hero's `@FocusState` inside the hosted cell. The page's own focus state
-/// lives in another SwiftUI graph and cannot name these buttons.
+/// Owns the hero's `@FocusState` (its synopsis) inside the hosted cell: the page's own focus
+/// state lives in another SwiftUI graph. The buttons are UIKit's (`TVHeroActionRow`), and
+/// the cell names the one the page opens on.
 struct TVDetailHeroHost<Content: View>: View {
-  let entry: MediaItemFocusTarget
   @ViewBuilder var content: (FocusState<MediaItemFocusTarget?>.Binding) -> Content
   @FocusState private var focus: MediaItemFocusTarget?
-  @State private var landed = false
 
   var body: some View {
     content($focus)
-      .defaultFocus($focus, entry, priority: landed ? .automatic : .userInitiated)
-      .onChange(of: focus) { _, target in
-        if target != nil { landed = true }
-      }
   }
 }
 #endif
