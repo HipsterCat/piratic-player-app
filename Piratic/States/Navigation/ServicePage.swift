@@ -131,7 +131,7 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
   private var markScale: CGFloat { self == .shikimori ? 1.35 : 1 }
 
 #if os(tvOS)
-  private static let markSide: CGFloat = 30
+  private static let markSide: CGFloat = 40
 #elseif os(macOS)
   private static let markSide: CGFloat = 20
 #else
@@ -172,7 +172,7 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
     // iPad's sidebar starts a name after its icon: as wide as the glyphs' column, so the
     // services' names stand in line with the other rows'.
     let isPad = UIDevice.current.userInterfaceIdiom == .pad
-    let size = CGSize(width: isPad ? 28 : markSide, height: markSide)
+    let size = isPad ? CGSize(width: 28, height: 27) : CGSize(width: markSide, height: markSide)
 #endif
     let drawn = UIGraphicsImageRenderer(size: size).image { _ in
       let fit = min(size.width / source.size.width, size.height / source.size.height) * scale

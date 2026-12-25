@@ -1139,7 +1139,7 @@ struct TabsNavigationView: View {
   /// The Apple TV app's own sidebar, as an option (Sasha, 2026-12-01; Plozz offers both):
   /// `TabView` `.sidebarAdaptable`, which on tvOS is always the sidebar. One list with no
   /// headers (Sasha, 2026-12-25: there is no Edit beside them here): Search, Home, «Моё»,
-  /// Series, Movies, TV, Anime, Settings, then the services and the rest of the catalogue.
+  /// Series, Movies, TV, Settings, a divider, the services, a divider, the genres.
   ///
   /// The places are the ones ticked in Settings › Вкладки и Главная › Боковое меню: tvOS
   /// has no `TabViewCustomization` and no `defaultVisibility` (both
@@ -1163,7 +1163,7 @@ struct TabsNavigationView: View {
           content(for: .library)
         }
 
-        ForEach(tvSidebarPlaces(.browse).filter(\.leadsTVSidebar)) { place in
+        ForEach(tvSidebarPlaces(.browse).filter(\.leadsCatalog)) { place in
           tvSidebarTab(place)
         }
 
@@ -1171,17 +1171,30 @@ struct TabsNavigationView: View {
           settingsContent
         }
 
-        ForEach(tvSidebarPlaces(.services)) { place in
-          tvSidebarTab(place)
+        TabSection {
+          ForEach(tvSidebarPlaces(.services)) { place in
+            tvSidebarTab(place)
+          }
+        } header: {
+          Self.tvSidebarDivider
         }
 
-        ForEach(tvSidebarPlaces(.browse).filter { !$0.leadsTVSidebar }) { place in
-          tvSidebarTab(place)
+        TabSection {
+          ForEach(tvSidebarPlaces(.browse).filter { !$0.leadsCatalog }) { place in
+            tvSidebarTab(place)
+          }
+        } header: {
+          Self.tvSidebarDivider
         }
       }
       .tabViewStyle(.sidebarAdaptable)
     }
   }
+
+  /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a
+  /// section's header (a `Divider` or a shape leaves nothing), and a section without one
+  /// has no gap at all. Its accessibility label is dropped as well (tvOS 27.3).
+  private static var tvSidebarDivider: Text { Text(verbatim: "────────────") }
 
   private func tvSidebarPlaces(_ group: SidebarPlace.Group) -> [SidebarPlace] {
     sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && isShown($0) }
