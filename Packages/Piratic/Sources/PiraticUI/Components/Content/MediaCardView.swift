@@ -2017,17 +2017,6 @@ public struct MediaCardView: View {
           .frame(maxWidth: .infinity, alignment: .center)
       }
 
-      // «Календарь»: the name on its own line. After «2 сезон, 9 серия» only its first
-      // letters fit a card.
-      if card.usesStillChrome, let name = card.release?.name {
-        Text(verbatim: name)
-          .font(TypeScale.cardMeta)
-          .secondaryLabelStyle()
-          .lineLimit(1)
-          .help(name)
-          .frame(maxWidth: .infinity, alignment: .center)
-      }
-
       if showsCreditRoleLine, let role = card.creditRole {
         Text(verbatim: role)
           .font(TypeScale.cardMeta)
@@ -2180,7 +2169,6 @@ public struct MediaCardView: View {
     if card.watchedAt != nil || landscapeSubtitleLine(for: card) != nil {
       lines += 1
     }
-    if card.release?.name != nil { lines += 1 }
     return lines
   }
 
@@ -2194,9 +2182,7 @@ public struct MediaCardView: View {
   /// under it — not two blank lines that read as a gap before the next rail (Sasha,
   /// 2026-12-09, wide covers on Home).
   private var reservedCaptionLines: Int {
-    // A calendar card may have the episode's name for a third: kept for all of the rail, which
-    // would grow under the pointer once it is scrolled to one that has it.
-    if card.usesStillChrome { return Self.landscapeReservedCaptionLines + (card.release == nil ? 0 : 1) }
+    if card.usesStillChrome { return Self.landscapeReservedCaptionLines }
     return Self.posterReservedCaptionLines(
       showTitle: showTitle,
       showsMetaLine: showYear || showGenre || showCountry,
@@ -2231,9 +2217,10 @@ public struct MediaCardView: View {
   /// A history still names the show on its cover, so the caption is only which
   /// episode: «5 сезон, 3 серия», as tvOS does over a lettered cover (Sasha,
   /// 2026-12-02). Films and posters keep the title; the hover help keeps it too.
-  /// «Календарь» the same (Sasha, 2026-12-23).
+  /// «Календарь» the same (Sasha, 2026-12-23), and under the pointer or in focus the
+  /// episode's name in its place, with its frame (Sasha, 2026-12-25).
   private var captionTitle: String {
-    if card.usesStillChrome, let release = card.release { return release.episode }
+    if card.usesStillChrome, let release = card.release { return release.caption(engaged: isEngaged) }
     guard card.usesStillChrome, card.watchedAt != nil,
           let season = card.season, let episode = card.video else { return card.title }
     return EpisodeText(season: season, number: episode).text(for: .historyRow)
@@ -2255,6 +2242,9 @@ public struct MediaCardView: View {
           fillsWidth: true,
           style: .title
         )
+        // «Календарь»: the name fades in with the frame above it.
+        .contentTransition(.opacity)
+        .animation(.easeInOut(duration: 0.3), value: isEngaged && card.release?.name != nil)
         .frame(minWidth: 0)
 #if !os(tvOS)
         // Truncation ellipsis: the full title on hover (macOS / pointer iPad).

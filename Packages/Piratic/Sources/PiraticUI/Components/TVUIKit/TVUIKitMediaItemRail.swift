@@ -350,9 +350,9 @@ public extension TVUIKitMediaItem {
               caption: caption,
               captionOverTitledArt: titledArtCaption == caption ? nil : titledArtCaption,
               focusedCaption: focusedCaption,
-              // The calendar's season and episode in full come over the picture on focus,
-              // where the system draws the second line.
-              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.titledEpisode,
+              // The calendar's episode by its name, or its season and number, comes over the
+              // picture on focus, where the system draws the second line.
+              detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.caption(engaged: true),
               status: status,
               timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),

@@ -216,11 +216,15 @@ final class MediaCardModelTests: XCTestCase {
     XCTAssertEqual(MediaCardView.landscapeCaptionLineCount(for: titleOnlyLandscape), 1,
                    "pads to reserved 2 lines via captionFiller so rail height stays even")
 
-    // «Календарь»: the episode, the day, and the episode's name when it has one.
+    // «Календарь»: the episode and the day; under the pointer the episode's name, when it has one.
     var coming = MediaCard(id: 13, posterURL: "", title: "Декстер", landscapeImageURL: "https://example.com/wide.jpg",
                            overlayLabel: "Завтра", isSeries: true)
     coming.release = MediaCardRelease(day: Date(), episode: "2 сезон, 9 серия", name: "Свежая кровь", shortEpisode: "9 серия")
-    XCTAssertEqual(MediaCardView.landscapeCaptionLineCount(for: coming), 3)
+    XCTAssertEqual(MediaCardView.landscapeCaptionLineCount(for: coming), 2)
+    XCTAssertEqual(coming.release?.caption(engaged: false), "2 сезон, 9 серия")
+    XCTAssertEqual(coming.release?.caption(engaged: true), "Свежая кровь")
+    let unnamed = MediaCardRelease(day: Date(), episode: "2 сезон, 9 серия", shortEpisode: "9 серия")
+    XCTAssertEqual(unnamed.caption(engaged: true), "2 сезон, 9 серия")
     XCTAssertEqual(coming.release?.titledEpisode, "2 сезон, 9 серия: Свежая кровь")
   }
 }
