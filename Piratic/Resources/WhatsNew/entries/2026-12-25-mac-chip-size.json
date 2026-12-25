@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": [
+    "«Подписаться» и кнопки фильтров на Маке больше не меняют высоту при нажатии"
+  ],
+  "en": [
+    "Follow and the filter buttons on the Mac no longer change height when pressed"
+  ]
+}

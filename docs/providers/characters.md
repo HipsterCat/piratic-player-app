@@ -42,6 +42,12 @@ the title entity holds, a film or a series without one by IMDb id through `/sear
 The app falls back to TMDB's voice cast when the worker has nothing, and matches each voice to
 the title's cast by name to show the Russian name and open the same person page.
 
+**Whose face is on the card (Sasha, 2026-12-25).** An actor's photo never stands under a
+character's name. When at least half of the first six characters have their own art the row is
+«Персонажи», and a character without art shows initials. Otherwise (always so for the TMDB voice
+cast) the row is «Актёры озвучки»: the actor's photo and name, the character as the caption
+(`TitleCharactersRow`, `TitleCharacter.hasCharacterArt`).
+
 ## Answer
 
 ```json

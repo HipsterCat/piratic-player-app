@@ -100,6 +100,16 @@ public extension TitleCharacter {
     }
   }
 
+  /// Whether the row can be headed «Персонажи»: at least half of the cards it opens on (the
+  /// first six) have the character's own art. Otherwise it is the voice actors' row, headed
+  /// and named after them: an actor's photo never stands under a character's name (Sasha,
+  /// 2026-12-25: «это же не персонажные лица... а персонажами названы»).
+  static func hasCharacterArt(_ characters: [TitleCharacter]) -> Bool {
+    let opening = characters.prefix(6)
+    let drawn = opening.filter { $0.image != nil }.count
+    return drawn > 0 && drawn * 2 >= opening.count
+  }
+
   /// Whether a cast is voices more than faces: at least three, and half of the billed
   /// actors (the first 20), credited «(voice)» / «(голос)» (Sasha, 2026-12-04: «если там
   /// так много войсов то это не актерский состав а персонажи»).
@@ -115,6 +125,13 @@ public extension TitleCharacter {
   static func isVoiceRole(_ raw: String?) -> Bool {
     guard let raw else { return false }
     return raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#, options: [.regularExpression, .caseInsensitive]) != nil
+  }
+
+  /// The character's name as a voice actor's role: TheTVDB writes some as «Tigger (voice)».
+  static func roleName(_ name: String) -> String {
+    let text = name.replacingOccurrences(of: #"\s*\((voice|голос|озвучка)\)"#, with: "",
+                                         options: [.regularExpression, .caseInsensitive])
+    return text.isEmpty ? name : text
   }
 
   /// TMDB's character credit without its «(voice)» / «(голос)» tag; several roles keep

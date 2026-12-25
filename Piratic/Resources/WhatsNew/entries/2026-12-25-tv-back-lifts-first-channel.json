@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "На вкладке «ТВ» после «Назад» первый канал снова выделяется целиком, а не только подписью"
+  ],
+  "en": [
+    "On the TV tab, Back now highlights the whole first channel tile, not only its caption"
+  ]
+}

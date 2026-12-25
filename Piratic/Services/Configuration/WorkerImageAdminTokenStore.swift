@@ -18,7 +18,7 @@ enum WorkerImageAdminTokenStore {
 
   /// Read from the Keychain once per launch: every card's context menu asks for it from
   /// its body, and a Keychain query per card showed up in the main thread's samples
-  /// (2026-11-17). This store is the only writer, so the copy stays true.
+  /// (2026-11-17). `reload` drops the copy when another device's token arrives.
   private static var cached: String??
 
   static var token: String? {
@@ -38,6 +38,13 @@ enum WorkerImageAdminTokenStore {
       cached = .some(value)
       if changed, value != nil { LampacAccount.shared.adminTokenChanged() }
     }
+  }
+
+  /// Another device entered or removed the token (`AccountRelay`).
+  static func reload() {
+    let old = token
+    cached = nil
+    if token != old, token != nil { LampacAccount.shared.adminTokenChanged() }
   }
 
   static var isConfigured: Bool { token != nil }

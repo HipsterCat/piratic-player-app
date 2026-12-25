@@ -1132,7 +1132,7 @@ class HomeCatalog {
         self.repaintBannerPlay()
       }
       .store(in: &bag)
-    PlaybackSession.shared.$manager
+    PlaybackSession.shared.managerChanges
       .receive(on: RunLoop.main)
       .sink { [weak self] manager in
         guard let self, manager == nil, self.needsProgressRepaint else { return }
