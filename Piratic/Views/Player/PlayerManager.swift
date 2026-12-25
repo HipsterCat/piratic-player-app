@@ -287,10 +287,10 @@ class PlayerManager: ObservableObject {
   /// The resume point handed to the item before it loaded, so the ready-time seek can see
   /// it is already there.
   private var preSeekedResumeTime: TimeInterval?
-  /// The `AVPlayerItem` made for `playItem`, and that item's id: a watch mark is written
-  /// only while the two still belong together (`saveWatchMark`).
+  /// The `AVPlayerItem` made for `playItem`, and which film or episode that is: a watch mark
+  /// is written only while the two still belong together (`saveWatchMark`).
   private weak var preparedItem: AVPlayerItem?
-  private var preparedItemPlayID: Int?
+  private var preparedItemPlace: String?
   private var prepareElapsed: String {
     prepareStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
   }
@@ -819,7 +819,7 @@ class PlayerManager: ObservableObject {
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.replaceCurrentItem(with: item)
     preparedItem = item
-    preparedItemPlayID = playItem.id
+    preparedItemPlace = placeKey
 #if os(tvOS)
     // In sidecar mode the legible group stays unselected — the overlay draws instead.
     if !FeatureFlags.tvOSSidecarSubtitles {
@@ -2432,6 +2432,13 @@ class PlayerManager: ObservableObject {
     return "\(playItem.id)/\(externalTitle?.sourceKey ?? "")/\(numbers?.season ?? 0)/\(numbers?.episode ?? 0)"
   }
 
+  /// What a watch mark belongs to. The id alone let one episode's place land under the next
+  /// one picked from Rutube, which then opened there.
+  private var placeKey: String {
+    let numbers = externalTitle?.officialEpisode
+    return "\(playItem.id)/\(numbers?.season ?? 0)/\(numbers?.episode ?? 0)"
+  }
+
   /// An episode picked in the player's list while another source plays: from that source, in
   /// this player. What plays goes on until the new stream is there, and stays when the source
   /// does not give it.
@@ -2837,7 +2844,7 @@ class PlayerManager: ObservableObject {
     // next episode opened at the previous one's position (Mac run 2026-12-10: 1x01 at
     // 163 s → 1x06 «resume=163»).
     guard let current = player.currentItem, current === preparedItem,
-          preparedItemPlayID == playItem.id else { return }
+          preparedItemPlace == placeKey else { return }
     if let video = externalTitle, video.kinoPubMark == nil {
       ExternalTitleProgress.record(video, position: time, duration: player.currentItem?.duration.seconds ?? 0)
     }
