@@ -1051,6 +1051,9 @@ struct MediaItemHeroView: View {
   var onDownloadSeason: ((Season) -> Void)? = nil
   var onDownloadUnwatchedInSeason: ((Season) -> Void)? = nil
   var onDownloadAllEpisodes: (() -> Void)? = nil
+  /// Sources besides Кинопаб the film can be downloaded from, and a pick of one.
+  var downloadSources: [String] = []
+  var onDownloadFrom: ((String) -> Void)? = nil
   var onMarkUnwatchedInSeason: ((Season) -> Void)? = nil
   var onMarkAllEpisodesWatched: (() -> Void)? = nil
   /// TMDB / Kinopoisk title logo when enrichment supplied one.
@@ -5028,6 +5031,13 @@ struct MediaItemHeroView: View {
         Divider()
         Toggle(isOn: AutoDownloads.shared.binding(for: mediaItem.id)) {
           Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+        }
+      } else if !mediaItem.isSeriesTitle, downloadPhase == .idle, let onDownloadFrom {
+        let sources = (ExternalTitle(itemID: mediaItem.id) == nil ? [VersionSourceMemory.kinoPub] : []) + downloadSources
+        if sources.count > 1 {
+          ForEach(sources, id: \.self) { id in
+            Button(SourceDownloads.actionTitle(id)) { onDownloadFrom(id) }
+          }
         }
       }
     }}

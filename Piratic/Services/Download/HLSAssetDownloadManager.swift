@@ -150,6 +150,9 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// Notification hooks (mirrors the mp4 path). Optional so macOS / tests can omit.
   public var onDownloadFinished: (@MainActor (DownloadMeta) -> Void)?
   public var onDownloadFailed: (@MainActor (DownloadMeta, NSError?) -> Void)?
+  /// Another source's stream has to start over: its address was for that one start and is not
+  /// kept, so it is asked for again.
+  public var onNeedsFreshLink: (@MainActor (DownloadMeta) -> Void)?
 
   // Per-running-task state.
   private struct TaskContext {
@@ -287,6 +290,21 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     _ = session
   }
 
+  /// What another source's stream is asked with, by download key.
+  private struct SourceRequest {
+    let headers: [String: String]
+    let maxSize: CGSize?
+  }
+  private var sourceRequests: [String: SourceRequest] = [:]
+
+  /// The error for the log: of the viewer's own server only its code, the text repeats the
+  /// address.
+  private static func logged(_ error: any Error, _ meta: DownloadMeta) -> String {
+    guard meta.source?.isOwnServer == true else { return "\(error)" }
+    let error = error as NSError
+    return "\(error.domain) \(error.code)"
+  }
+
   // MARK: - Public API
 
   /// Starts (or no-ops if already running) an HLS download of `hlsURL` for `meta`, returning what
@@ -297,8 +315,11 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   @discardableResult
   public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false,
                             reportsFailure: Bool = true,
-                            allowsCellular: Bool = true) async -> HLSDownloadStartResult {
+                            allowsCellular: Bool = true,
+                            headers: [String: String] = [:],
+                            maxSize: CGSize? = nil) async -> HLSDownloadStartResult {
     let key = HLSDownloadKey.make(for: meta)
+    sourceRequests[key] = meta.source == nil ? nil : SourceRequest(headers: headers, maxSize: maxSize)
     if allowsCellular { wifiOnlyKeys.remove(key) } else { wifiOnlyKeys.insert(key) }
 
     // Already downloading?
@@ -327,8 +348,10 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     let key = HLSDownloadKey.make(for: meta)
     guard !Task.isCancelled else { return false }
     // Waiting for Wi‑Fi is the asset's own option: the task holds until it is there.
-    let assetOptions: [String: Any]? = wifiOnlyKeys.contains(key) ? [AVURLAssetAllowsCellularAccessKey: false] : nil
-    let asset = AVURLAsset(url: hlsURL, options: assetOptions)
+    var assetOptions: [String: Any] = wifiOnlyKeys.contains(key) ? [AVURLAssetAllowsCellularAccessKey: false] : [:]
+    let request = sourceRequests[key]
+    if let headers = request?.headers, !headers.isEmpty { assetOptions["AVURLAssetHTTPHeaderFieldsKey"] = headers }
+    let asset = AVURLAsset(url: hlsURL, options: assetOptions.isEmpty ? nil : assetOptions)
     let narrow = retryCount >= maxRetries - 1
 
     let preferred: AVMediaSelection
@@ -336,7 +359,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       preferred = try await asset.load(.preferredMediaSelection)
     } catch {
       guard !Task.isCancelled else { return false }
-      Logger.kit.error("[HLS] failed to load preferredMediaSelection for key \(key): \(error)")
+      Logger.kit.error("[HLS] failed to load preferredMediaSelection for key \(key): \(Self.logged(error, meta))")
       activeDownloads.removeAll(where: { $0.id == key })
       lastError = String(format: "Couldn't start downloading “%@” (the server didn't return a valid HLS stream).".localized,
                          meta.notificationTitle)
@@ -368,9 +391,9 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     mediaSelections.append(preferred)
 
     var options: [String: Any] = [:]
-    if let frame = maxResolutionProvider(meta) {
+    if let frame = meta.source == nil ? maxResolutionProvider(meta) : request?.maxSize {
       // The rung by the master's own ladder; a guess from the height when it can't be read.
-      let ladder = await Self.ladder(hlsURL)
+      let ladder = await Self.ladder(hlsURL, headers: request?.headers ?? [:])
       if let bitrate = HLSLadderCap.downloadBitRate(for: ladder, maxSize: frame) {
         options[AVAssetDownloadTaskMinimumRequiredMediaBitrateKey] = Int(bitrate)
       } else if ladder.isEmpty {
@@ -406,7 +429,9 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     context.legibleGroup = legibleGroup
     contexts[task.taskIdentifier] = context
     // Persist so a relaunch can resume (task survived) or re-offer (force-quit) this download.
-    savePending(PendingHLSDownload(key: key, meta: meta, hlsURLString: hlsURL.absoluteString,
+    // Another source's address holds a key of its own and serves one start only: not kept.
+    let kept = meta.source.map { "\(DownloadMeta.sourceScheme)://\($0.id)" } ?? hlsURL.absoluteString
+    savePending(PendingHLSDownload(key: key, meta: meta, hlsURLString: kept,
                                    retryCount: retryCount, partialRelativePath: nil,
                                    isPaused: startPaused))
     interrupted.removeAll { $0.id == key }
@@ -428,10 +453,11 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// Master playlists read for a rung, by URL, for this launch.
   private static var ladders: [URL: [HLSLadderCap.Variant]] = [:]
 
-  private static func ladder(_ url: URL) async -> [HLSLadderCap.Variant] {
+  private static func ladder(_ url: URL, headers: [String: String]) async -> [HLSLadderCap.Variant] {
     if let known = ladders[url] { return known }
     var request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
     request.setValue("application/vnd.apple.mpegurl", forHTTPHeaderField: "Accept")
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
     guard let (data, _) = try? await URLSession.shared.data(for: request),
           let text = String(data: data, encoding: .utf8) else { return [] }
     let variants = HLSLadderCap.variants(inMaster: text)
@@ -453,6 +479,12 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   }
 
   private func replace(_ meta: DownloadMeta, key: String, url: URL, retryCount: Int, delay: TimeInterval = 0) {
+    if url.scheme == DownloadMeta.sourceScheme {
+      activeDownloads.removeAll { $0.id == key }
+      removePending(key: key)
+      onNeedsFreshLink?(meta)
+      return
+    }
     if let index = activeDownloads.firstIndex(where: { $0.id == key }) {
       activeDownloads[index].isWaitingToRetry = true
     }
@@ -479,7 +511,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
   /// Continues a paused (or queued) download.
   public func resumeDownload(key: String) {
-    guard let idx = activeDownloads.firstIndex(where: { $0.id == key }) else { return }
+    guard activeDownloads.contains(where: { $0.id == key }) else { return }
     // A task the session already ended (failed or cancelled while suspended) ignores
     // `resume()`: Continue did nothing (Sasha 2026-12-13). Such a one starts again.
     if let task = tasks[key], task.state == .suspended || task.state == .running {
@@ -493,7 +525,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       deletePartial(entry)
       replace(entry.meta, key: key, url: url, retryCount: entry.retryCount)
     }
-    activeDownloads[idx].isPaused = false
+    // The row is gone when the stream has to be asked for anew (`onNeedsFreshLink`).
+    if let idx = activeDownloads.firstIndex(where: { $0.id == key }) { activeDownloads[idx].isPaused = false }
     updatePendingPaused(key: key, paused: false)
   }
 
@@ -723,7 +756,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
         replace(ctx.meta, key: key, url: ctx.hlsURL, retryCount: ctx.retryCount + 1, delay: seconds)
         return
       }
-      Logger.kit.error("[HLS] download failed for key \(key): \(error)")
+      Logger.kit.error("[HLS] download failed for key \(key): \(Self.logged(error, ctx.meta))")
       activeDownloads.removeAll(where: { $0.id == key })
       removePending(key: key)
       lastError = String(format: "“%@” failed to download: %@".localized,
@@ -795,6 +828,9 @@ public final class HLSAssetDownloadManager: ObservableObject {
 
   public var onDownloadFinished: (@MainActor (DownloadMeta) -> Void)?
   public var onDownloadFailed: (@MainActor (DownloadMeta, NSError?) -> Void)?
+  /// Another source's stream has to start over: its address was for that one start and is not
+  /// kept, so it is asked for again.
+  public var onNeedsFreshLink: (@MainActor (DownloadMeta) -> Void)?
 
   public init(store: HLSDownloadsStore,
               maxResolutionProvider: @escaping @MainActor (DownloadMeta) -> CGSize? = { _ in nil }) {}

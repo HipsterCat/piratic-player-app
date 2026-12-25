@@ -228,7 +228,7 @@ struct DownloadsView: View {
   /// the ones on their way are doing. Nil when everything is on the device.
   private func status(of group: DownloadGroup) -> String? {
     let activities = activities(of: group)
-    if let failed = activities.first(where: { $0.phase == .failed }) { return (failed.failure ?? .other).shortMessage }
+    if let failed = activities.first(where: { $0.phase == .failed }) { return failed.shortFailureText }
     if activities.contains(where: \.isActive) { return "Downloading".localized }
     if activities.contains(where: { $0.phase == .preparing }) { return "Downloads_Preparing".localized }
     if activities.contains(where: { $0.phase == .queued }) { return "Waiting".localized }
@@ -474,6 +474,18 @@ private struct DownloadsOptionsMenu: View {
 @MainActor
 func playDownload(_ meta: DownloadMeta, navigation: (@MainActor (any Hashable) -> Void)?,
                   navigationState: NavigationState, openPlayerWindow: () -> Void) {
+  // A title Кинопаб does not have plays as its page plays it, with its place kept here.
+  if let kept = AppContext.shared.downloadsCenter.downloadedTitle(itemID: meta.id, season: meta.metadata.season,
+                                                                 video: meta.metadata.video),
+     let video = kept.meta.asExternalVideo(at: kept.localURL) {
+#if os(macOS)
+    PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
+    openPlayerWindow()
+#else
+    navigationState.push(.trailerPlayer(video, token: UUID()))
+#endif
+    return
+  }
 #if os(macOS)
   PlaybackWindowState.shared.show(item: meta, mode: .media, from: navigationState)
   openPlayerWindow()
@@ -718,7 +730,14 @@ private struct DownloadEntryRow: View {
   @ViewBuilder
   private var status: some View {
     if let activity {
-      DownloadActivityStatus(activity: activity)
+      if activity.phase == .failed {
+        VStack(alignment: .leading, spacing: 2) {
+          DownloadActivityStatus(activity: activity)
+          DownloadElsewhereButton(activity: activity)
+        }
+      } else {
+        DownloadActivityStatus(activity: activity)
+      }
     } else {
       footer
     }
@@ -819,8 +838,8 @@ private struct DownloadEntryRow: View {
   /// sheet — never «816p»), then the size.
   private var footer: some View {
     HStack(spacing: 6) {
-      if let qualityMark {
-        MediaBadgeImages([qualityMark])
+      if let mark = meta.qualityMark {
+        MediaBadgeImages([mark])
       }
       if let detail {
         Text(verbatim: detail)
@@ -831,22 +850,11 @@ private struct DownloadEntryRow: View {
     .foregroundStyle(.secondary)
   }
 
-  /// The tier of the file that was downloaded, by its picture as the Info sheet counts it:
-  /// a 1920×816 film is HD, anything taller than 1080 lines comes from a 4K master.
-  private var qualityMark: String? {
-    guard let quality = meta.quality, !quality.isEmpty else { return nil }
-    let file = meta.files.first { $0.honestQualityLabel == quality || $0.quality == quality }
-    let width = file?.w ?? 0
-    let height = (file?.h).flatMap { $0 > 0 ? $0 : nil } ?? Int(quality.dropLast()) ?? 0
-    if width >= 3840 || height > 1080 { return "4K" }
-    if width >= 1280 || height >= 720 { return "HD" }
-    return height > 0 ? "SD" : nil
-  }
-
   private var detail: String? {
     var parts: [String] = []
     // Size only: «Нет меток пропуска» is not the row's business (Sasha, 2026-12-13).
     if let size, size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file)) }
+    if let source = meta.sourceName { parts.append(source) }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 
@@ -997,11 +1005,11 @@ private struct DownloadActivityStatus: View {
   let activity: DownloadActivity
 
   var body: some View {
-    Text(verbatim: downloadStatusText(activity, includeDetail: false))
+    Text(verbatim: downloadStatusText(activity))
       .font(.caption)
       .foregroundStyle(.secondary)
       .monospacedDigit()
-      .lineLimit(1)
+      .lineLimit(activity.phase == .failed ? 2 : 1)
   }
 }
 
@@ -1041,16 +1049,6 @@ struct DownloadsHeldBackNote: View {
 /// Row title: episode marker inside a series section, else the title itself.
 private func downloadHeadline(_ meta: DownloadMeta) -> String {
   meta.episodeLabel ?? meta.localizedTitle
-}
-
-private func downloadDetail(_ meta: DownloadMeta, includeSeriesTitle: Bool = false) -> String? {
-  var parts: [String] = []
-  if includeSeriesTitle, meta.episode != nil { parts.append(meta.localizedTitle) }
-  if let quality = meta.quality, !quality.isEmpty { parts.append(quality) }
-  if meta.showsMissingSkipTimings {
-    parts.append("No skip timings".localized)
-  }
-  return parts.isEmpty ? nil : parts.joined(separator: " · ")
 }
 
 /// A download's poster: the worker's route for the title in the cover language, as on every
@@ -1093,19 +1091,62 @@ struct DownloadActivityRow: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(downloadHeadline(activity.meta))
           .lineLimit(1)
-        Text(status)
-          .font(.callout)
-          .foregroundStyle(.secondary)
-          .monospacedDigit()
-          .lineLimit(1)
+        HStack(spacing: 6) {
+          if let mark = activity.meta.qualityMark { MediaBadgeImages([mark]) }
+          if !status.isEmpty { Text(verbatim: status).lineLimit(1) }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
+        // The reason has a line of its own: after the title and the quality it was cut off
+        // (Sasha, 2026-12-25).
+        if activity.phase == .failed {
+          Text(verbatim: activity.failureText)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+          DownloadElsewhereButton(activity: activity)
+        }
       }
       Spacer(minLength: 8)
       DownloadActivityControl(activity: activity, center: center)
     }
-    .accessibilityElement(children: .combine)
+    .accessibilityElement(children: activity.phase == .failed ? .contain : .combine)
   }
 
-  private var status: String { downloadStatusText(activity, includeDetail: true) }
+  /// The list is flat, so an episode says its series first; a failure's reason follows below.
+  private var status: String {
+    let title = activity.meta.episode == nil && activity.meta.metadata.season == nil ? nil : activity.meta.localizedTitle
+    let state = activity.phase == .failed ? nil : downloadStatusText(activity)
+    return [title, state].compactMap { $0 }.joined(separator: " · ")
+  }
+}
+
+/// What another source of the title that has it offers after a failure: «Скачать из Plex», or
+/// a menu of several. Nothing while none is known.
+struct DownloadElsewhereButton: View {
+  let activity: DownloadActivity
+  private var sources: SourceDownloads { .shared }
+
+  var body: some View {
+    let offers = sources.offers(for: activity.meta)
+    Group {
+      if offers.count == 1, let id = offers.first {
+        Button(SourceDownloads.actionTitle(id)) { sources.download(activity.meta, from: id) }
+      } else if !offers.isEmpty {
+        Menu("Downloads_FromMenu") {
+          ForEach(offers, id: \.self) { id in
+            Button(VersionSourceMemory.name(of: id)) { sources.download(activity.meta, from: id) }
+          }
+        }
+        .fixedSize()
+      }
+    }
+    .buttonStyle(.borderless)
+    .font(.callout)
+    .task(id: activity.id) { await sources.findOffers(for: activity.meta) }
+  }
 }
 
 /// The ring with pause / continue in it, or Retry for an interrupted download.
@@ -1164,6 +1205,11 @@ struct DownloadActivityMenuItems: View {
       Button { center.pause(activity) } label: { Label("Pause Download", systemImage: "pause") }
     } else if activity.needsRetry {
       Button { center.retry(activity) } label: { Label("Retry Download", systemImage: "arrow.clockwise") }
+      ForEach(SourceDownloads.shared.offers(for: activity.meta), id: \.self) { id in
+        Button { SourceDownloads.shared.download(activity.meta, from: id) } label: {
+          Label(SourceDownloads.actionTitle(id), systemImage: "arrow.down")
+        }
+      }
     } else if activity.phase != .preparing {
       Button { center.resume(activity) } label: { Label("Resume Download", systemImage: "arrow.down") }
     }
@@ -1193,12 +1239,9 @@ struct DownloadsControlsMenu: View {
   }
 }
 
-/// A download in flight in words: «Раскопки · 1080p · 42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось».
-/// `includeDetail` keeps the series title, episode marker and quality in front.
-func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> String {
+/// A download in flight in words: «42 % · 1,2 ГБ из 3 ГБ · 5 мин осталось», or why it failed.
+func downloadStatusText(_ activity: DownloadActivity) -> String {
     var parts: [String] = []
-    // In-flight list is flat — keep the series title next to S/E · quality.
-    if includeDetail, let detail = downloadDetail(activity.meta, includeSeriesTitle: true) { parts.append(detail) }
     switch activity.phase {
     case .downloading:
       parts.append(activity.progress.formatted(.percent.precision(.fractionLength(0))))
@@ -1228,7 +1271,7 @@ func downloadStatusText(_ activity: DownloadActivity, includeDetail: Bool) -> St
     case .preparing:
       parts.append("Downloads_Preparing".localized)
     case .failed:
-      parts.append((activity.failure ?? .other).message)
+      parts.append(activity.failureText)
     }
     return parts.joined(separator: " · ")
   }

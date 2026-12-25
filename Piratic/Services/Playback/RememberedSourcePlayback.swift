@@ -202,7 +202,7 @@ final class RememberedSourcePlayback {
   }
 
   /// Set up on this device: the pick may have come from another one.
-  private static func isConnected(_ sourceID: String) -> Bool {
+  static func isConnected(_ sourceID: String) -> Bool {
     if usesFixtureStream { return true }
     if MediaServers.sourceIDs.contains(sourceID) {
       return TVSourceStore.shared.servers.contains { $0.kind.rawValue == sourceID }
@@ -215,13 +215,13 @@ final class RememberedSourcePlayback {
     }
   }
 
-  private static func noAnswer(_ sourceID: String) -> String {
+  static func noAnswer(_ sourceID: String) -> String {
     let format = MediaServers.sourceIDs.contains(sourceID) ? String(localized: "ServerPlay_NoAnswer")
       : String(localized: "SourceUnavailable_NoAnswer")
     return String(format: format, VersionSourceMemory.name(of: sourceID))
   }
 
-  private static func noVideo(_ sourceID: String) -> String {
+  static func noVideo(_ sourceID: String) -> String {
     String(format: String(localized: "SourceUnavailable_NoVideo"), VersionSourceMemory.name(of: sourceID))
   }
 

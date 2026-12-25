@@ -5,6 +5,24 @@ import PiraticMedia
 import PiraticUI
 import PiraticMetadata
 
+/// Where a download came from when it is not Кинопаб: the viewer's own server, soap4.me…
+/// (`VersionSourceMemory`'s ids), with the episode as that source numbers it.
+public struct DownloadSource: Codable, Equatable, Sendable {
+  public let id: String
+  /// Official numbering (TMDB, TheTVDB); nil for a film, and until the source was asked.
+  public var season: Int?
+  public var episode: Int?
+
+  public init(id: String, season: Int? = nil, episode: Int? = nil) {
+    self.id = id
+    self.season = season
+    self.episode = episode
+  }
+
+  /// Its address leads to the viewer's own machine and is kept out of the log and the records.
+  var isOwnServer: Bool { MediaServers.sourceIDs.contains(id) }
+}
+
 public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
   public var id: Int
   public var files: [FileInfo]
@@ -41,6 +59,8 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
   /// Dexter's download opened in English). Nil on entries written before it.
   public var episodeAudios: [EpisodeAudio]?
   public var videoAudios: [VideoAudio]?
+  /// Nil for Кинопаб.
+  public var source: DownloadSource?
 
   public var audioTracks: [AudioTrackInfo] {
     if let episodeAudios, !episodeAudios.isEmpty { return AudioTracks.catalog(episodeAudios) }
@@ -88,7 +108,7 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     case id, files, originalTitle, localizedTitle, imageUrl, metadata
     case subtitles, quality, episode, skipSegments, skipSegmentsResolved
     case posterUrl, stillUrl, episodeTitle, durationSeconds, year
-    case episodeAudios, videoAudios
+    case episodeAudios, videoAudios, source
   }
 
   /// Older on-disk entries predate stored subtitles / skip timings — missing keys decode empty.
@@ -112,6 +132,7 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     year = try? c.decode(Int.self, forKey: .year)
     episodeAudios = try? c.decode([EpisodeAudio].self, forKey: .episodeAudios)
     videoAudios = try? c.decode([VideoAudio].self, forKey: .videoAudios)
+    source = try? c.decode(DownloadSource.self, forKey: .source)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -134,10 +155,14 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
     try c.encodeIfPresent(year, forKey: .year)
     try c.encodeIfPresent(episodeAudios, forKey: .episodeAudios)
     try c.encodeIfPresent(videoAudios, forKey: .videoAudios)
+    try c.encodeIfPresent(source, forKey: .source)
   }
 }
 
 extension DownloadMeta: DownloadFileNaming {
+  /// Stands in for an address that is not written down.
+  static let sourceScheme = "piratic-source"
+
   /// Human-readable base filename, e.g. "Бесстыжие S10E1 (480p)".
   public var downloadFileBaseName: String? {
     var name = localizedTitle
@@ -148,6 +173,14 @@ extension DownloadMeta: DownloadFileNaming {
       .joined(separator: " ")
       .trimmingCharacters(in: .whitespacesAndNewlines)
     return cleaned.isEmpty ? nil : cleaned
+  }
+
+  public var downloadFileExtension: String? { source == nil ? nil : "mp4" }
+
+  public var downloadRecordURL: URL? {
+    guard let source, source.isOwnServer else { return nil }
+    let key = HLSDownloadKey.make(for: self).replacingOccurrences(of: "|", with: "_")
+    return URL(string: "\(Self.sourceScheme)://\(source.id)/\(key)")
   }
 }
 
@@ -171,10 +204,21 @@ extension DownloadMeta {
       .joined(separator: " · ")
   }
 
-  /// Whether Downloads should say skip timings are missing (asked, nothing stored).
-  var showsMissingSkipTimings: Bool {
-    skipSegmentsResolved == true && (skipSegments?.isEmpty ?? true)
+  /// The tier of the file that was downloaded (4K / HD / SD, never «816p» or «1740p»), by its
+  /// picture as the Info sheet counts it: a 1920×816 film is HD, anything taller than 1080
+  /// lines comes from a 4K master.
+  var qualityMark: String? {
+    guard let quality, !quality.isEmpty else { return nil }
+    let file = files.first { $0.honestQualityLabel == quality || $0.quality == quality }
+    let width = file?.w ?? 0
+    let height = (file?.h).flatMap { $0 > 0 ? $0 : nil } ?? Int(quality.dropLast()) ?? 0
+    if width >= 3840 || height > 1080 { return "4K" }
+    if width >= 1280 || height >= 720 { return "HD" }
+    return height > 0 ? "SD" : nil
   }
+
+  /// The source's name when the download is not Кинопаб's.
+  var sourceName: String? { source.map { VersionSourceMemory.name(of: $0.id) } }
 
   static func make(from item: DownloadableMediaItem,
                    quality: String? = nil,

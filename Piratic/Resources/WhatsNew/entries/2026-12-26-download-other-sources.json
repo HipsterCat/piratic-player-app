@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-26",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Скачивать фильмы и серии можно не только с Кинопаба, но и из Plex, Jellyfin, soap4.me и других"
+  ],
+  "en": [
+    "Download movies and episodes from Plex, Jellyfin, soap4.me and others, not just Kinopub"
+  ]
+}

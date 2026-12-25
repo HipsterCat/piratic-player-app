@@ -145,6 +145,12 @@ public final class Soap4meSource: MetadataSource, Sendable {
 
   public static func episodeKey(season: Int, episode: Int) -> String { "\(season)x\(episode)" }
 
+  /// `episodeKey` read back.
+  public static func numbers(ofKey key: String) -> (season: Int, episode: Int)? {
+    let parts = key.split(separator: "x").compactMap { Int($0) }
+    return parts.count == 2 ? (parts[0], parts[1]) : nil
+  }
+
   /// The file to open when the viewer did not pick one: the remembered audio kind when the
   /// episode has it (else Russian voice-over first), then the highest quality not above the
   /// remembered one (else the highest).

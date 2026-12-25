@@ -63,6 +63,7 @@ extension PlaybackResolver {
   /// one, the remembered voice and quality (`Soap4meSource.pick`), else the worker's best.
   /// Numbered as TMDB / TVmaze number it.
   func soap4mePlay(season: Int, episode: Int, eid: Int? = nil) async -> ExternalVideo? {
+    if eid == nil, let kept = downloadedCopy(from: "soap4me", season: season, episode: episode) { return kept }
     guard let sid = externalMetadata.soap4meID else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
     let defaults = UserDefaults.standard
@@ -177,6 +178,7 @@ extension PlaybackResolver {
   /// The film from soap4.me as a video our player opens: from where soap4.me says the viewer
   /// stopped, its progress going back there (Sasha, 2026-11-30: «делаем всё … внутри»).
   func soap4mePlayMovie() async -> ExternalVideo? {
+    if let kept = downloadedCopy(from: "soap4me", season: nil, episode: nil) { return kept }
     guard let playback = await soap4meMoviePlayback() else { return nil }
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: "soap4.me",
                                  streamURL: playback.streamURL, userAgent: nil,

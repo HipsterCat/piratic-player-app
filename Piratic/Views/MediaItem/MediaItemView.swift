@@ -1055,7 +1055,7 @@ struct MediaItemView: View {
   @ViewBuilder
   private var downloadToolbarButton: some View {
     if let phase = itemModel.downloadPhase {
-      let isSeries = itemModel.hero.mediaItem.isSeries && !(itemModel.hero.mediaItem.seasons ?? []).isEmpty
+      let isSeries = opensDownloadSheet
       if phase == .downloaded, !isSeries {
         Menu {
           Button(role: .destructive) {
@@ -1078,6 +1078,11 @@ struct MediaItemView: View {
           }
         } label: {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
+        }
+        .contextMenu {
+          if !isSeries, phase == .idle {
+            DownloadFromMenu(model: itemModel) { itemModel.startCurrentDownload(from: $0) }
+          }
         }
       }
     }
@@ -1432,7 +1437,7 @@ struct MediaItemView: View {
                             // starts at once.
                             onDownload: { downloadPressed() },
                             onPauseDownload: {
-                              if itemModel.hero.mediaItem.isSeries { showsDownloadSheet = true }
+                              if opensDownloadSheet { showsDownloadSheet = true }
                               else { itemModel.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
@@ -1440,6 +1445,8 @@ struct MediaItemView: View {
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
                             onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
+                            downloadSources: itemModel.downloadSources,
+                            onDownloadFrom: { itemModel.startCurrentDownload(from: $0) },
                             onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
                             onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
@@ -1650,9 +1657,13 @@ struct MediaItemView: View {
 #endif
   }
 
+  private var opensDownloadSheet: Bool {
+    itemModel.hero.mediaItem.isSeriesTitle && !itemModel.downloadSeasons.isEmpty
+  }
+
   /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
   private func downloadPressed() {
-    if itemModel.hero.mediaItem.isSeries, !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
+    if opensDownloadSheet {
       showsDownloadSheet = true
     } else {
       itemModel.startCurrentDownload()
@@ -1978,6 +1989,8 @@ struct MediaItemView: View {
                     onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
                       itemModel.downloadEpisode(episode, in: season)
                     },
+                    downloadSources: itemModel.downloadSources,
+                    onDownloadEpisodeFrom: { itemModel.downloadEpisode($0, in: $1, from: $2) },
                     seasonPosters: { [itemModel] number in
                       await itemModel.seasonPosters(number)
                     },
