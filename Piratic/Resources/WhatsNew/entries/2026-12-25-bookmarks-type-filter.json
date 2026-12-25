@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "В закладках фильтр по типу оставляет только выбранное, а сортировку можно развернуть"
+  ],
+  "en": [
+    "In Bookmarks the type filter keeps only what you picked, and sorting can be reversed"
+  ]
+}

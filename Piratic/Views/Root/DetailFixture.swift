@@ -967,7 +967,10 @@ enum LibraryFixture {
     let current = min(page, pages)
     let start = (current - 1) * perPage
     let ids = start..<min(start + perPage, total)
-    return BookmarkFolderItemsData(items: ids.map { MediaItem.mock(id: 9_907_000 + (Int(id) ?? 0) % 10 * 1_000 + $0) },
+    // The short folder is one title of each type, for the Type chip to narrow.
+    let types = id == "9906001" ? ["movie", "concert", "documovie", "serial"] : ["movie"]
+    return BookmarkFolderItemsData(items: ids.map { MediaItem.mock(id: 9_907_000 + (Int(id) ?? 0) % 10 * 1_000 + $0,
+                                                                   type: types[$0 % types.count]) },
                                    pagination: Pagination(total: pages, current: current, perpage: perPage))
   }
 
