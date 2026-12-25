@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "После плеера на странице фильма не появляются вкладки сверху"
+  ],
+  "en": [
+    "Leaving the player no longer shows the tabs on a title page"
+  ]
+}
