@@ -23,7 +23,6 @@ struct DownloadEpisodesSheet: View {
 
   @Environment(\.dismiss) private var dismiss
   @State private var collapsed: Set<String> = []
-  @State private var target: EpisodeListTarget?
 
   private struct Row: Identifiable {
     let season: Season
@@ -58,7 +57,7 @@ struct DownloadEpisodesSheet: View {
 
   private var page: some View {
     list
-      .pickerSheetPage(item.localizedTitle, subtitle: subtitle, close: { dismiss() })
+      .pickerSheetPage(item.localizedTitle, subtitle: subtitle, foldAll: foldAll, close: { dismiss() })
       // Asked from here: the page's own alerts sit under the sheet.
       .downloadPrompts(model)
   }
@@ -69,12 +68,19 @@ struct DownloadEpisodesSheet: View {
       .compactMap { $0 }.joined(separator: " · ")
   }
 
+  private var foldAll: PickerSheetFoldAll {
+    let all = Set(blocks.map(\.id))
+    let isAllCollapsed = all.isSubset(of: collapsed)
+    return PickerSheetFoldAll(isAllCollapsed: isAllCollapsed, toggle: all.count > 1 ? {
+      withAnimation(.snappy(duration: 0.3)) { collapsed = isAllCollapsed ? [] : all }
+    } : nil)
+  }
+
   private var list: some View {
     let blocks = blocks
     return EpisodeBlockList(
       blocks: blocks,
       collapsed: $collapsed,
-      target: $target,
       initialID: initialSeason.flatMap { $0 == seasons.first?.number ? nil : Self.blockID($0) },
       top: { DownloadsHeldBackNote(center: AppContext.shared.downloadsCenter) },
       row: { row in
@@ -90,22 +96,6 @@ struct DownloadEpisodesSheet: View {
         }
       },
       menu: { _ in EmptyView() })
-    .episodeListBar(isShown: seasons.count > 1) {
-      EpisodeListBar(isAllCollapsed: collapsed.count == blocks.count, toggleAll: {
-        withAnimation(.snappy(duration: 0.3)) {
-          collapsed = collapsed.count == blocks.count ? [] : Set(blocks.map(\.id))
-        }
-      }, goTo: {
-        ForEach(blocks) { block in
-          Button {
-            target = EpisodeListTarget(block.id)
-          } label: {
-            Text(verbatim: block.title)
-            if let subtitle = block.subtitle { Text(verbatim: subtitle) }
-          }
-        }
-      })
-    }
   }
 }
 

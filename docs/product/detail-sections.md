@@ -299,11 +299,14 @@ of a download, «Загружено» as a list.
 - **The circle on the right is always the watched mark**, also on an episode Кинопаб does not have
   (`EpisodeMarkStore`, on the device and in iCloud). With unwatched episodes before it, it asks: «Только эту
   серию» or «И предыдущие тоже». «Где смотреть» is the still's press and in the menu.
-- **«Лучшие»** is a tab beside «Все серии», not a block of the list: the ten best of a show with
-  thirty rated episodes or more.
+- **«Лучшие»** is not in the list: it is a pill after the seasons over the episode rail (Sasha,
+  2026-12-25). Picked, the rail shows the ten best of a show with thirty rated episodes or more,
+  best first, each with its season; a season's pill brings the seasons back.
 - **Specials** (TMDB's season 0) are a folded block over the first season. They are not in the count
   of seasons and episodes, the badges, the rail, Play or the next episode.
-- «Перейти к…» and «Свернуть все» float at the bottom when there is more than one season.
+- «Свернуть все» / «Развернуть все» is in the bar's top right corner when there is more than one
+  season, the close button across from it; the download picker's too. No «Перейти к…» (Sasha, 2026-12-25).
+- No following from the list: one follows a series, not an episode (Sasha, 2026-12-25).
 - It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
 
 ## Episode ratings (Sasha, 2026-12-23)

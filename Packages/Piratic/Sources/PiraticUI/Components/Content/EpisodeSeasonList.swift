@@ -42,13 +42,6 @@ public struct EpisodeListBlock<Row: Identifiable>: Identifiable where Row.ID == 
   }
 }
 
-/// Where the list is asked to go: a block or a row, by id.
-public struct EpisodeListTarget: Equatable {
-  public let id: String
-  private let request = UUID()
-  public init(_ id: String) { self.id = id }
-}
-
 public enum EpisodeListMetrics {
   /// Around a row's content, inside its block.
   public static let rowInsets = EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
@@ -86,7 +79,6 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
                                Trailing: View, BlockMenu: View>: View where Row.ID == String {
   private let blocks: [EpisodeListBlock<Row>]
   @Binding private var collapsed: Set<String>
-  @Binding private var target: EpisodeListTarget?
   private let initialID: String?
   private let margin: EpisodeListMargin
   private let top: Top
@@ -108,7 +100,6 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   ///   - menu: a block head's long press / right click.
   public init(blocks: [EpisodeListBlock<Row>],
               collapsed: Binding<Set<String>>,
-              target: Binding<EpisodeListTarget?> = .constant(nil),
               initialID: String? = nil,
               margin: EpisodeListMargin = .sheet,
               @ViewBuilder top: () -> Top = { EmptyView() },
@@ -117,7 +108,6 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
               @ViewBuilder menu: @escaping (EpisodeListBlock<Row>) -> BlockMenu) {
     self.blocks = blocks
     self._collapsed = collapsed
-    self._target = target
     self.initialID = initialID
     self.margin = margin
     self.top = top()
@@ -152,14 +142,9 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
 #if os(macOS)
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { listFrame = $0 }
 #endif
-      .onChange(of: target) { _, new in
-        guard let new else { return }
-        target = nil
-        go(to: new.id, proxy: proxy, animated: true)
-      }
       .task {
         guard let initialID else { return }
-        go(to: initialID, proxy: proxy, animated: false)
+        open(at: initialID, proxy: proxy)
       }
     }
   }
@@ -199,10 +184,10 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   }
 
   /// Opens the block a row is folded in first.
-  private func go(to id: String, proxy: ScrollViewProxy, animated: Bool) {
+  private func open(at id: String, proxy: ScrollViewProxy) {
     let isBlock = blocks.contains { $0.id == id }
     // Opened on one of the first cells it is there already, with the margin over the list.
-    if !animated, isAtTop(id) { return }
+    if isAtTop(id) { return }
     if let holder = blocks.first(where: { block in
       block.id == id || block.rows.contains { $0.id == id }
     }), collapsed.contains(holder.id) {
@@ -212,10 +197,8 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
     Task { @MainActor in
       // The rows of a block just opened, or of a list just shown, are in place first.
       try? await Task.sleep(for: .milliseconds(50))
-      withAnimation(animated ? .smooth(duration: 0.35) : nil) {
-        // A block stops a little short of the bar, as the first one stands.
-        proxy.scrollTo(anchorID, anchor: isBlock ? UnitPoint(x: 0.5, y: 0.012) : .center)
-      }
+      // A block stops a little short of the bar, as the first one stands.
+      proxy.scrollTo(anchorID, anchor: isBlock ? UnitPoint(x: 0.5, y: 0.012) : .center)
     }
   }
 
@@ -705,100 +688,6 @@ public struct EpisodeListMarkView: View {
   private func glyph(_ name: String) -> some View {
     Image(systemName: name)
       .font(.system(size: side * (name == "checkmark" ? 0.45 : 0.62), weight: .semibold))
-  }
-}
-
-// MARK: - Bottom bar
-
-/// The list's floating controls: «Перейти к…» and «Свернуть все», glass circles with their
-/// words under them.
-public struct EpisodeListBar<GoTo: View>: View {
-  private let isAllCollapsed: Bool
-  private let toggleAll: (() -> Void)?
-  private let goTo: GoTo
-
-  /// - Parameter toggleAll: nil with nothing to fold (one block).
-  public init(isAllCollapsed: Bool, toggleAll: (() -> Void)?, @ViewBuilder goTo: () -> GoTo) {
-    self.isAllCollapsed = isAllCollapsed
-    self.toggleAll = toggleAll
-    self.goTo = goTo()
-  }
-
-  @ScaledMetric(relativeTo: .title3) private var glyphSide: CGFloat = 24
-
-  public var body: some View {
-    HStack(alignment: .top, spacing: 12) {
-      item("EpisodeList_GoTo") {
-        Menu { goTo } label: { glyph("scope") }
-          .menuIndicator(.hidden)
-          .menuStyle(.button)
-          .accessibilityLabel(Text("EpisodeList_GoTo", bundle: .main))
-          .accessibilityIdentifier("piratic.episodeList.goTo")
-      }
-      if let toggleAll {
-        item(isAllCollapsed ? "EpisodeList_ExpandAll" : "EpisodeList_CollapseAll") {
-          Button(action: toggleAll) {
-            glyph(isAllCollapsed ? "arrow.up.and.line.horizontal.and.arrow.down"
-                                 : "arrow.down.and.line.horizontal.and.arrow.up")
-              .contentTransition(.symbolEffect(.replace))
-          }
-          .accessibilityLabel(Text(isAllCollapsed ? "EpisodeList_ExpandAll" : "EpisodeList_CollapseAll", bundle: .main))
-          .accessibilityIdentifier("piratic.episodeList.collapseAll")
-        }
-      }
-    }
-    .padding(.vertical, 8)
-    .frame(maxWidth: .infinity)
-    // Floats over the rows: past this it covered what it is there to find.
-    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-  }
-
-  private func glyph(_ name: String) -> some View {
-    Image(systemName: name)
-      .font(.title3)
-      .frame(width: glyphSide, height: glyphSide)
-  }
-
-  private func item(_ caption: LocalizedStringKey, @ViewBuilder control: () -> some View) -> some View {
-    VStack(spacing: 4) {
-      control()
-        .buttonBorderShape(.circle)
-        .controlSize(.large)
-        .modifier(GlassButton())
-      Text(caption, bundle: .main)
-        .font(.caption)
-        .lineLimit(1)
-        .contentTransition(.opacity)
-        .accessibilityHidden(true)
-    }
-    .frame(minWidth: 84)
-  }
-}
-
-private struct GlassButton: ViewModifier {
-  func body(content: Content) -> some View {
-#if os(visionOS)
-    content.buttonStyle(.bordered)
-#elseif os(macOS)
-    // The Mac fills a glass button with the app's `.tint(.primary)`: solid black.
-    content.buttonStyle(.glass).tint(nil)
-#else
-    content.buttonStyle(.glass)
-#endif
-  }
-}
-
-public extension View {
-  /// `EpisodeListBar` over the list's end, the rows blurring out under it.
-  func episodeListBar(isShown: Bool = true, @ViewBuilder _ bar: () -> some View) -> some View {
-    let bar = bar()
-    return safeAreaBar(edge: .bottom, spacing: 0) {
-      if isShown { bar }
-    }
-#if !os(visionOS)
-    // visionOS has no scroll edge effect.
-    .scrollEdgeEffectStyle(.soft, for: .bottom)
-#endif
   }
 }
 
