@@ -2935,9 +2935,11 @@ class HomeCatalog {
     switch reason {
     case .bookmarked:
       return String(localized: "Bookmarked")
-    case .unfinished:
+    // A film played on this device is `.watched`, and its card says the same reason
+    // (`continueReasonLabel`); without the hint tvOS drew that reason as the caption.
+    case .unfinished, .watched:
       return String(localized: "Left Unfinished")
-    case .watched, .released, .none:
+    case .released, .none:
       return nil
     }
   }

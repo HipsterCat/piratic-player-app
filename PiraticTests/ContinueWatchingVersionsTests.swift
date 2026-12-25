@@ -142,6 +142,11 @@ final class ContinueWatchingVersionsTests: XCTestCase {
       isInHistory: true, isInWatchlist: false, cached: nil, reason: .watched(Date())
     ))
     XCTAssertEqual(watched.overlayLabel, String(localized: "Left Unfinished"))
+    // tvOS tells a reason from a real caption by the hint, for a local play too.
+    XCTAssertEqual(watched.continuePeekHint, watched.overlayLabel)
+    #if os(tvOS)
+    XCTAssertEqual(TVUIKitMediaItem(card: watched).caption, watched.title)
+    #endif
   }
 
   func testSeriesSubtitleUsesBookmarkReasonOnlyForBookmarkOnlyTitles() {

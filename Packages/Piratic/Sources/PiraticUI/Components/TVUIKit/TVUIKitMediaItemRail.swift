@@ -313,7 +313,9 @@ public extension TVUIKitMediaItem {
     // Continue Watching: the title at rest; on focus the episode line or the
     // version name. Other stills keep the packed overlay caption.
     let continueWatching = !stackedCaption
-      && (card.continuePeekHint != nil || card.overlayNamesVideo)
+      && (card.continuePeekHint != nil || card.overlayNamesVideo
+        // Rows saved before a played film carried its hint still have the date.
+        || card.continueWatchingActivityDate != nil)
     let caption: String? = {
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
