@@ -7434,6 +7434,8 @@ struct MediaItemSynopsisSummary {
   }
   /// TMDB's answer: certification, air dates, s tatus. Empty until it lands.
   var metadata: TitleMetadata = TitleMetadata()
+  /// What Play opens from a connected source, on a page without Кинопаб.
+  var connected: ConnectedOpening? = nil
 }
 
 /// The synopsis popup: full plot first, then the same metadata strip as the title page
@@ -7546,11 +7548,11 @@ struct MediaItemSynopsisPopupContent: View {
   /// pieces up as the hero's one line does.
   @ViewBuilder
   private var stripLine: some View {
-    let blocks = TitleInfoStripFacts.textBlocks(mediaItem: item, metadata: metadata)
-    let playback = TitlePlaybackFacts(
-      mediaItem: item, metadata: metadata,
-      runtime: TitlePlaybackFacts.runtime(mediaItem: item),
-      ratings: stripRatings)
+    let blocks = TitleInfoStripFacts.textBlocks(mediaItem: item, metadata: metadata,
+                                                volume: summary.connected?.volume)
+    let runtime = TitlePlaybackFacts.runtime(mediaItem: item)
+    let playback = summary.connected?.line(ratings: stripRatings, runtime: runtime)
+      ?? TitlePlaybackFacts(mediaItem: item, metadata: metadata, runtime: runtime, ratings: stripRatings)
     let pictograms = FeatureFlags.advisoryPictograms ? AdvisoryPictogram.from(metadata) : []
     // Only marks left for the second line (an age, pictograms): they go at the end of the
     // first, wrapping when they do not fit (Sasha, 2026-12-07: «18+ влезет в первую строку»).
