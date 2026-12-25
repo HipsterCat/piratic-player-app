@@ -375,7 +375,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   /// How long Кинопаб may keep a card waiting that plays from another source.
-  private static let headStart: Duration = .seconds(1)
+  private static let headStart: Swift.Duration = .seconds(1)
 
   /// The title as this device keeps it. `isWhole`: it has the very episode of the card, or it
   /// is a film; otherwise only Кинопаб knows what comes next, and this will do when it is down.
@@ -389,7 +389,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   /// Nil when it failed, or did not come within `limit`.
-  private static func answer(of details: Task<Resolved, Error>, waiting limit: Duration?) async -> Resolved? {
+  private static func answer(of details: Task<Resolved, Error>, waiting limit: Swift.Duration?) async -> Resolved? {
     guard let limit else { return try? await details.value }
     let (answers, first) = AsyncStream.makeStream(of: Resolved?.self)
     let asking = Task { first.yield(try? await details.value) }

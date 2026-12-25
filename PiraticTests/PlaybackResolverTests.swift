@@ -1,5 +1,6 @@
 @testable import KinoPubBackend
 @testable import PiraticMetadata
+import PiraticUI
 import XCTest
 @testable import Piratic
 
