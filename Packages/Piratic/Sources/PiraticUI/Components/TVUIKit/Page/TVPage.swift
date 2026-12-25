@@ -36,11 +36,23 @@ public struct TVPage: View {
   /// Menu below the top row returns there first; at the top it passes through
   /// (tab bar, NavigationStack pop, or Search's field). Default on — every
   /// `TVPage` list shares this. Search uses the same collection controller
-  /// through `TVSearchPage`. The detail page's `TVEmbeddedPage` stays off.
+  /// through `TVSearchPage`.
   public let returnsToTopOnMenu: Bool
   /// What the page shows; a new value starts the page at its top
   /// (`TVPageCollectionViewController.contentIdentity`).
   public let contentID: String?
+  /// SwiftUI views for `.hosted` sections, keyed by the hosted item's id.
+  public let hosted: [String: AnyView]
+  /// Changes when the parent rebuilds this page (new hosted roots). Stays put when
+  /// only Menu-back state moves, so `updateUIViewController` can skip rewriting
+  /// hosted cells on a focus-only pass.
+  private let hostedStamp: UUID
+  /// Off when something else on the page names the first focus — the title hero's Play.
+  public let claimsInitialFocus: Bool
+  /// Focus reached the last card and words follow it.
+  public let onReachesLastFocusTarget: (() -> Void)?
+  /// A new value moves focus, already in the page, to that section.
+  public let focusRequest: TVPageFocusRequest?
 
   @State private var belowTop = false
   @StateObject private var bridge = TVPageMenuBackBridge()
@@ -59,7 +71,11 @@ public struct TVPage: View {
               onRetry: (() -> Void)? = nil,
               prefersFirstPosterFocus: Bool = false,
               returnsToTopOnMenu: Bool = true,
-              contentID: String? = nil) {
+              contentID: String? = nil,
+              hosted: [String: AnyView] = [:],
+              claimsInitialFocus: Bool = true,
+              onReachesLastFocusTarget: (() -> Void)? = nil,
+              focusRequest: TVPageFocusRequest? = nil) {
     self.sections = sections
     self.status = status
     self.sideInset = sideInset
@@ -75,6 +91,11 @@ public struct TVPage: View {
     self.prefersFirstPosterFocus = prefersFirstPosterFocus
     self.returnsToTopOnMenu = returnsToTopOnMenu
     self.contentID = contentID
+    self.hosted = hosted
+    self.claimsInitialFocus = claimsInitialFocus
+    self.onReachesLastFocusTarget = onReachesLastFocusTarget
+    self.focusRequest = focusRequest
+    self.hostedStamp = UUID()
   }
 
   public var body: some View {
@@ -97,10 +118,26 @@ public struct TVPage: View {
       prefersFirstPosterFocus: prefersFirstPosterFocus,
       returnsToTopOnMenu: returnsToTopOnMenu,
       contentID: contentID,
+      hosted: hosted,
+      hostedStamp: hostedStamp,
+      claimsInitialFocus: claimsInitialFocus,
+      onReachesLastFocusTarget: onReachesLastFocusTarget,
+      focusRequest: focusRequest,
       belowTop: $belowTop,
       bridge: bridge
     )
     .stagedMenuBack(enabled: returnsToTopOnMenu, belowTop: belowTop, bridge: bridge)
+  }
+}
+
+/// «Put focus on this section»; the number tells one ask from the next.
+public struct TVPageFocusRequest: Equatable, Sendable {
+  let sectionID: String
+  public let number: Int
+
+  public init(sectionID: String, number: Int) {
+    self.sectionID = sectionID
+    self.number = number
   }
 }
 
@@ -138,17 +175,27 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let prefersFirstPosterFocus: Bool
   let returnsToTopOnMenu: Bool
   let contentID: String?
+  let hosted: [String: AnyView]
+  let hostedStamp: UUID
+  let claimsInitialFocus: Bool
+  let onReachesLastFocusTarget: (() -> Void)?
+  let focusRequest: TVPageFocusRequest?
   @Binding var belowTop: Bool
   let bridge: TVPageMenuBackBridge
   @Environment(\.titleImageRoute) private var titleImageRoute
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.railVideo) private var railVideo
 
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
   func makeUIViewController(context: Context) -> TVPageCollectionViewController {
     let controller = TVPageCollectionViewController(sideInset: sideInset,
                                                     prefersFirstPosterFocus: prefersFirstPosterFocus)
+    controller.claimsInitialFocus = claimsInitialFocus
     bind(controller)
     controller.apply(sections: sections, status: status, animated: false)
+    controller.refreshHostedCells()
+    context.coordinator.hostedStamp = hostedStamp
     bridge.controller = controller
     return controller
   }
@@ -156,7 +203,17 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   func updateUIViewController(_ controller: TVPageCollectionViewController, context: Context) {
     bind(controller)
     controller.apply(sections: sections, status: status, animated: true)
+    // Rewriting every hosted root on a Menu-back / below-top pass rebuilds the
+    // SwiftUI graphs under focus and thrashes the remote on Apple TV 4K 1st gen.
+    if context.coordinator.hostedStamp != hostedStamp {
+      controller.refreshHostedCells()
+      context.coordinator.hostedStamp = hostedStamp
+    }
     bridge.controller = controller
+  }
+
+  final class Coordinator {
+    var hostedStamp: UUID?
   }
 
   private func bind(_ controller: TVPageCollectionViewController) {
@@ -174,6 +231,10 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.onRetry = onRetry
     controller.returnsToTopOnMenu = returnsToTopOnMenu
     controller.contentIdentity = contentID
+    controller.hostedContent = hosted
+    controller.claimsInitialFocus = claimsInitialFocus
+    controller.onReachesLastFocusTarget = onReachesLastFocusTarget
+    controller.focusRequest = focusRequest
     controller.onBelowTopRowChange = { below in
       // Only publish when it changes — a no-op write still rebuilds the representable
       // and re-enters `NavigationStack`'s path sync in the same frame.

@@ -139,7 +139,7 @@ enum FeatureFlags {
   static var gridKeyboardAlwaysVisible: Bool { FeatureFlag.gridKeyboardAlwaysVisible.isEnabled }
 
   /// tvOS detail page: everything under the hero is **one** `UICollectionView`
-  /// (`TVEmbeddedPage`), laid out in columns — Ratings | Reviews, Director | Cast,
+  /// (`TVPage`), laid out in columns — Ratings | Reviews, Director | Cast,
   /// Similar, Stills | Facts, Type · Year · Country · Genre, Collections, then
   /// Video | Audio | Subtitles — from the same cells Watch Now and Search use. Off falls
   /// back to the SwiftUI section stack, which stays until the new page has been driven on
@@ -263,12 +263,6 @@ enum FeatureFlags {
   /// false for trailers. On restores the panel with its *Go to Movie/Show* button.
   static var trailerInfoPanel: Bool { FeatureFlag.trailerInfoPanel.isEnabled }
 
-  /// tvOS series page: the season row from Rivulet (full "Season N" tabs, an S2
-  /// divider, episode stills with the metadata plate). Off is the current numbered
-  /// tabs and wide cells. Select on the still plays; Select on the text opens the
-  /// info sheet.
-  static var rivuletSeasonRail: Bool { FeatureFlag.rivuletSeasonRail.isEnabled }
-
   /// Where the detail page's metadata comes from. **On**: one `/v2/title` call to the
   /// worker plus the Kinopoisk proxy without staff, no TMDB. **Off**: the TMDB, Kinopoisk
   /// and proxy calls the page has always made. Only the chosen path is requested — a
@@ -391,7 +385,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case playerTabsPlatter
   case boxOfficeTable
   case trailerInfoPanel
-  case rivuletSeasonRail
   case titleCardMetadata
   case heroStatusInFactsLine
   case advisoryPictograms
@@ -444,7 +437,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .playerTabsPlatter: false
     case .boxOfficeTable: true
     case .trailerInfoPanel: false
-    case .rivuletSeasonRail: false
     case .titleCardMetadata: false
     case .heroStatusInFactsLine: false
     case .advisoryPictograms: false
@@ -493,7 +485,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .playerTabsPlatter: "Player tabs on a platter"
     case .boxOfficeTable: "Box office popup as a table"
     case .trailerInfoPanel: "Info panel on trailers"
-    case .rivuletSeasonRail: "Rivulet season rail"
     case .titleCardMetadata: "Title metadata from /v2/title"
     case .heroStatusInFactsLine: "Status badge inside the facts line"
     case .advisoryPictograms: "Content pictograms after the age badge"
@@ -544,7 +535,6 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .boxOfficeTable: "Кассовые сборы: labels left, figures in a right-aligned tabular column, budget first, the source a footnote. Off: caption over each figure."
     case .playerTabsPlatter: "Episodes and Up Next on Info's glass platter; off is the page's open still row."
     case .trailerInfoPanel: "The trailer player's Info panel, with the trailer's running time in it. Off: no Info on trailers."
-    case .rivuletSeasonRail: "Season tabs, the S2 divider and the episode metadata plate. Select on the text opens the info sheet. Off is the numbered tabs."
     case .titleCardMetadata: "One worker /v2/title call plus Kinopoisk instead of the TMDB calls. Only the chosen source is fetched."
     case .heroStatusInFactsLine: "Title page: «Новый сезон», «Новинка» first in the year / genres line. Off: on its own line above it."
     case .advisoryPictograms: "Title page: Finnish-style icons for violence, sex, fear, drugs and language after the age badge, from Common Sense and IMDb Parents Guide. Off: the age badge alone."
@@ -575,7 +565,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .tvUIKitPosters, .tvPageSections, .tvUIKitSearch, .gridKeyboardAlwaysVisible, .tvDetailSections,
          .tvOSSidecarSubtitles,
-         .playerTabsPlatter, .trailerInfoPanel, .rivuletSeasonRail, .boxOfficeTable:
+         .playerTabsPlatter, .trailerInfoPanel, .boxOfficeTable:
 #if os(tvOS)
       true
 #else

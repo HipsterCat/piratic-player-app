@@ -23,8 +23,9 @@
 //  white text under the page. Moving between cards (or to anything that is not an
 //  ancestor) is answered correctly.
 //
-//  The same ancestor does the same to a poster's *art* on tvOS 26.x, from the other side —
-//  see `TVPosterArtFocus`.
+//  Since 2026-12-24 the title page is the collection itself (`TVPageHostedCell` holds the hero),
+//  so nothing SwiftUI is above the cards there any more. This stays for a card under any
+//  SwiftUI scroll view.
 //
 
 import ObjectiveC

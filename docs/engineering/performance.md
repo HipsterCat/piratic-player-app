@@ -50,7 +50,7 @@ Subsystem **`com.soda.piratic.perf`**. Zero cost unless a recording or an
 | `hero` | `hero.page` | Home hero turned to another title (tvOS `TVPageHeroBackdropView`, iOS/Mac pager) | `TVPageHero.swift`, `HomeHeroCarousel.swift` |
 | `hero` | `hero.backdrop` | tvOS title-page backdrop load + crossfade | `PageBackdropHost.show` |
 | `scroll` | `scroll.home` | One interval per scroll gesture: begin on first move, end on settle (`didEndDecelerating` / `didEndScrollingAnimation` / ~80 ms idle) | `TVPageCollectionViewController`, `MediaRowsView`, Mac `ScrollMemory` |
-| `scroll` | `scroll.season` | One interval per gesture: Rivulet CADisplayLink fold (begin on start, end on settle) and horizontal episode/tab scroll | `RivuletSeasonRail`, numbered `TVSeasonRail` |
+| `scroll` | `scroll.season` | One interval per gesture: horizontal episode/tab scroll | `TVSeasonRail` |
 | `page` | `page.title` | Navigation push of a details route → first painted item | `NavigationState`, `MediaItemView` |
 | `page` | `page.search` | Search tab selected → first on-screen layout | `TVSearchChrome.takePrepared` → host on-screen layout |
 | `page` | `page.resize` | iPad / Mac window size bucket changed, then 0.3 s settle | `MediaRowsView` |
@@ -120,9 +120,7 @@ Signposts: `hero.page`, `artwork.request` (look at `bytes` and `tier`).
 ### C. Title page open + season / episode rail
 
 - **tvOS:** Open a series. Wait for Play. Down onto the season rail, Right along
-  four episodes, Menu back to Play. Fixture: `-PIRATICDetailFixture seasonStrip`
-  and, to hit the CADisplayLink slide, `-featureFlag.rivuletSeasonRail <true/>`
-  (plist boolean; a string `YES` is ignored and the flag stays off).
+  four episodes, Menu back to Play. Fixture: `-PIRATICDetailFixture seasonStrip`.
 - **iPhone:** Open a series from Home, scroll the episode row.
 
 Signposts: `page.title`, `hero.backdrop`, `scroll.season`.
@@ -322,7 +320,7 @@ xcodebuild \
 | `testHomeShelfScroll` | tvOS | `-PIRATICTemplatesGallery` |
 | `testHeroCarouselPaging` | tvOS | + `-PIRATICTemplatesHero` |
 | `testTitlePageOpen` | tvOS | `-PIRATICDetailFixture list`, Select `awaiting` |
-| `testSeasonRailScroll` | tvOS | `seasonStrip` + `-featureFlag.rivuletSeasonRail <true/>` |
+| `testSeasonRailScroll` | tvOS | `seasonStrip` |
 | `testHomeShelfScroll` | iOS | live session, else `XCTSkip` |
 | `testHeroCarouselPaging` | iOS | live session, else `XCTSkip` |
 | `testTitlePageOpen` | iOS | live session, else `XCTSkip` |
@@ -400,7 +398,6 @@ Verified 2026-11-20, then implemented. `Artwork.makeRequest` with `size == .zero
 - `ArtworkTitleLogoImages` (`TitleLogoSession.swift`): `cachedImage(for:)` and `imageWithSource(for: url)` — no size.
 - `TitleLogoSlot` paints `Artwork.cachedImage(for: $0)` with the same default, so the slot and the session share a key.
 - `HomeHeroWarmup.warm` loads neighbour logos with `size: .zero` (`HomeHero.swift`). The comment says “decoded at the size they will be drawn”; that is true for backdrops (`backdropSize`) and false for logos.
-- `RivuletSeasonRail.setLogo` calls `Artwork.image(for: url)` — same default. The slot is 110 pt high, 520 pt max wide (`RivuletSeasonRailMetrics`).
 
 **Worker `w` is not the slot.** `ArtworkPixelWidth.logo` is `screen × 680/1920` on tvOS (1360 px on a 4K Apple TV, 680 on 1080p) and `screen / 2` on iPhone / iPad / Mac. A 5K iMac (`5120` native) therefore asks `w=2560`. The worker’s TMDB ladder for logos is `[45 … 780, 1280, 1920]` (`workers/tmdb-proxy/src/title.js` `TMDB_WIDTHS`); `tmdbSized` with a target above 1920 has no bucket and falls through to `/original` because `logo` is in `TMDB_ORIGINAL_IF_WIDTH_UNKNOWN`. That is a 2000–4000 px PNG. `w=780/1280/1920` stay on those tokens (`title.test.js` “stamped logo snaps w onto 780 / 1280 / 1920”).
 

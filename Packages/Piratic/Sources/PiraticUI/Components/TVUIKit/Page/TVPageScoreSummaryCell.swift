@@ -9,9 +9,8 @@
 //
 //  What it draws is `ScoreSummaryCardContent`, the pointer platforms' own view, **as a still**
 //  (`ImageRenderer`), rendered on the next turn of the run loop. Hosting it live
-//  (`UIHostingConfiguration`) crashed at launch: the embedded page measures itself from inside
-//  SwiftUI's update (`TVEmbeddedPage.sizeThatFits` → `contentHeight(forWidth:)` →
-//  `layoutIfNeeded`), the hosted cell then updated a second view graph mid-update, and
+//  (`UIHostingConfiguration`) crashed at launch: the page then measured itself from inside
+//  SwiftUI's update (`sizeThatFits` → `layoutIfNeeded`), the hosted cell then updated a second view graph mid-update, and
 //  AttributeGraph aborted (`AG::precondition_failure`, measured on tvOS 27.2, 2026-11-09).
 //
 
@@ -40,8 +39,6 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
     highlight.layer.cornerCurve = .continuous
     imageView.contentMode = .topLeft
     for view in [highlight, imageView] {
-      view.frame = contentView.bounds
-      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
       contentView.addSubview(view)
     }
   }
@@ -71,6 +68,7 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    for view in [highlight, imageView] where view.frame != cardFrame { view.frame = cardFrame }
     if renderKey != renderedKey { scheduleRender() }
   }
 
@@ -80,9 +78,18 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
     highlight.backgroundColor = TVPagePlatter.restingFill
   }
 
+  /// The card at rest inside the envelope the row gives every info card.
+  private var cardFrame: CGRect {
+    guard bounds.width > 1, bounds.height > 1 else { return .zero }
+    let room = TVPageCellMetrics.cardRecipe(itemSize: bounds.size).artInsets
+    return bounds.inset(by: UIEdgeInsets(top: room.top, left: room.leading,
+                                         bottom: room.bottom, right: room.trailing))
+  }
+
   private var renderKey: String? {
-    guard let summary, bounds.width > 1, bounds.height > 1 else { return nil }
-    return "\(summary.hashValue)|\(bounds.size)|\(looksFocused)|\(traitCollection.userInterfaceStyle.rawValue)"
+    let size = cardFrame.size
+    guard let summary, size.width > 1, size.height > 1 else { return nil }
+    return "\(summary.hashValue)|\(size)|\(looksFocused)|\(traitCollection.userInterfaceStyle.rawValue)"
   }
 
   /// Never inside a layout pass: SwiftUI may be mid-update (see the file's header).
@@ -98,7 +105,7 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
 
   private func render() {
     guard let summary, let key = renderKey, key != renderedKey else { return }
-    let size = bounds.size
+    let size = cardFrame.size
     let padding = ScoreSummaryMetrics.padding
     let content = ScoreSummaryCardContent(summary: summary, highlighted: looksFocused,
                                           showsChevron: true, animatesIn: false)

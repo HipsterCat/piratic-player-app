@@ -327,8 +327,6 @@ struct SeasonsRailView: View {
   /// The series' own backdrop: the picture of an episode that has no still of its own
   /// yet (announced, or not on kino.pub) instead of an empty plate (Sasha, 2026-10-30).
   var seriesBackdropURL: URL? = nil
-  /// The show logo drawn centered above the season tabs. Rivulet's small title logo.
-  var titleLogoURL: URL? = nil
   /// A season's poster at a pixel width: the worker's `/img/poster/by/kinopub/{id}?s=`.
   /// Nil (no worker) falls back to TMDB's season poster. iOS / macOS season cards.
   var seasonPosterURL: ((_ seasonNumber: Int, _ pixelWidth: Int) -> URL?)? = nil
@@ -388,8 +386,6 @@ struct SeasonsRailView: View {
   var onSeasonVisible: ((Int) -> Void)? = nil
   /// A season kino.pub lacks came into view: TMDB's episodes of that TMDB season number.
   var onOfficialSeasonVisible: ((Int) -> Void)? = nil
-  /// The page scroll offset, in points. Menu uses it to decide whether to go home.
-  var onPageOffset: ((CGFloat) -> Void)? = nil
 #if !os(tvOS)
   /// Goes into a season (`Route.titleSeason`). Nil: its Info popup, as in previews.
   var onOpenSeason: ((SeasonCardInfo) -> Void)? = nil
@@ -412,9 +408,6 @@ struct SeasonsRailView: View {
   @Environment(\.displayScale) private var displayScale
   /// Playback push for TVUIKit rails and context-menu Play on every platform.
   @Environment(\.mediaNavigation) private var mediaNavigation
-#if os(tvOS)
-  @Environment(\.pageBackdropStage) private var backdropStage
-#endif
 #if os(macOS)
   @Environment(\.openWindow) private var openWindow
 #endif
@@ -476,10 +469,6 @@ struct SeasonsRailView: View {
   @State private var seasonExtras: [Int: SeasonInfoExtras] = [:]
 #if DEBUG
   @State private var debugOpenedEpisodeInfo = false
-#endif
-#if os(tvOS)
-  @State private var railFocus = RivuletSeasonRailFocus()
-  @State private var inspectedEpisodeID: Int?
 #endif
 #if !os(tvOS)
   /// The episode rail's own position — unlike the reader's proxy, moving it does not
@@ -1119,20 +1108,9 @@ struct SeasonsRailView: View {
 #if os(tvOS)
     // Tabs and episodes are one UIKit controller on tvOS: where the remote lands between
     // the hero, the tabs and the rail is the focus engine's call (`TVSeasonRail`).
-    // The Rivulet rail is the same place, with that app's tabs, divider and metadata.
-    Group {
-      if FeatureFlags.rivuletSeasonRail {
-        rivuletSeasonRail
-      } else {
-        seasonRail
-      }
-    }
+    seasonRail
     .infoPopup(Text(episodeInfoTitle),
-               isPresented: $showsEpisodeInfo, onDismiss: {
-      if let inspectedEpisodeID {
-        railFocus.restoreDescription(inspectedEpisodeID)
-      }
-    }, header: infoHeader, refreshKey: infoPopupKey) {
+               isPresented: $showsEpisodeInfo, header: infoHeader, refreshKey: infoPopupKey) {
       infoPopupBody
     }
     .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
@@ -2112,10 +2090,6 @@ struct SeasonsRailView: View {
       return episode.id == episodeID
     }
     guard let match else { return }
-#if os(tvOS)
-    // Focus goes back to the hero's synopsis, not to a card in the rail.
-    inspectedEpisodeID = nil
-#endif
     presentEpisodeInfo(entryID: match.id)
   }
 
@@ -2593,103 +2567,6 @@ struct SeasonsRailView: View {
 
   /// Below every rail entry's id (`RailEntry.id`), so a card never shares one.
   private static func seasonCardItemID(_ seasonID: Int) -> Int { -(3_000_000_000 + seasonID) }
-
-  /// Rivulet's season row: "Season N" tabs, an S2 divider, and the metadata plate.
-  /// Select on the still plays. Select on the text opens the info sheet.
-  private var rivuletSeasonRail: some View {
-    let content = rivuletRailContent
-    return RivuletSeasonRail(
-      tabs: content.tabs,
-      items: content.items,
-      entryByTab: Self.entryByTab(entries),
-      openingItemID: openingEntry(in: entries)?.id,
-      contentInset: TVHIGGrid.sideInset,
-      logoURL: titleLogoURL,
-      onPlay: { select(entryID: $0) },
-      onInspect: { id in
-        inspectedEpisodeID = id
-        railFocus.armReturn(to: id)
-        presentEpisodeInfo(entryID: id)
-      },
-      onTabSelected: { id in
-        if seasons.contains(where: { $0.id == id }) {
-          hydrate(around: id)
-        }
-      },
-      onFoldProgress: { progress in
-        backdropStage?.setFoldBlur(progress)
-      },
-      onPageOffset: onPageOffset,
-      focus: railFocus
-    )
-    .onAppear {
-      let seed = selectedTabID
-        ?? Self.preferredOpeningTabID(seasons: seasons)
-        ?? seasons.first?.id
-      if let seed { hydrate(around: seed) }
-    }
-  }
-
-  private var rivuletRailContent: (tabs: [RivuletRailTab], items: [RivuletRailItem]) {
-    let railTabs = tabs.map { tab in
-      let label = tab.first == tab.last
-        ? String(format: "MediaItem_SeasonSingle".localized, tab.first)
-        : String(format: "MediaItem_SeasonsRange".localized, tab.first, tab.last)
-      let divider = tab.first == tab.last ? "S\(tab.first)" : "S\(tab.first)–\(tab.last)"
-      return RivuletRailTab(id: tab.id, label: label, divider: divider)
-    }
-    let dividers = Dictionary(uniqueKeysWithValues: railTabs.map { ($0.id, $0.divider) })
-    let rating = externalMetadata.ageRating.flatMap { $0.isEmpty ? nil : $0 }
-    return (railTabs, entries.map { rivuletItem($0, divider: dividers[$0.tabID] ?? "", rating: rating) })
-  }
-
-  private func rivuletItem(_ entry: RailEntry, divider: String, rating: String?) -> RivuletRailItem {
-    switch entry {
-    case .playable(let season, let episode, let schedule):
-      let schedule = railSchedule(schedule, for: episode, in: season)
-      let name = Self.displayTitle(episode: episode, schedule: schedule)
-      // Same listItem ruleset as TVUIKit / MediaCard — «7. Name» / «7 серия».
-      let title = EpisodeText(season: nil, number: episode.number,
-                              name: name.isEmpty ? nil : name).text(for: .episodeTile)
-      let dateCaption = schedule?.airDate.map { Self.absoluteAirDate($0, now: Date()) }
-      let duration = episode.duration >= 60 ? RuntimeText(seconds: episode.duration).text(for: .timeBadge) : nil
-      // Worker `s=` is the kino.pub season index, never a year-in-the-title
-      // (displaySeason → 2006 for title 17262 → not_found).
-      let still = stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
-      let kinopubStill = episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail)
-      return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: still,
-                             fallbackStillURL: still == kinopubStill ? nil : kinopubStill,
-                             duration: duration,
-                             eyebrow: "",
-                             title: title,
-                             year: dateCaption, rating: rating,
-                             progress: episode.watchProgress.resumeFraction)
-    case .unavailable(_, let schedule):
-      let title = EpisodeText(season: nil, number: schedule.episodeNumber,
-                              name: EpisodeTitle.meaningful(schedule.name))
-        .text(for: .episodeTile)
-      return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider,
-                             stillURL: schedule.still ?? seriesBackdropURL, duration: nil,
-                             eyebrow: "",
-                             title: title,
-                             year: schedule.airDate.map { String(Calendar.current.component(.year, from: $0)) },
-                             rating: rating, progress: nil)
-    case .placeholder(_, let episode):
-      return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: nil, duration: nil,
-                             eyebrow: EpisodeText(season: nil, number: episode.number).formatted(.long).uppercased(),
-                             title: EpisodeText(season: nil, number: episode.number).formatted(.long),
-                             year: nil, rating: nil, progress: nil)
-    case .missingSeasons(let from, let to, _, _, _):
-      return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: nil, duration: nil,
-                             eyebrow: "", title: String(format: "MediaItem_SeasonsRange".localized, from, to),
-                             year: nil, rating: nil, progress: nil)
-    case .upcomingSeason(let number, _, let year, let poster):
-      return RivuletRailItem(id: entry.id, tabID: entry.tabID, divider: divider, stillURL: poster, duration: nil,
-                             eyebrow: "", title: String(format: "MediaItem_SeasonSingle".localized, number),
-                             year: year.map(String.init),
-                             rating: nil, progress: nil)
-    }
-  }
 
   /// «Сезон» before the tabs; one season is not a choice, so its line says which.
   private func seasonTitle(tabs: [SeasonTab]) -> String {
