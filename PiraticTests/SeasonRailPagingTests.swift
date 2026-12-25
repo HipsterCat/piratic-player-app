@@ -198,4 +198,21 @@ final class SeasonRailPagingTests: XCTestCase {
     unknown.seasonSummaries = [SeasonSummary(seasonNumber: 4)]
     XCTAssertNil(SeasonsRailView.announcedSeason(after: 3, metadata: unknown, now: now))
   }
+
+  /// A page built from TMDB lists the announced season among its own («Брачный токсин» 2).
+  func testOnlyASeasonWithNothingOutHasAPremiereAhead() {
+    let now = Date()
+    let past = now.addingTimeInterval(-86_400 * 90)
+    let ahead = now.addingTimeInterval(86_400 * 11)
+    var meta = TitleMetadata()
+    meta.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 13, airDate: past),
+                            SeasonSummary(seasonNumber: 2, episodeCount: 1, airDate: ahead)]
+    XCTAssertEqual(SeasonsRailView.premiereAhead(of: 2, metadata: meta, now: now)?.date, ahead)
+    XCTAssertNil(SeasonsRailView.premiereAhead(of: 1, metadata: meta, now: now))
+
+    // Season 2 on the air: its next episode is ahead, its first is not.
+    meta.seasonSummaries[1].airDate = past
+    meta.nextEpisode = EpisodeRef(seasonNumber: 2, episodeNumber: 5, airDate: ahead)
+    XCTAssertNil(SeasonsRailView.premiereAhead(of: 2, metadata: meta, now: now))
+  }
 }
