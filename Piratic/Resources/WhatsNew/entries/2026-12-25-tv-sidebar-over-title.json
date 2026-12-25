@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tvos"],
+  "ru": [
+    "Раздел, выбранный в боковом меню, сразу виден, даже если была открыта страница фильма или сериала"
+  ],
+  "en": [
+    "A section picked in the sidebar now shows at once, even with a movie or series page open"
+  ]
+}
