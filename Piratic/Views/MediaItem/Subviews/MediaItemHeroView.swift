@@ -995,6 +995,9 @@ struct MediaItemHeroView: View {
   /// When the next episode of the season kino.pub is on comes out — ahead, or aired and
   /// not uploaded yet (`MediaItemModel.awaitedEpisodeAirDate`). Drives Follow-as-primary.
   var awaitedEpisodeAirDate: Date? = nil
+  /// Nothing to play from until Кинопаб's details come (`MediaItemModel.playAwaitsDetails`):
+  /// Play stands in its place with the spinner, and a press waits.
+  var playAwaitsDetails: Bool = false
   /// TMDB's name and overview of the episode Play opens (`MediaItemModel.primaryEpisodeSchedule`).
   var primaryEpisodeSchedule: EpisodeSchedule? = nil
   /// `Season.id` → the number the chips show, once the episode grid has aligned.
@@ -4629,7 +4632,7 @@ struct MediaItemHeroView: View {
       promoteFollow: promote,
       versions: versionPills,
       choosesVersion: choosesKinoPubVersion,
-      loading: loadingActions,
+      loading: playWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
       // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
       // lists the services and the sources that play here (Sasha, 2026-12-14).
@@ -4700,6 +4703,11 @@ struct MediaItemHeroView: View {
     if downloadPhase == .downloaded { return true }
     if case .resume = mediaItem.playbackButtonContent { return true }
     return false
+  }
+
+  /// A download and a connected source play without Кинопаб's details.
+  private var playWaits: Bool {
+    playAwaitsDetails && downloadPhase != .downloaded && continuingSource == nil
   }
 
   /// The other source «Продолжить» goes on in: the one last picked in «Выберите версию»,
@@ -5029,7 +5037,7 @@ struct MediaItemHeroView: View {
     } else {
       let target = playTarget(for: appearance.id)
       PlayerLink(route: linkProvider.player(for: target), item: target, mode: .media,
-                 zoomsFromLabel: false) {
+                 zoomsFromLabel: false, isReady: !playWaits) {
         MediaActionLabel(appearance)
           .frame(minWidth: playMinWidth(appearance))
       }
@@ -5629,7 +5637,11 @@ struct MediaItemHeroView: View {
       button.press = { _ in showsVersionPicker = true }
     } else {
       button.hint = "Starts playback".localized
-      button.press = { source in tvOpen(linkProvider.player(for: playTarget(for: id)), from: source) }
+      let waits = playWaits
+      button.press = { source in
+        guard !waits else { return }
+        tvOpen(linkProvider.player(for: playTarget(for: id)), from: source)
+      }
     }
   }
 

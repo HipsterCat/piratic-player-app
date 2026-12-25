@@ -117,6 +117,8 @@ final class SearchSuggestions {
   private(set) var answeredQuery = ""
 
   @ObservationIgnored private var items: [String: MediaItem] = [:]
+  /// The picked row as the item its page opens on, by its Kinopub id.
+  @ObservationIgnored private var picked: (id: Int, title: SearchSuggestion, found: CatalogTitle?)?
   @ObservationIgnored private var task: Task<Void, Never>?
 
   /// Long enough that a word typed at speed is one question, short enough not to be felt.
@@ -218,14 +220,24 @@ final class SearchSuggestions {
   func route(for suggestion: SearchSuggestion, signedIn: Bool) async -> Route? {
     switch suggestion.source {
     case .kinopub(let id):
+      picked = (id, suggestion, nil)
       return .detailsById(id)
     case .tmdb(let key):
       let item = items[key]
-      if signedIn, let id = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key]?.kinopubIDs.first {
+      if signedIn, let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key],
+         let id = found.kinopubIDs.first {
+        picked = (id, suggestion, found)
         return .detailsById(id)
       }
       return item.map { .details($0) }
     }
+  }
+
+  func standIn(for itemID: Int, images: TitleImageRoute) -> MediaItem? {
+    guard let picked, picked.id == itemID else { return nil }
+    return picked.found.flatMap { MediaItemModel.standIn(for: itemID, title: $0, images: images) }
+      ?? MediaItemModel.standIn(for: itemID, title: picked.title.title, originalTitle: picked.title.originalTitle,
+                                year: picked.title.year, isSeries: picked.title.isSeries, images: images)
   }
 }
 #endif

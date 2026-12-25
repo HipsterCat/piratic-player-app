@@ -85,6 +85,21 @@ final class SearchTabs {
     searches[tab] = search
     return search
   }
+
+  /// A Kinopub title some search has found, as the item its page opens on: the page draws
+  /// what the card said instead of waiting for Kinopub's details.
+  func standIn(for itemID: Int, images: TitleImageRoute) -> MediaItem? {
+    guard itemID > 0 else { return nil }
+    for search in [TitleSearch.shared] + searches.values {
+      if let title = search.linkedTitle(kinopubID: itemID),
+         let item = MediaItemModel.standIn(for: itemID, title: title, images: images) { return item }
+    }
+#if os(macOS)
+    return SearchSuggestions.shared.standIn(for: itemID, images: images)
+#else
+    return nil
+#endif
+  }
 }
 
 extension TitleSearch {

@@ -1368,7 +1368,11 @@ final class MediaItemModel: PlaybackTitle {
     showKnownBookmarks()
     followBookmarkFolders()
     seedFromKeptCopy()
-    startMetadataAheadOfKinopub()
+    if lacksOpeningCopy {
+      trackPageTask(.load) { model in await model.paintFromWorkerAheadOfKinopub() }
+    } else {
+      startMetadataAheadOfKinopub()
+    }
     trackPageTask(.load) { model in
       await model.loadKinopubDetails(shelvesKept: shelvesKept)
     }
@@ -1593,6 +1597,37 @@ final class MediaItemModel: PlaybackTitle {
     metadataAheadOfKinopub = (Self.metadataAskKey(known), task)
   }
 
+  /// Nothing to draw the page from, or a stand-in with no id our sources could be asked by
+  /// (a row of the Mac search field's drop-down).
+  private var lacksOpeningCopy: Bool {
+    guard !itemLoaded, !kinopubDetailsMissing else { return false }
+    return !hasPaintedItem
+      || (mediaItem.createdAt == 0 && (mediaItem.imdb ?? 0) == 0 && (mediaItem.kinopoisk ?? 0) == 0)
+  }
+
+  /// Painted from a stand-in (never one of Кинопаб's own cards, which are dated), with no
+  /// files or episodes in it: Play has nothing to start until the details come.
+  var playAwaitsDetails: Bool {
+    guard !isExternal, hasPaintedItem, !itemLoaded, !kinopubDetailsMissing, !loadFailed else { return false }
+    return mediaItem.createdAt == 0 && (mediaItem.videos?.isEmpty ?? true) && (mediaItem.seasons?.isEmpty ?? true)
+  }
+
+  /// **A page opened by its id alone does not wait for Кинопаб either**: the worker names the
+  /// title beside `/v1/items`. Asked only once that call had failed, it left the page plain
+  /// black for as long as Кинопаб took: a title opened from search (Sasha, 2026-12-25).
+  private func paintFromWorkerAheadOfKinopub() async {
+    let standIn = await workerStandIn()
+    guard !Task.isCancelled, lacksOpeningCopy, !loadFailed else { return }
+    if let standIn {
+      withTransaction(\.disablesAnimations, true) {
+        mediaItem = standIn
+        isWatched = viewerState(of: standIn).isWatched
+        isInWatchlist = viewerState(of: standIn).isFollowing ?? false
+      }
+    }
+    startMetadataAheadOfKinopub()
+  }
+
   /// This title's last full copy, when the page opened on a thinner card: this session's
   /// (`LocalWatchProgressStore`) or the Continue Watching payload kept on disk (≤ 6 h). It
   /// carries seasons, episodes and runtimes, so the episode grid and the skip times are
@@ -1657,22 +1692,51 @@ final class MediaItemModel: PlaybackTitle {
   private func workerStandIn() async -> MediaItem? {
     guard mediaItemId > 0, let lookup = metadataService.catalogTitles,
           let title = await lookup.byKinopub(mediaItemId) else { return nil }
+    return Self.standIn(for: mediaItemId, title: title, images: metadataService.images,
+                        seriesIfUnsaid: hasPaintedItem && mediaItem.isEpisodic)
+  }
+
+  /// The worker's row of a title as the item its page opens on. Nil when it has no name.
+  /// A new row may not say film or series yet (`kind` null): TMDB's id does, else what the
+  /// page was drawn as already (`seriesIfUnsaid`).
+  static func standIn(for itemID: Int, title: CatalogTitle, images: TitleImageRoute,
+                      seriesIfUnsaid: Bool = false) -> MediaItem? {
     let names = [title.title?.ru, title.title?.original].compactMap { $0 }
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     guard let name = names.first else { return nil }
     let original = title.title?.original?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let full = original.isEmpty || original == name ? name : "\(name) / \(original)"
-    let poster = metadataService.images.url(.poster, kinopubID: mediaItemId, imdb: nil, width: 500)?
+    let poster = images.url(.poster, kinopubID: itemID, imdb: nil, width: 500)?
       .absoluteString ?? ""
-    let isSeries = title.kind == "show"
+    let isSeries = title.kind.map { $0 == "show" }
+      ?? title.ids["tmdb"].map { $0.hasPrefix("tv/") } ?? seriesIfUnsaid
     return MediaItem(
-      id: mediaItemId, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
+      id: itemID, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
       year: title.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
       duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
       imdb: title.ids["imdb"].flatMap { Int($0.dropFirst(2)) },
       imdbRating: title.ratings["imdb"]?.value, imdbVotes: title.ratings["imdb"]?.votes,
       kinopoisk: title.ids["kinopoisk"].flatMap(Int.init),
       kinopoiskRating: title.ratings["kinopoisk"]?.value, kinopoiskVotes: title.ratings["kinopoisk"]?.votes,
+      rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
+      posters: Posters(small: poster, medium: poster, big: poster),
+      trailer: nil, finished: false, advert: false, poorQuality: false,
+      createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
+      bookmarks: nil, seasons: nil, videos: nil)
+  }
+
+  /// A title known by its names and year alone, until the worker or Кинопаб says more.
+  static func standIn(for itemID: Int, title: String, originalTitle: String?, year: Int?, isSeries: Bool,
+                      images: TitleImageRoute) -> MediaItem {
+    let original = originalTitle ?? ""
+    let poster = images.url(.poster, kinopubID: itemID, imdb: nil, width: 500)?.absoluteString ?? ""
+    return MediaItem(
+      id: itemID, type: isSeries ? "serial" : "movie", subtype: "",
+      title: original.isEmpty || original == title ? title : "\(title) / \(original)",
+      year: year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
+      duration: Duration(average: 0, total: 0), langs: 0, quality: 0, plot: "",
+      imdb: nil, imdbRating: nil, imdbVotes: nil,
+      kinopoisk: nil, kinopoiskRating: nil, kinopoiskVotes: nil,
       rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
       posters: Posters(small: poster, medium: poster, big: poster),
       trailer: nil, finished: false, advert: false, poorQuality: false,

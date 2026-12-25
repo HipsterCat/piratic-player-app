@@ -257,8 +257,9 @@ struct RouteDestination: View {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from, else what
-      // «Календарь» knows of a followed series.
+      // «Календарь» knows of a followed series, or what search found.
       let known = knownItem ?? SubscriptionCalendar.shared.standIn(for: id)
+        ?? SearchTabs.shared.standIn(for: id, images: appContext.metadataService.images)
       let model = MediaItemModel(mediaItemId: id,
                                  knownItem: known.map(WatchingListCache.shared.reconciled),
                                  itemsService: appContext.contentService,
