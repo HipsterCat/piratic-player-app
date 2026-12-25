@@ -596,7 +596,7 @@ enum CreditWording {
   /// do there when the app has a word for it, else TMDB's.
   private static func selfLine(_ name: String?, gender: PersonGender?, compact: Bool = false) -> String? {
     guard let name,
-          let head = name.range(of: #"^(archive( footage)?\s*/\s*)?(self|himself|herself|themselves)(\s*[-–—:/,]\s*|$)"#,
+          let head = name.range(of: #"^(archive( footage)?\s*/\s*)?(self|himself|herself|themselves)(\s*[:/,]\s*|\s+[-–—]\s*|[-–—]\s+|$)"#,
                                 options: [.regularExpression, .caseInsensitive])
     else { return nil }
     let base = "Person_AsSelf".localized

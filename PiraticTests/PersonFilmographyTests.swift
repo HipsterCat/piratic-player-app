@@ -367,6 +367,7 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(CreditWording.castCaption("Herself - Judge Mentor"),
                    "Person_AsSelf".localized + " · Judge Mentor")
     XCTAssertEqual(CreditWording.castCaption("Selfie Guy"), "Selfie Guy")
+    XCTAssertEqual(CreditWording.castCaption("Self-Help Guru"), "Self-Help Guru")
     XCTAssertEqual(PersonFilmography.characterTitle("Self - Honoree"),
                    "Person_AsSelf".localized + " · " + "Person_Self_Honoree".localized)
     XCTAssertEqual(PersonFilmography.characterTitle("Self - Nominee / Presenter", gender: .female),
