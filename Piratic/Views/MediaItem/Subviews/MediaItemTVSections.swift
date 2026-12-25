@@ -203,8 +203,10 @@ enum MediaItemTVSections {
     items += offers.map { offer in
       var detail: String?
       if case .found(let said, _)? = input.online[offer.provider.id] { detail = said }
-      if input.signInNeeded.contains(offer.provider.id) { detail = "WatchOffer_SignInNeeded".localized }
-      let lines = [detail ?? WatchOfferText.line(offer, country: input.watchCountry)]
+      let needsSignIn = input.signInNeeded.contains(offer.provider.id)
+      if needsSignIn { detail = "WatchOffer_SignInNeeded".localized }
+      let quality = needsSignIn ? nil : offer.quality.map { $0 >= 2160 ? "4K" : "\($0)p" }
+      let lines = [detail ?? WatchOfferText.line(offer, country: input.watchCountry), quality]
         .compactMap { $0 }.filter { !$0.isEmpty }
       return .info(.track(TVPageInfoCard.Track(
         id: ID.watchPrefix + offer.provider.id,
