@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "ru": [
+    "Карточки «Продолжить» с Plex и Jellyfin показывают кадр серии и не пишут единственный сезон"
+  ],
+  "en": [
+    "Continue cards from Plex and Jellyfin show the episode's still and skip a sole season's number"
+  ]
+}
