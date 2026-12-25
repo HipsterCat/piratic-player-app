@@ -191,13 +191,26 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       install()
     }
 
+    /// Every accessory is the same circle, whatever its symbol's proportions.
+    private static let side: CGFloat = 66
+
     /// The tab bar's own glyph tabs (Search, Settings) are plain symbols that light up under
-    /// focus; a plain button configuration is the same shape.
+    /// focus; a plain button configuration is the same shape. The ink is set by hand: the
+    /// button otherwise takes the bar's tint, which stays white in the light theme.
     private static func makeButton() -> UIButton {
       var configuration = UIButton.Configuration.plain()
-      configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .headline)
+      configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .headline, scale: .small)
       configuration.cornerStyle = .capsule
+      configuration.contentInsets = .zero
       let button = UIButton(configuration: configuration)
+      button.configurationUpdateHandler = { button in
+        // The focused platter is white in both themes.
+        button.configuration?.baseForegroundColor = button.isFocused ? .black : .label
+      }
+      NSLayoutConstraint.activate([
+        button.widthAnchor.constraint(equalToConstant: side),
+        button.heightAnchor.constraint(equalToConstant: side)
+      ])
       button.showsMenuAsPrimaryAction = true
       return button
     }

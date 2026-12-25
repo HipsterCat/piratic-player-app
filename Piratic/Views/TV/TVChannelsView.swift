@@ -60,38 +60,41 @@ struct TVChannelsView: View {
           .presentationBackground(.thickMaterial)
       }
       // The page's buttons in the top bar, as the Mac's toolbar has them (Sasha 2026-12-17):
-      // the order, then add. Order only once there are channels to order.
+      // the order left of the tabs, add right of them (Sasha 2026-12-25). Order only once
+      // there are channels to order.
       .background {
-        TVTabBarAccessory(items: barItems)
-          .frame(width: 0, height: 0)
+        ZStack {
+          TVTabBarAccessory(edge: .leading, items: isEmptyPage ? [] : [sortItem])
+          TVTabBarAccessory(edge: .trailing, items: [addItem])
+        }
+        .frame(width: 0, height: 0)
       }
     }
   }
 
   private var isEmptyPage: Bool { !hasKinoPub && sources.channelSources.isEmpty }
 
-  private var barItems: [TVTabBarAccessory.Item] {
-    var items: [TVTabBarAccessory.Item] = []
-    if !isEmptyPage {
-      let current = sort
-      items.append(.init(id: "piratic.tv.sort", systemImage: "arrow.up.arrow.down",
-                         accessibilityLabel: "Sort_By".localized, menuSignature: "\(current.rawValue)-\(hasKinoPub)") {
-        UIMenu(title: "Sort_By".localized, options: .singleSelection, children: TVChannelSort.allCases.map { option in
-          UIAction(title: option.title(hasKinoPub: hasKinoPub), state: option == current ? .on : .off) { _ in
-            UserDefaults.standard.set(option.rawValue, forKey: TVChannelSort.storageKey)
-          }
-        })
+  private var sortItem: TVTabBarAccessory.Item {
+    let current = sort
+    return .init(id: "piratic.tv.sort", systemImage: "arrow.up.arrow.down",
+                 accessibilityLabel: "Sort_By".localized, menuSignature: "\(current.rawValue)-\(hasKinoPub)") {
+      UIMenu(title: "Sort_By".localized, options: .singleSelection, children: TVChannelSort.allCases.map { option in
+        UIAction(title: option.title(hasKinoPub: hasKinoPub), state: option == current ? .on : .off) { _ in
+          UserDefaults.standard.set(option.rawValue, forKey: TVChannelSort.storageKey)
+        }
       })
     }
-    items.append(.init(id: "piratic.tv.add", systemImage: "plus",
-                       accessibilityLabel: "TVSource_AddMenu".localized, menuSignature: "") {
+  }
+
+  private var addItem: TVTabBarAccessory.Item {
+    .init(id: "piratic.tv.add", systemImage: "plus",
+          accessibilityLabel: "TVSource_AddMenu".localized, menuSignature: "") {
       UIMenu(title: "TVSource_AddMenu".localized, children: TVSource.Kind.allCases.map { kind in
         UIAction(title: kind.title, image: UIImage(systemName: kind.systemImage)) { _ in
           adding = kind
         }
       })
-    })
-    return items
+    }
   }
 
   private func page(at date: Date) -> some View {
