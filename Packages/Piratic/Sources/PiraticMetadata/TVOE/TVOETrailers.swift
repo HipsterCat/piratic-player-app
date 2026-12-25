@@ -218,6 +218,18 @@ public struct HeroTrailerRef: Sendable, Hashable {
   /// ivi's and film.ru's are plain MP4 files; film.ru's come through the worker, whose
   /// address (`/v1/trailers/filmru?f=…`) has no extension.
   public var isHLS: Bool { source != "filmru" && url.pathExtension.lowercased() != "mp4" }
+
+  public init(source: String, url: URL, hasSound: Bool, startSeconds: Double, expires: Date?,
+              language: String?, name: String? = nil, stillURL: URL? = nil) {
+    self.source = source
+    self.url = url
+    self.hasSound = hasSound
+    self.startSeconds = startSeconds
+    self.expires = expires
+    self.language = language
+    self.name = name
+    self.stillURL = stillURL
+  }
 }
 
 /// Which trailer a title's heroes play, as chosen by hand (`POST /admin/kinopub/{id}/trailer`).
@@ -236,6 +248,12 @@ public struct TrailerOptions: Sendable, Hashable {
   /// Every trailer the worker found, for the menu.
   public let all: [HeroTrailerRef]
   public let choice: TrailerChoice
+
+  public init(play: [HeroTrailerRef], all: [HeroTrailerRef], choice: TrailerChoice) {
+    self.play = play
+    self.all = all
+    self.choice = choice
+  }
 }
 
 /// `{ trailers: [{ source, url, sound, start, expires, language, name, still }] }`, each field lenient.
