@@ -120,6 +120,30 @@ final class TraktSourceTests: XCTestCase {
     XCTAssertEqual(review.helpfulVotes, 14)
   }
 
+  /// Must, Yandex and Okko send the author's score and no tone: all of them read as neutral
+  /// (Слово пацана, 2026-12-25: 98 % of 41). A review with neither is counted, not toned.
+  func testToneComesFromTheAuthorsScore() {
+    func review(_ author: String, _ rating: Int?, sentiment: String? = nil) -> Review {
+      Review(author: author, title: "", body: "Отзыв", sentiment: sentiment, source: .must, authorRating: rating)
+    }
+    let reviews = [review("a", 9), review("b", 7), review("c", 5), review("d", 2), review("e", nil),
+                   review("f", 9, sentiment: "NEGATIVE")]
+    XCTAssertEqual(reviews.map(\.tone), [.positive, .positive, .neutral, .negative, nil, .negative])
+    XCTAssertEqual(ReviewsSummary(total: 6, tonesOf: reviews),
+                   ReviewsSummary(total: 6, positive: 2, negative: 2, neutral: 1))
+  }
+
+  /// One count for the viewers' card and the list: a source's own total, else what we hold.
+  func testReviewCountTakesEachSourcesOwnTotal() {
+    var meta = TitleMetadata()
+    meta.reviews = [Review(author: "m", title: "", body: "x", source: .must),
+                    Review(author: "y1", title: "", body: "x", source: .yandex),
+                    Review(author: "y2", title: "", body: "x", source: .yandex),
+                    Review(author: "k", title: "", body: "x")]
+    meta.reviewTotals = [.must: 339, .kinopoisk: 175, .trakt: 4]
+    XCTAssertEqual(meta.reviewCount, 339 + 2 + 175, "Trakt's comments are not among the reviews")
+  }
+
   func testTraktReviewsFollowKinopoisksAndJoinTheCounts() {
     var kinopoisk = TitleMetadata()
     kinopoisk.reviews = [Review(author: "КП", title: "", body: "Отзыв", sentiment: "POSITIVE")]

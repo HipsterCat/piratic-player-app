@@ -20246,6 +20246,23 @@
         }
       }
     },
+    "MediaItem_RatingFilmRuCritics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Film.ru editors"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Редакция Film.ru"
+          }
+        }
+      }
+    },
     "MediaItem_RatingKinopoiskCritics" : {
       "extractionState" : "manual",
       "localizations" : {

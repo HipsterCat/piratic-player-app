@@ -125,11 +125,15 @@ public final class CriticsLiveRatingsSource: MetadataSource, Sendable {
                                  tones: tones(positive: users.positive, mixed: users.mixed, negative: users.negative)))
     }
     // film.ru's viewers, out of 10, with their 1…10 bars (Sasha, 2026-12-06).
-    if let filmRu = dto.filmRu, filmRu.value > 0, filmRu.value <= 10 {
-      var rating = ExternalRating(kind: .filmRu, value: filmRu.value, votes: filmRu.votes.map { Self.bounded($0) },
+    if let filmRu = dto.filmRu, let value = filmRu.value, value > 0, value <= 10 {
+      var rating = ExternalRating(kind: .filmRu, value: value, votes: filmRu.votes.map { Self.bounded($0) },
                                   url: filmRu.url.flatMap(URL.init(string:)))
       rating.distribution = Self.bars(filmRu.distribution, count: 10)
       list.append(rating)
+    }
+    // Its own reviewers' score, under «Критики» (Sasha, 2026-12-25).
+    if let critics = dto.filmRu?.critics, critics.value > 0, critics.value <= 10 {
+      list.append(ExternalRating(kind: .filmRuCritics, value: critics.value, url: critics.url.flatMap(URL.init(string:))))
     }
     if let ebert = dto.rogerEbert, ebert.stars > 0 {
       list.append(ExternalRating(kind: .rogerEbert, value: ebert.stars, url: ebert.url.flatMap(URL.init(string:))))
@@ -285,19 +289,28 @@ struct CriticsLiveDTO: Decodable, Sendable {
   }
   struct FilmRu: Decodable, Sendable {
     let url: String?
-    let value: Double
+    /// Nil where film.ru reviewed the title and its viewers have not rated it.
+    let value: Double?
     let votes: Int?
     let distribution: [Int]?
+    let critics: Critics?
 
-    enum CodingKeys: String, CodingKey { case url, value, votes, distribution }
+    /// «Оценка авторов рецензий», of 10, with the review's address.
+    struct Critics: Decodable, Sendable {
+      let url: String?
+      let value: Double
+    }
+
+    enum CodingKeys: String, CodingKey { case url, value, votes, distribution, critics }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
       url = try c.decodeIfPresent(String.self, forKey: .url)
-      value = try c.decode(Double.self, forKey: .value)
+      value = try c.decodeIfPresent(Double.self, forKey: .value)
       votes = try c.decodeIfPresent(Int.self, forKey: .votes)
       // The bars are extra: an odd shape drops only them, never the score.
       distribution = try? c.decodeIfPresent([Int].self, forKey: .distribution)
+      critics = try? c.decodeIfPresent(Critics.self, forKey: .critics)
     }
   }
   struct RogerEbert: Decodable, Sendable {

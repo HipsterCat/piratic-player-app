@@ -623,6 +623,28 @@ public struct Review: Sendable, Hashable, Identifiable {
   }
 
   public var isFromTrakt: Bool { source == .trakt }
+
+  /// How a review was meant.
+  public enum Tone: Sendable, Hashable {
+    case positive, neutral, negative
+
+    /// The author's own score of the title, 1…10: 7 and up is praise, 4 and below is not.
+    public init?(rating: Int?) {
+      guard let rating, rating > 0 else { return nil }
+      self = rating >= 7 ? .positive : rating <= 4 ? .negative : .neutral
+    }
+  }
+
+  /// The source's word for it, else the author's own score (Must, Yandex and Okko send only
+  /// that). Nil with neither: such a review is counted, but not as a neutral one.
+  public var tone: Tone? {
+    switch sentiment?.uppercased() {
+    case "POSITIVE": .positive
+    case "NEGATIVE": .negative
+    case "NEUTRAL": .neutral
+    default: Tone(rating: authorRating)
+    }
+  }
 }
 
 /// A score another catalogue publishes: Trakt's own and the ones it relays (Rotten
@@ -682,6 +704,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case metacriticUser
     /// film.ru's viewers, 0…10, with votes, through our worker.
     case filmRu
+    /// film.ru's own reviewers («Оценка авторов рецензий»), 0…10, no count, through our worker.
+    case filmRuCritics
     /// AniLibria's viewers, 0…10, with votes. Anime only, through our worker.
     case aniLibria
     /// Simkl's viewers, 0…10, with votes, through our worker (`/v1/ratings/simkl`).
@@ -744,7 +768,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
     case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .shikimori, .aniDB,
-         .metacriticUser, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail: value
+         .metacriticUser, .filmRu, .filmRuCritics, .aniLibria, .simkl, .wetrakr, .kinoMail: value
     }
   }
 
@@ -1025,6 +1049,15 @@ public struct ReviewsSummary: Sendable, Hashable {
     self.positive = positive
     self.negative = negative
     self.neutral = neutral
+  }
+
+  /// The tones of `reviews` themselves; one with no tone is in none of the three.
+  public init(total: Int, tonesOf reviews: [Review]) {
+    let tones = reviews.compactMap(\.tone)
+    self.init(total: total,
+              positive: tones.filter { $0 == .positive }.count,
+              negative: tones.filter { $0 == .negative }.count,
+              neutral: tones.filter { $0 == .neutral }.count)
   }
 
   public var isEmpty: Bool { total <= 0 && positive <= 0 && negative <= 0 && neutral <= 0 }
@@ -1632,11 +1665,22 @@ public struct TitleMetadata: Sendable {
   static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must, .yandex, .soap4me, .okko]
 
   private static func summary(of reviews: [Review]) -> ReviewsSummary {
-    let tones = reviews.map { $0.sentiment?.uppercased() }
-    let positive = tones.filter { $0 == "POSITIVE" }.count
-    let negative = tones.filter { $0 == "NEGATIVE" }.count
-    return ReviewsSummary(total: reviews.count, positive: positive, negative: negative,
-                          neutral: reviews.count - positive - negative)
+    ReviewsSummary(total: reviews.count, tonesOf: reviews)
+  }
+
+  /// How many reviews the title has: each source's own count where it gives one, else how many
+  /// of its reviews we hold. The number beside «Рецензии» and on the viewers' card.
+  public var reviewCount: Int {
+    max(Self.reviewCount(of: reviews, totals: reviewTotals), reviewsSummary?.total ?? 0)
+  }
+
+  /// Only sources with a review among `reviews` are counted.
+  public static func reviewCount(of reviews: [Review], totals: [MetadataSourceID: Int]) -> Int {
+    Dictionary(grouping: reviews) { review -> MetadataSourceID in
+      guard let source = review.source, source != .kinopoiskProxy else { return .kinopoisk }
+      return source
+    }
+    .reduce(0) { $0 + max($1.value.count, totals[$1.key] ?? 0) }
   }
 
   /// Prefer existing name order; fill character / ids / episode counts from the overlay.
