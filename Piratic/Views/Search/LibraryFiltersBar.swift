@@ -535,25 +535,23 @@ struct LibraryFilterGlassStyle: ViewModifier {
 //              /* */ .buttonStyle(.glass)
             .buttonStyle(.bordered)
         }
-      } else if isProminent {
-        content.piraticSelectedGlassButton()
       } else {
 #if os(macOS)
         // On the Mac `.buttonStyle(.glass)` over a page draws a solid light-grey slab, not
         // the dark rimmed glass the toolbar gives its Sort beside it (Sasha, 2026-12-02):
-        // the glass surface itself, under a plain button.
+        // the glass surface itself. One style picked or not: the system's prominent button
+        // was a third lower, so a chip shrank when picked (Sasha, 2026-12-25).
         content
-          // Borderless keeps the pop-up's ⌄ that the toolbar's Sort shows; plain lost it.
-          .buttonStyle(.borderless)
+          .buttonStyle(MacFilterChipStyle(isProminent: isProminent))
           .menuIndicator(.visible)
-          .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
-          .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
-          .contentShape(.capsule)
-          .piraticGlass(in: .capsule, interactive: true)
 #else
-        content
-          // System glass — required for accessory-bar filter chips (UI Lab path).
-          .buttonStyle(.glass)
+        if isProminent {
+          content.piraticSelectedGlassButton()
+        } else {
+          content
+            // System glass — required for accessory-bar filter chips (UI Lab path).
+            .buttonStyle(.glass)
+        }
 #endif
       }
     }
@@ -565,6 +563,44 @@ struct LibraryFilterGlassStyle: ViewModifier {
 #endif
   }
 }
+
+#if os(macOS)
+/// A chip's glass capsule on the Mac, the same size picked and not. The padding is inside
+/// the button, so the whole capsule takes the click.
+private struct MacFilterChipStyle: ButtonStyle {
+  let isProminent: Bool
+
+  func makeBody(configuration: Configuration) -> some View {
+    Chip(configuration: configuration, isProminent: isProminent)
+  }
+
+  private struct Chip: View {
+    let configuration: ButtonStyleConfiguration
+    let isProminent: Bool
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+      let solid = reduceTransparency || contrast == .increased
+      // Glass drops its tint in an inactive window: the label goes back to the page's ink.
+      let onTint = isProminent && (appearsActive || solid)
+      let ink: Color = onTint ? (colorScheme == .dark ? .black : .white) : .primary
+      configuration.label
+        .foregroundStyle(ink)
+        .padding(.horizontal, LibraryFilterMetrics.chipHorizontalPadding)
+        .padding(.vertical, LibraryFilterMetrics.chipVerticalPadding)
+        .contentShape(.capsule)
+        .piraticGlass(in: .capsule,
+                      tint: isProminent ? Color.primary.opacity(solid ? 1 : 0.9) : nil,
+                      interactive: true)
+        .opacity(isEnabled ? 1 : 0.5)
+    }
+  }
+}
+#endif
 
 #if DEBUG
 #Preview("Library filters") {
