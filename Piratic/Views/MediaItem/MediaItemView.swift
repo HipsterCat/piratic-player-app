@@ -2040,10 +2040,15 @@ struct MediaItemView: View {
                     soap4meEpisode: { [itemModel] season, episode in
                       await itemModel.soap4meEpisode(season: season, episode: episode)
                     },
-                    soap4mePlay: itemModel.resolver.canPlayFromSoap4me ? { [itemModel] season, episode, eid in
-                      await itemModel.resolver.soap4mePlay(season: season, episode: episode, eid: eid)
-                    } : nil,
-                    soap4meFiles: itemModel.resolver.soap4meFiles,
+                    connectedEpisodes: itemModel.resolver.connectedEpisodes,
+                    playFromSource: { [itemModel] sourceID, season, episode in
+                      let failure = TVSource.Kind(rawValue: sourceID).map {
+                        String(format: String(localized: "MediaItem_ServerPlayFailed"), WatchOffer.server($0).provider.name)
+                      } ?? String(localized: "MediaItem_Soap4mePlayFailed")
+                      return await Self.resolver(failure: failure) {
+                        await itemModel.resolver.playCopy(from: sourceID, season: season, episode: episode)
+                      }()
+                    },
                     episodeStills: { [itemModel] season, episode in
                       await itemModel.episodeStills(season: season, episode: episode)
                     },
