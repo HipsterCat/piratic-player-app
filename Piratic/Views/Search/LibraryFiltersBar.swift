@@ -56,6 +56,17 @@ extension FilterBarDriver {
   var offersCountryFilter: Bool { true }
   var offersQualityFilter: Bool { true }
   var ratingFilter: LibraryRatingFilter { .kinopub }
+
+  /// The order with its direction: «Дата добавления, сначала новые», not «убыв.» (Sasha,
+  /// 2026-12-17).
+  func sortLine(_ filter: LibraryFilter, separator: String) -> String {
+    let field = sortTitleKey(filter.sort).localized
+    guard sortHasDirection(filter.sort) else { return field }
+    let direction = (filter.sortDescending ? filter.sort.descendingTitleKey : filter.sort.ascendingTitleKey).localized
+    // Lower-case a word («сначала новые»), keep a letter pair as is («А → Я»).
+    let isWord = direction.dropFirst().first?.isLowercase == true
+    return field + separator + (isWord ? direction.prefix(1).lowercased() + direction.dropFirst() : direction)
+  }
 }
 
 extension LibraryCatalog: FilterBarDriver {}

@@ -2,9 +2,9 @@
 //  EPGServiceTests.swift
 //  PiraticTests
 //
-//  The channel guide (epg.pw, one channel per request): what an answer decodes to, which
-//  channels get whose schedule, that a schedule is served from cache while fresh, and that a
-//  failed fetch falls back to the stale copy instead of emptying the grid's second lines.
+//  The channel guide (one answer from the worker): what it decodes to, that it costs one
+//  request, that a kept copy is shown without waiting, and that a failed fetch falls back to
+//  it instead of emptying the grid's second lines.
 //
 
 import XCTest
@@ -13,14 +13,20 @@ import KinoPubBackend
 
 final class EPGServiceTests: XCTestCase {
 
-  private static func answer(_ entries: [(String?, String)]) -> Data {
+  private static func answer(_ entries: [(String?, String)], channels: [String: String] = ["1": "g"]) -> Data {
     let list = entries.map { title, start -> [String: Any] in
-      var entry: [String: Any] = ["start_date": start, "desc": NSNull()]
+      var entry: [String: Any] = ["start_date": start]
       if let title { entry["title"] = title }
       return entry
     }
-    return try! JSONSerialization.data(withJSONObject: ["name": "Channel", "epg_list": list])
+    return try! JSONSerialization.data(withJSONObject: ["channels": channels, "guides": ["g": list]])
   }
+
+  private static var onAir: Data {
+    answer([("Live", ISO8601DateFormatter().string(from: Date().addingTimeInterval(-600)))])
+  }
+
+  private static func channel(_ id: Int) -> TVChannel { TVChannel(id: id, title: "\(id)", stream: "s") }
 
   /// A programme ends where the next begins; the answer's order is not trusted (and offsets
   /// are honoured — 13:30+03:00 is 10:30Z); an entry with no title is dropped but still ends
@@ -32,7 +38,7 @@ final class EPGServiceTests: XCTestCase {
                             ("Middle", "2026-10-17T13:30:00+03:00"),
                             ("Last", "2026-10-17T12:30:00+00:00")])
     let iso = ISO8601DateFormatter()
-    let programs = try EPGServiceImpl.decode(data)
+    let programs = try XCTUnwrap(EPGServiceImpl.decode(data)[1])
     XCTAssertEqual(programs.map(\.title), ["First", "Middle", "Second", "Last"])
     XCTAssertEqual(programs[0].stop, iso.date(from: "2026-10-17T10:30:00Z"))
     XCTAssertEqual(programs[2].stop, iso.date(from: "2026-10-17T12:00:00Z"), "ends at the untitled entry's start")
@@ -41,54 +47,71 @@ final class EPGServiceTests: XCTestCase {
     XCTAssertNil(programs.live(at: iso.date(from: "2026-10-17T12:10:00Z")!), "the untitled slot shows nothing")
   }
 
-  /// Two kino.pub channels on one guide channel (a 4K copy) cost one request and both get the
-  /// schedule; a channel the table does not know is left out and asks nothing.
-  func testSharedGuideChannelIsFetchedOnce() async {
+  /// Every channel's schedule costs one request, also when two screens ask at once; a 4K copy
+  /// gets its HD channel's; a channel the guide does not carry is left out.
+  func testAllChannelsCostOneRequest() async {
     let now = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-600))
-    StubProtocol.reset(answer: Self.answer([("Live", now)]))
-    let service = EPGServiceImpl(session: StubProtocol.session, table: [20: "6317", 166: "6317"],
-                                 cacheDirectory: nil)
-    let channels = [TVChannel(id: 20, title: "Sky Sports F1", stream: "s"),
-                    TVChannel(id: 166, title: "Sky Sports F1 4K", stream: "s"),
-                    TVChannel(id: 999, title: "Unknown", stream: "s")]
-    let schedules = await service.schedules(for: channels)
-    XCTAssertEqual(StubProtocol.requests, ["https://epg.pw/api/epg.json?channel_id=6317"])
+    StubProtocol.reset(answer: Self.answer([("Live", now)], channels: ["20": "g", "166": "g"]))
+    let service = EPGServiceImpl(session: StubProtocol.session, cacheDirectory: nil)
+    async let grid = service.schedules(for: [Self.channel(20), Self.channel(166), Self.channel(999)])
+    async let player = service.schedules(for: [Self.channel(20)])
+    let (schedules, playing) = await (grid, player)
+    XCTAssertEqual(StubProtocol.requests, ["https://api.piratic.app/v1/epg/kinopub"])
     XCTAssertEqual(schedules[20]?.first?.title, "Live")
+    XCTAssertEqual(playing[20], schedules[20])
     XCTAssertEqual(schedules[166], schedules[20])
     XCTAssertNil(schedules[999])
   }
 
-  /// Fresh: served from memory, no request. A failed refetch keeps the old schedule.
-  func testCacheAndStaleOnFailure() async {
-    let now = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-600))
-    StubProtocol.reset(answer: Self.answer([("Live", now)]))
-    let service = EPGServiceImpl(session: StubProtocol.session, table: [1: "5755"], cacheDirectory: nil)
-    let channel = [TVChannel(id: 1, title: "МАТЧ! ТВ", stream: "s")]
-    _ = await service.schedules(for: channel)
-    _ = await service.schedules(for: channel)
-    XCTAssertEqual(StubProtocol.requests.count, 1, "a fresh schedule was fetched again")
+  /// The viewer's own channels (negative ids) never ask for kino.pub's guide.
+  func testOwnChannelsAskNothing() async {
+    StubProtocol.reset(answer: Self.onAir)
+    let service = EPGServiceImpl(session: StubProtocol.session, cacheDirectory: nil)
+    _ = await service.schedules(for: [Self.channel(-5)])
+    XCTAssertEqual(StubProtocol.requests, [])
+  }
 
-    // Past freshness, and the guide is down: the stale schedule still answers.
-    let disk = FileManager.default.temporaryDirectory.appendingPathComponent("EPGServiceTests-\(UUID().uuidString)")
-    let writer = EPGServiceImpl(session: StubProtocol.session, table: [1: "5755"], cacheDirectory: disk)
-    _ = await writer.schedules(for: channel)
-    let file = disk.appendingPathComponent("epgpw-5755.json")
-    let data = try! Data(contentsOf: file)
-    var json = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
-    json["fetchedAt"] = (json["fetchedAt"] as! Double) - EPGServiceImpl.freshness - 60
-    try! JSONSerialization.data(withJSONObject: json).write(to: file)
+  /// A kept copy past `usable` is refetched, and still answers when the server does not.
+  func testStaleCopyAnswersWhenTheServerDoesNot() async throws {
+    let disk = try await keptCopy(aged: EPGServiceImpl.usable + 60)
     StubProtocol.reset(answer: nil)
-    let reader = EPGServiceImpl(session: StubProtocol.session, table: [1: "5755"], cacheDirectory: disk)
-    let schedules = await reader.schedules(for: channel)
-    XCTAssertEqual(StubProtocol.requests.count, 1, "a stale schedule was not refetched")
+    let reader = EPGServiceImpl(session: StubProtocol.session, cacheDirectory: disk)
+    let schedules = await reader.schedules(for: [Self.channel(1)])
+    XCTAssertEqual(StubProtocol.requests.count, 1, "an old guide was not refetched")
     XCTAssertEqual(schedules[1]?.first?.title, "Live", "a failed fetch emptied the schedule")
   }
 
-  /// Every entry of the shipped table points at a guide channel once per kino.pub channel,
-  /// and only 4K copies share one.
-  func testShippedTableSharesOnlyFor4KCopies() {
-    let shared = Dictionary(grouping: EPGChannelTable.epgPW, by: \.value).filter { $0.value.count > 1 }
-    XCTAssertEqual(Set(shared.keys), ["6317", "7673"])
+  /// A copy a few hours old is shown at once, though the server has a newer; that one is
+  /// fetched behind it and answers next.
+  func testRecentCopyIsShownWithoutWaiting() async throws {
+    let disk = try await keptCopy(aged: EPGServiceImpl.freshness + 60)
+    let now = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-600))
+    StubProtocol.reset(answer: Self.answer([("Newer", now)]))
+    let reader = EPGServiceImpl(session: StubProtocol.session, cacheDirectory: disk)
+    let schedules = await reader.schedules(for: [Self.channel(1)])
+    XCTAssertEqual(schedules[1]?.first?.title, "Live")
+    var title: String?
+    for _ in 0..<100 where title != "Newer" {
+      try await Task.sleep(for: .milliseconds(20))
+      title = await reader.schedules(for: [Self.channel(1)])[1]?.first?.title
+    }
+    XCTAssertEqual(title, "Newer")
+  }
+
+  /// A guide on disk whose fetch was `age` seconds ago.
+  private func keptCopy(aged age: TimeInterval) async throws -> URL {
+    let disk = FileManager.default.temporaryDirectory.appendingPathComponent("EPGServiceTests-\(UUID().uuidString)")
+    addTeardownBlock { try? FileManager.default.removeItem(at: disk) }
+    StubProtocol.reset(answer: Self.onAir)
+    let writer = EPGServiceImpl(session: StubProtocol.session, cacheDirectory: disk)
+    _ = await writer.schedules(for: [Self.channel(1)])
+    _ = await writer.schedules(for: [Self.channel(1)])
+    XCTAssertEqual(StubProtocol.requests.count, 1, "a fresh guide was fetched again")
+    let file = disk.appendingPathComponent("kinopub-guide.json")
+    var json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    json["fetchedAt"] = try XCTUnwrap(json["fetchedAt"] as? Double) - age
+    try JSONSerialization.data(withJSONObject: json).write(to: file)
+    return disk
   }
 
   func testLiveMarkBecomesBadge() {
