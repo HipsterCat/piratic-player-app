@@ -127,8 +127,12 @@ public struct ImageGalleryViewer: View {
   @State private var stripPosition = ScrollPosition(idType: Int.self)
   @State private var stripWidth: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
+#if os(macOS)
+  private let thumbnailHeight: CGFloat = 40
+#else
   /// The previews follow the text size, like the bar above them.
   @ScaledMetric(relativeTo: .body) private var thumbnailHeight: CGFloat = 30
+#endif
 
   public init(images: [GalleryImage], index: Binding<Int>, title: String?, subtitle: String?,
               sources: Namespace.ID? = nil) {
@@ -323,9 +327,9 @@ public struct ImageGalleryViewer: View {
       .scrollIndicators(.never)
 #if !os(macOS)
       .scrollClipDisabled()
-#endif
       // Any preview can sit in the middle, the first and the last too.
       .contentMargins(.horizontal, max(0, (stripWidth - narrowWidth) / 2), for: .scrollContent)
+#endif
       .scrollPosition($stripPosition, anchor: .center)
 #if os(macOS)
       .frame(height: thumbnailHeight * 2)
@@ -359,7 +363,11 @@ public struct ImageGalleryViewer: View {
     }
   }
 
+#if os(macOS)
+  private static let previewSpacing: CGFloat = 4
+#else
   private static let previewSpacing: CGFloat = 3
+#endif
   private var stripAnimation: Animation? { reduceMotion ? nil : .smooth(duration: 0.17) }
 
   /// Upright like Photos' previews.
