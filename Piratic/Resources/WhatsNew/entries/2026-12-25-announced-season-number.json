@@ -1,7 +1,6 @@
 {
   "date": "2026-12-25",
   "kind": "fixed",
-  "platforms": ["iphone", "ipad", "mac", "tv"],
   "ru": ["У объявленного сезона рядом с датой стоит его номер, а не число серий"],
   "en": ["An announced season shows its number beside the date, not its episode count"]
 }
