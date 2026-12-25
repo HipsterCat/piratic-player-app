@@ -2,14 +2,15 @@
 //  EPGServiceImpl.swift
 //  Piratic
 //
-//  The guide is epg.pw, asked one channel at a time: `api/epg.json?channel_id=<id>` answers
-//  with about two days of one channel's programmes in ~10 KB. The community fork downloads
-//  whole XMLTV feeds instead (5 MB for iptv.online, 22 MB for the UK feed) and parses them
-//  on the device — a daily cost an Apple TV does not need to pay for 51 channels.
+//  The guide of kino.pub's live channels, all of them in one answer from our worker
+//  (`/v1/epg/kinopub`, piratic-watch `src/epgguide.js`). The worker reads the guides
+//  themselves (Yandex TV, epg.pw, iptv.online) ahead of time and knows which one is which
+//  channel. The app used to ask epg.pw a channel at a time, and one slow site held every
+//  schedule back for up to 20 s a request (Sasha, 2026-12-25).
 //
-//  Which epg.pw channel is which kino.pub channel is `EPGChannelTable`, by kino.pub id.
-//  Each schedule is kept in memory and on disk (Caches) for `freshness`; a failed fetch falls
-//  back to the stale copy, and a channel with neither is left out.
+//  The answer is kept in memory and on disk (Caches). It covers the next day and a half, so
+//  a copy past `freshness` is still shown at once while a new one is fetched behind it; only
+//  a copy older than `usable` is waited on, and it stands in when the fetch fails.
 //
 
 import Foundation
@@ -20,64 +21,46 @@ import OSLog
 actor EPGServiceImpl: EPGService {
   static let shared = EPGServiceImpl()
 
-  /// How long a schedule is served before it is fetched again. The guide covers two days.
-  static let freshness: TimeInterval = 6 * 3600
-  /// Requests in flight at once.
-  private static let parallelism = 6
+  /// How long the guide is served before it is asked for again.
+  static let freshness: TimeInterval = 3600
+  /// How long a kept copy is shown without waiting for the new one.
+  static let usable: TimeInterval = 12 * 3600
+  /// After a failed fetch, the kept copy is served this long before another try.
+  private static let retryDelay: TimeInterval = 60
   /// The last programme of a schedule has no next start to end at.
   private static let lastProgrammeLength: TimeInterval = 2 * 3600
+  static let guideURL = URL(string: "https://api.piratic.app/v1/epg/kinopub")!
 
   private let session: URLSession
-  private let cacheDirectory: URL?
-  private let table: [Int: String]
-  private var memory: [String: Cached] = [:]
+  private let cacheURL: URL?
+  private var kept: Cached?
+  private var hasReadDisk = false
+  private var failedAt: Date?
+  /// The fetch in flight: the grid, the player and its list ask at the same moment.
+  private var refresh: Task<Cached?, Never>?
 
   private struct Cached: Codable {
     let fetchedAt: Date
-    let programs: [EPGProgram]
+    let schedules: [Int: [EPGProgram]]
   }
 
   init(session: URLSession = .shared,
-       table: [Int: String] = EPGChannelTable.epgPW,
        cacheDirectory: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
          .appendingPathComponent("EPG", isDirectory: true)) {
     self.session = session
-    self.table = table
-    self.cacheDirectory = cacheDirectory
+    self.cacheURL = cacheDirectory?.appendingPathComponent("kinopub-guide.json")
   }
 
   func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]] {
-    // Several kino.pub channels can share one guide channel (a 4K copy of its HD channel):
-    // fetch each guide channel once.
-    var byGuideID: [String: [Int]] = [:]
-    for channel in channels {
-      guard let guideID = table[channel.id] else { continue }
-      byGuideID[guideID, default: []].append(channel.id)
-    }
-    let guideIDs = Array(byGuideID.keys)
-    var fetched: [String: [EPGProgram]] = [:]
-    await withTaskGroup(of: (String, [EPGProgram]?).self) { group in
-      var next = 0
-      func enqueue() {
-        guard next < guideIDs.count else { return }
-        let id = guideIDs[next]
-        next += 1
-        group.addTask { (id, await self.schedule(firstOf: id)) }
-      }
-      for _ in 0..<Self.parallelism { enqueue() }
-      for await (id, programs) in group {
-        if let programs, !programs.isEmpty { fetched[id] = programs }
-        enqueue()
-      }
-    }
     var result: [Int: [EPGProgram]] = [:]
-    for (guideID, channelIDs) in byGuideID {
-      guard let programs = fetched[guideID] else { continue }
-      for id in channelIDs { result[id] = programs }
+    let ids = channels.map(\.id)
+    if ids.contains(where: { $0 >= 0 }) {
+      let all = await guide()
+      for id in ids { result[id] = all[id] }
     }
     // The viewer's own channels (a playlist's XMLTV, a Plex or Jellyfin guide) are read by
-    // `TVSourceStore` with their sources; their ids are negative, never in the table.
-    let own = channels.map(\.id).filter { $0 < 0 }
+    // `TVSourceStore` with their sources; their ids are negative, never in the worker's guide.
+    let own = ids.filter { $0 < 0 }
     if !own.isEmpty {
       let guides = await MainActor.run { TVSourceStore.shared.schedules(for: own) }
       result.merge(guides) { _, new in new }
@@ -85,40 +68,55 @@ actor EPGServiceImpl: EPGService {
     return result
   }
 
-  // MARK: - One channel
+  // MARK: - The guide
 
-  /// `yandex:match-tv-49|5755`: the first guide that answers with programmes — Yandex has
-  /// pictures, epg.pw stands in when the page cannot be read.
-  private func schedule(firstOf guideIDs: String) async -> [EPGProgram]? {
-    for id in guideIDs.split(separator: "|").map(String.init) {
-      if let programs = await schedule(guideID: id), !programs.isEmpty { return programs }
+  private func guide(now: Date = Date()) async -> [Int: [EPGProgram]] {
+    if !hasReadDisk {
+      hasReadDisk = true
+      kept = loadFromDisk()
     }
-    return nil
+    guard let kept else { return await startRefresh().value?.schedules ?? [:] }
+    let age = now.timeIntervalSince(kept.fetchedAt)
+    if age < Self.freshness { return kept.schedules }
+    if let failedAt, now.timeIntervalSince(failedAt) < Self.retryDelay { return kept.schedules }
+    let task = startRefresh()
+    if age < Self.usable { return kept.schedules }
+    return (await task.value ?? kept).schedules
   }
 
-  private func schedule(guideID: String, now: Date = Date()) async -> [EPGProgram]? {
-    let cached = memory[guideID] ?? loadFromDisk(guideID)
-    if let cached, now.timeIntervalSince(cached.fetchedAt) < Self.freshness {
-      return cached.programs
+  private func startRefresh() -> Task<Cached?, Never> {
+    if let refresh { return refresh }
+    let task = Task { () -> Cached? in
+      let fresh = await fetch()
+      if let fresh { kept = fresh }
+      failedAt = fresh == nil ? Date() : nil
+      refresh = nil
+      return fresh
     }
-    guard let url = Self.url(guideID: guideID) else { return cached?.programs }
+    refresh = task
+    return task
+  }
+
+  private func fetch() async -> Cached? {
     do {
-      var request = URLRequest(url: url)
-      request.timeoutInterval = 20
+      var request = URLRequest(url: Self.guideURL)
+      // One request for every channel: worth waiting for on a slow network.
+      request.timeoutInterval = 30
       let activity = NetworkActivity.begin(request)
       defer { NetworkActivity.end(activity) }
       let (data, response) = try await session.data(for: request)
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-        return cached?.programs
+        Logger.app.debug("epg guide failed: HTTP \(http.statusCode, privacy: .public)")
+        return nil
       }
-      let programs = try Self.decode(data)
-      let fresh = Cached(fetchedAt: now, programs: programs)
-      memory[guideID] = fresh
-      saveToDisk(fresh, guideID: guideID)
-      return programs
+      let schedules = try Self.decode(data)
+      guard !schedules.isEmpty else { return nil }
+      let fresh = Cached(fetchedAt: Date(), schedules: schedules)
+      saveToDisk(fresh)
+      return fresh
     } catch {
-      Logger.app.debug("epg \(guideID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
-      return cached?.programs
+      Logger.app.debug("epg guide failed: \(error.localizedDescription, privacy: .public)")
+      return nil
     }
   }
 
@@ -130,45 +128,38 @@ actor EPGServiceImpl: EPGService {
     return url
   }
 
-  /// An epg.pw channel id, `iptvonline:<xmltv id>` (iptv.online's feed, cut per channel by
-  /// our worker into the same answer) or `yandex:<slug-familyId>` (Yandex TV's channel page,
-  /// read by the worker, with pictures) — piratic-watch `src/epg.js`.
-  static func url(guideID: String) -> URL? {
-    if guideID.hasPrefix("yandex:") {
-      let channel = guideID.dropFirst("yandex:".count)
-      var parts = URLComponents(string: "https://api.piratic.app/v1/epg")
-      parts?.queryItems = [URLQueryItem(name: "source", value: "yandex"),
-                           URLQueryItem(name: "channel", value: String(channel))]
-      return parts?.url
-    }
-    if guideID.hasPrefix("iptvonline:") {
-      let channel = guideID.dropFirst("iptvonline:".count)
-      var parts = URLComponents(string: "https://api.piratic.app/v1/epg")
-      parts?.queryItems = [URLQueryItem(name: "source", value: "iptvonline"),
-                           URLQueryItem(name: "channel", value: String(channel))]
-      return parts?.url
-    }
-    return URL(string: "https://epg.pw/api/epg.json?channel_id=\(guideID)")
-  }
-
-  /// epg.pw's answer: `epg_list` of `{title, start_date}` in start order, with no end times —
-  /// a programme ends where the next begins. The worker's adds `stop_date`, used when present.
-  static func decode(_ data: Data) throws -> [EPGProgram] {
+  /// `guides`: each guide's programmes; `channels`: which guide a kino.pub channel id shows
+  /// (a 4K copy shares its HD channel's). A programme with no `stop_date` ends where the next
+  /// begins.
+  static func decode(_ data: Data) throws -> [Int: [EPGProgram]] {
     struct Answer: Decodable {
-      struct Entry: Decodable {
-        let title: String?
-        let start_date: String
-        let stop_date: String?
-        let image: String?
-        let live: Bool?
-        let desc: String?
-      }
-      let epg_list: [Entry]
+      let channels: [String: String]
+      let guides: [String: [Entry]]
     }
+    let answer = try JSONDecoder().decode(Answer.self, from: data)
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
-    let starts = try JSONDecoder().decode(Answer.self, from: data).epg_list
-      .compactMap { entry -> (String, Date, Date?, Answer.Entry)? in
+    let guides = answer.guides.mapValues { programmes($0, formatter: formatter) }
+    var result: [Int: [EPGProgram]] = [:]
+    for (channel, guide) in answer.channels {
+      guard let id = Int(channel), let programs = guides[guide], !programs.isEmpty else { continue }
+      result[id] = programs
+    }
+    return result
+  }
+
+  private struct Entry: Decodable {
+    let title: String?
+    let start_date: String
+    let stop_date: String?
+    let image: String?
+    let live: Bool?
+    let desc: String?
+  }
+
+  private static func programmes(_ entries: [Entry], formatter: ISO8601DateFormatter) -> [EPGProgram] {
+    let starts = entries
+      .compactMap { entry -> (String, Date, Date?, Entry)? in
         guard let start = formatter.date(from: entry.start_date) else { return nil }
         let title = (entry.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return (title, start, entry.stop_date.flatMap(formatter.date(from:)), entry)
@@ -188,21 +179,14 @@ actor EPGServiceImpl: EPGService {
 
   // MARK: - Disk
 
-  private func cacheURL(_ guideID: String) -> URL? {
-    cacheDirectory?.appendingPathComponent("epgpw-\(guideID).json")
+  private func loadFromDisk() -> Cached? {
+    guard let cacheURL, let data = try? Data(contentsOf: cacheURL) else { return nil }
+    return try? JSONDecoder().decode(Cached.self, from: data)
   }
 
-  private func loadFromDisk(_ guideID: String) -> Cached? {
-    guard let url = cacheURL(guideID), let data = try? Data(contentsOf: url),
-          let cached = try? JSONDecoder().decode(Cached.self, from: data) else { return nil }
-    memory[guideID] = cached
-    return cached
-  }
-
-  private func saveToDisk(_ cached: Cached, guideID: String) {
-    guard let directory = cacheDirectory, let url = cacheURL(guideID),
-          let data = try? JSONEncoder().encode(cached) else { return }
-    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    try? data.write(to: url, options: .atomic)
+  private func saveToDisk(_ cached: Cached) {
+    guard let cacheURL, let data = try? JSONEncoder().encode(cached) else { return }
+    try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try? data.write(to: cacheURL, options: .atomic)
   }
 }

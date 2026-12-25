@@ -878,7 +878,7 @@ enum LibraryFixture {
     context.contentService = VideoContentServiceMock(watchingSerials: { subscribedOnly in
       // As kino.pub answers: a followed series with nothing left to watch is not listed.
       subscribedOnly ? subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } : unfinished
-    }, watchingMovies: { films }, bookmarks: { folders }, bookmarkItems: { folderItems(id: $0, page: $1) },
+    }, watchingMovies: { films }, bookmarks: { shownFolders }, bookmarkItems: { folderItems(id: $0, page: $1) },
        history: { history(page: $0) })
     context.actionsService = UserActionsServiceMock()
 #if os(iOS)
@@ -954,13 +954,29 @@ enum LibraryFixture {
     }
   }
 
+  /// How many of `folders` the account has: `-PIRATICLibraryFixtureFolders 1,2,1,0` starts with
+  /// one and goes to the next number every fifteen seconds, as if folders were made and deleted.
+  static let folderSteps: [Int] = (UserDefaults.standard.string(forKey: "PIRATICLibraryFixtureFolders") ?? "")
+    .split(separator: ",").compactMap { Int($0) }
+  private static let folderCount = Mutex<Int?>(folderSteps.first)
+
+  static func setFolderCount(_ count: Int) { folderCount.withLock { $0 = count } }
+
+  static var shownFolders: [Bookmark] {
+    guard let count = folderCount.withLock({ $0 }) else { return folders }
+    return Array(folders.prefix(count))
+  }
+
   /// Bookmark folders: a short name, and one too long for the sidebar to hug.
   static var folders: [Bookmark] {
     let now = Int(Date().timeIntervalSince1970)
     return [
       Bookmark(id: 9_906_001, title: "Вечером", views: 0, count: "4", created: now, updated: now),
       Bookmark(id: 9_906_002, title: "Посмотреть с друзьями на выходных когда-нибудь", views: 0,
-               count: "70", created: now, updated: now - 60)
+               count: "70", created: now,
+               // `-PIRATICLibraryFixtureNewFolderFirst YES`: the row above the first one, where
+               // kino.pub's own newest folder goes.
+               updated: UserDefaults.standard.bool(forKey: "PIRATICLibraryFixtureNewFolderFirst") ? now + 60 : now - 60)
     ] + (0..<UserDefaults.standard.integer(forKey: "PIRATICLibraryFixtureExtraFolders")).map {
       Bookmark(id: 9_906_100 + $0, title: "Папка \($0 + 1)", views: 0, count: "\(($0 % 3) * 9 + 2)",
                created: now, updated: now - 120 - $0)
@@ -1081,6 +1097,13 @@ struct LibraryFixtureRoot: View {
         LibraryFixture.caughtUp.insert(9_903_002)
         await catalog.refresh()
       }
+      .task {
+        for count in LibraryFixture.folderSteps.dropFirst() {
+          try? await Task.sleep(for: .seconds(15))
+          LibraryFixture.setFolderCount(count)
+          BookmarkFoldersStore.shared.adopt(LibraryFixture.shownFolders)
+        }
+      }
   }
 
   @ViewBuilder
@@ -1090,9 +1113,14 @@ struct LibraryFixtureRoot: View {
       // Left / Right there switch away from the Library and back.
       TabView(selection: $tab) {
         Tab(value: 0) { Color.clear } label: { Text("Watch Now") }
-        Tab(value: 1) { shell } label: { Text("Library") }
+        if FixtureTabStyle.isSidebar {
+          // «Моё» as `tvSidebar` has it: its symbol and name are the collapsed menu's.
+          Tab("TabLibrary", systemImage: "rectangle.stack", value: 1) { shell }
+        } else {
+          Tab(value: 1) { shell } label: { Text("Library") }
+        }
       }
-      .tabViewStyle(.tabBarOnly)
+      .modifier(FixtureTabStyle())
     } else {
       shell
     }
@@ -1260,9 +1288,13 @@ enum DetailFixtureArt {
 /// The fixture's tabs in the style Settings › Navigation picks (`TVNavigationStyle`): the
 /// sidebar the shipped app shows (`TabsNavigationView.tvSidebar`) or the top bar.
 private struct FixtureTabStyle: ViewModifier {
+  static var isSidebar: Bool {
+    UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue
+  }
+
   @ViewBuilder
   func body(content: Content) -> some View {
-    if UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue {
+    if Self.isSidebar {
       content.tabViewStyle(.sidebarAdaptable)
     } else {
       content.tabViewStyle(.tabBarOnly)
