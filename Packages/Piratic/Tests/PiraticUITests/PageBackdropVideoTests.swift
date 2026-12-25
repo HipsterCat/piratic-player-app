@@ -4,6 +4,7 @@
 //  When the Apple TV title page's poster gives way to the trailer behind it.
 //
 
+#if os(tvOS)
 import AVFoundation
 import XCTest
 @testable import PiraticUI
@@ -42,3 +43,4 @@ final class PageBackdropVideoTests: XCTestCase {
     XCTAssertTrue(stage.isVideoShowing(for: "a"))
   }
 }
+#endif
