@@ -303,11 +303,22 @@ struct TMDBCredit: Codable, Sendable {
   let episodeCount: Int?
   let roles: [TMDBRole]?
   let gender: Int?
+  let originalName: String?
 
   enum CodingKeys: String, CodingKey {
     case id, name, character, job, department, order, roles, gender
     case profilePath = "profile_path"
     case episodeCount = "episode_count"
+    case originalName = "original_name"
+  }
+
+  /// «Matthew Fox» under a Russian «Мэттью Фокс»: the spelling the other sources know them by.
+  var latinName: String? {
+    guard let originalName, originalName != name,
+          originalName.unicodeScalars.contains(where: { $0.properties.isAlphabetic }),
+          originalName.unicodeScalars.allSatisfy({ !$0.properties.isAlphabetic || $0.value < 0x250 })
+    else { return nil }
+    return originalName
   }
 
   /// Movie uses `character`; TV aggregate uses `roles[].character`.

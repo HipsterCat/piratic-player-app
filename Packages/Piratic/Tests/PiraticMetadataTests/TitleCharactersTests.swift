@@ -99,6 +99,43 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertTrue(TitleCharacter.art(in: [unnamed], for: [(4, stranger)]).isEmpty)
   }
 
+  /// «Слово пацана»: TheTVDB has the cast in Latin letters only, TMDB in Russian only.
+  func testCastTakesItsRolesFacesAcrossAlphabets() {
+    func character(_ name: String, art: String?, actor: String) -> TitleCharacter {
+      TitleCharacter(id: name, name: name, image: art.flatMap { URL(string: "https://img/\($0).jpg") },
+                     voices: [VoiceCredit(name: actor)])
+    }
+    let characters = [
+      character("Андрей", art: "andrey", actor: "Leon Kemstach"),
+      character("Марат", art: "marat", actor: "Ruzil Minekaev"),
+      character("Вова", art: "vova", actor: "Ivan Yankovsky"),
+      character("Наташа", art: "natasha", actor: "Elizaveta Bazykina"),
+      character("Ирина", art: "irina", actor: "Anastasiya Krasovskaya"),
+      character("Кащей", art: nil, actor: "Nikita Kologriviy"),
+      character("Айгуль", art: nil, actor: "Anna Peresild"),
+    ]
+    let names = ["Иван Янковский", "Рузиль Минекаев", "Леон Кемстач", "Елизавета Базыкина",
+                 "Анастасия Красовская", "Никита Кологривый", "Анна Пересильд", "Юлия Пересильд",
+                 "Сергей Бурунов", "Иван Янкин"]
+    let art = TitleCharacter.art(in: characters, for: names.map { ($0, CastMember(name: $0)) })
+    XCTAssertEqual(art.mapValues(\.lastPathComponent), [
+      "Иван Янковский": "vova.jpg", "Рузиль Минекаев": "marat.jpg", "Леон Кемстач": "andrey.jpg",
+      "Елизавета Базыкина": "natasha.jpg", "Анастасия Красовская": "irina.jpg",
+    ])
+  }
+
+  /// TMDB's Russian cast keeps the Latin spelling TheTVDB knows its actors by.
+  func testCreditKeepsItsLatinName() throws {
+    func latin(_ name: String, _ original: String) throws -> String? {
+      let json = try JSONSerialization.data(withJSONObject: ["name": name, "original_name": original])
+      return try JSONDecoder().decode(TMDBCredit.self, from: json).latinName
+    }
+    XCTAssertEqual(try latin("Мэттью Фокс", "Matthew Fox"), "Matthew Fox")
+    XCTAssertNil(try latin("Ким Юнджин", "김윤진"))
+    XCTAssertNil(try latin("Иван Янковский", "Иван Янковский"))
+    XCTAssertNil(try latin("Ivan Yankovsky", "Иван Янковский"))
+  }
+
   func testRoleNameDropsVoiceTag() {
     XCTAssertEqual(TitleCharacter.roleName("Tigger (voice)"), "Tigger")
     XCTAssertEqual(TitleCharacter.roleName("Roo (Honey Tree) (voice)"), "Roo (Honey Tree)")
