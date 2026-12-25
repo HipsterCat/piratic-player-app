@@ -36,6 +36,18 @@ final class TVmazeOverlayTests: XCTestCase {
     return formatter.date(from: day)!
   }
 
+  func testASeriesWithoutAnIMDbIDIsAskedByItsTMDBID() {
+    func query(imdb: String?, tmdb: String?, isSeries: Bool = true) -> String? {
+      TVmazeSource.lookup(for: MediaIdentity(kinopubId: 1, imdb: imdb, kinopoisk: nil, title: "X", originalTitle: "",
+                                             year: 2026, isSeries: isSeries, linkedTMDB: tmdb))
+        .map { "\($0.name)=\($0.value ?? "")" }
+    }
+    XCTAssertEqual(query(imdb: "tt0944947", tmdb: "tv/1399"), "imdb=tt0944947")
+    XCTAssertEqual(query(imdb: nil, tmdb: "tv/331517"), "tmdb=tv/331517")
+    XCTAssertNil(query(imdb: nil, tmdb: nil))
+    XCTAssertNil(query(imdb: nil, tmdb: "tv/331517", isSeries: false))
+  }
+
   /// South Park 30 (Sasha 2026-12-07): TVmaze lists the season with no episodes and no
   /// date. It is announced; the season that has aired is not.
   func testAnnouncedSeasonsArePastTheLastAiredOne() throws {
