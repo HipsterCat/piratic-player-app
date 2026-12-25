@@ -44,6 +44,35 @@ final class PlaybackResolverTests: XCTestCase {
                      episodes: [MediaServerEpisode(season: 1, episode: episode, itemID: "\(name)-\(episode)")])
   }
 
+  /// The player's lists for another source's episode: numbered the official way, Кинопаб's
+  /// episode behind each it has, and a server's gaps not offered.
+  func testAnotherSourcesEpisodesForThePlayer() throws {
+    let title = StubTitle(series())
+    title.resolver.serverTitles = [server("Дом", episode: 2), server("Дача", episode: 4)]
+    let video = ExternalVideo(titleID: title.mediaItem.id, titleName: "", name: nil,
+                              streamURL: URL(fileURLWithPath: "/tmp/e.mp4"), userAgent: nil,
+                              sourceKey: "jellyfin", content: .title(season: 1, episode: 2))
+    PlaybackAlternatives.shared.registerSeries(titleID: video.titleID, .init(title: title) { _, _, _ in .failed("") })
+    let list = try XCTUnwrap(SourceEpisodes(video: video, service: MetadataService(sources: [])))
+    XCTAssertEqual(list.sourceID, "jellyfin")
+    XCTAssertEqual(list.seasons, [1])
+    let rows = list.rows(season: 1)
+    XCTAssertEqual(rows.map(\.number.episode), Array(1...8))
+    XCTAssertEqual(rows.prefix(4).map(\.id), [9_001, 9_002, 9_003, SourceEpisodes.ownID((1, 4))])
+    XCTAssertEqual(rows.filter(\.isPlaying).map(\.number.episode), [2])
+    XCTAssertEqual(rows.filter(\.isPlayable).map(\.number.episode), [2, 4])
+    XCTAssertEqual(list.next()?.number.episode, 4)
+  }
+
+  /// A trailer has no episodes of its own to list.
+  func testATrailerHasNoEpisodeList() {
+    let title = StubTitle(series())
+    PlaybackAlternatives.shared.registerSeries(titleID: title.mediaItem.id, .init(title: title) { _, _, _ in .failed("") })
+    let trailer = ExternalVideo(titleID: title.mediaItem.id, titleName: "", name: nil,
+                                streamURL: URL(fileURLWithPath: "/tmp/t.mp4"), userAgent: nil, sourceKey: "x")
+    XCTAssertNil(SourceEpisodes(video: trailer))
+  }
+
   /// Another source's episode keeps Кинопаб's place for it: the resume point and the mark.
   func testACopyStandsInKinoPubsPlace() {
     let title = StubTitle(series())
