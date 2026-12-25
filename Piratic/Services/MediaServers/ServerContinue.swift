@@ -12,6 +12,7 @@ import Combine
 import Foundation
 import KinoPubBackend
 import Observation
+import PiraticMedia
 import PiraticMetadata
 import PiraticUI
 
@@ -25,7 +26,10 @@ final class ServerContinue {
     var tmdb: String?
     /// The title's kino.pub cards.
     var kinopubIDs: [Int] = []
+    /// Its names in our catalogue. A server's are in the language its library is kept in
+    /// (Sasha, 2026-12-25: «Слово пацана» stood in English in the Russian app).
     var name: String?
+    var original: String?
   }
 
   struct Entry: Codable, Hashable, Sendable {
@@ -33,6 +37,8 @@ final class ServerContinue {
     let place: MediaServerPlace
     /// Nil until the worker has been asked about it.
     var title: Title?
+    /// The episode's name in the app's language, when we know one.
+    var episodeName: String?
 
     /// The stand-in of a title kino.pub lacks.
     var external: ExternalTitle? {
@@ -41,6 +47,7 @@ final class ServerContinue {
       return ExternalTitle(tmdbID: id, isSeries: parts[0] == "tv")
     }
 
+    /// The server's own name only until ours is known.
     var name: String { title?.name ?? place.title }
 
     /// The title's card, whichever source has it. `known`: the titles that are on the row or
@@ -60,7 +67,7 @@ final class ServerContinue {
       guard let external else { return nil }
       let poster = AppContext.shared.metadataService.images
         .url(.poster, tmdb: external.tmdbKey, width: PersonFilmography.posterPixelWidth)
-      return external.item(title: name, originalTitle: name == place.title ? nil : place.title, year: place.year,
+      return external.item(title: name, originalTitle: title?.name == nil ? nil : title?.original, year: place.year,
                            posterURL: poster?.absoluteString,
                            imdb: place.keys.first { $0.hasPrefix("imdb:") }.map { String($0.dropFirst(5)) })
     }
@@ -120,11 +127,16 @@ final class ServerContinue {
       // One that did not answer keeps what it said last.
       for await (id, found) in group {
         guard let found else { continue }
-        let known = Dictionary((places[id] ?? []).map { ($0.place.keys, $0.title) }, uniquingKeysWith: { first, _ in first })
-        places[id] = found.map { Entry(sourceID: id, place: $0, title: known[$0.keys] ?? nil) }
+        let known = Dictionary((places[id] ?? []).map { ($0.place.keys, $0) }, uniquingKeysWith: { first, _ in first })
+        places[id] = found.map { place in
+          let kept = known[place.keys]
+          let sameEpisode = kept?.place.season == place.season && kept?.place.episode == place.episode
+          return Entry(sourceID: id, place: place, title: kept?.title, episodeName: sameEpisode ? kept?.episodeName : nil)
+        }
       }
     }
     await nameTitles()
+    await nameEpisodes()
     guard places != before else { return }
     save()
     // Home repaints as it does for a fresher list: once the player is gone, if one is up.
@@ -137,13 +149,87 @@ final class ServerContinue {
     let keys = places.values.flatMap { $0 }.flatMap { Self.queries(for: $0.place) }
     guard !keys.isEmpty, let titles = AppContext.shared.metadataService.catalogTitles,
           let found = await titles.byAny(keys) else { return }
-    for (id, entries) in places {
-      places[id] = entries.map { entry in
+    var matched = places.mapValues { entries in
+      entries.map { entry in
         var entry = entry
         entry.title = Self.title(of: entry.place, in: found)
         return entry
       }
     }
+    // Those kino.pub lacks have no name in that answer.
+    let nameless = matched.values.flatMap { $0 }.compactMap { $0.title?.name == nil ? $0.title?.tmdb : nil }
+    let rows = nameless.isEmpty ? [:] : await titles.rows(tmdb: nameless) ?? [:]
+    for (id, entries) in matched {
+      let before = Dictionary((places[id] ?? []).map { ($0.place.itemID, $0.title) }, uniquingKeysWith: { first, _ in first })
+      matched[id] = entries.map { entry in
+        var entry = entry
+        entry.title = entry.title.map { Self.named($0, by: rows, before: before[entry.place.itemID] ?? nil) }
+        return entry
+      }
+    }
+    places = matched
+  }
+
+  /// The title with our row's names, when it has none of its own; not answered this time, it
+  /// keeps the names it had.
+  nonisolated static func named(_ title: Title, by rows: [String: CatalogTitlesClient.ListTitle], before: Title?) -> Title {
+    guard title.name == nil, let tmdb = title.tmdb else { return title }
+    var title = title
+    if let row = rows[tmdb] {
+      title.name = row.title
+      title.original = row.originalTitle
+    } else if before?.tmdb == tmdb {
+      title.name = before?.name
+      title.original = before?.original
+    }
+    return title
+  }
+
+  /// The row shows a dozen cards: the older places are not asked about.
+  private static let namedEpisodes = 20
+
+  /// The episodes' names in the app's language, a season at a time (TMDB's list, the title
+  /// page's own cache).
+  private func nameEpisodes() async {
+    struct Season: Hashable {
+      let tmdb: String
+      let number: Int
+    }
+    func seasonKey(_ entry: Entry) -> Season? {
+      guard let tmdb = entry.title?.tmdb, tmdb.hasPrefix("tv/"), let number = entry.place.season else { return nil }
+      return Season(tmdb: tmdb, number: number)
+    }
+    let latest = places.values.flatMap { $0 }.sorted { $0.place.playedAt > $1.place.playedAt }.prefix(Self.namedEpisodes)
+    let seasons = Set(latest.compactMap(seasonKey))
+    guard !seasons.isEmpty else { return }
+    let service = AppContext.shared.metadataService
+    let language = MediaLanguage.current.rawValue
+    var names: [Season: [Int: String]] = [:]
+    await withTaskGroup(of: (Season, [EpisodeSchedule]).self) { group in
+      for season in seasons {
+        let identity = MediaIdentity(kinopubId: 0, imdb: nil, kinopoisk: nil, title: "", originalTitle: "", year: 0,
+                                     isSeries: true, linkedTMDB: season.tmdb)
+        group.addTask { (season, await service.schedule(for: identity, season: season.number, language: language)) }
+      }
+      for await (season, episodes) in group where !episodes.isEmpty {
+        names[season] = Dictionary(episodes.compactMap { episode in episode.name.map { (episode.episodeNumber, $0) } },
+                                   uniquingKeysWith: { first, _ in first })
+      }
+    }
+    for (id, entries) in places {
+      places[id] = entries.map { entry in
+        guard let season = seasonKey(entry), let answered = names[season], let number = entry.place.episode else { return entry }
+        var entry = entry
+        entry.episodeName = Self.episodeName(ours: answered[number], server: entry.place.episodeTitle)
+        return entry
+      }
+    }
+  }
+
+  /// Our name of the episode; the server's only when it is in the app's language too.
+  nonisolated static func episodeName(ours: String?, server: String?, language: MediaLanguage = .current) -> String? {
+    let names = [ours, server].compactMap(EpisodeTitle.meaningful)
+    return names.first { EpisodeTitle.isWritten($0, in: language) }
   }
 
   /// The place's ids as the worker names them, the surest first.
@@ -167,7 +253,8 @@ final class ServerContinue {
     let match = queries.lazy.compactMap { found[$0] }.first { $0.ids["tmdb"]?.hasPrefix(kind) ?? true }
     let own = queries.first { $0.hasPrefix("tmdb:") }.map { String($0.dropFirst(5)) }
     return Title(tmdb: match?.ids["tmdb"] ?? own, kinopubIDs: match?.kinopubIDs ?? [],
-                 name: match?.title?.ru.flatMap { $0.isEmpty ? nil : $0 })
+                 name: match?.title?.ru.flatMap { $0.isEmpty ? nil : $0 },
+                 original: match?.title?.original.flatMap { $0.isEmpty ? nil : $0 })
   }
 
   /// A server connected or removed, and the player closed: what was just watched there has

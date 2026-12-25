@@ -179,6 +179,9 @@ or not kino.pub is connected. The servers and our worker are asked, kino.pub nev
 - One card a title: ids → the worker's `/v1/title?any=` → its kino.pub card or, without one, the TMDB
   stand-in. A title with no id is not shown. `ContinueWatchingServerMerge`: the newest place of all
   servers, never one behind what the row already shows, never over this device's own later play.
+- The server gives the place and the file; names and pictures are ours, in the app's language. A title
+  kino.pub lacks has no name in `/v1/title`: `/v2/titles?tmdb=` names it. An episode's name is TMDB's,
+  the server's only when it is in the app's language. The server's name of a title stands until ours came.
 - Read once a minute at most, on Home and when the player closes. A server that does not answer keeps
   what it said last (Caches: titles and ids, no address or token).
 - Hiding a card or marking it watched takes it off here until it is played on the server again. The

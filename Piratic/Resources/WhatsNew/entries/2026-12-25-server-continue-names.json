@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "ru": ["Фильмы и сериалы с Plex и Jellyfin в «Продолжить» называются по-русски, а не как на сервере"],
+  "en": ["Titles from Plex and Jellyfin in Continue Watching are named in the app’s language"]
+}
