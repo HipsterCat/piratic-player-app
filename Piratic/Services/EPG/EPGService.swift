@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  The schedule of kino.pub's live channels. `/v1/tv` sends none (`current` / `playlist` are
-//  empty), so it comes from an outside guide, matched to the channels by a table of our own.
+//  empty), so it comes from an guides our worker collects.
 //
 
 import Foundation
