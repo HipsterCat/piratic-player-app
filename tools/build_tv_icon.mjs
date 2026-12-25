@@ -21,13 +21,16 @@ const boneParts = [0, 1, 6, 7]
 const bones = parts.filter((_, index) => boneParts.includes(index)).join('')
 const skull = parts.filter((_, index) => !boneParts.includes(index)).join('')
 
-/// The mark's share of the picture's height: inside the zone the focused icon never crops.
-const share = { icon: 0.62, shelf: 0.42 }
+/// The mark's share of the picture's height, and where its middle sits. The icon's stays inside
+/// the zone the focused icon never crops. The shelf's stays in the upper half: tvOS fills the
+/// screen under the picture with its lower half, flipped and blurred, and the bones showed
+/// there as white smudges.
+const mark = { icon: { share: 0.62, middle: 0.5 }, shelf: { share: 0.34, middle: 0.3 } }
 
-function svg({ width, height, scale, share, layers }, box) {
+function svg({ width, height, scale, share, middle, layers }, box) {
   const k = (height * share) / box.height
   const x = width / 2 - k * (box.x + box.width / 2)
-  const y = height / 2 - k * (box.y + box.height / 2)
+  const y = height * middle - k * (box.y + box.height / 2)
   const path = (d) => `<path d="${d}" fill="url(#mark)" transform="translate(${x} ${y}) scale(${k})"/>`
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width * scale}" height="${height * scale}" viewBox="0 0 ${width} ${height}">
     <defs>
@@ -40,17 +43,17 @@ function svg({ width, height, scale, share, layers }, box) {
   </svg>`
 }
 
-const icon = (name, width, height) =>
+const icon = (name, width, height, scales) =>
   [['Back', 'back'], ['Middle', 'bones'], ['Front', 'skull']].map(([file, layer]) => ({
     dir: `${name}.imagestack/${file}.imagestacklayer/Content.imageset`,
-    file, width, height, share: share.icon, layers: [layer],
+    file, width, height, scales, ...mark.icon, layers: [layer],
   }))
 const shelf = (name, file, width) => ({
-  dir: `${name}.imageset`, file, width, height: 720, share: share.shelf, layers: ['back', 'bones', 'skull'],
+  dir: `${name}.imageset`, file, width, height: 720, scales: [1, 2], ...mark.shelf, layers: ['back', 'bones', 'skull'],
 })
 const pictures = [
-  ...icon('App Icon', 400, 240),
-  ...icon('App Icon - App Store', 1280, 768),
+  ...icon('App Icon', 400, 240, [1, 2]),
+  ...icon('App Icon - App Store', 1280, 768, [1]), // Xcode takes one file here, no 2x
   shelf('Top Shelf Image', 'TopShelf', 1920),
   shelf('Top Shelf Image Wide', 'TopShelfWide', 2320),
 ]
@@ -65,13 +68,13 @@ const box = await page.evaluate(() => {
 const files = []
 for (const picture of pictures) {
   const images = []
-  for (const scale of [1, 2]) {
+  for (const scale of picture.scales) {
     const filename = `${picture.file}${scale === 2 ? '@2x' : ''}.png`
     const path = join(brand, picture.dir, filename)
     await page.setViewportSize({ width: picture.width * scale, height: picture.height * scale })
     await page.setContent(`<style>html,body{margin:0}svg{display:block}</style>${svg({ ...picture, scale }, box)}`)
     await page.screenshot({ path, omitBackground: !picture.layers.includes('back') })
-    images.push({ filename, idiom: 'tv', scale: `${scale}x` })
+    images.push({ filename, idiom: 'tv', ...(picture.scales.length > 1 && { scale: `${scale}x` }) })
     files.push(path)
   }
   const json = JSON.stringify({ images, info: { author: 'xcode', version: 1 } }, null, 2)
