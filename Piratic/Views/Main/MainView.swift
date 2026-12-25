@@ -1193,7 +1193,7 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if namesService {
           ToolbarItem(placement: .topBarLeading) {
-            Text(title).font(.headline).fixedSize()
+            Text(title).font(.headline).fixedSize().padding(.horizontal, 8)
           }
           .sharedBackgroundVisibility(isBlank ? .automatic : .hidden)
         }
