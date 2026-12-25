@@ -1007,11 +1007,16 @@ final class ImageGalleryUITests: XCTestCase {
     let second = app.buttons["piratic.viewer.thumbnail.1"]
     second.tap()
     XCTAssertTrue(second.wait(for: \.isSelected, toEqual: true, timeout: 2))
+    XCTAssertGreaterThan(second.frame.width, first.frame.width)
+    app.swipeLeft()
+    let third = app.buttons["piratic.viewer.thumbnail.2"]
+    XCTAssertTrue(third.wait(for: \.isSelected, toEqual: true, timeout: 2))
+    XCTAssertGreaterThan(third.frame.width, second.frame.width)
     XCTAssertTrue(second.waitForNonExistence(timeout: 6))
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     XCTAssertTrue(second.waitForExistence(timeout: 4))
     app.swipeDown()
-    XCTAssertTrue(app.buttons["piratic.still.1"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["piratic.still.2"].waitForExistence(timeout: 5))
   }
 }
 #endif

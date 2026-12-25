@@ -1,5 +1,5 @@
 #if os(tvOS)
-import AVKit
+import UIKit
 import SwiftUI
 
 /// The TVUIKit rail is the only focus region. Its focused cell selects the full-size
@@ -62,13 +62,12 @@ private final class GalleryController: UIViewController {
     guard !items.isEmpty else { return }
     let tiles = items.enumerated().map { i, item in
       TVUIKitMediaItem(id: i, imageURL: item.thumbnail,
-                       caption: item.isVideo ? String(localized: "Trailer") : "\(i + 1) / \(items.count)",
-                       focusGlyph: item.isVideo ? .play : nil,
+                       caption: "\(i + 1) / \(items.count)",
                        accessibilityID: "piratic.viewer.thumbnail.\(i)")
     }
     let rail = TVUIKitMediaItemRail(
       items: tiles, entryItemID: index, animatesEntryScroll: false,
-      onSelect: { [weak self] i in self?.select(i) },
+      onSelect: { [weak self] _ in self?.toggleControls() },
       onFocusedItem: { [weak self] i in self?.show(i) },
       fillsHeight: true, tileRun: .init(height: 106, spacing: 24, inset: 80)
     ).makeController()
@@ -110,19 +109,17 @@ private final class GalleryController: UIViewController {
     load?.cancel()
     index = i
     let item = items[i]
-    let name = item.isVideo ? String(localized: "Trailer") : title
-    heading.text = [name, "\(i + 1) / \(items.count)"].compactMap { $0 }.joined(separator: "   ·   ")
-    let url = item.isVideo ? item.previewURL : item.url
-    let preview = url.flatMap { Artwork.cachedImage(for: $0) }
-      ?? item.thumbnail.flatMap { Artwork.anyCachedImage(for: $0) }
-    display(preview, fallback: item.isVideo ? "play.circle" : nil)
+    heading.text = [title, "\(i + 1) / \(items.count)"].compactMap { $0 }.joined(separator: "   ·   ")
+    let url = item.url
+    let preview = Artwork.cachedImage(for: url)
+      ?? Artwork.anyCachedImage(for: item.thumbnail)
+    display(preview, fallback: nil)
     GalleryImage.prefetch(items, around: i)
     load = Task { [weak self] in
-      guard let url else { return }
       let original = try? await Artwork.image(for: url)
       guard !Task.isCancelled, let self, self.index == i else { return }
       if let original { self.display(original, fallback: nil) }
-      else if preview == nil { self.display(nil, fallback: item.isVideo ? "play.circle" : "photo.badge.exclamationmark") }
+      else if preview == nil { self.display(nil, fallback: "photo.badge.exclamationmark") }
     }
   }
 
@@ -136,15 +133,8 @@ private final class GalleryController: UIViewController {
     }
   }
 
-  private func select(_ i: Int) {
-    guard items[i].isVideo else {
-      showControls(visibility.opacity == 0)
-      return
-    }
-    guard presentedViewController == nil else { return }
-    let player = AVPlayerViewController()
-    player.player = AVPlayer(url: items[i].url)
-    present(player, animated: true) { player.player?.play() }
+  private func toggleControls() {
+    showControls(visibility.opacity == 0)
   }
 
   private func showControls(_ visible: Bool) {

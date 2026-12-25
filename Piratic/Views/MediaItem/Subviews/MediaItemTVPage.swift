@@ -130,9 +130,7 @@ struct MediaItemTVPage: View {
 #endif
     .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
-      TVImageGallery(items: GalleryImage.pages(model.hero.externalMetadata.stills,
-                                                trailer: model.hero.mediaItem.trailerURL,
-                                                preview: model.heroBackdropURL),
+      TVImageGallery(items: GalleryImage.pages(model.hero.externalMetadata.stills),
                      title: model.hero.mediaItem.displayTitle)
         .ignoresSafeArea()
     }

@@ -2248,9 +2248,7 @@ struct MediaItemView: View {
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)
           .detailFocusSection()
         MediaItemPhotosSection(stills: itemModel.hero.externalMetadata.stills,
-                               title: itemModel.hero.mediaItem.displayTitle,
-                               trailerURL: itemModel.hero.mediaItem.trailerURL,
-                               trailerPreview: trailerStillURLs.first)
+                               title: itemModel.hero.mediaItem.displayTitle)
           .detailFocusSection()
 #if !os(tvOS)
         MediaItemFactsSection(facts: itemModel.hero.externalMetadata.facts)

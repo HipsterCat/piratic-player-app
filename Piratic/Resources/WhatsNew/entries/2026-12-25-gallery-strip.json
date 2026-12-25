@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["При перелистывании фото миниатюры внизу раскрываются сразу, без паузы."],
+  "en": ["Gallery thumbnails now expand as you swipe between photos."]
+}

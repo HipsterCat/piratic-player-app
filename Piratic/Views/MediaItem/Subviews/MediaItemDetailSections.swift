@@ -3318,14 +3318,8 @@ struct AwardMark: View {
 // MARK: - Photos
 
 extension GalleryImage {
-  static func pages(_ stills: [StillImage], trailer: URL?, preview: URL?) -> [GalleryImage] {
-    var items = stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
-#if !os(visionOS)
-    if let trailer {
-      items.append(GalleryImage(video: trailer, previewURL: preview ?? items.first?.previewURL))
-    }
-#endif
-    return items
+  static func pages(_ stills: [StillImage]) -> [GalleryImage] {
+    stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
   }
 }
 
@@ -3333,14 +3327,12 @@ struct MediaItemPhotosSection: View {
   let stills: [StillImage]
   /// The gallery's bar: the title's name over the pictures' source.
   var title: String? = nil
-  var trailerURL: URL?
-  var trailerPreview: URL?
   @State private var galleryOpen = false
   @State private var galleryIndex = 0
   @Namespace private var galleryNamespace
 
   private var galleryItems: [GalleryImage] {
-    GalleryImage.pages(stills, trailer: trailerURL, preview: trailerPreview)
+    GalleryImage.pages(stills)
   }
 
   var body: some View {
