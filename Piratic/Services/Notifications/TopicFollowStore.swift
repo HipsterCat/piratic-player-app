@@ -255,11 +255,12 @@ enum TopicFollowCheck {
     return out
   }
 
-  /// The credits out in the last month that TMDB files a part under.
+  /// The credits out in the last month that TMDB files a part under; not talk shows and
+  /// award nights they came to as themselves.
   static func releases(in credits: [PersonCredit], today: Date = Date()) -> [Release] {
     let from = today.addingTimeInterval(-Double(window) * 86_400)
     return credits.compactMap { credit in
-      guard !credit.roles.isEmpty, credit.posterURL != nil,
+      guard credit.roles.contains(where: { $0 != .asSelf }), credit.posterURL != nil,
             let day = credit.releaseDate, day >= from, day <= today else { return nil }
       return Release(key: "\(credit.mediaType)/\(credit.tmdbId)", title: credit.title, day: day)
     }

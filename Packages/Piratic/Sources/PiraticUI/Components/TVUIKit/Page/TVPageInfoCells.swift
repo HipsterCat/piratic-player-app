@@ -777,8 +777,8 @@ final class TVPageReviewCell: TVPageInfoCardCell {
     let score = presentation.scoreText.map { "\($0) / \(presentation.scale)" }
       ?? presentation.publicationScore ?? presentation.toneTitle
     let details = [presentation.publication, score, presentation.title, String(presentation.excerpt.characters),
-                   presentation.sourceName, presentation.date].compactMap { $0 }
-    accessibilityLabel = (details + presentation.counters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
+                   presentation.sourceName, presentation.critic, presentation.date].compactMap { $0 }
+    accessibilityLabel = (details + presentation.countedCounters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
   }
 }
 
@@ -786,8 +786,12 @@ final class TVPageReviewCell: TVPageInfoCardCell {
 @MainActor
 final class TVPageReviewContent: TVPageCardContent {
   private let headlineLabel = UILabel()
+  /// A critic's publication, across from the score.
+  private let publicationLabel = UILabel()
   private let bodyLabel = UILabel()
   private let sourceView = UIImageView()
+  /// The critic, before the date.
+  private let criticLabel = UILabel()
   private let dateLabel = UILabel()
   private let countersLabel = UILabel()
   private var review: ReviewPresentation?
@@ -797,13 +801,16 @@ final class TVPageReviewContent: TVPageCardContent {
     super.init(frame: frame)
     headlineLabel.font = .preferredFont(forTextStyle: .body)
     headlineLabel.numberOfLines = 2
+    publicationLabel.font = .preferredFont(forTextStyle: .body)
+    publicationLabel.textAlignment = .right
     bodyLabel.font = .preferredFont(forTextStyle: .body)
+    criticLabel.font = .preferredFont(forTextStyle: .caption2)
     dateLabel.font = .preferredFont(forTextStyle: .caption2)
     countersLabel.font = .preferredFont(forTextStyle: .caption2)
     countersLabel.textAlignment = .right
     sourceView.contentMode = .scaleAspectFit
     addSubview(sourceView)
-    for label in [headlineLabel, bodyLabel, dateLabel, countersLabel] {
+    for label in [headlineLabel, publicationLabel, bodyLabel, criticLabel, dateLabel, countersLabel] {
       label.adjustsFontForContentSizeCategory = true
       label.lineBreakMode = .byTruncatingTail
       addSubview(label)
@@ -815,6 +822,9 @@ final class TVPageReviewContent: TVPageCardContent {
   func configure(_ review: ReviewPresentation) {
     self.review = review
     sourceView.image = review.source.uiImage(style: .color)
+    // A critic's card carries the mark in its heading: the critic's name stands here.
+    sourceView.isHidden = review.publication != nil
+    criticLabel.text = review.critic
     dateLabel.text = review.date
     applyFocusLook(looksFocused)
     setNeedsLayout()
@@ -826,12 +836,15 @@ final class TVPageReviewContent: TVPageCardContent {
     let ink = Self.ink(focused: focused)
     let secondary = Self.secondaryInk(focused: focused)
     headlineLabel.textColor = ink
+    publicationLabel.textColor = ink
     bodyLabel.textColor = ink
+    criticLabel.textColor = secondary
     dateLabel.textColor = secondary
     countersLabel.textColor = secondary
     bodyLabel.setUnhyphenated(String(review.excerpt.characters))
 
     let heading = NSMutableAttributedString()
+    let publicationText = NSMutableAttributedString()
     let font = headlineLabel.font!
     if let score = review.score, let scoreText = review.scoreText {
       for index in 0..<review.scale {
@@ -841,31 +854,31 @@ final class TVPageReviewContent: TVPageCardContent {
       }
       heading.append(NSAttributedString(string: "  \(scoreText)/\(review.scale)"))
     } else if let publication = review.publication {
-      if let logo = PublicationLogo(publication), let image = UIImage(named: logo.asset, in: .module, compatibleWith: nil) {
-        heading.append(Self.glyph(image, font: font, color: ink, scale: 1.3 * logo.relativeHeight))
-      } else {
-        heading.append(NSAttributedString(string: publication))
-      }
+      let bold = Self.scoreFont
+      heading.append(Self.glyph(review.source.uiImage(style: .color), font: bold, color: nil, scale: 1.4))
       if let score = review.publicationScore {
-        heading.append(NSAttributedString(string: "   \(score)", attributes: [.foregroundColor: secondary]))
+        heading.append(NSAttributedString(string: "  \(score)", attributes: [.font: bold]))
+      } else if let tone = review.publicationFace {
+        heading.append(NSAttributedString(string: "  "))
+        heading.append(Self.face(tone, font: bold, focused: focused))
+      }
+      if let logo = PublicationLogo(publication), let image = UIImage(named: logo.asset, in: .module, compatibleWith: nil) {
+        publicationText.append(Self.glyph(image, font: font, color: ink, scale: 1.3 * logo.relativeHeight))
+      } else {
+        publicationText.append(NSAttributedString(string: publication))
       }
     } else {
       if let tone = review.tone {
-        let image = UIImage(named: tone.asset, in: .module, compatibleWith: nil)
-        let color: UIColor = switch tone {
-        case .positive: focused ? .systemGreen.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemGreen
-        case .negative: focused ? .systemRed.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemRed
-        case .neutral: secondary
-        }
-        heading.append(Self.glyph(image, font: font, color: color, scale: 1.2))
+        heading.append(Self.face(tone, font: font, focused: focused))
         if review.title != nil { heading.append(NSAttributedString(string: " ")) }
       }
       if let title = review.title { heading.append(NSAttributedString(string: title)) }
     }
     headlineLabel.attributedText = heading
+    publicationLabel.attributedText = publicationText
 
     let counters = NSMutableAttributedString()
-    for counter in review.counters {
+    for counter in review.countedCounters {
       if counters.length > 0 { counters.append(NSAttributedString(string: "    ")) }
       if let leading = counter.leadingSymbol {
         counters.append(Self.glyph(UIImage(systemName: leading), font: countersLabel.font,
@@ -886,10 +899,26 @@ final class TVPageReviewContent: TVPageCardContent {
     countersLabel.attributedText = counters
   }
 
-  private static func glyph(_ image: UIImage?, font: UIFont, color: UIColor, scale: CGFloat = 1) -> NSAttributedString {
+  /// The critic's score.
+  private static var scoreFont: UIFont {
+    let font = UIFont.preferredFont(forTextStyle: .headline)
+    return font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? font
+  }
+
+  private static func face(_ tone: ReviewPresentation.Tone, font: UIFont, focused: Bool) -> NSAttributedString {
+    let color: UIColor = switch tone {
+    case .positive: focused ? .systemGreen.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemGreen
+    case .negative: focused ? .systemRed.resolvedColor(with: .init(userInterfaceStyle: .light)) : .systemRed
+    case .neutral: secondaryInk(focused: focused)
+    }
+    return glyph(UIImage(named: tone.asset, in: .module, compatibleWith: nil), font: font, color: color, scale: 1.2)
+  }
+
+  /// Nil `color` keeps the picture's own colours.
+  private static func glyph(_ image: UIImage?, font: UIFont, color: UIColor?, scale: CGFloat = 1) -> NSAttributedString {
     guard let image, image.size.height > 0 else { return NSAttributedString() }
     let height = ceil(font.capHeight * scale)
-    let attachment = NSTextAttachment(image: image.withTintColor(color, renderingMode: .alwaysOriginal))
+    let attachment = NSTextAttachment(image: color.map { image.withTintColor($0, renderingMode: .alwaysOriginal) } ?? image)
     attachment.bounds = CGRect(x: 0, y: (font.capHeight - height) / 2,
                                width: height * image.size.width / image.size.height, height: height)
     return NSAttributedString(attachment: attachment)
@@ -908,13 +937,30 @@ final class TVPageReviewContent: TVPageCardContent {
     let counterWidth = min(countersLabel.sizeThatFits(fit).width, width * 0.48)
     countersLabel.frame = CGRect(x: pad + width - counterWidth, y: footerY,
                                  width: counterWidth, height: footerHeight)
-    let dateX = sourceView.frame.maxX + 8
-    let dateWidth = max(countersLabel.frame.minX - dateX - 8, 0)
+    let footerX = sourceView.isHidden ? pad : sourceView.frame.maxX + 8
+    let footerWidth = max(countersLabel.frame.minX - footerX - 8, 0)
+    // A long name is cut, the date stays whole.
+    let dateRoom = min(ceil(dateLabel.sizeThatFits(fit).width), footerWidth)
+    let criticWidth = review?.critic == nil ? 0
+      : min(ceil(criticLabel.sizeThatFits(fit).width), max(footerWidth - dateRoom - 12, 0))
+    criticLabel.frame = CGRect(x: footerX, y: footerY, width: criticWidth, height: footerHeight)
+    let dateX = criticWidth > 0 ? criticLabel.frame.maxX + 12 : footerX
+    let dateWidth = max(footerX + footerWidth - dateX, 0)
     dateLabel.frame = CGRect(x: dateX, y: footerY, width: dateWidth, height: footerHeight)
 
     let hasHeading = (headlineLabel.attributedText?.length ?? 0) > 0
-    let headlineHeight = hasHeading ? headlineLabel.sizeThatFits(fit).height : 0
+    // With a score or a mark alone, the texts under critics' headings start level.
+    let scoreHeight = review?.publication == nil ? 0 : ceil(Self.scoreFont.lineHeight)
+    let headlineHeight = hasHeading ? max(headlineLabel.sizeThatFits(fit).height, scoreHeight) : 0
     headlineLabel.frame = CGRect(x: pad, y: pad, width: width, height: headlineHeight)
+    if (publicationLabel.attributedText?.length ?? 0) > 0 {
+      headlineLabel.frame.size.width = min(ceil(headlineLabel.sizeThatFits(fit).width), width)
+      let publicationX = headlineLabel.frame.maxX + 16
+      publicationLabel.frame = CGRect(x: publicationX, y: pad, width: max(pad + width - publicationX, 0),
+                                      height: headlineHeight)
+    } else {
+      publicationLabel.frame = .zero
+    }
 
     // Give short text its measured height so the label starts it at the top.
     let bodyTop = headlineLabel.frame.maxY + (hasHeading ? 8 : 0)

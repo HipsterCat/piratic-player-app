@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["С крупным шрифтом имя автора и дата больше не выходят за край карточки отзыва"],
+  "en": ["With large text, the author and date no longer run past the edge of a review card"]
+}

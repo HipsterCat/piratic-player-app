@@ -59,6 +59,7 @@ public struct BlockCard<Content: View>: View {
   @State private var isHovered = false
   @Environment(\.colorSchemeContrast) private var colorSchemeContrast
   @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.dynamicTypeSize) private var typeSize
   /// One keyboard stop per control card on the Mac (`keyboardFocusCard`).
   @State private var keyboardID = UUID()
 
@@ -123,14 +124,20 @@ public struct BlockCard<Content: View>: View {
     }
   }
 
+  /// Above the default text size the given height is the least the card takes, as in
+  /// `BlockRail`: a fixed one leaves the footer below the card's edge.
+  private var growsWithText: Bool { typeSize > .large }
+
   private func surface(isPressed: Bool, isEngaged: Bool) -> some View {
     content
       .frame(maxWidth: .infinity,
              maxHeight: fillsHeight ? .infinity : nil,
              alignment: .topLeading)
       .padding(BlockMetrics.padding)
-      .frame(width: width, height: height, alignment: .topLeading)
-      .frame(maxHeight: fillsHeight ? .infinity : nil)
+      .frame(width: width, height: growsWithText ? nil : height, alignment: .topLeading)
+      .frame(minHeight: growsWithText ? height : nil,
+             maxHeight: fillsHeight ? .infinity : nil,
+             alignment: .topLeading)
       .background {
         ZStack {
           if let tint {

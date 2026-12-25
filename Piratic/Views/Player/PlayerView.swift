@@ -1776,6 +1776,8 @@ struct PlayerLink<Label: View>: View {
   /// The player grows out of this label (`PlayerZoomSource`): a picture's yes, a hero's
   /// Play no — the system player rises over the page as AVKit's.
   private let zoomsFromLabel: Bool
+  /// False: the item has nothing to play yet, its details are on the way; a press does nothing.
+  private let isReady: Bool
   @State private var ownSource = UUID()
   private var source: UUID { launchSource ?? ownSource }
 
@@ -1791,8 +1793,10 @@ struct PlayerLink<Label: View>: View {
        launchIndicator: PlaybackLaunchIndicator = .glyph,
        launchSource: UUID? = nil,
        zoomsFromLabel: Bool = true,
+       isReady: Bool = true,
        @ViewBuilder label: () -> Label) {
     self.zoomsFromLabel = zoomsFromLabel
+    self.isReady = isReady
     self.route = route
     self.item = item
     self.mode = mode
@@ -1816,6 +1820,7 @@ struct PlayerLink<Label: View>: View {
       // Not a `NavigationLink`: the push waits until the stream is ready
       // (`NavigationState.push` → `PlaybackLauncher`), with the spinner on this card.
       Button {
+        guard isReady else { return }
         PlaybackLauncher.shared.nextSource = source
         navigationState.push(playerRoute)
       } label: { marked }
@@ -1842,6 +1847,7 @@ struct PlayerLink<Label: View>: View {
 #if os(macOS)
 extension PlayerLink {
   private func play() {
+    guard isReady else { return }
     PlaybackLauncher.shared.nextSource = source
     PlaybackLauncher.shared.launch(item: item, mode: mode, token: nil, navigation: navigationState) {
       [item, mode, navigationState, openWindow] in

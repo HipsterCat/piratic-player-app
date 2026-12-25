@@ -313,7 +313,7 @@ enum PersonFilmography {
     }
     if let character = credit.character?.trimmingCharacters(in: .whitespacesAndNewlines),
        !character.isEmpty {
-      card.creditRole = characterTitle(character)
+      card.creditRole = characterTitle(character, gender: credit.gender)
     } else if let job = credit.job {
       card.creditRole = partTitle(job: job, department: credit.department)
     }
@@ -327,7 +327,7 @@ enum PersonFilmography {
     for part in credit.parts {
       let title: String
       if let character = part.character {
-        title = characterTitle(character)
+        title = characterTitle(character, gender: credit.gender)
       } else if let job = part.job {
         title = partTitle(job: job, department: part.department)
       } else {
@@ -340,7 +340,7 @@ enum PersonFilmography {
       if !lines.contains(line) { lines.append(line) }
     }
     if lines.isEmpty, let role = credit.character.flatMap({ $0.isEmpty ? nil : $0 }) {
-      lines.append(characterTitle(role))
+      lines.append(characterTitle(role, gender: credit.gender))
     }
     return lines
   }
@@ -475,6 +475,9 @@ enum PersonRoleLine {
     case .music: return "Person_Role_Composer".localized
     case .camera: return "Person_Role_Cinematographer".localized
     case .editing: return "Person_Role_Editor".localized
+    case .asSelf:
+      let title = "Person_AsSelf".localized
+      return title.prefix(1).uppercased() + title.dropFirst()
     }
   }
 
@@ -583,7 +586,7 @@ enum CreditWording {
   private static func parse(_ raw: String) -> (name: String?, voice: Bool) {
     let voice = raw.range(of: #"\((voice|голос|озвучка)[^)]*\)"#,
                           options: [.regularExpression, .caseInsensitive]) != nil
-    let name = raw.replacingOccurrences(of: #"\s*\((voice|голос|озвучка|uncredited|archive footage)[^)]*\)"#,
+    let name = raw.replacingOccurrences(of: #"\s*\((voice|голос|озвучка|uncredited|archive|archival)[^)]*\)"#,
                                         with: "", options: [.regularExpression, .caseInsensitive])
       .trimmingCharacters(in: .whitespacesAndNewlines)
     return (name.isEmpty ? nil : name, voice)
@@ -604,12 +607,28 @@ enum CreditWording {
     return "\(base) · \(activity)"
   }
 
+  /// Several at once («Nominee / Presenter») are worded each.
   private static func selfActivity(_ what: String, gender: PersonGender?) -> String {
+    what.components(separatedBy: " / ").map { selfWord($0, gender: gender) }.joined(separator: " / ")
+  }
+
+  private static func selfWord(_ what: String, gender: PersonGender?) -> String {
     let female = gender == .female
     switch what.lowercased() {
     case "host", "presenter": return (female ? "Person_Self_Host_F" : "Person_Self_Host").localized
     case "co-host", "co-presenter": return (female ? "Person_Self_CoHost_F" : "Person_Self_CoHost").localized
     case "guest": return "Person_Self_Guest".localized
+    case "special guest", "special guest star": return "Person_Self_SpecialGuest".localized
+    case "honoree", "award recipient": return "Person_Self_Honoree".localized
+    case "winner": return "Person_Self_Winner".localized
+    case "nominee": return (female ? "Person_Self_Nominee_F" : "Person_Self_Nominee").localized
+    case "actor", "actress":
+      return PersonRoleLine.title(.acting, gender: what.lowercased() == "actress" ? .female : gender)
+        .lowercased(with: AppLanguage.lookupLocale)
+    case "filmmaker": return "Person_Self_Filmmaker".localized
+    case "interviewee": return "Person_Self_Interviewee".localized
+    case "performer": return (female ? "Person_Self_Performer_F" : "Person_Self_Performer").localized
+    case "cameo": return "Person_Self_Cameo".localized
     case "musical guest": return "Person_Self_MusicalGuest".localized
     case "narrator": return (female ? "Person_Self_Narrator_F" : "Person_Self_Narrator").localized
     case "judge": return "Person_Self_Judge".localized

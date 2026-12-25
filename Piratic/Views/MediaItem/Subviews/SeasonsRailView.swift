@@ -955,6 +955,20 @@ struct SeasonsRailView: View {
     return (number, date, year, poster)
   }
 
+  /// The day (or year) of season `number`, when none of it is out yet. Nil for one on the air:
+  /// its next episode is dated ahead too, but is not its first.
+  static func premiereAhead(of number: Int, metadata: TitleMetadata,
+                            now: Date = Date()) -> (date: Date?, year: Int?)? {
+    if let next = metadata.nextEpisode, next.seasonNumber == number, next.episodeNumber > 1 { return nil }
+    let aired = metadata.seasonSummaries.contains {
+      $0.seasonNumber == number && ($0.airDate.map { $0 <= now } ?? false)
+    }
+    guard number > 0, !aired,
+          let soon = announcedSeason(after: number - 1, metadata: metadata, now: now),
+          soon.number == number, soon.date != nil || soon.year != nil else { return nil }
+    return (soon.date, soon.year)
+  }
+
   /// Every season kino.pub has, then what the rail's trailing cards stand for: the run of
   /// seasons it lacks («4–7», one tab however many) and the announced one. The strip and
   /// the rail read the same `trailingCards`, so a tab always has a card to scroll to.
@@ -967,6 +981,13 @@ struct SeasonsRailView: View {
     var claimed = Set<Int>()
     let kino = kinoSeasons.map { season -> SeasonTab in
       let number = Self.chipNumber(for: season, alignment: alignment, claimed: &claimed)
+      // A page built from TMDB has the announced season among its own: its day goes on the
+      // pill there too, as past Кинопаб's last season.
+      if isCatalogOnly, season.id != seasons.first(where: { $0.number > 0 })?.id,
+         let soon = Self.premiereAhead(of: number, metadata: externalMetadata) {
+        return SeasonTab(id: season.id, first: number, last: number, status: .soon,
+                         premiereDate: soon.date, premiereYear: soon.year)
+      }
       return SeasonTab(id: season.id, first: number, last: number, status: .available)
     }
     // The stand-ins for the seasons kino.pub lacks: one «4–7» pill however many.
@@ -4486,8 +4507,7 @@ struct EpisodeInfoContent: Equatable {
     }
     // The marks' colours as on the title page (MediaItemDetailSections.externalScoreItems).
     if let rt = siteRatings?.rottenTomatoes {
-      let logo: MediaScoreLogo.Source = rt >= 90 ? .rottenTomatoesCertified
-        : rt >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+      let logo = MediaScoreLogo.Source.tomatometer(rt)
       // The marks print 0…10 as a percent (×10).
       extras.append(.init(source: logo, score: rt / 10, votes: siteRatings?.rottenTomatoesVotes))
     }
@@ -5284,8 +5304,9 @@ private struct EpisodeCommentView: View {
           .lineLimit(lineLimit)
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
-        if presentation.hasCounters {
-          ReviewCounters(review: presentation)
+        // A row of the list leaves out reactions nobody has left (Sasha, 2026-12-25).
+        if lineLimit == nil ? presentation.hasCounters : presentation.hasCountedCounters {
+          ReviewCounters(review: presentation, countedOnly: lineLimit != nil)
             .font(InfoPopupMetrics.captionFont)
             .foregroundStyle(.secondary)
             .padding(.top, 2)

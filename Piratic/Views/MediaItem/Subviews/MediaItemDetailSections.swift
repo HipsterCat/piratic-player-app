@@ -435,15 +435,14 @@ enum RatingSources {
       let name: String
       var label: String?
       // The marks' states by the number alone — a guess until we see what Trakt's
-      // `state` really carries (Sasha, 2026-11-09): Rotten Tomatoes ≥ 90 certified /
-      // verified, ≥ 40 fresh / upright, below that rotten / spilled; Metascore above 60
+      // `state` really carries (Sasha, 2026-11-09): the Tomatometer by `tomatometer`,
+      // its audience ≥ 90 verified, ≥ 40 upright, below that spilled; Metascore above 60
       // green, above 30 yellow, else red.
       switch rating.kind {
       case .trakt:
         logo = .trakt; name = "Trakt"
       case .rottenTomatoes:
-        logo = rating.value >= 90 ? .rottenTomatoesCertified
-          : rating.value >= 40 ? .rottenTomatoesFresh : .rottenTomatoesRotten
+        logo = .tomatometer(rating.value)
         name = "Tomatometer"
         label = "MediaItem_RatingCritics".localized
       case .rottenTomatoesAudience:
@@ -5109,8 +5108,9 @@ struct AdvisoryDots: View {
 
 /// «Чувствительные сцены»: what Does the Dog Die?'s community says is in the title, each
 /// topic as a coloured dot (its DTDD group) and how many said yes; the whole list, with
-/// how many said no and how graphic, in the popup. Its licence wants «Powered by
-/// DoesTheDogDie.com», linked, wherever its data shows — on the card and in the popup.
+/// how many said no and how graphic, in the popup. DTDD's terms (§6) ask for a linked
+/// «Powered by DoesTheDogDie.com» on every view; Sasha's decision (2026-12-25) is the
+/// source's name in the card's subtitle and that link in the popup only.
 /// Topic names stay as DTDD writes them (English) until they are translated.
 private struct SensitiveContentCard: View {
   let warnings: ContentWarnings
@@ -5163,8 +5163,6 @@ private struct SensitiveContentCard: View {
             }
           }
         }
-        Spacer(minLength: ScoreSummaryMetrics.rowSpacing)
-        DTDDAttribution()
       }
     }
     .expandsIntoInfoPopup(title: Text("MediaItem_SensitiveContent"), subtitle: Text(verbatim: "Does the Dog Die?")) {
