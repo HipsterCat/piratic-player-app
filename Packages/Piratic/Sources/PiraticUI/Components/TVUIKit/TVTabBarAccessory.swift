@@ -74,8 +74,9 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
     private let entryGuide = UIFocusGuide()
     /// The way from a button to the tabs: the nearest tab is not this page's (Search beside
     /// the leading button, Settings beside the trailing one), and focus alone would open it.
-    /// A guide between the two hands the press to the bar, whose own choice is the selected
-    /// tab. On only while a button is focused, so the tabs still walk out to the buttons.
+    /// A guide between the two hands the press to the selected tab's own control: the bar
+    /// itself would not do, as it prefers whatever is focused in it, the button. On only
+    /// while a button is focused, so the tabs still walk out to the buttons.
     private let exitGuide = UIFocusGuide()
     private var focusObserver: NSObjectProtocol?
 
@@ -153,7 +154,6 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       guard let bar = tabBarController?.tabBar, stack.isDescendant(of: bar) else { return }
       exitGuide.owningView?.removeLayoutGuide(exitGuide)
       bar.addLayoutGuide(exitGuide)
-      exitGuide.preferredFocusEnvironments = [bar]
       NSLayoutConstraint.activate([
         exitGuide.topAnchor.constraint(equalTo: stack.topAnchor),
         exitGuide.bottomAnchor.constraint(equalTo: stack.bottomAnchor),
@@ -192,7 +192,23 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
     private func updateEntryGuide(focused: UIView?) {
       guard let bar = tabBarController?.tabBar else { return }
       entryGuide.isEnabled = !(focused?.isDescendant(of: bar) ?? false) && !stack.arrangedSubviews.isEmpty
-      exitGuide.isEnabled = focused?.isDescendant(of: stack) ?? false
+      let tab = focused?.isDescendant(of: stack) == true ? selectedTab(in: bar) : nil
+      exitGuide.preferredFocusEnvironments = tab.map { [$0] } ?? []
+      exitGuide.isEnabled = tab != nil
+    }
+
+    /// The selected item's control: the bar's focusable controls outside its accessories, in
+    /// the items' order. Nil when they do not match the items, and focus goes its own way.
+    private func selectedTab(in bar: UITabBar) -> UIView? {
+      func controls(in view: UIView) -> [UIView] {
+        if view === bar.leadingAccessoryView || view === bar.trailingAccessoryView { return [] }
+        if view is UIControl, view.canBecomeFocused { return [view] }
+        return view.subviews.flatMap(controls)
+      }
+      let tabs = controls(in: bar)
+      guard let items = bar.items, items.count == tabs.count,
+            let index = items.firstIndex(where: { $0 === bar.selectedItem }) else { return nil }
+      return tabs[index]
     }
 
     private func rebuild() {
