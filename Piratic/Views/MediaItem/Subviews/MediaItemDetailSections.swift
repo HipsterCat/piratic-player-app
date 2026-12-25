@@ -8410,6 +8410,8 @@ struct WhereToWatchSheet: View {
   /// An episode's sheet still offers the services to sign in to (a page opened without
   /// Кинопаб): «Нужен вход» claims nothing about the episode.
   var offersSignIn = false
+  /// The source the title was last played from: first.
+  var lastSource: String? = nil
   var closeForEpisodeSource: @MainActor () -> Void = {}
   /// A source's video is ready: the popup closes, then its player goes up.
   var presentVideo: @MainActor (PreparedVideo) -> Void = { _ in }
@@ -8429,7 +8431,7 @@ struct WhereToWatchSheet: View {
         VStack(alignment: .leading, spacing: 0) {
           VersionSourceList(feed: episodeFeed, variants: [],
                             kinoPubTarget: episodeOnKinoPub?.item, kinoPubFacts: episodeOnKinoPub?.facts,
-                            titleID: episodeOnKinoPub?.titleID,
+                            titleID: episodeOnKinoPub?.titleID ?? episodeFeed.titleID,
                             inPanel: Self.sourcesInPanel,
                             navigation: navigation,
                             close: closeForEpisodeSource, present: presentVideo)
@@ -8539,6 +8541,7 @@ struct WhereToWatchSheet: View {
       if !settled, !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
         rows.append(.inAppStatus("soap4me"))
       }
+      rows = SourceOrder.sorted(rows, last: lastSource, id: sourceID)
       if !rows.isEmpty { result.append(Section(id: .inApp, rows: rows)) }
     } else {
       // Signed in, they are in the episode's own list above.
@@ -8561,6 +8564,18 @@ struct WhereToWatchSheet: View {
                             count: groups.abroad.count))
     }
     return result
+  }
+
+  /// Whose row it is, as `VersionSourceMemory` names it.
+  private func sourceID(_ row: RowID) -> String? {
+    switch row {
+    case .kinoPub: VersionSourceMemory.kinoPub
+    case .offer(let id): offer(id)?.provider.id
+    case .filmixVoice: WatchOffer.filmix.provider.id
+    case .lampacSource(let source): VersionSourceMemory.lampacServiceID(source.id)
+    case .inAppStatus(let id): id
+    default: nil
+    }
   }
 
   /// A VK Видео or Rutube row the live search did not find.
@@ -9202,6 +9217,7 @@ private struct WhereToWatchFeedSheet: View {
                       },
                       loading: feed.loading, online: feed.onlineStates.keepingSavedPages(of: feed.offers),
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub, offersSignIn: offersSignIn,
+                      lastSource: feed.titleID.flatMap(VersionSourceMemory.last),
                       closeForEpisodeSource: closeForEpisodeSource,
                       presentVideo: presentVideo, navigation: navigation)
   }

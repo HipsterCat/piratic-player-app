@@ -43,6 +43,7 @@ extension PlaybackResolver {
         guard let self, self.filmixAsking == ask else { return }
         self.filmixAsking = nil
         if self.filmixPost != post { self.filmixPost = post }
+        if post != nil { FilmixAccount.shared.refreshProfile() }
         return
       }
       if self?.filmixAsking == ask { self?.filmixAsking = nil }

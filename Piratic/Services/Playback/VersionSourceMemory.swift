@@ -66,6 +66,47 @@ enum VersionSourceMemory {
   }
 }
 
+/// The order of the sources wherever they are listed (Sasha 2026-12-25): the one this title was
+/// last played from; the viewer's own servers, which hold what they downloaded themselves;
+/// Кинопаб and soap4.me; then the rest. Within each group the better quality first, equal ones
+/// as named here («по качеству думаю в рамках них можно»).
+@MainActor
+enum SourceOrder {
+  static func tier(_ id: String, last: String?) -> Int {
+    if id == last { return 0 }
+    if MediaServers.sourceIDs.contains(id) { return 1 }
+    switch id {
+    case VersionSourceMemory.kinoPub, "soap4me": return 2
+    default: return rest
+    }
+  }
+
+  static let rest = 3
+
+  /// A quality mark (`TitlePlaybackFacts.quality`) as a number; 0 where none is known.
+  static func quality(_ mark: String?) -> Int {
+    switch mark {
+    case "4K": 4
+    case "HD": 3
+    case TitlePlaybackItems.typedQuality: 2
+    case "SD", "480p": 1
+    default: 0
+    }
+  }
+
+  /// `items` in that order. The rest, and a nil `id`, stay as they came.
+  static func sorted<Item>(_ items: [Item], last: String?, quality: (Item) -> Int = { _ in 0 },
+                           id: (Item) -> String?) -> [Item] {
+    items.enumerated()
+      .map { offset, item in
+        let tier = id(item).map { Self.tier($0, last: last) } ?? rest
+        return (tier: tier, quality: tier == rest ? 0 : quality(item), offset: offset, item: item)
+      }
+      .sorted { ($0.tier, -$0.quality, $0.offset) < ($1.tier, -$1.quality, $1.offset) }
+      .map(\.item)
+  }
+}
+
 /// The picks themselves. **Other devices** follow `TrackPreferenceStore`'s shape: each
 /// device sends only its own picks, under its own iCloud key, and reads everyone else's; for
 /// a title the latest pick wins, wherever it was made. The switch is the one in Settings.

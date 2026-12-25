@@ -169,14 +169,20 @@ extension PlaybackResolver {
   /// понимать че там по сабам аудио и звуку с качеством для сравнения и серии»). Lampac's
   /// own check says only that a source found the title and its quality; the rest is on the
   /// source's pages, as Lampa shows them once a source is open. Asked once per page visit.
-  func probeLampac(season: Int?, episode: Int?) {
-    lampacPickerOpen = true
-    lampacProbeEpisode = episode.map { (season ?? 0, $0) }
+  /// `only`: one service's modules, the one «Продолжить» goes on in; no list is open then.
+  func probeLampac(season: Int?, episode: Int?, only service: String? = nil) {
+    if service == nil {
+      lampacPickerOpen = true
+      lampacProbeEpisode = episode.map { (season ?? 0, $0) }
+    }
     guard let server = LampacAccount.storedServer else { return }
     let id = titleID
     let year = identity?.year ?? 0
     let titles = lampacTitles
-    let pending = lampacBalancers.filter { lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil }
+    let pending = lampacBalancers.filter {
+      (service == nil || VersionSourceMemory.lampacServiceID($0.id) == service)
+        && lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil
+    }
     guard !pending.isEmpty else { return }
     for balancer in pending {
       lampacFacts[balancer.playbackKey(id, season: season, episode: episode)] = .checking
