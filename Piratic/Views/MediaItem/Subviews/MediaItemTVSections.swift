@@ -65,6 +65,8 @@ enum MediaItemTVSections {
     var online: [String: OnlineSearchState] = [:]
     /// kino.pub's own page: its card plays what the hero's Play does (Sasha, 2026-12-25).
     var kinoPubPlays = false
+    /// Services that play here once their account is connected (soap4.me, Filmix): their cards say so.
+    var signInNeeded: Set<String> = []
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
     var servers: [WatchOffer] = []
     var watchCountry: String = WhereToWatchPreferences.country
@@ -201,6 +203,7 @@ enum MediaItemTVSections {
     items += offers.map { offer in
       var detail: String?
       if case .found(let said, _)? = input.online[offer.provider.id] { detail = said }
+      if input.signInNeeded.contains(offer.provider.id) { detail = "WatchOffer_SignInNeeded".localized }
       let lines = [detail ?? WatchOfferText.line(offer, country: input.watchCountry)]
         .compactMap { $0 }.filter { !$0.isEmpty }
       return .info(.track(TVPageInfoCard.Track(
