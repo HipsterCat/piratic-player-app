@@ -665,6 +665,21 @@ final class MacSearchNavigationTests: XCTestCase {
     XCTAssertEqual(state.macSearchQuery, "home sweet")
   }
 
+  /// A row picked in the drop-down opens over the page on screen: no Search page, the
+  /// submitted query as it was, Back to where it was picked.
+  func testPickedRowOpensOverThePage() {
+    let state = NavigationState()
+    state.macSearchFieldText = "home"
+    state.submitToolbarSearch()
+    state.selectedTab = .movies
+    state.push(.detailsById(1))
+    let page = state.currentLocation
+    state.macSearchFieldText = "lost"
+    state.openFromSearchField(.detailsById(2))
+    XCTAssertEqual(state.currentLocation, NavigationLocation(tab: .movies, path: page.path + [.detailsById(2)]))
+    XCTAssertEqual(state.macSearchQuery, "home")
+  }
+
   /// The sidebar empties the field; Back to the results brings the query back.
   func testSidebarPlaceEmptiesTheField() {
     let state = NavigationState()
