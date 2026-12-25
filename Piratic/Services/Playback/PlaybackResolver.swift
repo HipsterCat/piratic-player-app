@@ -343,7 +343,8 @@ final class PlaybackResolver {
       return await onlinePlay(service: sourceID, season: season, episode: episode)
     }
     if sourceID == "vkvideo" || sourceID == "rutube" {
-      guard season == nil, let offer = lampacOffers[sourceID] else { return nil }
+      guard season == nil else { return nil }
+      guard let offer = lampacOffers[sourceID] else { return await onlineFilmPlay(service: sourceID) }
       return await lampacPlay(offer: offer)
     }
     for balancer in lampacBalancers.prefix(3) {

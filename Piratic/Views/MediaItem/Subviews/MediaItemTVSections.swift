@@ -61,6 +61,10 @@ enum MediaItemTVSections {
     var skipPreview: SkipSegmentsPreview?
     /// «Где смотреть» (`MediaItemModel.watchOffers`) and the country it was asked for.
     var watchOffers: [WatchOffer]?
+    /// What VK Видео's and Rutube's search found, for their cards' line.
+    var online: [String: OnlineSearchState] = [:]
+    /// kino.pub's own page: its card plays what the hero's Play does (Sasha, 2026-12-25).
+    var kinoPubPlays = false
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
     var servers: [WatchOffer] = []
     var watchCountry: String = WhereToWatchPreferences.country
@@ -92,7 +96,7 @@ enum MediaItemTVSections {
     static let kinoPubScore = "KinoPub"
     /// A service on «Где смотреть»: this, then its provider id.
     static let watchPrefix = "watch."
-    /// kino.pub's card on «Где смотреть» of a page opened without it.
+    /// kino.pub's card on «Где смотреть».
     static let kinoPubWatch = "watch-kinopub"
     /// A song of the setlist: this, then its place in the order (`SetlistTrack.id`).
     static let songPrefix = "song."
@@ -172,18 +176,21 @@ enum MediaItemTVSections {
   /// the country beside the title. Absent while asked and where nobody has the title.
   static func whereToWatch(_ input: Input) -> [TVPageSection] {
     let offers = input.servers + (input.watchOffers ?? [])
-    guard !offers.isEmpty || input.kinoPubCatalogID != nil else { return [] }
+    let hasKinoPub = input.kinoPubPlays || input.kinoPubCatalogID != nil
+    guard !offers.isEmpty || hasKinoPub else { return [] }
     var items: [TVPageItem] = []
-    if input.kinoPubCatalogID != nil {
-      // Signed out it opens kino.pub's sign-in, signed in kino.pub's page of the title.
-      let line = input.kinoPubConnected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
+    if hasKinoPub {
+      // On kino.pub's own page it plays; on a page opened without it, signed out it opens
+      // kino.pub's sign-in, signed in kino.pub's page of the title.
+      let connected = input.kinoPubPlays || input.kinoPubConnected
+      let line = connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
       items.append(.info(.track(TVPageInfoCard.Track(
         id: ID.kinoPubWatch,
         number: "",
         title: "KinoPub".localized,
         // Signed out, just «Нужен вход»: «В Пиратике · нужен вход» ran past the card
         // (Sasha's TV, 2026-12-16).
-        subtitle: input.kinoPubConnected
+        subtitle: connected
           ? "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current)
           : line,
         artwork: nil,
@@ -192,7 +199,9 @@ enum MediaItemTVSections {
         artworkMarkOnBlack: true))))
     }
     items += offers.map { offer in
-      let lines = [WatchOfferText.line(offer, country: input.watchCountry)]
+      var detail: String?
+      if case .found(let said, _)? = input.online[offer.provider.id] { detail = said }
+      let lines = [detail ?? WatchOfferText.line(offer, country: input.watchCountry)]
         .compactMap { $0 }.filter { !$0.isEmpty }
       return .info(.track(TVPageInfoCard.Track(
         id: ID.watchPrefix + offer.provider.id,

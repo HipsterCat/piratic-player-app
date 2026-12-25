@@ -2867,6 +2867,29 @@ final class MediaItemModel: PlaybackTitle {
     #endif
   }
 
+#if os(tvOS)
+  /// VK Видео's and Rutube's search as Apple TV reads it.
+  var tvOnlineStates: [String: OnlineSearchState] {
+    whereToWatchFeed.onlineStates.keepingSavedPages(of: watchOffers)
+  }
+
+  /// «Где смотреть» on Apple TV, the row's and the list's alike: the services, and VK Видео and
+  /// Rutube where the title was found there. Nil while the services are asked.
+  var tvWatchOffers: [WatchOffer]? {
+    let online = tvOnlineStates
+    var found: [WatchOffer] = []
+    if WhereToWatchPreferences.isEnabled || external != nil, let client = metadataService.whereToWatch {
+      let title = mediaItem.localizedTitle.isEmpty ? mediaItem.title : mediaItem.localizedTitle
+      let known = Set((watchOffers ?? []).map(\.provider.id))
+      found = WhereToWatchPreferences.foundOnline(client.searchOffers(title: title, year: nil), online: online)
+        .excluding(WhereToWatchPreferences.hiddenProviders)
+        .filter { !known.contains($0.provider.id) }
+    }
+    guard watchOffers != nil || !found.isEmpty else { return nil }
+    return WhereToWatchPreferences.row((watchOffers ?? []) + found, online: online)
+  }
+#endif
+
   /// The search rows need only the title, so «Где смотреть» is there with the page; the worker's
   /// services join them as they come (Sasha, 2026-11-29: «зачем дожидаемся … все равно останутся
   /// рутуб и вк»).
@@ -3162,10 +3185,8 @@ final class MediaItemModel: PlaybackTitle {
       if !seed.isEmpty { watchOffers = seed; watchCountry = country }
     }
     watchOffersLoading = true
-#if !os(tvOS)
     // VK Видео's and Rutube's cards say what the search found, as the popup's rows do.
     searchOnline()
-#endif
     async let services: Void = client.refreshServices()
     let found = await client.offers(query)
     _ = await services

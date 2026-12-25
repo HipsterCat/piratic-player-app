@@ -30,6 +30,8 @@ struct MediaItemTVPage: View {
   var fallbackInfo: AnyView?
   /// «+ ещё N»: focus goes to the versions rail.
   var focusRequest: TVPageFocusRequest?
+  /// Plays a «Где смотреть» service here (`MediaItemView.playServiceInApp`).
+  var playService: (WatchOffer) async -> Void = { _ in }
 
 #if DEBUG
   private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
@@ -78,7 +80,9 @@ struct MediaItemTVPage: View {
           castGroup: model.castGroup,
           revealedFacts: revealedFacts,
           skipPreview: model.playback.skipPreview,
-          watchOffers: model.playback.watchOffers,
+          watchOffers: model.tvWatchOffers,
+          online: model.tvOnlineStates,
+          kinoPubPlays: WhereToWatchPreferences.isEnabled && model.kinoPubWatchEntry != nil,
           servers: model.resolver.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
@@ -260,14 +264,16 @@ struct MediaItemTVPage: View {
       if spec.opensInPopup { popup = .spec(id: spec.id) }
 
     case .track(let track):
-      // A service on «Где смотреть»: its own Apple TV app, where JustWatch has the link. There
-      // is no browser on Apple TV, so a service with only a web page opens nothing.
       // A song with a time plays from it, as YouTube's chapters (Sasha, 2026-11-29).
       if track.id.hasPrefix(MediaItemTVSections.ID.songPrefix) {
         guard let index = Int(track.id.dropFirst(MediaItemTVSections.ID.songPrefix.count)),
               let song = SetlistTrack.tracks(of: model.hero.mediaItem).first(where: { $0.id == index })
         else { break }
         song.play(in: model.hero.mediaItem) { mediaNavigation?(model.linkProvider.player(for: $0)) }
+        break
+      }
+      if track.id == MediaItemTVSections.ID.kinoPubWatch, let entry = model.kinoPubWatchEntry {
+        mediaNavigation?(entry.route)
         break
       }
       if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.playback.kinoPubCatalogID {
@@ -308,8 +314,13 @@ struct MediaItemTVPage: View {
         }
         break
       }
-      if let link = model.playback.watchOffers?.first(where: { $0.provider.id == id })?.tvos {
-        UIApplication.shared.open(link)
+      guard let offer = model.tvWatchOffers?.first(where: { $0.provider.id == id }) else { break }
+      Task { @MainActor in
+        if WhereToWatchPreferences.onlineProviders.contains(id) {
+          await playService(offer)
+        } else if await !WatchServiceApp.open(offer) {
+          errorHandler.setMessage(String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name))
+        }
       }
     }
   }
@@ -375,6 +386,21 @@ struct MediaItemTVPage: View {
 
   private func specTitle(_ id: String) -> String {
     fullSpec(id)?.title ?? ""
+  }
+}
+
+/// A service's own app on Apple TV, which has no browser: JustWatch's link into the app, else
+/// the title's web page as a universal link, which opens nothing unless an installed app
+/// claims it.
+enum WatchServiceApp {
+  @MainActor static func open(_ offer: WatchOffer) async -> Bool {
+    if let link = offer.tvos, await UIApplication.shared.open(link) { return true }
+    guard let page = offer.url else { return false }
+    return await open(page)
+  }
+
+  @MainActor static func open(_ page: URL) async -> Bool {
+    await UIApplication.shared.open(page, options: [.universalLinksOnly: true])
   }
 }
 
