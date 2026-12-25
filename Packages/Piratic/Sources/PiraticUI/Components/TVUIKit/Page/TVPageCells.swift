@@ -119,6 +119,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   func configure(card: MediaCard, recipe: TVPageCellRecipe, caption: TVPageCaption,
                  showsRating: Bool = false, omittingGenreIDs: Set<String> = []) {
+    ShownCards.shared.note(card)
     place(recipe: recipe)
     applyCaption(caption, title: card.title,
                  detail: Self.posterSubtitle(for: card, caption: caption, omittingGenreIDs: omittingGenreIDs),
@@ -951,6 +952,7 @@ final class TVPageWideCardCell: UICollectionViewCell {
   }
 
   func configure(card: MediaCard, match: String?, omittingGenreIDs: Set<String> = []) {
+    ShownCards.shared.note(card)
     monogramName = nil
     thumbnail.isHidden = false
     avatar.isHidden = true

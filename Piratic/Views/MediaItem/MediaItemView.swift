@@ -554,9 +554,8 @@ struct MediaItemView: View {
 #endif
         } else if !itemModel.hero.itemLoaded && !itemModel.hasPaintedItem {
 #if !os(tvOS)
-          LoadingIndicatorView(delay: .milliseconds(700))
-            // Black on the black page in the light theme otherwise.
-            .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+          // Black on the black page in the light theme otherwise.
+          LoadingIndicatorView(delay: .milliseconds(700), isOverDark: usesBlurredBackdrop)
 #endif
         }
       }
@@ -3643,7 +3642,7 @@ struct MediaItemBlurredBackdrop: View {
         ZStack {
           if let placeholder, urls.first != placeholder {
             FallbackRemoteImage(urls: [placeholder], contentMode: .fill, size: Self.buffer,
-                                paintsFromMemory: true)
+                                paintsFromMemory: true, paintsAnySize: true)
           }
           // Over the poster, a fetched picture fades in rather than cutting (the colour
           // jump was visible on the 2026-12-03 recording).

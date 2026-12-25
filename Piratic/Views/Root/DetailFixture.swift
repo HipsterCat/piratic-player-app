@@ -667,6 +667,16 @@ struct DetailFixtureRoot: View {
 
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
 
+  /// The card such a row draws: names, scores and the worker's poster, no Кинопаб item.
+  private var fromCard: MediaCard? {
+    guard UserDefaults.standard.bool(forKey: "PIRATICFixtureFromCard"), let start = DetailFixture.launched else { return nil }
+    let id = start.makeItem().id
+    return MediaCard(id: id, posterURL: UserDefaults.standard.string(forKey: "PIRATICFixtureCardPoster")
+                       ?? "https://api.piratic.app/img/poster/by/tmdb/movie/1668297?w=500&lang=ru",
+                     title: "Живая книга", scores: MediaScores(imdb: 3.3, imdbVotes: 46), year: 2026,
+                     originalTitle: "Zhivaya kniga")
+  }
+
   private var stack: some View {
     NavigationStack(path: pathBinding) {
       VStack(alignment: .leading, spacing: 24) {
@@ -675,6 +685,10 @@ struct DetailFixtureRoot: View {
             path.append(.details(fixture.makeItem()))
           }
           .accessibilityIdentifier("piratic.fixture.\(fixture.rawValue)")
+        }
+        // `-PIRATICFixtureCardUnseen YES`: no card drawn, as from a link: the waiting page.
+        if let card = fromCard, !UserDefaults.standard.bool(forKey: "PIRATICFixtureCardUnseen") {
+          MediaCardView(card: card).frame(width: 180)
         }
       }
       .padding(80)
@@ -705,6 +719,14 @@ struct DetailFixtureRoot: View {
         // A card plays only in an active app.
         try? await Task.sleep(for: .seconds(2))
         cardMenu.play(MediaCard(item), navigation: navigationState)
+        return
+      }
+      // `-PIRATICFixtureFromCard YES`: as a service's row opens a title (Иви, 2026-12-25): its
+      // card on screen, the page by id alone. With `-PIRATICSlowDetails 20` the page is what
+      // the card said.
+      if fromCard != nil {
+        try? await Task.sleep(for: .seconds(4))
+        path = [.detailsById(start.makeItem().id)]
         return
       }
       // `-PIRATICFixtureOpenByID YES`: as a Continue Watching card opens a title — by id,
