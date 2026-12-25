@@ -402,8 +402,7 @@ public enum Artwork {
       processors = [ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false),
                     LogoContrastProcessor()]
     case .companyMark:
-      processors = [CompanyMarkProcessor(),
-                    ImageProcessors.Resize(size: box, unit: unit, contentMode: .aspectFit, crop: false)]
+      processors = [CompanyMarkProcessor(box: size, scale: companyMarkScale)]
     }
     let pixels = pixelDimensions(box, unit: unit)
     let maxPixel = max(pixels.width, pixels.height)
@@ -449,6 +448,15 @@ public enum Artwork {
     return (CGSize(width: size.width * scale, height: size.height * scale), .pixels)
 #else
     return (size, .points)
+#endif
+  }
+
+  /// Pixels per point of a company's mark, at least 2 like every other request.
+  static var companyMarkScale: CGFloat {
+#if os(macOS)
+    macOSRequestScale
+#else
+    max(displayScale, 2)
 #endif
   }
 

@@ -418,7 +418,7 @@ private final class TSKEditButtonTarget: NSObject {
   }
 
   @objc(kinoPubEdit) func edit() {
-    controller?.setEditing(true, animated: true)
+    controller.map(TSKPageController.beginEditing)
   }
 
   @objc(kinoPubDone) func done() {
@@ -541,10 +541,53 @@ enum TSKPageController {
       if image != nil || cell.imageView?.image != nil {
         cell.imageView?.image = image
       }
+      nonisolated(unsafe) let page = controller
+      MainActor.assumeIsolated {
+        if box(of: page)?.page.editing != nil { preferReorderControl(in: cell) }
+      }
       return cell
     }
     class_addMethod(subclass, cellSel, imp_implementationWithBlock(cellForRow), "@@:@@")
   }
+
+  /// **Focus enters an editing row on its ≡, not on its trash.** Left to itself UIKit prefers
+  /// the first control, the delete one: Down from *Done* offered to delete the first row, and
+  /// dropping a carried row on tvOS 27.3 left the viewer on its trash. `preferredFocusEnvironments`
+  /// is the public answer; the cells are TVSettingKit's own, so each editable page's cell moves
+  /// to a subclass that gives it. The trash is one Left away. Not editing, or no ≡: UIKit's answer.
+  private static func preferReorderControl(in cell: UITableViewCell) {
+    guard reorderControlClass != nil else { return }
+    let current: AnyClass = type(of: cell)
+    let name = NSStringFromClass(current)
+    guard !name.hasPrefix("PiraticEditing_") else { return }
+    let key = ObjectIdentifier(current)
+    var subclass: AnyClass? = editingCellClasses[key]
+    if subclass == nil, let made = objc_allocateClassPair(current, "PiraticEditing_\(name)", 0) {
+      let sel = #selector(getter: UIFocusEnvironment.preferredFocusEnvironments)
+      typealias Preferred = @convention(c) (AnyObject, Selector) -> NSArray
+      let inherited = class_getMethodImplementation(current, sel).map {
+        unsafeBitCast($0, to: Preferred.self)
+      }
+      let preferred: @convention(block) (UITableViewCell) -> NSArray = { cell in
+        nonisolated(unsafe) var control: UIView?
+        MainActor.assumeIsolated {
+          guard cell.isEditing, let reorderControlClass else { return }
+          control = cell.subviews.first { $0.isKind(of: reorderControlClass) && !$0.isHidden }
+        }
+        return control.map { [$0] as NSArray } ?? inherited?(cell, sel) ?? []
+      }
+      class_addMethod(made, sel, imp_implementationWithBlock(preferred), "@@:")
+      objc_registerClassPair(made)
+      editingCellClasses[key] = made
+      subclass = made
+    }
+    if let subclass { object_setClass(cell, subclass) }
+  }
+
+  private static var editingCellClasses: [ObjectIdentifier: AnyClass] = [:]
+
+  /// The table's ≡ (tvOS uses its focusable subclass). Nil on an OS without it: UIKit's focus stays.
+  private static let reorderControlClass: AnyClass? = NSClassFromString("UITableViewCellReorderControl")
 
   /// The table-editing half of `TSKEditing`. Each answer comes from the page's box, so a
   /// page without `editing` behaves exactly as before: nothing editable, nothing movable.
@@ -595,6 +638,7 @@ enum TSKPageController {
         controller.perform(NSSelectorFromString("reloadSettings"))
         inherited?(controller, setEditingSel, editing, animated)
         installEditButtons(on: controller, editing: editing)
+        if !editing { box.onEditingEnd?() }
       }
     }
 
@@ -704,9 +748,13 @@ enum TSKPageController {
   }
 
   /// A page controller for `page`. Values bind to `store`; actions run through `actions`.
-  static func make(_ page: TSKPage, store: TSKValueStore, actions: TSKActionTarget) -> UIViewController? {
+  static func make(_ page: TSKPage, store: TSKValueStore, actions: TSKActionTarget,
+                   presentEditing: (() -> Bool)? = nil,
+                   onEditingEnd: (() -> Void)? = nil) -> UIViewController? {
     guard let cls = pageClass as? UIViewController.Type else { return nil }
     let box = TSKPageBox(page: page, store: store, actions: actions)
+    box.presentEditing = presentEditing
+    box.onEditingEnd = onEditingEnd
     // `init` runs `viewDidLoad`-free setup only; the groups are asked for later, so the
     // box has to be attached before the controller is first shown — it is, right here.
     let controller = cls.init()
@@ -720,6 +768,13 @@ enum TSKPageController {
   static func reload(_ controller: UIViewController) {
     guard box(of: controller) != nil else { return }
     controller.perform(NSSelectorFromString("reloadSettings"))
+  }
+
+  /// *Edit*: the page turns into the list in place, or opens it full screen
+  /// (`TSKSplitHost.editsFullScreen`).
+  static func beginEditing(_ controller: UIViewController) {
+    if box(of: controller)?.presentEditing?() == true { return }
+    controller.setEditing(true, animated: true)
   }
 
   /// *Cancel*: put back what `TSKEditing.begin` saved.
@@ -749,6 +804,10 @@ private final class TSKPageBox: NSObject {
   var isEditing = false
   /// What *Cancel* runs, from `TSKEditing.begin`.
   var undo: (@MainActor () -> Void)?
+  /// Opens the list to edit somewhere else; false edits it in place.
+  var presentEditing: (() -> Bool)?
+  /// *Done* or *Cancel* was pressed.
+  var onEditingEnd: (() -> Void)?
 
   func groups() -> [NSObject] {
     var sections = page.sections()
@@ -791,24 +850,17 @@ final class TSKSplitHost: NSObject {
   let actions = TSKActionTarget()
   /// Pages above the root; drives the tab bar.
   var onDepthChange: ((Int) -> Void)?
+  /// True opens a list being edited full screen over the tabs (`presentEditing`).
+  var editsFullScreen: () -> Bool = { false }
 
   private(set) var split: UIViewController?
   private var navigation: UINavigationController?
   private var delegateProxy: TSKNavigationDelegateProxy?
 
   func makeSplit(root page: TSKPage) -> UIViewController? {
-    guard TVSettingKit.isAvailable,
-          let root = TSKPageController.make(page, store: store, actions: actions),
-          let splitClass = TVSettingKit.splitClass as? UIViewController.Type else { return nil }
+    guard let root = makeController(page) else { return nil }
     let navigation = UINavigationController(rootViewController: root)
-    // alloc + the one designated initializer; an `init` would initialise it twice.
-    typealias Init = @convention(c) (AnyObject, Selector, UINavigationController) -> UIViewController?
-    let sel = NSSelectorFromString("initWithNavigationController:")
-    guard let method = class_getInstanceMethod(splitClass, sel),
-          let allocated = class_createInstance(splitClass, 0) as AnyObject?,
-          let split = unsafeBitCast(method_getImplementation(method), to: Init.self)(allocated, sel, navigation)
-    else { return nil }
-    split.loadViewIfNeeded()
+    guard let split = Self.makeSplit(around: navigation) else { return nil }
     // The split is the navigation delegate (it supplies the slide animator); the proxy
     // forwards everything to it and also reports depth.
     let proxy = TSKNavigationDelegateProxy(target: navigation.delegate as? NSObject) { [weak self] depth in
@@ -821,9 +873,51 @@ final class TSKSplitHost: NSObject {
     return split
   }
 
+  private static func makeSplit(around navigation: UINavigationController) -> UIViewController? {
+    guard TVSettingKit.isAvailable,
+          let splitClass = TVSettingKit.splitClass as? UIViewController.Type else { return nil }
+    // alloc + the one designated initializer; an `init` would initialise it twice.
+    typealias Init = @convention(c) (AnyObject, Selector, UINavigationController) -> UIViewController?
+    let sel = NSSelectorFromString("initWithNavigationController:")
+    guard let method = class_getInstanceMethod(splitClass, sel),
+          let allocated = class_createInstance(splitClass, 0) as AnyObject?,
+          let split = unsafeBitCast(method_getImplementation(method), to: Init.self)(allocated, sel, navigation)
+    else { return nil }
+    split.loadViewIfNeeded()
+    return split
+  }
+
   func push(_ page: TSKPage) {
-    guard let controller = TSKPageController.make(page, store: store, actions: actions) else { return }
+    guard let controller = makeController(page) else { return }
     navigation?.pushViewController(controller, animated: true)
+  }
+
+  private func makeController(_ page: TSKPage) -> UIViewController? {
+    TSKPageController.make(page, store: store, actions: actions,
+                           presentEditing: { [weak self] in self?.presentEditing(page) ?? false })
+  }
+
+  /// **With the sidebar, a list is edited full screen, over the tabs.** A lifted row holds
+  /// focus on its ≡, so Up is a focus move that fails, and SwiftUI's `.sidebarAdaptable`
+  /// opens the sidebar on a failed Up from a tab's first level (tvOS 27.3): the row fell
+  /// back and could never be carried up (Sasha, 2026-12-25). There is no public switch for
+  /// it, and `.onMoveCommand` does not stop it. Presented, nothing of the sidebar lies
+  /// beside the list, as with the player (`TVFullScreenPlayerStage`). The same page in a
+  /// split of its own, without a transition, so it looks like the page changing in place.
+  private func presentEditing(_ page: TSKPage) -> Bool {
+    guard editsFullScreen(), let split, split.presentedViewController == nil,
+          let editor = TSKPageController.make(page, store: store, actions: actions,
+                                              onEditingEnd: { [weak split] in split?.dismiss(animated: false) })
+    else { return false }
+    let navigation = TSKEditingNavigationController(rootViewController: editor)
+    guard let stage = Self.makeSplit(around: navigation) else { return false }
+    // Done, Cancel or Menu: the page underneath shows the list as it was left.
+    navigation.onClose = { [weak self] in self?.reloadPages() }
+    stage.modalPresentationStyle = .fullScreen
+    editor.loadViewIfNeeded()
+    editor.setEditing(true, animated: false)
+    split.present(stage, animated: false)
+    return true
   }
 
   /// Full-screen tools (labs, the network log) are presented over the split rather than
@@ -862,21 +956,31 @@ final class TSKSplitHost: NSObject {
   }
 }
 
+/// The stack of a list edited full screen (`TSKSplitHost.presentEditing`).
+private final class TSKEditingNavigationController: UINavigationController {
+  var onClose: (() -> Void)?
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    onClose?()
+  }
+}
+
 private final class TSKNavigationDelegateProxy: NSObject, UINavigationControllerDelegate {
   // Read by UIKit's message forwarding, which is not isolated; only ever on the main thread.
   nonisolated(unsafe) private weak var target: NSObject?
-  private let onDepthChange: (Int) -> Void
+  private let onShow: (_ depth: Int) -> Void
 
-  init(target: NSObject?, onDepthChange: @escaping (Int) -> Void) {
+  init(target: NSObject?, onShow: @escaping (_ depth: Int) -> Void) {
     self.target = target
-    self.onDepthChange = onDepthChange
+    self.onShow = onShow
   }
 
   // `willShow`, so the tab bar leaves and returns with the transition, not after it.
   func navigationController(_ navigationController: UINavigationController,
                             willShow viewController: UIViewController,
                             animated: Bool) {
-    onDepthChange(navigationController.viewControllers.count - 1)
+    onShow(navigationController.viewControllers.count - 1)
     (target as? UINavigationControllerDelegate)?
       .navigationController?(navigationController, willShow: viewController, animated: animated)
   }

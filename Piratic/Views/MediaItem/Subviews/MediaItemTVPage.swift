@@ -79,7 +79,7 @@ struct MediaItemTVPage: View {
           revealedFacts: revealedFacts,
           skipPreview: model.playback.skipPreview,
           watchOffers: model.playback.watchOffers,
-          servers: model.playback.serverTitles.map { .server($0.source.kind) },
+          servers: model.resolver.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
           kinoPubConnected: authState.userState == .authorized,
@@ -282,8 +282,8 @@ struct MediaItemTVPage: View {
       let id = String(track.id.dropFirst(MediaItemTVSections.ID.watchPrefix.count))
       if MediaServers.sourceIDs.contains(id) {
         Task { @MainActor in
-          let numbers = model.hero.mediaItem.isSeriesTitle ? model.serverEpisodeToPlay(id) : nil
-          if let video = await model.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
+          let numbers = model.hero.mediaItem.isSeriesTitle ? model.resolver.serverEpisodeToPlay(id) : nil
+          if let video = await model.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
             mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
           } else {
             errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerPlayFailed"),
@@ -293,14 +293,14 @@ struct MediaItemTVPage: View {
         break
       }
       // soap4.me's film or episode plays in our player, on a device allowed to (Sasha, 2026-11-30).
-      if let offer = model.playback.watchOffers?.first(where: { $0.provider.id == id }), model.playsSoap4meInApp(offer) {
+      if let offer = model.playback.watchOffers?.first(where: { $0.provider.id == id }), model.resolver.playsSoap4meInApp(offer) {
         Task { @MainActor in
           let video: ExternalVideo?
           if model.hero.mediaItem.isSeriesTitle {
-            guard let (season, episode) = await model.soap4meEpisodeToPlay() else { return }
+            guard let (season, episode) = await model.resolver.soap4meEpisodeToPlay() else { return }
             video = await model.playCopy(from: "soap4me", season: season, episode: episode)
           } else {
-            video = await model.soap4mePlayMovie()
+            video = await model.resolver.soap4mePlayMovie()
           }
           if let video {
             mediaNavigation?(model.linkProvider.trailerPlayer(for: video))

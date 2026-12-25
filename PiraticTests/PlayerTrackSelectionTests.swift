@@ -870,9 +870,9 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let dash = try XCTUnwrap(URL(string: "https://example.invalid/2160.mpd?sig=abcd"))
     let native = try XCTUnwrap(URL(string: "https://example.invalid/720.m3u8"))
     let other = try XCTUnwrap(URL(string: "file:///private/movie"))
-    XCTAssertEqual(MediaItemModel.lampacStreamURL([dash, native]), native)
-    XCTAssertEqual(MediaItemModel.lampacStreamURL([dash]), dash)
-    XCTAssertNil(MediaItemModel.lampacStreamURL([other]))
+    XCTAssertEqual(PlaybackResolver.lampacStreamURL([dash, native]), native)
+    XCTAssertEqual(PlaybackResolver.lampacStreamURL([dash]), dash)
+    XCTAssertNil(PlaybackResolver.lampacStreamURL([other]))
   }
 
   func testOnlyFormatFailuresSuggestAnotherPlayer() async {
@@ -1076,7 +1076,7 @@ final class ExternalVideoFallbackTests: XCTestCase {
     }
     let files = try [file("Русские форсированные", "f"), file("English SDH", "s"), file("English", "e"),
                      file("Русские", "r"), file("English", "e")]
-    XCTAssertEqual(MediaItemModel.subtitles(files).map(\.url), ["https://x/e.srt", "https://x/r.srt", "https://x/s.srt"])
+    XCTAssertEqual(PlaybackResolver.subtitles(files).map(\.url), ["https://x/e.srt", "https://x/r.srt", "https://x/s.srt"])
   }
 
   func testMasterGetsTheLanguageItLacksFromAnotherSource() async throws {
@@ -1179,7 +1179,7 @@ final class ExternalVideoFallbackTests: XCTestCase {
   func testTheSoap4meEpisodeAfterTheLastWatched() {
     let keys = ["1x10", "1x2", "1x1", "0x1", "2x1"]
     func next(_ last: ExternalTitleProgress.Last?) -> String? {
-      MediaItemModel.episodeToPlay(in: keys, last: last).map { "\($0.season)x\($0.episode)" }
+      PlaybackResolver.episodeToPlay(in: keys, last: last).map { "\($0.season)x\($0.episode)" }
     }
     XCTAssertEqual(next(nil), "1x1")
     XCTAssertEqual(next(.init(season: 1, episode: 2, isFinished: false)), "1x2")

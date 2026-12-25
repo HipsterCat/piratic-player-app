@@ -101,6 +101,8 @@ final class LibrarySectionCardsTests: XCTestCase {
                    "a folder header is «Всего N», never the bare number")
     XCTAssertEqual(model.headerTitle(for: .allBookmarks, cards: cards),
                    TotalCountText(2).formatted())
+    XCTAssertEqual(model.headerTitle(for: .allBookmarks, cards: Array(cards.prefix(1)), isFiltered: true),
+                   TotalCountText(1).formatted(), "a narrowed grid counts what it shows")
   }
 
 
@@ -194,6 +196,55 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: [movie, show, old], sorted: false).map(\.id), [1])
     filter.contentTypes = [.serial]
     XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: [movie, show, old], sorted: false).map(\.id), [2])
+  }
+
+  /// «Концерты» over All Bookmarks kept every film (Sasha, 2026-12-25): each kind of the
+  /// TV's Type chip keeps its own titles only.
+  func testEachTypeKeepsItsOwnTitles() {
+    let types = ["movie", "serial", "concert", "documovie", "docuserial", "tvshow"]
+    let cards = types.enumerated().map { MediaCard(MediaItem.mock(id: $0.offset + 1, type: $0.element)) }
+    func kept(_ kinds: Set<CatalogKind>) -> [Int] {
+      var filter = LibraryFilter()
+      filter.kinds = kinds
+      return LibrarySectionCatalog.apply(filter, to: cards, sorted: false).map(\.id)
+    }
+    XCTAssertEqual(kept([.movies]), [1])
+    XCTAssertEqual(kept([.series]), [2])
+    XCTAssertEqual(kept([.concerts]), [3])
+    XCTAssertEqual(kept([.documentaries]), [4, 5])
+    XCTAssertEqual(kept([.tvShows]), [6])
+    XCTAssertEqual(kept([.movies, .concerts]), [1, 3])
+    XCTAssertEqual(kept([.anime]), [])
+  }
+
+  func testAnimeAndShortsGoByGenre() throws {
+    let anime = try XCTUnwrap(GenreVocabulary.genre(id: "anime"))
+    let short = try XCTUnwrap(GenreVocabulary.genre(id: "short"))
+    let cards = [MediaCard(id: 1, posterURL: "", title: "A", isSeries: true, genres: [anime]),
+                 MediaCard(id: 2, posterURL: "", title: "B", genres: [short]),
+                 MediaCard(id: 3, posterURL: "", title: "C")]
+    var filter = LibraryFilter()
+    filter.kinds = [.anime]
+    XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: cards, sorted: false).map(\.id), [1])
+    filter.kinds = [.shorts]
+    XCTAssertEqual(LibrarySectionCatalog.apply(filter, to: cards, sorted: false).map(\.id), [2])
+  }
+
+  /// Picking the checked order again turns it round; a title without the value stays last.
+  func testSortFollowsItsDirection() {
+    let cards = [MediaCard(id: 1, posterURL: "", title: "B", year: 2020),
+                 MediaCard(id: 2, posterURL: "", title: "A"),
+                 MediaCard(id: 3, posterURL: "", title: "C", year: 2024)]
+    func order(_ sort: MediaSortOrder, descending: Bool) -> [Int] {
+      LibrarySectionCatalog.apply(LibraryFilter(sort: sort, sortDescending: descending),
+                                  to: cards, sorted: true).map(\.id)
+    }
+    XCTAssertEqual(order(.year, descending: true), [3, 1, 2])
+    XCTAssertEqual(order(.year, descending: false), [1, 3, 2])
+    XCTAssertEqual(order(.title, descending: false), [2, 1, 3])
+    XCTAssertEqual(order(.title, descending: true), [3, 1, 2])
+    XCTAssertEqual(order(.recentlyAdded, descending: true), [1, 2, 3])
+    XCTAssertEqual(order(.recentlyAdded, descending: false), [3, 2, 1])
   }
 
   func testContinueCardForASeriesIsTheWideTitleAndPlays() {
