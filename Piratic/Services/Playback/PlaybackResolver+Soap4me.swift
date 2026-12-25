@@ -47,7 +47,10 @@ extension PlaybackResolver {
   /// The same, answered before it returns: a card's Play waits for it.
   func findSoap4meFiles() async {
     guard canPlayFromSoap4me, let sid = soap4meID else { return }
-    soap4meFiles = await metadataService.soap4meFiles(sid: sid)
+    let files = await metadataService.soap4meFiles(sid: sid)
+    guard soap4meID == sid else { return }
+    soap4meFilesSeries = sid
+    soap4meFiles = files
   }
 
   func loadSoap4meFiles() {
@@ -56,6 +59,9 @@ extension PlaybackResolver {
       soap4meFiles = [:]
       return
     }
+    // Another series' episodes say nothing of this one's.
+    if let known = soap4meFilesSeries, known != sid { soap4meFiles = [:] }
+    soap4meFilesSeries = sid
     soap4meFilesLoad = track { [weak self, metadataService] in
       guard let self else { return }
       let files = await metadataService.soap4meFiles(sid: sid)
