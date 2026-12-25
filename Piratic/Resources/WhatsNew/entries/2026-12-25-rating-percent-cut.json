@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Оценка TMDB на странице фильма показывается целиком, знак процента больше не обрезается"],
+  "en": ["The TMDB score on a title's page shows in full, the percent sign is no longer cut off"]
+}

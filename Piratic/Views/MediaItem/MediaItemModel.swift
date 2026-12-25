@@ -3479,11 +3479,18 @@ final class MediaItemModel: PlaybackTitle {
     set { playback.titlePageVideosTotal = newValue }
   }
   /// The ones not checked yet, for the videos page, which checks them itself.
-  var titlePageVideosPending: [TrailerRef] { Array(videoCandidates.dropFirst(videoChecked)) }
+  var titlePageVideosPending: [TrailerRef] {
+    videoCandidates.dropFirst(videoChecked).filter { !titlePageVideos.contains($0) }
+  }
+
+  /// The rail still wants cards and there are unchecked videos to find them among.
+  private var videosNeedCheck: Bool {
+    videoTVOE.count + videoAvailable.count < videoWanted && videoChecked < videoCandidates.count
+  }
 
   private func probeTitlePageVideosIfNeeded(generation: Int) {
+    guard videoProbe == nil, videosNeedCheck else { return }
     let ready = videoTVOE.count + videoAvailable.count
-    guard videoProbe == nil, ready < videoWanted, videoChecked < videoCandidates.count else { return }
     let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
     let batch = Array(videoCandidates[videoChecked..<end])
     let candidates = videoCandidates
@@ -3504,8 +3511,9 @@ final class MediaItemModel: PlaybackTitle {
     let total = available.count + videoCandidates.count - videoChecked
     if titlePageVideosTotal != total { titlePageVideosTotal = total }
     defer { updateVideosPlace() }
-    guard available != titlePageVideos else { return }
-    titlePageVideos = available
+    let shown = TrailerRef.shownWhileChecking(titlePageVideos, checked: available, needsCheck: videosNeedCheck)
+    guard shown != titlePageVideos else { return }
+    titlePageVideos = shown
   }
 
   // MARK: - Actions

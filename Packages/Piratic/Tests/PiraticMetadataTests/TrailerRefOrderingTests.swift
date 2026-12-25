@@ -16,6 +16,24 @@ final class TrailerRefOrderingTests: XCTestCase {
     XCTAssertEqual(kept.map(\.key), ["ru", "en", "ko"])
   }
 
+  /// A late source changes the list and every video is checked again. The row stays through
+  /// it: gone for a moment, it took focus with it, up to Play (Sasha, 2026-12-25).
+  func testTheRowStaysWhileALongerListIsChecked() {
+    let old = [video("a", lang: "en"), video("b", lang: "en")]
+    XCTAssertEqual(TrailerRef.shownWhileChecking(old, checked: [], needsCheck: true).map(\.key), ["a", "b"])
+    let new = [video("c", lang: "ru")] + old
+    XCTAssertEqual(TrailerRef.shownWhileChecking(old, checked: new, needsCheck: false).map(\.key), ["c", "a", "b"])
+  }
+
+  func testTheRowGoesOnceEveryVideoIsKnownToBeGone() {
+    XCTAssertEqual(TrailerRef.shownWhileChecking([video("a", lang: "en")], checked: [], needsCheck: false), [])
+  }
+
+  func testTheFirstVideosShowBeforeTheRestAreChecked() {
+    let first = [video("a", lang: "en")]
+    XCTAssertEqual(TrailerRef.shownWhileChecking([], checked: first, needsCheck: true), first)
+  }
+
   func testDropsNonYouTubeAndDuplicates() {
     let videos = [video("a", lang: "en", site: "Vimeo"), video("b", lang: "en"), video("b", lang: "en")]
     XCTAssertEqual(TrailerRef.forTitlePage(videos, appLanguage: "ru", originalLanguage: nil).map(\.key), ["b"])

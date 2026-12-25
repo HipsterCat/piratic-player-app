@@ -72,6 +72,12 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
     /// buttons hands Up from the page's top-right straight to them; it stands down while
     /// focus is in the bar, so Down from a button still goes to the page.
     private let entryGuide = UIFocusGuide()
+    /// The way from a button to the tabs: the nearest tab is not this page's (Search beside
+    /// the leading button, Settings beside the trailing one), and focus alone would open it.
+    /// A guide between the two hands the press to the selected tab's own control: the bar
+    /// itself would not do, as it prefers whatever is focused in it, the button. On only
+    /// while a button is focused, so the tabs still walk out to the buttons.
+    private let exitGuide = UIFocusGuide()
     private var focusObserver: NSObjectProtocol?
 
     init(edge: Edge) {
@@ -109,6 +115,7 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       isShown = false
       stack.removeFromSuperview()
       entryGuide.owningView?.removeLayoutGuide(entryGuide)
+      exitGuide.owningView?.removeLayoutGuide(exitGuide)
       if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }
       focusObserver = nil
     }
@@ -128,13 +135,33 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       guard isShown, let container, stack.superview !== container else { return }
       stack.removeFromSuperview()
       container.addSubview(stack)
+      // The bar gives the container a width of its own (200 pt), wider than one button: the
+      // stack holds the screen's edge and only asks for the inner one, or the circle
+      // stretches into a pill.
+      let leading = stack.leadingAnchor.constraint(equalTo: container.leadingAnchor)
+      let trailing = stack.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+      (edge == .leading ? trailing : leading).priority = .defaultLow
       NSLayoutConstraint.activate([
         stack.topAnchor.constraint(equalTo: container.topAnchor),
         stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-        stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-        stack.trailingAnchor.constraint(equalTo: container.trailingAnchor)
+        leading, trailing
       ])
+      installExitGuide()
       installEntryGuide(below: container)
+    }
+
+    private func installExitGuide() {
+      guard let bar = tabBarController?.tabBar, stack.isDescendant(of: bar) else { return }
+      exitGuide.owningView?.removeLayoutGuide(exitGuide)
+      bar.addLayoutGuide(exitGuide)
+      NSLayoutConstraint.activate([
+        exitGuide.topAnchor.constraint(equalTo: stack.topAnchor),
+        exitGuide.bottomAnchor.constraint(equalTo: stack.bottomAnchor),
+        exitGuide.widthAnchor.constraint(equalToConstant: 20),
+        edge == .leading
+          ? exitGuide.leadingAnchor.constraint(equalTo: stack.trailingAnchor, constant: 10)
+          : exitGuide.trailingAnchor.constraint(equalTo: stack.leadingAnchor, constant: -10)
+      ])
     }
 
     private func installEntryGuide(below container: UIView) {
@@ -165,6 +192,23 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
     private func updateEntryGuide(focused: UIView?) {
       guard let bar = tabBarController?.tabBar else { return }
       entryGuide.isEnabled = !(focused?.isDescendant(of: bar) ?? false) && !stack.arrangedSubviews.isEmpty
+      let tab = focused?.isDescendant(of: stack) == true ? selectedTab(in: bar) : nil
+      exitGuide.preferredFocusEnvironments = tab.map { [$0] } ?? []
+      exitGuide.isEnabled = tab != nil
+    }
+
+    /// The selected item's control: the bar's focusable controls outside its accessories, in
+    /// the items' order. Nil when they do not match the items, and focus goes its own way.
+    private func selectedTab(in bar: UITabBar) -> UIView? {
+      func controls(in view: UIView) -> [UIView] {
+        if view === bar.leadingAccessoryView || view === bar.trailingAccessoryView { return [] }
+        if view is UIControl, view.canBecomeFocused { return [view] }
+        return view.subviews.flatMap(controls)
+      }
+      let tabs = controls(in: bar)
+      guard let items = bar.items, items.count == tabs.count,
+            let index = items.firstIndex(where: { $0 === bar.selectedItem }) else { return nil }
+      return tabs[index]
     }
 
     private func rebuild() {
@@ -176,7 +220,7 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
         let button = existing[item.id] ?? Self.makeButton()
         button.accessibilityIdentifier = item.id
         button.accessibilityLabel = item.accessibilityLabel
-        button.configuration?.image = UIImage(systemName: item.systemImage)
+        button.configuration?.image = Self.glyph(item.systemImage)
         button.menu = item.menu()
         return button
       }
@@ -191,13 +235,37 @@ public struct TVTabBarAccessory: UIViewControllerRepresentable {
       install()
     }
 
+    /// Every accessory is the same circle, whatever its symbol's proportions.
+    private static let side: CGFloat = 66
+
+    /// Symbols of one point size differ in height (the sort arrows stand taller than the
+    /// plus), so a taller one is set smaller, down to the plus's height.
+    private static func glyph(_ name: String) -> UIImage? {
+      let font = UIFont.preferredFont(forTextStyle: .headline)
+      func image(_ name: String, _ font: UIFont) -> UIImage? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))
+      }
+      guard let symbol = image(name, font), let plus = image("plus", font) else { return nil }
+      let ratio = min(1, plus.size.height / symbol.size.height)
+      return image(name, font.withSize(font.pointSize * ratio))
+    }
+
     /// The tab bar's own glyph tabs (Search, Settings) are plain symbols that light up under
-    /// focus; a plain button configuration is the same shape.
+    /// focus; a plain button configuration is the same shape. The ink is set by hand: the
+    /// button otherwise takes the bar's tint, which stays white in the light theme.
     private static func makeButton() -> UIButton {
       var configuration = UIButton.Configuration.plain()
-      configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .headline)
       configuration.cornerStyle = .capsule
+      configuration.contentInsets = .zero
       let button = UIButton(configuration: configuration)
+      button.configurationUpdateHandler = { button in
+        // The focused platter is white in both themes.
+        button.configuration?.baseForegroundColor = button.isFocused ? .black : .label
+      }
+      NSLayoutConstraint.activate([
+        button.widthAnchor.constraint(equalToConstant: side),
+        button.heightAnchor.constraint(equalToConstant: side)
+      ])
       button.showsMenuAsPrimaryAction = true
       return button
     }
