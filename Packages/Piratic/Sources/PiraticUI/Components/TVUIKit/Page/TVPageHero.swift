@@ -95,7 +95,14 @@ final class TVPageHeroCarousel {
     didSet {
       cell?.render(direction: 0)
       cell?.apply(recede: recede)
+      updateInk(animated: false)
     }
+  }
+
+  /// The words and buttons are drawn for dark over a picture, and for the page's own
+  /// appearance with none: on a light page they were white on white.
+  func updateInk(animated: Bool) {
+    cell?.setOverPicture(backdrop?.isDarkBehindWords ?? true, animated: animated)
   }
 
   var features: [TVPageFeature] { hero?.features ?? [] }
@@ -366,6 +373,9 @@ final class TVPageHeroBackdropView: UIView {
     return convert(stageView.frame, to: view).maxY
   }
 
+  /// Something dark stands behind the hero's words: a dark page, a picture or a trailer.
+  var isDarkBehindWords: Bool { pageIsDark || front.image != nil || videoBox != nil }
+
   /// Set by the page from its own appearance; this view is always dark itself.
   var pageIsDark = true {
     didSet {
@@ -612,6 +622,7 @@ final class TVPageHeroBackdropView: UIView {
     videoBox = box
     videoHost = host
     videoCardID = playback.cardID
+    onPictureChange?()
   }
 
   /// Pause-and-hold: keep the current video frame opaque while the next still
@@ -639,6 +650,7 @@ final class TVPageHeroBackdropView: UIView {
     box.layer.removeAllAnimations()
     box.removeFromSuperview()
     host?.video.playerLayer.player = nil
+    onPictureChange?()
   }
 
   private func dropIncomingStill() {
@@ -720,7 +732,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     chrome.textStyle = .caption1
     // Over a bright picture `.secondaryLabel` went grey on white; the shadow under the
     // line carries it, as it does the plot.
-    chrome.textColor = UIColor(white: 1, alpha: 0.88)
+    chrome.textColor = TVPageHeroCell.ink(0.88)
     chrome.vibranceEnabled = false
     chrome.scoreIconHeight = MediaScoresView.lineIconHeight
     chrome.scoreMark = .line
@@ -736,7 +748,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     accessibilityIdentifier = "piratic.hero"
 
     titleLabel.font = Self.weightedFont(.title2, .bold)
-    titleLabel.textColor = .white
+    titleLabel.textColor = Self.ink(1)
     titleLabel.numberOfLines = 2
     titleLabel.adjustsFontForContentSizeCategory = true
     titleLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -758,7 +770,7 @@ final class TVPageHeroCell: UICollectionViewCell {
 
     caption.font = UIFont.preferredFont(forTextStyle: .caption1)
     caption.adjustsFontForContentSizeCategory = true
-    caption.textColor = UIColor(white: 1, alpha: 0.72)
+    caption.textColor = Self.ink(0.72)
     caption.numberOfLines = 2
     caption.lineBreakMode = .byTruncatingTail
     caption.isHidden = true
@@ -766,7 +778,7 @@ final class TVPageHeroCell: UICollectionViewCell {
 
     overview.font = UIFont.preferredFont(forTextStyle: .caption1)
     overview.adjustsFontForContentSizeCategory = true
-    overview.textColor = UIColor(white: 1, alpha: 0.72)
+    overview.textColor = Self.ink(0.72)
     overview.numberOfLines = 2
     overview.lineBreakMode = .byTruncatingTail
 
@@ -774,10 +786,10 @@ final class TVPageHeroCell: UICollectionViewCell {
     // would draw its blended words into a group of their own, away from the picture.
     for label in [titleLabel, caption, overview] as [UIView] {
       label.layer.shadowColor = UIColor.black.cgColor
-      label.layer.shadowOpacity = 0.32
       label.layer.shadowRadius = 7
       label.layer.shadowOffset = CGSize(width: 0, height: 2)
     }
+    styleShadows()
     logo.layer.shadowColor = UIColor.black.cgColor
     logo.layer.shadowOpacity = 0.45
     logo.layer.shadowRadius = 14
@@ -797,6 +809,10 @@ final class TVPageHeroCell: UICollectionViewCell {
 
     configureButtons()
     registerForTraitChanges([UITraitAccessibilityContrast.self]) { (cell: TVPageHeroCell, _: UITraitCollection) in
+      cell.styleMeta()
+    }
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: TVPageHeroCell, _: UITraitCollection) in
+      cell.styleShadows()
       cell.styleMeta()
     }
     buttons.axis = .horizontal
@@ -1184,16 +1200,44 @@ final class TVPageHeroCell: UICollectionViewCell {
   /// plain white). No shadow under blended words, as on the title page. Scores keep
   /// their white digits and the shadow. Increase Contrast: plain, with the shadow.
   private func styleMeta() {
-    let vibrant = traitCollection.accessibilityContrast != .high
+    // Plus-lighter only ever lightens: dark words on a light page would vanish in it.
+    let onLight = traitCollection.userInterfaceStyle == .light
+    let vibrant = traitCollection.accessibilityContrast != .high && !onLight
     for view in meta.arrangedSubviews {
       if let label = view as? UILabel {
-        label.textColor = UIColor(white: 1, alpha: SecondaryLabelMetrics.metaOpacity)
+        label.textColor = Self.ink(SecondaryLabelMetrics.metaOpacity)
         label.alpha = vibrant ? Self.vibrantOpacity : 1
         label.layer.compositingFilter = vibrant ? "plusL" : nil
-        applyMetaShadow(to: label, on: !vibrant)
+        applyMetaShadow(to: label, on: !vibrant && !onLight)
       } else {
-        applyMetaShadow(to: view, on: true)
+        applyMetaShadow(to: view, on: !onLight)
       }
+    }
+  }
+
+  /// White over a picture or a dark page, black on a light page with no picture.
+  private static func ink(_ alpha: CGFloat) -> UIColor {
+    UIColor { UIColor(white: $0.userInterfaceStyle == .light ? 0 : 1, alpha: alpha) }
+  }
+
+  /// The words' shadow lifts white off a picture; under black words it is only dirt.
+  private func styleShadows() {
+    let opacity: Float = traitCollection.userInterfaceStyle == .light ? 0 : 0.32
+    for label in [titleLabel, caption, overview] { label.layer.shadowOpacity = opacity }
+  }
+
+  /// See `TVPageHeroCarousel.updateInk`.
+  func setOverPicture(_ over: Bool, animated: Bool) {
+    let style: UIUserInterfaceStyle = over ? .dark : .unspecified
+    guard overrideUserInterfaceStyle != style else { return }
+    guard animated, window != nil, !UIAccessibility.isReduceMotionEnabled else {
+      overrideUserInterfaceStyle = style
+      return
+    }
+    // The buttons too: no layout moves, and focus stays on the button that has it.
+    UIView.transition(with: contentView, duration: 0.22,
+                      options: [.transitionCrossDissolve, .allowUserInteraction]) {
+      self.overrideUserInterfaceStyle = style
     }
   }
 
