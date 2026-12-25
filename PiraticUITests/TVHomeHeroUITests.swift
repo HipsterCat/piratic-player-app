@@ -135,6 +135,28 @@ final class TVHomeHeroUITests: XCTestCase {
     XCTAssertEqual(entry.frame.minY, restY, accuracy: 2, "the page did not come back to the top")
   }
 
+  /// Light appearance: the row title under the hero stands on the picture's black foot at
+  /// the top of the page and on the light page once Down has scrolled it clear. It was dark
+  /// on black (Sasha, 2026-12-25). The shots are the check; the walk proves it comes back.
+  func testRowTitleUnderTheHeroInLightAppearance() throws {
+    app.terminate()
+    app.launchArguments.removeLast()
+    app.launchArguments.append("light")
+    app.launch()
+    let first = try waitForFocusedButton("light launch")
+    Thread.sleep(forTimeInterval: 2)
+    try shoot("light-0-rest")
+
+    XCUIRemote.shared.press(.down)
+    Thread.sleep(forTimeInterval: 1.6)
+    try shoot("light-1-down")
+
+    XCUIRemote.shared.press(.up)
+    Thread.sleep(forTimeInterval: 1.8)
+    try shoot("light-2-up")
+    XCTAssertEqual(try focusedButton(), first, "Up did not come back to the button focus left")
+  }
+
   // MARK: - Helpers
 
   private var focusedHeroQuery: XCUIElementQuery {

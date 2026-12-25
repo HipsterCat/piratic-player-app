@@ -230,6 +230,8 @@ public final class TVPageCollectionViewController: UIViewController {
     heroBackdrop.isHidden = !(sections.first?.kind == .hero)
     heroBackdrop.pageIsDark = traitCollection.userInterfaceStyle != .light
     heroCarousel.backdrop = heroBackdrop
+    heroCarousel.onRecede = { [weak self] in self?.updateHeadersOverPicture() }
+    heroBackdrop.onPictureChange = { [weak self] in self?.updateHeadersOverPicture() }
     collectionView.translatesAutoresizingMaskIntoConstraints = false
     collectionView.accessibilityIdentifier = accessibilityID
     view.addSubview(collectionView)
@@ -271,6 +273,7 @@ public final class TVPageCollectionViewController: UIViewController {
     }
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
       self.heroBackdrop.pageIsDark = self.traitCollection.userInterfaceStyle != .light
+      self.updateHeadersOverPicture()
     }
     // A poster width asked for during a keyboard slide is estimated first. When the
     // width settles, the real envelope replaces it and the grid needs a new pass.
@@ -1217,6 +1220,28 @@ public final class TVPageCollectionViewController: UIViewController {
     heroCarousel.setRecede(span > 0 ? down / span : 0)
   }
 
+  /// Row titles standing on the hero's picture are drawn for dark, the rest for the page.
+  /// Read from where the picture ends, so it holds with Reduce Motion (no parallax) too.
+  private func updateHeadersOverPicture(animated: Bool = true) {
+    guard isViewLoaded else { return }
+    let foot = heroBackdrop.opaqueFoot(in: collectionView)
+    for case let view as TVPageHeaderView in
+      collectionView.visibleSupplementaryViews(ofKind: TVPageLayout.headerKind) {
+      setOverPicture(view, foot: foot, animated: animated)
+    }
+  }
+
+  /// `center`, not `frame`: the title's dodge over a focused card is a transform.
+  private func setOverPicture(_ view: TVPageHeaderView, foot: CGFloat?, animated: Bool) {
+    view.setOverPicture(foot.map { view.center.y < $0 } ?? false, animated: animated)
+  }
+
+  public func collectionView(_ collectionView: UICollectionView, willDisplaySupplementaryView view: UICollectionReusableView,
+                             forElementKind elementKind: String, at indexPath: IndexPath) {
+    guard let header = view as? TVPageHeaderView else { return }
+    setOverPicture(header, foot: heroBackdrop.opaqueFoot(in: collectionView), animated: false)
+  }
+
   func logHeroScroll(_ event: String) {
     guard DebugLaunch.heroScrollLog, sections.first?.kind == .hero else { return }
     NSLog("HERO-SCROLL %@ | offset %.1f inset %.1f hero %.1f section %@", event,
@@ -1234,6 +1259,7 @@ public final class TVPageCollectionViewController: UIViewController {
     let shows = hero != nil
     if isViewLoaded {
       heroBackdrop.isHidden = !shows
+      updateHeadersOverPicture()
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
       updateContentInsets()
     }

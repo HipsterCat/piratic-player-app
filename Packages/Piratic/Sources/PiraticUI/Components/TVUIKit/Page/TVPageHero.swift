@@ -238,6 +238,9 @@ final class TVPageHeroCarousel {
     cell?.updateTimer()
   }
 
+  /// The picture moved against the page (`paintRecede`): the page re-reads what it covers.
+  var onRecede: (() -> Void)?
+
   /// How far into its recede the hero is, 0 (page at the top) to 1, as the page scrolls.
   private(set) var recede: CGFloat = 0
   /// Where the scroll says the recede should be; `recede` follows it.
@@ -285,6 +288,7 @@ final class TVPageHeroCarousel {
     recede = value
     backdrop?.apply(recede: value)
     cell?.apply(recede: value)
+    onRecede?()
     let newStage: Stage = value < 0.3 ? .hero : .receded
     guard newStage != stage else { return }
     stage = newStage
@@ -350,6 +354,17 @@ final class TVPageHeroBackdropView: UIView {
   private static let fadeEnd: CGFloat = 0.97
   /// The foot's transparency in dark appearance (`pageIsDark`).
   private let footMask = CAGradientLayer()
+
+  /// The picture came or went.
+  var onPictureChange: (() -> Void)?
+
+  /// Where the picture and its black foot end, in `view`'s space: whatever stands above
+  /// that line in light appearance stands on black. Nil when nothing opaque is drawn: no
+  /// picture, or dark appearance, whose foot fades into the page.
+  func opaqueFoot(in view: UIView) -> CGFloat? {
+    guard !pageIsDark, !isHidden, front.image != nil, isDescendant(of: view) else { return nil }
+    return convert(stageView.frame, to: view).maxY
+  }
 
   /// Set by the page from its own appearance; this view is always dark itself.
   var pageIsDark = true {
@@ -450,6 +465,7 @@ final class TVPageHeroBackdropView: UIView {
       loadTask = nil
       front.image = nil
       updateEmptiness()
+      onPictureChange?()
       fireTurned()
       return
     }
@@ -554,6 +570,7 @@ final class TVPageHeroBackdropView: UIView {
       }
       if image == nil { updateEmptiness() }
     }
+    onPictureChange?()
     fireTurned()
   }
 
