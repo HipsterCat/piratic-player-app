@@ -164,9 +164,13 @@ enum PlaybackLanguageList {
   }
 
   /// Settings › Language & Region, below the app's own override.
-  private static var deviceLanguages: [String] {
-    CFPreferencesCopyValue("AppleLanguages" as CFString, kCFPreferencesAnyApplication,
-                           kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String]
+  ///
+  /// Asked through a domain that does not exist: the lookup finds nothing there and goes on
+  /// to the system's. Apple API limitation (tvOS 27.3 simulator, 2026-12-25): reading the
+  /// global domain itself (`kCFPreferencesAnyApplication`) answers nil inside the app.
+  static var deviceLanguages: [String] {
+    CFPreferencesCopyAppValue("AppleLanguages" as CFString,
+                              "app.piratic.no-such-domain" as CFString) as? [String]
       ?? Locale.preferredLanguages
   }
 

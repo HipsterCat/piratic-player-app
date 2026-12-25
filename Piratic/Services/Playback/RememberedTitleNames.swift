@@ -28,14 +28,14 @@ final class RememberedTitleNames {
   static let requestLimit = 24
 
   private let defaults: UserDefaults
-  private let known: (Int) -> MediaItem?
+  private let known: @MainActor (Int) -> MediaItem?
   private var kept: [String: Name]
   /// Asked this run without an answer: not asked again on every redraw.
   private var missed: Set<Int> = []
   private var requestsLeft = RememberedTitleNames.requestLimit
   private var isLoading = false
 
-  init(defaults: UserDefaults = .standard, known: @escaping (Int) -> MediaItem? = RememberedTitleNames.onDevice) {
+  init(defaults: UserDefaults = .standard, known: @escaping @MainActor (Int) -> MediaItem? = RememberedTitleNames.onDevice) {
     self.defaults = defaults
     self.known = known
     kept = defaults.data(forKey: Self.storageKey)

@@ -164,13 +164,18 @@ final class TrackPreferenceStoreTests: XCTestCase {
 
   /// The app's own `AppleLanguages` holds the interface language alone; an unchanged list
   /// still shows the system's other languages, the app's first.
-  func testUnchangedAudioListLeadsWithTheAppAndKeepsTheSystems() throws {
+  func testUnchangedAudioListLeadsWithTheAppAndKeepsTheSystems() {
     let system = PlaybackLanguageList.systemLanguages
     XCTAssertEqual(system.first, AppLanguage.resolvedStoredCode())
-    let device = try XCTUnwrap(CFPreferencesCopyValue(
-      "AppleLanguages" as CFString, kCFPreferencesAnyApplication,
-      kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String])
-    XCTAssertEqual(Array(system.dropFirst()), device)
+    XCTAssertEqual(Array(system.dropFirst()), PlaybackLanguageList.deviceLanguages)
+
+    // The app's override must not reach the device's list.
+    let saved = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleLanguages"]
+    let device = PlaybackLanguageList.deviceLanguages
+    UserDefaults.standard.set(["fi"], forKey: "AppleLanguages")
+    defer { UserDefaults.standard.set(saved, forKey: "AppleLanguages") }
+    XCTAssertEqual(PlaybackLanguageList.deviceLanguages, device)
+    XCTAssertNotEqual(device, ["fi"])
     XCTAssertEqual(PlaybackLanguagePreferences().resolvedAudioLanguages(system: ["ru", "en-US", "ru-US"]),
                    ["ru", "en"])
   }
