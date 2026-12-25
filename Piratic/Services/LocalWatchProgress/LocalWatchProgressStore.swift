@@ -168,6 +168,15 @@ final class LocalWatchProgressStore: Sendable {
     }
   }
 
+  /// A title a page or a card's Play takes up: this device's finished episodes are laid over
+  /// it, and it is kept for the player. A series' thin card never replaces its full copy of
+  /// this session: the page paints the seasons from it.
+  func takeUp(_ item: inout MediaItem) {
+    layFinishedEpisodes(over: &item)
+    let keptSeasons = snapshot(for: item.id)?.seasons?.count ?? 0
+    if keptSeasons <= (item.seasons?.count ?? 0) { cacheItem(item) }
+  }
+
   /// Changes the copy of a title the player and the next page read, without writing it to
   /// disk again: marks and positions are not what the persisted payload is for.
   func updateSnapshot(for id: Int, _ change: (inout MediaItem) -> Void) {

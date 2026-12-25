@@ -1,0 +1,111 @@
+import KinoPubBackend
+import PiraticMetadata
+import XCTest
+@testable import Piratic
+
+/// Where a title plays from, without a page behind it (`PlaybackResolver`).
+@MainActor
+final class PlaybackResolverTests: XCTestCase {
+  private final class StubTitle: PlaybackTitle {
+    let resolver = PlaybackResolver(metadataService: MetadataService(sources: []))
+    let mediaItem: MediaItem
+    let isExternal = false
+    let identity: MediaIdentity? = nil
+    let externalMetadata = TitleMetadata()
+    let catalogIDs: [String: String] = [:]
+    let officialEpisodes = (1...8).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Эпизод \($0)") }
+    let watchOffers: [WatchOffer]? = nil
+    var changes: [PlaybackResolver.Source] = []
+
+    init(_ item: MediaItem) {
+      mediaItem = item
+      resolver.resolve(for: self)
+    }
+
+    func ensureOfficialSeasonSchedule(_ seasonNumber: Int) async {}
+    func sourceChanged(_ source: PlaybackResolver.Source) { changes.append(source) }
+  }
+
+  private func series(episodes: ClosedRange<Int> = 1...3) -> MediaItem {
+    var item = MediaItem.mock()
+    item.seasons = [Season(id: 900, title: "", number: 1, watching: SeasonWatching(status: 0),
+                           episodes: episodes.map { number in
+      Episode(id: 9_000 + number, title: "", thumbnail: "", duration: 2_640, tracks: 1, number: number,
+              ac3: 0, audios: [], watched: 0, watching: EpisodeWatching(status: 0, time: 0),
+              subtitles: [], files: [])
+    })]
+    return item
+  }
+
+  private func server(_ name: String, episode: Int) -> MediaServerTitle {
+    MediaServerTitle(source: TVSource(kind: .jellyfin, name: name, url: URL(string: "http://10.0.0.2:8096")!),
+                     itemIDs: [name],
+                     episodes: [MediaServerEpisode(season: 1, episode: episode, itemID: "\(name)-\(episode)")])
+  }
+
+  /// Another source's episode keeps Кинопаб's place for it: the resume point and the mark.
+  func testACopyStandsInKinoPubsPlace() {
+    let title = StubTitle(series())
+    let copy = title.resolver.asTitle(ExternalVideo(titleID: title.mediaItem.id, titleName: "", name: nil,
+                                                    streamURL: URL(fileURLWithPath: "/tmp/e.mp4"), userAgent: nil,
+                                                    sourceKey: "x"), season: 1, episode: 2)
+    XCTAssertEqual(copy.officialEpisode?.episode, 2)
+    XCTAssertEqual(copy.kinoPubMark?.season, 1)
+    XCTAssertEqual(copy.kinoPubMark?.video, 2)
+    XCTAssertEqual(copy.title?.id, title.mediaItem.id)
+  }
+
+  /// A series may be split between two servers of one service: one row, every episode.
+  func testTwoServersOfOneServiceAreOneSource() {
+    let title = StubTitle(series())
+    title.resolver.setServerTitles([server("a", episode: 1), server("b", episode: 2)])
+    XCTAssertEqual(title.resolver.serverTitles.count, 1)
+    XCTAssertTrue(title.resolver.serverHas("jellyfin", season: 1, episode: 2))
+    XCTAssertFalse(title.resolver.serverHas("jellyfin", season: 1, episode: 3))
+    XCTAssertEqual(title.changes, [.servers])
+    let next = title.resolver.serverEpisodeToPlay("jellyfin")
+    XCTAssertEqual(next?.season, 1)
+    XCTAssertEqual(next?.episode, 1, "The episode Кинопаб's Play opens")
+  }
+
+  /// The resolver does not keep its title alive, and finds nothing without it.
+  func testNothingIsFoundOnceTheTitleIsGone() async {
+    var title: StubTitle? = StubTitle(series())
+    let resolver = title!.resolver
+    resolver.setServerTitles([server("a", episode: 1)])
+    weak var gone = title
+    title = nil
+    XCTAssertNil(gone)
+    let copy = await resolver.playCopy(from: "jellyfin", season: 1, episode: 1)
+    XCTAssertNil(copy)
+  }
+
+  /// «Где смотреть» has its own observable; the sources' answers reach it through the page.
+  func testAPagesPopupFollowsItsSources() {
+    let page = MediaItemModel(mediaItemId: 7, knownItem: nil, itemsService: VideoContentServiceMock(),
+                              downloadManager: AppContext.shared.downloadManager,
+                              linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+    XCTAssertTrue(page.whereToWatchFeed.servers.isEmpty)
+    page.resolver.setServerTitles([server("a", episode: 1)])
+    XCTAssertEqual(page.whereToWatchFeed.servers.map(\.provider.id), ["jellyfin"])
+    page.resolver.setServerTitles([])
+    XCTAssertTrue(page.whereToWatchFeed.servers.isEmpty)
+  }
+
+  func testAnUnlistedSeasonIsAskedByTheRuleOfThePage() {
+    var metadata = TitleMetadata()
+    metadata.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 3), SeasonSummary(seasonNumber: 2, episodeCount: 8)]
+    let item = series()
+    XCTAssertEqual(OfficialSeasons.wanted(forKinoSeason: 1, of: item, isExternal: false, metadata: metadata), [1])
+    XCTAssertEqual(OfficialSeasons.wanted(forKinoSeason: nil, of: item, isExternal: false, metadata: metadata), [])
+    XCTAssertEqual(OfficialSeasons.wanted(forKinoSeason: 5, of: item, isExternal: true, metadata: metadata), [5])
+  }
+
+  func testAnEpisodeAskedAgainReplacesItsCopy() {
+    func episode(_ number: Int, _ name: String, _ overview: String) -> EpisodeSchedule {
+      EpisodeSchedule(episodeNumber: number, seasonNumber: 1, name: name, overview: overview)
+    }
+    let merged = OfficialSeasons.merging([episode(1, "Пилот", "old"), episode(1, "Pilot", "en")], [episode(1, "Пилот", "new")])
+    XCTAssertEqual(merged.map(\.overview), ["en", "new"])
+  }
+}

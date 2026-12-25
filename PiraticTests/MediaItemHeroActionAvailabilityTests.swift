@@ -248,12 +248,12 @@ final class KinoPubEpisodeCopyTests: XCTestCase {
   private let official = (1...8).map { EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: "Эпизод \($0)") }
 
   func testEpisodeKinoPubLacksIsNotFound() {
-    XCTAssertNil(MediaItemModel.kinoPubEpisode(season: 1, episode: 3, in: series(episodes: 1...2), official: official))
+    XCTAssertNil(PlaybackResolver.kinoPubEpisode(season: 1, episode: 3, in: series(episodes: 1...2), official: official))
   }
 
   func testEpisodeKinoPubHasIsFoundAndKnowsItsSeries() {
     let item = series(episodes: 1...3)
-    let found = MediaItemModel.kinoPubEpisode(season: 1, episode: 3, in: item, official: official)
+    let found = PlaybackResolver.kinoPubEpisode(season: 1, episode: 3, in: item, official: official)
     XCTAssertEqual(found?.id, 9_003)
     XCTAssertEqual(found?.metadata.id, item.id)
   }
@@ -269,11 +269,11 @@ final class KinoPubEpisodeCopyTests: XCTestCase {
   }
 
   func testPlayerNamesAnEpisodeAsItsCardDoes() {
-    let named = MediaItemModel.episodeLine(season: 1, episode: 1, official: [
+    let named = PlaybackResolver.episodeLine(season: 1, episode: 1, official: [
       EpisodeSchedule(episodeNumber: 1, seasonNumber: 1, name: "Судьба-злодейка")
     ], sourceName: "Life's a Bitch")
     XCTAssertTrue(named.hasSuffix(": Судьба-злодейка"), named)
-    let unnamed = MediaItemModel.episodeLine(season: 1, episode: 1, official: [], sourceName: "Life's a Bitch")
+    let unnamed = PlaybackResolver.episodeLine(season: 1, episode: 1, official: [], sourceName: "Life's a Bitch")
     XCTAssertTrue(unnamed.hasSuffix(": Life's a Bitch"), unnamed)
 
     let video = ExternalVideo(titleID: 1, titleName: "Король Фриско", name: "Rezka",
