@@ -1,0 +1,42 @@
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+Xcode 26.6
+Build version 17F113
+post access: true
+2026-12-25 19:59:19.011 system_profiler[19099:54482] Device PreExisted [00000001000002ed] Apple Paravirtual device
+          Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+== sys fa94433ea78ef7a85f7ae6a9c29aa51d1ef1c651 19:59:19
+sys      dark                   row=3
+To https://github.com/HipsterCat/piratic-player-app
+ * [new reference]       31e873d079e1c2959880a753c26fe027ac991ae8 -> refs/walk-logs/walk-51838849359-macos-26-intel-sys
+sys      dark                   row=3
+== tests 20:10:19
+** TEST FAILED **
+    Signing Identity:     "Sign to Run Locally"
+    
+    /usr/bin/codesign --force --sign - --entitlements /tmp/walk/dd/Build/Intermediates.noindex/Piratic.build/Debug/PiraticUITests.build/PiraticUITests.xctest.xcent --timestamp\=none --generate-entitlement-der /tmp/walk/dd/Build/Products/Debug/PiraticUITests-Runner.app
+/tmp/walk/dd/Build/Products/Debug/PiraticUITests-Runner.app: replacing existing signature
+
+note: Disabling hardened runtime with ad-hoc codesigning. (in target 'Piratic' from project 'Piratic' at path '/Users/runner/work/piratic-player-app/piratic-player-app/Piratic.xcodeproj')
+2026-12-25 20:15:04.513130+0000 Piratic[47747:122435] [Connection] Unable to find entitlement for KVS store
+2026-12-25 20:15:04.513487+0000 Piratic[47747:122435] [Connection] BUG IN CLIENT OF KVS: Trying to initialize NSUbiquitousKeyValueStore without a store identifier. Please specify your store identifier in the 'com.apple.developer.ubiquity-kvstore-identifier' entitlement.
+
+
+*** If you believe this error represents a bug, please attach the result bundle at /tmp/walk/dd/Logs/Test/Test-Piratic-2026.12.25_20-10-23-+0000.xcresult
+
+2026-12-25 20:20:40.710 xcodebuild[38381:101133] [MT] IDETestOperationsObserverDebug: 337.458 elapsed -- Testing started completed.
+2026-12-25 20:20:40.710 xcodebuild[38381:101133] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-25 20:20:40.710 xcodebuild[38381:101133] [MT] IDETestOperationsObserverDebug: 337.458 sec, +337.458 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/walk/dd/Logs/Test/Test-Piratic-2026.12.25_20-10-23-+0000.xcresult
+
+Testing failed:
+	Piratic (47747) encountered an error (The test runner hung before establishing connection.)
+
+** TEST FAILED **
+
+Testing started
+To https://github.com/HipsterCat/piratic-player-app
+ + 31e873d07...985459170 985459170d58e45642bb7f78839de0a51af80073 -> refs/walk-logs/walk-51838849359-macos-26-intel-sys (forced update)
