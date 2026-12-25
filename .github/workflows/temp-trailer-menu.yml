@@ -32,6 +32,8 @@ jobs:
           ")
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" || true
+          xcrun simctl spawn "$udid" log stream --level debug --predicate 'category == "PCM"' > /tmp/pcm.log 2>&1 &
           xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination "id=$udid" \
             -clonedSourcePackagesDirPath "$PWD/../spm-clones" -skipMacroValidation \
             -collect-test-diagnostics never CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO \
@@ -43,7 +45,7 @@ jobs:
           d="$RUNNER_TEMP/out"; mkdir -p "$d"
           cp /tmp/piratic-pr21-shots/*trailer-card* "$d/" || true
           for f in "$d"/*.png; do [ -f "$f" ] && sips -s format jpeg -Z 1280 "$f" --out "${f%.png}.jpg" >/dev/null && rm "$f"; done
-          xcrun simctl spawn "$UDID" log show --last 20m --info --predicate 'category == "PCM"' > "$d/pcm.txt" || true
+          cp /tmp/pcm.log "$d/pcm.txt" || true
           grep -E "error:|Test Case|\*\* |t = " /tmp/test.log > "$d/test.txt" || true
           export GIT_INDEX_FILE="$RUNNER_TEMP/idx"
           git --git-dir="$PWD/.git" --work-tree="$d" -C "$d" add -A .

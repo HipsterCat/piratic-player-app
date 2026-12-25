@@ -68,15 +68,22 @@ final class WatchNowHigShotsUITests: XCTestCase {
     let home = app.collectionViews["piratic.page.home"]
     XCTAssertTrue(home.waitForExistence(timeout: 90), "no Home")
 
-    // The focused card of a row that plays shows the centre Play.
-    let playGlyph = app.descendants(matching: .any)["piratic.rail.playGlyph"].firstMatch
+    // On a guest's Home it is the only row of wide cards.
+    let focused = app.descendants(matching: .any).matching(NSPredicate(
+      format: "hasFocus == true AND (identifier BEGINSWITH %@ OR identifier BEGINSWITH %@)",
+      "piratic.poster.", "piratic.rail.item.")).firstMatch
+    var walked: [String] = []
     var found = false
-    for _ in 0..<24 where !found {
+    for _ in 0..<12 where !found {
       XCUIRemote.shared.press(.down)
-      Thread.sleep(forTimeInterval: 1)
-      found = playGlyph.exists
+      Thread.sleep(forTimeInterval: 1.5)
+      guard focused.exists else { walked.append("-"); continue }
+      let frame = focused.frame
+      walked.append("\(focused.identifier) \(Int(frame.width))x\(Int(frame.height))")
+      found = frame.width > frame.height
     }
-    try XCTSkipUnless(found, "no row of trailers on Home today")
+    if !found { softScreenshot(app, colorScheme: "dark", suffix: "trailer-card-not-found") }
+    XCTAssertTrue(found, "no wide card on Home: \(walked)")
     Thread.sleep(forTimeInterval: 8)
     softScreenshot(app, colorScheme: "dark", suffix: "trailer-card-focused")
 
