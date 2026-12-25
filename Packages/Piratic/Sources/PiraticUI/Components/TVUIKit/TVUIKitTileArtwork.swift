@@ -112,15 +112,7 @@ public enum TVUIKitTileArtwork {
   /// matching the search person cards.
   public static func monogram(name: String, diameter: CGFloat, traits: UITraitCollection? = nil) -> UIImage {
     let traits = traits ?? .current
-    let formatter = PersonNameComponentsFormatter()
-    formatter.style = .abbreviated
-    var initials = ""
-    if let components = formatter.personNameComponents(from: name) {
-      initials = formatter.string(from: components)
-    }
-    if initials.isEmpty || initials.count > 3 {
-      initials = name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
-    }
+    let initials = PersonInitials.of(name)
     let size = CGSize(width: diameter, height: diameter)
     let dark = traits.userInterfaceStyle == .dark
     // Solid fills, not label@alpha. Dark page: charcoal disc + white letters.
@@ -348,34 +340,50 @@ public enum TVUIKitTileArtwork {
     return drawn
   }
 
-  /// The name as `ArtworkPlateTitle` sets it: semibold, centred, up to three lines, down
-  /// to 0.7 of its size before anything is cut — a long word included.
+  /// The name as `ArtworkPlateTitle` sets it: semibold, centred, up to `maxLines`, always
+  /// one size — a long name is cut on its last line, never shrunk (Sasha, 2026-12-25).
   private static func drawPlateTitle(_ title: String, ink: UIColor, in bounds: CGRect) {
     let area = bounds.insetBy(dx: bounds.width * 0.08, dy: bounds.width * 0.08)
+    let font = UIFont.systemFont(ofSize: max(bounds.width * 0.11, 14), weight: .semibold)
     let paragraph = NSMutableParagraphStyle()
     paragraph.alignment = .center
     // Not `.byTruncatingTail`: that lays the whole name on one line («Звёздный путь: Ст…»).
     // `.truncatesLastVisibleLine` below puts the ellipsis on the last line.
     paragraph.lineBreakMode = .byWordWrapping
-    let fullSize = max(bounds.width * 0.11, 14)
-    let words = title.split(whereSeparator: \.isWhitespace).map { String($0) as NSString }
-    var attributes: [NSAttributedString.Key: Any] = [:]
-    var height: CGFloat = 0
-    for step in [1, 0.9, 0.8, 0.7] as [CGFloat] {
-      let font = UIFont.systemFont(ofSize: fullSize * step, weight: .semibold)
-      attributes = [.font: font, .foregroundColor: ink, .paragraphStyle: paragraph]
-      let limit = min(ceil(font.lineHeight * 3) + 1, area.height)
-      let needed = (title as NSString).boundingRect(
-        with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
-        options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
-      height = min(ceil(needed), limit)
-      let wordsFit = words.allSatisfy { $0.size(withAttributes: attributes).width <= area.width }
-      if needed <= limit, wordsFit { break }
-    }
+    // Only a word wider than the plate gets hyphens: elsewhere whole words read better.
+    let title = title.split(separator: " ").map { word in
+      let wide = (String(word) as NSString).size(withAttributes: [.font: font]).width > area.width
+      return wide ? softHyphenated(String(word)) : String(word)
+    }.joined(separator: " ")
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink,
+                                                     .paragraphStyle: paragraph]
+    let limit = min(ceil(font.lineHeight * CGFloat(ArtworkPlateTitle.maxLines)) + 1, area.height)
+    let needed = (title as NSString).boundingRect(
+      with: CGSize(width: area.width, height: .greatestFiniteMagnitude),
+      options: .usesLineFragmentOrigin, attributes: attributes, context: nil).height
+    let height = min(ceil(needed), limit)
     (title as NSString).draw(
       with: CGRect(x: area.minX, y: bounds.midY - height / 2, width: area.width, height: height),
       options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
       attributes: attributes, context: nil)
+  }
+
+  /// `word` with a soft hyphen at every place it may be broken. Not the paragraph's
+  /// `hyphenationFactor`: with the system in English it broke Russian words with no hyphen
+  /// (tvOS 27.3 simulator, 2026-12-25), and iPhone shows one.
+  static func softHyphenated(_ word: String) -> String {
+    let cyrillic = word.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+    let locale = Locale(identifier: cyrillic ? "ru" : "en") as CFLocale
+    let source = word as CFString
+    let result = NSMutableString(string: word)
+    let whole = CFRange(location: 0, length: CFStringGetLength(source))
+    var index = whole.length
+    while index > 0 {
+      index = CFStringGetHyphenationLocationBeforeIndex(source, index, whole, 0, locale, nil)
+      // From the end, so the places still to come do not move. `kCFNotFound` is -1.
+      if index > 0 { result.insert("\u{00AD}", at: index) }
+    }
+    return result as String
   }
 
   /// `ArtworkColorMesh` at `titledBrightness` as a small bitmap to scale up: the four

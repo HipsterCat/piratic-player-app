@@ -15,6 +15,10 @@
 //
 
 import SwiftUI
+#if os(tvOS)
+import UIKit
+#endif
+import PiraticKit
 import PiraticUI
 import PiraticMetadata
 
@@ -727,6 +731,92 @@ struct SourceTVColumn<Content: View, Message: View, Actions: View>: View {
     }
     .frame(maxWidth: 900)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+}
+#endif
+
+#if os(tvOS)
+extension View {
+  /// A sign-in or source form over a page exactly as Settings › Accounts opens it: UIKit's
+  /// full screen, on the system's blurred backdrop. SwiftUI's own cover is see-through here,
+  /// and a material under it came out almost black (Sasha 2026-12-25).
+  func tvFullScreenForm<Item: Identifiable, Form: View>(
+    item: Binding<Item?>, @ViewBuilder form: @escaping (Item) -> Form
+  ) -> some View {
+    modifier(TVFullScreenForm(item: item, form: form))
+  }
+}
+
+private struct TVFullScreenForm<Item: Identifiable, Form: View>: ViewModifier {
+  @Binding var item: Item?
+  let form: (Item) -> Form
+
+  @Environment(\.appContext) private var appContext
+  @Environment(NavigationState.self) private var navigationState
+  @Environment(ErrorHandler.self) private var errorHandler
+  @EnvironmentObject private var authState: AuthState
+  @EnvironmentObject private var networkMonitor: NetworkMonitor
+
+  func body(content: Content) -> some View {
+    content.onChange(of: item?.id) {
+      if let item { present(item) }
+    }
+  }
+
+  /// The form closes itself (`dismiss`, Menu); that clears the item.
+  private func present(_ item: Item) {
+    guard let presenter = UIApplication.shared.topPresentedController else {
+      self.item = nil
+      return
+    }
+    let controller = TVFullScreenFormController(rootView: form(item)
+      .onDisappear { self.item = nil }
+      .environment(\.appContext, appContext)
+      .environment(navigationState)
+      .environment(errorHandler)
+      .environmentObject(authState)
+      .environmentObject(networkMonitor))
+    controller.modalPresentationStyle = .fullScreen
+    presenter.present(controller, animated: true)
+  }
+}
+
+/// The blurred backdrop is the system's own, behind the app's window: a full screen shows it
+/// by taking its presenter off screen. Over a see-through cover («Где смотреть») that takes
+/// away the cover alone, and the page under it stayed in sight; this hides the page too.
+private final class TVFullScreenFormController<Content: View>: UIHostingController<Content> {
+  private var covered: [UIView] = []
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    guard isBeingPresented else { return }
+    var under = presentingViewController?.presentingViewController
+    while let controller = under {
+      covered.append(controller.view)
+      under = controller.presentingViewController
+    }
+    fadeCovered(to: 0)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    // Not under the system keyboard, which covers the form without closing it.
+    if isBeingDismissed { fadeCovered(to: 1) }
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    // Closed together with the cover under it: only that one is «being dismissed».
+    guard presentedViewController == nil else { return }
+    covered.forEach { $0.alpha = 1 }
+    covered = []
+  }
+
+  private func fadeCovered(to alpha: CGFloat) {
+    let views = covered
+    let change = { views.forEach { $0.alpha = alpha } }
+    guard let transitionCoordinator else { return change() }
+    transitionCoordinator.animate(alongsideTransition: { _ in change() })
   }
 }
 #endif
