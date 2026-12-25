@@ -2759,6 +2759,7 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidatesKnown = false
     videoTVOEKnown = false
     videoStreamsKnown = false
+    videoStreamsSettled = false
     earlyMetadata = nil
     metadataPassRunning = true
     // A page asked again keeps what it knows (`interim`).
@@ -2774,6 +2775,7 @@ final class MediaItemModel: PlaybackTitle {
           videoCandidatesKnown = true
           videoTVOEKnown = true
           videoStreamsKnown = true
+          videoStreamsSettled = true
 #if !os(tvOS)
           // Kept from the pass before, whose check of them a reload stopped: checked again.
           probeTitlePageVideosIfNeeded(generation: generation)
@@ -3600,7 +3602,7 @@ final class MediaItemModel: PlaybackTitle {
       }
       guard !Task.isCancelled, generation == self.metadataLoadGeneration else { return }
       // Too late for a page already drawn without videos: its rows stay where they are.
-      guard !(self.videoStreamsKnown && self.videosPlace == .absent) else { return }
+      guard !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
       if self.videoStreams.isEmpty { self.videoStreamsAt = self.videoAvailable.count }
       // A card that came late stays behind the YouTube ones on the next ask, too.
       let cards = Self.railVideos(quick, of: others)
@@ -3609,6 +3611,7 @@ final class MediaItemModel: PlaybackTitle {
       self.videoLateStreams = self.videoLateStreams.map { old in kept.first { $0.key == old.key } ?? old }
       let slow = others.filter { !quick.contains($0) }
       self.videoStreamsKnown = slow.isEmpty || !quick.isEmpty || self.videoStreamsKnown
+      if slow.isEmpty { self.videoStreamsSettled = true }
       self.publishTitlePageVideos()
       self.probeTitlePageVideosIfNeeded(generation: generation)
       guard !slow.isEmpty else { return }
@@ -3619,10 +3622,11 @@ final class MediaItemModel: PlaybackTitle {
       }
       let late = await TitleTrailerStreams.listed(slow, besides: shown)
       guard !Task.isCancelled, generation == self.metadataLoadGeneration,
-            !(self.videoStreamsKnown && self.videosPlace == .absent) else { return }
+            !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
       if self.videoLateStreams.isEmpty { self.videoLateAt = self.videoAvailable.count }
       self.videoLateStreams = kept + Self.railVideos(late, of: others)
       self.videoStreamsKnown = true
+      self.videoStreamsSettled = true
       self.publishTitlePageVideos()
       self.probeTitlePageVideosIfNeeded(generation: generation)
     }
@@ -3682,7 +3686,6 @@ final class MediaItemModel: PlaybackTitle {
       guard !Task.isCancelled, let self, generation == self.metadataLoadGeneration,
             !self.videoStreamsKnown else { return }
       self.videoStreamsKnown = true
-      self.updateVideosPlace()
       self.probeTitlePageVideosIfNeeded(generation: generation)
     }
   }
@@ -3721,6 +3724,11 @@ final class MediaItemModel: PlaybackTitle {
   /// The other services' trailers are in, or have had `streamsWaitLimit`.
   @ObservationIgnored
   private var videoStreamsKnown = false
+  /// Every one of them has answered or run out of time: only then can the page have no
+  /// videos. On a slow network the row closed after `streamsWaitLimit` and stayed closed
+  /// when they came (2026-12-26).
+  @ObservationIgnored
+  private var videoStreamsSettled = false
   /// Nothing is left that could answer: the load failed, or the page was let go.
   @ObservationIgnored
   private var videosAskOver = false
@@ -3743,7 +3751,7 @@ final class MediaItemModel: PlaybackTitle {
       hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoStreams.isEmpty || !videoLateStreams.isEmpty
         || !videoAvailable.isEmpty
         || videoChecked < videoCandidates.count,
-      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown && videoStreamsKnown),
+      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown && videoStreamsSettled),
       waitOver: videosWaitOver, from: videosPlace)
     if place != videosPlace { videosPlace = place }
     if place != .unknown { videosWait?.cancel() }
