@@ -270,6 +270,8 @@ struct MediaItemView: View {
   /// The Title IDs form, while open.
   /// «Оценить» was pressed: what for.
   @State private var ratingTarget: RatingTarget?
+  /// The viewer's server gave no stream, and another player here can open its file.
+  @State private var serverFailure: ServerPlayFailure?
   @State private var idsTarget: TitleImagePickerTarget?
   /// The title's trailers and the hand choice, for the admin «Trailer ›» menu.
   @State private var trailerOptions: TrailerOptions?
@@ -573,6 +575,7 @@ struct MediaItemView: View {
     .hostsInfoPopups()
 #endif
     .sheet(item: $ratingTarget) { ratingSheet($0) }
+    .serverFailureAlert($serverFailure)
     .handleError(state: $errorHandler.state)
     .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
     .task {
@@ -2860,7 +2863,6 @@ struct MediaItemView: View {
     itemModel.resolver.serverTitles.map { title in
       let id = title.source.kind.rawValue
       let key = PlaybackResolver.ServerFileKey(sourceID: id, season: numbers?.season, episode: numbers?.episode)
-      let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), title.source.kind.title)
       let has = itemModel.resolver.serverHas(id, season: numbers?.season, episode: numbers?.episode)
       let file = itemModel.resolver.serverFiles[key]
       var facts: TitlePlaybackFacts?
@@ -2887,8 +2889,8 @@ struct MediaItemView: View {
                                        quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
           facts.note = note
           return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts,
-                            resolve: Self.resolver(failure: failure) { [itemModel] in
-            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy)
+                            resolve: { [itemModel] in
+            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy).alternative
           })
         }
       case nil:
@@ -2906,12 +2908,12 @@ struct MediaItemView: View {
         id: id, name: title.source.kind.title, facts: facts, detail: detail, status: status, extent: extent,
         files: files,
         play: { [itemModel] in
-          playSource(failure: failure) {
-            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+          Task { @MainActor in
+            playResolved(await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative)
           }
         },
-        resolve: Self.resolver(failure: failure) { [itemModel] in
-          await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
+        resolve: { [itemModel] in
+          await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative
         })
     }
   }
@@ -3090,6 +3092,8 @@ struct MediaItemView: View {
   private func playResolved(_ outcome: PlaybackAlternatives.Outcome) {
     switch outcome {
     case .failed(let text): errorHandler.setMessage(text)
+    case .serverFailed(let failure):
+      if failure.players.isEmpty { errorHandler.setMessage(failure.text) } else { serverFailure = failure }
     case .play(let item, _):
       guard let video = item as? ExternalVideo else { return }
       showExternalPlayer(video)
@@ -3240,9 +3244,7 @@ struct MediaItemView: View {
       return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"),
                             offer.provider.name, numbers.season, numbers.episode))
     }
-    return await Self.resolver(failure: failure) { [numbers] in
-      await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode)
-    }()
+    return await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative
   }
 
   /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —

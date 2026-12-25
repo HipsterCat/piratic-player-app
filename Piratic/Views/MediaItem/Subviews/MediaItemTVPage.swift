@@ -299,11 +299,9 @@ struct MediaItemTVPage: View {
       if MediaServers.sourceIDs.contains(id) {
         Task { @MainActor in
           let numbers = model.hero.mediaItem.isSeriesTitle ? model.resolver.serverEpisodeToPlay(id) : nil
-          if let video = await model.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
-            mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
-          } else {
-            errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerPlayFailed"),
-                                           TVSource.Kind(rawValue: id)?.title ?? id))
+          switch await model.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode) {
+          case .play(let video): mediaNavigation?(model.linkProvider.trailerPlayer(for: video))
+          case .failed(let failure): errorHandler.setMessage(failure.text)
           }
         }
         break

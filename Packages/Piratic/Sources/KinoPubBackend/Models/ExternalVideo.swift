@@ -108,6 +108,20 @@ public struct ExternalVideo: PlayableItem, Sendable {
   }
   public let session: Session?
 
+  /// The file as it lies on the viewer's server: what another player is offered when ours
+  /// can't play it. The address holds the key to the server.
+  public struct OriginalFile: Hashable, Sendable {
+    public let url: URL
+    /// «MKV, HEVC».
+    public let format: String
+
+    public init(url: URL, format: String) {
+      self.url = url
+      self.format = format
+    }
+  }
+  public let originalFile: OriginalFile?
+
   /// The openings and credits the source itself found in this very file (a Plex or Jellyfin
   /// server), asked once it plays.
   public final class SkipMarks: Hashable, Sendable {
@@ -157,7 +171,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
               fallback: Fallback? = nil, content: Content = .trailer, kinoPubMark: WatchingMetadata? = nil,
               title: MediaItem? = nil, subtitleFiles: [Subtitle] = [], httpHeaders: [String: String] = [:],
               voices: Choice? = nil, files: Choice? = nil, qualities: Choice? = nil, session: Session? = nil,
-              skipMarks: SkipMarks? = nil, episodeLine: String? = nil) {
+              originalFile: OriginalFile? = nil, skipMarks: SkipMarks? = nil, episodeLine: String? = nil) {
     self.titleID = titleID
     self.titleName = titleName
     self.name = name
@@ -178,6 +192,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
     self.fileChoice = files
     self.qualities = qualities
     self.session = session
+    self.originalFile = originalFile
     self.skipMarks = skipMarks
     self.episodeLine = episodeLine
   }
@@ -203,7 +218,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
                   progressKey: progressKey, pageURL: pageURL, fallback: fallback,
                   content: content, kinoPubMark: kinoPubMark, title: title, subtitleFiles: subtitleFiles,
                   httpHeaders: httpHeaders, voices: voices, files: fileChoice, qualities: qualities,
-                  session: session, skipMarks: skipMarks, episodeLine: episodeLine)
+                  session: session, originalFile: originalFile, skipMarks: skipMarks, episodeLine: episodeLine)
   }
 
   public var id: Int { titleID }

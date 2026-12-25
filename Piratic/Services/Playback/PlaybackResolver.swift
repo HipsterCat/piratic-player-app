@@ -334,7 +334,7 @@ final class PlaybackResolver {
       return await soap4mePlay(season: season, episode: episode)
     }
     if MediaServers.sourceIDs.contains(sourceID) {
-      return await serverPlay(sourceID, season: season, episode: episode)
+      return await serverPlay(sourceID, season: season, episode: episode).video
     }
     if sourceID == "filmix", filmixPost != nil {
       return await filmixPlay(season: season, episode: episode).video

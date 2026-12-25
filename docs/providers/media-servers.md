@@ -58,6 +58,15 @@ player also lists the quality («Качество»). The place, the voice and t
 - Jellyfin: `MaxStreamingBitrate` and a `Width` condition in the profile; the bitrate alone keeps the
   picture's size. The versions are `MediaSources` of one item, named by what follows the film's name.
 
+## When it does not play
+
+- Plex answers `PUT library/parts/{id}` (the voice and subtitles kept there) with 200 and **no body**: never read it as
+  JSON. That, not the MKV, failed every title whose voice or subtitles differed from the server's pick (2026-12-25).
+- Plex says «Conversion OK» to a conversion it then can't do: the master playlist is 200, the one inside it 500.
+- The viewer is told the real cause (`ServerPlayFailure`). Where the server has the file and a player here opens any
+  file (IINA, Infuse, VLC…), the alert offers it the file's own address, only at a press: the address holds the token.
+  Never through Plex's relay.
+
 ## Plex's addresses
 
 A server publishes several: at home, away, Plex's relay. The nearest that answers is used; they are

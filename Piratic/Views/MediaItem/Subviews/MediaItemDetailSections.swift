@@ -8369,6 +8369,7 @@ struct WhereToWatchSheet: View {
     .animation(.snappy, value: online)
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
     .resumeQuestionDialog(list: loader.listID)
+    .serverFailureAlert($loader.serverFailure)
     .onDisappear { loader.cancel() }
     .modifier(KeyboardRows(order: focusOrder(sections), focused: $focused, showsFocus: $showsFocus))
   }

@@ -45,6 +45,8 @@ class PlayerManager: ObservableObject {
   @Published var currentPlaybackTime: TimeInterval = 0
   @Published private(set) var sourceStatus: String?
   private(set) var externalOption: (player: ExternalPlayer, url: URL, source: String)?
+  /// Why the viewer's own server's stream failed, while `playbackState` is that failure.
+  private(set) var serverFailure: ServerPlayFailure?
   @Published private(set) var playbackState: PlaybackState = .preparing
   /// The downloaded copy that would not open, while `playbackState` is the failure it
   /// caused. A download made under another Кинопаб account, or one AVFoundation can no
@@ -1112,6 +1114,7 @@ class PlayerManager: ObservableObject {
           // end and looks watched) and before recording the source as the one that played.
           if self.rejectStubClipIfNeeded(of: item) { return }
           self.externalOption = nil
+          self.serverFailure = nil
           self.sourceStatus = nil
           self.playbackState = .ready
           // The resume seek is issued before the play call so the stream opens at the
@@ -1180,6 +1183,10 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
+    serverFailure = externalTitle.flatMap { video in
+      guard video.session != nil else { return nil }
+      return ServerPlayFailure(source: video.name ?? "", reason: .stream(error: ns, event: event), file: video.originalFile)
+    }
     if playbackState == .ready, recovery.noteFailureWhilePlaying() {
       didRefreshLinks = false
       didTryOtherServer = false
@@ -1241,7 +1248,14 @@ class PlayerManager: ObservableObject {
       playbackState = .failed("This download can't be played. You can watch online or delete the download.".localized)
     } else {
       failedDownloadURL = nil
-      playbackState = .failed(message)
+      if let failure = serverFailure {
+        if let player = failure.players.first, let file = failure.file {
+          externalOption = (player, file.url, failure.source)
+        }
+        playbackState = .failed(failure.message)
+      } else {
+        playbackState = .failed(message)
+      }
     }
   }
 
@@ -1858,6 +1872,7 @@ class PlayerManager: ObservableObject {
     sourceStatus = nil
     if !keepsLiveSession {
       externalOption = nil
+      serverFailure = nil
       endSessionReports()
     }
     resolvingFallback?.cancel()
@@ -2090,7 +2105,11 @@ class PlayerManager: ObservableObject {
         self.retarget(playItem: item, watchMode: mode, trackProfile: self.trackProfile, plan: self.plan,
                       resumeAt: resume > 0 ? resume : nil)
       case let .failed(message):
+        self.serverFailure = nil
         self.fail(message)
+      case let .serverFailed(failure):
+        self.serverFailure = failure
+        self.fail(failure.text)
       }
     }
   }
@@ -2100,6 +2119,7 @@ class PlayerManager: ObservableObject {
   @MainActor
   func retryAfterFailure() {
     externalOption = nil
+    serverFailure = nil
     triedAlternativeIDs = []
     sawFirstFrame = false
     hasPlayed = false

@@ -117,13 +117,16 @@ extension PlaybackResolver {
   /// The film or an episode (TMDB / TheTVDB numbering) from the viewer's server. `file`: the
   /// one of its files picked in «Выберите версию».
   func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil,
-                  file: MediaServerCopy? = nil) async -> ExternalVideo? {
+                  file: MediaServerCopy? = nil) async -> ServerPlayOutcome {
     if let file { MediaServerPicks.shared.record(file, for: titleID) }
     guard let item = self.title?.mediaItem,
-          let title = serverTitle(sourceID, season: season, episode: episode),
-          let video = await MediaServers.shared.video(of: title, item: item, season: season, episode: episode)
-    else { return nil }
-    return asTitle(video, season: season, episode: episode)
+          let title = serverTitle(sourceID, season: season, episode: episode) else {
+      return .failed(ServerPlayFailure(source: TVSource.Kind(rawValue: sourceID)?.title ?? sourceID, reason: .noFile))
+    }
+    switch await MediaServers.shared.video(of: title, item: item, season: season, episode: episode) {
+    case .play(let video): return .play(asTitle(video, season: season, episode: episode))
+    case .failed(let failure): return .failed(failure)
+    }
   }
 
   /// A mark the viewer set by hand goes to their servers too. `episodes`: kino.pub's own

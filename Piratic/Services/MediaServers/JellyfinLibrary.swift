@@ -306,6 +306,16 @@ extension JellyfinClient: MediaServerLibrary {
     return stream(withToken(url), isHLS: true)
   }
 
+  func fileAddress(of copy: MediaServerCopy) -> URL? {
+    // The name's ending tells a player what it gets.
+    let ending = copy.container?.lowercased().split(separator: ",").first.map { ".\($0)" } ?? ""
+    var parts = URLComponents(url: baseURL.appending(path: "Videos/\(copy.itemID)/stream\(ending)"),
+                              resolvingAgainstBaseURL: false)
+    parts?.queryItems = [URLQueryItem(name: "static", value: "true"),
+                         URLQueryItem(name: "mediaSourceId", value: copy.versionID)]
+    return parts?.url.map(withToken)
+  }
+
   /// The sessions Emby was told of.
   private static let started = OSAllocatedUnfairLock(initialState: Set<String>())
 
