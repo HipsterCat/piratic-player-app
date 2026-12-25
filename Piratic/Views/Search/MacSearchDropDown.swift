@@ -222,8 +222,7 @@ final class MacSearchDropDown {
       let center = NotificationCenter.default
       observers = [
         center.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-          // Only if it stays so: the key can leave and come back within one pass.
-          DispatchQueue.main.async { if self?.window?.isKeyWindow == false { self?.put(away: true) } }
+          MainActor.assumeIsolated { self?.windowResignedKey() }
         },
         center.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: .main) { [weak self] _ in
           MainActor.assumeIsolated { self?.refresh() }
@@ -247,6 +246,14 @@ final class MacSearchDropDown {
     highlighted = nil
     guard isActive else { return }
     put(away: false)
+  }
+
+  /// Only if it stays so: the key can leave and come back within one pass.
+  private func windowResignedKey() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self, window?.isKeyWindow == false else { return }
+      put(away: true)
+    }
   }
 
   private func put(away: Bool) {
@@ -469,7 +476,8 @@ private struct MacSearchList: View {
   static let gap: CGFloat = 2
   static let overhang: CGFloat = 8
   static let cornerRadius: CGFloat = 10
-  private static let space = "MacSearchList"
+  /// Read off the main actor, by the rows' geometry.
+  nonisolated private static let space = "MacSearchList"
 
   let sections: [MacSearchSection]
   let dropDown: MacSearchDropDown
