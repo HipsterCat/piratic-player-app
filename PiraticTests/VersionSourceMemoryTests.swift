@@ -163,6 +163,7 @@ final class VersionSourceMemoryTests: XCTestCase {
     XCTAssertEqual([voice.language, voice.studio, voice.voicing], ["Рус", "LostFilm", "MVO"])
   }
 
+#if !os(tvOS)
   /// A scrolled list keeps its rows' places, but a source still being checked stays above
   /// the ones without the video.
   func testAScrolledListKeepsCheckedRowsAboveMissingOnes() {
@@ -171,6 +172,7 @@ final class VersionSourceMemoryTests: XCTestCase {
                              frozen: ["rezka", "found", "kinogo", "geo"], missing: ["rezka", "kinogo"]),
       ["found", "geo", "late", "rezka", "kinogo"])
   }
+#endif
 
   /// Two Lampac modules of one service: the one still asking stands for the empty one.
   @MainActor

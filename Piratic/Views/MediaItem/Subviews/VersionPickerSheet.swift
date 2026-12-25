@@ -163,6 +163,13 @@ struct VersionSource: Identifiable {
   /// The same video for the player itself, in place (its failure alert's other sources).
   /// Nil for a service that opens elsewhere.
   var resolve: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
+
+  /// One row per service, the first of each: two rows with one id in the list (HDRezka, by
+  /// two of its Lampac modules) left the last row at the bottom, «Проверяю…» for good.
+  static func onePerService(_ sources: [VersionSource]) -> [VersionSource] {
+    var seen = Set<String>()
+    return sources.filter { seen.insert($0.id).inserted }
+  }
 }
 
 /// One file of a source that has several, told apart by its marks (4K, HDR10, CC).
@@ -803,13 +810,6 @@ final class VersionPickerFeed: ObservableObject {
 }
 
 extension VersionSource {
-  /// One row per service, the first of each: two rows with one id in the list leave others
-  /// out of their places.
-  static func onePerService(_ sources: [VersionSource]) -> [VersionSource] {
-    var seen = Set<String>()
-    return sources.filter { seen.insert($0.id).inserted }
-  }
-
   /// What a row draws, to notice a change (the play closure aside).
   static func key(_ sources: [VersionSource]) -> String {
     sources.map { source in
