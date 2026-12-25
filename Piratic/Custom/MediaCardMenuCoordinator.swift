@@ -270,20 +270,12 @@ final class MediaCardMenuCoordinator: ObservableObject {
     let openPage: @MainActor () -> Void
   }
 
-  /// The Mac's alert shows three buttons, and two of them are «Где смотреть» and Close.
-#if os(macOS)
-  private static let offeredSources = 1
-#else
-  private static let offeredSources = 2
-#endif
-
   /// `tried`: the sources picked already, which gave nothing either.
   private func offerSources(for card: MediaCard, instead text: String, tried: Set<String> = [], inHero: Bool,
                             navigation: NavigationState) {
     let failed = DeferredCardPlayback(card: card, failure: SourceUnavailable(text: text))
     let others = PlaybackAlternatives.shared.alternatives(for: failed).filter { !tried.contains($0.id) }
-      .prefix(Self.offeredSources)
-    unavailableSource = UnavailableSource(text: text, alternatives: Array(others), play: { [weak self] alternative in
+    unavailableSource = UnavailableSource(text: text, alternatives: others, play: { [weak self] alternative in
       self?.play(alternative, for: card, tried: tried.union([alternative.id]), inHero: inHero, navigation: navigation)
     }, openPage: {
       navigation.push(.detailsById(card.itemID))
