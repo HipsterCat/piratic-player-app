@@ -5186,10 +5186,11 @@ struct MediaItemHeroView: View {
   /// A hero drawn without a page (previews): an empty popup.
   private static let noWhereToWatchFeed = WhereToWatchFeed()
 
-  /// Apple TV has no browser: a service opens only through its own app there.
+  /// Apple TV has no browser: a service opens only through its own app there, or that app's
+  /// page in the App Store (`WatchServiceApp`).
   static func link(for offer: WatchOffer) -> URL? {
 #if os(tvOS)
-    offer.tvos
+    offer.tvos ?? (WatchServiceApp.leads(offer) ? TVServiceApp.find(name: offer.provider.name, page: offer.url)?.storeURL : nil)
 #else
     offer.url ?? offer.tvos
 #endif
@@ -5231,7 +5232,7 @@ struct MediaItemHeroView: View {
 
   private static func open(_ video: TrailerRef, with openURL: OpenURLAction) {
 #if os(tvOS)
-    if let url = video.appURL { openURL(url) }
+    Task { await WatchServiceApp.openYouTube(video) }
 #else
     if let url = video.webURL { openURL(url) }
 #endif
@@ -6334,7 +6335,9 @@ struct WhereToWatchTVSheet: View {
   private var country: String { WhereToWatchPreferences.country }
   /// Кинопаб's own row stands between these two.
   private var rows: [WatchOffer] {
-    SourceOrder.sorted(servers + (offers ?? []).filter { $0.kinds != [.site] }, last: lastSource) { $0.provider.id }
+    // Over Home there is no page to play a Lampac site from.
+    let listed = (offers ?? []).filter { $0.kinds != [.site] && (!PlaybackResolver.isLampacSite($0) || playsInApp?($0) == true) }
+    return SourceOrder.sorted(servers + listed, last: lastSource) { $0.provider.id }
   }
   private var rowsAbove: [WatchOffer] {
     guard kinoPubCatalogID != nil else { return [] }

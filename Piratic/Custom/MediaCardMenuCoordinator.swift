@@ -696,16 +696,11 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   /// The trailer on YouTube instead: ours, if a press is still looking for it, does not open
-  /// under it. On tvOS its app, there is no browser; a HUD when it is not installed.
+  /// under it. On tvOS its app, there is no browser, or that app in the App Store.
   func openInYouTube(_ video: TrailerRef) {
     trailerLookup?.cancel()
 #if os(tvOS)
-    guard let url = video.appURL else { return }
-    UIApplication.shared.open(url, options: [:]) { [weak self] accepted in
-      if !accepted {
-        self?.hudToast = HudToast(systemImage: "play.slash", title: "MediaItem_YouTubeMissingTitle".localized)
-      }
-    }
+    Task { await WatchServiceApp.openYouTube(video) }
 #elseif os(macOS)
     if let url = video.webURL { NSWorkspace.shared.open(url) }
 #else

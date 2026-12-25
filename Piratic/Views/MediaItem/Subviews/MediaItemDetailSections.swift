@@ -297,8 +297,8 @@ enum RatingSources {
       guard let votes, votes > 0 else { return nil }
       return votes.formatted(.number.grouping(.automatic)) + (logo.countsInBands ? "+" : "")
     }
-    /// The source's own page. Nil on tvOS — there is no browser to hand it to — and
-    /// nil for any source we hold no id for.
+    /// The source's own page; nil for any source we hold no id for. Apple TV has no browser:
+    /// there it only tells which app to open (`tvApp`).
     let url: URL?
     /// Under a score with no vote count (Rotten Tomatoes, Metacritic): what it is —
     /// «Критики RT», «Зрители RT», «Metacritic». Fixed: a label that changed under the
@@ -311,6 +311,13 @@ enum RatingSources {
     var isPlaceholder = false
     /// Why a placeholder has no score; nil: its site answered that nobody rated the title.
     var state: TitleMetadata.ScoreState?
+
+#if os(tvOS)
+    /// The source's app on Apple TV. Nil for one that has none (MyShows, IMDb).
+    var tvApp: TVServiceApp? {
+      TVServiceApp.find(name: RatingSources.serviceName(logo, fallback: id), page: url)
+    }
+#endif
 
     /// What a placeholder says where the count would be.
     var placeholderText: String {
@@ -557,10 +564,6 @@ enum RatingSources {
       }
   }
 
-#if os(tvOS)
-  private static func relayedURL(_ rating: ExternalRating) -> URL? { nil }
-  private static func serviceURL(_ kind: ExternalRating.Kind, metadata: TitleMetadata, title: TitleSearch?) -> URL? { nil }
-#else
   private static func relayedURL(_ rating: ExternalRating) -> URL? { rating.url }
 
   /// Every score opens something (Sasha 2026-12-19: «надо банально все делать кликабельным
@@ -572,7 +575,6 @@ enum RatingSources {
     return ServiceCatalog.shared.link(key, value: value, series: title.series, ru: title.ru, title: title.title,
                                       year: title.year, engine: SearchEnginePreferences.engine)
   }
-#endif
 
   /// A source earns a tile once it has a score, voters, or a page we already know.
   /// Votes without a score is Kinopoisk's "недостаточно оценок" state — a "?" and how
@@ -606,12 +608,6 @@ enum RatingSources {
                  url: url)
   }
 
-#if os(tvOS)
-  private static func imdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
-  private static func kinopoiskURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
-  private static func tmdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? { nil }
-  private static func kinopubURL(_ mediaItem: MediaItem) -> URL? { nil }
-#else
   private static func kinopubURL(_ mediaItem: MediaItem) -> URL? { kinopubWebURL(mediaItem) }
 
   private static func imdbURL(_ mediaItem: MediaItem, metadata: TitleMetadata) -> URL? {
@@ -631,7 +627,6 @@ enum RatingSources {
     guard let id = metadata.tmdbId, id > 0 else { return nil }
     return tmdbPageURL(tmdbID: id, isSeries: titleIsSeries(mediaItem), metadata: metadata)
   }
-#endif
 }
 
 // MARK: - Viewers and critics
@@ -878,6 +873,16 @@ struct ReviewTally {
 /// `MediaItemRatingsAndReviewsSection` is the experiment running beside it, not its
 /// replacement; this one goes when that one wins, and not a moment earlier.
 struct MediaItemRatingsSection: View {
+  /// Where a SwiftUI tile leads: nowhere on Apple TV, which has no browser. Its own cards open
+  /// the source's app (`MediaItemTVPage`).
+  static func page(of score: RatingSources.Score) -> URL? {
+#if os(tvOS)
+    nil
+#else
+    score.url
+#endif
+  }
+
 
   let mediaItem: MediaItem
   /// Carries TMDB's audience score, which is not on the kino.pub payload.
@@ -959,7 +964,7 @@ struct MediaItemRatingsSection: View {
             }
             ForEach(Array(scores.enumerated()), id: \.element.id) { index, score in
               RatingTile(score: score,
-                         url: score.url,
+                         url: Self.page(of: score),
                          openURL: openURL,
                          thumbs: score.logo == .kinopub
                            ? (likeCount, dislikeCount, myVote) : nil,
@@ -4347,7 +4352,7 @@ struct MediaItemRatingSourceRows: View {
       .contentShape(Rectangle())
       .accessibilityElement(children: .combine)
 
-    if let url = score.url {
+    if let url = MediaItemRatingsSection.page(of: score) {
       Button { openURL(url) } label: { content }
         .buttonStyle(SourceRowButtonStyle(hovered: lit))
 #if !os(tvOS)

@@ -208,3 +208,9 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   nothing; `.contextMenuPreview` is unavailable on macOS. A clear view the size of the drawn
   row opens the same menu (`NSView.menu` of the hosting cell) and strokes the row's shape; the gap and the sides take no menu click.
   Probed on macOS 27.4, SDK 27.3, 2026-12-25. Re-probe with each SDK.
+- **`InstalledAppLauncher`** (`WatchServiceApp.swift`, tvOS) — private
+  `LSApplicationWorkspace.openApplicationWithBundleID:`. Wink, Иви, Flex, KION and Амедиатека
+  register no URL scheme on Apple TV and take none of their site's links there (read off a real
+  Apple TV, 2026-12-25), so nothing public opens them. Without the selector the App Store's page
+  opens instead. `TVServiceApp` holds the ids, schemes and which apps take links; `SKStoreProductViewController`
+  does not exist on tvOS. Re-probe with each SDK.

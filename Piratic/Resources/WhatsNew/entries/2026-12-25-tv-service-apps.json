@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": [
+    "«Где смотреть» и оценки открывают приложение сервиса, а если его нет, страницу в App Store",
+    "Карточки «Где смотреть» показывают, играет ли фильм здесь, и крутилку, пока он загружается"
+  ],
+  "en": [
+    "Where to Watch and ratings open the service’s app, or its App Store page if it’s missing",
+    "Where to Watch cards show if a title plays here, and a spinner while it loads"
+  ]
+}

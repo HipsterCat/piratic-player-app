@@ -293,6 +293,38 @@ extension PlaybackResolver {
     return .missing
   }
 
+#if os(tvOS)
+  /// Sites that are only pages to watch on (Kinogo, HDRezka, Kinobase, Seasonvar), which Apple
+  /// TV has no browser for: a press looks the title up through the viewer's Lampac server and
+  /// plays it here (Sasha, 2026-12-25: «киного это ж источник просто»), so without a server
+  /// they are not listed.
+  static func isLampacSite(_ offer: WatchOffer) -> Bool {
+    let service = ServiceCatalog.shared.service(watchName: offer.provider.name)
+    return service?.lampac != nil || lampacSites.contains(service?.key ?? offer.provider.id.lowercased())
+  }
+
+  private static let lampacSites: Set<String> = ["kinogo", "hdrezka", "kinobase", "seasonvar"]
+  static var hasLampac: Bool { LampacAccount.storedServer != nil }
+
+  /// The title as that site's press plays it: from the site's own module when Lampac's search
+  /// finds it there, else from any other source that has it.
+  func lampacSitePlay(_ offer: WatchOffer, season: Int?, episode: Int?) async -> ExternalVideo? {
+    let service = ServiceCatalog.shared.service(watchName: offer.provider.name)
+    let modules = Set(service?.lampac?.modules ?? [service?.key ?? offer.provider.id])
+    // The search is under way since the page opened; its sources come in one by one.
+    let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+    while lampacSearching, !lampacBalancers.contains(where: { modules.contains($0.id) }), ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(200))
+      if Task.isCancelled { return nil }
+    }
+    for own in lampacBalancers.filter({ modules.contains($0.id) }) {
+      if let video = await lampacPlay(balancer: own, season: season, episode: episode, announces: false) { return video }
+      if Task.isCancelled { return nil }
+    }
+    return await lampacPlay(season: season, episode: episode, announces: false)
+  }
+#endif
+
   /// The film a «Где смотреть» card found through Lampac, in our player.
   func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer,

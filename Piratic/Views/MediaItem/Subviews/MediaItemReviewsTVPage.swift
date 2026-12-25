@@ -114,8 +114,17 @@ struct MediaItemReviewsTVPage: View {
   }
 
   private func select(_ item: TVPageItem) {
-    guard case .info(.review(let review)) = item else { return }
-    selectedReview = review.presentation.review
+    switch item {
+    case .info(.review(let review)):
+      selectedReview = review.presentation.review
+    case .info(.rating(let rating)):
+      let scores = RatingSources.scores(for: payload.item, metadata: payload.metadata,
+                                        likeCount: payload.likeCount, dislikeCount: payload.dislikeCount)
+      guard let score = scores.first(where: { $0.id == rating.id }) else { return }
+      Task { await WatchServiceApp.open(score) }
+    default:
+      break
+    }
   }
 }
 #endif
