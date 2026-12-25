@@ -514,7 +514,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .homeBanner: "Wide banner cards at the top of Home."
     case .homeHeroCarousel: "The banner titles one at a time across the whole width, Apple TV style; off is the shelf of two."
-    case .homeHeroTrending: "The hero leads with what TMDB has trending this week and kino.pub has, in TMDB's order; the latest 4K films and series fill the rest. Off: the 4K lists alone."
+    case .homeHeroTrending: "The hero leads with what TMDB has trending this week and kino.pub has, today's most watched first; the latest 4K films and series fill the rest. Off: the 4K lists alone."
     case .downloads: "Downloads tab, download actions and storage rows."
     case .allBookmarks: "The folder-shelves overview tab in Library."
     case .tvUIKitPosters: "TVUIKit cells in a recycling collection view; off is SwiftUI cards."

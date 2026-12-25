@@ -74,8 +74,18 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertTrue(HomeCatalog.isCurrent(title(.movie, year: 2026, created: 0), now: now), "no date")
   }
 
-  func testBannerIsDrawnAgainAfterADay() {
-    XCTAssertTrue(HomeCatalog.isBannerOutdated(drawnFrom: now.addingTimeInterval(-90_000), latest: now))
+  /// TMDB's charts of 2026-12-25: the week picks the titles, the day orders them.
+  func testBannerLeadsWithTodaysMostWatched() {
+    let week = ["tmdb:movie/940009", "tmdb:movie/1457866", "tmdb:tv/224377", "tmdb:tv/296244", "tmdb:tv/259909"]
+    let today = ["tmdb:tv/224377", "tmdb:movie/1003596", "tmdb:movie/1457866", "tmdb:movie/940009", "tmdb:tv/259909",
+                 "tmdb:tv/224377"]
+    XCTAssertEqual(HomeCatalog.todaysOrder(week, today: today) { $0 },
+                   ["tmdb:tv/224377", "tmdb:movie/1457866", "tmdb:movie/940009", "tmdb:tv/259909", "tmdb:tv/296244"])
+    XCTAssertEqual(HomeCatalog.todaysOrder(week, today: []) { $0 }, week, "no chart of the day")
+  }
+
+  func testBannerIsDrawnAgainAfterSixHours() {
+    XCTAssertTrue(HomeCatalog.isBannerOutdated(drawnFrom: now.addingTimeInterval(-7 * 3600), latest: now))
     XCTAssertFalse(HomeCatalog.isBannerOutdated(drawnFrom: now.addingTimeInterval(-4 * 3600), latest: now))
     XCTAssertFalse(HomeCatalog.isBannerOutdated(drawnFrom: nil, latest: now))
   }
