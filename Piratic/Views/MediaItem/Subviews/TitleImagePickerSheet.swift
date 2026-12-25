@@ -200,19 +200,19 @@ struct TitleImagePickerSheet: View {
 
   private var linkAlertTitle: String {
     switch kind {
-    case .logo: String(localized: "Logo by Link")
-    case .cover: String(localized: "Cover by Link")
-    case .poster: String(localized: "Poster by Link")
-    case .backdrop: String(localized: "Backdrop by Link")
+    case .logo: "Logo by Link".localized
+    case .cover: "Cover by Link".localized
+    case .poster: "Poster by Link".localized
+    case .backdrop: "Backdrop by Link".localized
     }
   }
 
   private var linkAlertMessage: String {
     switch kind {
-    case .logo: String(localized: "Replaces the logo of the language you choose.")
-    case .cover: String(localized: "Replaces the cover of the language you choose.")
-    case .poster: String(localized: "Replaces the poster of the language you choose.")
-    case .backdrop: String(localized: "Replaces the title's backdrop.")
+    case .logo: "Replaces the logo of the language you choose.".localized
+    case .cover: "Replaces the cover of the language you choose.".localized
+    case .poster: "Replaces the poster of the language you choose.".localized
+    case .backdrop: "Replaces the title's backdrop.".localized
     }
   }
 
