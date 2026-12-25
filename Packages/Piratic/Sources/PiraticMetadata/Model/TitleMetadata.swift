@@ -696,7 +696,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case rogerEbert
     /// AniList's average score, 0…100 %, with its voters. Anime only, through our worker.
     case aniList
-    /// Shikimori's users' own score, 0…10, with votes. Anime only, through our worker.
+    /// Shikimori's score as its page shows it, 0…10, with votes and ten bars. Anime only, through our worker.
     case shikimori
     /// AniDB's permanent rating, 0…10, with votes. Anime only, through our worker.
     case aniDB
@@ -737,7 +737,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
   public var consensus: String?
   /// Written reviews behind the votes, where the site counts them apart (Letterboxd).
   public var reviews: Int?
-  /// What the site's users have the title marked as, where it says (AniList).
+  /// What the site's users have the title marked as, where it says (AniList, Shikimori).
   public var listCounts: ListCounts?
 
   /// How many of a site's users have the title on each of their lists, and in their favorites.
@@ -747,16 +747,22 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     public let completed: Int
     public let dropped: Int
     public let favorites: Int
+    /// Put aside for later; nil where the card does not name it.
+    public let onHold: Int?
 
-    public init(planning: Int = 0, watching: Int = 0, completed: Int = 0, dropped: Int = 0, favorites: Int = 0) {
+    public init(planning: Int = 0, watching: Int = 0, completed: Int = 0, dropped: Int = 0, favorites: Int = 0,
+                onHold: Int? = nil) {
       self.planning = planning
       self.watching = watching
       self.completed = completed
       self.dropped = dropped
       self.favorites = favorites
+      self.onHold = onHold
     }
 
-    public var isEmpty: Bool { planning <= 0 && watching <= 0 && completed <= 0 && dropped <= 0 && favorites <= 0 }
+    public var isEmpty: Bool {
+      planning <= 0 && watching <= 0 && completed <= 0 && dropped <= 0 && favorites <= 0 && (onHold ?? 0) <= 0
+    }
   }
 
   /// Reviews counted by how they were meant.
@@ -1259,6 +1265,8 @@ public struct TitleMetadata: Sendable {
   /// Must's id for the title and whether it is a series there: its reviews page on by it.
   public var mustID: Int?
   public var mustIsShow = false
+  /// Shikimori's id of the anime: its reviews and comments are asked by it on the reviews page.
+  public var shikimoriID: Int?
   /// Yandex's object id for the title (`ruw…`, `enw…`, `kin…`), for Title IDs.
   public var yandexObjectID: String?
   /// A series' scores per season (season number → one per source), for the Info popup's
@@ -1588,6 +1596,7 @@ public struct TitleMetadata: Sendable {
       mustID = id
       mustIsShow = other.mustIsShow
     }
+    if shikimoriID == nil { shikimoriID = other.shikimoriID }
     if aniLibriaRelease == nil { aniLibriaRelease = other.aniLibriaRelease }
     if myShowsID == nil, let id = other.myShowsID {
       myShowsID = id
@@ -1655,6 +1664,7 @@ public struct TitleMetadata: Sendable {
       if externalRatings[index].distribution == nil { externalRatings[index].distribution = rating.distribution }
       if externalRatings[index].consensus == nil { externalRatings[index].consensus = rating.consensus }
       if externalRatings[index].reviews == nil { externalRatings[index].reviews = rating.reviews }
+      if externalRatings[index].listCounts == nil { externalRatings[index].listCounts = rating.listCounts }
       return
     }
     externalRatings.append(rating)

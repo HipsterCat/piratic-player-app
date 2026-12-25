@@ -321,7 +321,7 @@ struct MediaItemRatingsAndReviewsPage: View {
     case trakt, douban, myShows
     /// IMDb's ten bars (Sasha, 2026-12-06).
     case imdb
-    /// A score with its own bars: AniList, Crunchyroll, film.ru.
+    /// A score with its own bars: AniList, Shikimori, Crunchyroll, film.ru.
     case bars(ExternalRating.Kind)
 
     var logo: MediaScoreLogo.Source {
@@ -331,6 +331,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       case .myShows: .myShows
       case .imdb: .imdb
       case .bars(.aniList): .aniList
+      case .bars(.shikimori): .shikimori
       case .bars(.crunchyroll): .crunchyroll
       case .bars(.filmRu): .filmRu
       case .bars(.wetrakr): .wetrakr
@@ -340,7 +341,7 @@ struct MediaItemRatingsAndReviewsPage: View {
   }
 
   /// The kinds whose bars get a card, and their tint.
-  private static let barKinds: [ExternalRating.Kind] = [.aniList, .crunchyroll, .filmRu, .wetrakr]
+  private static let barKinds: [ExternalRating.Kind] = [.aniList, .shikimori, .crunchyroll, .filmRu, .wetrakr]
 
   private func sourceCards(order: [MediaScoreLogo.Source]) -> [SourceCard] {
     var cards: [SourceCard] = []
@@ -840,6 +841,8 @@ extension RatingsAndReviews {
     case .myShows:
       guard myShowsIsMovie, let id = myShowsID else { return nil }
       return .myShowsMovie(id: id)
+    case .shikimori:
+      return shikimoriID.map { .shikimori(id: $0) }
     default:
       return nil
     }
@@ -855,7 +858,7 @@ extension RatingsAndReviews {
 
   /// The sources the title page counts but does not read (`unreadReviews`).
   var unreadFeeds: [(key: ReviewSourceKey, feed: ReviewPager.Feed)] {
-    [ReviewSourceKey(id: .myShows)].compactMap { key in
+    [ReviewSourceKey(id: .myShows), ReviewSourceKey(id: .shikimori)].compactMap { key in
       guard (reviewTotals[key.totalsKey] ?? 0) > 0, !reviews.contains(where: { ReviewSourceKey($0) == key }),
             let source = feed(for: key) else { return nil }
       return (key, source)
@@ -869,7 +872,7 @@ extension RatingsAndReviews {
   }
 
   /// The first reviews of the sources the title page counts but does not read: a MyShows
-  /// film's comments. The ratings page asks when it opens; nil: the source did not
+  /// film's comments, Shikimori's reviews. The ratings page asks when it opens; nil: the source did not
   /// answer. One with nothing readable, or switched off in Settings since, is not sent.
   func unreadReviews(from pager: ReviewPager) -> AsyncStream<(ReviewSourceKey, [Review]?)> {
     let asked = unreadFeeds
@@ -945,6 +948,8 @@ private struct MediaReviewSheet: ViewModifier {
     if review.source == .yandex { return nil }
     // soap4.me's reviews sit on the series page, which opens for subscribers only.
     if review.source == .soap4me { return nil }
+    // Shikimori's reviews and comments each have their own page.
+    if review.source == .shikimori { return review.pageURL }
     // Okko's reviews sit on its title page, which answers Russian addresses only.
     if review.source == .okko { return nil }
     // Kinopoisk's permalink uses a user id the proxy does not provide.
@@ -1122,8 +1127,8 @@ struct TraktDistributionCard: View {
   }
 }
 
-/// A source's score over its own bars, lowest score first: IMDb's and film.ru's ten,
-/// AniList's ten (10…100), Crunchyroll's five stars (Sasha, 2026-12-06).
+/// A source's score over its own bars, lowest score first: IMDb's, film.ru's and
+/// Shikimori's ten, AniList's ten (10…100), Crunchyroll's five stars (Sasha, 2026-12-06).
 struct SourceBarsCard: View {
   let name: String
   let logo: MediaScoreLogo.Source
@@ -1152,6 +1157,9 @@ struct SourceBarsCard: View {
     switch rating.kind {
     case .aniList:
       name = "AniList"; score = "\(Int(rating.value.rounded()))%"; tint = .blue; labelStep = 10
+    case .shikimori:
+      // Two decimals, as its page prints it.
+      name = "Shikimori"; score = String(format: "%.2f", rating.value); tint = .blue
     case .crunchyroll:
       name = "Crunchyroll"; score = String(format: "%.1f", rating.value); tint = .orange
     case .wetrakr:
@@ -1166,13 +1174,14 @@ struct SourceBarsCard: View {
 
   private var counts: [(symbol: String, title: LocalizedStringKey, value: Int)] {
     guard let listCounts else { return [] }
-    // AniList's own order (Sasha, 2026-12-25).
+    // AniList's own order (Sasha, 2026-12-25); Shikimori's «Отложено» stands last, as on its page.
     let list: [(String, LocalizedStringKey, Int)] = [
       ("bookmark.fill", "MediaItem_StatPlanning", listCounts.planning),
       ("play.circle.fill", "MediaItem_DoubanWatching", listCounts.watching),
       ("checkmark.circle.fill", "MediaItem_DoubanWatched", listCounts.completed),
       ("xmark.circle.fill", "MediaItem_StatDropped", listCounts.dropped),
       ("heart.fill", "MediaItem_StatFavorited", listCounts.favorites),
+      ("pause.circle.fill", "MediaItem_StatOnHold", listCounts.onHold ?? 0),
     ]
     return list.filter { $0.2 > 0 }.map { (symbol: $0.0, title: $0.1, value: $0.2) }
   }

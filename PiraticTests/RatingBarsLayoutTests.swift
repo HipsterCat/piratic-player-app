@@ -126,6 +126,22 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// Shikimori's ten bars and five lists, with a two-decimal score beside them.
+  func testShikimoriCardHoldsItsLists() throws {
+    var rating = ExternalRating(kind: .shikimori, value: 7.61, votes: 70)
+    func card(_ rating: ExternalRating) -> some View {
+      SourceBarsCard(rating: rating, logo: .shikimori, bars: [3, 2, 5, 12, 13, 16, 9, 7, 0, 3],
+                     url: URL(string: "https://shikimori.io/"))
+    }
+    let without = rating
+    rating.listCounts = .init(planning: 1_063, watching: 170, completed: 56, dropped: 116, onHold: 39)
+    for width in widths {
+      let bare = try snapshot(card(without), width: width, size: .large, name: "shikimori-bare")
+      let full = try snapshot(card(rating), width: width, size: .large, name: "shikimori-lists")
+      XCTAssertGreaterThan(full, bare + 30, "Shikimori's lists are not in its card at \(width) pt")
+    }
+  }
+
   /// MyShows' five stars beside a long count add no height, on the narrowest phone too.
   func testMyShowsStarsFitBesideTheScore() throws {
     for width in widths {

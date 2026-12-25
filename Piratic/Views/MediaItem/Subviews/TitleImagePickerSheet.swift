@@ -39,6 +39,9 @@ struct TitleImagePickerTarget: Identifiable, Hashable {
 extension WorkerImageAdminKind {
   /// Logos, covers and posters are pinned one per language; a backdrop is one per title.
   var picksPerLanguage: Bool { self != .backdrop }
+
+  /// Cards draw the poster and the cover; the logo and backdrop are on the title page.
+  var isOnCards: Bool { self == .poster || self == .cover }
 }
 
 /// Opens on a Logo / Cover / Backdrop segment. Logos and covers take one pick per
@@ -465,7 +468,7 @@ struct TitleImagePickerSheet: View {
       ) {
         // Cards fetched before the last change: their own picture, as they draw it, in
         // place of the file the worker would send now (checked in the grid below).
-        let cardURL = model.cardsBehind ? model.cardImageURL(for: kind) : nil
+        let cardURL = model.cardsBehind.contains(kind) ? model.cardImageURL(for: kind) : nil
         if let cardURL {
           TitleImageTile(kind: kind, previewURL: cardURL, isSelected: false) {
             Text("On Cards")
@@ -488,7 +491,7 @@ struct TitleImagePickerSheet: View {
           }
         }
       }
-      if model.cardsBehind {
+      if model.cardsBehind.contains(kind) {
         Text("Cards still show the earlier picture. Save to show the one checked below.")
           .font(.footnote)
           .foregroundStyle(.secondary)
@@ -1087,10 +1090,12 @@ final class TitleImagePickerModel {
 
   private(set) var isSaving = false
   private(set) var saveError: String?
-  /// This device's cards were fetched before the worker last changed the title's pictures
+  /// The kinds this device's cards were fetched for before the worker last changed them
   /// (Sasha 2026-12-14, «Курс на Ирландию»: the sheet showed film.ru's Russian poster as
-  /// current while cards kept TMDB's English one). ✓ then refreshes them.
-  private(set) var cardsBehind = false
+  /// current while cards kept TMDB's English one). ✓ then refreshes them. Never a logo or a
+  /// backdrop: cards draw neither, the page asks for those again by itself (Sasha
+  /// 2026-12-25, «Брачный токсин»).
+  private(set) var cardsBehind: Set<WorkerImageAdminKind> = []
   /// The kind whose «Сейчас на странице» changed after «Язык картинки ›» (Sasha 2026-12-14,
   /// «Самый плохой спичрайтер»: the sheet gave no sign what cards would get now). The view
   /// scrolls up to it and says so.
@@ -1282,7 +1287,7 @@ final class TitleImagePickerModel {
   }
 
   /// ✓: a pick to pin, or cards to bring up to what the worker serves.
-  var canSave: Bool { hasChanges || cardsBehind }
+  var canSave: Bool { hasChanges || !cardsBehind.isEmpty }
 
   var hasChanges: Bool {
     catalogs.keys.contains { kind in
@@ -1323,6 +1328,11 @@ final class TitleImagePickerModel {
       let catalog = try await client.catalog(kinopubID: target.kinopubID, kind: kind, imdb: imdb,
                                              sources: true, language: languageOrder(for: kind).first)
       apply(catalog, kind: kind)
+      // The page behind the sheet draws the logo and backdrop: it catches up without a ✓.
+      if !kind.isOnCards, isBehind(catalog) {
+        await CoverArtwork.syncWorkerEdits()
+        cardsBehind = cardsBehind.filter { catalogs[$0].map(isBehind) ?? false }
+      }
     } catch is CancellationError {
       return
     } catch {
@@ -1335,9 +1345,9 @@ final class TitleImagePickerModel {
   func save() async -> Bool {
     guard let client else {
       // Bringing cards up to date needs no admin token.
-      guard cardsBehind, !hasChanges else { return false }
+      guard !cardsBehind.isEmpty, !hasChanges else { return false }
       CoverArtwork.refreshTitle(target.kinopubID)
-      cardsBehind = false
+      cardsBehind = []
       return true
     }
     isSaving = true
@@ -1347,12 +1357,12 @@ final class TitleImagePickerModel {
     let touchedAtStart = touched
     let selectionAtStart = selection
     let pinnedAtStart = pinned
-    let refreshesCards = cardsBehind
+    let refreshesCards = !cardsBehind.isEmpty
     defer {
       isSaving = false
       if changed || refreshesCards {
         CoverArtwork.refreshTitle(target.kinopubID)
-        cardsBehind = false
+        cardsBehind = []
       }
     }
     do {
@@ -1433,10 +1443,17 @@ final class TitleImagePickerModel {
     return components.url?.absoluteString
   }
 
+  /// The worker changed this picture after this device last asked for it.
+  private func isBehind(_ catalog: WorkerImageAdminCatalog) -> Bool {
+    catalog.editedAt.map { CoverArtwork.cardsPredate(edit: $0, titleID: target.kinopubID) } ?? false
+  }
+
   private func apply(_ catalog: WorkerImageAdminCatalog, kind: WorkerImageAdminKind) {
     catalogs[kind] = catalog
-    if let editedAt = catalog.editedAt {
-      cardsBehind = CoverArtwork.cardsPredate(edit: editedAt, titleID: target.kinopubID)
+    if kind.isOnCards, isBehind(catalog) {
+      cardsBehind.insert(kind)
+    } else {
+      cardsBehind.remove(kind)
     }
     let order = languageOrder(for: kind)
     // TMDB files by file name: the worker may hold a file as .png that TMDB lists as .svg.

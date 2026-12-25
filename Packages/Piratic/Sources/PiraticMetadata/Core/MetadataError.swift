@@ -39,7 +39,8 @@ public enum MetadataSourceID: String, Sendable, Hashable, Codable {
   case tvdb
   /// Official MyAnimeList API v2 (`X-MAL-CLIENT-ID`). Anime ratings.
   case myAnimeList
-  /// Shikimori (OAuth + GraphQL). Prepared for `user_rates`; not a live source yet.
+  /// Shikimori: its reviews and comments through our worker (its score comes with `myAnimeList`'s
+  /// answer), and OAuth for the viewer's `user_rates`.
   case shikimori
   /// Plex's cloud catalogue (Discover), with the viewer's Plex account.
   case plex

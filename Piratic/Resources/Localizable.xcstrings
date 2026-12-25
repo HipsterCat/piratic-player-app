@@ -21568,6 +21568,23 @@
         }
       }
     },
+    "MediaItem_StatOnHold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Hold"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отложили"
+          }
+        }
+      }
+    },
     "MediaItem_StatPlanning" : {
       "extractionState" : "manual",
       "localizations" : {
