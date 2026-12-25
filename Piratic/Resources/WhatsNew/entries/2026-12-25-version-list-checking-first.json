@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "В списке «Выберите версию» источники, которые ещё проверяются, стоят выше ненайденных"
+  ],
+  "en": [
+    "In Choose a Version, sources still being checked stay above the ones that have nothing"
+  ]
+}

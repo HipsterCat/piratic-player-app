@@ -2687,7 +2687,9 @@ struct MediaItemView: View {
         if has { sources.append(row) } else { lampacMissing.append(row) }
       }
     }
-    sources += lampacMissing
+    // Several Lampac modules are one service (three of them HDRezka): the row that has it, or
+    // is still asking, stands for the ones that don't.
+    sources = VersionSource.onePerService(sources + lampacMissing)
     if numbers == nil, itemModel.isConcert { sources += concertSources(besides: Set(sources.map(\.id))) }
     // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
     // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их

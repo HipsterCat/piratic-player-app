@@ -22,7 +22,7 @@ final class SubscriptionCalendar {
   private var known: CatalogTitlesClient.CalendarKnown = [:] {
     didSet { countLocalEpisodes() }
   }
-  /// The followed series Кинопаб lacks (`LocalFollowStore`) with episodes out and not watched,
+  /// The series followed on the device (`LocalFollowStore`) with episodes out and not watched,
   /// and how many. Кинопаб's own list counts its own.
   private(set) var localUnwatched: [Int: Int] = [:]
   /// The followed series as «Подписки» last had them, for the calendar's own page.
@@ -74,6 +74,20 @@ final class SubscriptionCalendar {
     guard let client, !refs.isEmpty else { return }
     let answer = await client.refreshedCalendar(refs, known: known, force: force)
     if !Task.isCancelled, answer != known { known = answer }
+    await refreshCopies(client: client, force: force)
+  }
+
+  /// What was watched of the device-local follows on Кинопаб's own cards of them.
+  private func refreshCopies(client: CatalogTitlesClient, force: Bool) async {
+    let follows = LocalFollowStore.shared.follows
+    guard !follows.isEmpty, !Task.isCancelled else { return }
+    let released = follows.filter { follow in
+      (Self.ref(follow).flatMap { known[$0]?.released() } ?? [:]).values.contains { $0 > 0 }
+    }
+    let isSignedIn = (AppContext.shared.accessTokenService.token() as AccessToken?) != nil
+    await LocalFollowCopies.shared.refresh(follows, released: Set(released.map(\.itemID)), client: client,
+                                           service: isSignedIn ? AppContext.shared.contentService : nil,
+                                           force: force)
   }
 
   /// At launch and after a follow: «Подписки»'s badge counts these before the page is opened.
@@ -113,15 +127,14 @@ final class SubscriptionCalendar {
 
   private func countLocalEpisodes() {
     var next: [Int: Int] = [:]
+    // Followed on Кинопаб too, with episodes left: its own cover is in the list and counts them.
+    let listed = Set(AppContext.shared.contentStore.cards(.watchlist).map(\.itemID))
     for follow in LocalFollowStore.shared.follows {
+      if let copy = LocalFollowCopies.shared.copies[follow.itemID], listed.contains(copy.kinopubID) { continue }
       guard let answer = Self.ref(follow).flatMap({ known[$0] }) else { continue }
       let progress = AppContext.shared.localProgressStore
-      // Marked in the episode list, or played to the end from another source.
-      let watched = EpisodeMarkStore.shared.watched(itemID: follow.itemID)
-        .union(progress.records(forItem: follow.itemID).compactMap { record in
-          guard record.watch.isFinished, let season = record.season, let episode = record.episode else { return nil }
-          return EpisodeNumber(season: season, episode: episode)
-        })
+      // Marked in the episode list or played to the end, on its page or on Кинопаб's.
+      let watched = LocalFollowCopies.shared.watched(itemID: follow.itemID, progress: progress)
       // Marked as a whole while its episodes were not known here.
       if watched.isEmpty, progress.savedWatch(forId: follow.itemID, season: nil, episode: nil)?.isFinished == true {
         continue
@@ -246,6 +259,8 @@ final class SubscriptionCalendar {
     }
     let listed = Set(cards.map(\.itemID))
     for follow in LocalFollowStore.shared.follows where !listed.contains(follow.itemID) {
+      // Followed on Кинопаб too: its dates are here already.
+      if let copy = LocalFollowCopies.shared.copies[follow.itemID], listed.contains(copy.kinopubID) { continue }
       entries += coming(Self.ref(follow)).map {
         ($1.day, Self.card(for: follow, release: $1, place: $0, images: images, label: label($1.day)))
       }
