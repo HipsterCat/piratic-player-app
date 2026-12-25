@@ -963,8 +963,8 @@ public struct MediaCardView: View {
   /// What the play chrome is: our glass Play, or YouTube's own button for a card that
   /// opens YouTube (the title page's videos).
   private let playGlyph: LandscapePlayGlyph
-  /// Without a picture the plate shows Play instead of the name: a trailer's name is
-  /// nearly always «Трейлер».
+  /// The plate shows Play instead of the name once no picture could be loaded: a trailer's
+  /// name is nearly always «Трейлер». While the picture is on its way the plate is bare.
   private let plateShowsPlay: Bool
   @Environment(\.playLaunching) private var playLaunching
 
@@ -1021,6 +1021,8 @@ public struct MediaCardView: View {
   @State private var coverRevision = 0
   /// The cover has painted: the plate under it goes (`cardArtwork`).
   @State private var coverShown = false
+  /// The pictures that all failed: this card has none to wait for (`stillPlate`).
+  @State private var failedLadder: [URL]?
   /// The plate's glyph and name keep it, except over the cover's colours (dark there).
 
   private var ratingPlacementRaw: String { displaySettings.ratingPlacementRaw }
@@ -1779,13 +1781,15 @@ public struct MediaCardView: View {
       .clipped()
   }
 
-  /// A still that is missing or on its way: the name on the shared plate, or, on a
-  /// trailer, its play button (YouTube's own mark for YouTube, Sasha, 2026-11-14).
+  /// A still that is missing or on its way: the name on the shared plate. On a trailer,
+  /// nothing while the picture loads (a Play that left as it arrived read as a glitch,
+  /// Sasha, 2026-12-25), and its play button when there is none to load (YouTube's own
+  /// mark for YouTube, Sasha, 2026-11-14).
   private var stillPlate: some View {
     ArtworkPlate(title: plateShowsPlay ? nil : plateTitle)
       .overlay {
         // Hover, focus and the loading spinner put Play in the same place.
-        if plateShowsPlay, !showsPlayChrome {
+        if plateShowsPlay, !showsPlayChrome, failedLadder == card.artworkLadder {
           LandscapePlayChromeView(style: playChromeStyle, glyph: playGlyph)
         }
       }
@@ -1828,7 +1832,9 @@ public struct MediaCardView: View {
                           onLoaded: {
                             if !coverShown { coverShown = true }
                             Self.noteColors(of: ladder)
-                          })
+                          },
+                          // Only a trailer's plate looks different then; the rest skip the redraw.
+                          onFailed: plateShowsPlay ? { failedLadder = ladder } : nil)
     }
   }
 
