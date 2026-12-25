@@ -1051,6 +1051,8 @@ struct MediaItemHeroView: View {
   /// «Где смотреть»'s soap4.me row: whether it plays here, and playing it.
   var whereToWatchPlaysInApp: ((WatchOffer) -> Bool)? = nil
   var whereToWatchPlayInApp: (WatchOffer) async -> Void = { _ in }
+  /// The video such a row of the popup plays, or why not: the row loads it in place.
+  var whereToWatchResolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
@@ -5151,7 +5153,7 @@ struct MediaItemHeroView: View {
                                 feed: whereToWatchFeed ?? Self.noWhereToWatchFeed,
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                 openKinoPub: openKinoPub,
-                                playsInApp: whereToWatchPlaysInApp, playInApp: whereToWatchPlayInApp,
+                                playsInApp: whereToWatchPlaysInApp, resolveInApp: whereToWatchResolveInApp,
                                 willOpen: prepareWhereToWatch))
 #endif
   }
