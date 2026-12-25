@@ -747,8 +747,6 @@ struct TVMenuSheet<Rows: View>: View {
 
   /// The rows' and the title's, with the margins.
   @State private var contentHeight: CGFloat?
-  /// One line until measured.
-  @State private var titleHeight: CGFloat = 46
 
   /// What the screen holds: a longer list scrolls.
   private static var maxHeight: CGFloat { 896 }
@@ -761,27 +759,24 @@ struct TVMenuSheet<Rows: View>: View {
       // plain button draws the same row: bare, and the system's white platter in focus
       // (Sasha 2026-12-23 picked it over a glass button per row).
       VStack(spacing: 40) {
-        rows
-          .buttonStyle(.plain)
-      }
-      // The title lies in the top margin and scrolls away with the rows: pinned, it cut them
-      // by a line inside the sheet. In the margin, not among the rows, it comes back whole
-      // with the first row, which focus never scrolls under a margin.
-      .overlay(alignment: .top) {
+        // The title scrolls away with the rows: pinned, it cut them by a line inside the
+        // sheet. Not in the top margin: with one that tall, Up from the fifth row jumped
+        // straight to the top.
         title
           .font(TVMenuMetrics.titleFont)
           .foregroundStyle(Color.Piratic.text)
           .multilineTextAlignment(.center)
           .frame(maxWidth: .infinity)
           .fixedSize(horizontal: false, vertical: true)
-          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
-          .offset(y: -(titleHeight + 36))
+          .padding(.bottom, -4)
+        rows
+          .buttonStyle(.plain)
       }
     }
     // The scroll view is the whole sheet, so a long list goes under the sheet's own edge at
     // both ends (Sasha 2026-12-25). The margins hold the focused platter, which grows past
     // its row (a plain button's lies outside its label).
-    .contentMargins(.top, 36 + titleHeight + 36, for: .scrollContent)
+    .contentMargins(.top, 36, for: .scrollContent)
     .contentMargins(.bottom, 54, for: .scrollContent)
     .contentMargins(.horizontal, 72, for: .scrollContent)
     // A scroll view has no height of its own: its content's and margins', up to what the
