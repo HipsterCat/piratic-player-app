@@ -61,7 +61,7 @@ enum SidebarShelf: String, CaseIterable, Hashable, Identifiable {
   var systemImage: String {
     switch self {
     // The same glyphs the old Movies / Series preset chips had.
-    case .anime: "wand.and.stars"
+    case .anime: "genre_anime"
     case .cartoons: "genre_animation"
     case .documentaries: "genre_documentary"
     case .tvShows: "tv.and.mediabox"

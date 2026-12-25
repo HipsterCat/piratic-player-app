@@ -3370,7 +3370,7 @@ enum MacGenreSymbol {
     "adventure": "genre_adventure",
     "animation": SidebarShelf.cartoons.systemImage,
     "anime": SidebarShelf.anime.systemImage,
-    "biography": "person.text.rectangle",
+    "biography": "genre_biography",
     "comedy": "genre_comedy",
     "concert": SidebarShelf.concerts.systemImage,
     "tv-show": "tv",
@@ -3446,7 +3446,7 @@ enum MacGenreSymbol {
     "quiz": "brain",
     "cooking": "fork.knife",
     "entertainment": "party.popper",
-    "reality": "video",
+    "reality": "genre_reality",
     "talk": "bubble.left.and.bubble.right",
     // Music.
     "music.alternative": "guitars",
@@ -3490,8 +3490,8 @@ enum MacGenreSymbol {
     ("аниме", SidebarShelf.anime.systemImage), ("документ", SidebarShelf.documentaries.systemImage),
     ("криминал", "genre_crime"), ("боевик", "genre_action"), ("приключ", "genre_adventure"), ("семейн", "genre_family"),
     ("воен", "genre_war"), ("вестерн", "genre_western"), ("истор", "genre_history"), ("музык", "music.note"),
-    ("спорт", "sportscourt"), ("биограф", "person.text.rectangle"), ("детск", "teddybear"),
-    ("реалити", "video"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
+    ("спорт", "sportscourt"), ("биограф", "genre_biography"), ("детск", "teddybear"),
+    ("реалити", "genre_reality"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
     ("кулинар", "fork.knife"), ("путешеств", "suitcase.rolling"), ("природ", "leaf"),
     ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage),
   ]
