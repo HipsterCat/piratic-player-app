@@ -191,7 +191,7 @@ extension SidebarPlace {
       if let service {
         service.mark
       } else {
-        Image(systemName: systemImage)
+        Image(glyph: systemImage)
       }
     }
   }

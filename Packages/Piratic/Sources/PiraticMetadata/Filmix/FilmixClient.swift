@@ -313,6 +313,8 @@ public enum FilmixClient {
 public struct FilmixProfile: Sendable, Equatable {
   public let login: String?
   public let isPro: Bool
+  /// Everything it says of PRO, as answered, for the log: «is_pro=0 is_pro_plus=0».
+  public let proFields: String
 
   init?(_ object: [String: Any]) {
     let user = (object["user_data"] as? [String: Any]) ?? (object["user"] as? [String: Any]) ?? object
@@ -328,6 +330,8 @@ public struct FilmixProfile: Sendable, Equatable {
       }
     }
     isPro = pro
+    proFields = user.keys.filter { $0.lowercased().contains("pro") && !$0.lowercased().contains("profile") }.sorted()
+      .map { "\($0)=\(FilmixClient.string(user[$0]) ?? "-")" }.joined(separator: " ")
   }
 
   /// The best quality this account plays.

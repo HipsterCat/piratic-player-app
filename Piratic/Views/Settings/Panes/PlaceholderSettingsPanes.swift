@@ -720,7 +720,7 @@ struct SidebarSettingsPane: View {
     if let service = place.service {
       service.mark
     } else {
-      Image(systemName: place.systemImage).foregroundStyle(.tint)
+      Image(glyph: place.systemImage).foregroundStyle(.tint)
     }
   }
 

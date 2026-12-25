@@ -233,6 +233,9 @@ struct TitlePlaybackFacts: Equatable {
        opening: (any PlayableItem)? = nil) {
     self.runtime = runtime
     quality = TitleInfoStripFacts.qualityBadgeAssets(mediaItem: mediaItem)
+    // The catalogue's quality is one number for the whole title; the files say what plays.
+    readQuality(from: mediaItem.isEpisodic ? mediaItem.primaryEpisode?.episode.files ?? []
+                  : (mediaItem.videos ?? []).flatMap(\.files))
     captions = MediaItemDisplayPreferences.showCaptionsBadge
       && Self.hasViewerSubtitles(mediaItem: mediaItem, viewer: Self.viewerLanguages)
     self.ratings = ratings
