@@ -301,6 +301,7 @@ struct PersonItemsView: View {
               .padding(.top, 40)
           }
         } else {
+          releasedHeader
           if gridLayout == .list {
             timelineList
           } else {
@@ -362,6 +363,17 @@ struct PersonItemsView: View {
       .padding(.top, Self.verticalPadding)
       .padding(.bottom, Self.comingSpacing)
       .transition(.opacity)
+    }
+  }
+
+  /// Names the grid while «Скоро» stands over it, its number following the filters (Sasha,
+  /// 2026-12-25). With nothing to come there is nothing to tell it from.
+  @ViewBuilder
+  private var releasedHeader: some View {
+    if !shownComing.isEmpty {
+      SectionHeader("Person_Released", count: timelineCards.count.formatted())
+        .contentTransition(.numericText())
+        .cardGridMargins(pageInset)
     }
   }
 
@@ -749,8 +761,8 @@ struct PersonItemsView: View {
 
   // MARK: - Credits row
 
-  /// Sort and the pull-downs in a row that scrolls, posters / list at its end. No heading: the
-  /// pull-downs carry the numbers (Sasha, 2026-12-25).
+  /// Sort and the pull-downs in a row that scrolls, posters / list at its end. No heading over
+  /// them: the pull-downs carry the numbers (Sasha, 2026-12-25).
   private var creditsHeader: some View {
     HStack(spacing: LibraryFilterMetrics.spacing) {
       ScrollView(.horizontal, showsIndicators: false) {

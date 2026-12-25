@@ -19,12 +19,13 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   there until the logo comes, or instead of it.
 - **prd** — A bar menu that only leads elsewhere («Перейти в») is an arrow; with anything to do in it,
   it is «…».
-- **prd** — A person's titles have no heading: the filters over them carry the numbers, and the grid
+- **prd** — A person's titles have no common heading: the filters over them carry the numbers, and the grid
   and list switch stands in the filters' row (Sasha, 2026-12-25). They narrow by part and by films or
   series, each choice with its number: what is left once it is picked.
 - **prd** — What a person has still to come stands under the filters and over the grid, open from the
   start; it is counted with the rest and follows the filters. A wide gap, folded or not, parts it from
-  the released titles (Sasha, 2026-12-25).
+  the released titles, which then stand under «Вышедшие» with their own number; with nothing to come
+  there is no such heading (Sasha, 2026-12-25).
 - **prd** — The bar names a person, a studio or a tag only once the name on the page has scrolled away,
   as on the title page (Sasha, 2026-12-25).
 - **idea** — On Apple TV the same titles are a «Скоро» row under the works.
