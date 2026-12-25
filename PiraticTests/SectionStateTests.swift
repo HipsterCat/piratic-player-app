@@ -447,6 +447,18 @@ final class SectionStateTests: XCTestCase {
     XCTAssertTrue(item.isEpisodicType)
   }
 
+  /// A row with no kind yet («Видения. Девятый джедай», 125905) is a series by its TMDB id.
+  func testAWorkerRowWithoutAKindIsASeriesByItsTMDBID() throws {
+    let images = TitleImageRoute(baseURL: nil)
+    let json = Data(#"{"query":"kinopub:125905","kind":null,"type":null,"title":{"ru":"Видения"}}"#.utf8)
+    var row = try JSONDecoder().decode(CatalogTitle.self, from: json)
+    XCTAssertEqual(MediaItemModel.standIn(for: 125_905, title: row, images: images)?.isEpisodicType, false)
+    XCTAssertEqual(MediaItemModel.standIn(for: 125_905, title: row, images: images, seriesIfUnsaid: true)?
+      .isEpisodicType, true)
+    row.ids = ["tmdb": "tv/289324"]
+    XCTAssertEqual(MediaItemModel.standIn(for: 125_905, title: row, images: images)?.isEpisodicType, true)
+  }
+
   /// Closed and opened again, a title has its scores before anything is asked; the sources
   /// answering again change them in place, and one that fails does not take its score away.
   func testAReopenedTitleKeepsItsScores() async throws {

@@ -1690,11 +1690,15 @@ final class MediaItemModel: PlaybackTitle {
   private func workerStandIn() async -> MediaItem? {
     guard mediaItemId > 0, let lookup = metadataService.catalogTitles,
           let title = await lookup.byKinopub(mediaItemId) else { return nil }
-    return Self.standIn(for: mediaItemId, title: title, images: metadataService.images)
+    return Self.standIn(for: mediaItemId, title: title, images: metadataService.images,
+                        seriesIfUnsaid: hasPaintedItem && mediaItem.isEpisodic)
   }
 
   /// The worker's row of a title as the item its page opens on. Nil when it has no name.
-  static func standIn(for itemID: Int, title: CatalogTitle, images: TitleImageRoute) -> MediaItem? {
+  /// A new row may not say film or series yet (`kind` null): TMDB's id does, else what the
+  /// page was drawn as already (`seriesIfUnsaid`).
+  static func standIn(for itemID: Int, title: CatalogTitle, images: TitleImageRoute,
+                      seriesIfUnsaid: Bool = false) -> MediaItem? {
     let names = [title.title?.ru, title.title?.original].compactMap { $0 }
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     guard let name = names.first else { return nil }
@@ -1702,7 +1706,8 @@ final class MediaItemModel: PlaybackTitle {
     let full = original.isEmpty || original == name ? name : "\(name) / \(original)"
     let poster = images.url(.poster, kinopubID: itemID, imdb: nil, width: 500)?
       .absoluteString ?? ""
-    let isSeries = title.kind == "show"
+    let isSeries = title.kind.map { $0 == "show" }
+      ?? title.ids["tmdb"].map { $0.hasPrefix("tv/") } ?? seriesIfUnsaid
     return MediaItem(
       id: itemID, type: title.type ?? (isSeries ? "serial" : "movie"), subtype: "", title: full,
       year: title.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
