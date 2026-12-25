@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "В поиске по всем источникам работает вид списком, а число найденного совпадает с показанным"
+  ],
+  "en": [
+    "Search across all sources can be shown as a list, and its count matches the titles shown"
+  ]
+}

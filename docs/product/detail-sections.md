@@ -266,8 +266,9 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
   keyword opens a TMDB list. Type, genre and country open our search, and TMDB's list for a guest.
 - **Франшиза**: a film's TMDB collection, otherwise what Wikidata says (worker,
   `/v1/lists/franchise/…`). A list of one title is not shown.
-- **Компании** after the cast: networks first, then studios. A logo with no transparency is drawn
-  as it came, the rest in the page's ink.
+- **Компании** after the cast: networks first, then studios. Logos are in the page's
+  ink, without margins or paper round them; only a photograph is drawn as it came
+  (`CompanyMarkProcessor`, the same in the «Информация» window).
 - **Подробности** are label / value rows. The age rating leads and opens a sheet with what the
   mark means, IMDb's parents guide and Common Sense's own age and topics, each signed with its logo.
   The count of the lists the title is in is the next row and opens them.

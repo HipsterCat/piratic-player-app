@@ -1586,7 +1586,7 @@ struct SeasonsRailView: View {
 
   /// TMDB's name for the season when it is one («Книга первая: Вода»); «Сезон N» when it is
   /// only the number spelled out, or there is none.
-  static func seasonName(_ name: String?, number: Int) -> String {
+  nonisolated static func seasonName(_ name: String?, number: Int) -> String {
     // TMDB's word for season 0 is «Спецматериалы».
     guard number != 0 else { return SeasonText(0).formatted(.long) }
     let fallback = String(format: "MediaItem_SeasonSingle".localized, number)
@@ -5124,6 +5124,7 @@ private struct EpisodeCommentsPage: View {
 
 /// The episode's comments on MyShows, the arrow in the bar's corner over the comments and
 /// over one opened whole (Sasha, 2026-12-25).
+@MainActor
 private func myShowsPageLink(_ page: URL) -> InfoPopupPageLink {
   InfoPopupPageLink(Text("MediaItem_MyShowsAllComments"), url: page)
 }

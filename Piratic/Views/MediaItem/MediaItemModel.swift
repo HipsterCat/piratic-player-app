@@ -2856,8 +2856,10 @@ final class MediaItemModel {
   /// A film or an episode (TMDB numbering) from Lampac as a video for our player (trailer
   /// mode). `balancer` is the one picked in the menu; nil tries the listed ones in order, at
   /// most four, until one gives a stream. The voice last played through Lampac is kept when
-  /// the source has it.
-  func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+  /// the source has it. `announces`: the page's toast names the source being checked; false
+  /// where the pressed row says so itself.
+  func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil,
+                  announces: Bool = true) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer else { return nil }
     let id = mediaItem.id
     let history = LampacPlaybackHistory.shared
@@ -2866,9 +2868,10 @@ final class MediaItemModel {
       history.result($0.playbackKey(id, season: season, episode: episode), now: now).rawValue
         < history.result($1.playbackKey(id, season: season, episode: episode), now: now).rawValue
     }.prefix(4))
-    defer { lampacStatus = nil }
+    defer { if announces { lampacStatus = nil } }
     let found = await Self.lampacVideo(candidates[...], server: server, id: id, title: mediaItem.displayTitle,
                                        titles: lampacTitles, year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
+      guard announces else { return }
       self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
     }
     return found.map { asTitle($0, season: season, episode: episode) }
@@ -4954,10 +4957,10 @@ final class MediaItemModel {
         guard let items = try? await collectionsService.fetchCollection(id: collection.id).1 else {
           continue
         }
-        // The collection page's own opening order (year, newest first), not the
-        // curator's: the shelf is that page's first cards, and the same request's
+        // The collection page's own order (year, newest first, or the one picked there),
+        // not the curator's: the shelf is that page's first cards, and the same request's
         // answer (shared read) is what the page sorts when it opens.
-        let cards = CollectionDetailModel.defaultFilter.sortingLocally(items)
+        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(items)
           .filter { $0.filmIdentity != mediaItem.filmIdentity }
           .collapsingFilmVariants(preferring3D: mediaItem.is3D)
         guard !cards.isEmpty else { continue }

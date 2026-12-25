@@ -58,7 +58,7 @@ public extension TVUIKitContextMenuBuilder {
                                at indexPath: IndexPath) -> UITargetedPreview? {
     guard let cell = collectionView.cellForItem(at: indexPath),
           let source = cell as? TVContextMenuPreviewSource,
-          let lockup = source.contextMenuPreviewView,
+          source.contextMenuPreviewView != nil,
           cell.window != nil, !cell.bounds.isEmpty else { return nil }
     // Normally taken as the press began (`cardPressBegan`); this covers a menu opened another way.
     if liftedCards.object(forKey: cell) == nil, cell.isFocused {

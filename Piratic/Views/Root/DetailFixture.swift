@@ -205,7 +205,9 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       json["rating"] = 126
       json["rating_votes"] = 164
       json["views"] = 730_000
-      json["posters"] = DetailFixtureArt.posters(seed: 0, label: "Новый день")
+      var posters = DetailFixtureArt.posters(seed: 0, label: "Новый день")
+      if DebugLaunch.fixturePosterOnly { posters["wide"] = "" }
+      json["posters"] = posters
       json["videos"] = [filmVideo]
     }
     do {
@@ -391,7 +393,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
   /// What TMDB says about the title, dated from today.
   var metadata: TitleMetadata {
     var meta = TitleMetadata()
-    meta.artwork.backdrop = DetailFixtureArt.backdrop(seed: 0)
+    meta.artwork.backdrop = DebugLaunch.fixturePosterOnly ? nil : DetailFixtureArt.backdrop(seed: 0)
     meta.attribution = [.tmdb]
     switch self {
     case .awaiting:

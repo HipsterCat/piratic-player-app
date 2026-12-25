@@ -25,8 +25,6 @@ struct CatalogHubView: View {
   @AppStorage(MediaGridLayout.storageKey) private var layoutRaw = MediaGridLayout.posters.rawValue
 
   @State private var width: CGFloat = 390
-  /// What `.scenePadding` comes to on the Mac, for the rail in the header.
-  @State private var sceneInset: CGFloat = 20
   @State private var topInset: CGFloat = 0
   @State private var showsComing = false
   @State private var showsFilters = false
@@ -227,16 +225,7 @@ struct CatalogHubView: View {
         navigationLinkProvider: { model.route(for: $0) },
         contextMenuProvider: { menuEntries(for: $0) }
       )
-#if os(macOS)
-      .environment(\.pageMargins, PageMargins(leading: sceneInset, trailing: sceneInset,
-                                              contentWidth: width, base: sceneInset))
-      .background(alignment: .top) {
-        Color.clear
-          .frame(height: 0)
-          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sceneInset = max(0, (width - $0) / 2) }
-          .scenePadding(.horizontal)
-      }
-#endif
+      .modifier(GridAlignedShelf(width: width))
       .padding(.bottom, Self.sectionSpacing)
       .transition(.opacity)
     }
@@ -380,6 +369,32 @@ struct CatalogHubView: View {
                                                  onGoToTitle: { navigationState.push(.details(item)) },
                                                  openURL: { openURL($0) },
                                                  pushRoute: { navigationState.push($0) })
+  }
+}
+
+/// A shelf over a page's grid, on the grid's own margin: on the Mac that is the window's scene
+/// padding (`cardGridMargins`), which a shelf does not know. `width`: the page's.
+struct GridAlignedShelf: ViewModifier {
+  let width: CGFloat
+#if os(macOS)
+  /// What `.scenePadding` comes to.
+  @State private var sceneInset: CGFloat = 20
+#endif
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    content
+      .environment(\.pageMargins, PageMargins(leading: sceneInset, trailing: sceneInset,
+                                              contentWidth: width, base: sceneInset))
+      .background(alignment: .top) {
+        Color.clear
+          .frame(height: 0)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { sceneInset = max(0, (width - $0) / 2) }
+          .scenePadding(.horizontal)
+      }
+#else
+    content
+#endif
   }
 }
 

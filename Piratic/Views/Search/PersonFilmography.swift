@@ -234,6 +234,42 @@ enum PersonFilmography {
     }
   }
 
+  /// The filmography with what is still to come taken out of it, for the folded «Скоро» over
+  /// it (Sasha, 2026-12-25): on a newest-first list the undated announcements stood before
+  /// every title that can be watched.
+  ///
+  /// To come: TMDB gives a later day, or no day and nobody has voted (an old obscure title
+  /// can lack a day too). Never a title Кинопаб has. Dated ones go first, soonest first, then
+  /// the undated in TMDB's order, by popularity. With nothing out yet all of it stays in place.
+  static func splitComing(_ cards: [MediaCard],
+                          credits: [PersonCredit],
+                          catalog: [String: CatalogTitle] = [:],
+                          now: Date = Date()) -> (out: [MediaCard], coming: [MediaCard]) {
+    var ahead: [Int: (rank: Int, day: Date?)] = [:]
+    for (rank, credit) in credits.enumerated() {
+      guard catalog[tmdbKey(credit)]?.kinopubIDs.isEmpty ?? true else { continue }
+      if let day = credit.releaseDate {
+        guard day > now else { continue }
+      } else if (credit.voteCount ?? 0) > 0 {
+        continue
+      }
+      ahead[external(credit).itemID] = (rank, credit.releaseDate)
+    }
+    let out = cards.filter { ahead[$0.id] == nil }
+    guard !out.isEmpty else { return (cards, []) }
+    let coming = cards.compactMap { card -> (card: MediaCard, rank: Int)? in
+      guard let entry = ahead[card.id] else { return nil }
+      var card = card
+      card.releaseDate = entry.day
+      return (card, entry.rank)
+    }.sorted { a, b in
+      let dayA = a.card.releaseDate ?? .distantFuture
+      let dayB = b.card.releaseDate ?? .distantFuture
+      return dayA != dayB ? dayA < dayB : a.rank < b.rank
+    }
+    return (out, coming.map(\.card))
+  }
+
   /// Each card's parts in its title: TMDB's for those it names, the listing's own credit
   /// (cast / director) for a kino.pub title TMDB does not tie to this person.
   static func rolesByCardID(cards: [MediaCard],

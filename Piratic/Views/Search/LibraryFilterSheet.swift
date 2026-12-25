@@ -355,14 +355,15 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       }
     }
 
-    let newComedies: PresetTag? = comedies.isEmpty ? nil : {
+    func newComediesTag() -> PresetTag? {
+      guard !comedies.isEmpty else { return nil }
       func isOn(_ f: LibraryFilter) -> Bool { hasYears(f, lastYear, nil) && genres(f) == comedies }
       return PresetTag(id: "new-comedies", title: "Filter_Preset_NewComedies", selected: isOn(filter)) { f in
         let wasOn = isOn(f)
         setYears(&f, wasOn ? nil : lastYear, nil)
         setGenres(&f, wasOn ? [] : comedies)
       }
-    }()
+    }
     let decade = currentYear / 10 * 10
 
     // Read column by column: every second one lands in the lower row, so neighbours differ.
@@ -371,7 +372,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
       countrySetTag("foreign", "Filter_Preset_Foreign", foreign),
       topRatedTag(filter),
       countrySetTag("home", "Filter_Preset_Russian", home),
-      newComedies,
+      newComediesTag(),
       yearsTag("this-year", "\(currentYear)", from: currentYear, to: currentYear),
       !catalog.offersQualityFilter ? nil : PresetTag(id: "4k", title: "4K", selected: filter.want4K || filter.minimumQuality == .uhd4K) { f in
         let on = f.want4K || f.minimumQuality == .uhd4K
