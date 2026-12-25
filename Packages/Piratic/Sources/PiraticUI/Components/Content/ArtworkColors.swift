@@ -246,7 +246,7 @@ public struct ArtworkMesh: Equatable, Sendable {
     let gain = min(2.5, min(max(mean, 0.17), 0.26) / mean)
     // Measured as contrast is, not by `luminance`: a red passes for darker than it is there,
     // and the grey words over «The Grand Budapest Hotel» stood at 2.5:1.
-    let ceiling = increasedContrast ? 0.03 : 0.055
+    let ceiling = increasedContrast ? 0.03 : 0.042
     return vivid.map { cell in
       let lit = cell.mapped { min(1, $0 * gain) }
       let cut = min(1, pow(ceiling / max(lit.contrastLuminance, 0.0001), 1 / 2.4))
