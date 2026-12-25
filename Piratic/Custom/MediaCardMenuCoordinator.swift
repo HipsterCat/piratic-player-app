@@ -270,11 +270,10 @@ final class MediaCardMenuCoordinator: ObservableObject {
       // kino.pub is down; the source the title goes on in may well not be.
       guard !(error is CancellationError), !Task.isCancelled,
             let kept = AppContext.shared.localProgressStore.snapshot(for: card.itemID),
-            let copy = await RememberedSourcePlayback.copy(of: kept, playing: playable(from: kept, preferring: card),
-                                                           using: contentService) else { throw error }
+            let copy = await RememberedSourcePlayback.copy(of: kept, playing: playable(from: kept, preferring: card)) else { throw error }
       return (kept, copy)
     }
-    let copy = await RememberedSourcePlayback.copy(of: own.item, playing: own.playable, using: contentService)
+    let copy = await RememberedSourcePlayback.copy(of: own.item, playing: own.playable)
     try Task.checkCancellation()
     return copy.map { (own.item, $0) } ?? own
   }
@@ -291,7 +290,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
       try Task.checkCancellation()
     }
     if let item = own?.item ?? AppContext.shared.localProgressStore.snapshot(for: card.itemID) ?? entry.item,
-       let video = await RememberedSourcePlayback.copy(of: entry.place, on: source, item: item, using: contentService) {
+       let video = await RememberedSourcePlayback.copy(of: entry.place, on: source, item: item) {
       return (item, video)
     }
     try Task.checkCancellation()

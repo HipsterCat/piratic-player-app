@@ -41,13 +41,13 @@ final class SubtitlePool {
   /// cut (an ad or a studio's logo in front), and its lines would come at the wrong moment.
   nonisolated static let runtimeTolerance: TimeInterval = 3
 
-  private struct Page { weak var model: MediaItemModel? }
+  private struct Page { weak var resolver: PlaybackResolver? }
   private var pages: [Int: Page] = [:]
 
-  /// The title page (or a card's page-less model) that already knows this title's sources.
-  func attach(_ model: MediaItemModel) {
-    pages = pages.filter { $0.value.model != nil }
-    pages[model.mediaItem.id] = Page(model: model)
+  /// The title page's sources (or a card's), which already know this title.
+  func attach(_ resolver: PlaybackResolver) {
+    pages = pages.filter { $0.value.resolver != nil }
+    pages[resolver.titleID] = Page(resolver: resolver)
   }
 
   /// The viewer's subtitle languages, most preferred first, as language keys.
@@ -86,10 +86,10 @@ final class SubtitlePool {
       own.cancel()
       soap.cancel()
     }
-    if let model = pages[titleID]?.model {
-      let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
+    if let resolver = pages[titleID]?.resolver, let known = resolver.title {
+      let numbers = Self.officialNumbers(of: video, metadata: metadata, in: known)
       if !title.isSeriesTitle || numbers != nil {
-        found += model.lampacSubtitleFiles(season: numbers?.season, episode: numbers?.episode, excluding: playing)
+        found += resolver.lampacSubtitleFiles(season: numbers?.season, episode: numbers?.episode, excluding: playing)
       }
     }
     Logger.app.info("subtitle pool: item \(titleID) \(Self.summary(found), privacy: .public)")
@@ -152,32 +152,31 @@ final class SubtitlePool {
     return (title.videos ?? []).prefix(3).map { ($0.id, TimeInterval($0.duration)) }
   }
 
-  /// soap4.me's files, through the page when it knows soap4.me's copy, else a model without
+  /// soap4.me's files, through the page when it knows soap4.me's copy, else a title without
   /// a page that asks only soap4.me.
   private func soap4meFiles(for video: ExternalVideo?, metadata: WatchingMetadata, title: MediaItem,
                             using service: VideoContentService) async -> [PooledSubtitle] {
     guard Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured else { return [] }
-    let model: MediaItemModel
-    if let page = pages[title.id]?.model, page.knowsSoap4meCopy {
-      model = page
+    let known: any PlaybackTitle
+    if let page = pages[title.id]?.resolver, page.knowsSoap4meCopy, let owner = page.title {
+      known = owner
     } else {
       guard title.id > 0 else { return [] }
-      model = MediaItemModel(mediaItemId: title.id, knownItem: title, itemsService: service,
-                             downloadManager: AppContext.shared.downloadManager,
-                             linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
-      await model.prepareToPlay(from: "soap4me", kinoSeason: video?.kinoPubMark?.season ?? metadata.season)
+      let remembered = RememberedTitle(title)
+      known = remembered
+      await remembered.prepare(from: "soap4me", kinoSeason: video?.kinoPubMark?.season ?? metadata.season)
     }
-    let numbers = Self.officialNumbers(of: video, metadata: metadata, in: model)
+    let numbers = Self.officialNumbers(of: video, metadata: metadata, in: known)
     guard !Task.isCancelled, !title.isSeriesTitle || numbers != nil else { return [] }
-    return await model.soap4meSubtitleFiles(season: numbers?.season, episode: numbers?.episode)
+    return await known.soap4meSubtitleFiles(season: numbers?.season, episode: numbers?.episode)
       .map { PooledSubtitle(sourceID: "soap4me", sourceName: "soap4.me", file: $0) }
   }
 
   private static func officialNumbers(of video: ExternalVideo?, metadata: WatchingMetadata,
-                                      in model: MediaItemModel) -> (season: Int, episode: Int)? {
+                                      in title: any PlaybackTitle) -> (season: Int, episode: Int)? {
     if let video { return video.officialEpisode }
     guard let season = metadata.season, let episode = metadata.video else { return nil }
-    return model.officialNumbers(kinoSeason: season, episode: episode)
+    return title.officialNumbers(kinoSeason: season, episode: episode)
   }
 }
 
@@ -192,16 +191,14 @@ extension SubtitlePool {
       return
     }
     let season = title.seasons?.first
-    let model = MediaItemModel(mediaItemId: title.id, knownItem: title, itemsService: service,
-                               downloadManager: AppContext.shared.downloadManager,
-                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
-    await model.prepareToPlay(from: "soap4me", kinoSeason: season?.number)
+    let remembered = RememberedTitle(title)
+    await remembered.prepare(from: "soap4me", kinoSeason: season?.number)
     var places: [(season: Int, episode: Int)?] = [nil]
-    if let season { places = season.episodes.prefix(4).map { model.officialNumbers(kinoSeason: season.number, episode: $0.number) } }
+    if let season { places = season.episodes.prefix(4).map { remembered.officialNumbers(kinoSeason: season.number, episode: $0.number) } }
     for place in places {
       if title.isSeriesTitle, place == nil { continue }
       let label = "\(itemID) s\(place?.season ?? 0)e\(place?.episode ?? 0)"
-      guard let video = await model.playCopy(from: "soap4me", season: place?.season, episode: place?.episode) else {
+      guard let video = await remembered.playCopy(from: "soap4me", season: place?.season, episode: place?.episode) else {
         Logger.app.notice("subtitle timing: \(label, privacy: .public) no soap4.me copy")
         continue
       }

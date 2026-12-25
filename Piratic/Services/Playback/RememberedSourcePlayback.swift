@@ -10,8 +10,8 @@ import PiraticLogging
 
 /// **A card's Play in the source the title was last watched from.** The title page knows its
 /// sources because it loads them all; a card has no page, so this asks only the one
-/// remembered (`VersionSourceMemory`), through a model without a page
-/// (`MediaItemModel.prepareToPlay`). When that source gives nothing in time — signed out of
+/// remembered (`VersionSourceMemory`), through a title without a page
+/// (`RememberedTitle`). When that source gives nothing in time — signed out of
 /// it on this device, the episode missing there, a server down — the card plays kino.pub as
 /// it always did, and the viewer's pick stays for the next time.
 ///
@@ -23,19 +23,16 @@ final class RememberedSourcePlayback {
   static let budget: Swift.Duration = .seconds(10)
 
   private let sourceID: String
-  private let model: MediaItemModel
+  private let title: RememberedTitle
 
-  private init(sourceID: String, item: MediaItem, service: VideoContentService) {
+  private init(sourceID: String, item: MediaItem) {
     self.sourceID = sourceID
-    model = MediaItemModel(mediaItemId: item.id, knownItem: item, itemsService: service,
-                           downloadManager: AppContext.shared.downloadManager,
-                           linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+    title = RememberedTitle(item)
   }
 
   /// The remembered source's copy of `playable`, the film or episode of `item` a card plays.
   /// Nil: play `playable` itself.
-  static func copy(of item: MediaItem, playing playable: any PlayableItem,
-                   using service: VideoContentService) async -> ExternalVideo? {
+  static func copy(of item: MediaItem, playing playable: any PlayableItem) async -> ExternalVideo? {
     guard let sourceID = VersionSourceMemory.last(for: item.id), sourceID != VersionSourceMemory.kinoPub,
           let target = Target(playable, of: item) else { return nil }
     // A downloaded copy plays from the device, as «Продолжить» on the page does.
@@ -43,7 +40,7 @@ final class RememberedSourcePlayback {
     guard AppContext.shared.downloadsCenter
       .downloadedTitle(itemID: item.id, season: place.season, video: place.video) == nil else { return nil }
 
-    let playback = RememberedSourcePlayback(sourceID: sourceID, item: item, service: service)
+    let playback = RememberedSourcePlayback(sourceID: sourceID, item: item)
     let started = ContinuousClock.now
     let video = await withinBudget { await playback.video(for: target) }
     guard !Task.isCancelled else { return nil }
@@ -54,7 +51,7 @@ final class RememberedSourcePlayback {
       return nil
     }
     Logger.app.notice("card play: item \(item.id) goes on from \(sourceID, privacy: .public) after \(took, privacy: .public)")
-    SubtitlePool.shared.attach(playback.model)
+    SubtitlePool.shared.attach(playback.title.resolver)
     PlaybackAlternatives.shared.setCard(titleID: item.id,
                                         provider: { playback.alternatives(for: $0) },
                                         advance: { await playback.next(after: $0) })
@@ -63,17 +60,16 @@ final class RememberedSourcePlayback {
 
   /// The film or the episode a viewer's own server would go on with, from that server and
   /// its place there. Nil when the server gives nothing in time.
-  static func copy(of place: MediaServerPlace, on source: TVSource, item: MediaItem,
-                   using service: VideoContentService) async -> ExternalVideo? {
+  static func copy(of place: MediaServerPlace, on source: TVSource, item: MediaItem) async -> ExternalVideo? {
     let sourceID = source.kind.rawValue
-    let playback = RememberedSourcePlayback(sourceID: sourceID, item: item, service: service)
+    let playback = RememberedSourcePlayback(sourceID: sourceID, item: item)
     let video = await withinBudget {
-      await playback.model.prepareToPlay(place, on: source)
-      return await playback.model.playCopy(from: sourceID, season: place.season, episode: place.episode)
+      await playback.title.prepare(place, on: source)
+      return await playback.title.playCopy(from: sourceID, season: place.season, episode: place.episode)
     }
     guard !Task.isCancelled, let video else { return nil }
     Logger.app.notice("card play: item \(item.id) goes on from its place on \(sourceID, privacy: .public)")
-    SubtitlePool.shared.attach(playback.model)
+    SubtitlePool.shared.attach(playback.title.resolver)
     PlaybackAlternatives.shared.setCard(titleID: item.id,
                                         provider: { playback.alternatives(for: $0) },
                                         advance: { await playback.next(after: $0) })
@@ -88,12 +84,12 @@ final class RememberedSourcePlayback {
     guard MediaServerReports.isEnabled, let server = TVSourceStore.shared.servers.first,
           var item = try? await service.fetchDetails(for: "\(itemID)", excludeLinks: true).item else { return }
     item.stampSeasons()
-    let model = RememberedSourcePlayback(sourceID: server.kind.rawValue, item: item, service: service).model
+    let title = RememberedTitle(item)
     let seasons = (item.seasons ?? []).filter { season == nil || $0.number == season }
     // Any server's id finds the title on all of them.
-    await model.prepareToPlay(from: server.kind.rawValue, kinoSeason: seasons.first?.number)
-    guard item.isSeries else { return model.markOnServers(watched: watched) }
-    model.markOnServers(watched: watched, episodes: seasons.flatMap { one in
+    await title.prepare(from: server.kind.rawValue, kinoSeason: seasons.first?.number)
+    guard item.isSeries else { return title.markOnServers(watched: watched) }
+    title.markOnServers(watched: watched, episodes: seasons.flatMap { one in
       one.episodes.filter { episode == nil || $0.number == episode }.map { (one.number, $0.number) }
     })
   }
@@ -120,12 +116,12 @@ final class RememberedSourcePlayback {
   private func video(for target: Target) async -> ExternalVideo? {
     switch target {
     case .film:
-      await model.prepareToPlay(from: sourceID, kinoSeason: nil)
-      return await model.playCopy(from: sourceID)
+      await title.prepare(from: sourceID, kinoSeason: nil)
+      return await title.playCopy(from: sourceID)
     case let .episode(season, episode):
-      await model.prepareToPlay(from: sourceID, kinoSeason: season)
-      guard let official = model.officialNumbers(kinoSeason: season, episode: episode) else { return nil }
-      return await model.playCopy(from: sourceID, season: official.season, episode: official.episode)
+      await title.prepare(from: sourceID, kinoSeason: season)
+      guard let official = title.officialNumbers(kinoSeason: season, episode: episode) else { return nil }
+      return await title.playCopy(from: sourceID, season: official.season, episode: official.episode)
     }
   }
 
@@ -143,21 +139,21 @@ final class RememberedSourcePlayback {
   private func next(after finished: any PlayableItem) async -> PlaybackAlternatives.Outcome? {
     guard let current = (finished as? ExternalVideo)?.officialEpisode else { return nil }
     let policy = PlaybackPreferences.policy
-    if policy.autoPlayNextSeason { await model.ensureOfficialSeasonSchedule(current.season + 1) }
+    if policy.autoPlayNextSeason { await title.ensureOfficialSeasonSchedule(current.season + 1) }
     guard let next = OfficialEpisodeAdvance.next(afterSeason: current.season, episode: current.episode,
-                                                 schedule: model.officialEpisodes, policy: policy) else { return nil }
-    if VersionSourceMemory.last(for: model.mediaItem.id) == sourceID {
-      if let video = await model.playCopy(from: sourceID, season: next.season, episode: next.episode) {
+                                                 schedule: title.officialEpisodes, policy: policy) else { return nil }
+    if VersionSourceMemory.last(for: title.mediaItem.id) == sourceID {
+      if let video = await title.playCopy(from: sourceID, season: next.season, episode: next.episode) {
         return .play(video, .trailer)
       }
-      VersionSourceStore.shared.noteStandIn(VersionSourceMemory.kinoPub, for: model.mediaItem.id)
+      VersionSourceStore.shared.noteStandIn(VersionSourceMemory.kinoPub, for: title.mediaItem.id)
     }
     return kinoPubCopy(of: next).map { .play($0, .media) }
   }
 
   private func kinoPubCopy(of numbers: (season: Int, episode: Int)?) -> (any PlayableItem)? {
-    if let numbers { return model.kinoPubEpisode(season: numbers.season, episode: numbers.episode) }
-    let item = model.mediaItem
+    if let numbers { return title.kinoPubEpisode(season: numbers.season, episode: numbers.episode) }
+    let item = title.mediaItem
     return item.isSeries || (item.videos ?? []).isEmpty ? nil : item
   }
 

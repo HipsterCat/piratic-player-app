@@ -1,0 +1,153 @@
+//
+//  PlaybackResolver+Servers.swift
+//  Piratic
+//
+
+import Foundation
+import KinoPubBackend
+import PiraticMedia
+import PiraticMetadata
+import PiraticUI
+
+/// The viewer's own servers: Plex, Jellyfin, Emby.
+extension PlaybackResolver {
+  struct ServerFileKey: Hashable {
+    let sourceID: String
+    let season: Int?
+    let episode: Int?
+  }
+
+  enum ServerFile: Equatable {
+    case checking, missing, noAnswer
+    /// Its files there, never empty.
+    case found([MediaServerCopy])
+  }
+
+  /// The title's ids as they come in: kino.pub's, the linked TMDB title, the worker's.
+  var currentServerIDs: MediaServerIDs? {
+    guard let identity else { return nil }
+    let ids = externalMetadata.catalogIDs
+    return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? ids["imdb"],
+                          linkedTMDB: identity.linkedTMDB, tmdb: externalMetadata.tmdbId,
+                          tvdb: ids["tvdb"].flatMap(Int.init), plex: externalMetadata.plexID, isSeries: identity.isSeries)
+  }
+
+  /// Looks the title up on the viewer's servers, again when another of its ids turned up.
+  func loadServerTitles() {
+    guard let ids = currentServerIDs, ids != serverIDs, !TVSourceStore.shared.servers.isEmpty else { return }
+    serverIDs = ids
+    track { [weak self] in
+      let found = await MediaServers.shared.titles(for: ids)
+      guard let self, self.serverIDs == ids else { return }
+      self.setServerTitles(found)
+    }
+  }
+
+  /// The same, answered before it returns: a card's Play waits for it.
+  func findServerTitles() async {
+    guard let ids = currentServerIDs, ids != serverIDs else { return }
+    serverIDs = ids
+    setServerTitles(await MediaServers.shared.titles(for: ids))
+  }
+
+  /// A server was connected or signed out while the page is open.
+  func serversChanged() {
+    serverIDs = nil
+    if TVSourceStore.shared.servers.isEmpty { setServerTitles([]) } else { loadServerTitles() }
+  }
+
+  func setServerTitles(_ found: [MediaServerTitle]) {
+    guard found != allServerTitles else { return }
+    allServerTitles = found
+    serverFiles = [:]
+    var kinds = Set<TVSource.Kind>()
+    serverTitles = found.filter { kinds.insert($0.source.kind).inserted }
+  }
+
+  /// The server of this service that has the film or the episode.
+  func serverTitle(_ sourceID: String, season: Int?, episode: Int?) -> MediaServerTitle? {
+    allServerTitles.first {
+      $0.source.kind.rawValue == sourceID && !$0.items(season: season, episode: episode).isEmpty
+    }
+  }
+
+  func serverHas(_ sourceID: String, season: Int?, episode: Int?) -> Bool {
+    serverTitle(sourceID, season: season, episode: episode) != nil
+  }
+
+  /// The seasons of a series on this service, and how many episodes `season` has there.
+  func serverExtent(_ sourceID: String, season: Int) -> (seasons: [Int], episodes: Int) {
+    let episodes = allServerTitles.filter { $0.source.kind.rawValue == sourceID }.flatMap(\.episodes)
+    let numbers = episodes.filter { $0.season == season }
+      .flatMap { Array($0.episode...max($0.episode, $0.lastEpisode ?? $0.episode)) }
+    return (Set(episodes.map(\.season)).filter { $0 > 0 }.sorted(), Set(numbers).count)
+  }
+
+  /// Asks every server what file it has of the film or this episode: quality, voices,
+  /// subtitles, for its row in «Выберите версию».
+  func probeServers(season: Int?, episode: Int?) {
+    for title in serverTitles {
+      let sourceID = title.source.kind.rawValue
+      let key = ServerFileKey(sourceID: sourceID, season: season, episode: episode)
+      // One that did not answer is asked again with the next opening.
+      switch serverFiles[key] {
+      case .checking, .missing, .found: continue
+      case .noAnswer, nil: break
+      }
+      guard let holder = serverTitle(sourceID, season: season, episode: episode) else {
+        serverFiles[key] = .missing
+        continue
+      }
+      serverFiles[key] = .checking
+      track { [weak self] in
+        let answer: ServerFile
+        do {
+          let copies = try await MediaServers.shared.copies(of: holder, season: season, episode: episode)
+          answer = copies.isEmpty ? .missing : .found(copies)
+        } catch {
+          answer = .noAnswer
+        }
+        // Another id of the same title may have come meanwhile; the file is still its own.
+        guard let self, self.allServerTitles.contains(holder) else { return }
+        self.serverFiles[key] = answer
+      }
+    }
+  }
+
+  /// The film or an episode (TMDB / TheTVDB numbering) from the viewer's server. `file`: the
+  /// one of its files picked in «Выберите версию».
+  func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil,
+                  file: MediaServerCopy? = nil) async -> ExternalVideo? {
+    if let file { MediaServerPicks.shared.record(file, for: titleID) }
+    guard let item = self.title?.mediaItem,
+          let title = serverTitle(sourceID, season: season, episode: episode),
+          let video = await MediaServers.shared.video(of: title, item: item, season: season, episode: episode)
+    else { return nil }
+    return asTitle(video, season: season, episode: episode)
+  }
+
+  /// A mark the viewer set by hand goes to their servers too. `episodes`: kino.pub's own
+  /// numbers, nil for a film. One whose official number is unknown is left out, never guessed.
+  func markOnServers(watched: Bool, episodes: [(season: Int, episode: Int)]? = nil) {
+    let titles = allServerTitles
+    guard !titles.isEmpty else { return }
+    guard let episodes else { return MediaServers.shared.setWatched(watched, titles: titles) }
+    guard let title else { return }
+    // The viewer's own act: it holds the title and runs to its end after Back.
+    Task { @MainActor in
+      for season in Set(episodes.map(\.season)).sorted() { await title.ensureOfficialSeasonSchedule(season) }
+      let official = episodes.compactMap { title.officialNumbers(kinoSeason: $0.season, episode: $0.episode) }
+      guard !official.isEmpty else { return }
+      MediaServers.shared.setWatched(watched, titles: titles, episodes: official)
+    }
+  }
+
+  /// The episode a series' row of this service opens: the one Кинопаб's Play would; without
+  /// Кинопаб the one after what was last watched here, among the server's own.
+  func serverEpisodeToPlay(_ sourceID: String) -> (season: Int, episode: Int)? {
+    if let numbers = title?.primaryEpisodeNumbers { return numbers }
+    let keys = allServerTitles.filter { $0.source.kind.rawValue == sourceID }.flatMap(\.episodes)
+      .map { "\($0.season)x\($0.episode)" }
+    return Self.episodeToPlay(in: keys, last: ExternalTitleProgress.last(titleID: titleID))
+  }
+}
