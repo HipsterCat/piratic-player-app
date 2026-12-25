@@ -220,15 +220,16 @@ final class ServerContinue {
       places[id] = entries.map { entry in
         guard let season = seasonKey(entry), let answered = names[season], let number = entry.place.episode else { return entry }
         var entry = entry
-        entry.episodeName = Self.episodeName(ours: answered[number], server: entry.place.episodeTitle)
+        entry.episodeName = Self.episodeName(ours: answered[number], server: entry.place.episodeTitle, number: number)
         return entry
       }
     }
   }
 
   /// Our name of the episode; the server's only when it is in the app's language too.
-  nonisolated static func episodeName(ours: String?, server: String?, language: MediaLanguage = .current) -> String? {
-    let names = [ours, server].compactMap(EpisodeTitle.meaningful)
+  nonisolated static func episodeName(ours: String?, server: String?, number: Int? = nil,
+                                      language: MediaLanguage = .current) -> String? {
+    let names = [ours, server].compactMap { EpisodeTitle.meaningful($0, number: number) }
     return names.first { EpisodeTitle.isWritten($0, in: language) }
   }
 

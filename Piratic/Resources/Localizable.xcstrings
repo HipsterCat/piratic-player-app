@@ -21517,6 +21517,23 @@
         }
       }
     },
+    "MediaItem_StatDropped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dropped"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бросили"
+          }
+        }
+      }
+    },
     "MediaItem_StatFavorited" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21551,6 +21568,23 @@
         }
       }
     },
+    "MediaItem_StatPlanning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planning"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Планируют"
+          }
+        }
+      }
+    },
     "MediaItem_StatPlays" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21564,23 +21598,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Просмотры"
-          }
-        }
-      }
-    },
-    "MediaItem_StatRecommended" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recommended"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Рекомендуют"
           }
         }
       }

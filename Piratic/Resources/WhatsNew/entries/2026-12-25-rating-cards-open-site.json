@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Карточки оценок открывают страницу фильма или сериала на сайте, откуда оценка"
+  ],
+  "en": [
+    "Rating cards open the title's page on the site the score comes from"
+  ]
+}

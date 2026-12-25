@@ -122,10 +122,12 @@ final class MyAnimeListSourceTests: XCTestCase {
   }
 
   func testAniListOwnAnswerMapsToTheWorkerShape() throws {
-    let json = #"{"data":{"Media":{"id":154587,"siteUrl":"https://anilist.co/anime/154587","averageScore":90,"stats":{"scoreDistribution":[{"score":100,"amount":5},{"score":90,"amount":2}]}}}}"#
+    let json = #"{"data":{"Media":{"id":154587,"siteUrl":"https://anilist.co/anime/154587","averageScore":90,"favourites":39,"stats":{"scoreDistribution":[{"score":100,"amount":5},{"score":90,"amount":2}],"statusDistribution":[{"status":"CURRENT","amount":1359},{"status":"PLANNING","amount":1762},{"status":"COMPLETED","amount":473},{"status":"DROPPED","amount":400},{"status":"PAUSED","amount":80}]}}}}"#
     let media = try XCTUnwrap(JSONDecoder().decode(AniListScoreResponseDTO.self, from: Data(json.utf8)).data?.media)
     XCTAssertEqual(media.score.score, 90)
     XCTAssertEqual(media.score.votes, 7)
+    XCTAssertEqual(media.score.listCounts,
+                   ExternalRating.ListCounts(planning: 1762, watching: 1359, completed: 473, dropped: 400, favorites: 39))
   }
 
   func testWorkerAnswerWithAniListAlone() throws {
