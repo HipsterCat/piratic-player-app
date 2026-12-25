@@ -65,6 +65,9 @@ public extension MediaCard {
   /// A landscape card for an episode that exists only on a schedule — announced or
   /// simply not uploaded yet. Inert: nothing to play, so Select opens nothing.
   ///
+  /// `backdropURLs`: the series' own pictures, best first, tried in turn while the episode
+  /// has no still. At most two.
+  ///
   /// `id` is the caller's synthetic (negative) rail id, kept outside kino.pub's ids.
   init(unavailableEpisodeID id: Int,
        number: Int,
@@ -72,11 +75,13 @@ public extension MediaCard {
        episodeLabel: String?,
        dateLabel: String?,
        stillURL: String?,
+       backdropURLs: [String] = [],
        durationSeconds: Int? = nil,
        unavailableNotice: String? = nil,
        isWatched: Bool = false,
        playsElsewhere: Bool = false) {
-    let still = stillURL ?? ""
+    let pictures = ([stillURL].compactMap(\.self) + backdropURLs).filter { !$0.isEmpty }
+    let still = pictures.first ?? ""
     let caption = Self.episodeCaption(name: title ?? "",
                                       number: number,
                                       episodeLabel: episodeLabel,
@@ -85,6 +90,7 @@ public extension MediaCard {
     self.init(id: id,
               posterURL: still,
               title: caption.title,
+              backdropURL: pictures.dropFirst().first,
               landscapeImageURL: still,
               overlayLabel: caption.meta,
               isWatched: isWatched,
@@ -93,6 +99,7 @@ public extension MediaCard {
               // Another source plays it: the card wears Play as any episode does.
               primaryAction: playsElsewhere ? .play : .openDetail)
     self.unavailableNotice = unavailableNotice
+    self.fallbackBackdropURL = pictures.dropFirst(2).first
   }
 
   /// Title line + meta line for an episode caption.
