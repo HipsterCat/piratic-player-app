@@ -23,6 +23,13 @@ final class TVPageHostedCellTests: XCTestCase {
     }
   }
 
+  @Observable final class Rail { var height: CGFloat = 82 }
+
+  private struct GrowingRail: View {
+    let rail: Rail
+    var body: some View { Color.clear.frame(height: rail.height) }
+  }
+
   private let heights: [String: CGFloat] = ["hero": 1080, "seasons": 451, "trailers": 421, "footer": 104]
   private let builds = Builds()
   private var window: UIWindow!
@@ -99,6 +106,86 @@ final class TVPageHostedCellTests: XCTestCase {
     XCTAssertEqual(seasons.frame.height, 451, accuracy: 1)
     XCTAssertEqual(trailers.frame.height, 421, accuracy: 1)
     XCTAssertGreaterThan(posters.frame.minY, trailers.frame.maxY - 1)
+  }
+
+  /// Trailers and scores arrive one by one above the card the viewer stands on. The card
+  /// stays where it is on screen, also when the new row is measured taller than its estimate
+  /// or grows later (Sasha, 2026-12-25: «фокус из стороны в сторону скачет»).
+  func testRowsArrivingAboveTheFocusedCardDoNotMoveIt() throws {
+    let (page, collection) = try page()
+    let late = sections()
+    let early = late.filter { $0.id != "trailers" && $0.id != "seasons" }
+    page.apply(sections: early, status: .content, animated: false)
+    settle(collection)
+    scroll(collection, to: 700)
+    let id = early[1].itemID(at: 0)
+    page.focusedPath = IndexPath(item: 0, section: 1)
+    page.lastFocusedItemID = id
+    collection.setNeedsLayout()
+    settle(collection)
+    func onScreen(_ section: Int) throws -> CGFloat {
+      try XCTUnwrap(collection.layoutAttributesForItem(at: IndexPath(item: 0, section: section))).frame.minY
+        - collection.contentOffset.y
+    }
+    let place = try onScreen(1)
+
+    page.apply(sections: late.filter { $0.id != "seasons" }, status: .content, animated: false)
+    settle(collection)
+    XCTAssertEqual(try onScreen(2), place, accuracy: 1, "a row arrived")
+
+    page.apply(sections: late, status: .content, animated: false)
+    settle(collection)
+    XCTAssertEqual(try onScreen(3), place, accuracy: 1, "a second row arrived")
+
+    page.apply(sections: early, status: .content, animated: false)
+    settle(collection)
+    XCTAssertEqual(try onScreen(1), place, accuracy: 1, "both rows went")
+  }
+
+  /// The episodes arrive after the trailers the viewer already stands on, and the rail grows
+  /// from its first line to its cards by itself, with nothing else changing on the page. Its
+  /// cell kept the first height, and the cards were drawn over the hero's buttons and the
+  /// trailers until the next press (2026-12-25).
+  func testARailThatGrowsAfterItArrivedCoversNothing() throws {
+    let (page, collection) = try page()
+    let late = sections()
+    page.apply(sections: late.filter { $0.id != "seasons" }, status: .content, animated: false)
+    settle(collection)
+    scroll(collection, to: 645)
+    page.focusedPath = IndexPath(item: 0, section: 1)
+    page.lastFocusedItemID = late[2].itemID(at: 0)
+    collection.setNeedsLayout()
+    settle(collection)
+    func frame(_ section: Int) throws -> CGRect {
+      let path = IndexPath(item: 0, section: section)
+      let cell = try XCTUnwrap(collection.cellForItem(at: path))
+      XCTAssertEqual(cell.frame, collection.layoutAttributesForItem(at: path)?.frame)
+      return cell.frame
+    }
+    let place = try frame(1).minY - collection.contentOffset.y
+
+    let rail = Rail()
+    page.hostedContent["seasons"] = AnyView(GrowingRail(rail: rail))
+    page.apply(sections: late, status: .content, animated: true)
+    settle(collection)
+    XCTAssertEqual(try frame(1).height, 82, accuracy: 1)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))  // the row's own fade is over
+    rail.height = 451
+    // As drawn, animations included: the rows and the page have to move together.
+    var furthest: CGFloat = 0
+    let end = Date(timeIntervalSinceNow: 1)
+    while Date() < end {
+      RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+      let cell = try XCTUnwrap(collection.cellForItem(at: IndexPath(item: 0, section: 2)))
+      guard let drawn = cell.layer.presentation(), let page = collection.layer.presentation() else { continue }
+      furthest = max(furthest, abs(drawn.frame.minY - page.bounds.minY - place))
+    }
+    XCTAssertLessThan(furthest, 4, "the focused card left its place on screen")
+
+    XCTAssertEqual(try frame(1).height, 451, accuracy: 1)
+    XCTAssertGreaterThanOrEqual(try frame(1).minY, try frame(0).maxY - 1)
+    XCTAssertGreaterThanOrEqual(try frame(2).minY, try frame(1).maxY - 1)
+    XCTAssertEqual(try frame(2).minY - collection.contentOffset.y, place, accuracy: 1)
   }
 
   /// A rail first measured while the page scrolls past it moves the end of that scroll.
