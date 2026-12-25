@@ -8307,6 +8307,8 @@ struct MediaItemWhereToWatchSection: View {
   /// показывать то же самое»). The viewer's Lampac sources get a card each once found. Read in
   /// `body`, so an answer redraws this row.
   var sources: () -> [VersionSource] = { [] }
+  /// More of them may still come.
+  var sourcesSearching: () -> Bool = { false }
   /// Plays one of them, awaited: the card spins meanwhile.
   var playSource: (VersionSource) async -> Void = { _ in }
   /// The same for Кинопаб's own copy.
@@ -8318,8 +8320,9 @@ struct MediaItemWhereToWatchSection: View {
   var feed: WhereToWatchFeed? = nil
   @AppStorage(WhereToWatchPreferences.styleKey) private var style = WhereToWatchPreferences.Style.cards.rawValue
 
-  /// The cards of `SourceOrder`'s last group in the order they came: one found later joins at
-  /// the end and moves none before it.
+  /// The cards of `SourceOrder`'s last group in the order they came: while the sources answer,
+  /// one found later joins at the end and moves none before it. With the last answer they take
+  /// the popup's order, once.
   @State private var arrived: [String] = []
 
   /// A card that plays here.
@@ -8355,14 +8358,26 @@ struct MediaItemWhereToWatchSection: View {
     cards += rest.map { .source($0) }
     let places = Dictionary(arrived.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
     let last = titleID.flatMap(VersionSourceMemory.last)
+    let settled = isSettled(sources)
+    // As the popup sorts them: quality, then more voices.
+    func rank(_ card: InAppCard) -> (Int, Int) {
+      guard settled else { return (places[card.id] ?? .max, 0) }
+      let voices = sources.first { $0.id == card.id && $0.status == .ready }?.voices ?? 0
+      return (-SourceOrder.quality(facts(of: card.id, in: sources)?.quality.first), -voices)
+    }
     let inOrder = cards.enumerated().sorted {
-      (places[$0.element.id] ?? .max, $0.offset) < (places[$1.element.id] ?? .max, $1.offset)
+      let left = rank($0.element), right = rank($1.element)
+      return (left.0, left.1, $0.offset) < (right.0, right.1, $1.offset)
     }.map(\.element)
     // Only the last group stands as it came; the others keep the order named above.
     let isRest = { (card: InAppCard) in SourceOrder.tier(card.id, last: last) == SourceOrder.rest }
     return SourceOrder.sorted(cards.filter { !isRest($0) } + inOrder.filter(isRest), last: last,
                               quality: { SourceOrder.quality(facts(of: $0.id, in: sources)?.quality.first) },
                               id: { $0.id })
+  }
+
+  private func isSettled(_ sources: [VersionSource]) -> Bool {
+    !sourcesSearching() && !sources.contains { $0.status == .checking }
   }
 
   /// What a press opens there, without the length: it is the same everywhere (Sasha,
@@ -8404,8 +8419,13 @@ struct MediaItemWhereToWatchSection: View {
         }
       }
       .onChange(of: here.map(\.id), initial: true) { _, ids in
-        let new = ids.filter { !arrived.contains($0) }
-        if !new.isEmpty { arrived += new }
+        if isSettled(sources) {
+          // One that comes after all joins at the end of these.
+          arrived = ids
+        } else {
+          let new = ids.filter { !arrived.contains($0) }
+          if !new.isEmpty { arrived += new }
+        }
       }
     }
   }

@@ -2151,6 +2151,7 @@ struct MediaItemView: View {
                                      playResolved(await resolveFilmix(translation: nil))
                                    },
                                    sources: { whereToWatchRowSources },
+                                   sourcesSearching: { itemModel.resolver.lampacSearching },
                                    playSource: { source in
                                      if let resolve = source.resolve { playResolved(await resolve()) }
                                    },
