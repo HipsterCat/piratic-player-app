@@ -17,7 +17,7 @@ import UIKit
 final class TVPagePersonHeaderCell: UICollectionViewCell {
   /// 2:3, a poster's shape, as the portrait has on the other platforms. As tall as the name, the
   /// roles, two lines of facts, the biography's lines and a button.
-  static let photoSize = CGSize(width: 272, height: 408)
+  nonisolated static let photoSize = CGSize(width: 272, height: 408)
   private static let photoCornerRadius: CGFloat = 20
   private static let photoGap: CGFloat = 48
   private static let actionSpacing: CGFloat = 20
