@@ -1179,6 +1179,18 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(WhereToWatchPreferences.foundOnline(searches, online: OnlineSearch.checking), [])
   }
 
+  /// VK Видео goes before Rutube only in a build that can play it.
+  func testRutubeLeadsWhereVKDoesNotPlay() {
+    let online: [String: OnlineSearchState] = ["vkvideo": .found("9", nil), "rutube": .found("9", nil)]
+    let offers = [offer("yandex", [.free]), offer("vkvideo", [.free]), offer("rutube", [.free]), offer("soap4me", [.flatrate])]
+    func row(playsVK: Bool) -> [String] {
+      WhereToWatchPreferences.row(offers, online: online,
+                                  onlineProviders: WhereToWatchPreferences.onlineProviders(playsVK: playsVK)).map(\.id)
+    }
+    XCTAssertEqual(row(playsVK: false), ["soap4me", "rutube", "vkvideo", "yandex"])
+    XCTAssertEqual(row(playsVK: true), ["soap4me", "vkvideo", "rutube", "yandex"])
+  }
+
   func testKinoPubLeadsWhereToWatchOnItsOwnPage() throws {
     let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(input {
       $0.kinoPubPlays = true

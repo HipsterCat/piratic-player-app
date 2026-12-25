@@ -156,6 +156,8 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   /// What the player has on screen — the player's Season tab marks it: the still dimmed,
   /// a ring around the tile at rest, the caption in the primary colour, no progress bar.
   public let isNowPlaying: Bool
+  /// The episode on screen: a white «Играет» where the others say «Просмотрено», no ring.
+  public var showsPlayingBadge = false
   /// Drawn in the middle of the still while the tile has focus — the hover Play of the
   /// Mac and iPad cards, or YouTube's button on a video that opens YouTube. Nil: nothing.
   public let focusGlyph: LandscapePlayGlyph?
@@ -1325,7 +1327,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     self.item = item
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
-    accessibilityLabel = [item.caption, item.timeLabel, item.spokenDetail ?? item.detail].compactMap { $0 }.joined(separator: ", ")
+    accessibilityLabel = [item.caption, item.showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : nil,
+                          item.timeLabel, item.spokenDetail ?? item.detail].compactMap { $0 }.joined(separator: ", ")
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
@@ -1415,14 +1418,14 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     // overlay and outranks the capability badge — 4K on something you cannot watch yet
     // is not the useful fact.
     var badge: SystemBadge?
-    if item.status.overlayBadgeText == nil, let text = item.badgeText, !text.isEmpty {
+    if item.status.overlayBadgeText == nil, !item.showsPlayingBadge, let text = item.badgeText, !text.isEmpty {
       badge = SystemBadge(text: text, isLive: item.badgeIsLive)
       config.badgeText = text
       config.badgeProperties = item.badgeIsLive ? .liveContent() : .default()
     }
 
     overlay.apply(status: item.status, timeLabel: item.timeLabel, isNowPlaying: item.isNowPlaying,
-                  showsTime: !overlayOnFocus || state.isFocused)
+                  showsPlayingBadge: item.showsPlayingBadge, showsTime: !overlayOnFocus || state.isFocused)
     overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: state.isFocused)
     config.overlayView = overlay
 
@@ -1439,7 +1442,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     contentView.alpha = tileAlpha
     backgroundConfiguration = TVUIKitNowPlayingChrome.drawsRing(
-      isNowPlaying: item.isNowPlaying, isFocused: state.isFocused)
+      isNowPlaying: item.isNowPlaying, isFocused: state.isFocused, showsBadge: item.showsPlayingBadge)
       ? nowPlayingRing() : nil
   }
 
@@ -2199,7 +2202,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
   /// - Parameter showsTime: false keeps the runtime and the bar out (an unfocused tile in the
   ///   player's tabs).
   func apply(status: TVUIKitMediaItemStatus, timeLabel: String?, isNowPlaying: Bool = false,
-             showsTime: Bool = true) {
+             showsPlayingBadge: Bool = false, showsTime: Bool = true) {
     scrim.isHidden = !status.dimsArtwork
     // Off (Sasha, 2026-10-21: the ring says it). Kept for dimming watched or upcoming tiles
     // as a viewer's choice later, cleared on focus.
@@ -2220,8 +2223,10 @@ final class TVUIKitMediaItemOverlayView: UIView {
     runtimeLabel.text = timeLabel
     runtimeBadge.isHidden = !showsRuntime
 
-    let text = status.overlayBadgeText
-    let symbol = status.badgeSymbol
+    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : status.overlayBadgeText
+    let symbol = showsPlayingBadge ? nil : status.badgeSymbol
+    badge.contentView.backgroundColor = showsPlayingBadge ? .white : Self.badgeFill
+    badgeLabel.textColor = showsPlayingBadge ? .black : .white
     if text != nil || symbol != nil {
       badge.isHidden = false
       badgeLabel.text = text

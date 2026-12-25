@@ -521,7 +521,8 @@ enum WhereToWatchPreferences {
   /// четвертый он же подключен»; 2026-12-23: «найденные рутуб и вк видео выше яндекса»).
   /// A plain site is no place to watch (2026-12-22), and a service whose search found nothing
   /// is gone.
-  static func row(_ offers: [WatchOffer], online: [String: OnlineSearchState]) -> [WatchOffer] {
+  static func row(_ offers: [WatchOffer], online: [String: OnlineSearchState],
+                  onlineProviders: [String] = onlineProviders) -> [WatchOffer] {
     let kept = offers.filter { $0.kinds != [.site] && online[$0.provider.id] != .missing }
     let here = kept.filter(isInApp)
     let found = onlineProviders.compactMap { id -> WatchOffer? in
@@ -544,7 +545,14 @@ enum WhereToWatchPreferences {
   }
 
   /// VK Видео and Rutube: always on the popup, searched live (Sasha 2026-12-20).
-  static let onlineProviders = ["vkvideo", "rutube"]
+  static let onlineProviders = onlineProviders(playsVK: PlaybackResolver.playsVKVideo)
+
+  /// The one our player can play goes first: a build without the app key only opens VK Видео's
+  /// own app (Sasha 2026-12-25: «зачем тогда мне вк видео раньше рутуба стоит если там так
+  /// нельзя»).
+  static func onlineProviders(playsVK: Bool) -> [String] {
+    playsVK ? ["vkvideo", "rutube"] : ["rutube", "vkvideo"]
+  }
 
   /// Яндекс's offer, under whichever id the worker gave it.
   static func isYandex(_ offer: WatchOffer) -> Bool {
@@ -570,7 +578,7 @@ enum WhereToWatchPreferences {
         groups.abroad.append(offer)
       }
     }
-    // VK first, then Rutube, then the site: the same places every time.
+    // VK and Rutube, then the site: the same places every time.
     groups.online.sort { rank($0) < rank($1) }
     return groups
   }

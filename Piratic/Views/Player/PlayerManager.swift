@@ -287,10 +287,10 @@ class PlayerManager: ObservableObject {
   /// The resume point handed to the item before it loaded, so the ready-time seek can see
   /// it is already there.
   private var preSeekedResumeTime: TimeInterval?
-  /// The `AVPlayerItem` made for `playItem`, and that item's id: a watch mark is written
-  /// only while the two still belong together (`saveWatchMark`).
+  /// The `AVPlayerItem` made for `playItem`, and which film or episode that is: a watch mark
+  /// is written only while the two still belong together (`saveWatchMark`).
   private weak var preparedItem: AVPlayerItem?
-  private var preparedItemPlayID: Int?
+  private var preparedItemPlace: String?
   private var prepareElapsed: String {
     prepareStartedAt.map { String(format: "%.2f", Date().timeIntervalSince($0)) } ?? "-"
   }
@@ -819,7 +819,7 @@ class PlayerManager: ObservableObject {
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.replaceCurrentItem(with: item)
     preparedItem = item
-    preparedItemPlayID = playItem.id
+    preparedItemPlace = placeKey
 #if os(tvOS)
     // In sidecar mode the legible group stays unselected — the overlay draws instead.
     if !FeatureFlags.tvOSSidecarSubtitles {
@@ -2432,6 +2432,13 @@ class PlayerManager: ObservableObject {
     return "\(playItem.id)/\(externalTitle?.sourceKey ?? "")/\(numbers?.season ?? 0)/\(numbers?.episode ?? 0)"
   }
 
+  /// What a watch mark belongs to. The id alone let one episode's place land under the next
+  /// one picked from Rutube, which then opened there.
+  private var placeKey: String {
+    let numbers = externalTitle?.officialEpisode
+    return "\(playItem.id)/\(numbers?.season ?? 0)/\(numbers?.episode ?? 0)"
+  }
+
   /// An episode picked in the player's list while another source plays: from that source, in
   /// this player. What plays goes on until the new stream is there, and stays when the source
   /// does not give it.
@@ -2837,7 +2844,7 @@ class PlayerManager: ObservableObject {
     // next episode opened at the previous one's position (Mac run 2026-12-10: 1x01 at
     // 163 s → 1x06 «resume=163»).
     guard let current = player.currentItem, current === preparedItem,
-          preparedItemPlayID == playItem.id else { return }
+          preparedItemPlace == placeKey else { return }
     if let video = externalTitle, video.kinoPubMark == nil {
       ExternalTitleProgress.record(video, position: time, duration: player.currentItem?.duration.seconds ?? 0)
     }
@@ -3378,7 +3385,7 @@ extension PlayerManager {
   /// re-encoded follows from `attachArtworkIfNeeded`, off the main actor.
   private func attachCachedArtwork() {
     guard let context = externalMetadataContext else { return }
-    let candidates = PlayerInfoArtwork.candidates(from: context)
+    let candidates = PlayerInfoArtwork.candidates(from: context, still: playingStills(in: context))
     guard let best = candidates.first else { return }
     if best != externalMetadataArtworkURL {
       externalMetadataArtworkURL = best
@@ -3389,11 +3396,56 @@ extension PlayerManager {
     externalMetadataArtwork = PlayerInfo.artworkItem(data)
   }
 
+  /// The frame of the episode on screen, exactly as its tile in the Episodes tab asks for it:
+  /// the worker's still, then Кинопаб's own. The guides' still in `context` may be another
+  /// frame, and the two tabs then show different pictures (Sasha, 2026-12-25).
+  private func playingStills(in context: MediaContext) -> [URL] {
+#if os(tvOS)
+    let width = tabStillPixelWidth
+#else
+    let width = 1280
+#endif
+    if let video = externalTitle {
+#if os(tvOS)
+      let list = currentSourceEpisodes()
+#else
+      let list = SourceEpisodes(video: video)
+#endif
+      return list?.playingStills(pixelWidth: width) ?? []
+    }
+    guard let episode = playItem as? Episode else { return [] }
+    let title = titleContext
+    let thumbnail = episode.thumbnail.isEmpty ? nil : episode.thumbnail
+#if os(tvOS)
+    let guideStill = episodesMatchedSchedule[episode.number]?.still
+#else
+    let guideStill = context.item.artwork.still
+#endif
+    let season = title.flatMap { KinoPubMediaMapping.seasonContaining(episode, in: $0)?.number } ?? episode.seasonNumber
+    let still = season.flatMap {
+      metadataService.images.episodeStill(kinopubID: title?.id ?? episode.metadata.id, imdb: title?.imdb, season: $0,
+                                          episode: episode.number, pixelWidth: width, kinopubThumb: thumbnail,
+                                          tmdbStill: guideStill)
+    }
+    return [still, thumbnail.flatMap(URL.init(string:))].compactMap { $0 }
+  }
+
+#if os(tvOS)
+  /// The Episodes tab learned more about its stills: Info's picture follows.
+  private func refreshPlayingStill() {
+    guard let item = player.currentItem, externalMetadataContext != nil else { return }
+    let shown = externalMetadataArtworkURL
+    attachCachedArtwork()
+    if externalMetadataArtworkURL != shown, externalMetadataArtwork != nil { restampExternalMetadata(on: item) }
+    attachArtworkIfNeeded(to: item)
+  }
+#endif
+
   /// Downloads the best picture the context offers — and again only when a later stamp
   /// offers a better one, such as TMDB's still for an episode kino.pub had no frame for.
   private func attachArtworkIfNeeded(to item: AVPlayerItem) {
     guard let context = externalMetadataContext else { return }
-    let candidates = PlayerInfoArtwork.candidates(from: context)
+    let candidates = PlayerInfoArtwork.candidates(from: context, still: playingStills(in: context))
     guard let best = candidates.first else { return }
     if best != externalMetadataArtworkURL {
       externalMetadataArtworkURL = best
@@ -4307,6 +4359,7 @@ extension PlayerManager {
         self.episodesSchedule = holes
         self.episodesMatchedSchedule = matched
         self.rebuildContentTabs()
+        self.refreshPlayingStill()
       }
     }
   }
@@ -4389,11 +4442,13 @@ extension PlayerManager {
     list.watch { [weak self, weak list] in
       guard let self, let list, self.sourceEpisodes === list else { return }
       self.rebuildContentTabs()
+      self.refreshPlayingStill()
     }
     Task { @MainActor [weak self] in
       await list.load()
       guard let self, self.sourceEpisodes === list else { return }
       self.rebuildContentTabs()
+      self.refreshPlayingStill()
     }
     return list
   }

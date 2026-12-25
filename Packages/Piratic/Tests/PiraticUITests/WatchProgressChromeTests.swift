@@ -189,6 +189,7 @@ final class TVUIKitEpisodeRailItemTests: XCTestCase {
     XCTAssertEqual(item.focusGlyph, .play)
     XCTAssertEqual(item.symbol, "play.rectangle.on.rectangle")
     XCTAssertTrue(item.isNowPlaying)
+    XCTAssertTrue(item.showsPlayingBadge)
     XCTAssertEqual(item.caption, "1. Pilot")
   }
 
@@ -198,6 +199,8 @@ final class TVUIKitEpisodeRailItemTests: XCTestCase {
                    "focused, the system halo is the one outline")
     XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: false, isFocused: false))
     XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: false, isFocused: true))
+    XCTAssertFalse(TVUIKitNowPlayingChrome.drawsRing(isNowPlaying: true, isFocused: false, showsBadge: true),
+                   "an episode says «Играет» instead")
   }
 }
 #endif
