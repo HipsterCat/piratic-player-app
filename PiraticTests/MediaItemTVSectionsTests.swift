@@ -19,6 +19,7 @@
 #if os(tvOS)
 import KinoPubBackend
 import PiraticMetadata
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Piratic
@@ -1015,7 +1016,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
 
   /// Ratings and Reviews leads with the viewers' card, which counts the viewers' reviews
   /// («отзывы», no tones: Sasha 2026-11-29), then the critics' card when Rotten Tomatoes or
-  /// Metacritic answered, kino.pub's own score (the vote), then the reviews themselves.
+  /// Metacritic answered, then the reviews themselves. Кинопаб has no card of its own (Sasha, 2026-12-25).
   func testRatingsAndReviewsLeadWithViewersAndCritics() throws {
     let sections = MediaItemTVSections.make(input { $0.ratingsSummaryCards = true })
     let ratings = try XCTUnwrap(sections.first { $0.id == "ratings" })
@@ -1029,10 +1030,22 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertTrue(viewers.tones.isEmpty, "positive, neutral, negative are the critics' (Sasha, 2026-11-29)")
     XCTAssertTrue(viewers.subtitle?.hasSuffix(localizedViewerReviewsUnit(11)) == true, "viewers write «отзывы»")
     // No Rotten Tomatoes or Metacritic on this title: no critics' card.
-    guard case .info(.rating(let vote)) = items[1] else { return XCTFail("kino.pub's score second") }
-    XCTAssertEqual(vote.id, MediaItemTVSections.ID.kinoPubScore)
-    XCTAssertTrue(items.dropFirst(2).allSatisfy { if case .info(.review) = $0 { return true } else { return false } })
+    XCTAssertGreaterThan(items.count, 1)
+    XCTAssertTrue(items.dropFirst().allSatisfy { if case .info(.review) = $0 { return true } else { return false } })
     XCTAssertNotNil(ratings.count, "every vote and review beside the title")
+  }
+
+  /// Кинопаб's mark in the viewers' card was drawn at its file's 14 pt, half its neighbours
+  /// (Sasha, 2026-12-25).
+  func testKinoPubMarkIsAsTallAsItsNeighbours() throws {
+    func height(_ source: MediaScoreLogo.Source) throws -> CGFloat {
+      let renderer = ImageRenderer(content: MediaScoreLogo(source, height: 32, style: .line))
+      return try XCTUnwrap(renderer.uiImage, "\(source) drew nothing").size.height
+    }
+    let kinoPub = try height(.kinopub)
+    for neighbour in [MediaScoreLogo.Source.trakt, .filmRu, .letterboxd, .ivi] {
+      XCTAssertEqual(kinoPub, try height(neighbour), accuracy: 0.5, "\(neighbour)")
+    }
   }
 
   /// Rotten Tomatoes counts its audience in bands: «100+ Ratings» is not 100 (Sasha, 2026-12-25).

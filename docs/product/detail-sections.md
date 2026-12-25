@@ -102,6 +102,11 @@ the two outline thumbs at 0, because that card is the vote (Sasha, 2026-10-26). 
 **dash in secondary ink in place of the number** and still writes how many voted — it does not say
 "not enough ratings".
 
+**prd — Viewers and Critics cards (default).** The row is the viewers' card, the critics' card and
+the first reviews. On Apple TV kino.pub has no card of its own there (Sasha, 2026-12-25): its score is
+a row of the viewers' card and a tile on the ratings page, and nothing on Apple TV casts its thumb.
+The score tiles above are the variant behind Diagnostics' «Viewers and Critics cards» switch.
+
 **prd — Review count (Sasha, 2026-10-11).** In the score-tile layout, the last card of the row
 matches the height and style of a score card. It shows speech bubbles beside the total and
 «Отзывы» below. To the right, each tone with at least one review gets a face and a count, largest
@@ -263,7 +268,7 @@ scales. Common Sense's prose stays in English.
 | a review, a fact, Audio, Subtitles, the cast's *Expand* | reads it whole in the info popup |
 | a spoiler | shows it, in place |
 | the stills | opens the gallery |
-| the kino.pub rating | offers a vote (see below) |
+| the kino.pub rating (score-tile layout only) | offers a vote (see below) |
 
 ## iPhone sections (Sasha, 2026-12-23)
 

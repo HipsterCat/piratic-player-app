@@ -238,8 +238,9 @@ enum MediaItemTVSections {
   }
 
   /// Ratings and Reviews as on the other platforms (Sasha, 2026-11-09): the viewers' card, the
-  /// critics' card, kino.pub's own score — the card the viewer votes with, as before — then the
-  /// first reviews: one row, one height, the count of every vote and review beside the title.
+  /// critics' card, then the first reviews: one row, one height, the count of every vote and
+  /// review beside the title. Кинопаб has no card of its own here (Sasha, 2026-12-25): its score
+  /// is a row of the viewers' card and a tile on the ratings page.
   /// Select on a summary card opens the ratings page. Select on a review opens its sheet.
   static func ratingsAndReviews(_ input: Input) -> [TVPageSection] {
     let summaries = RatingSources.summaries(for: input.mediaItem,
@@ -249,10 +250,6 @@ enum MediaItemTVSections {
     var items: [TVPageItem] = [summaries.viewers, summaries.critics]
       .compactMap { $0 }
       .map { .info(.scoreSummary($0)) }
-    let kinoPub = RatingSources.scores(for: input.mediaItem, metadata: input.metadata,
-                                       likeCount: input.likeCount, dislikeCount: input.dislikeCount)
-      .first { $0.logo == .kinopub }
-    if let kinoPub { items.append(.info(.rating(rating(kinoPub, input)))) }
     items += input.metadata.reviews.prefix(reviewLimit).enumerated().map {
       .info(.review(review($1, index: $0)))
     }
