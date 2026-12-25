@@ -575,7 +575,7 @@ struct TabsNavigationView: View {
           ForEach(sidebarRows(.services)) { place in
             macSidebarRow(place)
           }
-          .onMove(perform: sidebarEditing == .services ? moveServices : nil)
+          .onMove(perform: sidebarEditing == .services ? { moveServices(from: $0, to: $1) } : nil)
         } header: {
           macSidebarHeader("SidebarServices".localized, group: .services)
         }

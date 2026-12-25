@@ -715,8 +715,18 @@ struct SidebarSettingsPane: View {
     store.setServiceOrder(shown: ids)
   }
 
+  @ViewBuilder
+  private func placeIcon(_ place: SidebarPlace) -> some View {
+    if let service = place.service {
+      service.mark
+    } else {
+      Image(systemName: place.systemImage).foregroundStyle(.tint)
+    }
+  }
+
   private func placesSection(_ group: SidebarPlace.Group, header: LocalizedStringKey) -> some View {
-    Section {
+    let move: ((IndexSet, Int) -> Void)? = movesServices(group) ? { moveServices(from: $0, to: $1) } : nil
+    return Section {
       ForEach(store.orderedPlaces(in: group)) { place in
         Toggle(isOn: Binding(
           get: { store.isSidebarPlaceVisible(place, withoutSource: authState.phase != .signedIn) },
@@ -726,13 +736,7 @@ struct SidebarSettingsPane: View {
             Text(verbatim: place.title)
           } icon: {
             // One column for every glyph, so the names line up.
-            Group {
-              if let service = place.service {
-                service.mark
-              } else {
-                Image(systemName: place.systemImage).foregroundStyle(.tint)
-              }
-            }
+            placeIcon(place)
             .frame(width: SettingsLeadingIcon.width, alignment: .center)
           }
         }
@@ -740,7 +744,7 @@ struct SidebarSettingsPane: View {
         .toggleStyle(.checkbox)
 #endif
       }
-      .onMove(perform: movesServices(group) ? moveServices : nil)
+      .onMove(perform: move)
     } header: {
       Text(header)
     }
