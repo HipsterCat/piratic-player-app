@@ -1232,8 +1232,9 @@ struct TabsNavigationView: View {
   private var padTabBar: some View {
     TabView(selection: tabSelection) {
       padTopTabs
-      padServicesSection
       padCatalogSection
+      padServicesSection
+      padGenresSection
       padMineSection
       padFoldersSection
       // No Settings tab: Settings is the sheet the Home banner's and Library's gear open,
@@ -1241,6 +1242,10 @@ struct TabsNavigationView: View {
     }
     .tabViewStyle(.sidebarAdaptable)
     .tabViewCustomization($padCustomization)
+    // «Коллекции» keeps its name: touch and hold on it is the folders' sort menu.
+    .background {
+      PadSidebarDividers(named: ["BookmarkCollections".localized]).accessibilityHidden(true)
+    }
     .onChange(of: padCustomization) { _, value in PadSidebarCustomization.save(value) }
     // One tick per place: Settings › Боковое меню and the sidebar's own Edit write the
     // same `SectionVisibilityStore` value. Settings leads when the shell appears; after
@@ -1311,52 +1316,59 @@ struct TabsNavigationView: View {
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
-  /// «Сервисы»: each service's own page. Edit ticks and drags them, as on the Mac.
-  @TabContentBuilder<NavigationTabs>
-  private var padServicesSection: some TabContent<NavigationTabs> {
-    TabSection("SidebarServices".localized) {
-      ForEach(SidebarPlace.places(in: .services)) { place in
-        Tab(value: place.tab) {
-          padPlaceContent(place)
-        } label: {
-          place.label
-        }
-        .customizationID(Self.padCustomizationID(place))
-        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .hidden(!isAvailable(place))
-      }
-    }
-    .customizationID(Self.padServicesSectionID)
-    .defaultVisibility(.hidden, for: .tabBar)
-  }
-
-  /// «Каталог»: what kino.pub has, under the lists as on the Mac. A `TabSection`, since
-  /// the system's Edit reorders rows only inside one (`TabViewCustomization` keeps an
-  /// order per section, none for the top level): as top-level tabs they had ticks but
-  /// no handles (Sasha, 2026-12-23). Sidebar rows only by default; the optional ones
-  /// wait unticked in Edit.
+  /// The catalogue under the lists: series, films, channels. A `TabSection`, since the
+  /// system's Edit reorders rows only inside one (`TabViewCustomization` keeps an order per
+  /// section, none for the top level): as top-level tabs they had ticks but no handles
+  /// (Sasha, 2026-12-23). The sidebar draws a line for each section's name, as on Apple TV
+  /// (`PadSidebarDividers`; Sasha, 2026-12-25). Sidebar rows only by default; the optional ones wait
+  /// unticked in Edit.
   @TabContentBuilder<NavigationTabs>
   private var padCatalogSection: some TabContent<NavigationTabs> {
     TabSection("Catalog".localized) {
-      ForEach(padDeclaredPlaces) { place in
-        Tab(value: place.tab) {
-          padPlaceContent(place)
-        } label: {
-          Label(place.title, glyph: place.systemImage)
-        }
-        .customizationID(Self.padCustomizationID(place))
-        .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
-        .defaultVisibility(.hidden, for: .tabBar)
-        .hidden(!isAvailable(place))
+      ForEach(padDeclaredPlaces.filter(\.leadsCatalog)) { place in
+        padSidebarTab(place)
       }
     }
     .customizationID(Self.padBrowseSectionID)
     .defaultVisibility(.hidden, for: .tabBar)
   }
 
-  /// «Моё»: the rest of the viewer's places, a plain section the system collapses with
-  /// its own chevron. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
+  /// Each service's own page. Edit ticks and drags them, as on the Mac.
+  @TabContentBuilder<NavigationTabs>
+  private var padServicesSection: some TabContent<NavigationTabs> {
+    TabSection("SidebarServices".localized) {
+      ForEach(SidebarPlace.places(in: .services)) { place in
+        padSidebarTab(place)
+      }
+    }
+    .customizationID(Self.padServicesSectionID)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  @TabContentBuilder<NavigationTabs>
+  private var padGenresSection: some TabContent<NavigationTabs> {
+    TabSection("SidebarGenres".localized) {
+      ForEach(padDeclaredPlaces.filter { !$0.leadsCatalog }) { place in
+        padSidebarTab(place)
+      }
+    }
+    .customizationID(Self.padGenresSectionID)
+    .defaultVisibility(.hidden, for: .tabBar)
+  }
+
+  private func padSidebarTab(_ place: SidebarPlace) -> some TabContent<NavigationTabs> {
+    Tab(value: place.tab) {
+      padPlaceContent(place)
+    } label: {
+      place.label
+    }
+    .customizationID(Self.padCustomizationID(place))
+    .defaultVisibility(place.defaultVisible ? .automatic : .hidden, for: .sidebar)
+    .defaultVisibility(.hidden, for: .tabBar)
+    .hidden(!isAvailable(place))
+  }
+
+  /// «Моё»: the rest of the viewer's places. Sidebar only — the bar keeps Главная · Подписки · Закладки · Поиск.
   @TabContentBuilder<NavigationTabs>
   private var padMineSection: some TabContent<NavigationTabs> {
     TabSection("TabLibrary".localized) {
@@ -1444,6 +1456,7 @@ struct TabsNavigationView: View {
 
   private static let padBrowseSectionID = "section.browse"
   private static let padServicesSectionID = "section.services"
+  private static let padGenresSectionID = "section.genres"
 
   /// The services as dragged in the sidebar's Edit; empty until one was.
   private var padServiceOrder: [String] {
@@ -1463,8 +1476,15 @@ struct TabsNavigationView: View {
   /// not name yet.
   private var padBrowsePlaces: [SidebarPlace] {
     let places = padDeclaredPlaces
-    let dragged = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
-      .compactMap { id in places.first { Self.padCustomizationID($0) == id } }
+    // An order saved before the genres had a section of their own names them among the rest.
+    let order = (padCustomization[sectionID: Self.padBrowseSectionID] ?? [])
+      + (padCustomization[sectionID: Self.padGenresSectionID] ?? [])
+    var dragged: [SidebarPlace] = []
+    for id in order {
+      guard let place = places.first(where: { Self.padCustomizationID($0) == id }),
+            !dragged.contains(place) else { continue }
+      dragged.append(place)
+    }
     return dragged + places.filter { !dragged.contains($0) }
   }
 
