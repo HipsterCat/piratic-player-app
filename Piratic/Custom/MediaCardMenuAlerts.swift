@@ -10,7 +10,7 @@ extension View {
   /// Presents the New Folder alert driven by `MediaCardMenuCoordinator`, and the HUD
   /// its bookmark toggles show (the same one the detail page's Bookmark menu shows).
   /// Also hosts the Change Images sheet a card's menu opens, and what its «Скачать» opens
-  /// or asks (`CardDownloadHost`).
+  /// or asks (`CardDownloadHost`), and the other sources of a card whose own gave nothing.
   func mediaCardNewFolderAlert(_ menu: MediaCardMenuCoordinator) -> some View {
     hudToast(Binding(get: { menu.hudToast }, set: { menu.hudToast = $0 }))
     .bookmarkAddedBanner(Binding(get: { menu.bookmarkBanner }, set: { menu.bookmarkBanner = $0 })) {
@@ -23,6 +23,18 @@ extension View {
                             initialKind: target.initialKind)
       // On the dark title page (its rows' cards) the sheet would inherit forced dark.
       .unforcingColorScheme()
+    }
+    .alert("Couldn't Load".localized, isPresented: Binding(
+      get: { menu.unavailableSource != nil },
+      set: { if !$0 { menu.unavailableSource = nil } }
+    ), presenting: menu.unavailableSource) { source in
+      ForEach(source.alternatives) { other in
+        Button(other.title) { source.play(other) }
+      }
+      Button("MediaItem_WhereToWatch".localized) { source.openPage() }
+      Button("Close", role: .cancel) {}
+    } message: { source in
+      Text(verbatim: source.text)
     }
 #if !os(tvOS)
     .modifier(CardDownloadHost(menu: menu))
