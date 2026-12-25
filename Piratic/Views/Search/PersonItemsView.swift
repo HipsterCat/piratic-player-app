@@ -74,7 +74,7 @@ struct PersonItemsView: View {
   /// The merged timeline, built when its inputs change rather than on every read.
   @State private var allCards: [MediaCard] = []
   /// What is still to come: a shelf over the grid, narrowed and counted with it (Sasha,
-  /// 2026-12-25), on the TV a rail under it.
+  /// 2026-12-25), on the TV a rail.
   @State private var comingCards: [MediaCard] = []
 #if !os(tvOS)
   @State private var showsComing = true
@@ -84,9 +84,11 @@ struct PersonItemsView: View {
   /// Filmography filters: where it can be watched, which part they had (Sasha, 2026-11-30),
   /// films or series.
   @State private var narrowing = PersonFilmography.Narrowing()
-  /// The person's Info: biography whole, facts, portraits (on the TV: Select on the header).
+  /// The person's Info: biography whole, facts, portraits (on the TV: its button in the header).
   @State private var showingInfo = false
-#if !os(tvOS)
+#if os(tvOS)
+  @ObservedObject private var follows = TopicFollowStore.shared
+#else
   /// The synopsis view's focus binding (unused off tvOS, required by it).
   @FocusState private var bioFocus: MediaItemFocusTarget?
   /// The header (photo and name) is out of view: the bar shows the name.
@@ -340,9 +342,6 @@ struct PersonItemsView: View {
     )
   }
 
-  /// What is to come under the filters picked.
-  private var shownComing: [MediaCard] { narrowing.cards(comingCards, roles: cardRoles) }
-
   /// «Скоро», open until folded, under the filters, which narrow it too. The wide gap under it,
   /// folded or not, keeps the released titles from reading as its content (Sasha, 2026-12-25).
   @ViewBuilder
@@ -506,9 +505,8 @@ struct PersonItemsView: View {
       accessibilityID: "piratic.page.person",
       onSelect: { section, item in
         if section.id == "person-header" {
-          // The header shows the biography's first lines; Select opens it whole, as the
-          // title page's synopsis does — the header never grows under focus (Sasha, 2026-12-16).
-          if biography?.isEmpty == false || !lifeLines.isEmpty { showingInfo = true }
+          guard case .chip(let chip) = item else { return }
+          pressed(headerButton: chip.id)
           return
         }
         guard let card = item.card else { return }
@@ -525,7 +523,9 @@ struct PersonItemsView: View {
         }
       },
       onChipOption: { chip, option in
-        TVSearchFilters.apply(chip: chip, option: option, to: catalog)
+        if !narrow(chip: chip, option: option) {
+          TVSearchFilters.apply(chip: chip, option: option, to: catalog)
+        }
       },
       onChipSelection: { chip, selection in
         TVSearchFilters.applySelection(chip: chip, selection: selection, to: catalog)
@@ -536,9 +536,12 @@ struct PersonItemsView: View {
       },
       contextMenuProvider: { card in timelineMenuEntries(card) },
       onRetry: { Task { await catalog.refresh() } }
-      // Focus enters on the header: the first poster is below the first screen, and landing
-      // on it opened the page scrolled, the name and the photo's top gone.
+      // Focus enters on the header's button: the first poster is below the first screen, and
+      // landing on it opened the page scrolled, the name and the photo's top gone.
     )
+    // A pick can leave too few titles for the grid's end to ask for the next page.
+    .onChange(of: narrowing) { _, _ in loadRestWhileNarrowed() }
+    .onChange(of: catalog.isLoadingMore) { _, _ in loadRestWhileNarrowed() }
     .infoPopup(Text("Information"), isPresented: $showingInfo) {
       PersonInfoPopupContent(name: resolvedPerson.name,
                              roles: roleTitle,
@@ -548,40 +551,126 @@ struct PersonItemsView: View {
     }
   }
 
-  /// Header, then sort and the type pull-down, then **one** chronological credits grid
-  /// (Kinopub + TMDB-only interleaved by year — no second rail).
+  /// The other platforms' page (Sasha, 2026-12-25): the header, the filters with their numbers,
+  /// «Скоро», and what is out under «Вышедшие», named only while «Скоро» stands over it. One
+  /// chronological grid, Кинопаб's and TMDB's titles together.
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "person-header", personMasthead)
-    // Sort only — Type chip is not implemented for person listings (Sasha, 2026-11-26).
-  let controls = TVSearchFilters.controls(catalog: catalog, includeType: false)
-    let creditsTitle = resolvedPerson.role == .actor ? "Acting".localized : "Directing".localized
+    let sort = TVSearchFilters.controlChips(catalog: catalog, includeType: false)
+    let controls = TVPageSection.chips(id: "filters", title: nil, chips: sort + narrowingChips)
     let cards = timelineCards
     if cards.isEmpty && (catalog.isLoading || !creditsResolved) {
-      return [header, controls, .placeholder(id: "credits", title: creditsTitle, kind: .poster, columns: 6, flow: .grid)]
+      return [header, controls, .placeholder(id: "credits", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
-    guard !cards.isEmpty else { return [header, controls] }
-    let credits = TVPageSection.posters(id: "credits", title: creditsTitle, flow: .grid, caption: .always,
-                                        loadsMore: catalog.hasMorePages, cards: cards)
-    // Under the whole grid, so not before its last page is in: rows would push it down.
-    guard !comingCards.isEmpty, !catalog.hasMorePages else { return [header, controls, credits] }
-    return [header, controls, credits,
-            .posters(id: "coming", title: "Coming soon".localized, count: comingCards.count.formatted(),
-                     caption: .always, cards: comingCards)]
+    var sections = [header, controls]
+    let coming = creditsResolved ? shownComing : []
+    if !coming.isEmpty {
+      sections.append(.posters(id: "coming", title: "Coming soon".localized, count: coming.count.formatted(),
+                               caption: .always, cards: coming))
+    }
+    if !cards.isEmpty {
+      sections.append(.posters(id: "credits", title: coming.isEmpty ? nil : "Person_Released".localized,
+                               count: coming.isEmpty ? nil : cards.count.formatted(),
+                               flow: .grid, caption: .always,
+                               loadsMore: catalog.hasMorePages, cards: cards))
+    }
+    return sections
   }
 
   private var personMasthead: TVPageMasthead {
-    let photoURL = photoCandidates.first
-    return TVPageMasthead(style: .person,
-                          title: resolvedPerson.name,
-                          detail: personDetail,
-                          biography: biography,
-                          photoURL: photoURL)
+    TVPageMasthead(style: .person,
+                   title: resolvedPerson.name,
+                   subtitle: roleTitle,
+                   details: lifeLines,
+                   biography: biography,
+                   portraits: photoCandidates.map { .init(url: $0, largeURL: Self.largePortraitURL($0)) },
+                   actions: headerButtons)
   }
 
-  /// Role, then place and birthday when metadata has them. The biography is its own
-  /// line under this, so this stays one short line.
-  private var personDetail: String {
-    ([roleTitle] + lifeLines).filter { !$0.isEmpty }.joined(separator: "  ")
+  private var topic: TopicFollow? { TopicFollow(person: resolvedPerson, photoURL: personMetadata.photo) }
+
+  private var headerButtons: [TVPageChip] {
+    var buttons: [TVPageChip] = []
+    if let topic {
+      let isFollowed = follows.contains(topic.id)
+      // A plus, then a checkmark, as `FollowTopicButton` has it. Not filled as there: a filled
+      // button on Apple TV is as white as the one under focus, and two looked focused at once.
+      buttons.append(TVPageChip(id: "follow", title: (isFollowed ? "Tracking" : "Track").localized,
+                                systemImage: isFollowed ? "checkmark" : "plus"))
+    }
+    if biography != nil {
+      buttons.append(TVPageChip(id: "biography", title: "Biography".localized))
+    }
+    return buttons
+  }
+
+  private func pressed(headerButton id: String) {
+    switch id {
+    case "follow":
+      // The notifications come on the devices that have them; the list goes there by iCloud.
+      if let topic { follows.toggle(topic) }
+    case "biography":
+      showingInfo = true
+    default:
+      break
+    }
+  }
+
+  // MARK: Filters
+
+  private static let partChip = "part", kindChip = "type", sourceChip = "source"
+  private static let everything = "all"
+
+  /// `narrowingMenus` as the page's pull-downs.
+  private var narrowingChips: [TVPageChip] {
+    guard creditsResolved else { return [] }
+    var chips: [TVPageChip] = []
+    if departments.count > 1 {
+      chips.append(narrowingChip(Self.partChip, symbol: "person", part: \.department,
+                                 choices: [nil] + departments.map(Optional.some),
+                                 optionID: { $0?.rawValue ?? Self.everything }, name: partTitle))
+    }
+    if hasBothKinds {
+      chips.append(narrowingChip(Self.kindChip, symbol: "movieclapper", part: \.kind,
+                                 choices: [nil, .movies, .series],
+                                 optionID: { $0?.rawValue ?? Self.everything },
+                                 name: { ($0?.titleKey ?? "All").localized }))
+    }
+    if kinopubConnected {
+      chips.append(narrowingChip(Self.sourceChip, symbol: "play.rectangle", part: \.source,
+                                 choices: PersonFilmography.Source.allCases,
+                                 optionID: \.rawValue, name: { $0.titleKey.localized }))
+    }
+    return chips
+  }
+
+  /// `choices`: the first narrows nothing.
+  private func narrowingChip<Value: Hashable>(
+    _ id: String, symbol: String, part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
+    choices: [Value], optionID: (Value) -> String, name: (Value) -> String
+  ) -> TVPageChip {
+    let picked = narrowing[keyPath: part]
+    let labels = narrowingLabels(part, choices: choices, name: name)
+    return TVPageChip(id: id, title: labels[picked] ?? "", systemImage: symbol,
+                      menu: .init(options: choices.map { .init(id: optionID($0), title: labels[$0] ?? "") },
+                                  selectedID: optionID(picked)),
+                      isActive: picked != choices.first)
+  }
+
+  /// False for a chip that is not one of these.
+  private func narrow(chip: String, option: String) -> Bool {
+    switch chip {
+    case Self.partChip: narrowing.department = PersonCreditRole(rawValue: option)
+    case Self.kindChip: narrowing.kind = PersonFilmography.Kind(rawValue: option)
+    case Self.sourceChip: narrowing.source = PersonFilmography.Source(rawValue: option) ?? .all
+    default: return false
+    }
+    return true
+  }
+
+  private func loadRestWhileNarrowed() {
+    guard narrowing != .init(), catalog.hasMorePages, let last = catalog.items.last else { return }
+    catalog.loadMoreContent(after: last)
   }
 
   private var tvStatus: TVPageStatus {
@@ -596,6 +685,9 @@ struct PersonItemsView: View {
       return .message((catalog.filter.hasActiveFilters
                        ? "Nothing Matches These Filters"
                        : "No Results").localized)
+    }
+    if creditsResolved, !allWorks.isEmpty, timelineCards.isEmpty, shownComing.isEmpty {
+      return .message("Nothing Matches These Filters".localized)
     }
     return .content
   }
@@ -729,20 +821,6 @@ struct PersonItemsView: View {
     portraitGalleryOpen = true
   }
 
-  /// The header's face at a size worth looking at full screen: the worker's portrait at
-  /// its widest, TMDB's at w780 (as the person's other photos).
-  static func largePortraitURL(_ url: URL) -> URL {
-    if url.path.hasSuffix("/img/person"),
-       var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-      components.queryItems = (components.queryItems ?? []).map {
-        $0.name == "w" ? URLQueryItem(name: "w", value: "1280") : $0
-      }
-      return components.url ?? url
-    }
-    return URL(string: url.absoluteString.replacingOccurrences(
-      of: #"/t/p/(w\d+|h\d+)/"#, with: "/t/p/w780/", options: .regularExpression)) ?? url
-  }
-
   /// The biography as the title page's synopsis: a few lines, the last fading into «ЕЩЁ»,
   /// the person's Info (whole text, facts, portraits) on a tap, as the title's synopsis
   /// opens its own. Its lines are kept while TMDB is asked, so the text coming in does not
@@ -840,11 +918,9 @@ struct PersonItemsView: View {
       if departments.count > 1 {
         narrowingMenu("Person_Department", symbol: "person", part: \.department,
                       compact: .init(showsCount: true),
-                      choices: [nil] + departments.map(Optional.some)) { role in
-          role.map { PersonRoleLine.title($0, gender: personMetadata.gender) } ?? "Person_Dept_All".localized
-        }
+                      choices: [nil] + departments.map(Optional.some), name: partTitle)
       }
-      if Set(allWorks.map(\.isSeries)).count > 1 {
+      if hasBothKinds {
         narrowingMenu("Type", symbol: "movieclapper", part: \.kind,
                       compact: .init(symbolUntilPicked: departments.count > 1, showsCount: departments.count <= 1),
                       choices: [nil, .movies, .series]) { kind in
@@ -874,10 +950,7 @@ struct PersonItemsView: View {
     choices: [Value], name: (Value) -> String
   ) -> some View {
     let picked = narrowing[keyPath: part]
-    let labels = choices.reduce(into: [Value: String]()) { labels, choice in
-      let count = narrowing.with(part, choice).cards(allWorks, roles: cardRoles).count
-      labels[choice] = "\(name(choice)) (\(count.formatted()))"
-    }
+    let labels = narrowingLabels(part, choices: choices, name: name)
     let short = compact.showsCount ? labels[picked] ?? "" : name(picked)
     return Menu {
       Picker(title, selection: Binding(get: { picked }, set: { narrowing[keyPath: part] = $0 })) {
@@ -907,14 +980,6 @@ struct PersonItemsView: View {
     .accessibilityValue(Text(verbatim: labels[picked] ?? ""))
     // The Sort beside it is glass; this one was a grey bordered capsule.
     .modifier(LibraryFilterGlassStyle(isProminent: picked != choices.first))
-  }
-
-  /// The parts this person has, most titles first.
-  private var departments: [PersonCreditRole] {
-    var counts: [PersonCreditRole: Int] = [:]
-    for roles in cardRoles.values { for role in roles { counts[role, default: 0] += 1 } }
-    return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
-      .map(\.key)
   }
 
   /// This person on Kinopoisk / TMDB.
@@ -960,6 +1025,34 @@ struct PersonItemsView: View {
   }
 #endif
 
+  /// What is to come under the filters picked.
+  private var shownComing: [MediaCard] { narrowing.cards(comingCards, roles: cardRoles) }
+
+  /// The parts this person has, most titles first.
+  private var departments: [PersonCreditRole] {
+    var counts: [PersonCreditRole: Int] = [:]
+    for roles in cardRoles.values { for role in roles { counts[role, default: 0] += 1 } }
+    return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+      .map(\.key)
+  }
+
+  private func partTitle(_ role: PersonCreditRole?) -> String {
+    role.map { PersonRoleLine.title($0, gender: personMetadata.gender) } ?? "Person_Dept_All".localized
+  }
+
+  /// There are both films and series to tell apart.
+  private var hasBothKinds: Bool { Set(allWorks.map(\.isSeries)).count > 1 }
+
+  /// Each choice of a pull-down with how many titles it leaves, the other picks staying.
+  private func narrowingLabels<Value: Hashable>(
+    _ part: WritableKeyPath<PersonFilmography.Narrowing, Value>, choices: [Value], name: (Value) -> String
+  ) -> [Value: String] {
+    choices.reduce(into: [:]) { labels, choice in
+      let count = narrowing.with(part, choice).cards(allWorks, roles: cardRoles).count
+      labels[choice] = "\(name(choice)) (\(count.formatted()))"
+    }
+  }
+
   /// TMDB is still being asked about the person: the header keeps room for what it adds.
   private var awaitingPerson: Bool {
     !personLoaded && resolvedPerson.tmdbPersonId != nil
@@ -974,6 +1067,20 @@ struct PersonItemsView: View {
                 resolvedPerson.photoFallbackURL, personMetadata.photo]
     for url in urls.compactMap({ $0 }) where !out.contains(url) { out.append(url) }
     return out
+  }
+
+  /// The header's face at a size worth looking at full screen: the worker's portrait at
+  /// its widest, TMDB's at w780 (as the person's other photos).
+  static func largePortraitURL(_ url: URL) -> URL {
+    if url.path.hasSuffix("/img/person"),
+       var components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+      components.queryItems = (components.queryItems ?? []).map {
+        $0.name == "w" ? URLQueryItem(name: "w", value: "1280") : $0
+      }
+      return components.url ?? url
+    }
+    return URL(string: url.absoluteString.replacingOccurrences(
+      of: #"/t/p/(w\d+|h\d+)/"#, with: "/t/p/w780/", options: .regularExpression)) ?? url
   }
 
   private var biography: String? {

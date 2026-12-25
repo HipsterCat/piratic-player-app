@@ -351,9 +351,9 @@ public extension TVUIKitMediaItem {
 }
 
 /// The block at the top of a catalog page, in the same collection as the grid so it
-/// scrolls away with it. One focus stop: a person shows name / role at rest and opens
-/// the biography when focused; a collection is the title plus the stats strip. The
-/// avatar image is not a separate control — the cell is.
+/// scrolls away with it. A collection is the title plus the stats strip, one focus stop.
+/// A person's is text and a photo that focus passes by: its buttons take it
+/// (`TVPagePersonHeaderCell`).
 public struct TVPageMasthead: Hashable, Sendable {
   public enum Style: Hashable, Sendable {
     case person
@@ -370,16 +370,30 @@ public struct TVPageMasthead: Hashable, Sendable {
     }
   }
 
+  public struct Portrait: Hashable, Sendable {
+    /// The copy the page before had on screen, drawn at once.
+    public let url: URL
+    /// The same photo at the header's size.
+    public let largeURL: URL
+
+    public init(url: URL, largeURL: URL) {
+      self.url = url
+      self.largeURL = largeURL
+    }
+  }
+
   public let style: Style
   public let title: String
-  /// A second line under the name — an original name, when one exists.
+  /// A second line under the name: a person's roles, a company's place.
   public let subtitle: String?
-  /// Role, place, age. One line.
-  public let detail: String?
-  /// Prose under the detail line. Empty until a biography is known; the cell opens
-  /// it only when focused, so a late metadata paint does not shove the grid.
+  /// A person's dates and birthplace, a line each.
+  public let details: [String]
+  /// A person's biography; the header shows its first lines.
   public let biography: String?
-  public let photoURL: URL?
+  /// A person's portraits, the first that loads is shown.
+  public let portraits: [Portrait]
+  /// A person's buttons, under the text. The first takes focus as the page opens.
+  public let actions: [TVPageChip]
   /// SF Symbol above a collection title. No plate behind it.
   public let symbolName: String?
   /// A studio's or a network's logo in the symbol's place. Its room is kept while it loads.
@@ -389,18 +403,20 @@ public struct TVPageMasthead: Hashable, Sendable {
   public init(style: Style,
               title: String,
               subtitle: String? = nil,
-              detail: String? = nil,
+              details: [String] = [],
               biography: String? = nil,
-              photoURL: URL? = nil,
+              portraits: [Portrait] = [],
+              actions: [TVPageChip] = [],
               symbolName: String? = nil,
               companyLogoURL: URL? = nil,
               stats: [Stat] = []) {
     self.style = style
     self.title = title
     self.subtitle = subtitle
-    self.detail = detail
+    self.details = details
     self.biography = biography
-    self.photoURL = photoURL
+    self.portraits = portraits
+    self.actions = actions
     self.symbolName = symbolName
     self.companyLogoURL = companyLogoURL
     self.stats = stats
@@ -429,6 +445,15 @@ public enum TVPageItem: Hashable {
   /// Hosted SwiftUI. `height` 0 means the cell measures itself.
   case hosted(id: String, height: CGFloat)
   case placeholder(Int)
+
+  /// Something in it takes focus: not a skeleton, nor a person's header without buttons.
+  var takesFocus: Bool {
+    switch self {
+    case .placeholder: return false
+    case .masthead(let header): return header.style != .person || !header.actions.isEmpty
+    default: return true
+    }
+  }
 
   /// Stable within one section. Two sections can hold the same card, so the page
   /// keys items by (section, item) — see `TVPageItemID`.
@@ -461,7 +486,7 @@ public enum TVPageItem: Hashable {
 /// that moves from a poster grid to a still grid (Library Following → Continue) is a
 /// new identity and is reloaded, not reconfigured into a different cell class.
 public enum TVPageRegistration: Hashable, Sendable {
-  case poster, still, person, chip, card, banner, hero, masthead, groupTitle, hosted
+  case poster, still, person, chip, card, banner, hero, masthead, personHeader, groupTitle, hosted
   case rating, reviews, review, fact, gallery, spec, track, company, scoreSummary
 }
 
@@ -715,7 +740,8 @@ public struct TVPageSection: Identifiable, Hashable {
                   caption: .never, items: [.hosted(id: id, height: height)])
   }
 
-  /// The scrolling header above a catalog. Focusable so Up from the grid reaches it;
+  /// The scrolling header above a catalog. Focusable so Up from the grid reaches it (a
+  /// person's by its buttons);
   /// entry focus still prefers the first poster when the page asks for that.
   public static func masthead(id: String, _ masthead: TVPageMasthead) -> TVPageSection {
     TVPageSection(id: id, title: nil, kind: .masthead, flow: .rail, columns: 1,
@@ -842,7 +868,7 @@ public struct TVPageSection: Identifiable, Hashable {
     // third of the screen made the portraits ~500 pt across, over the row below
     // (Sasha, 2026-10-11).
     case .person: return groupCell == .person ? .person : .card
-    case .masthead: return .masthead
+    case .masthead(let header): return header.style == .person ? .personHeader : .masthead
     case .feature: return .banner
     case .hero: return .hero
     case .hosted: return .hosted
@@ -861,7 +887,7 @@ public struct TVPageSection: Identifiable, Hashable {
     // lockup is sized to the column, and a third of the screen drew a face ~500 pt across
     // over the row below (Sasha, 2026-10-25). Only a row of people is a row of lockups.
     case .person: return sectionKind == .person ? .person : .card
-    case .masthead: return .masthead
+    case .masthead(let header): return header.style == .person ? .personHeader : .masthead
     case .feature: return .banner
     case .hero: return .hero
     case .hosted: return .hosted
