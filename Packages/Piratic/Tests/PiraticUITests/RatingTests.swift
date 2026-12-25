@@ -102,6 +102,8 @@ final class RatingTests: XCTestCase {
     XCTAssertEqual(shown.heroScores.map(\.source), [.myAnimeList])
     XCTAssertEqual(shown.heroScores.first?.displayScore, "9.2")
     XCTAssertEqual(scores.bannerScores().map(\.source), [.myAnimeList])
+    XCTAssertEqual(shown.aggregate?.value ?? 0, 9.24, accuracy: 0.001)
+    XCTAssertEqual(shown.totalVotes, 963_464)
     XCTAssertEqual(scores.detailLine().map(\.source), [.imdb, .kinopoisk])
     XCTAssertFalse(scores.filteringPosterSources(imdb: false, kinopoisk: false).hasDisplayableScore)
   }

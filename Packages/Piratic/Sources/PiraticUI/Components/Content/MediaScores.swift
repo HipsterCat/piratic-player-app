@@ -239,11 +239,16 @@ public struct MediaScores: Hashable, Codable, Sendable {
 
   /// Vote counts that are actually present (> 0).
   public var totalVotes: Int {
-    inputs.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)
+    if let service { return service.votes ?? 0 }
+    return inputs.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)
   }
 
-  /// Our weighted aggregate, or nil when no enabled source rated the title.
-  public var aggregate: Rating? { Rating(scores: self) }
+  /// Our weighted aggregate, or nil when no enabled source rated the title. On a service's
+  /// page it is that service's score alone, like the line under the card.
+  public var aggregate: Rating? {
+    if let service { return Rating(imdb: service.score, kinopoisk: nil) }
+    return Rating(scores: self)
+  }
 
   public func aggregate(weights: RatingWeights) -> Rating? {
     Rating(scores: self, weights: weights)
