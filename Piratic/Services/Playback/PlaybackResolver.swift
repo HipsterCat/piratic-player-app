@@ -172,6 +172,9 @@ final class PlaybackResolver {
   /// What the servers were last asked for.
   @ObservationIgnored
   var serverIDs: MediaServerIDs?
+  /// Answers about to join `lampacFacts`.
+  @ObservationIgnored
+  var lampacAnswers: [String: LampacSourceFacts] = [:]
   /// The server `lampacFacts` came from.
   @ObservationIgnored
   var lampacFactsServer: LampacServer?

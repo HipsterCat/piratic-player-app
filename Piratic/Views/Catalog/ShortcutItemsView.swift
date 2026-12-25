@@ -384,6 +384,24 @@ struct UnfinishedListView: View {
     }
   }
 
+  /// Followed series live in Subscriptions, so Series here is only the abandoned ones,
+  /// and each half speaks for itself (Sasha, 2026-12-25).
+  private var emptyTitle: LocalizedStringKey {
+    switch kind.wrappedValue {
+    case .all: "Library_EmptyContinue"
+    case .series: "Library_EmptyUnfinishedSeries"
+    case .movies: "Library_EmptyUnfinishedMovies"
+    }
+  }
+
+  private var emptyMessage: String {
+    switch kind.wrappedValue {
+    case .all: "Library_EmptyContinueMessage".localized
+    case .series: "Library_EmptyUnfinishedSeriesMessage".localized
+    case .movies: "Library_EmptyUnfinishedMoviesMessage".localized
+    }
+  }
+
   var body: some View {
     content
       .pullToRefresh { await reloadFromServer() }
@@ -447,9 +465,9 @@ struct UnfinishedListView: View {
                       onRetry: { Task { await load() } })
         .pageStateScrollRoot()
     } else if cards.isEmpty {
-      UnavailableView(title: "Library_EmptyContinue",
+      UnavailableView(title: emptyTitle,
                       systemImage: "play.circle",
-                      message: "Library_EmptyContinueMessage".localized,
+                      message: emptyMessage,
                       takesFocus: true)
         .pageStateScrollRoot()
     } else {

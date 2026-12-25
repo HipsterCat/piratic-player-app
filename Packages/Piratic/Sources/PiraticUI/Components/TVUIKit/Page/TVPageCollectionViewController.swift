@@ -1362,8 +1362,15 @@ public final class TVPageCollectionViewController: UIViewController {
     // The screen's height, not the collection's: with the sidebar the host keeps the safe
     // area and the collection reaches the window's edges only after `extendToWindow`. A
     // hero sized from the first, shorter pass was drawn 157 pt too high, then moved down.
-    let screen = view.window?.bounds.height ?? UIScreen.main.bounds.height
+    let screen = view.window?.bounds.height ?? sceneScreenHeight ?? collectionView.bounds.height
     return max((screen * Self.heroFold).rounded() - collectionView.adjustedContentInset.top, 1)
+  }
+
+  /// The screen's height for a layout pass that runs before the page is in a window.
+  private var sceneScreenHeight: CGFloat? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    return scene?.screen.bounds.height
   }
 
   /// Entry focus is a poster, once the grid has real cells. A sort chip is the first
