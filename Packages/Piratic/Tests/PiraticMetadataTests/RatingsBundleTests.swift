@@ -326,7 +326,7 @@ final class RatingsBundleTests: XCTestCase {
   /// Kinopoisk's route failed on the worker, IMDb's said the title has no score.
   func testAFailedRouteIsNotAMissingScore() async {
     let bundle = RatingsBundle(answers: ["imdb": .init(status: 404, body: Data("null".utf8))], failed: ["kinopoisk"])
-    let source = KinopoiskLiveRatingsSource(configuration: MetadataConfiguration())
+    let source = KinopoiskLiveRatingsSource(configuration: MetadataConfiguration(proxyBaseURL: base))
     let part = await source.bundlePart(bundle, identity: matrix)
     XCTAssertEqual(part.scoreStates, [.kinopoisk: .unanswered])
   }
