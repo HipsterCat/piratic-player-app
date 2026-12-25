@@ -167,7 +167,7 @@ extension MediaServerCopy {
           voice?.name.flatMap({ LampacVoiceLabel.originalLanguage($0) }) == nil,
           voices.filter({ $0.language == "ru" && !$0.isCommentary }).count == 1 else { return said }
     said?.studio = Self.studio(inRelease: release)
-    said?.voicing = said?.voicing ?? LampacVoiceLabel.kindTag(release)
+    if said?.voicing == nil { said?.voicing = LampacVoiceLabel.kindTag(release) }
     return said
   }
 

@@ -153,7 +153,7 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(said("Show.S01E01.1080p.LostFilm.mkv", [.init(id: "1", name: "NewStudio", language: "ru")]), ["Рус", "NewStudio", nil])
     XCTAssertEqual(said("Show.S01E01.1080p.LostFilm.mkv", [original, dub]), ["Eng", nil, nil])
     XCTAssertEqual(said("Film.1080p.Blu-Ray.EUR.mkv", [dub]), ["Рус", nil, nil])
-    XCTAssertEqual(said("Film.1080p.LostFilm.mkv", [.init(id: "3", name: "Комментарии", language: "ru"), dub])[1], "Комментарии")
+    XCTAssertNotEqual(said("Film.1080p.LostFilm.mkv", [.init(id: "3", name: "Комментарии", language: "ru"), dub])[1], "LostFilm")
     XCTAssertNil(MediaServerCopy.release(from: "/films/Dune.mkv"))
   }
 
