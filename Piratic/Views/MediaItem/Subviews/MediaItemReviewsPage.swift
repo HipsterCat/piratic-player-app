@@ -272,7 +272,8 @@ struct MediaItemRatingsAndReviewsPage: View {
       consensusCard(.rottenTomatoesAudience).transition(edge).columnFlow(side, rank: 2)
     }
     // Kinopoisk's reviews and Trakt's comments are viewers' words (Sasha, 2026-11-29).
-    if let insights = payload.reviewInsights, !insights.isEmpty {
+    // They sit in Trakt's own card; alone only when Trakt sent no score to make one.
+    if traktScore == nil, let insights = traktInsights {
       ReviewInsightsCard(insights: insights).transition(edge).columnFlow(.any, rank: 3)
     }
   }
@@ -343,7 +344,7 @@ struct MediaItemRatingsAndReviewsPage: View {
 
   private func sourceCards(order: [MediaScoreLogo.Source]) -> [SourceCard] {
     var cards: [SourceCard] = []
-    if traktScore != nil && (!payload.traktDistribution.isEmpty || payload.audienceStats != nil) {
+    if traktScore != nil && hasTraktDetails {
       cards.append(.trakt)
     }
     if payload.externalRatings.contains(where: { $0.kind == .douban }) { cards.append(.douban) }
@@ -368,27 +369,35 @@ struct MediaItemRatingsAndReviewsPage: View {
         TraktDistributionCard(score: trakt,
                               distribution: payload.traktDistribution,
                               stats: payload.audienceStats,
+                              insights: traktInsights,
                               afterCredits: payload.hasAfterCreditsScene == true,
-                              duringCredits: payload.hasDuringCreditsScene == true)
+                              duringCredits: payload.hasDuringCreditsScene == true,
+                              url: pageURL(.trakt))
       }
     case .douban:
       if let douban = payload.externalRatings.first(where: { $0.kind == .douban }) {
-        DoubanStatsCard(score: douban, stats: payload.doubanStats)
+        DoubanStatsCard(score: douban, stats: payload.doubanStats, url: pageURL(.douban))
       }
     case .myShows:
       if let myShows = payload.externalRatings.first(where: { $0.kind == .myShows }) {
-        MyShowsStatsCard(score: myShows, stats: payload.myShowsStats)
+        MyShowsStatsCard(score: myShows, stats: payload.myShowsStats, url: pageURL(.myShows))
       }
     case .imdb:
       if let imdb = scores.first(where: { $0.logo == .imdb && $0.value != nil }) {
-        SourceBarsCard(name: "IMDb", score: imdb.display, votes: imdb.votes,
-                       bars: payload.imdbDistribution, tint: .yellow)
+        SourceBarsCard(name: "IMDb", logo: .imdb, score: imdb.display, votes: imdb.votes,
+                       bars: payload.imdbDistribution, tint: .yellow, url: imdb.url)
       }
     case .bars(let kind):
       if let rating = payload.externalRatings.first(where: { $0.kind == kind }), let bars = rating.distribution {
-        SourceBarsCard(rating: rating, bars: bars)
+        SourceBarsCard(rating: rating, logo: card.logo, bars: bars, url: pageURL(card.logo))
       }
     }
+  }
+
+  /// The title's page on that site: a source's card opens what its row in the list opens
+  /// (Sasha, 2026-12-25).
+  private func pageURL(_ logo: MediaScoreLogo.Source) -> URL? {
+    scores.first { $0.logo == logo }?.url
   }
 
   private func hasConsensus(_ kind: ExternalRating.Kind) -> Bool {
@@ -405,7 +414,7 @@ struct MediaItemRatingsAndReviewsPage: View {
         : (rating.value >= 90 ? .rottenTomatoesAudienceVerified
            : rating.value >= 40 ? .rottenTomatoesAudienceUpright : .rottenTomatoesAudienceSpilled)
       ConsensusCard(title: kind == .rottenTomatoes ? "MediaItem_RTCriticsConsensus" : "MediaItem_RTAudienceSays",
-                    logo: logo, text: text)
+                    logo: logo, text: text, url: pageURL(logo))
     }
   }
 
@@ -444,25 +453,27 @@ struct MediaItemRatingsAndReviewsPage: View {
         }
         // Trakt's side of the title: how its votes fall, what its users do with it, and
         // what its reviews praise and fault (Sasha, 2026-11-09).
-        if let trakt = traktScore, !payload.traktDistribution.isEmpty || payload.audienceStats != nil {
+        if let trakt = traktScore, hasTraktDetails {
           TraktDistributionCard(score: trakt,
                                 distribution: payload.traktDistribution,
                                 stats: payload.audienceStats,
+                                insights: traktInsights,
                                 afterCredits: payload.hasAfterCreditsScene == true,
-                                duringCredits: payload.hasDuringCreditsScene == true)
+                                duringCredits: payload.hasDuringCreditsScene == true,
+                                url: pageURL(.trakt))
         }
         if let douban = payload.externalRatings.first(where: { $0.kind == .douban }) {
-          DoubanStatsCard(score: douban, stats: payload.doubanStats)
+          DoubanStatsCard(score: douban, stats: payload.doubanStats, url: pageURL(.douban))
         }
         if let myShows = payload.externalRatings.first(where: { $0.kind == .myShows }) {
-          MyShowsStatsCard(score: myShows, stats: payload.myShowsStats)
+          MyShowsStatsCard(score: myShows, stats: payload.myShowsStats, url: pageURL(.myShows))
         }
         if traktScore == nil, let stats = payload.audienceStats {
           AudienceStatsCard(stats: stats,
                             afterCredits: payload.hasAfterCreditsScene == true,
                             duringCredits: payload.hasDuringCreditsScene == true)
         }
-        if let insights = payload.reviewInsights, !insights.isEmpty {
+        if traktScore == nil, let insights = traktInsights {
           ReviewInsightsCard(insights: insights)
         }
         if let summary = payload.summary, !summary.isEmpty, !reviews.isEmpty {
@@ -476,6 +487,15 @@ struct MediaItemRatingsAndReviewsPage: View {
     }
     .platformNavigationTitle(payload.item.displayTitle)
     .background(Color.Piratic.background.ignoresSafeArea())
+  }
+
+  private var traktInsights: ReviewInsights? {
+    payload.reviewInsights.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
+  /// Trakt has something to say past its number, so it gets a card.
+  private var hasTraktDetails: Bool {
+    !payload.traktDistribution.isEmpty || payload.audienceStats != nil || traktInsights != nil
   }
 
   private var traktScore: ExternalRating? {
@@ -1056,8 +1076,11 @@ struct TraktDistributionCard: View {
   /// What Trakt's users did with the title, under the score as Douban's are — one card
   /// per source (Sasha, 2026-11-28).
   var stats: AudienceStats? = nil
+  /// What its comments praise and fault: Trakt's words, so in Trakt's card (Sasha, 2026-12-25).
+  var insights: ReviewInsights? = nil
   var afterCredits = false
   var duringCredits = false
+  var url: URL? = nil
 
   /// Trakt's ten scores folded into five bars.
   private var buckets: [Double] {
@@ -1069,12 +1092,18 @@ struct TraktDistributionCard: View {
 
   var body: some View {
     RatingDistributionCard(title: "MediaItem_TraktRatingTitle",
+                           logo: .trakt,
+                           url: url,
                            score: "\(Int((score.value * 10).rounded()))%",
                            votes: score.votes,
                            buckets: distribution.isEmpty ? [] : buckets,
                            tint: .purple) {
       if let stats {
         AudienceStatsTiles(stats: stats, afterCredits: afterCredits, duringCredits: duringCredits)
+      }
+      if let insights {
+        ReviewInsightsGroups(insights: insights)
+          .padding(.top, 2)
       }
     }
   }
@@ -1092,21 +1121,27 @@ struct TraktDistributionCard: View {
 /// AniList's ten (10…100), Crunchyroll's five stars (Sasha, 2026-12-06).
 struct SourceBarsCard: View {
   let name: String
+  let logo: MediaScoreLogo.Source
   let score: String
   let votes: Int?
   let bars: [Int]
   let tint: Color
+  let url: URL?
   var labelStep = 1
 
-  init(name: String, score: String, votes: Int?, bars: [Int], tint: Color) {
+  init(name: String, logo: MediaScoreLogo.Source, score: String, votes: Int?, bars: [Int], tint: Color, url: URL?) {
     self.name = name
+    self.logo = logo
+    self.url = url
     self.score = score
     self.votes = votes
     self.bars = bars
     self.tint = tint
   }
 
-  init(rating: ExternalRating, bars: [Int]) {
+  init(rating: ExternalRating, logo: MediaScoreLogo.Source, bars: [Int], url: URL?) {
+    self.logo = logo
+    self.url = url
     switch rating.kind {
     case .aniList:
       name = "AniList"; score = "\(Int(rating.value.rounded()))%"; tint = .blue; labelStep = 10
@@ -1123,6 +1158,8 @@ struct SourceBarsCard: View {
 
   var body: some View {
     RatingDistributionCard(title: Text(String(format: "MediaItem_SourceRatingTitle".localized, name)),
+                           logo: logo,
+                           url: url,
                            score: score,
                            votes: votes,
                            buckets: bars.map(Double.init),
@@ -1131,21 +1168,79 @@ struct SourceBarsCard: View {
   }
 }
 
+/// A card about one site's scores: the whole card opens the title's page there. With no page
+/// to open (no id, no search) it is a plain card.
+private struct SourceLinkCard<Content: View>: View {
+  let url: URL?
+  @ViewBuilder var content: Content
+
+  @Environment(\.openURL) private var openURL
+  @State private var isHovered = false
+
+  var body: some View {
+    if let url {
+      BlockCard(.interactive { openURL(url) }) {
+        content.environment(\.sourceLinkIsHovered, isHovered)
+      }
+      .onHover { inside in
+        withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+      }
+      .accessibilityAddTraits(.isLink)
+    } else {
+      BlockCard { content }
+    }
+  }
+}
+
+private extension EnvironmentValues {
+  @Entry var sourceLinkIsHovered: Bool = false
+}
+
+/// The heading of a site's card: its mark, what the card is, and the arrow of a card that
+/// opens the site. The arrow shows as on «Где смотреть»: under the pointer, with the
+/// keyboard's focus, or held down.
+private struct SourceCardHeading: View {
+  let title: Text
+  let logo: MediaScoreLogo.Source
+  let isLink: Bool
+
+  @ScaledMetric(relativeTo: .body) private var markHeight: CGFloat = 18
+  @Environment(\.sourceLinkIsHovered) private var isHovered
+
+  var body: some View {
+    HStack(spacing: 8) {
+      MediaScoreLogo(logo, height: markHeight, style: .compact)
+        .accessibilityHidden(true)
+      title
+        .foregroundStyle(.secondary)
+      if isLink {
+        Spacer(minLength: 0)
+        CardPressReader { pressed in
+          CardFocusReader { focused in
+            Image(systemName: "arrow.up.right")
+              .font(TypeScale.rowChevron)
+              .foregroundStyle(.secondary)
+              .opacity(isHovered || focused || pressed ? 0.7 : 0)
+          }
+        }
+        .accessibilityHidden(true)
+      }
+    }
+    .font(TypeScale.detailBody.weight(.semibold))
+  }
+}
+
 /// Rotten Tomatoes' Critics Consensus / Audience Says: its mark, the heading, the line.
 struct ConsensusCard: View {
   let title: LocalizedStringKey
   let logo: MediaScoreLogo.Source
   let text: String
+  var url: URL? = nil
 
   var body: some View {
-    BlockCard {
+    SourceLinkCard(url: url) {
       VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 8) {
-          MediaScoreLogo(logo, height: 20, style: .compact)
-          Text(title)
-            .font(TypeScale.detailBody.weight(.semibold))
-            .foregroundStyle(.secondary)
-        }
+        SourceCardHeading(title: Text(title), logo: logo, isLink: url != nil)
         Text(verbatim: text)
           .font(TypeScale.detailBody)
           .foregroundStyle(Color.Piratic.text)
@@ -1161,6 +1256,8 @@ struct ConsensusCard: View {
 /// own five, IMDb's and film.ru's ten, AniList's 10…100.
 struct RatingDistributionCard<Footer: View>: View {
   let title: Text
+  let logo: MediaScoreLogo.Source
+  var url: URL? = nil
   let score: String
   let votes: Int?
   /// Votes or shares per bar, lowest score first; only their proportions matter.
@@ -1177,11 +1274,9 @@ struct RatingDistributionCard<Footer: View>: View {
     let layout = dynamicTypeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
       : AnyLayout(HStackLayout(alignment: .bottom, spacing: 24))
-    BlockCard {
+    SourceLinkCard(url: url) {
       VStack(alignment: .leading, spacing: 12) {
-        title
-          .font(TypeScale.detailBody.weight(.semibold))
-          .foregroundStyle(.secondary)
+        SourceCardHeading(title: title, logo: logo, isLink: url != nil)
         layout {
           VStack(alignment: .leading, spacing: 4) {
             Text(verbatim: score)
@@ -1195,7 +1290,8 @@ struct RatingDistributionCard<Footer: View>: View {
           }
           .fixedSize()
           if !buckets.isEmpty {
-            RatingBarsChart(buckets: buckets, tint: tint, labelStep: labelStep)
+            RatingBarsChart(buckets: buckets, tint: tint, labelStep: labelStep,
+                            alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
           }
         }
         footer
@@ -1211,10 +1307,13 @@ private struct RatingBarsChart: View {
   let buckets: [Double]
   let tint: Color
   let labelStep: Int
+  /// The side of the card the bars stand at: its trailing edge beside the score, so the last
+  /// bars of all the cards line up (Sasha, 2026-12-25), the leading one under it.
+  let alignment: HorizontalAlignment
 
   /// Bar width as a share of its slot: Douban's five read as before, IMDb's ten get the
   /// tighter gaps they need on a phone.
-  private static let barShare = 0.76
+  nonisolated private static let barShare = 0.76
   /// Plot height, and the stub a bar with any votes keeps so it never vanishes.
   private static let plotHeight: CGFloat = 72
   private static let stubHeight: CGFloat = 6
@@ -1259,7 +1358,13 @@ private struct RatingBarsChart: View {
     .chartPlotStyle { $0.frame(height: Self.plotHeight) }
     // Five bars as wide as they were (56 pt each, 10 pt apart), not stretched across an iPad.
     .frame(maxWidth: CGFloat(buckets.count) * 66)
-    .frame(maxWidth: .infinity)
+    // Half the gap beside the end bar is the plot's own: out of the way, so the bar itself
+    // meets the card's edge whether there are five or ten of them.
+    .visualEffect { [count = buckets.count, alignment] content, proxy in
+      let gap = proxy.size.width / CGFloat(max(count, 1)) * (1 - Self.barShare) / 2
+      return content.offset(x: alignment == .trailing ? gap : -gap)
+    }
+    .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
   }
 
   /// The ends keep their labels first; the rest fill in where they fit.
@@ -1294,19 +1399,9 @@ private struct RatingBarsChart: View {
 }
 
 extension RatingDistributionCard {
-  init(title: LocalizedStringKey, score: String, votes: Int?, buckets: [Double], tint: Color,
-       @ViewBuilder footer: () -> Footer) {
-    self.init(title: Text(title), score: score, votes: votes, buckets: buckets, tint: tint, footer: footer)
-  }
-}
-
-extension RatingDistributionCard where Footer == EmptyView {
-  init(title: LocalizedStringKey, score: String, votes: Int?, buckets: [Double], tint: Color) {
-    self.init(title: Text(title), score: score, votes: votes, buckets: buckets, tint: tint) { EmptyView() }
-  }
-
-  init(title: Text, score: String, votes: Int?, buckets: [Double], tint: Color) {
-    self.init(title: title, score: score, votes: votes, buckets: buckets, tint: tint) { EmptyView() }
+  init(title: LocalizedStringKey, logo: MediaScoreLogo.Source, url: URL?, score: String, votes: Int?,
+       buckets: [Double], tint: Color, @ViewBuilder footer: () -> Footer) {
+    self.init(title: Text(title), logo: logo, url: url, score: score, votes: votes, buckets: buckets, tint: tint, footer: footer)
   }
 }
 
@@ -1315,6 +1410,7 @@ extension RatingDistributionCard where Footer == EmptyView {
 struct MyShowsStatsCard: View {
   let score: ExternalRating
   let stats: MyShowsStats?
+  var url: URL? = nil
 
   private var counts: [(symbol: String, title: LocalizedStringKey, value: Int)] {
     guard let stats else { return [] }
@@ -1330,6 +1426,8 @@ struct MyShowsStatsCard: View {
 
   var body: some View {
     RatingDistributionCard(title: "MediaItem_MyShowsRatingTitle",
+                           logo: .myShows,
+                           url: url,
                            score: String(format: "%.1f", score.value),
                            votes: score.votes,
                            buckets: [],
@@ -1363,6 +1461,7 @@ struct MyShowsStatsCard: View {
 struct DoubanStatsCard: View {
   let score: ExternalRating
   let stats: DoubanStats?
+  var url: URL? = nil
 
   private var counts: [(symbol: String, title: LocalizedStringKey, value: Int)] {
     guard let stats else { return [] }
@@ -1379,6 +1478,8 @@ struct DoubanStatsCard: View {
 
   var body: some View {
     RatingDistributionCard(title: "MediaItem_DoubanRatingTitle",
+                           logo: .douban,
+                           url: url,
                            score: String(format: "%.1f", score.value),
                            votes: score.votes,
                            buckets: stats?.shares ?? [],
@@ -1492,29 +1593,33 @@ struct AudienceStatsTiles: View {
   }
 }
 
-/// What a title's reviews praise and fault, as Trakt sums them up. Its phrases are
-/// English; they are shown as written, with where they come from.
+/// What a title's reviews praise and fault, on a card of its own: Trakt sent no score, so
+/// there is no Trakt card to hold it, nor a page to open.
 struct ReviewInsightsCard: View {
   let insights: ReviewInsights
-
-  @ScaledMetric(relativeTo: .body) private var markHeight: CGFloat = 18
 
   var body: some View {
     BlockCard {
       VStack(alignment: .leading, spacing: 14) {
         // Where it comes from is the title, Trakt's mark first: no footnote under the list
         // (Sasha, 2026-11-30).
-        HStack(spacing: 8) {
-          MediaScoreLogo(.trakt, height: markHeight, style: .color)
-            .accessibilityHidden(true)
-          Text("MediaItem_ReviewInsightsTitle")
-        }
-        .font(TypeScale.detailBody.weight(.semibold))
-        .foregroundStyle(.secondary)
-        group("MediaItem_ReviewInsightsGood", symbol: "plus.circle.fill", tint: .green, points: insights.good)
-        group("MediaItem_ReviewInsightsBad", symbol: "minus.circle.fill", tint: .red, points: insights.bad)
+        SourceCardHeading(title: Text("MediaItem_ReviewInsightsTitle"), logo: .trakt, isLink: false)
+        ReviewInsightsGroups(insights: insights)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+/// «Хвалят» and «Ругают», as Trakt sums its comments up. Its phrases are English; they are
+/// shown as written.
+private struct ReviewInsightsGroups: View {
+  let insights: ReviewInsights
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      group("MediaItem_ReviewInsightsGood", symbol: "plus.circle.fill", tint: .green, points: insights.good)
+      group("MediaItem_ReviewInsightsBad", symbol: "minus.circle.fill", tint: .red, points: insights.bad)
     }
   }
 

@@ -12,6 +12,7 @@
 
 import SwiftUI
 import XCTest
+import PiraticMetadata
 @testable import Piratic
 @testable import PiraticUI
 
@@ -38,11 +39,36 @@ final class RatingBarsLayoutTests: XCTestCase {
     }
   }
 
+  /// What Trakt's comments praise and fault is in Trakt's card, under its numbers (Sasha, 2026-12-25).
+  func testTraktCardHoldsItsInsights() throws {
+    let insights = ReviewInsights(good: ["Stunning visuals and animation"], bad: ["Plot sometimes deteriorates"],
+                                  commentCount: 20)
+    func card(_ insights: ReviewInsights?) -> some View {
+      TraktDistributionCard(score: ExternalRating(kind: .trakt, value: 8.2, votes: 739),
+                            distribution: [1: 5, 6: 60, 8: 250, 10: 320],
+                            stats: AudienceStats(watchers: 3_100, plays: 3_500, collectors: 0, comments: 20,
+                                                 lists: 1_900, votes: 739, favorited: 118),
+                            insights: insights,
+                            url: URL(string: "https://trakt.tv/"))
+    }
+    for width in widths {
+      let without = try snapshot(card(nil), width: width, size: .large, name: "trakt-bare")
+      let with = try snapshot(card(insights), width: width, size: .large, name: "trakt")
+      XCTAssertGreaterThan(with, without + 60, "Trakt's insights are not in its card at \(width) pt")
+    }
+  }
+
   /// The card's height at this width and text size.
   private func render(buckets: [Double], labelStep: Int, width: CGFloat, size: DynamicTypeSize,
                       name: String) throws -> CGFloat {
-    let card = RatingDistributionCard(title: Text(verbatim: "Оценки IMDb"), score: "6.3", votes: 9_499,
+    let card = RatingDistributionCard(title: Text(verbatim: "Оценки IMDb"), logo: .imdb,
+                                      url: URL(string: "https://www.imdb.com/"), score: "6.3", votes: 9_499,
                                       buckets: buckets, tint: .yellow, labelStep: labelStep) { EmptyView() }
+    return try snapshot(card, width: width, size: size, name: name)
+  }
+
+  private func snapshot(_ card: some View, width: CGFloat, size: DynamicTypeSize, name: String) throws -> CGFloat {
+    let card = card
       .frame(width: width)
       .environment(\.dynamicTypeSize, size)
       .environment(\.colorScheme, .dark)
