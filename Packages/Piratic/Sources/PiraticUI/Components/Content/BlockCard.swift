@@ -326,6 +326,8 @@ public struct BlockRail<Content: View>: View {
       // the next section read the same under a block rail as under a shelf.
       .padding(.vertical, Metrics.focusPadding)
     }
+    // Glass capsules throw a shadow past the rail's own height.
+    .scrollClipDisabled(compactArrows)
     .horizontalPagingArrows(compact: compactArrows)
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Aligning to the cards lands a card edge at the inset instead of stopping mid-card.
