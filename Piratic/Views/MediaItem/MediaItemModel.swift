@@ -1603,6 +1603,13 @@ final class MediaItemModel: PlaybackTitle {
       || (mediaItem.createdAt == 0 && (mediaItem.imdb ?? 0) == 0 && (mediaItem.kinopoisk ?? 0) == 0)
   }
 
+  /// Painted from a stand-in (never one of Кинопаб's own cards, which are dated), with no
+  /// files or episodes in it: Play has nothing to start until the details come.
+  var playAwaitsDetails: Bool {
+    guard !isExternal, hasPaintedItem, !itemLoaded, !kinopubDetailsMissing, !loadFailed else { return false }
+    return mediaItem.createdAt == 0 && (mediaItem.videos?.isEmpty ?? true) && (mediaItem.seasons?.isEmpty ?? true)
+  }
+
   /// **A page opened by its id alone does not wait for Кинопаб either**: the worker names the
   /// title beside `/v1/items`. Asked only once that call had failed, it left the page plain
   /// black for as long as Кинопаб took: a title opened from search (Sasha, 2026-12-25).

@@ -434,6 +434,7 @@ final class SectionStateTests: XCTestCase {
     XCTAssertFalse(model.itemLoaded)
     XCTAssertEqual(model.mediaItem.title, "Видения / Visions")
     XCTAssertEqual(model.mediaItem.imdb, 13_622_982)
+    XCTAssertTrue(model.playAwaitsDetails, "Play waits in its place: a stand-in has nothing to play")
     model.cancelPageLoads()
   }
 

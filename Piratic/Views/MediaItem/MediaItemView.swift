@@ -1425,6 +1425,7 @@ struct MediaItemView: View {
                             isInWatchlist: itemModel.hero.isInWatchlist,
                             onToggleWatchlist: { itemModel.toggleWatchlist() },
                             awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
+                            playAwaitsDetails: itemModel.playAwaitsDetails,
                             primaryEpisodeSchedule: itemModel.primaryEpisodeSchedule,
                             seasonLabels: itemModel.seasons.seasonLabels,
                             downloadPhase: itemModel.downloadPhase,
