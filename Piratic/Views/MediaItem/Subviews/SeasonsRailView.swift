@@ -4112,6 +4112,10 @@ extension SeasonsRailView {
         }
     }
 
+    private static func episodeCount(_ tab: SeasonTab, _ metadata: TitleMetadata) -> Int? {
+      metadata.seasonSummaries.first { $0.seasonNumber == tab.first }?.episodeCount
+    }
+
     /// The season that is on now: the next episode's, else the last one out.
     static func openingTab(_ tabs: [SeasonTab], _ metadata: TitleMetadata) -> SeasonTab? {
       let out = tabs.filter { $0.status == .available }
@@ -4128,7 +4132,7 @@ extension SeasonsRailView {
         } else {
           SeasonTabStrip(tabs: tabs, selectedID: Self.openingTab(tabs, metadata)?.id, inset: pageInset,
                          title: tabs.count == 1 ? SeasonText(tabs[0].first).formatted(.long) : nil,
-                         count: tabs.count == 1 ? tabs[0].episodeCount.map(String.init) : nil,
+                         count: tabs.count == 1 ? Self.episodeCount(tabs[0], metadata).map(String.init) : nil,
                          onSelect: { _ in })
         }
         ScrollView(.horizontal, showsIndicators: false) {
