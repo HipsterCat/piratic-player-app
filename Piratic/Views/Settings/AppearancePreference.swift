@@ -153,11 +153,11 @@ enum TitlePageBackgroundStyle: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
-  /// Localized label for non-SwiftUI chrome (TVSettingKit formatters).
-  var localizedTitle: String {
+  /// Short label for the tvOS settings: a row there fits its title and one word.
+  var shortTitle: String {
     switch self {
-    case .blurred: return String(localized: "TitlePageBackground_Blurred")
-    case .colors: return String(localized: "TitlePageBackground_Colors")
+    case .blurred: return String(localized: "TitlePageBackground_Blurred_Short")
+    case .colors: return String(localized: "TitlePageBackground_Colors_Short")
     case .none: return String(localized: "TitlePageBackground_None")
     }
   }

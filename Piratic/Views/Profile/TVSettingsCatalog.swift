@@ -1159,7 +1159,7 @@ final class TVSettingsCatalog {
                kind: .choice(key: "titlePageBackground",
                              values: TitlePageBackgroundStyle.allCases.map { $0.rawValue as NSString },
                              label: { value in
-                               (value as? String).flatMap(TitlePageBackgroundStyle.init(rawValue:))?.localizedTitle
+                               (value as? String).flatMap(TitlePageBackgroundStyle.init(rawValue:))?.shortTitle
                              })),
         TSKRow(title: "Вкладки и Главная",
                description: "Включение, отключение и сортировка вкладок верхнего меню и секций Главной страницы.",

@@ -564,15 +564,17 @@ private struct PageBackdropLayer: View {
 
       // The details: one flat tint of the appearance over the blur, so the sections'
       // text (which follows the appearance there) reads in light and dark alike. The mesh
-      // is dark by itself; «Без фона» is the system background and nothing else.
+      // is dark by itself.
       detailsTint
         .opacity(inDetails ? 1 : 0)
     }
+    // «Без фона»: the whole backdrop goes, and the system background under it shows
+    // (`Color.Piratic.background` is clear on tvOS, so it cannot cover the picture).
+    .opacity(inDetails && plainDetails ? 0 : 1)
     .animation(PageBackdropHost.crossfade, value: palette)
   }
 
   private var detailsTint: Color {
-    if plainDetails { return Color.Piratic.background }
     guard colorScheme == .dark else { return .white.opacity(0.62) }
     return meshColors == nil ? .black.opacity(0.45) : .clear
   }
