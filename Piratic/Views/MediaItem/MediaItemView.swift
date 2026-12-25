@@ -437,7 +437,8 @@ struct MediaItemView: View {
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let resolved, !Task.isCancelled else { return }
         if AmbientTrailerURL.isExpired(resolved.url) { return }
-        trailer.start(url: resolved.url, itemID: item.id, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+        trailer.start(url: resolved.url, itemID: item.id, hasSound: resolved.hasSound, resumeAt: resolved.startAt,
+                      alternatives: resolved.alternatives)
       }
       .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard itemModel.pageContentReady else { return }

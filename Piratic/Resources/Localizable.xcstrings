@@ -38152,6 +38152,23 @@
         }
       }
     },
+    "Trailer_NoSound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no sound"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "без звука"
+          }
+        }
+      }
+    },
     "Trailer Changed" : {
       "localizations" : {
         "en" : {

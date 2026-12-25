@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import PiraticMetadata
 import XCTest
 @testable import Piratic
 
@@ -128,5 +129,43 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertTrue(details.adoptLiveIfPossible(itemID: 2))
     XCTAssertEqual(details.pendingStart, start)
     XCTAssertNil(home.pendingStart)
+  }
+
+  /// A server that does not deliver gives way to the title's next trailer on another one,
+  /// and is not asked again (ivi dropped every request, Sasha, 2026-12-26).
+  func testDeadSourceGivesWayToTheNext() async throws {
+    home.stop()
+    let dead = URL(string: "http://127.0.0.1:9/dead.mp4")!
+    let sameServer = HeroTrailerStream(url: URL(string: "http://127.0.0.1:9/other.mp4")!)
+    let next = HeroTrailerStream(url: series, hasSound: false)
+    home.start(url: dead, itemID: 3, hasSound: true, alternatives: [sameServer, next])
+    XCTAssertEqual(home.currentURL, dead)
+    for _ in 0..<250 where home.currentURL == dead { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(home.currentURL, series)
+    XCTAssertFalse(home.hasSound)
+    home.stop()
+    home.start(url: dead, itemID: 3, alternatives: [])
+    XCTAssertNil(home.player, "Given up on a moment ago")
+  }
+
+  /// The bar's buttons stand with a spinner from the start of loading.
+  func testLoadingTrailerIsPreparing() {
+    XCTAssertTrue(home.isPreparing)
+    home.stop()
+    XCTAssertFalse(home.isPreparing)
+  }
+
+  /// A silent cut plays only when nothing with sound exists, or by hand.
+  func testTrailerWithSoundComesFirst() throws {
+    let silent = HeroTrailerRef(source: "ivi", url: film, hasSound: false, startSeconds: 0, expires: nil, language: "ru")
+    let sounded = HeroTrailerRef(source: "start", url: series, hasSound: true, startSeconds: 3, expires: nil, language: "ru")
+    func pick(_ play: [HeroTrailerRef], _ choice: TrailerChoice = .automatic) -> HeroTrailerStream? {
+      HeroTrailerSource.pick(TrailerOptions(play: play, all: play, choice: choice))
+    }
+    XCTAssertEqual(pick([silent, sounded])?.url, series)
+    XCTAssertEqual(pick([silent, sounded])?.alternatives.map(\.url), [film])
+    XCTAssertEqual(pick([silent])?.url, film)
+    XCTAssertEqual(pick([silent, sounded], .trailer(film, source: "ivi"))?.url, film)
+    XCTAssertNil(pick([]))
   }
 }

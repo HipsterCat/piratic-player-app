@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "ru": [
+    "Трейлер на фоне появляется, когда загрузился с запасом, и больше не висит стоп-кадром"
+  ],
+  "en": [
+    "The background trailer appears once enough has loaded, and no longer hangs on a frozen frame"
+  ]
+}
