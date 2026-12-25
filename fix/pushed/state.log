@@ -1,0 +1,28 @@
+1133560 tab=movies depth=0 query=[] text=[] shown=[] editing=false list=false row=-1 own=false/false back=false items=2 key=false active=false top=-
+1136081 tab=movies depth=0 query=[] text=[] shown=[] editing=false list=false row=-1 own=false/false back=false items=2 key=true active=true top=-
+# 1 at (118.0, 699.0) clicks=1 win=AppKitWindow hit=AppKitSearchField < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<AppK < NSHostingView<NavigationSearchField> < NSView < NSSplitViewItemAccessoryClipView < _NSSplitViewItemAccessoryViewWrapper < NSView < ContentHolderView < NSContainerConcentricGlassEffectView
+1141254 tab=movies depth=0 query=[] text=[] shown=[] editing=true list=true row=-1 own=true/true back=false items=2 key=true active=true top=-
+1141842 tab=movies depth=0 query=[] text=[l] shown=[l] editing=true list=true row=-1 own=true/true back=false items=2 key=true active=true top=-
+1142379 tab=movies depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=-1 own=true/true back=false items=2 key=true active=true top=-
+1145702 tab=movies depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=-1 own=true/true back=false items=5 key=true active=true top=-
+1147720 tab=movies depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=5 own=true/true back=false items=5 key=true active=true top=-
+1147739 tab=movies depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=4 own=true/true back=false items=5 key=true active=true top=-
+1147807 tab=movies depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=3 own=true/true back=false items=5 key=true active=true top=-
+# 1 at (65.0, 238.0) clicks=1 win=MacSearchPanel hit=PlatformGroupContainer < DocumentView < NSClipView < HostingScrollView < PlatformContainer < MacSearchHost < MacSearchBackground < NSNextStepFrame
+# 2 at (65.0, 238.0) clicks=0 win=MacSearchPanel hit=PlatformGroupContainer < DocumentView < NSClipView < HostingScrollView < PlatformContainer < MacSearchHost < MacSearchBackground < NSNextStepFrame
+1148896 tab=movies depth=0 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=false items=5 key=true active=true top=-
+1149761 tab=movies depth=1 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=false items=5 key=true active=true top=details(KinoPubBackend.MediaItem(id: -1000006103, type: "serial", subt
+1151038 tab=movies depth=1 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=false items=3 key=true active=true top=details(KinoPubBackend.MediaItem(id: -1000006103, type: "serial", subt
+# 1 at (68.0, 564.0) clicks=1 win=AppKitWindow hit=CellHostingView<ModifiedContent<_ViewList_View, CellContentM < ListTableCellView < ListTableRowView < SwiftUIOutlineListView < ListCoreClipView < ListCoreScrollView < AppKitPlatformViewHost<OutlineListRepresentable<SelectionMan < NSHostingView<ModifiedContent<ColumnView, NavigationPaneModi < NSView
+# 2 at (68.0, 564.0) clicks=0 win=AppKitWindow hit=CellHostingView<ModifiedContent<_ViewList_View, CellContentM < ListTableCellView < ListTableRowView < SwiftUIOutlineListView < ListCoreClipView < ListCoreScrollView < AppKitPlatformViewHost<OutlineListRepresentable<SelectionMan < NSHostingView<ModifiedContent<ColumnView, NavigationPaneModi < NSView
+1158568 tab=service(Piratic.ServicePage.myAnimeList) depth=0 query=[] text=[] shown=[] editing=false list=false row=-1 own=false/false back=true items=3 key=true active=true top=-
+# 1 at (118.0, 699.0) clicks=1 win=AppKitWindow hit=AppKitSearchField < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<AppK < NSHostingView<NavigationSearchField> < NSView < NSSplitViewItemAccessoryClipView < _NSSplitViewItemAccessoryViewWrapper < NSView < ContentHolderView < NSContainerConcentricGlassEffectView
+1161589 tab=service(Piratic.ServicePage.myAnimeList) depth=0 query=[] text=[] shown=[] editing=true list=true row=-1 own=true/true back=true items=3 key=true active=true top=-
+1162020 tab=service(Piratic.ServicePage.myAnimeList) depth=0 query=[] text=[l] shown=[l] editing=true list=true row=-1 own=true/true back=true items=3 key=true active=true top=-
+1162259 tab=service(Piratic.ServicePage.myAnimeList) depth=0 query=[] text=[los] shown=[los] editing=true list=true row=-1 own=true/true back=true items=3 key=true active=true top=-
+1162444 tab=service(Piratic.ServicePage.myAnimeList) depth=0 query=[] text=[lost] shown=[lost] editing=true list=true row=-1 own=true/true back=true items=3 key=true active=true top=-
+# 1 at (65.0, 238.0) clicks=1 win=MacSearchPanel hit=PlatformGroupContainer < DocumentView < NSClipView < HostingScrollView < PlatformContainer < MacSearchHost < MacSearchBackground < NSNextStepFrame
+# 2 at (65.0, 238.0) clicks=0 win=MacSearchPanel hit=PlatformGroupContainer < DocumentView < NSClipView < HostingScrollView < PlatformContainer < MacSearchHost < MacSearchBackground < NSNextStepFrame
+1167156 tab=service(Piratic.ServicePage.myAnimeList) depth=0 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=true items=3 key=true active=true top=-
+1167799 tab=service(Piratic.ServicePage.myAnimeList) depth=1 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=true items=3 key=true active=true top=details(KinoPubBackend.MediaItem(id: -1000006103, type: "serial", subt
+1168336 tab=service(Piratic.ServicePage.myAnimeList) depth=1 query=[] text=[lost] shown=[lost] editing=false list=false row=-1 own=false/false back=true items=4 key=true active=true top=details(KinoPubBackend.MediaItem(id: -1000006103, type: "serial", subt
