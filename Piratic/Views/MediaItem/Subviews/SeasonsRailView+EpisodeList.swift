@@ -149,7 +149,7 @@ extension SeasonsRailView {
 
   /// TMDB's season 0, when it has one and Кинопаб has none of its own.
   private var specialsSummary: SeasonSummary? {
-    guard page == nil, !seasons.contains(where: { $0.number == 0 }) else { return nil }
+    guard !seasons.contains(where: { $0.number == 0 }) else { return nil }
     return externalMetadata.seasonSummaries.first { $0.seasonNumber == 0 && ($0.episodeCount ?? 0) > 0 }
   }
 
@@ -231,9 +231,7 @@ extension SeasonsRailView {
     let tabs = tabs
     let chips = seasonNumbers(tabs)
     let rows = listRows(chips: chips)
-    // A season's page lists that season alone.
-    let episodes = page.map { page in rows.episodes.filter { $0.entry.season?.id == page.seasonID } } ?? rows.episodes
-    let bySeason = Dictionary(grouping: episodes + rows.specials) { $0.entry.season?.id }
+    let bySeason = Dictionary(grouping: rows.episodes + rows.specials) { $0.entry.season?.id }
     var content = EpisodeListContent()
 
     func add(_ season: Season, number: Int, count: Int? = nil) {
@@ -261,28 +259,26 @@ extension SeasonsRailView {
     if let summary = specialsSummary, let season = ExternalTitle.specialsSeason {
       add(season, number: 0, count: summary.episodeCount)
     }
-    let listed = page.map { page in seasons.filter { $0.id == page.seasonID } } ?? seasons
-    for season in listed.filter({ $0.number == 0 }) + listed.filter({ $0.number != 0 }) {
+    for season in seasons.filter({ $0.number == 0 }) + seasons.filter({ $0.number != 0 }) {
       add(season, number: Self.isGapSeason(season.id) ? season.number : chips[season.id] ?? season.number)
     }
 
     // Specials are no season and none of its episodes. Counted as the season's card counts:
     // the seasons whose names have not come yet too.
-    let count = knownEpisodeCount(episodes.map(\.entry))
-    let seasonCount = listed.filter { $0.number != 0 && (!$0.episodes.isEmpty || isCatalogOnly) }.count
+    let count = knownEpisodeCount(rows.episodes.map(\.entry))
+    let seasonCount = seasons.filter { $0.number != 0 && (!$0.episodes.isEmpty || isCatalogOnly) }.count
     content.subtitle = [SeasonCountText(seasonCount)?.formatted(), EpisodesLeftText(count)?.formatted()]
       .compactMap { $0 }.joined(separator: " · ").nilIfEmpty
 
-    if page == nil, let tab = tabs.last, tab.status == .soon {
+    if let tab = tabs.last, tab.status == .soon {
       let info = standInInfo(for: tab)
       let block = Self.listBlock(id: "season-\(tab.id)", info: info, episodes: info.episodes, rows: [])
       content.upcomingTab = tab
       content.blocks.append(block)
       content.seasonDestinations.append(.init(id: block.id, title: info.title, subtitle: info.years, systemImage: ""))
     }
-    // The series' best are the series' own tab.
-    if page == nil { content.best = bestItems(episodes, chips: chips) }
-    addDestinations(&content, all: episodes)
+    content.best = bestItems(rows.episodes, chips: chips)
+    addDestinations(&content, all: rows.episodes)
     return content
   }
 
@@ -299,10 +295,9 @@ extension SeasonsRailView {
   }
 
   /// Every row in order. The specials are apart: they are neither counted, nor rated beside
-  /// the series' episodes, nor «previous» to any of them. A season's page weighs its episodes
-  /// against the whole series' too: one best, and «previous» reaches into earlier seasons.
+  /// the series' episodes, nor «previous» to any of them.
   private func listRows(chips: [Int: Int]) -> (episodes: [EpisodeListItem], specials: [EpisodeListItem]) {
-    let all = listItems(seriesEntries + specialEntries, chips: chips)
+    let all = listItems(entries + specialEntries, chips: chips)
     let episodes = badged(all.filter { $0.entry.season?.number != 0 })
     return (Self.notingUnwatched(episodes), Self.notingUnwatched(all.filter { $0.entry.season?.number == 0 }))
   }
@@ -552,7 +547,7 @@ extension SeasonsRailView {
         seasonMenu(season: block.season, number: block.number, inList: true, mark: mark)
       }
     } else if let tab = content.upcomingTab {
-      Button { openSeason(standInInfo(for: tab)) } label: {
+      Button { presentSeasonInfo(standInInfo(for: tab)) } label: {
         Label("Season Details", systemImage: "info.circle")
       }
     }

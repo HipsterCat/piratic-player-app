@@ -390,35 +390,9 @@ struct MediaItemView: View {
     _modelStorage = State(wrappedValue: LazyModel(model))
   }
 
-#if !os(tvOS)
-  /// One season's own page (`Route.titleSeason`), over its title's and on the same model.
-  private var season: TitleSeason?
-  /// Its rail's selection, apart from the title page's.
-  @State private var seasonPageRail = SeasonsRailMemory()
-  @State private var seasonHeaderPassed = false
-
-  init(season: TitleSeason, model: @autoclosure @escaping () -> MediaItemModel) {
-    self.init(model: model())
-    self.season = season
-  }
-#endif
-
-  var body: some View {
-#if os(tvOS)
-    titlePage
-#else
-    if let season {
-      seasonPage(season)
-    } else {
-      titlePage
-    }
-#endif
-  }
-
   // The page's modifiers in three parts: one chain this long ran past the Swift 6.3
   // type checker's time limit (Xcode 26.6, CI and TestFlight).
-  @ViewBuilder
-  private var titlePage: some View {
+  var body: some View {
     let _ = PerfCounters.bump("page.body")
     @Bindable var errorHandler = errorHandler
     let _ = itemModel.libraryRevision
@@ -536,69 +510,6 @@ struct MediaItemView: View {
                                     onDelete: { itemModel.deleteCurrentDownload() }))
 #endif
   }
-
-#if !os(tvOS)
-  // MARK: - A season's page
-
-  /// The season's header, episodes, people and videos (Sasha, 2026-12-23: «можно перейти в
-  /// сезон и посмотреть инфу»). The title's page stays under it in the stack.
-  private func seasonPage(_ season: TitleSeason) -> some View {
-    @Bindable var errorHandler = errorHandler
-    // Watched marks and downloads, as on the title's own page.
-    let _ = itemModel.libraryRevision
-    return ScrollView {
-      Group {
-        if let all = seasonsForDisplay, !all.isEmpty {
-          seasonsRail(all, season: season)
-        } else if itemModel.hero.loadFailed {
-          detailsFailure
-        } else {
-          SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
-        }
-      }
-      .padding(.vertical, MediaItemLayout.pageSpacing)
-#if os(iOS)
-      .modifier(ProposedWidth())
-#endif
-    }
-    .remembersScroll()
-    // The bar takes the season's name once the header's has gone under it.
-    .onScrollGeometryChange(for: Bool.self) { geometry in
-      geometry.contentOffset.y + geometry.contentInsets.top > Self.seasonNameDepth
-    } action: { _, passed in seasonHeaderPassed = passed }
-    .background(Color.Piratic.background)
-    .modifier(ScrolledTitleBar(title: season.title, showsTitle: seasonHeaderPassed))
-    .modifier(PageTabBarScheme())
-#if os(iOS) || os(visionOS)
-    .ignoresSafeArea(edges: .horizontal)
-    .providesPageMargins()
-#elseif os(macOS)
-    .hostsInfoPopups()
-#endif
-    .sheet(item: $ratingTarget) { ratingSheet($0) }
-    .serverFailureAlert($serverFailure)
-    .handleError(state: $errorHandler.state)
-    .hudToast(Binding(get: { itemModel.hero.hudToast }, set: { itemModel.hero.hudToast = $0 }))
-    .task {
-      guard !itemModel.hero.itemLoaded else { return }
-      itemModel.fetchData()
-    }
-    .onAppear { itemModel.repaintFromLocalProgress() }
-#if os(macOS)
-    .onChange(of: controlActiveState) { _, state in
-      if state == .key { itemModel.repaintFromLocalProgress() }
-    }
-#endif
-  }
-
-  /// Where the header's name ends, from the top of the page.
-  private static let seasonNameDepth: CGFloat = 60
-
-  private func openSeason(_ info: SeasonsRailView.SeasonCardInfo) {
-    navigationState.push(.titleSeason(TitleSeason(item: itemModel.hero.mediaItem, seasonID: info.seasonID,
-                                                  number: info.number, title: info.title)))
-  }
-#endif
 
   private func ratingSheet(_ target: RatingTarget) -> some View {
     RatingSheet(target: target,
@@ -1942,25 +1853,17 @@ struct MediaItemView: View {
 #endif
   }
 
-  /// The seasons and episodes, on the title's page and, narrowed to one, on a season's.
-  private func seasonsRail(_ seasons: [Season], season: TitleSeason? = nil) -> some View {
+  private func seasonsRail(_ seasons: [Season]) -> some View {
     // The seasons kino.pub lacks before the announced one, each as a season of its own.
     let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata)
 #if os(tvOS)
-    return seasonsRailView(all, memory: itemModel.seasonsRail)
+    return seasonsRailView(all)
 #else
-    var rail: SeasonsRailView
-    if let season {
-      let (shown, seasonID) = SeasonsRailView.seasons(all, including: season)
-      rail = seasonsRailView(shown, memory: seasonPageRail)
-      rail.page = SeasonsRailView.Page(seasonID: seasonID, number: season.number) { info in
-        AnyView(SeasonPageSections(info: info, item: itemModel.hero.mediaItem, titleCast: itemModel.castSection,
-                                   originalLanguage: itemModel.hero.externalMetadata.originalLanguage,
-                                   linkProvider: itemModel.linkProvider))
-      }
-    } else {
-      rail = seasonsRailView(all, memory: itemModel.seasonsRail)
-      rail.onOpenSeason = openSeason
+    var rail = seasonsRailView(all)
+    rail.seasonCompany = { [itemModel] info, open in
+      SeasonPopupCompany(info: info, item: itemModel.hero.mediaItem, titleCast: itemModel.castSection,
+                         originalLanguage: itemModel.hero.externalMetadata.originalLanguage,
+                         linkProvider: itemModel.linkProvider, open: open).map { AnyView($0) }
     }
     return rail
     .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
@@ -1996,9 +1899,9 @@ struct MediaItemView: View {
 #endif
   }
 
-  private func seasonsRailView(_ shown: [Season], memory: SeasonsRailMemory) -> SeasonsRailView {
+  private func seasonsRailView(_ shown: [Season]) -> SeasonsRailView {
     SeasonsRailView(seasons: shown,
-                    memory: memory,
+                    memory: itemModel.seasonsRail,
                     linkProvider: itemModel.linkProvider,
                     seriesTitle: itemModel.hero.mediaItem.displayTitle,
                     showsChrome: true,
