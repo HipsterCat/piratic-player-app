@@ -256,6 +256,9 @@ struct MediaItemTVPage: View {
     case .review(let review):
       selectedReview = review.presentation.review
 
+    case .company(let company):
+      if let hub = MediaItemTVSections.companyHub(for: company, in: input) { mediaNavigation?(Route.hub(hub)) }
+
     case .fact(let fact):
       if fact.isHidden {
         revealedFacts.insert(fact.id)
