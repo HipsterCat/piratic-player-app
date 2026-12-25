@@ -73,6 +73,12 @@ struct PersonItemsView: View {
   @State private var waitingCatalogue = false
   /// The merged timeline, built when its inputs change rather than on every read.
   @State private var allCards: [MediaCard] = []
+  /// What is still to come, not counted in the filmography: folded away over it, on the TV
+  /// a rail under it.
+  @State private var comingCards: [MediaCard] = []
+#if !os(tvOS)
+  @State private var showsComing = false
+#endif
   /// Each card's parts, for the department filter.
   @State private var cardRoles: [Int: Set<PersonCreditRole>] = [:]
   /// Filmography filters: where it can be watched, which part they had (Sasha, 2026-11-30),
@@ -209,7 +215,8 @@ struct PersonItemsView: View {
       images: metadataService.images,
       creditsByKinopubID: byKinopub
     )
-    allCards = cards
+    (allCards, comingCards) = PersonFilmography.splitComing(cards, credits: personMetadata.credits,
+                                                            catalog: catalogTitles)
     cardRoles = PersonFilmography.rolesByCardID(
       cards: cards, credits: personMetadata.credits, byKinopubID: byKinopub,
       fallback: resolvedPerson.role == .actor ? .acting : .directing)
@@ -269,6 +276,7 @@ struct PersonItemsView: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         hero
+        comingShelf
         creditsHeader
         if catalog.loadFailed && catalog.items.isEmpty && allCards.isEmpty {
           UnavailableView(
@@ -338,6 +346,27 @@ struct PersonItemsView: View {
       repeating: GridItem(.flexible(), spacing: shelfMetrics.gutter, alignment: .top),
       count: shelfMetrics.columns
     )
+  }
+
+  /// «Скоро», folded by default, as on a studio's page.
+  @ViewBuilder
+  private var comingShelf: some View {
+    if creditsResolved, !comingCards.isEmpty {
+      MediaPosterShelf<Int>(
+        title: "Coming soon".localized,
+        count: comingCards.count.formatted(),
+        cards: comingCards,
+        expansion: $showsComing,
+        navigationLinkProvider: { card in
+          PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits)
+            .map(Route.details) ?? Route.detailsById(card.itemID)
+        },
+        contextMenuProvider: { timelineMenuEntries($0) }
+      )
+      .modifier(GridAlignedShelf(width: containerWidth))
+      .padding(.vertical, Self.verticalPadding)
+      .transition(.opacity)
+    }
   }
 
   private var timelineGrid: some View {
@@ -521,8 +550,13 @@ struct PersonItemsView: View {
       return [header, controls, .placeholder(id: "credits", title: creditsTitle, kind: .poster, columns: 6, flow: .grid)]
     }
     guard !cards.isEmpty else { return [header, controls] }
-    return [header, controls, .posters(id: "credits", title: creditsTitle, flow: .grid, caption: .always,
-                                       loadsMore: catalog.hasMorePages, cards: cards)]
+    let credits = TVPageSection.posters(id: "credits", title: creditsTitle, flow: .grid, caption: .always,
+                                        loadsMore: catalog.hasMorePages, cards: cards)
+    // Under the whole grid, so not before its last page is in: rows would push it down.
+    guard !comingCards.isEmpty, !catalog.hasMorePages else { return [header, controls, credits] }
+    return [header, controls, credits,
+            .posters(id: "coming", title: "Coming soon".localized, count: comingCards.count.formatted(),
+                     caption: .always, cards: comingCards)]
   }
 
   private var personMasthead: TVPageMasthead {

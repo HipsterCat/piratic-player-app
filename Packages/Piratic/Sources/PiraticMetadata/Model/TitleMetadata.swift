@@ -1296,6 +1296,10 @@ public struct TitleMetadata: Sendable {
   /// Keys a person said are another title's (Title IDs › «Не то»), `source:value`: a score
   /// whose page is one of them is that other title's and is not shown (Sasha 2026-12-19).
   public var catalogRejected: Set<String> = []
+  /// The worker found that the Rotten Tomatoes page Trakt links is another film's («Снегурочка»,
+  /// 1952, had the 98 % of «Maiden», 2019): no relayed Rotten Tomatoes score is shown then,
+  /// whichever source it comes from and in whatever order they answer (Sasha 2026-12-25).
+  public var hasForeignRottenTomatoes = false
   /// TMDB's own audience score (0…10) and its vote count. A third rating source
   /// beside kino.pub's IMDb and Kinopoisk numbers — **not** folded into the aggregate
   /// `Rating`, which stays the two sources it has always weighed.
@@ -1480,6 +1484,10 @@ public struct TitleMetadata: Sendable {
     if tmdbVotes == nil { tmdbVotes = other.tmdbVotes }
     for rating in other.externalRatings {
       mergeExternalRating(rating)
+    }
+    if other.hasForeignRottenTomatoes { hasForeignRottenTomatoes = true }
+    if hasForeignRottenTomatoes {
+      externalRatings.removeAll { $0.kind == .rottenTomatoes || $0.kind == .rottenTomatoesAudience }
     }
     if traktURL == nil { traktURL = other.traktURL }
     if traktID == nil { traktID = other.traktID }
