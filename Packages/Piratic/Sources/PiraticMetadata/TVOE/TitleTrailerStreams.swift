@@ -10,7 +10,7 @@ public enum TitleTrailerStreams {
   /// A cut without sound stays unasked: it is the background's, and nothing else is like it.
   /// `keeping` stays whatever it answers: it was chosen by hand.
   public static func listed(_ trailers: [HeroTrailerRef], besides taken: [Clip] = [], keeping: URL? = nil,
-                            seconds: @escaping @Sendable (URL) async -> Double? = TrailerStreamProbe.seconds(of:))
+                            seconds: @escaping @Sendable (URL) async -> Double? = { await TrailerStreamProbe.seconds(of: $0) })
     async -> [HeroTrailerRef] {
     let lengths = await lengths(of: trailers.filter(\.hasSound).map(\.url), seconds: seconds)
     var clips = taken
@@ -56,7 +56,7 @@ public enum TitleTrailerStreams {
   }
 
   /// How many are opened at once: each is a playlist or the head of a file.
-  static let concurrency = 3
+  static let concurrency = 6
 
   private static func lengths(of urls: [URL],
                               seconds: @escaping @Sendable (URL) async -> Double?) async -> [URL: Double] {
@@ -95,9 +95,27 @@ public enum TrailerStreamProbe {
 
   private static let memory = Memory()
   /// A server slower than this to give the head of a file is not one to press Play on.
-  static let limit: Duration = .seconds(8)
+  /// Film.ru's took 6–12 s from Dubai (2026-12-26), and then played.
+  static let limit: Duration = .seconds(15)
 
-  public static func seconds(of url: URL) async -> Double? { await memory.seconds(url) }
+  /// `patience`: how long to wait here for the answer; the question itself goes on, and the
+  /// next ask joins it.
+  public static func seconds(of url: URL, patience: Duration? = nil) async -> Double? {
+    guard let patience else { return await memory.seconds(url) }
+    // Not a task group: it would wait for the answer it no longer wants.
+    let (answers, answer) = AsyncStream.makeStream(of: Double?.self)
+    let asking = Task { answer.yield(await memory.seconds(url)) }
+    let timer = Task {
+      try? await Task.sleep(for: patience)
+      answer.yield(nil)
+    }
+    defer {
+      asking.cancel()
+      timer.cancel()
+    }
+    for await value in answers { return value }
+    return nil
+  }
 
   private static func open(_ url: URL) async -> Double? {
     await withTaskGroup(of: Double?.self) { group in

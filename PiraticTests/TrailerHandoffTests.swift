@@ -174,13 +174,14 @@ final class TrailerHandoffTests: XCTestCase {
       HeroTrailerRef(source: source, url: try XCTUnwrap(URL(string: "https://example.com/\(file)")), hasSound: true,
                      startSeconds: 0, expires: nil, language: "ru", name: name)
     }
-    let cards = MediaItemModel.railVideos([try trailer("start", "a.m3u8", nil), try trailer("start", "b.m3u8", nil),
-                                           try trailer("filmru", "c", "19487757109862"),
-                                           try trailer("ivi", "d.mp4", "Тизер")])
+    let list = [try trailer("start", "a.m3u8", nil), try trailer("start", "b.m3u8", nil),
+                try trailer("filmru", "c", "19487757109862"), try trailer("ivi", "d.mp4", "Тизер")]
+    let cards = MediaItemModel.railVideos(list, of: list)
     let word = "Trailer".localized
     XCTAssertEqual(cards.map(\.name), [word, "\(word) 2", word, "Тизер"])
     XCTAssertEqual(cards.map(\.site), ["START", "START", "Film.ru", "Иви"])
     XCTAssertEqual(cards.map(\.isHLS), [true, true, false, false])
     XCTAssertEqual(Set(cards.map(\.key)).count, 4)
+    XCTAssertEqual(MediaItemModel.railVideos([list[1]], of: list).first?.key, cards[1].key, "A key is the same on every ask")
   }
 }
