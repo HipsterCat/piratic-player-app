@@ -129,6 +129,11 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let self, self.focusedPillSection != nil else { return }
       self.updateHeaderFocusGuides()
     }
+    // The collection gets its safe area after `viewSafeAreaInsetsDidChange`. Until then
+    // `applyContentInsets` adds the overscan itself; left in place, that 60 pt stood on top
+    // of the tab bar's region until the first real data came, and then the hero's words
+    // jumped up and slid back down (2026-12-25). A layout pass drops it before the first frame.
+    view.onSafeAreaChange = { [weak self] in self?.view.setNeedsLayout() }
     view.backgroundColor = .clear
     view.clipsToBounds = false
     view.showsVerticalScrollIndicator = false
@@ -343,6 +348,8 @@ public final class TVPageCollectionViewController: UIViewController {
     // Constraint updates in `extendToWindow` can re-enter. Stop before a loop.
     if nestedLayoutCount > 4 { return }
     extendToWindow()
+    // Drops the stand-in top inset once the collection has its own safe area.
+    updateContentInsets()
     let bounds = collectionView.bounds
     let boundsChanged = lastCollectionBounds.isNull
       || abs(lastCollectionBounds.width - bounds.width) > 0.5
@@ -1277,7 +1284,10 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private var heroHeight: CGFloat {
     guard isViewLoaded else { return 0 }
-    let screen = collectionView.bounds.height
+    // The screen's height, not the collection's: with the sidebar the host keeps the safe
+    // area and the collection reaches the window's edges only after `extendToWindow`. A
+    // hero sized from the first, shorter pass was drawn 157 pt too high, then moved down.
+    let screen = view.window?.bounds.height ?? UIScreen.main.bounds.height
     return max((screen * Self.heroFold).rounded() - collectionView.adjustedContentInset.top, 1)
   }
 
@@ -2602,6 +2612,14 @@ final class TVPageCollectionView: UICollectionView {
   override func layoutSubviews() {
     super.layoutSubviews()
     onLayout?()
+  }
+
+  /// This view's own safe area moved.
+  var onSafeAreaChange: (() -> Void)?
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    onSafeAreaChange?()
   }
 
   private var lastAdjustedTop: CGFloat = 0

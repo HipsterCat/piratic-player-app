@@ -6331,7 +6331,8 @@ struct WhereToWatchTVSheet: View {
         }
       } label: {
         row(title: offer.provider.name,
-            caption: caption(offer, hasLink: link != nil)) {
+            caption: caption(offer, hasLink: link != nil),
+            quality: needsSignIn(offer) ? nil : offer.quality) {
           WatchProviderLogo(provider: offer.provider, size: TVMenuRowMark.side)
         }
         .modifier(TVMenuRowDimming(isDimmed: link == nil && !plays && !needsSignIn(offer)))
@@ -6366,16 +6367,24 @@ struct WhereToWatchTVSheet: View {
     }
   }
 
-  private func row<Logo: View>(title: String, caption: Text, @ViewBuilder logo: () -> Logo) -> some View {
+  /// `quality`: the lines it will open in here, as the mark «Выберите версию» draws.
+  private func row<Logo: View>(title: String, caption: Text, quality: Int? = nil,
+                               @ViewBuilder logo: () -> Logo) -> some View {
     HStack(alignment: .center, spacing: 20) {
       logo()
         .modifier(TVMenuRowMark())
       VStack(alignment: .leading, spacing: 4) {
         Text(verbatim: title)
           .font(.headline)
-        caption
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
+        HStack(spacing: MediaItemHeroView.metaSpacing) {
+          caption
+          if let quality {
+            TitlePlaybackItems(facts: TitlePlaybackFacts(sourceQuality: TitlePlaybackFacts.mark(lines: quality),
+                                                         captions: false))
+          }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
       }
       .lineLimit(1)
       Spacer(minLength: 0)

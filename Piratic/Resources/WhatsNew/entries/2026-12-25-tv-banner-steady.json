@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-25",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Баннер на главной, в «Сериалах» и «Фильмах» больше не прыгает, когда страница загружается"
+  ],
+  "en": [
+    "The banner on Home, Series and Movies no longer jumps while the page loads"
+  ]
+}
