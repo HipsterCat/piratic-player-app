@@ -54,6 +54,7 @@ struct MediaItemTVPage: View {
   @State private var popup: Popup?
   @State private var selectedReview: Review?
   @State private var showsGallery = false
+  @State private var showsSoap4meSignIn = false
 
   /// What the info popup holds. Content comes from the model at the moment of the tap, so
   /// a popup is only the id of the thing that was selected.
@@ -83,6 +84,8 @@ struct MediaItemTVPage: View {
           watchOffers: model.tvWatchOffers,
           online: model.tvOnlineStates,
           kinoPubPlays: WhereToWatchPreferences.isEnabled && model.kinoPubWatchEntry != nil,
+          signInNeeded: Set((model.playback.watchOffers ?? [])
+            .filter { PlaybackResolver.needsSoap4meSignIn($0) }.map(\.provider.id)),
           servers: model.resolver.serverTitles.map { .server($0.source.kind) },
           watchCountry: model.playback.watchCountry,
           kinoPubCatalogID: model.playback.kinoPubCatalogID,
@@ -128,6 +131,13 @@ struct MediaItemTVPage: View {
     .mediaReviewSheet($selectedReview, item: model.hero.mediaItem)
     .fullScreenCover(isPresented: $showsGallery) {
       StillsGallery(stills: model.hero.externalMetadata.stills)
+    }
+    .fullScreenCover(isPresented: $showsSoap4meSignIn) {
+      SourceSignInSheet(provider: .soap4me).pageColorScheme()
+    }
+    // Signed in from this page: the series' files were not asked for without the account.
+    .onChange(of: Soap4meAccount.shared.isSignedIn) { _, isSignedIn in
+      if isSignedIn { model.resolver.loadSoap4meFiles() }
     }
   }
 
@@ -315,8 +325,12 @@ struct MediaItemTVPage: View {
         break
       }
       guard let offer = model.tvWatchOffers?.first(where: { $0.provider.id == id }) else { break }
+      if PlaybackResolver.needsSoap4meSignIn(offer) {
+        showsSoap4meSignIn = true
+        break
+      }
       Task { @MainActor in
-        if WhereToWatchPreferences.onlineProviders.contains(id) {
+        if WhereToWatchPreferences.onlineProviders.contains(id) || id == WatchOffer.filmix.provider.id {
           await playService(offer)
         } else if await !WatchServiceApp.open(offer) {
           errorHandler.setMessage(String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name))

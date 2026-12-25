@@ -6075,6 +6075,7 @@ struct WhereToWatchTVSheet: View {
   @FocusState private var focusedID: String?
   /// Services whose app link opened nothing on this Apple TV: their rows say so.
   @State private var notOpened: Set<String> = []
+  @State private var showsSoap4meSignIn = false
 
   private static let kinoPubID = "kinopub"
   private static let logoSide: CGFloat = 76
@@ -6094,6 +6095,26 @@ struct WhereToWatchTVSheet: View {
     playsHere(offer) && (offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo)
   }
 
+  /// soap4.me not connected yet, on a page that plays it: the row signs in, the list stays and
+  /// the row then plays.
+  private func needsSignIn(_ offer: WatchOffer) -> Bool {
+    playsInApp != nil && PlaybackResolver.needsSoap4meSignIn(offer)
+  }
+
+  private func caption(_ offer: WatchOffer, hasLink: Bool) -> Text {
+    if needsSignIn(offer) {
+      return Text(verbatim: "WatchOffer_InApp".localized + " · "
+                  + "WatchOffer_SignInNeeded".localized.lowercased(with: .current))
+    }
+    if playsHere(offer) || hasLink {
+      return WatchOfferText.caption(offer, country: country, inApp: saysInApp(offer))
+    }
+    // Only the first letter goes small: the line ends in «Apple TV».
+    let noApp = "WhereToWatch_NoTVApp".localized
+    return Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
+                + noApp.prefix(1).lowercased(with: .current) + String(noApp.dropFirst()))
+  }
+
   private static let closeID = "close"
 
   /// Nothing to press yet (still asked) or at all (nobody has it): a Close button, so
@@ -6105,7 +6126,7 @@ struct WhereToWatchTVSheet: View {
   private var firstID: String? {
     if kinoPubCatalogID != nil { return Self.kinoPubID }
     if needsClose { return Self.closeID }
-    return rows.first { playsHere($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
+    return rows.first { playsHere($0) || needsSignIn($0) || MediaItemHeroView.link(for: $0) != nil }?.id ?? rows.first?.id
   }
 
   /// Every focusable row, in paint order. Used to keep focus put while offers stream in.
@@ -6150,6 +6171,10 @@ struct WhereToWatchTVSheet: View {
               dismiss()
               return
             }
+            if needsSignIn(offer) {
+              showsSoap4meSignIn = true
+              return
+            }
             // Its page may still be claimed by the service's app; if nothing opens, the list
             // stays, its row already says there is no app.
             Task {
@@ -6157,14 +6182,10 @@ struct WhereToWatchTVSheet: View {
             }
           } label: {
             row(title: offer.provider.name,
-                caption: plays ? WatchOfferText.caption(offer, country: country, inApp: saysInApp(offer))
-                  : link == nil
-                  ? Text(verbatim: WatchOfferText.line(offer, country: country) + " · "
-                         + "WhereToWatch_NoTVApp".localized.lowercased(with: .current))
-                  : WatchOfferText.caption(offer, country: country, inApp: false)) {
+                caption: caption(offer, hasLink: link != nil)) {
               WatchProviderLogo(provider: offer.provider, size: Self.logoSide)
             }
-            .opacity(link == nil && !plays ? 0.55 : 1)
+            .opacity(link == nil && !plays && !needsSignIn(offer) ? 0.55 : 1)
           }
           .buttonStyle(.card)
           .fixedSize(horizontal: false, vertical: true)
@@ -6211,6 +6232,9 @@ struct WhereToWatchTVSheet: View {
       focusedID = TVListFocus.anchored(focusedID, in: ids)
     }
     .onExitCommand { dismiss() }
+    .fullScreenCover(isPresented: $showsSoap4meSignIn) {
+      SourceSignInSheet(provider: .soap4me).pageColorScheme()
+    }
   }
 
   private func row<Logo: View>(title: String, caption: Text, @ViewBuilder logo: () -> Logo) -> some View {

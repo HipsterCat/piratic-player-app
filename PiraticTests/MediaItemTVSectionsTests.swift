@@ -1135,6 +1135,18 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertTrue(MediaItemTVSections.whereToWatch(input()).isEmpty)
   }
 
+  func testServiceWaitingForSignInSaysSo() throws {
+    let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(input {
+      $0.watchOffers = [self.offer("soap4me", [.flatrate]), self.offer("yandex", [.free])]
+      $0.signInNeeded = ["soap4me"]
+    }).first)
+    let subtitles = section.groups.flatMap(\.items).compactMap { item -> String? in
+      if case .info(.track(let track)) = item { return track.subtitle } else { return nil }
+    }
+    XCTAssertEqual(subtitles.first, "WatchOffer_SignInNeeded".localized)
+    XCTAssertNotEqual(subtitles.last, subtitles.first)
+  }
+
   private func kinopubOnlyItem() throws -> MediaItem {
     let json: [String: Any] = [
       "id": 42, "type": "movie", "subtype": "", "title": "Без оценок", "year": 2024,

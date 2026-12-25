@@ -23,6 +23,11 @@ extension PlaybackResolver {
     Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured
   }
 
+  /// soap4.me's title plays here once its account is connected.
+  static func needsSoap4meSignIn(_ offer: WatchOffer) -> Bool {
+    offer.provider.id == "soap4me" && !hasSoap4meAccess
+  }
+
   /// A play with the viewer's own account that soap4.me refused as signed out: the session
   /// goes, so Settings offers to sign in again.
   func soap4meOwnPlay<T>(_ play: (Soap4meAccountClient) async throws -> T) async -> T? {
