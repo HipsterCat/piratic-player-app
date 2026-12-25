@@ -151,6 +151,18 @@ final class MediaServers {
 
   // MARK: - Playing
 
+  /// Which of the files opens without a pick on the spot, and the smaller picture asked of the
+  /// server (nil: the file's own). The title page names the same before Play.
+  static func opening(of copies: [MediaServerCopy], titleID: Int, picks: MediaServerPicks = .shared,
+                      maxLines: Int? = StreamQuality.current.maxHeight) -> (copy: MediaServerCopy, quality: MediaServerQuality?)? {
+    let file = picks.file(for: titleID)
+    guard let copy = MediaServerCopy.chosen(from: copies, picked: file, maxLines: maxLines) else { return nil }
+    if let pick = picks.quality(for: titleID) {
+      return (copy, MediaServerQuality.steps(for: copy).first { $0.id == pick })
+    }
+    return (copy, file == nil ? MediaServerQuality.fitting(copy, maxLines: maxLines) : nil)
+  }
+
   /// The film or the episode as a video our player opens. The file and the quality are the
   /// viewer's picks (`MediaServerPicks`), else the best within Settings. `voice`: a pick of
   /// the viewer's (a voice's id or its `key`), else the one remembered for the title, else by
@@ -160,18 +172,10 @@ final class MediaServers {
     var file: ExternalVideo.OriginalFile?
     do {
       let copies = try await copies(of: title, season: season, episode: episode)
-      let maxLines = StreamQuality.current.maxHeight
-      guard let copy = MediaServerCopy.chosen(from: copies, picked: MediaServerPicks.shared.file(for: item.id),
-                                              maxLines: maxLines) else {
+      guard let (copy, quality) = Self.opening(of: copies, titleID: item.id) else {
         return .failed(ServerPlayFailure(source: title.source.kind.title, reason: .noFile))
       }
       file = original(copy, on: title.source)
-      let steps = MediaServerQuality.steps(for: copy)
-      let quality: MediaServerQuality? = if let pick = MediaServerPicks.shared.quality(for: item.id) {
-        steps.first { $0.id == pick }
-      } else {
-        MediaServerPicks.shared.file(for: item.id) == nil ? MediaServerQuality.fitting(copy, maxLines: maxLines) : nil
-      }
       return .play(try await video(copy, among: copies, quality: quality, of: title, item: item, season: season,
                                    episode: episode, picked: picked, file: file))
     } catch {

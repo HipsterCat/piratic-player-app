@@ -127,6 +127,8 @@ final class PlaybackResolver {
   var serverTitles: [MediaServerTitle] = [] {
     didSet { title?.sourceChanged(.servers) }
   }
+  /// The services whose servers have each episode, by `Soap4meSource.episodeKey`.
+  var serverEpisodes: [String: [String]] = [:]
   /// Their files of the film or an episode, asked as «Выберите версию» opens.
   var serverFiles: [ServerFileKey: ServerFile] = [:]
   /// What Filmix plays of this title (its voices; links are asked again at play time), nil

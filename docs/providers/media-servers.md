@@ -66,6 +66,8 @@ player also lists the quality («Качество»). The place, the voice and t
 - The viewer is told the real cause (`ServerPlayFailure`). Where the server has the file and a player here opens any
   file (IINA, Infuse, VLC…), the alert offers it the file's own address, only at a press: the address holds the token.
   Never through Plex's relay.
+- A stream that answers but starves (`-12889`, or our own wait running out) is `tooSlow`, not the file's fault, and
+  offers no other player.
 
 ## Plex's addresses
 

@@ -40,6 +40,8 @@ struct ServerPlayFailure: Identifiable {
     case notPrepared
     /// The same, with the HTTP error the stream ended in.
     case conversionFailed(Int)
+    /// It answers, and the video does not arrive in time.
+    case tooSlow
     /// The stream came, and AVPlayer could not play it.
     case unplayable
     case unreadable
@@ -60,10 +62,13 @@ struct ServerPlayFailure: Identifiable {
         default: return .conversionFailed(status)
         }
       }
-      guard let error else { return .notPrepared }
+      // No error at all is our own wait running out.
+      guard let error else { return .tooSlow }
       var current: NSError? = error
       while let next = current {
-        if next.domain == NSURLErrorDomain { return .noAnswer }
+        if next.domain == NSURLErrorDomain { return next.code == NSURLErrorTimedOut ? .tooSlow : .noAnswer }
+        // «No response for media file in 10s»: the playlists came, a piece of video did not.
+        if next.domain == "CoreMediaErrorDomain", next.code == -12889 { return .tooSlow }
         current = next.userInfo[NSUnderlyingErrorKey] as? NSError
       }
       return .unplayable
@@ -83,6 +88,7 @@ struct ServerPlayFailure: Identifiable {
     case .signedOut: return String(format: String(localized: "ServerPlay_SignedOut"), source)
     case .noFile: return String(format: String(localized: "ServerPlay_NoFile"), source)
     case .refused(let code): return String(format: String(localized: "ServerPlay_Refused"), source, String(code))
+    case .tooSlow: return String(format: String(localized: "ServerPlay_TooSlow"), source)
     case .unreadable: return String(format: String(localized: "ServerPlay_Unreadable"), source)
     case .notPrepared:
       return format.map { String(format: String(localized: "ServerPlay_NotPreparedFormat"), source, $0) }
@@ -98,7 +104,7 @@ struct ServerPlayFailure: Identifiable {
 
   /// Players here that open any file, when the file itself may still be had.
   @MainActor var players: [ExternalPlayer] {
-    guard file != nil, ![.noAnswer, .signedOut, .noFile].contains(reason) else { return [] }
+    guard file != nil, ![.noAnswer, .signedOut, .noFile, .tooSlow].contains(reason) else { return [] }
     // QuickTime decodes what our player does, and Documents only downloads.
     return Array(ExternalPlayer.installed.filter { !["quicktime", "documents"].contains($0.id) }.prefix(3))
   }

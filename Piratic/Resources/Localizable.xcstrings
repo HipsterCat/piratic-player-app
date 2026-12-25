@@ -30457,7 +30457,23 @@
         }
       }
     },
-    "ServerPlay_Unplayable" : {
+    "ServerPlay_TooSlow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ answers, but the video arrives too slowly to watch. The network or the server is slow; the file is fine."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ отвечает, но видео приходит слишком медленно для просмотра. Дело в скорости сети или сервера, а не в файле."
+          }
+        }
+      }
+    },    "ServerPlay_Unplayable" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

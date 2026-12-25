@@ -1165,6 +1165,16 @@ class PlayerManager: ObservableObject {
     }
   }
 
+  /// What the viewer's own server failed with, for the alert at the end of the line.
+  @MainActor
+  private func noteServerFailure(error: NSError?) {
+    serverFailure = externalTitle.flatMap { video in
+      guard video.session != nil else { return nil }
+      let event = player.currentItem?.errorLog()?.events.last
+      return ServerPlayFailure(source: video.name ?? "", reason: .stream(error: error, event: event), file: video.originalFile)
+    }
+  }
+
   /// Every way a stream dies ends here: a silent reload of a stream that was already
   /// playing, a retry without the master rewrite, and only then the alert. The cause goes
   /// to the log by domain and code — the alert's text alone never named it.
@@ -1183,10 +1193,7 @@ class PlayerManager: ObservableObject {
     Logger.app.error(
       "stream failed item=\(self.playItem.id) state=\(state, privacy: .public) error=\(cause, privacy: .public) log=\(logged, privacy: .public) host=\(host, privacy: .public) \(comment, privacy: .public)"
     )
-    serverFailure = externalTitle.flatMap { video in
-      guard video.session != nil else { return nil }
-      return ServerPlayFailure(source: video.name ?? "", reason: .stream(error: ns, event: event), file: video.originalFile)
-    }
+    noteServerFailure(error: ns)
     if playbackState == .ready, recovery.noteFailureWhilePlaying() {
       didRefreshLinks = false
       didTryOtherServer = false
@@ -1518,6 +1525,7 @@ class PlayerManager: ObservableObject {
         guard !Task.isCancelled, self.playbackState == .preparing else { return }
       }
       Logger.app.error("Prepare watchdog fired: item \(self.playItem.id) not ready in \(Int(timeout))s")
+      self.noteServerFailure(error: nil)
       if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
       if self.recovery.isStartSpent() {
         self.fail("The stream took too long to respond".localized)
@@ -1551,6 +1559,7 @@ class PlayerManager: ObservableObject {
       Logger.app.error("First-frame watchdog fired: item \(self.playItem.id) silent for \(Int(timeout))s")
       // Still "never started": the item may already be `.ready` with a black screen.
       self.playbackState = .preparing
+      self.noteServerFailure(error: nil)
       if self.handleLampacStartup(error: nil, status: nil, message: "The stream took too long to respond".localized) { return }
       if !self.recovery.isStartSpent(),
          self.tryNextSource(reason: "no first frame in \(Int(timeout))s") { return }
@@ -1981,7 +1990,9 @@ class PlayerManager: ObservableObject {
     // stream is about to stop existing — so where the viewer actually left off is
     // written down first. Clearing the cadence is what lets that final mark reach the
     // server instead of being dropped as "too soon after the last one".
+    let leavesExternalTitle = externalTitle != nil
     finalizeCurrentPlayback(clearItem: true, keepsLiveSession: keepsLiveSession)
+    if leavesExternalTitle { ExternalPlaybackChanges.shared.note() }
   }
 
   /// A stream that failed *through our master rewrite* gets one more try without it,
@@ -4830,6 +4841,16 @@ extension PlayerManager {
     if mode == .trailer, let video = item as? ExternalVideo, let page = video.pageURL { return page }
     return piraticWebURL(itemID: item.metadata.id)
   }
+}
+
+/// Another source's film or episode was left: its place, and the voice or file picked in the
+/// player, may differ from what an open title page read of them.
+@MainActor
+@Observable
+final class ExternalPlaybackChanges {
+  static let shared = ExternalPlaybackChanges()
+  private(set) var revision = 0
+  func note() { revision += 1 }
 }
 
 /// Where this device stopped in another source's film or episode that kino.pub doesn't
