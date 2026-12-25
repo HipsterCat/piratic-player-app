@@ -838,7 +838,9 @@ public final class HLSAssetDownloadManager: ObservableObject {
   @discardableResult
   public func startDownload(meta: DownloadMeta, hlsURL: URL, startPaused: Bool = false,
                             reportsFailure: Bool = true,
-                            allowsCellular: Bool = true) async -> HLSDownloadStartResult {
+                            allowsCellular: Bool = true,
+                            headers: [String: String] = [:],
+                            maxSize: CGSize? = nil) async -> HLSDownloadStartResult {
     Logger.kit.debug("[HLS] HLS downloads are not supported on this platform; ignoring.")
     return .failed("HLS downloads are not supported on this platform.")
   }
