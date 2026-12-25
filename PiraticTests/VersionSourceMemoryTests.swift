@@ -162,4 +162,25 @@ final class VersionSourceMemoryTests: XCTestCase {
     let voice = try XCTUnwrap(OpeningVoice(of: episode, tracks: tracks, preferences: store))
     XCTAssertEqual([voice.language, voice.studio, voice.voicing], ["Рус", "LostFilm", "MVO"])
   }
+
+  /// A scrolled list keeps its rows' places, but a source still being checked stays above
+  /// the ones without the video.
+  func testAScrolledListKeepsCheckedRowsAboveMissingOnes() {
+    XCTAssertEqual(
+      VersionPickerFeed.held(["found", "geo", "late", "rezka", "kinogo"],
+                             frozen: ["rezka", "found", "kinogo", "geo"], missing: ["rezka", "kinogo"]),
+      ["found", "geo", "late", "rezka", "kinogo"])
+  }
+
+  /// Two Lampac modules of one service: the one still asking stands for the empty one.
+  @MainActor
+  func testOneRowPerService() {
+    let row = { (id: String, status: VersionSourceStatus) in
+      VersionSource(id: id, name: id, status: status, play: {})
+    }
+    let rows = VersionSource.onePerService([row("hdrezka", .checking), row("geo", .checking),
+                                            row("hdrezka", .missing), row("kinogo", .missing), row("kinogo", .missing)])
+    XCTAssertEqual(rows.map(\.id), ["hdrezka", "geo", "kinogo"])
+    XCTAssertEqual(rows.map(\.status), [.checking, .checking, .missing])
+  }
 }
