@@ -312,11 +312,11 @@ struct PersonItemsView: View {
         }
         PaginationFooter(state: catalog.paginationState, onRetry: { catalog.retryPagination() })
       }
-      .coordinateSpace(.named(Self.contentSpace))
+      .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
     }
     .remembersScroll()
     .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
-      nameBottom > 0 && geometry.contentOffset.y + geometry.contentInsets.top > nameBottom
+      ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)
     } action: { _, away in
       headerScrolledAway = away
     }
@@ -637,7 +637,7 @@ struct PersonItemsView: View {
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { proxy in
-              proxy.frame(in: .named(Self.contentSpace)).maxY
+              proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
             } action: { nameBottom = $0 }
           if !roleTitle.isEmpty {
             Text(roleTitle)
@@ -1118,8 +1118,6 @@ struct PersonItemsView: View {
   static let verticalPadding: CGFloat = 8
   /// The biography's lines before «ЕЩЁ».
   static let bioLines = 3
-  /// The page's content, whatever it is scrolled to.
-  static let contentSpace = "person-content"
   static let nameFont: Font = .title2.bold()
   static let roleFont: Font = .system(size: 14, weight: .regular)
   static let metaFont: Font = .system(size: 13, weight: .regular)
