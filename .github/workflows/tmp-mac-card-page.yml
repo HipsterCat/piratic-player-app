@@ -9,7 +9,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   shots:
-    runs-on: macos-26-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
@@ -40,4 +44,4 @@ jobs:
           git --git-dir="$GITHUB_WORKSPACE/.git" --work-tree=$out add -A $out
           tree=$(git write-tree)
           c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree $tree -m "card page shots")
-          git push -f origin $c:refs/ci-logs/card-page
+          git push -f origin $c:refs/ci-logs/card-page-${{ matrix.os }}
