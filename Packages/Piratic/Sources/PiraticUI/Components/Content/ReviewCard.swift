@@ -74,11 +74,15 @@ public struct ReviewPresentation: Hashable, Sendable {
   /// 2026-11-30); five elsewhere, Trakt's ten halved as before.
   let scale: Int
   let source: MediaScoreLogo.Source
-  let sourceName: String
+  public let sourceName: String
   let counters: [Counter]
   /// A critic's publication, whose name or logo stands across from the score.
   var publication: String? { review.publication }
   var publicationScore: String? { review.publicationScore }
+  /// The critic, where the site names one: without a name `author` is the publication again.
+  var critic: String? {
+    publication != nil && !review.author.isEmpty && review.author != publication ? review.author : nil
+  }
   /// The verdict of a critic who gave no score, unless the tomato before it says it already.
   var publicationFace: Tone? {
     publicationScore == nil && review.source != .rottenTomatoes ? tone : nil
@@ -374,16 +378,14 @@ public struct ReviewCard: View {
 /// button for the bar (Sasha, 2026-11-30).
 public struct ReviewReadingContent: View {
   let review: ReviewPresentation
-  var sourceURL: URL?
   /// The author's picture, or the caller's initials disc: drawn left of the byline.
   var avatar: AnyView?
 
   @Environment(\.locale) private var locale
   @ScaledMetric(relativeTo: .footnote) private var markHeight: CGFloat = 16
 
-  public init(review: ReviewPresentation, sourceURL: URL? = nil, avatar: AnyView? = nil) {
+  public init(review: ReviewPresentation, avatar: AnyView? = nil) {
     self.review = review
-    self.sourceURL = sourceURL
     self.avatar = avatar
   }
 
@@ -420,13 +422,7 @@ public struct ReviewReadingContent: View {
   /// Where it was posted in the left corner, the reactions in the right one.
   private var footer: some View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Group {
-        if let sourceURL {
-          Link(destination: sourceURL) { source }
-        } else {
-          source
-        }
-      }
+      source
       Spacer(minLength: 0)
       if !review.counters.isEmpty {
         ReviewCounters(review: review)
@@ -438,8 +434,11 @@ public struct ReviewReadingContent: View {
 
   private var source: some View {
     HStack(spacing: 6) {
-      MediaScoreLogo(review.source, height: markHeight, style: .color)
-        .accessibilityHidden(true)
+      // A critic's review carries the mark in its heading.
+      if review.publication == nil {
+        MediaScoreLogo(review.source, height: markHeight, style: .color)
+          .accessibilityHidden(true)
+      }
       Text(verbatim: review.sourceName)
     }
   }
@@ -685,6 +684,8 @@ private struct ReviewFooter: View {
         Spacer(minLength: 8)
         counters.fixedSize()
       }
+      // A critic's review has no reactions to put on a second line; a long name is cut.
+      if review.counters.isEmpty { attribution }
       VStack(alignment: .leading, spacing: 6) {
         attribution
         counters.frame(maxWidth: .infinity, alignment: .trailing)
@@ -699,8 +700,13 @@ private struct ReviewFooter: View {
       if let sourceURL {
         Link(destination: sourceURL) { source }
       } else if showsByline || review.publication == nil {
-        // A critic's card carries the mark in its heading.
         source
+      } else if let critic = review.critic {
+        // A critic's card carries the mark in its heading: the critic's name stands here.
+        Text(verbatim: critic)
+          .fontWeight(.medium)
+          .lineLimit(1)
+          .truncationMode(.tail)
       }
       if showsByline, !review.review.author.isEmpty {
         Text(verbatim: "•")
@@ -711,6 +717,8 @@ private struct ReviewFooter: View {
       }
       if let date {
         Text(verbatim: date)
+          .lineLimit(1)
+          .layoutPriority(1)
       }
     }
   }

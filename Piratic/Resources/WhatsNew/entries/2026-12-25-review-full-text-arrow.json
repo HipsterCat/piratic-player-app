@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-25",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Из открытой рецензии можно перейти к полному тексту на сайте издания: стрелка вверху окна"
+  ],
+  "en": [
+    "An open review now has an arrow at the top that leads to the full text on its site"
+  ]
+}

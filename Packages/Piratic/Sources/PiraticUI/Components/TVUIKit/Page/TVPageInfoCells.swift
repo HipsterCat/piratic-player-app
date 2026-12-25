@@ -777,7 +777,7 @@ final class TVPageReviewCell: TVPageInfoCardCell {
     let score = presentation.scoreText.map { "\($0) / \(presentation.scale)" }
       ?? presentation.publicationScore ?? presentation.toneTitle
     let details = [presentation.publication, score, presentation.title, String(presentation.excerpt.characters),
-                   presentation.sourceName, presentation.date].compactMap { $0 }
+                   presentation.sourceName, presentation.critic, presentation.date].compactMap { $0 }
     accessibilityLabel = (details + presentation.counters.map { "\($0.label) \($0.value)" }).joined(separator: ". ")
   }
 }
@@ -819,9 +819,9 @@ final class TVPageReviewContent: TVPageCardContent {
   func configure(_ review: ReviewPresentation) {
     self.review = review
     sourceView.image = review.source.uiImage(style: .color)
-    // A critic's card carries the mark in its heading.
+    // A critic's card carries the mark in its heading: the critic's name stands here.
     sourceView.isHidden = review.publication != nil
-    dateLabel.text = review.date
+    dateLabel.text = [review.critic, review.date].compactMap { $0 }.joined(separator: "  ")
     applyFocusLook(looksFocused)
     setNeedsLayout()
   }
