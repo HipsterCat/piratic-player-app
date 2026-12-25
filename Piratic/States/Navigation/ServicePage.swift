@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import KinoPubBackend
 import PiraticUI
 #if canImport(UIKit)
 import UIKit
