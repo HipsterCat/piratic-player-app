@@ -115,7 +115,7 @@ final class MediaItemModel: PlaybackTitle {
 
   private func noteMediaItemChanged(from oldValue: MediaItem) {
     if mediaItem.id != oldValue.id || mediaItem.cast != oldValue.cast
-      || mediaItem.isEpisodicType != oldValue.isEpisodicType {
+      || mediaItem.isEpisodicType != oldValue.isEpisodicType || mediaItem.genres != oldValue.genres {
       cachedCast = nil
     }
   }
@@ -238,12 +238,36 @@ final class MediaItemModel: PlaybackTitle {
     let members: [CastMember]
     let crew: [CastMember]
     let people: [(person: MediaPerson, member: CastMember)]
+    /// The title's characters the faces below come from; empty where the rail keeps photos.
+    let characters: [TitleCharacter]
+    /// A face in the role by `MediaPerson.id`, drawn on the card instead of the person's photo.
+    /// Never put into `person`: their own page shows them as themselves.
+    let characterArt: [String: URL]
+
+    init(members: [CastMember], crew: [CastMember], people: [(person: MediaPerson, member: CastMember)],
+         characters: [TitleCharacter] = []) {
+      self.members = members
+      self.crew = crew
+      self.people = people
+      self.characters = characters
+      characterArt = TitleCharacter.art(in: characters,
+                                        for: people.filter { $0.person.role == .actor }
+                                          .map { ($0.person.id, $0.member) })
+    }
+  }
+
+  /// The characters the cast rail draws its actors as (`drawsCastInRole`).
+  var castCharacters: [TitleCharacter] {
+    mediaItem.presentation.drawsCastInRole(isEpisodic: mediaItem.isEpisodic)
+      && DetailsEnrichmentPreferences.isCharactersEnabled ? characters : []
   }
 
   @ObservationIgnored
   private var cachedCast: CastSectionData?
 
   var castSection: CastSectionData {
+    // Read ahead of the cache: the page has to follow the characters, which come after the cast.
+    let characters = castCharacters
     if let cachedCast { return cachedCast }
     let listed = TitleMetadata.enrich(names: mediaItem.castMembers, roleDepartment: "Acting", from: externalMetadata)
     let others = CastRanking.unlisted(externalMetadata.cast, besides: listed)
@@ -253,7 +277,7 @@ final class MediaItemModel: PlaybackTitle {
     // the fallback when the worker cannot answer.
     let photo = ActorImageProvider.portraitURL(for: member) ?? member.photo
       return (MediaPerson.from(member, role: .actor, photoURL: photo, sourceItemID: mediaItem.id), member)
-    })
+    }, characters: characters)
     cachedCast = data
     return data
   }
@@ -573,11 +597,14 @@ final class MediaItemModel: PlaybackTitle {
     set { playback.kinoPubCatalogID = newValue }
   }
   /// An animated title's characters with their art and voices (`/v1/characters`, else TMDB's
-  /// voice cast). Empty for everything not animated, while asked, and when Settings turns
-  /// Characters off.
+  /// voice cast), or a series' ones for its cast rail (`castCharacters`). Empty for everything
+  /// else, while asked, and when Settings turns Characters off.
   var characters: [TitleCharacter]  {
     get { extras.characters }
-    set { extras.characters = newValue }
+    set {
+      extras.characters = newValue
+      cachedCast = nil
+    }
   }
   /// The lists the title is in (`listsContaining`): Trakt's, TMDB's, ivi's and kino.pub's own.
   /// Empty while asked and when there are none.
@@ -2587,6 +2614,13 @@ final class MediaItemModel: PlaybackTitle {
     // Settings › Details, like every other outside source.
     trackPageTask { [weak self] in await self?.loadConcertMusic(generation: generation) }
     trackPageTask { [weak self] in await self?.loadCatalogIDs(generation: generation) }
+    // Beside the metadata, so the cast rail opens on the roles' faces instead of changing to
+    // them. Without genres a cartoon is not told from a series yet: asked after the metadata.
+    if !mediaItem.genres.isEmpty {
+      trackPageTask { [weak self] in
+        await self?.loadCastCharacters(imdb: self?.identity?.imdb, generation: generation)
+      }
+    }
 #if !os(tvOS)
     // Side by side with TMDB, not after it: the rows under the rail wait for both
     // (`videosPlace`). `checkTitlePageVideos` joins this ask.
@@ -2975,11 +3009,15 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   private var appliedAlbumRating: ExternalRating?
 
-  /// Characters for an animated title only (`MediaPresentationProfile.showsCharacters`): the
+  /// Characters for an animated title's own row (`MediaPresentationProfile.showsCharacters`): the
   /// worker's (MAL + Shikimori for anime, TheTVDB otherwise), each voice matched to the
   /// cast; without them, TMDB's voice cast.
   private func loadCharacters(_ meta: TitleMetadata, generation: Int) async {
-    guard mediaItem.presentation.showsCharacters, DetailsEnrichmentPreferences.isCharactersEnabled else { return }
+    guard mediaItem.presentation.showsCharacters else {
+      await loadCastCharacters(imdb: identity?.imdb ?? meta.linkedIMDb, generation: generation)
+      return
+    }
+    guard DetailsEnrichmentPreferences.isCharactersEnabled else { return }
     var found: [TitleCharacter] = []
     var trailers: [TrailerRef] = []
     if let client = metadataService.characters {
@@ -3005,6 +3043,18 @@ final class MediaItemModel: PlaybackTitle {
     }
     let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
     if list != characters { characters = list }
+  }
+
+  /// A series' characters for its cast rail: TheTVDB's art of each role, on its actor's card
+  /// (`castCharacters`). Only the faces: its trailers are the page's own sources' business.
+  private func loadCastCharacters(imdb: String?, generation: Int) async {
+    guard mediaItem.presentation.drawsCastInRole(isEpisodic: mediaItem.isEpisodic),
+          DetailsEnrichmentPreferences.isCharactersEnabled, let client = metadataService.characters else { return }
+    let query = CharactersQuery(kinopub: mediaItemId, imdb: imdb, mal: nil, isSeries: true)
+    // No answer or an empty one keeps the faces already drawn.
+    guard let found = await client.characters(query), !found.isEmpty,
+          generation == metadataLoadGeneration, found != characters else { return }
+    characters = found
   }
 
   /// «Списки»: the lists the title is in. No answer keeps what a reopened page brought along.

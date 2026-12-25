@@ -21,17 +21,21 @@ public struct TVUIKitPerson: Identifiable, Hashable {
   /// Character or role, shown under the name.
   public let caption: String?
   public let photoURL: URL?
+  /// The person in a role, drawn instead of `photoURL` where it loads.
+  public let characterArt: URL?
 
   public init(id: String,
               name: String,
               nameComponents: PersonNameComponents,
               caption: String?,
-              photoURL: URL?) {
+              photoURL: URL?,
+              characterArt: URL? = nil) {
     self.id = id
     self.name = name
     self.nameComponents = nameComponents
     self.caption = caption
     self.photoURL = photoURL
+    self.characterArt = characterArt
   }
 
   /// kino.pub credits are one flat string, so the split is positional: first word is

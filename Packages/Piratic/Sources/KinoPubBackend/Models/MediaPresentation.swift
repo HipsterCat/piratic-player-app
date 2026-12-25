@@ -88,6 +88,11 @@ public struct MediaPresentationProfile: Equatable, Sendable {
   /// people are voices, and the drawn face is the one the viewer knows.
   public var showsCharacters: Bool { kind == .animation }
 
+  /// Whether the cast rail draws a series' actors in their roles, with the characters' art where
+  /// there is some and the actor's own photo elsewhere (Sasha, 2026-12-25: «включи вместо фото,
+  /// так картинки будут как у эппл»). Names and captions stay the actor's.
+  public func drawsCastInRole(isEpisodic: Bool) -> Bool { showsCastPortraits && isEpisodic }
+
   /// The rail's header. It holds the cast and nothing else now, so it says so.
   public var castSectionTitleKey: String { "MediaItem_CastSection" }
 

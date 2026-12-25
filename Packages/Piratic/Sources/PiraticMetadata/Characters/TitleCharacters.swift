@@ -84,6 +84,35 @@ public extension TitleCharacter {
     }
   }
 
+  /// Each actor's face in the role, by the caller's own key: the art of the first character
+  /// (the list leads with the main ones) that actor plays. Actors are matched by name in either
+  /// spelling, then by sound («Навин Эндрюс» has his «Naveen Andrews» from TMDB). Whoever has
+  /// no character with art is left out and keeps their own photo.
+  static func art<Key: Hashable>(in characters: [TitleCharacter],
+                                 for people: [(key: Key, member: CastMember)]) -> [Key: URL] {
+    var byName: [String: URL] = [:]
+    var bySound: [String: URL] = [:]
+    for character in characters {
+      guard let image = character.image else { continue }
+      for voice in character.voices {
+        for spelling in [voice.name, voice.localizedName].compactMap({ $0 }) {
+          let name = TitleMetadata.normalize(spelling)
+          if byName[name] == nil { byName[name] = image }
+          let sound = TitleMetadata.soundKey(spelling)
+          if !sound.isEmpty, bySound[sound] == nil { bySound[sound] = image }
+        }
+      }
+    }
+    guard !byName.isEmpty else { return [:] }
+    var art: [Key: URL] = [:]
+    for (key, member) in people {
+      let spellings = [member.localizedName, member.name].compactMap { $0 }
+      art[key] = spellings.lazy.compactMap { byName[TitleMetadata.normalize($0)] }.first
+        ?? spellings.lazy.compactMap { bySound[TitleMetadata.soundKey($0)] }.first
+    }
+    return art
+  }
+
   /// TMDB's voice cast where no character source has the title: «Woody (voice)» → Woody,
   /// voiced by Tom Hanks, with his photo (no character art: TMDB has none).
   static func fromVoiceCast(_ cast: [CastMember]) -> [TitleCharacter] {

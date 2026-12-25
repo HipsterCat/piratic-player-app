@@ -69,6 +69,31 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertTrue(TitleCharacter.hasCharacterArt((0..<30).map { character($0, art: $0 < 4) }))
   }
 
+  func testCastTakesItsRolesFaces() {
+    func character(_ name: String, art: String?, actor: String) -> TitleCharacter {
+      TitleCharacter(id: name, name: name, image: art.flatMap { URL(string: "https://img/\($0).jpg") },
+                     voices: [VoiceCredit(name: actor, photo: URL(string: "https://img/actor.jpg"))])
+    }
+    let characters = [
+      character("Sayid Jarrah", art: "sayid", actor: "Naveen Andrews"),
+      character("Sarah Manning", art: "sarah", actor: "Tatiana Maslany"),
+      character("Alison Hendrix", art: "alison", actor: "Tatiana Maslany"),
+      character("Walt Lloyd", art: nil, actor: "Malcolm David Kelley"),
+    ]
+    let cast = [
+      CastMember(name: "Навин Эндрюс", localizedName: "Naveen Andrews", tmdbPersonId: 1),
+      CastMember(name: "Tatiana Maslany", tmdbPersonId: 2),
+      CastMember(name: "Malcolm David Kelley", tmdbPersonId: 3),
+      CastMember(name: "Хорхе Гарсиа", tmdbPersonId: 4),
+    ]
+    let art = TitleCharacter.art(in: characters, for: cast.map { ($0.tmdbPersonId, $0) })
+    XCTAssertEqual(art[1]?.lastPathComponent, "sayid.jpg")
+    XCTAssertEqual(art[2]?.lastPathComponent, "sarah.jpg", "the main one of two roles")
+    XCTAssertNil(art[3], "no art: the actor's photo, never TheTVDB's own copy of it")
+    XCTAssertNil(art[4])
+    XCTAssertTrue(TitleCharacter.art(in: [], for: cast.map { ($0.tmdbPersonId, $0) }).isEmpty)
+  }
+
   func testRoleNameDropsVoiceTag() {
     XCTAssertEqual(TitleCharacter.roleName("Tigger (voice)"), "Tigger")
     XCTAssertEqual(TitleCharacter.roleName("Roo (Honey Tree) (voice)"), "Roo (Honey Tree)")

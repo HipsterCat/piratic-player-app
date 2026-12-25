@@ -1621,7 +1621,8 @@ struct MediaItemCastSection: View {
       LazyHStack(alignment: .top, spacing: Self.spacing) {
         ForEach(cast.people, id: \.person.id) { entry in
           NavigationLink(value: linkProvider.person(for: entry.person)) {
-            CastPortraitView(person: entry.person, member: entry.member)
+            CastPortraitView(person: entry.person, member: entry.member,
+                             characterArt: cast.characterArt[entry.person.id])
           }
           .railCardInnerControl()
           .keyboardFocusCard(entry.person.id) {
@@ -1817,6 +1818,9 @@ struct CastAvatarView: View {
   var style: Style = .poster
   /// Overrides the circle diameter (list rows). Ignored for `.poster`.
   var diameter: CGFloat? = nil
+  /// The person in a role, ahead of every photo of theirs, which stay up until it is here and
+  /// where it does not load. Cut like tvOS' (`TVUIKitPersonPhoto`): its face sits at the top.
+  var characterArt: URL? = nil
   @Environment(\.openURL) private var openURL
   @State private var image: Image?
   @State private var loadedName: String?
@@ -1840,10 +1844,15 @@ struct CastAvatarView: View {
   @ViewBuilder
   private func content<S: InsettableShape>(shape: S) -> some View {
     ZStack {
-      if let shown = image ?? cachedImage {
-        shown
+      if let shown {
+        shown.image
           .resizable()
           .scaledToFill()
+          .frame(width: width, height: height,
+                 alignment: showsRole ? .portraitFace : .center)
+          .clipped()
+          // A role's face fades in over the actor's photo it replaces.
+          .id(showsRole)
           .transition(.opacity)
       } else {
         placeholder
@@ -1852,20 +1861,29 @@ struct CastAvatarView: View {
     .frame(width: width, height: height)
     .clipShape(shape)
     .piraticGlassRim(in: shape)
-    .animation(.easeOut(duration: 0.2), value: image == nil && cachedImage == nil)
+    .animation(.easeOut(duration: 0.2), value: shown == nil)
+    .animation(.easeOut(duration: 0.2), value: showsRole)
+  }
+
+  private var showsRole: Bool { characterArt != nil && shown?.url == characterArt }
+
+  private var shown: (url: URL?, image: Image)? {
+    if let image { return (loadedURL, image) }
+    return cachedImage
   }
 
   /// A face decoded before — by this rail before it scrolled away, or by the rail the person
   /// page was opened from — drawn from the first frame. Without it a recycled portrait came
   /// back as initials and faded its photo in again, and the person page showed «ЛК» under
   /// the zoom from a circle that had the photo (Sasha, 2026-11-30).
-  private var cachedImage: Image? {
-    guard let platform = candidateURLs.lazy.compactMap({ PortraitCache.shared.image(for: $0) }).first
-    else { return nil }
+  private var cachedImage: (url: URL?, image: Image)? {
+    guard let hit = candidateURLs.lazy.compactMap({ url in
+      PortraitCache.shared.image(for: url).map { (url: url, image: $0) }
+    }).first else { return nil }
 #if canImport(UIKit)
-    return Image(uiImage: platform)
+    return (hit.url, Image(uiImage: hit.image))
 #else
-    return Image(nsImage: platform)
+    return (hit.url, Image(nsImage: hit.image))
 #endif
   }
 
@@ -1883,7 +1901,7 @@ struct CastAvatarView: View {
   /// The primary face, then the fallbacks, each once.
   private var candidateURLs: [URL] {
     var out: [URL] = []
-    for url in [photoURL].compactMap({ $0 }) + fallbackURLs where !out.contains(url) {
+    for url in [characterArt, photoURL].compactMap({ $0 }) + fallbackURLs where !out.contains(url) {
       out.append(url)
     }
     return out
@@ -1921,6 +1939,20 @@ struct CastAvatarView: View {
 
     let candidates = candidateURLs
     guard !candidates.isEmpty else { return }
+    // A photo of the actor, drawn or kept, does not stand in for the role's face for good.
+    if let characterArt, loadedURL != characterArt || image == nil,
+       !Self.missingPhotos.contains(characterArt) {
+      if PortraitCache.shared.image(for: characterArt) != nil {
+        image = nil
+        loadedURL = characterArt
+        return
+      }
+      switch await fetchPortrait(characterArt) {
+      case .loaded, .cancelled: return
+      case .missing: Self.missingPhotos.insert(characterArt)
+      case .failed: break
+      }
+    }
     if let loadedURL, candidates.contains(loadedURL), image != nil { return }
     if let cached = candidates.first(where: { PortraitCache.shared.image(for: $0) != nil }) {
       loadedURL = cached
@@ -2013,12 +2045,26 @@ struct CastAvatarView: View {
   static var avatarHeight: CGFloat { posterHeight }
 }
 
+/// Where a tall portrait is cut to a square: a quarter of the spare height off the top, the
+/// rest off the bottom, as `TVUIKitPersonPhoto` cuts it.
+private extension VerticalAlignment {
+  enum PortraitFace: AlignmentID {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height / 4 }
+  }
+}
+
+private extension Alignment {
+  static let portraitFace = Alignment(horizontal: .center, vertical: VerticalAlignment(VerticalAlignment.PortraitFace.self))
+}
+
 /// Round avatar + name / character / episode count under it for the cast rail.
 struct CastPortraitView: View {
   @ScaledMetric(relativeTo: .caption) private var scaledDiameter = CastAvatarView.circleDiameter
   private var portraitSize: CGFloat { min(scaledDiameter, BlockMetrics.textCardWidth) }
   let person: MediaPerson
   let member: CastMember
+  /// The role's face, drawn instead of the person's photo (`CastSectionData.characterArt`).
+  var characterArt: URL? = nil
 
   private var episodeLine: String? {
     guard let episodeCount = member.episodeCount, episodeCount > 0 else { return nil }
@@ -2033,7 +2079,7 @@ struct CastPortraitView: View {
     VStack(spacing: 8) {
       CastAvatarView(name: person.name, photoURL: person.photoURL,
                      fallbackURLs: person.photoFallbackURL.map { [$0] } ?? [], style: .circle,
-                     diameter: portraitSize)
+                     diameter: portraitSize, characterArt: characterArt)
 
       VStack(spacing: 2) {
         Text(person.name)

@@ -783,6 +783,8 @@ final class TVPageWideCardCell: UICollectionViewCell {
 
   private var imageTask: Task<Void, Never>?
   private var currentURL: URL?
+  /// Whose circle `avatar` holds.
+  private var avatarPersonID: String?
 
   private static let textGap: CGFloat = 24
 
@@ -940,7 +942,7 @@ final class TVPageWideCardCell: UICollectionViewCell {
     thumbnail.isHidden = true
     avatar.isHidden = false
     textLeading.constant = TVPageLayout.cardPadding * 1.5 + Self.avatarDiameter + Self.textGap
-    loadAvatar(name: person.name, url: person.photoURL)
+    loadAvatar(person)
     titleLabel.text = person.name
     originalLabel.text = nil
     originalLabel.isHidden = true
@@ -988,25 +990,53 @@ final class TVPageWideCardCell: UICollectionViewCell {
     TVUIKitTileArtwork.placeholder(size: Self.thumbnailSize, cornerRadius: 0, traits: traitCollection)
   }
 
-  private func loadAvatar(name: String, url: URL?) {
+  /// The person's photo, or their face in the role (`TVUIKitPerson.characterArt`) once it is
+  /// here: until then, and where it does not load, the photo stays.
+  private func loadAvatar(_ person: TVUIKitPerson) {
     imageTask?.cancel()
     imageTask = nil
+    let art = person.characterArt
+    let url = art ?? person.photoURL
     currentURL = url
     let diameter = Self.avatarDiameter
     avatar.layer.cornerRadius = diameter / 2
-    let traits = isFocusedLook ? UITraitCollection(userInterfaceStyle: .light) : traitCollection
-    let monogram = TVUIKitTileArtwork.monogram(name: name, diameter: diameter, traits: traits)
+    // The same card asked again (its role's face arrived): what it shows is not taken away.
+    let keepsPhoto = avatarPersonID == person.id && avatar.image != nil && monogramName == nil
+    avatarPersonID = person.id
     let size = CGSize(width: diameter, height: diameter)
-    if let url, let hit = TVUIKitRemoteImage.cached(url: url, size: size) {
+    // A role's face sits at the top of its 2:3 picture: decoded whole, cut by `displayable`.
+    let artSize = CGSize(width: diameter, height: diameter * 1.5)
+    if let art, let face = TVUIKitPersonPhoto.displayable(TVUIKitRemoteImage.cached(url: art, size: artSize), url: art) {
       monogramName = nil
-      avatar.image = hit
+      avatar.image = face
       return
     }
-    monogramName = name
-    avatar.image = monogram
+    let photo = person.photoURL.flatMap { TVUIKitRemoteImage.cached(url: $0, size: size) }
+    if let photo {
+      monogramName = nil
+      avatar.image = photo
+      if art == nil { return }
+    } else if !keepsPhoto {
+      let traits = isFocusedLook ? UITraitCollection(userInterfaceStyle: .light) : traitCollection
+      monogramName = person.name
+      avatar.image = TVUIKitTileArtwork.monogram(name: person.name, diameter: diameter, traits: traits)
+    }
     guard let url else { return }
+    let photoURL = photo == nil ? person.photoURL : nil
     imageTask = Task { [weak self] in
-      let image = await TVUIKitRemoteImage.load(url: url, size: size)
+      if let art {
+        let image = await TVUIKitRemoteImage.load(url: art, size: artSize)
+        guard let self, !Task.isCancelled, self.currentURL == url else { return }
+        if let face = TVUIKitPersonPhoto.displayable(image, url: art) {
+          self.monogramName = nil
+          UIView.transition(with: self.avatar, duration: 0.2, options: .transitionCrossDissolve) {
+            self.avatar.image = face
+          }
+          return
+        }
+      }
+      guard let photoURL else { return }
+      let image = await TVUIKitRemoteImage.load(url: photoURL, size: size)
       guard let self, !Task.isCancelled, self.currentURL == url, let image else { return }
       self.monogramName = nil
       self.avatar.image = image
@@ -1046,6 +1076,7 @@ final class TVPageWideCardCell: UICollectionViewCell {
     imageTask = nil
     currentURL = nil
     thumbnail.image = nil
+    avatarPersonID = nil
     avatar.image = nil
     monogramName = nil
     titleLabel.text = nil
