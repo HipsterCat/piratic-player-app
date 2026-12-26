@@ -1803,7 +1803,10 @@ struct MediaItemView: View {
   private var whereToWatchSubtitle: String {
     let title = itemModel.hero.mediaItem.displayTitle
     guard let episode = whereToWatchEpisode else { return title }
-    return "\(title) · \(EpisodeText(season: episode.season, number: episode.episode).formatted(.long))"
+    let seasonCount = max(itemModel.mediaItem.seasons?.count ?? 0,
+                          SeasonsRailView.knownSeasonCount(tabs: [], metadata: itemModel.externalMetadata))
+    let numbers = EpisodeText(season: episode.season, number: episode.episode, seasonCount: seasonCount)
+    return "\(title) · \(numbers.formatted(.long))"
   }
 
 #if !os(tvOS)

@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "На крупных карточках серий общая оценка всех сервисов, число комментариев и кнопка «…»"
+  ],
+  "en": [
+    "Large episode cards show one score from every service, the comments and a More button"
+  ]
+}

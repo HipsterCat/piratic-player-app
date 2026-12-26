@@ -2,9 +2,9 @@
 //  EpisodeCardCaption.swift
 //  PiraticUI
 //
-//  The words under a large episode card (Settings › Appearance › Episode cards): which
-//  episode, its name, what it is about, then length, date and score (Sasha, 2026-12-23,
-//  after Zaply on the Mac).
+//  The words under a large episode card (Settings › Appearance › Episode cards): its number
+//  and name as every episode card has them, what it is about, then score, length and date
+//  (Sasha, 2026-12-23, after Zaply on the Mac; the order 2026-12-26).
 //
 
 import SwiftUI
@@ -21,43 +21,56 @@ public struct EpisodeCardCaption: Hashable, Sendable {
     case none
   }
 
-  /// «1 сезон, 3 серия» over a name; the season alone when the number is the title.
-  public let reference: String
-  /// The name, else «3 серия».
+  /// «3: Bart the Genius», or «3 серия» with no name.
   public let title: String
+  /// Ends its season: a badge after the title.
+  public let isFinale: Bool
+  /// «5 сезон», where cards of different seasons stand side by side.
+  public let season: String?
   public let summary: Summary
-  /// «24 мин · 18 дек. 1989».
-  public let facts: String?
   /// 0…10.
   public let score: Double?
+  /// How many comments the services hold for it.
+  public let comments: Int?
+  /// «24 мин».
+  public let runtime: String?
+  /// «18 дек. 1989».
+  public let date: String?
+  /// Not out yet: the date is the news, so it does not wait for the pointer.
+  public let isAhead: Bool
 
-  public init(season: Int, number: Int, seasonCount: Int? = nil, name: String?,
-              summary: Summary, durationSeconds: Int?, dateLabel: String?, score: Double?,
-              language: MediaLanguage = .current) {
-    if let name = EpisodeTitle.meaningful(name, number: number) {
-      reference = EpisodeText(season: season, number: number, seasonCount: seasonCount)
-        .formatted(.short, language: language)
-      title = name
-    } else {
-      reference = SeasonText(season).formatted(.long, language: language)
-      title = EpisodeText(season: nil, number: number).listItem(language: language)
-    }
+  public init(number: Int, name: String?, isFinale: Bool = false, season: String? = nil,
+              summary: Summary, score: Double?, comments: Int? = nil, durationSeconds: Int?,
+              date: String?, isAhead: Bool = false, language: MediaLanguage = .current) {
+    title = EpisodeText(season: nil, number: number, name: name).listItem(language: language)
+    self.isFinale = isFinale
+    self.season = season
     self.summary = summary
-    let runtime = durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium, language: language) }
-    let parts = [runtime, dateLabel].compactMap { $0 }.filter { !$0.isEmpty }
-    facts = parts.isEmpty ? nil : parts.joined(separator: " · ")
     self.score = score.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
+    self.comments = comments.flatMap { $0 > 0 ? $0 : nil }
+    runtime = durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.medium, language: language) }
+    self.date = date.flatMap { $0.isEmpty ? nil : $0 }
+    self.isAhead = isAhead
   }
 
   /// A card with no words yet: only the room they take.
   public static let blank = EpisodeCardCaption()
 
   private init() {
-    reference = " "
     title = " "
+    isFinale = false
+    season = nil
     summary = .awaited
-    facts = " "
     score = nil
+    comments = nil
+    runtime = " "
+    date = nil
+    isAhead = false
+  }
+
+  /// The date alone has the line to itself: hidden, it would leave a hole.
+  var keepsDateShown: Bool {
+    isAhead || (score == nil && comments == nil && runtime == nil && season == nil)
   }
 
   var scoreText: String? { score.map(EpisodeScoreLabel.text) }
@@ -65,12 +78,12 @@ public struct EpisodeCardCaption: Hashable, Sendable {
   /// Everything but the title, for VoiceOver.
   var spoken: [String] {
     var parts: [String] = []
+    if isFinale { parts.append(MediaActionCopy.localized("EpisodeList_SeasonFinale")) }
     if case .text(let text) = summary { parts.append(text) }
-    if let facts { parts.append(facts) }
     if let scoreText {
       parts.append(String(format: MediaActionCopy.localized("EpisodeCard_SpokenScore"), scoreText))
     }
-    return parts
+    return parts + [season, runtime, date].compactMap { $0 }
   }
 }
 
@@ -102,11 +115,46 @@ public struct EpisodeScoreLabel: View {
   }
 }
 
+extension EnvironmentValues {
+  /// Room at the end of a large card's title line for the «…» its container draws over it.
+  @Entry var episodeCardMenuWidth: CGFloat = 0
+  /// The pointer or the keyboard is on the card this caption belongs to.
+  @Entry var episodeCardIsActive: Bool = false
+}
+
+public extension View {
+  /// On the container of a large episode card, still and words: tells the words when the
+  /// pointer is anywhere on it.
+  @ViewBuilder
+  func episodeCardHover(_ card: MediaCard) -> some View {
+#if os(macOS)
+    if card.episodeCaption != nil { modifier(EpisodeCardHover()) } else { self }
+#else
+    self
+#endif
+  }
+}
+
+#if os(macOS)
+private struct EpisodeCardHover: ViewModifier {
+  @State private var isHovered = false
+
+  func body(content: Content) -> some View {
+    content
+      .environment(\.episodeCardIsActive, isHovered)
+      .onHover { isHovered = $0 }
+  }
+}
+#endif
+
 /// Leading-aligned, and always as tall as a caption with every line, so the cards of a
 /// rail are one height whatever each episode has.
 struct EpisodeCardCaptionView: View {
   let caption: EpisodeCardCaption
   @Environment(\.mediaCardDateHelp) private var dateHelp
+  @Environment(\.episodeCardMenuWidth) private var menuWidth
+  @Environment(\.episodeCardIsActive) private var isActive
+  @Environment(\.keyboardCardFocused) private var isKeyboardFocused
 
   private static let titleFont = TypeScale.episodeCardTitle.weight(.semibold)
 
@@ -123,13 +171,18 @@ struct EpisodeCardCaptionView: View {
 
   private func lines(_ caption: EpisodeCardCaption) -> some View {
     VStack(alignment: .leading, spacing: 3) {
-      Text(caption.reference)
-        .secondaryLabelStyle()
-        .lineLimit(1)
-      MarqueeText(caption.title, font: Self.titleFont, alignment: .leading, fillsWidth: true, style: .title)
+      HStack(spacing: 6) {
+        MarqueeText(caption.title, font: Self.titleFont, alignment: .leading, fillsWidth: !caption.isFinale,
+                    style: .title)
 #if !os(tvOS)
-        .help(caption.title)
+          .help(caption.title)
 #endif
+        if caption.isFinale {
+          EpisodeFinaleBadge()
+          Spacer(minLength: 0)
+        }
+      }
+      .padding(.trailing, menuWidth)
       switch caption.summary {
       case .text(let text):
         Text(text)
@@ -142,31 +195,66 @@ struct EpisodeCardCaptionView: View {
       case .none:
         EmptyView()
       }
-      factsLine(caption)
+      // The comments are the first to go where the line is short.
+      ViewThatFits(in: .horizontal) {
+        factsLine(caption, showsComments: true)
+        factsLine(caption, showsComments: false)
+      }
     }
     .font(TypeScale.cardMeta)
   }
 
-  @ViewBuilder
-  private func factsLine(_ caption: EpisodeCardCaption) -> some View {
-    if caption.facts != nil || caption.score != nil {
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        if let facts = caption.facts {
-          Text(facts)
-            .lineLimit(1)
-            .help(dateHelp ?? "")
-        }
-        if let score = caption.score {
-          // Never the part that is cut: a long date gives way first.
-          HStack(alignment: .firstTextBaseline, spacing: 3) {
-            if caption.facts != nil { Text(verbatim: "·") }
-            EpisodeScoreLabel(score)
-          }
-          .fixedSize()
+  private func factsLine(_ caption: EpisodeCardCaption, showsComments: Bool) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      if let score = caption.score {
+        EpisodeScoreLabel(score)
+          .fontWeight(.medium)
+          .foregroundStyle(Color.Piratic.text)
+      }
+      if showsComments, let comments = caption.comments {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+          Image(systemName: "bubble").imageScale(.small)
+          Text(comments, format: .number.notation(.compactName))
         }
       }
-      .fontWeight(.medium)
-      .foregroundStyle(Color.Piratic.text)
+      if let season = caption.season { Text(verbatim: season) }
+      if let runtime = caption.runtime { Text(verbatim: runtime) }
+      if let date = caption.date {
+        Spacer(minLength: 0)
+        Text(verbatim: date)
+          .help(dateHelp ?? "")
+          .opacity(showsDate(caption) ? 1 : 0)
+          .animation(.easeOut(duration: 0.2), value: showsDate(caption))
+      }
     }
+    .lineLimit(1)
+    .foregroundStyle(Color.Piratic.subtitle)
+  }
+
+  /// On the Mac the date waits for the pointer or the keyboard (Sasha, 2026-12-26). A finger
+  /// has no hover, so there it always stands.
+  private func showsDate(_ caption: EpisodeCardCaption) -> Bool {
+#if os(macOS)
+    isActive || isKeyboardFocused || caption.keepsDateShown
+#else
+    true
+#endif
+  }
+}
+
+/// «Финал» after the name of the episode a season ends with.
+private struct EpisodeFinaleBadge: View {
+  var body: some View {
+    Text("EpisodeCard_Finale", bundle: .main)
+      .font(.caption2.weight(.semibold))
+      .foregroundStyle(.secondary)
+      .fixedSize()
+      .padding(.horizontal, 6)
+      .padding(.vertical, 1)
+#if os(tvOS)
+      .background(Color.secondary.opacity(0.2), in: Capsule())
+#else
+      .background(.fill.secondary, in: Capsule())
+#endif
   }
 }

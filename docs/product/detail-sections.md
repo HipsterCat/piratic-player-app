@@ -8,10 +8,26 @@ directly under the hero and are not part of this order.
 ## Large episode cards (iOS, iPadOS, macOS)
 
 **prd — Sasha, 2026-12-23, after Zaply on the Mac.** Settings › Appearance › Episode cards: Regular
-(default) or Large. A large card is the usual one half as wide again (1.4 on a phone, so the next one peeks in), with the episode, its name, two
-lines of synopsis and «length · date · ★ score» under the still. The score is IMDb's, else TMDB's,
-less a service switched off in Settings › Ratings. «Hide descriptions» works as everywhere else:
-only an episode not started yet keeps its synopsis back. Not on tvOS (system cells).
+(default) or Large. Reworked with his notes of 2026-12-26. Not on tvOS (system cells).
+
+- **Size:** whole columns, three where the usual cards are four, so the row fills the width. On a
+  phone 1.4 of the usual card, so the next one peeks in.
+- **Title line:** what the usual card says, «7: Name» or «7 серия», with no season and no number over
+  it. A finale has the badge «Финал» after the name. «…» at the end is always in sight and opens the
+  card's right-click menu.
+- **Synopsis:** two lines. «Hide descriptions» works as everywhere else: only an episode not started
+  yet keeps its synopsis back.
+- **Last line,** in regular weight: ★ score, how many comments the services hold (the first to go when
+  the line is short), length, and the date at the far end. On the Mac the date shows under the pointer
+  or the keyboard, and always for an episode still ahead.
+- **Score:** one number of every service that rates episodes (IMDb, TMDB, Trakt, TVmaze, MyShows,
+  soap4.me, MyAnimeList), weighed by votes, less a service switched off in Settings › Ratings. The
+  episode's and the season's Info show the same ★ before the services' own numbers. A series Кинопаб
+  lacks has it too. Services with no score per episode (Kinorium, MyDramaList, doramatv) are not in it.
+
+**prd — Naming a season, Sasha, 2026-12-26.** «1 сезон», never «Сезон 1». The only season goes unsaid:
+its rail is «Все серии», its episode «10 серия». With a second season known (an announced one counts),
+an episode shown apart from its series names it: its Info, the version choice, «Где смотреть».
 
 ## Seasons rail (tvOS)
 

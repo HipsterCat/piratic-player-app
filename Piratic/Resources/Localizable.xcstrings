@@ -7908,6 +7908,23 @@
         }
       }
     },
+    "EpisodeCard_Finale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finale"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Финал"
+          }
+        }
+      }
+    },
     "EpisodeCard_SpokenScore" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -22292,7 +22309,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сезон %d"
+            "value" : "%d сезон"
           }
         }
       }
