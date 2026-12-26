@@ -68,5 +68,14 @@ final class EpisodeCardCaptionTests: XCTestCase {
     XCTAssertEqual(height(full), height(.blank), accuracy: 0.5)
     XCTAssertEqual(height(caption(score: nil, duration: nil, date: nil)), height(.blank), accuracy: 0.5)
   }
+
+  /// A finale's name is cut short before its badge; it never draws over the next card.
+  @MainActor
+  func testLongFinaleStaysWithinItsCard() {
+    let finale = EpisodeCardCaption(number: 10, name: String(repeating: "Опрос при увольнении ", count: 4),
+                                    isFinale: true, summary: .none, score: 9.1, durationSeconds: 2400, date: nil)
+    let host = NSHostingController(rootView: EpisodeCardCaptionView(caption: finale))
+    XCTAssertLessThanOrEqual(host.sizeThatFits(in: CGSize(width: 260, height: 1000)).width, 260.5)
+  }
 #endif
 }
