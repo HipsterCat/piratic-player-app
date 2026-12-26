@@ -82,6 +82,10 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   nothing answers, the same rows are asked for again.
 - Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on
   a button.
+- No page of shelves has a button for more, Apple TV's included (Sasha, 2026-12-26: each press added rows
+  above the button, which kept the focus, and the page ran away). Rows are asked for seven ahead
+  (`TVPageCollectionViewController.sectionsNearBottom`) and only ever added at the end: «Настроить» and the
+  streaming services under Series and Movies come after the last shelf is in.
 - «Новые серии» and «Новинки» go on along the row as the others do. The «Показать все» card at a row's
   end is switched off (`HomeFeedTV.showsAllAtRowEnd`; Sasha, 2026-12-26).
 - A row's page shows what the row shows, in the same form (Sasha, 2026-12-26): «Трейлеры и тизеры» opens

@@ -113,7 +113,9 @@ public final class TVPageCollectionViewController: UIViewController {
   public var onNearEnd: ((TVPageSection) -> Void)?
   /// One of the last few sections came on screen (`TVPage.onNearBottom`).
   public var onNearBottom: (() -> Void)?
-  private static let sectionsNearBottom = 4
+  /// Two rows are on screen, and a held Down passes three a second: the next ones are asked for
+  /// well before the remote gets there.
+  private static let sectionsNearBottom = 7
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   /// Worker image route for focused episode stills (same as macOS hover).
   public var titleImageRoute = TitleImageRoute(baseURL: nil)
