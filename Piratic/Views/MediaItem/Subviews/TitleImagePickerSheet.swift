@@ -1871,8 +1871,8 @@ private struct TitleTrailerMenu: View {
         Picker(selection: Binding(get: { Self.tag(options.choice, in: options.all) },
                                   set: { actions.chooseTrailer(Self.choice(for: $0, in: options.all)) })) {
           Text("Automatic").tag("auto")
-          ForEach(options.all, id: \.url) { trailer in
-            Text(Self.label(trailer)).tag(trailer.url.absoluteString)
+          ForEach(Self.labelled(options.all), id: \.trailer.url) { row in
+            Text(row.label).tag(row.trailer.url.absoluteString)
           }
           Text("No Trailer").tag("off")
         } label: {
@@ -1886,10 +1886,20 @@ private struct TitleTrailerMenu: View {
   }
 
   /// «Flex · Frisco King Season 1», «Apple TV · Official Teaser».
-  static func label(_ trailer: HeroTrailerRef) -> String {
-    let source = TitleImageSource.name(trailer.source)
-    guard let name = trailer.name?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return source }
-    return "\(source) · \(name)"
+  /// A file number is no name («Film.ru · 19487757109862»), a cut without sound says so, and
+  /// rows still alike are counted (Sasha, 2026-12-26).
+  static func labelled(_ all: [HeroTrailerRef]) -> [(trailer: HeroTrailerRef, label: String)] {
+    var seen: [String: Int] = [:]
+    return all.map { trailer in
+      let name = trailer.name?.trimmingCharacters(in: .whitespaces)
+      let parts = [TitleImageSource.name(trailer.source),
+                   name.flatMap { $0.contains(where: \.isLetter) ? $0 : nil },
+                   trailer.hasSound ? nil : "Trailer_NoSound".localized]
+      let label = parts.compactMap { $0 }.joined(separator: " · ")
+      let count = seen[label, default: 0] + 1
+      seen[label] = count
+      return (trailer, count > 1 ? "\(label) · \(count)" : label)
+    }
   }
 
   /// A chosen link is matched by its file: signed links change only their query.
@@ -1928,7 +1938,7 @@ extension TitleImageAdminActions {
     if let options = trailers, !options.all.isEmpty || options.choice != .automatic {
       let chosen = TitleTrailerMenu.tag(options.choice, in: options.all)
       let choices = [("auto", "Automatic".localized)]
-        + options.all.map { ($0.url.absoluteString, TitleTrailerMenu.label($0)) }
+        + TitleTrailerMenu.labelled(options.all).map { ($0.trailer.url.absoluteString, $0.label) }
         + [("off", "No Trailer".localized)]
       rows.append(UIMenu(title: "Trailer".localized, image: UIImage(systemName: "film"),
                          options: .singleSelection, children: choices.map { tag, title in

@@ -437,7 +437,8 @@ struct MediaItemView: View {
         try? await Task.sleep(until: start + .seconds(MediaItemHeroView.trailerLeadIn))
         guard let resolved, !Task.isCancelled else { return }
         if AmbientTrailerURL.isExpired(resolved.url) { return }
-        trailer.start(url: resolved.url, itemID: item.id, hasSound: resolved.hasSound, resumeAt: resolved.startAt)
+        trailer.start(url: resolved.url, itemID: item.id, hasSound: resolved.hasSound, resumeAt: resolved.startAt,
+                      alternatives: resolved.alternatives)
       }
       .task(id: itemModel.pageContentReady ? "\(itemModel.mediaItemId)-\(trailerRevision)" : nil) {
         guard itemModel.pageContentReady else { return }
@@ -919,6 +920,12 @@ struct MediaItemView: View {
     }
     guard !Task.isCancelled, id == itemModel.mediaItemId else { return }
     trailerOptions = options
+    // The same list as «Трейлеры и видео»: without repeats and what does not open here.
+    guard let options else { return }
+    let chosen: URL? = if case .trailer(let url, _) = options.choice { url } else { nil }
+    let listed = await TitleTrailerStreams.listed(options.all, keeping: chosen)
+    guard !Task.isCancelled, id == itemModel.mediaItemId, listed.contains(where: \.hasSound) else { return }
+    trailerOptions = TrailerOptions(play: options.play, all: listed, choice: options.choice)
   }
 
   /// A trailer was chosen in «Trailer ›»: forget the kept answer, drop the playing one, ask again.

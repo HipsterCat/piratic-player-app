@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Поиск с клавиатурой слева: постеры встают в четыре целые колонки и не прыгают при наборе"
+  ],
+  "en": [
+    "Search with the keyboard on the left: four whole columns of posters that stay put as you type"
+  ]
+}

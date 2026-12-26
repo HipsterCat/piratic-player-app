@@ -95,6 +95,9 @@ public enum TVPageLayout {
   ///
   /// `hostedHeight` is what the hosted item with that id last measured, nil before it has.
   ///
+  /// `trailingBleed` is how far the collection runs past the page's own trailing edge; a
+  /// row still ends at that edge.
+  ///
   /// `screenContentWidth`, when it returns a width, is what a grid or a rail resolves
   /// its column count against — the window minus the side insets, not the collection's
   /// current bounds. The grid keyboard narrows the results; fitting that pane wraps
@@ -104,6 +107,7 @@ public enum TVPageLayout {
   @MainActor
   public static func makeLayout(sideInset: @escaping () -> CGFloat = { TVHIGGrid.sideInset },
                                 adjustedLeading: @escaping () -> CGFloat = { 0 },
+                                trailingBleed: @escaping () -> CGFloat = { 0 },
                                 stripScrolled: (@MainActor (Int, [Int: CGFloat]) -> Void)? = nil,
                                 heroHeight: @escaping () -> CGFloat = { 0 },
                                 hostedHeight: @escaping (String) -> CGFloat? = { _ in nil },
@@ -130,6 +134,7 @@ public enum TVPageLayout {
         let built = section(for: all[index], environment: environment, sideInset: inset, next: next,
                             contentWidth: contentWidth, stripScrolled: scrolled, heroHeight: heroHeight(),
                             hostedHeight: hostedHeight)
+        built.contentInsets.trailing += trailingBleed()
         if DebugLaunch.layoutDebug {
           built.decorationItems = [NSCollectionLayoutDecorationItem.background(elementKind: debugBackgroundKind)]
         }
@@ -388,6 +393,8 @@ public enum TVPageLayout {
       // block used to be counted twice on top of `gridRowSpacing`: 160 pt from one row of
       // art to the next, 112 of them empty (the Library's Continue, Sasha 2026-10-17).
       rowGap = recipe.belowItem + captionedRowGap
+    } else if section.kind == .card {
+      rowGap = cardRowSpacing - recipe.artInsets.top - recipe.artInsets.bottom
     } else {
       rowGap = gridRowSpacing + recipe.belowItem - recipe.artInsets.top - recipe.artInsets.bottom
     }
@@ -471,7 +478,7 @@ public enum TVPageLayout {
     case .person:
       return TVPageMastheadCell.photoSize.height
     case .collection:
-      return (header.companyLogoURL == nil ? 110 : 220) + (TVPageMastheadCell.hasActionsUnderText(header) ? 94 : 0)
+      return header.companyLogoURL == nil ? 115 : 215
     }
   }
 

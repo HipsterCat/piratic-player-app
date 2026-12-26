@@ -112,7 +112,8 @@ public final class TVOETrailersClient: Sendable {
       if let expires, expires <= now { return nil }
       return HeroTrailerRef(source: trailer.source ?? "", url: link, hasSound: trailer.sound ?? true,
                             startSeconds: trailer.start ?? 0, expires: expires, language: trailer.language,
-                            name: trailer.name)
+                            name: trailer.name,
+                            stillURL: trailer.still.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil })
     }
   }
 
@@ -211,10 +212,24 @@ public struct HeroTrailerRef: Sendable, Hashable {
   public let language: String?
   /// The source's own name for it («Frisco King Season 1», «Official Teaser»), when it has one.
   public var name: String? = nil
+  /// The source's own still of it (ivi, TVOE).
+  public var stillURL: URL? = nil
 
   /// ivi's and film.ru's are plain MP4 files; film.ru's come through the worker, whose
   /// address (`/v1/trailers/filmru?f=…`) has no extension.
   public var isHLS: Bool { source != "filmru" && url.pathExtension.lowercased() != "mp4" }
+
+  public init(source: String, url: URL, hasSound: Bool, startSeconds: Double, expires: Date?,
+              language: String?, name: String? = nil, stillURL: URL? = nil) {
+    self.source = source
+    self.url = url
+    self.hasSound = hasSound
+    self.startSeconds = startSeconds
+    self.expires = expires
+    self.language = language
+    self.name = name
+    self.stillURL = stillURL
+  }
 }
 
 /// Which trailer a title's heroes play, as chosen by hand (`POST /admin/kinopub/{id}/trailer`).
@@ -233,9 +248,15 @@ public struct TrailerOptions: Sendable, Hashable {
   /// Every trailer the worker found, for the menu.
   public let all: [HeroTrailerRef]
   public let choice: TrailerChoice
+
+  public init(play: [HeroTrailerRef], all: [HeroTrailerRef], choice: TrailerChoice) {
+    self.play = play
+    self.all = all
+    self.choice = choice
+  }
 }
 
-/// `{ trailers: [{ source, url, sound, start, expires, language, name }] }`, each field lenient.
+/// `{ trailers: [{ source, url, sound, start, expires, language, name, still }] }`, each field lenient.
 struct HeroTrailersDTO: Decodable {
   struct Trailer: Decodable {
     let source: String?
@@ -245,8 +266,9 @@ struct HeroTrailersDTO: Decodable {
     let expires: Double?
     let language: String?
     let name: String?
+    let still: String?
 
-    private enum CodingKeys: String, CodingKey { case source, url, sound, start, expires, language, name }
+    private enum CodingKeys: String, CodingKey { case source, url, sound, start, expires, language, name, still }
 
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -257,6 +279,7 @@ struct HeroTrailersDTO: Decodable {
       expires = try? c.decodeIfPresent(Double.self, forKey: .expires)
       language = try? c.decodeIfPresent(String.self, forKey: .language)
       name = try? c.decodeIfPresent(String.self, forKey: .name)
+      still = try? c.decodeIfPresent(String.self, forKey: .still)
     }
   }
   struct Choice: Decodable {
@@ -338,7 +361,8 @@ struct TVOETrailersDTO: Decodable {
       return TrailerRef(site: TrailerRef.tvoeSite, key: trailer.id, type: "Trailer", official: true,
                         language: trailer.language, name: trailer.name,
                         publishedAt: trailer.published.flatMap(Self.date),
-                        streamURL: stream, stillURL: trailer.thumbnail.flatMap(URL.init(string:)))
+                        streamURL: stream, stillURL: trailer.thumbnail.flatMap(URL.init(string:)),
+                        seconds: trailer.duration)
     }
   }
 

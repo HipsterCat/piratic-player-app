@@ -312,7 +312,9 @@ of a download, «Загружено» as a list.
   of seasons and episodes, the badges, the rail, Play or the next episode.
 - «Свернуть все» / «Развернуть все» is in the bar's top right corner when there is more than one
   season, the close button across from it; the download picker's too. No «Перейти к…» (Sasha, 2026-12-25).
-- No following from the list: one follows a series, not an episode (Sasha, 2026-12-25).
+- No «Подписаться» in an episode's menu on the series page, in the list or the rail: one follows a
+  series, not an episode. A card that stands for the series elsewhere (Continue Watching) keeps it
+  (Sasha, 2026-12-26).
 - It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
 
 ## Episode ratings (Sasha, 2026-12-23)
@@ -368,8 +370,8 @@ the header so the tabs and close button stay in place.
   (`TitleListsTVPage`): a grid of the fanned cards in the worker's order.
 - A list says who made it and where from, its size, its likes, and when it last changed, each only
   where the service tells; an Apple TV card has one line for it, symbols with numbers:
-  the size, eyes for views, a bookmark for saves, a heart for likes, Trakt's mark before a Trakt author's
-  name; a name or a line too long for the card runs under focus (Sasha, 2026-12-25). The author is a name, never a picture (Sasha, 2026-12-23). Liking a list
+  the size, eyes for views, a bookmark for saves, a heart for likes, neither the source nor the
+  author (Sasha, 2026-12-26); a name or a line too long for the card runs under focus (Sasha, 2026-12-25). The author is a name, never a picture (Sasha, 2026-12-23). Liking a list
   is not offered: it needs a Trakt sign-in of its own.
 - Apple TV: an opened list has a collection's header: its name, then the posters.
 - «Подборки» in its list look can take the same row: View menu › «Обложки в списке», off by default

@@ -70,7 +70,7 @@ enum PagingArrowMetrics {
   /// How far past a compact arrow the capsules take to come back from nothing: whole again
   /// before the picture of a capsule that stands on the page's margin.
   static let compactFade: CGFloat = 12
-  /// Room above and below the row for the shadow of the capsules' glass.
+  /// Room above and below the row for the capsules' shadow.
   static let compactShadow: CGFloat = 24
   /// From the scroll view's visible edge (the page's, where a sidebar covers it).
   static let edgeInset: CGFloat = 8
@@ -208,7 +208,7 @@ private struct HorizontalPagingArrows: ViewModifier {
           Color.black
           fade(under: isHovered && edges.forward, covered: pageMargins?.coveredTrailing ?? 0, from: .trailing, to: .leading)
         }
-        // The capsules' glass throws a shadow past the rail's own height.
+        // The capsules' shadow reaches past the rail's own height.
         .padding(.vertical, -PagingArrowMetrics.compactShadow)
         .animation(.easeInOut(duration: 0.2), value: isHovered)
         .animation(.easeInOut(duration: 0.2), value: edges)

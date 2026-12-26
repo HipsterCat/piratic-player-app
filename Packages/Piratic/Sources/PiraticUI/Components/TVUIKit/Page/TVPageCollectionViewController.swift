@@ -151,13 +151,8 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private lazy var collectionView: UICollectionView = {
     let layout = TVPageLayout.makeLayout(
-      sideInset: { [weak self] in
-        guard let self else { return TVHIGGrid.sideInset }
-        // The live safe area of a row that sticks out past the screen grows with the
-        // overflow. Search wants the HIG 80, which `currentLeading()` already places.
-        return self.spansScreenWidth ? TVHIGGrid.sideInset : self.resolvedSideInset
-      },
-      adjustedLeading: { [weak self] in self?.currentLeading() ?? 0 },
+      sideInset: { [weak self] in self?.sectionSideInset() ?? TVHIGGrid.sideInset },
+      trailingBleed: { [weak self] in self?.trailingBleed ?? 0 },
       stripScrolled: { [weak self] section, shifts in self?.stripTitlesMoved(section: section, shifts: shifts) },
       heroHeight: { [weak self] in self?.heroHeight ?? 0 },
       hostedHeight: { [weak self] in self?.hostedHeights[$0] },
@@ -167,6 +162,7 @@ public final class TVPageCollectionViewController: UIViewController {
     let view = TVPageCollectionView(frame: .zero, collectionViewLayout: layout)
     // Search, the one page that spans the screen: set before its view loads.
     view.staysAtTopUnderGrowingChrome = spansScreenWidth
+    view.keepsPlace = { [weak self] in self.map { $0.isBesideGridKeyboard && !$0.ownsFocus } ?? false }
     view.onContentLaidOut = { [weak self] in self?.holdFocusedCard(offsetBefore: $0) }
     view.onLayout = { [weak self] in
       // A sort or a filter picked from a pill swaps the cards under it.
@@ -485,17 +481,36 @@ public final class TVPageCollectionViewController: UIViewController {
     didSet { if isViewLoaded { view.setNeedsLayout() } }
   }
 
-  /// Search whose grid keyboard stays on screen (`TVSearchChrome.keepsGridKeyboardVisible`):
-  /// the search container then keeps the tab bar, the field and the suggestion row where
-  /// they are, and the results scroll up beneath them — the collection reaches the window
-  /// top (`extendToWindow`) and nothing clips it, so posters ran behind the suggestions and
-  /// the tab bar. While the keyboard narrows the host, the page's view is masked above the
-  /// line where its content starts at rest, and only above it: sideways and below, cards
-  /// still paint past the collection (2026-11-20).
-  public var clipsAboveContentBesideGridKeyboard = false {
+  /// Search whose grid keyboard stays on screen (`TVSearchChrome.keepsGridKeyboardVisible`).
+  /// While the keyboard narrows the host, the page is laid out in the pane beside it: whole
+  /// columns only (four posters), so nothing scrolls sideways under the keys and Left from
+  /// the first column always reaches them (Sasha, 2026-12-26). The search container keeps the
+  /// tab bar, the field and the suggestion row where they are, so what scrolls — the page up,
+  /// a rail to either side — fades out at the pane's edges (`updateEdgeFade`).
+  public var staysBesideGridKeyboard = false {
     didSet { if isViewLoaded { view.setNeedsLayout() } }
   }
-  private var topClip: CALayer?
+  /// `isBesideGridKeyboard` changed: the keyboard's style is known only once it is laid out.
+  var onGridKeyboardPaneChange: (() -> Void)?
+  private var wasBesideGridKeyboard = false
+  var isBesideGridKeyboard: Bool {
+    guard staysBesideGridKeyboard, spansScreenWidth, let window = viewIfLoaded?.window else { return false }
+    return view.bounds.width > 1
+      && view.bounds.width + 1 < TVHIGGrid.spanningContentWidth(screenWidth: window.bounds.width)
+  }
+  /// From the pane's edge to the first card: room for its lift beside the keys.
+  private static let paneInset: CGFloat = 20
+  /// The pane ends at the page's side inset. The search container gives its results the
+  /// overscan too when SwiftUI ignores the side safe area (590…1920 in the app, 590…1840
+  /// without), so the end is counted from the screen, not from the host.
+  private var paneWidth: CGFloat {
+    guard let window = viewIfLoaded?.window else { return 0 }
+    return window.bounds.maxX - TVHIGGrid.sideInset - view.convert(view.bounds, to: window).minX
+  }
+  /// How far the collection runs past the pane, to the screen's edge, so a rail's next card
+  /// is there to fade out.
+  private var trailingBleed: CGFloat { isBesideGridKeyboard ? TVHIGGrid.sideInset : 0 }
+  private var edgeFade: CALayer?
 
   /// The collection covers the whole window even when its controller does not. A
   /// collection view keeps a cell only while it is inside its *bounds*; the search
@@ -515,8 +530,8 @@ public final class TVPageCollectionViewController: UIViewController {
     // keyboard hid fought the search container and hung (`testGridKeyboardHidesWhileResultsHaveFocus`).
     // A narrowed host keeps the collection a full row wide; the screen clips the rest.
     let pinned = pinSpanningWidth()
-    updateTopClip(besideGridKeyboard: pinned)
-    let trailing = pinned ? windowExtension[2].constant : CGFloat(0)
+    let trailing = pinned ? windowExtension[2].constant
+      : isBesideGridKeyboard ? -max(window.bounds.maxX - frame.maxX, 0) : 0
     // Under a hosted hero, a screen tall, the next section starts below the screen: without
     // a cell there is no rail for the first Down, or for «+ ещё N», to land on.
     let below = startsWithScreenTallHero ? (window.bounds.height / 2).rounded() : 0
@@ -528,35 +543,60 @@ public final class TVPageCollectionViewController: UIViewController {
       changed = true
     }
     if changed { updateContentInsets() }
+    updateEdgeFade()
+    if isBesideGridKeyboard != wasBesideGridKeyboard {
+      wasBesideGridKeyboard = isBesideGridKeyboard
+      // Not from inside a layout pass: the owner applies other sections.
+      scheduleLayoutWork { [weak self] in self?.onGridKeyboardPaneChange?() }
+    }
   }
 
-  /// `clipsAboveContentBesideGridKeyboard`: a mask on the page's own view (it does not
-  /// scroll) that starts where the content starts at rest — the collection's top plus its
-  /// adjusted inset, which steps over the suggestion row — and reaches far past every
-  /// other edge.
-  private func updateTopClip(besideGridKeyboard: Bool) {
-    guard clipsAboveContentBesideGridKeyboard, besideGridKeyboard else {
-      if topClip != nil {
+  /// `staysBesideGridKeyboard`: a mask on the page's own view (it does not scroll). The left
+  /// edge fades in the gap before the keys, the right one at the screen's edge, both clear of
+  /// the grid. The top edge fades above the line where the content starts at rest, right under
+  /// the suggestion row, so it touches neither a page at its top nor the focused card, which
+  /// stops at that line (`clearOfTopFade`).
+  private func updateEdgeFade() {
+    guard isBesideGridKeyboard else {
+      if edgeFade != nil {
         view.layer.mask = nil
-        topClip = nil
+        edgeFade = nil
       }
       return
     }
-    let clip = topClip ?? CALayer()
-    if topClip == nil {
-      clip.backgroundColor = UIColor.black.cgColor
-      topClip = clip
-      view.layer.mask = clip
+    let fade = edgeFade ?? PaneEdgeFade.makeLayer()
+    if edgeFade == nil {
+      edgeFade = fade
+      view.layer.mask = fade
     }
-    let top = collectionView.frame.minY + collectionView.adjustedContentInset.top
-    let reach: CGFloat = 4000
-    let frame = CGRect(x: -reach, y: top, width: view.bounds.width + 2 * reach,
-                       height: view.bounds.height - top + reach)
-    guard clip.frame != frame else { return }
+    let inset = collectionView.adjustedContentInset.top
+    let top = collectionView.frame.minY + inset - PaneEdgeFade.top
+    let leading = -PaneEdgeFade.leadingReach
+    let frame = CGRect(x: leading, y: top, width: paneWidth + trailingBleed - leading,
+                       height: max(view.bounds.height - top, 0) + 200)
+    guard fade.frame != frame else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    clip.frame = frame
+    fade.frame = frame
     CATransaction.commit()
+  }
+
+  /// Where a focus scroll to `target` ends beside the grid keyboard. The engine puts a poster
+  /// 28 pt above the line where the content starts, into the fade (measured, 27.3): the scroll
+  /// ends with the focused card, and the title of its row, at that line instead.
+  private func clearOfTopFade(_ target: CGFloat) -> CGFloat {
+    guard isBesideGridKeyboard, let path = focusedPath,
+          let card = collectionView.layoutAttributesForItem(at: path)?.frame else { return target }
+    var top = card.minY
+    if let first = collectionView.layoutAttributesForItem(at: IndexPath(item: 0, section: path.section)),
+       first.frame.minY == top, sections.indices.contains(path.section), sections[path.section].title != nil,
+       let header = collectionView.layoutAttributesForSupplementaryElement(
+         ofKind: TVPageLayout.headerKind, at: IndexPath(item: 0, section: path.section)) {
+      // Raised over the lifted card while the row has focus.
+      top = min(top, header.frame.minY + headerDodge(for: path.section).ty)
+    }
+    let inset = collectionView.adjustedContentInset.top
+    return max(min(target, top - inset), -inset)
   }
 
   /// Keeps the collection as wide as the full row while the host is narrower than
@@ -565,7 +605,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// card paints past the collection (`clipsToBounds` is off) and the screen clips
   /// it, and focus shifts one column, the same as Home.
   private func pinSpanningWidth() -> Bool {
-    guard let width = spanningContentWidth(), windowExtension.count == 4,
+    guard !isBesideGridKeyboard, let width = spanningContentWidth(), windowExtension.count == 4,
           view.bounds.width + 1 < width else {
       spanningWidthConstraint?.isActive = false
       if windowExtension.count == 4 { windowExtension[2].isActive = true }
@@ -589,8 +629,7 @@ public final class TVPageCollectionViewController: UIViewController {
   private func updateAdjustedLeading(invalidate: Bool) {
     guard view.window != nil else { return }
     let leading = currentLeading()
-    let side = spansScreenWidth ? TVHIGGrid.sideInset : resolvedSideInset
-    let inset = max(side - leading, 0)
+    let inset = sectionSideInset()
     let leadingMoved = abs(leading - adjustedLeading) > 0.5
     let insetMoved = abs(inset - appliedSectionInset) > 0.5
     guard leadingMoved || insetMoved else { return }
@@ -607,6 +646,14 @@ public final class TVPageCollectionViewController: UIViewController {
   /// The side inset that leading produced. The keyboard moves the leading without
   /// changing this, and that move must not invalidate the grid.
   private var appliedSectionInset: CGFloat = -1
+
+  /// What a section adds before its first card. The live safe area of a row that sticks out
+  /// past the screen grows with the overflow, so Search counts the HIG 80 instead, less what
+  /// `currentLeading()` already gives.
+  private func sectionSideInset() -> CGFloat {
+    if isBesideGridKeyboard { return Self.paneInset }
+    return max((spansScreenWidth ? TVHIGGrid.sideInset : resolvedSideInset) - currentLeading(), 0)
+  }
 
   /// The leading edge as the collection sits *now*. The layout reads this for the side
   /// inset, never the value cached in `viewDidLayoutSubviews`: the search container
@@ -1146,6 +1193,19 @@ public final class TVPageCollectionViewController: UIViewController {
     collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: top), animated: animated)
   }
 
+  /// The card focus left for the keys, while it is still on screen.
+  var cardToReturnTo: UIView? {
+    guard isViewLoaded, let id = lastFocusedItemID, let path = dataSource?.indexPath(for: id) else { return nil }
+    return collectionView.cellForItem(at: path)
+  }
+
+  /// Another list from its own top: a letter typed beside results that kept their place.
+  func startOver() {
+    guard isViewLoaded, !ownsFocus,
+          collectionView.contentOffset.y > -collectionView.adjustedContentInset.top + 0.5 else { return }
+    resetToTop()
+  }
+
   private func resetToTop() {
     guard isViewLoaded else { return }
     nearEndReported = [:]
@@ -1153,7 +1213,7 @@ public final class TVPageCollectionViewController: UIViewController {
     handoffPath = nil
     lastFocusedPath = nil
     lastFocusedItemID = nil
-    collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
+    (collectionView as? TVPageCollectionView)?.jumpToTop()
     guard !ownsFocus else { return }
     // One-shot, the Menu-to-top mechanism: the next focus into the collection asks
     // `indexPathForPreferredFocusedView`, which answers the top row, and memory resumes.
@@ -1679,6 +1739,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// window exists, the HIG 1920 box, so the first pass is already the full-screen count.
   private func spanningContentWidth() -> CGFloat? {
     guard spansScreenWidth else { return nil }
+    if isBesideGridKeyboard { return max(paneWidth - 2 * Self.paneInset, 1) }
     guard let screen = viewIfLoaded?.window?.bounds.width, screen > 1 else {
       return TVHIGGrid.referenceContentWidth
     }
@@ -1696,7 +1757,7 @@ public final class TVPageCollectionViewController: UIViewController {
     } else {
       let width = isViewLoaded ? collectionView.bounds.width : 0
       guard width > 0 else { return max(section.columns, 1) }
-      let inset = max(resolvedSideInset - currentLeading(), 0)
+      let inset = sectionSideInset()
       contentWidth = max(width - inset * 2, 1)
     }
     return TVHIGGrid.resolve(columns: section.columns, contentWidth: contentWidth).columns
@@ -1860,7 +1921,7 @@ public final class TVPageCollectionViewController: UIViewController {
     // already applied. Masthead rest geometry is fixed per style; detail / bio /
     // stats text must not invalidate (that jump stole focus off the first poster).
     if case .masthead(let header) = section.items.first {
-      signature += "|\(header.style)|\(header.companyLogoURL == nil ? 0 : 1)|\(header.actions.isEmpty ? 0 : 1)"
+      signature += "|\(header.style)|\(header.companyLogoURL == nil ? 0 : 1)"
     }
     if case .hosted(_, let height) = section.items.first {
       signature += "|\(height)"
@@ -2203,6 +2264,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
       logHeroScroll("target set to the top")
     }
+    targetContentOffset.pointee.y = clearOfTopFade(targetContentOffset.pointee.y)
     focusScrollEnd = focusedCard().map { ($0.id, $0.minY - targetContentOffset.pointee.y) }
   }
 
@@ -2237,6 +2299,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   public func scrollViewDidChangeAdjustedContentInset(_ scrollView: UIScrollView) {
     guard scrollView === collectionView else { return }
     logHeroScroll("adjusted inset changed")
+    if edgeFade != nil { updateEdgeFade() }
   }
 
   public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -2783,7 +2846,19 @@ final class TVPageCollectionView: UICollectionView {
     if contentInset.top > 0.5, abs(target.y + safeAreaInsets.top) <= 1 {
       target.y = -adjustedContentInset.top
     }
+    // The same animator, beside a grid keyboard that never leaves: the field and the bar
+    // stand still there, so going Left to the keys has no reason to lose the viewer's row
+    // (Sasha, 2026-12-26).
+    if abs(target.y + adjustedContentInset.top) <= 1, contentOffset.y > target.y + 1, keepsPlace?() == true { return }
     super.setContentOffset(target, animated: animated)
+  }
+
+  /// Asked when something outside sends the page to its top: true leaves it where it is.
+  var keepsPlace: (() -> Bool)?
+
+  /// The page's own way to the top, past `keepsPlace`.
+  func jumpToTop() {
+    super.setContentOffset(CGPoint(x: 0, y: -adjustedContentInset.top), animated: false)
   }
 
   /// Search only: chrome that grows over a page standing at its top takes the page down with
@@ -2825,4 +2900,46 @@ final class TVPageCollectionView: UICollectionView {
   }
 }
 
+/// The mask of a page beside the grid keyboard: one stretched image, clear at the leading,
+/// top and trailing edges, solid inside. One layer, moved and never redrawn on scroll.
+@MainActor
+enum PaneEdgeFade {
+  static let leading: CGFloat = 44
+  static let trailing: CGFloat = 60
+  /// From the line under the suggestion row (368) to the first row (398.5).
+  static let top: CGFloat = 30
+  /// The fade starts this far before the pane, short of the keys (78 pt away).
+  static let leadingReach: CGFloat = 56
+
+  static func makeLayer() -> CALayer {
+    let layer = CALayer()
+    layer.contents = image
+    layer.contentsScale = 1
+    let size = CGSize(width: leading + trailing + 1, height: top + 1)
+    layer.contentsCenter = CGRect(x: leading / size.width, y: top / size.height,
+                                  width: 1 / size.width, height: 1 / size.height)
+    return layer
+  }
+
+  private static let image: CGImage? = {
+    let width = Int(leading + trailing) + 1, height = Int(top) + 1
+    func ease(_ distance: Int, _ length: CGFloat) -> Double {
+      let t = min(max((Double(distance) + 0.5) / Double(length), 0), 1)
+      return t * t * (3 - 2 * t)
+    }
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    for y in 0..<height {
+      for x in 0..<width {
+        let alpha = ease(x, leading) * ease(width - 1 - x, trailing) * ease(y, top)
+        // Black, premultiplied: only the alpha is not zero.
+        pixels[(y * width + x) * 4 + 3] = UInt8((alpha * 255).rounded())
+      }
+    }
+    guard let provider = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                   bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                   provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+  }()
+}
 #endif

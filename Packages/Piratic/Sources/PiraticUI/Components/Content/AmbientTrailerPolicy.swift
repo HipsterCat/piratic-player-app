@@ -30,6 +30,43 @@ public enum AmbientTrailerChrome {
   public static let slideHoldDuration: TimeInterval = 1.0
 }
 
+// MARK: - Reserve
+
+/// How much of a trailer is loaded before it is shown, and when one that stopped moving
+/// gives the picture back. Shown on its first frame, a trailer from a slow CDN stood over
+/// the still as a frozen frame (Sasha, 2026-12-26).
+public enum AmbientTrailerReserve {
+  /// Seconds loaded ahead that carry a trailer over a link a little slower than it.
+  public static let target: Double = 20
+  /// Enough when it loads at least `fastRatio` times faster than it plays.
+  public static let fastTarget: Double = 8
+  public static let fastRatio: Double = 2
+  /// What the player is asked to keep ahead: past `target`, not the whole trailer.
+  public static let forwardBuffer: TimeInterval = 30
+  /// No reserve by then: the link cannot carry it. The next source is tried, or the still stays.
+  public static let patience: Double = 30
+  /// Not a single second more in this long: the source is not answering, or drops every
+  /// request (ivi's CDN from abroad, 2026-12-26). Slow ones take up to 20 s to begin.
+  public static let idlePatience: Double = 10
+  public static let openPatience: Double = 20
+  /// A source given up on is not asked again for this long.
+  public static let failureMemory: TimeInterval = 600
+  /// Playing, but on the same frame for this long: stalled.
+  public static let stallAfter: Double = 1.5
+  /// Stalls refilled before the trailer is dropped for good.
+  public static let maxStalls = 2
+  /// Ready with no frame drawn for this long: the bar stops promising one.
+  public static let framePatience: Double = 8
+
+  /// `ahead`: seconds loaded past the playhead; `remaining`: seconds left to play (not
+  /// finite when unknown); `loadingFor`: seconds spent loading them.
+  public static func isEnough(ahead: Double, remaining: Double, loadingFor: Double) -> Bool {
+    guard ahead > 0 else { return false }
+    let wanted = remaining.isFinite && remaining > 0 ? min(target, remaining / 2) : target
+    return ahead >= wanted || (ahead >= fastTarget && ahead >= loadingFor * fastRatio)
+  }
+}
+
 // MARK: - Signed URL
 
 /// CDN query `e=` (and `expires=`) as a unix expiry, when it looks like one.

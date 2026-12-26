@@ -38,15 +38,15 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   text; «Подписаться» is in the top right corner; two lines of the biography fade into «ЕЩЁ», and
   Select on them opens the whole (Sasha, 2026-12-25).
 - **prd** — On Apple TV a company's page and a collection's have the same header: everything from the
-  left margin, nothing centred, small type, no focus on it. A company's logo stands over its name,
-  «Подписаться» is under the name, as on Apple's page of a team (Sasha, 2026-12-25: «надо везде
-  слева тогда», 2026-12-26).
+  left margin, nothing centred, no focus on it. A company's logo stands over its name. The name is one
+  size on all of them and on a person's, the lines under it one style; «Подписаться» is in the top right
+  corner (Sasha, 2026-12-25: «надо везде слева тогда», 2026-12-26: «это не основное действие»).
 - **prd** — The buttons under it, from the left: the order with its direction («Год ∙ сначала новые»,
-  where focus enters, so the page opens at its top), films or series, the cards (vertical or
-  horizontal), «Скрыть просмотренные» once something there is watched. The last two are one choice
+  where focus enters, so the page opens at its top), films or series with their number and no icon,
+  the look (the grid's icon without a word: «Постеры» and «Список» as on the Mac, and
+  «Горизонтальные»), «Скрыть просмотренные» once something there is watched. The last two are one choice
   for all these pages.
-- **idea** — There is no list look on Apple TV: every page of titles there is a grid. A person's page
-  has no choice of cards.
+- **idea** — A person's page on Apple TV has no choice of the look.
 - **idea** — A follow made on Apple TV notifies on the other devices, where iCloud takes it.
 - **idea** — On Apple TV a company's titles to come are a «Скоро» row under its titles.
 - **idea** — To come is a later day on TMDB, or no day and no votes; never a title Кинопаб has. With

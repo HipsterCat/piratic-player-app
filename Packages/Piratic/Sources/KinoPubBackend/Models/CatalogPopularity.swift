@@ -156,3 +156,73 @@ public enum GenrePopularity {
     }
   }
 }
+
+/// The genre menu's order: kindred genres side by side, not one alphabet (Sasha,
+/// 2026-12-26: «аномалии и катастрофы, автомобили авиация флот… по популярности еще в
+/// рамках легкого алфавитного порядка»).
+public enum GenreFamilies {
+  /// Families of kino.pub genre ids, roughly the largest first (`GenrePopularity`). A
+  /// family's first genre leads it; the rest follow by name.
+  public static let order: [GenreKind: [[Int]]] = [
+    .movie: [
+      [9, 10, 107],         // Драмы: мелодрамы, дорамы
+      [1, 101],             // Комедии: стендап
+      [7, 13, 17, 105],     // Триллеры: детективы, криминал, нуар
+      [2, 8, 15, 14],       // Боевики: приключения, военные, вестерны
+      [4, 5, 11, 12],       // Фантастика: фэнтези, мистика, ужасы
+      [6, 23, 25],          // Семейные: мультфильмы, аниме
+      [24, 3, 18],          // Документальные: биографии, исторические
+      [19, 27, 116],        // Музыкальные: спектакли, водевили
+      [20], [26], [21], [128],
+    ],
+    .docu: [
+      [51, 78, 56, 59],     // История: биографии, война, политика
+      [73, 58, 85, 72, 54, 122], // Природа: животные, океан, экология, путешествия, выживание
+      [83, 57, 67, 65, 69], // Люди: знаменитости, отношения, психология, религия
+      [63, 77],             // Криминал: расследования
+      [82, 68, 70, 84, 86, 104], // Кино: искусство, музыка, литература, фото, мода
+      [55, 88, 76, 61, 98], // Наука: открытия, обучение, медицина, физиология
+      [60, 81],             // Космос: вселенная
+      [62, 66, 80, 75],     // Аномалии: катастрофы, пришельцы, лженаука
+      [53, 87, 90, 91, 93, 79], // Техника: автомобили, авиация, флот, айти, строительство
+      [64, 92],             // Бизнес: золото
+      [71, 74],             // Спорт: хобби
+      [52], [133],
+    ],
+    .tvshow: [[110, 113, 124], [114, 123], [111, 112]],
+    .music: [
+      [47, 30, 50, 119, 120, 38], // Рок
+      [44, 117, 34, 48],    // Поп
+      [36, 99, 100, 121, 103, 102, 42], // Электронная
+      [37, 45, 46],         // Хип-хоп
+      [40, 31, 35],         // Джаз
+      [32, 39, 43, 109],    // Классика
+      [118, 33, 41, 49],    // Фолк
+    ],
+  ]
+
+  /// `items` of one set in the menu's order; what the table does not know goes last, A–Z.
+  public static func sorted<Item>(_ items: [Item], kind: GenreKind,
+                                  id: (Item) -> Int?, title: (Item) -> String) -> [Item] {
+    let families = order[kind] ?? []
+    func isBefore(_ a: Place, _ b: Place) -> Bool {
+      if a.family != b.family { return a.family < b.family }
+      if a.isLead != b.isLead { return a.isLead }
+      return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+    }
+    let placed = items.map { item in
+      let genreID = id(item)
+      let family = genreID.flatMap { known in families.firstIndex { $0.contains(known) } }
+      return (item: item, place: Place(family: family ?? families.count,
+                                       isLead: family.map { families[$0].first == genreID } ?? false,
+                                       title: title(item)))
+    }
+    return placed.sorted { isBefore($0.place, $1.place) }.map { $0.item }
+  }
+
+  private struct Place {
+    let family: Int
+    let isLead: Bool
+    let title: String
+  }
+}
