@@ -9469,10 +9469,21 @@ struct WhereToWatchPopup: ViewModifier {
 
 /// The source's name, linked, under the services it listed: its terms.
 private struct WatchmodeCredit: View {
+#if os(iOS)
+  /// A footnote's line is about 16 pt: with this above and below, a finger has 44. Taken from
+  /// the space around the line (`sectionSpacing` is wider), so nothing on screen moves.
+  private static let touchMargin: CGFloat = 14
+#else
+  private static let touchMargin: CGFloat = 0
+#endif
+
   var body: some View {
     Link(destination: WatchOffer.watchmodeURL) {
       Text("WhereToWatch_WatchmodeCredit")
+        .padding(.vertical, Self.touchMargin)
+        .contentShape(Rectangle())
     }
+    .padding(.vertical, -Self.touchMargin)
     .font(FormSectionMetrics.footerFont)
     .foregroundStyle(.secondary)
     .padding(.horizontal, FormSectionMetrics.rowInset)
