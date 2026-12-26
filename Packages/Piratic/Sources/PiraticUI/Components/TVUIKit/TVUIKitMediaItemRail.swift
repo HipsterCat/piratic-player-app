@@ -1894,10 +1894,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     overPicture = nil
   }
 
-  /// A programme's picture over its channel's logo. One that did not load is asked for again
-  /// the next time the tile is configured.
-  private static let overPictureRetries: [Duration] = [.seconds(3), .seconds(15)]
+  private static let overPictureRetries: [Swift.Duration] = [.seconds(3), .seconds(15)]
 
+  /// A programme's picture over its channel's logo. One that did not load is asked for again
+  /// (`overPictureRetries`), then the next time the tile is configured.
   private func loadOverPicture(for item: TVUIKitMediaItem) {
     guard let url = item.overPictureURL, overPicture == nil, overPictureTask == nil else { return }
     let size = contentView.bounds.width > 1 ? contentView.bounds.size : TVUIKitTileArtwork.wideSize
