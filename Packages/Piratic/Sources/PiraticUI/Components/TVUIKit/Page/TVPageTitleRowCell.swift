@@ -123,7 +123,9 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
       label.textColor = secondary
     }
     overviewLabel.textColor = primary
-    scoresLabel.attributedText = scoreFacts.line(font: font, color: secondary)
+    // The marks follow the posters' choice: colour, grey, or colour with the focus.
+    let marks = TVPosterLook.current.marks.style(focused: focused)
+    scoresLabel.attributedText = scoreFacts.marked(marks).line(font: font, color: secondary)
 
     guard let text else { return namesLabel.attributedText = nil }
     let names = NSMutableAttributedString(
@@ -179,7 +181,7 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
       .filteringPosterSources(imdb: settings.showIMDbRating, kinopoisk: settings.showKinopoiskRating)
       .heroScores()
       .filter(\.hasKnownScore)
-      .map { TVPageFact(score: $0, style: TVPosterLook.current.markStyle) }
+      .map { TVPageFact(score: $0, style: TVPosterLook.current.marks.style(focused: false)) }
     if card.listMarks?.isWatched == true {
       let watched = NSLocalizedString("Watched", comment: "A title's mark in a list")
       facts.append(TVPageFact(symbol: "checkmark.circle.fill", value: "", spoken: watched))
