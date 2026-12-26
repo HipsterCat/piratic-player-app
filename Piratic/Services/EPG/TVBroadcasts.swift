@@ -38,8 +38,15 @@ struct TVBroadcast: Identifiable, Hashable {
 
   /// Under the title: what it belongs to and where it is; one that is coming starts with when.
   func caption(at date: Date) -> String {
-    let start = program.start > date ? Self.startTime(program.start, now: date) : nil
-    return [start, subtitle, channel.title].compactMap { $0 }.joined(separator: " · ")
+    [startText(at: date), place].compactMap { $0 }.joined(separator: " · ")
+  }
+
+  /// What it belongs to and the channel.
+  var place: String { [subtitle, channel.title].compactMap { $0 }.joined(separator: " · ") }
+
+  /// When it begins, while it has not.
+  func startText(at date: Date) -> String? {
+    program.start > date ? Self.startTime(program.start, now: date) : nil
   }
 
   /// «19:30», and with the day when it is another one: «Завтра, 14:00».
@@ -67,6 +74,8 @@ enum TVBroadcasts {
   private static let shortestRest: TimeInterval = 5 * 60
   private static let farthestStart: TimeInterval = 24 * 3600
   private static let most = 24
+  /// In Home's row: a guide has one picture for all matches of a tournament.
+  private static let mostOfOneTournament = 2
 
   /// The events a channel of `channels` can play, in the viewer's language where there is a choice.
   static func resolve(_ events: [TVEvent], channels: [TVChannel], isRussian: Bool) -> [TVBroadcast] {
@@ -89,18 +98,33 @@ enum TVBroadcasts {
   }
 
   /// On air: the live ones first, then the most notable. Coming: live ones of the next day by
-  /// their start; recordings are not announced.
-  static func at(_ moment: Moment, of all: [TVBroadcast], now: Date) -> [TVBroadcast] {
+  /// their start; recordings are not announced. `varied`: Home's row, where nothing repeats
+  /// itself; the row's own page has them all.
+  static func at(_ moment: Moment, of all: [TVBroadcast], now: Date, varied: Bool = false) -> [TVBroadcast] {
     switch moment {
     case .onAir:
       let current = all.filter { $0.isOnAir(at: now) && $0.program.stop.timeIntervalSince(now) > shortestRest }
-      return Array(current.sorted { ($0.score, $1.id) > ($1.score, $0.id) }.prefix(most))
+      let sorted = current.sorted { ($0.score, $1.id) > ($1.score, $0.id) }
+      return Array((varied ? unalike(sorted) : sorted).prefix(most))
     case .comingUp:
       let coming = all.filter {
         $0.program.isLiveBroadcast && $0.program.start > now && $0.program.start.timeIntervalSince(now) < farthestStart
       }
-      return coming.sorted { $0.score > $1.score }.prefix(most)
+      let sorted = coming.sorted { ($0.score, $1.program.start) > ($1.score, $0.program.start) }
+      return (varied ? unalike(sorted) : sorted).prefix(most)
         .sorted { ($0.program.start, $1.score) < ($1.program.start, $0.score) }
+    }
+  }
+
+  /// The first of those with one name, and no more than a few of one tournament.
+  private static func unalike(_ broadcasts: [TVBroadcast]) -> [TVBroadcast] {
+    var titles = Set<String>()
+    var tournaments: [String: Int] = [:]
+    return broadcasts.filter { broadcast in
+      guard titles.insert(broadcast.title).inserted else { return false }
+      guard let tournament = broadcast.subtitle else { return true }
+      tournaments[tournament, default: 0] += 1
+      return tournaments[tournament, default: 0] <= mostOfOneTournament
     }
   }
 }

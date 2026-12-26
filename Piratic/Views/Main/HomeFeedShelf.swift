@@ -94,7 +94,7 @@ enum HomeFeedTV {
       })]
     case .broadcasts(let moment, let all):
       let now = Date()
-      return tiles(TVBroadcasts.at(moment, of: all, now: now).map { TVChannelsView.tile(for: $0, at: now) })
+      return tiles(TVBroadcasts.at(moment, of: all, now: now, varied: flow == .rail).map { TVChannelsView.tile(for: $0, at: now) })
     }
   }
 
@@ -167,7 +167,7 @@ struct HomeFeedShelf: View {
       case .broadcasts(let moment, let all):
         TimelineView(.everyMinute) { context in
           BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
-            ForEach(TVBroadcasts.at(moment, of: all, now: context.date)) {
+            ForEach(TVBroadcasts.at(moment, of: all, now: context.date, varied: true)) {
               TVBroadcastCard(broadcast: $0, now: context.date).frame(width: cardWidth)
             }
           }

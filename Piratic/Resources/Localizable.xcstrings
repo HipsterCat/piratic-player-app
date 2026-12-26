@@ -40281,13 +40281,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Watch the Channel"
+            "value" : "Tune In"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Включить канал"
+            "value" : "Включить"
           }
         }
       }

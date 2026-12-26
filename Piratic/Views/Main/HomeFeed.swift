@@ -34,7 +34,7 @@ final class HomeFeed {
       case .streaming(let services): services.count
       case .studios(let hubs): hubs.count
       case .people(let people): people.count
-      case .broadcasts(let moment, let all): TVBroadcasts.at(moment, of: all, now: Date()).count
+      case .broadcasts(let moment, let all): TVBroadcasts.at(moment, of: all, now: Date(), varied: true).count
       }
     }
   }

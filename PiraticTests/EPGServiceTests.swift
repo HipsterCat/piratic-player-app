@@ -95,6 +95,18 @@ final class EPGServiceTests: XCTestCase {
     XCTAssertEqual(all.first?.title, "replay-en")
   }
 
+  /// Home's row: one broadcast of a name and two of a tournament; the row's page has them all.
+  func testHomeRowDoesNotRepeatItself() {
+    let now = Date()
+    let all = [("ski", "Cup", 1.0), ("ski", "Cup", 3), ("a", "KHL", 2), ("b", "KHL", 4), ("c", "KHL", 5)].map { title, tournament, hour in
+      let start = now.addingTimeInterval(hour * 3600)
+      return TVBroadcast(id: "\(title)-\(hour)", title: title, subtitle: tournament, score: 1, channel: Self.channel(1),
+                         program: EPGProgram(title: title, start: start, stop: start.addingTimeInterval(3600), live: true))
+    }
+    XCTAssertEqual(TVBroadcasts.at(.comingUp, of: all, now: now, varied: true).map(\.id), ["ski-1.0", "a-2.0", "b-4.0"])
+    XCTAssertEqual(TVBroadcasts.at(.comingUp, of: all, now: now).count, 5)
+  }
+
   /// Every channel's schedule costs one request, also when two screens ask at once; a 4K copy
   /// gets its HD channel's; a channel the guide does not carry is left out.
   func testAllChannelsCostOneRequest() async {

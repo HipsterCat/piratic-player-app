@@ -194,12 +194,14 @@ struct TVChannelsView: View {
                       liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
   }
 
-  /// A broadcast's picture, with the live badge while it is on.
+  /// A broadcast's picture, with the live badge while it is on and its start before that: the
+  /// line under the name shows only in focus.
   static func tile(for broadcast: TVBroadcast, at now: Date) -> TVPageTile {
     var tile = TVPageTile(id: broadcast.id, title: broadcast.title, tint: Self.plate(for: broadcast.channel.id),
-                          style: .flat, subtitle: broadcast.caption(at: now),
+                          style: .flat, subtitle: broadcast.place,
                           liveBadge: broadcast.isOnAir(at: now) && broadcast.program.isLiveBroadcast
                             ? String(localized: "LIVE") : nil)
+    tile.badge = broadcast.startText(at: now)
     tile.picture = broadcast.program.image(alias: "960x540")
     return tile
   }
@@ -655,6 +657,8 @@ struct ChannelTile: View {
         Text(onAir?.displayTitle ?? channel.title)
           .font(TypeScale.episodeCardTitle)
           .lineLimit(1)
+          // Both teams of a match, not one and a half.
+          .minimumScaleFactor(detail == nil ? 1 : 0.8)
           .contentTransition(.opacity)
           .help(onAir?.displayTitle ?? channel.title)
         Text(detail ?? channel.title)
