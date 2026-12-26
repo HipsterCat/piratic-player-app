@@ -90,6 +90,11 @@ struct TVPageStripPlan {
       // 20 pt under the score beside it and lost focus to it.
       return Metrics(TVPageCellMetrics.cardRecipe(
         artWidth: width, height: infoHeight ?? TVPageScoreSummaryCell.height(for: summary)))
+    case .info(.company):
+      let insets = TVPageCompanyCell.insets()
+      let art = CGSize(width: width, height: TVPageCompanyCell.artHeight)
+      return Metrics(art: art, insets: insets,
+                     envelope: CGSize(width: width, height: insets.top + art.height + insets.bottom))
     case .info(let card):
       return Metrics(TVPageCellMetrics.cardRecipe(artWidth: card.width(inColumn: width),
                                                   height: infoHeight ?? card.height(forWidth: width)))
@@ -122,12 +127,14 @@ struct TVPageStripPlan {
   static let stackGap: CGFloat = 12
 
   /// Art to art between two cards of a group: half the HIG gutter. A pill row keeps its own
-  /// spacing.
+  /// spacing, company logos the whole gutter.
   static let cardGap: CGFloat = TVHIGGrid.gutter / 2
 
   private static func gap(after item: TVPageItem, in group: TVPageGroup) -> CGFloat {
     if group.cell == .poster { return TVHIGGrid.gutter }
     if case .chip = item { return TVPageLayout.chipSpacing }
+    // Nothing is drawn round a logo, so a wide one and a name beside it need more air.
+    if case .info(.company) = item { return TVHIGGrid.gutter }
     return cardGap
   }
 
@@ -213,7 +220,12 @@ struct TVPageStripPlan {
     self.size = union.size
     self.titles = titleRecords.map { Title(item: $0.item, frame: placed[$0.item], labelWidth: $0.labelWidth) }
 
-    let gap = section.groups.contains { $0.cell == .poster }
+    // Posters and companies are named under the row while they have focus.
+    let namesOnFocus = section.groups.contains { group in
+      if case .info(.company)? = group.items.first { return true }
+      return group.cell == .poster
+    }
+    let gap = namesOnFocus
       ? TVPageLayout.rowGapUnderCovers(focusDrop: TVHIGGrid.focusRoom(cardHeight: metrics.joined().map(\.art.height).max() ?? 0))
       : TVHIGGrid.titledRowGap
     let roomBelow = metrics.joined().map(\.insets.bottom).max() ?? 0
@@ -311,7 +323,7 @@ extension TVPageInfoCard {
     case .rating, .reviews: return TVPageRatingContent.height
     case .review, .fact, .gallery: return TVPageLayout.infoCardHeight
     case .track: return TVPageTrackContent.height
-    case .company: return TVPageCompanyContent.height
+    case .company: return TVPageCompanyCell.artHeight
     case .scoreSummary(let summary): return TVPageScoreSummaryCell.height(for: summary)
     }
   }
