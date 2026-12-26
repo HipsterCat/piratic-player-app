@@ -567,9 +567,9 @@ struct MainView: View {
                               overlayOnFocus: row.id == HomeCatalog.continueWatchingRowID,
                               cards: row.cards))
       } else {
-        // Poster rails — Watch Now, Movies, Series alike — have no title or year under the art,
-        // not even on focus (Sasha, 2026-10-06): that is `TVPageSection.posters`' own caption for
-        // a rail. Catalog / collection / profile grids name every cover.
+        // Poster rails — Watch Now, Movies, Series alike — name the focused cover only, like the
+        // trailers' row (Sasha, 2026-12-26): that is `TVPageSection.posters`' own caption for a
+        // rail. Catalog / collection / profile grids name every cover.
         result.append(.posters(id: row.id, title: row.title, count: row.count, cards: row.cards))
       }
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }

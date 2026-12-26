@@ -71,11 +71,11 @@ struct TVPageStripPlan {
                       infoHeight: CGFloat? = nil, cell: TVPageCellKind? = nil,
                       share: Int? = nil, shareGap: CGFloat = TVHIGGrid.gutter) -> Metrics {
     let width = cardWidth(columns: columns, contentWidth: contentWidth, share: share, gap: shareGap)
-    // A poster group is the rails' poster, with no caption — the covers are what it is for.
+    // A poster group is the rails' poster: its name on focus only, in the gap under the row.
     if cell == .poster {
       switch item {
       case .card, .placeholder:
-        return Metrics(TVPageCellMetrics.recipe(kind: .poster, artWidth: width, caption: .never))
+        return Metrics(TVPageCellMetrics.recipe(kind: .poster, artWidth: width, caption: .onFocus))
       default: break
       }
     }
@@ -211,6 +211,9 @@ struct TVPageStripPlan {
     self.size = union.size
     self.titles = titleRecords.map { Title(item: $0.item, frame: placed[$0.item], labelWidth: $0.labelWidth) }
 
+    let gap = section.groups.contains { $0.cell == .poster }
+      ? TVPageLayout.rowGapUnderCovers(focusDrop: TVHIGGrid.focusRoom(cardHeight: metrics.joined().map(\.art.height).max() ?? 0))
+      : TVHIGGrid.titledRowGap
     let roomBelow = metrics.joined().map(\.insets.bottom).max() ?? 0
     let trailing = metrics.last?.last?.insets.trailing ?? 0
     // A heading of the strip's own over groups with no titles of theirs (Cast & Crew's one row of
@@ -219,7 +222,7 @@ struct TVPageStripPlan {
     self.insets = NSDirectionalEdgeInsets(
       top: headingOnly ? max(TVHIGGrid.headerToItems - roomAbove, 0) : 0,
       leading: max(sideInset + union.minX, 0),
-      bottom: max(TVHIGGrid.titledRowGap - roomBelow, 0),
+      bottom: max(gap - roomBelow, 0),
       trailing: max(sideInset - trailing, 0)
     )
   }

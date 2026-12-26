@@ -548,7 +548,7 @@ enum MediaItemTVSections {
   /// its professions: **the same actors**, **this director's** other work, then what is alike
   /// **by genre** (Sasha, 2026-10-11) — in that order, ten covers at most in each. The three
   /// shelves used to be rows of their own, two of them far below the page. Home's poster, with
-  /// Home's own caption — none, not even on focus (Sasha, 2026-10-06) — in one strip that scrolls
+  /// Home's own caption — the focused cover's name (Sasha, 2026-12-26) — in one strip that scrolls
   /// as one piece.
   ///
   /// A title shows once, under the first group that has it — the order above. Each group takes
@@ -799,7 +799,7 @@ enum MediaItemTVSections {
   /// 2026-10-06 — it named itself on focus and its footer made the covers beside it grow).
   static func selections(_ input: Input) -> [TVPageSection] {
     input.relatedRows.filter { !isSimilarShelf($0.id) && !$0.cards.isEmpty }.map { row in
-      TVPageSection.posters(id: row.id, title: row.title, count: row.count, caption: .never, cards: row.cards)
+      TVPageSection.posters(id: row.id, title: row.title, count: row.count, cards: row.cards)
     }
   }
 

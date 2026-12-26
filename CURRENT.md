@@ -44,8 +44,8 @@ or fixed cell frames.
   Landscape stills (16:9, ~4-column class) carry progress; the Up Next / Continue Watching row is
   on Watch Now only, not on Series or Movies. No LIVE badge on catalogue cards.
 - **Row header:** `TypeScale.rowHeader` = `.headline.weight(.semibold)` + `.secondary`, leading.
-- **Captions** clear the focused (scaled) lockup; focused caption colour is `UIColor.label`. Rails
-  are never captioned, grids always.
+- **Captions** clear the focused (scaled) lockup; focused caption colour is `UIColor.label`. Poster
+  rails name the focused cover only, grids every cover.
 - Large or repeating media surfaces are UIKit / TVUIKit; small chrome (buttons, menus, chips,
   alerts) can be SwiftUI. Measure on an Apple TV 4K 1st gen before growing a SwiftUI rail.
 - **Search on tvOS is the system UIKit search** (`UISearchController` path) — no custom keyboard.
