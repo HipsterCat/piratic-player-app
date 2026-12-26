@@ -2,10 +2,6 @@
 
 Allowed to exist, one place each, the limitation in the type's doc comment. Rule: [AGENTS.md › Constraints are not requirements](../../AGENTS.md#constraints-are-not-requirements). An adapter that stops being needed gets deleted, not kept "in case"; re-probe each one on the next SDK or package major.
 
-- **`TVShelfTitle`** — with Focus Style set to High Contrast, tvOS 26.5 still reserves
-  zoom space for outlined cards. The 27.3 SDK has no public Focus Style getter.
-  Resolve UIKit’s optional `_UIAccessibilityHighContrastFocusIndicatorEnabled` dynamically
-  and skip title movement for outlines. If absent, use the measured frame.
 - **`Date.isOnOrAfter` / `isOnOrBefore`** — `Date.>=` and `Date.<=` are weak-linked to a
   Foundation overlay the compiler calls on any OS that reports 27.2. iPad OS 27.2 seed
   24B5089g has no such symbol: the stub is null and the call lands at address 0

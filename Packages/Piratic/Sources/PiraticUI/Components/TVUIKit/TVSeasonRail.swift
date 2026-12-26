@@ -150,9 +150,8 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
 @MainActor
 public final class TVSeasonRailController: UIViewController {
 
-  /// Between the tab row and the rail. The rail's own top inset (room for the focus lift)
-  /// adds 9; together they are the 22 pt Sasha asked for (2026-10-11).
-  public static let tabsToRail: CGFloat = 16
+  /// The rail also reserves room for its own focus lift.
+  public static let tabsToRail: CGFloat = 8
   /// Headline text plus this above and below is a tab's height — and the row's.
   static let tabVerticalPadding: CGFloat = 10
   /// Each side of a tab's text. A tab is never narrower than tall, so one digit is a circle.
@@ -458,7 +457,8 @@ public final class TVSeasonRailController: UIViewController {
     if !showsTabs, let title = tabsView.cellForItem(at: IndexPath(item: 0, section: 0)) {
       let cell = newZone == .rail ? context.nextFocusedView as? TVUIKitMediaItemCell : nil
       coordinator.addCoordinatedAnimations {
-        title.contentView.transform = cell.map { TVShelfTitle.transform(title: title, cell: $0) } ?? .identity
+        let target = cell.map { TVShelfTitle.transform(title: title, cell: $0) } ?? .identity
+        TVShelfTitle.move(title.contentView, to: target)
       }
     }
     guard newZone != zone else { return }

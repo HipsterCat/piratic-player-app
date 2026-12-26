@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-26",
-  "kind": "improved",
-  "platforms": ["tv"],
-  "ru": ["Заголовок полки приподнимается, только когда под ним увеличивается карточка"],
-  "en": ["Shelf titles now rise only when a card directly beneath them grows in focus"]
-}

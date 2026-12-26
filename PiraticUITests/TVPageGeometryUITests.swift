@@ -47,15 +47,6 @@ final class TVPageGeometryUITests: XCTestCase {
       shot.lifetime = .keepAlways
       add(shot)
     }
-    // Set on the test runner only when the simulator uses Focus Style → High Contrast.
-    if ProcessInfo.processInfo.environment["PIRATIC_EXPECT_FOCUS_OUTLINE"] == "1" {
-      for range in [0...4, 5...7, 8...12, 13...16] {
-        for index in range.dropFirst() {
-          XCTAssertEqual(positions[index], positions[range.lowerBound], accuracy: 1, "Step \(index)")
-        }
-      }
-      return
-    }
     XCTAssertLessThan(positions[0], positions[1])
     XCTAssertEqual(positions[0], positions[4], accuracy: 1)
     XCTAssertLessThan(positions[5], positions[6])

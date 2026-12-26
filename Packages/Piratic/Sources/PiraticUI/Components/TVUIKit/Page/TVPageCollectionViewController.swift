@@ -27,19 +27,24 @@ import PiraticMetadata
 /// envelope. Only the title above that horizontal span follows the lift.
 @MainActor
 enum TVShelfTitle {
-  // tvOS 27.3 exposes no public Focus Style getter. Even with the outline,
-  // TVUIKit reports the zoomed guide. Resolve UIKit's optional query once,
-  // but read the current setting on each focus update.
-  private typealias FocusStyleQuery = @convention(c) () -> Bool
-  private static let hasHighContrastFocus: FocusStyleQuery? = {
-    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
-                             "_UIAccessibilityHighContrastFocusIndicatorEnabled") else { return nil }
-    return unsafeBitCast(symbol, to: FocusStyleQuery.self)
-  }()
+  /// Called inside the focus coordinator. Retarget the in-flight spring on a
+  /// reversal, and leave it running between cards under the same title.
+  static func move(_ view: UIView, to target: CGAffineTransform) {
+    guard view.transform != target else { return }
+    guard !UIAccessibility.isReduceMotionEnabled else {
+      UIView.performWithoutAnimation { view.transform = .identity }
+      return
+    }
+    let rising = target.ty < view.transform.ty
+    UIView.animate(springDuration: rising ? 0.145 : 0.535, bounce: rising ? 0.12 : 0.1,
+                   options: [.beginFromCurrentState, .allowUserInteraction,
+                             .overrideInheritedDuration, .overrideInheritedCurve]) {
+      view.transform = target
+    }
+  }
 
   static func transform(title: UIView, cell: UICollectionViewCell, topInset: CGFloat = 0) -> CGAffineTransform {
-    guard !title.bounds.isEmpty, !UIAccessibility.isReduceMotionEnabled,
-          hasHighContrastFocus?() != true else { return .identity }
+    guard !title.bounds.isEmpty, !UIAccessibility.isReduceMotionEnabled else { return .identity }
     let guide = (cell.contentView as? TVMediaItemContentView)?.focusedFrameGuide.layoutFrame
       ?? (cell.contentView as? TVMonogramContentView)?.focusedFrameGuide.layoutFrame
     let frame: CGRect
@@ -2587,19 +2592,20 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     menuHeldSection = menuOverRow ? previousSection : nil
     coordinator.addCoordinatedAnimations({ [weak self] in
       guard let self, !menuOverRow else { return }
-      if let previousSection, previousSection != nextSection {
-        (self.header(at: previousSection) as? TVPageHeaderView)?.titles.transform = .identity
+      if let previousSection, previousSection != nextSection,
+         let header = self.header(at: previousSection) as? TVPageHeaderView {
+        TVShelfTitle.move(header.titles, to: .identity)
       }
       if let nextSection, let header = self.header(at: nextSection) as? TVPageHeaderView {
-        header.titles.transform = resolved.map { self.headerDodge(for: $0) } ?? .identity
+        TVShelfTitle.move(header.titles, to: resolved.map { self.headerDodge(for: $0) } ?? .identity)
       }
       // A strip's titles are cells, one per group: the group holding focus lifts its own.
       if let previous = context.previouslyFocusedIndexPath, previous.section != resolved?.section {
-        self.stripTitleCells(over: previous).forEach { $0.transform = .identity }
+        self.stripTitleCells(over: previous).forEach { TVShelfTitle.move($0, to: .identity) }
       }
       if let resolved {
         let dodge = self.stripTitleDodge()
-        self.stripTitleCells(over: resolved).forEach { $0.transform = dodge }
+        self.stripTitleCells(over: resolved).forEach { TVShelfTitle.move($0, to: dodge) }
       }
     }, completion: { [weak self] in
       self?.resetStrandedFocusAppearance()
