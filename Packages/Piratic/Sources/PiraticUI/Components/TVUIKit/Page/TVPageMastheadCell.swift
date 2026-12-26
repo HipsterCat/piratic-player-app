@@ -114,7 +114,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
     text.setCustomSpacing(16, after: logoRow)
     nameRow.alignment = .center
     nameRow.spacing = Self.countGap
-    nameLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+    // Below `fill`: a short name must not narrow the lines under it to its own width.
+    nameLabel.setContentHuggingPriority(.defaultLow + 1, for: .horizontal)
     countView.setContentHuggingPriority(.required, for: .horizontal)
     countView.setContentCompressionResistancePriority(.required, for: .horizontal)
     countView.isAccessibilityElement = false
@@ -403,15 +404,17 @@ final class TVPageCountLabel: UILabel {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  /// Never narrower than it is tall: one digit stands in a circle.
+  /// One digit stands in a circle.
   override var intrinsicContentSize: CGSize {
     let size = super.intrinsicContentSize
     let height = size.height + Self.padding.top + Self.padding.bottom
+    guard (text?.count ?? 0) > 1 else { return CGSize(width: height, height: height) }
     return CGSize(width: max(size.width + Self.padding.left + Self.padding.right, height), height: height)
   }
 
   override func drawText(in rect: CGRect) {
-    super.drawText(in: rect.inset(by: Self.padding))
+    // The text is centred: the sides need no inset, which would clip a digit in its circle.
+    super.drawText(in: rect.inset(by: UIEdgeInsets(top: Self.padding.top, left: 0, bottom: Self.padding.bottom, right: 0)))
   }
 
   override func layoutSubviews() {
