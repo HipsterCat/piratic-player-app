@@ -284,6 +284,11 @@ final class TVChannelsUITests: XCTestCase {
     let tile = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true",
                                               "piratic.rail.item.")).firstMatch
     XCTAssertTrue(tile.exists, "Down did not reach the schedule: \(focusedDescription)")
+    tap(.up)
+    XCTAssertFalse(tile.exists, "Up did not leave the first card: \(focusedDescription)")
+    try shoot("tabs-2b-schedule-left")
+    tap(.down)
+    XCTAssertTrue(tile.exists, "Down did not come back to the schedule: \(focusedDescription)")
     for _ in 0..<4 { tap(.right) }
     try shoot("tabs-3-schedule-scrolled")
     // Past midnight every card names its day.
