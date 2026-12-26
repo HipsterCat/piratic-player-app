@@ -42,9 +42,10 @@ enum TVFlatLookCorners {
     objc_getAssociatedObject(image, copyKey) as? UIImage
   }
 
-  /// `image` with the corners cut off the part of it that a card of `aspect` shows: the
-  /// system fills the card, so a picture of another shape loses its sides (or its top and
-  /// bottom), and corners cut at its own edges would go with them.
+  /// The part of `image` that a card of `aspect` shows, its corners cut: the system fills
+  /// the card, so a picture of another shape loses its sides (or its top and bottom), and
+  /// corners cut at its own edges would go with them. Only that part, with no clear margins:
+  /// with them the focus highlight kept the system's 6 pt corners and lit the ones cut here.
   static func rounded(_ image: UIImage, aspect: CGFloat, radius: CGFloat) -> UIImage {
     if let copy = copy(of: image) { return copy }
     let size = image.size
@@ -53,9 +54,12 @@ enum TVFlatLookCorners {
                        height: min(size.height, size.width / aspect))
     let frame = CGRect(x: (size.width - shown.width) / 2, y: (size.height - shown.height) / 2,
                        width: shown.width, height: shown.height)
-    let drawn = TVUIKitTileArtwork.render(size: size, scale: image.scale) { _ in
-      UIBezierPath(roundedRect: frame, cornerRadius: shown.width * radius).addClip()
-      image.draw(in: CGRect(origin: .zero, size: size))
+    let canvas = CGSize(width: (shown.width * image.scale).rounded() / image.scale,
+                        height: (shown.height * image.scale).rounded() / image.scale)
+    let drawn = TVUIKitTileArtwork.render(size: canvas, scale: image.scale) { _ in
+      UIBezierPath(roundedRect: CGRect(origin: .zero, size: canvas),
+                   cornerRadius: canvas.width * radius).addClip()
+      image.draw(in: CGRect(x: -frame.minX, y: -frame.minY, width: size.width, height: size.height))
     }
     objc_setAssociatedObject(image, copyKey, drawn, .OBJC_ASSOCIATION_RETAIN)
     return drawn

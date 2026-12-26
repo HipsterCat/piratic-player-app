@@ -55,10 +55,10 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     let picture = TVUIKitTileArtwork.image(tint: .systemBlue, symbol: nil,
                                            size: CGSize(width: 300, height: 390), fillAlpha: 1)
     let rounded = TVFlatLookCorners.rounded(picture, aspect: 2.0 / 3.0, radius: 14 / 264)
-    XCTAssertEqual(rounded.size, picture.size)
+    XCTAssertEqual(rounded.size, CGSize(width: 260, height: 390))
     XCTAssertEqual(try XCTUnwrap(rounded.cgImage).bitsPerPixel, 32)
-    XCTAssertEqual(alpha(of: rounded, x: 21, y: 1), 0, accuracy: 0.05)
-    XCTAssertEqual(alpha(of: rounded, x: 150, y: 195), 1, accuracy: 0.05)
+    XCTAssertEqual(alpha(of: rounded, x: 1, y: 1), 0, accuracy: 0.05)
+    XCTAssertEqual(alpha(of: rounded, x: 130, y: 195), 1, accuracy: 0.05)
   }
 
   /// Opacity at a point of `image`, 0…1.
