@@ -2,14 +2,13 @@
 
 ## How we do it now
 
-Every `TVPage` list (`returnsToTopOnMenu` defaults on) and Search's results
-collection stage Menu like the Apple TV app:
+Every tab's root `TVPage` and Search's results collection stage Menu like the Apple TV app:
 
 | Where focus is | Menu does |
 |---|---|
-| Below the top row | Scrolls to and focuses the top row. |
+| Below the top row of a tab root | Scrolls to and focuses the top row. |
 | On the top row of a tab root (including a rail scrolled sideways) | Passes through: system `TabView(.tabBarOnly)` moves focus to the tab bar. |
-| On the top row of a pushed `TVPage` (collection, person) | Passes through: NavigationStack pops. |
+| Anywhere on a pushed `TVPage` (a row's page, collection, person) | Passes through: NavigationStack pops at once, to the card or title it was opened from (Sasha, 2026-12-26). |
 | On the top row of Search results | Passes through: the search field. |
 | Title page, below the hero | Scrolls to and focuses the hero's Play (or Follow). |
 | Title page, on the hero | Passes through: NavigationStack pops. |
@@ -35,6 +34,9 @@ needed that because `.sidebarAdaptable` never delivered Menu to the content
 responder chain (measured tvOS 26.5). We ship `.tabBarOnly`; if a UI test ever
 shows the first Menu jumping straight to the tab bar, that is a stop — do not
 add the interceptor (`AGENTS.md`).
+
+`returnsToTopOnMenu: nil` (the default) reads the stack: `isPushed` on the page's controller.
+Only the title page and Search set it.
 
 **Still not `TVPage`:** `CollectionsView` (the pushed list of collection *names*)
 is a SwiftUI row `ScrollView`. Menu-back waits on that leftover port.
