@@ -311,7 +311,7 @@ final class HomeFeed {
 
   /// A service's row: its mark and name, and its page behind them (Sasha, 2026-12-26).
   private static func row(of service: ServicePage, id: String, cards: [MediaCard]) -> MediaRow {
-    MediaRow(id: id, title: service.title, mark: service.mark, cards: cards,
+    MediaRow(id: id, title: service.title, mark: service.rowMark, cards: cards,
              destination: Route.homePlace(.service(service)))
   }
 
