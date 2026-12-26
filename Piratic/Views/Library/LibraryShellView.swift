@@ -468,11 +468,14 @@ struct LibraryShellView: View {
       // Everywhere else the count is the title — never title + count.
       let headerTitle = usesOwnCounts ? (group.title ?? title) : title
       let headerActions = index == 0 ? actions : []
+      // The buttons stand in the first group's header: under one id it is the same header
+      // whatever heads the list, and focus stays on them when the date grouping changes.
+      let id = index == 0 ? sectionID : group.id
       return group.cards.first?.isLandscape == true
-        ? .stills(id: group.id, title: headerTitle, columns: 4, flow: .grid,
+        ? .stills(id: id, title: headerTitle, columns: 4, flow: .grid,
                   caption: .always, loadsMore: loadsMore, headerActions: headerActions,
                   cards: group.cards)
-        : .posters(id: group.id, title: headerTitle, flow: .grid,
+        : .posters(id: id, title: headerTitle, flow: .grid,
                    caption: .always, loadsMore: loadsMore, headerActions: headerActions,
                    cards: group.cards)
     }

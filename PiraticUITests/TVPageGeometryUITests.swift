@@ -828,7 +828,7 @@ final class TVPageGeometryUITests: XCTestCase {
   }
 
   /// The other choice in History's View Options: by day, by month or one list. A pick changes
-  /// the headings at once, and «Объединять сериалы» over it keeps its place in the menu.
+  /// the headings at once and leaves focus on the button.
   func testLibraryHistoryGroupsByDate() throws {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
@@ -861,7 +861,9 @@ final class TVPageGeometryUITests: XCTestCase {
       for _ in 0..<4 where !rowHasFocus(title) { press(.down, wait: 0.6) }
       XCTAssertTrue(rowHasFocus(title), "never reached \(title): \(focusDescription(app))")
       press(.select, wait: 2)
+      XCTAssertTrue(options.hasFocus, "\(title) took focus off the button: \(focusDescription(app))")
       press(.down, wait: 1)
+      XCTAssertFalse(sidebarRowHasFocus(in: app), "Down never entered the cards")
       try shoot(app, name: "lib-dates-\(shot)")
     }
     try pick("По дням", shot: "1-day")
