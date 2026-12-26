@@ -142,7 +142,7 @@ surface and get no substitute.
   Same episode cells and rail component as the page, laid out as a `TileRun`: 40 pt of air on
   every side of the tiles, half the page's gutter between them, no line under them, the runtime
   or bar on the focused tile only (Sasha, 2026-10-21, for now). TMDB's episodes kino.pub has not
-  uploaded stand in their place with their date or lock, shown and not playable, as on the page; so the tab is as tall as Info and Up Next and the
+  uploaded stand in their place with their date while ahead (no lock, Sasha 2026-12-26), shown and not playable, as on the page; so the tab is as tall as Info and Up Next and the
   strip does not move between the three. A scrolled rail shows a piece of the tile before and
   after (side inset = gutter + 28 pt peek), so it reads as a list. The stills are centred on the
   platter. Down from the tab lands on the episode playing (Season) or the first tile (Up Next)

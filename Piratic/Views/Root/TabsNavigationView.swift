@@ -2131,9 +2131,8 @@ struct FilterCatalogTabView: View {
                                       openURL: { openURL($0) })
       },
       onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
-      // The place opens on its first title, the filters one Up away (Sasha, 2026-12-26). Under
-      // a header the first filter has the focus (Sasha, 2026-12-25).
-      prefersFirstPosterFocus: !isPushed
+      // Opens on the first title, the filters one Up away (Sasha, 2026-12-26).
+      prefersFirstPosterFocus: true
     )
     // Under the tab bar, whose region comes back as the page's inset. The sidebar's collapsed
     // button floats over the page and only SwiftUI's own safe area counts it in.

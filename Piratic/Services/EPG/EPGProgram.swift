@@ -33,6 +33,16 @@ struct EPGProgram: Hashable, Codable, Sendable {
   /// On air at `date`.
   func isLive(at date: Date) -> Bool { start.isOnOrBefore(date) && date < stop }
 
+  /// How long it is, in seconds, and how much of it has gone at `date`, 0…1. Nil when it is
+  /// not on, or shorter than a minute.
+  func elapsed(at date: Date) -> (duration: Int, fraction: Double)? {
+    let length = stop.timeIntervalSince(start)
+    guard length >= 60 else { return nil }
+    let fraction = date.timeIntervalSince(start) / length
+    guard fraction > 0, fraction < 1 else { return nil }
+    return (Int(length), fraction)
+  }
+
   /// A live broadcast, as the guide marks it in the title: «Live: SportsCenter». The mark
   /// is drawn as the red LIVE badge instead (Sasha, 2026-12-02).
   var isLiveBroadcast: Bool { live == true || Self.liveMark(in: title) != nil }
@@ -61,6 +71,33 @@ struct EPGProgram: Hashable, Codable, Sendable {
 }
 
 extension Array where Element == EPGProgram {
+  /// For each programme, in start order, the heading of the day it opens: «Сегодня»,
+  /// «Завтра», «Понедельник, 28 декабря»; nil for the rest of that day. What began before
+  /// midnight and is still on is today's.
+  func dayHeadings(at now: Date, calendar: Calendar = .current) -> [String?] {
+    var last: Date?
+    return map { program in
+      let day = calendar.startOfDay(for: Swift.max(program.start, now))
+      defer { last = day }
+      return day == last ? nil : Self.dayHeading(day, calendar: calendar)
+    }
+  }
+
+  private static func dayHeading(_ day: Date, calendar: Calendar) -> String {
+    let words = calendar.isDateInToday(day) || calendar.isDateInTomorrow(day)
+      ? relativeDay.string(from: day)
+      : day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+    return words.prefix(1).uppercased() + words.dropFirst()
+  }
+
+  private static var relativeDay: DateFormatter {
+    let formatter = DateFormatter()
+    formatter.dateStyle = .medium
+    formatter.timeStyle = .none
+    formatter.doesRelativeDateFormatting = true
+    return formatter
+  }
+
   /// What is on air at `date`, from a schedule in start order.
   func live(at date: Date) -> EPGProgram? {
     first { $0.isLive(at: date) }

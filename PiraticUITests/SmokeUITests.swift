@@ -280,6 +280,61 @@ final class SmokeUITests: XCTestCase {
     assertAlive("back from the title page")
   }
 
+  /// Rows come by themselves while Down is pressed, on Home and on a page of shelves: no
+  /// button under them, and what comes in moves neither the focus nor the page (Sasha,
+  /// 2026-12-26).
+  func testShelvesGoOnWithoutAButton() throws {
+    app.launch()
+    XCTAssertTrue(app.tabBars.buttons.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
+    settle(4)
+    try walkDown("Home", rows: 30)
+    app.terminate()
+
+    app.launch()
+    XCTAssertTrue(app.tabBars.buttons.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
+    settle(2)
+    climbToTabBar("second launch")
+    for _ in 0..<app.tabBars.buttons.count { press(.left, 0.3) }
+    for _ in 0..<app.tabBars.buttons.count where focusedTab.label != "Сериалы" { press(.right, 0.6) }
+    XCTAssertEqual(focusedTab.label, "Сериалы")
+    settle(4)
+    // To the very end, where the page's own buttons come in under the last shelf.
+    try walkDown("Series", rows: 40, untilButton: "Настроить")
+  }
+
+  private func walkDown(_ page: String, rows: Int, untilButton end: String? = nil) throws {
+    let focused = app.collectionViews.descendants(matching: .any)
+      .matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    var last = ""
+    for row in 0..<rows {
+      press(.down, 0.7)
+      XCTAssertTrue(focused.waitForExistence(timeout: 5), "\(page): focus left the page at row \(row)")
+      // The remote got to the last row before the next ones did: they come without a press.
+      for _ in 0..<10 where focused.identifier == last { press(.down, 1.5) }
+      XCTAssertNotEqual(focused.identifier, last, "\(page): Down stopped at row \(row)")
+      last = focused.identifier
+      if let end, focused.label.contains(end) {
+        settle(4)
+        XCTAssertEqual(focused.identifier, last, "\(page): focus left the last row by itself")
+        return
+      }
+      XCTAssertFalse(app.descendants(matching: .any)
+        .matching(NSPredicate(format: "label CONTAINS %@", "Показать ещё")).firstMatch.exists, "\(page): a button for more rows")
+      guard row % 5 == 4 else { continue }
+      settle()
+      let place = focused.frame.minY
+      settle(4)
+      XCTAssertEqual(focused.identifier, last, "\(page): focus moved by itself at row \(row)")
+      XCTAssertEqual(focused.frame.minY, place, accuracy: 2, "\(page): the page moved under the focus at row \(row)")
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = "walk-\(page)-\(row)"
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    XCTAssertNil(end, "\(page): the end never came")
+    assertAlive("\(page), \(rows) rows down")
+  }
+
   /// The ТВ tab with channels and a guide, left and entered again and again. A guest's ТВ
   /// is an empty page, so this one test runs on the channels fixture. Its guide answers a
   /// second after each visit and moves the LIVE badges between the tiles on screen, which
@@ -289,13 +344,13 @@ final class SmokeUITests: XCTestCase {
     app.launch()
     let page = app.collectionViews["piratic.page.tv"]
     XCTAssertTrue(page.waitForExistence(timeout: 30), "the TV page never appeared")
-    // The system draws the badge on the focused tile only: the first channel, live in the
-    // first guide.
+    // The first channel is live in the first guide.
     settle(2.5)
     assertAlive("the first guide")
     for _ in 0..<3 where focusedTab.exists { press(.down, 1) }
-    let live = page.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "LIVE")).firstMatch
-    XCTAssertTrue(live.waitForExistence(timeout: 5), "no LIVE badge: the guide never reached the tiles")
+    let live = page.cells.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+                                               "Live Broadcast", "Прямой эфир")).firstMatch
+    XCTAssertTrue(live.waitForExistence(timeout: 5), "no live badge: the guide never reached the tiles")
     climbToTabBar("TV")
     for visit in 1...4 {
       press(.left, 1)

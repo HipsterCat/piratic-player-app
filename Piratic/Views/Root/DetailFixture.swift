@@ -638,7 +638,17 @@ struct DetailFixtureRoot: View {
       // Under the real tab bar, as in the shipped app.
       TabView(selection: $tab) {
         Tab(value: 0) { stack } label: { Text("Watch Now") }
-        Tab(value: 1) { Color.clear } label: { Text("Movies") }
+        Tab(value: 1) {
+          if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
+            TVPage(sections: [
+              .chips(id: "filters", title: nil, chips: [TVPageChip(id: "sort", title: "Sort")]),
+              .posters(id: "browse", title: nil, flow: .grid,
+                       cards: LibraryFixtureRoot.homeShelves[1].items.compactMap(\.card))
+            ], accessibilityID: "piratic.page.catalog", onSelect: { _, _ in }, prefersFirstPosterFocus: true)
+          } else {
+            Color.clear
+          }
+        } label: { Text("Movies") }
       }
       // Settings › Navigation: the sidebar the shipped app shows (`tvSidebar`) or the bar.
       .modifier(FixtureTabStyle())
@@ -684,23 +694,42 @@ struct DetailFixtureRoot: View {
                      originalTitle: "Zhivaya kniga")
   }
 
+  @ViewBuilder private var fixtureRoot: some View {
+#if os(tvOS)
+    if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
+      TVPage(sections: LibraryFixtureRoot.homeShelves.map { $0.openingWhole() },
+             accessibilityID: "piratic.page.home",
+             onSelect: { _, _ in path.append(.details(DetailFixture.film.makeItem())) },
+             onTitleSelect: { _ in path.append(.details(DetailFixture.film.makeItem())) })
+        .ignoresSafeArea(.container, edges: .horizontal)
+    } else {
+      fixtureList
+    }
+#else
+    fixtureList
+#endif
+  }
+
+  private var fixtureList: some View {
+    VStack(alignment: .leading, spacing: 24) {
+      ForEach(DetailFixture.allCases) { fixture in
+        Button(fixture.title) {
+          path.append(.details(fixture.makeItem()))
+        }
+        .accessibilityIdentifier("piratic.fixture.\(fixture.rawValue)")
+      }
+      // `-PIRATICFixtureCardUnseen YES`: no card drawn, as from a link: the waiting page.
+      if let card = fromCard, !UserDefaults.standard.bool(forKey: "PIRATICFixtureCardUnseen") {
+        MediaCardView(card: card).frame(width: 180)
+      }
+    }
+    .padding(80)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
   private var stack: some View {
     NavigationStack(path: pathBinding) {
-      VStack(alignment: .leading, spacing: 24) {
-        ForEach(DetailFixture.allCases) { fixture in
-          Button(fixture.title) {
-            path.append(.details(fixture.makeItem()))
-          }
-          .accessibilityIdentifier("piratic.fixture.\(fixture.rawValue)")
-        }
-        // `-PIRATICFixtureCardUnseen YES`: no card drawn, as from a link: the waiting page.
-        if let card = fromCard, !UserDefaults.standard.bool(forKey: "PIRATICFixtureCardUnseen") {
-          MediaCardView(card: card).frame(width: 180)
-        }
-      }
-      .padding(80)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .appRouteDestinations(zoom: zoom)
+      fixtureRoot.appRouteDestinations(zoom: zoom)
     }
     // What a card's Play has to ask (`-PIRATICFixtureCard`).
     .mediaCardNewFolderAlert(cardMenu)
@@ -718,7 +747,8 @@ struct DetailFixtureRoot: View {
       }
     }
     .task {
-      guard path.isEmpty, let start = DetailFixture.launched else { return }
+      guard !UserDefaults.standard.bool(forKey: "PIRATICHomeShelves"),
+            path.isEmpty, let start = DetailFixture.launched else { return }
       // `-PIRATICFixtureCard YES`: Play on the title's card, by the card's own road.
       if DebugLaunch.fixtureCard {
         let item = start.makeItem()
@@ -1106,17 +1136,22 @@ enum LibraryFixture {
                                    pagination: Pagination(total: pages, current: current, perpage: perPage))
   }
 
-  /// History: episodes of the followed series, a few hours apart, twenty to a page over
-  /// three pages — a grid of wide cards under day headings that keeps paging.
+  /// How big the followed series are, for History's «Объединять сериалы»: no network.
+  @MainActor static let seriesTotals = SeriesTotalsStore(directory: nil) { ids in
+    Dictionary(uniqueKeysWithValues: ids.map { ($0, .init(seasons: $0 % 6 + 1, episodes: ($0 % 6 + 1) * 9)) })
+  }
+
+  /// History: episodes of the followed series, six of one in a row, a few hours apart, twenty
+  /// to a page over three pages: seasons that go on past the end of a page.
   static func history(page: Int) -> HistoryData {
     let perPage = 20, pages = 3
     let now = Int(Date().timeIntervalSince1970)
     let series = subscriptions
     let entries = (0..<perPage).map { offset -> HistoryEntry in
       let index = (page - 1) * perPage + offset
-      let show = series[index % series.count]
+      let show = series[index / 6 % series.count]
       return HistoryEntry(item: .init(id: show.id, type: show.type, title: show.title, posters: show.posters),
-                          media: .init(id: 9_905_000 + index, number: index / series.count + 1, snumber: 1,
+                          media: .init(id: 9_905_000 + index, number: perPage * pages - index, snumber: 1,
                                        duration: 50 * 60),
                           time: Double((10 + offset * 2) * 60),
                           lastSeen: now - index * 4 * 3_600)
@@ -1194,11 +1229,12 @@ struct LibraryFixtureRoot: View {
   @StateObject private var catalog = LibrarySectionCatalog(contentService: AppContext.shared.contentService,
                                                            authState: LibraryFixtureRoot.authState,
                                                            errorHandler: ErrorHandler(),
-                                                           store: LibraryFixtureRoot.store)
+                                                           store: LibraryFixtureRoot.store,
+                                                           seriesTotals: LibraryFixture.seriesTotals)
 
 #if os(tvOS)
   /// Home's TVPage with deterministic artwork and no account or network.
-  private static let homeShelves: [TVPageSection] = {
+  fileprivate static let homeShelves: [TVPageSection] = {
     let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]
     return ["Продолжить", "Новинки", "Недавно добавленные", "Недавно обновлённые"].enumerated().map { row, title in
       let cards = names.indices.map { index -> MediaCard in

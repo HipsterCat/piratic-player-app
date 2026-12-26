@@ -122,10 +122,15 @@ final class TVSidebarPagesUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(chips.firstMatch.frame.minY, menuBottom, "\(name): Up stopped short of its top")
       }
     }
+    let left = focusedID(in: page)
     press(.menu, 2)
     shoot("\(style)-\(name)-7-menu-again")
     XCTAssertNil(focusedID(in: page), "\(style) \(name): the second Menu stayed on \(focused)")
     XCTAssertEqual(app.state, .runningForeground)
+    if style == "sidebar" {
+      press(.right, 1.5)
+      XCTAssertEqual(focusedID(in: page), left, "\(name): Right out of the menu went to \(focused)")
+    }
   }
 
   /// Out of the open sidebar or the top bar, into the page.
@@ -137,7 +142,7 @@ final class TVSidebarPagesUITests: XCTestCase {
 
   private func launch(_ fixture: [String], style: String) {
     app = XCUIApplication()
-    app.launchArguments = ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-PIRATICForceColorScheme", "dark",
+    app.launchArguments = ["-ui-testing", "-UIFocusLoggingEnabled", "YES", "-PIRATICNoWhatsNew", "YES", "-PIRATICForceColorScheme", "dark",
                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU", "-selectedLanguage", "ru",
                            "-tvNavigationStyle", style, "-tvChannelSort", "standard"] + fixture
     app.launch()

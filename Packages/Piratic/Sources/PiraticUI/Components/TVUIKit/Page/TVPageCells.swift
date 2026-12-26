@@ -40,6 +40,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   let posterView = TVUIKitNonFocusablePosterView(image: nil)
   /// Two lines under a captioned cover, one under a focused `.onFocus` one; hidden for a cover without.
   let captionView = TVPageCaptionView()
+  var usesArtWidth = false
+  private var lockupLeading: NSLayoutConstraint!
+  private var lockupTrailing: NSLayoutConstraint!
   private var lockupHeight: NSLayoutConstraint!
   private let watchedGlyph = UIImageView()
   /// The title's scores, top-trailing, when the viewer turned the badge on (`TVPosterLook.badge`).
@@ -105,11 +108,12 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     contentView.addSubview(captionView)
     captionView.isHidden = true
     // The lockup is the item minus the caption: the whole item for a cover without one.
+    lockupLeading = posterView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
+    lockupTrailing = posterView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
     lockupHeight = posterView.heightAnchor.constraint(equalToConstant: 0)
     NSLayoutConstraint.activate([
       posterView.topAnchor.constraint(equalTo: contentView.topAnchor),
-      posterView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-      posterView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      lockupLeading, lockupTrailing,
       lockupHeight
     ])
 
@@ -338,8 +342,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// opening the Library, 2026-10-17), or short of a wider one. Measure for the new width.
   override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
     super.apply(layoutAttributes)
-    guard let recipe, abs(layoutAttributes.size.width - recipe.itemSize.width) >= 1
-            || abs(layoutAttributes.size.height - recipe.itemSize.height) >= 1 else { return }
+    guard let recipe else { return }
+    let width = usesArtWidth ? recipe.artSize.width : recipe.itemSize.width
+    guard abs(layoutAttributes.size.width - width) >= 1
+      || abs(layoutAttributes.size.height - recipe.itemSize.height) >= 1 else { return }
     refreshRecipe(itemWidth: layoutAttributes.size.width)
   }
 
@@ -348,7 +354,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// estimate, and under a focused cover the caption did not move (Sasha, 2026-12-25).
   func refreshRecipe(itemWidth: CGFloat? = nil) {
     guard let recipe else { return }
-    let current = TVPageCellMetrics.recipe(kind: kind, itemWidth: itemWidth ?? recipe.itemSize.width, caption: caption)
+    let current = usesArtWidth
+      ? TVPageCellMetrics.recipe(kind: kind, artWidth: itemWidth ?? recipe.artSize.width, caption: caption)
+      : TVPageCellMetrics.recipe(kind: kind, itemWidth: itemWidth ?? recipe.itemSize.width, caption: caption)
     guard current != recipe else { return }
     let resized = current.posterContentSize != recipe.posterContentSize
     place(recipe: current)
@@ -368,6 +376,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   private func place(recipe: TVPageCellRecipe) {
     self.recipe = recipe
     posterView.contentSize = recipe.posterContentSize
+    lockupLeading.constant = usesArtWidth ? -recipe.artInsets.leading : 0
+    lockupTrailing.constant = usesArtWidth ? recipe.artInsets.trailing : 0
     lockupHeight.constant = recipe.lockupHeight
     placeCaption()
   }
@@ -385,7 +395,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     let size = CGSize(width: recipe.artSize.width, height: height)
     captionView.bounds = CGRect(origin: .zero, size: size)
     captionView.center = CGPoint(
-      x: recipe.artInsets.leading + size.width / 2,
+      x: lockupLeading.constant + recipe.artInsets.leading + size.width / 2,
       y: recipe.artInsets.top + recipe.artSize.height + Self.footerGap + size.height / 2)
   }
 
@@ -948,6 +958,8 @@ final class TVPageChipCell: UICollectionViewCell {
 @MainActor
 final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource {
   private let cardView = TVCardView()
+  private lazy var cardLeading = cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
+  private lazy var cardTrailing = cardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
   private let platterShadow = TVPagePlatterShadow()
   private let thumbnail = UIImageView()
   /// A person's photo or initials in a circle — a still image, like the poster
@@ -1030,8 +1042,7 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
     textLeading = text.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: size.width + Self.textGap)
     NSLayoutConstraint.activate([
       cardView.topAnchor.constraint(equalTo: contentView.topAnchor),
-      cardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-      cardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      cardLeading, cardTrailing,
       cardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
 
       thumbnail.leadingAnchor.constraint(equalTo: host.leadingAnchor),
@@ -1113,8 +1124,10 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
 
   /// The card view sizes its platter from `contentSize` (a system default otherwise,
   /// ~500 wide whatever the frame). `TVPageCellMetrics` measured which content size
-  /// puts the resting platter on the HIG column; the cell's frame is the envelope.
-  func apply(recipe: TVPageCellRecipe) {
+  /// puts the resting platter on the HIG column.
+  func apply(recipe: TVPageCellRecipe, usesArtWidth: Bool = false) {
+    cardLeading.constant = usesArtWidth ? -recipe.artInsets.leading : 0
+    cardTrailing.constant = usesArtWidth ? recipe.artInsets.trailing : 0
     setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize
@@ -1417,6 +1430,7 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// The way back, under the pills: a short first row has no card there.
   private let cardsGuide = UIFocusGuide()
   private let titleButton = TVPageTitleButton()
+  var focusableTitle: UIView? { opensWhole ? titleButton : nil }
   private var opensWhole = false
   /// The way back from the title, across the whole row.
   private let rowGuide = UIFocusGuide()
@@ -1566,8 +1580,9 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// - Parameters:
   ///   - cardsFocused: focus is on a card of this header's own section.
   ///   - headerFocused: focus is in this header, on a pill or on the title.
+  ///   - returningToTitle: the navigation stack can restore the selected title.
   ///   - returnCard: the card Down from a pill goes to; nil unless a pill has focus.
-  func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returnCard: UIView?) {
+  func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returningToTitle: Bool, returnCard: UIView?) {
     let spansRow = opensWhole && actionCells.isEmpty
     NSLayoutConstraint.deactivate(spansRow ? guideToPills : guideToTitle)
     NSLayoutConstraint.activate(spansRow ? guideToTitle : guideToPills)
@@ -1578,7 +1593,7 @@ final class TVPageHeaderView: UICollectionReusableView {
     }
     cardsGuide.isEnabled = returnCard != nil && !opensWhole
     rowGuide.isEnabled = returnCard != nil && opensWhole
-    titleButton.isReachable = opensWhole && (cardsFocused || headerFocused)
+    titleButton.isReachable = opensWhole && (cardsFocused || headerFocused || returningToTitle)
   }
 
   /// The Search filter pill's size: same cell, same measured width, same height.

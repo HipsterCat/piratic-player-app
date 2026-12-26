@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["При увеличении крайней карточки соседние постеры остаются на месте"],
+  "en": ["Nearby posters stay put when a card at the edge of a row grows on focus"]
+}

@@ -547,8 +547,8 @@ class HomeCatalog {
   }
 
   /// Shelves are asked for a few at a time as the page scrolls down to them (Sasha,
-  /// 2026-12-01: not all at once, and no «show more» button on iPhone / iPad / Mac).
-  /// tvOS keeps its eager stack (focus needs every rail laid out) and its button.
+  /// 2026-12-01: not all at once, and no «show more» button; 2026-12-26: nor on Apple TV, where
+  /// each press added rows above the button that kept the focus).
 #if os(tvOS)
   static let sectionBatch = (first: 8, next: 4)
 #else
@@ -556,8 +556,7 @@ class HomeCatalog {
 #endif
   public private(set) var visibleSectionLimit: Int = HomeCatalog.sectionBatch.first
   public private(set) var liveChannels: [TVChannel] = []
-  /// More shelves are on their way (`loadMoreSections`); tvOS keeps its button until they
-  /// are in, so focus has it to go to them from.
+  /// More shelves are on their way (`loadMoreSections`).
   private(set) var isRevealingSections = false
   /// The lazy foot under the last shelf is in view (iOS / macOS).
   @ObservationIgnored private var sectionsFootVisible = false
@@ -3412,16 +3411,10 @@ class HomeCatalog {
 
   private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
 
-  /// The streaming services' cards under the last shelf of Movies and Series. Where shelves
-  /// load by themselves near the foot, none while more are to come above them; tvOS asks for
-  /// more with a button, so there they stand above it from the start.
+  /// The streaming services' cards under the last shelf of Movies and Series: none while more
+  /// shelves are to come above them, which would push them away from under the focus.
   var streamingServices: [StreamingService] {
-#if os(tvOS)
-    let isAtFoot = true
-#else
-    let isAtFoot = !hasMoreSections
-#endif
-    guard showsServiceLists, kind == nil, listPage == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
+    guard showsServiceLists, kind == nil, listPage == nil, contentType != nil, !hasMoreSections, !rows.isEmpty || hasFetched else { return [] }
     _ = serviceListsEpoch
     return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
       .filter { $0.path(for: contentType) != nil }
