@@ -633,8 +633,9 @@ struct MainView: View {
           id: HomeCatalog.liveTVRowID,
           title: "Спортивные и ТВ-каналы",
           count: "\(catalog.liveChannels.count)",
-          columns: TVChannelsView.columns,
+          columns: Self.stillColumns,
           flow: .rail,
+          caption: .onFocus,
           tiles: catalog.liveChannels.map { TVChannelsView.tile(for: $0) }
         )
       )

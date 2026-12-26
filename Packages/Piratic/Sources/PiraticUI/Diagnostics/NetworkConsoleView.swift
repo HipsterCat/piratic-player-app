@@ -2,20 +2,19 @@
 //  NetworkConsoleView.swift
 //  PiraticUI
 //
-//  The on-device reader for `NetworkDiagnostics` — request list, filters, and a full
-//  inspector with headers, bodies and cURL.
+//  The on-device reader for `NetworkDiagnostics` on iOS, iPadOS and tvOS: Pulse's console.
 //
 //  **Adapter — third-party API limitation.** `PulseUI.ConsoleView` does not exist on
 //  macOS in Pulse 5.2.3: the module ships `ConsoleView-ios`, `-tvos` and `-watchos`
-//  only, and its public initialiser is fenced `#if !os(macOS)`. Capture still runs on
-//  the Mac, so the Mac path is export — the `.pulse` file opens in the standalone Pulse
-//  app, which is the reader Pulse intends there. Re-probe on the next Pulse major.
-//  visionOS takes the same path: PulseUI does not compile there (it calls
-//  `glassEffect`, which visionOS lacks), so the package leaves it unlinked.
+//  only, and its public initialiser is fenced `#if !os(macOS)`. The Mac has a reader of
+//  our own, `NetworkLogPane` over `NetworkLogReader`. Re-probe on the next Pulse major.
+//  visionOS exports the file: PulseUI does not compile there (it calls `glassEffect`,
+//  which visionOS lacks), so the package leaves it unlinked.
 //
 
+#if !os(macOS)
 import SwiftUI
-#if !os(macOS) && !os(visionOS)
+#if !os(visionOS)
 import PulseUI
 #endif
 
@@ -23,8 +22,8 @@ public struct NetworkConsoleView: View {
   public init() {}
 
   public var body: some View {
-#if os(macOS) || os(visionOS)
-    MacNetworkConsolePlaceholder()
+#if os(visionOS)
+    NetworkConsoleExportView()
 #else
     // Our store, not `LoggerStore.shared` — that is the one with the size caps.
     ConsoleView(store: NetworkDiagnostics.store)
@@ -32,52 +31,43 @@ public struct NetworkConsoleView: View {
   }
 }
 
-#if os(macOS) || os(visionOS)
-/// Not a dead end: the export is the whole feature on this platform, so it is the
-/// button, not a footnote under an apology.
-private struct MacNetworkConsolePlaceholder: View {
+#if os(visionOS)
+private struct NetworkConsoleExportView: View {
   @State private var exported: URL?
+  @State private var isPreparing = false
   @State private var failure: String?
 
   var body: some View {
-    VStack(spacing: 16) {
-      Image(systemName: "doc.badge.arrow.up")
-        .font(.largeTitle)
-        .foregroundStyle(.secondary)
-#if os(visionOS)
-      Text("The log reader is not available on visionOS")
-        .font(.headline)
-#else
-      Text("The log reader is not available on macOS")
-        .font(.headline)
-#endif
-      Text("Requests are still recorded here. Export the store and open it in the Pulse app.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
-
-      Button("Export log…") {
-        Task {
-          do { exported = try await NetworkDiagnostics.exportStore() }
-          catch { failure = error.localizedDescription }
-        }
-      }
-      .buttonStyle(.borderedProminent)
-
-      if let exported {
-        Text(exported.path)
-          .font(.caption)
-          .textSelection(.enabled)
-          .foregroundStyle(.secondary)
-      }
+    ContentUnavailableView {
+      Label("Network log", systemImage: "doc.text.magnifyingglass")
+    } description: {
+      Text("Requests are read in the Pulse app on a Mac.")
       if let failure {
         Text(failure)
-          .font(.caption)
           .foregroundStyle(.red)
       }
+    } actions: {
+      if let exported {
+        ShareLink(item: exported)
+      } else {
+        Button("Prepare log", action: export)
+          .disabled(isPreparing)
+      }
     }
-    .padding(32)
-    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  private func export() {
+    isPreparing = true
+    failure = nil
+    Task { @MainActor in
+      defer { isPreparing = false }
+      do {
+        exported = try await NetworkDiagnostics.exportStore()
+      } catch {
+        failure = error.localizedDescription
+      }
+    }
   }
 }
+#endif
 #endif

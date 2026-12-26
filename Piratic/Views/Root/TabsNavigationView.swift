@@ -2010,6 +2010,8 @@ struct FilterCatalogTabView: View {
   @Environment(\.openURL) private var openURL
 #if os(tvOS)
   @EnvironmentObject private var authState: AuthState
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
+  private var hasSidebar: Bool { TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar }
 #endif
 
   @StateObject private var catalog: LibraryCatalog
@@ -2112,9 +2114,12 @@ struct FilterCatalogTabView: View {
                                       openURL: { openURL($0) })
       },
       onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
+      // Opens on the first title, the filters one Up away (Sasha, 2026-12-26).
       prefersFirstPosterFocus: true
     )
-    .ignoresSafeArea(edges: isPushed ? [.horizontal, .bottom] : .all)
+    // Under the tab bar, whose region comes back as the page's inset. The sidebar's collapsed
+    // button floats over the page and only SwiftUI's own safe area counts it in.
+    .ignoresSafeArea(edges: isPushed || hasSidebar ? [.horizontal, .bottom] : .all)
     .onChange(of: authState.isKinopubOut) { _, isOut in
       if !isOut, catalog.items.isEmpty { Task { await catalog.refresh() } }
     }
@@ -2144,7 +2149,7 @@ struct FilterCatalogTabView: View {
             openURL: { openURL($0) }
           )
         },
-        placeholderCount: (catalog.items.isEmpty && catalog.isLoading) ? 12 : 0,
+        showsSkeleton: catalog.items.isEmpty && catalog.isLoading,
         emptyMessage: (catalog.items.isEmpty && !catalog.isLoading) ? "No Results" : nil,
         // Podcasts' «No Episodes · Clear All Filters».
         emptyAction: catalog.filter.hasActiveFilters

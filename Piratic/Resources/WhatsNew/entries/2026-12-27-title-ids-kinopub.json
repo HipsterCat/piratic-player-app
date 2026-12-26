@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "В идентификаторах видна страница Кинопаба, её можно привязать ссылкой, а у сервисов есть иконки"
+  ],
+  "en": [
+    "Title IDs show the Kinopub page, a link can tie it to a title, and services have icons"
+  ]
+}
