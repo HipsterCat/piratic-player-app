@@ -908,7 +908,8 @@ enum LibraryFixture {
     if page != nil {
       listed = { _, number, size in shelf(page: number ?? 1, perPage: size ?? 24) }
     }
-    context.contentService = VideoContentServiceMock(catalogItems: listed,
+    context.contentService = VideoContentServiceMock(details: { page == nil ? nil : detail($0) },
+                                                     catalogItems: listed,
                                                      watchingSerials: { subscribedOnly in
       // As kino.pub answers: a followed series with nothing left to watch is not listed.
       subscribedOnly ? subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } : unfinished
@@ -943,10 +944,13 @@ enum LibraryFixture {
     let total = 120, start = min((page - 1) * perPage, total)
     let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]
     return PaginatedData(items: (start..<min(start + perPage, total)).map {
-      DetailFixture.posterItem(id: 9_909_000 + $0, title: "\(names[$0 % names.count]) \($0 + 1)",
-                               year: 2026 - $0 % 9, seed: $0 % 40 + 1)
+      DetailFixture.posterItem(id: 10_981 + $0, title: "\(names[$0 % names.count]) \($0 + 1)",
+                               year: 2026 - $0 % 9, seed: $0 + 300)
     }, pagination: Pagination(total: (total + perPage - 1) / perPage, current: page, perpage: perPage))
   }
+
+  // The pages of `page` use kino.pub's own ids: covers come from the worker by the title id, and an
+  // invented one has none there, so every card would stay a name plate.
 
   /// Series watched to the end while the fixture runs (`-PIRATICFixtureWatchOutAfter`).
   static let caughtUp = FixtureIDs()
@@ -963,7 +967,7 @@ enum LibraryFixture {
       ("Звёздный путь: Странные новые миры / Strange New Worlds", 30, 20), ("Чернобыль / Chernobyl", 5, 5)
     ]
     return rows.enumerated().map { index, row in
-      let id = 9_903_000 + index
+      let id = page == nil ? 9_903_000 + index : 11_011 + index
       let watched = caughtUp.contains(id) ? row.total : row.watched
       return WatchingItem(id: id, type: "serial", title: row.title,
                           posters: posters(seed: index + 60, label: row.title),
@@ -997,18 +1001,63 @@ enum LibraryFixture {
       ("Академия «Амбрелла» / The Umbrella Academy", 36, 6)
     ]
     let unfollowed = others.enumerated().map { index, row in
-      WatchingItem(id: 9_904_000 + index, type: "serial", title: row.title,
+      WatchingItem(id: page == nil ? 9_904_000 + index : 11_031 + index, type: "serial", title: row.title,
                    posters: posters(seed: index + 80, label: row.title),
                    total: row.total, watched: row.watched, new: row.total - row.watched)
     }
     return subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } + unfollowed
   }
 
+  /// A listed title's details, for the pages of `page`: a film, or a series left in the middle of an
+  /// episode or on the next one, so «Продолжить» has names, episodes, bars and runtimes to draw.
+  static func detail(_ id: Int) -> MediaItem? {
+    if let index = films.firstIndex(where: { $0.id == id }) {
+      return DetailFixture.posterItem(id: id, title: films[index].title, year: 2018 + index, seed: index + 300)
+    }
+    let listed = subscriptions + unfinished.filter { item in !subscriptions.contains { $0.id == item.id } }
+    guard let index = listed.firstIndex(where: { $0.id == id }) else { return nil }
+    let episodes = (1...8).map { number -> [String: Any] in
+      let watched = number <= index % 5 + 1, isNext = number == index % 5 + 2
+      let time = watched ? 2_400 : isNext && index % 3 != 0 ? 900 : 0
+      // Every other series is in its second season, its episodes named, short and long.
+      let name = index % 2 == 0 ? "Серия \(number)" : index % 4 == 1 ? "Утро" : "Возвращение домой после долгой зимы"
+      return ["id": id * 100 + number, "title": name,
+              "thumbnail": DetailFixtureArt.still(seed: 300 + index * 3, label: "E\(number)").absoluteString,
+              "duration": 2_400, "tracks": 1, "number": number, "ac3": 0, "audios": [Any](),
+              "watched": watched ? 1 : 0,
+              "watching": ["status": watched ? 1 : time > 0 ? 0 : -1, "time": time],
+              "subtitles": [Any](), "files": [Any]()]
+    }
+    let json: [String: Any] = [
+      "id": id, "type": "serial", "subtype": "", "title": listed[index].title, "year": 2015 + index,
+      "cast": "", "director": "", "genres": [Any](), "countries": [Any](),
+      "duration": ["average": 2_400, "total": 19_200], "langs": 1, "quality": 1080, "plot": "",
+      "posters": DetailFixtureArt.posters(seed: index + 310, label: listed[index].title),
+      "finished": false, "in_watchlist": false, "subscribed": false,
+      "seasons": (index % 2 == 0 ? [1] : [1, 2]).map { season -> [String: Any] in
+        let last = index % 2 == 0 || season == 2
+        return ["id": id * 10 + season, "title": "", "number": season, "watching": ["status": last ? 0 : 1],
+                "episodes": last ? episodes : episodes.map {
+                  $0.merging(["id": id * 100 + 50 + ($0["number"] as? Int ?? 0), "watched": 1,
+                              "watching": ["status": 1, "time": 2_400]]) { _, new in new }
+                }]
+      }
+    ]
+    do {
+      return try JSONDecoder().decode(MediaItem.self, from: JSONSerialization.data(withJSONObject: json))
+    } catch {
+      fatalError("LibraryFixture series does not decode: \(error)")
+    }
+  }
+
   /// Unfinished films (`/v1/watching/movies`), as Continue lists them first.
   static var films: [WatchingItem] {
-    ["Тихая жизнь / Quiet Life", "Животные / Animals"].enumerated().map { index, title in
-      WatchingItem(id: 9_908_000 + index, type: "movie", title: title,
-                   posters: posters(seed: index + 90, label: title))
+    ["Тихая жизнь / Quiet Life", "Животные / Animals", "Одиссея / The Odyssey",
+     "Удивительное путешествие доктора Дулиттла по морям и островам / Dolittle",
+     "Дюна: Часть третья / Dune: Part Three", "Лиля / Lilya", "Маяк / The Lighthouse",
+     "Проект «Конец света» / Project Hail Mary"].enumerated().map { index, title in
+      WatchingItem(id: page == nil ? 9_908_000 + index : 10_981 + index, type: "movie", title: title,
+                   posters: posters(seed: index + 300, label: title))
     }
   }
 
@@ -1191,7 +1240,9 @@ struct LibraryFixtureRoot: View {
         guard navigationState.path(for: .home).wrappedValue.isEmpty else { return }
         // Films and series left in the middle, so «Продолжить» has bars and runtimes to draw.
         for (index, film) in LibraryFixture.films.enumerated() {
-          appContext.localProgressStore.recordProgress(mediaId: film.id, position: Double(index + 1) * 1_800,
+          // The player keeps the title with its position; a position alone draws no bar.
+          if let item = LibraryFixture.detail(film.id) { appContext.localProgressStore.cacheItem(item) }
+          appContext.localProgressStore.recordProgress(mediaId: film.id, position: Double(index % 3 + 1) * 1_800,
                                                        duration: 6_600, season: nil, episode: nil)
         }
         try? await Task.sleep(for: .seconds(2))
