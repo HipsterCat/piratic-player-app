@@ -72,6 +72,8 @@ public struct TVSearchPage: View {
   public let selectedScope: Int
   /// The scope pull-down's title beside the grid keyboard; nil is the scope's own name.
   public let scopeMenuTitle: String?
+  /// The heading over the scopes in that pull-down.
+  public let scopeMenuHeading: String?
   public let onTextChange: (String) -> Void
   public let onScopeChange: (Int) -> Void
   /// A query the user settled on (picked a suggestion) — worth remembering.
@@ -93,6 +95,7 @@ public struct TVSearchPage: View {
               scopes: [String] = [],
               selectedScope: Int = 0,
               scopeMenuTitle: String? = nil,
+              scopeMenuHeading: String? = nil,
               onTextChange: @escaping (String) -> Void,
               onScopeChange: @escaping (Int) -> Void = { _ in },
               onCommit: @escaping (String) -> Void = { _ in },
@@ -110,6 +113,7 @@ public struct TVSearchPage: View {
     self.scopes = scopes
     self.selectedScope = selectedScope
     self.scopeMenuTitle = scopeMenuTitle
+    self.scopeMenuHeading = scopeMenuHeading
     self.onTextChange = onTextChange
     self.onScopeChange = onScopeChange
     self.onCommit = onCommit
@@ -134,6 +138,7 @@ public struct TVSearchPage: View {
       scopes: scopes,
       selectedScope: selectedScope,
       scopeMenuTitle: scopeMenuTitle,
+      scopeMenuHeading: scopeMenuHeading,
       onTextChange: onTextChange,
       onScopeChange: onScopeChange,
       onCommit: onCommit,
@@ -159,6 +164,7 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
   let scopes: [String]
   let selectedScope: Int
   let scopeMenuTitle: String?
+  let scopeMenuHeading: String?
   let onTextChange: (String) -> Void
   let onScopeChange: (Int) -> Void
   let onCommit: (String) -> Void
@@ -244,6 +250,7 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
     coordinator.scopes = scopes
     coordinator.selectedScope = selectedScope
     coordinator.scopeMenuTitle = scopeMenuTitle
+    coordinator.scopeMenuHeading = scopeMenuHeading
     coordinator.pendingStatus = status
     guard let results = coordinator.results, let search = coordinator.search else { return }
     results.onSelect = onSelect
@@ -288,6 +295,7 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
     var scopes: [String] = []
     var selectedScope = 0
     var scopeMenuTitle: String?
+    var scopeMenuHeading: String?
     static let scopeChipID = "search.scope"
 
     func commitMedia() {
@@ -333,10 +341,12 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
 
     private var scopeChip: TVPageChip {
       let current = scopes.indices.contains(selectedScope) ? selectedScope : 0
+      let options = scopes.indices.map { index in
+        TVPageChip.MenuNode.option(.init(id: "\(index)", title: scopes[index]), isSelected: index == current)
+      }
       return TVPageChip(id: Self.scopeChipID,
                         title: scopeMenuTitle ?? scopes[current],
-                        menu: .init(options: scopes.indices.map { .init(id: "\($0)", title: scopes[$0]) },
-                                    selectedID: "\(current)"))
+                        menu: .init(nodes: [.section(title: scopeMenuHeading, children: options)]))
     }
 
     /// First in the filter row; a page without one gets the row for it.

@@ -120,7 +120,7 @@ struct MainView: View {
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
   private var showsSourceConnect: Bool {
-    tab == .home && catalog.isGuest && !sourceConnectDismissed && !heroOffersConnect
+    tab == .home && !isPushed && catalog.isGuest && !sourceConnectDismissed && !heroOffersConnect
   }
 
   /// The hero is up as the carousel, whose second button is the connect offer. The
@@ -609,13 +609,15 @@ struct MainView: View {
                               overlayOnFocus: row.id == HomeCatalog.continueWatchingRowID,
                               cards: row.cards))
       } else {
-        // Poster rails — Watch Now, Movies, Series alike — have no title or year under the art,
-        // not even on focus (Sasha, 2026-10-06): that is `TVPageSection.posters`' own caption for
-        // a rail. Catalog / collection / profile grids name every cover.
-        var posters = TVPageSection.posters(id: row.id, title: row.title, count: row.count, cards: row.cards)
-        // tvOS headers are not buttons: the whole list opens from the row's last card.
-        if HomeMix.allCases.contains(where: { $0.rowID == row.id }) { posters = posters.appending(Self.showAllTile) }
-        result.append(posters)
+        // Poster rails — Watch Now, Movies, Series alike — name the focused cover only, like the
+        // trailers' row (Sasha, 2026-12-26): that is `TVPageSection.posters`' own caption for a
+        // rail. Catalog / collection / profile grids name every cover.
+        // tvOS headers are not buttons: the whole list opens from a card at the row's end, which
+        // is within a few flicks.
+        let isCommon = HomeMix.allCases.contains { $0.rowID == row.id }
+        let posters = TVPageSection.posters(id: row.id, title: row.title, count: row.count,
+                                            cards: isCommon ? Array(row.cards.prefix(Self.commonRowLength)) : row.cards)
+        result.append(isCommon ? posters.appending(Self.showAllTile) : posters)
       }
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }
@@ -705,6 +707,8 @@ struct MainView: View {
       TVPageChip(id: Self.sourceLaterChipID, title: "Source_Later".localized, systemImage: "xmark"),
     ])
   }
+
+  private static let commonRowLength = 18
 
   private static var showAllTile: TVPageTile {
     TVPageTile(id: "show-all", title: "Search_ShowAll".localized, symbol: "square.grid.2x2",

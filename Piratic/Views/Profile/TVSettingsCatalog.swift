@@ -1196,42 +1196,12 @@ final class TVSettingsCatalog {
                previewSymbol: "square.grid.2x2"),
       ])
     ]
-    var posterRows: [TSKRow] = []
-    if FeatureFlags.combinedRatingEnabled {
-      posterRows += [
-        TSKRow(title: "Rating".localized,
-               description: "On poster uses the coloured plaque. Under title shows IMDb / Kinopoisk logos separately.".localized,
-               kind: .choice(key: "cardRatingPlacement",
-                             values: MediaCardChromePlacement.allCases.map { $0.rawValue as NSString },
-                             label: { ($0 as? String).flatMap(MediaCardChromePlacement.init(rawValue:))?.titleKey.localized })),
-        TSKRow(title: "Rating source".localized,
-               description: "Combined plaque, or one source.".localized,
-               kind: .choice(key: "cardRatingSource",
-                             values: MediaCardRatingSource.allCases.map { $0.rawValue as NSString },
-                             label: { ($0 as? String).flatMap(MediaCardRatingSource.init(rawValue:))?.titleKey.localized })),
-      ]
-    }
-    posterRows += [
-      TSKRow(title: "When to show".localized,
-             description: "Always, on focus, or only when the score is green or gold.".localized,
-             kind: .choice(key: "cardRatingVisibility",
-                           values: MediaCardRatingVisibility.allCases.map { $0.rawValue as NSString },
-                           label: { ($0 as? String).flatMap(MediaCardRatingVisibility.init(rawValue:))?.titleKey.localized })),
-      TSKRow(title: "Show vote count".localized,
-             description: "Under-title row shows one combined turnout number.".localized,
-             kind: .toggle(key: "cardShowVoteCount")),
-      TSKRow(title: "Scores.covers".localized,
-             description: "Scores.covers.footer".localized,
-             kind: .choice(key: "cardCoverScores",
-                           values: MediaCardCoverScores.allCases.map { $0.rawValue as NSString },
-                           label: { ($0 as? String).flatMap(MediaCardCoverScores.init(rawValue:))?.titleKey.localized })),
-      TSKRow(title: "Sort by vote count".localized,
-             description: "Larger audience first under the poster.".localized,
-             kind: .toggle(key: "cardSortRatingsByVotes")),
-      TSKRow(title: "Faded rating icons".localized,
-             description: "Template marks instead of colour logos under the title.".localized,
-             kind: .toggle(key: "cardFadedRatingIcons")),
-    ]
+    sections.append(TSKSection(title: "Posters".localized, rows: [
+      TSKRow(title: "TVPoster.entry".localized,
+             description: "TVPoster.entry.footer".localized,
+             kind: .action(pushes: true) { [unowned self] in self.host.push(self.posterLookPage()) },
+             previewSymbol: "rectangle.portrait"),
+    ]))
     sections.append(TSKSection(title: "Ratings".localized, rows: [
       TSKRow(title: "Scores.style".localized,
              description: "Scores.style.footer".localized,
@@ -1246,8 +1216,84 @@ final class TVSettingsCatalog {
              kind: .action(pushes: true) { [unowned self] in self.host.push(self.scoreServicesPage()) },
              previewSymbol: "star"),
     ]))
-    sections.append(TSKSection(title: "Poster score".localized, rows: posterRows))
     return sections
+  }
+
+  /// What a poster says, with two of the viewer's own posters beside the choices, as the Mac's
+  /// Appearance shows its cards (Sasha, 2026-12-26). `TVPosterLook`.
+  private func posterLookPage() -> TSKPage {
+    let sample = TVPosterLookPreview(cards: Self.posterSamples(),
+                                     focused: "TVPoster.sample.focused".localized,
+                                     atRest: "TVPoster.sample.atRest".localized)
+    @MainActor func choice<T: RawRepresentable & CaseIterable>(
+      _ title: String, _ tip: String, key: String, _ type: T.Type, name: @escaping (T) -> String
+    ) -> TSKRow where T.RawValue == String {
+      TSKRow(title: title.localized, description: tip.localized,
+             kind: .choice(key: key, values: T.allCases.map { $0.rawValue as NSString },
+                           label: { ($0 as? String).flatMap(T.init(rawValue:)).map { name($0).localized } }))
+    }
+    let moment: (TVPosterLook.Moment) -> String = { $0 == .onFocus ? "TVPoster.moment.onFocus" : "Always" }
+    return TSKPage(
+      title: "TVPoster.entry".localized,
+      focusedPreview: { _, description in
+        TSKPreview.make(contentView: sample, description: TSKPreview.description(description)) ?? UIViewController()
+      },
+      sections: {
+        // The same rows whatever is chosen: a row coming or going reloads the page, and the
+        // focus then lands on its first row.
+        [
+          TSKSection(title: "TVPoster.caption".localized, rows: [
+            choice("TVPoster.caption", "TVPoster.caption.footer", key: "tvPosterCaption",
+                   TVPosterLook.Caption.self) { "TVPoster.caption.\($0.rawValue)" },
+            choice("When to show", "TVPoster.captionMoment.footer", key: "tvPosterCaptionMoment",
+                   TVPosterLook.Moment.self, name: moment),
+          ]),
+          TSKSection(title: "TVPoster.badge".localized, rows: [
+            choice("TVPoster.badge", "TVPoster.badge.footer", key: "tvPosterBadge",
+                   TVPosterLook.Badge.self) { "TVPoster.badge.\($0.rawValue)" },
+            choice("When to show", "TVPoster.badgeMoment.footer", key: "tvPosterBadgeMoment",
+                   TVPosterLook.Moment.self, name: moment),
+          ]),
+          TSKSection(title: "Ratings".localized, rows: [
+            TSKRow(title: "TVPoster.sources".localized,
+                   description: "Scores.covers.footer".localized,
+                   kind: .choice(key: "tvPosterSources",
+                                 values: MediaCardCoverScores.allCases.filter { $0 != .none }.map { $0.rawValue as NSString },
+                                 label: { ($0 as? String).flatMap(MediaCardCoverScores.init(rawValue:))?.titleKey.localized })),
+            TSKRow(title: "Sort by vote count".localized,
+                   description: "Larger audience first under the poster.".localized,
+                   kind: .toggle(key: "cardSortRatingsByVotes")),
+          ]),
+        ]
+      }
+    )
+  }
+
+  /// Two posters from the rails in memory, rated ones first; a guest's Home keeps its rows
+  /// out of the store.
+  private static func posterSamples() -> [MediaCard] {
+    let guest = HomeCatalog.guestListSeeds.sorted { $0.key < $1.key }.flatMap { $0.value.cards }
+    let posters = (AppContext.shared.contentStore.allCards + guest).filter {
+      !$0.isLandscape && !$0.opensCollection && !$0.posterURL.isEmpty
+    }
+    var seen = Set<String>()
+    var picked: [MediaCard] = []
+    // A loop, not a lazy filter: that runs its closure more than once, and `seen` changes in it.
+    for poster in posters where picked.count < 2 {
+      guard poster.scores.imdbScore != nil, poster.scores.kinopoiskScore != nil,
+            seen.insert(poster.title).inserted else { continue }
+      picked.append(poster)
+    }
+    let scores = [MediaScores(imdb: 8.4, imdbVotes: 412_000, kinopoisk: 8.1, kinopoiskVotes: 265_000),
+                  MediaScores(imdb: 7.6, imdbVotes: 98_000, kinopoisk: 7.9, kinopoiskVotes: 143_000)]
+    for poster in posters where picked.count < 2 && seen.insert(poster.title).inserted {
+      picked.append(poster.withScores(scores[picked.count]))
+    }
+    while picked.count < 2 {
+      picked.append(MediaCard(id: -200 - picked.count, posterURL: "", title: "Card title".localized)
+        .withScores(scores[picked.count]))
+    }
+    return picked
   }
 
   /// The services whose scores the title page shows, each on or off: the phone's tiles.
@@ -2912,21 +2958,17 @@ final class TVSettingsCatalog {
                  guard let style = (value as? String).flatMap(TitlePageBackgroundStyle.init(rawValue:)) else { return }
                  TitlePageBackgroundStyle.current = style
                })
-    store.bind("cardRatingPlacement",
-               get: { MediaCardDisplayPreferences.ratingPlacement.rawValue as NSString },
-               set: { defaults.set($0 as? String, forKey: MediaCardDisplayPreferences.ratingPlacementKey) })
-    store.bind("cardRatingVisibility",
-               get: { MediaCardDisplayPreferences.ratingVisibility.rawValue as NSString },
-               set: { defaults.set($0 as? String, forKey: MediaCardDisplayPreferences.ratingVisibilityKey) })
-    store.bind("cardRatingSource",
-               get: { MediaCardDisplayPreferences.ratingSource.rawValue as NSString },
-               set: { defaults.set($0 as? String, forKey: MediaCardDisplayPreferences.ratingSourceKey) })
-    store.bindBool("cardShowVoteCount",
-                   get: { MediaCardDisplayPreferences.showVoteCount },
-                   set: { defaults.set($0, forKey: MediaCardDisplayPreferences.showVoteCountKey) })
-    store.bind("cardCoverScores",
-               get: { MediaCardCoverScores(imdb: MediaCardDisplayPreferences.showIMDbRating,
-                                           kinopoisk: MediaCardDisplayPreferences.showKinopoiskRating).rawValue as NSString },
+    @MainActor func bindLook(_ row: String, _ key: String, _ value: @escaping (TVPosterLook) -> String) {
+      store.bind(row,
+                 get: { value(.stored()) as NSString },
+                 set: { defaults.set($0 as? String, forKey: key) })
+    }
+    bindLook("tvPosterCaption", TVPosterLook.captionKey) { $0.caption.rawValue }
+    bindLook("tvPosterCaptionMoment", TVPosterLook.captionMomentKey) { $0.captionMoment.rawValue }
+    bindLook("tvPosterBadge", TVPosterLook.badgeKey) { $0.badge.rawValue }
+    bindLook("tvPosterBadgeMoment", TVPosterLook.badgeMomentKey) { $0.badgeMoment.rawValue }
+    store.bind("tvPosterSources",
+               get: { TVPosterLook.stored().sources.rawValue as NSString },
                set: { value in
                  guard let choice = (value as? String).flatMap(MediaCardCoverScores.init(rawValue:)) else { return }
                  defaults.set(choice.showsIMDb, forKey: MediaCardDisplayPreferences.showIMDbRatingKey)
@@ -2941,9 +2983,6 @@ final class TVSettingsCatalog {
     store.bindBool("cardSortRatingsByVotes",
                    get: { MediaCardDisplayPreferences.sortRatingsByVotes },
                    set: { defaults.set($0, forKey: MediaCardDisplayPreferences.sortRatingsByVotesKey) })
-    store.bindBool("cardFadedRatingIcons",
-                   get: { MediaCardDisplayPreferences.fadedRatingIcons },
-                   set: { defaults.set($0, forKey: MediaCardDisplayPreferences.fadedRatingIconsKey) })
     store.bind("streamQuality",
                get: { (defaults.string(forKey: StreamQuality.userDefaultsKey) ?? StreamQuality.auto.rawValue) as NSString },
                set: { defaults.set($0 as? String, forKey: StreamQuality.userDefaultsKey) })

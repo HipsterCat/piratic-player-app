@@ -53,8 +53,8 @@ final class HomeFeed {
   /// What is still to be shown, in order; nil until the first ask.
   @ObservationIgnored private var entries: [HomeFeedEntry]?
   @ObservationIgnored private var position = 0
-  /// Rows that were late once and stand further down now.
-  @ObservationIgnored private var putOff: Set<String> = []
+  /// How many times a late row was moved further down.
+  @ObservationIgnored private var putOff: [String: Int] = [:]
   @ObservationIgnored private var isGuest = false
   @ObservationIgnored private var digitalOnly = false
   /// Answers asked for before a `reset` belong to a feed that is gone.
@@ -77,6 +77,7 @@ final class HomeFeed {
   /// (its answer is kept by then).
   private static let patience: Swift.Duration = .seconds(8)
   private static let putOffBy = 8
+  private static let mostPutOffs = 3
   /// Fewer titles than this is not a shelf.
   private static let fewestCards = 5
   /// iOS 26's page keeps every row it has made (`MediaRowsView.stack`), so there the feed
@@ -110,7 +111,7 @@ final class HomeFeed {
     schedules = [:]
     places = [:]
     capsules = [:]
-    putOff = []
+    putOff = [:]
     didFail = false
     lists = [:]
     items = [:]
@@ -192,10 +193,11 @@ final class HomeFeed {
                              destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true))
       seedPage(of: list, cards: found.map(\.card))
     }
-    // Late, not empty: once more further down.
+    // Late, not empty: again further down.
     let late = next.enumerated().filter { index, entry in
-      made[index] == nil && answers[index] == nil && putOff.insert(entry.id).inserted
+      made[index] == nil && answers[index] == nil && putOff[entry.id, default: 0] < Self.mostPutOffs
     }.map(\.element)
+    for entry in late { putOff[entry.id, default: 0] += 1 }
     position += next.count
     if !late.isEmpty {
       self.entries?.insert(contentsOf: late, at: min(position + Self.putOffBy, entries.count))

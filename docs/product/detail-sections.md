@@ -173,9 +173,9 @@ is still in flight holds its place as six skeleton covers under its own words, s
 jump.
 
 The covers are Home's poster: the same lockup, six across, the HIG gutter (44 pt) between any two —
-inside a group and from one group to the next, the subheadings do the telling-apart — **with no
-title or year under a cover, not even on focus** (Sasha, 2026-10-06): Home's own caption, none, so
-there is no footer in the lockup to give or take height from the art. **A group ends in its last
+inside a group and from one group to the next, the subheadings do the telling-apart — **with the
+focused cover's title under it and nothing at rest** (Sasha, 2026-12-26): Home's own caption, in the
+gap under the row, so it neither moves the page nor takes height from the art. **A group ends in its last
 cover — there is no *See all* tile** (Sasha, 2026-10-06: it named itself on focus, and the footer
 that allowed gave the covers beside it a height of their own). A group's subheading stays on the
 page's side margin while any of its covers is on screen and leaves with the last (the strip rule
@@ -367,7 +367,8 @@ the header so the tabs and close button stay in place.
   «Подробности» on iPhone, a tile there on iPad and Mac, a card of the table on Apple TV.
 - It opens all of them. iPhone, iPad, Mac (`TitleListsView`): two pills with their icons, the order
   (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список». Apple TV
-  (`TitleListsTVPage`): a grid of the fanned cards in the worker's order.
+  (`TitleListsTVPage`): the title's name as the header, then «Списки с этим фильмом» with their number
+  over a grid of the fanned cards in the worker's order (Sasha, 2026-12-26).
 - A list says who made it and where from, its size, its likes, and when it last changed, each only
   where the service tells; an Apple TV card has one line for it, symbols with numbers:
   the size, eyes for views, a bookmark for saves, a heart for likes, neither the source nor the

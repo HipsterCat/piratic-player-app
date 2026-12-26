@@ -213,7 +213,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
   /// beside it a height of their own).
   func testACollectionIsCoversOnlyWithNoSeeAllTile() throws {
     let shelf = try XCTUnwrap(MediaItemTVSections.make(input()).first { $0.id == "collection-178" })
-    XCTAssertEqual(shelf.caption, .never, "Home's own caption: none")
+    XCTAssertEqual(shelf.caption, .onFocus, "Home's own caption: the focused cover's name")
     XCTAssertTrue(shelf.items.allSatisfy { if case .card = $0 { return true } else { return false } },
                   "a shelf ends in its last cover")
   }

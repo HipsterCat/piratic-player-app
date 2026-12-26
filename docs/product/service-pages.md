@@ -76,7 +76,7 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   a genre by decade, a theme, a country and a studio, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.
 - Four rows at a time, asked for before the page's end is seen, and none waits more than 8 s: a late
-  row is asked for once more further down. A list with fewer than five titles is left out; when
+  row is asked for again further down, three times at most. A list with fewer than five titles is left out; when
   nothing answers, the same rows are asked for again.
 - Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on
   a button. «Новые серии» and «Новинки» end with a «Показать все» card, as headers there are not buttons.
