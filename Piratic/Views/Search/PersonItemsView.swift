@@ -402,8 +402,7 @@ struct PersonItemsView: View {
   @ViewBuilder
   private var releasedHeader: some View {
     if !shownComing.isEmpty {
-      SectionHeader(picks.department == .featured ? "Person_Featured" : "Person_Released",
-                    count: timelineCards.count.formatted())
+      SectionHeader("Person_Released", count: timelineCards.count.formatted())
         .contentTransition(.numericText())
         .cardGridMargins(pageInset)
     }
@@ -603,11 +602,9 @@ struct PersonItemsView: View {
       sections.append(.posters(id: "coming", title: "Coming soon".localized, count: coming.count.formatted(),
                                caption: .alwaysWithPart, cards: coming))
     }
-    let isFeatured = picks.department == .featured
     if !cards.isEmpty {
       sections.append(.posters(id: "credits",
-                               title: coming.isEmpty ? nil
-                                 : (isFeatured ? "Person_Featured" : "Person_Released").localized,
+                               title: coming.isEmpty ? nil : "Person_Released".localized,
                                count: coming.isEmpty ? nil : cards.count.formatted(),
                                flow: .grid, caption: .alwaysWithPart,
                                loadsMore: catalog.hasMorePages && !showsFeaturedWhole, cards: cards))
@@ -1085,10 +1082,8 @@ struct PersonItemsView: View {
 #endif
 
   /// What is to come under the filters picked.
-  /// Nothing of it is known yet: under «Известные работы» it stays whole.
-  private var shownComing: [MediaCard] {
-    shown(comingCards, by: picks.department == .featured ? picks.with(\.department, .all) : picks)
-  }
+  /// None under «Известные работы»: what is not out yet cannot be known (Sasha, 2026-12-26).
+  private var shownComing: [MediaCard] { shown(comingCards, by: picks) }
 
   /// `narrowing` as it works on this page: what they are known for is all where none was picked out.
   private var picks: PersonFilmography.Narrowing {

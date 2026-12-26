@@ -315,14 +315,16 @@ enum PersonFilmography {
   static func featured(cards: [MediaCard],
                        credits: [PersonCredit],
                        byKinopubID: [Int: PersonCredit],
-                       knownFor: String?) -> Set<Int> {
+                       knownFor: String?,
+                       now: Date = Date()) -> Set<Int> {
     let limit = min(featuredLimit, cards.count / 2)
     guard limit >= 4 else { return [] }
     var byExternalID: [Int: PersonCredit] = [:]
     for credit in credits { byExternalID[external(credit).itemID] = credit }
     let trade = knownFor.flatMap(PersonRoleLine.role(department:))
     let ranked = cards.compactMap { card -> (id: Int, score: Double)? in
-      guard let credit = card.id > 0 ? byKinopubID[card.id] : byExternalID[card.id] else { return nil }
+      guard let credit = card.id > 0 ? byKinopubID[card.id] : byExternalID[card.id],
+            credit.releaseDate.map({ $0 <= now }) ?? true else { return nil }
       let score = renown(credit, trade: trade)
       return score > 0 ? (card.id, score) : nil
     }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id > $1.id }

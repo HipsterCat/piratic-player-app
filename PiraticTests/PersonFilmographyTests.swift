@@ -76,7 +76,7 @@ final class PersonFilmographyTests: XCTestCase {
       credit.tmdbGenreIDs = genres
       return credit
     }
-    let credits = [
+    var credits = [
       credit(1, 8_000),
       credit(2, 20_000, billing: 30),
       credit(3, 5_000, "tv", billing: nil, episodes: 60),
@@ -86,8 +86,11 @@ final class PersonFilmographyTests: XCTestCase {
       credit(7, 9_000, "tv", billing: nil, episodes: 40, genres: [10767]),
       credit(8, 3_000, billing: 2),
       credit(9, 0),
-      credit(10, 9_000, roles: [.producing])
+      credit(10, 9_000, roles: [.producing]),
+      // Not out yet: never among them, however many wait for it (Sasha, 2026-12-26).
+      PersonCredit(tmdbId: 11, mediaType: "movie", title: "11", releaseDate: .distantFuture, voteCount: 30_000)
     ]
+    credits[10].roles = [.acting]
     let cards = credits.map {
       MediaCard(id: PersonFilmography.external($0).itemID, posterURL: "", title: $0.title, primaryAction: .openDetail)
     }
