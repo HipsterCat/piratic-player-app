@@ -770,7 +770,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         job: asCast ? nil : credit.job,
         department: asCast ? nil : credit.department,
         releaseDate: Self.parseDate(credit.airOrReleaseDate),
-        // External only — matched titles use the worker poster-by-id route at the card.
+        // Only where no worker is set: cards take the worker's poster by id.
         posterURL: TMDBImageURL.cardPoster(path: credit.posterPath,
                                            proxyBase: configuration.proxyBaseURL),
         voteAverage: (credit.voteAverage ?? 0) > 0 ? credit.voteAverage : nil,

@@ -389,7 +389,7 @@ struct PersonItemsView: View {
         cards: coming,
         expansion: $showsComing,
         navigationLinkProvider: { card in
-          PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits)
+          PersonFilmography.externalItem(for: card, credits: personMetadata.credits)
             .map(Route.details) ?? Route.detailsById(card.itemID)
         },
         contextMenuProvider: { timelineMenuEntries($0) }
@@ -454,7 +454,7 @@ struct PersonItemsView: View {
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
       .modifier(timelineMenu(card))
-    } else if let external = PersonFilmography.externalItem(forCardID: card.id, credits: personMetadata.credits) {
+    } else if let external = PersonFilmography.externalItem(for: card, credits: personMetadata.credits) {
       // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
       NavigationLink(value: Route.details(external)) {
         timelineLabel(card, listRow: listRow, zoomID: external.id)
@@ -522,8 +522,7 @@ struct PersonItemsView: View {
         openURL: { openURL($0) }
       )
     }
-    if let external = PersonFilmography.externalItem(forCardID: card.id,
-                                                    credits: personMetadata.credits) {
+    if let external = PersonFilmography.externalItem(for: card, credits: personMetadata.credits) {
       return MediaCardContextMenus.externalEntries(
         for: card,
         menu: cardMenu,
@@ -553,8 +552,7 @@ struct PersonItemsView: View {
         } else if card.id > 0 {
           // On kino.pub by its TMDB id, not on a loaded listing page.
           navigationState.push(.detailsById(card.itemID))
-        } else if let external = PersonFilmography.externalItem(forCardID: card.id,
-                                                                credits: personMetadata.credits) {
+        } else if let external = PersonFilmography.externalItem(for: card, credits: personMetadata.credits) {
           // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
           navigationState.push(.details(external))
         }

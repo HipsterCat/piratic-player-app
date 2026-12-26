@@ -5544,6 +5544,19 @@ private extension String {
   }
 }
 
+extension TitleImageRoute {
+  /// A season's poster from the worker in the cover language, for a kino.pub id or a TMDB-only
+  /// title's stand-in one.
+  func seasonPoster(itemID: Int, imdb: Int?, width: Int, season: Int?) -> URL? {
+    let poster = if let external = ExternalTitle(itemID: itemID) {
+      url(.poster, tmdb: external.tmdbKey, width: width, season: season)
+    } else {
+      url(.poster, kinopubID: itemID, imdb: imdb, width: width, season: season)
+    }
+    return poster.map(CoverArtwork.inCoverLanguage)
+  }
+}
+
 /// A title opened from its TMDB id alone: not on kino.pub, in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
 /// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».
