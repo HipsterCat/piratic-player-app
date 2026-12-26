@@ -331,6 +331,8 @@ final class LibrarySectionCardsTests: XCTestCase {
   /// followed ones — Subscriptions shows those.
   @MainActor
   func testContinueLeavesOutSubscriptions() async throws {
+    // The app under test may still be asking for the same lists: its answer is not this service's.
+    WatchingListCache.shared.clear()
     let service = VideoContentServiceMock(watchingSerials: { subscribedOnly in
       let posters = Posters(small: "", medium: "", big: "", wide: "https://x/item/wide/1.jpg")
       let followed = WatchingItem(id: 1, type: "serial", title: "A", posters: posters, total: 5, watched: 1)

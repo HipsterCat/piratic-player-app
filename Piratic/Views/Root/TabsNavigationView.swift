@@ -1144,7 +1144,7 @@ struct TabsNavigationView: View {
           Tab(value: spec.tab) {
             content(for: spec.tab)
           } label: {
-            Text(spec.title)
+            tvTabTitle(spec.title, count: tabBadge(spec.tab))
           }
         }
 
@@ -1155,7 +1155,6 @@ struct TabsNavigationView: View {
         }
       }
       .tabViewStyle(.tabBarOnly)
-      .background { mineTabBadge }
     }
     .onAppear { leavePlaceTheBarLacks() }
   }
@@ -1185,8 +1184,14 @@ struct TabsNavigationView: View {
         }
 
         // What is the viewer's, on one page with its own list of sections.
-        Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
+        Tab(value: NavigationTabs.library) {
           content(for: .library)
+        } label: {
+          Label {
+            tvTabTitle("TabLibrary", count: tabBadge(.library))
+          } icon: {
+            Image(systemName: "rectangle.stack")
+          }
         }
 
         ForEach(tvSidebarPlaces(.browse).filter(\.leadsCatalog)) { place in
@@ -1214,13 +1219,17 @@ struct TabsNavigationView: View {
         }
       }
       .tabViewStyle(.sidebarAdaptable)
-      .background { mineTabBadge }
     }
   }
 
-  /// «Моё» with the new episodes' number: SwiftUI has no tab badge on tvOS.
-  private var mineTabBadge: some View {
-    TVTabBadge(title: "TabLibrary".localized, count: tabBadge(.library)).accessibilityHidden(true)
+  /// A tab's name with its number after it; zero is the name alone. tvOS has no tab badge to
+  /// give it to (27.3): SwiftUI's `badge` is unavailable, `UITabBarController.tabs` is empty
+  /// under `TabView`, a `UITabBarItem.badgeValue` is drawn and then reset by SwiftUI, and the
+  /// sidebar has no `UITabBarController` at all.
+  private func tvTabTitle(_ title: LocalizedStringKey, count: Int) -> Text {
+    guard count > 0 else { return Text(title) }
+    let number = Text(count, format: .number.grouping(.never)).foregroundStyle(.secondary)
+    return Text("\(Text(title))  \(number)")
   }
 
   /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a

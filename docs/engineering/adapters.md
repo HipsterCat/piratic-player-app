@@ -33,10 +33,6 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   the sidebar only. The adapter stands in front of SwiftUI's `UITabBarController.Sidebar.Delegate`
   (public API), forwards every call, and gives section rows a `Divider`. If SwiftUI takes the
   delegate back, the names are drawn. iPadOS 27.3; re-probe on the next SDK.
-- **`TVTabBadge`** (Apple TV) — SwiftUI's `badge` on a tab is `@available(tvOS, unavailable)`, UIKit's
-  `UITab.badgeValue` is not. The adapter finds the `UITabBarController` under `TabView` and sets the
-  number on «Моё», in the bar and in the sidebar. If SwiftUI rebuilds its tabs, the next count puts it
-  back. Re-probe on the next SDK.
 - **`SidebarEditCheckmarkContrast`** (iPad sidebar Edit) — UIKit draws a shown row's circle
   as `checkmark.circle.fill` with the palette `[accessoryTintColor ?? white, accessoryBackgroundColor ?? tint]`
   (`UITableConstants_IOS defaultMultiSelectSelectedImage…`, iOS 27.3). Under our monochrome
