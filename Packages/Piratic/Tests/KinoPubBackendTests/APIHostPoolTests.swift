@@ -272,6 +272,15 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertNotNil(pool.silentSince, "a host had failed before the page was left")
   }
 
+  /// A page that stops waiting drops its requests: kino.pub is no less silent for that.
+  func testGivingUpOnALongSilenceDoesNotEndIt() {
+    let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
+    let asked = Date(timeIntervalSince1970: 100)
+    pool.requestStarted(now: asked)
+    pool.requestEnded(cancelled: true, now: asked.addingTimeInterval(APIHostPool.silenceThatCounts))
+    XCTAssertEqual(pool.silentSince, asked)
+  }
+
   func testEveryHostDeadIsSilence() async {
     let session = HostRoutingSession()
     let (client, pool) = makeClient(session)

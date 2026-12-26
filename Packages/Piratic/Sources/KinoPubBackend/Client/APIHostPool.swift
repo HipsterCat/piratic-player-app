@@ -201,12 +201,20 @@ public final class APIHostPool: Sendable {
     }
   }
 
+  /// How long a silence has to last to count, whether or not its requests were let finish.
+  public static let silenceThatCounts: TimeInterval = 6
+
   /// The request is over, answered or not. One dropped by the app says nothing of kino.pub:
-  /// with no other out and none failed, there is no silence to speak of.
-  func requestEnded(cancelled: Bool) {
+  /// with no other out and none failed, there is no silence to speak of. Unless it had
+  /// waited long already: a page that gives up on kino.pub drops its requests, and that
+  /// must not read as kino.pub being back.
+  func requestEnded(cancelled: Bool, now: Date = Date()) {
     changeSilence { state in
       state.waiting = max(0, state.waiting - 1)
-      if cancelled, state.waiting == 0, !state.failedInSilence { state.silentSince = nil }
+      if cancelled, state.waiting == 0, !state.failedInSilence, let since = state.silentSince,
+         now.timeIntervalSince(since) < Self.silenceThatCounts {
+        state.silentSince = nil
+      }
     }
   }
 

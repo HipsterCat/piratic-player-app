@@ -70,7 +70,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   private var isTokenRefused = false
   /// How long nothing answers before the pages stop waiting: at launch, and once Кинопаб
   /// has answered in this run, when one slow request is likelier than a dead service.
-  static let launchPatience: TimeInterval = 6
+  static let launchPatience = APIHostPool.silenceThatCounts
   static let laterPatience: TimeInterval = 20
 
   private var authService: AuthorizationService
