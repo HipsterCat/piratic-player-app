@@ -306,7 +306,7 @@ struct SeasonsRailView: View {
   /// (Sasha, 2026-12-02).
   var awaitsEpisodeGrid: Bool = false
   /// Pressing an episode there is nothing to play for — the page turns the message and
-  /// its glyph (a clock for "not out yet", a lock for "not on kino.pub") into a toast.
+  /// its glyph (a clock: "not out yet") into a toast.
   var onUnavailableSelected: ((_ message: String, _ systemImage: String) -> Void)? = nil
   /// The series is followed (kino.pub's «Подписки»): an episode not out yet wears the
   /// filled bell, and pressing it says when it airs.
@@ -315,7 +315,7 @@ struct SeasonsRailView: View {
   /// on hover / focus, and its menu toggles it (Sasha, 2026-11-29). Nil: no bell.
   var onToggleFollow: (() -> Void)? = nil
   /// Lead to «Где смотреть» for that episode (TMDB / TVmaze numbering): the magnifying glass
-  /// on an aired episode kino.pub does not have. Nil: that card keeps its lock and its toast.
+  /// on an aired episode kino.pub does not have. Nil: that press does nothing.
   var onFindElsewhere: ((_ season: Int, _ episode: Int) -> Void)? = nil
   /// That press is waiting for the IP address's country before «Где смотреть» opens: the
   /// glyph is a spinner meanwhile (Sasha, 2026-12-07).
@@ -401,6 +401,12 @@ struct SeasonsRailView: View {
   var loadSpecials: (() async -> [EpisodeSchedule])? = nil
   /// What the page's sheets wear around the episode list: the questions a download asks.
   var episodeListChrome: ((AnyView) -> AnyView)? = nil
+#if os(tvOS)
+  /// «Все серии» was pressed: every episode on a page of its own.
+  var onOpenAll: (() -> Void)? = nil
+  /// That page: the same episodes in a grid.
+  var isWholePage = false
+#endif
   /// Ask the model to fetch schedule for a season number (kino.pub season.number).
   var onSeasonVisible: ((Int) -> Void)? = nil
   /// A season kino.pub lacks came into view: TMDB's episodes of that TMDB season number.
@@ -1145,7 +1151,9 @@ struct SeasonsRailView: View {
 #if os(tvOS)
     // Tabs and episodes are one UIKit controller on tvOS: where the remote lands between
     // the hero, the tabs and the rail is the focus engine's call (`TVSeasonRail`).
-    seasonRail
+    Group {
+      if isWholePage { episodesPage } else { seasonRail }
+    }
     .infoPopup(Text(episodeInfoTitle),
                isPresented: $showsEpisodeInfo, header: infoHeader, refreshKey: infoPopupKey) {
       infoPopupBody
@@ -1524,9 +1532,6 @@ struct SeasonsRailView: View {
         metadata.nextEpisode?.seasonNumber ?? 0)
   }
 
-#if !os(tvOS)
-  private var stripTitle: String { Self.stripTitle(tabs: tabs, metadata: externalMetadata) }
-
   /// One season: how many episodes it has, beside the word as every section header has its
   /// count. Several seasons: the tabs are the line.
   private var stripCount: String? {
@@ -1534,6 +1539,9 @@ struct SeasonsRailView: View {
     let count = knownEpisodeCount(entries.filter { $0.season != nil })
     return count > 0 ? "\(count)" : nil
   }
+
+#if !os(tvOS)
+  private var stripTitle: String { Self.stripTitle(tabs: tabs, metadata: externalMetadata) }
 
   /// A season tab's menu: the season card's own. Only seasons kino.pub has get one.
   @ViewBuilder
@@ -2656,11 +2664,13 @@ struct SeasonsRailView: View {
     let railItems = tvRailItems(entries, tabs: tabs)
     let cardSeason = { (id: Int) in seasons.first { Self.seasonCardItemID($0.id) == id } }
     return TVSeasonRail(
+      id: "episodes",
       title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
+      count: stripCount,
       tabs: tabs.map { tab in
         TVSeasonTab(id: tab.id, label: tab.label, symbol: tab.status.symbol,
                     detail: tab.status == .soon ? tab.premiereDateLabel : nil,
-                    isAvailable: tab.status == .available, accessibilityLabel: tab.spokenLabel)
+                    isAvailable: tab.status != .soon, accessibilityLabel: tab.spokenLabel)
       },
       items: railItems.items,
       tabOfItem: railItems.tabOfItem,
@@ -2673,6 +2683,7 @@ struct SeasonsRailView: View {
         // Select on a season's card folds or opens its episodes (Sasha, 2026-11-10).
         if let season = cardSeason(id) { toggleCollapsed(season.id) } else { select(entryID: id) }
       },
+      onTitleSelect: onOpenAll,
       onTabSelected: { id in
         // Only a season kino.pub has can be asked about: there is no schedule to fetch
         // for a number it does not carry.
@@ -2685,12 +2696,7 @@ struct SeasonsRailView: View {
       },
       contextMenuProvider: { id in
         if let season = cardSeason(id) { return seasonContextEntries(season, entries: entries) }
-        guard let entry = entries.first(where: { $0.id == id }) else { return [] }
-        let own = seasonSection(of: entry, entries: entries)
-        if case .playable(let season, let episode, let schedule) = entry, !Self.clocksOut(episode, schedule) {
-          return contextEntries(for: episode, season: season) + own
-        }
-        return waitingContextEntries(for: entry) + own
+        return episodeMenu(id, entries: entries)
       }
     )
     .onAppear {
@@ -2699,6 +2705,36 @@ struct SeasonsRailView: View {
         ?? seasons.first?.id
       if let seed { hydrate(around: seed) }
     }
+  }
+
+  private func episodeMenu(_ id: Int, entries: [RailEntry]) -> [MediaCardContextEntry] {
+    guard let entry = entries.first(where: { $0.id == id }) else { return [] }
+    let own = seasonSection(of: entry, entries: entries)
+    if case .playable(let season, let episode, let schedule) = entry, !Self.clocksOut(episode, schedule) {
+      return contextEntries(for: episode, season: season) + own
+    }
+    return waitingContextEntries(for: entry) + own
+  }
+
+  /// What «Все серии» opens: the rail's own episodes, all in sight.
+  private var episodesPage: some View {
+    let entries = entries
+    let tabs = tabs
+    return TVPage(
+      sections: [
+        .masthead(id: "all-episodes-header",
+                  TVPageMasthead(style: .collection, eyebrow: seriesTitle,
+                                 title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
+                                 count: stripCount)),
+        .media(id: "all-episodes", columns: MainView.stillColumns, items: tvRailItems(entries, tabs: tabs).items)
+      ],
+      accessibilityID: "piratic.page.allEpisodes",
+      onSelect: { _, item in
+        if case .media(let still) = item { select(entryID: still.id) }
+      },
+      mediaMenuProvider: { episodeMenu($0, entries: entries) },
+      prefersFirstPosterFocus: true
+    )
   }
 
   /// A folded season keeps only its card: its tab, and an opening inside it, land there.
@@ -2851,17 +2887,17 @@ struct SeasonsRailView: View {
       // Raw staticpop is a last-rung ladder only; the worker URL already carries `src=`
       // when the payload has a catalogue thumb, so this rarely fires.
       let kinopub = episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail)
-      // Finale is a corner badge when premiere/lock is not already occupying it.
+      // Finale is a corner badge when premiere / date is not already occupying it.
       let statusOwnsBadge: Bool = {
         switch status {
-        case .premiere, .upcoming, .locked, .unavailable: return true
+        case .premiere, .upcoming, .unavailable: return true
         case .ready, .inProgress, .watched: return false
         }
       }()
       let finaleBadge = isFinale && !statusOwnsBadge
         ? "MediaItem_SeasonFinale".localized : nil
       // Primary art is unique still only — never series backdrop (that skipped the
-      // iconic → backdrop → unique ladder, Sasha 2026-11-14). Settings › Spoilers
+      // plate → backdrop → unique ladder, Sasha 2026-11-14). Settings › Spoilers
       // marks both rungs the same way the player's Episodes tab does.
       let marked = EpisodeSpoilers.markedStills(of: episode, unique: unique, kinopub: kinopub)
       return .episodeRail(
@@ -2878,13 +2914,13 @@ struct SeasonsRailView: View {
 
     case .unavailable(_, let schedule):
       // An episode kino.pub has not uploaded must not read differently from one it has —
-      // only the corner says so: its date while it is still ahead («Позже» with none),
-      // the lock once it has aired. Never both (Sasha, 2026-10-04). No lock when another
-      // source plays it.
+      // only the corner says so: its date while it is still ahead («Позже» with none).
+      // Once it has aired there is no lock (Sasha, 2026-12-26): Кинопаб is one source of
+      // several, and the press plays it from another or opens «Где смотреть».
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
-        .badgeText.map { .upcoming($0) } ?? (playsElsewhere(schedule) ? .ready : .locked)
+        .badgeText.map { .upcoming($0) } ?? .ready
       // Same factory as a playable episode and the player's Episodes tab: unique still,
-      // series backdrop as the last rung — never as the primary (that skipped the iconic
+      // series backdrop as the last rung — never as the primary (that skipped the empty
       // plate, Sasha 2026-11-14).
       return .episodeRail(
         id: entry.id,
@@ -2918,8 +2954,9 @@ struct SeasonsRailView: View {
 
     case .placeholder(_, let episode):
       // Exact-geometry skeleton: focusable so L/R never dead-ends while the season loads.
-      // No tint: the tile draws the quiet plate itself (KP-23).
+      // No tint: the tile draws an episode's empty plate itself (KP-23).
       return TVUIKitMediaItem(id: entry.id,
+                              symbol: "play.rectangle.on.rectangle",
                               caption: EpisodeText(season: nil, number: episode.number).formatted(.short),
                               status: .ready)
     }
@@ -2941,7 +2978,7 @@ struct SeasonsRailView: View {
                    systemImage: "clock")
     case .unavailable(_, let schedule):
       let message = MissingEpisodeAirState(airDate: schedule.airDate).message(withTime: schedule.hasAirTime)
-      pressWaiting(entry, message: message.text, systemImage: message.systemImage)
+      pressWaiting(entry, message: message?.text, systemImage: message?.systemImage ?? "clock")
     case .placeholder(let season, _):
       hydrate(around: season.id)
     case .missingSeasons:
@@ -3310,7 +3347,7 @@ struct SeasonsRailView: View {
   @ViewBuilder
   private func unavailableCard(
     entry: RailEntry,
-    message: String,
+    message: String?,
     systemImage: String = "clock",
     help: String? = nil,
     card: MediaCard
@@ -3399,7 +3436,7 @@ struct SeasonsRailView: View {
   /// What hovering / focusing an episode with nothing to play offers, in Play's glass
   /// circle (Sasha, 2026-11-29): the bell while it is ahead — following the series is
   /// how you hear it is out — and the magnifying glass once it has aired and kino.pub
-  /// still lacks it, leading to «Где смотреть». Nil: no glyph, the press is the toast.
+  /// still lacks it, leading to «Где смотреть». Nil: no glyph.
   func waitingGlyph(for entry: RailEntry) -> LandscapePlayGlyph? {
     let follow: LandscapePlayGlyph? = onToggleFollow == nil ? nil : (isFollowing ? .following : .follow)
     switch entry {
@@ -3454,8 +3491,8 @@ struct SeasonsRailView: View {
   }
 
   /// Pressing an episode with nothing to play does what its glyph shows. The filled bell
-  /// (already followed) and no glyph keep the toast with the date or the lock.
-  private func pressWaiting(_ entry: RailEntry, message: String, systemImage: String) {
+  /// (already followed) and no glyph keep the toast with the date.
+  private func pressWaiting(_ entry: RailEntry, message: String?, systemImage: String) {
     switch waitingGlyph(for: entry) {
     case .play:
       if case .unavailable(_, let schedule) = entry {
@@ -3467,7 +3504,8 @@ struct SeasonsRailView: View {
         onFindElsewhere?(schedule.seasonNumber, schedule.episodeNumber)
       }
     case .loading: break
-    default: onUnavailableSelected?(message, systemImage)
+    default:
+      if let message { onUnavailableSelected?(message, systemImage) }
     }
   }
 
@@ -3593,8 +3631,8 @@ struct SeasonsRailView: View {
       let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
         entry: entry,
-        message: message.text,
-        systemImage: message.systemImage,
+        message: message?.text,
+        systemImage: message?.systemImage ?? "clock",
         help: airDateHelp(schedule),
         card: card
       )
@@ -4460,7 +4498,7 @@ enum MissingEpisodeAirState: Equatable {
   case upcoming(Date)
   /// Aired today or up to `recentDays` ago and not uploaded yet.
   case justAired(Date, daysAgo: Int)
-  /// Aired before that — kino.pub simply does not have it. The lock alone.
+  /// Aired before that — kino.pub simply does not have it.
   case aired(Date)
   /// TMDB lists the episode without a date.
   case undated
@@ -4486,10 +4524,10 @@ enum MissingEpisodeAirState: Equatable {
   }
 
   /// The corner's date, capitalised because it starts the chip. Nil once the episode has
-  /// aired: the lock takes the corner instead.
+  /// aired.
   @MainActor var badgeText: String? { badge() }
 
-  /// Aired, and kino.pub does not have it: the lock and «Недоступно» on the still.
+  /// Aired, and kino.pub does not have it: the lock and «Недоступно» on the still (iOS, macOS).
   var isAired: Bool {
     switch self {
     case .justAired, .aired: true
@@ -4528,7 +4566,7 @@ enum MissingEpisodeAirState: Equatable {
   }
 
   /// `message` with the minute it airs, when the source knows it.
-  @MainActor func message(withTime: Bool) -> (text: String, systemImage: String) {
+  @MainActor func message(withTime: Bool) -> (text: String, systemImage: String)? {
     if withTime, case .upcoming(let date) = self {
       return (String(format: "MediaItem_AirsOn".localized,
                      SeasonsRailView.airDateLabel(date, withTime: true)), "clock")
@@ -4536,14 +4574,14 @@ enum MissingEpisodeAirState: Equatable {
     return message
   }
 
-  /// What pressing the card says, and the toast's glyph.
-  @MainActor var message: (text: String, systemImage: String) {
+  /// What pressing the card says, and the toast's glyph. Nil once it has aired: the press
+  /// plays it from another source or opens «Где смотреть».
+  @MainActor var message: (text: String, systemImage: String)? {
     switch self {
     case .upcoming(let date):
       return (String(format: "MediaItem_AirsOn".localized, SeasonsRailView.airDateLabel(date)), "clock")
-    // The HUD is a square for a short title; when it aired is already on the card.
     case .justAired, .aired:
-      return ("MediaItem_NotOnKinoPub".localized, "lock")
+      return nil
     case .undated:
       return ("MediaItem_NotAvailableYet".localized, "clock")
     }
@@ -6099,7 +6137,8 @@ struct TrailersRailView: View {
   var stillURLs: [URL] = []
   /// False while the hero owns the page, as for the versions.
   var showsChrome: Bool = true
-  /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail.
+  /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail; on
+  /// Apple TV the whole page, its header included.
   var isGrid: Bool = false
   /// There are videos, none ready to show yet: cards with nothing in them, of the same height.
   var isPlaceholder: Bool = false
@@ -6164,14 +6203,14 @@ struct TrailersRailView: View {
   }
 
   var body: some View {
+#if os(tvOS)
+    if isGrid { page } else { rail }
+#else
     VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
       if showsChrome {
         header
           .transition(.opacity)
       }
-#if os(tvOS)
-      rail
-#else
       if isGrid {
         grid
       } else {
@@ -6184,7 +6223,6 @@ struct TrailersRailView: View {
         }
         .animation(.easeOut(duration: 0.25), value: isPlaceholder)
       }
-#endif
     }
     .animation(.easeOut(duration: 0.25), value: showsChrome)
     .onGeometryChange(for: CGFloat.self) { proxy in
@@ -6192,22 +6230,25 @@ struct TrailersRailView: View {
     } action: { width in
       if width > 0 { railWidth = width }
     }
+#endif
   }
 
-  /// The page's standard header: the count, and on iOS and macOS the chevron to every
-  /// video in a grid, as the cast and the reviews have it (Sasha, 2026-12-01).
-  @ViewBuilder
+#if !os(tvOS)
+  /// The page's standard header: the count, and the chevron to every video in a grid, as the
+  /// cast and the reviews have it (Sasha, 2026-12-01).
   private var header: some View {
-#if os(tvOS)
-    SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
-#else
     MediaItemSectionHeader("MediaItem_TrailersAndVideos",
-                           count: isPlaceholder ? nil : headerCount.formatted(.number.grouping(.automatic)),
-                           destination: isPlaceholder ? nil : linkProvider.videos(TitleVideos(item: item, videos: videos,
-                                                                        stillURLs: stillURLs,
-                                                                        pending: pendingVideos,
-                                                                        showsTitleTrailer: showsTitleTrailer)))
+                           count: isPlaceholder ? nil : countText,
+                           destination: isPlaceholder ? nil : wholePage)
+  }
 #endif
+
+  private var countText: String { headerCount.formatted(.number.grouping(.automatic)) }
+
+  /// Every video in a grid.
+  private var wholePage: any Hashable {
+    linkProvider.videos(TitleVideos(item: item, videos: videos, stillURLs: stillURLs,
+                                    pending: pendingVideos, showsTitleTrailer: showsTitleTrailer))
   }
 
   private var headerCount: Int {
@@ -6417,37 +6458,64 @@ struct TrailersRailView: View {
   }
 
 #if os(tvOS)
+  /// The episodes' own row without its tabs: the title counts the videos and opens them all.
   private var rail: some View {
     let entries = entries
-    return TVUIKitMediaItemRail(
-      items: entries.enumerated().map { index, entry in
-        switch entry {
-        case .kinopub:
-          // Same centre Play-on-focus as Continue Watching / versions (not YouTube).
-          TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry), caption: caption(for: entry),
-                           status: .ready, focusGlyph: .play)
-        case .external(let video):
-          // No second line: the rail is one caption line tall, as every still rail.
-          TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry),
-                           caption: caption(for: entry), status: .ready, focusGlyph: glyph(for: video))
-        }
-      },
+    return TVSeasonRail(
+      id: "trailers",
+      title: "MediaItem_TrailersAndVideos".localized,
+      count: countText,
+      items: stills(entries),
       contentInset: metrics.inset,
       columns: MainView.stillColumns,
-      onSelect: { index in
-        guard entries.indices.contains(index) else { return }
-        switch entries[index] {
-        case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
-        case .external(let video): press(video)
-        }
-      },
+      onSelect: { select($0, of: entries) },
+      onTitleSelect: { mediaNavigation?(wholePage) },
       // UIKit's willDisplay, on the main thread.
-      onNearEnd: { index in MainActor.assumeIsolated { onCardShown?(index) } },
-      contextMenuProvider: { index in
-        entries.indices.contains(index) ? menuEntries(for: entries[index], artwork: []) : []
-      }
+      onItemDisplayed: { index in MainActor.assumeIsolated { onCardShown?(index) } },
+      contextMenuProvider: { menu($0, of: entries) }
     )
     .focusSection()
+  }
+
+  private var page: some View {
+    let entries = entries
+    return TVPage(
+      sections: [
+        .masthead(id: "title-videos-header",
+                  TVPageMasthead(style: .collection, eyebrow: item.displayTitle,
+                                 title: "MediaItem_TrailersAndVideos".localized, count: countText)),
+        .media(id: "title-videos", columns: MainView.stillColumns, items: stills(entries))
+      ],
+      accessibilityID: "piratic.page.titleVideos",
+      onSelect: { _, item in
+        if case .media(let still) = item { select(still.id, of: entries) }
+      },
+      mediaMenuProvider: { menu($0, of: entries) },
+      prefersFirstPosterFocus: true
+    )
+  }
+
+  /// A still's id is its place among the entries.
+  private func stills(_ entries: [Entry]) -> [TVUIKitMediaItem] {
+    entries.enumerated().map { index, entry in
+      // One line: kino.pub's trailer has Play in the centre, as Continue Watching has.
+      let glyph: LandscapePlayGlyph
+      if case .external(let video) = entry { glyph = self.glyph(for: video) } else { glyph = .play }
+      return TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry), caption: caption(for: entry),
+                              status: .ready, focusGlyph: glyph)
+    }
+  }
+
+  private func select(_ index: Int, of entries: [Entry]) {
+    guard entries.indices.contains(index) else { return }
+    switch entries[index] {
+    case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
+    case .external(let video): press(video)
+    }
+  }
+
+  private func menu(_ index: Int, of entries: [Entry]) -> [MediaCardContextEntry] {
+    entries.indices.contains(index) ? menuEntries(for: entries[index], artwork: []) : []
   }
 #else
   /// Snaps card to card, as the episodes rail above it (`SeasonsRailView`).
@@ -6559,7 +6627,6 @@ struct TrailersRailView: View {
 #endif
 }
 
-#if !os(tvOS)
 /// «Трейлеры и видео» opened from its header: the title page's videos, every one, in a grid.
 struct MediaItemVideosPage: View {
   let payload: TitleVideos
@@ -6567,30 +6634,44 @@ struct MediaItemVideosPage: View {
   /// The rail's videos plus the ones it had not checked yet, as their stills check out.
   @State private var checked: [TrailerRef]?
 
+  private var grid: some View {
+    TrailersRailView(item: payload.item,
+                     videos: checked ?? payload.videos,
+                     linkProvider: linkProvider,
+                     stillURLs: payload.stillURLs,
+                     showsChrome: false,
+                     isGrid: true,
+                     totalCount: checked?.count ?? payload.videos.count + payload.pending.count,
+                     showsTitleTrailer: payload.showsTitleTrailer)
+  }
+
   var body: some View {
-    ScrollView {
-      TrailersRailView(item: payload.item,
-                       videos: checked ?? payload.videos,
-                       linkProvider: linkProvider,
-                       stillURLs: payload.stillURLs,
-                       showsChrome: false,
-                       isGrid: true,
-                       showsTitleTrailer: payload.showsTitleTrailer)
-        .padding(.vertical, MediaItemLayout.pageSpacing)
-    }
+    content
     .task {
       // The whole grid shows, so every remaining still is checked, a few at a time.
       guard !payload.pending.isEmpty else { return }
       let more = await YouTubeThumbnailProbe.available(payload.pending)
       checked = payload.videos + more
     }
+#if !os(tvOS)
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
+#endif
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }
-}
+
+  @ViewBuilder
+  private var content: some View {
+#if os(tvOS)
+    grid.ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+#else
+    ScrollView {
+      grid.padding(.vertical, MediaItemLayout.pageSpacing)
+    }
 #endif
+  }
+}
 
 // MARK: - Previews
 
@@ -6790,8 +6871,8 @@ private struct RailPreviewHost<Content: View>: View {
     ForEach(cases, id: \.0) { name, state in
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(.headline)
-        Text("badge: \(state.badgeText ?? "— (lock)")")
-        Label(state.message.text, systemImage: state.message.systemImage)
+        Text("badge: \(state.badgeText ?? "—")")
+        if let message = state.message { Label(message.text, systemImage: message.systemImage) }
       }
     }
   }

@@ -20,7 +20,8 @@ final class TVPageGeometryUITests: XCTestCase {
     continueAfterFailure = false
     // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
-    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection") { return }
+    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection")
+      || name.contains("testLibraryHistory") || name.contains("testCardPlay") || name.contains("testHistoryCards") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
     }
@@ -160,6 +161,70 @@ final class TVPageGeometryUITests: XCTestCase {
       XCTAssertLessThan(positions[first + 1], positions[first + 2])
       XCTAssertEqual(positions[first], positions[first + 3], accuracy: 1)
     }
+  }
+
+  /// The focused still has one Play, on any cover, and quick presses leave none behind. The
+  /// look itself (glass, the bar's empty part) is for the eye: card-play-*.png.
+  func testCardPlayOnHardCovers() throws {
+    try walkCardPlay(scheme: "dark")
+    try walkCardPlay(scheme: "light")
+  }
+
+  private func walkCardPlay(scheme: String, extra: [String] = [], environment: [String: String] = [:],
+                            tag: String = "") throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", scheme, "-PIRATICLibraryFixture", "YES",
+                            "-PIRATICHomeShelves", "YES", "-PIRATICFixturePlainCovers", "YES"] + extra
+    app.launchEnvironment.merge(environment) { $1 }
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.home"].waitForExistence(timeout: 30))
+    let play = app.descendants(matching: .any).matching(identifier: "piratic.rail.playGlyph")
+    XCTAssertTrue(play.firstMatch.waitForExistence(timeout: 10), "no Play on the focused card")
+    for (index, cover) in ["black", "white", "grey", "busy", "gradient"].enumerated() {
+      if index > 0 { XCUIRemote.shared.press(.right) }
+      Thread.sleep(forTimeInterval: 1.5)
+      XCTAssertEqual(play.count, 1, "\(cover) cover")
+      try shootCardPlay("\(tag)\(scheme)-\(cover)")
+    }
+    for step in 0..<18 { XCUIRemote.shared.press(step / 3 % 2 == 0 ? .left : .right) }
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertEqual(play.count, 1, "after quick presses")
+    try shootCardPlay("\(tag)\(scheme)-quick")
+    app.terminate()
+  }
+
+  /// «История»: an episode reads the same before, under and after focus.
+  func testHistoryCardsKeepTheirWords() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark", "-PIRATICLibraryFixture", "YES",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let page = app.collectionViews["piratic.page.library"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    for _ in 0..<6 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    let row = app.descendants(matching: .any)["piratic.library.section.history"]
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    for _ in 0..<20 where !row.hasFocus { press(.down, wait: 0.5) }
+    for _ in 0..<20 where !row.hasFocus { press(.up, wait: 0.5) }
+    XCTAssertTrue(row.hasFocus, focusDescription(app))
+    Thread.sleep(forTimeInterval: 2)
+    try shootCardPlay("history-rest")
+    press(.right, wait: 1.5)
+    let focused = page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    XCTAssertTrue(focused.exists, focusDescription(app))
+    XCTAssertTrue(focused.label.hasPrefix("1 сезон, "), focused.label)
+    try shootCardPlay("history-focus")
+    press(.right, wait: 1.5)
+    press(.down, wait: 1.5)
+    try shootCardPlay("history-after")
+  }
+
+  /// Into the folder whose shots CI publishes.
+  private func shootCardPlay(_ name: String) throws {
+    let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try XCUIScreen.main.screenshot().pngRepresentation.write(to: dir.appendingPathComponent("card-play-\(name).png"))
   }
 
   func testMoviesTabPaintsPostersAtFinalSizeOnFirstFrame() throws {
@@ -772,6 +837,114 @@ final class TVPageGeometryUITests: XCTestCase {
     try pick(["All"])
     try shoot(app, name: "lib-type-3-all-again")
     XCTAssertEqual(posterCount(), 4)
+    app.terminate()
+  }
+
+  /// History has no Sort. «Объединять сериалы» in its View Options makes every series one
+  /// card; Select opens it out into its episodes with focus staying put, and again closes it.
+  func testLibraryHistoryCombinesShows() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-AppleLanguages", "(ru)"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    let history = app.descendants(matching: .any)["piratic.library.section.history"]
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<10 where !history.hasFocus { press(.down, wait: 0.8) }
+    XCTAssertTrue(history.hasFocus, "never reached History: \(focusDescription(app))")
+    press(.right, wait: 2)
+    XCTAssertFalse(sidebarRowHasFocus(in: app), "Right left focus in the sidebar: \(focusDescription(app))")
+    try shoot(app, name: "lib-history-0-plays")
+    XCTAssertFalse(app.descendants(matching: .any)["piratic.chip.sort"].exists, "Sort is still over History")
+
+    let options = app.descendants(matching: .any)["piratic.chip.viewOptions"]
+    func switchCombining(_ name: String) throws {
+      press(.up, wait: 1)
+      for _ in 0..<3 where !options.hasFocus { press(.left, wait: 0.6) }
+      XCTAssertTrue(options.hasFocus, "never reached View Options: \(focusDescription(app))")
+      press(.select, wait: 1.5)
+      try shoot(app, name: name)
+      press(.select, wait: 2)
+      press(.down, wait: 1)
+      XCTAssertFalse(options.hasFocus, "Down never entered the cards")
+    }
+    // A series' «3 сезона, 27 серий»; an episode's own line says «серия».
+    let totals = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\d+ (серий|серии).*"))
+    XCTAssertEqual(totals.count, 0)
+    try switchCombining("lib-history-1-menu")
+    for _ in 0..<6 { press(.left, wait: 0.4); if sidebarRowHasFocus(in: app) { press(.right, wait: 1); break } }
+    try shoot(app, name: "lib-history-2-combined")
+    let combined = totals.count
+    XCTAssertGreaterThan(combined, 0, "no card says how big its series is")
+
+    press(.select, wait: 2)
+    try shoot(app, name: "lib-history-3-opened")
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].exists, "Select left History")
+    XCTAssertFalse(sidebarRowHasFocus(in: app), "opening out lost focus: \(focusDescription(app))")
+    press(.select, wait: 2)
+    try shoot(app, name: "lib-history-4-closed")
+    XCTAssertEqual(totals.count, combined)
+
+    try switchCombining("lib-history-5-menu-on")
+    XCTAssertEqual(totals.count, 0, "off, every play is its own card again")
+    app.terminate()
+  }
+
+  /// The other choice in History's View Options: by day, by month or one list. A pick changes
+  /// the headings at once and leaves focus on the button.
+  func testLibraryHistoryGroupsByDate() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-AppleLanguages", "(ru)"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    let history = app.descendants(matching: .any)["piratic.library.section.history"]
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<10 where !history.hasFocus { press(.down, wait: 0.8) }
+    XCTAssertTrue(history.hasFocus, "never reached History: \(focusDescription(app))")
+    press(.right, wait: 2)
+
+    let options = app.descendants(matching: .any)["piratic.chip.viewOptions"]
+    func labelled(_ label: String) -> XCUIElementQuery {
+      app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+    }
+    // The menu's focused row is a cell with no label of its own; the words are inside it.
+    func rowHasFocus(_ title: String) -> Bool {
+      app.cells.matching(NSPredicate(format: "hasFocus == true"))
+        .containing(NSPredicate(format: "label == %@", title)).count > 0
+    }
+    func pick(_ title: String, shot: String) throws {
+      press(.up, wait: 1)
+      for _ in 0..<3 where !options.hasFocus { press(.left, wait: 0.6) }
+      XCTAssertTrue(options.hasFocus, "never reached View Options: \(focusDescription(app))")
+      press(.select, wait: 1.5)
+      try shoot(app, name: "lib-dates-\(shot)-menu")
+      for _ in 0..<4 { press(.up, wait: 0.4) }
+      for _ in 0..<4 where !rowHasFocus(title) { press(.down, wait: 0.6) }
+      XCTAssertTrue(rowHasFocus(title), "never reached \(title): \(focusDescription(app))")
+      press(.select, wait: 2)
+      XCTAssertTrue(options.hasFocus, "\(title) took focus off the button: \(focusDescription(app))")
+      press(.down, wait: 1)
+      XCTAssertFalse(sidebarRowHasFocus(in: app), "Down never entered the cards")
+      try shoot(app, name: "lib-dates-\(shot)")
+    }
+    try pick("По дням", shot: "1-day")
+    XCTAssertGreaterThan(labelled("Сегодня").count, 0)
+    try pick("По месяцам", shot: "2-month")
+    XCTAssertEqual(labelled("Сегодня").count, 0, "still grouped by day")
+    // The fixture's newest play is now, so this month's heading is the first.
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "ru_RU")
+    formatter.dateFormat = "LLLL"
+    let month = formatter.string(from: Date()).capitalized
+    XCTAssertGreaterThan(labelled(month).count, 0, "no heading «\(month)»")
+    try pick("Не группировать", shot: "3-none")
+    XCTAssertEqual(labelled("Сегодня").count, 0)
+    XCTAssertEqual(labelled(month).count, 0, "still grouped by month")
+    try pick("По дням", shot: "4-day")
+    XCTAssertGreaterThan(labelled("Сегодня").count, 0)
     app.terminate()
   }
 

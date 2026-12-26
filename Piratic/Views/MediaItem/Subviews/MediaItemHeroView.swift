@@ -5761,8 +5761,7 @@ struct MediaItemHeroView: View {
   /// What `moreControl` would list, without building it: an empty «…» is not drawn.
   private var moreMenuHasItems: Bool {
     // Mark as Unwatched alone is no reason: the row's filled checkmark takes the mark off.
-    if isInWatchHistory || onRate != nil { return true }
-    if isSeries, isBookmarked, onBrowseWatchlist != nil { return true }
+    if onRate != nil { return true }
     if onBookmarkTap != nil, !isExternalTitle { return true }
     if downloadPhase == .downloaded, onDeleteDownload != nil { return true }
     return imageAdmin != nil
@@ -6043,22 +6042,16 @@ struct MediaItemHeroView: View {
     return rows
   }
 
+  /// No «Browse My Watchlist» or «Remove from Recently Watched» here: nobody does either
+  /// from a title page on Apple TV (Sasha, 2026-12-26).
   private func tvMoreRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
     var rows: [UIMenuElement] = []
     if let onRate {
       rows.append(MediaItemTVHeroMenus.row(RateLabel.title(ownScore), symbol: RateLabel.symbol(ownScore), onRate))
     }
-    if isInWatchHistory {
-      rows.append(MediaItemTVHeroMenus.row("Remove from Recently Watched".localized, symbol: "trash",
-                                           onClearFromContinueWatching))
-    }
     if isWatched {
       rows.append(MediaItemTVHeroMenus.row("Menu_MarkUnwatched".localized,
                                            symbol: MediaCardContextMenus.unwatchedGlyph, onWatchedToggle))
-    }
-    if isSeries, isBookmarked, let onBrowseWatchlist {
-      rows.append(MediaItemTVHeroMenus.row("Browse My Watchlist".localized, symbol: "square.grid.2x2",
-                                           onBrowseWatchlist))
     }
     if onBookmarkTap != nil, !isExternalTitle {
       // The folders the Bookmarks circle does not open on a press (Safari's «Add Bookmark to…»).

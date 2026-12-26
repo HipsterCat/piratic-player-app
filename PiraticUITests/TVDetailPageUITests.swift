@@ -129,7 +129,7 @@ final class TVDetailPageUITests: XCTestCase {
     XCTAssertFalse(anyHeroControlHasFocus, "Down did not leave the hero: \(focusedDescription)")
     try shoot("missing-1-rail")
 
-    // E3 (aired long ago: lock only), E4–E7 (3 days ago … today), E8 (in two days),
+    // E3 (aired long ago: nothing in the corner), E4–E7 (3 days ago … today), E8 (in two days),
     // E9 (in twenty), E10 (undated: «Позже»).
     for step in 1...8 {
       XCUIRemote.shared.press(.right)
@@ -137,8 +137,8 @@ final class TVDetailPageUITests: XCTestCase {
       try shoot("missing-2-right-\(step)")
     }
 
-    // Select says why it cannot play: E9 is ahead (a clock, the date), E5 aired two days
-    // ago and kino.pub does not have it yet (a lock).
+    // Select: E9 is ahead (a clock, the date), E5 aired two days
+    // ago and Кинопаб does not have it: «Где смотреть» opens, and Menu returns to the card.
     XCUIRemote.shared.press(.left)
     Thread.sleep(forTimeInterval: 0.9)
     XCUIRemote.shared.press(.select)
@@ -150,8 +150,14 @@ final class TVDetailPageUITests: XCTestCase {
       Thread.sleep(forTimeInterval: 0.7)
     }
     XCUIRemote.shared.press(.select)
-    Thread.sleep(forTimeInterval: 0.4)
-    try shoot("missing-4-toast-aired")
+    XCTAssertTrue(app.staticTexts["Где смотреть"].firstMatch.waitForExistence(timeout: 5),
+                  "Select on an aired episode did not open «Где смотреть»: \(focusedDescription)")
+    Thread.sleep(forTimeInterval: 1.5)
+    try shoot("missing-4-where-to-watch")
+    XCUIRemote.shared.press(.menu)
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertFalse(anyHeroControlHasFocus, "Menu did not return to the episode: \(focusedDescription)")
+    try shoot("missing-5-back")
   }
 
   // MARK: - Versions of one film
@@ -314,16 +320,18 @@ final class TVDetailPageUITests: XCTestCase {
     }
     XCTAssertGreaterThan(stops, 2, "Down stopped after \(stops) moves: \(focusedDescription)")
 
-    for step in 1...(stops + 2) {
+    let hero = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier CONTAINS 'hero.' AND hasFocus == true"))
+      .firstMatch
+    // Up also stops on the titles that open their row, at most one a row; Down passes them.
+    for step in 1...(stops * 2 + 2) {
       XCUIRemote.shared.press(.up)
       Thread.sleep(forTimeInterval: 1.0)
       _ = try requireOnScreenFocus("\(fixture) up \(step)")
+      if hero.exists { break }
     }
     try shoot("\(fixture)-back-up")
-    let onHero = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier CONTAINS 'hero.' AND hasFocus == true"))
-      .firstMatch.exists
-    XCTAssertTrue(onHero, "Up never got back to the hero: \(focusedDescription)")
+    XCTAssertTrue(hero.exists, "Up never got back to the hero: \(focusedDescription)")
   }
 
   /// Focus must be a view the screen actually shows. An off-screen platter still

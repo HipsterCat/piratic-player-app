@@ -281,7 +281,7 @@ public struct TVPageTile: Identifiable, Hashable {
   /// A channel logo (bundled and/or remote). Whole, never cropped: full cards are
   /// letterboxed (`TVUIKitTileArtwork.letterboxed`); mark+BG pairs composite instead.
   public let logo: TVPageLogo?
-  /// A photograph that fills the tile, over the tint: a broadcast's.
+  /// A photograph that fills the tile, over the tint or the logo: a broadcast's.
   public var picture: URL?
   /// Replaces `title` under the tile while focused when a surface needs a different
   /// focused line. TV channels keep the programme in `title` for both states (marquee
@@ -291,11 +291,8 @@ public struct TVPageTile: Identifiable, Hashable {
   public let subtitle: String?
   /// When true, `subtitle` is drawn only while the tile is focused.
   public let subtitleOnFocus: Bool
-  /// The system's red live badge on the art (`badgeProperties = .liveContent()`), with
-  /// this text — a channel whose programme is broadcast live.
-  public let liveBadge: String?
   /// Our badge, in focus and at rest, where the system's shows in focus only: when a
-  /// broadcast begins, or that it is live.
+  /// broadcast begins.
   public var badge: String?
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
@@ -304,17 +301,22 @@ public struct TVPageTile: Identifiable, Hashable {
   public let brand: BrandPlate?
   /// The line under a collection's name: its size, views, saves.
   public let facts: [TVPageFact]
+  /// The programme a channel's tile shows: its live badge and how far it is.
+  public var broadcast: TVUIKitMediaItem.Broadcast?
+  /// Select plays: the glass Play in focus.
+  public var plays = false
+  /// Two lines under the tile, both at rest too: `title`, which runs in focus, and `subtitle`.
+  public var hasTwoLines = false
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
               focusedTitle: String? = nil, subtitle: String? = nil,
-              subtitleOnFocus: Bool = false, liveBadge: String? = nil, fanID: Int? = nil,
+              subtitleOnFocus: Bool = false, fanID: Int? = nil,
               brand: BrandPlate? = nil, facts: [TVPageFact] = []) {
     self.id = id
     self.brand = brand
     self.facts = facts
     self.fanID = fanID
-    self.liveBadge = liveBadge
     self.title = title
     self.focusedTitle = focusedTitle
     self.subtitle = subtitle
@@ -371,7 +373,7 @@ public extension TVUIKitMediaItem {
       focusBackgroundName = nil
     }
     self.init(id: Int(tile.id) ?? tile.id.hashValue,
-              imageURL: tile.picture ?? imageURL,
+              imageURL: tile.logo == nil ? tile.picture : imageURL,
               tint: tile.resolvedTint,
               symbol: tile.symbol,
               tileStyle: tile.style,
@@ -379,19 +381,22 @@ public extension TVUIKitMediaItem {
               focusedCaption: tile.focusedTitle,
               detail: tile.subtitle,
               status: tile.badge.map { .upcoming($0) } ?? .unavailable,
-              badgeText: tile.liveBadge,
-              badgeIsLive: tile.liveBadge != nil,
-              artworkFit: tile.picture == nil ? .letterbox : .fill,
+              artworkFit: tile.logo == nil && tile.picture != nil ? .fill : .letterbox,
               isNowPlaying: isNowPlaying,
+              focusGlyph: tile.plays && !isNowPlaying ? .play : nil,
               bundledImageName: bundledImageName,
               focusBackgroundName: focusBackgroundName,
               detailOnFocus: tile.subtitleOnFocus,
               accessibilityID: "piratic.tile.\(tile.id)")
     fanID = tile.fanID
     brand = tile.brand
-    drawsOwnCaption = tile.fanID != nil
+    drawsOwnCaption = tile.fanID != nil || tile.hasTwoLines
+    if tile.hasTwoLines { captionDetail = tile.subtitle }
+    if tile.logo != nil { overPictureURL = tile.picture }
+    broadcast = tile.broadcast
     facts = tile.facts
-    if let badge = tile.badge { spokenDetail = [badge, tile.subtitle].compactMap { $0 }.joined(separator: ", ") }
+    let said = [tile.badge, tile.broadcast?.liveText, tile.subtitle, tile.broadcast?.remaining].compactMap { $0 }
+    if !said.isEmpty { spokenDetail = said.joined(separator: ", ") }
     if !tile.facts.isEmpty { spokenDetail = tile.facts.spoken }
   }
 }
@@ -479,6 +484,8 @@ public enum TVPageItem: Hashable {
   case chip(TVPageChip)
   /// Drawn artwork, no photograph: a genre, a category, a "See All" entry.
   case tile(TVPageTile)
+  /// A rail's own still — an episode, a trailer — on the page its row's title opens.
+  case media(TVUIKitMediaItem)
   /// A banner title — see `TVPageCellKind.banner`.
   case feature(TVPageFeature)
   /// The whole hero carousel — see `TVPageCellKind.hero`. One per section.
@@ -510,6 +517,7 @@ public enum TVPageItem: Hashable {
     case .person(let person): return "person.\(person.id)"
     case .chip(let chip): return "chip.\(chip.id)"
     case .tile(let tile): return "tile.\(tile.id)"
+    case .media(let item): return "media.\(item.id)"
     case .feature(let feature): return "feature.\(feature.card.id)"
     case .hero: return "hero"
     case .masthead: return "masthead"
@@ -746,7 +754,7 @@ public struct TVPageSection: Identifiable, Hashable {
                            loadsMore: Bool = false,
                            tiles: [TVPageTile]) -> TVPageSection {
     TVPageSection(id: id, title: title, count: count, kind: .still, flow: flow,
-                  columns: columns, caption: tiles.contains { $0.fanID != nil } ? .alwaysWithPart : .always,
+                  columns: columns, caption: tiles.contains { $0.fanID != nil || $0.hasTwoLines } ? .alwaysWithPart : .always,
                   loadsMore: loadsMore, items: tiles.map(TVPageItem.tile))
   }
 
@@ -767,6 +775,15 @@ public struct TVPageSection: Identifiable, Hashable {
                   columns: columns, caption: caption, loadsMore: loadsMore,
                   headerActions: headerActions, overlayOnFocus: overlayOnFocus,
                   items: cards.map(TVPageItem.card))
+  }
+
+  /// Every still of a rail, on the page its title opens.
+  public static func media(id: String,
+                           title: String? = nil,
+                           columns: Int,
+                           items: [TVUIKitMediaItem]) -> TVPageSection {
+    TVPageSection(id: id, title: title, kind: .still, flow: .grid, columns: columns,
+                  caption: .always, overlayOnFocus: true, items: items.map(TVPageItem.media))
   }
 
   public static func people(id: String,
@@ -961,7 +978,7 @@ public struct TVPageSection: Identifiable, Hashable {
     case .feature: return .banner
     case .hero: return .hero
     case .hosted: return .hosted
-    case .tile: return .still
+    case .tile, .media: return .still
     case .card, .placeholder:
       return groupCell == .poster ? .poster : .card
     }
@@ -985,6 +1002,7 @@ public struct TVPageSection: Identifiable, Hashable {
       case .poster, .square: return .poster
       default: return .still
       }
+    case .media: return .still
     case .card, .placeholder:
       return registration(for: sectionKind)
     }

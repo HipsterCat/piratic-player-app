@@ -1136,17 +1136,22 @@ enum LibraryFixture {
                                    pagination: Pagination(total: pages, current: current, perpage: perPage))
   }
 
-  /// History: episodes of the followed series, a few hours apart, twenty to a page over
-  /// three pages — a grid of wide cards under day headings that keeps paging.
+  /// How big the followed series are, for History's «Объединять сериалы»: no network.
+  @MainActor static let seriesTotals = SeriesTotalsStore(directory: nil) { ids in
+    Dictionary(uniqueKeysWithValues: ids.map { ($0, .init(seasons: $0 % 6 + 1, episodes: ($0 % 6 + 1) * 9)) })
+  }
+
+  /// History: episodes of the followed series, six of one in a row, a few hours apart, twenty
+  /// to a page over three pages: seasons that go on past the end of a page.
   static func history(page: Int) -> HistoryData {
     let perPage = 20, pages = 3
     let now = Int(Date().timeIntervalSince1970)
     let series = subscriptions
     let entries = (0..<perPage).map { offset -> HistoryEntry in
       let index = (page - 1) * perPage + offset
-      let show = series[index % series.count]
+      let show = series[index / 6 % series.count]
       return HistoryEntry(item: .init(id: show.id, type: show.type, title: show.title, posters: show.posters),
-                          media: .init(id: 9_905_000 + index, number: index / series.count + 1, snumber: 1,
+                          media: .init(id: 9_905_000 + index, number: perPage * pages - index, snumber: 1,
                                        duration: 50 * 60),
                           time: Double((10 + offset * 2) * 60),
                           lastSeen: now - index * 4 * 3_600)
@@ -1224,7 +1229,8 @@ struct LibraryFixtureRoot: View {
   @StateObject private var catalog = LibrarySectionCatalog(contentService: AppContext.shared.contentService,
                                                            authState: LibraryFixtureRoot.authState,
                                                            errorHandler: ErrorHandler(),
-                                                           store: LibraryFixtureRoot.store)
+                                                           store: LibraryFixtureRoot.store,
+                                                           seriesTotals: LibraryFixture.seriesTotals)
 
 #if os(tvOS)
   /// Home's TVPage with deterministic artwork and no account or network.
@@ -1237,7 +1243,8 @@ struct LibraryFixtureRoot: View {
         let art = DetailFixtureArt.posters(seed: seed, label: row == 0 ? "" : name)
         var card = MediaCard(id: seed, posterURL: art["big"] as? String ?? "", title: name,
                              progress: row == 0 ? Double(index + 1) / 10 : nil,
-                             landscapeImageURL: row == 0 ? art["wide"] as? String : nil,
+                             landscapeImageURL: row == 0
+                               ? DetailFixtureArt.plainCover(index)?.absoluteString ?? art["wide"] as? String : nil,
                              // Every other card an episode, short names and long ones; the rest films.
                              overlayLabel: row == 0 && index % 2 == 0
                                ? "S2 E\(index + 1): " + (index % 4 == 0 ? "Возвращение домой после долгой зимы" : "Утро") : nil)
@@ -1430,6 +1437,33 @@ enum DetailFixtureArt {
   static func backdrop(seed: Int) -> URL? {
     DebugLaunch.fixtureRealArt ? cdn(.wide, seed: seed) : nil
   }
+
+#if os(tvOS)
+  /// `-PIRATICFixturePlainCovers YES`: the row's first covers are black, white, mid grey and
+  /// busy, the hard ones for what a card draws over its picture (Play, the progress bar).
+  static func plainCover(_ index: Int) -> URL? {
+    guard UserDefaults.standard.bool(forKey: "PIRATICFixturePlainCovers"), index < 4 else { return nil }
+    let size = Shape.wide.size
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let data = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+      [UIColor.black, .white, UIColor(white: 0.5, alpha: 1), .darkGray][index].setFill()
+      context.fill(CGRect(origin: .zero, size: size))
+      guard index == 3 else { return }
+      for column in 0..<32 {
+        for row in 0..<18 {
+          let step = column * 7 + row * 13
+          UIColor(hue: CGFloat(step % 17) / 17, saturation: 0.7, brightness: CGFloat(step % 5 + 1) / 5, alpha: 1).setFill()
+          context.fill(CGRect(x: column * 40, y: row * 40, width: 40, height: 40))
+        }
+      }
+    }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("piratic-plain-cover-\(index).png")
+    try? data.write(to: file)
+    return file
+  }
+#endif
 
   private static func cdn(_ shape: Shape, seed: Int) -> URL {
     URL(string: "https://m.staticpop.net/poster/item/\(shape == .poster ? "big" : "wide")/\(10681 + seed).jpg")!

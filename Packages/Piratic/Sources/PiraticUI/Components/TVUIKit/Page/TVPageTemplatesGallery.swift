@@ -29,6 +29,7 @@ public struct TVPageTemplatesGallery: View {
         case .person(let person): lastSelection = "\(section.id): \(person.name)"
         case .chip(let chip): lastSelection = "\(section.id): \(chip.title)"
         case .tile(let tile): lastSelection = "\(section.id): \(tile.title)"
+        case .media(let item): lastSelection = "\(section.id): \(item.caption ?? "")"
         case .feature(let feature): lastSelection = "\(section.id): \(feature.card.title)"
         case .hero: lastSelection = section.id
         case .masthead(let header): lastSelection = "\(section.id): \(header.title)"

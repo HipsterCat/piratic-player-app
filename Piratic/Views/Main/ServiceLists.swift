@@ -79,14 +79,14 @@ extension HomeCatalog {
     }
   }
 
-  private static let popular = "sort_by=popularity.desc"
+  nonisolated private static let popular = "sort_by=popularity.desc"
   /// TMDB's animation and children's genres.
   private static let kids = "16%7C10762"
   private static let best = "sort_by=vote_average.desc"
 
   /// «Скоро»: TMDB's films still to come, the awaited first. `movie/upcoming` is a short
   /// window that is mostly out already (9 left of three pages, 2026-12-04).
-  private static func upcomingFilms(now: Date) -> GuestList {
+  nonisolated static func upcomingFilms(now: Date) -> GuestList {
     GuestList(id: "guest-upcoming",
               path: "discover/movie?\(popular)&primary_release_date.gte=\(guestTomorrow(now: now))",
               titleKey: "Home_Guest_Upcoming", coming: true)
@@ -387,10 +387,6 @@ struct StreamingService: Identifiable, Hashable {
     return .init(title: name, lists: (0..<3).flatMap { index in
       [series, films].compactMap { $0.indices.contains(index) ? $0[index] : nil }
     })
-  }
-
-  func route(for contentType: MediaType?) -> Route? {
-    path(for: contentType).map { .tmdbList(path: $0, title: name, coming: false) }
   }
 }
 

@@ -337,8 +337,10 @@ struct MediaItemView: View {
   /// «+ ещё N» asks the page to put focus on the versions rail.
   @State private var focusRequest: TVPageFocusRequest?
 #endif
+#if !os(tvOS)
   /// An aired episode's magnifying glass pressed: «Где смотреть» opens (`WhereToWatchPopup`).
   @State private var episodeWhereToWatchRequest = false
+#endif
   /// The episode whose magnifying glass opened «Где смотреть» (TMDB / TVmaze numbering).
   @State private var whereToWatchEpisode: EpisodeNumbers?
 #if !os(tvOS)
@@ -1347,6 +1349,11 @@ struct MediaItemView: View {
         focusRequest: focusRequest,
         playService: { offer in await playServiceInApp(offer) }
       )
+      .modifier(EpisodeWhereToWatchTV(episode: $whereToWatchEpisode, model: itemModel,
+                                      rows: { tvEpisodeRows($0, signIn: $1) }))
+#if DEBUG
+      .task { await debugOpenEpisodeWhereToWatch() }
+#endif
     }
     .ignoresSafeArea()
   }
@@ -1784,22 +1791,25 @@ struct MediaItemView: View {
   /// «Где смотреть» popup with its countries' switch (Sasha, 2026-12-07: it scrolled down to
   /// the section). On top, the sources this app plays, asked live for that episode, each
   /// row's status coming in as its source answers (Sasha, 2026-12-11: «наличие каждой
-  /// серии»). On tvOS the card keeps its toast.
+  /// серии»). On tvOS the same sources are rows of the version picker's menu
+  /// (`EpisodeWhereToWatchTV`): the card had a lock and a toast there (Sasha, 2026-12-26).
   private var findElsewhereAction: ((Int, Int) -> Void)? {
-#if os(tvOS)
-    nil
-#else
-    return { [itemModel] season, episode in
+    { [itemModel] season, episode in
       whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
-      itemModel.resolver.probeLampac(season: season, episode: episode)
-      itemModel.resolver.probeServers(season: season, episode: episode)
-      itemModel.loadKinoPubCopy()
+      Self.askSources(of: itemModel, season: season, episode: episode)
+#if !os(tvOS)
       episodeWhereToWatchRequest = true
-    }
 #endif
+    }
   }
 
-#if DEBUG && !os(tvOS)
+  private static func askSources(of itemModel: MediaItemModel, season: Int, episode: Int) {
+    itemModel.resolver.probeLampac(season: season, episode: episode)
+    itemModel.resolver.probeServers(season: season, episode: episode)
+    itemModel.loadKinoPubCopy()
+  }
+
+#if DEBUG
   /// `-PIRATICOpenTMDB "tv/296244:2026:Frisco King" -PIRATICOpenEpisodeWhereToWatchAt 1x3`:
   /// that episode's «Где смотреть», as if its magnifying glass were pressed.
   private func debugOpenEpisodeWhereToWatch() async {
@@ -1822,11 +1832,9 @@ struct MediaItemView: View {
     return "\(title) · \(numbers.formatted(.long))"
   }
 
-#if !os(tvOS)
   /// The sources of the magnifying glass's episode that play here. A connected one without
   /// the episode says so: the viewer looks for it by name.
-  private var whereToWatchEpisodeSources: [VersionSource] {
-    guard let numbers = whereToWatchEpisode else { return [] }
+  private func episodeSources(_ numbers: EpisodeNumbers) -> [VersionSource] {
     var sources = versionSources(for: (numbers.season, numbers.episode), onExternalPage: true)
       .filter { !$0.opensOutside }
     if itemModel.resolver.canPlayFromSoap4me, !itemModel.resolver.soap4meFiles.isEmpty,
@@ -1859,6 +1867,44 @@ struct MediaItemView: View {
     return row
   }
 
+#if os(tvOS)
+  /// The episode's own sources, then the services that have the series, each in its own app:
+  /// what the other platforms' popup lists, as one menu. A service with no app on Apple TV is
+  /// left out, and so is the series' row of one that plays here: the rows above it already say
+  /// whether it has this episode.
+  private func tvEpisodeRows(_ numbers: EpisodeNumbers,
+                             signIn: @escaping @MainActor (WatchSignIn) -> Void) -> [VersionSource] {
+    var rows = episodeSources(numbers)
+    let resolver = itemModel.resolver
+    var listed = Set(rows.map(\.id))
+    for offer in itemModel.tvWatchOffers ?? [] where !listed.contains(offer.provider.id) {
+      let id = offer.provider.id
+      if let service = resolver.watchSignIn(for: offer) {
+        // As in the popup elsewhere: a page opened without Кинопаб offers the accounts too.
+        guard itemModel.isExternal else { continue }
+        rows.append(VersionSource(id: id, name: offer.provider.name, detail: "WatchOffer_SignInNeeded".localized,
+                                  logo: offer.provider.logo, play: { signIn(service) }))
+      } else {
+        guard offer.kinds != [.site], !resolver.playsInPiratic(offer),
+              !WhereToWatchPreferences.onlineProviders.contains(id), WatchServiceApp.leads(offer) else { continue }
+        rows.append(VersionSource(
+          id: id, name: offer.provider.name,
+          detail: WatchOfferText.line(offer, country: itemModel.playback.watchCountry),
+          opensOutside: true, logo: offer.provider.logo,
+          play: { [itemModel, errorHandler] in
+            Task { @MainActor in
+              guard await !WatchServiceApp.open(offer, kinopoisk: itemModel.kinopoiskPageID) else { return }
+              errorHandler.setMessage(String(format: String(localized: "WhereToWatch_AppNotOpened"), offer.provider.name))
+            }
+          }))
+      }
+      listed.insert(id)
+    }
+    return rows
+  }
+#endif
+
+#if !os(tvOS)
   /// kino.pub's own copy of that episode, when «Где смотреть» was opened from the Info of an
   /// episode it has: the list then names every source, not only the others.
   private var whereToWatchEpisodeOnKinoPub: EpisodeOnKinoPub? {
@@ -1873,6 +1919,7 @@ struct MediaItemView: View {
     else { return nil }
     return EpisodeOnKinoPub(item: episode, facts: kinoPubFacts(of: episode), titleID: itemModel.hero.mediaItem.id)
   }
+#endif
 
   /// What Кинопаб's own copy of an episode opens with: quality, voice, captions. No
   /// length: it is the same in every source (Sasha, 2026-12-25: «время там не надо»).
@@ -1885,7 +1932,6 @@ struct MediaItemView: View {
     facts.voicing = badges.voicing
     return facts
   }
-#endif
 
   /// kino.pub's row in «Где смотреть»: its page signed in, the sign-in otherwise.
   private var openKinoPub: (Int) -> Void {
@@ -1911,7 +1957,9 @@ struct MediaItemView: View {
     // The seasons kino.pub lacks before the announced one, each as a season of its own.
     let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata)
 #if os(tvOS)
-    return seasonsRailView(all)
+    var rail = seasonsRailView(all)
+    rail.onOpenAll = { navigationState.push(.allEpisodes(allEpisodes)) }
+    return rail
 #else
     var rail = seasonsRailView(all)
     rail.seasonCompany = { [itemModel] info, open in
@@ -1932,9 +1980,9 @@ struct MediaItemView: View {
                                 offersSignIn: itemModel.isExternal,
                                 willOpen: { [itemModel] in itemModel.prepareWhereToWatch() }))
     // The popup's list follows the page, as «Выберите версию»'s does.
-    .onChange(of: VersionSource.key(whereToWatchEpisodeSources), initial: true) { _, _ in
+    .onChange(of: VersionSource.key(whereToWatchEpisode.map(episodeSources) ?? []), initial: true) { _, _ in
       episodeSourcesFeed.titleID = itemModel.hero.mediaItem.id
-      episodeSourcesFeed.sources = whereToWatchEpisodeSources
+      episodeSourcesFeed.sources = whereToWatchEpisode.map(episodeSources) ?? []
     }
     .onChange(of: itemModel.resolver.lampacSearching, initial: true) { _, searching in
       episodeSourcesFeed.searching = searching
@@ -1953,6 +2001,22 @@ struct MediaItemView: View {
 #endif
 #endif
   }
+
+#if os(tvOS)
+  private var allEpisodes: AllEpisodes {
+    AllEpisodes(itemID: itemModel.mediaItemId) {
+      AnyView(AllEpisodesTVPage(model: itemModel, ratingSheet: ratingSheet,
+                                askSources: { Self.askSources(of: itemModel, season: $0, episode: $1) },
+                                sources: { tvEpisodeRows($0, signIn: $1) }) {
+        let seasons = seasonsForDisplay ?? []
+        var rail = seasonsRailView(
+          seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata))
+        rail.isWholePage = true
+        return rail
+      })
+    }
+  }
+#endif
 
   private func seasonsRailView(_ shown: [Season]) -> SeasonsRailView {
     SeasonsRailView(seasons: shown,
@@ -4231,10 +4295,86 @@ private struct VersionsScrollAnchor: ViewModifier {
 #endif
 
 /// A season and an episode, TMDB / TVmaze numbering.
-private struct EpisodeNumbers: Hashable {
+private struct EpisodeNumbers: Hashable, Identifiable {
   let season: Int
   let episode: Int
+  var id: Self { self }
 }
+
+#if os(tvOS)
+/// The page behind «Все серии». What the rail asks of its page is shown here: the title page's
+/// own sheets and toasts are under this one.
+private struct AllEpisodesTVPage<Rating: View>: View {
+  let model: MediaItemModel
+  let ratingSheet: (RatingTarget) -> Rating
+  let askSources: (_ season: Int, _ episode: Int) -> Void
+  let sources: (EpisodeNumbers, @escaping @MainActor (WatchSignIn) -> Void) -> [VersionSource]
+  let rail: () -> SeasonsRailView
+  @State private var ratingTarget: RatingTarget?
+  @State private var whereToWatchEpisode: EpisodeNumbers?
+  @Environment(ErrorHandler.self) private var errorHandler
+
+  private var page: SeasonsRailView {
+    var page = rail()
+    page.onRate = { ratingTarget = $0 }
+    page.onFindElsewhere = { season, episode in
+      whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
+      askSources(season, episode)
+    }
+    page.onServerFailure = { errorHandler.setMessage($0.text) }
+    return page
+  }
+
+  var body: some View {
+    page
+      .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+      .sheet(item: $ratingTarget) { ratingSheet($0) }
+      .modifier(EpisodeWhereToWatchTV(episode: $whereToWatchEpisode, model: model, rows: sources))
+      .hudToast(Binding(get: { model.hero.hudToast }, set: { model.hero.hudToast = $0 }))
+  }
+}
+
+/// «Где смотреть» for an aired episode Кинопаб does not have, in the version picker's menu:
+/// a row's video loads on the row, then its player goes up once the menu is gone.
+private struct EpisodeWhereToWatchTV: ViewModifier {
+  @Binding var episode: EpisodeNumbers?
+  let model: MediaItemModel
+  let rows: (EpisodeNumbers, @escaping @MainActor (WatchSignIn) -> Void) -> [VersionSource]
+
+  /// The sign-in row pressed; its form goes up once the menu has left the screen.
+  @State private var pickedSignIn: WatchSignIn?
+  @State private var signIn: WatchSignIn?
+
+  func body(content: Content) -> some View {
+    content
+      .fullScreenCover(item: $episode, onDismiss: {
+        signIn = pickedSignIn
+        pickedSignIn = nil
+      }) { numbers in
+        Sheet(model: model, rows: { rows(numbers) { pickedSignIn = $0 } })
+          .presentationBackground(.clear)
+          .pageColorScheme()
+      }
+      .tvFullScreenForm(item: $signIn) { WatchSignInForm(service: $0) }
+  }
+
+  /// Reads the sources itself: an answer redraws the menu, not the page under it.
+  private struct Sheet: View {
+    let model: MediaItemModel
+    let rows: () -> [VersionSource]
+
+    var body: some View {
+      VersionPickerSheet(variants: [], fallbackStillURL: nil, sources: rows(),
+                         titleID: model.hero.mediaItem.id,
+                         searching: model.resolver.lampacSearching
+                           || (model.tvWatchOffers == nil && (WhereToWatchPreferences.isEnabled || model.isExternal)),
+                         heading: Text("MediaItem_WhereToWatch"))
+        // The catalogue's answer came with the menu already up.
+        .onChange(of: model.playback.kinoPubCatalogID) { _, _ in model.loadKinoPubCopy() }
+    }
+  }
+}
+#endif
 
 /// Observation boundary: properties read while building `content` invalidate this
 /// host, not the whole title page. `content` is a child body, so a Similar write

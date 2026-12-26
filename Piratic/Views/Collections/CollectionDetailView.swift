@@ -115,7 +115,7 @@ struct CollectionDetailView: View {
         }
       },
       onChipSelection: { chip, picked in
-        if chip == TVSearchFilters.hide { hides = TVHiddenTitles(picked: picked) }
+        if chip == TVSearchFilters.hide { hides = HiddenTitles(picked: picked) }
       },
       contextMenuProvider: { card in
         MediaCardContextMenus.entries(
@@ -139,7 +139,7 @@ struct CollectionDetailView: View {
   }
 
   @AppStorage(TVTitlesLayout.storageKey) private var layout = TVTitlesLayout.posters
-  @AppStorage(TVHiddenTitles.storageKey) private var hides: TVHiddenTitles = []
+  @AppStorage(HiddenTitles.storageKey) private var hides: HiddenTitles = []
   @State private var kind: PersonFilmography.Kind?
   @State private var hiddenIDs: Set<Int> = []
 

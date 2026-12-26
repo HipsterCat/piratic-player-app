@@ -71,11 +71,11 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     var part = TitleMetadata()
     let (items, debug) = await fetch([ProxyFact].self, filmId: filmId, resource: "facts")
     part.debugLog = [debug]
-    part.facts = (items ?? []).compactMap { item in
+    part.facts = Fact.unique((items ?? []).compactMap { item in
       let text = KinopoiskSource.stripHTML(item.text)
       guard !text.isEmpty else { return nil }
       return Fact(text: text, isSpoiler: item.spoiler ?? false)
-    }
+    })
     return part
   }
 

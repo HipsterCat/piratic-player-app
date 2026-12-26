@@ -551,6 +551,18 @@ public struct Fact: Sendable, Hashable, Identifiable {
     self.text = text
     self.isSpoiler = isSpoiler
   }
+
+  /// Each text once, where it first stood. Kinopoisk lists some facts twice («Король
+  /// Талсы», Sasha's log 2026-12-26), and the text is the id. A text marked as a spoiler
+  /// in any of its copies stays one.
+  static func unique(_ facts: [Fact]) -> [Fact] {
+    let spoilers = Set(facts.lazy.filter(\.isSpoiler).map(\.text))
+    var seen = Set<String>()
+    return facts.compactMap { fact in
+      guard seen.insert(fact.text).inserted else { return nil }
+      return Fact(text: fact.text, isSpoiler: spoilers.contains(fact.text))
+    }
+  }
 }
 
 /// A user review: Kinopoisk's (keyed unofficial API or the keyless kpapp.link proxy) or a

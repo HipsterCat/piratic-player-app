@@ -195,6 +195,7 @@ struct LibrarySortMenu<Catalog: FilterBarDriver>: View {
             systemImage: "arrow.up.arrow.down")
         .labelStyle(.titleAndIcon)
         .lineLimit(1)
+        .modifier(PageMenuChevron(isShown: inPage))
     } else {
       Label("Sort_By", systemImage: "arrow.up.arrow.down")
         .labelStyle(.iconOnly)

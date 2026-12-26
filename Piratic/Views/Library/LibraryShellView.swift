@@ -74,10 +74,7 @@ struct LibraryShellView: View {
     .task { await cardMenu.refreshFolders() }
     // New Folder, Change Images and a card's «Скачать» need their host here too.
     .mediaCardNewFolderAlert(cardMenu)
-    .task(id: historyGrouping) {
-      guard model.selection == .history, catalog.isLoaded else { return }
-      await catalog.refresh()
-    }
+    .onChange(of: historyGrouping) { catalog.groupingChanged() }
     // Section switches are cheap when the cache is warm — `activate` paints from the
     // store first and only refetches past the TTL.
     .task(id: model.selection) {
@@ -105,15 +102,12 @@ struct LibraryShellView: View {
     .focusedSceneValue(\.showsListArrangement, model.selection == .history)
 #if os(iOS) || os(visionOS)
     // Only Recently Watched has anything to arrange, so the control only appears there.
-    // macOS reaches the same two options through the View menu.
+    // macOS reaches the same options through the View menu.
     .toolbar {
       if model.selection == .history {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
-            Toggle("Combine Shows", systemImage: "rectangle.stack",
-                   isOn: HistoryGrouping.combinesShows($historyGrouping))
-            Toggle("Group By Date", systemImage: "calendar",
-                   isOn: HistorySectioning.groupsByDate($historySectioning))
+            HistoryArrangementItems()
           } label: {
             Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
           }
@@ -324,6 +318,11 @@ struct LibraryShellView: View {
           navigationState.push(route)
           return
         }
+        // A whole series: its episodes come out after it (Sasha, 2026-12-26).
+        if card.playGroup != nil {
+          catalog.toggleGroup(card)
+          return
+        }
         // Only a horizontal tile plays — the shape the section draws (Sasha, 2026-12-06).
         if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card, navigation: navigationState)
@@ -344,6 +343,12 @@ struct LibraryShellView: View {
           if case .folder(let id) = model.selection { model.promptRenameFolder(id: id) }
         case TVSearchFilters.folderDelete:
           if case .folder(let id) = model.selection { model.promptDeleteFolder(id: id) }
+        case TVSearchFilters.viewOptions:
+          if let choice = HistorySectioning(rawValue: option) {
+            historySectioning = choice.rawValue
+          } else {
+            HistoryGrouping.combinesShows($historyGrouping).wrappedValue.toggle()
+          }
         default:
           TVSearchFilters.apply(chip: chip, option: option, to: catalog)
         }
@@ -463,11 +468,14 @@ struct LibraryShellView: View {
       // Everywhere else the count is the title — never title + count.
       let headerTitle = usesOwnCounts ? (group.title ?? title) : title
       let headerActions = index == 0 ? actions : []
+      // The buttons stand in the first group's header: under one id it is the same header
+      // whatever heads the list, and focus stays on them when the date grouping changes.
+      let id = index == 0 ? sectionID : group.id
       return group.cards.first?.isLandscape == true
-        ? .stills(id: group.id, title: headerTitle, columns: 4, flow: .grid,
+        ? .stills(id: id, title: headerTitle, columns: 4, flow: .grid,
                   caption: .always, loadsMore: loadsMore, headerActions: headerActions,
-                  cards: group.cards)
-        : .posters(id: group.id, title: headerTitle, flow: .grid,
+                  overlayOnFocus: model.selection == .history, cards: group.cards)
+        : .posters(id: id, title: headerTitle, flow: .grid,
                    caption: .always, loadsMore: loadsMore, headerActions: headerActions,
                    cards: group.cards)
     }
@@ -508,6 +516,9 @@ struct LibraryShellView: View {
         navigationLinkProvider: { card in Route.detailsById(card.itemID) },
         onPlay: { card in
           cardMenu.play(card, navigation: navigationState)
+        },
+        onToggleGroup: { card in
+          withAnimation { catalog.toggleGroup(card) }
         },
         contextMenuProvider: { card in
           MediaCardContextMenus.entries(

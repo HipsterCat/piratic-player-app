@@ -343,6 +343,9 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
     allowsPictureInPicturePlayback = false
     updatesNowPlayingInfoCenter = false
     showsFullScreenToggleButton = false
+    // Live Text over a paused trailer: the view takes no clicks, so its buttons are of no
+    // use, and laying them out logs conflicting constraints (`VKCActionInfoView`).
+    allowsVideoFrameAnalysis = false
     delegate = self
     alphaValue = isReadyForDisplay ? 1 : 0
     HeroVideoFullScreen.register(self)
