@@ -1332,7 +1332,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     cellAllowsFocus = allowsFocus
     self.hidesCaption = hidesCaption
     self.overlayOnFocus = overlayOnFocus
-    let keepsArtwork = self.item?.imageURL == item.imageURL
+    // The whole ladder, not `imageURL` alone: an episode with no still of its own has nil
+    // there, nil matched the empty cell's nil, and the series' picture was never asked for
+    // (Sasha, 2026-12-26).
+    let ladder = Self.pictureLadder(for: item)
+    let keepsArtwork = (self.item.map(Self.pictureLadder(for:)) ?? []) == ladder
       && self.item?.bundledImageName == item.bundledImageName
       && self.item?.focusBackgroundName == item.focusBackgroundName
       && self.item?.fanID == item.fanID
@@ -1341,7 +1345,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && (item.fanID != nil ? (artwork != nil || imageTask != nil)
             && fanLanguage == TVUIKitCollectionFan.coverLanguage
           : item.bundledImageName == nil
-          ? loadedURL == item.imageURL
+          ? loadedURL == ladder.first
           : loadedBundledName == item.bundledImageName)
     if self.item?.focusImageURL != item.focusImageURL || self.item?.fanID != item.fanID {
       focusTask?.cancel()
@@ -1402,13 +1406,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     guard !bounds.isEmpty else { return }
 
     var config = TVMediaItemContentConfiguration.wideCell().updated(for: state)
-    // Focused playable empty stills: quiet plate without the iconic SF Symbol so the
-    // centre glass Play is the only affordance (Sasha — trailers had it, episodes looked
-    // like the placeholder glyph was "already playing").
-    if artwork == nil, markImage == nil, state.isFocused, item.focusGlyph == .play,
-       item.symbol == "play.rectangle.on.rectangle" {
-      config.image = TVUIKitTileArtwork.placeholder(traits: traitCollection)
-    } else if item.focusBackgroundName != nil, let mark = markImage {
+    if item.focusBackgroundName != nil, let mark = markImage {
       // Logo mark + focus BG: BG only while focused; at rest the mark sits on the plate.
       config.image = Self.channelMarkArtwork(mark: mark,
                                              background: state.isFocused ? focusBackgroundImage : nil,
@@ -1579,10 +1577,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     if item.focusGlyph == .youtube || item.focusGlyph == .loading {
       return TVUIKitTileArtwork.youTubeStill(traits: traitCollection)
     }
-    // Empty episode stills: quiet tertiary plate + muted SF Symbol — not bright
-    // secondaryLabel / label chrome on dark tvOS (Sasha, 2026-11-14).
+    // An episode with no picture yet: the plate iPhone, iPad and Mac show, with nothing on
+    // it. A symbol there ran into the bell or Play that focus puts in the same place
+    // (Sasha, 2026-12-26).
     if item.symbol == "play.rectangle.on.rectangle" {
-      return TVUIKitTileArtwork.iconicStill(traits: traitCollection)
+      return TVUIKitTileArtwork.episodePlate(traits: traitCollection)
     }
     guard let tint = item.tint else { return TVUIKitTileArtwork.placeholder(traits: traitCollection) }
     // A channel plate is the logo's own colour, opaque, so the tile does not change
@@ -1601,10 +1600,26 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     func isPhotograph(_ item: TVUIKitMediaItem) -> Bool {
       item.fanID == nil && item.brand == nil && item.bundledImageName == nil
     }
-    guard let previous, previous.id == item.id, artwork != nil, let next = item.imageURL,
+    guard let previous, previous.id == item.id, artwork != nil,
+          let next = Self.pictureLadder(for: item).first,
           isPhotograph(previous), isPhotograph(item) else { return false }
-    let isBlurred = previous.imageURL.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
+    let isBlurred = Self.pictureLadder(for: previous).first.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
     return isBlurred || !EpisodeSpoilers.unmarked(next).blurred
+  }
+
+  /// Ladder (KP-23), one picture per tile: the plate at rest until the unique still
+  /// arrives, then the kino.pub thumb if it 404s, then the series backdrop as the last
+  /// resort. The series backdrop used to go up first "while the unique still loads", and
+  /// the viewer saw two or three pictures replace each other on one card (Sasha,
+  /// 2026-11-21). A vertical cover is never a 16:9 tile's fallback: with Russian covers on,
+  /// `posters.big` became a Kinopoisk one-sheet cropped wide.
+  private static func pictureLadder(for item: TVUIKitMediaItem) -> [URL] {
+    let own = [item.imageURL, item.fallbackImageURL].compactMap { $0 }
+    let backdrops = [item.backdropImageURL, item.fallbackBackdropImageURL].compactMap { $0 }
+      .filter { !isVerticalCover($0) }
+    return (own + backdrops).reduce(into: []) { ladder, url in
+      if !ladder.contains(url) { ladder.append(url) }
+    }
   }
 
   private func loadArtwork(for item: TVUIKitMediaItem) {
@@ -1639,23 +1654,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     markImage = nil
     focusBackgroundImage = nil
-    // Ladder (KP-23), one picture per tile: the iconic tint/symbol at rest until the
-    // unique still arrives, then the kino.pub thumb if it 404s, then the series
-    // backdrop as the last resort. The series backdrop used to go up first "while the
-    // unique still loads", and the viewer saw two or three pictures replace each other
-    // on one card (Sasha, 2026-11-21). A vertical cover is never a 16:9 tile's fallback:
-    // with Russian covers on, `posters.big` became a Kinopoisk one-sheet cropped wide.
     let unique = item.imageURL
-    let kinopub = item.fallbackImageURL.flatMap { $0 == unique ? nil : $0 }
-    let backdrop = item.backdropImageURL.flatMap {
-      $0 == unique || $0 == kinopub || Self.isVerticalCover($0) ? nil : $0
-    }
     let size = contentView.bounds.size
     let mode: Artwork.ResizeMode = item.artworkFit == .letterbox ? .fit : .fill
-    let lastResort = item.fallbackBackdropImageURL.flatMap {
-      $0 == unique || $0 == kinopub || $0 == backdrop || Self.isVerticalCover($0) ? nil : $0
-    }
-    let ladder = [unique, kinopub, backdrop, lastResort].compactMap { $0 }
+    let ladder = Self.pictureLadder(for: item)
     guard !ladder.isEmpty else {
       ArtworkLog.skipped(by: "wide", reason: "no artwork URL")
       return

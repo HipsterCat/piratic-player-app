@@ -2861,7 +2861,7 @@ struct SeasonsRailView: View {
       let finaleBadge = isFinale && !statusOwnsBadge
         ? "MediaItem_SeasonFinale".localized : nil
       // Primary art is unique still only — never series backdrop (that skipped the
-      // iconic → backdrop → unique ladder, Sasha 2026-11-14). Settings › Spoilers
+      // plate → backdrop → unique ladder, Sasha 2026-11-14). Settings › Spoilers
       // marks both rungs the same way the player's Episodes tab does.
       let marked = EpisodeSpoilers.markedStills(of: episode, unique: unique, kinopub: kinopub)
       return .episodeRail(
@@ -2884,7 +2884,7 @@ struct SeasonsRailView: View {
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
         .badgeText.map { .upcoming($0) } ?? (playsElsewhere(schedule) ? .ready : .locked)
       // Same factory as a playable episode and the player's Episodes tab: unique still,
-      // series backdrop as the last rung — never as the primary (that skipped the iconic
+      // series backdrop as the last rung — never as the primary (that skipped the empty
       // plate, Sasha 2026-11-14).
       return .episodeRail(
         id: entry.id,
@@ -2918,8 +2918,9 @@ struct SeasonsRailView: View {
 
     case .placeholder(_, let episode):
       // Exact-geometry skeleton: focusable so L/R never dead-ends while the season loads.
-      // No tint: the tile draws the quiet plate itself (KP-23).
+      // No tint: the tile draws an episode's empty plate itself (KP-23).
       return TVUIKitMediaItem(id: entry.id,
+                              symbol: "play.rectangle.on.rectangle",
                               caption: EpisodeText(season: nil, number: episode.number).formatted(.short),
                               status: .ready)
     }

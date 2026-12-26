@@ -47,6 +47,11 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     XCTAssertEqual(plateAlpha, 1)
     let plate = TVUIKitTileArtwork.placeholder(size: CGSize(width: 32, height: 18), traits: light)
     XCTAssertEqual(alpha(of: plate, x: 16, y: 9), 1, accuracy: 0.01)
+    for traits in appearances {
+      let episode = TVUIKitTileArtwork.episodePlate(size: CGSize(width: 32, height: 18), traits: traits)
+      XCTAssertEqual(alpha(of: episode, x: 16, y: 9), 1, accuracy: 0.01)
+      XCTAssertEqual(alpha(of: episode, x: 0, y: 0), 1, accuracy: 0.01)
+    }
   }
 
   /// A picture wider than the poster's 2:3 loses its sides in the lockup: the corners are
