@@ -139,6 +139,74 @@
         }
       }
     },
+    "TVPoster.badgeSide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Logos in the badge"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Значки в плашке"
+          }
+        }
+      }
+    },
+    "TVPoster.badgeSide.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before the numbers, or at the badge’s right edge with the numbers against them."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед цифрами или у правого края, а цифры вплотную к ним."
+          }
+        }
+      }
+    },
+    "TVPoster.badgeSide.leading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Left"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слева"
+          }
+        }
+      }
+    },
+    "TVPoster.badgeSide.trailing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the Right"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Справа"
+          }
+        }
+      }
+    },
     "TVPoster.caption" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -349,13 +417,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The services' logos beside the scores. Without colour they are grey."
+            "value" : "The services' logos beside the scores. Without colour they take the text’s."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Логотипы сервисов рядом с оценками. Без цвета они серые."
+            "value" : "Логотипы сервисов рядом с оценками. Без цвета они одного тона с текстом."
           }
         }
       }

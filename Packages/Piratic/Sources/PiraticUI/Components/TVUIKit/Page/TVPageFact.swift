@@ -17,7 +17,7 @@ public struct TVPageFact: Hashable, Sendable {
 
   /// An SF Symbol; nil where the value speaks for itself.
   public let symbol: String?
-  /// A rating service's mark in the symbol's place, in its colours or grey.
+  /// A rating service's mark in the symbol's place, in its colours or in one.
   fileprivate(set) var mark: Mark?
   public let value: String
   /// What VoiceOver says: the symbol's word with the value.
@@ -43,44 +43,57 @@ extension [TVPageFact] {
     }
   }
 
-  /// The facts in one line. The symbols are templates and take the text's colour; a rating
-  /// service's mark keeps its own.
+  /// The facts in one line. The symbols are templates and take the text's colour, a rating
+  /// service's one-colour mark too; its colour mark keeps its own.
   @MainActor
   func line(font: UIFont, color: UIColor) -> NSAttributedString {
     joined(by: "\u{2003}", markWidth: 0, font: font, color: color)
   }
 
   /// The facts one under another: the marks centred in one column, the numbers in the next.
+  /// `marksTrail`: the marks' column last, the numbers against it.
   @MainActor
-  func stack(font: UIFont, color: UIColor) -> NSAttributedString {
+  func stack(font: UIFont, color: UIColor, marksTrail: Bool = false) -> NSAttributedString {
     let height = TVScoreMarks.height(for: font)
     let widest = compactMap { fact in
       fact.mark.flatMap { TVScoreMarks.image($0.source, height: height, style: $0.style)?.size.width }
     }.max() ?? 0
-    return joined(by: "\n", markWidth: widest, font: font, color: color)
+    return joined(by: "\n", markWidth: widest, marksTrail: marksTrail, font: font, color: color)
   }
 
   @MainActor
-  private func joined(by separator: String, markWidth: CGFloat, font: UIFont, color: UIColor) -> NSAttributedString {
+  private func joined(by separator: String, markWidth: CGFloat, marksTrail: Bool = false,
+                      font: UIFont, color: UIColor) -> NSAttributedString {
     let line = NSMutableAttributedString()
     let configuration = UIImage.SymbolConfiguration(font: font, scale: .small)
+    func add(_ text: String) { line.append(NSAttributedString(string: text, attributes: [.font: font])) }
     for fact in self {
-      if line.length > 0 { line.append(NSAttributedString(string: separator)) }
+      if line.length > 0 { add(separator) }
       let symbol = fact.symbol.flatMap { UIImage(systemName: $0, withConfiguration: configuration) }?
         .withRenderingMode(.alwaysTemplate)
       let mark = fact.mark.flatMap {
         TVScoreMarks.image($0.source, height: TVScoreMarks.height(for: font), style: $0.style, width: markWidth)
       }
-      if let image = mark ?? symbol {
+      let picture = (mark ?? symbol).map { image in
         let attachment = NSTextAttachment(image: image)
         attachment.bounds = CGRect(x: 0, y: (font.capHeight - image.size.height) / 2,
                                    width: image.size.width, height: image.size.height)
-        line.append(NSAttributedString(attachment: attachment))
-        line.append(NSAttributedString(string: "\u{2009}\u{00A0}"))
+        let picture = NSMutableAttributedString(attachment: attachment)
+        picture.addAttribute(.font, value: font, range: NSRange(location: 0, length: picture.length))
+        return picture
       }
-      line.append(NSAttributedString(string: fact.value))
+      if let picture, !marksTrail {
+        line.append(picture)
+        add("\u{2009}\u{00A0}")
+      }
+      // «87%»: the sign smaller than the digits, as every other score has it.
+      line.append(ScoreValueTypography.nsAttributed(fact.value, font: font))
+      if let picture, marksTrail {
+        add("\u{00A0}\u{2009}")
+        line.append(picture)
+      }
     }
-    line.addAttributes([.font: font, .foregroundColor: color], range: NSRange(location: 0, length: line.length))
+    line.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: line.length))
     return line
   }
 }
@@ -158,12 +171,16 @@ private enum TVScoreMarks {
                     width: CGFloat = 0) -> UIImage? {
     let key = Key(source: source, height: height, style: style, width: width)
     if let hit = drawn[key] { return hit }
-    guard let mark = source.uiImage(style: .line), mark.size.height > 0 else { return nil }
+    let ink = source.inkImage
+    let takesInk = ink != nil && (style == .monochrome || source.isInkOnly)
+    guard let mark = takesInk ? ink : source.uiImage(style: .line), mark.size.height > 0 else { return nil }
     let size = CGSize(width: (height * mark.size.width / mark.size.height).rounded(), height: height)
     let column = CGSize(width: max(width, size.width), height: height)
     let place = CGRect(origin: CGPoint(x: (column.width - size.width) / 2, y: 0), size: size)
     let sized = UIGraphicsImageRenderer(size: column).image { _ in mark.draw(in: place) }
-    let image = (style == .monochrome ? sized.greyScoreMark() : sized).withRenderingMode(.alwaysOriginal)
+    // A service without a one-colour mark is drawn grey until it has one.
+    let image = takesInk ? sized.withRenderingMode(.alwaysTemplate)
+      : (style == .monochrome ? sized.greyScoreMark() : sized).withRenderingMode(.alwaysOriginal)
     drawn[key] = image
     return image
   }

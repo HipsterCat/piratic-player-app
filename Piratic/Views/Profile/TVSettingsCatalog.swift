@@ -1253,6 +1253,8 @@ final class TVSettingsCatalog {
                    TVPosterLook.Badge.self) { "TVPoster.badge.\($0.rawValue)" },
             choice("When to show", "TVPoster.badgeMoment.footer", key: "tvPosterBadgeMoment",
                    TVPosterLook.Moment.self, name: moment),
+            choice("TVPoster.badgeSide", "TVPoster.badgeSide.footer", key: "tvPosterBadgeSide",
+                   TVPosterLook.Side.self) { "TVPoster.badgeSide.\($0.rawValue)" },
           ]),
           TSKSection(title: "Ratings".localized, rows: [
             TSKRow(title: "TVPoster.sources".localized,
@@ -2986,6 +2988,7 @@ final class TVSettingsCatalog {
                })
     bindLook("tvPosterCaptionMoment", TVPosterLook.captionMomentKey) { $0.captionMoment.rawValue }
     bindLook("tvPosterMarks", TVPosterLook.marksKey) { $0.marks.rawValue }
+    bindLook("tvPosterBadgeSide", TVPosterLook.badgeSideKey) { $0.badgeSide.rawValue }
     bindLook("tvPosterBadgeMoment", TVPosterLook.badgeMomentKey) { $0.badgeMoment.rawValue }
     store.bind("tvPosterSources",
                get: { TVPosterLook.stored().sources.rawValue as NSString },

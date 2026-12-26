@@ -32,6 +32,8 @@ import PiraticMetadata
 @MainActor
 class TVUIKitDeferredPosterView: TVPosterView {
   private var pendingImageToken: UInt = 0
+  /// Told of every picture put up, a placeholder's too.
+  var didShow: ((UIImage?) -> Void)?
 
   /// NukeExtensions calls this for `loadImage(into:)`. Defer so focus envelope math runs.
   override func nuke_display(image: UIImage?, data: Data?) {
@@ -39,11 +41,13 @@ class TVUIKitDeferredPosterView: TVPosterView {
     let token = pendingImageToken
     guard let image else {
       self.image = nil
+      didShow?(nil)
       return
     }
     DispatchQueue.main.async { [weak self] in
       guard let self, self.pendingImageToken == token else { return }
       self.image = image
+      self.didShow?(image)
     }
   }
 }
