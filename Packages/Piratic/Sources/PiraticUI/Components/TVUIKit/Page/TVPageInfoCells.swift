@@ -827,10 +827,21 @@ final class TVPageReviewCell: TVPageInfoCardCell {
   /// 2026-11-09). On focus it is the system's white platter like every card.
   override var restingFill: UIColor {
     switch tone {
-    case .positive: return UIColor.systemGreen.withAlphaComponent(0.15)
-    case .negative: return UIColor.systemRed.withAlphaComponent(0.15)
+    case .positive: return Self.positiveFill
+    case .negative: return Self.negativeFill
     case .neutral, nil: return TVPagePlatter.restingFill
     }
+  }
+
+  /// In light the white veil of the cards beside it with a breath of colour in it: a wash of
+  /// green over the page took the page's grey in and looked dirty (Sasha, 2026-12-26).
+  private static let positiveFill = UIColor { traits in
+    traits.userInterfaceStyle == .dark ? UIColor.systemGreen.resolvedColor(with: traits).withAlphaComponent(0.15)
+      : UIColor(red: 0.87, green: 0.98, blue: 0.90, alpha: 0.65)
+  }
+  private static let negativeFill = UIColor { traits in
+    traits.userInterfaceStyle == .dark ? UIColor.systemRed.resolvedColor(with: traits).withAlphaComponent(0.15)
+      : UIColor(red: 1, green: 0.90, blue: 0.89, alpha: 0.65)
   }
 
   func configure(_ review: TVPageInfoCard.Review) {
@@ -866,12 +877,14 @@ final class TVPageReviewContent: TVPageCardContent {
     super.init(frame: frame)
     headlineLabel.font = .preferredFont(forTextStyle: .body)
     headlineLabel.numberOfLines = 2
-    publicationLabel.font = .preferredFont(forTextStyle: .body)
+    publicationLabel.font = TVPageFonts.font(.body, weight: .regular)
     publicationLabel.textAlignment = .right
-    bodyLabel.font = .preferredFont(forTextStyle: .body)
-    criticLabel.font = .preferredFont(forTextStyle: .caption2)
-    dateLabel.font = .preferredFont(forTextStyle: .caption2)
-    countersLabel.font = .preferredFont(forTextStyle: .caption2)
+    // As the quiet line of a «Где смотреть» card (Sasha, 2026-12-26): the bare text styles
+    // render medium on tvOS, and a card of it read as all bold.
+    bodyLabel.font = TVPageRatingContent.captionFont
+    criticLabel.font = TVPageRatingContent.captionFont
+    dateLabel.font = TVPageRatingContent.captionFont
+    countersLabel.font = TVPageRatingContent.captionFont
     countersLabel.textAlignment = .right
     sourceView.contentMode = .scaleAspectFit
     addSubview(sourceView)

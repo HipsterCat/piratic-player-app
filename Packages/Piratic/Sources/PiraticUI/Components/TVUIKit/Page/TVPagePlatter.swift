@@ -14,11 +14,23 @@ import UIKit
 
 @MainActor
 enum TVPagePlatter {
-  /// At least this. Liquid Glass rounds the system's card by more (`cornerRadius(of:)`).
-  static let cornerRadius: CGFloat = 12
+  /// The score summaries' corners on every card (Sasha, 2026-12-26).
+  static let cornerRadius: CGFloat = ScoreSummaryMetrics.cornerRadius
 
-  /// The corners the card shows. The system clips its platter by a radius of its own, 20 pt
-  /// on tvOS 27 and no public property for it: our edge and shadow follow what it set.
+  /// The system clips its card by a radius of its own, 20 pt on tvOS 27, with no public
+  /// property for it: the layers that clip the content view are rounded to ours.
+  static func round(_ card: TVCardView) {
+    var layer: CALayer? = card.contentView.layer
+    while let current = layer, current !== card.layer {
+      if current === card.contentView.layer || current.masksToBounds, current.cornerRadius != cornerRadius {
+        current.cornerRadius = cornerRadius
+        current.cornerCurve = .continuous
+      }
+      layer = current.superlayer
+    }
+  }
+
+  /// The corners the card shows: the system may put its own back.
   static func cornerRadius(of card: TVCardView) -> CGFloat {
     var radius = cornerRadius
     var layer = card.contentView.layer.superlayer
@@ -33,24 +45,35 @@ enum TVPagePlatter {
   static let restingFill = UIColor { traits in
     traits.accessibilityContrast == .high
       ? UIColor.label.resolvedColor(with: traits).withAlphaComponent(0.18)
-      : UIColor(white: 1, alpha: 0.11)
+      // Apple's 11 % leans on a colourful page; on our pale one it was no lighter than the page.
+      : UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? 0.11 : 0.5)
   }
 
   /// Focus on a card that has no system platter (score summaries): the same veil, plainly
   /// denser. White 16 % read weaker than the resting cards beside it on a light page.
   static let focusedVeil = UIColor { traits in
-    UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? 0.24 : 0.55)
+    UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? 0.24 : 0.88)
   }
 
   /// Small marks with no edge of their own: a heading's count, a portrait still loading.
   static let quietFill = UIColor.label.withAlphaComponent(0.1)
 
+  private static let edge = UIColor { traits in
+    UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? 0.05 : 0.45)
+  }
+
   /// `view` is the floating content view, so the look moves with it. Under focus it steps
   /// aside for the system's white.
   static func dress(_ view: UIView, focused: Bool, fill: UIColor = restingFill) {
     view.backgroundColor = focused ? .clear : fill
-    view.layer.borderWidth = 1
-    view.layer.borderColor = UIColor(white: 1, alpha: focused ? 0 : 0.05).cgColor
+    view.layer.borderWidth = focused ? 0 : 1
+    resolveEdge(of: view)
+  }
+
+  /// A layer's colour does not follow the appearance: asked again from the cell's layout, which
+  /// also runs once a cell made before it had a page is in one.
+  static func resolveEdge(of view: UIView) {
+    view.layer.borderColor = edge.resolvedColor(with: view.traitCollection).cgColor
   }
 }
 
@@ -59,9 +82,9 @@ enum TVPagePlatter {
 /// a mask is an offscreen pass per card. Focus hides it, the system draws its own.
 @MainActor
 final class TVPagePlatterShadow: UIImageView {
-  private static let blur: CGFloat = 7
-  private static let drop: CGFloat = 8
-  private static let opacity: CGFloat = 0.16
+  private static let blur: CGFloat = 6
+  private static let drop: CGFloat = 4
+  private static let opacity: CGFloat = 0.07
   /// How far it reaches past the card.
   private static let reach: CGFloat = 32
   private static var drawn: [CGFloat: UIImage] = [:]
@@ -90,6 +113,8 @@ final class TVPagePlatterShadow: UIImageView {
   /// the system settles only after the cell's layout.
   func surround(_ card: TVCardView, in cell: CGRect) {
     card.layoutIfNeeded()
+    TVPagePlatter.round(card)
+    TVPagePlatter.resolveEdge(of: card.contentView)
     cornerRadius = TVPagePlatter.cornerRadius(of: card)
     card.contentView.layer.cornerRadius = cornerRadius
     let size = card.contentView.bounds.size
