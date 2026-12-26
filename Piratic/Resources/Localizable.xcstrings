@@ -12739,6 +12739,23 @@
         }
       }
     },
+    "Hub_NetworkAndStudio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Network and Studio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телесеть и студия"
+          }
+        }
+      }
+    },
     "Hub_Theme" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18223,23 +18240,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Закладок пока нет"
-          }
-        }
-      }
-    },
-    "LocalBookmarks_NotOnKinopub" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not on Kinopub"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не на Кинопабе"
           }
         }
       }

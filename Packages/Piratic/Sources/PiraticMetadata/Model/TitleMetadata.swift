@@ -21,12 +21,17 @@ public struct ProductionCompany: Sendable, Hashable, Identifiable {
   public let originCountry: String?
   /// TMDB's id: what `discover` filters by (`with_companies`, a network's `with_networks`).
   public let tmdbID: Int?
+  /// A network that is a studio too has a second number there, its studio's (HBO is 49 and
+  /// 3268). Nil for a studio and for a network that only shows.
+  public let studioID: Int?
 
-  public init(name: String, logoURL: URL? = nil, originCountry: String? = nil, tmdbID: Int? = nil) {
+  public init(name: String, logoURL: URL? = nil, originCountry: String? = nil, tmdbID: Int? = nil,
+              studioID: Int? = nil) {
     self.name = name
     self.logoURL = logoURL
     self.originCountry = originCountry
     self.tmdbID = tmdbID
+    self.studioID = studioID
   }
 }
 
