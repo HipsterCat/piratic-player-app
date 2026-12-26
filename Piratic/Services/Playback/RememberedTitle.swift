@@ -240,7 +240,7 @@ enum OfficialSeasons {
   }
 
   /// The pauses before a season that brought nothing is asked again.
-  static let retryPauses: [Duration] = [.seconds(4), .seconds(15), .seconds(60)]
+  static let retryPauses: [Swift.Duration] = [.seconds(4), .seconds(15), .seconds(60)]
 
   /// The day a season's first episode airs when the episode itself has none: the season's own
   /// day, and for the first season the series' premiere (Sasha, 2026-12-26: «не предположить
