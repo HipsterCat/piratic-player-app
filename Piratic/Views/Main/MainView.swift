@@ -552,12 +552,8 @@ struct MainView: View {
     .ignoresSafeArea(edges: TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? [] : .all)
   }
 
-  /// Continue Watching: five 16:9 stills across (HIG 5-column, 320 at 1920). Titles
-  /// stay under the tile at rest (`.always`), and focus is the system's — no overlay
-  /// scale on top of it.
-  static let continueWatchingColumns = 5
-  /// Every other still row: the same HIG 5-column (320 at 1920). The detail page's
-  /// episode and version rails take it too (Sasha, 2026-10-04).
+  /// Every still row, Continue Watching too (Sasha, 2026-12-26): four across (HIG 410 at
+  /// 1920). The detail page's episode and version rails take it as well (Sasha, 2026-10-04).
   static let stillColumns = 4
 
   /// The Home banner as the page's first row: the same sampled `bannerCards` the
@@ -616,12 +612,9 @@ struct MainView: View {
       if row.places != nil {
         if let section = HomeFeedTV.section(for: row, feed: catalog.feed) { result.append(section) }
       } else if row.cards.first?.isLandscape == true {
-        let columns = row.id == HomeCatalog.continueWatchingRowID ? Self.continueWatchingColumns : Self.stillColumns
-        let caption: TVPageCaption = row.id == HomeCatalog.continueWatchingRowID ? .always : .onFocus
-        // Continue Watching: the runtime and the bar on the focused card only, as the
+        // Named on focus, in one line, as the covers under them (`.onFocus`). Continue Watching: the runtime and the bar on the focused card only, as the
         // player's small cards have them (Sasha, 2026-10-26).
-        result.append(.stills(id: row.id, title: row.title, count: row.count, columns: columns,
-                              caption: caption,
+        result.append(.stills(id: row.id, title: row.title, count: row.count, columns: Self.stillColumns,
                               overlayOnFocus: row.id == HomeCatalog.continueWatchingRowID,
                               cards: row.cards))
       } else {
