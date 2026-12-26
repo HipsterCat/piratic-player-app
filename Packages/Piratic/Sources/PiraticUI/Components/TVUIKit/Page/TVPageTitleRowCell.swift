@@ -18,8 +18,6 @@ import UIKit
 final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource {
   private let cardView = TVCardView()
   private let platterShadow = TVPagePlatterShadow()
-  /// The room the resting platter leaves in the cell for its lift.
-  private var platterRoom = NSDirectionalEdgeInsets.zero
   private let thumbnail = UIImageView()
   private let namesLabel = UILabel()
   private let factsLabel = UILabel()
@@ -98,11 +96,11 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    platterShadow.surround(bounds, room: platterRoom)
+    platterShadow.surround(cardView, in: bounds)
   }
 
   var contextMenuPreviewView: UIView? { cardView }
-  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius }
+  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius(of: cardView) }
 
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
     if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
@@ -147,7 +145,6 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
   }
 
   func apply(recipe: TVPageCellRecipe) {
-    platterRoom = recipe.artInsets
     setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize

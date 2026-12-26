@@ -918,8 +918,6 @@ final class TVPageChipCell: UICollectionViewCell {
 final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource {
   private let cardView = TVCardView()
   private let platterShadow = TVPagePlatterShadow()
-  /// The room the resting platter leaves in the cell for its lift.
-  private var platterRoom = NSDirectionalEdgeInsets.zero
   private let thumbnail = UIImageView()
   /// A person's photo or initials in a circle — a still image, like the poster
   /// thumbnail. Not a monogram content view: that lockup is focusable and lifts
@@ -1028,13 +1026,13 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    platterShadow.surround(bounds, room: platterRoom)
+    platterShadow.surround(cardView, in: bounds)
   }
 
   /// Under an open menu the system lifts a picture of the focused card: the menu takes focus,
   /// and the live card's text would turn white on the still white platter.
   var contextMenuPreviewView: UIView? { cardView }
-  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius }
+  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius(of: cardView) }
 
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
     if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
@@ -1085,7 +1083,6 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
   /// ~500 wide whatever the frame). `TVPageCellMetrics` measured which content size
   /// puts the resting platter on the HIG column; the cell's frame is the envelope.
   func apply(recipe: TVPageCellRecipe) {
-    platterRoom = recipe.artInsets
     setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize

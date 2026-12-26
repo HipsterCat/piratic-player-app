@@ -80,9 +80,9 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
   }
 
   private func dress(focused: Bool) {
-    TVPagePlatter.dress(highlight, focused: focused)
-    if focused { highlight.backgroundColor = UIColor.white.withAlphaComponent(0.16) }
-    platterShadow.alpha = focused ? 0 : 1
+    // No system platter comes up here, so the edge and the shadow stay under focus.
+    TVPagePlatter.dress(highlight, focused: false,
+                        fill: focused ? TVPagePlatter.focusedVeil : TVPagePlatter.restingFill)
   }
 
   /// The card at rest inside the envelope the row gives every info card.

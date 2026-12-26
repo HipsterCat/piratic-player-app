@@ -215,8 +215,6 @@ final class TVPageCornerMark: UIView {
 class TVPageInfoCardCell: UICollectionViewCell {
   let cardView = TVCardView()
   private let platterShadow = TVPagePlatterShadow()
-  /// The room the resting platter leaves in the cell for its lift.
-  private var platterRoom = NSDirectionalEdgeInsets.zero
   private(set) var content: TVPageCardContent?
 
   /// What this card wears at rest — search's cards' tint (`TVPagePlatter`). A column of
@@ -248,7 +246,7 @@ class TVPageInfoCardCell: UICollectionViewCell {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    platterShadow.surround(bounds, room: platterRoom)
+    platterShadow.surround(cardView, in: bounds)
   }
 
   func install(_ view: TVPageCardContent) {
@@ -269,7 +267,6 @@ class TVPageInfoCardCell: UICollectionViewCell {
   /// wide whatever the frame). `TVPageCellMetrics.cardRecipe` measured which content size
   /// puts the resting platter on the HIG column; the cell's frame is the envelope.
   func apply(recipe: TVPageCellRecipe) {
-    platterRoom = recipe.artInsets
     setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize
