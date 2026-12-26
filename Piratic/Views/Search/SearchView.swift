@@ -1118,7 +1118,7 @@ enum TVTitlesLayout: String, CaseIterable {
   var systemImage: String {
     switch self {
     case .posters: MediaGridLayout.posters.systemImage
-    case .wide: "rectangle.grid.2x2"
+    case .wide: MediaCardRailStyle.wide.systemImage
     case .list: MediaGridLayout.list.systemImage
     }
   }
