@@ -2649,6 +2649,7 @@ final class TVPageStatusView: UIView {
     label.textAlignment = .center
     label.numberOfLines = 2
     retryButton.configuration?.cornerStyle = .capsule
+    retryButton.wearRestingFillInLight()
     retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
 
     stack.axis = .vertical

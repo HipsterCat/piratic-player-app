@@ -1326,6 +1326,8 @@ final class TVPageHeroCell: UICollectionViewCell {
     next.cornerStyle = .capsule
     nextButton.configuration = TVHeroButtonStyle.sized(next, circle: true)
     nextButton.accessibilityIdentifier = "piratic.hero.next"
+    // On a light page with no picture; over a picture the cell is dark (`setOverPicture`).
+    for button in [playButton, bookmarkButton, detailsButton, nextButton] { button.wearRestingFillInLight() }
     nextButton.addAction(UIAction { [weak self] _ in
       self?.carousel?.step(1)
     }, for: .primaryActionTriggered)

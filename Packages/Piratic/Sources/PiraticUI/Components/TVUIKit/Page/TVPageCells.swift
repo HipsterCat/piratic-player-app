@@ -511,6 +511,7 @@ final class TVPageChipView: UIView {
     super.init(frame: frame)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.addAction(UIAction { [weak self] _ in self?.onSelect?() }, for: .primaryActionTriggered)
+    button.wearRestingFillInLight(keepsSystemLook: { [weak self] in self?.chip?.isActive == true })
     button.onMenuWillShow = { [weak self] in self?.menuWillShow() }
     button.onMenuDidEnd = { [weak self] in self?.menuDidEnd() }
     addSubview(button)
@@ -601,7 +602,8 @@ final class TVPageChipView: UIView {
 
   /// System tvOS buttons. `.gray()` is white on white in light mode on a real Apple TV.
   /// An active filter is the filled one (`.borderedProminent`); the rest are
-  /// `.bordered`. Focus, fill and padding stay the system's — including in light mode.
+  /// `.bordered`. Focus, fill and padding stay the system's, except the fill at rest in
+  /// light mode (`wearRestingFillInLight`).
   /// The title is `.body`, so the button's own height follows Dynamic Type. No fixed
   /// insets and no fixed symbol point size: both would pin the row.
   static func configuration(for chip: TVPageChip) -> UIButton.Configuration {

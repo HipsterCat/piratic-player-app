@@ -244,8 +244,7 @@ struct TVSourcePrimaryButton: View {
       }
       .frame(maxWidth: .infinity)
     }
-    .buttonStyle(.glassProminent)
-    .buttonBorderShape(.capsule)
+    .tvMainButtonStyle()
     .controlSize(.large)
     .frame(maxWidth: maxWidth)
     .disabled(!isEnabled || isBusy)
