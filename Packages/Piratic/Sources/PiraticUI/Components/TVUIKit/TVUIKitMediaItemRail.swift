@@ -123,7 +123,7 @@ public enum TVUIKitMediaItemStatus: Equatable {
 // MARK: - Model
 
 /// One wide media item — everything the configuration and our overlay can draw.
-public struct TVUIKitMediaItem: Identifiable, Equatable {
+public struct TVUIKitMediaItem: Identifiable, Hashable {
   public let id: Int
   public let imageURL: URL?
   /// Drawn when there is no artwork URL, or until one loads. Genre / category tiles
@@ -275,6 +275,8 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
     self.detailOnFocus = detailOnFocus
     self.accessibilityID = accessibilityID
   }
+
+  public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 
   /// A season's card, by its own id.
   public init(id: Int, seasonCard: SeasonCard) {

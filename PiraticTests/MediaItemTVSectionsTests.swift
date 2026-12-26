@@ -378,6 +378,16 @@ final class MediaItemTVSectionsTests: XCTestCase {
     }
   }
 
+  /// The title opens everyone, so it counts everyone, not the row's cards.
+  func testRowTitlesCountAndOpen() throws {
+    let credits = try XCTUnwrap(MediaItemTVSections.make(input { $0.creditsCount = 87 }).first { $0.id == "credits" })
+    XCTAssertEqual(credits.count, "87")
+    XCTAssertTrue(credits.opensWhole)
+    let uncounted = try XCTUnwrap(MediaItemTVSections.make(input()).first { $0.id == "credits" })
+    XCTAssertEqual(uncounted.count, "\(uncounted.items.count)")
+    XCTAssertTrue(try XCTUnwrap(MediaItemTVSections.make(input()).first { $0.id == "ratings" }).opensWhole)
+  }
+
   /// A film's director opens the row, then the cast: search's person cards, three across, with
   /// what each is to the title under the name (Sasha, 2026-10-11).
   func testADirectorOpensAFilmsRowThenTheCast() {

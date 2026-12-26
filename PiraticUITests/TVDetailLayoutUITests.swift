@@ -343,6 +343,74 @@ final class TVDetailLayoutUITests: XCTestCase {
                   "Down from the hero did not land on an episode: \(focusedDescription)")
   }
 
+  /// «Все серии» counts its episodes and opens them; Menu comes back to it, Down to the card.
+  func testOneSeasonTitleOpensEveryEpisode() throws {
+    launch("rewatch", extra: ["-PIRATICFixtureInTabs", "YES"])
+    try waitForHeroFocus()
+    try assertTitleOpens("episodes", cards: "piratic.rail.item.", page: "piratic.page.allEpisodes")
+  }
+
+  func testTrailersTitleOpensEveryVideo() throws {
+    launch("film", extra: ["-PIRATICFixtureInTabs", "YES"])
+    try waitForHeroFocus()
+    try assertTitleOpens("trailers", cards: "piratic.rail.item.", page: "piratic.page.titleVideos")
+  }
+
+  func testCastTitleOpensEveryone() throws {
+    launch("film", extra: ["-PIRATICFixtureInTabs", "YES"])
+    try waitForHeroFocus()
+    try assertTitleOpens("credits", cards: "", page: "piratic.page.castAndCrew")
+  }
+
+  private func assertTitleOpens(_ row: String, cards: String, page: String) throws {
+    let title = app.descendants(matching: .any)["piratic.rowTitle.\(row)"]
+    func focusedID() -> String {
+      app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch.identifier
+    }
+    // Down past the row above, then Up: only its own cards lead to the title.
+    var card = ""
+    for step in 0..<8 {
+      try move(.down, "\(row)-down-\(step)")
+      XCTAssertFalse(title.exists && title.hasFocus, "Down stopped on the title")
+      guard title.exists, focusedID().hasPrefix(cards) else { continue }
+      card = focusedID()
+      XCUIRemote.shared.press(.up)
+      Thread.sleep(forTimeInterval: 1.2)
+      if title.hasFocus { break }
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1.2)
+    }
+    XCTAssertTrue(title.hasFocus, "Up did not reach the title: \(focusedDescription)")
+    try shoot("\(row)-title")
+    XCUIRemote.shared.press(.select)
+    XCTAssertTrue(app.descendants(matching: .any)[page].waitForExistence(timeout: 8), "the title did not open \(page)")
+    Thread.sleep(forTimeInterval: 1.5)
+    try shoot("\(row)-page")
+    try move(.menu, "\(row)-back")
+    XCTAssertTrue(title.hasFocus, "Menu did not come back to the title: \(focusedDescription)")
+    try move(.down, "\(row)-back-down")
+    XCTAssertEqual(focusedID(), card, "Down did not go back to the card")
+  }
+
+  /// The digits left their circles after a few turns about the page (Sasha, 2026-12-26). The
+  /// shots are the check: a pill's label is in the tree either way.
+  func testSeasonDigitsStayAfterWalks() throws {
+    launch("seasonStrip")
+    try waitForHeroFocus()
+    let tab = seasonTab("2")
+    try move(.down, "digits-start")
+    let tab = seasonTab("2")
+    for round in 0..<6 {
+      for button in [.up, .right, .right, .left, .down, .right, .down, .down, .up, .up, .up, .left, .up, .down] as [XCUIRemote.Button] {
+        XCUIRemote.shared.press(button)
+        Thread.sleep(forTimeInterval: 0.35)
+      }
+      Thread.sleep(forTimeInterval: 1)
+      try shoot("digits-round-\(round)")
+      XCTAssertGreaterThan(tab.frame.width, 0, "season 2 has no pill after round \(round)")
+    }
+  }
+
   private enum TVHIG { static let sideInset: CGFloat = 80 }
 
   private func seasonTab(_ label: String) -> XCUIElement {

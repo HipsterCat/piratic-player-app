@@ -1911,7 +1911,9 @@ struct MediaItemView: View {
     // The seasons kino.pub lacks before the announced one, each as a season of its own.
     let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata)
 #if os(tvOS)
-    return seasonsRailView(all)
+    var rail = seasonsRailView(all)
+    rail.onOpenAll = { navigationState.push(.allEpisodes(allEpisodes)) }
+    return rail
 #else
     var rail = seasonsRailView(all)
     rail.seasonCompany = { [itemModel] info, open in
@@ -1953,6 +1955,20 @@ struct MediaItemView: View {
 #endif
 #endif
   }
+
+#if os(tvOS)
+  private var allEpisodes: AllEpisodes {
+    AllEpisodes(itemID: itemModel.mediaItemId) {
+      AnyView(AllEpisodesTVPage(model: itemModel, ratingSheet: ratingSheet) {
+        let seasons = seasonsForDisplay ?? []
+        var rail = seasonsRailView(
+          seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata))
+        rail.isWholePage = true
+        return rail
+      })
+    }
+  }
+#endif
 
   private func seasonsRailView(_ shown: [Season]) -> SeasonsRailView {
     SeasonsRailView(seasons: shown,
@@ -4235,6 +4251,32 @@ private struct EpisodeNumbers: Hashable {
   let season: Int
   let episode: Int
 }
+
+#if os(tvOS)
+/// The page behind «Все серии». What the rail asks of its page is shown here: the title page's
+/// own sheets and toasts are under this one.
+private struct AllEpisodesTVPage<Rating: View>: View {
+  let model: MediaItemModel
+  let ratingSheet: (RatingTarget) -> Rating
+  let rail: () -> SeasonsRailView
+  @State private var ratingTarget: RatingTarget?
+  @Environment(ErrorHandler.self) private var errorHandler
+
+  private var page: SeasonsRailView {
+    var page = rail()
+    page.onRate = { ratingTarget = $0 }
+    page.onServerFailure = { errorHandler.setMessage($0.text) }
+    return page
+  }
+
+  var body: some View {
+    page
+      .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+      .sheet(item: $ratingTarget) { ratingSheet($0) }
+      .hudToast(Binding(get: { model.hero.hudToast }, set: { model.hero.hudToast = $0 }))
+  }
+}
+#endif
 
 /// Observation boundary: properties read while building `content` invalidate this
 /// host, not the whole title page. `content` is a child body, so a Similar write
