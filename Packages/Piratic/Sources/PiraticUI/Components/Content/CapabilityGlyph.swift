@@ -133,7 +133,8 @@ public enum WatchServiceMark {
 
   /// The asset's name, when the catalogue has one for this service.
   public static func assetName(id: String, name: String) -> String? {
-    if hasAsset(id) { return id }
+    // TMDB's ids are numbers, and so are the age badges' names: Crackle (12) is not «12+».
+    if Int(id) == nil, hasAsset(id) { return id }
     if let own = services[key(name)], hasAsset(own) { return own }
     let lowered = name.lowercased()
     guard let family = families.first(where: { family in family.words.contains { lowered.contains($0) } })

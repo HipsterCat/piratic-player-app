@@ -27,8 +27,8 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     for name in ["Premiere Max", "Starz", "Кино Старт", "HBO Max", "Официальный сайт"] {
       XCTAssertNil(WatchServiceMark.assetName(id: "1", name: name), name)
     }
+    XCTAssertNil(WatchServiceMark.assetName(id: "12", name: "Crackle"), "12 is an age badge's asset")
   }
-
 
   func testActionsStayInteractableWhenNotLoading() {
     XCTAssertTrue(MediaItemHeroActionAvailability.isInteractable())
