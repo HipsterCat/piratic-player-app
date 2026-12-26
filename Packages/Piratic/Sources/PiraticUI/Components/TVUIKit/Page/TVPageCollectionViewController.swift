@@ -27,9 +27,21 @@ import PiraticMetadata
 /// envelope. Only the title above that horizontal span follows the lift.
 @MainActor
 enum TVShelfTitle {
+  // tvOS 27.3 exposes no public Focus Style getter. Even with the outline,
+  // TVUIKit reports the zoomed guide. Resolve UIKit's optional query once,
+  // but read the current setting on each focus update.
+  private typealias FocusStyleQuery = @convention(c) () -> Bool
+  private static let hasHighContrastFocus: FocusStyleQuery? = {
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
+                             "_UIAccessibilityHighContrastFocusIndicatorEnabled") else { return nil }
+    return unsafeBitCast(symbol, to: FocusStyleQuery.self)
+  }()
+
   static func transform(title: UIView, cell: UICollectionViewCell, topInset: CGFloat = 0) -> CGAffineTransform {
-    guard !title.bounds.isEmpty, !UIAccessibility.isReduceMotionEnabled else { return .identity }
+    guard !title.bounds.isEmpty, !UIAccessibility.isReduceMotionEnabled,
+          hasHighContrastFocus?() != true else { return .identity }
     let guide = (cell.contentView as? TVMediaItemContentView)?.focusedFrameGuide.layoutFrame
+      ?? (cell.contentView as? TVMonogramContentView)?.focusedFrameGuide.layoutFrame
     let frame: CGRect
     let lift: CGFloat
     if let guide, !guide.isEmpty {
@@ -37,7 +49,7 @@ enum TVShelfTitle {
       lift = max(0, -guide.minY)
     } else {
       frame = cell.convert(cell.bounds, to: title)
-      lift = topInset > 0 ? topInset : TVHIGGrid.focusRoom(cardHeight: cell.bounds.height)
+      lift = topInset
     }
     guard frame.maxX > title.bounds.minX, frame.minX < title.bounds.maxX else { return .identity }
     return CGAffineTransform(translationX: 0, y: -lift)

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["При контрастной обводке фокуса заголовки полок остаются на месте"],
+  "en": ["Shelf titles stay still when the Apple TV focus style is set to High Contrast"]
+}
