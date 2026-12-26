@@ -71,8 +71,10 @@ final class RememberedSourcePlayback {
     guard let sourceID = source(for: item.id), let target = Target(playable, of: item) else { return .own }
     // A downloaded copy plays from the device, as «Продолжить» on the page does.
     let place = playable.metadata
-    guard AppContext.shared.downloadsCenter
-      .downloadedTitle(itemID: item.id, season: place.season, video: place.video) == nil else { return .own }
+    if let kept = AppContext.shared.downloadsCenter
+      .downloadedTitle(itemID: item.id, season: place.season, video: place.video) {
+      return kept.meta.asExternalVideo(at: kept.localURL).map(Answer.copy) ?? .own
+    }
     let playback = RememberedSourcePlayback(sourceID: sourceID, item: item, kinoPub: kinoPub)
     return await playback.answer { await playback.find(target) }
   }
@@ -85,6 +87,9 @@ final class RememberedSourcePlayback {
     let playback = RememberedSourcePlayback(sourceID: sourceID, item: item, kinoPub: kinoPub)
     if let season = place.season, let episode = place.episode { playback.wanted = (season, episode) }
     return await playback.answer {
+      if let kept = playback.title.resolver.downloadedCopy(from: sourceID, season: place.season, episode: place.episode) {
+        return .play(kept)
+      }
       guard await MediaServers.shared.answers(source) else { return .failed(Self.noAnswer(sourceID)) }
       await playback.title.prepare(place, on: source)
       return await playback.play(from: sourceID, playback.wanted)
@@ -202,7 +207,7 @@ final class RememberedSourcePlayback {
   }
 
   /// Set up on this device: the pick may have come from another one.
-  private static func isConnected(_ sourceID: String) -> Bool {
+  static func isConnected(_ sourceID: String) -> Bool {
     if usesFixtureStream { return true }
     if MediaServers.sourceIDs.contains(sourceID) {
       return TVSourceStore.shared.servers.contains { $0.kind.rawValue == sourceID }
@@ -215,13 +220,13 @@ final class RememberedSourcePlayback {
     }
   }
 
-  private static func noAnswer(_ sourceID: String) -> String {
+  static func noAnswer(_ sourceID: String) -> String {
     let format = MediaServers.sourceIDs.contains(sourceID) ? String(localized: "ServerPlay_NoAnswer")
       : String(localized: "SourceUnavailable_NoAnswer")
     return String(format: format, VersionSourceMemory.name(of: sourceID))
   }
 
-  private static func noVideo(_ sourceID: String) -> String {
+  static func noVideo(_ sourceID: String) -> String {
     String(format: String(localized: "SourceUnavailable_NoVideo"), VersionSourceMemory.name(of: sourceID))
   }
 

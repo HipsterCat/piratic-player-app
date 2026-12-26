@@ -208,6 +208,8 @@ struct MainView: View {
 
   private var title: LocalizedStringKey {
     if let page = catalog.listPage { return LocalizedStringKey(page.title) }
+    // The page's own name, not that of the section it is pushed in.
+    if let service = catalog.service { return LocalizedStringKey(service.title) }
     switch tab {
     case .movies: return "Movies"
     case .series: return "Series"
@@ -220,6 +222,7 @@ struct MainView: View {
   /// Window › keeps the page's name even while the hero hides the visible toolbar title.
   private var windowTitle: String {
     if let page = catalog.listPage { return page.title }
+    if let service = catalog.service { return service.title }
     switch tab {
     case .movies: return "Movies".localized
     case .series: return "Series".localized
@@ -439,6 +442,12 @@ struct MainView: View {
           handleChipSelection(chip)
           return
         }
+        if case .tile(let tile) = item, tile.id == Self.showAllTile.id {
+          if let mix = HomeMix.allCases.first(where: { $0.rowID == section.id }) {
+            navigationState.push(.homePlace(.mix(mix)))
+          }
+          return
+        }
         if case .tile(let tile) = item, section.id == HomeCatalog.liveTVRowID {
           if let id = Int(tile.id),
              let channel = catalog.liveChannels.first(where: { $0.id == id }) {
@@ -515,7 +524,7 @@ struct MainView: View {
       onRetry: {
         Task { await catalog.refresh() }
       },
-      prefersFirstPosterFocus: DebugLaunch.focusFirstPoster,
+      prefersFirstPosterFocus: DebugLaunch.focusFirstPoster || catalog.listPage != nil,
       returnsToTopOnMenu: true
     )
     // Tab bar: the page spans the screen under the bar, the way a UIKit tab's content
@@ -569,6 +578,11 @@ struct MainView: View {
       }
     }
 
+    // tvOS has no navigation title, and this page has no menu row that would name it.
+    if let page = catalog.listPage {
+      result.append(.masthead(id: "list-page-header", TVPageMasthead(style: .collection, title: page.title)))
+    }
+
     if showsSourceConnect {
       result.append(sourceConnectSection)
     }
@@ -578,9 +592,11 @@ struct MainView: View {
     let capsules = catalog.service?.capsules ?? []
     let capsuleSection = capsules.isEmpty ? nil : TVPageSection.chips(
       id: Self.capsulesSectionID, title: nil,
-      chips: capsules.map { TVPageChip(id: $0.id, title: $0.title, systemImage: $0.systemImage) })
+      chips: capsules.map { TVPageChip(id: $0.id, title: $0.title, picture: $0.picture) })
     if let capsuleSection, homeRows.first?.id != HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     for row in homeRows {
+      // Above the feed: nothing stands under it, where a quick Down would stop on it for good.
+      if catalog.feed != nil, row.id == catalog.feed?.rows.first?.id { result.append(footerActionsSection) }
       if row.places != nil {
         if let section = HomeFeedTV.section(for: row, feed: catalog.feed) { result.append(section) }
       } else if row.cards.first?.isLandscape == true {
@@ -596,7 +612,10 @@ struct MainView: View {
         // Poster rails — Watch Now, Movies, Series alike — have no title or year under the art,
         // not even on focus (Sasha, 2026-10-06): that is `TVPageSection.posters`' own caption for
         // a rail. Catalog / collection / profile grids name every cover.
-        result.append(.posters(id: row.id, title: row.title, count: row.count, cards: row.cards))
+        var posters = TVPageSection.posters(id: row.id, title: row.title, count: row.count, cards: row.cards)
+        // tvOS headers are not buttons: the whole list opens from the row's last card.
+        if HomeMix.allCases.contains(where: { $0.rowID == row.id }) { posters = posters.appending(Self.showAllTile) }
+        result.append(posters)
       }
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }
@@ -625,7 +644,14 @@ struct MainView: View {
       }))
     }
 
-    if !homeRows.isEmpty {
+    if let feed = catalog.feed {
+      if feed.didFail, catalog.hasMoreSections {
+        result.append(.chips(id: "home-feed-retry", title: nil, chips: [
+          TVPageChip(id: "footer-load-more", title: "Try Again".localized, systemImage: "arrow.clockwise",
+                     revealsSections: true),
+        ]))
+      }
+    } else if !homeRows.isEmpty {
       result.append(footerActionsSection)
     }
 
@@ -656,7 +682,7 @@ struct MainView: View {
   private var capsuleRow: MediaCapsuleRow? {
     guard let capsules = catalog.service?.capsules, !capsules.isEmpty else { return nil }
     return MediaCapsuleRow(capsules: capsules.map {
-      .init(id: $0.id, title: $0.title, systemImage: $0.systemImage, destination: $0.route)
+      .init(id: $0.id, title: $0.title, image: Image(decorative: $0.picture), destination: $0.route)
     }, afterRow: HomeCatalog.continueWatchingRowID)
   }
 
@@ -680,9 +706,14 @@ struct MainView: View {
     ])
   }
 
+  private static var showAllTile: TVPageTile {
+    TVPageTile(id: "show-all", title: "Search_ShowAll".localized, symbol: "square.grid.2x2",
+               tint: TVUIKitTileArtwork.quietFill(), style: .flat)
+  }
+
   private var footerActionsSection: TVPageSection {
     var chips: [TVPageChip] = []
-    if catalog.hasMoreSections || catalog.isRevealingSections {
+    if catalog.feed == nil, catalog.hasMoreSections || catalog.isRevealingSections {
       chips.append(
         TVPageChip(id: "footer-load-more",
                    title: "Показать ещё секции",
@@ -750,6 +781,11 @@ struct MainView: View {
   }
 
   private var pageTitle: String {
+    if let name = catalog.listPage?.title ?? catalog.service?.title { return name }
+    return sectionTitle
+  }
+
+  private var sectionTitle: String {
     switch tab {
     case .movies: String(localized: "Movies")
     case .series: String(localized: "Series")

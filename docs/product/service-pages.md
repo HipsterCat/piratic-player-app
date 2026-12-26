@@ -6,7 +6,15 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Menu
 
-- On Mac and iPad «Сервисы» stands between Главная and «Каталог». Rows carry the service's own mark.
+- Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, «Не на Кинопабе», Загружено,
+  История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» waits in Edit), Сервисы. No «Коллекции»
+  section: «New Folder» is in Библиотека's header (Sasha, 2026-12-26). Rows carry the service's own mark.
+- iPad with one bookmark folder: «Закладки» is that folder under its name, and «Коллекции» does not repeat it.
+- iPad's sidebar draws a line in place of each group's name: Поиск, Главная, Подписки, Закладки; Сериалы,
+  Фильмы, ТВ (and Весь каталог, Подборки when ticked); the services; the genres; Недосмотрено, Загружено,
+  История; the folders. Edit still ticks and drags inside each group, and the closed top bar still prints
+  the group's name. «Коллекции» keeps its name: its header holds the folders' sort menu
+  (Sasha, 2026-12-25).
 - Which services show and in what order is set in the sidebar's own Edit: a tick and a drag
   (Mac, iPad). There is no separate settings window for it. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
@@ -16,6 +24,11 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
   Весь каталог and Подборки when ticked, Настройки, a divider, the services, a divider, the genres (Аниме first). Подписки, История,
   Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
+- Inside Моё on Apple TV there are as many rows of bookmarks as folders, each with the bookmark symbol
+  and the folder's name, and no «Все закладки» beside them; without a folder the one row is «Закладки»
+  (Sasha, 2026-12-26). «Не на Кинопабе» stays its own row while it has anything.
+  The list lines up with the collapsed menu above it: symbols centred on the screen's side inset, titles
+  under the menu's title, as in the TV app's Library (Sasha, 2026-12-26).
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
 ## Page
@@ -28,6 +41,12 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
 - The rest: the worker's lists of that service; one with no answer in 8 s is left out,
   but while none has answered the page goes on waiting. No Continue Watching.
+
+- MyAnimeList and Shikimori: cards, the banner and the list a shelf opens show that site's own score
+  in place of IMDb and Kinopoisk (Sasha, 2026-12-25); a title it has not scored, or on Shikimori has
+  under 1000 votes for, keeps the usual ones. The score comes in the list's own answer
+  (`ratings.mal`, `ratings.shikimori`), never by a request per card. The same lists on «Аниме» and
+  Главная keep the usual scores. Code: `ServicePage.score(of:)`, `MediaScores.service`.
 
 ## Главная
 
@@ -56,6 +75,9 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
   a genre by decade, a theme, a country and a studio, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.
-- Four rows at a time, asked for before the page's end is seen. A list with no answer in 8 s or with
-  fewer than five titles is left out; when nothing answers, the same rows are asked for again.
+- Four rows at a time, asked for before the page's end is seen, and none waits more than 8 s: a late
+  row is asked for once more further down. A list with fewer than five titles is left out; when
+  nothing answers, the same rows are asked for again.
+- Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on
+  a button. «Новые серии» and «Новинки» end with a «Показать все» card, as headers there are not buttons.
 - iOS 26 draws all rows of a page at once, so there the feed stops at 60.

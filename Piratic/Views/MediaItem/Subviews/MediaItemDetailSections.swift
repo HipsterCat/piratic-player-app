@@ -8400,6 +8400,8 @@ struct MediaItemWhereToWatchSection: View {
   /// allowed to), and doing it.
   var playsInApp: (WatchOffer) -> Bool = { _ in false }
   var playInApp: (WatchOffer) async -> Void = { _ in }
+  /// The service has the series but not the episode Play opens: its card says so.
+  var lacksEpisode: (WatchOffer) -> Bool = { _ in false }
   /// kino.pub itself, where the title plays here (Sasha, 2026-12-01).
   var kinoPub: KinoPubWatchEntry? = nil
   /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title: first
@@ -8563,6 +8565,7 @@ struct MediaItemWhereToWatchSection: View {
       WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
     case .offer(let offer):
       WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id], facts: facts,
+                     lacksEpisode: lacksEpisode(offer),
                      play: playsInApp(offer) ? { await playInApp(offer) } : nil)
     case .filmix:
       // Lampac's copy stands in for ours where it is the better one: its line, its video.
@@ -9608,8 +9611,8 @@ private struct WatchOfferLabel<Logo: View>: View {
           if let facts {
             // What does not fit gives way, as in the list: the voicing, then the studio.
             ViewThatFits(in: .horizontal) {
-              factsLine(facts)
-              factsLine(facts.trimmed(voicing: true))
+              factsLine(facts.namingVoice())
+              factsLine(facts.trimmed(voicing: true).namingVoice())
               factsLine(facts.trimmed(voicing: true, studio: true))
             }
             .transition(.opacity)
@@ -9641,8 +9644,11 @@ private struct WatchOfferCard: View {
   var online: OnlineSearchState? = nil
   /// What it plays, in place of the offer's line.
   var facts: TitlePlaybackFacts? = nil
-  /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to the
-  /// integration. Awaited: the card spins in its corner meanwhile, as kino.pub's does.
+  /// The service has the series but not the episode Play opens.
+  var lacksEpisode = false
+  /// Plays the title in our player (soap4.me, Filmix, Lampac); nil: the card leads to
+  /// signing in, or to the service's page where that is no obstacle. Awaited: the card
+  /// spins in its corner meanwhile, as kino.pub's does.
   var play: (() async -> Void)? = nil
   @Environment(\.openURL) private var openURL
   @Environment(\.dynamicTypeSize) private var typeSize
@@ -9677,7 +9683,13 @@ private struct WatchOfferCard: View {
     WhereToWatchPreferences.isInApp(offer)
   }
 
-  private var inApp: Bool { Self.playsInApp(offer) }
+  /// Signing in is all it lacks to play here. Someone signed in is never sent to Settings
+  /// (Sasha 2026-12-25: «ведет на интеграции... но я залогинен»).
+  private var needsSignIn: Bool {
+    play == nil && offer.provider.id == "soap4me" && !PlaybackResolver.hasSoap4meAccess
+  }
+
+  private var inApp: Bool { Self.playsInApp(offer) && (play != nil || needsSignIn) }
 
   private var kind: BlockCardKind {
     if let play {
@@ -9690,7 +9702,7 @@ private struct WatchOfferCard: View {
         }
       })
     }
-    if inApp { return .interactive(action: openIntegration) }
+    if needsSignIn { return .interactive(action: openIntegration) }
     guard let url = link else { return .flat }
     return .interactive(action: { openURL(url) })
   }
@@ -9702,7 +9714,9 @@ private struct WatchOfferCard: View {
   }
 
   private var caption: Text {
-    switch online {
+    if needsSignIn { return Text("WatchOffer_SignInNeeded") }
+    if lacksEpisode { return Text("VersionPicker_NoEpisode") }
+    return switch online {
     case .checking?: Text("WhereToWatch_Searching")
     case .found(let detail?, _)?: Text(verbatim: detail)
     case .found?: Text(verbatim: WatchOfferText.kind(.free))

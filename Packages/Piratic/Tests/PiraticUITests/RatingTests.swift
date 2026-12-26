@@ -93,6 +93,21 @@ final class RatingTests: XCTestCase {
     XCTAssertEqual(ranked.last?.source, .kinopub)
   }
 
+  /// MyAnimeList's page (Sasha, 2026-12-25): its score alone on cards and the banner,
+  /// whichever of IMDb and Kinopoisk covers show; the title's page keeps its own line.
+  func testServiceScoreStandsAloneOnCards() {
+    var scores = MediaScores(imdb: 8.9, imdbVotes: 88_977, kinopoisk: 8.7, kinopoiskVotes: 49_102)
+    scores.service = .init(source: .myAnimeList, score: 9.24, votes: 963_464)
+    let shown = scores.filteringPosterSources(imdb: true, kinopoisk: false)
+    XCTAssertEqual(shown.heroScores.map(\.source), [.myAnimeList])
+    XCTAssertEqual(shown.heroScores.first?.displayScore, "9.2")
+    XCTAssertEqual(scores.bannerScores().map(\.source), [.myAnimeList])
+    XCTAssertEqual(shown.aggregate?.value ?? 0, 9.24, accuracy: 0.001)
+    XCTAssertEqual(shown.totalVotes, 963_464)
+    XCTAssertEqual(scores.detailLine().map(\.source), [.imdb, .kinopoisk])
+    XCTAssertFalse(scores.filteringPosterSources(imdb: false, kinopoisk: false).hasDisplayableScore)
+  }
+
   func testDetailLineSortsRelayedScoresInByVotes() {
     let scores = MediaScores(imdb: 7.7, imdbVotes: 3_203, tmdb: 7.2, tmdbVotes: 70)
       .adding(extras: [.init(source: .trakt, score: 7.9, votes: 685),

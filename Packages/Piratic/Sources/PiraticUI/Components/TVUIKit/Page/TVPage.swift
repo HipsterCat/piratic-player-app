@@ -240,7 +240,11 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   private func bind(_ controller: TVPageCollectionViewController) {
     controller.pageStyle = UIUserInterfaceStyle(pageScheme)
     controller.accessibilityID = accessibilityID
-    controller.onSelect = onSelect
+    // The banner and the wide cells too: whatever was pressed names its page.
+    controller.onSelect = { [onSelect] section, item in
+      if let card = item.card { ShownCards.shared.note(card) }
+      onSelect(section, item)
+    }
     controller.onChipOption = onChipOption
     controller.onChipSelection = onChipSelection
     controller.onNearEnd = onNearEnd

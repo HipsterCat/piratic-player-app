@@ -95,6 +95,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   public let id: String
   public let title: String
   public let systemImage: String?
+  /// A colour picture in the app's assets instead of the symbol; it keeps its colours under focus.
+  public let picture: String?
   /// When set, the chip is a pull-down: Select opens the system menu (`UIButton.menu`
   /// shown as the primary action) and a pick reports the option's id.
   public let menu: Menu?
@@ -222,6 +224,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   public init(id: String,
               title: String,
               systemImage: String? = nil,
+              picture: String? = nil,
               menu: Menu? = nil,
               isActive: Bool = false,
               isEnabled: Bool = true,
@@ -231,6 +234,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     self.id = id
     self.title = title
     self.systemImage = systemImage
+    self.picture = picture
     self.menu = menu
     self.isActive = isActive
     self.isEnabled = isEnabled
@@ -632,6 +636,14 @@ public struct TVPageSection: Identifiable, Hashable {
     self.omittedCaptionGenreIDs = omittedCaptionGenreIDs
     self.overlayOnFocus = overlayOnFocus
     self.items = items
+  }
+
+  /// The section with a drawn tile after its cards: «Показать все» at the end of a rail.
+  public func appending(_ tile: TVPageTile) -> TVPageSection {
+    TVPageSection(id: id, title: title, count: count, kind: kind, flow: flow, columns: columns, caption: caption,
+                  rows: rows, match: match, loadsMore: loadsMore, showsRating: showsRating, groups: groups,
+                  headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
+                  overlayOnFocus: overlayOnFocus, items: items + [.tile(tile)])
   }
 
   // MARK: - Templates

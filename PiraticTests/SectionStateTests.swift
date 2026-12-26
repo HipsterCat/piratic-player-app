@@ -447,6 +447,38 @@ final class SectionStateTests: XCTestCase {
     XCTAssertTrue(item.isEpisodicType)
   }
 
+  /// A service's row opens a title by its id alone: the page starts from everything its card
+  /// showed, and the worker's row adds ids without taking any of it away («Живая книга»,
+  /// 129694, black from Иви's row, Sasha 2026-12-25).
+  func testAPageOpensOnWhatItsCardShowed() {
+    let poster = "https://example.com/img/poster/by/kinopub/129694?w=500"
+    let card = MediaCard(id: 129_694, posterURL: poster, title: "Живая книга",
+                         scores: MediaScores(imdb: 3.3, imdbVotes: 46), isSeries: true, year: 2026,
+                         originalTitle: "The Living Book")
+    ShownCards.shared.note(card)
+    let opening = MediaItemModel.standIn(for: 129_694, card: ShownCards.shared.card(for: 129_694)!)
+    XCTAssertEqual(opening.title, "Живая книга / The Living Book")
+    XCTAssertEqual(opening.year, 2026)
+    XCTAssertEqual(opening.imdbRating, 3.3)
+    XCTAssertEqual(opening.imdbVotes, 46)
+    XCTAssertEqual(opening.posters.medium, card.coverURL, "the picture the card has in the cache")
+    XCTAssertTrue(opening.isEpisodicType)
+
+    let row = MediaItemModel.standIn(for: 129_694, title: "Живая книга", originalTitle: nil, year: nil,
+                                     isSeries: true, images: TitleImageRoute(baseURL: nil))
+    let laid = MediaItemModel.laid(row, over: opening)
+    XCTAssertEqual(laid.year, 2026)
+    XCTAssertEqual(laid.imdbRating, 3.3)
+    XCTAssertEqual(laid.imdbVotes, 46)
+    XCTAssertEqual(laid.posters.medium, card.coverURL)
+  }
+
+  func testAHistoryCardOpensItsTitleNotItsEpisode() {
+    let card = MediaCard(id: 1, posterURL: "", title: "Купертино · S1 E8", landscapeImageURL: "",
+                         itemID: 128_098, video: 8, season: 1, isSeries: true, isInHistory: true)
+    XCTAssertEqual(MediaItemModel.standIn(for: 128_098, card: card).title, "Купертино")
+  }
+
   /// A row with no kind yet («Видения. Девятый джедай», 125905) is a series by its TMDB id.
   func testAWorkerRowWithoutAKindIsASeriesByItsTMDBID() throws {
     let images = TitleImageRoute(baseURL: nil)

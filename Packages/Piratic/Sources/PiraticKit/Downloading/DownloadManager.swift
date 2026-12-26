@@ -12,12 +12,34 @@ public protocol DownloadManaging {
   func startDownload(url: URL, withMetadata metadata: Meta) -> Download<Meta>
   func removeDownload(for url: URL)
   func completeDownload(_ url: URL)
+  /// The request a file is asked with, its headers added at the last moment.
+  func request(for url: URL, metadata: Meta) -> URLRequest
+}
+
+extension DownloadManaging {
+  public func request(for url: URL, metadata: Meta) -> URLRequest { URLRequest(url: url) }
 }
 
 /// Lets a download's metadata supply a human-readable base filename (no extension), so saved files
 /// read like "Бесстыжие S10E1 (480p).mp4" in the Files app instead of an opaque CDN hash.
 public protocol DownloadFileNaming {
   var downloadFileBaseName: String? { get }
+  /// The ending for a file whose address has none.
+  var downloadFileExtension: String? { get }
+  /// Set when the address leads to the viewer's own server: it stays out of the log, the
+  /// session's resume data (which holds the request with its key) is not kept across launches,
+  /// and the finished file is recorded under this address instead.
+  var downloadRecordURL: URL? { get }
+}
+
+extension DownloadFileNaming {
+  public var downloadFileExtension: String? { nil }
+  public var downloadRecordURL: URL? { nil }
+}
+
+/// An address as the log may show it.
+func loggedDownloadURL(_ url: URL, _ metadata: Any?) -> String {
+  (metadata as? DownloadFileNaming)?.downloadRecordURL?.absoluteString ?? url.absoluteString
 }
 
 /// Main actor: the downloads drive the screens. The session calls its delegate on a
@@ -56,6 +78,21 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// expire after about a day): a fresh link to the same file, or nil when there is none.
   /// The download then starts over from it, on its own.
   public var refreshLink: (@MainActor (_ url: URL, _ metadata: Meta) async -> URL?)?
+
+  /// Headers a file's server wants (its key, a Referer), asked for each request: they are
+  /// never part of the address.
+  public var requestHeaders: (@MainActor (_ url: URL, _ metadata: Meta) -> [String: String])?
+
+  public func request(for url: URL, metadata: Meta) -> URLRequest {
+    var request = URLRequest(url: url)
+    for (name, value) in requestHeaders?(url, metadata) ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
+    return request
+  }
+
+  /// What the log says of an address.
+  private nonisolated func shown(_ url: URL) -> String {
+    loggedDownloadURL(url, activeMetadata.withLock { $0[url] })
+  }
 
   /// Links `refreshLink` gave: refused again, they are not refreshed a second time.
   private var refreshedLinks: Set<URL> = []
@@ -135,7 +172,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       if info.isPaused != true { resumeOnReattach.insert(info.originalURL) }
       observeStateChanges(of: download)
       activeDownloads[info.originalURL] = download
-      Logger.kit.debug("[DOWNLOAD] restored download for: \(info.originalURL) (paused by viewer: \(info.isPaused == true))")
+      Logger.kit.debug("[DOWNLOAD] restored download for: \(self.shown(info.originalURL)) (paused by viewer: \(info.isPaused == true))")
     }
   }
 
@@ -158,7 +195,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
           guard let url = task.originalRequest?.url, let download = self.activeDownloads[url] else { continue }
           download.attach(task)
           adopted.insert(url)
-          Logger.kit.debug("[DOWNLOAD] reattached live task for: \(url)")
+          Logger.kit.debug("[DOWNLOAD] reattached live task for: \(self.shown(url))")
         }
         let toResume = self.resumeOnReattach.subtracting(adopted)
         self.resumeOnReattach = []
@@ -191,7 +228,8 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
 
   private func persist(_ download: Download<Meta>) {
     let info = DownloadControlInfo(originalURL: download.url,
-                                   resumeData: download.resumeData,
+                                   resumeData: (download.metadata as? DownloadFileNaming)?.downloadRecordURL == nil
+                                     ? download.resumeData : nil,
                                    progress: download.progress,
                                    metadata: download.metadata,
                                    isPaused: download.state == .paused)
@@ -210,7 +248,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     // that isn't a 2xx response or is implausibly small for media.
     if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
       let status = http.statusCode
-      Logger.kit.error("[DOWNLOAD] HTTP \(status) for \(sourceURL) — discarding error body")
+      Logger.kit.error("[DOWNLOAD] HTTP \(status) for \(self.shown(sourceURL)) — discarding error body")
       try? FileManager.default.removeItem(at: location)
       let taskID = downloadTask.taskIdentifier
       let retryAfter = Self.retryAfter(http.value(forHTTPHeaderField: "Retry-After"))
@@ -224,7 +262,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     // the file saver handle it (keeps this mockable in tests).
     if let attrs = try? FileManager.default.attributesOfItem(atPath: location.path),
        let fileSize = attrs[.size] as? Int64, fileSize < 100_000 {
-      Logger.kit.error("[DOWNLOAD] file too small (\(fileSize) bytes) for \(sourceURL) — likely an error page, discarding")
+      Logger.kit.error("[DOWNLOAD] file too small (\(fileSize) bytes) for \(self.shown(sourceURL)) — likely an error page, discarding")
       try? FileManager.default.removeItem(at: location)
       DispatchQueue.main.async { self.keepAfterBadAnswer(sourceURL) }
       return
@@ -233,8 +271,9 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     // Prefer a human-readable filename (keeps the source extension); fall back to the URL's last path
     // component. This is what shows in the Files app.
     let filename: String = {
-      let ext = sourceURL.pathExtension
-      if let base = (metadata as? DownloadFileNaming)?.downloadFileBaseName, !base.isEmpty {
+      let naming = metadata as? DownloadFileNaming
+      let ext = sourceURL.pathExtension.isEmpty ? naming?.downloadFileExtension ?? "" : sourceURL.pathExtension
+      if let base = naming?.downloadFileBaseName, !base.isEmpty {
         return ext.isEmpty ? base : "\(base).\(ext)"
       }
       return sourceURL.lastPathComponent
@@ -245,7 +284,8 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       try fileSaver.saveFile(from: location, to: destinationURL)
       Logger.kit.info("[DOWNLOAD] File: \(location) moved to documents folder as \(filename)")
 
-      let fileInfo = DownloadedFileInfo(originalURL: sourceURL, localFilename: filename, downloadDate: Date(), metadata: metadata)
+      let recordURL = (metadata as? DownloadFileNaming)?.downloadRecordURL ?? sourceURL
+      let fileInfo = DownloadedFileInfo(originalURL: recordURL, localFilename: filename, downloadDate: Date(), metadata: metadata)
       database.save(fileInfo: fileInfo)
     } catch {
       Logger.kit.error("[DOWNLOAD] Error during moving file: \(error)")
@@ -270,7 +310,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       guard let download = self.activeDownloads[url] else { return }
       self.serverErrorRetries[url] = nil
       let progress = Float(totalBytesWritten) / Float(totalBytesExpectedToWrite)
-      Logger.kit.debug("[DOWNLOAD] progress for download: \(url), value: \(progress)")
+      Logger.kit.debug("[DOWNLOAD] progress for download: \(self.shown(url)), value: \(progress)")
       // Persist a progress checkpoint (throttled to whole-percent steps) so a partially
       // completed download survives a relaunch without writing the plist on every callback.
       let shouldCheckpoint = Int(progress * 100) != Int(download.progress * 100)
@@ -284,8 +324,10 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
 
   public nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
     guard let error, let url = task.originalRequest?.url else { return }
-    Logger.kit.debug("[DOWNLOAD] Download error for \(url): \(error)")
     let nsError = error as NSError
+    // The error's own text repeats the address.
+    let isPrivate = activeMetadata.withLock { ($0[url] as? DownloadFileNaming)?.downloadRecordURL != nil }
+    Logger.kit.debug("[DOWNLOAD] Download error for \(self.shown(url)): \(isPrivate ? "\(nsError.domain) \(nsError.code)" : "\(error)")")
     let code = nsError.code
     let resumeData = nsError.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
     DispatchQueue.main.async {
@@ -317,7 +359,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     if let status, var delay = Self.serverErrorRetryDelay(status: status, attempt: attempt) {
       if let retryAfter, [429, 503].contains(status) { delay = min(retryAfter, Self.maxRetryAfter) }
       serverErrorRetries[url] = attempt + 1
-      Logger.kit.info("[DOWNLOAD] HTTP \(status): retry \(attempt + 1) in \(Int(delay)) s for \(url)")
+      Logger.kit.info("[DOWNLOAD] HTTP \(status): retry \(attempt + 1) in \(Int(delay)) s for \(self.shown(url))")
       download.awaitingRetry()
       scheduleRetry(url, download, after: delay)
       return
@@ -331,7 +373,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
     // there is none (or that one is refused too) does it go, reported.
     if let status, (400..<500).contains(status) {
       if let refreshLink, !refreshedLinks.contains(url) {
-        Logger.kit.info("[DOWNLOAD] HTTP \(status): asking a fresh link for \(url)")
+        Logger.kit.info("[DOWNLOAD] HTTP \(status): asking a fresh link for \(self.shown(url))")
         download.awaitingRetry()
         let metadata = download.metadata
         Task { @MainActor [weak self, weak download] in
@@ -340,7 +382,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
           guard let self, let download, self.activeDownloads[url] === download,
                 download.state == .inProgress, !download.hasTask else { return }
           if let fresh, fresh != url, self.activeDownloads[fresh] == nil {
-            Logger.kit.info("[DOWNLOAD] fresh link for \(url): \(fresh)")
+            Logger.kit.info("[DOWNLOAD] fresh link for \(self.shown(url)): \(loggedDownloadURL(fresh, metadata))")
             self.refreshedLinks.insert(fresh)
             self.completeDownload(url)
             _ = self.startDownload(url: fresh, withMetadata: download.metadata)
@@ -440,7 +482,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
       let attempt = serverErrorRetries[url, default: 0]
       if let delay = Self.interruptionRetryDelay(attempt: attempt) {
         serverErrorRetries[url] = attempt + 1
-        Logger.kit.info("[DOWNLOAD] interrupted (\(code)): continuing in \(Int(delay)) s for \(url)")
+        Logger.kit.info("[DOWNLOAD] interrupted (\(code)): continuing in \(Int(delay)) s for \(self.shown(url))")
         download.awaitingRetry(resumeData: resumeData)
         scheduleRetry(url, download, after: delay)
         return

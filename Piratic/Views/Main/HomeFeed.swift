@@ -14,6 +14,7 @@ import Observation
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import SwiftUI
 
 @MainActor
 @Observable
@@ -38,18 +39,22 @@ final class HomeFeed {
 
   private(set) var rows: [MediaRow] = []
   private(set) var hasMore = true
+  /// The last ask was answered by nobody.
+  private(set) var didFail = false
   /// What is on the air, by channel; it arrives after the channels do.
   private(set) var schedules: [Int: [EPGProgram]] = [:]
   private var cursors: [String: Cursor] = [:]
 
   @ObservationIgnored private(set) var places: [String: Places] = [:]
-  @ObservationIgnored private(set) var capsuleRoutes: [String: Route] = [:]
+  @ObservationIgnored private(set) var capsules: [String: HomeFeedEntry.Capsule] = [:]
   @ObservationIgnored private var lists: [String: HomeCatalog.GuestList] = [:]
   @ObservationIgnored private var items: [Int: MediaItem] = [:]
   @ObservationIgnored private var calendarIDs: Set<Int> = []
   /// What is still to be shown, in order; nil until the first ask.
   @ObservationIgnored private var entries: [HomeFeedEntry]?
   @ObservationIgnored private var position = 0
+  /// Rows that were late once and stand further down now.
+  @ObservationIgnored private var putOff: Set<String> = []
   @ObservationIgnored private var isGuest = false
   @ObservationIgnored private var digitalOnly = false
   /// Answers asked for before a `reset` belong to a feed that is gone.
@@ -68,6 +73,10 @@ final class HomeFeed {
   }
 
   private static let batch = 4
+  /// How long the page waits for a row, and how many rows later a late one is asked for again
+  /// (its answer is kept by then).
+  private static let patience: Duration = .seconds(8)
+  private static let putOffBy = 8
   /// Fewer titles than this is not a shelf.
   private static let fewestCards = 5
   /// iOS 26's page keeps every row it has made (`MediaRowsView.stack`), so there the feed
@@ -100,7 +109,9 @@ final class HomeFeed {
     cursors = [:]
     schedules = [:]
     places = [:]
-    capsuleRoutes = [:]
+    capsules = [:]
+    putOff = []
+    didFail = false
     lists = [:]
     items = [:]
     calendarIDs = []
@@ -143,16 +154,29 @@ final class HomeFeed {
       return nil
     }
     // Nothing waits for a service that is slow: its row is left out.
-    async let openings = HomeCatalog.openings(of: asked, hasRows: true, digitalOnly: digitalOnly, lookup: lookup)
-    var made: [Int: MediaRow] = [:]
-    for (index, entry) in next.enumerated() {
-      if let row = await placesRow(for: entry, lookup: lookup) { made[index] = row }
-      guard current == generation else { return false }
+    async let openings = HomeCatalog.openings(of: asked, hasRows: true, digitalOnly: digitalOnly, limitsAll: true, lookup: lookup)
+    let drawn = next.enumerated().compactMap { index, entry -> (index: Int, row: Task<PlacesRow?, Never>)? in
+      if case .list = entry.kind { return nil }
+      return (index, Task { await Self.inTime { await self.placesRow(for: entry, lookup: lookup) } ?? nil })
     }
     let answers = await openings
+    var made: [Int: MediaRow] = [:]
+    var found: [PlacesRow] = []
+    for (index, task) in drawn {
+      guard let answer = await task.value else { continue }
+      made[index] = answer.row
+      found.append(answer)
+    }
     guard current == generation, !Task.isCancelled else { return false }
-    // The network is gone, not these lists.
-    if !asked.isEmpty, answers.isEmpty, made.isEmpty { return false }
+    // The network is gone, not these rows.
+    didFail = answers.isEmpty && made.isEmpty
+    if didFail { return false }
+    for answer in found {
+      places[answer.row.id] = answer.places
+      for capsule in answer.capsules { capsules[capsule.id] = capsule }
+      if case .calendar = answer.kind { calendarIDs = Set(answer.row.cards.map(\.id)) }
+      if case .channels(let channels) = answer.places { loadSchedules(of: channels) }
+    }
 
     for (index, list) in asked {
       guard let opening = answers[index] else { continue }
@@ -168,48 +192,77 @@ final class HomeFeed {
                              destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true))
       seedPage(of: list, cards: found.map(\.card))
     }
+    // Late, not empty: once more further down.
+    let late = next.enumerated().filter { index, entry in
+      made[index] == nil && answers[index] == nil && putOff.insert(entry.id).inserted
+    }.map(\.element)
     position += next.count
+    if !late.isEmpty {
+      self.entries?.insert(contentsOf: late, at: min(position + Self.putOffBy, entries.count))
+    }
     let fresh = made.sorted { $0.key < $1.key }.map(\.value)
     if !fresh.isEmpty {
       let above = (head + rows).suffix(6)
       rows += HomeCatalog.withoutRepeats(above + fresh).suffix(fresh.count)
     }
-    if position >= entries.count || rows.count >= Self.mostRows { hasMore = false }
+    if position >= (self.entries?.count ?? 0) || rows.count >= Self.mostRows { hasMore = false }
     return true
   }
 
-  private func placesRow(for entry: HomeFeedEntry, lookup: CatalogTitlesClient) async -> MediaRow? {
-    func row(_ content: Places, title: String, destination: Route? = nil) -> MediaRow {
-      places[entry.id] = content
-      return MediaRow(id: entry.id, title: title, cards: [], destination: destination, places: .drawnByPage)
+  /// A row that is not a list, with what is kept for it once the page takes it.
+  @MainActor
+  private struct PlacesRow {
+    let kind: HomeFeedEntry.Kind
+    let row: MediaRow
+    var places: Places?
+    var capsules: [HomeFeedEntry.Capsule] = []
+  }
+
+  /// The work's answer, or nil once the page has waited enough; the work goes on and its
+  /// answers stay in the metadata cache.
+  private static func inTime<Value: Sendable>(_ work: @escaping @MainActor () async -> Value) async -> Value? {
+    let (answers, answer) = AsyncStream.makeStream(of: Value?.self)
+    Task { answer.yield(await work()) }
+    let clock = Task {
+      try? await Task.sleep(for: patience)
+      answer.yield(nil)
+    }
+    defer { clock.cancel() }
+    for await value in answers { return value }
+    return nil
+  }
+
+  private func placesRow(for entry: HomeFeedEntry, lookup: CatalogTitlesClient) async -> PlacesRow? {
+    func row(_ content: Places, title: String, destination: Route? = nil) -> PlacesRow {
+      PlacesRow(kind: entry.kind,
+                row: MediaRow(id: entry.id, title: title.localized, cards: [], destination: destination,
+                              places: .drawnByPage),
+                places: content)
     }
     switch entry.kind {
     case .list:
       return nil
     case .capsules(let titleKey, let capsules):
-      for capsule in capsules { capsuleRoutes[capsule.id] = capsule.route }
-      return MediaRow(id: entry.id, title: titleKey.localized, cards: [],
-                      places: .capsules(capsules.map {
-                        .init(id: $0.id, title: $0.title, systemImage: nil, destination: $0.route)
-                      }))
+      let row = MediaRow(id: entry.id, title: titleKey.localized, cards: [], places: .capsules(capsules.map {
+        .init(id: $0.id, title: $0.title, image: $0.picture.map { Image(decorative: $0) }, destination: $0.route)
+      }))
+      return PlacesRow(kind: entry.kind, row: row, capsules: capsules)
     case .calendar:
-      return await calendarRow(id: entry.id, lookup: lookup)
+      return await calendarRow(id: entry.id, lookup: lookup).map { PlacesRow(kind: entry.kind, row: $0) }
     case .services:
-      let services = await services(lookup: lookup)
-      return row(.services(services), title: "HomeFeed_Services".localized)
+      return row(.services(await services(lookup: lookup)), title: "HomeFeed_Services")
     case .streaming:
-      return row(.streaming(StreamingService.all), title: "Service_Streaming".localized)
+      return row(.streaming(StreamingService.all), title: "Service_Streaming")
     case .studios(let ids):
       let hubs = await studios(ids, lookup: lookup)
-      return hubs.isEmpty ? nil : row(.studios(hubs), title: "HomeFeed_Studios".localized)
+      return hubs.isEmpty ? nil : row(.studios(hubs), title: "HomeFeed_Studios")
     case .people:
       let people = await lookup.searchTrending()?.people ?? []
       guard !people.isEmpty else { return nil }
-      return row(.people(people.map { TitleSearch.person($0, images: metadata.images) }), title: "HomeFeed_People".localized)
+      return row(.people(people.map { TitleSearch.person($0, images: metadata.images) }), title: "HomeFeed_People")
     case .channels:
       let channels = await channels()
-      return channels.isEmpty ? nil : row(.channels(channels), title: "HomeFeed_OnTV".localized,
-                                            destination: .homePlace(.tv))
+      return channels.isEmpty ? nil : row(.channels(channels), title: "HomeFeed_OnTV", destination: .homePlace(.tv))
     }
   }
 
@@ -220,7 +273,6 @@ final class HomeFeed {
     await calendar.refresh(cards: isGuest ? [] : followed, client: lookup)
     let cards = calendar.cards(following: isGuest ? [] : followed, images: metadata.images)
     guard !cards.isEmpty else { return nil }
-    calendarIDs = Set(cards.map(\.id))
     return MediaRow(id: id, title: "Library_Calendar".localized, cards: cards, destination: Route.calendar)
   }
 
@@ -254,18 +306,19 @@ final class HomeFeed {
   private func channels() async -> [TVChannel] {
     let own = TVSourceStore.shared.channelSources.flatMap { TVSourceStore.shared.channels[$0.id] ?? [] }
     let kinopub = isGuest ? [] : (try? await contentService.fetchTVChannels()) ?? []
-    let shown = Array((kinopub + own).filter { !$0.stream.isEmpty }.prefix(HomeCatalog.shelfPageSize * 2))
-    let listed = shown.filter { !TVSourceStore.isOwn($0) }
-    if !listed.isEmpty {
-      // The guide is slow the first time; the channels do not wait for it.
-      tasks["schedules"]?.cancel()
-      tasks["schedules"] = Task { [weak self] in
-        let guide = await EPGServiceImpl.shared.schedules(for: listed)
-        guard !Task.isCancelled else { return }
-        self?.schedules = guide
-      }
+    return Array((kinopub + own).filter { !$0.stream.isEmpty }.prefix(HomeCatalog.shelfPageSize * 2))
+  }
+
+  /// The guide is slow the first time; the channels do not wait for it.
+  private func loadSchedules(of channels: [TVChannel]) {
+    let listed = channels.filter { !TVSourceStore.isOwn($0) }
+    guard !listed.isEmpty else { return }
+    tasks["schedules"]?.cancel()
+    tasks["schedules"] = Task { [weak self] in
+      let guide = await EPGServiceImpl.shared.schedules(for: listed)
+      guard !Task.isCancelled else { return }
+      self?.schedules = guide
     }
-    return shown
   }
 
   func onAir(_ channel: TVChannel, at date: Date) -> EPGProgram? {

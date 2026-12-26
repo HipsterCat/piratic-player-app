@@ -570,7 +570,11 @@ class HomeCatalog {
   /// The next few shelves, and more while the foot stays in view: a batch whose
   /// shelves are empty or off the iPhone (live TV) adds nothing that would push it away.
   func loadMoreSections() {
-    guard !isRevealingSections, hasMoreSections else { return }
+    guard hasMoreSections else { return }
+    guard !isRevealingSections else {
+      wantsMoreSections = true
+      return
+    }
     isRevealingSections = true
     revealTask?.cancel()
     revealGeneration += 1
@@ -584,6 +588,7 @@ class HomeCatalog {
         }
       }
       var before: Int
+      var pause = Self.shortestPause
       repeat {
         before = pageRows.count
         if hasMoreOwnSections {
@@ -591,16 +596,29 @@ class HomeCatalog {
           Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
           await fetch()
         } else if let feed {
-          // Nothing answered: the foot coming back into view asks again.
           guard await feed.loadNext(under: rows, besides: serviceListPaths, isGuest: isGuest,
-                                    digitalOnly: digitalOnly) else { break }
+                                    digitalOnly: digitalOnly) else {
+            // Nothing answered. While the foot is looked at it asks again, more and more seldom.
+            guard sectionsFootVisible, hasMoreSections else { break }
+            try? await Task.sleep(for: pause)
+            pause = min(pause * 2, Self.longestPause)
+            continue
+          }
+          pause = Self.shortestPause
         }
+        // Asks made before these rows came are answered by them.
+        wantsMoreSections = false
         guard hasMoreSections, !Task.isCancelled else { break }
         // Let the new rows lay out, so the foot has moved off screen if they push it.
         try? await Task.sleep(for: .milliseconds(250))
-      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || pageRows.count == before)
+      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || wantsMoreSections || pageRows.count == before)
     }
   }
+
+  /// Rows near the page's end came on screen while the ones before them were being added.
+  @ObservationIgnored private var wantsMoreSections = false
+  private static let shortestPause: Duration = .seconds(3)
+  private static let longestPause: Duration = .seconds(30)
 
   /// How many rows from the page's end the next ones are asked for.
   private static let rowsAhead = 3
@@ -3288,11 +3306,16 @@ class HomeCatalog {
     let reachedEnd: Bool
   }
 
-  /// The guest rows on screen by list path.
+  /// The guest rows on screen by `seedKey`.
   private(set) static var guestListSeeds: [String: GuestListSeed] = [:]
 
   /// A row of the feed hands its page what it holds (`HomeFeed.seedPage`).
   static func seedListPage(_ path: String, _ seed: GuestListSeed?) { guestListSeeds[path] = seed }
+
+  /// A list on its service's page and the same list on a common one hold different scores.
+  static func seedKey(_ path: String, scoredBy: ServicePage?) -> String {
+    scoredBy.map { "\(path)#\($0.rawValue)" } ?? path
+  }
 
   /// The row as drawn, then the titles of it that the hero shows instead: the page starts
   /// with what the row starts with and still holds the whole list.
@@ -3391,17 +3414,18 @@ class HomeCatalog {
       // The trailers hand their page the cards as they are fetched (`seedTrailersPage`).
       guard let list = serviceLists.first(where: { $0.id == row.id }), !list.isTrailers,
             !row.cards.isEmpty else { continue }
+      let key = Self.seedKey(list.path, scoredBy: list.scoredBy)
       // With kino.pub the row holds its own cards, which have no item for the page to list:
       // the page asks for the list itself, in the same order.
       guard isGuest else {
-        Self.guestListSeeds[list.path] = nil
+        Self.guestListSeeds[key] = nil
         continue
       }
       let cards = Self.guestSeedCards(shown: shownByID[row.id] ?? [], all: row.cards)
       var items: [Int: MediaItem] = [:]
       for card in cards { items[card.id] = guestItems[card.id] }
       let cursor = cursors[row.id]
-      Self.guestListSeeds[list.path] = GuestListSeed(cards: cards, items: items,
+      Self.guestListSeeds[key] = GuestListSeed(cards: cards, items: items,
                                                      nextPage: (cursor?.loaded ?? 1) + 1,
                                                      reachedEnd: list.coming || (cursor.map { !$0.hasMore && $0.loaded < Self.guestLastPage } ?? false))
     }
@@ -3428,7 +3452,8 @@ class HomeCatalog {
       return serviceLists.prefix(visibleSectionLimit).filter { !$0.isTrailers }.map { list in
         let title = list.titleKey.localized
         return MediaRow(id: list.id, title: title, cards: [],
-                        destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true),
+                        destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true,
+                                                    scoredBy: list.scoredBy),
                         isPlaceholder: true)
       }
     }
@@ -3498,7 +3523,7 @@ class HomeCatalog {
   /// out. Only once there is something to show, though: while every list is late the page
   /// goes on waiting for the first of them instead of offering Retry.
   nonisolated static func openings(of lists: [(index: Int, list: GuestList)], hasRows: Bool,
-                                           digitalOnly: Bool,
+                                           digitalOnly: Bool, limitsAll: Bool = false,
                                            lookup: CatalogTitlesClient) async -> [Int: ListOpening] {
     enum Event: Sendable {
       case answer(Int, ListOpening?)
@@ -3518,7 +3543,7 @@ class HomeCatalog {
     defer { clock.cancel() }
 
     var waiting = Set(lists.map(\.index))
-    let limited = Set(lists.filter { $0.list.path.hasPrefix("v1/lists/") }.map(\.index))
+    let limited = Set(lists.filter { limitsAll || $0.list.path.hasPrefix("v1/lists/") }.map(\.index))
     var hasRows = hasRows
     var isTimeUp = false
     var out: [Int: ListOpening] = [:]
@@ -3617,7 +3642,7 @@ class HomeCatalog {
                               destination: Self.trailersPage(title: title)))
         continue
       }
-      let entries = listEntries(answered.shown, images: images)
+      let entries = listEntries(answered.shown, images: images, scoredBy: list.scoredBy)
       for entry in entries { items[entry.card.id] = entry.item }
       // The rail pages on like the opened list (`GuestListView`): one TMDB page is 20,
       // and after the hero's six and the unreleased ones the trending rail was ~11
@@ -3629,7 +3654,8 @@ class HomeCatalog {
       }
       // The header opens the whole list, page after page (`GuestListView`).
       built.append(MediaRow(id: list.id, title: title, cards: entries.map(\.card),
-                            destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true)))
+                            destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true,
+                                                    scoredBy: list.scoredBy)))
     }
     // Signed in while the lists were out: kino.pub's rows win.
     guard !Task.isCancelled,
@@ -3691,7 +3717,8 @@ class HomeCatalog {
       cursors[rowID]?.didFail = false
       if answer.isLast { cursors[rowID]?.total = page }
       let seen = Set(row.cards.map(\.id))
-      let fresh = listEntries(Self.guestShown(answer.titles, coming: false, digitalOnly: digitalOnly), images: images)
+      let fresh = listEntries(Self.guestShown(answer.titles, coming: false, digitalOnly: digitalOnly), images: images,
+                              scoredBy: list.scoredBy)
         .filter { !seen.contains($0.card.id) }
       if !fresh.isEmpty {
         for entry in fresh { guestItems[entry.card.id] = entry.item }
@@ -3936,15 +3963,16 @@ class HomeCatalog {
   /// kino.pub's own card (its page, menu and marks; no stand-in item), as in search
   /// (`UnifiedSearch`).
   private func listEntries(_ titles: [CatalogTitlesClient.ListTitle],
-                           images: TitleImageRoute) -> [(card: MediaCard, item: MediaItem?)] {
-    Self.listEntries(titles, images: images, isGuest: isGuest)
+                           images: TitleImageRoute,
+                           scoredBy: ServicePage? = nil) -> [(card: MediaCard, item: MediaItem?)] {
+    Self.listEntries(titles, images: images, isGuest: isGuest, scoredBy: scoredBy)
   }
 
   static func listEntries(_ titles: [CatalogTitlesClient.ListTitle], images: TitleImageRoute,
-                          isGuest: Bool) -> [(card: MediaCard, item: MediaItem?)] {
+                          isGuest: Bool, scoredBy: ServicePage? = nil) -> [(card: MediaCard, item: MediaItem?)] {
     var seen = Set<Int>()
     return titles.map { title -> (card: MediaCard, item: MediaItem?) in
-      let entry = guestEntry(title, images: images)
+      let entry = guestEntry(title, images: images, scoredBy: scoredBy)
       guard !isGuest else { return (entry.card, entry.item) }
       if let id = title.row?.sources.kinopub { return (kinopubCard(entry.card, id: id, images: images), nil) }
       return (entry.card, entry.item)
@@ -3972,8 +4000,9 @@ class HomeCatalog {
   /// URL: the page opens on the picture already in the image cache, not on a second
   /// download of the same poster from another address.
   static func guestEntry(_ title: CatalogTitlesClient.ListTitle,
-                         images: TitleImageRoute) -> (card: MediaCard, item: MediaItem) {
-    let card = guestCard(title, images: images)
+                         images: TitleImageRoute,
+                         scoredBy: ServicePage? = nil) -> (card: MediaCard, item: MediaItem) {
+    let card = guestCard(title, images: images, scoredBy: scoredBy)
     let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
     // The page opens knowing whether it is out (`ExternalTitle.releasedHints`).
     if title.releaseDay != nil {
@@ -4001,21 +4030,24 @@ class HomeCatalog {
 
   /// A TMDB list title as a card: its page is `ExternalTitle`'s, its poster the worker's
   /// route by TMDB id (Russian first, as every poster), TMDB's own as a fallback.
-  static func guestCard(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute) -> MediaCard {
+  static func guestCard(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute,
+                        scoredBy: ServicePage? = nil) -> MediaCard {
     let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
     let poster = images.url(.poster, tmdb: title.key, width: PersonFilmography.posterPixelWidth)?
       .absoluteString
       ?? title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" }
       ?? ""
+    // Our rows bring every score the worker holds (piratic-watch src/rows.js).
+    var scores = MediaScores(imdb: title.row?.ratings["imdb"]?.value, imdbVotes: title.row?.ratings["imdb"]?.votes,
+                             kinopoisk: title.row?.ratings["kinopoisk"]?.value,
+                             kinopoiskVotes: title.row?.ratings["kinopoisk"]?.votes,
+                             tmdb: title.voteAverage, tmdbVotes: title.voteCount)
+    scores.service = scoredBy?.score(of: title)
     var card = MediaCard(
       id: external.itemID,
       posterURL: poster,
       title: title.title,
-      // Our rows bring every score the worker holds (piratic-watch src/rows.js).
-      scores: MediaScores(imdb: title.row?.ratings["imdb"]?.value, imdbVotes: title.row?.ratings["imdb"]?.votes,
-                          kinopoisk: title.row?.ratings["kinopoisk"]?.value,
-                          kinopoiskVotes: title.row?.ratings["kinopoisk"]?.votes,
-                          tmdb: title.voteAverage, tmdbVotes: title.voteCount),
+      scores: scores,
       isSeries: title.isSeries,
       year: title.year,
       primaryAction: .openDetail,

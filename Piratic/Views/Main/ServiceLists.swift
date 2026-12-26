@@ -19,6 +19,9 @@ extension HomeCatalog {
     /// «Скоро»: only what is still to come, soonest first. Every other list leaves those
     /// out (Sasha, 2026-12-04: an Avengers months away topped «Популярное»).
     var coming = false
+    /// The service whose own score its cards show: its page's shelves, not the same list
+    /// standing among other services' on a common page.
+    var scoredBy: ServicePage? = nil
     /// Only what cinemas show now: with «digital releases only» there is nothing in it.
     var isInCinemas: Bool { path.hasPrefix("movie/now_playing") }
 

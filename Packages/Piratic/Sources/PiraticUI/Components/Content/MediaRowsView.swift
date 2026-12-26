@@ -105,18 +105,20 @@ public struct MediaTileRow {
 public struct MediaCapsuleRow {
   public struct Capsule: Identifiable, Equatable {
     public static func == (lhs: Capsule, rhs: Capsule) -> Bool {
-      lhs.id == rhs.id && lhs.title == rhs.title && lhs.systemImage == rhs.systemImage
+      lhs.id == rhs.id && lhs.title == rhs.title
     }
 
     public let id: String
     public let title: String
-    public let systemImage: String?
+    /// A colour picture before the name, drawn as tall as a line of it. Nil: the name
+    /// alone (a tag's begins with its emoji).
+    public let image: Image?
     public let destination: any Hashable
 
-    public init(id: String, title: String, systemImage: String?, destination: any Hashable) {
+    public init(id: String, title: String, image: Image?, destination: any Hashable) {
       self.id = id
       self.title = title
-      self.systemImage = systemImage
+      self.image = image
       self.destination = destination
     }
   }
@@ -132,30 +134,55 @@ public struct MediaCapsuleRow {
 }
 
 #if !os(tvOS)
-/// `MediaCapsuleRow` as the App Store's row of light capsules, each as wide as its name.
+/// `MediaCapsuleRow` as the App Store's row of categories: glass capsules, each with a
+/// colour picture and as wide as its name (Sasha, 2026-12-26).
 private struct MediaCapsuleShelf: View {
   let row: MediaCapsuleRow
   let inset: CGFloat
 
   var body: some View {
-    BlockRail(inset: inset, spacing: 10, snapLimit: .never) {
+    BlockRail(inset: inset, spacing: 10, snapLimit: .never, compactArrows: true) {
       ForEach(row.capsules) { capsule in
         NavigationLink(value: capsule.destination) {
-          Group {
-            if let systemImage = capsule.systemImage {
-              Label(capsule.title, systemImage: systemImage)
-            } else {
-              Text(verbatim: capsule.title)
-            }
+          HStack(spacing: 8) {
+            capsule.image?
+              .resizable()
+              .scaledToFit()
+              .frame(height: pictureHeight)
+            Text(verbatim: capsule.title)
           }
-          .font(.subheadline.weight(.semibold))
           .fixedSize()
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        .buttonStyle(MediaCapsuleStyle())
       }
     }
+  }
+
+#if os(macOS)
+  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 18
+#else
+  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 21
+#endif
+}
+
+/// One capsule of the row. The glass surface itself: on the Mac `.buttonStyle(.glass)` over
+/// a page is a flat grey slab. The padding is inside, so the whole capsule takes the click.
+private struct MediaCapsuleStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+#if os(macOS)
+      .font(.body.weight(.semibold))
+      .padding(.horizontal, 13)
+      .padding(.vertical, 8)
+#else
+      .font(.body.weight(.medium))
+      .padding(.horizontal, 14)
+      .padding(.vertical, 9)
+#endif
+      .foregroundStyle(.primary)
+      .contentShape(.capsule)
+      .piraticGlass(in: .capsule, interactive: true)
+      .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 

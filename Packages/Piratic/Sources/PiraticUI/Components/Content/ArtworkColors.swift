@@ -244,10 +244,12 @@ public struct ArtworkMesh: Equatable, Sendable {
     }
     let mean = max(Self.mean(vivid), 0.001)
     let gain = min(2.5, min(max(mean, 0.17), 0.26) / mean)
-    let ceiling = increasedContrast ? 0.2 : 0.36
+    // Measured as contrast is, not by `luminance`: a red passes for darker than it is there,
+    // and the grey words over «The Grand Budapest Hotel» stood at 2.5:1.
+    let ceiling = increasedContrast ? 0.03 : 0.042
     return vivid.map { cell in
       let lit = cell.mapped { min(1, $0 * gain) }
-      let cut = min(1, ceiling / max(lit.luminance, 0.001))
+      let cut = min(1, pow(ceiling / max(lit.contrastLuminance, 0.0001), 1 / 2.4))
       return lit.mapped { $0 * cut }
     }
   }
@@ -267,6 +269,16 @@ struct ArtworkMeshView: View {
         .map { Color(red: $0.red, green: $0.green, blue: $0.blue) },
       smoothsColors: true
     )
+  }
+}
+
+extension ArtworkColors.RGB {
+  /// WCAG's relative luminance, on linear light: what a contrast ratio is made of.
+  var contrastLuminance: Double {
+    func linear(_ value: Double) -> Double {
+      value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
   }
 }
 

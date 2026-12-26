@@ -18,7 +18,9 @@ import SwiftUI
 enum HomeFeedTV {
   static func section(for row: MediaRow, feed: HomeFeed?) -> TVPageSection? {
     if case .capsules(let capsules) = row.places {
-      return .chips(id: row.id, title: row.title, chips: capsules.map { TVPageChip(id: $0.id, title: $0.title) })
+      return .chips(id: row.id, title: row.title, chips: capsules.map {
+        TVPageChip(id: $0.id, title: $0.title, picture: feed?.capsules[$0.id]?.picture)
+      })
     }
     guard let feed, let places = feed.places[row.id] else { return nil }
     switch places {
@@ -57,7 +59,7 @@ enum HomeFeedTV {
   static func route(for item: TVPageItem, in rowID: String, feed: HomeFeed) -> Route? {
     switch (item, feed.places[rowID]) {
     case (.chip(let chip), _):
-      return feed.capsuleRoutes[chip.id]
+      return feed.capsules[chip.id]?.route
     case (.tile(let tile), .services(let services)):
       return services.first { $0.id == tile.id && !$0.needsConnecting }.map { .homePlace(.service($0.page)) }
     case (.tile(let tile), .streaming(let services)):

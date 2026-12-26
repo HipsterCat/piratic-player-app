@@ -15,6 +15,8 @@ struct HomeFeedEntry: Identifiable {
   struct Capsule {
     let id: String
     let title: String
+    /// Its colour picture in Assets › GenreColors.
+    var picture: String?
     let route: Route
   }
 
@@ -130,9 +132,20 @@ struct HomeFeedEntry: Identifiable {
   }
 
   private static func genreCapsules() -> HomeFeedEntry? {
-    let hubs = GenreVocabulary.tmdbGenres.compactMap(CatalogHub.init(genre:))
-    return hubs.isEmpty ? nil : HomeFeedEntry("genres", .capsules(titleKey: "SidebarGenres", hubs.map(capsule)))
+    let genres = GenreVocabulary.tmdbGenres.filter { drawnGenres.contains($0.id) }.compactMap { genre in
+      CatalogHub(genre: genre).map {
+        Capsule(id: idPrefix + "genre-\(genre.id)", title: $0.name,
+                picture: "genre_color_" + genre.id.replacingOccurrences(of: "-", with: ""), route: .hub($0))
+      }
+    }
+    return genres.isEmpty ? nil : HomeFeedEntry("genres", .capsules(titleKey: "SidebarGenres", genres))
   }
+
+  /// The genres with a colour picture, by our ids.
+  private static let drawnGenres: Set<String> = [
+    "action", "adventure", "biography", "comedy", "crime", "drama", "family", "fantasy", "history",
+    "horror", "mystery", "romance", "sci-fi", "sport", "supernatural", "thriller", "war", "western",
+  ]
 
   private static func countryCapsules() -> HomeFeedEntry? {
     HomeFeedEntry("countries", .capsules(titleKey: "HomeFeed_Countries", (["US", "RU"] + countries).map {
