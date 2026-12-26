@@ -18,24 +18,54 @@ enum TVRestingButtonFill {
   static func opacity(highContrast: Bool) -> CGFloat { highContrast ? 0.45 : 0.25 }
 }
 
-extension UIButton {
-  /// Installs the resting fill; the system's own colours come back under focus and in dark.
-  /// `keepsSystemLook` leaves a button alone, such as a picked filter's white capsule.
-  func wearRestingFillInLight(keepsSystemLook: @escaping @MainActor () -> Bool = { false }) {
-    configurationUpdateHandler = { button in
-      guard var configuration = button.configuration else { return }
-      let traits = button.traitCollection
-      let rests = traits.userInterfaceStyle == .light && !button.isFocused && !keepsSystemLook()
-      configuration.background.backgroundColor = rests
-        ? UIColor.black.withAlphaComponent(TVRestingButtonFill.opacity(highContrast: traits.accessibilityContrast == .high))
-        : nil
-      configuration.baseForegroundColor = rests ? UIColor.black.withAlphaComponent(button.isEnabled ? 1 : 0.4) : nil
-      button.configuration = configuration
+/// Lays the fill on one button and gives the system's background back. That one has to be
+/// kept: `backgroundColor = nil` is the tint colour, not the style's own fill, and turned
+/// dark buttons solid white on tvOS 26.5.
+@MainActor
+final class TVRestingFill {
+  private weak var button: UIButton?
+  private let keepsSystemLook: @MainActor () -> Bool
+  /// The style's own look, taken off the configuration before the fill goes on.
+  private var system: (background: UIBackgroundConfiguration, ink: UIColor?)?
+
+  /// `keepsSystemLook` leaves the button alone, such as a picked filter's white capsule.
+  init(_ button: UIButton, keepsSystemLook: @escaping @MainActor () -> Bool = { false }) {
+    self.button = button
+    self.keepsSystemLook = keepsSystemLook
+    button.configurationUpdateHandler = { [weak self] _ in self?.update() }
+    button.registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { [weak self] (_: UIButton, _) in
+      self?.update()
     }
-    registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (button: UIButton, _) in
-      button.setNeedsUpdateConfiguration()
-    }
+    update()
   }
+
+  /// Call after giving the button a whole new configuration: the handler alone ran only
+  /// at the next change of state, so header pills stood white until focused once.
+  func update() {
+    guard let button, var configuration = button.configuration else { return }
+    let traits = button.traitCollection
+    let wears = Self.fills.contains { $0 == configuration.background.backgroundColor }
+    guard traits.userInterfaceStyle == .light, !button.isFocused, !keepsSystemLook() else {
+      guard wears, let system else { return }
+      configuration.background = system.background
+      configuration.baseForegroundColor = system.ink
+      button.configuration = configuration
+      return
+    }
+    let fill = traits.accessibilityContrast == .high ? Self.fills[1] : Self.fills[0]
+    let ink = button.isEnabled ? Self.ink : Self.disabledInk
+    guard configuration.background.backgroundColor != fill || configuration.baseForegroundColor != ink else { return }
+    if !wears { system = (configuration.background, configuration.baseForegroundColor) }
+    configuration.background.backgroundColor = fill
+    configuration.baseForegroundColor = ink
+    button.configuration = configuration
+  }
+
+  private static let fills = [false, true].map {
+    UIColor.black.withAlphaComponent(TVRestingButtonFill.opacity(highContrast: $0))
+  }
+  private static let ink = UIColor.black
+  private static let disabledInk = UIColor.black.withAlphaComponent(0.4)
 }
 
 public extension View {

@@ -593,6 +593,7 @@ class TVPageMenuButton: UIButton {
 @MainActor
 final class TVPageChipView: UIView {
   private let button = TVPageMenuButton(configuration: .bordered())
+  private lazy var restingFill = TVRestingFill(button) { [weak self] in self?.chip?.isActive == true }
   var onSelect: (() -> Void)?
   var onOption: ((String) -> Void)?
   var onSelection: ((Set<String>) -> Void)?
@@ -607,7 +608,6 @@ final class TVPageChipView: UIView {
     super.init(frame: frame)
     button.translatesAutoresizingMaskIntoConstraints = false
     button.addAction(UIAction { [weak self] _ in self?.onSelect?() }, for: .primaryActionTriggered)
-    button.wearRestingFillInLight(keepsSystemLook: { [weak self] in self?.chip?.isActive == true })
     button.onMenuWillShow = { [weak self] in self?.menuWillShow() }
     button.onMenuDidEnd = { [weak self] in self?.menuDidEnd() }
     addSubview(button)
@@ -620,6 +620,7 @@ final class TVPageChipView: UIView {
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TVPageChipView, _) in
       guard let chip = view.chip else { return }
       view.button.configuration = Self.configuration(for: chip)
+      view.restingFill.update()
     }
   }
 
@@ -635,6 +636,7 @@ final class TVPageChipView: UIView {
     self.chip = chip
     button.configuration = Self.configuration(for: chip)
     button.isEnabled = chip.isEnabled
+    restingFill.update()
     button.accessibilityLabel = chip.showsTitle ? nil : chip.title
     if let menu = chip.menu {
       draft = menu.selectedIDs
@@ -699,7 +701,7 @@ final class TVPageChipView: UIView {
   /// System tvOS buttons. `.gray()` is white on white in light mode on a real Apple TV.
   /// An active filter is the filled one (`.borderedProminent`); the rest are
   /// `.bordered`. Focus, fill and padding stay the system's, except the fill at rest in
-  /// light mode (`wearRestingFillInLight`).
+  /// light mode (`TVRestingFill`).
   /// The title is `.body`, so the button's own height follows Dynamic Type. No fixed
   /// insets and no fixed symbol point size: both would pin the row.
   static func configuration(for chip: TVPageChip) -> UIButton.Configuration {
