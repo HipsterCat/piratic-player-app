@@ -2181,7 +2181,8 @@ struct FilterCatalogTabView: View {
     let filters = TVSearchFilters.row(catalog: catalog, searching: false)
     let cards = catalog.items.map { MediaCard($0) }
     if cards.isEmpty {
-      return catalog.isLoading
+      // Empty cards on the page would hide `tvStatus`: a hung first page loads for minutes.
+      return catalog.isLoading && !authState.isKinopubOut
         ? [filters, .placeholder(id: "browse", title: nil, kind: .poster, columns: 6, flow: .grid)]
         : [filters]
     }

@@ -432,7 +432,9 @@ struct LibraryShellView: View {
     let actions = libraryHeaderActions
     guard !cards.isEmpty else {
       // The rest of the pages may still hold a match (`loadRemainingPagesForFilter`).
-      let empty = catalog.isLoading || catalog.isLoadingMore
+      // Not while Кинопаб is silent: empty cards on the page would hide `libraryStatus`.
+      let isSilent = authState.isKinopubOut && !catalog.isLocal
+      let empty = (catalog.isLoading || catalog.isLoadingMore) && !isSilent
         ? TVPageSection.placeholder(id: sectionID, title: title, kind: .poster, columns: 6, flow: .grid)
         : TVPageSection.posters(id: sectionID, title: title, flow: .grid,
                                 caption: .always, headerActions: actions, cards: [])
