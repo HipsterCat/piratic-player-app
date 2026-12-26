@@ -681,6 +681,24 @@ final class MediaItemModel: PlaybackTitle {
   /// TMDB seasons being fetched for the rail's stand-ins, so a season is asked for once.
   @ObservationIgnored
   private var requestedOfficialSeasons = Set<Int>()
+  /// Seasons the rail asked for before the metadata was in: a page opened on what the calendar
+  /// or the last visit knows draws its seasons first, and the rail asks for each only once. On
+  /// a page built from TMDB nobody else asks (Sasha, 2026-12-26: «Рассвет Воут»).
+  @ObservationIgnored
+  private var seasonsAskedEarly = Set<SeasonAsk>()
+  /// How many times a season that brought nothing was asked again.
+  @ObservationIgnored
+  private var seasonRetries: [SeasonAsk: Int] = [:]
+  /// Seasons whose next ask is already waiting out its pause.
+  @ObservationIgnored
+  private var seasonsWaitingForRetry = Set<SeasonAsk>()
+
+  private enum SeasonAsk: Hashable {
+    /// By the number of a season block on the page.
+    case block(Int)
+    /// By TMDB's own number.
+    case official(Int)
+  }
   /// Season chip / play-button number per `Season.id`, once the grid has a confident
   /// season. Absent means the title's own number still stands.
   public var seasonLabels: [Int: Int]  {
@@ -805,6 +823,7 @@ final class MediaItemModel: PlaybackTitle {
     seasonLabels = [:]
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
+    seasonRetries = [:]
     externalMetadataLoaded = false
     restartVideosWait()
     guard identity != nil else { return }
@@ -2169,7 +2188,10 @@ final class MediaItemModel: PlaybackTitle {
 
   func ensureEpisodeGrid(preferringKinoSeason kinoSeasonNumber: Int? = nil) async {
     guard let identity = identity.map({ OfficialSeasons.asking($0, metadata: externalMetadata) }),
-          externalMetadataLoaded else { return }
+          externalMetadataLoaded else {
+      if let kinoSeasonNumber { seasonsAskedEarly.insert(.block(kinoSeasonNumber)) }
+      return
+    }
     if !usesTitleCard, identity.imdb == nil, identity.linkedTMDB == nil { return }
 
     if usesTitleCard {
@@ -2212,7 +2234,8 @@ final class MediaItemModel: PlaybackTitle {
     Logger.metadata.info(
       "TMDB episode grid kinopub=\(self.mediaItemId) fetch=\(toFetch.sorted()) prefer=\(preferred.map(String.init) ?? "nil")"
     )
-    let fresh = await metadataService.episodeGrid(for: identity, seasons: Array(toFetch))
+    let fresh = OfficialSeasons.dated(await metadataService.episodeGrid(for: identity, seasons: Array(toFetch)),
+                                      metadata: externalMetadata)
     loadedOfficialSeasonNumbers.formUnion(OfficialSeasons.settled(toFetch, by: fresh, isExternal: isExternal,
                                                                   metadata: externalMetadata))
     officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
@@ -2220,13 +2243,54 @@ final class MediaItemModel: PlaybackTitle {
     applyEpisodeGridLabels(officialEpisodes)
     // A page built from TMDB has no Kinopub load to settle the grid: its first season does.
     if external != nil, !episodeGridSettled { episodeGridSettled = true }
+    if let preferred, !OfficialSeasons.unanswered(toFetch, by: fresh, metadata: externalMetadata).isEmpty {
+      askAgain(.block(preferred))
+    }
+  }
+
+  /// A season whose episodes did not come is asked again after a pause, a few times: nothing
+  /// else would, and its cards stood as bare numbers for the whole visit (Sasha, 2026-12-26).
+  private func askAgain(_ season: SeasonAsk) {
+    let attempt = seasonRetries[season, default: 0]
+    guard OfficialSeasons.retryPauses.indices.contains(attempt),
+          seasonsWaitingForRetry.insert(season).inserted else { return }
+    seasonRetries[season] = attempt + 1
+    let pause = OfficialSeasons.retryPauses[attempt]
+    Logger.metadata.info("TMDB episode grid empty kinopub=\(self.mediaItemId) \(String(describing: season)): again in \(String(describing: pause))")
+    trackPageTask(.load) { page in
+      try? await Task.sleep(for: pause)
+      page.seasonsWaitingForRetry.remove(season)
+      guard !Task.isCancelled else { return }
+      await page.ask(season)
+    }
+  }
+
+  private func ask(_ season: SeasonAsk) async {
+    switch season {
+    case .block(let number): await ensureSeasonSchedule(number)
+    case .official(let number): await ensureOfficialSeasonSchedule(number)
+    }
+  }
+
+  /// The metadata is in: the seasons asked for too early are asked for now, not once the
+  /// slowest source has answered.
+  private func askEarlySeasons(besides asked: Int? = nil) {
+    var early = seasonsAskedEarly
+    seasonsAskedEarly = []
+    if let asked { early.remove(.block(asked)) }
+    for season in early {
+      trackPageTask(.load) { await $0.ask(season) }
+    }
   }
 
   /// TMDB's episodes of one TMDB season kino.pub does not have (the rail's stand-ins for
   /// «4–7»): asked by its own number, never mapped through a kino.pub block.
   func ensureOfficialSeasonSchedule(_ seasonNumber: Int) async {
+    guard externalMetadataLoaded else {
+      seasonsAskedEarly.insert(.official(seasonNumber))
+      return
+    }
     guard let identity = identity.map({ OfficialSeasons.asking($0, metadata: externalMetadata) }),
-          externalMetadataLoaded,
           !loadedOfficialSeasonNumbers.contains(seasonNumber),
           requestedOfficialSeasons.insert(seasonNumber).inserted else { return }
     defer { requestedOfficialSeasons.remove(seasonNumber) }
@@ -2240,9 +2304,15 @@ final class MediaItemModel: PlaybackTitle {
     if externalMetadata.usesEpisodeGroupSeasons, !externalMetadata.episodeGroupSchedule.isEmpty {
       fresh = externalMetadata.episodeGroupSchedule[seasonNumber] ?? []
     } else {
-      fresh = await metadataService.episodeGrid(for: identity, seasons: [seasonNumber])
+      fresh = OfficialSeasons.dated(await metadataService.episodeGrid(for: identity, seasons: [seasonNumber]),
+                                    metadata: externalMetadata)
     }
-    guard !fresh.isEmpty else { return }
+    guard !fresh.isEmpty else {
+      if !OfficialSeasons.unanswered([seasonNumber], by: fresh, metadata: externalMetadata).isEmpty {
+        askAgain(.official(seasonNumber))
+      }
+      return
+    }
     loadedOfficialSeasonNumbers.insert(seasonNumber)
     officialEpisodes = mergingOfficialEpisodes(officialEpisodes, fresh)
     applyEpisodeGridLabels(officialEpisodes)
@@ -2355,10 +2425,14 @@ final class MediaItemModel: PlaybackTitle {
     // season Play opens came back (none at all on a TMDB-only page): after Change Images the
     // rail stood with bare «1 серия» cards, no stills or names, until the page was opened
     // anew (Sasha 2026-12-21).
+    // So is one that brought nothing: it was in no list of loaded seasons, and saving the
+    // title's ids did not bring its episodes (Sasha 2026-12-26).
     let reloadSeasons = loadedOfficialSeasonNumbers
+    let unanswered = Array(seasonRetries.keys)
     let previousTMDB = externalMetadata.tmdbId
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
+    seasonRetries = [:]
     replacesOfficialSeasons = true
     // What the page shows stays while it is asked again: the first, TMDB-only step of the
     // reload used to wipe every score but IMDb and TMDB and draw them anew (Sasha 2026-12-06,
@@ -2375,6 +2449,7 @@ final class MediaItemModel: PlaybackTitle {
     for season in reloadSeasons.sorted() where !loadedOfficialSeasonNumbers.contains(season) {
       await ensureOfficialSeasonSchedule(season)
     }
+    for season in unanswered { await ask(season) }
     replacesOfficialSeasons = false
   }
 
@@ -2842,6 +2917,7 @@ final class MediaItemModel: PlaybackTitle {
       if generation == metadataLoadGeneration {
         metadataPassRunning = false
         externalMetadataLoaded = true
+        askEarlySeasons()
         stopAwaitingScores()
         // Over before it could ask for videos (no ids, metadata off): there are none.
         if !videoCandidatesKnown {
@@ -3055,6 +3131,7 @@ final class MediaItemModel: PlaybackTitle {
     if let prefer {
       trackPageTask { [weak self] in await self?.ensureSeasonSchedule(prefer) }
     }
+    askEarlySeasons(besides: prefer)
   }
 
   /// A source that answered after the early step, drawn over it at once: the ratings row
@@ -3419,6 +3496,7 @@ final class MediaItemModel: PlaybackTitle {
       trackPageTask { [weak self] in await self?.loadSkipPreview(generation: generation) }
     }
     externalMetadataLoaded = true
+    askEarlySeasons()
     let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
 
     var skipped = ExternalTitle.unaskedSources
@@ -3480,6 +3558,8 @@ final class MediaItemModel: PlaybackTitle {
     let found = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
     guard generation == metadataLoadGeneration, found != kinoPubCatalogID else { return }
     kinoPubCatalogID = found
+    // Untied in Title IDs: its episodes and Play go with it.
+    if found == nil { playback.kinoPubCopy = nil }
     // Play, the episodes' cards and «Где смотреть» all go by what it has.
     loadKinoPubCopy()
   }

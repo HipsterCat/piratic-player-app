@@ -442,6 +442,9 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       .padding(.vertical, railFocusPadding)
 #endif
     }
+    // A rail whose cards all fit a wide window has nothing to scroll to its end by.
+    .loadsPagesUntilFilled(axis: .horizontal, count: sourceCards.count, pagination: pagination,
+                           loadMore: onNearEnd.map { ask in { if let last = sourceCards.last { ask(last) } } })
     .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: railFocusPadding, height: tailTileHeight))
 #if os(tvOS)
