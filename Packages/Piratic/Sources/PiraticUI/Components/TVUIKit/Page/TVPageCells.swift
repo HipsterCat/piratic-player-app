@@ -1359,10 +1359,17 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// The pills stand at the trailing edge, so nothing is straight above the cards of the
   /// other columns: Up from them had nowhere to go. This covers the header beside the pills.
   private let pillsGuide = UIFocusGuide()
-  /// Up to the pills. Without any, the empty stack still takes the room after the title, so
-  /// the guide to the title goes to the row's end instead.
-  private lazy var guideToPills = pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor)
-  private lazy var guideToRowEnd = pillsGuide.trailingAnchor.constraint(equalTo: trailingAnchor)
+  /// Beside the pills, as tall as the header.
+  private lazy var guideToPills = [
+    pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
+    pillsGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
+  ]
+  /// To the title of a row without pills: a line across the whole row, along the header's top.
+  /// The lifted card grows into the header, and focus passes by a guide the card overlaps.
+  private lazy var guideToTitle = [
+    pillsGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
+    pillsGuide.heightAnchor.constraint(equalToConstant: 1),
+  ]
   /// The way back, under the pills: a short first row has no card there.
   private let cardsGuide = UIFocusGuide()
   private let titleButton = TVPageTitleButton()
@@ -1434,14 +1441,12 @@ final class TVPageHeaderView: UICollectionReusableView {
     addLayoutGuide(cardsGuide)
     NSLayoutConstraint.activate([
       pillsGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
-      guideToPills,
       pillsGuide.topAnchor.constraint(equalTo: topAnchor),
-      pillsGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
       cardsGuide.leadingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
       cardsGuide.trailingAnchor.constraint(equalTo: actionsStack.trailingAnchor),
       cardsGuide.topAnchor.constraint(equalTo: bottomAnchor),
       cardsGuide.heightAnchor.constraint(equalToConstant: 1)
-    ])
+    ] + guideToPills)
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TVPageHeaderView, _) in
       for (cell, chip) in zip(view.actionCells, view.chips) {
         cell.configure(chip: chip)
@@ -1511,8 +1516,8 @@ final class TVPageHeaderView: UICollectionReusableView {
   ///   - returnCard: the card Down from a pill goes to; nil unless a pill has focus.
   func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returnCard: UIView?) {
     let spansRow = opensWhole && actionCells.isEmpty
-    (spansRow ? guideToPills : guideToRowEnd).isActive = false
-    (spansRow ? guideToRowEnd : guideToPills).isActive = true
+    NSLayoutConstraint.deactivate(spansRow ? guideToPills : guideToTitle)
+    NSLayoutConstraint.activate(spansRow ? guideToTitle : guideToPills)
     pillsGuide.preferredFocusEnvironments = opensWhole ? [titleButton] : actionCells
     pillsGuide.isEnabled = cardsFocused && (opensWhole || !actionCells.isEmpty)
     for guide in [cardsGuide, rowGuide] {
