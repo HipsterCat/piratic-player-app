@@ -466,6 +466,16 @@ public struct MediaRowsView: View {
       heroStretch.overscroll = showsHero ? overscroll : 0
     }
     .environment(\.heroStretch, heroStretch)
+    // Whether the hero's picture is under the toolbar, from the scroll's offset and not the
+    // hero's own frame: a page that goes past the hero in one jump (back to where it was
+    // left, End) drops the hero from the lazy stack before its frame is reported, and the
+    // toolbar stayed as over the picture, nameless and with dark glass on the rows.
+    .onScrollGeometryChange(for: Bool.self) { [heroFoot = heroSize.height] geometry in
+      heroFoot - (geometry.contentOffset.y + geometry.contentInsets.top) > 1
+    } action: { _, under in
+      heroUnderBar = under
+      onHeroUnderBarChange?(under)
+    }
 #endif
 #if os(tvOS)
     .scrollClipDisabled()
@@ -545,6 +555,7 @@ public struct MediaRowsView: View {
           )
         }
       }
+#if !os(macOS)
       // The picture is under the bar while its foot is below the bar's.
       // `barTop` is a value: the geometry closure is `@Sendable` and must not
       // read the main-actor inset itself. The body runs again when the inset changes.
@@ -554,6 +565,7 @@ public struct MediaRowsView: View {
         heroUnderBar = under
         onHeroUnderBarChange?(under)
       }
+#endif
     } else if !bannerCards.isEmpty {
       bannerSection
     }
@@ -942,10 +954,11 @@ private struct HeroUnderChrome: ViewModifier {
       // came under the bar (with no bar backing it is never re-applied), leaving the
       // «Главная ⌄» menu white on white until a relaunch (Sasha, 2026-12-01).
 #else
-    // No scheme of our own over the picture: the toolbar's glass picks light or dark
-    // glyphs from what is under it, as Finder's and Yattee's do. A forced dark scheme
-    // drew the Settings gear white on light glass — over a light picture, and under a
-    // filled toolbar — where it could not be seen (Sasha, 2026-11-29).
+    // No `toolbarColorScheme` over the picture: it drew the Settings gear white on light
+    // glass, where it could not be seen (Sasha, 2026-11-29). With the toolbar's background
+    // hidden the glass does not pick its look from the picture either; the app darkens
+    // the glass itself (`MacDarkToolbarGlass`), and once the rows are under the toolbar
+    // the choice is the system's.
     content
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
       .toolbarBackgroundVisibility(showsArtworkUnderBar ? .hidden : .automatic, for: .windowToolbar)
