@@ -20,9 +20,11 @@ enum TVFlatLookCorners {
   private static let posterRadius: CGFloat = 14 / 264
   private static let stillRadius: CGFloat = 12 / 410
 
-  static func poster(_ image: UIImage) -> UIImage {
+  /// `lockup` is the poster view's `contentSize`: a square lockup (festivals) takes the
+  /// same path as a cover and must not be cut to 2:3.
+  static func poster(_ image: UIImage, lockup: CGSize = .zero) -> UIImage {
     guard DevicePower.drawsFlatLook else { return image }
-    return rounded(image, aspect: CardAspect.poster.ratio, radius: posterRadius)
+    return rounded(image, aspect: aspect(of: lockup), radius: posterRadius)
   }
 
   static func still(_ image: UIImage) -> UIImage {
@@ -31,15 +33,34 @@ enum TVFlatLookCorners {
   }
 
   /// The rounded copy made before for this picture, if any.
-  static func cachedPoster(_ image: UIImage) -> UIImage? {
-    DevicePower.drawsFlatLook ? copy(of: image) : image
+  static func cachedPoster(_ image: UIImage, lockup: CGSize) -> UIImage? {
+    guard DevicePower.drawsFlatLook else { return image }
+    return copy(of: image, size: shownFrame(of: image, aspect: aspect(of: lockup)).size)
+  }
+
+  /// `contentSize` includes the focus room, so its own ratio is only near the art's.
+  private static func aspect(of lockup: CGSize) -> CGFloat {
+    let square = lockup.height > 0 && lockup.width / lockup.height > 0.9
+    return (square ? CardAspect.square : .poster).ratio
   }
 
   /// The copy lives as long as its picture does, so the artwork cache drops both together.
   private nonisolated(unsafe) static let copyKey = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 
-  private static func copy(of image: UIImage) -> UIImage? {
-    objc_getAssociatedObject(image, copyKey) as? UIImage
+  /// One picture can stand in cards of two shapes: only a copy of this shape counts.
+  private static func copy(of image: UIImage, size: CGSize) -> UIImage? {
+    guard let copy = objc_getAssociatedObject(image, copyKey) as? UIImage,
+          abs(copy.size.width - size.width) < 1, abs(copy.size.height - size.height) < 1 else { return nil }
+    return copy
+  }
+
+  /// The part of `image` a card of `aspect` shows, on whole pixels in size.
+  private static func shownFrame(of image: UIImage, aspect: CGFloat) -> CGRect {
+    let size = image.size
+    let scale = max(image.scale, 1)
+    let width = (min(size.width, size.height * aspect) * scale).rounded() / scale
+    let height = (min(size.height, size.width / aspect) * scale).rounded() / scale
+    return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
   }
 
   /// The part of `image` that a card of `aspect` shows, its corners cut: the system fills
@@ -47,18 +68,13 @@ enum TVFlatLookCorners {
   /// corners cut at its own edges would go with them. Only that part, with no clear margins:
   /// with them the focus highlight kept the system's 6 pt corners and lit the ones cut here.
   static func rounded(_ image: UIImage, aspect: CGFloat, radius: CGFloat) -> UIImage {
-    if let copy = copy(of: image) { return copy }
     let size = image.size
     guard size.width > 0, size.height > 0 else { return image }
-    let shown = CGSize(width: min(size.width, size.height * aspect),
-                       height: min(size.height, size.width / aspect))
-    let frame = CGRect(x: (size.width - shown.width) / 2, y: (size.height - shown.height) / 2,
-                       width: shown.width, height: shown.height)
-    let canvas = CGSize(width: (shown.width * image.scale).rounded() / image.scale,
-                        height: (shown.height * image.scale).rounded() / image.scale)
-    let drawn = TVUIKitTileArtwork.render(size: canvas, scale: image.scale) { _ in
-      UIBezierPath(roundedRect: CGRect(origin: .zero, size: canvas),
-                   cornerRadius: canvas.width * radius).addClip()
+    let frame = shownFrame(of: image, aspect: aspect)
+    if let copy = copy(of: image, size: frame.size) { return copy }
+    let drawn = TVUIKitTileArtwork.render(size: frame.size, scale: image.scale) { _ in
+      UIBezierPath(roundedRect: CGRect(origin: .zero, size: frame.size),
+                   cornerRadius: frame.width * radius).addClip()
       image.draw(in: CGRect(x: -frame.minX, y: -frame.minY, width: size.width, height: size.height))
     }
     objc_setAssociatedObject(image, copyKey, drawn, .OBJC_ASSOCIATION_RETAIN)

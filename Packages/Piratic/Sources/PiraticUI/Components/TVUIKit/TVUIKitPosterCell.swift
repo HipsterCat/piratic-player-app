@@ -284,7 +284,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
       await MainActor.run {
         guard let self, self.currentURL == url else { return }
         let usable = image.flatMap { Self.isPortraitPoster($0) ? $0 : nil }
-        self.posterView.image = usable.map(TVFlatLookCorners.poster)
+        self.posterView.image = usable.map { TVFlatLookCorners.poster($0) }
         self.placeholderPanel.isHidden = usable != nil
       }
     }

@@ -41,10 +41,11 @@ class TVUIKitDeferredPosterView: TVPosterView {
       self.image = nil
       return
     }
-    guard let ready = TVFlatLookCorners.cachedPoster(image) else {
+    guard let ready = TVFlatLookCorners.cachedPoster(image, lockup: contentSize) else {
       // First time on a flat-look Apple TV: the corners are cut off the main thread.
+      let lockup = contentSize
       Task { [weak self] in
-        let rounded = await Task.detached { TVFlatLookCorners.poster(image) }.value
+        let rounded = await Task.detached { TVFlatLookCorners.poster(image, lockup: lockup) }.value
         guard let self, self.pendingImageToken == token else { return }
         self.image = rounded
       }

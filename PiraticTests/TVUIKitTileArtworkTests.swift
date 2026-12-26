@@ -59,6 +59,9 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     XCTAssertEqual(try XCTUnwrap(rounded.cgImage).bitsPerPixel, 32)
     XCTAssertEqual(alpha(of: rounded, x: 1, y: 1), 0, accuracy: 0.05)
     XCTAssertEqual(alpha(of: rounded, x: 130, y: 195), 1, accuracy: 0.05)
+    // The same picture in a square lockup is not handed the poster's copy.
+    let square = TVFlatLookCorners.rounded(picture, aspect: 1, radius: 14 / 264)
+    XCTAssertEqual(square.size, CGSize(width: 300, height: 300))
   }
 
   /// Opacity at a point of `image`, 0…1.
