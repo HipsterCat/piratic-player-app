@@ -33,10 +33,13 @@ struct HomeSectionView: View {
   private func load() async {
     guard !section.isCapsules else { return }
     let isFirst = loadedAsGuest == nil
-    if loadedAsGuest != isGuest { isWhole = false }
+    if loadedAsGuest != isGuest {
+      isWhole = false
+      if section == .services { places = nil }
+    }
     loadedAsGuest = isGuest
     guard !isWhole else { return }
-    if isFirst, let seed = HomeFeed.seed(of: section) {
+    if isFirst, let seed = HomeFeed.seed(of: section, isGuest: isGuest) {
       places = seed.places
       isWhole = seed.isWhole
       if isWhole { return }

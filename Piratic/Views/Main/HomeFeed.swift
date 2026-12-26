@@ -287,8 +287,12 @@ final class HomeFeed {
   private static var sectionSeeds: [HomeSection: Places] = [:]
 
   /// What a section's page opens on, and whether that is all of it.
-  static func seed(of section: HomeSection) -> (places: Places, isWhole: Bool)? {
-    sectionSeeds[section].map { ($0, section != .studios) }
+  static func seed(of section: HomeSection, isGuest: Bool) -> (places: Places, isWhole: Bool)? {
+    guard let places = sectionSeeds[section] else { return nil }
+    // Кинопаб's card is another one with an account: the row may still be from before.
+    if case .services(let services) = places,
+       services.contains(where: { $0.page == .kinopub && $0.needsConnecting != isGuest }) { return nil }
+    return (places, section != .studios)
   }
 
   /// A section of cards for its own page, and whether all of it came; nil when nothing answered.
