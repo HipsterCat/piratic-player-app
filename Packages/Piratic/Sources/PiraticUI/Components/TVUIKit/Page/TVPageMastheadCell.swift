@@ -42,6 +42,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private let initials = UILabel()
   private let logo = CompanyMarkView()
   private let logoRow = UIView()
+  private let eyebrowLabel = UILabel()
   private let nameLabel = UILabel()
   private let rolesLabel = UILabel()
   private let detailsLabel = UILabel()
@@ -87,6 +88,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
     logo.translatesAutoresizingMaskIntoConstraints = false
     logoRow.addSubview(logo)
 
+    eyebrowLabel.font = TVPageHeaderView.titleFont
+    eyebrowLabel.textColor = .secondaryLabel
     nameLabel.font = UIFont.preferredFont(forTextStyle: .title2)
     nameLabel.textColor = .label
     nameLabel.minimumScaleFactor = 0.6
@@ -104,7 +107,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
     text.spacing = 4
     text.addArrangedSubview(logoRow)
     text.setCustomSpacing(16, after: logoRow)
-    for label in [nameLabel, rolesLabel, detailsLabel, factsLabel] {
+    for label in [eyebrowLabel, nameLabel, rolesLabel, detailsLabel, factsLabel] {
       label.adjustsFontForContentSizeCategory = true
       // A long name gives way to the button in the corner.
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -197,7 +200,13 @@ final class TVPageMastheadCell: UICollectionViewCell {
     factsLabel.attributedText = header.facts.line(font: Self.lineFont, color: .secondaryLabel)
     factsLabel.accessibilityLabel = header.facts.spoken
     factsLabel.isHidden = header.facts.isEmpty
+    set(eyebrowLabel, header.eyebrow)
     set(nameLabel, header.title)
+    if let count = header.count {
+      let name = NSMutableAttributedString(string: header.title)
+      name.append(NSAttributedString(string: "\u{2002}\(count)", attributes: [.foregroundColor: UIColor.tertiaryLabel]))
+      nameLabel.attributedText = name
+    }
     set(rolesLabel, header.subtitle)
     set(detailsLabel, header.details.joined(separator: "\n"))
     biography.configure(text: header.biography, more: header.biographyMore)

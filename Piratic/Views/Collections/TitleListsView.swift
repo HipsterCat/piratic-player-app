@@ -272,8 +272,8 @@ struct TitleListsView: View {
   }
 }
 #else
-/// Every list a title is in, on Apple TV: the title's name, then «Списки с этим фильмом» with their
-/// number over the fanned cards of «Подборки» (Sasha, 2026-12-26).
+/// Every list a title is in, on Apple TV: «Списки с этим фильмом» with their number as the
+/// heading, the title's name small over it, then the fanned cards of «Подборки» (Sasha, 2026-12-26).
 struct TitleListsTVPage: View {
   let payload: TitleLists
   @Environment(\.mediaNavigation) private var mediaNavigation
@@ -282,10 +282,10 @@ struct TitleListsTVPage: View {
     TVPage(
       sections: [
         .masthead(id: "titleLists.header",
-                  TVPageMasthead(style: .collection, title: payload.title)),
-        .tiles(id: "titleLists",
-               title: (payload.isSeries ? "Lists_WithSeries" : "Lists_WithMovie").localized,
-               count: payload.lists.count.formatted(), columns: 4, flow: .grid, tiles: payload.lists.map(Self.tile))
+                  TVPageMasthead(style: .collection, eyebrow: payload.title,
+                                 title: (payload.isSeries ? "Lists_WithSeries" : "Lists_WithMovie").localized,
+                                 count: payload.lists.count.formatted())),
+        .tiles(id: "titleLists", title: nil, columns: 4, flow: .grid, tiles: payload.lists.map(Self.tile))
       ],
       accessibilityID: "piratic.page.titleLists",
       onSelect: { _, item in
