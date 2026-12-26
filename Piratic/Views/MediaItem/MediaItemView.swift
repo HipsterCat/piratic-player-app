@@ -1347,7 +1347,8 @@ struct MediaItemView: View {
         ),
         fallbackInfo: FeatureFlags.tvDetailSections ? nil : AnyView(infoSections),
         focusRequest: focusRequest,
-        playService: { offer in await playServiceInApp(offer) }
+        playService: { offer in await playServiceInApp(offer) },
+        kinoPubCopy: { kinoPubCopyPlay }
       )
       .modifier(EpisodeWhereToWatchTV(episode: $whereToWatchEpisode, model: itemModel,
                                       rows: { tvEpisodeRows($0, signIn: $1) }))
@@ -1512,6 +1513,7 @@ struct MediaItemView: View {
                             playFromConnectedSource: connected?.play,
                             connectedOpening: connected.map(opening(of:)),
                             openKinoPub: openKinoPub,
+                            kinoPubCopy: { kinoPubCopyPlay },
                             isUnreleasedTitle: itemModel.hero.isUnreleased,
                             upcomingReleaseText: itemModel.upcomingReleaseText,
                             externalTrailer: itemModel.isExternal ? externalTrailer : nil,
@@ -1996,6 +1998,12 @@ struct MediaItemView: View {
 #endif
   }
 
+  private var connectedEpisodes: ConnectedEpisodes {
+    var connected = itemModel.resolver.connectedEpisodes
+    if itemModel.isExternal, authState.userState == .authorized { connected.kinoPub = itemModel.kinoPubCopyEpisodeKeys }
+    return connected
+  }
+
   private func seasonsRailView(_ shown: [Season]) -> SeasonsRailView {
     SeasonsRailView(seasons: shown,
                     memory: itemModel.seasonsRail,
@@ -2066,8 +2074,13 @@ struct MediaItemView: View {
                     soap4meEpisode: { [itemModel] season, episode in
                       await itemModel.soap4meEpisode(season: season, episode: episode)
                     },
-                    connectedEpisodes: itemModel.resolver.connectedEpisodes,
+                    connectedEpisodes: connectedEpisodes,
                     playFromSource: { [itemModel] sourceID, season, episode in
+                      if sourceID == VersionSourceMemory.kinoPub {
+                        guard case .found(let own)? = itemModel.kinoPubCopyEpisode(season: season, episode: episode)
+                        else { return .failed(String(localized: "VersionPicker_NoEpisode")) }
+                        return .play(own, .media)
+                      }
                       if MediaServers.sourceIDs.contains(sourceID) {
                         return await itemModel.resolver.serverPlay(sourceID, season: season, episode: episode).alternative
                       }
@@ -2238,6 +2251,7 @@ struct MediaItemView: View {
                                      if let resolve = source.resolve { playResolved(await resolve()) }
                                    },
                                    kinoPubFacts: whereToWatchRowKinoPubFacts,
+                                   kinoPubCopy: kinoPubCopyPlay,
                                    titleID: itemModel.hero.mediaItem.id,
                                    feed: itemModel.whereToWatchFeed)
         .id(Self.whereToWatchAnchor)
@@ -3142,7 +3156,10 @@ struct MediaItemView: View {
     case .serverFailed(let failure):
       if failure.players.isEmpty { errorHandler.setMessage(failure.text) } else { serverFailure = failure }
     case .play(let item, _):
-      guard let video = item as? ExternalVideo else { return }
+      guard let video = item as? ExternalVideo else {
+        navigationState.push(.player(item, token: UUID()))
+        return
+      }
       showExternalPlayer(video)
     }
   }
@@ -3245,6 +3262,15 @@ struct MediaItemView: View {
       sources.append(ConnectedSource(id: id, episode: numbers, server: title,
                                      play: { playResolved(await resolveFromServer(offer)) }))
     }
+    if authState.userState == .authorized {
+      if !isSeries, case .found(let film)? = itemModel.playback.kinoPubCopy, film.videos?.isEmpty == false {
+        sources.append(ConnectedSource(id: VersionSourceMemory.kinoPub, play: { playResolved(.play(film, .media)) }))
+      } else if isSeries, let next = itemModel.kinoPubCopyNext {
+        sources.append(ConnectedSource(id: VersionSourceMemory.kinoPub,
+                                       episode: EpisodeNumbers(season: next.season, episode: next.episode),
+                                       play: { playResolved(.play(next.item, .media)) }))
+      }
+    }
     if isSeries {
       if itemModel.resolver.canPlayFromSoap4me, itemModel.resolver.soap4meFiles.contains(where: { !$0.value.isEmpty }) {
         let next = itemModel.resolver.soap4meNextEpisode
@@ -3335,18 +3361,6 @@ struct MediaItemView: View {
                               runtime: nil, ratings: [])
   }
 
-  /// The same on a page opened without Кинопаб, from its own card of the title. Nil until it
-  /// has answered (`loadKinoPubCopy`).
-  private var kinoPubCopyFacts: TitlePlaybackFacts? {
-    if itemModel.hero.mediaItem.isSeriesTitle {
-      guard let next = whereToWatchRowEpisode,
-            case .found(let episode)? = itemModel.kinoPubCopyEpisode(season: next.season, episode: next.episode) else { return nil }
-      return kinoPubFacts(of: episode)
-    }
-    guard case .found(let film)? = itemModel.playback.kinoPubCopy else { return nil }
-    return TitlePlaybackFacts(mediaItem: film, metadata: itemModel.hero.externalMetadata, runtime: nil, ratings: [])
-  }
-
   /// Whom to ask for those cards; again as another source or episode comes in. Not before the
   /// services answered: the row is not there yet.
   private var whereToWatchRowProbe: WhereToWatchRowProbe? {
@@ -3365,6 +3379,51 @@ struct MediaItemView: View {
     let modules: [String]
   }
 #endif
+
+  /// What Кинопаб has of the episode Play opens, on a page opened without it.
+  private var kinoPubCopyAnswer: MediaItemModel.KinoPubEpisodeAnswer? {
+    let next = itemModel.kinoPubCopyNext
+    guard let row = whereToWatchRowEpisode else { return next.map { .found($0.item) } }
+    // The season's official list may not be here yet to match it by.
+    if let next, next.season == row.season, next.episode == row.episode { return .found(next.item) }
+    return itemModel.kinoPubCopyEpisode(season: row.season, episode: row.episode)
+  }
+
+  /// The same as its card's line. Nil until Кинопаб has answered (`loadKinoPubCopy`).
+  private var kinoPubCopyFacts: TitlePlaybackFacts? {
+    if itemModel.hero.mediaItem.isSeriesTitle {
+      guard case .found(let episode)? = kinoPubCopyAnswer else { return nil }
+      return kinoPubFacts(of: episode)
+    }
+    guard case .found(let film)? = itemModel.playback.kinoPubCopy else { return nil }
+    return TitlePlaybackFacts(mediaItem: film, metadata: itemModel.hero.externalMetadata, runtime: nil, ratings: [])
+  }
+
+  /// Кинопаб in «Где смотреть» of a page opened without it, signed in: it plays right here. It
+  /// led to Кинопаб's own page, a second one of the same title (Sasha, 2026-12-26). Nil signed
+  /// out, where its row signs in, and on Кинопаб's own pages.
+  private var kinoPubCopyPlay: KinoPubCopyPlay? {
+    guard itemModel.isExternal, authState.userState == .authorized,
+          itemModel.playback.kinoPubCatalogID != nil else { return nil }
+    var lacksEpisode = false
+    if itemModel.hero.mediaItem.isSeriesTitle, case .missing? = kinoPubCopyAnswer { lacksEpisode = true }
+    return KinoPubCopyPlay(facts: kinoPubCopyFacts, lacksEpisode: lacksEpisode,
+                           resolve: { await resolveKinoPubCopy() }, play: { playResolved($0) })
+  }
+
+  private func resolveKinoPubCopy() async -> PlaybackAlternatives.Outcome {
+    guard let copy = await itemModel.readKinoPubCopy() else {
+      return .failed(String(localized: "VersionPicker_NoAnswer"))
+    }
+    guard itemModel.hero.mediaItem.isSeriesTitle else {
+      return copy.videos?.isEmpty == false ? .play(copy, .media)
+        : .failed("No playable link for this item".localized)
+    }
+    guard case .found(let episode)? = kinoPubCopyAnswer else {
+      return .failed(String(localized: "VersionPicker_NoEpisode"))
+    }
+    return .play(episode, .media)
+  }
 
   /// The connected source Play opens on a page without Кинопаб.
   private struct ConnectedSource {
@@ -3399,6 +3458,11 @@ struct MediaItemView: View {
     if source.server != nil {
       if let own = serverOpeningFacts(source.id, season: season, episode: episode) { facts = own }
       count { resolver.serverExtent(source.id, season: $0) }
+    } else if source.id == VersionSourceMemory.kinoPub {
+      if let own = kinoPubCopyFacts { facts = own }
+      if case .found(let copy)? = itemModel.playback.kinoPubCopy, let seasons = copy.seasons, !seasons.isEmpty {
+        volume = .init(seasons: seasons.count, episodes: seasons[0].episodes.count)
+      }
     } else if let season, let episode {
       if let file = resolver.soap4meDefaultFile(season: season, episode: episode) {
         facts = soap4meFacts([file], opening: file)

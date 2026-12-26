@@ -103,8 +103,8 @@ enum Route: Hashable {
   /// The title a details route opens, whichever way it carries it.
   var detailsItemID: Int? {
     switch self {
-    case .details(let item): item.id
-    case .detailsById(let id), .detailsFromBanner(let id, _, _): id
+    case .details(let item): TitlePageTwins.shared.pageID(item.id)
+    case .detailsById(let id), .detailsFromBanner(let id, _, _): TitlePageTwins.shared.pageID(id)
     default: nil
     }
   }
@@ -764,9 +764,9 @@ extension Route {
 
   var backdrop: RouteBackdrop {
     switch self {
-    case .details(let item): .picture(Self.backdropKey(itemID: item.id))
+    case .details(let item): .picture(Self.backdropKey(itemID: TitlePageTwins.shared.pageID(item.id)))
     case .detailsById(let id), .detailsFromBanner(let id, _, _):
-      .picture(Self.backdropKey(itemID: id))
+      .picture(Self.backdropKey(itemID: TitlePageTwins.shared.pageID(id)))
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .episodeScores(let block): .picture(Self.backdropKey(itemID: block.item.id))
