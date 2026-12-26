@@ -19,6 +19,7 @@ import UIKit
 
 @MainActor
 final class TVPageScoreSummaryCell: UICollectionViewCell {
+  private let platterShadow = TVPagePlatterShadow(cornerRadius: ScoreSummaryMetrics.cornerRadius)
   private let highlight = UIView()
   private let imageView = UIImageView()
   private var summary: ScoreSummary?
@@ -34,11 +35,11 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
   override init(frame: CGRect) {
     super.init(frame: frame)
     clipsToBounds = false
-    highlight.backgroundColor = TVPagePlatter.restingFill
+    dress(focused: false)
     highlight.layer.cornerRadius = ScoreSummaryMetrics.cornerRadius
     highlight.layer.cornerCurve = .continuous
     imageView.contentMode = .topLeft
-    for view in [highlight, imageView] {
+    for view in [platterShadow, highlight, imageView] {
       contentView.addSubview(view)
     }
   }
@@ -60,8 +61,7 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
     guard focused != looksFocused else { return }
     looksFocused = focused
     coordinator.addCoordinatedAnimations({ [weak self] in
-      self?.highlight.backgroundColor = focused
-        ? UIColor.white.withAlphaComponent(0.16) : TVPagePlatter.restingFill
+      self?.dress(focused: focused)
     })
     scheduleRender()
   }
@@ -69,13 +69,20 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
   override func layoutSubviews() {
     super.layoutSubviews()
     for view in [highlight, imageView] where view.frame != cardFrame { view.frame = cardFrame }
+    platterShadow.surround(cardFrame)
     if renderKey != renderedKey { scheduleRender() }
   }
 
   override func prepareForReuse() {
     super.prepareForReuse()
     looksFocused = false
-    highlight.backgroundColor = TVPagePlatter.restingFill
+    dress(focused: false)
+  }
+
+  private func dress(focused: Bool) {
+    TVPagePlatter.dress(highlight, focused: focused)
+    if focused { highlight.backgroundColor = UIColor.white.withAlphaComponent(0.16) }
+    platterShadow.alpha = focused ? 0 : 1
   }
 
   /// The card at rest inside the envelope the row gives every info card.

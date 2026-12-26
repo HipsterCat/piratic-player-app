@@ -79,7 +79,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
     photo.contentMode = .scaleAspectFill
     photo.clipsToBounds = true
-    photo.backgroundColor = TVPagePlatter.restingFill
+    photo.backgroundColor = TVPagePlatter.quietFill
     photo.layer.cornerRadius = Self.photoCornerRadius
     photo.layer.cornerCurve = .continuous
 
@@ -398,7 +398,7 @@ final class TVPageCountLabel: UILabel {
     adjustsFontForContentSizeCategory = true
     textColor = .secondaryLabel
     textAlignment = .center
-    backgroundColor = TVPagePlatter.restingFill
+    backgroundColor = TVPagePlatter.quietFill
     clipsToBounds = true
   }
 

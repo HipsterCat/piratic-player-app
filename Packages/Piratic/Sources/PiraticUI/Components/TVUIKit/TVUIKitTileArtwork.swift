@@ -229,16 +229,14 @@ public enum TVUIKitTileArtwork {
     }
   }
 
-  /// Quiet plate for empty episode stills — approximates SwiftUI `.fill.tertiary`, not the
-  /// bright label-tier wash that reads as a white card on dark tvOS (Sasha, 2026-11-14).
-  /// Light mode used to be a hardcoded near-white (`white: 0.90`); tvOS has no system
-  /// fill or background colors, so the light plate is the system label at low alpha.
+  /// The plate under a tile with no picture yet, and under a collection's covers: the
+  /// system's own waiting tiles, `systemGray4` in light and `systemGray5` in dark (read off
+  /// Settings › Screen Saver, Sasha's screenshots, 2026-12-26; tvOS does not offer the names).
+  /// Opaque, always: the system's card shadow shows through a wash of the label.
   public static func quietFill(traits: UITraitCollection? = nil) -> UIColor {
-    let traits = traits ?? .current
-    if traits.userInterfaceStyle == .dark {
-      return UIColor(white: 0.22, alpha: 1).resolvedColor(with: traits)
-    }
-    return UIColor.label.withAlphaComponent(0.14).resolvedColor(with: traits)
+    (traits ?? .current).userInterfaceStyle == .dark
+      ? UIColor(red: 44 / 255, green: 44 / 255, blue: 46 / 255, alpha: 1)
+      : UIColor(red: 209 / 255, green: 209 / 255, blue: 214 / 255, alpha: 1)
   }
 
   /// Tertiary-weight ink for the iconic SF Symbol on a quiet plate.
