@@ -1321,7 +1321,11 @@ final class TVPageTitleButton: UIButton {
 final class TVPageHeaderView: UICollectionReusableView {
   private let titleLabel = UILabel()
   private let countLabel = TVPageCountLabel()
-  private(set) lazy var titles = UIStackView(arrangedSubviews: [titleLabel, countLabel])
+  /// Fits the header's fixed height.
+  private static let markSide: CGFloat = 48
+  private let markView = UIImageView()
+  private var mark: ServiceMark?
+  private(set) lazy var titles = UIStackView(arrangedSubviews: [markView, titleLabel, countLabel])
   private let actionsStack = UIStackView()
   private var actionCells: [TVPageChipView] = []
   private var actionWidth: [NSLayoutConstraint] = []
@@ -1366,6 +1370,11 @@ final class TVPageHeaderView: UICollectionReusableView {
     titles.axis = .horizontal
     titles.alignment = .center
     titles.spacing = 12
+    // The focused title's plate stands out by its inset and grows a few points more; the mark stays clear of it.
+    titles.setCustomSpacing(TVPageTitleButton.inset + 12, after: markView)
+    markView.isHidden = true
+    markView.setContentHuggingPriority(.required, for: .horizontal)
+    markView.setContentCompressionResistancePriority(.required, for: .horizontal)
     let spacer = UIView()
     titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
@@ -1445,8 +1454,14 @@ final class TVPageHeaderView: UICollectionReusableView {
     return span
   }
 
-  func configure(id: String, title: String, count: String?, actions: [TVPageChip] = [], opensWhole: Bool = false) {
+  func configure(id: String, title: String, count: String?, actions: [TVPageChip] = [], opensWhole: Bool = false,
+                 mark: ServiceMark? = nil) {
     self.opensWhole = opensWhole
+    if mark != self.mark {
+      self.mark = mark
+      markView.image = mark?.image(side: Self.markSide)
+      markView.isHidden = mark == nil
+    }
     titleLabel.text = title
     titleLabel.alpha = opensWhole ? 0 : 1
     titleLabel.isAccessibilityElement = !opensWhole

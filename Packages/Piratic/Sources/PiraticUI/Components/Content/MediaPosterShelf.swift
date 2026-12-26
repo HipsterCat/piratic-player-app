@@ -15,6 +15,7 @@ import PiraticMetadata
 public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
   private let title: String
+  private let mark: ServiceMark?
   private let count: String?
   /// As the caller built them. `cards` is what the rail draws: the same titles as wide
   /// covers when Appearance › rails are «Горизонтальные».
@@ -75,6 +76,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 
   public init(
     title: String,
+    mark: ServiceMark? = nil,
     count: String? = nil,
     cards: [MediaCard],
     destination: (any Hashable)? = nil,
@@ -98,6 +100,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     self.isPlaceholder = isPlaceholder
     self.headerTrailing = headerTrailing
     self.title = title
+    self.mark = mark
     self.count = count
     self.sourceCards = cards
     self.destination = destination
@@ -264,6 +267,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     HStack(alignment: .firstTextBaseline) {
       SectionHeader(
         title: title,
+        mark: mark,
         count: count,
         showsChevron: false,
         leadingInset: leadingInset
@@ -309,23 +313,23 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   private var header: some View {
     if let destination {
       NavigationLink(value: destination) {
-        SectionHeader(title: title, count: count, showsChevron: true)
+        SectionHeader(title: title, mark: mark, count: count, showsChevron: true)
       }
       .buttonStyle(RowHeaderButtonStyle())
     } else if let expansion {
       Button { withAnimation(.snappy) { expansion.wrappedValue.toggle() } } label: {
-        SectionHeader(title: title, count: count, showsChevron: true,
+        SectionHeader(title: title, mark: mark, count: count, showsChevron: true,
                       chevronSymbol: expansion.wrappedValue ? "chevron.down" : "chevron.forward")
       }
       .buttonStyle(RowHeaderButtonStyle())
       .accessibilityValue(Text(expansion.wrappedValue ? "Hub_Expanded" : "Hub_Collapsed"))
     } else if let onOpen {
       Button(action: onOpen) {
-        SectionHeader(title: title, count: count, showsChevron: true)
+        SectionHeader(title: title, mark: mark, count: count, showsChevron: true)
       }
       .buttonStyle(RowHeaderButtonStyle())
     } else {
-      SectionHeader(title: title, count: count, showsChevron: false)
+      SectionHeader(title: title, mark: mark, count: count, showsChevron: false)
     }
   }
 #endif

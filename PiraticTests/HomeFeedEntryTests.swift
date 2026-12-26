@@ -15,11 +15,24 @@ final class HomeFeedEntryTests: XCTestCase {
   private let now = Date(timeIntervalSince1970: 1_798_000_000)  // 2026-12-23
 
   func testHoldsEveryPartOfTheAppNearTheTop() {
-    let top = HomeFeedEntry.feed(collections: [], now: now).prefix(20).map(\.id)
+    let top = HomeFeedEntry.feed(collections: [], now: now).prefix(23).map(\.id)
     for part in ["themes-0", "calendar", "services", "on-air", "coming-up", "critics-year", "alltime-films",
                  "alltime-series", "streaming", "anime", "reality", "people", "standup", "studios"] {
       XCTAssertTrue(top.contains("feed-\(part)"), part)
     }
+  }
+
+  func testEveryServiceHasItsRowOnce() {
+    let feed = HomeFeedEntry.feed(collections: [], now: now)
+    let services = feed.compactMap { entry -> ServicePage? in
+      switch entry.kind {
+      case .kinopub: .kinopub
+      case .list(let list): list.service
+      default: nil
+      }
+    }
+    XCTAssertEqual(services.count, ServicePage.allCases.count)
+    XCTAssertEqual(Set(services), Set(ServicePage.allCases))
   }
 
   func testGoesOnForHundredsOfRowsEachOnce() {

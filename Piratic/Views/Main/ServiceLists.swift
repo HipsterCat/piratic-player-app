@@ -22,6 +22,8 @@ extension HomeCatalog {
     /// The service whose own score its cards show: its page's shelves, not the same list
     /// standing among other services' on a common page.
     var scoredBy: ServicePage? = nil
+    /// The service the row on Home stands for: it is named so and opens the service's page.
+    var service: ServicePage? = nil
     /// Only what cinemas show now: with «digital releases only» there is nothing in it.
     var isInCinemas: Bool { path.hasPrefix("movie/now_playing") }
 

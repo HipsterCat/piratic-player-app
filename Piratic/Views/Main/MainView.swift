@@ -634,7 +634,7 @@ struct MainView: View {
         result.append(isCommon ? posters.appending(Self.showAllTile) : posters)
       }
       if HomeFeedTV.opensWhole(row), result.last?.id == row.id {
-        result[result.count - 1] = result[result.count - 1].openingWhole()
+        result[result.count - 1] = result[result.count - 1].openingWhole().marked(row.mark)
       }
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }

@@ -14,6 +14,7 @@ public struct SectionHeader: View {
   private let showsChevron: Bool
   private let chevronSymbol: String
   private let leadingInset: CGFloat?
+  private let mark: ServiceMark?
 
   @Environment(\.cardFocused) private var focused
   /// Half the cap-height difference between `rowHeader` and `rowChevron`
@@ -35,6 +36,7 @@ public struct SectionHeader: View {
     leadingInset: CGFloat? = nil
   ) {
     self.title = Text(titleKey)
+    self.mark = nil
     self.count = count
     self.showsChevron = showsChevron
     self.chevronSymbol = chevronSymbol
@@ -43,12 +45,14 @@ public struct SectionHeader: View {
 
   public init(
     title: String,
+    mark: ServiceMark? = nil,
     count: String? = nil,
     showsChevron: Bool = false,
     chevronSymbol: String = "chevron.forward",
     leadingInset: CGFloat? = nil
   ) {
     self.title = Text(title)
+    self.mark = mark
     self.count = count
     self.showsChevron = showsChevron
     self.chevronSymbol = chevronSymbol
@@ -56,7 +60,7 @@ public struct SectionHeader: View {
   }
 
   public var body: some View {
-    content
+    marked
 #if os(iOS)
       .lineLimit(nil)
       .multilineTextAlignment(.leading)
@@ -70,6 +74,18 @@ public struct SectionHeader: View {
     // reason. Callers that want the header to fill a row say so themselves.
     .contentShape(Rectangle())
     .padding(.leading, leadingInset ?? 0)
+  }
+
+  @ViewBuilder
+  private var marked: some View {
+    if let mark {
+      HStack(spacing: 9) {
+        ServiceMarkDisc(mark: mark)
+        content
+      }
+    } else {
+      content
+    }
   }
 
   /// The chevron is a glyph *inside* the title's text, after its last word — not a
