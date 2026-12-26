@@ -125,6 +125,28 @@ enum SourceOrder {
       .sorted { ($0.tier, -$0.quality, $0.offset) < ($1.tier, -$1.quality, $1.offset) }
       .map(\.item)
   }
+
+  /// The same for a list on screen while its sources still answer: the last group stands as it
+  /// `arrived`, so one found later moves none before it; `settled`, it takes its order once,
+  /// the better quality first, then more voices.
+  static func arriving<Item>(_ items: [Item], last: String?, arrived: [String], settled: Bool,
+                             quality: (Item) -> Int, voices: (Item) -> Int, id: (Item) -> String?) -> [Item] {
+    let places = Dictionary(arrived.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
+    func rank(_ item: Item) -> (Int, Int) {
+      settled ? (-quality(item), -voices(item)) : (id(item).flatMap { places[$0] } ?? .max, 0)
+    }
+    let isRest = { (item: Item) in id(item).map { tier($0, last: last) } ?? rest == rest }
+    let inOrder = items.enumerated().filter { isRest($0.element) }
+      .map { offset, item in (rank: rank(item), offset: offset, item: item) }
+      .sorted { ($0.rank.0, $0.rank.1, $0.offset) < ($1.rank.0, $1.rank.1, $1.offset) }
+      .map(\.item)
+    return sorted(items.filter { !isRest($0) } + inOrder, last: last, quality: quality, id: id)
+  }
+
+  /// `arrived` once `ids` are on screen: all of them when settled, else the new ones at the end.
+  static func arrivals(_ arrived: [String], showing ids: [String], settled: Bool) -> [String] {
+    settled ? ids : arrived + ids.filter { !arrived.contains($0) }
+  }
 }
 
 /// The picks themselves. **Other devices** follow `TrackPreferenceStore`'s shape: each

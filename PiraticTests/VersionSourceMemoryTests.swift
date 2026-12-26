@@ -209,6 +209,32 @@ final class VersionSourceMemoryTests: XCTestCase {
                    ["plex", "jellyfin", "soap4me", "kinopub", "kinobase", "filmix"])
   }
 
+  /// «Где смотреть» on the page and in its popup: a source found later joins at the end; with
+  /// the last answer the better one leads.
+  @MainActor
+  func testSourcesStayPutWhileTheOthersAnswer() {
+    let marks = ["vibix": "HD", "alloha": "4K", "plex": "HD"]
+    func order(settled: Bool) -> [String] {
+      SourceOrder.arriving(["alloha", "vibix", "plex"], last: nil, arrived: ["vibix"], settled: settled,
+                           quality: { SourceOrder.quality(marks[$0]) }, voices: { _ in 0 }, id: { $0 })
+    }
+    XCTAssertEqual(order(settled: false), ["plex", "vibix", "alloha"])
+    XCTAssertEqual(order(settled: true), ["plex", "alloha", "vibix"])
+    XCTAssertEqual(SourceOrder.arrivals(["vibix"], showing: ["alloha", "vibix"], settled: false), ["vibix", "alloha"])
+  }
+
+  /// A series' popup lists what the page's row does: found, playing here, not listed already.
+  @MainActor
+  func testSourcesPlayingHere() {
+    let row = { (id: String, status: VersionSourceStatus, outside: Bool) in
+      VersionSource(id: id, name: id, status: status, opensOutside: outside, play: {},
+                    resolve: outside ? nil : { .failed("") })
+    }
+    let sources = [row("soap4me", .ready, false), row("vibix", .ready, false), row("rezka", .checking, false),
+                   row("collaps", .missing, false), row("vkvideo", .ready, false), row("start", .ready, true)]
+    XCTAssertEqual(VersionSource.playingHere(sources, besides: ["soap4me"]).map(\.id), ["vibix"])
+  }
+
   /// Two Lampac modules of one service: the one still asking stands for the empty one.
   @MainActor
   func testOneRowPerService() {
