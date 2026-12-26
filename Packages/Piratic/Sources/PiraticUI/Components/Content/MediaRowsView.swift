@@ -129,10 +129,25 @@ private struct MediaCapsuleShelf: View {
   }
 }
 
-/// One capsule, in the row or in the lines of a page that shows them all; the shadow is
-/// thrown by what holds them (`capsuleShadow`).
+/// One capsule, in the row or in the lines of a page that shows them all; the shadow at rest
+/// is thrown by what holds them (`capsuleShadow`). A plain raised surface, not glass: glass
+/// capsules read as filter toggles, these are links (Sasha, 2026-12-26).
+///
+/// Under the pointer (or the keyboard) it rises: a deeper shadow of its own and the cards'
+/// wash; held down it shrinks and darkens as every card does (`CardPressStyle`).
 public struct MediaCapsuleLink: View {
   private let capsule: MediaCapsuleRow.Capsule
+
+  @State private var isHovered = false
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
+#if os(macOS)
+  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 18
+#else
+  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 21
+#endif
 
   public init(capsule: MediaCapsuleRow.Capsule) {
     self.capsule = capsule
@@ -140,51 +155,59 @@ public struct MediaCapsuleLink: View {
 
   public var body: some View {
     NavigationLink(value: capsule.destination) {
-      HStack(spacing: 8) {
-        capsule.image?
-          .resizable()
-          .scaledToFit()
-          .frame(height: pictureHeight)
-          .accessibilityHidden(true)
-        Text(verbatim: capsule.title)
+      CardPressReader { isPressed in
+        CardFocusReader { isFocused in
+          label.background { surface(isEngaged: isHovered || isFocused, isPressed: isPressed) }
+        }
       }
-      // Its own width in a rail; wrapped where a page's line is narrower (large text).
-      .fixedSize(horizontal: false, vertical: true)
     }
-    .buttonStyle(MediaCapsuleStyle())
+    .railCardInnerControl()
+    .buttonStyle(CardPressStyle())
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+    }
+    .keyboardFocusCard(capsule.id) { mediaNavigation?(capsule.destination) }
+    // Its own shadow falls behind the capsules beside it, never on them.
+    .zIndex(isHovered ? -1 : 0)
   }
 
+  /// The padding is inside, so the whole capsule takes the click.
+  private var label: some View {
+    HStack(spacing: 8) {
+      capsule.image?
+        .resizable()
+        .scaledToFit()
+        .frame(height: pictureHeight)
+        .accessibilityHidden(true)
+      Text(verbatim: capsule.title)
+    }
+    // Its own width in a rail; wrapped where a page's line is narrower (large text).
+    .fixedSize(horizontal: false, vertical: true)
+    .font(.body.weight(.semibold))
+    .foregroundStyle(.primary)
 #if os(macOS)
-  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 18
+    .padding(.horizontal, 13)
+    .padding(.vertical, 8)
 #else
-  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 21
+    .padding(.horizontal, 14)
+    .padding(.vertical, 9)
 #endif
-}
+    .contentShape(.capsule)
+  }
 
-/// One capsule of the row. A plain raised surface, not glass: glass capsules read as filter
-/// toggles, these are links (Sasha, 2026-12-26). The rail throws one shadow for all of them.
-/// The padding is inside, so the whole capsule takes the click.
-private struct MediaCapsuleStyle: ButtonStyle {
-  @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.colorSchemeContrast) private var contrast
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.body.weight(.semibold))
-#if os(macOS)
-      .padding(.horizontal, 13)
-      .padding(.vertical, 8)
-#else
-      .padding(.horizontal, 14)
-      .padding(.vertical, 9)
-#endif
-      .foregroundStyle(.primary)
-      .contentShape(.capsule)
-      .background(Color.Piratic.raisedCapsule(colorScheme), in: .capsule)
+  private func surface(isEngaged: Bool, isPressed: Bool) -> some View {
+    // Pressed, it goes back down to the page.
+    let isRaised = isEngaged && !isPressed
+    let isDark = colorScheme == .dark
+    return Capsule()
+      .fill(Color.Piratic.raisedCapsule(colorScheme))
+      .shadow(color: .black.opacity(isRaised ? (isDark ? 0.6 : 0.22) : 0), radius: isRaised ? 9 : 4, y: isRaised ? 4 : 1)
+      .overlay {
+        Capsule().fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
+      }
       .overlay {
         if contrast == .increased { Capsule().strokeBorder(.secondary) }
       }
-      .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 #endif

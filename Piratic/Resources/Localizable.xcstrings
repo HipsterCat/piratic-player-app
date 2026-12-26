@@ -11646,23 +11646,6 @@
         }
       }
     },
-    "HomeFeed_Ideas" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ideas for Tonight"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Идеи на вечер"
-          }
-        }
-      }
-    },
     "HomeFeed_Long" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12037,19 +12020,19 @@
         }
       }
     },
-    "HomeFeed_OtherIdeas" : {
+    "HomeFeed_OtherThemes" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "More Ideas"
+            "value" : "More Themes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Другие идеи"
+            "value" : "Другие темы"
           }
         }
       }
@@ -12356,6 +12339,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: сериалы"
+          }
+        }
+      }
+    },
+    "HomeFeed_Themes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Browse by Theme"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кино по темам"
           }
         }
       }

@@ -28,7 +28,7 @@ enum HomeSection: String, Hashable, CaseIterable {
     case .streaming: "Service_Streaming"
     case .studios: "HomeFeed_Studios"
     case .people: "HomeFeed_People"
-    case .themes: "HomeFeed_Ideas"
+    case .themes: "HomeFeed_Themes"
     case .genres: "SidebarGenres"
     case .countries: "HomeFeed_Countries"
     case .decades: "HomeFeed_Decades"
@@ -93,7 +93,7 @@ struct HomeFeedEntry: Identifiable {
   static func feed(collections: [CatalogTitlesClient.ListEntry], taken: Set<String> = [],
                    now: Date = Date(), isRussian: Bool = AppLanguage.lookupLocale.language.languageCode?.identifier == "ru") -> [HomeFeedEntry] {
     var dice = DayDice(day: Int(now.timeIntervalSince1970 / 86_400))
-    let themes = TitleTagVocabulary.all.shuffled(using: &dice)
+    let themes = plainThemes.compactMap(TitleTagVocabulary.word(id:)).shuffled(using: &dice)
     let sections = sections(themes: themes, now: now)
     var paths = taken
     for case .list(let list) in sections.map(\.kind) { paths.insert(list.path) }
@@ -215,13 +215,37 @@ struct HomeFeedEntry: Identifiable {
 
   private static let capsulesInLine = 14
 
+  /// The themes that say by themselves what the films are about (Sasha, 2026-12-27: «непонятно
+  /// что это»). The rest, such as «Ремейк» or «Эксцентрика», are on the themes' own page.
+  static let plainThemes = [
+    9882, 9951, 4379, 33465, 310, 4458,             // space, aliens, time travel, parallel worlds, robots, after the end
+    12377, 3133, 162846, 616, 12554, 2343,          // zombies, vampires, ghosts, witches, dragons, magic
+    9715, 470, 10051, 3149, 10391, 703, 10714,      // superheroes, spies, heists, gangsters, mafia, detectives, serial killers
+    378, 10453, 10909, 11612, 6270,                 // prison, con artists, courts, hospital, school
+    10349, 12988, 1454, 1462, 779,                  // survival, pirates, treasure, samurai, martial arts
+    1956, 273967, 13084, 9672, 818, 5565,           // WWII, war, royalty, true stories, books, biographies
+    157303, 9799, 207317, 6075, 4048, 18165, 15162, // first love, romcoms, Christmas, sports, music, animals, dogs
+  ]
+
+  /// Our own drawings for the themes one of the genres' fits; the others keep their emoji.
+  static let themePictures: [Int: String] = [
+    9951: "scifi", 12554: "fantasy", 162846: "supernatural", 1454: "adventure", 703: "mystery",
+    3149: "crime", 6075: "sport", 273967: "war", 5565: "biography", 9840: "romance", 192772: "history",
+    168713: "western", 12565: "thriller", 295907: "horror", 193171: "comedy", 18035: "family",
+  ]
+
+  private static func themeCapsule(_ word: TitleTagWord) -> Capsule {
+    let hub = CatalogHub(theme: word)
+    guard let picture = themePictures[word.id] else { return capsule(hub) }
+    return Capsule(id: idPrefix + "\(hub.kind.rawValue)-\(hub.key)", title: hub.name,
+                   picture: "genre_color_" + picture, route: .hub(hub))
+  }
+
   /// Tags of what a title is about, a line of them at a time; nil once all have been shown.
   private static func themeCapsules(_ themes: [TitleTagWord], line: Int) -> HomeFeedEntry? {
     let words = themes.dropFirst(line * capsulesInLine).prefix(capsulesInLine)
     guard !words.isEmpty else { return nil }
-    return HomeFeedEntry("themes-\(line)", .capsules(.themes, words.map {
-      capsule(CatalogHub(theme: $0))
-    }))
+    return HomeFeedEntry("themes-\(line)", .capsules(.themes, words.map(themeCapsule)))
   }
 
   private static func genreCapsules() -> HomeFeedEntry? {
@@ -284,8 +308,8 @@ struct HomeFeedEntry: Identifiable {
     case .themes:
       return TitleTagVocabulary.groups.map { group in
         let genre = group.genre.flatMap(GenreVocabulary.genre(id:)).flatMap(CatalogHub.init(genre:))
-        return CapsuleGroup(id: group.genre ?? "rest", title: genre?.name ?? "HomeFeed_OtherIdeas".localized,
-                            route: genre.map(Route.hub), capsules: group.words.map { capsule(CatalogHub(theme: $0)) })
+        return CapsuleGroup(id: group.genre ?? "rest", title: genre?.name ?? "HomeFeed_OtherThemes".localized,
+                            route: genre.map(Route.hub), capsules: group.words.map(themeCapsule))
       }
     case .genres:
       // Those with a picture first: they are the main ones.
