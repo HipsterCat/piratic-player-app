@@ -682,7 +682,8 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   private var requestedOfficialSeasons = Set<Int>()
   /// Seasons the rail asked for before the metadata was in: a page opened on what the calendar
-  /// or the last visit knows draws its seasons first, and the rail asks for each only once.
+  /// or the last visit knows draws its seasons first, and the rail asks for each only once. On
+  /// a page built from TMDB nobody else asks (Sasha, 2026-12-26: «Рассвет Воут»).
   @ObservationIgnored
   private var seasonsAskedEarly = Set<SeasonAsk>()
   /// How many times a season that brought nothing was asked again.
@@ -2419,7 +2420,10 @@ final class MediaItemModel: PlaybackTitle {
     // season Play opens came back (none at all on a TMDB-only page): after Change Images the
     // rail stood with bare «1 серия» cards, no stills or names, until the page was opened
     // anew (Sasha 2026-12-21).
+    // So is one that brought nothing: it was in no list of loaded seasons, and saving the
+    // title's ids did not bring its episodes (Sasha 2026-12-26).
     let reloadSeasons = loadedOfficialSeasonNumbers
+    let unanswered = Array(seasonRetries.keys)
     let previousTMDB = externalMetadata.tmdbId
     didLoadEpisodeGrid = false
     loadedOfficialSeasonNumbers = []
@@ -2440,6 +2444,7 @@ final class MediaItemModel: PlaybackTitle {
     for season in reloadSeasons.sorted() where !loadedOfficialSeasonNumbers.contains(season) {
       await ensureOfficialSeasonSchedule(season)
     }
+    for season in unanswered { await ask(season) }
     replacesOfficialSeasons = false
   }
 
