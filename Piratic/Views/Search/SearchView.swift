@@ -1105,6 +1105,46 @@ struct SearchView: View {
   }
 }
 
+/// What a page of titles leaves out, the filter menu's «Скрыть». Nothing by default; one choice
+/// for collections and studios on Apple TV and for people's pages elsewhere.
+struct HiddenTitles: OptionSet {
+  let rawValue: Int
+
+  static let watched = HiddenTitles(rawValue: 1)
+  static let bookmarks = HiddenTitles(rawValue: 2)
+
+  static let storageKey = "tv.titles.hides"
+  static let choices: [(id: String, titleKey: String, hides: HiddenTitles)] = [
+    ("watched", "Filter_Hide_Watched", .watched),
+    ("bookmarks", "Filter_Hide_Bookmarks", .bookmarks)
+  ]
+
+  init(rawValue: Int) { self.rawValue = rawValue }
+
+  /// From the ids the menu closed with.
+  init(picked: Set<String>) {
+    self = Self.choices.reduce(into: []) { if picked.contains($1.id) { $0.insert($1.hides) } }
+  }
+
+  /// The ones to leave out of `cards`, as this device and the account's other devices know them.
+  @MainActor
+  func ids(in cards: [MediaCard]) -> Set<Int> {
+    let viewer = AppContext.shared.viewerState
+    return Set(cards.filter { card in
+      (contains(.watched) && viewer.state(for: card.ref, reported: card.reportedState).isWatched)
+        || (contains(.bookmarks) && Self.isBookmarked(card))
+    }.map(\.id))
+  }
+
+  /// In a folder of Кинопаб, or in the list kept without it.
+  @MainActor
+  private static func isBookmarked(_ card: MediaCard) -> Bool {
+    BookmarkMembershipStore.shared.isBookmarked(card.itemID,
+                                                serverHint: card.reportedState.bookmarkFolderIDs ?? [])
+      || LocalBookmarkStore.shared.contains(card.itemID)
+  }
+}
+
 #if os(tvOS)
 /// How a page of titles looks on Apple TV: the other devices' «Постеры» and «Список»
 /// (`MediaGridLayout`), and the wide cards Sasha asked for here, «Обложки» (2026-12-26).
@@ -1136,46 +1176,6 @@ enum TVTitlesLayout: String, CaseIterable {
     case .wide: 4
     case .list: 2
     }
-  }
-}
-
-/// What a page of titles leaves out on Apple TV, the filter menu's «Скрыть». Nothing by default;
-/// one choice for collections and studios.
-struct TVHiddenTitles: OptionSet {
-  let rawValue: Int
-
-  static let watched = TVHiddenTitles(rawValue: 1)
-  static let bookmarks = TVHiddenTitles(rawValue: 2)
-
-  static let storageKey = "tv.titles.hides"
-  static let choices: [(id: String, titleKey: String, hides: TVHiddenTitles)] = [
-    ("watched", "Filter_Hide_Watched", .watched),
-    ("bookmarks", "Filter_Hide_Bookmarks", .bookmarks)
-  ]
-
-  init(rawValue: Int) { self.rawValue = rawValue }
-
-  /// From the ids the menu closed with.
-  init(picked: Set<String>) {
-    self = Self.choices.reduce(into: []) { if picked.contains($1.id) { $0.insert($1.hides) } }
-  }
-
-  /// The ones to leave out of `cards`, as this device and the account's other devices know them.
-  @MainActor
-  func ids(in cards: [MediaCard]) -> Set<Int> {
-    let viewer = AppContext.shared.viewerState
-    return Set(cards.filter { card in
-      (contains(.watched) && viewer.state(for: card.ref, reported: card.reportedState).isWatched)
-        || (contains(.bookmarks) && Self.isBookmarked(card))
-    }.map(\.id))
-  }
-
-  /// In a folder of Кинопаб, or in the list kept without it.
-  @MainActor
-  private static func isBookmarked(_ card: MediaCard) -> Bool {
-    BookmarkMembershipStore.shared.isBookmarked(card.itemID,
-                                                serverHint: card.reportedState.bookmarkFolderIDs ?? [])
-      || LocalBookmarkStore.shared.contains(card.itemID)
   }
 }
 
@@ -1230,7 +1230,7 @@ enum TVSearchFilters {
   // MARK: A list's page
 
   static let works = "works", layout = "layout", hide = "hide"
-  /// History's own: «Объединять сериалы».
+  /// History's own: «Объединять сериалы» and the date grouping.
   static let viewOptions = "viewOptions", combineShows = "combineShows"
 
   /// The row over a collection's or a studio's titles, from the left (Sasha, 2026-12-25): the order
@@ -1239,7 +1239,7 @@ enum TVSearchFilters {
   @MainActor
   static func titleControls<Catalog: FilterBarDriver>(catalog: Catalog, works: TVPageChip?,
                                                       layout: TVTitlesLayout,
-                                                      hides: TVHiddenTitles) -> TVPageSection {
+                                                      hides: HiddenTitles) -> TVPageSection {
     let order = TVPageChip(id: sort, title: catalog.sortLine(catalog.filter, separator: " ∙ "),
                            systemImage: "arrow.up.arrow.down", menu: sortMenu(catalog))
     // The picked look's icon without its name, as `LibraryViewOptionsMenu` on the Mac.
@@ -1255,7 +1255,7 @@ enum TVSearchFilters {
     let filters = TVPageChip(
       id: hide, title: "Filters".localized,
       systemImage: hides.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill",
-      menu: .init(nodes: [.section(title: "Filter_Hide".localized, children: TVHiddenTitles.choices.map {
+      menu: .init(nodes: [.section(title: "Filter_Hide".localized, children: HiddenTitles.choices.map {
         option($0.id, $0.titleKey.localized, hides.contains($0.hides))
       })], keepsPresented: true),
       showsTitle: false)
@@ -1345,13 +1345,25 @@ enum TVSearchFilters {
     // Newest first and no sort: it could only reorder the pages already loaded
     // (Sasha, 2026-12-26). The View Options of the iPhone's toolbar and the Mac's View menu.
     case .history:
-      let combine = option(combineShows, "Combine Shows".localized, HistoryGrouping.current == .byShow)
-      return [TVPageChip(id: viewOptions, title: "View Options".localized, systemImage: "rectangle.stack",
-                         menu: .init(nodes: [combine]), showsTitle: false),
+      return [historyOptions(),
               typeChip(for: catalog.filter, kinds: catalog.filterKinds)]
     default:
       return controlChips(catalog: catalog, includeType: true, showsTitle: false)
     }
+  }
+
+  /// Joining by series, then one of the date groupings: one of those is always checked, so the
+  /// names keep their place when the switch over them turns. The glyph people know from the
+  /// search's Filters (Sasha, 2026-12-26).
+  static func historyOptions() -> TVPageChip {
+    let dates = HistorySectioning.choices.map {
+      option($0.rawValue, $0.titleKey.localized, $0 == HistorySectioning.current)
+    }
+    return TVPageChip(
+      id: viewOptions, title: "View Options".localized, systemImage: "line.3.horizontal.decrease",
+      menu: .init(nodes: [option(combineShows, "Combine Shows".localized, HistoryGrouping.current == .byShow),
+                          .section(title: "Group By Date".localized, children: dates)]),
+      showsTitle: false)
   }
 
   /// Type — "Все" on top, checked by default. Types combine freely; the presets

@@ -153,6 +153,7 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(model.headerTitle(for: .unwatched, cards: cards),
                    UnfinishedCountText(2).formatted(),
                    "Continue is «2 недосмотрено», never the bare number")
+    XCTAssertEqual(model.headerTitle(for: .history, cards: cards), model.title(for: .history))
     XCTAssertEqual(model.headerTitle(for: .history, cards: []),
                    model.title(for: .history),
                    "with no count the section name is the one label")
@@ -332,6 +333,8 @@ final class LibrarySectionCardsTests: XCTestCase {
   /// followed ones — Subscriptions shows those.
   @MainActor
   func testContinueLeavesOutSubscriptions() async throws {
+    // The app under test may still be asking for the same lists: its answer is not this service's.
+    WatchingListCache.shared.clear()
     let service = VideoContentServiceMock(watchingSerials: { subscribedOnly in
       let posters = Posters(small: "", medium: "", big: "", wide: "https://x/item/wide/1.jpg")
       let followed = WatchingItem(id: 1, type: "serial", title: "A", posters: posters, total: 5, watched: 1)
@@ -448,6 +451,8 @@ final class LibrarySectionCardsTests: XCTestCase {
                                         errorHandler: ErrorHandler())
     let chips = TVSearchFilters.libraryHeaderChips(catalog: catalog, section: .history)
     XCTAssertEqual(chips.map(\.id), [TVSearchFilters.viewOptions, TVSearchFilters.type])
+    let dates = Set(HistorySectioning.choices.map(\.rawValue))
+    XCTAssertEqual(chips[0].menu?.selectedIDs.intersection(dates), [HistorySectioning.current.rawValue])
   }
 #endif
 
@@ -519,6 +524,34 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(SeriesTotalsStore(directory: directory) { _ in nil }.totals(of: 7)?.episodes, 42)
   }
 
+#if os(tvOS)
+  /// Apple TV: the episode alone, the same at rest and under focus, and no time.
+  func testHistoryTileSaysOnlyTheEpisode() {
+    let entry = HistoryEntry(
+      item: .init(id: 8, type: "serial", title: "Очень странные дела / Stranger Things", posters: posters),
+      media: .init(id: 971, number: 1, snumber: 5, thumbnail: "thumb.jpg", duration: 2500),
+      time: 400,
+      lastSeen: 1_700_000_000
+    )
+    let card = HistoryView.card(for: entry, id: 42)
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, EpisodeText(season: 5, number: 1).text(for: .historyRow))
+    XCTAssertNil(item.focusedCaption)
+    XCTAssertNil(item.captionOverTitledArt)
+    XCTAssertNil(item.detail)
+    XCTAssertEqual(item.focusGlyph, .play)
+    XCTAssertTrue(item.spokenDetail?.contains(card.title) == true, "VoiceOver names the series")
+  }
+
+  func testHistoryTileOfAFilmSaysItsTitle() {
+    let entry = HistoryEntry(item: .init(id: 9, type: "movie", title: "Дюна", posters: posters),
+                             media: .init(id: 972, number: 1, duration: 9_000), time: 400, lastSeen: 1_700_000_000)
+    let item = TVUIKitMediaItem(card: HistoryView.card(for: entry, id: 43))
+    XCTAssertEqual(item.caption, "Дюна")
+    XCTAssertNil(item.detail)
+  }
+#endif
+
   /// Notes-style headings: today, yesterday, the week, the month, this year's months,
   /// earlier years — each card's watched line saying only what its heading doesn't.
   func testHistoryGroupsByDateLikeNotes() {
@@ -544,6 +577,23 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(sections.map(\.watchedStyle),
                    [.time, .time, .weekdayAndTime, .dayAndTime, .dayAndTime, .dayAndTime])
     XCTAssertEqual(sections[5].title, "2025")
+  }
+
+  /// By month: a name alone this year, with its year before that; and no headings at all.
+  func testHistoryGroupsByMonthOrNotAtAll() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    func at(_ y: Int, _ m: Int, _ d: Int) -> Date {
+      calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+    let cards = [at(2026, 12, 6), at(2026, 12, 1), at(2026, 11, 20), at(2025, 12, 30), at(2025, 11, 3)]
+      .enumerated().map { historyCard(id: $0.offset, lastSeen: $0.element.timeIntervalSince1970) }
+    let sections = HistorySectioning.month.sections(for: cards, now: at(2026, 12, 6), calendar: calendar)
+    let december = HistoryPeriod.month(12).title(calendar: calendar)
+    let november = HistoryPeriod.month(11).title(calendar: calendar)
+    XCTAssertEqual(sections.map(\.title), [december, november, "\(december) 2025", "\(november) 2025"])
+    XCTAssertEqual(sections.map { $0.cards.map(\.id) }, [[0, 1], [2], [3], [4]])
+    XCTAssertTrue(HistorySectioning.none.sections(for: cards).isEmpty)
   }
 
   /// A stored «day» (the old per-day headings) reads as the new dated headings.

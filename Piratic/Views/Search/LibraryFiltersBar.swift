@@ -547,6 +547,30 @@ enum LibraryFilterMetrics {
 #endif
 }
 
+/// The ⌄ after a chip's words that says it opens a menu (Sasha, 2026-12-26). The Mac's chip
+/// style draws its own.
+struct PageMenuChevron: ViewModifier {
+  var isShown = true
+
+  func body(content: Content) -> some View {
+#if os(macOS)
+    content
+#else
+    if isShown {
+      HStack(spacing: 5) {
+        content
+        Image(systemName: "chevron.down")
+          .font(.caption.bold())
+          .imageScale(.small)
+          .accessibilityHidden(true)
+      }
+    } else {
+      content
+    }
+#endif
+  }
+}
+
 /// Glass chip styling — mirrors UI Lab. Solid bordered fallback only for Reduce
 /// Transparency / increased contrast.
 struct LibraryFilterGlassStyle: ViewModifier {

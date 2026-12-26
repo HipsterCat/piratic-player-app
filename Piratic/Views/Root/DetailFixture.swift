@@ -1243,7 +1243,8 @@ struct LibraryFixtureRoot: View {
         let art = DetailFixtureArt.posters(seed: seed, label: row == 0 ? "" : name)
         var card = MediaCard(id: seed, posterURL: art["big"] as? String ?? "", title: name,
                              progress: row == 0 ? Double(index + 1) / 10 : nil,
-                             landscapeImageURL: row == 0 ? art["wide"] as? String : nil,
+                             landscapeImageURL: row == 0
+                               ? DetailFixtureArt.plainCover(index)?.absoluteString ?? art["wide"] as? String : nil,
                              // Every other card an episode, short names and long ones; the rest films.
                              overlayLabel: row == 0 && index % 2 == 0
                                ? "S2 E\(index + 1): " + (index % 4 == 0 ? "Возвращение домой после долгой зимы" : "Утро") : nil)
@@ -1436,6 +1437,33 @@ enum DetailFixtureArt {
   static func backdrop(seed: Int) -> URL? {
     DebugLaunch.fixtureRealArt ? cdn(.wide, seed: seed) : nil
   }
+
+#if os(tvOS)
+  /// `-PIRATICFixturePlainCovers YES`: the row's first covers are black, white, mid grey and
+  /// busy, the hard ones for what a card draws over its picture (Play, the progress bar).
+  static func plainCover(_ index: Int) -> URL? {
+    guard UserDefaults.standard.bool(forKey: "PIRATICFixturePlainCovers"), index < 4 else { return nil }
+    let size = Shape.wide.size
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.opaque = true
+    let data = UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+      [UIColor.black, .white, UIColor(white: 0.5, alpha: 1), .darkGray][index].setFill()
+      context.fill(CGRect(origin: .zero, size: size))
+      guard index == 3 else { return }
+      for column in 0..<32 {
+        for row in 0..<18 {
+          let step = column * 7 + row * 13
+          UIColor(hue: CGFloat(step % 17) / 17, saturation: 0.7, brightness: CGFloat(step % 5 + 1) / 5, alpha: 1).setFill()
+          context.fill(CGRect(x: column * 40, y: row * 40, width: 40, height: 40))
+        }
+      }
+    }
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("piratic-plain-cover-\(index).png")
+    try? data.write(to: file)
+    return file
+  }
+#endif
 
   private static func cdn(_ shape: Shape, seed: Int) -> URL {
     URL(string: "https://m.staticpop.net/poster/item/\(shape == .poster ? "big" : "wide")/\(10681 + seed).jpg")!

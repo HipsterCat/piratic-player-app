@@ -68,7 +68,8 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
   }
 }
 
-/// Whether the history list is broken into dated sections, and how.
+/// Whether the history list is broken into dated sections, and how: by day, by month or one
+/// unbroken list, a choice of one in View Options (Sasha, 2026-12-26).
 enum HistorySectioning: String, CaseIterable, Identifiable {
   case none
   /// Notes / Music headings that coarsen with age: «Сегодня», «Вчера», «Предыдущие 7
@@ -76,24 +77,18 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
   /// Stored as `"day"`, the raw value of the one-heading-per-day sections it replaced,
   /// so «Group By Date» that was on stays on and gets the new headings.
   case byDate = "day"
-  /// Legacy month headings («ноябрь 2026») from the old submenu; kept for a stored value.
+  /// A heading per month: «Декабрь», an earlier year's with its year, «Ноябрь 2025».
   case month
 
   var id: String { rawValue }
 
   static let storageKey = "historySectioning"
 
+  /// As the menus list them.
+  static let choices: [HistorySectioning] = [.byDate, .month, .none]
+
   static var current: HistorySectioning {
     UserDefaults.standard.string(forKey: storageKey).flatMap(HistorySectioning.init(rawValue:)) ?? .byDate
-  }
-
-  /// The "Group By Date" check item: on is dated headings, off is none. A stored
-  /// `.month` (from the old submenu) still reads as on and stays until unticked.
-  static func groupsByDate(_ raw: Binding<String>) -> Binding<Bool> {
-    Binding(
-      get: { (HistorySectioning(rawValue: raw.wrappedValue) ?? .byDate) != .none },
-      set: { raw.wrappedValue = ($0 ? HistorySectioning.byDate : .none).rawValue }
-    )
   }
 
   var titleKey: String {
@@ -115,6 +110,7 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
                 calendar: Calendar = .current) -> [MediaCardSection] {
     guard self != .none else { return [] }
     let classifier = HistoryPeriod.Classifier(now: now, calendar: calendar)
+    let currentYear = calendar.component(.year, from: now)
     var order: [String] = []
     var grouped: [String: [MediaCard]] = [:]
     var heads: [String: (title: String, style: HistoryEventText.Style)] = [:]
@@ -144,16 +140,15 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
           heads[key] = (period.title(calendar: calendar), period.eventStyle)
         }
       case .month:
-        let components = calendar.dateComponents([.year, .month], from: date)
-        guard let start = calendar.date(from: components) else {
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        guard let year = parts.year, let month = parts.month else {
           undated.append(card)
           continue
         }
-        key = "\(start.timeIntervalSince1970)"
+        key = "month-\(year)-\(month)"
         if heads[key] == nil {
-          let style = Date.FormatStyle(locale: AppLanguage.lookupLocale, calendar: calendar,
-                                       timeZone: calendar.timeZone).month(.wide).year()
-          heads[key] = (start.formattedForDisplay(style), .dayAndTime)
+          let name = HistoryPeriod.month(month).title(calendar: calendar)
+          heads[key] = (year == currentYear ? name : "\(name) \(year)", .dayAndTime)
         }
       }
       if grouped[key] == nil { order.append(key) }
@@ -171,6 +166,23 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
       result.append(MediaCardSection(id: "undated", title: "History_Section_Undated".localized, cards: undated))
     }
     return result
+  }
+}
+
+/// History's View Options, the same in the iPhone and iPad toolbar and the Mac's View menu:
+/// joining by series, then one of the date groupings. The TV's are `TVSearchFilters.historyOptions`.
+struct HistoryArrangementItems: View {
+  @AppStorage(HistoryGrouping.storageKey) private var grouping: String = HistoryGrouping.none.rawValue
+  @AppStorage(HistorySectioning.storageKey) private var sectioning: String = HistorySectioning.byDate.rawValue
+
+  var body: some View {
+    Toggle("Combine Shows", isOn: HistoryGrouping.combinesShows($grouping))
+    Picker("Group By Date", selection: $sectioning) {
+      ForEach(HistorySectioning.choices) { choice in
+        Text(LocalizedStringKey(choice.titleKey)).tag(choice.rawValue)
+      }
+    }
+    .pickerStyle(.inline)
   }
 }
 
@@ -310,15 +322,12 @@ struct HistoryView: View {
     .platformNavigationTitle(scrolledSectionTitle ?? "Recently Watched".localized)
     .focusedSceneValue(\.showsListArrangement, true)
 #if os(iOS) || os(visionOS)
-    // iPad and iPhone reach the same two options through the toolbar; macOS has them in
+    // iPad and iPhone reach the same options through the toolbar; macOS has them in
     // the View menu, where a Mac user looks for how a list is arranged.
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Menu {
-          Toggle("Combine Shows", systemImage: "rectangle.stack",
-                 isOn: HistoryGrouping.combinesShows($groupingRaw))
-          Toggle("Group By Date", systemImage: "calendar",
-                 isOn: HistorySectioning.groupsByDate($sectioningRaw))
+          HistoryArrangementItems()
         } label: {
           Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
         }

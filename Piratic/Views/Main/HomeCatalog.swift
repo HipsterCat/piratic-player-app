@@ -2444,10 +2444,9 @@ class HomeCatalog {
       throw ContinueWatchingFetchError.allSourcesFailed
     }
     let followedIDs = Set((followed ?? []).map(\.id))
-    var seen = Set<Int>()
     // Followed series live in «Подписки»; here only the rest (Sasha, 2026-11-29).
-    let serials = (serialsResult ?? []).filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
-    let movies = (moviesResult ?? []).filter { seen.insert($0.id).inserted }
+    let (serials, movies) = WatchingListCache.unfinished(movies: moviesResult ?? [], serials: serialsResult ?? [],
+                                                         followed: followed ?? [])
     let listed = Set((serials + movies).map(\.id))
     // First entry per id wins, as `uniquingKeysWith: { first, _ in first }` did.
     var localByID: [Int: LocalWatchEntry] = [:]
