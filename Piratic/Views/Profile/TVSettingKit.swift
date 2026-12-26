@@ -817,6 +817,9 @@ enum TSKPageController {
     let controller = cls.init()
     objc_setAssociatedObject(controller, &TSKKeys.page, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     controller.title = page.title.map(TSKTitleCase.apply)
+    // UIKit would first go back to the cell that had focus, and after two reloads that cell is
+    // on another row. The page knows the row (`addFocusMemory`).
+    controller.restoresFocusAfterTransition = false
     if page.editing != nil { installEditButtons(on: controller, editing: false) }
     return controller
   }

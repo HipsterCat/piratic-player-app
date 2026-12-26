@@ -159,7 +159,8 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   lifted row needs two Down presses per row — Apple's own page does the same.
   **Back and focus:** a reload makes every item anew, so the table forgets its focused row, and
   pages under the open one are reloaded too. The page keeps the row and answers
-  `indexPathForPreferredFocusedView` (`addFocusMemory`).
+  `indexPathForPreferredFocusedView` (`addFocusMemory`); `restoresFocusAfterTransition` is off, or
+  UIKit goes back to the old cell, which after two reloads is on another row.
   Focus enters a row on its ≡ (the cell's `preferredFocusEnvironments`), the trash one Left away.
   With the sidebar the list is edited in a full-screen page: `.sidebarAdaptable` opens on a failed
   Up from a tab's first level, a lifted row's Up is one, and `.onMoveCommand` does not stop it (tvOS 27.3).
