@@ -1,6 +1,7 @@
 {
   "date": "2026-12-26",
   "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac", "vision"],
   "ru": ["Список жанров: новые иконки, а похожие жанры теперь стоят рядом"],
   "en": ["Genres list: new icons, and similar genres now sit together"]
 }
