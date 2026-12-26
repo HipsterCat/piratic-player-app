@@ -306,7 +306,7 @@ struct SeasonsRailView: View {
   /// (Sasha, 2026-12-02).
   var awaitsEpisodeGrid: Bool = false
   /// Pressing an episode there is nothing to play for — the page turns the message and
-  /// its glyph (a clock for "not out yet", a lock for "not on kino.pub") into a toast.
+  /// its glyph (a clock: "not out yet") into a toast.
   var onUnavailableSelected: ((_ message: String, _ systemImage: String) -> Void)? = nil
   /// The series is followed (kino.pub's «Подписки»): an episode not out yet wears the
   /// filled bell, and pressing it says when it airs.
@@ -315,7 +315,7 @@ struct SeasonsRailView: View {
   /// on hover / focus, and its menu toggles it (Sasha, 2026-11-29). Nil: no bell.
   var onToggleFollow: (() -> Void)? = nil
   /// Lead to «Где смотреть» for that episode (TMDB / TVmaze numbering): the magnifying glass
-  /// on an aired episode kino.pub does not have. Nil: that card keeps its lock and its toast.
+  /// on an aired episode kino.pub does not have. Nil: that press does nothing.
   var onFindElsewhere: ((_ season: Int, _ episode: Int) -> Void)? = nil
   /// That press is waiting for the IP address's country before «Где смотреть» opens: the
   /// glyph is a spinner meanwhile (Sasha, 2026-12-07).
@@ -2660,7 +2660,7 @@ struct SeasonsRailView: View {
       tabs: tabs.map { tab in
         TVSeasonTab(id: tab.id, label: tab.label, symbol: tab.status.symbol,
                     detail: tab.status == .soon ? tab.premiereDateLabel : nil,
-                    isAvailable: tab.status == .available, accessibilityLabel: tab.spokenLabel)
+                    isAvailable: tab.status != .soon, accessibilityLabel: tab.spokenLabel)
       },
       items: railItems.items,
       tabOfItem: railItems.tabOfItem,
@@ -2851,10 +2851,10 @@ struct SeasonsRailView: View {
       // Raw staticpop is a last-rung ladder only; the worker URL already carries `src=`
       // when the payload has a catalogue thumb, so this rarely fires.
       let kinopub = episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail)
-      // Finale is a corner badge when premiere/lock is not already occupying it.
+      // Finale is a corner badge when premiere / date is not already occupying it.
       let statusOwnsBadge: Bool = {
         switch status {
-        case .premiere, .upcoming, .locked, .unavailable: return true
+        case .premiere, .upcoming, .unavailable: return true
         case .ready, .inProgress, .watched: return false
         }
       }()
@@ -2878,11 +2878,11 @@ struct SeasonsRailView: View {
 
     case .unavailable(_, let schedule):
       // An episode kino.pub has not uploaded must not read differently from one it has —
-      // only the corner says so: its date while it is still ahead («Позже» with none),
-      // the lock once it has aired. Never both (Sasha, 2026-10-04). No lock when another
-      // source plays it.
+      // only the corner says so: its date while it is still ahead («Позже» with none).
+      // Once it has aired there is no lock (Sasha, 2026-12-26): Кинопаб is one source of
+      // several, and the press plays it from another or opens «Где смотреть».
       let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
-        .badgeText.map { .upcoming($0) } ?? (playsElsewhere(schedule) ? .ready : .locked)
+        .badgeText.map { .upcoming($0) } ?? .ready
       // Same factory as a playable episode and the player's Episodes tab: unique still,
       // series backdrop as the last rung — never as the primary (that skipped the empty
       // plate, Sasha 2026-11-14).
@@ -2942,7 +2942,7 @@ struct SeasonsRailView: View {
                    systemImage: "clock")
     case .unavailable(_, let schedule):
       let message = MissingEpisodeAirState(airDate: schedule.airDate).message(withTime: schedule.hasAirTime)
-      pressWaiting(entry, message: message.text, systemImage: message.systemImage)
+      pressWaiting(entry, message: message?.text, systemImage: message?.systemImage ?? "clock")
     case .placeholder(let season, _):
       hydrate(around: season.id)
     case .missingSeasons:
@@ -3311,7 +3311,7 @@ struct SeasonsRailView: View {
   @ViewBuilder
   private func unavailableCard(
     entry: RailEntry,
-    message: String,
+    message: String?,
     systemImage: String = "clock",
     help: String? = nil,
     card: MediaCard
@@ -3400,7 +3400,7 @@ struct SeasonsRailView: View {
   /// What hovering / focusing an episode with nothing to play offers, in Play's glass
   /// circle (Sasha, 2026-11-29): the bell while it is ahead — following the series is
   /// how you hear it is out — and the magnifying glass once it has aired and kino.pub
-  /// still lacks it, leading to «Где смотреть». Nil: no glyph, the press is the toast.
+  /// still lacks it, leading to «Где смотреть». Nil: no glyph.
   func waitingGlyph(for entry: RailEntry) -> LandscapePlayGlyph? {
     let follow: LandscapePlayGlyph? = onToggleFollow == nil ? nil : (isFollowing ? .following : .follow)
     switch entry {
@@ -3455,8 +3455,8 @@ struct SeasonsRailView: View {
   }
 
   /// Pressing an episode with nothing to play does what its glyph shows. The filled bell
-  /// (already followed) and no glyph keep the toast with the date or the lock.
-  private func pressWaiting(_ entry: RailEntry, message: String, systemImage: String) {
+  /// (already followed) and no glyph keep the toast with the date.
+  private func pressWaiting(_ entry: RailEntry, message: String?, systemImage: String) {
     switch waitingGlyph(for: entry) {
     case .play:
       if case .unavailable(_, let schedule) = entry {
@@ -3468,7 +3468,8 @@ struct SeasonsRailView: View {
         onFindElsewhere?(schedule.seasonNumber, schedule.episodeNumber)
       }
     case .loading: break
-    default: onUnavailableSelected?(message, systemImage)
+    default:
+      if let message { onUnavailableSelected?(message, systemImage) }
     }
   }
 
@@ -3594,8 +3595,8 @@ struct SeasonsRailView: View {
       let message = state.message(withTime: schedule.hasAirTime)
       unavailableCard(
         entry: entry,
-        message: message.text,
-        systemImage: message.systemImage,
+        message: message?.text,
+        systemImage: message?.systemImage ?? "clock",
         help: airDateHelp(schedule),
         card: card
       )
@@ -4461,7 +4462,7 @@ enum MissingEpisodeAirState: Equatable {
   case upcoming(Date)
   /// Aired today or up to `recentDays` ago and not uploaded yet.
   case justAired(Date, daysAgo: Int)
-  /// Aired before that — kino.pub simply does not have it. The lock alone.
+  /// Aired before that — kino.pub simply does not have it.
   case aired(Date)
   /// TMDB lists the episode without a date.
   case undated
@@ -4487,10 +4488,10 @@ enum MissingEpisodeAirState: Equatable {
   }
 
   /// The corner's date, capitalised because it starts the chip. Nil once the episode has
-  /// aired: the lock takes the corner instead.
+  /// aired.
   @MainActor var badgeText: String? { badge() }
 
-  /// Aired, and kino.pub does not have it: the lock and «Недоступно» on the still.
+  /// Aired, and kino.pub does not have it: the lock and «Недоступно» on the still (iOS, macOS).
   var isAired: Bool {
     switch self {
     case .justAired, .aired: true
@@ -4529,7 +4530,7 @@ enum MissingEpisodeAirState: Equatable {
   }
 
   /// `message` with the minute it airs, when the source knows it.
-  @MainActor func message(withTime: Bool) -> (text: String, systemImage: String) {
+  @MainActor func message(withTime: Bool) -> (text: String, systemImage: String)? {
     if withTime, case .upcoming(let date) = self {
       return (String(format: "MediaItem_AirsOn".localized,
                      SeasonsRailView.airDateLabel(date, withTime: true)), "clock")
@@ -4537,14 +4538,14 @@ enum MissingEpisodeAirState: Equatable {
     return message
   }
 
-  /// What pressing the card says, and the toast's glyph.
-  @MainActor var message: (text: String, systemImage: String) {
+  /// What pressing the card says, and the toast's glyph. Nil once it has aired: the press
+  /// plays it from another source or opens «Где смотреть».
+  @MainActor var message: (text: String, systemImage: String)? {
     switch self {
     case .upcoming(let date):
       return (String(format: "MediaItem_AirsOn".localized, SeasonsRailView.airDateLabel(date)), "clock")
-    // The HUD is a square for a short title; when it aired is already on the card.
     case .justAired, .aired:
-      return ("MediaItem_NotOnKinoPub".localized, "lock")
+      return nil
     case .undated:
       return ("MediaItem_NotAvailableYet".localized, "clock")
     }
@@ -6791,8 +6792,8 @@ private struct RailPreviewHost<Content: View>: View {
     ForEach(cases, id: \.0) { name, state in
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(.headline)
-        Text("badge: \(state.badgeText ?? "— (lock)")")
-        Label(state.message.text, systemImage: state.message.systemImage)
+        Text("badge: \(state.badgeText ?? "—")")
+        if let message = state.message { Label(message.text, systemImage: message.systemImage) }
       }
     }
   }

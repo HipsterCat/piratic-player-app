@@ -58,6 +58,10 @@ Where the remote lands:
 - The tabs look like the Library's sidebar rows: focused and selected are the system list cell's own
   looks.
 
+- **An aired episode Кинопаб lacks looks like any other** (Sasha, 2026-12-26): no lock, no «Ещё нет на
+  Кинопабе». Кинопаб is one source of several: Select plays it from a connected source that has it, else
+  opens «Где смотреть» for that episode. One still ahead keeps its date.
+
 ## Order
 
 **prd — Sasha, 2026-10-06.** Top to bottom. A `|` is two titled groups side by side in **one row
