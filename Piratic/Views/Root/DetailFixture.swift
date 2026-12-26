@@ -1284,6 +1284,7 @@ struct LibraryFixtureRoot: View {
     .modifier(FixtureTabStyle())
     .environmentObject(Self.authState)
     .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
+    .environment(\.mediaNavigation) { if let route = $0 as? Route { navigationState.push(route) } }
     .onAppear { navigationState.selectedTab = place }
   }
 #endif

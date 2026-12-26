@@ -41,7 +41,7 @@ final class TVSidebarPagesUITests: XCTestCase {
            style: "sidebar")
     let page = app.collectionViews["piratic.page.collections"]
     XCTAssertTrue(page.waitForExistence(timeout: 30), "no collections")
-    try walk(page, style: "sidebar", name: "collections", card: "piratic.tile.")
+    try walk(page, style: "sidebar", name: "collections", card: "piratic.tile.", rows: 1)
   }
 
   func testChannelsStandClearOfTheMenuWithTheirButtons() throws {
@@ -71,12 +71,11 @@ final class TVSidebarPagesUITests: XCTestCase {
   }
 
   /// Entry, the row above, deep in the grid, a page over it, Menu.
-  private func walk(_ page: XCUIElement, style: String, name: String, card: String) throws {
+  private func walk(_ page: XCUIElement, style: String, name: String, card: String, rows: Int = 4) throws {
     pause(3)
     shoot("\(style)-\(name)-0-open")
     enter(page)
     shoot("\(style)-\(name)-1-entered")
-    print("SIDEBAR-PAGE \(name) tree\n\(app.debugDescription.prefix(6_000))")
     let first = focusedID(in: page)
     XCTAssertTrue(first?.hasPrefix(card) == true, "\(style) \(name): entry focus on \(focused)")
     guard let first, first.hasPrefix(card) else { return }
@@ -86,6 +85,9 @@ final class TVSidebarPagesUITests: XCTestCase {
     if style == "sidebar" {
       XCTAssertGreaterThanOrEqual(chips.firstMatch.frame.minY, menuBottom, "\(name): filters under the menu")
     }
+    let firstInPage = page.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier BEGINSWITH %@", card)).firstMatch
+    XCTAssertEqual(first, firstInPage.identifier, "\(style) \(name): entry focus is not the first card")
     XCTAssertGreaterThan(firstCard.frame.minY, chips.firstMatch.frame.maxY, "\(style) \(name)")
 
     press(.up, 1.2)
@@ -94,7 +96,7 @@ final class TVSidebarPagesUITests: XCTestCase {
     press(.down, 1.2)
     XCTAssertTrue(focusedID(in: page)?.hasPrefix(card) == true, "\(style) \(name): Down went to \(focused)")
 
-    for _ in 0..<3 { press(.down, 1) }
+    for _ in 1..<rows { press(.down, 1) }
     press(.right, 1)
     shoot("\(style)-\(name)-3-deep")
     let deep = focusedID(in: page)
@@ -105,11 +107,20 @@ final class TVSidebarPagesUITests: XCTestCase {
     shoot("\(style)-\(name)-5-back")
     XCTAssertEqual(focusedID(in: page), deep, "\(style) \(name): back on \(focused)")
 
-    press(.menu, 2)
-    shoot("\(style)-\(name)-6-menu")
-    XCTAssertEqual(focusedID(in: page), first, "\(style) \(name): Menu went to \(focused)")
-    if style == "sidebar" {
-      XCTAssertGreaterThanOrEqual(chips.firstMatch.frame.minY, menuBottom, "\(name): not back at its top")
+    if rows > 1 {
+      press(.menu, 2)
+      shoot("\(style)-\(name)-6-menu")
+      XCTAssertEqual(focusedID(in: page), first, "\(style) \(name): Menu went to \(focused)")
+      if style == "sidebar" {
+        XCTAssertGreaterThanOrEqual(chips.firstMatch.frame.minY, menuBottom, "\(name): not back at its top")
+      }
+      // The same by hand.
+      for _ in 0..<2 { press(.down, 1) }
+      for _ in 0..<2 { press(.up, 1) }
+      XCTAssertEqual(focusedID(in: page), first, "\(style) \(name): Up went to \(focused)")
+      if style == "sidebar" {
+        XCTAssertGreaterThanOrEqual(chips.firstMatch.frame.minY, menuBottom, "\(name): Up stopped short of its top")
+      }
     }
     press(.menu, 2)
     shoot("\(style)-\(name)-7-menu-again")

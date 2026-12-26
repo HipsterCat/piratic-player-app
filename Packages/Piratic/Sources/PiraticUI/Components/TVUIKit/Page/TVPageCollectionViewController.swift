@@ -2349,12 +2349,18 @@ public final class TVPageCollectionViewController: UIViewController {
     return sections.firstIndex { $0.items.contains(where: \.takesFocus) }
   }
 
+  /// The filters lead the page and focus starts on the card under them. The engine scrolls only
+  /// as far as that card needs, which left them half under the sidebar's button.
+  private var startsWithFilters: Bool {
+    prefersFirstPosterFocus && sections.first?.kind == .chip
+  }
+
   /// The page stands at its top while focus is here: the hero, or the header and the row right
   /// under it, the filters or a list's first cards.
   private func standsAtTop(_ path: IndexPath?) -> Bool {
     guard let path, let first = sections.first else { return false }
     if first.kind == .hero || first.kind == .hosted { return path.section == 0 }
-    guard startsWithHeader else { return false }
+    guard startsWithHeader || startsWithFilters else { return false }
     let top = topSectionIndex ?? 0
     return path.section < top || (path.section == top && path.item < topSectionFirstRowItemCount)
   }
@@ -2523,6 +2529,11 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     // reused deep in the new one (focus landed on the old row and scrolled the page and
     // the tab bar away), or gone, and then the engine focused the collection view itself.
     if wantsTopFocus, let top = topIndexPath, indexPath != top, !ownsFocus { return false }
+    // The same for the first way in to a page under its filters: Right out of the open sidebar
+    // took the card beside it, the second one.
+    if startsWithFilters, !didPlacePosterFocus, !ownsFocus, let first = firstPosterIndexPath, indexPath != first {
+      return false
+    }
     switch item {
     // The hero's buttons take focus, not its cell.
     case .placeholder, .groupTitle, .hero, .hosted: return false
@@ -2636,7 +2647,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
     }
     publishBelowTopIfNeeded()
-    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader || startsWithFilters,
        let next = context.nextFocusedView, next.isDescendant(of: collectionView) {
       let section = resolved?.section
       engineScrolledForFocus = false
