@@ -58,6 +58,7 @@ struct GuestCollectionsTVPage: View {
         mediaNavigation?(list.route)
       },
       onChipOption: { _, option in CollectionsSourceChip.apply(option, to: $source) },
+      prefersFirstPosterFocus: offersSources,
       contentID: source
     )
     .ignoresSafeArea(.container, edges: [.horizontal, .bottom])

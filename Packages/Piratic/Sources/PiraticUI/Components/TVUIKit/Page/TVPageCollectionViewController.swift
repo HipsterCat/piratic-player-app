@@ -923,6 +923,15 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
+  /// A place that opens with a header stands under the sidebar's collapsed button (or the tab
+  /// bar), which the host's safe area counts in: the header's own margin from the screen's top
+  /// is short of it. A pushed page has neither over it.
+  private var headerRoom: CGFloat {
+    guard !isPushed, let window = view.window else { return 0 }
+    let top = view.convert(view.bounds, to: window).minY
+    return top > TVHIGGrid.sideInset ? top + TVHIGGrid.headerToItems - TVHIGGrid.sideInset : 0
+  }
+
   private func applyContentInsets() {
     // The window extension comes back as content inset, so the first row starts where
     // the page's own view starts — the extension only keeps cells alive past it.
@@ -934,10 +943,15 @@ public final class TVPageCollectionViewController: UIViewController {
     if !startsAtScreenTop, collectionView.safeAreaInsets.top < 1 {
       top = max(top, windowCoveredSafeArea.top)
     }
+    let headerTop = startsWithHeader ? headerRoom : 0
+    top = max(top, headerTop)
     let bottom = extended.count == 4 ? extended[3] : 0
     let insets = UIEdgeInsets(top: top, left: 0, bottom: TVHIGGrid.verticalInset + bottom, right: 0)
     guard collectionView.contentInset != insets else { return }
+    // The page is in its place before its top grows: it stays at the top, not under the bar.
+    let wasAtTop = headerTop > 0 && collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
     collectionView.contentInset = insets
+    if wasAtTop { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
     publishHeroBackdropGeometry()
   }
 
@@ -1295,9 +1309,17 @@ public final class TVPageCollectionViewController: UIViewController {
     didSet {
       guard contentIdentity != oldValue, oldValue != nil else { return }
       startsAtTop = true
+      guard !standsOnFilters else { return }
       didPlacePosterFocus = false
       didRequestPosterFocus = false
     }
+  }
+
+  /// The remote is on a filter over the cards, or in that filter's menu: another order picked
+  /// there keeps it there, on a page that otherwise starts on its first card.
+  private var standsOnFilters: Bool {
+    guard prefersFirstPosterFocus, let id = lastFocusedItemID, case .chip? = itemsByID[id] else { return false }
+    return true
   }
 
   private var startsAtTop = false
@@ -1324,6 +1346,10 @@ public final class TVPageCollectionViewController: UIViewController {
   private func resetToTop() {
     guard isViewLoaded else { return }
     nearEndReported = [:]
+    if standsOnFilters {
+      (collectionView as? TVPageCollectionView)?.jumpToTop()
+      return
+    }
     // Another list: nothing of the last one is coming back.
     handoffPath = nil
     selectedTitleID = nil
@@ -2206,6 +2232,20 @@ public final class TVPageCollectionViewController: UIViewController {
     remembersFocus && sections.first?.kind != .hero && sections.first?.kind != .hosted
   }
 
+  public override func loadView() {
+    let root = TVPageRootView()
+    root.entry = { [weak self] in self?.entryCard }
+    view = root
+  }
+
+  /// The guide leads into the page only. With no card named it leads to what the page prefers,
+  /// so over an empty page, whose own button has the focus, it gave Up that same button.
+  public override func didUpdateFocus(in context: UIFocusUpdateContext,
+                                      with coordinator: UIFocusAnimationCoordinator) {
+    super.didUpdateFocus(in: context, with: coordinator)
+    gridEntry.isEnabled = !(context.nextFocusedItem.map { view.contains($0) } ?? false)
+  }
+
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
     guard claimsInitialFocus else { return super.preferredFocusEnvironments }
     // A retry button is the landing spot. An empty state with no button is not —
@@ -2352,8 +2392,28 @@ public final class TVPageCollectionViewController: UIViewController {
     return item === collectionView || collectionView.contains(item)
   }
 
+  /// Where the page starts for the remote: the first card on a page that opens on it, with the
+  /// filters above it one Up away; the first thing that takes focus everywhere else.
   private var topSectionIndex: Int? {
-    sections.firstIndex { $0.items.contains(where: \.takesFocus) }
+    if prefersFirstPosterFocus, !startsWithHeader, let first = firstPosterIndexPath { return first.section }
+    return sections.firstIndex { $0.items.contains(where: \.takesFocus) }
+  }
+
+  /// The filters lead the page and focus starts on the card under them. The engine scrolls only
+  /// as far as that card needs, which left them half under the sidebar's button.
+  private var startsWithFilters: Bool {
+    prefersFirstPosterFocus && sections.first?.kind == .chip
+  }
+
+  /// The card focus enters such a page on: its first, then the one it left. `nil` leaves the
+  /// choice to UIKit: the last stop was a filter, or the card is off screen.
+  private var entryCard: UICollectionViewCell? {
+    guard startsWithFilters, !ownsFocus else { return nil }
+    let path = wantsTopFocus ? topIndexPath : didPlacePosterFocus ? rememberedIndexPath() : firstPosterIndexPath
+    guard let path, sections.indices.contains(path.section), sections[path.section].kind != .chip,
+          let cell = collectionView.cellForItem(at: path),
+          cell.frame.intersects(collectionView.bounds) else { return nil }
+    return cell
   }
 
   /// The page stands at its top while focus is here: the hero, or the header and the row right
@@ -2361,7 +2421,7 @@ public final class TVPageCollectionViewController: UIViewController {
   private func standsAtTop(_ path: IndexPath?) -> Bool {
     guard let path, let first = sections.first else { return false }
     if first.kind == .hero || first.kind == .hosted { return path.section == 0 }
-    guard startsWithHeader else { return false }
+    guard startsWithHeader || startsWithFilters else { return false }
     let top = topSectionIndex ?? 0
     return path.section < top || (path.section == top && path.item < topSectionFirstRowItemCount)
   }
@@ -2493,8 +2553,10 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if DebugLaunch.layoutDebug { cell.contentView.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.25) }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
-    // Down from the tab bar goes past the filters. Once inside, Up reaches them.
-    if prefersFirstPosterFocus, sections.first?.kind == .chip, indexPath == firstPosterIndexPath {
+    // Down from the tab bar goes past the filters. Once inside, Up reaches them. A page of cards
+    // alone needs the guide too: the nearest card is the one under the tab, in mid-row.
+    if prefersFirstPosterFocus, indexPath == firstPosterIndexPath,
+       sections.first?.kind == .chip || (indexPath.section == 0 && section.headerActions.isEmpty) {
       gridEntry.preferredFocusEnvironments = [cell]
       gridEntry.isEnabled = !ownsFocus
     }
@@ -2609,7 +2671,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if context.nextFocusedView?.isDescendant(of: collectionView) == true || !context.focusHeading.isEmpty {
       selectedTitleID = nil
     }
-    gridEntry.isEnabled = context.nextFocusedView?.isDescendant(of: collectionView) != true
     focusedPath = resolved
     if let resolved {
       lastFocusedPath = resolved
@@ -2630,7 +2691,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       collectionView.remembersLastFocusedIndexPath = remembersFocusNow
     }
     publishBelowTopIfNeeded()
-    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader,
+    if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader || startsWithFilters,
        let next = context.nextFocusedView, next.isDescendant(of: collectionView) {
       let section = resolved?.section
       engineScrolledForFocus = false
@@ -3001,6 +3062,17 @@ final class TVPageStatusView: UIView {
     if !retryButton.isHidden { return [retryButton] }
     if loadingClaimsFocus { return [self] }
     return []
+  }
+}
+
+/// Out of the open sidebar SwiftUI asks the page's view where to go, not its controller, and
+/// with no answer took the first thing on screen: the filters (focus log, tvOS 26.5).
+private final class TVPageRootView: UIView {
+  var entry: (() -> UIView?)?
+
+  override var preferredFocusEnvironments: [UIFocusEnvironment] {
+    if let card = entry?() { return [card] }
+    return super.preferredFocusEnvironments
   }
 }
 
