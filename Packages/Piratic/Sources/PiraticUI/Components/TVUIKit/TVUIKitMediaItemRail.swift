@@ -342,6 +342,8 @@ public extension TVUIKitMediaItem {
     let focusGlyph: LandscapePlayGlyph? = {
       // «Календарь»: nothing out yet to play, Select opens the title.
       if card.release != nil { return nil }
+      // A series joined into one card: Select opens its episodes out.
+      if card.playGroup != nil { return nil }
       // A title's wide cover in a grid: Select opens its page.
       if stackedCaption, card.isWideTitleCard { return nil }
       switch status {
@@ -356,6 +358,8 @@ public extension TVUIKitMediaItem {
         // Rows saved before a played film carried its hint still have the date.
         || card.continueWatchingActivityDate != nil)
     let caption: String? = {
+      // How big the series is; its name is on the cover (Sasha, 2026-12-26).
+      if let group = card.playGroup { return group.caption ?? card.title }
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
       // «Календарь»: the day and the episode, never the series' name, as on the iPhone

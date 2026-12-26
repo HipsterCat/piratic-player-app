@@ -64,6 +64,10 @@ count days (`1д 12ч 4м`). Time left: `Ещё 53 мин` / `53 min left`.
 | History row, context menu, settings row | short | — |
 | Corner time chip, detail meta line | — | short |
 
+**A series joined into one card in History** («Объединять сериалы») — prd, Sasha, 2026-12-26: the
+caption is the size of the whole series («5 сезонов, 42 серии»), never the last episode watched; no
+Play, no time, no progress. A press opens its episodes out beside it, a second press puts them back.
+
 **The corner time chip on a still tile (tvOS)** — prd, Sasha, 2026-10-11: always shown, not only
 under focus, on every tile without a progress bar, watched or not; a tile in progress shows the bar
 instead. It sits on the same dark pill as the «Просмотрено» badge — bare, it did not read over the art.

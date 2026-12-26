@@ -214,6 +214,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// What comes out next and when: a «Календарь» card, captioned by the episode as every
   /// episode card is, not by the title. Not encoded; built when the rail is drawn.
   public var release: MediaCardRelease? = nil
+  /// History's «Объединять сериалы»: this card is a whole series, and a press opens its
+  /// watched episodes out after it. Not encoded; the list groups what it has loaded.
+  public var playGroup: MediaCardPlayGroup? = nil
+  /// An episode opened out of the `playGroup` card before it: it stays beside that card, not
+  /// under its own date. Not encoded.
+  public var isInPlayGroup = false
   /// The words of a large episode card (`EpisodeCardStyle.large`), in place of the title and
   /// date lines. Not encoded; the title page's rail sets it last.
   public var episodeCaption: EpisodeCardCaption? = nil
@@ -773,6 +779,8 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
               imdbID: imdbID,
               kinopoiskID: kinopoiskID, originalTitle: originalTitle)
     card.listFacts = listFacts
+    card.playGroup = playGroup
+    card.isInPlayGroup = isInPlayGroup
     card.continuePeekHint = continuePeekHint
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
@@ -1400,6 +1408,9 @@ public struct MediaCardView: View {
 
   private var accessibilityHint: String {
     if card.opensCollection { return String(localized: "Opens the collection") }
+    if let group = card.playGroup {
+      return group.isExpanded ? String(localized: "Hides the episodes") : String(localized: "Shows the episodes")
+    }
     return playsOnSelect ? String(localized: "Plays or resumes") : String(localized: "Opens the title")
   }
 
@@ -1417,6 +1428,7 @@ public struct MediaCardView: View {
     // When it comes out: under the still, not in the title.
     if card.trailer != nil, let line = card.overlayLabel { parts.append(line) }
     if let episode = card.episodeCaption { parts += episode.spoken }
+    if let line = card.playGroup?.caption { parts.append(line) }
     if let rating = card.rating {
       parts.append("Rating \(rating.formatted)")
     }
@@ -1512,7 +1524,7 @@ public struct MediaCardView: View {
         // kino.pub): the dim is the play affordance there (Sasha, 2026-10-30). A «Календарь»
         // card opens its title, as a poster does, and answers the pointer the same way.
         CardHoverShade(isEngaged: isEngaged
-                       && (!card.usesStillChrome || playsOnSelect || card.release != nil)
+                       && (!card.usesStillChrome || playsOnSelect || card.release != nil || card.playGroup != nil)
                        && (!dimsWatchedArtwork || !card.isWatched))
 #endif
 
@@ -1992,6 +2004,17 @@ public struct MediaCardView: View {
 #endif
   }
 
+  /// Under a dated heading the line leaves out the day, but an episode opened out of its
+  /// series' card can be older than the heading over it.
+  private var historyLine: String? {
+    if let group = card.playGroup { return group.caption }
+    return HistoryEventText(card.watchedAt)?.text(card.isInPlayGroup ? .dayAndTime : watchedLineStyle)
+  }
+
+  private static func hasHistoryLine(_ card: MediaCard) -> Bool {
+    card.playGroup.map { $0.caption != nil } ?? (card.watchedAt != nil)
+  }
+
   private var captionBlock: some View {
     VStack(alignment: .center, spacing: captionLineSpacing) {
       if showsTitleLine {
@@ -2001,8 +2024,10 @@ public struct MediaCardView: View {
       // History's "when did I watch this" line. Shown on landscape cards too, which
       // the original-title rule below deliberately excludes — a history row without a
       // date is the one thing this caption exists to say.
-      if let watched = HistoryEventText(card.watchedAt) {
-        Text(watched.text(watchedLineStyle))
+      // A whole series says how big it is instead: when it was watched is its episodes' line
+      // (Sasha, 2026-12-26).
+      if let line = historyLine {
+        Text(line)
           .font(TypeScale.cardMeta)
           .secondaryLabelStyle()
           .lineLimit(1)
@@ -2178,7 +2203,7 @@ public struct MediaCardView: View {
       return Self.landscapeCaptionLineCount(for: card)
     }
     var lines = showsTitleLine ? 1 : 0
-    if card.watchedAt != nil { lines += 1 }
+    if Self.hasHistoryLine(card) { lines += 1 }
     if showOriginalTitle || card.opensCollection,
        let subtitle = card.subtitle, !subtitle.isEmpty, subtitle != card.title {
       lines += 1
@@ -2196,7 +2221,7 @@ public struct MediaCardView: View {
 
   static func landscapeCaptionLineCount(for card: MediaCard) -> Int {
     var lines = 1 // title
-    if card.watchedAt != nil || landscapeSubtitleLine(for: card) != nil {
+    if hasHistoryLine(card) || landscapeSubtitleLine(for: card) != nil {
       lines += 1
     }
     return lines
