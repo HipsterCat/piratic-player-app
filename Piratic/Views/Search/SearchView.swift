@@ -101,6 +101,7 @@ struct SearchView: View {
         selectedScope: tvTabs.firstIndex(of: tab) ?? 0,
         // «Источник», as the iPhone's pill: «Все» alone, beside «Тип», says nothing.
         scopeMenuTitle: tab == .all && !isGuest ? "Source".localized : nil,
+        scopeMenuHeading: "Search_SourceMenu".localized,
         onTextChange: { searchFieldText = $0 },
         onScopeChange: { index in
           guard tvSearching, tvTabs.indices.contains(index) else { return }

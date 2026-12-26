@@ -268,13 +268,15 @@ private struct SearchSourceMenu: View {
 
   var body: some View {
     Menu {
-      Picker("Source", selection: Binding(get: { current }, set: { SearchTabs.shared.selected = $0 })) {
-        ForEach(SearchTabs.available(signedIn: signedIn)) { tab in
-          Text(verbatim: tab.title(signedIn: signedIn)).tag(tab)
+      Section("Search_SourceMenu") {
+        Picker("Source", selection: Binding(get: { current }, set: { SearchTabs.shared.selected = $0 })) {
+          ForEach(SearchTabs.available(signedIn: signedIn)) { tab in
+            Text(verbatim: tab.title(signedIn: signedIn)).tag(tab)
+          }
         }
+        .pickerStyle(.inline)
+        .labelsHidden()
       }
-      .pickerStyle(.inline)
-      .labelsHidden()
     } label: {
       Label {
         if signedIn, current == .all {
