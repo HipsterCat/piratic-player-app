@@ -166,6 +166,28 @@ final class TVCoverStaysTests: XCTestCase {
     XCTAssertEqual(colour(picture()), .red)
   }
 
+  /// An announced episode has no still: the series' picture stands in, whether the tile is
+  /// built with it or hears of it later, and stays when the tile is configured again.
+  func testAnEpisodeWithoutAStillShowsTheSeriesPicture() async throws {
+    let series = URL(string: try cover(.red))
+    func item(_ backdrop: URL?, caption: String = "3 серия") -> TVUIKitMediaItem {
+      .episodeRail(id: 1, uniqueStill: nil, kinopubStill: nil, backdrop: backdrop, caption: caption,
+                   status: .upcoming("Позже"), timeLabel: nil, focusGlyph: .follow)
+    }
+    for hearsLater in [false, true] {
+      let cell = TVUIKitMediaItemCell(frame: CGRect(x: 40, y: 40, width: 400, height: 225))
+      window.addSubview(cell)
+      func picture() -> UIImage? { (cell.contentConfiguration as? TVMediaItemContentConfiguration)?.image }
+      if hearsLater { cell.configure(item(nil)) }
+      cell.configure(item(series))
+      try await until { colour(picture()) == .red }
+      cell.configure(item(series, caption: "3. Название"))
+      cell.updateConfiguration(using: cell.configurationState)
+      XCTAssertEqual(colour(picture()), .red, "hearsLater=\(hearsLater)")
+      cell.removeFromSuperview()
+    }
+  }
+
   // MARK: Helpers
 
   private var lastCover: String?

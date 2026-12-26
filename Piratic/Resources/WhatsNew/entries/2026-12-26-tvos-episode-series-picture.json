@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "У серий без своего кадра на Apple TV теперь картинка сериала, а не пустая карточка"
+  ],
+  "en": [
+    "On Apple TV, episodes without a still now show the series' picture instead of a blank card"
+  ]
+}

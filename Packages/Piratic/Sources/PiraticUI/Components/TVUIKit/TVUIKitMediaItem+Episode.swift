@@ -10,8 +10,8 @@
 import UIKit
 
 public extension TVUIKitMediaItem {
-  /// Empty stills use the same iconic plate as the season rail
-  /// (`play.rectangle.on.rectangle`). `uniqueStill` is the worker / TMDB frame;
+  /// `symbol` marks the tile as an episode's: until a picture comes it is the bare
+  /// `TVUIKitTileArtwork.episodePlate`; the symbol itself is not drawn. `uniqueStill` is the worker / TMDB frame;
   /// `kinopubStill` is the 404 rung; `backdrop`, then `fallbackBackdrop`, are last.
   /// `focusGlyph` is Play on a playable episode — the hover affordance the Mac and iPad cards already show.
   static func episodeRail(
