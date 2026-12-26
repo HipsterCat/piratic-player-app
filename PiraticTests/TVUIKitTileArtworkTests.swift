@@ -38,6 +38,38 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     XCTAssertEqual(configuration.badgeText, "4K")
   }
 
+  /// The light plate is a thin wash of the label, not solid black (Apple TV, 2026-12-26).
+  func testLightPlaceholderKeepsItsWash() {
+    let light = UITraitCollection(userInterfaceStyle: .light)
+    let plate = TVUIKitTileArtwork.placeholder(size: CGSize(width: 32, height: 18), traits: light)
+    XCTAssertLessThan(alpha(of: plate, x: 16, y: 9), 0.5)
+  }
+
+  /// A picture wider than the poster's 2:3 loses its sides in the lockup: the corners are
+  /// cut from the part that is shown.
+  func testRoundedCornersFollowTheShownPart() throws {
+    let picture = TVUIKitTileArtwork.image(tint: .systemBlue, symbol: nil,
+                                           size: CGSize(width: 300, height: 390), fillAlpha: 1)
+    let rounded = TVFlatLookCorners.rounded(picture, aspect: 2.0 / 3.0, radius: 14 / 264)
+    XCTAssertEqual(rounded.size, picture.size)
+    XCTAssertEqual(try XCTUnwrap(rounded.cgImage).bitsPerPixel, 32)
+    XCTAssertEqual(alpha(of: rounded, x: 21, y: 1), 0, accuracy: 0.05)
+    XCTAssertEqual(alpha(of: rounded, x: 150, y: 195), 1, accuracy: 0.05)
+  }
+
+  /// Opacity at a point of `image`, 0…1.
+  private func alpha(of image: UIImage, x: CGFloat, y: CGFloat) -> CGFloat {
+    var pixel: UInt8 = 0
+    let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+                            space: CGColorSpaceCreateDeviceGray(),
+                            bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
+    guard let context, let cgImage = image.cgImage else { return -1 }
+    let scale = image.scale
+    context.draw(cgImage, in: CGRect(x: -x * scale, y: (y + 0.5) * scale - CGFloat(cgImage.height),
+                                     width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
+    return CGFloat(pixel) / 255
+  }
+
   /// The probe's sizes and the tile sizes, on both appearances: the placeholder is black
   /// or white at a twelfth, the monogram a grey disc — content with no colour in it.
   func testArtworkIsFourBytesAPixel() throws {

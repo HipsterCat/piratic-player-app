@@ -1400,6 +1400,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     } else {
       config.image = artwork ?? fallbackImage(for: item)
     }
+    config.image = config.image.map(TVFlatLookCorners.still)
     // `text` is the line *under* the tile, always visible. Secondary at rest, label
     // when focused (CURRENT.md caption law); the configuration's default is white
     // regardless of appearance, which is what read as "always white, with a shadow".

@@ -2785,9 +2785,8 @@ struct SeasonsRailView: View {
 
     case .placeholder(_, let episode):
       // Exact-geometry skeleton: focusable so L/R never dead-ends while the season loads.
-      // tvOS has no system fills — quiet plate is the empty-still recipe (KP-23).
+      // No tint: the tile draws the quiet plate itself (KP-23).
       return TVUIKitMediaItem(id: entry.id,
-                              tint: TVUIKitTileArtwork.quietFill(),
                               caption: EpisodeText(season: nil, number: episode.number).formatted(.short),
                               status: .ready)
     }

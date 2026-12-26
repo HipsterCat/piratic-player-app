@@ -251,13 +251,14 @@ public enum TVUIKitTileArtwork {
   public static func iconicStill(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    image(tint: quietFill(traits: traits),
-          symbol: "play.rectangle.on.rectangle",
-          size: size,
-          cornerRadius: cornerRadius,
-          fillAlpha: 1,
-          glyphColor: quietGlyph(traits: traits),
-          traits: traits)
+    let fill = quietFill(traits: traits)
+    return image(tint: fill,
+                 symbol: "play.rectangle.on.rectangle",
+                 size: size,
+                 cornerRadius: cornerRadius,
+                 fillAlpha: fill.cgColor.alpha,
+                 glyphColor: quietGlyph(traits: traits),
+                 traits: traits)
   }
 
   /// Empty YouTube trailer tile: quiet plate + YouTube logo — not an SF Symbol
@@ -422,8 +423,10 @@ public enum TVUIKitTileArtwork {
   public static func placeholder(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    image(tint: quietFill(traits: traits), symbol: nil, size: size, cornerRadius: cornerRadius,
-          fillAlpha: 1, traits: traits)
+    // The plate's own alpha: at 1 the light plate, a thin wash of the label, was black.
+    let fill = quietFill(traits: traits)
+    return image(tint: fill, symbol: nil, size: size, cornerRadius: cornerRadius,
+                 fillAlpha: fill.cgColor.alpha, traits: traits)
   }
 
   /// Draws `size` points into a 32-bit BGRA, premultiplied sRGB bitmap at the screen's

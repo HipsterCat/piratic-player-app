@@ -162,7 +162,9 @@ struct LibraryShellView: View {
         detail
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           // «Календарь» is a rail: its passed cards slide off to the left, over the sidebar.
-          .clipShape(LeadingEdgeClip(inset: TVHIGGrid.sideInset / 2))
+          // It is on «Подписки» only: elsewhere nothing scrolls sideways, and a cut there
+          // would only take the shadow of a focused card in the first column.
+          .clipShape(LeadingEdgeClip(inset: model.selection == .watchlist ? 0 : nil))
           .focusSection()
           .onExitCommand { sidebarFocused = true }
     }
@@ -432,7 +434,9 @@ struct LibraryShellView: View {
     guard !cards.isEmpty else {
       // The rest of the pages may still hold a match (`loadRemainingPagesForFilter`).
       let empty = catalog.isLoading || catalog.isLoadingMore
-        ? TVPageSection.placeholder(id: sectionID, title: title, kind: .poster, columns: 6, flow: .grid)
+        ? TVPageSection.placeholder(id: sectionID, title: title,
+                                    kind: model.selection.listsStills ? .still : .poster,
+                                    columns: model.selection.listsStills ? 4 : 6, flow: .grid)
         : TVPageSection.posters(id: sectionID, title: title, flow: .grid,
                                 caption: .always, headerActions: actions, cards: [])
       return [empty.withHeaderActions(actions)]
@@ -538,15 +542,16 @@ struct LibraryShellView: View {
 
 #if os(tvOS)
 /// Cuts only what leaves by the leading edge; the other edges keep painting past the frame,
-/// where the screen is what cuts. `inset` leaves the rest of the side margin for the first
-/// column's focus growth.
+/// where the screen is what cuts. The whole side margin stays for the first column's focus
+/// growth and its shadow. `nil` cuts nothing.
 private struct LeadingEdgeClip: Shape {
-  let inset: CGFloat
+  let inset: CGFloat?
 
   func path(in rect: CGRect) -> Path {
     let reach: CGFloat = 4000
-    return Path(CGRect(x: rect.minX + inset, y: rect.minY - reach,
-                       width: rect.width + reach, height: rect.height + 2 * reach))
+    let leading = rect.minX + (inset ?? -reach)
+    return Path(CGRect(x: leading, y: rect.minY - reach,
+                       width: rect.maxX + reach - leading, height: rect.height + 2 * reach))
   }
 }
 
