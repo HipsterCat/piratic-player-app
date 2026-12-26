@@ -209,8 +209,11 @@ struct PlayerView: View {
   ///
   /// Uses `dismissPlayer`, not SwiftUI `dismiss`: on the sidebar overlay `dismiss()`
   /// takes the title down with the player (`NavigationState.dismissPlayer`).
-  private func goToTitle(_ itemID: Int) {
-    leave()
+  ///
+  /// Static: `PlayerManager` keeps the closure that calls it, and a captured `self` would hold
+  /// that manager back — a cycle for every player opened.
+  private static func goToTitle(_ itemID: Int, navigationState: NavigationState, onClose: (() -> Void)?) {
+    leave(navigationState: navigationState, onClose: onClose)
     let path = navigationState.path(for: navigationState.selectedTab)
     var routes = path.wrappedValue
     if routes.last?.detailsItemID != itemID {
@@ -259,16 +262,26 @@ struct PlayerView: View {
 
   /// Off the screen: the presenter's own close, or a route pop.
   private func leave() {
+#if os(tvOS)
+    Self.leave(navigationState: navigationState, onClose: onClose)
+#else
     if let onClose {
       onClose()
     } else {
-#if os(tvOS)
-      navigationState.dismissPlayer()
-#else
       dismiss()
+    }
 #endif
+  }
+
+#if os(tvOS)
+  private static func leave(navigationState: NavigationState, onClose: (() -> Void)?) {
+    if let onClose {
+      onClose()
+    } else {
+      navigationState.dismissPlayer()
     }
   }
+#endif
 
   /// macOS: with nothing playing, the window must not sit on a request that would start a
   /// film again. Only when this screen really was the last one, though — swapping films in
@@ -288,7 +301,9 @@ struct PlayerView: View {
     // and it's fully Siri-Remote navigable. `PlayerManager` hangs the title, subtitle and
     // the Subtitles/Audio menus off the controller.
     TVVideoPlayer(manager: liveManager, onMenuPress: leave,
-                  onGoToTitle: goToTitle,
+                  onGoToTitle: { [navigationState, onClose] itemID in
+                    Self.goToTitle(itemID, navigationState: navigationState, onClose: onClose)
+                  },
                   onRestoreFromPictureInPicture: { [origin = navigationState.selectedTab] route in
                     restoreFromPictureInPicture(route, origin: origin)
                   })
@@ -314,10 +329,13 @@ struct PlayerView: View {
     // customization-surface table in player-and-media.md).
     MacVideoPlayer(manager: playerManager, liveChrome: liveChrome)
       .task {
-        playerManager.onPlaybackEnded = { action in
+        // The manager keeps this closure: `self` in it holds the manager itself and this
+        // window's `liveChrome`, and every closed player stayed in memory, `AVPlayer` and all.
+        playerManager.onPlaybackEnded = { [navigationState] action in
           switch action {
           case .dismiss:
-            closeAfterFailure()
+            // The window goes first and `onDisappear` ends the session (`closeAfterFailure`).
+            PlaybackWindowState.shared.closeWindow()
           case .playNext(let episode):
             PlaybackWindowState.shared.show(item: episode, mode: .media,
                                            from: navigationState)
