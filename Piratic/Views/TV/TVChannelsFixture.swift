@@ -30,7 +30,9 @@ enum TVChannelsFixture {
   /// programmes are live broadcasts, the other half on the next visit: the LIVE badge comes
   /// and goes on tiles the viewer is looking at. One channel (КХЛ) is always live, with
   /// another programme each time.
-  static let guide: EPGService = Guide()
+  ///
+  /// With `-PIRATICFixtureRealArt YES` it is the real guide, pictures and all.
+  static let guide: EPGService = DebugLaunch.fixtureRealArt ? EPGServiceImpl.shared : Guide()
 
   private actor Guide: EPGService {
     private var answers = 0

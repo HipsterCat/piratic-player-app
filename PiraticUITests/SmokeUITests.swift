@@ -289,13 +289,13 @@ final class SmokeUITests: XCTestCase {
     app.launch()
     let page = app.collectionViews["piratic.page.tv"]
     XCTAssertTrue(page.waitForExistence(timeout: 30), "the TV page never appeared")
-    // The system draws the badge on the focused tile only: the first channel, live in the
-    // first guide.
+    // The first channel is live in the first guide.
     settle(2.5)
     assertAlive("the first guide")
     for _ in 0..<3 where focusedTab.exists { press(.down, 1) }
-    let live = page.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "LIVE")).firstMatch
-    XCTAssertTrue(live.waitForExistence(timeout: 5), "no LIVE badge: the guide never reached the tiles")
+    let live = page.cells.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+                                               "Live Broadcast", "Прямой эфир")).firstMatch
+    XCTAssertTrue(live.waitForExistence(timeout: 5), "no live badge: the guide never reached the tiles")
     climbToTabBar("TV")
     for visit in 1...4 {
       press(.left, 1)
