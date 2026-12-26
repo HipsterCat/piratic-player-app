@@ -870,8 +870,15 @@ final class TVPageGeometryUITests: XCTestCase {
     XCTAssertGreaterThan(labelled("Сегодня").count, 0)
     try pick("По месяцам", shot: "2-month")
     XCTAssertEqual(labelled("Сегодня").count, 0, "still grouped by day")
+    // The fixture's newest play is now, so this month's heading is the first.
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "ru_RU")
+    formatter.dateFormat = "LLLL"
+    let month = formatter.string(from: Date()).capitalized
+    XCTAssertGreaterThan(labelled(month).count, 0, "no heading «\(month)»")
     try pick("Не группировать", shot: "3-none")
     XCTAssertEqual(labelled("Сегодня").count, 0)
+    XCTAssertEqual(labelled(month).count, 0, "still grouped by month")
     try pick("По дням", shot: "4-day")
     XCTAssertGreaterThan(labelled("Сегодня").count, 0)
     app.terminate()
