@@ -17,21 +17,15 @@ final class PlayerInfoArtworkTests: XCTestCase {
   private let kinopubPoster = URL(string: "https://m.staticpop.net/poster/item/big/124447.jpg")!
   private let still = URL(string: "https://m.staticpop.net/thumb/item/124447.jpg")!
   private let worker = URL(string: "https://worker.test")!
-  private var savedCover: Any?
 
   override func setUp() {
-    savedCover = UserDefaults.standard.object(forKey: CoverArtworkPreferences.languageKey)
-    CoverArtworkPreferences.set(.russian)
+    CoverLanguageForTests.set(.russian)
     CoverArtwork.configureWorker(TitleImageRoute(baseURL: worker), pixelWidth: 780)
   }
 
   override func tearDown() {
     CoverArtwork.configureWorker(TitleImageRoute(baseURL: nil), pixelWidth: 0)
-    if let savedCover {
-      UserDefaults.standard.set(savedCover, forKey: CoverArtworkPreferences.languageKey)
-    } else {
-      UserDefaults.standard.removeObject(forKey: CoverArtworkPreferences.languageKey)
-    }
+    CoverLanguageForTests.set(nil)
   }
 
   /// «Надежда» / a multi-version film: Info asks the worker poster first, kino.pub next

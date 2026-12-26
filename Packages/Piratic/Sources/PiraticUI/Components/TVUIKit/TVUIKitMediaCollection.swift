@@ -108,6 +108,8 @@ public final class TVUIKitMediaCollectionController: UIViewController {
   private var onSelect: ((MediaCard) -> Void)?
   private var coverObserver: NSObjectProtocol?
   private var titleArtworkObserver: NSObjectProtocol?
+  /// A title picture on disk gave way to a newer one (`ArtworkKeptCopy`).
+  private var pictureObserver: NSObjectProtocol?
   private var onNearEnd: ((MediaCard) -> Void)?
   private var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   private var titleImageRoute = TitleImageRoute(baseURL: nil)
@@ -160,6 +162,12 @@ public final class TVUIKitMediaCollectionController: UIViewController {
       guard let id = notice.object as? Int else { return }
       MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
     }
+    pictureObserver = NotificationCenter.default.addObserver(
+      forName: Artwork.pictureDidChange, object: nil, queue: .main
+    ) { [weak self] notice in
+      guard let id = notice.userInfo?["titleID"] as? Int else { return }
+      MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
+    }
     view.backgroundColor = .clear
     view.clipsToBounds = false
     view.insetsLayoutMarginsFromSafeArea = false
@@ -180,6 +188,9 @@ public final class TVUIKitMediaCollectionController: UIViewController {
       }
       if let titleArtworkObserver {
         NotificationCenter.default.removeObserver(titleArtworkObserver)
+      }
+      if let pictureObserver {
+        NotificationCenter.default.removeObserver(pictureObserver)
       }
     }
   }
