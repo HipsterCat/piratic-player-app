@@ -79,6 +79,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// without kino.pub. A recent or coming one is shown as the date in place of the year
   /// (`releaseDayLabel`). Set after building the card; not stored.
   public var releaseDate: Date? = nil
+  /// What else the list said about it, for the «Список» rows alone (`MediaCardListText`).
+  /// Not stored.
+  public var listFacts: MediaCardListFacts? = nil
+  /// The viewer's marks for an Apple TV list row, which has no buttons to show them on.
+  /// Not stored.
+  public var listMarks: CatalogRowMarks? = nil
 
   /// Convenience for call sites / Codable that still speak in loose doubles.
   public var imdbRating: Double? { scores.imdb }
@@ -88,6 +94,13 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   public func withScores(_ scores: MediaScores) -> MediaCard {
     var card = self
     card.scores = scores
+    return card
+  }
+
+  /// The same card with the watched mark this device knows of.
+  public func withWatched(_ isWatched: Bool) -> MediaCard {
+    var card = self
+    card.isWatched = isWatched
     return card
   }
 
@@ -139,7 +152,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// History media id for `/v1/history/clear-for-media`. Nil clears the whole item.
   public let mediaID: Int?
   /// Whether this video is already marked watched — drives the context-menu label.
-  public let isWatched: Bool
+  public private(set) var isWatched: Bool
   /// True for serials, so the context menu can say "Go to Show" rather than "Go to Movie".
   public let isSeries: Bool
   /// Title appears in `/v1/history` — context menu can offer Browse History.
@@ -759,6 +772,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
               captionStats: captionStats,
               imdbID: imdbID,
               kinopoiskID: kinopoiskID, originalTitle: originalTitle)
+    card.listFacts = listFacts
     card.continuePeekHint = continuePeekHint
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate

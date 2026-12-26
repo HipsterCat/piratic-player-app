@@ -1129,7 +1129,7 @@ enum TVTitlesLayout: String, CaseIterable {
     }
   }
 
-  /// A row of the list is the search's wide card, two across.
+  /// A row of the list carries every line the Mac's does, two across.
   var columns: Int {
     switch self {
     case .posters: 6
@@ -1275,6 +1275,7 @@ enum TVSearchFilters {
   }
 
   /// The titles in the picked look.
+  @MainActor
   static func titleGrid(id: String, layout: TVTitlesLayout, loadsMore: Bool = false,
                         cards: [MediaCard]) -> TVPageSection {
     switch layout {
@@ -1284,8 +1285,12 @@ enum TVSearchFilters {
       .stills(id: id, title: nil, columns: layout.columns, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
               cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
     case .list:
-      .cards(id: id, title: nil, columns: layout.columns, flow: .grid, loadsMore: loadsMore,
-             items: cards.map(TVPageItem.card))
+      .titleRows(id: id, title: nil, columns: layout.columns, loadsMore: loadsMore,
+                 cards: cards.map { card in
+                   var card = card
+                   card.listMarks = CatalogRowMarkReader.app.marks(card)
+                   return card
+                 })
     }
   }
 
@@ -1294,7 +1299,7 @@ enum TVSearchFilters {
     let kind: TVPageCellKind = switch layout {
     case .posters: .poster
     case .wide: .still
-    case .list: .card
+    case .list: .titleRow
     }
     return .placeholder(id: id, title: nil, kind: kind, columns: layout.columns, flow: .grid)
   }
