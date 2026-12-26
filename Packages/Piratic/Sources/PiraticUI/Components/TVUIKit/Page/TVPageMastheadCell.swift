@@ -6,8 +6,8 @@
 //  The top of a person's, a studio's, a collection's and a list's page, one header for all of
 //  them, from the left margin (Sasha, 2026-12-25). A person: a portrait, and beside it the name,
 //  the roles, the dates, the first lines of the biography. The others: a studio's logo, the name,
-//  a line under it, the list's numbers. «Подписаться» is in a person's top trailing corner, and
-//  under a studio's name, as on Apple's page of a team (Sasha, 2026-12-26).
+//  a line under it, the list's numbers. «Подписаться» in the top trailing corner. One size for
+//  every name and one style for every line under it (Sasha, 2026-12-26).
 //  The band itself never takes focus, its controls do: focus on the whole of it was a grey slab
 //  across the screen.
 //
@@ -27,7 +27,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private static let photoGap: CGFloat = 48
   private static let actionSpacing: CGFloat = 20
   private static let actionsGap: CGFloat = 40
-  private static let actionsTopGap: CGFloat = 28
+  /// Every line under the name.
+  private static var lineFont: UIFont { UIFont.preferredFont(forTextStyle: .callout) }
   /// Past this a line of text is too long to read from the sofa.
   private static let textWidth: CGFloat = 1160
 
@@ -60,9 +61,6 @@ final class TVPageMastheadCell: UICollectionViewCell {
   /// Beside the portrait, or from the page's margin where there is none.
   private var besidePhoto: [NSLayoutConstraint] = []
   private var fromMargin: [NSLayoutConstraint] = []
-  /// The buttons: in the top trailing corner, or under the text.
-  private var actionsInCorner: [NSLayoutConstraint] = []
-  private var actionsUnderText: [NSLayoutConstraint] = []
 
   private var portraits: [TVPageMasthead.Portrait] = []
   private var shownPortrait: URL?
@@ -89,10 +87,13 @@ final class TVPageMastheadCell: UICollectionViewCell {
     logo.translatesAutoresizingMaskIntoConstraints = false
     logoRow.addSubview(logo)
 
+    nameLabel.font = UIFont.preferredFont(forTextStyle: .title2)
     nameLabel.textColor = .label
     nameLabel.minimumScaleFactor = 0.6
-    detailsLabel.font = UIFont.preferredFont(forTextStyle: .body)
-    detailsLabel.textColor = .secondaryLabel
+    for label in [rolesLabel, detailsLabel] {
+      label.font = Self.lineFont
+      label.textColor = .secondaryLabel
+    }
     detailsLabel.numberOfLines = 0
     biography.onSelect = { [weak self] in self?.onBiography?() }
 
@@ -129,16 +130,6 @@ final class TVPageMastheadCell: UICollectionViewCell {
       text.leadingAnchor.constraint(equalTo: photo.trailingAnchor, constant: Self.photoGap)
     ]
     fromMargin = [text.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)]
-    actionsInCorner = [
-      text.trailingAnchor.constraint(lessThanOrEqualTo: actions.leadingAnchor, constant: -Self.actionsGap),
-      actions.topAnchor.constraint(equalTo: contentView.topAnchor),
-      actions.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
-    ]
-    actionsUnderText = [
-      text.trailingAnchor.constraint(lessThanOrEqualTo: contentView.trailingAnchor),
-      actions.topAnchor.constraint(equalTo: text.bottomAnchor, constant: Self.actionsTopGap),
-      actions.leadingAnchor.constraint(equalTo: text.leadingAnchor)
-    ]
     let fill = text.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
     fill.priority = .defaultHigh - 10
     let noActions = actions.widthAnchor.constraint(equalToConstant: 0)
@@ -162,9 +153,12 @@ final class TVPageMastheadCell: UICollectionViewCell {
       initials.centerYAnchor.constraint(equalTo: photo.centerYAnchor),
 
       text.topAnchor.constraint(equalTo: contentView.topAnchor),
+      text.trailingAnchor.constraint(lessThanOrEqualTo: actions.leadingAnchor, constant: -Self.actionsGap),
       text.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
       text.widthAnchor.constraint(lessThanOrEqualToConstant: Self.textWidth),
 
+      actions.topAnchor.constraint(equalTo: contentView.topAnchor),
+      actions.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
       actions.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor),
 
       entryGuide.topAnchor.constraint(equalTo: contentView.topAnchor),
@@ -192,25 +186,15 @@ final class TVPageMastheadCell: UICollectionViewCell {
       NSLayoutConstraint.deactivate(isPerson ? fromMargin : besidePhoto)
       NSLayoutConstraint.activate(isPerson ? besidePhoto : fromMargin)
     }
-    // Without buttons the corner costs no height.
-    let isUnder = Self.hasActionsUnderText(header)
-    if actionsUnderText[0].isActive != isUnder || actionsInCorner[0].isActive == isUnder {
-      NSLayoutConstraint.deactivate(isUnder ? actionsInCorner : actionsUnderText)
-      NSLayoutConstraint.activate(isUnder ? actionsUnderText : actionsInCorner)
-    }
     contentView.accessibilityIdentifier = isPerson ? "piratic.person-header" : "piratic.masthead"
     photo.isHidden = !isPerson
-    nameLabel.font = UIFont.preferredFont(forTextStyle: isPerson || isUnder ? .title2 : .title3)
     // A list's name can be a sentence: it takes a second line. A person's shrinks to keep one.
     nameLabel.numberOfLines = isPerson ? 1 : 2
     nameLabel.adjustsFontSizeToFitWidth = isPerson
-    rolesLabel.font = UIFont.preferredFont(forTextStyle: isPerson ? .headline : .callout)
-    rolesLabel.textColor = isPerson ? .label : .secondaryLabel
     logoRow.isHidden = header.companyLogoURL == nil
     // The name stands under the logo, so the box stays bare until the logo is there.
     logo.configure(url: header.companyLogoURL, name: "")
-    let factsFont = UIFont.preferredFont(forTextStyle: .callout)
-    factsLabel.attributedText = header.facts.line(font: factsFont, color: .secondaryLabel)
+    factsLabel.attributedText = header.facts.line(font: Self.lineFont, color: .secondaryLabel)
     factsLabel.accessibilityLabel = header.facts.spoken
     factsLabel.isHidden = header.facts.isEmpty
     set(nameLabel, header.title)
@@ -220,10 +204,6 @@ final class TVPageMastheadCell: UICollectionViewCell {
     initials.text = isPerson ? PersonInitials.of(header.title) : nil
     configure(actions: header.actions)
     show(header.portraits)
-  }
-
-  nonisolated static func hasActionsUnderText(_ header: TVPageMasthead) -> Bool {
-    header.style != .person && !header.actions.isEmpty
   }
 
   private func set(_ label: UILabel, _ value: String?) {
@@ -352,7 +332,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
   ) -> UICollectionViewLayoutAttributes {
     let attributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
     let width = layoutAttributes.size.width
-    let buttons = actionViews.isEmpty || actionsUnderText[0].isActive ? 0
+    let buttons = actionViews.isEmpty ? 0
       : actions.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width
     let beside = photo.isHidden ? 0 : Self.photoSize.width + Self.photoGap
     let lineWidth = min(width - beside - buttons - Self.actionsGap, Self.textWidth)
