@@ -389,14 +389,30 @@ enum BookmarkQuickAdd {
 extension View {
   /// The one-press add's banner at the bottom of the page: «Добавлено в Закладки ⌄», the
   /// chevron opening «Изменить закладку» (`EditBookmarkSheet`) to move it, make a folder or
-  /// take it out. tvOS shows the same words without the sheet (focus would have to leave
-  /// the button the viewer pressed); folders there are the long press.
+  /// take it out. tvOS says the same words in the corner card (`TVCornerToast`), without the
+  /// sheet (focus would have to leave the button the viewer pressed); folders there are the
+  /// long press.
   func bookmarkAddedBanner(_ banner: Binding<BookmarkAddedBanner?>,
                            onError: @escaping @MainActor (Error) -> Void) -> some View {
     modifier(BookmarkAddedBannerModifier(item: banner, onError: onError))
   }
 }
 
+#if os(tvOS)
+private struct BookmarkAddedBannerModifier: ViewModifier {
+  @Binding var item: BookmarkAddedBanner?
+  var onError: @MainActor (Error) -> Void
+
+  func body(content: Content) -> some View {
+    content.onChange(of: item?.id) { _, _ in
+      guard let banner = item else { return }
+      item = nil
+      TVCornerToast.shared.show(systemImage: banner.removed ? "bookmark" : "bookmark.fill",
+                                message: banner.spokenText)
+    }
+  }
+}
+#else
 private struct BookmarkAddedBannerModifier: ViewModifier {
   @Binding var item: BookmarkAddedBanner?
   var onError: @MainActor (Error) -> Void
@@ -411,7 +427,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       .overlay(alignment: .bottom) {
         ZStack {
           if let visible {
-            bannerView(visible)
+            // One view for added, moved and removed, so its words change in place.
+            sheetBanner(visible)
               .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
@@ -425,36 +442,14 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
         // Left alone while the sheet is open; the clock starts again once it closes.
         if closed { scheduleDismiss() } else { dismissTask?.cancel() }
       }
-#if !os(tvOS)
       .sheet(item: $editing) { banner in
         EditBookmarkSheet(banner: banner, onBanner: { item = $0 }, onError: onError)
       }
-#endif
 #if os(iOS) || os(visionOS)
       .sensoryFeedback(.success, trigger: visible?.id) { _, id in id != nil && visible?.removed == false }
 #endif
   }
 
-  @ViewBuilder
-  private func bannerView(_ banner: BookmarkAddedBanner) -> some View {
-#if os(tvOS)
-    plainBanner(banner)
-#else
-    // One view for added, moved and removed, so its words change in place.
-    sheetBanner(banner)
-#endif
-  }
-
-  /// Words only: tvOS, where the banner takes no focus.
-  private func plainBanner(_ banner: BookmarkAddedBanner) -> some View {
-    label(banner, chevron: false)
-      .padding(.horizontal, Metrics.horizontalPadding)
-      .padding(.vertical, Metrics.verticalPadding)
-      .piraticGlass(in: Capsule())
-      .allowsHitTesting(false)
-  }
-
-#if !os(tvOS)
   /// The chevron opens «Изменить закладку», Safari's Edit Bookmark sheet (Sasha,
   /// 2026-12-07), not a menu. The capsule takes its words' own width (`ViewThatFits`):
   /// a macOS menu button had sized its label once and cut «Удалено из Закладки».
@@ -479,7 +474,6 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     .shadow(color: .black.opacity(0.12), radius: 20, y: 4)
     .accessibilityIdentifier("piratic.bookmark.addedBanner")
   }
-#endif
 
   private func label(_ banner: BookmarkAddedBanner, chevron: Bool) -> some View {
     HStack(spacing: Metrics.spacing) {
@@ -542,13 +536,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
     static let spacing: CGFloat = 6
     static let horizontalPadding: CGFloat = 18
     static let verticalPadding: CGFloat = 12
-#if os(tvOS)
-    static let bottomInset: CGFloat = 60
-    static let sideInset: CGFloat = 80
-#else
     static let bottomInset: CGFloat = 16
     static let sideInset: CGFloat = 16
-#endif
     static let visibleSeconds: Double = 4
   }
 }
@@ -565,3 +554,4 @@ private struct BannerFolderLabelStyle: LabelStyle {
     }
   }
 }
+#endif
