@@ -361,6 +361,7 @@ struct PiraticApp: App {
 #endif
       // Hover pictures on cards come from the worker the title page uses.
       .environment(\.titleImageRoute, AppContext.shared.metadataService.images)
+      .environment(\.catalogRowMarkReader, .app)
       .environment(navigation)
       .environmentObject(authState)
       .environment(errorHandler)

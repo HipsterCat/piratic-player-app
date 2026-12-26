@@ -2,87 +2,118 @@
 //  CatalogMediaRow.swift
 //  PiraticUI
 //
-//  Poster + title + meta table row for Catalog / Search list layout
-//  (macOS search list reference: compact poster, title, type · genre · year).
+//  Poster + everything a list knows of a title: the «Список» layout of every page of titles.
 //
 
 import SwiftUI
 import KinoPubBackend
 
-/// A full-width list row for a media title: small poster, title, secondary meta.
+/// A full-width list row for a media title: the poster, both names, and everything the
+/// source's list said of it (`MediaCardListText`). Never poorer than a captioned poster
+/// (Sasha, 2026-12-26). What can be done with it stands beside the row (`catalogRowActions`).
 public struct CatalogMediaRow: View {
   public let card: MediaCard
   /// Invalidate when Appearance › Covers changes — same key `MediaCardView` reads so
   /// list rows follow the poster grid's Russian / English cover pick.
   @AppStorage(CoverArtworkPreferences.languageKey) private var coverLanguage = ""
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   public init(card: MediaCard) {
     self.card = card
   }
 
   public init(item: MediaItem) {
-    self.card = MediaCard(item)
+    self.card = .listRow(item)
   }
 
   public var body: some View {
     let _ = coverLanguage
     let _ = ShownCards.shared.note(card)
-    HStack(alignment: hasDetailLines ? .top : .center, spacing: Metrics.spacing) {
+    let text = MediaCardListText(card)
+    HStack(alignment: .top, spacing: Metrics.spacing) {
       poster
         .frame(width: Metrics.posterWidth, height: Metrics.posterHeight)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.posterCorner, style: .continuous))
 
-      VStack(alignment: .leading, spacing: 4) {
-        Text(card.title)
-          .font(TypeScale.detailSection)
-          .foregroundStyle(Color.Piratic.text)
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
+      VStack(alignment: .leading, spacing: Metrics.lineSpacing) {
+        // One text, so a long second name goes on under the first and neither is cut.
+        Text(names(text))
+          .lineLimit(3)
+          .fixedSize(horizontal: false, vertical: true)
 
-        // Year, genre and the scores on one line (Sasha, 2026-12-05: «надо тогда в строке
-        // с комедией жанром… и так чтобы не прыгало»). The marks are shorter than the
-        // meta type, so the line is the text's height with or without scores; the meta
-        // keeps its width and the scores drop votes to fit what is left.
-        let meta = metaLine.flatMap { $0.isEmpty ? nil : $0 }
-        let showsScores = scores.hasDisplayableScore
-        if meta != nil || showsScores {
-          HStack(spacing: MediaScoresView.captionGroupSpacing) {
-            if let meta {
-              Text(meta)
-                .lineLimit(1)
-                .layoutPriority(1)
-            }
-            // The same scores the poster caption carries: the list is the dense view,
-            // not a poorer one (Sasha, 2026-11-30).
-            if showsScores {
-              MediaScoresView(
-                scores,
-                showsVotes: settings.showVoteCount,
-                collapsesVotesToFit: true,
-                sortByVotes: settings.sortRatingsByVotes,
-                fadedIcons: settings.fadedRatingIcons,
-                fitAlignment: .leading
-              )
-            }
-          }
-          .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        if let facts = text.facts {
+          line(facts, limit: 2)
+        }
+        scoresAndQuality(text)
+        if let overview = text.overview {
+          line(overview, limit: isCompact ? 3 : 2, color: Color.Piratic.text)
+        }
+        if !isCompact, let people = text.people {
+          line(people, limit: 1)
         }
 
         // A filmography row: every part they had, one per line.
-        ForEach(creditLines, id: \.self) { line in
-          Text(verbatim: "• " + line)
-            .font(TypeScale.cardMeta)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .lineLimit(2)
-            .multilineTextAlignment(.leading)
+        ForEach(creditLines, id: \.self) { credit in
+          line("• " + credit, limit: 2)
         }
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .multilineTextAlignment(.leading)
+      .frame(maxWidth: .infinity, minHeight: Metrics.posterHeight, alignment: .leading)
     }
     .padding(.vertical, Metrics.verticalPadding)
     .contentShape(Rectangle())
+  }
+
+  private var isCompact: Bool { horizontalSizeClass == .compact }
+
+  private func names(_ text: MediaCardListText) -> AttributedString {
+    var names = AttributedString(text.title)
+    names.font = TypeScale.detailSection
+    names.foregroundColor = Color.Piratic.text
+    if let other = text.otherTitle {
+      var second = AttributedString("  " + other)
+      second.font = TypeScale.cardMeta
+      second.foregroundColor = Color.Piratic.subtitle
+      names += second
+    }
+    return names
+  }
+
+  private func line(_ text: String, limit: Int, color: Color = Color.Piratic.subtitle) -> some View {
+    Text(verbatim: text)
+      .font(TypeScale.cardMeta)
+      .foregroundStyle(color)
+      .lineLimit(limit)
+  }
+
+  /// Side by side where there is room; on an iPhone the scores drop their votes to fit and
+  /// the copy's quality goes under them.
+  @ViewBuilder
+  private func scoresAndQuality(_ text: MediaCardListText) -> some View {
+    if isCompact {
+      if scores.hasDisplayableScore { scoresLine(fitting: true) }
+      if let quality = text.quality { line(quality, limit: 2) }
+    } else if scores.hasDisplayableScore || text.quality != nil {
+      HStack(spacing: Metrics.spacing) {
+        if scores.hasDisplayableScore {
+          scoresLine(fitting: false).fixedSize()
+        }
+        if let quality = text.quality { line(quality, limit: 1) }
+      }
+    }
+  }
+
+  private func scoresLine(fitting: Bool) -> some View {
+    MediaScoresView(
+      scores,
+      showsVotes: settings.showVoteCount,
+      collapsesVotesToFit: fitting,
+      sortByVotes: settings.sortRatingsByVotes,
+      fadedIcons: settings.fadedRatingIcons,
+      fitAlignment: .leading
+    )
+    .font(TypeScale.cardMeta)
+    .foregroundStyle(Color.Piratic.subtitle)
   }
 
   private var settings: MediaCardDisplaySettings.Snapshot { MediaCardDisplaySettings.shared.snapshot }
@@ -106,10 +137,6 @@ public struct CatalogMediaRow: View {
     if !card.creditLines.isEmpty { return card.creditLines }
     if let role = card.creditRole, !role.isEmpty { return [role] }
     return []
-  }
-
-  private var hasDetailLines: Bool {
-    !creditLines.isEmpty
   }
 
   /// Same ladder as the poster grid (`coverURL` → kino.pub), every step of it, decoded at
@@ -140,21 +167,41 @@ public struct CatalogMediaRow: View {
     }
   }
 
-  private var metaLine: String? { card.listMetaLine }
-
-  private enum Metrics {
+  fileprivate enum Metrics {
     static let spacing: CGFloat = 14
-    static let posterWidth: CGFloat = 52
-    static let posterHeight: CGFloat = 78
+    static let lineSpacing: CGFloat = 4
+    static let posterWidth: CGFloat = 80
+    static let posterHeight: CGFloat = 120
     static let posterCorner: CGFloat = 8
-    static let verticalPadding: CGFloat = 10
+    static let verticalPadding: CGFloat = 12
+  }
+}
+
+/// A row still loading, as tall as a real one.
+public struct CatalogMediaRowPlaceholder: View {
+  public init() {}
+
+  public var body: some View {
+    HStack(spacing: CatalogMediaRow.Metrics.spacing) {
+      ArtworkPlate()
+        .frame(width: CatalogMediaRow.Metrics.posterWidth, height: CatalogMediaRow.Metrics.posterHeight)
+        .clipShape(RoundedRectangle(cornerRadius: CatalogMediaRow.Metrics.posterCorner, style: .continuous))
+      VStack(alignment: .leading, spacing: 10) {
+        Color.Piratic.placeholder.frame(height: 14).frame(maxWidth: 220)
+        Color.Piratic.placeholder.frame(height: 12).frame(maxWidth: 320)
+        Color.Piratic.placeholder.frame(height: 12).frame(maxWidth: 160)
+        Color.Piratic.placeholder.frame(height: 12)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(.vertical, CatalogMediaRow.Metrics.verticalPadding)
+    .accessibilityHidden(true)
   }
 }
 
 public extension MediaCard {
   /// "Series · 2024 Drama" — same facts the poster caption already carries. The one
-  /// line a title gets beside its poster in a list: the catalogue's list rows, and the
-  /// system's (Spotlight, Siri) through `TitleEntity`.
+  /// line a title gets in the system's lists (Spotlight, Siri) through `TitleEntity`.
   var listMetaLine: String? {
     var parts: [String] = []
     if isSeries, !captionSaysSeriesKind() {
