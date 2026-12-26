@@ -836,10 +836,10 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let self, let section = self.sectionsByID[id.section] else { return }
       let width = self.collectionView.layoutAttributesForItem(at: indexPath)?.size.width
         ?? cell.bounds.width
-      // A group of a strip can be drawn as posters — the rails' lockup, with no caption.
+      // A group of a strip can be drawn as posters — the rails' lockup, named on focus like theirs.
       let isStripPoster = section.kind == .strip
       let kind = isStripPoster ? TVPageCellKind.poster : section.kind
-      let caption = isStripPoster ? TVPageCaption.never : section.caption
+      let caption = isStripPoster ? TVPageCaption.onFocus : section.caption
       let recipe = TVPageCellMetrics.recipe(kind: kind, itemWidth: width, caption: caption)
       cell.kind = kind
       switch self.itemsByID[id] {

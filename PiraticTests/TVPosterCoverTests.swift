@@ -105,11 +105,11 @@ final class TVPosterCoverTests: XCTestCase {
 
   // MARK: Captions follow the shape
 
-  /// A rail names no cover and a grid names every one (Sasha, 2026-10-06) — whatever the call
-  /// site says nothing about.
-  func testRailsHaveNoCaptionsAndGridsNameEveryCover() {
+  /// A rail names the focused cover (Sasha, 2026-12-26) and a grid names every one — whatever
+  /// the call site says nothing about.
+  func testRailsNameTheFocusedCoverAndGridsNameEveryCover() {
     let card = MediaCard(id: 1, posterURL: "", title: "A")
-    XCTAssertEqual(TVPageSection.posters(id: "r", title: nil, cards: [card]).caption, .never)
+    XCTAssertEqual(TVPageSection.posters(id: "r", title: nil, cards: [card]).caption, .onFocus)
     XCTAssertEqual(TVPageSection.posters(id: "g", title: nil, flow: .grid, cards: [card]).caption, .always)
     XCTAssertEqual(TVPageSection.posters(id: "s", title: nil, caption: .always, cards: [card]).caption, .always,
                    "search's shelves say so themselves")
@@ -141,7 +141,7 @@ final class TVPosterCoverTests: XCTestCase {
                    EpisodesLeftText(3)?.formatted(), "what is left beats the year")
     XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: caughtUp, caption: .always))
     XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: bare, caption: .always))
-    XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: followed, caption: .never), "a rail has no caption")
+    XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: followed, caption: .onFocus), "a rail says the name alone")
   }
 
   // MARK: The caption under a cover
@@ -159,6 +159,29 @@ final class TVPosterCoverTests: XCTestCase {
     XCTAssertEqual(captioned.artSize, bare.artSize)
     XCTAssertEqual(captioned.posterContentSize, bare.posterContentSize)
     XCTAssertEqual(bare.captionHeight, 0)
+  }
+
+  /// The name of a rail's focused cover costs the page nothing: the envelope is a bare cover's,
+  /// and the line under the grown cover ends above the next row's title.
+  func testANameOnFocusTakesNoRoomAndFitsTheGapUnderTheRow() async throws {
+    let bare = try await measuredRecipe(caption: .never)
+    let (cells, recipe) = try await row(caption: .onFocus)
+    XCTAssertEqual(recipe, bare)
+    let line = TVPageCaptionView.lineHeight(category: TVPageCellMetrics.contentSizeCategory)
+    for (cell, entry) in zip(cells, entries) {
+      let caption = cell.captionView
+      XCTAssertFalse(caption.isHidden, entry.title)
+      XCTAssertEqual(caption.alpha, 0, "\(entry.title): there at rest")
+      XCTAssertEqual(caption.titleText, entry.title)
+      XCTAssertNil(caption.detailText, entry.title)
+      XCTAssertEqual(caption.bounds.height, line, accuracy: 0.5, entry.title)
+      let artBottom = recipe.artInsets.top + recipe.artSize.height
+      XCTAssertEqual(caption.frame.minY, artBottom + TVPageLockupPosterCell.footerGap, accuracy: 1, entry.title)
+      caption.setFocusedLook(drop: cell.focusDrop)
+      XCTAssertLessThanOrEqual(caption.frame.maxY, artBottom + TVHIGGrid.titledRowGap, "\(entry.title): on the next title")
+      cell.removeFromSuperview()
+    }
+    XCTAssertEqual(TVPageLayout.rowGapUnderCovers(focusDrop: recipe.focusDrop), TVHIGGrid.titledRowGap)
   }
 
   /// A person's titles say the part under the year: one line more, the cover as it was.

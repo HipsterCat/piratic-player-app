@@ -87,9 +87,10 @@ views: a rating is only as good as the crowd behind it and kino.pub does not gua
 word: the hero's credit line, the Credits row and the shelf header. The hero read "Director" over a
 page whose shelf said "More by This Creator".
 
-**prd — Captions follow the shape (Sasha, 2026-10-06).** On tvOS a **rail** of covers — Watch Now,
-Movies, Series (the same sections, whichever tab), the shelves under a title — has **no title and no
-year under a cover, not even on focus**: the covers are what a rail is for. A **grid** — a catalog, a
+**prd — Captions follow the shape (Sasha, 2026-10-06; rails 2026-12-26).** On tvOS a **rail** of
+covers — Watch Now, Movies, Series (the same sections, whichever tab), the shelves under a title —
+names **the focused cover only**: its title, one line, no year, like the trailers' row. The line
+stands in the gap the row already has, so nothing on the page moves. A **grid** — a catalog, a
 collection, a profile's credits, the Library — names every cover, a title and a second line. The
 second line is **year then genre** («2024 Драма», «2019–2024 Драма» once a series has ended,
 «2026 Драма» while it is ongoing), except in the Library's *Following*, where it is **how many

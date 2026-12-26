@@ -39,7 +39,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// `canBecomeFocused = false` alone left focus on `_TVPosterContentView`
   /// (7a8bd62): lift looked right, PCM never opened.
   let posterView = TVUIKitNonFocusablePosterView(image: nil)
-  /// Two lines under a captioned cover; hidden for a cover without one.
+  /// Two lines under a captioned cover, one under a focused `.onFocus` one; hidden for a cover without.
   let captionView = TVPageCaptionView()
   private var lockupHeight: NSLayoutConstraint!
   private let watchedGlyph = UIImageView()
@@ -196,9 +196,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   static func posterSubtitle(for card: MediaCard, caption: TVPageCaption,
                              omittingGenreIDs: Set<String> = []) -> String? {
     switch caption {
-    case .never:
+    case .never, .onFocus:
       return nil
-    case .always, .alwaysWithPart, .onFocus:
+    case .always, .alwaysWithPart:
       return EpisodesLeftText(card.unwatchedEpisodes)?.formatted()
         ?? card.catalogCaption(omittingGenreIDs: omittingGenreIDs)
     }
@@ -270,21 +270,31 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     self.recipe = recipe
     posterView.contentSize = recipe.posterContentSize
     lockupHeight.constant = recipe.lockupHeight
-    // Where the caption sits is the recipe's, not the cell's bounds: set here, at once, so it
-    // never waits for a layout pass the cell might not get before it is on screen.
-    // `bounds` + `center`, not `frame`: the caption carries a transform while focused.
-    guard recipe.captionHeight > 0 else { return }
-    let size = CGSize(width: recipe.artSize.width, height: recipe.captionHeight)
+    placeCaption()
+  }
+
+  /// Where the caption sits is the recipe's, not the cell's bounds: set here, at once, so it
+  /// never waits for a layout pass the cell might not get before it is on screen.
+  /// `bounds` + `center`, not `frame`: the caption carries a transform while focused.
+  /// An `.onFocus` line has no room in the recipe: it hangs under the item, in the row's gap.
+  private func placeCaption() {
+    guard let recipe else { return }
+    let height = caption == .onFocus
+      ? TVPageCaptionView.height(category: TVPageCellMetrics.contentSizeCategory, lines: caption.lineCount)
+      : recipe.captionHeight
+    guard height > 0 else { return }
+    let size = CGSize(width: recipe.artSize.width, height: height)
     captionView.bounds = CGRect(origin: .zero, size: size)
     captionView.center = CGPoint(
       x: recipe.artInsets.leading + size.width / 2,
       y: recipe.artInsets.top + recipe.artSize.height + Self.footerGap + size.height / 2)
   }
 
-  /// The caption is ours — two or three lines in `TVPageCaptionView` — and the lockup never has a
+  /// The caption is ours — one to three lines in `TVPageCaptionView` — and the lockup never has a
   /// footer. `.onFocus` shows it only while the cover is focused.
   private func applyCaption(_ caption: TVPageCaption, title: String?, detail: String?, part: String? = nil) {
     self.caption = caption
+    placeCaption()
     switch caption {
     case .never:
       captionView.isHidden = true
@@ -303,8 +313,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   /// How far the cover's bottom edge moves out when it grows for focus: the caption follows.
   var focusDrop: CGFloat {
-    guard let recipe else { return 0 }
-    return ((recipe.posterContentSize.height - recipe.artSize.height) / 2).rounded()
+    recipe?.focusDrop ?? 0
   }
 
   private func loadImage(_ url: URL?) {

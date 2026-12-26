@@ -4,7 +4,8 @@
 //  PiraticUI
 //
 //  The two lines under a captioned cover: a title and a line of detail (a year, the episodes
-//  left of a followed series, or nothing). Drawn here, not by the lockup's own footer.
+//  left of a followed series, or nothing). A rail's focused cover has the title alone. Drawn
+//  here, not by the lockup's own footer.
 //
 //  **Why not the system footer (measured 2026-10-06, tvOS 27.2 and 26.5).** `TVPosterView`
 //  decides on its first layout whether its footer is two lines (74 pt) or one (37 pt, the
@@ -67,6 +68,7 @@ final class TVPageCaptionView: UIView {
   private let detail = TVPageMarqueeLine()
   /// The third line; no height in a caption of two.
   private let part = TVPageMarqueeLine()
+  private lazy var whole = title.heightAnchor.constraint(equalTo: heightAnchor)
   private lazy var halves = title.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 1 / 2)
   private lazy var thirds = title.heightAnchor.constraint(equalTo: heightAnchor, multiplier: 1 / 3)
 
@@ -114,9 +116,10 @@ final class TVPageCaptionView: UIView {
   func configure(title text: String?, detail detailText: String?, part partText: String? = nil, lines: Int = 2,
                  facts: [TVPageFact] = [], category: UIContentSizeCategory) {
     let isThree = lines == 3
-    if thirds.isActive != isThree {
-      NSLayoutConstraint.deactivate([halves, thirds])
-      (isThree ? thirds : halves).isActive = true
+    let share = isThree ? thirds : lines == 1 ? whole : halves
+    if !share.isActive {
+      NSLayoutConstraint.deactivate([whole, halves, thirds])
+      share.isActive = true
     }
     title.font = Self.font(category: category)
     detail.font = Self.detailFont(category: category)
