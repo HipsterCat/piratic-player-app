@@ -105,7 +105,7 @@ does, and a grid keeps its names: scores take the year's place there, never the 
 Two scores at most, IMDb and Kinopoisk, TMDB where one is missing; on a service's own page
 (MyAnimeList, Shikimori) that service's. Only what the card already carries: a poster never asks
 for a score. Nothing here changes a poster's size or a row's height, and the badge lives in the
-lockup, so the system's focus motion carries it. The choice is `TVPosterLook`.
+image's `overlayContentView`, so the system's focus motion carries it. The choice is `TVPosterLook`.
 
 The two lines are the app's own (`TVPageCaptionView`), not the system lockup's footer: every captioned
 cover has both, the second one empty when there is neither a year nor an episode count, and the cover's

@@ -1239,23 +1239,22 @@ final class TVSettingsCatalog {
         TSKPreview.make(contentView: sample, description: TSKPreview.description(description)) ?? UIViewController()
       },
       sections: {
-        let look = TVPosterLook.stored()
-        var caption = [choice("TVPoster.caption", "TVPoster.caption.footer", key: "tvPosterCaption",
-                              TVPosterLook.Caption.self) { "TVPoster.caption.\($0.rawValue)" }]
-        if look.caption != .none {
-          caption.append(choice("When to show", "TVPoster.captionMoment.footer", key: "tvPosterCaptionMoment",
-                                TVPosterLook.Moment.self, name: moment))
-        }
-        var badge = [choice("TVPoster.badge", "TVPoster.badge.footer", key: "tvPosterBadge",
-                            TVPosterLook.Badge.self) { "TVPoster.badge.\($0.rawValue)" }]
-        if look.badge != .none {
-          badge.append(choice("When to show", "TVPoster.badgeMoment.footer", key: "tvPosterBadgeMoment",
-                              TVPosterLook.Moment.self, name: moment))
-        }
-        var sections = [TSKSection(title: "TVPoster.caption".localized, rows: caption),
-                        TSKSection(title: "TVPoster.badge".localized, rows: badge)]
-        if look.caption == .scores || look.badge == .scores {
-          sections.append(TSKSection(title: "Ratings".localized, rows: [
+        // The same rows whatever is chosen: a row coming or going reloads the page, and the
+        // focus then lands on its first row.
+        [
+          TSKSection(title: "TVPoster.caption".localized, rows: [
+            choice("TVPoster.caption", "TVPoster.caption.footer", key: "tvPosterCaption",
+                   TVPosterLook.Caption.self) { "TVPoster.caption.\($0.rawValue)" },
+            choice("When to show", "TVPoster.captionMoment.footer", key: "tvPosterCaptionMoment",
+                   TVPosterLook.Moment.self, name: moment),
+          ]),
+          TSKSection(title: "TVPoster.badge".localized, rows: [
+            choice("TVPoster.badge", "TVPoster.badge.footer", key: "tvPosterBadge",
+                   TVPosterLook.Badge.self) { "TVPoster.badge.\($0.rawValue)" },
+            choice("When to show", "TVPoster.badgeMoment.footer", key: "tvPosterBadgeMoment",
+                   TVPosterLook.Moment.self, name: moment),
+          ]),
+          TSKSection(title: "Ratings".localized, rows: [
             TSKRow(title: "TVPoster.sources".localized,
                    description: "Scores.covers.footer".localized,
                    kind: .choice(key: "tvPosterSources",
@@ -1264,9 +1263,8 @@ final class TVSettingsCatalog {
             TSKRow(title: "Sort by vote count".localized,
                    description: "Larger audience first under the poster.".localized,
                    kind: .toggle(key: "cardSortRatingsByVotes")),
-          ]))
-        }
-        return sections
+          ]),
+        ]
       }
     )
   }
@@ -2963,11 +2961,7 @@ final class TVSettingsCatalog {
     @MainActor func bindLook(_ row: String, _ key: String, _ value: @escaping (TVPosterLook) -> String) {
       store.bind(row,
                  get: { value(.stored()) as NSString },
-                 set: { [unowned self] in
-                   defaults.set($0 as? String, forKey: key)
-                   // A choice adds or takes away the rows that depend on it.
-                   self.host.reloadPages()
-                 })
+                 set: { defaults.set($0 as? String, forKey: key) })
     }
     bindLook("tvPosterCaption", TVPosterLook.captionKey) { $0.caption.rawValue }
     bindLook("tvPosterCaptionMoment", TVPosterLook.captionMomentKey) { $0.captionMoment.rawValue }

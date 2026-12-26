@@ -11,13 +11,17 @@ import UIKit
 
 @MainActor
 public final class TVPosterLookPreview: UIView {
-  private static let artWidth: CGFloat = 260
+  /// Small enough for the whole sample, caption included, over the row's description.
+  private static let artWidth: CGFloat = 200
   private static let gap: CGFloat = 80
 
   private let cards: [MediaCard]
   private let titles: [String]
   private var cells: [TVPageLockupPosterCell] = []
   private var labels: [UILabel] = []
+  /// TVSettingKit's preview goes by constraints, not by the intrinsic size.
+  private lazy var width = widthAnchor.constraint(equalToConstant: 0)
+  private lazy var height = heightAnchor.constraint(equalToConstant: 0)
   private var observers: [NSObjectProtocol] = []
 
   /// `focused` and `atRest` name the two samples.
@@ -26,6 +30,7 @@ public final class TVPosterLookPreview: UIView {
     titles = [focused, atRest]
     super.init(frame: .zero)
     isUserInteractionEnabled = false
+    translatesAutoresizingMaskIntoConstraints = false
     for (index, card) in self.cards.enumerated() {
       let label = UILabel()
       label.text = titles[index]
@@ -64,7 +69,10 @@ public final class TVPosterLookPreview: UIView {
     for (index, cell) in cells.enumerated() {
       cell.configureSample(card: cards[index], recipe: recipe, look: look, focused: index == 0)
     }
-    invalidateIntrinsicContentSize()
+    let size = sampleSize
+    width.constant = size.width
+    height.constant = size.height
+    NSLayoutConstraint.activate([width, height])
     setNeedsLayout()
   }
 
@@ -72,7 +80,7 @@ public final class TVPosterLookPreview: UIView {
     (labels.first?.font.lineHeight ?? 0).rounded(.up) + 16
   }
 
-  public override var intrinsicContentSize: CGSize {
+  private var sampleSize: CGSize {
     let item = recipe.itemSize
     let caption = TVPageLockupPosterCell.footerGap
       + TVPageCaptionView.height(category: TVPageCellMetrics.contentSizeCategory, lines: 1)

@@ -6,9 +6,8 @@
 //  The cells a `TVPageCollectionViewController` dequeues, and the section header.
 //
 //  Poster: `TVPosterView` as the cell's lockup, **without a footer**, and our overlays
-//  inside its `contentView` — the container the header says clients add their subviews to
-//  ("Views added directly to the lockup view have undefined behaviors"). Everything in
-//  there scales, lifts and tilts with the system's focus motion. A captioned cover's two
+//  inside its image view's `overlayContentView`, which floats and grows with the focused
+//  picture ("Views added directly to the lockup view have undefined behaviors"). A captioned cover's two
 //  lines are `TVPageCaptionView`, a sibling under the lockup that follows the cover down
 //  on focus: the system footer came out one line or two depending on a first layout we do
 //  not control (see that file). The earlier cell (`TVUIKitPosterCell`) put its overlay
@@ -95,11 +94,12 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       lockupHeight
     ])
 
-    // Overlays live in the lockup's contentView, pinned to its imageView, so they ride
-    // the system focus transform instead of imitating it. No progress bar on a poster:
+    // Overlays live in the image's own `overlayContentView`: the focused picture floats and
+    // grows inside its image view (`adjustsImageWhenAncestorFocused`), and only that view goes
+    // with it. In the lockup's `contentView` they stayed behind at rest size (measured on
+    // the badge, tvOS 27.3, 2026-12-26). No progress bar on a poster:
     // a poster is a title, not a playable item — the bar belongs to stills.
-    let host = posterView.contentView
-    let image = posterView.imageView
+    let host = posterView.imageView.overlayContentView
 
     watchedGlyph.translatesAutoresizingMaskIntoConstraints = false
     watchedGlyph.image = UIImage(systemName: "checkmark.circle.fill")
@@ -116,10 +116,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     host.addSubview(ratingChip)
 
     NSLayoutConstraint.activate([
-      watchedGlyph.leadingAnchor.constraint(equalTo: image.leadingAnchor, constant: 16),
-      watchedGlyph.bottomAnchor.constraint(equalTo: image.bottomAnchor, constant: -14),
-      ratingChip.topAnchor.constraint(equalTo: image.topAnchor, constant: 12),
-      ratingChip.trailingAnchor.constraint(equalTo: image.trailingAnchor, constant: -12)
+      watchedGlyph.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 16),
+      watchedGlyph.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -14),
+      ratingChip.topAnchor.constraint(equalTo: host.topAnchor, constant: 12),
+      ratingChip.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -12)
     ])
   }
 
@@ -458,7 +458,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 // MARK: - Rating chip
 
 /// The score in a poster's corner: a dark rounded plate with the number on it. Lives in
-/// the lockup's `contentView`, so it rides the system focus motion with the art. No
+/// the image's `overlayContentView`, so it rides the system focus motion with the art. No
 /// shadow (tvOS cards and badges carry none); the plate is what keeps it legible on
 /// light artwork.
 @MainActor
