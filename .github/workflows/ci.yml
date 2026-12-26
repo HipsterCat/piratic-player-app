@@ -60,6 +60,10 @@ on:
         type: choice
         default: auto
         options: [auto, hosted, hosted-intel]
+      only:
+        description: These tests alone, e.g. PiraticUITests/TVSidebarPagesUITests (space-separated; empty = the suite)
+        type: string
+        default: ""
 
 concurrency:
   # The nightly full run and each manual run have their own group: a push to main must not
@@ -359,8 +363,13 @@ jobs:
       # Smoke: unit tests, SmokeUITests and PlaybackHLSUITests only; full: everything.
       - name: Test selection
         if: ${{ !cancelled() && env.TEST_APP == 'true' }}
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
-          if [ "$SUITE" = "full" ]; then
+          if [ -n "$ONLY" ]; then
+            [[ "$ONLY" =~ ^[A-Za-z0-9_/\ ]+$ ]] || { echo "::error::only: test names and spaces"; exit 1; }
+            echo "ONLY_TESTING=$(printf -- '-only-testing:%s ' $ONLY)" >> "$GITHUB_ENV"
+          elif [ "$SUITE" = "full" ]; then
             echo "ONLY_TESTING=" >> "$GITHUB_ENV"
           else
             echo "ONLY_TESTING=-only-testing:PiraticTests -only-testing:PiraticUITests/SmokeUITests -only-testing:PiraticUITests/PlaybackHLSUITests" >> "$GITHUB_ENV"

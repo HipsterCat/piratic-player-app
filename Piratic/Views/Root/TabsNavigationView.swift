@@ -1211,6 +1211,7 @@ struct TabsNavigationView: View {
         }
       }
       .tabViewStyle(.sidebarAdaptable)
+      .environment(\.tvSidebarMenu, true)
     }
   }
 

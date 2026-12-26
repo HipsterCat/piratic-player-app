@@ -76,6 +76,7 @@ final class TVSidebarPagesUITests: XCTestCase {
     shoot("\(style)-\(name)-0-open")
     enter(page)
     shoot("\(style)-\(name)-1-entered")
+    print("SIDEBAR-PAGE \(name) tree\n\(app.debugDescription.prefix(6_000))")
     let first = focusedID(in: page)
     XCTAssertTrue(first?.hasPrefix(card) == true, "\(style) \(name): entry focus on \(focused)")
     guard let first, first.hasPrefix(card) else { return }
@@ -152,10 +153,15 @@ final class TVSidebarPagesUITests: XCTestCase {
 
   private func shoot(_ name: String) {
     print("SIDEBAR-PAGE \(name) focus=\(focused)")
-    let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    let screen = XCUIScreen.main.screenshot()
+    let shot = XCTAttachment(screenshot: screen)
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
+    // The folder CI publishes.
+    let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try? screen.pngRepresentation.write(to: dir.appendingPathComponent("\(name).png"))
   }
 }
 #endif

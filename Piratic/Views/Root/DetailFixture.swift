@@ -1495,7 +1495,7 @@ struct FixtureTabStyle: ViewModifier {
   @ViewBuilder
   func body(content: Content) -> some View {
     if Self.isSidebar {
-      content.tabViewStyle(.sidebarAdaptable)
+      content.tabViewStyle(.sidebarAdaptable).environment(\.tvSidebarMenu, true)
     } else {
       content.tabViewStyle(.tabBarOnly)
     }
