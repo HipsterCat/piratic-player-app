@@ -360,7 +360,6 @@ public final class TVPageCollectionViewController: UIViewController {
 
     if prefersFirstPosterFocus {
       view.addLayoutGuide(gridEntry)
-      gridEntry.isEnabled = false
       NSLayoutConstraint.activate([
         gridEntry.leadingAnchor.constraint(equalTo: view.leadingAnchor),
         gridEntry.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -2239,6 +2238,14 @@ public final class TVPageCollectionViewController: UIViewController {
     view = root
   }
 
+  /// The guide leads into the page only. With no card named it leads to what the page prefers,
+  /// so over an empty page, whose own button has the focus, it gave Up that same button.
+  public override func didUpdateFocus(in context: UIFocusUpdateContext,
+                                      with coordinator: UIFocusAnimationCoordinator) {
+    super.didUpdateFocus(in: context, with: coordinator)
+    gridEntry.isEnabled = !(context.nextFocusedItem.map { view.contains($0) } ?? false)
+  }
+
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
     guard claimsInitialFocus else { return super.preferredFocusEnvironments }
     // A retry button is the landing spot. An empty state with no button is not —
@@ -2575,7 +2582,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
                              forItemAt indexPath: IndexPath) {
     if gridEntry.preferredFocusEnvironments.first === cell {
       gridEntry.preferredFocusEnvironments = []
-      gridEntry.isEnabled = false
     }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
@@ -2665,10 +2671,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if context.nextFocusedView?.isDescendant(of: collectionView) == true || !context.focusHeading.isEmpty {
       selectedTitleID = nil
     }
-    // Without a card to lead to, the guide only stopped Up: from an empty page's own button the
-    // tab bar was out of reach.
-    gridEntry.isEnabled = !gridEntry.preferredFocusEnvironments.isEmpty
-      && context.nextFocusedView?.isDescendant(of: collectionView) != true
     focusedPath = resolved
     if let resolved {
       lastFocusedPath = resolved
