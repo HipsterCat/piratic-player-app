@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["ipad"],
+  "ru": [
+    "Переключатель «Все», «Сериалы», «Фильмы» в «Недосмотрено» больше не прячется под вкладками"
+  ],
+  "en": [
+    "The All, Series and Movies switch in Unfinished no longer hides under the tabs"
+  ]
+}
