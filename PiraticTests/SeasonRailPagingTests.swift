@@ -155,7 +155,17 @@ final class SeasonRailPagingTests: XCTestCase {
 
   // MARK: Announced season past the last one (South Park 30, Sasha 2026-12-07)
 
-  func testTVmazeAnnouncedSeasonWithoutDateTrailsTheRail() {
+  func testAnnouncementAddsOnlyACalendarTab() {
+    var meta = TitleMetadata()
+    meta.announcedSeasons = [SeasonSummary(seasonNumber: 2, premiereYear: 2099)]
+    let rail = SeasonsRailView(seasons: seasons([2]), linkProvider: AppRoutesLinkProvider(),
+                               seriesTitle: "Series", externalMetadata: meta)
+    XCTAssertEqual(rail.tabs.last?.status, .soon)
+    XCTAssertEqual(rail.tabs.last?.premiereYear, 2099)
+    XCTAssertEqual(rail.entries.map(\.id), [101, 102])
+  }
+
+  func testTVmazeAnnouncedSeasonWithoutDateShowsYear() {
     var meta = TitleMetadata()
     meta.status = "Returning Series"
     meta.seasonSummaries = [SeasonSummary(seasonNumber: 29, episodeCount: 6)]

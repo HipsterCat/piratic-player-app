@@ -44,6 +44,9 @@ public struct ArtworkImage<Content: View>: View {
   /// Bumped per `.task` so a decode that outlives cancellation cannot paint
   /// a card that has already moved on.
   @State private var loadID = 0
+  /// Bumped when the picture was replaced on disk by a newer one (``Artwork/pictureDidChange``).
+  @State private var replaced = 0
+  @State private var loadedReplacement = 0
 
   public init(
     url: URL?,
@@ -58,7 +61,7 @@ public struct ArtworkImage<Content: View>: View {
   }
 
   private var taskKey: String {
-    "\(url?.absoluteString ?? "")#\(Int(size.width))x\(Int(size.height))"
+    "\(url?.absoluteString ?? "")#\(Int(size.width))x\(Int(size.height))#\(replaced)"
   }
 
   public var body: some View {
@@ -66,6 +69,9 @@ public struct ArtworkImage<Content: View>: View {
       .task(id: taskKey) {
         loadID += 1
         await load(id: loadID)
+      }
+      .onReceive(NotificationCenter.default.publisher(for: Artwork.pictureDidChange)) { notice in
+        if let url, Artwork.isChange(notice, of: url) { replaced += 1 }
       }
   }
 
@@ -80,7 +86,10 @@ public struct ArtworkImage<Content: View>: View {
       apply(.success(Image(platformImage: cached)))
       return
     }
-    apply(.empty)
+    // The old picture stays until the newer one is decoded.
+    let isReplacement = replaced != loadedReplacement
+    loadedReplacement = replaced
+    if !isReplacement { apply(.empty) }
     do {
       let loaded = try await Artwork.image(for: url, size: size)
       // `.task(id:)` cancels on URL change, but `Artwork.image` does not always
@@ -91,7 +100,7 @@ public struct ArtworkImage<Content: View>: View {
     } catch is CancellationError {
       return
     } catch {
-      guard id == loadID else { return }
+      guard id == loadID, !(isReplacement && phase.image != nil) else { return }
       apply(.failure(error))
     }
   }
