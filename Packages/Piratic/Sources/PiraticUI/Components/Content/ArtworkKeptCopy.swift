@@ -21,6 +21,7 @@
 import Foundation
 import Synchronization
 import Nuke
+import PiraticLogging
 import PiraticMetadata
 
 extension WorkerArtwork {
