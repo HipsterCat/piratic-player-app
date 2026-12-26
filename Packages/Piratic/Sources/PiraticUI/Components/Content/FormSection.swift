@@ -102,7 +102,7 @@ public enum FormSectionMetrics {
   public static let sectionSpacing: CGFloat = 30
   static let headingSpacing: CGFloat = 10
   static let boxPadding: CGFloat = 0
-  static let footerFont = Font.subheadline
+  public static let footerFont = Font.subheadline
 #else
   public static let cornerRadius: CGFloat = 26
   public static let rowInset: CGFloat = 16
@@ -111,7 +111,7 @@ public enum FormSectionMetrics {
   public static let sectionSpacing: CGFloat = 24
   static let headingSpacing: CGFloat = 6
   static let boxPadding: CGFloat = 4
-  static let footerFont = Font.footnote
+  public static let footerFont = Font.footnote
 #endif
 }
 
