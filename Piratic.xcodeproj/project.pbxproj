@@ -427,6 +427,7 @@
 		A17C5E0D9B3F48216D0E7D01 /* WatchTrackingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17C5E0D9B3F48216D0E7D02 /* WatchTrackingSettingsView.swift */; };
 		EDBD32D1DA8DC303D5252EB6 /* MediaItemSeriesFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6C21DED37D54160A3A3013 /* MediaItemSeriesFacts.swift */; };
 		EDE51E5843D5181193ECFD4A /* AdvancedSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */; };
+		EDE51E5843D5181193EC1227 /* NetworkLogPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */; };
 		EEB0029D992141AA1D313AF2 /* LibraryBrowserChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C9ECE49388845CD3EFDE33 /* LibraryBrowserChrome.swift */; };
 		EF0B64A62DE3C989A068DBF8 /* AuthorizationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBF74E8F6ABC303463A4E9D5 /* AuthorizationService.swift */; };
 		F1C1077D8748BE73715E481E /* PlaceholderSettingsPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */; };
@@ -930,6 +931,7 @@
 		D876C2954502823586E834E8 /* Bundle+Data.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "Bundle+Data.swift"; sourceTree = "<group>"; };
 		D925999F3081192200A0E7D5 /* PiraticTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PiraticTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedSettingsPane.swift; sourceTree = "<group>"; };
+		DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkLogPane.swift; sourceTree = "<group>"; };
 		DBF74E8F6ABC303463A4E9D5 /* AuthorizationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorizationService.swift; sourceTree = "<group>"; };
 		E096A9854A23E7112419816E /* UserService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UserService.swift; sourceTree = "<group>"; };
 		E0E27618A2D2A8FEBDD49F35 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -1654,6 +1656,7 @@
 				A301692EA096052573C21B90 /* PlaybackSettingsPane.swift */,
 				CC208280D6A2D06A07ED7214 /* IntegrationsSettingsPane.swift */,
 				DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */,
+				DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */,
 				F2753EF87A4C1E0E17D4E08E /* WorkerImageAdminTokenEntryView.swift */,
 				CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */,
 				4C0C743EF37E9CFD1DB9044F /* TitleInfoStripSettingsView.swift */,
@@ -2615,6 +2618,7 @@
 				C138A05B14A370162BDF91F7 /* PlaybackSettingsPane.swift in Sources */,
 				C53EE57F4CA33506E7573671 /* IntegrationsSettingsPane.swift in Sources */,
 				EDE51E5843D5181193ECFD4A /* AdvancedSettingsPane.swift in Sources */,
+				EDE51E5843D5181193EC1227 /* NetworkLogPane.swift in Sources */,
 				C5C6BF9B18DA90662AB52709 /* WorkerImageAdminTokenEntryView.swift in Sources */,
 				F1C1077D8748BE73715E481E /* PlaceholderSettingsPanes.swift in Sources */,
 				C572FB4F752EBD70DCC80FE6 /* DevicesSettingsPane.swift in Sources */,

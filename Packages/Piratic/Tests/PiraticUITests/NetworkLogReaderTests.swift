@@ -1,0 +1,68 @@
+//
+//  NetworkLogReaderTests.swift
+//
+//  What the Mac's network log page shows, read back from a real Pulse store.
+//
+
+import Pulse
+import XCTest
+@testable import PiraticUI
+
+final class NetworkLogReaderTests: XCTestCase {
+
+  func testListFilterAndDetail() async throws {
+    let folder = FileManager.default.temporaryDirectory
+      .appending(path: "network-log-reader-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try LoggerStore(storeURL: folder.appending(path: "store", directoryHint: .isDirectory),
+                                options: [.create])
+
+    var fine = URLRequest(url: try XCTUnwrap(URL(string: "https://example.com/v1/items?q=hawk&token=abc")))
+    fine.setValue("text/plain", forHTTPHeaderField: "Accept")
+    store.storeRequest(fine, response: response(fine, 200), error: nil, data: Data(#"{"b":1,"a":"x/y"}"#.utf8))
+    let broken = URLRequest(url: try XCTUnwrap(URL(string: "https://example.com/v1/broken")))
+    store.storeRequest(broken, response: response(broken, 502), error: nil, data: Data("oops".utf8))
+    let gone = URLRequest(url: try XCTUnwrap(URL(string: "https://example.com/v1/gone")))
+    store.storeRequest(gone, response: nil, error: URLError(.cancelled), data: nil)
+
+    let reader = NetworkLogReader(store: store)
+    var all: [NetworkLogEntry] = []
+    // Pulse saves on a timer.
+    for _ in 0..<100 {
+      all = await reader.entries(search: "", failuresOnly: false, limit: 10)
+      if all.count == 3 { break }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertEqual(all.count, 3)
+    XCTAssertEqual(all.first { $0.path == "/v1/gone" }?.outcome, .cancelled)
+
+    let failures = await reader.entries(search: "", failuresOnly: true, limit: 10)
+    XCTAssertEqual(failures.map(\.outcome), [.status(502)])
+
+    let found = await reader.entries(search: "HAWK", failuresOnly: false, limit: 10)
+    XCTAssertEqual(found.count, 1)
+    let entry = try XCTUnwrap(found.first)
+    XCTAssertFalse(entry.url.contains("abc"))
+
+    let loaded = await reader.detail(entry.id)
+    let detail = try XCTUnwrap(loaded)
+    XCTAssertEqual(detail.responseBody?.text, "{\n  \"a\" : \"x/y\",\n  \"b\" : 1\n}")
+    XCTAssertTrue(detail.requestHeaders.contains { $0.name == "Accept" && $0.value == "text/plain" })
+    XCTAssertTrue(detail.curl.hasPrefix("curl -X GET 'https://example.com/v1/items"))
+    let missing = await reader.detail(UUID())
+    XCTAssertNil(missing)
+
+    try store.close()
+  }
+
+  func testBinaryBodyHasNoText() {
+    XCTAssertNil(NetworkLogReader.body(Data([0xff, 0xfe, 0x00]))?.text)
+    XCTAssertNil(NetworkLogReader.body(Data()))
+  }
+
+  private func response(_ request: URLRequest, _ status: Int) -> HTTPURLResponse? {
+    request.url.flatMap { HTTPURLResponse(url: $0, statusCode: status, httpVersion: nil,
+                                          headerFields: ["Content-Type": "application/json"]) }
+  }
+}
