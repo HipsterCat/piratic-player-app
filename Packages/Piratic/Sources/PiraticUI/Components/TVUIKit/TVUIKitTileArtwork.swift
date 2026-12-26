@@ -10,6 +10,7 @@
 //
 
 import Synchronization
+import SwiftUI
 import UIKit
 
 public enum TVUIKitTileArtwork {
@@ -229,14 +230,15 @@ public enum TVUIKitTileArtwork {
 
   /// Quiet plate for empty episode stills — approximates SwiftUI `.fill.tertiary`, not the
   /// bright label-tier wash that reads as a white card on dark tvOS (Sasha, 2026-11-14).
-  /// Light mode used to be a hardcoded near-white (`white: 0.90`); tvOS has no system
-  /// fill or background colors, so the light plate is the system label at low alpha.
+  /// Light: the grey at the foot of `ArtworkPlate`, so stills and posters wait on the same
+  /// plate. Opaque, always: the system's focus shadow shows through a wash of the label,
+  /// and `image` replaces a tint's own alpha, which made that wash black.
   public static func quietFill(traits: UITraitCollection? = nil) -> UIColor {
     let traits = traits ?? .current
     if traits.userInterfaceStyle == .dark {
       return UIColor(white: 0.22, alpha: 1).resolvedColor(with: traits)
     }
-    return UIColor.label.withAlphaComponent(0.14).resolvedColor(with: traits)
+    return ArtworkPlate.stops(dark: false).last.map { UIColor($0.color) } ?? UIColor(white: 0.86, alpha: 1)
   }
 
   /// Tertiary-weight ink for the iconic SF Symbol on a quiet plate.
@@ -251,14 +253,13 @@ public enum TVUIKitTileArtwork {
   public static func iconicStill(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    let fill = quietFill(traits: traits)
-    return image(tint: fill,
-                 symbol: "play.rectangle.on.rectangle",
-                 size: size,
-                 cornerRadius: cornerRadius,
-                 fillAlpha: fill.cgColor.alpha,
-                 glyphColor: quietGlyph(traits: traits),
-                 traits: traits)
+    image(tint: quietFill(traits: traits),
+          symbol: "play.rectangle.on.rectangle",
+          size: size,
+          cornerRadius: cornerRadius,
+          fillAlpha: 1,
+          glyphColor: quietGlyph(traits: traits),
+          traits: traits)
   }
 
   /// Empty YouTube trailer tile: quiet plate + YouTube logo — not an SF Symbol
@@ -423,10 +424,8 @@ public enum TVUIKitTileArtwork {
   public static func placeholder(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    // The plate's own alpha: at 1 the light plate, a thin wash of the label, was black.
-    let fill = quietFill(traits: traits)
-    return image(tint: fill, symbol: nil, size: size, cornerRadius: cornerRadius,
-                 fillAlpha: fill.cgColor.alpha, traits: traits)
+    image(tint: quietFill(traits: traits), symbol: nil, size: size, cornerRadius: cornerRadius,
+          fillAlpha: 1, traits: traits)
   }
 
   /// Draws `size` points into a 32-bit BGRA, premultiplied sRGB bitmap at the screen's

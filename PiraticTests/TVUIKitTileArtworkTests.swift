@@ -38,11 +38,15 @@ final class TVUIKitTileArtworkTests: XCTestCase {
     XCTAssertEqual(configuration.badgeText, "4K")
   }
 
-  /// The light plate is a thin wash of the label, not solid black (Apple TV, 2026-12-26).
-  func testLightPlaceholderKeepsItsWash() {
+  /// The light plate was black, then see-through over its own shadow (Apple TV, 2026-12-26).
+  func testLightPlaceholderIsLightAndOpaque() {
     let light = UITraitCollection(userInterfaceStyle: .light)
+    var white: CGFloat = 0, plateAlpha: CGFloat = 0
+    XCTAssertTrue(TVUIKitTileArtwork.quietFill(traits: light).getWhite(&white, alpha: &plateAlpha))
+    XCTAssertGreaterThan(white, 0.8)
+    XCTAssertEqual(plateAlpha, 1)
     let plate = TVUIKitTileArtwork.placeholder(size: CGSize(width: 32, height: 18), traits: light)
-    XCTAssertLessThan(alpha(of: plate, x: 16, y: 9), 0.5)
+    XCTAssertEqual(alpha(of: plate, x: 16, y: 9), 1, accuracy: 0.01)
   }
 
   /// A picture wider than the poster's 2:3 loses its sides in the lockup: the corners are
