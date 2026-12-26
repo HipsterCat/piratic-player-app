@@ -334,8 +334,12 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(try card(TitleImageRoute(baseURL: nil)).posterURL, tmdb.absoluteString)
   }
 
-  /// A season's poster is the worker's for a title of either id.
+  /// A season's poster is the worker's for a title of either id, in the cover language whatever
+  /// the interface's.
+  @MainActor
   func testSeasonPosterByEitherID() throws {
+    defer { CoverLanguageForTests.set(nil) }
+    CoverLanguageForTests.set(.english)
     let images = TitleImageRoute(baseURL: URL(string: "https://worker.example"), language: "en")
     let external = try XCTUnwrap(images.seasonPoster(itemID: ExternalTitle(tmdbID: 259878, isSeries: true).itemID,
                                                      imdb: nil, width: 300, season: 1))
@@ -344,6 +348,8 @@ final class PersonFilmographyTests: XCTestCase {
     let kinopub = try XCTUnwrap(images.seasonPoster(itemID: 7, imdb: nil, width: 300, season: 2))
     XCTAssertEqual(kinopub.path, "/img/poster/by/kinopub/7")
     XCTAssertEqual(kinopub.query, "w=300&s=2&lang=en")
+    CoverLanguageForTests.set(.russian)
+    XCTAssertEqual(images.seasonPoster(itemID: 7, imdb: nil, width: 300, season: 2)?.query, "w=300&s=2")
   }
 
   /// No «Недоступно» on any card; signed out of kino.pub, a title the worker places

@@ -113,7 +113,8 @@ enum PersonFilmography {
       // Two credits on one title (actor and producer) are one card.
       let externalID = external(credit).itemID
       guard drawnExternal.insert(externalID).inserted else { continue }
-      // The worker's, like every other card of the title: TMDB's own file was English here and
+      // The worker's, like every other card of the title (`MediaCard.coverURL` puts it in the
+      // cover language): TMDB's own file was English here and
       // Russian in the bookmarks («Рассвет Воут», Sasha 2026-12-26).
       let poster = images.url(.poster, tmdb: tmdbKey(credit), width: posterPixelWidth)?.absoluteString
         ?? credit.posterURL?.absoluteString

@@ -261,7 +261,9 @@ private struct SeasonHighlightCard: View {
   private static let size = CGSize(width: 64, height: 96)
 
   private var posters: [URL] {
-    let worker = appContext.metadataService.images.seasonPoster(
+    // TMDB's poster of a season IMDb counts another way would be another season's.
+    let isMisnumbered = model.payload.kinopub == nil && model.loaded?.isIMDbNumbered != false
+    let worker = isMisnumbered ? nil : appContext.metadataService.images.seasonPoster(
       itemID: model.payload.kinopub ?? model.payload.item.id, imdb: model.payload.item.imdb,
       width: Int(Self.size.width * displayScale / 100 + 1) * 100, season: season.number)
     return [worker, model.payload.seasons.first { $0.seasonNumber == season.number }?.poster].compactMap { $0 }

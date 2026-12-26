@@ -5545,12 +5545,15 @@ private extension String {
 }
 
 extension TitleImageRoute {
-  /// A season's poster from the worker, for a kino.pub id or a TMDB-only title's stand-in one.
+  /// A season's poster from the worker in the cover language, for a kino.pub id or a TMDB-only
+  /// title's stand-in one.
   func seasonPoster(itemID: Int, imdb: Int?, width: Int, season: Int?) -> URL? {
-    if let external = ExternalTitle(itemID: itemID) {
-      return url(.poster, tmdb: external.tmdbKey, width: width, season: season)
+    let poster = if let external = ExternalTitle(itemID: itemID) {
+      url(.poster, tmdb: external.tmdbKey, width: width, season: season)
+    } else {
+      url(.poster, kinopubID: itemID, imdb: imdb, width: width, season: season)
     }
-    return url(.poster, kinopubID: itemID, imdb: imdb, width: width, season: season)
+    return poster.map(CoverArtwork.inCoverLanguage)
   }
 }
 
