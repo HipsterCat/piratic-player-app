@@ -904,7 +904,11 @@ enum LibraryFixture {
   /// The app's context with the API swapped for one that lists `subscriptions`.
   static func context(replacingServicesOf base: AppContext) -> AppContext {
     var context = base
-    context.contentService = VideoContentServiceMock(catalogItems: page == nil ? nil : { shelf(page: $1 ?? 1, perPage: $2 ?? 24) },
+    var listed: (@Sendable (LibraryFilter, Int?, Int?) -> PaginatedData<MediaItem>)?
+    if page != nil {
+      listed = { _, number, size in shelf(page: number ?? 1, perPage: size ?? 24) }
+    }
+    context.contentService = VideoContentServiceMock(catalogItems: listed,
                                                      watchingSerials: { subscribedOnly in
       // As kino.pub answers: a followed series with nothing left to watch is not listed.
       subscribedOnly ? subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } : unfinished
