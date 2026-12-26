@@ -168,7 +168,8 @@ extension Artwork {
         cache.removeData(for: key)
       }
     }
-    guard var (data, copy, from) = found, !data.isEmpty else { return nil }
+    guard let (data, foundCopy, from) = found, !data.isEmpty else { return nil }
+    var copy = foundCopy
     // Under the new key, but not yet confirmed for this edit.
     if copy.edit != edit { copy = ArtworkKeptCopy(edit: edit, day: 0, file: copy.file) }
     keptCopies.set(copy, for: url)
