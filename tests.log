@@ -1,0 +1,28 @@
+Test Case '-[PiraticUITests.SmokeUITests testTabsScrollAndATitlePage]' started.
+Test Case '-[PiraticUITests.SmokeUITests testTabsScrollAndATitlePage]' passed (139.967 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testBarButtonsSidesShapeAndFocus]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testBarButtonsSidesShapeAndFocus]' passed (96.707 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testGridFocusAndScroll]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testGridFocusAndScroll]' passed (104.880 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testLivePlayerTabsShots]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testLivePlayerTabsShots]' passed (95.432 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testMenuFromDeepInTheGridLiftsTheFirstChannel]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testMenuFromDeepInTheGridLiftsTheFirstChannel]' passed (118.216 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testRealLogosShots]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testRealLogosShots]' passed (26.800 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testRealPlayerPlaysAndMenuReturns]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testRealPlayerPlaysAndMenuReturns]' passed (40.248 seconds).
+Test Case '-[PiraticUITests.TVChannelsUITests testSelectPlaysChannelAndMenuReturns]' started.
+Test Case '-[PiraticUITests.TVChannelsUITests testSelectPlaysChannelAndMenuReturns]' passed (23.350 seconds).
+Test Case '-[PiraticUITests.TVMenuBackUITests testLibraryUpFromFirstRowReachesFilters]' started.
+Test Case '-[PiraticUITests.TVMenuBackUITests testLibraryUpFromFirstRowReachesFilters]' passed (152.279 seconds).
+Test Case '-[PiraticUITests.TVPageGeometryUITests testFocusEntryAfterLibrarySwitch]' started.
+Test Case '-[PiraticUITests.TVPageGeometryUITests testFocusEntryAfterLibrarySwitch]' passed (16.230 seconds).
+Test Case '-[PiraticUITests.TVPageGeometryUITests testFocusEntryFromCatalogTab]' started.
+Test Case '-[PiraticUITests.TVPageGeometryUITests testFocusEntryFromCatalogTab]' passed (12.560 seconds).
+Test Case '-[PiraticUITests.TVSidebarPagesUITests testCatalogueStandsClearOfTheMenuAndStartsOnItsFirstTitle]' started.
+Test Case '-[PiraticUITests.TVSidebarPagesUITests testCatalogueStandsClearOfTheMenuAndStartsOnItsFirstTitle]' passed (130.098 seconds).
+Test Case '-[PiraticUITests.TVSidebarPagesUITests testChannelsStandClearOfTheMenuWithTheirButtons]' started.
+Test Case '-[PiraticUITests.TVSidebarPagesUITests testChannelsStandClearOfTheMenuWithTheirButtons]' failed (32.876 seconds).
+Test Case '-[PiraticUITests.TVSidebarPagesUITests testCollectionsStandClearOfTheMenu]' started.
+Test Case '-[PiraticUITests.TVSidebarPagesUITests testCollectionsStandClearOfTheMenu]' passed (35.247 seconds).
