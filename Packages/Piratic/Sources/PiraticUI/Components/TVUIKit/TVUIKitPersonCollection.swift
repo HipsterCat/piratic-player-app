@@ -363,6 +363,9 @@ final class TVUIKitPersonCell: UICollectionViewCell {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    // The avatar is laid out in the content view's own pass, after this one: without it the
+    // width was still zero here, and the photo stayed a square until the next layout.
+    contentView.layoutIfNeeded()
     let diameter = avatar.bounds.width
     guard diameter > 1 else { return }
     avatar.layer.cornerRadius = diameter / 2
