@@ -10770,6 +10770,23 @@
         }
       }
     },
+    "Hides the episodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides the episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрывает серии"
+          }
+        }
+      }
+    },
     "History" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11134,6 +11151,23 @@
         }
       }
     },
+    "HomeFeed_ComingSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series Coming Soon"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скоро на экранах: сериалы"
+          }
+        }
+      }
+    },
     "HomeFeed_ComingUp" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11423,6 +11457,23 @@
         }
       }
     },
+    "HomeFeed_Digital" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New on Digital"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавно вышли в цифре"
+          }
+        }
+      }
+    },
     "HomeFeed_Documentaries" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11474,6 +11525,40 @@
         }
       }
     },
+    "HomeFeed_GemFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden Gems: Films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрытые жемчужины: фильмы"
+          }
+        }
+      }
+    },
+    "HomeFeed_GemSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden Gems: Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрытые жемчужины: сериалы"
+          }
+        }
+      }
+    },
     "HomeFeed_HistoryFilms" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11504,6 +11589,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Идеи на вечер"
+          }
+        }
+      }
+    },
+    "HomeFeed_Long" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Three Hours and More"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длинное кино: от трёх часов"
           }
         }
       }
@@ -11848,6 +11950,23 @@
         }
       }
     },
+    "HomeFeed_Oscars" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oscar Winners for Best Picture"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Оскар» за лучший фильм"
+          }
+        }
+      }
+    },
     "HomeFeed_OtherIdeas" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11882,6 +12001,23 @@
         }
       }
     },
+    "HomeFeed_Premieres" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series Premieres of the Month"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премьеры сериалов за месяц"
+          }
+        }
+      }
+    },
     "HomeFeed_Reality" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11895,6 +12031,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Реалити"
+          }
+        }
+      }
+    },
+    "HomeFeed_Returning" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Returning This Week"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возвращаются на этой неделе"
           }
         }
       }
@@ -11916,6 +12069,74 @@
         }
       }
     },
+    "HomeFeed_ServiceFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Popular Films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: популярные фильмы"
+          }
+        }
+      }
+    },
+    "HomeFeed_ServiceNewFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: New Films"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: новые фильмы"
+          }
+        }
+      }
+    },
+    "HomeFeed_ServiceNewSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: New Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: новые сериалы"
+          }
+        }
+      }
+    },
+    "HomeFeed_ServiceSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: Popular Series"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@: популярные сериалы"
+          }
+        }
+      }
+    },
     "HomeFeed_Services" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11929,6 +12150,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Загляните в сервисы"
+          }
+        }
+      }
+    },
+    "HomeFeed_Short" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninety Minutes or Less"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не дольше полутора часов"
           }
         }
       }
@@ -11963,6 +12201,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Стендап"
+          }
+        }
+      }
+    },
+    "HomeFeed_StreamingFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Films on Streaming"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые фильмы на стримингах"
+          }
+        }
+      }
+    },
+    "HomeFeed_StreamingSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Series on Streaming"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые сериалы на стримингах"
           }
         }
       }
@@ -12035,6 +12307,23 @@
         }
       }
     },
+    "HomeFeed_Today" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Episodes Today"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые серии сегодня"
+          }
+        }
+      }
+    },
     "HomeFeed_Trending" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12082,6 +12371,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вестерны"
+          }
+        }
+      }
+    },
+    "HomeFeed_YearFilms" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Films of %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы %@ года"
+          }
+        }
+      }
+    },
+    "HomeFeed_YearSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series of %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сериалы %@ года"
           }
         }
       }
@@ -36059,6 +36382,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показывает возрастной рейтинг рядом с годом в шапке фильма. В таблице с информацией он есть всегда."
+          }
+        }
+      }
+    },
+    "Shows the episodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает серии"
           }
         }
       }

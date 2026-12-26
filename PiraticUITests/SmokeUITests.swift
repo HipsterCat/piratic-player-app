@@ -298,11 +298,11 @@ final class SmokeUITests: XCTestCase {
     for _ in 0..<app.tabBars.buttons.count where focusedTab.label != "Сериалы" { press(.right, 0.6) }
     XCTAssertEqual(focusedTab.label, "Сериалы")
     settle(4)
-    // To the very end, where the page's own buttons come in under the last shelf.
-    try walkDown("Series", rows: 40, untilButton: "Настроить")
+    // Past its own twenty shelves, into the feed.
+    try walkDown("Series", rows: 35)
   }
 
-  private func walkDown(_ page: String, rows: Int, untilButton end: String? = nil) throws {
+  private func walkDown(_ page: String, rows: Int) throws {
     let focused = app.collectionViews.descendants(matching: .any)
       .matching(NSPredicate(format: "hasFocus == true")).firstMatch
     var last = ""
@@ -313,11 +313,6 @@ final class SmokeUITests: XCTestCase {
       for _ in 0..<10 where focused.identifier == last { press(.down, 1.5) }
       XCTAssertNotEqual(focused.identifier, last, "\(page): Down stopped at row \(row)")
       last = focused.identifier
-      if let end, focused.label.contains(end) {
-        settle(4)
-        XCTAssertEqual(focused.identifier, last, "\(page): focus left the last row by itself")
-        return
-      }
       XCTAssertFalse(app.descendants(matching: .any)
         .matching(NSPredicate(format: "label CONTAINS %@", "Показать ещё")).firstMatch.exists, "\(page): a button for more rows")
       guard row % 5 == 4 else { continue }
@@ -331,7 +326,6 @@ final class SmokeUITests: XCTestCase {
       shot.lifetime = .keepAlways
       add(shot)
     }
-    XCTAssertNil(end, "\(page): the end never came")
     assertAlive("\(page), \(rows) rows down")
   }
 
@@ -344,13 +338,13 @@ final class SmokeUITests: XCTestCase {
     app.launch()
     let page = app.collectionViews["piratic.page.tv"]
     XCTAssertTrue(page.waitForExistence(timeout: 30), "the TV page never appeared")
-    // The system draws the badge on the focused tile only: the first channel, live in the
-    // first guide.
+    // The first channel is live in the first guide.
     settle(2.5)
     assertAlive("the first guide")
     for _ in 0..<3 where focusedTab.exists { press(.down, 1) }
-    let live = page.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "LIVE")).firstMatch
-    XCTAssertTrue(live.waitForExistence(timeout: 5), "no LIVE badge: the guide never reached the tiles")
+    let live = page.cells.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@",
+                                               "Live Broadcast", "Прямой эфир")).firstMatch
+    XCTAssertTrue(live.waitForExistence(timeout: 5), "no live badge: the guide never reached the tiles")
     climbToTabBar("TV")
     for visit in 1...4 {
       press(.left, 1)

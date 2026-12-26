@@ -159,17 +159,56 @@ final class TVChannelsModelTests: XCTestCase {
     let withProgram = TVChannelsView.tile(for: channel, onAir: onAir)
     // The «LIVE:» mark becomes the system live badge; the title is the programme alone.
     XCTAssertEqual(withProgram.title, "COLLEGE BASKETBALL")
-    XCTAssertNotNil(withProgram.liveBadge)
+    XCTAssertNotNil(withProgram.broadcast?.liveText)
+    XCTAssertEqual(withProgram.broadcast?.elapsed ?? 0, 0.5, accuracy: 0.01)
+    XCTAssertNotNil(withProgram.broadcast?.remaining)
+    XCTAssertTrue(withProgram.plays)
     XCTAssertNil(withProgram.focusedTitle)
     XCTAssertNil(withProgram.subtitle)
     XCTAssertFalse(withProgram.subtitleOnFocus)
 
     let idle = TVChannelsView.tile(for: channel, onAir: nil)
     XCTAssertEqual(idle.title, "ESPN 1")
-    XCTAssertNil(idle.liveBadge)
+    XCTAssertNil(idle.broadcast)
     XCTAssertNil(idle.focusedTitle)
     XCTAssertNil(idle.subtitle)
     XCTAssertFalse(idle.subtitleOnFocus)
+  }
+
+  /// The page's tile is the Mac's: the programme's picture over the logo, the programme and
+  /// the channel under it.
+  func testGridTileShowsTheProgrammesPictureAndTheChannel() {
+    let channel = TVChannel(id: 27, title: "ESPN 1", logo: "https://example/espn.png", stream: "")
+    let now = Date()
+    let picture = URL(string: "https://example/frame.jpg")!
+    let onAir = EPGProgram(title: "Basketball", start: now.addingTimeInterval(-600),
+                           stop: now.addingTimeInterval(600), picture: picture)
+    let tile = TVChannelsView.gridTile(for: channel, onAir: onAir, at: now)
+    XCTAssertEqual(tile.title, "Basketball")
+    XCTAssertEqual(tile.subtitle, "ESPN 1")
+    XCTAssertEqual(tile.picture, picture)
+    XCTAssertNotNil(tile.logo)
+    XCTAssertNil(tile.broadcast?.liveText, "a recording is not live")
+    XCTAssertFalse(tile.plays, "nothing to play without a stream")
+
+    let idle = TVChannelsView.gridTile(for: channel, onAir: nil, at: now)
+    XCTAssertEqual(idle.title, "ESPN 1")
+    XCTAssertNil(idle.subtitle)
+    XCTAssertNil(idle.picture)
+  }
+
+  /// One heading a day; a programme that began yesterday and is still on is today's.
+  func testScheduleNamesEachDayOnce() {
+    let calendar = Calendar.current
+    let today = calendar.startOfDay(for: Date())
+    func at(_ days: Int, _ hour: Int) -> Date {
+      calendar.date(byAdding: .hour, value: hour, to: calendar.date(byAdding: .day, value: days, to: today)!)!
+    }
+    let starts = [at(-1, 23), at(0, 2), at(0, 20), at(1, 1), at(1, 9), at(2, 5)]
+    let programmes = starts.map { EPGProgram(title: "P", start: $0, stop: $0.addingTimeInterval(7_200)) }
+    let headings = programmes.dayHeadings(at: at(0, 0).addingTimeInterval(60))
+    XCTAssertEqual(headings.map { $0 != nil }, [true, false, false, true, false, true])
+    XCTAssertEqual(Set(headings.compactMap { $0 }).count, 3)
   }
 #endif
 

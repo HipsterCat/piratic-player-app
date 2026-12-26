@@ -466,12 +466,6 @@ struct MainView: View {
           }
           return
         }
-        if case .tile(let tile) = item, section.id == Self.streamingSectionID {
-          if let route = catalog.streamingServices.first(where: { $0.id == tile.id })?.route(for: catalog.contentType) {
-            navigationState.push(route)
-          }
-          return
-        }
         // A TMDB title (`ExternalTitle`, ids ≤ -1e9) opens its page too: Home without kino.pub.
         guard let card = item.card, card.id > 0 || ExternalTitle(itemID: card.id) != nil
           || catalog.feed?.isOnCalendar(card) == true else { return }
@@ -562,7 +556,6 @@ struct MainView: View {
   /// The same titles as one full-screen carousel (`FeatureFlags.homeHeroCarouselEnabled`).
   /// Only once there are titles: an empty hero would be inert space above the first row.
   private static let heroSectionID = "home-hero"
-  private static let streamingSectionID = "streaming-services"
   /// «Все» and the genres on Кинопаб's page, under Continue Watching.
   private static let capsulesSectionID = "service-capsules"
 
@@ -647,15 +640,6 @@ struct MainView: View {
       )
     }
 
-    let services = catalog.streamingServices
-    if !services.isEmpty {
-      result.append(.tiles(id: Self.streamingSectionID, title: "Service_Streaming".localized,
-                           columns: TVChannelsView.columns, flow: .rail,
-                           tiles: services.map {
-        TVPageTile(id: $0.id, title: $0.name, style: .flat, logo: .bundled($0.artwork))
-      }))
-    }
-
     if let feed = catalog.feed {
       if feed.didFail, catalog.hasMoreSections {
         result.append(.chips(id: "home-feed-retry", title: nil, chips: [
@@ -672,24 +656,6 @@ struct MainView: View {
   }
 
 #endif
-
-  /// The streaming services under the last shelf of Movies and Series, each opening its own
-  /// films or series.
-  private var streamingRow: MediaTileRow? {
-#if os(tvOS)
-    return nil // tvOS has them as a rail of the page (`pageSections`).
-#else
-    let tiles = catalog.streamingServices.compactMap { service in
-      service.route(for: catalog.contentType).map {
-        MediaTileRow.Tile(id: service.id, title: service.name, artwork: service.artwork, destination: $0)
-      }
-    }
-    guard !tiles.isEmpty else { return nil }
-    return MediaTileRow(title: "Service_Streaming".localized, tiles: tiles) { tile in
-      if let route = tile.destination as? Route { navigationState.push(route) }
-    }
-#endif
-  }
 
   /// «Все» and the genres on Кинопаб's page, in one row after Continue Watching.
   private var capsuleRow: MediaCapsuleRow? {
@@ -949,7 +915,6 @@ struct MainView: View {
       },
       header: sourceConnectHeader,
       capsules: capsuleRow,
-      footer: streamingRow,
       placesProvider: { row in
         AnyView(HomeFeedShelf(row: row, feed: catalog.feed))
       }
@@ -1006,10 +971,10 @@ struct MainView: View {
   /// ask without end (`MediaRowsView.stack`).
   private var loadsAheadOfFoot: Bool {
 #if os(iOS)
-    if #available(iOS 27, *) { return catalog.isHome }
+    if #available(iOS 27, *) { return catalog.feed != nil }
     return false
 #else
-    return catalog.isHome
+    return catalog.feed != nil
 #endif
   }
 

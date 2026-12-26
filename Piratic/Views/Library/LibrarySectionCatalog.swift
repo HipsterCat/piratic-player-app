@@ -68,6 +68,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private var userSorted = false
 
   private var pagedCards: [MediaCard] = []
+  /// History's series whose episodes are opened out of their one card.
+  private var expandedShows: Set<Int> = []
   /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
   /// not from the store.
   private let isGuest: Bool
@@ -94,6 +96,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private let authState: AuthState
   private let errorHandler: ErrorHandler
   private let store: ContentStore
+  private let seriesTotals: SeriesTotalsStore
   private var bag = Set<AnyCancellable>()
   /// Progress ticks while the player is up only set this; the invalidate runs once
   /// when the session clears so Library's next `activate` sees stale rows without
@@ -104,12 +107,14 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
        authState: AuthState,
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
+       seriesTotals: SeriesTotalsStore = .shared,
        isGuest: Bool = false) {
     self.isGuest = isGuest
     self.contentService = contentService
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
+    self.seriesTotals = seriesTotals
     // Watching something changes what the server lists here: a subscription whose last
     // new episode was just watched leaves Subscriptions, a film finished leaves
     // Unwatched, and History gains a row. The player writes local progress as it goes;
@@ -200,6 +205,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     if section != self.section {
       self.section = section
       pagedCards = []
+      expandedShows = []
       pagination = nil
       paginationFailed = false
       loadFailed = false
@@ -292,18 +298,46 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     loadError = nil
   }
 
+  /// History with «Объединять сериалы» on. Joined here, over every page loaded, because a
+  /// series goes on past the end of a page. A device's own list has one card a title already.
+  private var joinsShows: Bool { section == .history && !isLocal && HistoryGrouping.current == .byShow }
+
   private func publishCards() {
-    if isLocal {
-      cards = Self.apply(filter, to: localBase, sorted: userSorted)
+    let shown = Self.apply(filter, to: loadedCards, sorted: userSorted)
+    guard joinsShows else {
+      cards = shown
       return
     }
+    cards = HistoryView.joiningShows(shown, expanded: expandedShows) { seriesTotals.totals(of: $0) }
+    let series = shown.filter(\.isSeries).map(\.itemID)
+    Task { [weak self, seriesTotals] in
+      guard await seriesTotals.refresh(for: series), let self, self.joinsShows else { return }
+      self.publishCards()
+    }
+  }
+
+  /// «Объединять сериалы» was switched: the same plays, laid out anew.
+  func groupingChanged() {
+    guard section == .history, isLoaded else { return }
+    expandedShows = []
+    publishCards()
+  }
+
+  /// A press on a series' one card: its episodes come out after it, or go back.
+  func toggleGroup(_ card: MediaCard) {
+    expandedShows.formSymmetricDifference([card.itemID])
+    publishCards()
+  }
+
+  /// Every card this section has, before the chips narrow it.
+  private var loadedCards: [MediaCard] {
+    if isLocal { return localBase }
     let cached = section.rowKey.map { store.cards($0) } ?? []
     // Page 2 can return while the store is still refreshing page 1, and the two
     // lists then share an id. The grid's identity is that id, so the first copy wins.
     var seen = Set<Int>()
     let local = listsLocalBookmarks ? LocalBookmarkHome.items.map(MediaCard.init) : []
-    let merged = (local + cached + pagedCards).filter { seen.insert($0.id).inserted }
-    cards = Self.apply(filter, to: merged, sorted: userSorted)
+    return (local + cached + pagedCards).filter { seen.insert($0.id).inserted }
   }
 
   func update(_ transform: (inout LibraryFilter) -> Void) {
@@ -474,7 +508,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   /// Raw history *entries* per request on the Library History grid. History is one row
-  /// per play, and under `HistoryGrouping.byShow` those collapse to one card per title
+  /// per play, and under `HistoryGrouping.byShow` those collapse to one card per series
   /// — so a page of 20 entries can easily be three cards for someone part-way through
   /// a season. 50 keeps that grid filling in one round trip instead of three.
   static let historyPerPage = 50
@@ -506,19 +540,24 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         // needed with grouping off: two pages can carry the same play, and ids are
         // synthesised from the entry precisely so identical plays collide here. One
         // response can repeat an id too, so the set grows as the page is accepted.
-        var seen = Set(cards.map(\.id))
+        // Against what is loaded, not what is shown: a joined series shows none of its plays.
+        var seen = Set((joinsShows ? loadedCards : cards).map(\.id))
         let fresh = result.cards.filter { seen.insert($0.id).inserted }
 
+        let lastBefore = cards.last?.id
         pagedCards.append(contentsOf: fresh)
         pagination = result.pagination
         paginationFailed = false
         publishCards()
 
-        guard fresh.isEmpty else { return }
+        // A page that went whole into series already listed shows nothing new either.
+        let joinedWhole = joinsShows && !fresh.isEmpty && cards.last?.id == lastBefore
+        guard fresh.isEmpty || joinedWhole else { return }
         // Nothing new, and the threshold card is unchanged — no further `onAppear`
         // will fire, so the grid would sit there looking finished. Walk forward
         // ourselves rather than stalling.
-        barren += 1
+        // More of the same series is progress, not a dead end, unless a chip hides it.
+        if !joinedWhole || filter.hasActiveFilters { barren += 1 }
         guard barren < Self.emptyPageBudget,
               let pagination, pagination.current < pagination.total else { return }
         page = pagination.current + 1
@@ -573,8 +612,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       return PageResult(cards: try await continueCards(using: service), pagination: nil)
     case .history:
       let data = try await service.fetchHistory(page: page, perPage: historyPerPage)
-      return PageResult(cards: HistoryView.cards(from: data.history, grouping: HistoryGrouping.current),
-                        pagination: data.pagination)
+      return PageResult(cards: HistoryView.cards(from: data.history), pagination: data.pagination)
     case .downloads, .localBookmarks:
       // Both are on the device: `DownloadsView` and `loadLocal` own them.
       return PageResult(cards: [], pagination: nil)

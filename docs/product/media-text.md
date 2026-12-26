@@ -37,7 +37,7 @@ with one season has no numbers to choose from and reads `Season 1` / `Сезон
 same height either way. The word is always the secondary colour. On tvOS the numbers are system
 list cells and take the cell's own focused and selected looks, like the Library's sidebar (Sasha,
 2026-10-11); elsewhere the selected one is filled. Seasons kino.pub does not have say so after the number — a filled clock for one
-still to come, a lock for one TMDB lists and kino.pub lacks — in the secondary colour, and a run of
+still to come, a lock for one TMDB lists and kino.pub lacks (not on tvOS, where it looks like any other, Sasha 2026-12-26) — in the secondary colour, and a run of
 them is one stop: `4–7`, `19–20`.
 
 ## Runtime
@@ -63,6 +63,10 @@ count days (`1д 12ч 4м`). Time left: `Ещё 53 мин` / `53 min left`.
 | Episode tile on the detail page | `7: Name` · `7 серия` | short |
 | History row, context menu, settings row | short | — |
 | Corner time chip, detail meta line | — | short |
+
+**A series joined into one card in History** («Объединять сериалы») — prd, Sasha, 2026-12-26: the
+caption is the size of the whole series («5 сезонов, 42 серии»), never the last episode watched; no
+Play, no time, no progress. A press opens its episodes out beside it, a second press puts them back.
 
 **The corner time chip on a still tile (tvOS)** — prd, Sasha, 2026-10-11: always shown, not only
 under focus, on every tile without a progress bar, watched or not; a tile in progress shows the bar

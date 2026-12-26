@@ -236,7 +236,7 @@ extension SourceEpisodes {
   }
 
   /// The episode's tile in the player's Episodes tab, as `PlaybackEpisodes.railItem` draws
-  /// Кинопаб's; locked when this source lacks it.
+  /// Кинопаб's; without Play when this source lacks it.
   func tile(_ row: Row, pixelWidth: Int) -> TVUIKitMediaItem {
     let resume = row.state.resumeFraction
     let hidesName = EpisodeSpoilers.hidesTitle(progress: resume, isWatched: row.state.isWatched)
@@ -244,7 +244,7 @@ extension SourceEpisodes {
     if row.isPlayable {
       status = resume.map { .inProgress($0) } ?? (row.state.isWatched ? .watched : .ready)
     } else {
-      status = MissingEpisodeAirState(airDate: row.schedule.airDate).badgeText.map { .upcoming($0) } ?? .locked
+      status = MissingEpisodeAirState(airDate: row.schedule.airDate).badgeText.map { .upcoming($0) } ?? .unavailable
     }
     let finale = row.schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil
     let caption = EpisodeText(season: nil, number: row.number.episode, name: hidesName || row.name.isEmpty ? nil : row.name)

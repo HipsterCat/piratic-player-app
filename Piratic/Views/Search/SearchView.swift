@@ -1230,6 +1230,8 @@ enum TVSearchFilters {
   // MARK: A list's page
 
   static let works = "works", layout = "layout", hide = "hide"
+  /// History's own: «Объединять сериалы».
+  static let viewOptions = "viewOptions", combineShows = "combineShows"
 
   /// The row over a collection's or a studio's titles, from the left (Sasha, 2026-12-25): the order
   /// with its direction, films or series, the look, and what to hide.
@@ -1340,6 +1342,13 @@ enum TVSearchFilters {
       return controlChips(catalog: catalog, includeType: false, showsTitle: false)
     case .folder where section != .localBookmarks:
       return folderActionChips() + controlChips(catalog: catalog, includeType: true, showsTitle: false)
+    // Newest first and no sort: it could only reorder the pages already loaded
+    // (Sasha, 2026-12-26). The View Options of the iPhone's toolbar and the Mac's View menu.
+    case .history:
+      let combine = option(combineShows, "Combine Shows".localized, HistoryGrouping.current == .byShow)
+      return [TVPageChip(id: viewOptions, title: "View Options".localized, systemImage: "rectangle.stack",
+                         menu: .init(nodes: [combine]), showsTitle: false),
+              typeChip(for: catalog.filter, kinds: catalog.filterKinds)]
     default:
       return controlChips(catalog: catalog, includeType: true, showsTitle: false)
     }
