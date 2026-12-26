@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  A row of Home's feed whole, behind its header's «›» (`HomeSection`): every tag by genre,
-//  every genre, country and decade, the services, the studios, the people.
+//  every genre, country and decade, the services, the studios, the people, the broadcasts.
 //
 
 import PiraticMetadata
@@ -49,7 +49,7 @@ struct HomeSectionView: View {
     for _ in 0..<2 {
       let answer = await feed.whole(section, isGuest: isGuest)
       guard !Task.isCancelled else { return }
-      if let answer, answer.places.count >= places?.count ?? 0 { places = answer.places }
+      if let answer, section == .onAir || section == .comingUp || answer.places.count >= places?.count ?? 0 { places = answer.places }
       isWhole = answer?.isWhole ?? false
       if isWhole { return }
     }
@@ -58,6 +58,8 @@ struct HomeSectionView: View {
 
 #if os(tvOS)
   @Environment(NavigationState.self) private var navigationState
+  /// A broadcast picked before it has begun.
+  @State private var coming: TVBroadcast?
 
   var body: some View {
     TVPage(
@@ -70,6 +72,8 @@ struct HomeSectionView: View {
         if case .chip(let chip) = item {
           guard let capsule = groups.lazy.flatMap(\.capsules).first(where: { $0.id == chip.id }) else { return }
           navigationState.push(capsule.route)
+        } else if let places, let broadcast = HomeFeedTV.coming(item, among: places) {
+          coming = broadcast
         } else if let places, let route = HomeFeedTV.route(for: item, among: places) {
           navigationState.push(route)
         } else if case .tile = item {
@@ -82,6 +86,7 @@ struct HomeSectionView: View {
       },
       onRetry: { Task { await load() } }
     )
+    .modifier(TVComingBroadcastAlert(broadcast: $coming))
     .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
     .task(id: isGuest) { await load() }
   }
@@ -192,8 +197,14 @@ struct HomeSectionView: View {
           .buttonStyle(PortraitButtonStyle())
         }
       }
-    case .channels:
-      EmptyView() // Their page is «ТВ».
+    case .broadcasts(let moment, let all):
+      TimelineView(.everyMinute) { context in
+        cards {
+          ForEach(TVBroadcasts.at(moment, of: all, now: context.date)) {
+            TVBroadcastCard(broadcast: $0, now: context.date)
+          }
+        }
+      }
     }
   }
 

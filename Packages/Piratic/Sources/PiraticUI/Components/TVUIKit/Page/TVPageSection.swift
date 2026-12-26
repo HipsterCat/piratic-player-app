@@ -280,6 +280,8 @@ public struct TVPageTile: Identifiable, Hashable {
   /// A channel logo (bundled and/or remote). Whole, never cropped: full cards are
   /// letterboxed (`TVUIKitTileArtwork.letterboxed`); mark+BG pairs composite instead.
   public let logo: TVPageLogo?
+  /// A photograph that fills the tile, over the tint: a broadcast's.
+  public var picture: URL?
   /// Replaces `title` under the tile while focused when a surface needs a different
   /// focused line. TV channels keep the programme in `title` for both states (marquee
   /// while focused) and leave this nil.
@@ -291,6 +293,9 @@ public struct TVPageTile: Identifiable, Hashable {
   /// The system's red live badge on the art (`badgeProperties = .liveContent()`), with
   /// this text — a channel whose programme is broadcast live.
   public let liveBadge: String?
+  /// Our badge, in focus and at rest, where the system's shows in focus only: when a
+  /// broadcast begins, or that it is live.
+  public var badge: String?
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
   public let fanID: Int?
@@ -365,17 +370,17 @@ public extension TVUIKitMediaItem {
       focusBackgroundName = nil
     }
     self.init(id: Int(tile.id) ?? tile.id.hashValue,
-              imageURL: imageURL,
+              imageURL: tile.picture ?? imageURL,
               tint: tile.resolvedTint,
               symbol: tile.symbol,
               tileStyle: tile.style,
               caption: tile.title,
               focusedCaption: tile.focusedTitle,
               detail: tile.subtitle,
-              status: .unavailable,
+              status: tile.badge.map { .upcoming($0) } ?? .unavailable,
               badgeText: tile.liveBadge,
               badgeIsLive: tile.liveBadge != nil,
-              artworkFit: .letterbox,
+              artworkFit: tile.picture == nil ? .letterbox : .fill,
               isNowPlaying: isNowPlaying,
               bundledImageName: bundledImageName,
               focusBackgroundName: focusBackgroundName,
@@ -385,6 +390,7 @@ public extension TVUIKitMediaItem {
     brand = tile.brand
     drawsOwnCaption = tile.fanID != nil
     facts = tile.facts
+    if let badge = tile.badge { spokenDetail = [badge, tile.subtitle].compactMap { $0 }.joined(separator: ", ") }
     if !tile.facts.isEmpty { spokenDetail = tile.facts.spoken }
   }
 }

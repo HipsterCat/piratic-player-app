@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  Home's rows of ways into other parts of the app (`HomeFeed.Places`): services, streaming
-//  services, studios, people, channels. Drawn here where the page is SwiftUI, as sections of
+//  services, studios, people, broadcasts. Drawn here where the page is SwiftUI, as sections of
 //  the page on Apple TV.
 //
 
@@ -13,6 +13,24 @@ import PiraticUI
 import SwiftUI
 
 #if os(tvOS)
+/// What a broadcast that has not begun answers Select with.
+struct TVComingBroadcastAlert: ViewModifier {
+  @Binding var broadcast: TVBroadcast?
+  @Environment(NavigationState.self) private var navigationState
+
+  func body(content: Content) -> some View {
+    content.alert(broadcast?.title ?? "", isPresented: Binding(get: { broadcast != nil }, set: { if !$0 { broadcast = nil } }),
+                  presenting: broadcast) { broadcast in
+      Button("TVBroadcast_OpenChannel".localized) {
+        navigationState.push(.livePlayer(broadcast.channel, token: UUID()))
+      }
+      Button("Close".localized, role: .cancel) {}
+    } message: { broadcast in
+      Text(verbatim: [broadcast.caption(at: Date()), broadcast.program.summary].compactMap { $0 }.joined(separator: "\n\n"))
+    }
+  }
+}
+
 /// The same rows for `TVPage`.
 @MainActor
 enum HomeFeedTV {
@@ -75,9 +93,9 @@ enum HomeFeedTV {
                               nameComponents: TVUIKitPerson.nameComponents(from: $0.name),
                               caption: $0.caption, photoURL: $0.photoURL))
       })]
-    case .channels(let channels):
+    case .broadcasts(let moment, let all):
       let now = Date()
-      return tiles(channels.map { TVChannelsView.tile(for: $0, onAir: feed.onAir($0, at: now)) })
+      return tiles(TVBroadcasts.at(moment, of: all, now: now, varied: flow == .rail).map { TVChannelsView.tile(for: $0, at: now) })
     }
   }
 
@@ -90,14 +108,24 @@ enum HomeFeedTV {
     return feed.capsules[chip.id]?.route
   }
 
+  /// The broadcast a tile stands for, when it has not begun: there is nothing to open yet.
+  static func coming(_ item: TVPageItem, in rowID: String, feed: HomeFeed) -> TVBroadcast? {
+    feed.places[rowID].flatMap { coming(item, among: $0) }
+  }
+
+  static func coming(_ item: TVPageItem, among places: HomeFeed.Places) -> TVBroadcast? {
+    guard case .tile(let tile) = item, case .broadcasts(_, let all) = places else { return nil }
+    return all.first { $0.id == tile.id && $0.program.start > Date() }
+  }
+
   static func route(for item: TVPageItem, among places: HomeFeed.Places) -> Route? {
     switch (item, places) {
     case (.tile(let tile), .services(let services)):
       return services.first { $0.id == tile.id && !$0.needsConnecting }.map { .homePlace(.service($0.page)) }
     case (.tile(let tile), .streaming(let services)):
       return services.first { $0.id == tile.id }.map { .homePlace(.streaming($0)) }
-    case (.tile(let tile), .channels(let channels)):
-      return channels.first { String($0.id) == tile.id }.map { .livePlayer($0, token: UUID()) }
+    case (.tile(let tile), .broadcasts(_, let all)):
+      return all.first { $0.id == tile.id }.map { .livePlayer($0.channel, token: UUID()) }
     case (.info(.company(let card)), .studios(let hubs)):
       return hubs.first { $0.key == card.id }.map(Route.hub)
     case (.person(let card), .people(let people)):
@@ -109,8 +137,7 @@ enum HomeFeedTV {
 }
 #endif
 
-/// One such row under the shelves' own header. It reads the feed itself: the guide comes after
-/// the channels do, and only this row is drawn again for it.
+/// One such row under the shelves' own header.
 struct HomeFeedShelf: View {
   let row: MediaRow
   let feed: HomeFeed?
@@ -118,7 +145,6 @@ struct HomeFeedShelf: View {
 #if os(tvOS)
   var body: some View { EmptyView() } // `HomeFeedTV`
 #else
-  @Environment(NavigationState.self) private var navigationState
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .subheadline) private var studioWidth: CGFloat = 148
@@ -141,21 +167,12 @@ struct HomeFeedShelf: View {
                   artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(streaming: $0).frame(width: cardWidth) }
         }
-      case .channels(let channels):
+      case .broadcasts(let moment, let all):
         TimelineView(.everyMinute) { context in
           BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
                     artworkHeight: ChannelTile.artworkHeight(width: cardWidth)) {
-            ForEach(channels) { channel in
-              Button {
-                navigationState.push(.livePlayer(channel, token: UUID()))
-              } label: {
-                ChannelTile(channel: channel, onAir: feed?.onAir(channel, at: context.date), now: context.date,
-                            playable: true)
-              }
-              .railCardInnerControl()
-              .buttonStyle(MediaCardButtonStyle())
-              .keyboardFocusCard(channel.id) { navigationState.push(.livePlayer(channel, token: UUID())) }
-              .frame(width: cardWidth)
+            ForEach(TVBroadcasts.at(moment, of: all, now: context.date, varied: true)) {
+              TVBroadcastCard(broadcast: $0, now: context.date).frame(width: cardWidth)
             }
           }
         }
@@ -221,6 +238,49 @@ struct HomePlaceCard: View {
         .keyboardFocusCard(id) { SourceConnection.shared.connectKinoPub() }
     }
   }
+}
+
+/// A broadcast's card, in the row and on the section's own page: one that is on plays, one that
+/// is coming tells what it is and when.
+struct TVBroadcastCard: View {
+  let broadcast: TVBroadcast
+  let now: Date
+  @State private var showsInfo = false
+  @Environment(NavigationState.self) private var navigationState
+
+  private var program: EPGProgram {
+    EPGProgram(title: broadcast.title, start: broadcast.program.start, stop: broadcast.program.stop,
+               image: broadcast.program.image, live: broadcast.program.isLiveBroadcast,
+               summary: broadcast.program.summary, picture: broadcast.program.picture)
+  }
+
+  var body: some View {
+    Button(action: open) {
+      ChannelTile(channel: broadcast.channel, onAir: program, now: now, playable: broadcast.isOnAir(at: now),
+                  detail: broadcast.caption(at: now))
+    }
+    .railCardInnerControl()
+    .buttonStyle(MediaCardButtonStyle())
+    .keyboardFocusCard(broadcast.id, action: open)
+    .contextMenu {
+      if broadcast.isOnAir(at: now) {
+        Button(action: play) { Label("Play".localized, systemImage: "play.fill") }
+      } else {
+        Button(action: play) { Label("TVBroadcast_OpenChannel".localized, systemImage: "tv") }
+      }
+      Button { showsInfo = true } label: { Label("About the Programme".localized, systemImage: "info.circle") }
+    }
+    .sheet(isPresented: $showsInfo) {
+      TVProgrammeInfoSheet(channel: broadcast.channel, program: program,
+                           play: broadcast.isOnAir(at: Date()) ? { play() } : nil)
+    }
+  }
+
+  private func open() {
+    if broadcast.program.start > Date() { showsInfo = true } else { play() }
+  }
+
+  private func play() { navigationState.push(.livePlayer(broadcast.channel, token: UUID())) }
 }
 
 /// A studio's card, in the row and on the section's own page.

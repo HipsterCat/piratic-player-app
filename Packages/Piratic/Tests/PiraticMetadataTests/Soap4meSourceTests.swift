@@ -50,6 +50,17 @@ final class Soap4meSourceTests: XCTestCase {
     XCTAssertEqual(WhereToWatchClient.offer(offers[0], url: nil).soap4meSeriesID, 2277)
   }
 
+  /// Watchmode's rows ask for its name under the list, also after a link was added to them.
+  func testTheWhereToWatchRowNamesWatchmode() throws {
+    let json = #"""
+    [{"provider": {"id": "8", "name": "Netflix"}, "kinds": ["flatrate"], "countries": ["US"], "credit": "watchmode"},
+     {"provider": {"id": "9", "name": "Prime"}, "kinds": ["flatrate"], "countries": ["US"]}]
+    """#
+    let offers = try JSONDecoder().decode([WatchOffer].self, from: Data(json.utf8))
+    XCTAssertEqual(offers.map(\.isFromWatchmode), [true, false])
+    XCTAssertTrue(WhereToWatchClient.offer(offers[0], url: nil).isFromWatchmode)
+  }
+
   func testNoScoreNoTile() throws {
     let json = #"{"sid": 2070, "rating": {"soap": null, "soapVotes": 0}, "reviews": []}"#
     let dto = try JSONDecoder().decode(Soap4meTitleDTO.self, from: Data(json.utf8))
