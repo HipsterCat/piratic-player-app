@@ -9,39 +9,64 @@ concurrency:
   cancel-in-progress: true
 jobs:
   shots:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-26-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    runs-on: macos-26-intel
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Build Mac
         run: |
           set -o pipefail
           xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination 'platform=macOS' \
             -derivedDataPath /tmp/dd -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO \
             ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-            PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_ENTITLEMENTS= build 2>&1 | tee /tmp/build.log | grep -E "error:|BUILD" 
-      - name: Shots
-        if: always()
+            PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_ENTITLEMENTS= build 2>&1 | tee /tmp/build.log | grep -E "error:|BUILD"
+      - name: Shots Mac
         run: |
-          out=/tmp/out; mkdir -p $out; grep -E "error:|BUILD" /tmp/build.log > $out/build.txt || true
+          set +e
+          out=/tmp/out; mkdir -p $out
           app=$(ls -d /tmp/dd/Build/Products/Debug/*.app | head -1); bin="$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)"
           run() {
             name=$1; shift
-            "$bin" -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -AppleLanguages '(ru)' "$@" > $out/$name.log 2>&1 &
+            "$bin" -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -AppleLanguages '(ru)' "$@" > /tmp/$name.log 2>&1 &
             pid=$!
             for i in $(seq 1 45); do
-              sleep 0.2; screencapture -x -t jpg $out/$name-$(printf %02d $i).jpg || true
+              sleep 0.2; screencapture -x -t jpg $out/$name-$(printf %02d $i).jpg
             done
-            kill $pid; wait $pid 2>/dev/null || true
+            kill $pid; wait $pid 2>/dev/null
           }
-          run none; run nonecached; run first -PIRATICFixtureItemID 129694; run second -PIRATICFixtureItemID 129694
-          tail -c 200000 $out/card.log > $out/card.tail; rm -f $out/*.log
-          export GIT_INDEX_FILE=/tmp/idx
-          git --git-dir="$GITHUB_WORKSPACE/.git" --work-tree=$out add -A $out
-          tree=$(git write-tree)
-          c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree $tree -m "card page shots")
-          git push -f origin $c:refs/ci-logs/card-page-${{ matrix.os }}
+          run warm; run first -PIRATICFixtureItemID 129694; run second -PIRATICFixtureItemID 129694; run none
+          true
+      - name: Save Mac
+        if: always()
+        run: |
+          cat > /tmp/save.sh <<'S'
+          export GIT_INDEX_FILE=/tmp/idx-$1; rm -f $GIT_INDEX_FILE
+          git --git-dir="$GITHUB_WORKSPACE/.git" --work-tree=$2 add -A $2
+          c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree $(git write-tree) -m "card page shots")
+          git push -f origin $c:refs/ci-logs/card-page-$1
+          S
+          grep -E "error:|BUILD" /tmp/build.log > /tmp/out/build.txt; bash /tmp/save.sh mac /tmp/out
+      - name: Build and shots iOS
+        if: always()
+        run: |
+          set +e
+          xcodebuild -project Piratic.xcodeproj -scheme Piratic -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath /tmp/ddi -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO ARCHS=x86_64 \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee /tmp/buildi.log | grep -E "error:|BUILD"
+          out=/tmp/outi; mkdir -p $out; grep -E "error:|BUILD" /tmp/buildi.log > $out/build.txt
+          app=$(ls -d /tmp/ddi/Build/Products/Debug-iphonesimulator/*.app | head -1); id=$(defaults read "$app/Info" CFBundleIdentifier)
+          for kind in iPhone iPad; do
+            udid=$(xcrun simctl list devices available | grep "$kind" | grep -E "Pro" | head -1 | grep -oE "[0-9A-F-]{36}")
+            xcrun simctl boot $udid; xcrun simctl bootstatus $udid -b >/dev/null; sleep 40
+            xcrun simctl install $udid "$app"
+            for name in warm first second none; do
+              extra=; case $name in first|second) extra="-PIRATICFixtureItemID 129694";; esac
+              xcrun simctl io $udid recordVideo --codec h264 -f /tmp/$kind-$name.mp4 & rec=$!
+              sleep 3
+              xcrun simctl launch --terminate-running-process $udid $id -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -AppleLanguages '(ru)' $extra
+              sleep 28; kill -INT $rec; wait $rec
+              cp /tmp/$kind-$name.mp4 $out/
+            done
+            xcrun simctl shutdown $udid
+          done
+          ls -la $out; bash /tmp/save.sh ios $out
