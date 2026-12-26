@@ -29,6 +29,10 @@ directly under the hero and are not part of this order.
 its rail is «Все серии», its episode «10 серия». With a second season known (an announced one counts),
 an episode shown apart from its series names it: its Info, the version choice, «Где смотреть».
 
+**prd — A season's poster in the rail, Sasha, 2026-12-26.** It stands before each season's episodes
+only when two or more seasons are out. With one out there is none, on every platform, whatever is
+announced; specials do not count. The season's own actions are in the menu of its pill.
+
 ## Seasons rail (tvOS)
 
 **prd — Sasha, 2026-10-11; seen in the simulator (tvOS 27.2 and 26.5), not yet on a device.** The

@@ -607,6 +607,25 @@ struct SeasonsRailView: View {
     seasons.contains { Self.isGapSeason($0.id) } ? seasons.filter { !Self.isGapSeason($0.id) } : seasons
   }
 
+  /// Whether each season's run has its own card in front: from two seasons that have come
+  /// out. An announced second season stands in the rail of a page built from TMDB, and the
+  /// first one's poster in front of it said nothing (Sasha, 2026-12-26, «Задача трёх тел»).
+  private var showsSeasonCards: Bool { Self.showsSeasonCards(seasons: seasons, metadata: externalMetadata) }
+
+  /// A season with Кинопаб's episodes is out; any other only when TMDB dates it in the
+  /// past, or has no date for it on a show that has ended. Specials are not a season.
+  static func showsSeasonCards(seasons: [Season], metadata: TitleMetadata, now: Date = Date()) -> Bool {
+    guard seasons.count > 1 else { return false }
+    let hasEnded = metadata.status.map { ["ended", "canceled", "cancelled"].contains($0.lowercased()) } ?? false
+    let out = seasons.filter { season in
+      guard season.number > 0 else { return false }
+      guard season.episodes.isEmpty else { return true }
+      let date = metadata.seasonSummaries.first { $0.seasonNumber == season.number }?.airDate
+      return date.map { $0 <= now } ?? hasEnded
+    }
+    return out.count > 1
+  }
+
   /// Stand-in ids for the seasons between kino.pub's last and the announced one: below
   /// every other id the rail makes up (`RailEntry.id` uses −2 000 000 000 and down), and
   /// carrying the run's first number so all of them answer to the one «4–7» pill.
@@ -1556,7 +1575,7 @@ struct SeasonsRailView: View {
     Button { presentSeasonInfo(info()) } label: {
       Label("Season Details", systemImage: "info.circle")
     }
-    if seasons.count > 1, !inList {
+    if showsSeasonCards, !inList {
       let collapsed = rail.collapsedSeasonIDs.contains(season.id)
       Button { toggleCollapsed(season.id) } label: {
         collapsed
@@ -2684,7 +2703,7 @@ struct SeasonsRailView: View {
   /// A folded season keeps only its card: its tab, and an opening inside it, land there.
   private func tvEntryByTab(_ entries: [RailEntry]) -> [Int: Int] {
     var result = Self.entryByTab(entries)
-    for id in rail.collapsedSeasonIDs where result[id] != nil && seasons.count > 1 {
+    for id in rail.collapsedSeasonIDs where result[id] != nil && showsSeasonCards {
       result[id] = Self.seasonCardItemID(id)
     }
     return result
@@ -2692,7 +2711,7 @@ struct SeasonsRailView: View {
 
   private func tvOpeningItemID(_ entries: [RailEntry]) -> Int? {
     guard let opening = openingEntry(in: entries) else { return nil }
-    if seasons.count > 1, let season = opening.season, rail.collapsedSeasonIDs.contains(season.id) {
+    if showsSeasonCards, let season = opening.season, rail.collapsedSeasonIDs.contains(season.id) {
       return Self.seasonCardItemID(season.id)
     }
     return opening.id
@@ -2733,7 +2752,7 @@ struct SeasonsRailView: View {
   }
 
   /// The episodes in media-item terms, with a season's portrait card in front of each
-  /// season's run when the show has more than one (Sasha, 2026-11-09). The card sits under
+  /// season's run when the show has more than one out (Sasha, 2026-11-09). The card sits under
   /// its season's tab, so it steps back with the season and picking the tab shows it.
   private func tvRailItems(_ entries: [RailEntry],
                            tabs: [SeasonTab]) -> (items: [TVUIKitMediaItem], tabOfItem: [Int: Int]) {
@@ -2744,9 +2763,10 @@ struct SeasonsRailView: View {
     let still = TVHIGGrid.resolve(columns: MainView.stillColumns,
                                   contentWidth: railWidth - TVHIGGrid.sideInset * 2).cardWidth
     let posterWidth = still / CardAspect.landscape.ratio * CardAspect.poster.ratio
+    let showsCards = showsSeasonCards
     var opened = Set<Int>()
     for entry in entries {
-      if seasons.count > 1, let season = entry.season, opened.insert(season.id).inserted {
+      if showsCards, let season = entry.season, opened.insert(season.id).inserted {
         let number = numbers[season.id] ?? KinoPubMediaMapping.seasonNumber(season)
         let info = seasonCardInfo(seasonID: season.id, number: number,
                                   entries: entries.filter { $0.season?.id == season.id },
@@ -2760,7 +2780,7 @@ struct SeasonsRailView: View {
         tabOfItem[id] = season.id
       }
       // A folded season is its card alone.
-      if seasons.count > 1, let season = entry.season, rail.collapsedSeasonIDs.contains(season.id) { continue }
+      if showsCards, let season = entry.season, rail.collapsedSeasonIDs.contains(season.id) { continue }
       items.append(railItem(for: entry))
       if tabOfItem[entry.id] == nil { tabOfItem[entry.id] = entry.tabID }
     }
@@ -2932,10 +2952,10 @@ struct SeasonsRailView: View {
   }
 
   /// The rail with a portrait season card in front of each season's episodes — only for a
-  /// show with more than one season (Sasha, 2026-11-09). The episode cards keep their
+  /// show with more than one season out (Sasha, 2026-11-09; `showsSeasonCards`). The episode cards keep their
   /// width: the card is extra, so the trailers rail below still lines up with them.
   private func railCells(_ entries: [RailEntry]) -> [RailCell] {
-    guard seasons.count > 1 else { return entries.map(RailCell.entry) }
+    guard showsSeasonCards else { return entries.map(RailCell.entry) }
     let numbers = Dictionary(tabs.map { ($0.id, $0.first) }, uniquingKeysWith: { first, _ in first })
     var cells: [RailCell] = []
     var opened = Set<Int>()
@@ -3648,7 +3668,7 @@ struct SeasonsRailView: View {
 #if !os(tvOS)
     // The season itself was picked: its card opens the run, so it goes to the edge.
     // A folded season has only its card.
-    if seasons.count > 1, seasons.contains(where: { $0.id == tabID }),
+    if showsSeasonCards, seasons.contains(where: { $0.id == tabID }),
        target.id == first.id || rail.collapsedSeasonIDs.contains(tabID) {
       anchor = Self.seasonAnchor(tabID)
     }

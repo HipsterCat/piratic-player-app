@@ -165,6 +165,32 @@ final class SeasonRailPagingTests: XCTestCase {
     XCTAssertEqual(rail.entries.map(\.id), [101, 102])
   }
 
+  /// A season's poster in front of its run only from two seasons that are out («Задача трёх
+  /// тел», Sasha 2026-12-26): an announced one and the specials do not count.
+  func testSeasonCardsNeedTwoSeasonsOut() {
+    let now = Date()
+    let day: TimeInterval = 86_400
+    func bare(_ number: Int) -> Season {
+      Season(id: number * 10, title: "", number: number, watching: SeasonWatching(status: 0), episodes: [])
+    }
+    func shows(_ seasons: [Season], _ dates: [Int: Date], status: String = "Returning Series") -> Bool {
+      var meta = TitleMetadata()
+      meta.status = status
+      meta.seasonSummaries = seasons.map { SeasonSummary(seasonNumber: $0.number, episodeCount: 8, airDate: dates[$0.number]) }
+      return SeasonsRailView.showsSeasonCards(seasons: seasons, metadata: meta, now: now)
+    }
+    let past = now.addingTimeInterval(-day * 400), recent = now.addingTimeInterval(-day * 5)
+    let ahead = now.addingTimeInterval(day * 60)
+    XCTAssertFalse(shows([bare(1), bare(2)], [1: past, 2: ahead]))
+    XCTAssertFalse(shows([bare(1), bare(2), bare(3)], [1: past]), "two undated seasons to come")
+    XCTAssertFalse(shows([bare(0), bare(1)], [0: past, 1: past]), "specials")
+    XCTAssertFalse(shows(seasons([8]) + [bare(2)], [1: past]), "Кинопаб's one and a stand-in to come")
+    XCTAssertTrue(shows([bare(1), bare(2)], [1: past, 2: recent]))
+    XCTAssertTrue(shows(seasons([8]) + [bare(2)], [2: recent]), "a season Кинопаб lacks is out")
+    XCTAssertTrue(shows([bare(1), bare(2)], [1: past], status: "Ended"))
+    XCTAssertTrue(shows(seasons([8, 8]), [:]))
+  }
+
   func testTVmazeAnnouncedSeasonWithoutDateShowsYear() {
     var meta = TitleMetadata()
     meta.status = "Returning Series"
