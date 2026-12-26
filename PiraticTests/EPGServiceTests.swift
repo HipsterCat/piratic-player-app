@@ -98,7 +98,7 @@ final class EPGServiceTests: XCTestCase {
   /// Home's row: one broadcast of a name and two of a tournament; the row's page has them all.
   func testHomeRowDoesNotRepeatItself() {
     let now = Date()
-    let all = [("ski", "Cup", 1.0), ("ski", "Cup", 3), ("a", "KHL", 2), ("b", "Ice · KHL", 4), ("c", "KHL", 5)].map { title, tournament, hour in
+    let all = [("ski", "Cup", 1.0), ("ski", "Cup", 3), ("a", "KHL Cup", 2), ("b", "Ice · KHL Cup", 4), ("c", "KHL Cup", 5)].map { title, tournament, hour in
       let start = now.addingTimeInterval(hour * 3600)
       return TVBroadcast(id: "\(title)-\(hour)", title: title, subtitle: tournament, score: 1, channel: Self.channel(1),
                          program: EPGProgram(title: title, start: start, stop: start.addingTimeInterval(3600), live: true))
