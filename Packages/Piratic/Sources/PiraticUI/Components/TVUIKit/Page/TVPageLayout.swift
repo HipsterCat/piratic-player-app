@@ -267,8 +267,10 @@ public enum TVPageLayout {
     layoutSection.interGroupSpacing = TVHIGGrid.gutter - recipe.artInsets.leading - recipe.artInsets.trailing
     layoutSection.contentInsets = insets(for: recipe, sideInset: sideInset, titled: section.title != nil,
                                          captioned: hasStandingCaption(section))
-    if section.kind.isLockup, section.caption == .onFocus {
-      layoutSection.contentInsets.bottom += rowGapUnderCovers(focusDrop: recipe.focusDrop) - TVHIGGrid.titledRowGap
+    if section.caption == .onFocus, section.kind.isLockup || section.kind == .still {
+      // A still's item is its resting art: the recipe knows no drop.
+      let drop = section.kind == .still ? TVHIGGrid.focusRoom(cardHeight: recipe.itemSize.height) : recipe.focusDrop
+      layoutSection.contentInsets.bottom += rowGapUnderCovers(focusDrop: drop) - TVHIGGrid.titledRowGap
     }
     return layoutSection
   }
@@ -791,10 +793,11 @@ public enum TVPageCellMetrics {
   }
 
   /// The captions that change a cell's room: a cover's, and the second line under a wide card.
-  /// A cover named on focus is measured as a bare one: the name hangs in the gap under the row.
+  /// A cover named on focus is measured as a bare one: the name hangs in the gap under the row,
+  /// and so does a wide card's.
   private static func captionKey(_ kind: TVPageCellKind, _ caption: TVPageCaption) -> TVPageCaption {
     if kind.isLockup, caption == .onFocus { return .never }
-    return kind.isLockup || (kind == .still && caption == .alwaysWithPart) ? caption : .always
+    return kind.isLockup || (kind == .still && (caption == .alwaysWithPart || caption == .onFocus)) ? caption : .always
   }
 
   public static func recipe(kind: TVPageCellKind, artWidth: CGFloat, caption: TVPageCaption) -> TVPageCellRecipe {
@@ -1094,8 +1097,11 @@ public enum TVPageCellMetrics {
                             category: UIContentSizeCategory) -> TVPageCellRecipe {
     let art = CGSize(width: artWidth, height: (artWidth / CardAspect.landscape.ratio).rounded())
     // Two lines of ours there: a list's name and numbers, a title and its year.
-    let text = caption == .alwaysWithPart
-      ? stillTextGap + TVPageCaptionView.height(category: category) : stillTextBlock
+    let text = switch caption {
+    case .alwaysWithPart: stillTextGap + TVPageCaptionView.height(category: category)
+    case .onFocus: CGFloat(0)
+    case .always, .never: stillTextBlock
+    }
     return TVPageCellRecipe(itemSize: art, artInsets: .zero, belowItem: text,
                             artSize: art, posterContentSize: art)
   }
