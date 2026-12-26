@@ -65,9 +65,6 @@ struct SearchView: View {
     _catalog = StateObject(wrappedValue: catalog())
   }
 
-  /// Enough empty posters to sketch a couple of rows before the page arrives.
-  private static let placeholderCount = 12
-
   var body: some View {
 #if os(tvOS)
     if FeatureFlags.tvUIKitSearch {
@@ -714,7 +711,7 @@ struct SearchView: View {
                 openURL: { openURL($0) }
               )
             },
-            placeholderCount: showsPlaceholders ? Self.placeholderCount : 0,
+            showsSkeleton: showsPlaceholders,
             emptyMessage: showsEmptyMessage ? "No Results" : nil,
             emptyAction: catalog.filter.hasActiveFilters
               ? (title: "Clear All Filters", action: { catalog.clearFilters() }) : nil,
@@ -1340,7 +1337,7 @@ enum TVSearchFilters {
     switch section {
     case .watchlist:
       return controlChips(catalog: catalog, includeType: false, showsTitle: false)
-    case .folder:
+    case .folder where section != .localBookmarks:
       return folderActionChips() + controlChips(catalog: catalog, includeType: true, showsTitle: false)
     // Newest first and no sort: it could only reorder the pages already loaded
     // (Sasha, 2026-12-26). The View Options of the iPhone's toolbar and the Mac's View menu.

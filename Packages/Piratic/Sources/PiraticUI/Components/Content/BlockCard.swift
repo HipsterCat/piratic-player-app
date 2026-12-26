@@ -52,6 +52,9 @@ public struct BlockCard<Content: View>: View {
   private let fillsHeight: Bool
   /// A wash instead of the card's surface — a review's tone. Nil is the plain card.
   private let tint: Color?
+  /// The pointer is over the control a `.flat` card is the face of (Кинопаб's on «Где
+  /// смотреть», inside its `PlayerLink`): that control has the hover, the card draws it.
+  private let hovered: Bool
   private let content: Content
 
   @State private var isHovered = false
@@ -67,6 +70,7 @@ public struct BlockCard<Content: View>: View {
     height: CGFloat? = nil,
     fillsHeight: Bool = false,
     tint: Color? = nil,
+    hovered: Bool = false,
     @ViewBuilder content: () -> Content
   ) {
     self.kind = kind
@@ -74,6 +78,7 @@ public struct BlockCard<Content: View>: View {
     self.height = height
     self.fillsHeight = fillsHeight
     self.tint = tint
+    self.hovered = hovered
     self.content = content()
   }
 
@@ -117,7 +122,7 @@ public struct BlockCard<Content: View>: View {
     // Inside the button's label, where `CardPressStyle` says whether it is held down.
     CardPressReader { isPressed in
       CardFocusReader { isFocused in
-        surface(isPressed: isPressed, isEngaged: isHovered || isFocused)
+        surface(isPressed: isPressed, isEngaged: isHovered || hovered || isFocused)
       }
     }
   }

@@ -2,7 +2,8 @@
 //  LocalBookmarksView.swift
 //  Piratic
 //
-//  «Закладки» with no source connected: the titles bookmarked on this device and the
+//  «Закладки» with no source connected, or with folders none of which takes these in
+//  (`LocalBookmarkHome`): the titles bookmarked on this device and the
 //  viewer's other devices (`LocalBookmarkStore`), the same grid every listing uses. A
 //  title's page is its TMDB one, as from the guest rows (Sasha, 2026-12-06).
 //
@@ -21,12 +22,10 @@ struct LocalBookmarksView: View {
   @State private var kinoPubIDs: [Int: Int] = [:]
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
-  /// «Закладки» without kino.pub; «Не на Кинопабе» beside its folders when signed in.
-  var title: String = "Bookmarks".localized
 
   var body: some View {
     content
-      .platformNavigationTitle(title)
+      .platformNavigationTitle("Bookmarks")
       .background(Color.Piratic.background)
 #if !os(tvOS)
       .catalogGridChrome()
@@ -42,9 +41,14 @@ struct LocalBookmarksView: View {
       }
   }
 
+  private func kinoPubID(_ itemID: Int) -> Int? {
+    guard authState.phase == .signedIn else { return nil }
+    return kinoPubIDs[itemID] ?? store.records[itemID]?.importedKinopubID
+  }
+
   @ViewBuilder
   private var content: some View {
-    let bookmarks = authState.phase == .signedIn ? store.bookmarksWhileSignedIn : store.bookmarks
+    let bookmarks = authState.phase == .signedIn ? store.bookmarksWhileSignedIn + store.imported() : store.bookmarks
     if bookmarks.isEmpty {
       UnavailableView(title: "LocalBookmarks_Empty_Title",
                       systemImage: "bookmark",
@@ -57,7 +61,7 @@ struct LocalBookmarksView: View {
         cards: bookmarks.compactMap { items[$0.itemID].map(MediaCard.init) },
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in
-          if let id = kinoPubIDs[card.id] { return Route.detailsById(id) }
+          if let id = kinoPubID(card.id) { return Route.detailsById(id) }
           return items[card.id].map { Route.details($0) } ?? Route.detailsById(card.id)
         },
         contextMenuProvider: { card in
@@ -65,7 +69,7 @@ struct LocalBookmarksView: View {
             for: card,
             menu: cardMenu,
             onGoToTitle: {
-              if let id = kinoPubIDs[card.id] {
+              if let id = kinoPubID(card.id) {
                 navigationState.push(.detailsById(id))
               } else if let item = items[card.id] {
                 navigationState.push(.details(item))

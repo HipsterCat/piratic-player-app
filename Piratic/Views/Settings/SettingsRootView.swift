@@ -439,8 +439,16 @@ struct SettingsRootView: View {
       SectionListEditor(list: list)
 #endif
     case .networkLog:
+#if os(macOS)
+      NetworkLogPane()
+#else
       NetworkConsoleView()
         .navigationTitle("Network log")
+#endif
+#if os(macOS)
+    case .networkRequest(let id):
+      NetworkRequestPane(id: id)
+#endif
     case .diagnosticReports:
       DiagnosticReportsPane()
 #if !os(macOS)
@@ -515,6 +523,7 @@ struct SettingsRootView: View {
     case .sections: return SettingsCategory.sidebarTitleKey
     case .sectionList(let list): return LocalizedStringKey(list.title)
     case .networkLog: return "Network log"
+    case .networkRequest: return "Network_Request_Title"
     case .diagnosticReports: return "Hang & crash reports"
     case .diagnosticReport: return "Diagnostic report"
     case .featureFlags: return "Feature flags"

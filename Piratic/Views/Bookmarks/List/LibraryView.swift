@@ -109,6 +109,9 @@ struct LibraryView: View {
       }
       .padding(.vertical, 8)
     }
+    .loadsPagesUntilFilled(count: bookmarks.cards.count, pagination: bookmarks.paginationState) {
+      if let last = bookmarks.cards.last { bookmarks.loadMoreContent(after: last) }
+    }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
 
@@ -117,7 +120,7 @@ struct LibraryView: View {
   /// Folders that hold something. One is the grid below — no row, no picker; several
   /// are one Collections row that opens them as tiles (Sasha, 2026-10-30).
   private var folders: [Bookmark] {
-    catalog.folders.filter { $0.count != "0" }
+    catalog.folders.filter { LocalBookmarkHome.isFilled($0) }
   }
 
   // The page is not a `List` (tried 2026-12-01): its rail and poster grid would be List
@@ -286,7 +289,7 @@ struct LibraryView: View {
                                count: metrics.columns),
                 spacing: metrics.gutter) {
         ForEach(bookmarks.cards) { card in
-          NavigationLink(value: Route.detailsById(card.itemID)) {
+          NavigationLink(value: LocalBookmarkHome.route(for: card.itemID) ?? Route.detailsById(card.itemID)) {
             MediaCardView(card: card, caption: .always)
               .onAppear { bookmarks.loadMoreContent(after: card) }
           }
@@ -310,7 +313,10 @@ struct LibraryView: View {
   }
 
   private func contextEntries(_ card: MediaCard) -> [MediaCardContextEntry] {
-    MediaCardContextMenus.entries(
+    LocalBookmarkHome.menuEntries(for: card, menu: cardMenu,
+                                  pushRoute: { navigationState.push($0) },
+                                  openURL: { openURL($0) })
+    ?? MediaCardContextMenus.entries(
       for: card,
       surface: .shelf,
       menu: cardMenu,
@@ -342,7 +348,7 @@ struct BookmarkFoldersView: View {
                 .font(.headline)
                 .foregroundStyle(Color.Piratic.text)
                 .lineLimit(2)
-              Text(folder.count)
+              Text(verbatim: "\(LocalBookmarkHome.count(of: folder))")
                 .font(.subheadline)
                 .foregroundStyle(Color.Piratic.subtitle)
             }

@@ -51,6 +51,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   var hasMorePages: Bool {
     guard !isGuest else { return false }
     guard section.isPaginated, !paginationFailed, !cards.isEmpty else { return false }
+    // Only the device's bookmarks so far: more while Кинопаб's first page is on its way.
+    guard hasServerCards else { return isLoading }
     guard let pagination else { return true }
     return pagination.current < pagination.total
   }
@@ -71,8 +73,26 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
   /// not from the store.
   private let isGuest: Bool
-  /// The cards are this device's own list: a guest's sections and «Не на Кинопабе».
-  var isLocal: Bool { isGuest || section == .notOnKinopub }
+  /// The cards are this device's own list: a guest's sections, and its bookmarks when no
+  /// folder of the account takes them in.
+  var isLocal: Bool { isGuest || section == .localBookmarks }
+  /// The section starts with the device's own bookmarks, Кинопаб's titles after them.
+  private var listsLocalBookmarks: Bool {
+    switch section {
+    case .allBookmarks: return true
+    case .folder(let id): return LocalBookmarkHome.holds(id)
+    case .watchlist, .unwatched, .history, .downloads: return false
+    }
+  }
+  /// Кинопаб's part of the section is on hand, whatever the filter leaves of it.
+  private var hasServerCards: Bool {
+    !pagedCards.isEmpty || section.rowKey.map { !store.cards($0).isEmpty } == true
+  }
+  /// Кинопаб's part of the section to its last page: what the viewer's earlier accounts left
+  /// comes after it.
+  private var hasEveryPage: Bool {
+    pagination.map { $0.current >= $0.total } ?? (isLoaded && !hasServerCards)
+  }
   private var localBase: [MediaCard] = []
   private var pagination: Pagination?
   private var isFetchingPage = false
@@ -134,8 +154,24 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       .dropFirst()
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
-        guard let self, self.isLocal else { return }
-        self.loadLocal()
+        guard let self else { return }
+        if self.isLocal { self.loadLocal() } else if self.listsLocalBookmarks { self.publishCards() }
+      }
+      .store(in: &bag)
+    // Which folder lists the device's bookmarks follows from the folders there are.
+    BookmarkFoldersStore.shared.$folders
+      .dropFirst()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, !self.isLocal, case .folder = self.section else { return }
+        self.publishCards()
+      }
+      .store(in: &bag)
+    LocalBookmarkPromotion.didMove
+      .receive(on: RunLoop.main)
+      .sink { [weak self] in
+        guard let self, !self.isGuest, self.listsLocalBookmarks else { return }
+        Task { await self.load(force: true) }
       }
       .store(in: &bag)
     if isGuest {
@@ -217,8 +253,9 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
 
     // Paint first, fetch second — even a stale page beats an empty pane.
     publishCards()
-    isLoading = cards.isEmpty
-    isLoaded = !cards.isEmpty
+    // The device's bookmarks alone are not the section yet.
+    isLoading = !hasServerCards
+    isLoaded = hasServerCards
 
     let section = self.section
     let service = contentService
@@ -234,9 +271,9 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     // else's section over the current one.
     guard section == self.section else { return }
 
-    publishCards()
     isLoading = false
     isLoaded = true
+    publishCards()
     let error = store.lastError(key)
     loadFailed = cards.isEmpty && error != nil
     loadError = cards.isEmpty ? error : nil
@@ -247,13 +284,12 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
 
   /// «Моё» without Кинопаб: the device's own Закладки (iCloud-synced `LocalBookmarkStore`)
   /// and История (the plays the player kept: Lampac, soap4.me, Filmix…). With Кинопаб the
-  /// same list is «Не на Кинопабе».
+  /// bookmarks are part of «Закладки» (`publishCards`).
   private func loadLocal() {
     switch section {
-    case .allBookmarks, .notOnKinopub:
-      localBase = LocalBookmarkStore.shared.bookmarks.compactMap { bookmark in
-        LocalBookmarksView.item(for: bookmark).map(MediaCard.init)
-      }
+    case .allBookmarks, .localBookmarks:
+      localBase = (isGuest ? LocalBookmarkStore.shared.bookmarks.compactMap { LocalBookmarksView.item(for: $0) }
+                           : LocalBookmarkHome.items + LocalBookmarkHome.importedItems).map(MediaCard.init)
     case .history:
       localBase = KinoPubKeptLibrary.shared.guestHistory(
         local: HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries()))
@@ -305,7 +341,12 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     // Page 2 can return while the store is still refreshing page 1, and the two
     // lists then share an id. The grid's identity is that id, so the first copy wins.
     var seen = Set<Int>()
-    return (cached + pagedCards).filter { seen.insert($0.id).inserted }
+    let local = listsLocalBookmarks ? LocalBookmarkHome.items.map(MediaCard.init) : []
+    let older = listsLocalBookmarks && hasEveryPage ? LocalBookmarkHome.importedItems.map(MediaCard.init) : []
+    let cards = (local + cached + pagedCards + older).filter { seen.insert($0.id).inserted }
+    guard section == .history else { return cards }
+    return ImportedLibrary.current.joined(to: cards, isComplete: hasEveryPage,
+                                          clearedAt: AppContext.shared.localProgressStore.clearedAt)
   }
 
   func update(_ transform: (inout LibraryFilter) -> Void) {
@@ -331,7 +372,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// The watching lists and History carry no year or scores, a device's own bookmark no scores.
   var sortOrders: [MediaSortOrder] {
     switch section {
-    case .folder, .allBookmarks, .notOnKinopub:
+    case .folder, .allBookmarks:
       return isLocal ? [.recentlyAdded, .title, .year]
         : [.recentlyAdded, .title, .year, .kinopoiskRating, .imdbRating]
     case .watchlist, .unwatched, .history, .downloads:
@@ -344,7 +385,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// lists know films from series and nothing finer.
   var filterKinds: [CatalogKind] {
     switch section {
-    case .folder, .allBookmarks, .notOnKinopub: return isLocal ? [.movies, .series] : CatalogKind.allCases
+    case .folder, .allBookmarks: return isLocal ? [.movies, .series] : CatalogKind.allCases
     case .watchlist, .unwatched, .history, .downloads: return [.movies, .series]
     }
   }
@@ -459,7 +500,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
 
   func loadMoreContent(after card: MediaCard) {
     guard !isGuest else { return }
-    guard section.isPaginated,
+    guard section.isPaginated, hasServerCards,
           CatalogLoadMore.isThresholdID(card.id, lastID: cards.last?.id),
           !isFetchingPage else { return }
     if let pagination, pagination.current >= pagination.total { return }
@@ -581,15 +622,15 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     case .history:
       let data = try await service.fetchHistory(page: page, perPage: historyPerPage)
       return PageResult(cards: HistoryView.cards(from: data.history), pagination: data.pagination)
+    case .downloads, .localBookmarks:
+      // Both are on the device: `DownloadsView` and `loadLocal` own them.
+      return PageResult(cards: [], pagination: nil)
     case .folder(let id):
       let data = try await service.fetchBookmarkItems(id: "\(id)", page: page)
       return PageResult(cards: data.items.map { LibrarySectionCatalog.listed(MediaCard($0), in: [id]) },
                         pagination: data.pagination)
     case .allBookmarks:
       return try await allBookmarkCards(page: page, using: service)
-    case .downloads, .notOnKinopub:
-      // Both are on the device: `DownloadsView` and `loadLocal` own them.
-      return PageResult(cards: [], pagination: nil)
     }
   }
 
@@ -609,6 +650,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// Bookmarks — leaves the grid now. One added (or put back when kino.pub refused the
   /// removal) shows on the next `activate`.
   private func membershipChanged(itemID: Int, folderIDs: Set<Int>) {
+    // The device's own bookmark: `LocalBookmarkStore.records` brings it, no folder changed.
+    guard ExternalTitle(itemID: itemID) == nil else { return }
     let stays: Bool
     switch section {
     case .folder(let id): stays = folderIDs.contains(id)
@@ -700,7 +743,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     let unfinished = (try? await unfinishedTask) ?? []
     let followed = (try? await followedTask) ?? []
     // The three lists are the section; no `/v1/history` (Sasha, 2026-11-23).
-    let titles = WatchingListCache.unfinished(movies: movies, serials: unfinished, followed: followed)
+    let titles = WatchingListCache.unfinished(movies: movies, serials: unfinished, followed: followed,
+                                              older: ImportedLibrary.currentUnfinished)
     return (titles.movies + titles.serials).map { continueCard(for: $0, history: nil) }
   }
 

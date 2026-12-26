@@ -47,6 +47,10 @@ class BookmarksCatalog: ObservableObject {
       .receive(on: RunLoop.main)
       .sink { [weak self] in self?.membershipChanged(itemID: $0.itemID, folderIDs: $0.folderIDs) }
       .store(in: &bag)
+    LocalBookmarkStore.shared.$records.dropFirst()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.assembleRows() }
+      .store(in: &bag)
   }
 
   private var shelfMembership = FolderShelfMembership()
@@ -101,7 +105,7 @@ class BookmarksCatalog: ObservableObject {
       // title in from a card menu, even though this screen has nothing to draw for it.
       BookmarkFoldersStore.shared.adopt(fetched)
       folders = fetched
-        .filter { $0.count != "0" }
+        .filter { LocalBookmarkHome.isFilled($0) }
         .recentlyUpdatedFirst()
       foldersFetchFailed = false
       foldersError = nil
@@ -116,11 +120,20 @@ class BookmarksCatalog: ObservableObject {
   /// A folder the service still counts but returns nothing for never draws — a bare
   /// title over empty space is worse than no row at all.
   private func assembleRows() {
-    rows = folders.compactMap { folder in
-      let cards = store.cards(.folder(folder.id))
+    let local = LocalBookmarkHome.items.map(MediaCard.init)
+    let older = LocalBookmarkHome.importedItems.map(MediaCard.init)
+    let home = LocalBookmarkHome.folder(in: BookmarkFoldersStore.shared.folders)?.id
+    var assembled: [MediaRow] = folders.compactMap { folder in
+      let cards = folder.id == home ? local + store.cards(.folder(folder.id)) + older : store.cards(.folder(folder.id))
       guard !cards.isEmpty else { return nil }
       return Self.row(for: folder, cards: cards)
     }
+    // No folder takes the device's bookmarks in: a «Закладки» of their own.
+    if home == nil, !(local + older).isEmpty {
+      assembled.insert(MediaRow(id: "bookmark-local", title: "Bookmarks".localized,
+                                count: "\(local.count + older.count)", cards: local + older, destination: Route.localBookmarks), at: 0)
+    }
+    rows = assembled
   }
 
   @Sendable @MainActor
@@ -140,7 +153,7 @@ class BookmarksCatalog: ObservableObject {
   private static func row(for bookmark: Bookmark, cards: [MediaCard]) -> MediaRow {
     MediaRow(id: rowID(for: bookmark),
              title: bookmark.title,
-             count: bookmark.count,
+             count: "\(LocalBookmarkHome.count(of: bookmark))",
              cards: cards,
              destination: BookmarksRoutes.bookmark(bookmark))
   }

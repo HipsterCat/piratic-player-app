@@ -1104,6 +1104,24 @@ enum LibraryFixture {
     return Array(folders.prefix(count))
   }
 
+  /// The device's own bookmarks, `-PIRATICLibraryFixtureLocalBookmarks 3` of them: in a store of
+  /// their own, emptied each launch, never the app's or iCloud's.
+  @MainActor static func makeLocalBookmarks() -> LocalBookmarkStore {
+    let name = "PiraticLibraryFixtureLocalBookmarks"
+    let defaults = UserDefaults(suiteName: name) ?? .standard
+    defaults.removePersistentDomain(forName: name)
+    let store = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false)
+    let titles: [(tmdbID: Int, title: String, year: Int, isSeries: Bool)] = [
+      (1_003_596, "Мстители: Судный день", 2026, false), (1_170_608, "Дюна: Часть третья", 2026, false),
+      (94_997, "Дом Дракона", 2022, true)
+    ]
+    for title in titles.prefix(UserDefaults.standard.integer(forKey: "PIRATICLibraryFixtureLocalBookmarks")) {
+      store.toggle(LocalBookmark(itemID: ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries).itemID,
+                                 title: title.title, year: title.year, posterURL: nil, isSeries: title.isSeries))
+    }
+    return store
+  }
+
   /// Bookmark folders: a short name, and one too long for the sidebar to hug.
   static var folders: [Bookmark] {
     let now = Int(Date().timeIntervalSince1970)
@@ -1265,7 +1283,10 @@ struct LibraryFixtureRoot: View {
   @ViewBuilder
   var body: some View {
 #if os(tvOS)
-    if let page = LibraryFixture.page {
+    if let page = LibraryFixture.page, DebugLaunch.fixtureInTabs,
+       page == .kinopubCatalog || page == .collections {
+      placeInTabs(page)
+    } else if let page = LibraryFixture.page {
       RouteStack(tab: .home) {
         TVPage(sections: Self.homeShelves, accessibilityID: "piratic.page.home", onSelect: { _, _ in })
           .ignoresSafeArea(.container, edges: .horizontal)
@@ -1295,6 +1316,34 @@ struct LibraryFixtureRoot: View {
     library
 #endif
   }
+
+#if os(tvOS)
+  /// With `-PIRATICFixtureInTabs YES` the catalogue or the collections are a place of the
+  /// sidebar or the top bar, as `TabsNavigationView` has them, not a page pushed over Home.
+  private func placeInTabs(_ page: Route) -> some View {
+    @Bindable var navigationState = navigationState
+    let place = page == .collections ? NavigationTabs.collections : .catalog
+    return TabView(selection: $navigationState.selectedTab) {
+      Tab("Home", systemImage: "house", value: NavigationTabs.home) { Color.clear }
+      Tab(place == .collections ? "Collections" : "Catalog", systemImage: "square.grid.2x2", value: place) {
+        if place == .collections {
+          RouteStack(tab: .collections, zoom: true) {
+            CollectionsView.make(context: appContext, authState: Self.authState,
+                                 errorHandler: errorHandler, offersSources: true)
+          }
+        } else {
+          FilterCatalogTabView(catalog: LibraryCatalog(itemsService: appContext.contentService,
+                                                       authState: Self.authState, errorHandler: errorHandler))
+        }
+      }
+    }
+    .modifier(FixtureTabStyle())
+    .environmentObject(Self.authState)
+    .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
+    .environment(\.mediaNavigation) { if let route = $0 as? Route { navigationState.push(route) } }
+    .onAppear { navigationState.selectedTab = place }
+  }
+#endif
 
   private var library: some View {
     content
@@ -1522,7 +1571,7 @@ enum DetailFixtureArt {
 #if DEBUG && os(tvOS)
 /// The fixture's tabs in the style Settings › Navigation picks (`TVNavigationStyle`): the
 /// sidebar the shipped app shows (`TabsNavigationView.tvSidebar`) or the top bar.
-private struct FixtureTabStyle: ViewModifier {
+struct FixtureTabStyle: ViewModifier {
   static var isSidebar: Bool {
     UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue
   }
