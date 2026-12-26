@@ -44,32 +44,6 @@ final class SmokeUITests: XCTestCase {
   }
 
 #if os(iOS)
-  func testCardShots() throws {
-    for (name, scheme, blurred) in [("light", "light", "<false/>"), ("dark", "dark", "<false/>"), ("dark-blurred", "dark", "<true/>")] {
-      let app = XCUIApplication()
-      app.launchArguments = ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
-                             "-featureFlag.homeHeroTrailer", "NO", "-featureFlag.heroAmbientTrailer", "NO",
-                             "-PIRATICOpenTMDB", "tv/153312:2022:Tulsa King",
-                             "-PIRATICForceColorScheme", scheme, "-titlePage.blurredBackdrop", blurred]
-      app.launch()
-      Thread.sleep(forTimeInterval: 45)
-      let dir = URL(fileURLWithPath: "/tmp/piratic-card-shots")
-      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-      let device = UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
-      for i in 0..<14 {
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.25))
-        from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
-        Thread.sleep(forTimeInterval: 3)
-        try XCUIScreen.main.screenshot().pngRepresentation
-          .write(to: dir.appendingPathComponent(String(format: "%@-%@-%02d.png", device, name, i)))
-      }
-      app.terminate()
-    }
-  }
-#endif
-
-#if os(iOS)
   func testTabsScrollAndATitlePage() throws {
     app.launch()
     let tabs = app.tabBars.buttons
