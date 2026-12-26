@@ -261,6 +261,9 @@ struct TitleIDsSheet: View {
     } message: {
       Text(verbatim: error ?? "")
     }
+    // Not the white the tabs take over a title's picture: ⓘ, the close mark and «Type» vanished
+    // on the light sheet (iPhone).
+    .tint(.primary)
     .task { await load() }
     .task { await search() }
 #if os(iOS) || os(visionOS)
@@ -659,6 +662,8 @@ struct TitleIDsSheet: View {
     .popover(isPresented: Binding(get: { openInfo == id }, set: { if !$0, openInfo == id { openInfo = nil } })) {
       VStack(alignment: .leading, spacing: 8) { info() }
         .font(.callout)
+        // The row's value is secondary, and the popover would inherit it.
+        .foregroundStyle(Color.primary)
         .fixedSize(horizontal: false, vertical: true)
         .padding()
         .frame(idealWidth: 280, maxWidth: 320, alignment: .leading)

@@ -38,7 +38,8 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
                 "crunchyroll", "apple", "netflix", "primevideo", "disneyplus", "max", "hulu", "hulu_jp", "paramountplus",
                 "peacock", "mubi", "tubi", "bilibili", "laftel", "aniplus", "kinogo", "hdrezka", "filmix", "seasonvar", "1tv",
                 "ntv", "ctc", "rottentomatoes", "metacritic", "letterboxd", "myshows", "must", "simkl", "douban", "kinomail",
-                "wetrakr", "rogerebert", "commonsense", "filmru", "mal", "shikimori", "anilist", "anidb", "kitsu"]
+                "wetrakr", "rogerebert", "commonsense", "filmru", "mal", "shikimori", "anilist", "anidb", "kitsu",
+                "anisearch", "livechart", "bangumi", "ann", "annict", "kaize", "notify", "hikka", "watchmode"]
     for key in keys {
       let asset = ServiceIDIcon.assetName(key: key, name: key)
       XCTAssertNotNil(asset, key)
