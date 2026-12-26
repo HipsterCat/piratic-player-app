@@ -1136,6 +1136,11 @@ enum LibraryFixture {
                                    pagination: Pagination(total: pages, current: current, perpage: perPage))
   }
 
+  /// How big the followed series are, for History's «Объединять сериалы»: no network.
+  @MainActor static let seriesTotals = SeriesTotalsStore(directory: nil) { ids in
+    Dictionary(uniqueKeysWithValues: ids.map { ($0, .init(seasons: $0 % 6 + 1, episodes: ($0 % 6 + 1) * 9)) })
+  }
+
   /// History: episodes of the followed series, six of one in a row, a few hours apart, twenty
   /// to a page over three pages: seasons that go on past the end of a page.
   static func history(page: Int) -> HistoryData {
@@ -1224,7 +1229,8 @@ struct LibraryFixtureRoot: View {
   @StateObject private var catalog = LibrarySectionCatalog(contentService: AppContext.shared.contentService,
                                                            authState: LibraryFixtureRoot.authState,
                                                            errorHandler: ErrorHandler(),
-                                                           store: LibraryFixtureRoot.store)
+                                                           store: LibraryFixtureRoot.store,
+                                                           seriesTotals: LibraryFixture.seriesTotals)
 
 #if os(tvOS)
   /// Home's TVPage with deterministic artwork and no account or network.

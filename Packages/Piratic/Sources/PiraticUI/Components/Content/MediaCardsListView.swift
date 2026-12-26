@@ -15,6 +15,9 @@ public struct MediaCardsListView: View {
   public var navigationLinkProvider: (MediaCard) -> any Hashable
   /// When set, play-primary landscape cards open the player from the still.
   public var onPlay: ((MediaCard) -> Void)?
+  /// A press on a series joined into one card (`MediaCard.playGroup`): opens its episodes
+  /// out, or puts them back.
+  public var onToggleGroup: ((MediaCard) -> Void)?
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   /// Loading / failed / complete for the page after the last one shown.
   private let pagination: PaginationState
@@ -151,6 +154,7 @@ public struct MediaCardsListView: View {
               onLoadMoreContent: @escaping (MediaCard) -> Void,
               navigationLinkProvider: @escaping (MediaCard) -> any Hashable,
               onPlay: ((MediaCard) -> Void)? = nil,
+              onToggleGroup: ((MediaCard) -> Void)? = nil,
               contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               sections: [MediaCardSection] = [],
               pagination: PaginationState = .idle,
@@ -163,6 +167,7 @@ public struct MediaCardsListView: View {
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
     self.onPlay = onPlay
+    self.onToggleGroup = onToggleGroup
     self.contextMenuProvider = contextMenuProvider
     self.sections = sections
     self.pagination = pagination
@@ -194,7 +199,9 @@ public struct MediaCardsListView: View {
         containerWidth: containerWidth,
         typeSize: dynamicTypeSize,
         onSelect: { card in
-          if card.opensPlayerOnSelect, let onPlay {
+          if card.playGroup != nil, let onToggleGroup {
+            onToggleGroup(card)
+          } else if card.opensPlayerOnSelect, let onPlay {
             onPlay(card)
           } else {
             mediaNavigation?(navigationLinkProvider(card))
@@ -276,7 +283,18 @@ public struct MediaCardsListView: View {
 
   @ViewBuilder
   private func cardCell(_ card: MediaCard) -> some View {
-    if card.primaryAction == .play, card.isLandscape, let onPlay {
+    if card.playGroup != nil, let onToggleGroup {
+      Button {
+        onToggleGroup(card)
+      } label: {
+        MediaCardView(card: card, caption: Self.cardCaption)
+      }
+#if os(tvOS)
+      .buttonStyle(.borderless)
+#else
+      .buttonStyle(MediaCardButtonStyle())
+#endif
+    } else if card.primaryAction == .play, card.isLandscape, let onPlay {
       MediaCardPlaySplitLink(
         card: card,
         caption: Self.cardCaption,

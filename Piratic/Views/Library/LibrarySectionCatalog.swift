@@ -66,6 +66,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private var userSorted = false
 
   private var pagedCards: [MediaCard] = []
+  /// History's series whose episodes are opened out of their one card.
+  private var expandedShows: Set<Int> = []
   /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
   /// not from the store.
   private let isGuest: Bool
@@ -79,6 +81,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private let authState: AuthState
   private let errorHandler: ErrorHandler
   private let store: ContentStore
+  private let seriesTotals: SeriesTotalsStore
   private var bag = Set<AnyCancellable>()
   /// Progress ticks while the player is up only set this; the invalidate runs once
   /// when the session clears so Library's next `activate` sees stale rows without
@@ -89,12 +92,14 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
        authState: AuthState,
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
+       seriesTotals: SeriesTotalsStore = .shared,
        isGuest: Bool = false) {
     self.isGuest = isGuest
     self.contentService = contentService
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
+    self.seriesTotals = seriesTotals
     // Watching something changes what the server lists here: a subscription whose last
     // new episode was just watched leaves Subscriptions, a film finished leaves
     // Unwatched, and History gains a row. The player writes local progress as it goes;
@@ -169,6 +174,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     if section != self.section {
       self.section = section
       pagedCards = []
+      expandedShows = []
       pagination = nil
       paginationFailed = false
       loadFailed = false
@@ -261,19 +267,35 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     loadError = nil
   }
 
-  /// History on Apple TV: a season's episodes are one card (`joiningSeasons`). Joined
-  /// here, over every page loaded, because a season can go on past the end of a page.
-  private var joinsSeasons: Bool {
-#if os(tvOS)
-    section == .history
-#else
-    false
-#endif
-  }
+  /// History with «Объединять сериалы» on. Joined here, over every page loaded, because a
+  /// series goes on past the end of a page. A device's own list has one card a title already.
+  private var joinsShows: Bool { section == .history && !isLocal && HistoryGrouping.current == .byShow }
 
   private func publishCards() {
     let shown = Self.apply(filter, to: loadedCards, sorted: userSorted)
-    cards = joinsSeasons ? HistoryView.joiningSeasons(shown) : shown
+    guard joinsShows else {
+      cards = shown
+      return
+    }
+    cards = HistoryView.joiningShows(shown, expanded: expandedShows) { seriesTotals.totals(of: $0) }
+    let series = shown.filter(\.isSeries).map(\.itemID)
+    Task { [weak self, seriesTotals] in
+      guard await seriesTotals.refresh(for: series), let self, self.joinsShows else { return }
+      self.publishCards()
+    }
+  }
+
+  /// «Объединять сериалы» was switched: the same plays, laid out anew.
+  func groupingChanged() {
+    guard section == .history, isLoaded else { return }
+    expandedShows = []
+    publishCards()
+  }
+
+  /// A press on a series' one card: its episodes come out after it, or go back.
+  func toggleGroup(_ card: MediaCard) {
+    expandedShows.formSymmetricDifference([card.itemID])
+    publishCards()
   }
 
   /// Every card this section has, before the chips narrow it.
@@ -454,7 +476,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   /// Raw history *entries* per request on the Library History grid. History is one row
-  /// per play, and under `HistoryGrouping.byShow` those collapse to one card per title
+  /// per play, and under `HistoryGrouping.byShow` those collapse to one card per series
   /// — so a page of 20 entries can easily be three cards for someone part-way through
   /// a season. 50 keeps that grid filling in one round trip instead of three.
   static let historyPerPage = 50
@@ -486,23 +508,23 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         // needed with grouping off: two pages can carry the same play, and ids are
         // synthesised from the entry precisely so identical plays collide here. One
         // response can repeat an id too, so the set grows as the page is accepted.
-        // Against what is loaded, not what is shown: a joined season shows one of its plays.
-        var seen = Set((joinsSeasons ? loadedCards : cards).map(\.id))
+        // Against what is loaded, not what is shown: a joined series shows none of its plays.
+        var seen = Set((joinsShows ? loadedCards : cards).map(\.id))
         let fresh = result.cards.filter { seen.insert($0.id).inserted }
 
-        let shownBefore = cards.count
+        let lastBefore = cards.last?.id
         pagedCards.append(contentsOf: fresh)
         pagination = result.pagination
         paginationFailed = false
         publishCards()
 
-        // A page that went whole into seasons already listed shows nothing new either.
-        let joinedWhole = joinsSeasons && !fresh.isEmpty && cards.count == shownBefore
+        // A page that went whole into series already listed shows nothing new either.
+        let joinedWhole = joinsShows && !fresh.isEmpty && cards.last?.id == lastBefore
         guard fresh.isEmpty || joinedWhole else { return }
         // Nothing new, and the threshold card is unchanged — no further `onAppear`
         // will fire, so the grid would sit there looking finished. Walk forward
         // ourselves rather than stalling.
-        // More of the same seasons is progress, not a dead end, unless a chip hides it.
+        // More of the same series is progress, not a dead end, unless a chip hides it.
         if !joinedWhole || filter.hasActiveFilters { barren += 1 }
         guard barren < Self.emptyPageBudget,
               let pagination, pagination.current < pagination.total else { return }
@@ -558,8 +580,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       return PageResult(cards: try await continueCards(using: service), pagination: nil)
     case .history:
       let data = try await service.fetchHistory(page: page, perPage: historyPerPage)
-      return PageResult(cards: HistoryView.cards(from: data.history, grouping: HistoryGrouping.current),
-                        pagination: data.pagination)
+      return PageResult(cards: HistoryView.cards(from: data.history), pagination: data.pagination)
     case .folder(let id):
       let data = try await service.fetchBookmarkItems(id: "\(id)", page: page)
       return PageResult(cards: data.items.map { LibrarySectionCatalog.listed(MediaCard($0), in: [id]) },
