@@ -958,7 +958,11 @@ public final class TVPageCollectionViewController: UIViewController {
       let isStripPoster = section.kind == .strip
       let kind = isStripPoster ? TVPageCellKind.poster : section.kind
       let caption = isStripPoster ? TVPageCaption.onFocus : section.caption
-      let recipe = TVPageCellMetrics.recipe(kind: kind, itemWidth: width, caption: caption)
+      let rail = !isStripPoster && section.flow == .rail
+      let recipe = rail
+        ? TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: caption)
+        : TVPageCellMetrics.recipe(kind: kind, itemWidth: width, caption: caption)
+      cell.usesArtWidth = rail
       cell.kind = kind
       switch self.itemsByID[id] {
       case .card(let card)?:
@@ -1024,7 +1028,11 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let self else { return }
       let width = self.collectionView.layoutAttributesForItem(at: indexPath)?.size.width
         ?? cell.bounds.width
-      cell.apply(recipe: TVPageCellMetrics.recipe(kind: .card, itemWidth: width, caption: .always))
+      let rail = self.sectionsByID[id.section]?.flow == .rail
+      let recipe = rail
+        ? TVPageCellMetrics.recipe(kind: .card, artWidth: width, caption: .always)
+        : TVPageCellMetrics.recipe(kind: .card, itemWidth: width, caption: .always)
+      cell.apply(recipe: recipe, usesArtWidth: rail)
       switch self.itemsByID[id] {
       case .card(let item)?:
         cell.configure(card: item, match: self.sectionsByID[id.section]?.match,

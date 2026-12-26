@@ -246,6 +246,12 @@ public enum TVPageLayout {
     let size = NSCollectionLayoutSize(widthDimension: .absolute(recipe.itemSize.width),
                                       heightDimension: .absolute(recipe.itemSize.height))
     let item = NSCollectionLayoutItem(layoutSize: size)
+    // The group reserves the zoom envelope. Only the resting art needs to
+    // clear the safe area when UIKit scrolls the focused cell into view.
+    if section.kind.isLockup || section.kind == .card {
+      item.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: recipe.artInsets.leading,
+                                                   bottom: 0, trailing: recipe.artInsets.trailing)
+    }
     let group: NSCollectionLayoutGroup
     if section.rows > 1 {
       // A column of `rows` envelopes, scrolled sideways as one — the art stacks

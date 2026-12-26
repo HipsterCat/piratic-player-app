@@ -26,6 +26,53 @@ final class TVPageGeometryUITests: XCTestCase {
     }
   }
 
+  func testFocusEntryAutomatic() {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", "film", "-PIRATICFixtureInTabs", "YES", "-UIFocusLoggingEnabled", "YES"]
+    app.launch()
+    checkPlayFocus(app)
+  }
+
+  func testFocusEntryByLink() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", "film", "-PIRATICFixtureInTabs", "YES",
+                            "-PIRATICHomeShelves", "YES", "-UIFocusLoggingEnabled", "YES"]
+    app.open(try XCTUnwrap(URL(string: "piratic://title/9900006")))
+    checkPlayFocus(app)
+  }
+
+  private func checkPlayFocus(_ app: XCUIApplication) {
+    let play = app.buttons["piratic.hero.play"]
+    XCTAssertTrue(play.waitForExistence(timeout: 8))
+    let focused = app.buttons.matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", "piratic.hero.play")).firstMatch
+    XCTAssertTrue(focused.waitForExistence(timeout: 3), focusDescription(app))
+  }
+
+  func testShelfTitlesEdges() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES", "-PIRATICHomeShelves", "YES"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.home"].waitForExistence(timeout: 20))
+    press(.down)
+    // Six full columns, two more off screen. Track a stationary neighbour
+    // while focus crosses each edge, then verify scrolling still works.
+    let neighbour = app.cells["piratic.poster.312"]
+    for _ in 0..<3 where focusedPoster(in: app)?.identifier != "piratic.poster.308" { press(.left) }
+    XCTAssertEqual(focusedPoster(in: app)?.identifier, "piratic.poster.308")
+    let start = neighbour.frame.minX
+    press(.right, 5)
+    XCTAssertEqual(focusedPoster(in: app)?.identifier, "piratic.poster.313")
+    XCTAssertEqual(neighbour.frame.minX, start, accuracy: 1)
+    press(.right, 2)
+    XCTAssertEqual(focusedPoster(in: app)?.identifier, "piratic.poster.315")
+    XCTAssertLessThan(neighbour.frame.minX, start)
+    press(.left, 4)
+    let end = neighbour.frame.minX
+    press(.left)
+    XCTAssertEqual(focusedPoster(in: app)?.identifier, "piratic.poster.310")
+    XCTAssertEqual(neighbour.frame.minX, end, accuracy: 1)
+  }
+
   func testShelfTitlesReturn() throws {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark", "-PIRATICDetailFixture", "film",

@@ -17,6 +17,8 @@ import PiraticMetadata
 import PiraticUI
 
 struct MediaItemTVPage: View {
+  @FocusState private var pageFocused: Bool
+  @State private var requestedEntry = false
   var model: MediaItemModel
   /// One coordinator for every poster row on the page, shared with the page above it.
   @ObservedObject var cardMenu: MediaCardMenuCoordinator
@@ -121,11 +123,18 @@ struct MediaItemTVPage: View {
       onMenu: launch != nil || kinoPubLaunching ? { cancelLaunch() } : nil,
       contentID: "\(model.hero.mediaItem.id)",
       hosted: hostedViews,
-      claimsInitialFocus: false,
       onReachesLastFocusTarget: {},
       focusRequest: focusRequest,
       pageScheme: backdropStage?.pageScheme(for: Route.backdropKey(itemID: model.mediaItemId))
     )
+    .focused($pageFocused)
+    // A cold link can leave the tab bar focused on tvOS 26. Ask for the
+    // page once. UIKit chooses the entry control and owns subsequent returns.
+    .onAppear {
+      guard !requestedEntry else { return }
+      requestedEntry = true
+      pageFocused = true
+    }
     .onReceive(PlaybackLauncher.shared.$pendingSource) { source in
       let launching = source == kinoPubSource
       if kinoPubLaunching != launching { kinoPubLaunching = launching }
