@@ -39,10 +39,10 @@ public struct TVPage: View {
   /// Surfaces as `piratic.page.<name>` on the collection view for UI tests.
   public let accessibilityID: String?
   /// Menu below the top row returns there first; at the top it passes through
-  /// (tab bar, NavigationStack pop, or Search's field). Default on — every
-  /// `TVPage` list shares this. Search uses the same collection controller
+  /// (tab bar, NavigationStack pop, or Search's field). `nil`: only on a stack's root;
+  /// a pushed page goes straight back. Search uses the same collection controller
   /// through `TVSearchPage`.
-  public let returnsToTopOnMenu: Bool
+  public let returnsToTopOnMenu: Bool?
   /// While set, Menu below the top row does this instead of returning there: it cancels
   /// what a card is loading.
   public let onMenu: (() -> Void)?
@@ -83,7 +83,7 @@ public struct TVPage: View {
               heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               onRetry: (() -> Void)? = nil,
               prefersFirstPosterFocus: Bool = false,
-              returnsToTopOnMenu: Bool = true,
+              returnsToTopOnMenu: Bool? = nil,
               onMenu: (() -> Void)? = nil,
               contentID: String? = nil,
               hosted: [String: AnyView] = [:],
@@ -149,7 +149,7 @@ public struct TVPage: View {
       belowTop: $belowTop,
       bridge: bridge
     )
-    .stagedMenuBack(enabled: returnsToTopOnMenu, belowTop: belowTop, bridge: bridge)
+    .stagedMenuBack(enabled: returnsToTopOnMenu ?? true, belowTop: belowTop, bridge: bridge)
   }
 }
 
@@ -198,7 +198,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
   let onRetry: (() -> Void)?
   let prefersFirstPosterFocus: Bool
-  let returnsToTopOnMenu: Bool
+  let returnsToTopOnMenu: Bool?
   let onMenu: (() -> Void)?
   let contentID: String?
   let hosted: [String: AnyView]

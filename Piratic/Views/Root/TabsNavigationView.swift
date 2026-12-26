@@ -2128,10 +2128,9 @@ struct FilterCatalogTabView: View {
                                       pushRoute: { navigationState.push($0) },
                                       openURL: { openURL($0) })
       },
-      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
-      returnsToTopOnMenu: true
+      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } }
     )
-    .ignoresSafeArea()
+    .ignoresSafeArea(edges: isPushed ? [.horizontal, .bottom] : .all)
     .onChange(of: authState.isKinopubOut) { _, isOut in
       if !isOut, catalog.items.isEmpty { Task { await catalog.refresh() } }
     }
@@ -2178,15 +2177,18 @@ struct FilterCatalogTabView: View {
 
 #if os(tvOS)
   private var tvSections: [TVPageSection] {
+    // The tab says its own name; a page opened from «Все» has nothing else that would.
+    let header = isPushed ? [TVPageSection.masthead(
+      id: "catalog-header", TVPageMasthead(style: .collection, title: "Catalog".localized))] : []
     let filters = TVSearchFilters.row(catalog: catalog, searching: false)
     let cards = catalog.items.map { MediaCard($0) }
     if cards.isEmpty {
       // Empty cards on the page would hide `tvStatus`: a hung first page loads for minutes.
       return catalog.isLoading && !authState.isKinopubOut
-        ? [filters, .placeholder(id: "browse", title: nil, kind: .poster, columns: 6, flow: .grid)]
-        : [filters]
+        ? header + [filters, .placeholder(id: "browse", title: nil, kind: .poster, columns: 6, flow: .grid)]
+        : header + [filters]
     }
-    return [
+    return header + [
       filters,
       .posters(id: "browse", title: nil, flow: .grid, caption: .always,
                loadsMore: catalog.hasMorePages,

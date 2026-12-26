@@ -174,11 +174,17 @@ struct CollectionsView: View {
   @ViewBuilder
   private var pageHeader: some View {
 #if os(tvOS)
-    HStack {
-      viewOptions
-      Spacer(minLength: 0)
+    VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
+      if !offersSources {
+        Text("Collections")
+          .font(.title2.weight(.bold))
+      }
+      HStack {
+        viewOptions
+        Spacer(minLength: 0)
+      }
+      .focusSection()
     }
-    .focusSection()
 #endif
   }
 
@@ -276,8 +282,12 @@ struct CollectionsView: View {
 
   private var tvSections: [TVPageSection] {
     let sourceChip = CollectionsSourceChip.chip(sources: otherSources.sources, selected: "")
-    var sections: [TVPageSection] = [.chips(id: "collections.view", title: nil,
-                                            chips: offersSources ? [sourceChip, tvViewChip] : [tvViewChip])]
+    // The tab says its own name; a page opened from a row has nothing else that would.
+    var sections: [TVPageSection] = offersSources ? [] : [
+      .masthead(id: "collections-header", TVPageMasthead(style: .collection, title: "Collections".localized))
+    ]
+    sections.append(.chips(id: "collections.view", title: nil,
+                           chips: offersSources ? [sourceChip, tvViewChip] : [tvViewChip]))
     if groupsByCategory {
       for section in model.categorySections {
         sections.append(.tiles(id: "collections.\(section.category.id)",

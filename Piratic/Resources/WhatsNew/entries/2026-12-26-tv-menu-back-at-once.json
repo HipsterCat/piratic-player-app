@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Кнопка «Назад» на открытой странице возвращает сразу, а не сначала к первой карточке"
+  ],
+  "en": [
+    "The Back button on an opened page goes back at once, not to the first card first"
+  ]
+}

@@ -372,7 +372,8 @@ public extension TVUIKitMediaItem {
               // picture on focus, where the system draws the second line.
               detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.caption(engaged: true),
               status: status,
-              timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
+              // A trailer's says when the title comes out: on its page as on the row.
+              timeLabel: stackedCaption && card.trailer == nil ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),

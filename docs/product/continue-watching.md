@@ -23,6 +23,10 @@ as posters are, and a long line runs: an episode card says the episode, then the
 (`S2 E7: … ∙ …`), a film with several versions the version, then the film. A film with one
 video keeps its cover on focus; only a multi-version film may swap the still.
 
+**prd** — On tvOS the row's title opens the same ranking as a page (`ContinueWatchingListView`): the
+row's cards at the row's size, four across, under the name «Продолжить» (Sasha, 2026-12-26). As on every
+grid the title stands under each card; the focused one says the episode, the runtime and the bar.
+
 ## Interaction
 
 **prd** — On iPhone, iPad and Mac the rail scrolls freely during the gesture and aligns
