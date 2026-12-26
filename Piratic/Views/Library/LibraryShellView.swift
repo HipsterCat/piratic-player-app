@@ -74,10 +74,7 @@ struct LibraryShellView: View {
     .task { await cardMenu.refreshFolders() }
     // New Folder, Change Images and a card's «Скачать» need their host here too.
     .mediaCardNewFolderAlert(cardMenu)
-    .task(id: historyGrouping) {
-      guard model.selection == .history, catalog.isLoaded else { return }
-      await catalog.refresh()
-    }
+    .onChange(of: historyGrouping) { catalog.groupingChanged() }
     // Section switches are cheap when the cache is warm — `activate` paints from the
     // store first and only refetches past the TTL.
     .task(id: model.selection) {
@@ -324,6 +321,11 @@ struct LibraryShellView: View {
           navigationState.push(route)
           return
         }
+        // A whole series: its episodes come out after it (Sasha, 2026-12-26).
+        if card.playGroup != nil {
+          catalog.toggleGroup(card)
+          return
+        }
         // Only a horizontal tile plays — the shape the section draws (Sasha, 2026-12-06).
         if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card, navigation: navigationState)
@@ -344,6 +346,8 @@ struct LibraryShellView: View {
           if case .folder(let id) = model.selection { model.promptRenameFolder(id: id) }
         case TVSearchFilters.folderDelete:
           if case .folder(let id) = model.selection { model.promptDeleteFolder(id: id) }
+        case TVSearchFilters.viewOptions:
+          HistoryGrouping.combinesShows($historyGrouping).wrappedValue.toggle()
         default:
           TVSearchFilters.apply(chip: chip, option: option, to: catalog)
         }
@@ -508,6 +512,9 @@ struct LibraryShellView: View {
         navigationLinkProvider: { card in Route.detailsById(card.itemID) },
         onPlay: { card in
           cardMenu.play(card, navigation: navigationState)
+        },
+        onToggleGroup: { card in
+          withAnimation { catalog.toggleGroup(card) }
         },
         contextMenuProvider: { card in
           MediaCardContextMenus.entries(

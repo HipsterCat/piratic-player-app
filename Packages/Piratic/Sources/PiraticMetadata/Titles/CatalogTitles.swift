@@ -165,6 +165,57 @@ public final class CatalogTitlesClient: Sendable {
     return out
   }
 
+  /// How big a series is, all its seasons together.
+  public struct SeriesTotals: Hashable, Sendable, Codable {
+    public let seasons: Int?
+    public let episodes: Int?
+
+    public init(seasons: Int?, episodes: Int?) {
+      self.seasons = seasons
+      self.episodes = episodes
+    }
+  }
+
+  /// kino.pub cards → the series they are, by season and episode count (`GET /v2/titles`).
+  /// A film, and a card the worker holds nothing for, are absent. Nil when some of them could
+  /// not be asked.
+  public func seriesTotals(kinopub ids: [Int]) async -> [Int: SeriesTotals]? {
+    let unique = Array(Set(ids.filter { $0 > 0 })).sorted()
+    guard !unique.isEmpty else { return [:] }
+    guard let base = configuration.proxyBaseURL else { return nil }
+    var out: [Int: SeriesTotals] = [:]
+    for start in stride(from: 0, to: unique.count, by: Self.rowBatch) {
+      let joined = unique[start..<min(start + Self.rowBatch, unique.count)].map(String.init).joined(separator: ",")
+      guard var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
+      else { return nil }
+      components.queryItems = [URLQueryItem(name: "kinopub", value: joined)]
+      guard let url = components.url else { return nil }
+      let entry = await cache.deduped(key: "v2/titles/kinopub/\(joined)", ttl: Self.ttl) { [client] in
+        (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
+      }
+      guard let found = entry.flatMap({ Self.seriesTotals($0.payload) }) else { return nil }
+      out.merge(found) { _, new in new }
+    }
+    return out
+  }
+
+  static func seriesTotals(_ data: Data) -> [Int: SeriesTotals]? {
+    struct Body: Decodable {
+      struct Row: Decodable {
+        let query: String?
+        let tv: SeriesTotals?
+      }
+      let results: [Row]
+    }
+    guard let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
+    let prefix = "kinopub:"
+    return Dictionary(body.results.compactMap { row in
+      guard let query = row.query, query.hasPrefix(prefix), let id = Int(query.dropFirst(prefix.count)),
+            let totals = row.tv, totals.seasons ?? 0 > 0 || totals.episodes ?? 0 > 0 else { return nil }
+      return (id, totals)
+    }, uniquingKeysWith: { first, _ in first })
+  }
+
   private func rows(_ keys: [String], language: MediaLanguage) async -> [ListTitle]? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
