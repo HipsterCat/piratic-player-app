@@ -117,6 +117,7 @@ enum PersonFilmography {
       let poster = credit.posterURL?.absoluteString
         ?? images.url(.poster, tmdb: tmdbKey(credit), width: posterPixelWidth)?.absoluteString
         ?? ""
+      let countries = credit.countries.map { CountryName.name(forCode: $0) }
       let card = MediaCard(
         id: externalID,
         posterURL: poster,
@@ -125,7 +126,10 @@ enum PersonFilmography {
         scores: MediaScores(tmdb: credit.voteAverage, tmdbVotes: credit.voteCount),
         isSeries: credit.mediaType == "tv",
         year: credit.year,
-        primaryAction: .openDetail
+        genres: GenreVocabulary.genres(tmdbIDs: credit.tmdbGenreIDs),
+        country: countries.first,
+        primaryAction: .openDetail,
+        originalTitle: credit.originalTitle
       )
       out.append(annotated(card, credit))
     }
@@ -168,6 +172,7 @@ enum PersonFilmography {
       .absoluteString
       ?? credit.posterURL?.absoluteString ?? ""
     let name = hit.title?.ru?.nilIfBlank ?? credit.title
+    let genres = hit.genres.compactMap { GenreVocabulary.genre(id: $0) }
     return MediaCard(
       id: cardID ?? kinopubID,
       posterURL: poster,
@@ -179,6 +184,8 @@ enum PersonFilmography {
       ),
       isSeries: hit.kind.map { $0 == "show" } ?? (credit.mediaType == "tv"),
       year: hit.year ?? credit.year,
+      genres: genres.isEmpty ? GenreVocabulary.genres(tmdbIDs: credit.tmdbGenreIDs) : genres,
+      country: credit.countries.first.map { CountryName.name(forCode: $0) },
       primaryAction: .openDetail,
       originalTitle: hit.title?.original?.nilIfBlank ?? credit.originalTitle
     )
@@ -303,6 +310,14 @@ enum PersonFilmography {
   /// a series could not be told apart before opening one).
   static func annotated(_ card: MediaCard, _ credit: PersonCredit) -> MediaCard {
     var card = card
+    // A listed Кинопаб title keeps its own facts, which say more.
+    if card.listFacts == nil {
+      card.listFacts = MediaCardListFacts { facts in
+        facts.overview = credit.overview
+        facts.releaseDate = credit.releaseDate
+        facts.countries = credit.countries.map { CountryName.name(forCode: $0) }
+      }
+    }
     if credit.mediaType == "tv" {
       if let episodes = credit.episodeCount, episodes > 0 {
         card.creditDetail = String(localized: "Person.EpisodeCount \(episodes)",
@@ -406,7 +421,7 @@ enum PersonFilmography {
   /// Worker poster-by-id (with route language), resized by the worker; falls back to
   /// the listing's staticpop URL when the worker is not configured.
   static func kinopubCard(_ item: MediaItem, images: TitleImageRoute) -> MediaCard {
-    let base = MediaCard(item)
+    let base = MediaCard.listRow(item)
     guard images.isConfigured,
           let worker = images.url(
             .poster,

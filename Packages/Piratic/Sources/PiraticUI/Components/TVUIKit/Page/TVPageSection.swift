@@ -36,6 +36,9 @@ public enum TVPageCellKind: Hashable, Sendable {
   /// SwiftUI's `.card` button style. For rows where the words matter as much as the
   /// art: search's top results, where a title and a person sit side by side.
   case card
+  /// A title in a page's «Список» look: `card`'s platter, taller, with both names, the facts,
+  /// the scores and the plot (`TVPageTitleRowCell`).
+  case titleRow
   /// The Home banner: large `TVCardView` platters in a rail. Where the row sits, and
   /// what each platter draws, is `TVPageBannerChrome`.
   case banner
@@ -402,7 +405,11 @@ public struct TVPageMasthead: Hashable, Sendable {
   }
 
   public let style: Style
+  /// A smaller line over the name: whose lists these are.
+  public let eyebrow: String?
   public let title: String
+  /// Beside the name, as beside a row's title.
+  public let count: String?
   /// A second line under the name: a person's roles, a company's place.
   public let subtitle: String?
   /// A person's dates and birthplace, a line each.
@@ -421,7 +428,9 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let facts: [TVPageFact]
 
   public init(style: Style,
+              eyebrow: String? = nil,
               title: String,
+              count: String? = nil,
               subtitle: String? = nil,
               details: [String] = [],
               biography: String? = nil,
@@ -431,7 +440,9 @@ public struct TVPageMasthead: Hashable, Sendable {
               companyLogoURL: URL? = nil,
               facts: [TVPageFact] = []) {
     self.style = style
+    self.eyebrow = eyebrow
     self.title = title
+    self.count = count
     self.subtitle = subtitle
     self.details = details
     self.biography = biography
@@ -506,7 +517,7 @@ public enum TVPageItem: Hashable {
 /// that moves from a poster grid to a still grid (Library Following → Continue) is a
 /// new identity and is reloaded, not reconfigured into a different cell class.
 public enum TVPageRegistration: Hashable, Sendable {
-  case poster, still, person, chip, card, banner, hero, masthead, groupTitle, hosted
+  case poster, still, person, chip, card, titleRow, banner, hero, masthead, groupTitle, hosted
   case rating, reviews, review, fact, gallery, spec, track, company, scoreSummary
 }
 
@@ -750,6 +761,17 @@ public struct TVPageSection: Identifiable, Hashable {
                   omittedCaptionGenreIDs: omittedCaptionGenreIDs, items: items)
   }
 
+  /// The titles of a list with everything said of each, two across.
+  public static func titleRows(id: String,
+                               title: String?,
+                               columns: Int = 2,
+                               loadsMore: Bool = false,
+                               cards: [MediaCard]) -> TVPageSection {
+    TVPageSection(id: id, title: title, count: nil, kind: .titleRow, flow: .grid,
+                  columns: columns, caption: .always, loadsMore: loadsMore,
+                  items: cards.map(TVPageItem.card))
+  }
+
   /// The Home banner: large platters, untitled. Each title once (Sasha, 2026-10-01).
   /// The row matches the other rails unless `TVPageBannerChrome.row` says centred.
   public static func banner(id: String, features: [TVPageFeature]) -> TVPageSection {
@@ -939,6 +961,7 @@ public struct TVPageSection: Identifiable, Hashable {
     case .person: return .person
     case .chip: return .chip
     case .card: return .card
+    case .titleRow: return .titleRow
     case .banner: return .banner
     case .hero: return .hero
     case .masthead: return .masthead

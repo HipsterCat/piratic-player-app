@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Esc в просмотре фото закрывает только фото, а окно под ним остаётся открытым"],
+  "en": ["Esc in the photo viewer closes only the photo, and the window under it stays open"]
+}
