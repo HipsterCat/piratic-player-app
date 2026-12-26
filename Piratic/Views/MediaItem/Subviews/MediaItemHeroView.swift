@@ -3429,16 +3429,20 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private var heroTitleRow: some View {
-    if showsCornerPoster, !centersColumn {
+    if centersColumn {
+      titleBlock
+    } else {
+      // One row with the poster or without: the title made anew as the poster came looked
+      // for its logo from the start, and its name came later still (2026-12-26).
       HStack(alignment: .top, spacing: Self.columnGutter) {
         titleBlock
           .frame(maxWidth: .infinity, alignment: .leading)
-        Color.clear
-          .frame(width: posterColumnWidth)
-          .accessibilityHidden(true)
+        if showsCornerPoster {
+          Color.clear
+            .frame(width: posterColumnWidth)
+            .accessibilityHidden(true)
+        }
       }
-    } else {
-      titleBlock
     }
   }
 
