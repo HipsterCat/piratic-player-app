@@ -2130,14 +2130,31 @@ final class TVUIKitMediaItemOverlayView: UIView {
   /// Over the whole still of the episode the player has on screen.
   private let nowPlayingDim = UIView()
   /// The focused tile's centre Play: a glass circle with the glyph, or YouTube's button.
+  /// The glass comes and goes with its `effect`, never with `alpha`, and is rounded by its
+  /// own `cornerConfiguration`, never clipped: a faded or clipped glass view draws a flat
+  /// see-through disc without its rim and shadow.
   private let centerGlass: UIVisualEffectView = {
-    let effect: UIVisualEffect
-    if #available(tvOS 26.0, *) { effect = UIGlassEffect() } else { effect = UIBlurEffect(style: .regular) }
-    let view = UIVisualEffectView(effect: effect)
-    view.clipsToBounds = true
-    view.layer.cornerCurve = .circular
+    let view = UIVisualEffectView(effect: nil)
+    if TVUIKitMediaItemOverlayView.drawsCenterGlass, #available(tvOS 26.0, *) {
+      view.cornerConfiguration = .capsule()
+    } else {
+      view.clipsToBounds = true
+      view.layer.cornerCurve = .circular
+      view.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
+    }
+    view.contentView.alpha = 0
     return view
   }()
+  /// Apple TVs without Liquid Glass get a blurred disc with a light rim.
+  private static let drawsCenterGlass: Bool = {
+    guard #available(tvOS 26.0, *) else { return false }
+    return !DevicePower.drawsFlatLook
+  }()
+  private static func makeCenterEffect() -> UIVisualEffect {
+    if drawsCenterGlass, #available(tvOS 26.0, *) { return UIGlassEffect(style: .regular) }
+    return UIBlurEffect(style: .regular)
+  }
+  private var showsCenterGlass = false
   private let centerGlassGlyph = UIImageView(image: UIImage(systemName: "play.fill"))
   /// What `centerGlassGlyph` draws now: Play, the bell or the magnifying glass.
   private var centerGlassGlyphKind: LandscapePlayGlyph? = .play
@@ -2197,7 +2214,6 @@ final class TVUIKitMediaItemOverlayView: UIView {
 //    scrim.isHidden = true
 //    addSubview(scrim)
 
-    centerGlass.alpha = 0
     centerGlassGlyph.tintColor = .label
     centerGlassGlyph.contentMode = .scaleAspectFit
     centerGlass.contentView.addSubview(centerGlassGlyph)
@@ -2258,8 +2274,15 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badge.contentView.addSubview(badgeLabel)
 
     progressTrack.translatesAutoresizingMaskIntoConstraints = false
-    progressTrack.backgroundColor = UIColor.black.withAlphaComponent(0.2)
+    // See-through mid grey: lighter than a black still, darker than a white one, and it
+    // takes some of the still's colour. The shadow parts it from a grey still. No blur:
+    // every started tile of the rail carries the bar at rest.
+    progressTrack.backgroundColor = UIColor(white: 0.55, alpha: 0.6)
     progressTrack.layer.cornerRadius = 3
+    progressTrack.layer.shadowColor = UIColor.black.cgColor
+    progressTrack.layer.shadowOpacity = 0.3
+    progressTrack.layer.shadowRadius = 2
+    progressTrack.layer.shadowOffset = .zero
     progressTrack.isHidden = true
     addSubview(progressTrack)
 
@@ -2369,6 +2392,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badge.layer.cornerRadius = badge.bounds.height / 2
     runtimeBadge.layer.cornerRadius = runtimeBadge.bounds.height / 2
     progressFillWidth.constant = max(progressTrack.bounds.width, 0) * progressFraction
+    progressTrack.layer.shadowPath = UIBezierPath(roundedRect: progressTrack.bounds, cornerRadius: 3).cgPath
     gradientLayer.frame = CGRect(x: 0,
                                  y: bounds.height * (1 - Self.gradientHeightFraction),
                                  width: bounds.width,
@@ -2378,11 +2402,11 @@ final class TVUIKitMediaItemOverlayView: UIView {
     let center = CGPoint(x: bounds.midX, y: bounds.midY)
     centerGlass.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
     centerGlass.center = center
-    centerGlass.layer.cornerRadius = diameter / 2
+    if !Self.drawsCenterGlass { centerGlass.layer.cornerRadius = diameter / 2 }
     let glyph = diameter * 0.42
-    // The triangle's optical centre sits right of its box's.
-    let nudge = centerGlassGlyphKind == .play ? diameter * 0.04 : 0
-    centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2 + nudge, y: (diameter - glyph) / 2,
+    // No nudge for the triangle: `play.fill` already stands a little right in its own box,
+    // and a second one read as off-centre (Sasha, 2026-12-26).
+    centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2, y: (diameter - glyph) / 2,
                                     width: glyph, height: glyph)
     centerSpinner.center = CGPoint(x: diameter / 2, y: diameter / 2)
     let youTubeWidth = diameter * 1.4
@@ -2415,7 +2439,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
     // The spinner answers a press, so it stays when focus moves on.
     let loading = glyph == .loading
     let symbol = glyph?.systemImage
-    let glass: CGFloat = (focused && symbol != nil) || loading ? 1 : 0
+    let glass = (focused && symbol != nil) || loading
     if let symbol, glyph != centerGlassGlyphKind {
       centerGlassGlyph.image = UIImage(systemName: symbol)
       centerGlassGlyphKind = glyph
@@ -2425,14 +2449,20 @@ final class TVUIKitMediaItemOverlayView: UIView {
     centerGlassGlyph.isHidden = loading
     if loading { centerSpinner.startAnimating() } else { centerSpinner.stopAnimating() }
     // UITest hook: focused playable tiles expose the centre Play (Sasha checklist).
-    centerGlass.isAccessibilityElement = glass > 0
-    centerGlass.accessibilityIdentifier = glass == 0 ? nil
+    centerGlass.isAccessibilityElement = glass
+    centerGlass.accessibilityIdentifier = !glass ? nil
       : glyph == .play ? "piratic.rail.playGlyph" : "piratic.rail.actionGlyph"
     centerYouTube.isAccessibilityElement = youTube > 0
     centerYouTube.accessibilityIdentifier = youTube > 0 ? "piratic.rail.youtubeGlyph" : nil
-    guard centerGlass.alpha != glass || centerYouTube.alpha != youTube else { return }
+    guard showsCenterGlass != glass || centerYouTube.alpha != youTube else { return }
+    let glassChanges = showsCenterGlass != glass
+    showsCenterGlass = glass
     UIView.animate(withDuration: 0.2) {
-      self.centerGlass.alpha = glass
+      if glassChanges {
+        self.centerGlass.effect = glass ? Self.makeCenterEffect() : nil
+        self.centerGlass.contentView.alpha = glass ? 1 : 0
+        if !Self.drawsCenterGlass { self.centerGlass.layer.borderWidth = glass ? 1 : 0 }
+      }
       self.centerYouTube.alpha = youTube
     }
   }

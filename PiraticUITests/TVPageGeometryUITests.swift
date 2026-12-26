@@ -21,7 +21,7 @@ final class TVPageGeometryUITests: XCTestCase {
     // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
     if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection")
-      || name.contains("testLibraryHistory") { return }
+      || name.contains("testLibraryHistory") || name.contains("testCardPlay") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
     }
@@ -161,6 +161,43 @@ final class TVPageGeometryUITests: XCTestCase {
       XCTAssertLessThan(positions[first + 1], positions[first + 2])
       XCTAssertEqual(positions[first], positions[first + 3], accuracy: 1)
     }
+  }
+
+  /// The focused still has one Play, on any cover, and quick presses leave none behind. The
+  /// look itself (glass, the bar's empty part) is for the eye: card-play-*.png.
+  func testCardPlayOnHardCovers() throws {
+    try walkCardPlay(scheme: "dark")
+    try walkCardPlay(scheme: "light")
+  }
+
+  private func walkCardPlay(scheme: String, extra: [String] = [], environment: [String: String] = [:],
+                            tag: String = "") throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", scheme, "-PIRATICLibraryFixture", "YES",
+                            "-PIRATICHomeShelves", "YES", "-PIRATICFixturePlainCovers", "YES"] + extra
+    app.launchEnvironment.merge(environment) { $1 }
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.home"].waitForExistence(timeout: 30))
+    let play = app.descendants(matching: .any).matching(identifier: "piratic.rail.playGlyph")
+    XCTAssertTrue(play.firstMatch.waitForExistence(timeout: 10), "no Play on the focused card")
+    for (index, cover) in ["black", "white", "grey", "busy", "gradient"].enumerated() {
+      if index > 0 { XCUIRemote.shared.press(.right) }
+      Thread.sleep(forTimeInterval: 1.5)
+      XCTAssertEqual(play.count, 1, "\(cover) cover")
+      try shootCardPlay("\(tag)\(scheme)-\(cover)")
+    }
+    for step in 0..<18 { XCUIRemote.shared.press(step / 3 % 2 == 0 ? .left : .right) }
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertEqual(play.count, 1, "after quick presses")
+    try shootCardPlay("\(tag)\(scheme)-quick")
+    app.terminate()
+  }
+
+  /// Into the folder whose shots CI publishes.
+  private func shootCardPlay(_ name: String) throws {
+    let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try XCUIScreen.main.screenshot().pngRepresentation.write(to: dir.appendingPathComponent("card-play-\(name).png"))
   }
 
   func testMoviesTabPaintsPostersAtFinalSizeOnFirstFrame() throws {
