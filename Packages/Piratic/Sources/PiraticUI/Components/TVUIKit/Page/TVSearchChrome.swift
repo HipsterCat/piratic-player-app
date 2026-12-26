@@ -109,7 +109,7 @@ public enum TVSearchChrome {
     results.remembersFocus = false
     results.spansScreenWidth = true
     results.returnsToTopOnMenu = true
-    results.clipsAboveContentBesideGridKeyboard = keepsGridKeyboardVisible
+    results.staysBesideGridKeyboard = keepsGridKeyboardVisible
     let search = UISearchController(searchResultsController: results)
     search.obscuresBackgroundDuringPresentation = false
     if !keepsGridKeyboardVisible {
