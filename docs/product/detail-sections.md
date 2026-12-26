@@ -367,8 +367,8 @@ the header so the tabs and close button stay in place.
   «Подробности» on iPhone, a tile there on iPad and Mac, a card of the table on Apple TV.
 - It opens all of them. iPhone, iPad, Mac (`TitleListsView`): two pills with their icons, the order
   (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список». Apple TV
-  (`TitleListsTVPage`): the title's name as the header, then «Списки с этим фильмом» with their number
-  over a grid of the fanned cards in the worker's order (Sasha, 2026-12-26).
+  (`TitleListsTVPage`): «Списки с этим фильмом» with their number as the heading, the title's name
+  as a small grey line over it, then a grid of the fanned cards in the worker's order (Sasha, 2026-12-26).
 - A list says who made it and where from, its size, its likes, and when it last changed, each only
   where the service tells; an Apple TV card has one line for it, symbols with numbers:
   the size, eyes for views, a bookmark for saves, a heart for likes, neither the source nor the
