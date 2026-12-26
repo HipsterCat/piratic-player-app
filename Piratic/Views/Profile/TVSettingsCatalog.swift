@@ -1279,9 +1279,13 @@ final class TVSettingsCatalog {
       !$0.isLandscape && !$0.opensCollection && !$0.posterURL.isEmpty
     }
     var seen = Set<String>()
-    var picked = Array(posters.lazy
-      .filter { $0.scores.imdbScore != nil && $0.scores.kinopoiskScore != nil && seen.insert($0.title).inserted }
-      .prefix(2))
+    var picked: [MediaCard] = []
+    // A loop, not a lazy filter: that runs its closure more than once, and `seen` changes in it.
+    for poster in posters where picked.count < 2 {
+      guard poster.scores.imdbScore != nil, poster.scores.kinopoiskScore != nil,
+            seen.insert(poster.title).inserted else { continue }
+      picked.append(poster)
+    }
     let scores = [MediaScores(imdb: 8.4, imdbVotes: 412_000, kinopoisk: 8.1, kinopoiskVotes: 265_000),
                   MediaScores(imdb: 7.6, imdbVotes: 98_000, kinopoisk: 7.9, kinopoiskVotes: 143_000)]
     for poster in posters where picked.count < 2 && seen.insert(poster.title).inserted {
