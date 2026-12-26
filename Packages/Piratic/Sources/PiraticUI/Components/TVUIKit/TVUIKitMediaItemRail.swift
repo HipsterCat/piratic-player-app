@@ -1547,7 +1547,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
         focusBackgroundImage = UIImage(named: focusName, in: .module, compatibleWith: traitCollection)
         artwork = nil
       } else if let mark {
-        artwork = Self.present(mark, fit: item.artworkFit)
+        if item.tileStyle == .gradient, let tint = item.tint {
+          artwork = TVUIKitTileArtwork.mark(mark, onWash: tint)
+        } else {
+          artwork = Self.present(mark, fit: item.artworkFit)
+        }
         focusBackgroundImage = nil
       }
       if mark == nil {

@@ -16,51 +16,81 @@ import SwiftUI
 /// The same rows for `TVPage`.
 @MainActor
 enum HomeFeedTV {
+  private static let showAllID = "show-all"
+  /// «Показать все» at a row's end. Switched off for now (Sasha, 2026-12-26): a row goes on by
+  /// itself, and its title opens it whole.
+  static let showsAllAtRowEnd = false
+
+  /// Whether the row's title opens it. The calendar has no page of its own here.
+  static func opensWhole(_ row: MediaRow) -> Bool {
+    guard let route = row.destination as? Route else { return false }
+    return route != .calendar
+  }
+
   static func section(for row: MediaRow, feed: HomeFeed?) -> TVPageSection? {
     if case .capsules(let capsules) = row.places {
       return .chips(id: row.id, title: row.title, chips: capsules.map {
         TVPageChip(id: $0.id, title: $0.title, picture: feed?.capsules[$0.id]?.picture)
-      })
+      } + (row.destination == nil || !showsAllAtRowEnd ? [] : [
+        TVPageChip(id: showAllID, title: "Search_ShowAll".localized, systemImage: "square.grid.2x2"),
+      ]))
     }
     guard let feed, let places = feed.places[row.id] else { return nil }
+    return sections(for: places, id: row.id, title: row.title, flow: .rail, feed: feed).first
+  }
+
+  private static let studiosInLine = 5
+
+  /// The cards as Home's one row, or as the grid of the section's own page. The studios' cards
+  /// have no grid: there they are lines of a row's length.
+  static func sections(for places: HomeFeed.Places, id: String, title: String?, flow: TVPageFlow,
+                       feed: HomeFeed) -> [TVPageSection] {
+    func tiles(_ tiles: [TVPageTile]) -> [TVPageSection] {
+      [.tiles(id: id, title: title, columns: TVChannelsView.columns, flow: flow, tiles: tiles)]
+    }
     switch places {
     case .services(let services):
-      return tiles(row, services.map {
-        TVPageTile(id: $0.id, title: $0.page.title, style: .flat, logo: .bundled($0.page.artwork))
+      return tiles(services.map {
+        TVPageTile(id: $0.id, title: $0.page.title, tint: $0.page.plate, style: .gradient, logo: .bundled($0.page.plateMark))
       })
     case .streaming(let services):
-      return tiles(row, services.map {
+      return tiles(services.map {
         TVPageTile(id: $0.id, title: $0.name, style: .flat, logo: .bundled($0.artwork))
       })
     case .studios(let hubs):
-      return .strip(id: row.id, title: row.title, groups: [
-        TVPageGroup(id: row.id, title: nil, columns: 5, items: hubs.map {
-          .info(.company(TVPageInfoCard.Company(id: $0.key, name: $0.name, kind: "InfoSheet_Studio".localized,
-                                                logo: $0.logoURL)))
-        }),
-      ])
+      let length = flow == .rail ? max(hubs.count, 1) : studiosInLine
+      return stride(from: 0, to: hubs.count, by: length).map { start in
+        let lineID = start == 0 ? id : "\(id)-\(start)"
+        return .strip(id: lineID, title: start == 0 ? title : nil, groups: [
+          TVPageGroup(id: lineID, title: nil, columns: studiosInLine, items: hubs.dropFirst(start).prefix(length).map {
+            .info(.company(TVPageInfoCard.Company(id: $0.key, name: $0.name, logo: $0.logoURL)))
+          }),
+        ])
+      }
     case .people(let people):
       // The wide cards people have on the title page and in Search (Sasha, 2026-12-26).
-      return .cards(id: row.id, title: row.title, items: people.map {
+      return [.cards(id: id, title: title, flow: flow, items: people.map {
         .person(TVUIKitPerson(id: String($0.id), name: $0.name,
                               nameComponents: TVUIKitPerson.nameComponents(from: $0.name),
                               caption: $0.caption, photoURL: $0.photoURL))
-      })
+      })]
     case .channels(let channels):
       let now = Date()
-      return tiles(row, channels.map { TVChannelsView.tile(for: $0, onAir: feed.onAir($0, at: now)) })
+      return tiles(channels.map { TVChannelsView.tile(for: $0, onAir: feed.onAir($0, at: now)) })
     }
-  }
-
-  private static func tiles(_ row: MediaRow, _ tiles: [TVPageTile]) -> TVPageSection {
-    .tiles(id: row.id, title: row.title, columns: TVChannelsView.columns, flow: .rail, tiles: tiles)
   }
 
   /// Where a card leads; nil for Кинопаб's without an account, which connects it.
   static func route(for item: TVPageItem, in rowID: String, feed: HomeFeed) -> Route? {
-    switch (item, feed.places[rowID]) {
-    case (.chip(let chip), _):
-      return feed.capsules[chip.id]?.route
+    guard case .chip(let chip) = item else {
+      return feed.places[rowID].flatMap { route(for: item, among: $0) }
+    }
+    if chip.id == showAllID { return feed.rows.first { $0.id == rowID }?.destination as? Route }
+    return feed.capsules[chip.id]?.route
+  }
+
+  static func route(for item: TVPageItem, among places: HomeFeed.Places) -> Route? {
+    switch (item, places) {
     case (.tile(let tile), .services(let services)):
       return services.first { $0.id == tile.id && !$0.needsConnecting }.map { .homePlace(.service($0.page)) }
     case (.tile(let tile), .streaming(let services)):
@@ -102,25 +132,11 @@ struct HomeFeedShelf: View {
       switch feed?.places[row.id] {
       case .services(let services):
         BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
-          ForEach(services) { service in
-            card(service.id, route: service.needsConnecting ? nil : .homePlace(.service(service.page))) {
-              CollectionTile(title: service.page.title, total: nil, posters: service.cards,
-                             cover: service.cards.isEmpty ? .logo(Image.piraticUI(service.page.artwork)) : nil)
-                .overlay(alignment: .topLeading) {
-                  if !service.cards.isEmpty { ServiceCornerMark(page: service.page) }
-                }
-            }
-            .frame(width: cardWidth)
-          }
+          ForEach(services) { HomePlaceCard(service: $0).frame(width: cardWidth) }
         }
       case .streaming(let services):
         BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
-          ForEach(services) { service in
-            card(service.id, route: .homePlace(.streaming(service))) {
-              CollectionTile(title: service.name, total: nil, posters: [], cover: .art(Image.piraticUI(service.artwork)))
-            }
-            .frame(width: cardWidth)
-          }
+          ForEach(services) { HomePlaceCard(streaming: $0).frame(width: cardWidth) }
         }
       case .channels(let channels):
         TimelineView(.everyMinute) { context in
@@ -141,13 +157,7 @@ struct HomeFeedShelf: View {
         }
       case .studios(let hubs):
         BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never) {
-          ForEach(hubs, id: \.key) { hub in
-            NavigationLink(value: Route.hub(hub)) {
-              CompanyTile(company: ProductionCompany(name: hub.name, logoURL: hub.logoURL), isNetwork: false)
-            }
-            .buttonStyle(CardPressStyle())
-            .frame(width: studioWidth)
-          }
+          ForEach(hubs, id: \.key) { HomeStudioCard(hub: $0).frame(width: studioWidth) }
         }
       case .people(let people):
         SearchPeopleRail(title: nil, people: people, inset: pageMargins?.leading ?? metrics.inset)
@@ -168,26 +178,67 @@ struct HomeFeedShelf: View {
       SectionHeader(title: row.title)
     }
   }
+#endif
+}
 
-  /// No route: Кинопаб without an account, whose card connects it.
-  @ViewBuilder
-  private func card(_ id: String, route: Route?, @ViewBuilder label: () -> some View) -> some View {
+#if !os(tvOS)
+/// A service's or a streaming service's card, in the row and on the section's own page.
+struct HomePlaceCard: View {
+  private let id: String
+  /// Nil: Кинопаб without an account, whose card connects it.
+  private let route: Route?
+  private let tile: CollectionTile
+  private var mark: ServicePage?
+  @Environment(NavigationState.self) private var navigationState
+
+  init(service: HomeFeed.Service) {
+    id = service.id
+    route = service.needsConnecting ? nil : .homePlace(.service(service.page))
+    tile = CollectionTile(title: service.page.title, total: nil, posters: service.cards,
+                          cover: service.cards.isEmpty ? .logo(Image.piraticUI(service.page.artwork)) : nil)
+    mark = service.cards.isEmpty ? nil : service.page
+  }
+
+  init(streaming service: StreamingService) {
+    id = service.id
+    route = .homePlace(.streaming(service))
+    tile = CollectionTile(title: service.name, total: nil, posters: [], cover: .art(Image.piraticUI(service.artwork)))
+  }
+
+  var body: some View {
     if let route {
-      NavigationLink(value: route, label: label)
+      NavigationLink(value: route) { label }
         .railCardInnerControl()
         .buttonStyle(MediaCardButtonStyle())
         .keyboardFocusCard(id) { navigationState.push(route) }
     } else {
-      Button { SourceConnection.shared.connectKinoPub() } label: { label() }
+      Button { SourceConnection.shared.connectKinoPub() } label: { label }
         .railCardInnerControl()
         .buttonStyle(MediaCardButtonStyle())
         .keyboardFocusCard(id) { SourceConnection.shared.connectKinoPub() }
     }
   }
-#endif
+
+  private var label: some View {
+    tile.overlay(alignment: .topLeading) {
+      if let mark { ServiceCornerMark(page: mark) }
+    }
+  }
 }
 
-#if !os(tvOS)
+/// A studio's card, in the row and on the section's own page.
+struct HomeStudioCard: View {
+  let hub: CatalogHub
+
+  var body: some View {
+    NavigationLink(value: Route.hub(hub)) {
+      CompanyTile(company: ProductionCompany(name: hub.name, logoURL: hub.logoURL), isNetwork: false,
+                  showsKind: false)
+    }
+    .buttonStyle(CardPressStyle())
+  }
+}
+
 /// Whose titles the card's covers are.
 private struct ServiceCornerMark: View {
   let page: ServicePage

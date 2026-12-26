@@ -36,6 +36,7 @@ public struct TVPageTemplatesGallery: View {
         case .groupTitle, .placeholder, .hosted: break
         }
       },
+      onTitleSelect: { lastSelection = "\($0.id): whole" },
       contextMenuProvider: { card in
         // Sample entries so Play-Pause / long-Select can be verified without auth.
         [
@@ -79,7 +80,7 @@ public struct TVPageTemplatesGallery: View {
       .stills(id: "up-next", title: "Watch Next · stills with progress, 4 across", columns: 4,
               cards: stills(progress: true)),
       .posters(id: "recent", title: "Recently Added · posters with a score", columns: 6,
-               caption: .always, showsRating: true, cards: posters(seed: 1, rated: true, followed: true)),
+               caption: .always, showsRating: true, cards: posters(seed: 1, rated: true, followed: true)).openingWhole(),
       .tiles(id: "categories", title: "Categories · gradient tiles, 3 across", columns: 3,
              tiles: categoryTiles),
       .people(id: "people", title: "People · photos by name", people: photographedPeople),

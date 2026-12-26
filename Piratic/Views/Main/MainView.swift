@@ -491,6 +491,10 @@ struct MainView: View {
           navigationState.push(Route.detailsById(card.id))
         }
       },
+      onTitleSelect: { section in
+        guard let route = homeRows.first(where: { $0.id == section.id })?.destination as? Route else { return }
+        navigationState.push(route)
+      },
       onNearEnd: { section in
         guard isUncovered else { return }
         catalog.loadMore(rowID: section.id)
@@ -613,12 +617,13 @@ struct MainView: View {
         // Poster rails — Watch Now, Movies, Series alike — name the focused cover only, like the
         // trailers' row (Sasha, 2026-12-26): that is `TVPageSection.posters`' own caption for a
         // rail. Catalog / collection / profile grids name every cover.
-        // tvOS headers are not buttons: the whole list opens from a card at the row's end, which
-        // is within a few flicks.
-        let isCommon = HomeMix.allCases.contains { $0.rowID == row.id }
+        let isCommon = HomeFeedTV.showsAllAtRowEnd && HomeMix.allCases.contains { $0.rowID == row.id }
         let posters = TVPageSection.posters(id: row.id, title: row.title, count: row.count,
                                             cards: isCommon ? Array(row.cards.prefix(Self.commonRowLength)) : row.cards)
         result.append(isCommon ? posters.appending(Self.showAllTile) : posters)
+      }
+      if HomeFeedTV.opensWhole(row), result.last?.id == row.id {
+        result[result.count - 1] = result[result.count - 1].openingWhole()
       }
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }

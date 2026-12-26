@@ -43,8 +43,10 @@ enum TVShelfTitle {
     }
   }
 
-  static func transform(title: UIView, cell: UICollectionViewCell, topInset: CGFloat = 0) -> CGAffineTransform {
-    guard !title.bounds.isEmpty, !UIAccessibility.isReduceMotionEnabled else { return .identity }
+  static func transform(title: UIView, span: CGRect? = nil, cell: UICollectionViewCell,
+                        topInset: CGFloat = 0) -> CGAffineTransform {
+    let span = span ?? title.bounds
+    guard !span.isEmpty, !UIAccessibility.isReduceMotionEnabled else { return .identity }
     let guide = (cell.contentView as? TVMediaItemContentView)?.focusedFrameGuide.layoutFrame
       ?? (cell.contentView as? TVMonogramContentView)?.focusedFrameGuide.layoutFrame
     let frame: CGRect
@@ -56,7 +58,7 @@ enum TVShelfTitle {
       frame = cell.convert(cell.bounds, to: title)
       lift = topInset
     }
-    guard frame.maxX > title.bounds.minX, frame.minX < title.bounds.maxX else { return .identity }
+    guard frame.maxX > span.minX, frame.minX < span.maxX else { return .identity }
     return CGAffineTransform(translationX: 0, y: -lift)
   }
 }
@@ -105,6 +107,8 @@ public final class TVPageCollectionViewController: UIViewController {
   public var onChipOption: ((String, String) -> Void)?
   /// A multi-select pull-down closed with a new selection: (chip id, option ids).
   public var onChipSelection: ((String, Set<String>) -> Void)?
+  /// A row's title was pressed (`TVPageSection.opensWhole`).
+  public var onTitleSelect: ((TVPageSection) -> Void)?
   /// The section's last loaded item came on screen; the owner decides if there is more.
   public var onNearEnd: ((TVPageSection) -> Void)?
   /// One of the last few sections came on screen (`TVPage.onNearBottom`).
@@ -802,7 +806,7 @@ public final class TVPageCollectionViewController: UIViewController {
     }
     let inset = (cell as? TVPageLockupPosterCell)?.focusLift
       ?? (target.kind == .card ? TVPageCellMetrics.cardRecipe(itemSize: cell.bounds.size).artInsets.top : 0)
-    return TVShelfTitle.transform(title: header.titles, cell: cell, topInset: inset)
+    return TVShelfTitle.transform(title: header.titles, span: header.titleSpan, cell: cell, topInset: inset)
   }
 
   /// Where each strip's group titles stand, by section index and item: a row that has
@@ -1149,7 +1153,7 @@ public final class TVPageCollectionViewController: UIViewController {
     ) { [weak self] view, _, indexPath in
       guard let self, self.sections.indices.contains(indexPath.section) else { return }
       let section = self.sections[indexPath.section]
-      view.configure(title: section.title ?? "", count: section.count, actions: section.headerActions)
+      self.configure(view, for: section)
       view.onChipOption = { [weak self] chip, option in self?.onChipOption?(chip, option) }
       view.onChipSelection = { [weak self] chip, selection in self?.onChipSelection?(chip, selection) }
       if DebugLaunch.layoutDebug { view.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.3) }
@@ -1337,7 +1341,7 @@ public final class TVPageCollectionViewController: UIViewController {
       let headersChanged = newSections.filter { section in
         guard let previous = previousByID[section.id] else { return false }
         return previous.title != section.title || previous.count != section.count
-          || previous.headerActions != section.headerActions
+          || previous.headerActions != section.headerActions || previous.opensWhole != section.opensWhole
       }.map(\.id)
       sections = newSections
       sectionsByID = Dictionary(uniqueKeysWithValues: newSections.map { ($0.id, $0) })
@@ -1852,8 +1856,17 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let index = sections.firstIndex(where: { $0.id == id }),
             let view = header(at: index) as? TVPageHeaderView else { continue }
       let section = sections[index]
-      view.configure(title: section.title ?? "", count: section.count, actions: section.headerActions)
+      configure(view, for: section)
       updateFocusGuides(of: view, section: index)
+    }
+  }
+
+  private func configure(_ view: TVPageHeaderView, for section: TVPageSection) {
+    view.configure(id: section.id, title: section.title ?? "", count: section.count,
+                   actions: section.headerActions, opensWhole: section.opensWhole)
+    view.onTitleSelect = { [weak self, id = section.id] in
+      guard let self, let section = self.sectionsByID[id] else { return }
+      self.onTitleSelect?(section)
     }
   }
 
@@ -1869,13 +1882,17 @@ public final class TVPageCollectionViewController: UIViewController {
   private func updateFocusGuides(of view: TVPageHeaderView, section: Int) {
     let pillFocused = focusedPillSection == section
     view.updateFocusGuides(cardsFocused: !pillFocused && focusedPath?.section == section,
+                           headerFocused: pillFocused,
                            returnCard: pillFocused ? firstRowCard(in: section) : nil)
   }
 
   /// Down from a header pill: the first-row card focus left for it, else that row's last,
-  /// the one nearest the pills.
+  /// the one nearest the pills. In a rail, the card focus left for the title.
   private func firstRowCard(in section: Int) -> UIView? {
-    guard sections.indices.contains(section), sections[section].flow == .grid else { return nil }
+    guard sections.indices.contains(section) else { return nil }
+    guard sections[section].flow == .grid else {
+      return rememberedIndexPath().flatMap { $0.section == section ? collectionView.cellForItem(at: $0) : nil }
+    }
     let count = min(sections[section].loadedCount, gridColumns(for: sections[section]))
     guard count > 0 else { return nil }
     let left = lastFocusedPath.flatMap { $0.section == section && $0.item < count ? $0.item : nil }
@@ -2159,7 +2176,7 @@ public final class TVPageCollectionViewController: UIViewController {
   var focusedPath: IndexPath? {
     didSet { if focusedPath != oldValue { updateRailVideo() } }
   }
-  /// The section whose header pill has focus.
+  /// The section whose header has focus: a pill or the title.
   private var focusedPillSection: Int?
   /// One-shot: `indexPathForPreferredFocusedView` answers the top row, then
   /// `didUpdateFocus` clears it. Same shape as `didRequestPosterFocus`.
@@ -2182,7 +2199,8 @@ public final class TVPageCollectionViewController: UIViewController {
     guard returnsToTopOnMenu, ownsFocus else { return false }
     guard let top = topSectionIndex else { return false }
     return StagedMenuBack.shouldReturnToTop(
-      focusedSection: focusedPath?.section,
+      // A title deep in the page is below the top as its row is.
+      focusedSection: focusedPath?.section ?? focusedPillSection,
       focusedItem: focusedPath.flatMap { nestedItemIndex(at: $0) },
       topSection: top,
       firstRowItemCount: topSectionFirstRowItemCount

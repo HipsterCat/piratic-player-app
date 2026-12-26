@@ -307,12 +307,12 @@ public enum TVPageInfoCard: Hashable {
   public struct Company: Hashable {
     public let id: String
     public let name: String
-    /// «Студия», «Телесеть».
-    public let kind: String
+    /// «Студия», «Телесеть»; nil in a row of one kind.
+    public let kind: String?
     /// Nil: the name stands in the logo's place.
     public let logo: URL?
 
-    public init(id: String, name: String, kind: String, logo: URL?) {
+    public init(id: String, name: String, kind: String? = nil, logo: URL?) {
       self.id = id
       self.name = name
       self.kind = kind

@@ -1289,6 +1289,64 @@ final class TVPageDebugSectionBackground: UICollectionReusableView {
 
 // MARK: - Header
 
+/// A row's title that opens the row whole: a system button drawn as the title is. It takes
+/// focus only while its own row or itself has it, so Down goes from row to row past the titles.
+/// Within the row a faint chevron in a circle says that Up leads here; its place is always
+/// kept, so nothing moves when it shows.
+@MainActor
+final class TVPageTitleButton: UIButton {
+  static let inset: CGFloat = 20
+  /// From the title's end to a count beside it.
+  static let chevronRoom: CGFloat = 64
+
+  var title = "" {
+    didSet { if title != oldValue { configuration?.title = title } }
+  }
+
+  var isReachable = false {
+    didSet {
+      guard isReachable != oldValue else { return }
+      guard window != nil else { return setNeedsUpdateConfiguration() }
+      UIView.transition(with: self, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        self.setNeedsUpdateConfiguration()
+        self.updateConfiguration()
+      }
+    }
+  }
+
+  override var canBecomeFocused: Bool { isReachable && super.canBecomeFocused }
+
+  init() {
+    super.init(frame: .zero)
+    var configuration = UIButton.Configuration.plain()
+    configuration.cornerStyle = .capsule
+    configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: Self.inset, bottom: 8, trailing: 14)
+    configuration.titleLineBreakMode = .byTruncatingTail
+    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+      var outgoing = incoming
+      outgoing.font = TVPageHeaderView.titleFont
+      return outgoing
+    }
+    configuration.image = UIImage(systemName: "chevron.forward.circle")
+    configuration.imagePlacement = .trailing
+    configuration.imagePadding = 12
+    configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline)
+    self.configuration = configuration
+    configurationUpdateHandler = { button in
+      guard let button = button as? TVPageTitleButton else { return }
+      let isFocused = button.isFocused
+      let isReachable = button.isReachable
+      // On the focused plate the ink is the system's.
+      button.configuration?.baseForegroundColor = isFocused ? nil : .secondaryLabel
+      button.configuration?.imageColorTransformer = UIConfigurationColorTransformer { color in
+        isFocused ? color : isReachable ? .tertiaryLabel : .clear
+      }
+    }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
 /// Row title, leading on the same column as the first card: `.headline` in secondary.
 /// Trailing actions are the same system pills Search uses (`TVPageChip`), at the
 /// filter row's own size (`chipHeight` × `fittingWidth`) — not a scaled-down copy.
@@ -1305,8 +1363,24 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// The pills stand at the trailing edge, so nothing is straight above the cards of the
   /// other columns: Up from them had nowhere to go. This covers the header beside the pills.
   private let pillsGuide = UIFocusGuide()
+  /// Beside the pills, as tall as the header.
+  private lazy var guideToPills = [
+    pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
+    pillsGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
+  ]
+  /// To the title of a row without pills: a line across the whole row, along the header's top.
+  /// The lifted card grows into the header, and focus passes by a guide the card overlaps.
+  private lazy var guideToTitle = [
+    pillsGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
+    pillsGuide.heightAnchor.constraint(equalToConstant: 1),
+  ]
   /// The way back, under the pills: a short first row has no card there.
   private let cardsGuide = UIFocusGuide()
+  private let titleButton = TVPageTitleButton()
+  private var opensWhole = false
+  /// The way back from the title, across the whole row.
+  private let rowGuide = UIFocusGuide()
+  var onTitleSelect: (() -> Void)?
   var onChipOption: ((String, String) -> Void)?
   var onChipSelection: ((String, Set<String>) -> Void)?
 
@@ -1346,20 +1420,35 @@ final class TVPageHeaderView: UICollectionReusableView {
       stack.topAnchor.constraint(equalTo: topAnchor),
       stack.bottomAnchor.constraint(equalTo: bottomAnchor)
     ])
+    // Over the label, which keeps the place: the plate may stand out of the strip, and the
+    // row's height does not depend on it. Inside `titles`, so it rises over a lifted card too.
+    titleButton.translatesAutoresizingMaskIntoConstraints = false
+    titleButton.isHidden = true
+    titleButton.addAction(UIAction { [weak self] _ in self?.onTitleSelect?() }, for: .primaryActionTriggered)
+    titles.addSubview(titleButton)
+    addLayoutGuide(rowGuide)
+    rowGuide.isEnabled = false
+    NSLayoutConstraint.activate([
+      titleButton.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor, constant: -TVPageTitleButton.inset),
+      titleButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+      titleButton.trailingAnchor.constraint(lessThanOrEqualTo: actionsStack.leadingAnchor),
+      rowGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
+      rowGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
+      rowGuide.topAnchor.constraint(equalTo: titleButton.bottomAnchor),
+      rowGuide.heightAnchor.constraint(equalToConstant: 1)
+    ])
     pillsGuide.isEnabled = false
     cardsGuide.isEnabled = false
     addLayoutGuide(pillsGuide)
     addLayoutGuide(cardsGuide)
     NSLayoutConstraint.activate([
       pillsGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
-      pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
       pillsGuide.topAnchor.constraint(equalTo: topAnchor),
-      pillsGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
       cardsGuide.leadingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
       cardsGuide.trailingAnchor.constraint(equalTo: actionsStack.trailingAnchor),
       cardsGuide.topAnchor.constraint(equalTo: bottomAnchor),
       cardsGuide.heightAnchor.constraint(equalToConstant: 1)
-    ])
+    ] + guideToPills)
     registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: TVPageHeaderView, _) in
       for (cell, chip) in zip(view.actionCells, view.chips) {
         cell.configure(chip: chip)
@@ -1382,8 +1471,23 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// titles over a strip's groups.
   static var titleFont: UIFont { font(.headline, weight: .semibold) }
 
-  func configure(title: String, count: String?, actions: [TVPageChip] = []) {
+  /// What a lifted card must clear, in `titles`' own coordinates: the words and the chevron.
+  var titleSpan: CGRect {
+    var span = titles.bounds
+    if opensWhole { span.size.width = max(span.width, titleButton.frame.maxX - span.minX) }
+    return span
+  }
+
+  func configure(id: String, title: String, count: String?, actions: [TVPageChip] = [], opensWhole: Bool = false) {
+    self.opensWhole = opensWhole
     titleLabel.text = title
+    titleLabel.alpha = opensWhole ? 0 : 1
+    titleLabel.isAccessibilityElement = !opensWhole
+    titleButton.isHidden = !opensWhole
+    if opensWhole { titleButton.title = title }
+    titleButton.accessibilityIdentifier = "piratic.rowTitle.\(id)"
+    titles.setCustomSpacing(opensWhole ? TVPageTitleButton.chevronRoom : UIStackView.spacingUseDefault,
+                            after: titleLabel)
     countLabel.text = count
     countLabel.isHidden = count == nil
     accessibilityLabel = count.map { "\(title), \($0)" } ?? title
@@ -1410,12 +1514,20 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// other side of it, so neither catches a move from the tab bar or the sidebar.
   /// - Parameters:
   ///   - cardsFocused: focus is on a card of this header's own section.
+  ///   - headerFocused: focus is in this header, on a pill or on the title.
   ///   - returnCard: the card Down from a pill goes to; nil unless a pill has focus.
-  func updateFocusGuides(cardsFocused: Bool, returnCard: UIView?) {
-    pillsGuide.preferredFocusEnvironments = actionCells
-    pillsGuide.isEnabled = cardsFocused && !actionCells.isEmpty
-    cardsGuide.preferredFocusEnvironments = returnCard.map { [$0] } ?? []
-    cardsGuide.isEnabled = returnCard != nil
+  func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returnCard: UIView?) {
+    let spansRow = opensWhole && actionCells.isEmpty
+    NSLayoutConstraint.deactivate(spansRow ? guideToPills : guideToTitle)
+    NSLayoutConstraint.activate(spansRow ? guideToTitle : guideToPills)
+    pillsGuide.preferredFocusEnvironments = opensWhole ? [titleButton] : actionCells
+    pillsGuide.isEnabled = cardsFocused && (opensWhole || !actionCells.isEmpty)
+    for guide in [cardsGuide, rowGuide] {
+      guide.preferredFocusEnvironments = returnCard.map { [$0] } ?? []
+    }
+    cardsGuide.isEnabled = returnCard != nil && !opensWhole
+    rowGuide.isEnabled = returnCard != nil && opensWhole
+    titleButton.isReachable = opensWhole && (cardsFocused || headerFocused)
   }
 
   /// The Search filter pill's size: same cell, same measured width, same height.
