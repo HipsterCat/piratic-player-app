@@ -7,9 +7,11 @@
     "mac"
   ],
   "ru": [
-    "В окне серии можно сразу отметить просмотр, а оценка переехала в меню «…»"
+    "В окне серии можно сразу отметить просмотр, а оценка переехала в меню «…»",
+    "Комментарии к серии собраны в один список, а не разделены по сервисам"
   ],
   "en": [
-    "Mark an episode as watched right in its info; rating it has moved to the “…” menu"
+    "Mark an episode as watched right in its info; rating it has moved to the “…” menu",
+    "Comments on an episode are one list instead of one per service"
   ]
 }

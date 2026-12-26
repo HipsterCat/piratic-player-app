@@ -827,20 +827,24 @@ public struct ReviewCounters: View {
   let review: ReviewPresentation
   /// A list's cards and rows: only the reactions someone has left.
   let countedOnly: Bool
+  /// A comment's whole line: the replies at its start, the votes at its end.
+  let spread: Bool
 
-  public init(review: ReviewPresentation, countedOnly: Bool = false) {
+  public init(review: ReviewPresentation, countedOnly: Bool = false, spread: Bool = false) {
     self.review = review
     self.countedOnly = countedOnly
+    self.spread = spread
   }
 
   @Environment(\.dynamicTypeSize) private var typeSize
 
   public var body: some View {
     let layout = typeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 6))
+      ? AnyLayout(VStackLayout(alignment: spread ? .leading : .trailing, spacing: 6))
       : AnyLayout(HStackLayout(spacing: 10))
     return layout {
       ForEach(countedOnly ? review.countedCounters : review.counters) { counter in
+        if spread, counter.kind != .replies, !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
         HStack(spacing: counter.kind == .votes ? 6 : 4) {
           if let leading = counter.leadingSymbol {
             Image(systemName: leading)

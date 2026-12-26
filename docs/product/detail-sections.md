@@ -360,6 +360,12 @@ check. One has its words, the other is a circle with its glyph, as in the hero: 
 the episode is watched, then «Просмотрено». A press on the check marks this episode alone, a second
 one takes the mark off. «Оценить» is in the sheet's «…».
 
+## The comments in an episode's Info (Sasha, 2026-12-26)
+
+One «Комментарии» for every service that has them (MyShows, soap4.me now), the most liked first and
+no service in the title. Five in the sheet, a line between them, no faces; the replies stand at the
+start of a comment's last line, the votes at its end. The header opens the whole list, with faces.
+
 ## A season's Info (Sasha, 2026-12-25)
 
 A season opens in the same tabbed popup as an episode («думал это будет шитом как и все»), never on

@@ -4807,12 +4807,8 @@ struct EpisodeInfoPopupContent: View {
                            .compactMap { $0 }.joined(separator: " · "))
       }
 
-      if let myShows = content.myShows, !myShows.comments.isEmpty {
-        EpisodeMyShowsComments(info: myShows)
-      }
-
-      if let soap4me = content.soap4me, !soap4me.comments.isEmpty {
-        EpisodeSoap4meComments(info: soap4me)
+      if let comments = EpisodeComments(myShows: content.myShows, soap4me: content.soap4me) {
+        comments
       }
 
       if !content.audioLines.isEmpty {
@@ -5281,37 +5277,38 @@ struct EpisodeFramesRow: View {
   }
 }
 
-/// MyShows' viewers on the episode, the most liked first, as MyShows sorts them.
-private struct EpisodeMyShowsComments: View {
-  let info: MyShowsEpisodeInfo
-  var body: some View {
-    EpisodeComments(title: String(localized: "MediaItem_MyShowsComments"),
-                    count: max(info.commentsCount, info.comments.count),
-                    comments: info.comments, replies: info.replies, page: info.page)
-  }
-}
-
-/// soap4.me's viewers on the episode, the best rated first (Sasha, 2026-11-29). Their page
-/// opens for subscribers only, so no link.
-private struct EpisodeSoap4meComments: View {
-  let info: Soap4meEpisodeInfo
-  var body: some View {
-    EpisodeComments(title: String(localized: "MediaItem_Soap4meComments"),
-                    count: max(info.commentsCount, info.comments.count),
-                    comments: info.comments, replies: [:], page: nil)
-  }
-}
-
 /// A few comments under the app's own section header — the title, its count, a chevron
 /// (Sasha, 2026-12-01: the header was as big as the episode's name). The header opens all
 /// of them: pushed in the sheet on iPhone and iPad, so ✕ turns into Back and the bar says
 /// what is shown; a sheet of its own on the Mac. tvOS has no second layer: all of them here.
+/// One list of every service, the most liked first, with no service in its title (Sasha,
+/// 2026-12-26: «не надо делить… мол майшоус только»). Lines between the comments, no faces:
+/// those are in the whole list.
 private struct EpisodeComments: View {
-  let title: String
+  private let title = String(localized: "MediaItem_EpisodeComments")
   let count: Int
   let comments: [Review]
+  /// MyShows' own, by its comments' ids.
   let replies: [Int: [Review]]
+  /// The episode's comments on MyShows. soap4.me's page opens for subscribers only.
   let page: URL?
+
+  init?(myShows: MyShowsEpisodeInfo?, soap4me: Soap4meEpisodeInfo?) {
+    let myShows = myShows.flatMap { $0.comments.isEmpty ? nil : $0 }
+    let soap4me = soap4me.flatMap { $0.comments.isEmpty ? nil : $0 }
+    let all = (myShows?.comments ?? []) + (soap4me?.comments ?? [])
+    guard !all.isEmpty else { return nil }
+    comments = all.enumerated().sorted {
+      let (first, second) = (Self.liked($0.element), Self.liked($1.element))
+      return first == second ? $0.offset < $1.offset : first > second
+    }.map(\.element)
+    count = max(myShows?.commentsCount ?? 0, myShows?.comments.count ?? 0)
+      + max(soap4me?.commentsCount ?? 0, soap4me?.comments.count ?? 0)
+    replies = myShows?.replies ?? [:]
+    page = myShows?.page
+  }
+
+  private static func liked(_ comment: Review) -> Int { comment.helpfulVotes - comment.unhelpfulVotes }
 
   /// Comments in the episode's sheet itself; the rest behind the header.
   private static let shownInSheet = 5
@@ -5323,8 +5320,9 @@ private struct EpisodeComments: View {
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.75) {
       header
-      ForEach(shown) { comment in
-        EpisodeCommentRow(comment: comment, replies: replies(of: comment), page: page)
+      ForEach(Array(shown.enumerated()), id: \.element.id) { index, comment in
+        if index > 0 { Divider() }
+        EpisodeCommentRow(comment: comment, replies: replies, page: page, showsAvatar: false)
       }
     }
   }
@@ -5335,10 +5333,6 @@ private struct EpisodeComments: View {
 #else
     Array(comments.prefix(Self.shownInSheet))
 #endif
-  }
-
-  private func replies(of comment: Review) -> [Review] {
-    comment.sourceId.flatMap { replies[$0] } ?? []
   }
 
   private var sectionHeader: SectionHeader {
@@ -5388,8 +5382,7 @@ private struct EpisodeComments: View {
 }
 
 #if !os(tvOS)
-/// Every comment fetched, pushed in the episode's sheet: the bar says whose comments they
-/// are, and Back returns to the episode.
+/// Every comment fetched, pushed in the episode's sheet; Back returns to the episode.
 private struct EpisodeCommentsPage: View {
   let title: String
   let comments: [Review]
@@ -5430,9 +5423,7 @@ private struct EpisodeCommentsList: View {
   var body: some View {
     LazyVStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
       ForEach(comments) { comment in
-        EpisodeCommentRow(comment: comment,
-                          replies: comment.sourceId.flatMap { replies[$0] } ?? [],
-                          page: page)
+        EpisodeCommentRow(comment: comment, replies: replies, page: page)
       }
     }
   }
@@ -5444,8 +5435,21 @@ private struct EpisodeCommentsList: View {
 /// with its replies under it.
 private struct EpisodeCommentRow: View {
   let comment: Review
-  var replies: [Review] = []
+  let replies: [Review]
+  /// The episode's comments on the service this one is from.
   let page: URL?
+  let showsAvatar: Bool
+
+  /// - Parameters:
+  ///   - replies: MyShows' for the whole episode, by its comments' ids.
+  ///   - page: MyShows' too.
+  init(comment: Review, replies: [Int: [Review]], page: URL?, showsAvatar: Bool = true) {
+    let isMyShows = comment.source == .myShows
+    self.comment = comment
+    self.replies = isMyShows ? comment.sourceId.flatMap { replies[$0] } ?? [] : []
+    self.page = isMyShows ? page : nil
+    self.showsAvatar = showsAvatar
+  }
 
 #if os(macOS)
   @State private var showsWhole = false
@@ -5456,7 +5460,7 @@ private struct EpisodeCommentRow: View {
 
   var body: some View {
 #if os(tvOS)
-    EpisodeCommentView(comment: comment, lineLimit: nil)
+    EpisodeCommentView(comment: comment, lineLimit: nil, showsAvatar: showsAvatar)
 #elseif os(iOS) || os(visionOS)
     NavigationLink {
       ScrollView(.vertical) {
@@ -5472,13 +5476,13 @@ private struct EpisodeCommentRow: View {
         }
       }
     } label: {
-      EpisodeCommentView(comment: comment, lineLimit: Self.previewLines)
+      EpisodeCommentView(comment: comment, lineLimit: Self.previewLines, showsAvatar: showsAvatar)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
 #else
     Button { showsWhole = true } label: {
-      EpisodeCommentView(comment: comment, lineLimit: Self.previewLines)
+      EpisodeCommentView(comment: comment, lineLimit: Self.previewLines, showsAvatar: showsAvatar)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -5523,6 +5527,7 @@ private struct EpisodeCommentRow: View {
 private struct EpisodeCommentView: View {
   let comment: Review
   let lineLimit: Int?
+  var showsAvatar = true
   /// Where the comment is on the web, at the first line's end.
   var pageLink: InfoPopupPageLink? = nil
 
@@ -5532,9 +5537,11 @@ private struct EpisodeCommentView: View {
   var body: some View {
     let presentation = ReviewPresentation(comment, locale: locale)
     HStack(alignment: .top, spacing: 10) {
-      CastAvatarView(name: comment.author, photoURL: comment.authorAvatar,
-                     style: .circle, diameter: avatarDiameter)
-        .accessibilityHidden(true)
+      if showsAvatar {
+        CastAvatarView(name: comment.author, photoURL: comment.authorAvatar,
+                       style: .circle, diameter: avatarDiameter)
+          .accessibilityHidden(true)
+      }
       VStack(alignment: .leading, spacing: 4) {
         byline
         // One paragraph, Markdown read: a comment that opens with blank lines left an
@@ -5547,7 +5554,7 @@ private struct EpisodeCommentView: View {
           .fixedSize(horizontal: false, vertical: true)
         // A row of the list leaves out reactions nobody has left (Sasha, 2026-12-25).
         if lineLimit == nil ? presentation.hasCounters : presentation.hasCountedCounters {
-          ReviewCounters(review: presentation, countedOnly: lineLimit != nil)
+          ReviewCounters(review: presentation, countedOnly: lineLimit != nil, spread: true)
             .font(InfoPopupMetrics.captionFont)
             .foregroundStyle(.secondary)
             .padding(.top, 2)
