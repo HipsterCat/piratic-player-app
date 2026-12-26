@@ -312,7 +312,9 @@ of a download, «Загружено» as a list.
   of seasons and episodes, the badges, the rail, Play or the next episode.
 - «Свернуть все» / «Развернуть все» is in the bar's top right corner when there is more than one
   season, the close button across from it; the download picker's too. No «Перейти к…» (Sasha, 2026-12-25).
-- No following from the list: one follows a series, not an episode (Sasha, 2026-12-25).
+- No «Подписаться» in an episode's menu on the series page, in the list or the rail: one follows a
+  series, not an episode. A card that stands for the series elsewhere (Continue Watching) keeps it
+  (Sasha, 2026-12-26).
 - It opens from the season line: «…» on the iPhone, a button of its own on iPad and Mac.
 
 ## Episode ratings (Sasha, 2026-12-23)

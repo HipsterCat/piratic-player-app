@@ -630,7 +630,7 @@ struct MainView: View {
   private var capsuleRow: MediaCapsuleRow? {
     guard let capsules = catalog.service?.capsules, !capsules.isEmpty else { return nil }
     return MediaCapsuleRow(capsules: capsules.map {
-      .init(id: $0.id, title: $0.title, image: Image(decorative: $0.picture), destination: $0.route)
+      .init(id: $0.id, title: $0.title, image: $0.image, destination: $0.route)
     }, afterRow: HomeCatalog.continueWatchingRowID)
   }
 

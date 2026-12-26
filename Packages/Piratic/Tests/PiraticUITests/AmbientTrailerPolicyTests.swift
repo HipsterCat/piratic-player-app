@@ -234,3 +234,36 @@ final class AmbientTrailerURLTests: XCTestCase {
     XCTAssertFalse(AmbientTrailerURL.isExpired(URL(string: "https://cdn.example/a.m3u8")!))
   }
 }
+
+final class AmbientTrailerReserveTests: XCTestCase {
+
+  private func enough(_ ahead: Double, of remaining: Double, in seconds: Double) -> Bool {
+    AmbientTrailerReserve.isEnough(ahead: ahead, remaining: remaining, loadingFor: seconds)
+  }
+
+  func testNothingLoadedIsNeverEnough() {
+    XCTAssertFalse(enough(0, of: 120, in: 0))
+    XCTAssertFalse(enough(0, of: 0, in: 5))
+  }
+
+  func testSlowLinkWaitsForTheFullReserve() {
+    XCTAssertFalse(enough(10, of: 120, in: 10))
+    XCTAssertFalse(enough(19, of: 120, in: 25))
+    XCTAssertTrue(enough(20, of: 120, in: 25))
+  }
+
+  func testFastLinkStartsSooner() {
+    XCTAssertFalse(enough(5, of: 120, in: 1))
+    XCTAssertTrue(enough(8, of: 120, in: 2))
+  }
+
+  func testShortTrailerNeedsHalf() {
+    XCTAssertFalse(enough(14, of: 30, in: 20))
+    XCTAssertTrue(enough(15, of: 30, in: 20))
+  }
+
+  func testUnknownLengthNeedsTheFullReserve() {
+    XCTAssertFalse(enough(12, of: .nan, in: 20))
+    XCTAssertTrue(enough(20, of: .nan, in: 20))
+  }
+}
