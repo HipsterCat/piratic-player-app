@@ -669,8 +669,9 @@ struct EpisodeCardStylePreview: View {
 }
 #endif
 
-/// Finder's Settings › Sidebar: a tick per place, the same value the sidebar's own Edit
-/// writes (`SectionVisibilityStore`). On iPhone, which has no sidebar, the tabs. Then the
+/// Finder's Settings › Sidebar: a tick per place, the same value the iPad sidebar's own Edit
+/// writes (`SectionVisibilityStore`). On the Mac this is the only place to tick them, and what
+/// cannot be hidden is listed with a dimmed tick (Sasha, 2026-12-26). On iPhone, which has no sidebar, the tabs. Then the
 /// Home, Movies and Series sections, which are what those places open on.
 struct SidebarSettingsPane: View {
   @ObservedObject private var store = SectionVisibilityStore.shared
@@ -692,9 +693,17 @@ struct SidebarSettingsPane: View {
   var body: some View {
     Form {
       if SettingsCategory.hasSidebar {
+#if os(macOS)
+        // In the sidebar's own order.
+        Section { alwaysShownRow("Home".localized, systemImage: HomeGlyph.outline) }
+        placesSection(.library, header: "Library")
+        placesSection(.browse, header: "Catalog")
+        placesSection(.services, header: "SidebarServices")
+#else
         placesSection(.services, header: "SidebarServices")
         placesSection(.browse, header: "Catalog")
         placesSection(.library, header: "Library")
+#endif
       } else {
         // iPhone has no sidebar to edit: the services its «Главная ⌄» menu lists.
         placesSection(.services, header: "SidebarServices")
@@ -704,7 +713,7 @@ struct SidebarSettingsPane: View {
     .formStyle(.grouped)
   }
 
-  /// Where there is a sidebar the services are dragged in its own Edit.
+  /// Where there is a sidebar the services are dragged in it.
   private func movesServices(_ group: SidebarPlace.Group) -> Bool {
     group == .services && !SettingsCategory.hasSidebar
   }
@@ -724,6 +733,22 @@ struct SidebarSettingsPane: View {
     }
   }
 
+#if os(macOS)
+  /// A row the sidebar always has: its tick is on and dimmed.
+  private func alwaysShownRow(_ title: String, systemImage: String) -> some View {
+    Toggle(isOn: .constant(true)) {
+      Label {
+        Text(verbatim: title)
+      } icon: {
+        Image(glyph: systemImage).foregroundStyle(.tint)
+          .frame(width: SettingsLeadingIcon.width, alignment: .center)
+      }
+    }
+    .toggleStyle(.checkbox)
+    .disabled(true)
+  }
+#endif
+
   private func placesSection(_ group: SidebarPlace.Group, header: LocalizedStringKey) -> some View {
     let move: ((IndexSet, Int) -> Void)? = movesServices(group) ? { moveServices(from: $0, to: $1) } : nil
     return Section {
@@ -742,6 +767,10 @@ struct SidebarSettingsPane: View {
         }
 #if os(macOS)
         .toggleStyle(.checkbox)
+        // The bookmark folders come after «Недосмотрено» in the sidebar; one row for them all.
+        if place == .unfinished {
+          alwaysShownRow("Bookmarks".localized, systemImage: "bookmark")
+        }
 #endif
       }
       .onMove(perform: move)

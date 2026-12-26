@@ -50,7 +50,7 @@ struct TabsNavigationView: View {
     hasSource || place.worksWithoutSource
   }
 
-  /// Ticked in the sidebar's Edit; without a source the places TMDB fills start ticked.
+  /// Ticked in Settings or the iPad sidebar's Edit; without a source the places TMDB fills start ticked.
   private func isShown(_ place: SidebarPlace) -> Bool {
     sectionStore.isSidebarPlaceVisible(place, withoutSource: !hasSource)
   }
@@ -108,12 +108,9 @@ struct TabsNavigationView: View {
   /// умолчанию подборки»), not remembered; opened only by the arrow, or at launch when a
   /// subcategory is the restored selection, so the selected row is never hidden.
   @State private var collectionsExpanded = false
-  /// The section header under the pointer: its accessory (Edit menu, New Folder) shows
-  /// only then, as Finder's and Music's header controls do (Sasha, 2026-11-30).
-  @State private var hoveredSidebarHeader: String?
-  /// The section whose Edit is on: its places all listed, each with a checkbox, as
-  /// Music's and TV's «Edit» (Sasha, 2026-11-30).
-  @State private var sidebarEditing: SidebarPlace.Group?
+  /// The pointer is over «Библиотека»'s header: New Folder shows only then, as Finder's
+  /// header controls do (Sasha, 2026-11-30).
+  @State private var libraryHeaderHovered = false
 #endif
 #if os(tvOS)
   /// Settings › Вкладки и Главная › Навигация: top tab bar (default) or the system
@@ -295,7 +292,7 @@ struct TabsNavigationView: View {
     guard hasSource || tab == .home
             || SidebarPlace.allCases.contains(where: { $0.tab == tab.stackTab && $0.worksWithoutSource }) else { return }
 #if os(macOS)
-    // A place unticked in the sidebar's Edit is not come back to; on the top-bar shell,
+    // A place unticked in Settings › Боковое меню is not come back to; on the top-bar shell,
     // nor is one the bar has no tab for (Downloads, a Library row, a folder).
     guard sectionStore.isSidebarTabVisible(tab, withoutSource: !hasSource) else { return }
     guard !Self.isGuestOnlyPlace(tab, hasSource: hasSource) else { return }
@@ -594,17 +591,18 @@ struct TabsNavigationView: View {
             }
           }
         } header: {
-          macSidebarHeader("Catalog".localized, group: .browse)
+          Text("Catalog".localized)
         }
 
-        // Every service's own page; Edit ticks them and drags them into order (Sasha, 2026-12-25).
+        // Every service's own page, dragged into order right here, as Finder's rows are
+        // (Sasha, 2026-12-25); which of them show is ticked in Settings › Боковое меню.
         Section {
           ForEach(sidebarRows(.services)) { place in
             macSidebarRow(place)
           }
-          .onMove(perform: sidebarEditing == .services ? { moveServices(from: $0, to: $1) } : nil)
+          .onMove(perform: moveServices)
         } header: {
-          macSidebarHeader("SidebarServices".localized, group: .services)
+          Text("SidebarServices".localized)
         }
       }
       .listStyle(.sidebar)
@@ -742,6 +740,13 @@ struct TabsNavigationView: View {
               initial: true) { _, hasNoPage in
       if hasNoPage { navigationState.selectedTab = .home }
     }
+    // The page of a place just unticked in Settings gives way to Home. Only a place that was
+    // ticked: a hidden one can still be opened from elsewhere (Downloads' toolbar item).
+    .onChange(of: SidebarPlace.available.filter { sectionStore.isSidebarPlaceVisible($0) }) { old, new in
+      guard let place = SidebarPlace.place(for: navigationState.selectedTab),
+            old.contains(place), !new.contains(place) else { return }
+      navigationState.selectBrowseTab(.home)
+    }
     // Signed in, kino.pub's own subcategory rows leave the sidebar: their page is
     // «Подборки» itself.
     .onChange(of: hasSource) { _, signedIn in
@@ -758,9 +763,8 @@ struct TabsNavigationView: View {
   private func sidebarReselect(_ tab: NavigationTabs) {
     guard tab == navigationState.selectedTab else {
       // On macOS 26 a row that sees its own clicks keeps them from the list, so the pick is
-      // made here (probed on 26.7; macOS 27.0's list still gets them). In Edit the click is
-      // the checkbox's.
-      if #unavailable(macOS 27), sidebarEditing == nil { sidebarSelection.wrappedValue = tab }
+      // made here (probed on 26.7; macOS 27.0's list still gets them).
+      if #unavailable(macOS 27) { sidebarSelection.wrappedValue = tab }
       return
     }
     guard sidebarReselectGuard.allows(at: .now) else { return }
@@ -768,11 +772,10 @@ struct TabsNavigationView: View {
   }
 
 #if os(macOS)
-  /// A section's places: the kept ones, or every one while its Edit is on.
+  /// A section's places, those ticked in Settings › Боковое меню. The sidebar has no Edit
+  /// of its own: the rows shifted and lagged as the checkboxes came in (Sasha, 2026-12-26).
   private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    let places = sectionStore.orderedPlaces(in: group).filter(isAvailable)
-    if sidebarEditing == group { return places }
-    return places.filter { isShown($0) }
+    sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && isShown($0) }
   }
 
   /// «Библиотека»: the places, and the bookmark folders after «Недосмотрено». Signed out, the
@@ -800,26 +803,13 @@ struct TabsNavigationView: View {
       }
       ForEach(places.filter { !leading.contains($0) }) { macLibraryRow($0) }
     } header: {
-      macSidebarHeader("Library".localized, pinned: sidebarEditing == .library) {
-        HStack(spacing: 8) {
-          // Mail's «new folder»: the folders are kino.pub's.
-          if hasSource {
-            Button("New Folder", systemImage: "folder.badge.plus") {
-              newFolderName = ""
-              newFolderPrompt = true
-            }
-            .labelStyle(.iconOnly)
-            .help(Text("New Folder".localized))
-          }
-          sidebarEditButton(.library)
-        }
-      }
+      macLibraryHeader
     }
   }
 
   @ViewBuilder
   private func macLibraryRow(_ place: SidebarPlace) -> some View {
-    if place == .unfinished, sidebarEditing != .library {
+    if place == .unfinished {
       // kino.pub's unfinished lists as they are, not the Home row's ranking (2026-11-29).
       // Series / Films under it, as Mail lists its accounts under All Inboxes.
       SidebarKindGroup(title: place.title,
@@ -839,44 +829,20 @@ struct TabsNavigationView: View {
     sectionStore.setServiceOrder(shown: shown)
   }
 
-  /// One row shape in and out of Edit, as the TV app's: the checkbox comes and goes
-  /// before the same label, so the row keeps its identity and nothing is rebuilt.
-  /// The checkbox column lines up with the section header (Sasha, 2026-12-01).
   private func macSidebarRow(_ place: SidebarPlace) -> some View {
-    let editing = sidebarEditing == place.group
-    return HStack(spacing: 6) {
-      if editing {
-        Toggle(place.title, isOn: sidebarPlaceBinding(place))
-          .toggleStyle(.checkbox)
-          .labelsHidden()
-          .tint(.accentColor)
-      }
-      place.label
-      if editing, place.group == .services {
-        Spacer(minLength: 0)
-        Image(systemName: "line.3.horizontal")
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
-      }
-    }
-    .padding(.leading, editing ? Self.sidebarCheckboxOutdent : 0)
-    .badge(editing ? 0 : sidebarBadge(place))
-    .tag(place.tab)
-    .sidebarReselect(place.tab, using: sidebarReselect)
+    place.label
+      .badge(sidebarBadge(place))
+      .tag(place.tab)
+      .sidebarReselect(place.tab, using: sidebarReselect)
   }
 
   /// «Подборки» with its arrow always there, signed in or not (Sasha, 2026-12-05: «давай в
   /// подборках тогда сделаем это стрелкой всегда будет стрелка»): the subcategories the
   /// page's own left column had — TMDB › Франшизы, Trakt › Популярные / В тренде, kino.pub ›
-  /// Популярные / Категории — are rows under it. An arrow in the list is also what moves
-  /// every row's content in; without one (signed out, «Недосмотрено» gone) Edit's checkboxes
-  /// sat against the sidebar's edge. So the arrow stays in Edit too, closed.
+  /// Популярные / Категории — are rows under it.
   private func collectionsSidebarGroup(_ place: SidebarPlace) -> some View {
-    let editing = sidebarEditing == place.group
-    return DisclosureGroup(isExpanded: editing ? .constant(false) : collectionsExpandedBinding) {
-      if !editing {
-        GuestCollectionsSidebarRows(withKinoPub: hasSource, reselect: sidebarReselect)
-      }
+    DisclosureGroup(isExpanded: collectionsExpandedBinding) {
+      GuestCollectionsSidebarRows(withKinoPub: hasSource, reselect: sidebarReselect)
     } label: {
       macSidebarRow(place)
     }
@@ -895,67 +861,33 @@ struct TabsNavigationView: View {
     )
   }
 
-  /// How far a row's content starts in from its section header's text; the TV app's
-  /// checkboxes sit under the header's first letter.
-  private static let sidebarCheckboxOutdent: CGFloat = -10
-
-  /// A section header with Music's Edit / Done.
-  private func macSidebarHeader(_ title: String, group: SidebarPlace.Group) -> some View {
-    macSidebarHeader(title, pinned: sidebarEditing == group) { sidebarEditButton(group) }
-  }
-
-  private func sidebarEditButton(_ group: SidebarPlace.Group) -> some View {
-    Button(sidebarEditing == group ? "Done".localized : "Edit".localized) {
-      // No animation: the TV app swaps straight to Edit; animated, the list
-      // faded every row out and back in.
-      var instant = Transaction()
-      instant.disablesAnimations = true
-      withTransaction(instant) { sidebarEditing = sidebarEditing == group ? nil : group }
-    }
-  }
-
-  /// The section's name, and its accessory at the trailing end only while the pointer is
-  /// over the header, drawn in the header's own style: plain, secondary, no button chrome.
-  /// `pinned` keeps it shown regardless (Done, while editing).
-  private func macSidebarHeader(_ title: String, pinned: Bool = false,
-                                @ViewBuilder accessory: () -> some View) -> some View {
-    let hovered = pinned || hoveredSidebarHeader == title
-    return HStack {
-      Text(title)
+  /// «Библиотека»'s name, and Mail's «new folder» at the trailing end (the folders are
+  /// kino.pub's) only while the pointer is over the header, drawn in the header's own style:
+  /// plain, secondary, no button chrome.
+  private var macLibraryHeader: some View {
+    HStack {
+      Text("Library".localized)
       Spacer()
-      accessory()
+      if hasSource {
+        Button("New Folder", systemImage: "folder.badge.plus") {
+          newFolderName = ""
+          newFolderPrompt = true
+        }
+        .labelStyle(.iconOnly)
+        .help(Text("New Folder".localized))
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
-        .opacity(hovered ? 1 : 0)
-        .allowsHitTesting(hovered)
+        .opacity(libraryHeaderHovered ? 1 : 0)
+        .allowsHitTesting(libraryHeaderHovered)
+      }
     }
-    // The header runs to the column's edge; the accessory sits in from it.
+    // The header runs to the column's edge; the button sits in from it.
     .padding(.trailing, 8)
     .contentShape(Rectangle())
-    .onHover { inside in
-      if inside {
-        hoveredSidebarHeader = title
-      } else if hoveredSidebarHeader == title {
-        hoveredSidebarHeader = nil
-      }
-    }
-    // A touch has no hover: a finger's tap on the header shows its accessory without
-    // pressing it, and it stays until another header is tapped or the pointer comes back
-    // (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
-    .onDirectTouchTap { hoveredSidebarHeader = title }
-  }
-
-  private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {
-    Binding(
-      get: { isShown(place) },
-      set: { visible in
-        sectionStore.setSidebarPlaceVisible(visible, place)
-        // The page of a place just hidden gives way to Home.
-        if !visible, SidebarPlace.place(for: navigationState.selectedTab) == place {
-          navigationState.selectBrowseTab(.home)
-        }
-      }
-    )
+    .onHover { libraryHeaderHovered = $0 }
+    // A touch has no hover: a finger's tap on the header shows the button without pressing
+    // it (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
+    .onDirectTouchTap { libraryHeaderHovered = true }
   }
 #endif
 
