@@ -60,17 +60,29 @@ final class RememberedTitle: PlaybackTitle {
   func prepare(from sourceID: String, kinoSeason: Int?) async {
     guard DetailsEnrichmentPreferences.metadataFetchingEnabled else { return }
     var asking = MediaIdentity(mediaItem: mediaItem)
-    if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) { asking = linked }
+    if let external {
+      // Its stand-in id says nothing to the worker or a server; its TMDB id does.
+      asking = asking.withLinked(imdb: asking.imdb, tmdb: external.tmdbKey)
+    } else if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
+      asking = linked
+    }
     identity = asking
     async let copy: Void = findCopy(on: sourceID, identity: asking)
     if let kinoSeason {
       await loadOfficialMetadata(asking, sourceID: sourceID)
       await ensureSeasonSchedule(kinoSeason)
+    } else if external != nil, asking.imdb == nil {
+      // A server may know the film by its IMDb id alone.
+      await loadOfficialMetadata(asking, sourceID: sourceID)
     }
     await copy
     // The episode's numbers came with more of the title's ids.
     if MediaServers.sourceIDs.contains(sourceID), resolver.serverTitles.isEmpty { await resolver.findServerTitles() }
-    if sourceID == "soap4me" { await resolver.findSoap4meFiles() }
+    if sourceID == "soap4me" {
+      // Its answer about the series can be older than the series there: «Где смотреть» knows.
+      if asking.isSeries, resolver.soap4meID == nil { watchOffers = await offers(asking) }
+      await resolver.findSoap4meFiles()
+    }
   }
 
   /// A place of the viewer's own server: its copy is known, nothing is looked up. The
@@ -109,9 +121,14 @@ final class RememberedTitle: PlaybackTitle {
     // A series is found by its id (`loadOfficialMetadata`), a film through the owner's
     // worker by the title's ids; the viewer's own account wants soap4.me's film id.
     guard !identity.isSeries, Soap4meAccount.shared.isSignedIn else { return }
-    watchOffers = await metadataService.whereToWatch?.offers(
+    watchOffers = await offers(identity)
+  }
+
+  /// Russia's list, whatever country Settings name: soap4.me is only there.
+  private func offers(_ identity: MediaIdentity) async -> [WatchOffer]? {
+    await metadataService.whereToWatch?.offers(
       WatchQuery(item: mediaItem, kinopub: isExternal ? nil : mediaItem.id, identity: identity, metadata: externalMetadata,
-                 country: WhereToWatchPreferences.country))
+                 country: "RU"))
   }
 
   private func loadOfficialMetadata(_ identity: MediaIdentity, sourceID: String) async {

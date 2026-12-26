@@ -38,6 +38,7 @@ public struct FallbackRemoteImage: View {
   private let keepsImageWhileReloading: Bool
   private let paintsFromMemory: Bool
   private let standIns: [URL]
+  private let paintsAnySize: Bool
   private let fadesInFetched: Bool
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
@@ -55,6 +56,8 @@ public struct FallbackRemoteImage: View {
   /// `standIns` (with `paintsFromMemory`): the candidates that may stand in from memory while
   /// the better ones are asked. Pictures of the same thing only (the stills of one episode):
   /// a series backdrop under an episode would be another picture first.
+  /// `paintsAnySize` (with `paintsFromMemory`): until the picture is decoded at this size, the
+  /// one in memory at any other stands in (a blurred page over the card's own poster).
   /// `fadesInFetched` (with `paintsFromMemory`): a picture that had to be fetched still
   /// fades in over nothing — only the one already in memory paints at once.
   /// `onFailed`: every candidate failed, or there was none. It may be only for now (a
@@ -67,6 +70,7 @@ public struct FallbackRemoteImage: View {
               keepsImageWhileReloading: Bool = false,
               paintsFromMemory: Bool = false,
               standIns: [URL] = [],
+              paintsAnySize: Bool = false,
               fadesInFetched: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onMissing: (() -> Void)? = nil,
@@ -78,6 +82,7 @@ public struct FallbackRemoteImage: View {
     self.keepsImageWhileReloading = keepsImageWhileReloading
     self.paintsFromMemory = paintsFromMemory
     self.standIns = standIns
+    self.paintsAnySize = paintsAnySize
     self.fadesInFetched = fadesInFetched
     self.onLoaded = onLoaded
     self.onFailed = onFailed
@@ -172,7 +177,8 @@ public struct FallbackRemoteImage: View {
   @MainActor
   private var cachedImage: Image? {
     guard decodeSize.width > 1, decodeSize.height > 1 else { return nil }
-    return Self.paintable(urls, size: decodeSize, resizeMode: resizeMode, standIns: standIns)
+    let sized = Self.paintable(urls, size: decodeSize, resizeMode: resizeMode, standIns: standIns)
+    return (sized ?? (paintsAnySize ? urls.lazy.compactMap(Artwork.anyCachedImage(for:)).first : nil))
       .map(Image.init(platformImage:))
   }
 

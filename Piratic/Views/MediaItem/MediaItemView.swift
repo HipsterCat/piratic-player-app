@@ -554,9 +554,8 @@ struct MediaItemView: View {
 #endif
         } else if !itemModel.hero.itemLoaded && !itemModel.hasPaintedItem {
 #if !os(tvOS)
-          LoadingIndicatorView(delay: .milliseconds(700))
-            // Black on the black page in the light theme otherwise.
-            .modifier(ForcedDarkScheme(isOn: usesBlurredBackdrop))
+          // Black on the black page in the light theme otherwise.
+          LoadingIndicatorView(delay: .milliseconds(700), isOverDark: usesBlurredBackdrop)
 #endif
         }
       }
@@ -643,6 +642,10 @@ struct MediaItemView: View {
             ToolbarItem(placement: .primaryAction) {
               bellToolbarButton
             }
+          }
+          // Once a source is known to have the title: a bar item that starts empty stays empty.
+          if barCarriesDownload, itemModel.downloadPhase != nil {
+            HeroDownloadToolbarItem(phase: itemModel.heroPhase) { downloadToolbarButton }
           }
           ToolbarItem(placement: .primaryAction) {
             externalOverflowMenu
@@ -1053,7 +1056,7 @@ struct MediaItemView: View {
   @ViewBuilder
   private var downloadToolbarButton: some View {
     if let phase = itemModel.downloadPhase {
-      let isSeries = itemModel.hero.mediaItem.isSeries && !(itemModel.hero.mediaItem.seasons ?? []).isEmpty
+      let isSeries = opensDownloadSheet
       if phase == .downloaded, !isSeries {
         Menu {
           Button(role: .destructive) {
@@ -1076,6 +1079,11 @@ struct MediaItemView: View {
           }
         } label: {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
+        }
+        .contextMenu {
+          if !isSeries, phase == .idle {
+            DownloadFromMenu(model: itemModel) { itemModel.startCurrentDownload(from: $0) }
+          }
         }
       }
     }
@@ -1430,7 +1438,7 @@ struct MediaItemView: View {
                             // starts at once.
                             onDownload: { downloadPressed() },
                             onPauseDownload: {
-                              if itemModel.hero.mediaItem.isSeries { showsDownloadSheet = true }
+                              if opensDownloadSheet { showsDownloadSheet = true }
                               else { itemModel.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
@@ -1438,6 +1446,8 @@ struct MediaItemView: View {
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
                             onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
+                            downloadSources: itemModel.downloadSources,
+                            onDownloadFrom: { itemModel.startCurrentDownload(from: $0) },
                             onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
                             onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
@@ -1648,9 +1658,13 @@ struct MediaItemView: View {
 #endif
   }
 
+  private var opensDownloadSheet: Bool {
+    itemModel.hero.mediaItem.isSeriesTitle && !itemModel.downloadSeasons.isEmpty
+  }
+
   /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
   private func downloadPressed() {
-    if itemModel.hero.mediaItem.isSeries, !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
+    if opensDownloadSheet {
       showsDownloadSheet = true
     } else {
       itemModel.startCurrentDownload()
@@ -1976,6 +1990,8 @@ struct MediaItemView: View {
                     onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
                       itemModel.downloadEpisode(episode, in: season)
                     },
+                    downloadSources: itemModel.downloadSources,
+                    onDownloadEpisodeFrom: { itemModel.downloadEpisode($0, in: $1, from: $2) },
                     seasonPosters: { [itemModel] number in
                       await itemModel.seasonPosters(number)
                     },
@@ -2140,6 +2156,7 @@ struct MediaItemView: View {
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
                                    playsInApp: { itemModel.resolver.playsSoap4meInApp($0) || itemModel.resolver.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in await playServiceInApp(offer) },
+                                   lacksEpisode: { $0.provider.id == "soap4me" && soap4meLacksRowEpisode },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                    servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
@@ -2875,11 +2892,7 @@ struct MediaItemView: View {
     line.range = copy.range
     // The voice `MediaServers.video` asks for.
     let voice = copy.voice(picked: VersionSourceMemory.voice(for: titleID), languages: PlaybackLanguageList.languages(.audio))
-    if let name = voice?.name {
-      line.say(OpeningVoice(label: name, language: voice?.language))
-    } else {
-      line.say(voice?.language.map { OpeningVoice(language: OpeningVoice.shortLanguage($0)) })
-    }
+    line.say(copy.openingVoice(voice))
     return line
   }
 
@@ -3136,6 +3149,11 @@ struct MediaItemView: View {
     _ = ExternalPlaybackChanges.shared.revision
     var sources: [ConnectedSource] = []
     let isSeries = itemModel.hero.mediaItem.isSeriesTitle
+    let kept = itemModel.downloadedVideos
+    // A film on the device plays from it, whether its source answers or not.
+    if !isSeries, let film = kept.first, let id = VersionSourceMemory.id(forSourceKey: film.sourceKey) {
+      return ConnectedSource(id: id, play: { showExternalPlayer(film) })
+    }
     for title in itemModel.resolver.serverTitles {
       let offer = WatchOffer.server(title.source.kind)
       let id = offer.provider.id
@@ -3158,6 +3176,19 @@ struct MediaItemView: View {
     } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
               itemModel.resolver.playsSoap4meInApp(offer) {
       sources.append(ConnectedSource(id: "soap4me", play: { playResolved(await resolveServiceInApp(offer)) }))
+    }
+    // No source answers: what of the series is on the device.
+    if isSeries, sources.isEmpty {
+      let videos = Dictionary(kept.compactMap { video in
+        video.officialEpisode.map { (Soap4meSource.episodeKey(season: $0.season, episode: $0.episode), video) }
+      }, uniquingKeysWith: { first, _ in first })
+      let last = ExternalTitleProgress.last(titleID: itemModel.hero.mediaItem.id)
+      if let next = PlaybackResolver.episodeToPlay(in: Array(videos.keys), last: last),
+         let video = videos[Soap4meSource.episodeKey(season: next.season, episode: next.episode)],
+         let id = VersionSourceMemory.id(forSourceKey: video.sourceKey) {
+        return ConnectedSource(id: id, episode: EpisodeNumbers(season: next.season, episode: next.episode),
+                               play: { showExternalPlayer(video) })
+      }
     }
     let last = VersionSourceMemory.last(for: itemModel.hero.mediaItem.id)
     return sources.first { $0.id == last } ?? sources.first
@@ -3201,6 +3232,14 @@ struct MediaItemView: View {
   }
 
 #if !os(tvOS)
+  /// soap4.me has the series but not the episode its card would open.
+  private var soap4meLacksRowEpisode: Bool {
+    let resolver = itemModel.resolver
+    guard itemModel.hero.mediaItem.isSeriesTitle, resolver.canPlayFromSoap4me, !resolver.soap4meFiles.isEmpty,
+          let next = whereToWatchRowEpisode else { return false }
+    return resolver.soap4meDefaultFile(season: next.season, episode: next.episode) == nil
+  }
+
   /// The page's «Где смотреть» cards' sources: the popup's rows for what Play opens.
   private var whereToWatchRowSources: [VersionSource] {
     guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
@@ -3362,7 +3401,13 @@ struct MediaItemView: View {
   /// only when soap4.me has that episode; else its number is named, never another episode
   /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
   private func resolveSoap4meSeries() async -> PlaybackAlternatives.Outcome {
+    await itemModel.resolver.soap4meFilesLoad?.value
+    // The list never came, or the viewer signed in on this page: asked now.
+    if itemModel.resolver.soap4meFiles.isEmpty { await itemModel.resolver.findSoap4meFiles() }
     guard let (season, episode) = await itemModel.resolver.soap4meEpisodeToPlay() else {
+      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
+    }
+    guard !itemModel.resolver.soap4meFiles.isEmpty else {
       return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
     }
     guard itemModel.resolver.soap4meDefaultFile(season: season, episode: episode) != nil else {
@@ -3641,9 +3686,18 @@ struct MediaItemBlurredBackdrop: View {
       ZStack {
         Color.black
         ZStack {
+          // A card whose picture had not come yet opened a black page: the colours it is known
+          // by, then its smallest copy, which a slow line brings long before the poster.
+          if let colors = placeholder.flatMap(Artwork.colors(for:)) ?? cardColors {
+            ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+          }
+          if let placeholder, Artwork.anyCachedImage(for: placeholder) == nil,
+             let small = Artwork.smallestURL(for: placeholder) {
+            FallbackRemoteImage(urls: [small], contentMode: .fill, size: Self.buffer)
+          }
           if let placeholder, urls.first != placeholder {
             FallbackRemoteImage(urls: [placeholder], contentMode: .fill, size: Self.buffer,
-                                paintsFromMemory: true)
+                                paintsFromMemory: true, paintsAnySize: true)
           }
           // Over the poster, a fetched picture fades in rather than cutting (the colour
           // jump was visible on the 2026-12-03 recording).

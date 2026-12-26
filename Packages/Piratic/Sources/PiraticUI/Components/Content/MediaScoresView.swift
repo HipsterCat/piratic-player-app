@@ -534,7 +534,7 @@ public struct MediaScoresView: View {
       return scores.detailLine(deduplicateAgainstAggregate: deduplicateAgainstAggregate)
     }
     let ranked = scores.heroScores(deduplicateAgainstAggregate: deduplicateAgainstAggregate)
-    guard sortByVotes else {
+    guard sortByVotes || scores.service != nil else {
       // Stable source order (IMDb → Kinopoisk → TMDB → kino.pub), still skipping empties.
       let order = ranked.map(\.source)
       return scores.allItems.filter { order.contains($0.source) }

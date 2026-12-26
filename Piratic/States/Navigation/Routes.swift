@@ -48,7 +48,8 @@ enum Route: Hashable {
   /// `path` is the list (`trending/all/week`, `discover/tv?…`), `coming` keeps only what
   /// is still to come (`HomeCatalog.guestShown`). `fromRow`: a row's «see all», which opens
   /// in the row's order whatever Sort was last picked elsewhere (Sasha, 2026-12-23).
-  case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false)
+  /// `scoredBy`: opened from that service's page, so with its scores.
+  case tmdbList(path: String, title: String, coming: Bool, fromRow: Bool = false, scoredBy: ServicePage? = nil)
   /// A studio's, a TV network's, a genre's, a theme's or a country's own page.
   case hub(CatalogHub)
   /// A genre's shelves from every service.
@@ -181,11 +182,12 @@ enum Route: Hashable {
       hasher.combine(shortcut)
       hasher.combine(filter)
       hasher.combine(title)
-    case .tmdbList(let path, _, let coming, let fromRow):
+    case .tmdbList(let path, _, let coming, let fromRow, let scoredBy):
       hasher.combine(25)
       hasher.combine(path)
       hasher.combine(coming)
       hasher.combine(fromRow)
+      hasher.combine(scoredBy)
     case .hub(let hub):
       hasher.combine(31)
       hasher.combine(hub)
@@ -266,8 +268,8 @@ enum Route: Hashable {
       return a == b && atitle == btitle
     case (.shortcutShelf(let a, let af, let atitle), .shortcutShelf(let b, let bf, let btitle)):
       return a == b && af == bf && atitle == btitle
-    case (.tmdbList(let a, _, let ac, let ar), .tmdbList(let b, _, let bc, let br)):
-      return a == b && ac == bc && ar == br
+    case (.tmdbList(let a, _, let ac, let ar, let ascored), .tmdbList(let b, _, let bc, let br, let bscored)):
+      return a == b && ac == bc && ar == br && ascored == bscored
     case (.hub(let a), .hub(let b)):
       return a == b
     case (.serviceGenre(let a), .serviceGenre(let b)):

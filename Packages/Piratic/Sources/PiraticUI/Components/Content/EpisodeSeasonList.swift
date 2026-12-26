@@ -228,10 +228,12 @@ public struct EpisodeBlockList<Row: Identifiable, Top: View, RowContent: View,
   }
 
 #if os(macOS)
-  /// A sheet's first block stands off the bar over it, as iOS's does.
+  /// The first block stands off the bar over it, as iOS's does; on a page as far as the
+  /// blocks stand from each other. The rows over it (`top`) are often empty, so they leave
+  /// no room themselves.
   private func gap(above block: EpisodeListBlock<Row>) -> CGFloat {
     guard block.id == blocks.first?.id else { return EpisodeListMetrics.blockSpacing }
-    return margin == .sheet && Top.self == EmptyView.self ? EpisodeListMetrics.topMargin : 0
+    return margin == .sheet ? EpisodeListMetrics.topMargin : EpisodeListMetrics.blockSpacing
   }
 #endif
 

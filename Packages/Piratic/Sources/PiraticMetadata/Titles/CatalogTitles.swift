@@ -418,8 +418,8 @@ public final class CatalogTitlesClient: Sendable {
       guard let url = request.url else { return nil }
       let suffix = language == "ru-RU" ? "" : "/\(language)"
       // A page kept from an earlier version lacks what its rows gained since (`digital`,
-      // `item_count`, `popularity`) for six hours: a new number asks again.
-      let version = "#4"
+      // `item_count`, `popularity`, an anime site's own score) for six hours: a new number asks again.
+      let version = "#5"
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         // This cache decides how long a page lives; URLSession's own copy would add its hours.
         (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }

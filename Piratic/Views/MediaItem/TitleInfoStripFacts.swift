@@ -217,6 +217,19 @@ struct TitlePlaybackFacts: Equatable {
     return copy
   }
 
+  /// A source's line in «Где смотреть» and «Выберите версию»: the language the viewer listens in
+  /// goes without saying where the studio or the kind of dub is known (Sasha 2026-12-25: «понятно
+  /// что рус но интереснее какая дорожка dub mvo coldfilm»). Another language stays, and so does
+  /// theirs where nothing else is known.
+  @MainActor
+  func namingVoice(own: String? = PlaybackLanguageList.languages(.audio).first) -> TitlePlaybackFacts {
+    guard studio != nil || voicing != nil, let own, languages == [OpeningVoice.shortLanguage(own)].compactMap({ $0 })
+    else { return self }
+    var copy = self
+    copy.languages = []
+    return copy
+  }
+
   /// `voice`'s language, studio and badge, the badge where Settings shows them.
   @MainActor
   mutating func say(_ voice: OpeningVoice?) {

@@ -8,6 +8,8 @@
 //
 
 import Foundation
+import KinoPubBackend
+import PiraticMetadata
 
 /// A picture smaller than the file's own, which the server re-encodes for a slow connection.
 /// No quality at all (nil) is the original.
@@ -144,6 +146,54 @@ extension MediaServerCopy {
       .trimmingCharacters(in: CharacterSet(charactersIn: " -_.·[]()"))
     return name.isEmpty || name.count > 40 ? nil : name
   }
+
+  /// What a file's name says after the title: from its picture or its source on
+  /// («2160p.WEB-DL.H265-ColdFilm»). Nil when it names neither.
+  static func release(from path: String?) -> String? {
+    guard let name = path?.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) else { return nil }
+    let start = #"(?i)(?<![\p{L}\p{N}])(2160p|1080[pi]|720p|576[pi]|480[pi]|4k|uhd|web-?dl|web-?rip|web|blu-?ray|bd-?rip|bdremux|remux|hdtv|hd-?rip|dvd-?rip)(?![\p{L}\p{N}])"#
+    guard let found = name.range(of: start, options: .regularExpression) else { return nil }
+    return String(name[found.lowerBound...])
+      .replacingOccurrences(of: #"\.(mkv|mp4|m4v|mov|avi|ts)$"#, with: "", options: [.regularExpression, .caseInsensitive])
+  }
+
+  /// The voice's language, studio and kind. A track that names no studio takes the one in the
+  /// file's name, where the file has a single Russian dub (Sasha 2026-12-25: «какая дорожка dub
+  /// mvo coldfilm или нет»).
+  func openingVoice(_ voice: Voice?) -> OpeningVoice? {
+    var said = voice?.name.flatMap { OpeningVoice(label: $0, language: voice?.language) }
+      ?? voice?.language.map { OpeningVoice(language: OpeningVoice.shortLanguage($0)) }
+    guard said?.studio == nil, voice?.language == "ru", voice?.isCommentary == false, let release,
+          voice?.name.flatMap({ LampacVoiceLabel.originalLanguage($0) }) == nil,
+          voices.filter({ $0.language == "ru" && !$0.isCommentary }).count == 1 else { return said }
+    said?.studio = Self.studio(inRelease: release)
+    if said?.voicing == nil { said?.voicing = LampacVoiceLabel.kindTag(release) }
+    return said
+  }
+
+  /// A studio Кинопаб knows, named whole in `release`: «Red.Head.Sound», «RedHeadSound».
+  static func studio(inRelease release: String) -> String? {
+    let words = tokens(of: release)
+    let spaced = " " + words.joined(separator: " ") + " "
+    return knownStudios.first { spaced.contains(" \($0.words) ") || words.contains($0.joined) }?.title
+  }
+
+  private static func tokens(of text: String) -> [String] {
+    text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+  }
+
+  /// Longest first: «LineFilm 18+» before «LineFilm». Not where a film came from, which a
+  /// file's name says of its picture.
+  private static let knownStudios: [(title: String, words: String, joined: String)] = {
+    let sources: Set<String> = ["amazon", "itunes", "bluray", "bdcee", "blurayeur", "superbit", "custom", "description",
+                                "totaldvd", "dvdclassic", "yandex"]
+    return VoiceoverAuthor.catalog.compactMap { author in
+      let words = tokens(of: author.title)
+      let joined = words.joined()
+      guard joined.count >= 5, !sources.contains(joined) else { return nil }
+      return (author.title, words.joined(separator: " "), joined)
+    }.sorted { $0.joined.count > $1.joined.count }
+  }()
 }
 
 /// The viewer's picks, on this device alone: a phone's small file is not the Apple TV's.

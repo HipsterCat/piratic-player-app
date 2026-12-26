@@ -27,6 +27,8 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Inside Моё on Apple TV there are as many rows of bookmarks as folders, each with the bookmark symbol
   and the folder's name, and no «Все закладки» beside them; without a folder the one row is «Закладки»
   (Sasha, 2026-12-26). «Не на Кинопабе» stays its own row while it has anything.
+  The list lines up with the collapsed menu above it: symbols centred on the screen's side inset, titles
+  under the menu's title, as in the TV app's Library (Sasha, 2026-12-26).
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.
 
 ## Page
@@ -39,6 +41,12 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
 - The rest: the worker's lists of that service; one with no answer in 8 s is left out,
   but while none has answered the page goes on waiting. No Continue Watching.
+
+- MyAnimeList and Shikimori: cards, the banner and the list a shelf opens show that site's own score
+  in place of IMDb and Kinopoisk (Sasha, 2026-12-25); a title it has not scored, or on Shikimori has
+  under 1000 votes for, keeps the usual ones. The score comes in the list's own answer
+  (`ratings.mal`, `ratings.shikimori`), never by a request per card. The same lists on «Аниме» and
+  Главная keep the usual scores. Code: `ServicePage.score(of:)`, `MediaScores.service`.
 
 ## Главная
 
