@@ -35,12 +35,6 @@ public enum Metrics {
   /// Extra room for Continue Watching / landscape focus lift (wider tiles grow more
   /// in absolute points; poster shelves keep `focusPadding`).
   public static let landscapeFocusPadding: CGFloat = 56
-  /// Apple TV Alerts / Light / Glyph + Title squircle.
-  public static let hudSide: CGFloat = 220
-  public static let hudCornerRadius: CGFloat = 36
-  public static let hudGlyphPointSize: CGFloat = 56
-  public static let hudGlyphTitleSpacing: CGFloat = 16
-  public static let hudContentInset: CGFloat = 28
   /// Bottom status toast (`StatusToast`), Plozz's tvOS metrics.
   public static let toastCornerRadius: CGFloat = 18
   public static let toastVerticalInset: CGFloat = 16

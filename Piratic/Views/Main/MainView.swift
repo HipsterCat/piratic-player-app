@@ -290,6 +290,10 @@ struct MainView: View {
         if let demo = UserDefaults.standard.string(forKey: "PIRATICDemoErrorToast") {
           errorHandler.setMessage(demo)
         }
+        // `-PIRATICDemoHudToast "<text>"`: a confirmation over a loaded Home, held the same way.
+        if let demo = UserDefaults.standard.string(forKey: "PIRATICDemoHudToast") {
+          cardMenu.hudToast = HudToast(systemImage: "bookmark.fill", title: demo)
+        }
 #endif
       }
       .onAppear {
