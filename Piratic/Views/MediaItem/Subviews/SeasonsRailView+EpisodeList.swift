@@ -324,6 +324,7 @@ extension SeasonsRailView {
       let key = OfficialKey(season: own?.seasonNumber ?? fallback, episode: own?.episodeNumber ?? entry.episodeNumber)
       return Self.enrichedSchedule(own, from: official[key] ?? [],
                                    fallbackSeason: key.season, fallbackEpisode: key.episode)
+        ?? pendingSchedule(for: entry)
         ?? EpisodeSchedule(episodeNumber: key.episode, seasonNumber: key.season)
     }
     // The seasons whose schedule has not been asked for yet have their scores already.
@@ -343,8 +344,15 @@ extension SeasonsRailView {
     var mark: EpisodeListMark?
     switch entry {
     case .playable(_, let episode, _), .placeholder(_, let episode):
-      // A skeleton TMDB only counts has a made-up id, and nothing but its number.
-      guard episode.id > 0 else { break }
+      // A skeleton TMDB only counts has a made-up id, and nothing but its number
+      // and the day its season starts.
+      guard episode.id > 0 else {
+        if let pending = pendingSchedule(for: entry) {
+          date = pending.airDate.flatMap { MissingEpisodeAirState(airDate: $0).caption(withTime: false) }
+          if isPendingAhead(pending) { mark = .upcoming }
+        }
+        break
+      }
       name = EpisodeSpoilers.shownTitle(Self.displayTitle(episode: episode, schedule: schedule), of: episode)
       date = Self.dateLabel(episode: episode, schedule: schedule)
       if episode.duration >= 60 { seconds = episode.duration }
@@ -542,7 +550,7 @@ extension SeasonsRailView {
     switch item.entry {
     case .playable(let season, let episode, _) where item.mark != .upcoming:
       entries = contextEntries(for: episode, season: season)
-    case .playable, .unavailable:
+    case .playable, .unavailable, .placeholder:
       entries = waitingContextEntries(for: item.entry)
     default:
       return []

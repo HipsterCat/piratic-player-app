@@ -2328,6 +2328,24 @@ struct SeasonsRailView: View {
     presentEpisodeInfo(entryID: match.id)
   }
 
+  /// An episode TMDB counts and whose own row has not come: its number, and the season's first
+  /// day for the first one. Nil for any other entry, and for a card that only guesses how long
+  /// the season will be.
+  func pendingSchedule(for entry: RailEntry) -> EpisodeSchedule? {
+    guard case .placeholder(let season, let episode) = entry, episode.id < 0,
+          let count = externalMetadata.seasonSummaries.first(where: { $0.seasonNumber == season.number })?.episodeCount,
+          episode.number <= count else { return nil }
+    return OfficialSeasons.dated([EpisodeSchedule(episodeNumber: episode.number, seasonNumber: season.number)],
+                                 metadata: externalMetadata).first
+  }
+
+  /// Whether a pending episode is known to be ahead: its season has not started.
+  func isPendingAhead(_ schedule: EpisodeSchedule) -> Bool {
+    Self.premiereAhead(of: schedule.seasonNumber, metadata: externalMetadata) != nil
+      || OfficialSeasons.startDate(ofSeason: schedule.seasonNumber, metadata: externalMetadata)
+        .map { !MissingEpisodeAirState(airDate: $0).isAired } == true
+  }
+
   /// Dense episode Info: still + synopsis + air date + rating + audio/subs/quality.
   /// Title+«2 серия» alone was rejected (Sasha, 2026-11-14).
   func presentEpisodeInfo(entryID: Int) {
@@ -2336,6 +2354,15 @@ struct SeasonsRailView: View {
       presentEpisodeInfo(episode: episode, season: season, schedule: schedule)
     case .unavailable(let season, let schedule):
       presentEpisodeInfo(missing: schedule, season: season, entryID: entryID)
+    case .placeholder(let season, let episode):
+      guard let schedule = pendingSchedule(for: .placeholder(season: season, episode: episode)) else {
+#if os(tvOS)
+        select(entryID: entryID)
+#endif
+        return
+      }
+      presentEpisodeInfo(missing: schedule, season: season, entryID: entryID)
+      episodeInfoContent?.isPending = true
     default:
 #if os(tvOS)
       select(entryID: entryID)
@@ -2349,7 +2376,8 @@ struct SeasonsRailView: View {
   /// list once it lands, keeping what already arrived after it opened.
   private func refreshEpisodeInfoFromGrid() {
     guard showsEpisodeInfo, let shown = episodeInfoContent,
-          shown.tmdbScore == nil, shown.imdbScore == nil, shown.dateText == nil else { return }
+          shown.isPending || (shown.tmdbScore == nil && shown.imdbScore == nil && shown.dateText == nil)
+    else { return }
     // Built again whichever tab is up; the viewer stays on it.
     let selectedTab = infoTab
     presentEpisodeInfo(entryID: shown.episodeID)
@@ -3449,6 +3477,8 @@ struct SeasonsRailView: View {
       guard onFindElsewhere != nil else { return nil }
       // Pressed before the IP address's country is known: a spinner until the popup opens.
       return findElsewhereWaits ? .loading : .findElsewhere
+    case .placeholder:
+      return pendingSchedule(for: entry).map { isPendingAhead($0) } == true ? follow : nil
     default:
       return nil
     }
@@ -3493,7 +3523,12 @@ struct SeasonsRailView: View {
   /// Pressing an episode with nothing to play does what its glyph shows. The filled bell
   /// (already followed) and no glyph keep the toast with the date.
   private func pressWaiting(_ entry: RailEntry, message: String?, systemImage: String) {
-    switch waitingGlyph(for: entry) {
+    let glyph = waitingGlyph(for: entry)
+    if glyph == nil, entry.isPlaceholder {
+      presentEpisodeInfo(entryID: entry.id)
+      return
+    }
+    switch glyph {
     case .play:
       if case .unavailable(_, let schedule) = entry {
         playFromConnectedSource(schedule)
@@ -3515,6 +3550,7 @@ struct SeasonsRailView: View {
   func waitingContextEntries(for entry: RailEntry) -> [MediaCardContextEntry] {
     switch entry {
     case .playable, .unavailable: break
+    case .placeholder where pendingSchedule(for: entry) != nil: break
     default: return []
     }
     let id = entry.id
@@ -3547,6 +3583,9 @@ struct SeasonsRailView: View {
       case .unavailable(_, let schedule):
         return episodeGoToEntry(season: schedule.seasonNumber, episode: schedule.episodeNumber)
       case .playable(_, _, let schedule):
+        return episodeGoToEntry(season: schedule?.seasonNumber, episode: schedule?.episodeNumber)
+      case .placeholder:
+        let schedule = pendingSchedule(for: entry)
         return episodeGoToEntry(season: schedule?.seasonNumber, episode: schedule?.episodeNumber)
       default: return nil
       }
@@ -3651,23 +3690,39 @@ struct SeasonsRailView: View {
       // real one — the still, the corners, the caption lines. A still-high plate with a
       // whole card drawn over it overflowed both ways: the grey boxes Sasha saw
       // (2026-12-02). The real card fills it in place (same id).
+      //
+      // One TMDB counts is a whole card already, as in the episode list: the series' picture,
+      // Info under the caption and on right-click, the day when the season's start gives it
+      // (Sasha, 2026-12-26: «даже название серии не тыкнуть», «пкм не работает»).
+      let pending = pendingSchedule(for: entry)
+      let state = pending.flatMap(\.airDate).map { MissingEpisodeAirState(airDate: $0) }
+      let day = state?.caption(withTime: false)
       let card = MediaCard(unavailableEpisodeID: episode.id,
                            number: episode.number,
                            title: nil,
                            episodeLabel: Self.episodeLabel(number: episode.number),
-                           dateLabel: nil,
-                           stillURL: nil)
+                           dateLabel: day,
+                           stillURL: nil,
+                           backdropURLs: pending == nil ? [] : seriesBackdropURLs.map(\.absoluteString))
         .withEpisodeCaption(largeCaption(number: episode.number, name: nil,
-                                         schedule: nil, durationSeconds: nil, date: nil,
+                                         schedule: nil, durationSeconds: nil, date: day,
                                          hidesSummary: false))
-      MediaCardView(card: card, caption: .always)
-        .onAppear {
-          // A jump past the viewport can still materialise the placeholders it
-          // crosses. Hydrating those opens every season in between. The destination
-          // window was already opened in `selectTab`.
-          guard !isScrollingFromTab else { return }
-          hydrate(around: season.id)
+      Group {
+        if pending != nil {
+          let message = (state ?? .undated).message
+          unavailableCard(entry: entry, message: message?.text,
+                          systemImage: message?.systemImage ?? "clock", card: card)
+        } else {
+          MediaCardView(card: card, caption: .always)
         }
+      }
+      .onAppear {
+        // A jump past the viewport can still materialise the placeholders it
+        // crosses. Hydrating those opens every season in between. The destination
+        // window was already opened in `selectTab`.
+        guard !isScrollingFromTab else { return }
+        hydrate(around: season.id)
+      }
     }
   }
 
@@ -4652,6 +4707,8 @@ struct EpisodeInfoContent: Equatable {
   var tmdbEpisode: Int? = nil
   /// On kino.pub or already aired: there is something to look for on other sources.
   var isOut = false
+  /// Opened from a card whose own row had not come: built again from the row once it lands.
+  var isPending = false
   /// The name in the original, after the numbers: «1 сезон, 6 серия · Pilot».
   var originalName: String? = nil
   /// The rail card's own caption: «4 окт.», «вчера», «4 окт. · Финал сезона».
