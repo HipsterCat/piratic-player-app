@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Карточки оценок на Apple TV больше не растягиваются, если листать сразу после открытия фильма"
+  ],
+  "en": [
+    "Score cards on Apple TV no longer stretch when you scroll right after opening a title"
+  ]
+}
