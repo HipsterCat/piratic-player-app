@@ -24,6 +24,7 @@ public struct CompactHeroPicture: View {
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
   private let onMissing: (() -> Void)?
+  private let onGaveUp: (() -> Void)?
   private let stillHeight: CGFloat?
   private let fromTop: Bool
   private let blursBelow: Bool
@@ -40,7 +41,7 @@ public struct CompactHeroPicture: View {
               topBleed: CGFloat, stillHeight: CGFloat? = nil, fromTop: Bool = false,
               blursBelow: Bool = true, showsSharp: Bool = true,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
-              onMissing: (() -> Void)? = nil) {
+              onMissing: (() -> Void)? = nil, onGaveUp: (() -> Void)? = nil) {
     self.blursBelow = blursBelow
     self.showsSharp = showsSharp
     self.urls = urls
@@ -53,6 +54,7 @@ public struct CompactHeroPicture: View {
     self.onLoaded = onLoaded
     self.onFailed = onFailed
     self.onMissing = onMissing
+    self.onGaveUp = onGaveUp
   }
 
   /// The phone's still: 16:10 of the width.
@@ -87,7 +89,7 @@ public struct CompactHeroPicture: View {
       FallbackRemoteImage(urls: urls, contentMode: .fill,
                           size: CGSize(width: pictureWidth, height: picture),
                           resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
-                          onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing)
+                          onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing, onGaveUp: onGaveUp)
         .frame(width: pictureWidth, height: picture, alignment: .top)
         .clipped()
         .mask { blursBelow ? Self.fromTopFade : Self.fromTopLongFade }
@@ -142,7 +144,7 @@ public struct CompactHeroPicture: View {
       FallbackRemoteImage(urls: urls, contentMode: .fill,
                           size: CGSize(width: pictureWidth, height: still),
                           resizeMode: .fillTop,
-                          onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing)
+                          onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing, onGaveUp: onGaveUp)
         .frame(width: pictureWidth, height: still, alignment: .top)
         .clipped()
         .mask {
@@ -170,6 +172,7 @@ public struct WideHeroPicture: View {
   let onLoaded: (() -> Void)?
   let onFailed: (() -> Void)?
   let onMissing: (() -> Void)?
+  let onGaveUp: (() -> Void)?
 
   /// `showsWhole`: the 16:9 picture edge to edge — the Home banner of an iPad in portrait,
   /// as the title page draws it there (`padPortraitHero`). On the wider canvas it was cut
@@ -177,7 +180,7 @@ public struct WideHeroPicture: View {
   public init(urls: [URL], width: CGFloat, height: CGFloat, coveredLeading: CGFloat,
               showsWhole: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
-              onMissing: (() -> Void)? = nil) {
+              onMissing: (() -> Void)? = nil, onGaveUp: (() -> Void)? = nil) {
     self.urls = urls
     self.width = width
     self.height = height
@@ -186,6 +189,7 @@ public struct WideHeroPicture: View {
     self.onLoaded = onLoaded
     self.onFailed = onFailed
     self.onMissing = onMissing
+    self.onGaveUp = onGaveUp
   }
 
   public static func decodeSize(width: CGFloat, showsWhole: Bool = false) -> CGSize {
@@ -202,7 +206,7 @@ public struct WideHeroPicture: View {
         if canvas.width > 1, canvas.height > 1 {
           FallbackRemoteImage(urls: urls, size: canvas, resizeMode: .fillTop,
                               paintsFromMemory: true,
-                              onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing)
+                              onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing, onGaveUp: onGaveUp)
             .id(urls)
             .frame(width: canvas.width, height: canvas.height, alignment: .top)
             .clipped()

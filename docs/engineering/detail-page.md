@@ -127,4 +127,8 @@ own as long as it draws `MediaCardView`, `CatalogMediaRow`, the banner or the tv
 kind of card view calls `ShownCards.shared.note(card)`. Do not add a stand-in per entrance: the
 one for search alone left Иви's rows black (2026-12-25).
 
+The hero lays out for a wide picture until it is known that there is none
+(`MediaItemHeroView.expectsPicture`): a 404, or every ask again failed. Only then does the poster
+stand on the right (Sasha, 2026-12-26). Meanwhile the poster's colours fill the band.
+
 The name does not wait for the logo longer than `TitleLogoSession.nameGrace`.
