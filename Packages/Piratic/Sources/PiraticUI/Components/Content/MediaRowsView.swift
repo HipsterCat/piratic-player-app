@@ -83,7 +83,7 @@ public struct MediaRow: Identifiable, Equatable {
   }
 }
 
-/// One line of capsules among the shelves, each opening a page: «Все», then the genres.
+/// Capsules among the shelves, each opening a page: «Все», then the genres.
 public struct MediaCapsuleRow {
   public struct Capsule: Identifiable, Equatable {
     public static func == (lhs: Capsule, rhs: Capsule) -> Bool {
@@ -117,15 +117,52 @@ public struct MediaCapsuleRow {
 
 #if !os(tvOS)
 /// `MediaCapsuleRow` as the App Store's row of categories: white capsules, each with a
-/// colour picture and as wide as its name (Sasha, 2026-12-26).
+/// colour picture and as wide as its name (Sasha, 2026-12-26). In two lines that scroll as
+/// one, three on a wide page when there are many: one line of such small things went
+/// unnoticed (Sasha, 2026-12-27).
 private struct MediaCapsuleShelf: View {
   let row: MediaCapsuleRow
   let inset: CGFloat
 
   var body: some View {
-    BlockRail(inset: inset, spacing: 10, snapLimit: .never, isCapsules: true) {
-      ForEach(row.capsules) { MediaCapsuleLink(capsule: $0) }
+    BlockRail(inset: inset, spacing: 10, isCapsules: true) {
+      VStack(alignment: .leading, spacing: 12) {
+        ForEach(lines) { line in
+          HStack(spacing: 10) {
+            ForEach(line.capsules) { MediaCapsuleLink(capsule: $0) }
+          }
+        }
+      }
     }
+  }
+
+  private struct Line: Identifiable {
+    let id: Int
+    var capsules: [MediaCapsuleRow.Capsule] = []
+    /// About how wide it is, in letters.
+    var length = 0
+  }
+
+  private var lineCount: Int {
+    if row.capsules.count < 10 { return 1 }
+#if os(macOS)
+    return row.capsules.count < 24 ? 2 : 3
+#else
+    return 2
+#endif
+  }
+
+  /// Each next capsule goes to the shortest line, so the lines end about together and the
+  /// first ones stay at the page's margin.
+  private var lines: [Line] {
+    var lines = (0..<lineCount).map { Line(id: $0) }
+    for capsule in row.capsules {
+      let shortest = lines.indices.min { lines[$0].length < lines[$1].length } ?? 0
+      lines[shortest].capsules.append(capsule)
+      // The picture, the sides and the gap are about seven letters.
+      lines[shortest].length += capsule.title.count + (capsule.image == nil ? 4 : 7)
+    }
+    return lines
   }
 }
 

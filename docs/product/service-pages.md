@@ -89,7 +89,8 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   dealt once a day, so it does not change under someone who comes back to it.
   The first line of tags is «Кино по темам», those further down are «Другие темы» (Sasha, 2026-12-27: «Идеи на
   вечер» with «Ремейк» and «По вебтуну» under it said nothing). The lines hold only themes that are clear by
-  themselves (`HomeFeedEntry.plainThemes`); «›» opens every tag by genre. A theme one of the genres' colour
+  themselves (`HomeFeedEntry.plainThemes`). Capsules stand in two lines that scroll as one, in three on the Mac when
+  there are many (Sasha, 2026-12-27: one line of such small things goes unnoticed), Apple TV keeps one; «›» opens every tag by genre. A theme one of the genres' colour
   drawings fits wears it (`themePictures`), the others their emoji.
 - Four rows at a time, eight once there are two dozen, asked for before the page's end is seen, and none waits more than 8 s: a late
   row is asked for again further down, three times at most. A list with fewer than five titles is left out; when

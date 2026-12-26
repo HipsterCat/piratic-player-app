@@ -213,7 +213,12 @@ struct HomeFeedEntry: Identifiable {
 
   var isFirstThemes: Bool { id == Self.idPrefix + "themes-0" }
 
-  private static let capsulesInLine = 14
+  /// Themes in a row of the feed: one line on Apple TV, two or three elsewhere.
+#if os(tvOS)
+  private static let themesInRow = [14, 14, 14]
+#else
+  private static let themesInRow = [27, 15]
+#endif
 
   /// The themes that say by themselves what the films are about (Sasha, 2026-12-27: «непонятно
   /// что это»). The rest, such as «Ремейк» or «Эксцентрика», are on the themes' own page.
@@ -243,7 +248,8 @@ struct HomeFeedEntry: Identifiable {
 
   /// Tags of what a title is about, a line of them at a time; nil once all have been shown.
   private static func themeCapsules(_ themes: [TitleTagWord], line: Int) -> HomeFeedEntry? {
-    let words = themes.dropFirst(line * capsulesInLine).prefix(capsulesInLine)
+    guard themesInRow.indices.contains(line) else { return nil }
+    let words = themes.dropFirst(themesInRow.prefix(line).reduce(0, +)).prefix(themesInRow[line])
     guard !words.isEmpty else { return nil }
     return HomeFeedEntry("themes-\(line)", .capsules(.themes, words.map(themeCapsule)))
   }
