@@ -617,8 +617,8 @@ class HomeCatalog {
 
   /// Rows near the page's end came on screen while the ones before them were being added.
   @ObservationIgnored private var wantsMoreSections = false
-  private static let shortestPause: Duration = .seconds(3)
-  private static let longestPause: Duration = .seconds(30)
+  private static let shortestPause: Swift.Duration = .seconds(3)
+  private static let longestPause: Swift.Duration = .seconds(30)
 
   /// How many rows from the page's end the next ones are asked for.
   private static let rowsAhead = 3

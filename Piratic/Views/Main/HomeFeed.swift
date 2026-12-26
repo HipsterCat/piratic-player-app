@@ -75,7 +75,7 @@ final class HomeFeed {
   private static let batch = 4
   /// How long the page waits for a row, and how many rows later a late one is asked for again
   /// (its answer is kept by then).
-  private static let patience: Duration = .seconds(8)
+  private static let patience: Swift.Duration = .seconds(8)
   private static let putOffBy = 8
   /// Fewer titles than this is not a shelf.
   private static let fewestCards = 5
