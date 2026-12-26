@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Подборки подгружаются сами, пока листаете вниз: кнопки «Показать ещё» больше нет"
+  ],
+  "en": [
+    "Shelves load by themselves as you scroll down: the button for more is gone"
+  ]
+}
