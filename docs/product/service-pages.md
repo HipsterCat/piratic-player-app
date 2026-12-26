@@ -80,4 +80,10 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   nothing answers, the same rows are asked for again.
 - Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on
   a button. «Новые серии» and «Новинки» end with a «Показать все» card, as headers there are not buttons.
+- Every row's header has «›» (Sasha, 2026-12-26). Tags, genres, countries, decades, services, streaming
+  services, studios and people open whole on a page of their own (`HomeSectionView`): the tags by genre,
+  the others with more than the row holds. On Apple TV the rows of capsules end with «Показать все»; the
+  rest are whole in the row.
+- The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`). On Apple TV a service's
+  card is its mark on a deep wash of its colour (`ServicePage.plate`), as a channel's is, never white.
 - iOS 26 draws all rows of a page at once, so there the feed stops at 60.

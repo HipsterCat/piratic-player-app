@@ -434,6 +434,7 @@
 		F78CD86E96776847DC8F4AF7 /* HomeCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6FE2B3CC6744E32A23995EB /* HomeCatalog.swift */; };
 		F87ECA6DDA5B4A78C384951D /* HomePlaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5714C78C9EFED39958EC203 /* HomePlaceView.swift */; };
 		DCED77E0777EF4A8F2CE5FDC /* HomeFeedShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B9740BED448DA79B782CD3B /* HomeFeedShelf.swift */; };
+		A1C4E0D25B7F4E0E9C31D7A1 /* HomeSectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C4E0D25B7F4E0E9C31D7A2 /* HomeSectionView.swift */; };
 		D2828F62CBA1603CC749AA7B /* HomeFeedEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77E618257D525B0063DCF313 /* HomeFeedEntry.swift */; };
 		F7DAB929899514ADB30795F1 /* HomeFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDEE86FDE7B5E9C4D7D7538A /* HomeFeed.swift */; };
 		9D3A250B2EF336704337F626 /* ServiceLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5D896DD85705029F158F645 /* ServiceLists.swift */; };
@@ -761,6 +762,7 @@
 		C6FE2B3CC6744E32A23995EB /* HomeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeCatalog.swift; sourceTree = "<group>"; };
 		F5714C78C9EFED39958EC203 /* HomePlaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomePlaceView.swift; sourceTree = "<group>"; };
 		8B9740BED448DA79B782CD3B /* HomeFeedShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFeedShelf.swift; sourceTree = "<group>"; };
+		A1C4E0D25B7F4E0E9C31D7A2 /* HomeSectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeSectionView.swift; sourceTree = "<group>"; };
 		77E618257D525B0063DCF313 /* HomeFeedEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFeedEntry.swift; sourceTree = "<group>"; };
 		FDEE86FDE7B5E9C4D7D7538A /* HomeFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeFeed.swift; sourceTree = "<group>"; };
 		D5D896DD85705029F158F645 /* ServiceLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceLists.swift; sourceTree = "<group>"; };
@@ -1102,6 +1104,7 @@
 				C6FE2B3CC6744E32A23995EB /* HomeCatalog.swift */,
 				F5714C78C9EFED39958EC203 /* HomePlaceView.swift */,
 				8B9740BED448DA79B782CD3B /* HomeFeedShelf.swift */,
+				A1C4E0D25B7F4E0E9C31D7A2 /* HomeSectionView.swift */,
 				77E618257D525B0063DCF313 /* HomeFeedEntry.swift */,
 				FDEE86FDE7B5E9C4D7D7538A /* HomeFeed.swift */,
 				D5D896DD85705029F158F645 /* ServiceLists.swift */,
@@ -2622,6 +2625,7 @@
 				F78CD86E96776847DC8F4AF7 /* HomeCatalog.swift in Sources */,
 				F87ECA6DDA5B4A78C384951D /* HomePlaceView.swift in Sources */,
 				DCED77E0777EF4A8F2CE5FDC /* HomeFeedShelf.swift in Sources */,
+				A1C4E0D25B7F4E0E9C31D7A1 /* HomeSectionView.swift in Sources */,
 				D2828F62CBA1603CC749AA7B /* HomeFeedEntry.swift in Sources */,
 				F7DAB929899514ADB30795F1 /* HomeFeed.swift in Sources */,
 				9D3A250B2EF336704337F626 /* ServiceLists.swift in Sources */,

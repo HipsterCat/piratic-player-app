@@ -255,7 +255,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
 /// logo mark with a separate focus background (`Media.xcassets/tv`).
 public enum TVPageLogo: Hashable, Sendable {
   case remote(URL)
-  /// One imageset: mark and plate already composited (letterboxed onto 16:9).
+  /// One imageset: mark and plate already composited (letterboxed onto 16:9). In a tile of
+  /// the `.gradient` style, a mark alone, set on a wash of the tile's tint.
   case bundled(String)
   /// Logo mark at rest on the tile's plate; `focusBackground` only while focused.
   case bundledMark(logo: String, focusBackground: String)

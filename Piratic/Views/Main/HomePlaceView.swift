@@ -15,6 +15,7 @@ enum HomePlace: Hashable {
   case service(ServicePage)
   case streaming(StreamingService)
   case mix(HomeMix)
+  case section(HomeSection)
   case tv
 
   var title: String {
@@ -22,6 +23,7 @@ enum HomePlace: Hashable {
     case .service(let page): page.title
     case .streaming(let service): service.name
     case .mix(let mix): mix.titleKey.localized
+    case .section(let section): section.titleKey.localized
     case .tv: "TV".localized
     }
   }
@@ -42,6 +44,10 @@ struct HomePlaceView: View {
       MainView(tab: .home, catalog: catalog(listPage: service.page), isPushed: true)
     case .mix(let mix):
       HomeMixView(mix: mix, catalog: catalog())
+    case .section(let section):
+      HomeSectionView(section: section, isGuest: authState.userState != .authorized,
+                      feed: HomeFeed(metadata: appContext.metadataService, contentService: appContext.contentService,
+                                     store: appContext.contentStore))
     case .tv:
       HomeChannelsPage(contentService: appContext.contentService)
     }

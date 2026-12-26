@@ -55,6 +55,20 @@ public enum TitleTagVocabulary {
     return words(inGenre: genre).filter { $0 != word }
   }
 
+  /// Every tag once: under the first genre that has it, by our genre id, then the rest (nil).
+  public static let groups: [(genre: String?, words: [TitleTagWord])] = {
+    var left = all
+    var found: [(genre: String?, words: [TitleTagWord])] = []
+    for genre in genreOrder {
+      let words = words(inGenre: genre).filter(left.contains)
+      guard !words.isEmpty else { continue }
+      left.removeAll(where: words.contains)
+      found.append((genre, words))
+    }
+    if !left.isEmpty { found.append((nil, left)) }
+    return found
+  }()
+
   private static let genreOrder = ["crime", "mystery", "thriller", "horror", "sci-fi", "fantasy", "romance", "comedy",
                                    "war", "history", "action", "adventure", "animation", "anime", "family", "western",
                                    "music", "documentary", "drama"]

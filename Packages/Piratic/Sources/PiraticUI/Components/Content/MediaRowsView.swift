@@ -142,21 +142,33 @@ private struct MediaCapsuleShelf: View {
 
   var body: some View {
     BlockRail(inset: inset, spacing: 10, snapLimit: .never, isCapsules: true) {
-      ForEach(row.capsules) { capsule in
-        NavigationLink(value: capsule.destination) {
-          HStack(spacing: 8) {
-            capsule.image?
-              .resizable()
-              .scaledToFit()
-              .frame(height: pictureHeight)
-              .accessibilityHidden(true)
-            Text(verbatim: capsule.title)
-          }
-          .fixedSize()
-        }
-        .buttonStyle(MediaCapsuleStyle())
-      }
+      ForEach(row.capsules) { MediaCapsuleLink(capsule: $0) }
     }
+  }
+}
+
+/// One capsule, in the row or in the lines of a page that shows them all; the shadow is
+/// thrown by what holds them (`capsuleShadow`).
+public struct MediaCapsuleLink: View {
+  private let capsule: MediaCapsuleRow.Capsule
+
+  public init(capsule: MediaCapsuleRow.Capsule) {
+    self.capsule = capsule
+  }
+
+  public var body: some View {
+    NavigationLink(value: capsule.destination) {
+      HStack(spacing: 8) {
+        capsule.image?
+          .resizable()
+          .scaledToFit()
+          .frame(height: pictureHeight)
+          .accessibilityHidden(true)
+        Text(verbatim: capsule.title)
+      }
+      .fixedSize()
+    }
+    .buttonStyle(MediaCapsuleStyle())
   }
 
 #if os(macOS)
@@ -848,8 +860,15 @@ public struct MediaRowsView: View {
 #else
         let inset = ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset
         VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
-          SectionHeader(title: row.title)
-            .pageMarginPadding(fallback: inset)
+          Group {
+            if let destination = row.destination {
+              NavigationLink(value: destination) { SectionHeader(title: row.title, showsChevron: true) }
+                .buttonStyle(RowHeaderButtonStyle())
+            } else {
+              SectionHeader(title: row.title)
+            }
+          }
+          .pageMarginPadding(fallback: inset)
           MediaCapsuleShelf(row: MediaCapsuleRow(capsules: capsules, afterRow: row.id), inset: inset)
         }
 #endif
