@@ -117,8 +117,7 @@ private func platformImage(named name: String, in bundle: Bundle) -> Image? {
 }
 
 /// A streaming service's own mark from `Media.xcassets/watch`, by the worker's provider id
-/// («filmix», «soap4me»…), for a service we play in-app and whose logo the worker doesn't
-/// serve. No external favicon services (Sasha, 2026-12-09). Nil when the catalogue has none.
+/// («filmix», «soap4me»…) or the service's name, so it shows without the network. No external favicon services (Sasha, 2026-12-09). Nil when the catalogue has none.
 public enum WatchServiceMark {
   public static func image(id: String) -> Image? {
     platformImage(named: id, in: .module)
@@ -134,11 +133,36 @@ public enum WatchServiceMark {
 
   /// The asset's name, when the catalogue has one for this service.
   public static func assetName(id: String, name: String) -> String? {
-    if hasAsset(id) { return id }
+    // TMDB's ids are numbers, and so are the age badges' names: Crackle (12) is not «12+».
+    if Int(id) == nil, hasAsset(id) { return id }
+    if let own = services[key(name)], hasAsset(own) { return own }
     let lowered = name.lowercased()
     guard let family = families.first(where: { family in family.words.contains { lowered.contains($0) } })
     else { return nil }
     return hasAsset(family.asset) ? family.asset : nil
+  }
+
+  /// Services the worker lists under TMDB's or Kinopoisk's id («557», «kp:Иви»), by their whole
+  /// name: their marks are in the app, and a logo that failed to load left a letter instead
+  /// (Sasha 2026-12-26). Whole names only: «START» is also a part of other services' names.
+  private static let services: [String: String] = [
+    "иви": "ivi", "ivi": "ivi", "iviru": "ivi",
+    "wink": "wink", "moretv": "wink",
+    "okko": "okko", "окко": "okko",
+    "kion": "kion", "кион": "kion",
+    "start": "start", "premier": "premier",
+    "amediateka": "amediateka", "амедиатека": "amediateka",
+    "tvoe": "tvoe", "твое": "tvoe",
+    "кинопоиск": "kinopoisk_big_colorful", "кинопоискhd": "kinopoisk_big_colorful",
+    "kinopoisk": "kinopoisk_big_colorful", "kinopoiskhd": "kinopoisk_big_colorful",
+    "смотрим": "smotrim", "смотрешка": "smotreshka",
+    "rutube": "rutube", "vkвидео": "vkvideo", "vkvideo": "vkvideo",
+    "crunchyroll": "crunchyroll",
+  ]
+
+  /// «PREMIER» and «Premier», «More.tv» and «More TV» are one key: letters and digits only.
+  private static func key(_ name: String) -> String {
+    String(name.lowercased().replacingOccurrences(of: "ё", with: "е").filter { $0.isLetter || $0.isNumber })
   }
 
   /// Families matched by name: a word any of its variants' names carries.
