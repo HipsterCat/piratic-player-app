@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "В настройках «Назад» возвращает на строку, с которой вы ушли, и после смены значения"
+  ],
+  "en": [
+    "In Settings, Back returns to the row you left from, also after a value was changed"
+  ]
+}
