@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "mac",
+    "ipad"
+  ],
+  "ru": [
+    "Стрелки листания в рядах сервисов, каналов, студий и подборок стоят по центру картинки"
+  ],
+  "en": [
+    "Paging arrows of services, channels, studios and collections stand at the pictures’ middle"
+  ]
+}

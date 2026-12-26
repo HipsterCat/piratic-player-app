@@ -278,6 +278,7 @@ public struct BlockRail<Content: View>: View {
   private let spacing: CGFloat
   private let snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior
   private let isCapsules: Bool
+  private let artworkHeight: CGFloat?
   private let content: Content
   @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -286,6 +287,8 @@ public struct BlockRail<Content: View>: View {
   /// past several and only the landing aligns (the episode rail's, Sasha 2026-12-16).
   /// `isCapsules`: a rail of low capsules: small arrows (`horizontalPagingArrows`) and one
   /// shadow under them all.
+  /// `artworkHeight`: the picture's height on cards with a caption under it, so the paging
+  /// arrows stand on the picture's middle, not the card's (Sasha, 2026-12-26).
   public init(
     height: CGFloat? = nil,
     inset: CGFloat,
@@ -293,6 +296,7 @@ public struct BlockRail<Content: View>: View {
     spacing: CGFloat = BlockMetrics.spacing,
     snapLimit: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic,
     isCapsules: Bool = false,
+    artworkHeight: CGFloat? = nil,
     @ViewBuilder content: () -> Content
   ) {
     self.height = height
@@ -301,6 +305,7 @@ public struct BlockRail<Content: View>: View {
     self.spacing = spacing
     self.snapLimit = snapLimit
     self.isCapsules = isCapsules
+    self.artworkHeight = artworkHeight
     self.content = content()
   }
 
@@ -330,7 +335,8 @@ public struct BlockRail<Content: View>: View {
     // The capsules' shadow reaches past the rail's own height.
     .scrollClipDisabled(isCapsules)
     .modifier(SharedCapsuleShadow(isOn: isCapsules))
-    .horizontalPagingArrows(compact: isCapsules)
+    .horizontalPagingArrows(artwork: artworkHeight.map { (top: Metrics.focusPadding, height: $0) },
+                            compact: isCapsules)
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Aligning to the cards lands a card edge at the inset instead of stopping mid-card.
     // The system owns the deceleration.

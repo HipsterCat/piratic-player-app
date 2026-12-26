@@ -69,7 +69,8 @@ enum HomeFeedTV {
     switch places {
     case .services(let services):
       return tiles(services.map {
-        TVPageTile(id: $0.id, title: $0.page.title, tint: $0.page.plate, style: .gradient, logo: .bundled($0.page.plateMark))
+        TVPageTile(id: $0.id, title: $0.page.title,
+                   brand: .init(plate: $0.page.plate, covers: $0.cards.map(\.coverLadder)))
       })
     case .streaming(let services):
       return tiles(services.map {
@@ -157,23 +158,27 @@ struct HomeFeedShelf: View {
         .pageMarginPadding(fallback: metrics.inset)
       switch feed?.places[row.id] {
       case .services(let services):
-        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                  artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(service: $0).frame(width: cardWidth) }
         }
       case .streaming(let services):
-        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                  artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(streaming: $0).frame(width: cardWidth) }
         }
       case .broadcasts(let moment, let all):
         TimelineView(.everyMinute) { context in
-          BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+          BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                    artworkHeight: ChannelTile.artworkHeight(width: cardWidth)) {
             ForEach(TVBroadcasts.at(moment, of: all, now: context.date, varied: true)) {
               TVBroadcastCard(broadcast: $0, now: context.date).frame(width: cardWidth)
             }
           }
         }
       case .studios(let hubs):
-        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never) {
+        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never,
+                  artworkHeight: CompanyTile.artworkHeight(width: studioWidth)) {
           ForEach(hubs, id: \.key) { HomeStudioCard(hub: $0).frame(width: studioWidth) }
         }
       case .people(let people):
@@ -205,15 +210,13 @@ struct HomePlaceCard: View {
   /// Nil: Кинопаб without an account, whose card connects it.
   private let route: Route?
   private let tile: CollectionTile
-  private var mark: ServicePage?
   @Environment(NavigationState.self) private var navigationState
 
   init(service: HomeFeed.Service) {
     id = service.id
     route = service.needsConnecting ? nil : .homePlace(.service(service.page))
     tile = CollectionTile(title: service.page.title, total: nil, posters: service.cards,
-                          cover: service.cards.isEmpty ? .logo(Image.piraticUI(service.page.artwork)) : nil)
-    mark = service.cards.isEmpty ? nil : service.page
+                          cover: .brand(service.page.plate))
   }
 
   init(streaming service: StreamingService) {
@@ -224,21 +227,15 @@ struct HomePlaceCard: View {
 
   var body: some View {
     if let route {
-      NavigationLink(value: route) { label }
+      NavigationLink(value: route) { tile }
         .railCardInnerControl()
         .buttonStyle(MediaCardButtonStyle())
         .keyboardFocusCard(id) { navigationState.push(route) }
     } else {
-      Button { SourceConnection.shared.connectKinoPub() } label: { label }
+      Button { SourceConnection.shared.connectKinoPub() } label: { tile }
         .railCardInnerControl()
         .buttonStyle(MediaCardButtonStyle())
         .keyboardFocusCard(id) { SourceConnection.shared.connectKinoPub() }
-    }
-  }
-
-  private var label: some View {
-    tile.overlay(alignment: .topLeading) {
-      if let mark { ServiceCornerMark(page: mark) }
     }
   }
 }
@@ -296,21 +293,6 @@ struct HomeStudioCard: View {
                   showsKind: false)
     }
     .buttonStyle(CardPressStyle())
-  }
-}
-
-/// Whose titles the card's covers are.
-private struct ServiceCornerMark: View {
-  let page: ServicePage
-  @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 26
-
-  var body: some View {
-    Image.piraticUI(page.artwork)
-      .resizable()
-      .scaledToFit()
-      .frame(width: side, height: side)
-      .padding(10)
-      .accessibilityHidden(true)
   }
 }
 #endif

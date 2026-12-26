@@ -261,9 +261,12 @@ struct HomeFeedEntry: Identifiable {
 
   // MARK: Ready collections
 
-  /// Not for a front page: they are lists of sex scenes and scandals.
+  /// Not for a front page: lists of sex scenes and scandals, and a year that its films do not match.
   private static let leftOut: Set<String> = ["v1/lists/kinopub/85", "v1/lists/kinopub/92",
-                                             "v1/lists/kinopub/805", "v1/lists/trakt/24146149"]
+                                             "v1/lists/kinopub/805", "v1/lists/trakt/24146149",
+                                             // «Best of» a year with films of the one before.
+                                             "v1/lists/kinopub/925", "v1/lists/trakt/33527137",
+                                             "v1/lists/trakt/6172354"]
 
   /// The collections named in the viewer's language: TMDB's and Trakt's keep the name they
   /// were given, and some of those are in Turkish or Thai.

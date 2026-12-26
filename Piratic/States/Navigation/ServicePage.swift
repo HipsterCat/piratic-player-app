@@ -42,24 +42,20 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
     }
   }
 
-#if os(tvOS)
-  /// Its card's colour on Home: the mark's own, deep enough for the mark to stand out on it.
-  var plate: UIColor {
-    let hex: UInt32 = switch self {
-    case .kinopub: 0x3C424D
-    case .soap4me: 0x5A1614
-    case .myAnimeList: 0x16264F
-    case .shikimori: 0x34465A
-    case .ivi: 0x4F0B22
-    case .trakt: 0x2B1A5E
+  /// Its card on Home: the mark's own colour, deep enough for the mark to stand out on it.
+  var plate: BrandPlate {
+    let (light, dark): (BrandPlate.Wash, BrandPlate.Wash) = switch self {
+    case .kinopub: (.init(0x4A5160, 0x1B1E24), .init(0x3C424D, 0x17191E))
+    case .soap4me: (.init(0xE5342B, 0x9C120F), .init(0x701B19, 0x320C0B))
+    case .myAnimeList: (.init(0x24448F, 0x142754), .init(0x1C3063, 0x0C152C))
+    case .shikimori: (.init(0x5B8DBB, 0x34597C), .init(0x415870, 0x1D2732))
+    case .ivi: (.init(0xB80A3E, 0x6E0325), .init(0x630E2B, 0x2C0613))
+    case .trakt: (.init(0x43229A, 0x25105C), .init(0x362176, 0x180E34))
     }
-    return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                   blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    // Кинопаб's black disc would sink into its plate.
+    return BrandPlate(mark: self == .kinopub ? "kinopub_big_white" : artwork, markScale: markScale,
+                      light: light, dark: dark)
   }
-
-  /// The mark on `plate`: Кинопаб's black disc would sink into it.
-  var plateMark: String { self == .kinopub ? "kinopub_big_white" : artwork }
-#endif
 
   /// Built from the worker's lists; Кинопаб's page is its own catalogue, by the account.
   var showsLists: Bool { self != .kinopub }

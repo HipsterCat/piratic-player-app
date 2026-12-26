@@ -643,6 +643,11 @@ struct ChannelTile: View {
 
   private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
 
+  private static let aspect: CGFloat = 16 / 9
+
+  /// The picture's height on a card this wide, for a rail's arrows (`BlockRail`).
+  static func artworkHeight(width: CGFloat) -> CGFloat { width / aspect }
+
   /// The episode cards' corner (`MediaCardView.artworkShape`).
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
 
@@ -686,18 +691,14 @@ struct ChannelTile: View {
   private var artwork: some View {
     Self.shape
       .fill(plate)
-      .aspectRatio(16 / 9, contentMode: .fit)
+      .aspectRatio(Self.aspect, contentMode: .fit)
       .overlay { picture }
       .overlay(alignment: .topLeading) {
         if let onAir, onAir.isLiveBroadcast, onAir.start <= now {
           TVLiveBadge().padding(8).transition(.opacity)
         }
       }
-      .overlay {
-        // The horizontal cards' pointer affordance (`MediaCardView.artworkBox`).
-        Color.black.opacity(isEngaged ? 0.1 : 0)
-          .allowsHitTesting(false)
-      }
+      .overlay { CardHoverShade(isEngaged: isEngaged) }
 #if os(macOS)
       .overlay(alignment: .bottomLeading) {
         // Hover / focus: how far the programme is, as «Продолжить» shows how far a film is

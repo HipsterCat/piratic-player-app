@@ -11225,13 +11225,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Best of 2026 by Rotten Tomatoes"
+            "value" : "Critics Are Raving"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Лучшее 2026 года по версии Rotten Tomatoes"
+            "value" : "Критики в восторге"
           }
         }
       }
