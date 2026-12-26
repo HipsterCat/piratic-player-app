@@ -2,9 +2,11 @@
   "date": "2026-12-26",
   "kind": "improved",
   "ru": [
-    "Главная: у каждого раздела есть «›», все идеи, жанры, страны и студии открываются целиком"
+    "Главная: у каждого раздела есть «›», все идеи, жанры, страны и студии открываются целиком",
+    "Apple TV: заголовок ряда теперь нажимается, нажмите вверх с любой карточки ряда"
   ],
   "en": [
-    "Home: every section has a “›” that opens all its ideas, genres, countries and studios"
+    "Home: every section has a “›” that opens all its ideas, genres, countries and studios",
+    "Apple TV: a row’s title is a button now, press up from any card of the row"
   ]
 }

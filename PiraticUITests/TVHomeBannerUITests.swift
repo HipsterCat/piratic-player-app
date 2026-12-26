@@ -29,6 +29,44 @@ final class TVHomeBannerUITests: XCTestCase {
     app.launch()
   }
 
+  /// A row's title that opens the row: Down passes it by, Up from any card reaches it, Down
+  /// goes back to that card, and the row stays where it was.
+  func testRowTitleIsReachedFromItsRowOnly() throws {
+    _ = try waitForFocusedTitle("launch")
+    let title = app.buttons["piratic.rowTitle.recent"]
+    func focused(_ prefix: String) -> XCUIElement {
+      app.descendants(matching: .any)
+        .matching(NSPredicate(format: "hasFocus == true AND identifier BEGINSWITH %@", prefix)).firstMatch
+    }
+    for _ in 0..<8 where !focused("piratic.poster.").exists {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 1)
+      XCTAssertFalse(title.exists && title.hasFocus, "Down stopped on the title")
+    }
+    XCTAssertTrue(focused("piratic.poster.").exists, "Down never reached the posters")
+    for _ in 0..<3 { XCUIRemote.shared.press(.right); Thread.sleep(forTimeInterval: 0.6) }
+    let card = focused("piratic.poster.").identifier
+    try shoot("title-1-row")
+
+    XCUIRemote.shared.press(.up)
+    Thread.sleep(forTimeInterval: 1)
+    try shoot("title-2-title")
+    XCTAssertTrue(title.hasFocus, "Up did not reach the title")
+    XCUIRemote.shared.press(.select)
+    XCTAssertTrue(app.staticTexts["recent: whole"].waitForExistence(timeout: 5), "Select did not open the row")
+
+    XCUIRemote.shared.press(.down)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertEqual(focused("piratic.poster.").identifier, card, "Down did not go back to the card")
+
+    XCUIRemote.shared.press(.up)
+    Thread.sleep(forTimeInterval: 1)
+    XCUIRemote.shared.press(.up)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertFalse(title.hasFocus, "Up did not leave the title")
+    try shoot("title-3-above")
+  }
+
   func testBannerFocusWalk() throws {
     let start = try waitForFocusedTitle("launch")
     try shoot("0-start")

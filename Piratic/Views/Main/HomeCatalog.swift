@@ -1291,6 +1291,7 @@ class HomeCatalog {
         guard let self else { return }
         self.store.invalidate(family: .catalog)
         self.cursors.removeAll()
+        self.forgetMixTails()
         self.assembleRows()
         self.supersedeFetch()
         self.spawn { await self.fetch() }
@@ -1593,6 +1594,7 @@ class HomeCatalog {
     guard rowID != Self.continueWatchingRowID,
           rowID != Self.topBookmarksRowID,
           rowID != Self.liveTVRowID else { return }
+    if let mix = HomeMix.allCases.first(where: { $0.rowID == rowID }) { return loadMore(of: mix) }
     if !showsServiceLists, let key = try? storeKey(forRow: rowID) {
       reconcileCursor(rowID: rowID, key: key)
     }
@@ -1746,6 +1748,7 @@ class HomeCatalog {
     // A refresh returns every shelf to page 1, so the cursors have to go back with it —
     // otherwise a row that had reached page 5 would ask for page 6 of a one-page row.
     cursors.removeAll()
+    forgetMixTails()
     await fetch()
   }
 
@@ -3751,6 +3754,52 @@ class HomeCatalog {
   struct MixSeed {
     let cards: [MediaCard]
     let items: [Int: MediaItem]
+    /// The page after those the row has.
+    let nextPage: Int
+    let isWhole: Bool
+  }
+
+  /// What a common row has read past its services' first pages, along the row.
+  @ObservationIgnored private var mixTails: [HomeMix: [MediaCard]] = [:]
+
+  /// The row's next page that adds something.
+  private func loadMore(of mix: HomeMix) {
+    let rowID = mix.rowID
+    guard mixLists[mix] != nil else { return }
+    var cursor = cursors[rowID] ?? PageCursor(loaded: 1, total: Self.guestLastPage)
+    guard cursor.hasMore, !cursor.isLoading, !cursor.didFail else { return }
+    cursor.isLoading = true
+    cursors[rowID] = cursor
+    pageTasks[rowID]?.cancel()
+    pageTasks[rowID] = Task { [weak self] in
+      guard let self else { return }
+      defer { self.cursors[rowID]?.isLoading = false }
+      while let cursor = self.cursors[rowID], cursor.hasMore {
+        let page = await self.mixPage(mix, number: cursor.loaded + 1)
+        // A refresh took the row back to its first page.
+        guard !Task.isCancelled, self.cursors[rowID] != nil else { return }
+        guard let page else {
+          self.cursors[rowID]?.didFail = true
+          return
+        }
+        self.cursors[rowID]?.loaded += 1
+        if page.isLast { self.cursors[rowID]?.total = cursor.loaded + 1 }
+        let shown = Set(self.rows.first { $0.id == rowID }?.cards.map(\.id) ?? [])
+        self.guestItems.merge(page.items) { current, _ in current }
+        self.mixTails[mix, default: []] += page.cards
+        self.assembleRows()
+        if self.rows.first(where: { $0.id == rowID })?.cards.contains(where: { !shown.contains($0.id) }) == true { return }
+      }
+    }
+  }
+
+  /// Back to the rows' first pages, with the cursors.
+  private func forgetMixTails() {
+    for mix in HomeMix.allCases {
+      pageTasks[mix.rowID]?.cancel()
+      cursors[mix.rowID] = nil
+    }
+    mixTails = [:]
   }
 
   private(set) static var mixSeeds: [HomeMix: MixSeed] = [:]
@@ -3842,11 +3891,14 @@ class HomeCatalog {
       let cards = service == .kinopub ? store.cards(.homeSection(mix.kinopubSection)) : parts[service] ?? []
       return cards.filter(mix.admits)
     }
-    let cards = Self.mixed(lists)
+    // The tail stays behind the first pages whatever they turn out to be, so nothing moves.
+    let cards = Self.mixed([Self.mixed(lists) + (mixTails[mix] ?? [])])
     guard !cards.isEmpty else { return nil }
     let row = MediaRow(id: mix.rowID, title: mix.titleKey.localized, cards: cards,
                        destination: Route.homePlace(.mix(mix)))
-    Self.mixSeeds[mix] = MixSeed(cards: cards, items: cards.reduce(into: [:]) { $0[$1.id] = guestItems[$1.id] })
+    Self.mixSeeds[mix] = MixSeed(cards: cards, items: cards.reduce(into: [:]) { $0[$1.id] = guestItems[$1.id] },
+                                 nextPage: (cursors[mix.rowID]?.loaded ?? 1) + 1,
+                                 isWhole: cursors[mix.rowID]?.hasMore == false)
     let mixes = above.filter { row in HomeMix.allCases.contains { $0.rowID == row.id } }
     return Self.withoutRepeats(mixes + [row]).last
   }

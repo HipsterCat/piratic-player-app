@@ -23,58 +23,9 @@ struct HomeSectionView: View {
     _feed = State(initialValue: feed())
   }
 
-#if os(tvOS)
-  @Environment(NavigationState.self) private var navigationState
-
-  /// Only the capsules' rows lead here: the other rows are whole on Home.
-  var body: some View {
-    TVPage(
-      sections: sections,
-      status: .content,
-      accessibilityID: "piratic.page.homeSection",
-      onSelect: { _, item in
-        guard case .chip(let chip) = item,
-              let capsule = groups.lazy.flatMap(\.capsules).first(where: { $0.id == chip.id }) else { return }
-        navigationState.push(capsule.route)
-      }
-    )
-    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-  }
-
-  private static let chipsInLine = 8
-
-  private var sections: [TVPageSection] {
-    let header = TVPageSection.masthead(id: "home-section-header",
-                                        TVPageMasthead(style: .collection, title: section.titleKey.localized))
-    return [header] + groups.flatMap { group -> [TVPageSection] in
-      // A group with a name is one row; the others are laid out in lines.
-      let length = group.title == nil ? Self.chipsInLine : group.capsules.count
-      return stride(from: 0, to: group.capsules.count, by: length).map { start in
-        .chips(id: "\(group.id)-\(start)", title: group.title, chips: group.capsules.dropFirst(start).prefix(length).map {
-          TVPageChip(id: $0.id, title: $0.title, picture: $0.picture)
-        })
-      }
-    }
-  }
-#else
   @State private var places: HomeFeed.Places?
   @State private var isWhole = false
   @State private var didFail = false
-  @State private var width: CGFloat = 390
-  @Environment(\.dynamicTypeSize) private var typeSize
-  @ScaledMetric(relativeTo: .subheadline) private var studioWidth: CGFloat = 148
-  @ScaledMetric(relativeTo: .caption) private var personWidth: CGFloat = 120
-
-  private var metrics: ShelfMetrics { .landscape(width: width, typeSize: typeSize) }
-
-  var body: some View {
-    content
-      .frame(maxWidth: .infinity, maxHeight: .infinity)
-      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
-      .platformNavigationTitle(section.titleKey.localized)
-      .background(Color.Piratic.background)
-      .task { await load() }
-  }
 
   private func load() async {
     guard !section.isCapsules, !isWhole else { return }
@@ -92,6 +43,72 @@ struct HomeSectionView: View {
     } else {
       didFail = places == nil
     }
+  }
+
+#if os(tvOS)
+  @Environment(NavigationState.self) private var navigationState
+
+  var body: some View {
+    TVPage(
+      sections: sections,
+      status: didFail
+        ? .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
+        : .content,
+      accessibilityID: "piratic.page.homeSection",
+      onSelect: { _, item in
+        if case .chip(let chip) = item {
+          guard let capsule = groups.lazy.flatMap(\.capsules).first(where: { $0.id == chip.id }) else { return }
+          navigationState.push(capsule.route)
+        } else if let places, let route = HomeFeedTV.route(for: item, among: places) {
+          navigationState.push(route)
+        } else if case .tile = item {
+          SourceConnection.shared.connectKinoPub() // Кинопаб's card without an account.
+        }
+      },
+      onTitleSelect: { section in
+        guard let route = groups.first(where: { "\($0.id)-0" == section.id })?.route else { return }
+        navigationState.push(route)
+      },
+      onRetry: { Task { await load() } }
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+    .task { await load() }
+  }
+
+  private static let chipsInLine = 8
+
+  private var sections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "home-section-header",
+                                        TVPageMasthead(style: .collection, title: section.titleKey.localized))
+    guard section.isCapsules else {
+      guard let places else { return [header] }
+      return [header] + HomeFeedTV.sections(for: places, id: "home-section", title: nil, flow: .grid, feed: feed)
+    }
+    return [header] + groups.flatMap { group -> [TVPageSection] in
+      // A group with a name is one row; the others are laid out in lines.
+      let length = group.title == nil ? Self.chipsInLine : group.capsules.count
+      return stride(from: 0, to: group.capsules.count, by: length).map { start in
+        .chips(id: "\(group.id)-\(start)", title: group.title, chips: group.capsules.dropFirst(start).prefix(length).map {
+          TVPageChip(id: $0.id, title: $0.title, picture: $0.picture)
+        }).openingWhole(group.route != nil)
+      }
+    }
+  }
+#else
+  @State private var width: CGFloat = 390
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @ScaledMetric(relativeTo: .subheadline) private var studioWidth: CGFloat = 148
+  @ScaledMetric(relativeTo: .caption) private var personWidth: CGFloat = 120
+
+  private var metrics: ShelfMetrics { .landscape(width: width, typeSize: typeSize) }
+
+  var body: some View {
+    content
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+      .platformNavigationTitle(section.titleKey.localized)
+      .background(Color.Piratic.background)
+      .task { await load() }
   }
 
   @ViewBuilder

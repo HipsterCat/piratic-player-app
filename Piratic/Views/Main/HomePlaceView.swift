@@ -90,6 +90,8 @@ private struct HomeMixView: View {
     _catalog = State(initialValue: catalog)
     _cards = State(initialValue: seed?.cards ?? [])
     _items = State(initialValue: seed?.items ?? [:])
+    _nextPage = State(initialValue: seed?.nextPage ?? 1)
+    _isWhole = State(initialValue: seed?.isWhole ?? false)
   }
 
   var body: some View {
