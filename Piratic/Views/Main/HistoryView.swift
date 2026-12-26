@@ -272,8 +272,13 @@ struct HistoryView: View {
     @Bindable var errorHandler = errorHandler
     Group {
       if cards.isEmpty && !isLoaded {
+#if os(tvOS)
         LoadingIndicatorView()
           .pageStateScrollRoot()
+#else
+        MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
+                           skeleton: layout == .posters ? .poster : .landscape)
+#endif
       } else if cards.isEmpty && loadFailed {
         UnavailableView(title: "Couldn't Load",
                         systemImage: "wifi.exclamationmark",

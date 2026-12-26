@@ -46,8 +46,8 @@ extension VideoContentService {
   /// Back-compat overloads for callers that don't tune page size. Search, the
   /// background `StreamSurvey` and the detail shelves keep the terse call and get
   /// the server's default page. Home rails pass `HomeCatalog.shelfPageSize`
-  /// (8 on tvOS, 12 on iOS and macOS). The full-screen grids in `MediaCatalog`
-  /// pass `CatalogPageSize`.
+  /// (8 on tvOS, 12 on iOS and macOS). The full-page grids ask for
+  /// what the window shows (`GridScreenful`).
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?) async throws -> PaginatedData<MediaItem> {
     try await fetch(shortcut: shortcut, contentType: contentType, page: page, perPage: nil)
   }

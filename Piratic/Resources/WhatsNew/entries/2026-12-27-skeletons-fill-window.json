@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": [
+    "mac",
+    "ipad",
+    "iphone"
+  ],
+  "ru": [
+    "Пока каталог загружается, заготовки постеров заполняют всё окно, а не только его верх"
+  ],
+  "en": [
+    "While the catalog loads, poster placeholders fill the whole window, not just its top"
+  ]
+}

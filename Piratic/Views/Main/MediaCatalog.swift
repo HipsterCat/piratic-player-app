@@ -4,25 +4,6 @@ import PiraticUI
 import OSLog
 import PiraticLogging
 import Combine
-#if canImport(UIKit)
-import UIKit
-#endif
-
-/// How many items the full-screen catalog grids (iOS/macOS Movies / Series tabs and
-/// the pushed "see all" pages) request per page. Roomy screens show many rows at once,
-/// so a 20-item page paginates visibly as you scroll; 50 keeps it seamless. iPhone
-/// stays at 20 to keep payloads light. Watch Now rails are `HomeCatalog.shelfPageSize`
-/// (8 on tvOS), not this grid size.
-@MainActor
-enum CatalogPageSize {
-  static var grid: Int {
-#if os(macOS) || os(tvOS)
-    50
-#else
-    UIDevice.current.userInterfaceIdiom == .pad ? 50 : 20
-#endif
-  }
-}
 
 @MainActor
 class MediaCatalog: ObservableObject {
@@ -30,10 +11,9 @@ class MediaCatalog: ObservableObject {
   private var authState: AuthState
   private var errorHandler: ErrorHandler
   private var itemsService: VideoContentService
-  /// Page size for these grids: 50 on roomy screens (Mac / tvOS / iPad), 20 on iPhone,
-  /// so a screenful doesn't paginate visibly. Fixed at birth — the idiom can't change
-  /// under a live view. See `CatalogPageSize`.
-  private let perPage: Int
+  /// As many titles as the window shows and a row more (`GridScreenful`). Taken with the
+  /// first page and kept for the list: the server counts pages by it.
+  private var perPage = GridScreenful.unmeasuredPage
   private var bag = Set<AnyCancellable>()
   private var isFetching = false
 
@@ -52,6 +32,9 @@ class MediaCatalog: ObservableObject {
   /// True while a page *after* the first is in flight — the first page has its own
   /// full-screen `isLoading`, and a spinner in both places at once reads as two loads.
   @Published public private(set) var isLoadingMore: Bool = false
+
+  /// The first page is in. Before it (or while no one is signed in) the page is still loading.
+  var hasLoaded: Bool { pagination != nil }
 
   /// What the grid footer should say.
   public var paginationState: PaginationState {
@@ -75,7 +58,6 @@ class MediaCatalog: ObservableObject {
        contentType: MediaType = .movie,
        shortcut: MediaShortcut = .hot) {
     self.itemsService = itemsService
-    self.perPage = CatalogPageSize.grid
     self.authState = authState
     self.errorHandler = errorHandler
     self.contentType = contentType
@@ -105,6 +87,8 @@ class MediaCatalog: ObservableObject {
 
     if isFirstPage { isLoading = true }
     defer { isLoading = false }
+
+    if isFirstPage { perPage = await GridViewport.shared.pageSize() }
 
     do {
       let page = isFirstPage ? nil : pagination!.current + 1

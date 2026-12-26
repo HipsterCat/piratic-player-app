@@ -2144,7 +2144,7 @@ struct FilterCatalogTabView: View {
             openURL: { openURL($0) }
           )
         },
-        placeholderCount: (catalog.items.isEmpty && catalog.isLoading) ? 12 : 0,
+        showsSkeleton: catalog.items.isEmpty && catalog.isLoading,
         emptyMessage: (catalog.items.isEmpty && !catalog.isLoading) ? "No Results" : nil,
         // Podcasts' «No Episodes · Clear All Filters».
         emptyAction: catalog.filter.hasActiveFilters

@@ -39,6 +39,9 @@ public struct MediaCardsListView: View {
   /// Pages that only share the listing chrome (the calendar, local bookmarks) stay a grid:
   /// they have no switch to turn it back.
   private let offersListLayout: Bool
+  /// The first page is still unknown: inert tiles of this shape cover the window
+  /// (`GridScreenful`) in the grid's own columns and margins. nil: nothing is on its way.
+  private let skeleton: CardAspect?
   /// Section ids whose heading is above the top edge. Plain state, written only when a
   /// heading crosses that edge.
   @State private var sectionsAboveTop: Set<String> = []
@@ -48,6 +51,8 @@ public struct MediaCardsListView: View {
   @Environment(\.mediaNavigation) private var mediaNavigation
   @Environment(\.mediaGridLayout) private var gridLayout
   @State private var containerWidth: CGFloat = 1920
+  /// Measured only while skeletons are up: nothing else here depends on the height.
+  @State private var skeletonHeight: CGFloat = 0
 #if !os(tvOS)
   @State private var isWidthMeasured = false
 #endif
@@ -95,7 +100,7 @@ public struct MediaCardsListView: View {
 #if os(tvOS)
     false
 #else
-    (cards.first ?? sections.first?.cards.first)?.isLandscape == true
+    (cards.first ?? sections.first?.cards.first)?.isLandscape ?? (skeleton == .landscape)
 #endif
   }
 
@@ -162,7 +167,9 @@ public struct MediaCardsListView: View {
               header: ((_ inset: CGFloat) -> AnyView)? = nil,
               footer: AnyView? = nil,
               onTopSectionChange: ((String?) -> Void)? = nil,
-              offersListLayout: Bool = false) {
+              offersListLayout: Bool = false,
+              skeleton: CardAspect? = nil) {
+    self.skeleton = skeleton
     self.cards = cards
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
@@ -241,6 +248,11 @@ public struct MediaCardsListView: View {
             previewCard: card,
             previewSurface: .shelf
           ))
+      }
+      if showsSkeletonTail {
+        ForEach(0..<screenful.skeletonTail(loaded: cards.count), id: \.self) { _ in
+          GridSkeletonCard(aspect: skeletonAspect)
+        }
       }
     }
   }
@@ -376,9 +388,34 @@ public struct MediaCardsListView: View {
     }
   }
 
+  private var showsSkeleton: Bool { skeleton != nil && cards.isEmpty && sections.isEmpty }
+
+  /// The next page is coming and one flat grid shows it with skeletons, not with a spinner.
+  private var showsSkeletonTail: Bool {
+    !usesListLayout && sections.isEmpty && !cards.isEmpty && pagination.phase == .loading
+  }
+
+  private var skeletonAspect: CardAspect { isLandscapeGrid ? .landscape : .poster }
+
+  private var screenful: GridScreenful {
+    .filling(CGSize(width: containerWidth, height: skeletonHeight), metrics: metrics, aspect: skeletonAspect,
+             showsCaption: MediaCardDisplaySettings.shared.snapshot.showsCaptionLine)
+  }
+
+  private var skeletonGrid: some View {
+    LazyVGrid(columns: gridColumns, spacing: rowSpacing) {
+      ForEach(0..<screenful.skeletonCount, id: \.self) { _ in
+        GridSkeletonCard(aspect: skeletonAspect)
+      }
+    }
+  }
+
   @ViewBuilder
   private var cardGrid: some View {
-    if sections.isEmpty {
+    if showsSkeleton {
+      pageInset(skeletonGrid)
+        .padding(.vertical, Metrics.focusPadding)
+    } else if sections.isEmpty {
       pageInset(titles(cards))
         .padding(.vertical, Metrics.focusPadding)
     } else {
@@ -409,7 +446,9 @@ public struct MediaCardsListView: View {
         cardGrid
       }
 
-      PaginationFooter(state: pagination, onRetry: onRetryPagination)
+      if !showsSkeletonTail {
+        PaginationFooter(state: pagination, onRetry: onRetryPagination)
+      }
 
       if knowsWidth, let footer {
         // `rowSpacing` in all, as between the sections of any page: the grid's own padding
@@ -427,11 +466,14 @@ public struct MediaCardsListView: View {
     // measured 0, and the grid never came.
     .frame(maxWidth: .infinity)
 #endif
-    .onGeometryChange(for: CGFloat.self) { proxy in
-      proxy.size.width
-    } action: { width in
-      guard width > 0 else { return }
-      containerWidth = width
+    .onGeometryChange(for: CGSize.self) { [needsHeight = showsSkeleton || showsSkeletonTail] proxy in
+      let insets = proxy.safeAreaInsets
+      return CGSize(width: proxy.size.width,
+                    height: needsHeight ? proxy.size.height + insets.top + insets.bottom : 0)
+    } action: { size in
+      guard size.width > 0 else { return }
+      containerWidth = size.width
+      skeletonHeight = size.height
 #if !os(tvOS)
       isWidthMeasured = true
 #endif

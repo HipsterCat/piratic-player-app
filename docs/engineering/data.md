@@ -118,3 +118,19 @@ The long form of [AGENTS.md › Data and continuity](../../AGENTS.md#data-and-co
   or not) and so is switchable in Settings › Diagnostics › Feature flags in every build — a
   `static let` flag can only be judged by rebuilding, and there is no Xcode next to a TV.
 
+## How much a page asks for
+
+Sasha, 2026-12-27: pages load, and draw their skeletons, to the size of the window. The same
+idea had been «50 items on every launch for every shelf» before; it must not become that again.
+
+- **Grid pages** (`MediaCatalog`, `FilteredShelfCatalog`, `LibraryCatalog` listings) ask for
+  `GridViewport.shared.pageSize()`: the rows the window shows and one more, whole rows, 12 to
+  50. `RouteStack` reports the window. The size is taken with page 1 and kept for the list,
+  because kino.pub counts pages by it. The next page is asked for when the last card appears.
+- **Skeletons** (`GridScreenful.skeletonCount`) are whole rows to the bottom edge; while the
+  next page loads the grid ends in `skeletonTail`, not a spinner. No counts in call sites.
+- **Home rails** ask for one short page each, 8 on tvOS and 12 elsewhere
+  (`HomeCatalog.shelfPageSize`), a few rows at a time as the page scrolls (`sectionBatch`).
+- **Fixed sizes with a reason** (search merged with TMDB's pages of 20, history's one row per
+  play, collections) are listed in `PAGE_SIZES` in `tools/ci-guards.py`. CI fails on a page
+  size typed anywhere else. The worker's lists have their own fixed pages, cached for everyone.
