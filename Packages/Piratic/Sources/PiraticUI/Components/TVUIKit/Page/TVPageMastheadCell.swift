@@ -134,7 +134,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
       text.addArrangedSubview(label === nameLabel ? nameRow : label)
     }
     text.addArrangedSubview(biography)
-    text.setCustomSpacing(16, after: nameLineLabel)
+    text.setCustomSpacing(24, after: nameLineLabel)
     text.setCustomSpacing(14, after: detailsLabel)
 
     actions.axis = .horizontal
@@ -238,7 +238,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
     countSpacer.isHidden = header.count == nil
     set(nameLineLabel, header.nameLine)
     // The roles are a person's last line before the biography.
-    text.setCustomSpacing(isPerson ? 20 : UIStackView.spacingUseDefault, after: rolesLabel)
+    text.setCustomSpacing(isPerson ? 28 : UIStackView.spacingUseDefault, after: rolesLabel)
+    // With these the text ends with the portrait.
+    text.setCustomSpacing(isPerson ? 8 : UIStackView.spacingUseDefault, after: nameRow)
     set(rolesLabel, header.subtitle)
     set(detailsLabel, header.details.joined(separator: "\n"))
     biography.configure(text: header.biography, more: header.biographyMore)

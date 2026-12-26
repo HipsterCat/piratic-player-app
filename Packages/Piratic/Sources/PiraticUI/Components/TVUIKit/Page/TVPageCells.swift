@@ -1068,6 +1068,7 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
       avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: Self.avatarDiameter, traits: traits)
     }
     TVPagePlatter.dress(cardView.contentView, focused: focused)
+    setNeedsLayout()
     platterShadow.alpha = focused ? 0 : 1
     titleLabel.textColor = focused ? .black : .label
     let secondary = focused ? UIColor.black.withAlphaComponent(0.6) : .secondaryLabel

@@ -264,3 +264,9 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   Forward and the Settings gear draw their glyphs. AppKit writes one view higher
   (`NSToolbarPlatterView`), so the two do not meet. With no such view the look is the system's.
   Probed on macOS 27.4, SDK 27.3. Re-probe with each SDK.
+- **`TVPagePlatter.round`** (tvOS, the page's cards) — `TVCardView` rounds itself by 20 pt on tvOS 27
+  with no public property for it. Rounding the layers that clip the content view leaves the white
+  platter and the rim at 20 under focus. So the view that draws the card (`_UIFloatingContentView`,
+  found by its `cornerRadius` setter) is given ours, 28. The system puts its own back with every
+  focus change, so each cell asks for layout with it. With no such setter the corners are the
+  system's. Measured on tvOS 27, 2026-12-26; not probed on 26. Re-probe with each SDK.

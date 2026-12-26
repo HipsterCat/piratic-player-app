@@ -233,8 +233,8 @@ public enum TVUIKitCollectionFan {
     init(traits: UITraitCollection) {
       let dark = traits.userInterfaceStyle == .dark
       self.dark = dark
-      plateTop = dark ? .init(red: 0.165, green: 0.165, blue: 0.175) : .init(red: 1, green: 1, blue: 1)
-      plateBottom = dark ? .init(red: 0.08, green: 0.08, blue: 0.086) : .init(red: 0.895, green: 0.895, blue: 0.915)
+      plateTop = dark ? .init(red: 0.115, green: 0.115, blue: 0.122) : .init(red: 1, green: 1, blue: 1)
+      plateBottom = dark ? .init(red: 0.05, green: 0.05, blue: 0.055) : .init(red: 0.895, green: 0.895, blue: 0.915)
       card = dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.98, alpha: 1)
       placeholderCard = dark ? UIColor(white: 0.30, alpha: 1) : UIColor(white: 0.80, alpha: 1)
       edge = dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)

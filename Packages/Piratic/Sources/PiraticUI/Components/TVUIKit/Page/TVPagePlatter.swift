@@ -17,21 +17,20 @@ enum TVPagePlatter {
   /// The score summaries' corners on every card (Sasha, 2026-12-26).
   static let cornerRadius: CGFloat = ScoreSummaryMetrics.cornerRadius
 
-  /// The system clips its card by a radius of its own, 20 pt on tvOS 27, with no public
-  /// property for it: the layers that clip the content view are rounded to ours.
+  /// The system rounds its card by a radius of its own, 20 pt on tvOS 27, with no public
+  /// property for it. Set on the view that draws the card, ours holds for all of it: the clip,
+  /// the white, the rim and the shadow, also as they grow under focus. The system puts its own
+  /// back with every focus change (measured 2026-12-26), so a cell asks for layout with each:
+  /// this runs before that frame is drawn.
   static func round(_ card: TVCardView) {
-    var layer: CALayer? = card.contentView.layer
-    while let current = layer, current !== card.layer {
-      if current === card.contentView.layer || current.masksToBounds, current.cornerRadius != cornerRadius {
-        current.cornerRadius = cornerRadius
-        current.cornerCurve = .continuous
-      }
-      layer = current.superlayer
-    }
+    guard let floating = floatingView(of: card),
+          floating.value(forKey: "cornerRadius") as? CGFloat != cornerRadius else { return }
+    floating.setValue(cornerRadius, forKey: "cornerRadius")
   }
 
-  /// The corners the card shows: the system may put its own back.
+  /// The corners the card shows at rest: ours, or where the system has no such setter its own.
   static func cornerRadius(of card: TVCardView) -> CGFloat {
+    if floatingView(of: card) != nil { return cornerRadius }
     var radius = cornerRadius
     var layer = card.contentView.layer.superlayer
     while let current = layer, current !== card.layer {
@@ -41,12 +40,23 @@ enum TVPagePlatter {
     return radius
   }
 
+  /// `_UIFloatingContentView`, by what it can do.
+  private static func floatingView(of card: TVCardView) -> UIView? {
+    var view = card.contentView.superview
+    while let current = view, current !== card {
+      if current.responds(to: NSSelectorFromString("setCornerRadius:")),
+         current.responds(to: NSSelectorFromString("cornerRadius")) { return current }
+      view = current.superview
+    }
+    return nil
+  }
+
   /// White on a white page says nothing, so Increase Contrast gets the label's wash.
   static let restingFill = UIColor { traits in
     traits.accessibilityContrast == .high
       ? UIColor.label.resolvedColor(with: traits).withAlphaComponent(0.18)
       // Apple's 11 % leans on a colourful page; on our pale one it was no lighter than the page.
-      : UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? 0.11 : 0.5)
+      : UIColor(white: 1, alpha: traits.userInterfaceStyle == .dark ? 0.11 : 0.6)
   }
 
   /// Focus on a card that has no system platter (score summaries): the same veil, plainly
@@ -87,6 +97,8 @@ final class TVPagePlatterShadow: UIImageView {
   private static let opacity: CGFloat = 0.07
   /// How far it reaches past the card.
   private static let reach: CGFloat = 32
+  /// What a cell keeps on each side of its card for the lift.
+  private static let focusRoom: CGFloat = 20
   private static var drawn: [CGFloat: UIImage] = [:]
 
   private var cornerRadius: CGFloat {
@@ -118,7 +130,10 @@ final class TVPagePlatterShadow: UIImageView {
     cornerRadius = TVPagePlatter.cornerRadius(of: card)
     card.contentView.layer.cornerRadius = cornerRadius
     let size = card.contentView.bounds.size
-    surround(cell.insetBy(dx: (cell.width - size.width) / 2, dy: (cell.height - size.height) / 2))
+    // A card has at most its focus room around it. A row that lays its cells out again, animated,
+    // first gives them a far larger frame: the card stretches to it, and the shadow with it.
+    surround(cell.insetBy(dx: min((cell.width - size.width) / 2, Self.focusRoom),
+                          dy: min((cell.height - size.height) / 2, Self.focusRoom)))
   }
 
   private static func image(cornerRadius: CGFloat) -> UIImage {

@@ -294,6 +294,7 @@ class TVPageInfoCardCell: UICollectionViewCell {
 
   private func applyFocusLook(_ focused: Bool) {
     TVPagePlatter.dress(cardView.contentView, focused: focused, fill: restingFill)
+    setNeedsLayout()
     platterShadow.alpha = focused ? 0 : 1
     content?.applyFocusLook(focused)
   }
