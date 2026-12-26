@@ -219,18 +219,46 @@ enum PersonFilmography {
     func admits(_ card: MediaCard) -> Bool { card.isSeries == (self == .series) }
   }
 
+  /// The part the person had, or what they are known for.
+  enum Department: Hashable, Sendable {
+    /// The titles people know them by (`featured(cards:…)`), Sasha 2026-12-26: «чтобы быстро
+    /// увидеть кто это и вспомнить». All of them where the page found none.
+    case featured
+    case all
+    case role(PersonCreditRole)
+
+    var id: String {
+      switch self {
+      case .featured: "featured"
+      case .all: "all"
+      case .role(let role): role.rawValue
+      }
+    }
+
+    init(id: String) {
+      switch id {
+      case "featured": self = .featured
+      default: self = PersonCreditRole(rawValue: id).map(Department.role) ?? .all
+      }
+    }
+  }
+
   /// What the pull-downs over the filmography narrow it to. The number beside each choice is
   /// what the grid shows once it is picked, the other choices staying as they are.
   struct Narrowing: Equatable {
     var source: Source = .all
-    var department: PersonCreditRole?
+    var department: Department = .all
     var kind: Kind?
 
-    func cards(_ cards: [MediaCard], roles: [Int: Set<PersonCreditRole>]) -> [MediaCard] {
+    func cards(_ cards: [MediaCard], roles: [Int: Set<PersonCreditRole>],
+               featured: Set<Int> = [], hidden: Set<Int> = []) -> [MediaCard] {
       cards.filter { card in
-        source.admits(card)
-          && (kind?.admits(card) ?? true)
-          && (department.map { roles[card.id]?.contains($0) == true } ?? true)
+        guard source.admits(card), kind?.admits(card) ?? true, !hidden.contains(card.id) else { return false }
+        switch department {
+        case .featured: return featured.contains(card.id)
+        case .all: return true
+        case .role(let role): return roles[card.id]?.contains(role) == true
+        }
       }
     }
 
@@ -275,6 +303,58 @@ enum PersonFilmography {
       return dayA != dayB ? dayA < dayB : a.rank < b.rank
     }
     return (out, coming.map(\.card))
+  }
+
+  /// The titles a person is known for, at most `featuredLimit` and never more than half of
+  /// what they did; none where a handful is all there is.
+  ///
+  /// TMDB's own list of three is too short to remember a face by. How many voted says how many
+  /// have seen it, and their place in it says whether they were noticed there: a billed part in a
+  /// film, the episodes of a series. Work outside their trade counts for less, talk shows and
+  /// evenings where they are themselves not at all.
+  static func featured(cards: [MediaCard],
+                       credits: [PersonCredit],
+                       byKinopubID: [Int: PersonCredit],
+                       knownFor: String?) -> Set<Int> {
+    let limit = min(featuredLimit, cards.count / 2)
+    guard limit >= 4 else { return [] }
+    var byExternalID: [Int: PersonCredit] = [:]
+    for credit in credits { byExternalID[external(credit).itemID] = credit }
+    let trade = knownFor.flatMap(PersonRoleLine.role(department:))
+    let ranked = cards.compactMap { card -> (id: Int, score: Double)? in
+      guard let credit = card.id > 0 ? byKinopubID[card.id] : byExternalID[card.id] else { return nil }
+      let score = renown(credit, trade: trade)
+      return score > 0 ? (card.id, score) : nil
+    }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id > $1.id }
+    guard ranked.count >= 4 else { return [] }
+    return Set(ranked.prefix(limit).map(\.id))
+  }
+
+  static let featuredLimit = 20
+
+  private static func renown(_ credit: PersonCredit, trade: PersonCreditRole?) -> Double {
+    let roles = credit.roles.subtracting([.asSelf])
+    // 10763 news, 10767 talk shows.
+    guard let votes = credit.voteCount, votes > 0, !roles.isEmpty,
+          credit.tmdbGenreIDs.allSatisfy({ $0 != 10763 && $0 != 10767 }) else { return 0 }
+    var score = Double(votes)
+    if let trade, !roles.contains(trade) { score *= 0.2 }
+    // Another trade in the title stands on its own, whatever the part.
+    guard roles == [.acting] else { return score }
+    if credit.mediaType == "tv" {
+      switch credit.episodeCount ?? 0 {
+      case 8...: break
+      case 3...: score *= 0.5
+      default: score *= 0.1
+      }
+    } else {
+      switch credit.billing ?? 5 {
+      case ...3: break
+      case ...9: score *= 0.4
+      default: score *= 0.1
+      }
+    }
+    return score
   }
 
   /// Each card's parts in its title: TMDB's for those it names, the listing's own credit

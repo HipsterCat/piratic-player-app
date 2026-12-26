@@ -31,6 +31,14 @@ final class WatchingListCache {
   /// left it at Dexter's 2 while the page under it said 4 (Sasha). `invalidate` keeps it
   /// (the badge does not blink to nothing while the list refetches); `clear` drops it.
   private(set) var followedEpisodeTotal: Int?
+  /// Followed serials with something to watch: the same list counted by shows
+  /// (`AppIconBadgePreferences.Mode.showsWithNewEpisodes`).
+  private(set) var followedShowsWithNew: Int?
+  /// How many titles «Недосмотрено» lists: started films and the started series that are not
+  /// followed. Counted from the lists that page draws, so the menu and the page agree. nil
+  /// until all three have answered once; `invalidate` keeps it, as the number above.
+  private(set) var unfinishedTotal: Int?
+  @ObservationIgnored private var lastFetched: [List: [WatchingItem]] = [:]
   /// Bumped when a fetched followed list differs from the one stored before — pages
   /// showing that list reload from it (no extra request: the cache is warm).
   private(set) var followedListRevision = 0
@@ -140,6 +148,8 @@ final class WatchingListCache {
       guard generation == gen else { return items }
       fetching.remove(list)
       entries[list] = Entry(items: items, fetchedAt: Date())
+      lastFetched[list] = items
+      countUnfinished()
       if list == .serials(subscribed: true) {
         onFollowedSerialsFetched?(items.map(\.id), requestedAt)
         storeFollowed(items)
@@ -179,9 +189,39 @@ final class WatchingListCache {
     _ = try? await serials(subscribedOnly: true, using: service, force: true)
   }
 
+  /// The lists the menu's numbers are counted from. Warm ones answer without a request,
+  /// and one Home is already asking for is shared. Errors keep the last numbers.
+  func refreshCounts(using service: VideoContentService) async {
+    async let followed = try? serials(subscribedOnly: true, using: service)
+    async let started = try? serials(subscribedOnly: false, using: service)
+    async let films = try? movies(using: service)
+    _ = await (followed, started, films)
+  }
+
+  /// «Недосмотрено»'s own titles out of kino.pub's lists: a followed series is in «Подписки»
+  /// (Sasha, 2026-11-29), and a title listed twice counts once.
+  static func unfinished(movies: [WatchingItem], serials: [WatchingItem],
+                         followed: [WatchingItem]) -> (serials: [WatchingItem], movies: [WatchingItem]) {
+    let followedIDs = Set(followed.map(\.id))
+    var seen = Set<Int>()
+    let series = serials.filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
+    return (series, movies.filter { seen.insert($0.id).inserted })
+  }
+
+  private func countUnfinished() {
+    guard let movies = lastFetched[.movies],
+          let serials = lastFetched[.serials(subscribed: false)],
+          let followed = lastFetched[.serials(subscribed: true)] else { return }
+    let titles = Self.unfinished(movies: movies, serials: serials, followed: followed)
+    let total = titles.serials.count + titles.movies.count
+    if unfinishedTotal != total { unfinishedTotal = total }
+  }
+
   private func storeFollowed(_ items: [WatchingItem]) {
     let total = items.unwatchedEpisodeTotal
     if followedEpisodeTotal != total { followedEpisodeTotal = total }
+    let shows = items.filter { ($0.unwatchedCount ?? 0) > 0 }.count
+    if followedShowsWithNew != shows { followedShowsWithNew = shows }
     if lastFollowed != items {
       lastFollowed = items
       followedListRevision += 1
@@ -193,6 +233,9 @@ final class WatchingListCache {
     contentRequests.clearSession()
     invalidate()
     followedEpisodeTotal = nil
+    followedShowsWithNew = nil
+    unfinishedTotal = nil
+    lastFetched.removeAll()
     lastFollowed = nil
     followedListRevision += 1
   }

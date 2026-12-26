@@ -881,19 +881,11 @@ struct NotificationsSettingsPane: View {
   }
 
   private func refreshAppIconBadge() async {
-    if !badgeEnabled {
-      AppIconBadgeController.refreshFromPreferences()
-      return
-    }
-    do {
-      let serials = try await WatchingListCache.shared.serials(
-        subscribedOnly: true,
-        using: appContext.contentService
-      )
-      AppIconBadgeController.apply(serials: serials)
-    } catch {
-      AppIconBadgeController.refreshFromPreferences()
-    }
+    // At once from the list already here; without one, after it is fetched.
+    AppIconBadgeController.refresh()
+    guard badgeEnabled else { return }
+    _ = try? await WatchingListCache.shared.serials(subscribedOnly: true, using: appContext.contentService)
+    AppIconBadgeController.refresh()
   }
 }
 

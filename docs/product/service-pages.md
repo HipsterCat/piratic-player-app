@@ -74,18 +74,26 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   streaming services, anime, reality, people, stand-up, cartoons, studios, documentaries, genres…
 - Each service has a row of its own among them (Sasha, 2026-12-26): its mark as a disc, its name, «›» to its
   page (`MediaRow.mark`, `ServiceMark`). What is popular there now; Кинопаб's is its novelties, and only with an account.
+- Among them stands what is new and what is on where (`HomeFeedLists`; Sasha, 2026-12-26, after TMDB's own
+  shelves): in cinemas, new episodes today, series back with a new season this week (the worker's
+  `/v1/lists/week/returning`), premieres of the month, out on digital, new on streaming, coming films and
+  series, hidden gems, Oscar winners, and the charts of Netflix, HBO Max, Disney+, Apple TV, Prime Video,
+  Кинопоиск. «Digital releases only» leaves out those in cinemas and those to come. Not there: «for rent» and
+  «free», which TMDB knows for the US and few other countries only.
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
-  a genre by decade, a theme, a country and a studio, and now and then a line of tags. The order is
+  a genre by decade, a theme, a country, a studio, a year, an actor and every streaming service, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.
-- Four rows at a time, asked for before the page's end is seen, and none waits more than 8 s: a late
+- Four rows at a time, eight once there are two dozen, asked for before the page's end is seen, and none waits more than 8 s: a late
   row is asked for again further down, three times at most. A list with fewer than five titles is left out; when
   nothing answers, the same rows are asked for again.
 - Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on
   a button.
 - No page of shelves has a button for more, Apple TV's included (Sasha, 2026-12-26: each press added rows
   above the button, which kept the focus, and the page ran away). Rows are asked for seven ahead
-  (`TVPageCollectionViewController.sectionsNearBottom`) and only ever added at the end: «Настроить» and the
-  streaming services under Series and Movies come after the last shelf is in.
+  (`TVPageCollectionViewController.sectionsNearBottom`) and only ever added at the end: a page that does end
+  gets «Настроить» after its last shelf.
+- Movies and Series go on in the same way under their own shelves, with films or series alone and the
+  streaming services (`HomeFeedEntry.feed(of:)`; Sasha, 2026-12-26). A list named as a shelf above is left out.
 - «Новые серии» and «Новинки» go on along the row as the others do. The «Показать все» card at a row's
   end is switched off (`HomeFeedTV.showsAllAtRowEnd`; Sasha, 2026-12-26).
 - A row's page shows what the row shows, in the same form (Sasha, 2026-12-26): «Трейлеры и тизеры» opens

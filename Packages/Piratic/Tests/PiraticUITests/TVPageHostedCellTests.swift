@@ -82,6 +82,35 @@ final class TVPageHostedCellTests: XCTestCase {
     scroll(collection, to: 0)
   }
 
+  /// Shelves added at the end take a short way in: the page must come out as if given whole.
+  func testShelvesAddedAtTheEndLayOutAsThePageWhole() throws {
+    func shelves(_ count: Int, firstTitle: String = "0") -> [TVPageSection] {
+      (0..<count).map { row in
+        .posters(id: "row-\(row)", title: row == 0 ? firstTitle : "\(row)", flow: .rail,
+                 cards: (1...12).map { MediaCard(id: row * 100 + $0, posterURL: "", title: "T") })
+      }
+    }
+    let (page, collection) = try page()
+    page.apply(sections: shelves(24), status: .content, animated: false)
+    settle(collection)
+    let whole = collection.contentSize.height
+    page.apply(sections: shelves(14), status: .content, animated: false)
+    settle(collection)
+    scroll(collection, to: 1500)
+    page.apply(sections: shelves(18), status: .content, animated: false)
+    page.apply(sections: shelves(24), status: .content, animated: false)
+    settle(collection)
+    XCTAssertEqual(collection.numberOfSections, 24)
+    XCTAssertEqual(collection.contentSize.height, whole, accuracy: 0.5)
+    XCTAssertEqual(collection.contentOffset.y, 1500, accuracy: 0.5)
+    scroll(collection, to: whole - 1080)
+    XCTAssertNotNil(collection.cellForItem(at: IndexPath(item: 0, section: 23)))
+    // A row that changed together with new ones below goes the long way.
+    page.apply(sections: shelves(26, firstTitle: "new"), status: .content, animated: false)
+    settle(collection)
+    XCTAssertEqual(collection.numberOfSections, 26)
+  }
+
   /// One pool of cells for all of them put the hero into the footer's cell on the way back
   /// up: a new hero, which claimed focus again and started over (Sasha, 2026-12-25).
   func testAHostedSectionIsBuiltOnceHoweverFarThePageScrolls() throws {

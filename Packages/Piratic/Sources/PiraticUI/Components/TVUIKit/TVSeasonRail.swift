@@ -20,8 +20,12 @@
 //    button (`defaultFocus` there).
 //
 //  The tabs are the system's list cell in a row, like the Library's sidebar rows: focus,
-//  selection and their colours are the cell's own, not a button style of ours. One tab is
-//  not a choice, so a single season is the title alone («Сезон 1»), with nothing focusable.
+//  selection and their colours are the cell's own, not a button style of ours. With tabs the
+//  row's line stands still.
+//
+//  One tab is not a choice: a single season, or a row with no seasons at all (the trailers),
+//  wears the page rows' own header (`TVPageHeaderView`) — title, count, and the title a button
+//  that opens the row whole and steps out of the lifted card's way (Sasha, 2026-12-26).
 //
 //  How: a focus guide over the tab row and one over the rail redirect a move into this
 //  controller to the collection view that should take it, whose
@@ -58,7 +62,9 @@ public struct TVSeasonTab: Identifiable, Equatable {
 }
 
 public struct TVSeasonRail: UIViewControllerRepresentable {
+  private let id: String
   private let title: String
+  private let count: String?
   private let tabs: [TVSeasonTab]
   private let items: [TVUIKitMediaItem]
   private let tabOfItem: [Int: Int]
@@ -67,6 +73,7 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
   private let contentInset: CGFloat
   private let columns: Int
   private let onSelect: (Int) -> Void
+  private let onTitleSelect: (() -> Void)?
   private let onTabSelected: ((Int) -> Void)?
   /// A cell is about to appear — used to expand the hydrated season window (placeholders
   /// → real cards) without fetching every season on appear.
@@ -74,29 +81,38 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
   private let contextMenuProvider: ((Int) -> [MediaCardContextEntry])?
 
   /// - Parameters:
+  ///   - id: names the title for UI tests (`piratic.rowTitle.<id>`).
   ///   - title: the word before the tabs («Сезон»), or the whole line for one season.
-  ///   - tabs: more than one draws the row; one or none draws `title` alone.
+  ///   - count: beside `title`; not drawn with tabs.
+  ///   - tabs: more than one draws the row; one or none draws `title` as a page row's header.
   ///   - items: every episode of every tab, in order, and the trailing cards.
   ///   - tabOfItem: item id → the tab it sits under. Items of the tabs that are not
   ///     selected stand back.
   ///   - entryByTab: tab id → the item the rail goes to when that tab is picked.
   ///   - openingItemID: where the rail sits and focus lands coming down from the hero,
-  ///     until the remote has been in the rail.
+  ///     until the remote has been in the rail. Nil without tabs: focus lands on the nearest
+  ///     card, as in any row of the page.
+  ///   - onTitleSelect: the title of a row without tabs was pressed; nil leaves it plain text.
   ///   - onTabSelected: a tab became the selected one, by the remote or by an episode.
   ///   - onItemDisplayed: `willDisplay` for each item — hydrate the next/previous season.
-  public init(title: String,
-              tabs: [TVSeasonTab],
+  public init(id: String,
+              title: String,
+              count: String? = nil,
+              tabs: [TVSeasonTab] = [],
               items: [TVUIKitMediaItem],
-              tabOfItem: [Int: Int],
-              entryByTab: [Int: Int],
-              openingItemID: Int?,
+              tabOfItem: [Int: Int] = [:],
+              entryByTab: [Int: Int] = [:],
+              openingItemID: Int? = nil,
               contentInset: CGFloat,
               columns: Int,
               onSelect: @escaping (Int) -> Void,
+              onTitleSelect: (() -> Void)? = nil,
               onTabSelected: ((Int) -> Void)? = nil,
               onItemDisplayed: ((Int) -> Void)? = nil,
               contextMenuProvider: ((Int) -> [MediaCardContextEntry])? = nil) {
+    self.id = id
     self.title = title
+    self.count = count
     self.tabs = tabs
     self.items = items
     self.tabOfItem = tabOfItem
@@ -105,6 +121,7 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
     self.contentInset = contentInset
     self.columns = columns
     self.onSelect = onSelect
+    self.onTitleSelect = onTitleSelect
     self.onTabSelected = onTabSelected
     self.onItemDisplayed = onItemDisplayed
     self.contextMenuProvider = contextMenuProvider
@@ -121,13 +138,16 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
   }
 
   private func update(_ controller: TVSeasonRailController) {
-    controller.apply(title: title,
+    controller.apply(id: id,
+                     title: title,
+                     count: count,
                      tabs: tabs,
                      items: items,
                      tabOfItem: tabOfItem,
                      entryByTab: entryByTab,
                      openingItemID: openingItemID,
                      onSelect: onSelect,
+                     onTitleSelect: onTitleSelect,
                      onTabSelected: onTabSelected,
                      onItemDisplayed: onItemDisplayed,
                      contextMenuProvider: contextMenuProvider)
@@ -177,13 +197,16 @@ public final class TVSeasonRailController: UIViewController {
   private let columns: Int
   private let rail: TVUIKitMediaItemRailController
 
+  private var rowID = ""
   private var rowTitle = ""
+  private var rowCount: String?
   private var tabs: [TVSeasonTab] = []
   private var items: [TVUIKitMediaItem] = []
   private var tabOfItem: [Int: Int] = [:]
   private var entryByTab: [Int: Int] = [:]
   private var openingItemID: Int?
   private var onTabSelected: ((Int) -> Void)?
+  private var onTitleSelect: (() -> Void)?
 
   private var selectedTabID: Int?
   private var zone: Zone = .outside
@@ -193,6 +216,14 @@ public final class TVSeasonRailController: UIViewController {
 
   /// A tab row only when there is a choice.
   private var showsTabs: Bool { tabs.count > 1 }
+  /// No seasons and nothing Play stands for: the remote comes in on the nearest card.
+  private var entersAnywhere: Bool { !showsTabs && openingItemID == nil }
+
+  /// The line of a row without tabs, the page rows' own.
+  private let header = TVPageHeaderView()
+  /// The title was pressed: its page is over this one, and Menu comes back to it. It stays
+  /// focusable meanwhile, so UIKit can restore it.
+  private var returnsToTitle = false
 
   private lazy var tabsView: UICollectionView = {
     let layout = UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
@@ -253,6 +284,16 @@ public final class TVSeasonRailController: UIViewController {
     rail.didMove(toParent: self)
     rail.canFocusItem = { [weak self] id in self?.canFocusRailItem(id) ?? true }
 
+    // Over the rail: the title steps up over a lifted card, never under it.
+    header.translatesAutoresizingMaskIntoConstraints = false
+    header.onTitleSelect = { [weak self] in
+      guard let self else { return }
+      self.returnsToTitle = true
+      self.onTitleSelect?()
+    }
+    view.addSubview(header)
+    configureHeader()
+
     view.addLayoutGuide(tabsGuide)
     view.addLayoutGuide(railGuide)
 
@@ -261,6 +302,11 @@ public final class TVSeasonRailController: UIViewController {
       tabsView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
       tabsView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       tabsView.heightAnchor.constraint(equalToConstant: Self.tabRowHeight(compatibleWith: traitCollection)),
+
+      header.topAnchor.constraint(equalTo: tabsView.topAnchor),
+      header.bottomAnchor.constraint(equalTo: tabsView.bottomAnchor),
+      header.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: contentInset),
+      header.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -contentInset),
 
       rail.view.topAnchor.constraint(equalTo: tabsView.bottomAnchor, constant: Self.tabsToRail),
       rail.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -291,20 +337,28 @@ public final class TVSeasonRailController: UIViewController {
     }
   }
 
-  func apply(title: String,
+  func apply(id: String = "",
+             title: String,
+             count: String? = nil,
              tabs: [TVSeasonTab],
              items: [TVUIKitMediaItem],
              tabOfItem: [Int: Int],
              entryByTab: [Int: Int],
              openingItemID: Int?,
              onSelect: @escaping (Int) -> Void,
+             onTitleSelect: (() -> Void)? = nil,
              onTabSelected: ((Int) -> Void)?,
              onItemDisplayed: ((Int) -> Void)? = nil,
              contextMenuProvider: ((Int) -> [MediaCardContextEntry])?) {
     let tabsChanged = self.tabs != tabs || rowTitle != title
     let openingMoved = self.openingItemID != openingItemID
     let itemsChanged = self.items != items
+    let headerChanged = tabsChanged || rowCount != count || rowID != id
+      || (self.onTitleSelect == nil) != (onTitleSelect == nil)
+    rowID = id
     rowTitle = title
+    rowCount = count
+    self.onTitleSelect = onTitleSelect
     self.tabs = tabs
     self.items = items
     self.tabOfItem = tabOfItem
@@ -322,6 +376,10 @@ public final class TVSeasonRailController: UIViewController {
       tabsView.collectionViewLayout.invalidateLayout()
       tabsView.reloadData()
     }
+    if headerChanged, isViewLoaded {
+      configureHeader()
+      updateGuides()
+    }
     // Data lands after the page opens (TMDB schedules, the awaited episode): until the
     // remote has been here, the rail keeps standing where the hero's button points. After
     // that it is the user's, coming back from the player included.
@@ -330,6 +388,13 @@ public final class TVSeasonRailController: UIViewController {
     } else if tabsChanged {
       applyTabSelection()
     }
+  }
+
+  private func configureHeader() {
+    tabsView.isHidden = !showsTabs
+    header.isHidden = showsTabs
+    header.configure(id: rowID, title: rowTitle, count: rowCount,
+                     opensWhole: !showsTabs && onTitleSelect != nil)
   }
 
   // MARK: - Where things stand
@@ -376,7 +441,7 @@ public final class TVSeasonRailController: UIViewController {
   private func railFocused(_ id: Int) {
     // Until the remote has been here, the entry stays the episode Play stands for.
     // A focus update that only passes through must not replace it.
-    if hasHadFocus {
+    if hasHadFocus || entersAnywhere {
       rail.preferredItemID = id
     }
     guard let tab = tabOfItem[id], tab != selectedTabID else { return }
@@ -414,7 +479,7 @@ public final class TVSeasonRailController: UIViewController {
   // MARK: - Focus
 
   private func canFocusRailItem(_ id: Int) -> Bool {
-    zone == .rail || id == rail.preferredItemID
+    zone == .rail || (zone == .outside && entersAnywhere) || id == rail.preferredItemID
   }
 
   private func canFocusTab(at index: Int) -> Bool {
@@ -428,7 +493,7 @@ public final class TVSeasonRailController: UIViewController {
   private func updateGuides() {
     switch zone {
     case .outside:
-      tabsGuide.isEnabled = true
+      tabsGuide.isEnabled = !entersAnywhere
       tabsGuide.preferredFocusEnvironments = [rail.focusTarget]
       railGuide.isEnabled = false
     case .rail:
@@ -440,6 +505,16 @@ public final class TVSeasonRailController: UIViewController {
       railGuide.isEnabled = true
       railGuide.preferredFocusEnvironments = [rail.focusTarget]
     }
+    // Down from the title is `railGuide`'s, as from a tab: back to the card it was left from.
+    header.updateFocusGuides(cardsFocused: !showsTabs && zone == .rail,
+                             headerFocused: !showsTabs && zone == .tabs,
+                             returningToTitle: returnsToTitle, returnCard: nil)
+  }
+
+  /// Back from the page the title opened: the title, not the card under it.
+  public override var preferredFocusEnvironments: [UIFocusEnvironment] {
+    if returnsToTitle, !showsTabs, let title = header.focusableTitle { return [title] }
+    return super.preferredFocusEnvironments
   }
 
   public override func didUpdateFocus(in context: UIFocusUpdateContext,
@@ -447,21 +522,28 @@ public final class TVSeasonRailController: UIViewController {
     super.didUpdateFocus(in: context, with: coordinator)
     let next = context.nextFocusedItem
     let newZone: Zone
-    if Self.environment(next, isInside: tabsView) {
+    if Self.environment(next, isInside: tabsView) || Self.environment(next, isInside: header) {
       newZone = .tabs
     } else if Self.environment(next, isInside: rail.view) {
       newZone = .rail
     } else {
       newZone = .outside
     }
-    if !showsTabs, let title = tabsView.cellForItem(at: IndexPath(item: 0, section: 0)) {
+    if !showsTabs {
       let cell = newZone == .rail ? context.nextFocusedView as? TVUIKitMediaItemCell : nil
+      let header = header
       coordinator.addCoordinatedAnimations {
-        let target = cell.map { TVShelfTitle.transform(title: title, cell: $0) } ?? .identity
-        TVShelfTitle.move(title.contentView, to: target)
+        let target = cell.map { TVShelfTitle.transform(title: header.titles, span: header.titleSpan, cell: $0) }
+        TVShelfTitle.move(header.titles, to: target ?? .identity)
       }
     }
-    guard newZone != zone else { return }
+    // Focus moved by the remote, or it is back here: the title's page is behind it.
+    let leftTitle = returnsToTitle && (newZone != .outside || !context.focusHeading.isEmpty)
+    if leftTitle { returnsToTitle = false }
+    guard newZone != zone else {
+      if leftTitle { updateGuides() }
+      return
+    }
     zone = newZone
     // The engine's first search can pass through a cell on the way to the hero.
     // That is not the remote: it must not freeze the rail on that cell, or Down
@@ -504,7 +586,7 @@ extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDe
     var x: CGFloat = 0
     if index == 0 {
       let titleWidth = (rowTitle as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-      x = titleWidth + (showsTabs ? Self.titleGap : 0)
+      x = titleWidth + Self.titleGap
       frames = [CGRect(x: 0, y: 0, width: x, height: height)]
     } else if showsTabs {
       for tab in tabs {
@@ -576,7 +658,7 @@ extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDe
 
 // MARK: - Cells
 
-/// «Сезон», or «Сезон 1» with nothing after it. Never focusable.
+/// «Сезон» before the tabs. Never focusable.
 final class TVSeasonTitleCell: UICollectionViewCell {
   static let reuseID = "TVSeasonTitleCell"
   private let label = UILabel()
@@ -596,7 +678,6 @@ final class TVSeasonTitleCell: UICollectionViewCell {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func configure(title: String, font: UIFont) {
-    contentView.transform = .identity
     label.text = title
     label.font = font
     isAccessibilityElement = true

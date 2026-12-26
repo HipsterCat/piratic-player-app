@@ -409,6 +409,7 @@ final class ContentStore {
     accountEpoch += 1
     if signedOut { signOuts += 1 }
     WatchingListCache.shared.clear()
+    if signedOut { AppIconBadgeController.signedOut() }
     ContinueWatchingDetailCache.shared.clear()
     NewEpisodesNotifier.shared.reset()
     for key in inFlight.keys { bump(key) }

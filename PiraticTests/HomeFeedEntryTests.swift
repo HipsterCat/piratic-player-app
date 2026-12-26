@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import KinoPubBackend
 import PiraticMetadata
 @testable import Piratic
 
@@ -15,7 +16,7 @@ final class HomeFeedEntryTests: XCTestCase {
   private let now = Date(timeIntervalSince1970: 1_798_000_000)  // 2026-12-23
 
   func testHoldsEveryPartOfTheAppNearTheTop() {
-    let top = HomeFeedEntry.feed(collections: [], now: now).prefix(23).map(\.id)
+    let top = HomeFeedEntry.feed(collections: [], now: now).prefix(34).map(\.id)
     for part in ["themes-0", "calendar", "services", "on-air", "coming-up", "critics-year", "alltime-films",
                  "alltime-series", "streaming", "anime", "reality", "people", "standup", "studios"] {
       XCTAssertTrue(top.contains("feed-\(part)"), part)
@@ -65,6 +66,42 @@ final class HomeFeedEntryTests: XCTestCase {
     let taken: Set<String> = ["trending/all/week", "movie/top_rated"]
     for case .list(let list) in HomeFeedEntry.feed(collections: [], taken: taken, now: now).map(\.kind) {
       XCTAssertFalse(taken.contains(list.path))
+    }
+  }
+
+  /// Sasha's examples of 2026-12-26: each is a row of its own, not far down.
+  func testHoldsWhatIsNewAndTheStreamingCharts() {
+    let top = Set(HomeFeedEntry.feed(collections: [], now: now).prefix(62).map(\.id))
+    for row in ["in-cinemas", "today", "returning", "premieres", "digital", "streaming-films", "streaming-series",
+                "popular-films", "popular-series", "coming-films", "coming-series", "gems-films", "gems-series", "oscars",
+                "netflix-new-series", "disneyplus-new-series", "netflix-films", "hbomax-series", "appletv-series"] {
+      XCTAssertTrue(top.contains("feed-\(row)"), row)
+    }
+  }
+
+  func testNoTwoRowsAreTheSameList() {
+    let paths = HomeFeedEntry.feed(collections: [], now: now).compactMap { entry -> String? in
+      if case .list(let list) = entry.kind { return list.path }
+      return nil
+    }
+    XCTAssertEqual(Set(paths).count, paths.count)
+  }
+
+  /// Under Movies there are films alone, under Series series alone, without the shelves above.
+  func testMoviesAndSeriesGoOnWithTheirOwnKind() {
+    for (type, other) in [(MediaType.movie, "tv"), (.serial, "movie")] {
+      let above = "Home_Guest_TopRated\(type == .movie ? "Movies" : "")".localized
+      let feed = HomeFeedEntry.feed(of: type, titles: [above], now: now)
+      XCTAssertGreaterThan(feed.count, 120)
+      XCTAssertEqual(Set(feed.map(\.id)).count, feed.count)
+      XCTAssertTrue(feed.prefix(5).contains { $0.id == "feed-streaming" })
+      let lists = feed.compactMap { entry -> HomeCatalog.GuestList? in
+        if case .list(let list) = entry.kind { return list }
+        return nil
+      }
+      XCTAssertFalse(lists.contains { $0.path.hasPrefix("\(other)/") || $0.path.hasPrefix("discover/\(other)?") })
+      XCTAssertFalse(lists.contains { $0.titleKey.localized == above })
+      XCTAssertEqual(Set(lists.map(\.titleKey.localized)).count, lists.count)
     }
   }
 

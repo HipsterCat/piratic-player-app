@@ -117,6 +117,8 @@ public final class TVPageCollectionViewController: UIViewController {
   /// well before the remote gets there.
   private static let sectionsNearBottom = 7
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
+  /// The menu of a `.media` still, by its id.
+  public var mediaMenuProvider: ((Int) -> [MediaCardContextEntry])?
   /// Worker image route for focused episode stills (same as macOS hover).
   public var titleImageRoute = TitleImageRoute(baseURL: nil)
   /// The hero's Play. Details is `onSelect` with the fronted title as a `.feature`.
@@ -818,10 +820,22 @@ public final class TVPageCollectionViewController: UIViewController {
     guard target.flow == .rail, path.item % max(target.rows, 1) == 0 else { return .identity }
     switch target.kind {
     case .poster, .square, .still, .person, .card: break
+    // Cards straight under the row's title. Groups with titles of their own lift those
+    // (`stripTitleDodge`).
+    case .strip where target.groups.allSatisfy { $0.title == nil && !$0.stacked }: break
     default: return .identity
     }
-    let inset = (cell as? TVPageLockupPosterCell)?.focusLift
-      ?? (target.kind == .card ? TVPageCellMetrics.cardRecipe(itemSize: cell.bounds.size).artInsets.top : 0)
+    let inset: CGFloat
+    if let poster = cell as? TVPageLockupPosterCell {
+      inset = poster.focusLift
+    } else if cell is TVPageCompanyCell {
+      inset = TVPageCompanyCell.insets().top
+    } else if cell is TVPageScoreSummaryCell {
+      inset = 0 // It does not grow.
+    } else {
+      inset = target.kind == .card || target.kind == .strip
+        ? TVPageCellMetrics.cardRecipe(itemSize: cell.bounds.size).artInsets.top : 0
+    }
     return TVShelfTitle.transform(title: header.titles, span: header.titleSpan, cell: cell, topInset: inset)
   }
 
@@ -1019,6 +1033,8 @@ public final class TVPageCollectionViewController: UIViewController {
         // A programme's bar and time left come with focus, as they do under the Mac's pointer.
         cell.configure(TVUIKitMediaItem(tile: tile), captionOnFocus: captionOnFocus,
                        overlayOnFocus: tile.broadcast != nil)
+      case .media(let item)?:
+        cell.configure(item, captionOnFocus: captionOnFocus, overlayOnFocus: section?.overlayOnFocus ?? false)
       default:
         cell.configureSkeleton()
       }
@@ -1274,6 +1290,7 @@ public final class TVPageCollectionViewController: UIViewController {
   // MARK: - Input
 
   public func apply(sections newSections: [TVPageSection], status: TVPageStatus, animated: Bool) {
+    if !startsAtTop, status == self.status, appendSections(newSections) { return }
     givenSections = newSections
     applyGivenSections(status: status, animated: animated)
     if startsAtTop {
@@ -1352,6 +1369,39 @@ public final class TVPageCollectionViewController: UIViewController {
   private var givenSections: [TVPageSection] = []
   /// The column count each loading tail was padded for, to re-pad when it changes.
   private var tailColumns: [String: Int] = [:]
+
+  private static let longPage = 12
+
+  /// Shelves added under the last one, as an endless page adds them, cost what they are, not what
+  /// the page has grown to: at 130 shelves the whole of it took 40 ms a batch (2026-12-26).
+  /// False when anything else changed too, or the page is short: there the first content may still
+  /// bring focus, the status and the layout with it.
+  private func appendSections(_ newSections: [TVPageSection]) -> Bool {
+    let shown = givenSections.count
+    guard isViewLoaded, dataSource != nil, hasAppliedOnce, shown >= Self.longPage, newSections.count > shown,
+          newSections.starts(with: givenSections) else { return false }
+    let added = newSections[shown...].map { withLoadingTail($0).uniquedItems() }
+    var ids = Set<String>()
+    guard added.allSatisfy({ sectionsByID[$0.id] == nil && ids.insert($0.id).inserted }) else { return false }
+    // As in `applyGivenSections`: the passes already asked for are for the sections as they were.
+    if collectionView.window != nil {
+      collectionView.layoutIfNeeded()
+      heldCard = focusedCard()
+    }
+    givenSections = newSections
+    sections += added
+    var snapshot = dataSource.snapshot()
+    snapshot.appendSections(added.map(\.id))
+    for section in added {
+      sectionsByID[section.id] = section
+      let items = section.items.indices.map(section.itemID(at:))
+      for (index, id) in items.enumerated() { itemsByID[id] = section.items[index] }
+      snapshot.appendItems(items, toSection: section.id)
+    }
+    registerHostedCells()
+    holdingFocusedCard { dataSource.apply(snapshot, animatingDifferences: false) }
+    return true
+  }
 
   private func applyGivenSections(status: TVPageStatus, animated: Bool) {
     tailColumns = [:]
@@ -2028,7 +2078,8 @@ public final class TVPageCollectionViewController: UIViewController {
                            subheading: group.isSubheading, cell: group.cell,
                            stacked: group.stacked, gridGap: group.gridGap, items: items)
       }
-      return .strip(id: section.id, title: section.title, groups: groups)
+      return .strip(id: section.id, title: section.title, count: section.count, groups: groups)
+        .openingWhole(section.opensWhole).marked(section.mark)
     }
   }
 
@@ -2745,6 +2796,11 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       PosterContextMenuLog.log("collection menu → nil (no item id at \(indexPath.section):\(indexPath.item))")
       return nil
     }
+    if case .media(let item)? = itemsByID[id] {
+      let entries = mediaMenuProvider?(item.id) ?? []
+      guard !entries.isEmpty else { return nil }
+      return TVUIKitContextMenuBuilder.configuration(identifier: indexPath as NSIndexPath, entries: entries)
+    }
     guard let card = itemsByID[id]?.card else {
       PosterContextMenuLog.log("collection menu → nil (no card for \(id.item) section=\(id.section))")
       return nil
@@ -2812,6 +2868,8 @@ extension TVPageCollectionViewController: UICollectionViewDataSourcePrefetching 
       return header.portraits.first?.url
     case .info(.gallery(let gallery)):
       return gallery.images.first
+    case .media(let item):
+      return item.imageURL
     case .chip, .tile, .placeholder, .info, .groupTitle, .hero, .hosted:
       return nil
     }
