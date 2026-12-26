@@ -377,12 +377,17 @@ public enum BlockMetrics {
   public static let spacing: CGFloat = 12
   public static let textCardWidth: CGFloat = 340
   public static let textCardHeight: CGFloat = 190
+  /// A review on the ratings page: a title, four lines of text and the footer. Most reviews
+  /// are short, and a taller card stood half empty (Sasha, 2026-12-26).
+  public static let reviewCardHeight: CGFloat = 152
 #else
   public static let cornerRadius: CGFloat = 14
   public static let padding: CGFloat = 14
   public static let spacing: CGFloat = 10
   public static let textCardWidth: CGFloat = 300
   public static let textCardHeight: CGFloat = 190
+  /// As on the Mac: a title, four lines of text and the footer.
+  public static let reviewCardHeight: CGFloat = 172
 #endif
 
   public static var shape: RoundedRectangle {
