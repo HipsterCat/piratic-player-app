@@ -83,7 +83,7 @@ public struct MediaRow: Identifiable, Equatable {
   }
 }
 
-/// One line of capsules among the shelves, each opening a page: «Все», then the genres.
+/// Capsules among the shelves, each opening a page: «Все», then the genres.
 public struct MediaCapsuleRow {
   public struct Capsule: Identifiable, Equatable {
     public static func == (lhs: Capsule, rhs: Capsule) -> Bool {
@@ -117,22 +117,74 @@ public struct MediaCapsuleRow {
 
 #if !os(tvOS)
 /// `MediaCapsuleRow` as the App Store's row of categories: white capsules, each with a
-/// colour picture and as wide as its name (Sasha, 2026-12-26).
+/// colour picture and as wide as its name (Sasha, 2026-12-26). In two lines that scroll as
+/// one, three on a wide page when there are many: one line of such small things went
+/// unnoticed (Sasha, 2026-12-27).
 private struct MediaCapsuleShelf: View {
   let row: MediaCapsuleRow
   let inset: CGFloat
 
   var body: some View {
-    BlockRail(inset: inset, spacing: 10, snapLimit: .never, isCapsules: true) {
-      ForEach(row.capsules) { MediaCapsuleLink(capsule: $0) }
+    BlockRail(inset: inset, spacing: 10, isCapsules: true) {
+      VStack(alignment: .leading, spacing: 12) {
+        ForEach(lines) { line in
+          HStack(spacing: 10) {
+            ForEach(line.capsules) { MediaCapsuleLink(capsule: $0) }
+          }
+        }
+      }
     }
+  }
+
+  private struct Line: Identifiable {
+    let id: Int
+    var capsules: [MediaCapsuleRow.Capsule] = []
+    /// About how wide it is, in letters.
+    var length = 0
+  }
+
+  private var lineCount: Int {
+    if row.capsules.count < 10 { return 1 }
+#if os(macOS)
+    return row.capsules.count < 24 ? 2 : 3
+#else
+    return 2
+#endif
+  }
+
+  /// Each next capsule goes to the shortest line, so the lines end about together and the
+  /// first ones stay at the page's margin.
+  private var lines: [Line] {
+    var lines = (0..<lineCount).map { Line(id: $0) }
+    for capsule in row.capsules {
+      let shortest = lines.indices.min { lines[$0].length < lines[$1].length } ?? 0
+      lines[shortest].capsules.append(capsule)
+      // The picture, the sides and the gap are about seven letters.
+      lines[shortest].length += capsule.title.count + (capsule.image == nil ? 4 : 7)
+    }
+    return lines
   }
 }
 
-/// One capsule, in the row or in the lines of a page that shows them all; the shadow is
-/// thrown by what holds them (`capsuleShadow`).
+/// One capsule, in the row or in the lines of a page that shows them all; the shadow at rest
+/// is thrown by what holds them (`capsuleShadow`). A plain raised surface, not glass: glass
+/// capsules read as filter toggles, these are links (Sasha, 2026-12-26).
+///
+/// Under the pointer (or the keyboard) it rises: a deeper shadow of its own and the cards'
+/// wash; held down it shrinks and darkens as every card does (`CardPressStyle`).
 public struct MediaCapsuleLink: View {
   private let capsule: MediaCapsuleRow.Capsule
+
+  @State private var isHovered = false
+  @Environment(\.mediaNavigation) private var mediaNavigation
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
+#if os(macOS)
+  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 18
+#else
+  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 21
+#endif
 
   public init(capsule: MediaCapsuleRow.Capsule) {
     self.capsule = capsule
@@ -140,51 +192,59 @@ public struct MediaCapsuleLink: View {
 
   public var body: some View {
     NavigationLink(value: capsule.destination) {
-      HStack(spacing: 8) {
-        capsule.image?
-          .resizable()
-          .scaledToFit()
-          .frame(height: pictureHeight)
-          .accessibilityHidden(true)
-        Text(verbatim: capsule.title)
+      CardPressReader { isPressed in
+        CardFocusReader { isFocused in
+          label.background { surface(isEngaged: isHovered || isFocused, isPressed: isPressed) }
+        }
       }
-      // Its own width in a rail; wrapped where a page's line is narrower (large text).
-      .fixedSize(horizontal: false, vertical: true)
     }
-    .buttonStyle(MediaCapsuleStyle())
+    .railCardInnerControl()
+    .buttonStyle(CardPressStyle())
+    .onHover { inside in
+      withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+    }
+    .keyboardFocusCard(capsule.id) { mediaNavigation?(capsule.destination) }
+    // Its own shadow falls behind the capsules beside it, never on them.
+    .zIndex(isHovered ? -1 : 0)
   }
 
+  /// The padding is inside, so the whole capsule takes the click.
+  private var label: some View {
+    HStack(spacing: 8) {
+      capsule.image?
+        .resizable()
+        .scaledToFit()
+        .frame(height: pictureHeight)
+        .accessibilityHidden(true)
+      Text(verbatim: capsule.title)
+    }
+    // Its own width in a rail; wrapped where a page's line is narrower (large text).
+    .fixedSize(horizontal: false, vertical: true)
+    .font(.body.weight(.semibold))
+    .foregroundStyle(.primary)
 #if os(macOS)
-  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 18
+    .padding(.horizontal, 13)
+    .padding(.vertical, 8)
 #else
-  @ScaledMetric(relativeTo: .body) private var pictureHeight: CGFloat = 21
+    .padding(.horizontal, 14)
+    .padding(.vertical, 9)
 #endif
-}
+    .contentShape(.capsule)
+  }
 
-/// One capsule of the row. A plain raised surface, not glass: glass capsules read as filter
-/// toggles, these are links (Sasha, 2026-12-26). The rail throws one shadow for all of them.
-/// The padding is inside, so the whole capsule takes the click.
-private struct MediaCapsuleStyle: ButtonStyle {
-  @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.colorSchemeContrast) private var contrast
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .font(.body.weight(.semibold))
-#if os(macOS)
-      .padding(.horizontal, 13)
-      .padding(.vertical, 8)
-#else
-      .padding(.horizontal, 14)
-      .padding(.vertical, 9)
-#endif
-      .foregroundStyle(.primary)
-      .contentShape(.capsule)
-      .background(Color.Piratic.raisedCapsule(colorScheme), in: .capsule)
+  private func surface(isEngaged: Bool, isPressed: Bool) -> some View {
+    // Pressed, it goes back down to the page.
+    let isRaised = isEngaged && !isPressed
+    let isDark = colorScheme == .dark
+    return Capsule()
+      .fill(Color.Piratic.raisedCapsule(colorScheme))
+      .shadow(color: .black.opacity(isRaised ? (isDark ? 0.6 : 0.22) : 0), radius: isRaised ? 9 : 4, y: isRaised ? 4 : 1)
+      .overlay {
+        Capsule().fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
+      }
       .overlay {
         if contrast == .increased { Capsule().strokeBorder(.secondary) }
       }
-      .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
 #endif

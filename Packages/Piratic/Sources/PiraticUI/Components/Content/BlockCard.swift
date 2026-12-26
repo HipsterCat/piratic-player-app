@@ -309,8 +309,8 @@ public struct BlockRail<Content: View>: View {
   /// `snapLimit`: `.automatic` holds a swipe on iPhone to one card (the system's limit in a
   /// compact width); `.never` is the light magnet a rail of narrow cards wants — a flick runs
   /// past several and only the landing aligns (the episode rail's, Sasha 2026-12-16).
-  /// `isCapsules`: a rail of low capsules: small arrows (`horizontalPagingArrows`) and one
-  /// shadow under them all.
+  /// `isCapsules`: a rail of low capsules in lines: small arrows (`horizontalPagingArrows`),
+  /// one shadow under them all, and no aligning (the lines have no common edges).
   /// `artworkHeight`: the picture's height on cards with a caption under it, so the paging
   /// arrows stand on the picture's middle, not the card's (Sasha, 2026-12-26).
   public init(
@@ -364,11 +364,24 @@ public struct BlockRail<Content: View>: View {
     .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     // Aligning to the cards lands a card edge at the inset instead of stopping mid-card.
     // The system owns the deceleration.
-    .scrollTargetBehavior(.viewAligned(limitBehavior: snapLimit))
+    .modifier(RailAlignment(isOn: !isCapsules, limit: snapLimit))
     // Left / Right card by card when a card in it holds the keyboard (Mac).
     .keyboardFocusRail()
     // A long-pressed card (a collection's peek) grows past the rail's top edge.
     .modifier(ContextMenuLiftRoom())
+  }
+}
+
+private struct RailAlignment: ViewModifier {
+  let isOn: Bool
+  let limit: ViewAlignedScrollTargetBehavior.LimitBehavior
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.scrollTargetBehavior(.viewAligned(limitBehavior: limit))
+    } else {
+      content
+    }
   }
 }
 
