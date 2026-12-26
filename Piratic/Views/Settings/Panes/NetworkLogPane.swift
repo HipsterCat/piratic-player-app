@@ -8,6 +8,7 @@
 
 #if os(macOS)
 import AppKit
+import Combine
 import PiraticMedia
 import PiraticUI
 import SwiftUI

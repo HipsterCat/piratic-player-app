@@ -8546,7 +8546,7 @@ struct MediaItemWhereToWatchSection: View {
     switch card {
     case .kinoPub(let entry):
       KinoPubWatchCard(entry: entry, facts: facts)
-    case .kinoPubCatalog(let id):
+    case .kinoPubCatalog:
       KinoPubConnectCard(copy: kinoPubCopy, facts: facts)
     case .server(let offer):
       WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
