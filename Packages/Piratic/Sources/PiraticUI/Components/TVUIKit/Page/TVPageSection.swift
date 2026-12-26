@@ -258,7 +258,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
 /// logo mark with a separate focus background (`Media.xcassets/tv`).
 public enum TVPageLogo: Hashable, Sendable {
   case remote(URL)
-  /// One imageset: mark and plate already composited (letterboxed onto 16:9).
+  /// One imageset: mark and plate already composited (letterboxed onto 16:9). In a tile of
+  /// the `.gradient` style, a mark alone, set on a wash of the tile's tint.
   case bundled(String)
   /// Logo mark at rest on the tile's plate; `focusBackground` only while focused.
   case bundledMark(logo: String, focusBackground: String)
@@ -621,6 +622,9 @@ public struct TVPageSection: Identifiable, Hashable {
   /// A still's runtime and progress bar show on the focused tile only — Continue Watching,
   /// like the player's small cards (Sasha, 2026-10-26).
   public let overlayOnFocus: Bool
+  /// The title is a button (`TVPage.onTitleSelect`): the row opens whole. Down passes it by;
+  /// Up from the row's own cards reaches it (Sasha, 2026-12-26).
+  public private(set) var opensWhole = false
 
   public init(id: String,
               title: String?,
@@ -662,6 +666,13 @@ public struct TVPageSection: Identifiable, Hashable {
                   rows: rows, match: match, loadsMore: loadsMore, showsRating: showsRating, groups: groups,
                   headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
                   overlayOnFocus: overlayOnFocus, items: items + [.tile(tile)])
+      .openingWhole(opensWhole)
+  }
+
+  public func openingWhole(_ opens: Bool = true) -> TVPageSection {
+    var section = self
+    section.opensWhole = opens && title != nil
+    return section
   }
 
   // MARK: - Templates
@@ -861,6 +872,7 @@ public struct TVPageSection: Identifiable, Hashable {
                   showsRating: showsRating, groups: groups, headerActions: actions,
                   omittedCaptionGenreIDs: omittedCaptionGenreIDs, overlayOnFocus: overlayOnFocus,
                   items: items)
+      .openingWhole(opensWhole)
   }
 
   /// The same section with `count` skeleton tiles after its items.
@@ -888,7 +900,7 @@ public struct TVPageSection: Identifiable, Hashable {
                       return seen.insert(id).inserted
                     })
       }
-      return .strip(id: id, title: title, count: count, groups: groups)
+      return .strip(id: id, title: title, count: count, groups: groups).openingWhole(opensWhole)
     }
     let kept = items.indices.compactMap { index -> TVPageItem? in
       let id = itemID(at: index)
@@ -899,6 +911,7 @@ public struct TVPageSection: Identifiable, Hashable {
                          showsRating: showsRating, groups: groups, headerActions: headerActions,
                          omittedCaptionGenreIDs: omittedCaptionGenreIDs, overlayOnFocus: overlayOnFocus,
                          items: kept)
+      .openingWhole(opensWhole)
   }
 
   /// The cell registration this item dequeues. Stable for a given item in a given

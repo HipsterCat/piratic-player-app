@@ -10,6 +10,7 @@
 //
 
 import Synchronization
+import SwiftUI
 import UIKit
 
 public enum TVUIKitTileArtwork {
@@ -229,6 +230,22 @@ public enum TVUIKitTileArtwork {
     }
   }
 
+  /// A service's mark on a deep wash of its own colour: the plate a channel's card has, given
+  /// by the page instead of read off the mark, whose own plate for a colourful one is near
+  /// white and glared on the dark page (Sasha, 2026-12-26). A one-colour mark is drawn white.
+  public static func mark(_ image: UIImage, onWash tint: UIColor) -> UIImage {
+    let mark = image.renderingMode == .alwaysTemplate
+      ? image.withTintColor(.white, renderingMode: .alwaysOriginal) : image
+    let plate = wide(tint: tint, symbol: nil, style: .gradient)
+    let frame = ChannelLogoPlate.markFrame(for: mark.size, in: wideSize)
+    return render(size: wideSize) { _ in
+      UIColor.black.setFill()
+      UIRectFill(CGRect(origin: .zero, size: wideSize))
+      plate.draw(in: CGRect(origin: .zero, size: wideSize))
+      mark.draw(in: frame)
+    }
+  }
+
   /// The plate under a tile with no picture yet, and under a collection's covers: the
   /// system's own waiting tiles, `systemGray4` in light and `systemGray5` in dark (read off
   /// Settings › Screen Saver, Sasha's screenshots, 2026-12-26; tvOS does not offer the names).
@@ -422,10 +439,8 @@ public enum TVUIKitTileArtwork {
   public static func placeholder(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    // The fill's own alpha: at 1 the light plate, a label at 14%, came out solid black.
-    let fill = quietFill(traits: traits)
-    return image(tint: fill, symbol: nil, size: size, cornerRadius: cornerRadius,
-                 fillAlpha: fill.cgColor.alpha, traits: traits)
+    image(tint: quietFill(traits: traits), symbol: nil, size: size, cornerRadius: cornerRadius,
+          fillAlpha: 1, traits: traits)
   }
 
   /// Draws `size` points into a 32-bit BGRA, premultiplied sRGB bitmap at the screen's

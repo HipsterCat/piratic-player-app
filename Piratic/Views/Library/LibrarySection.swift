@@ -77,6 +77,14 @@ enum LibrarySection: Hashable, Codable {
     }
   }
 
+  /// Its cards are 16:9 stills, so its skeleton is too; every other list is of covers.
+  var listsStills: Bool {
+    switch self {
+    case .unwatched, .history: return true
+    case .watchlist, .allBookmarks, .folder, .notOnKinopub, .downloads: return false
+    }
+  }
+
   /// Where this section's first page lives in `ContentStore`. `nil` for Downloads —
   /// those are local files owned by `DownloadsCenter`, nothing to cache from network.
   var rowKey: RowKey? {
