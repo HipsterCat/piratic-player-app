@@ -174,6 +174,8 @@ public enum TVUIKitTileArtwork {
   /// grey slab. It goes on a plate chosen from the mark (`ChannelLogoPlate`), set in with a
   /// margin, as UHF does (Sasha 2026-12-17).
   public static func letterboxed(_ image: UIImage, aspectRatio: CGFloat) -> UIImage {
+    // A one-colour mark (a template) in the ink its plate is chosen for, not in the page's.
+    let image = image.withRenderingMode(.alwaysOriginal)
     let source = image.size
     guard source.width > 0, source.height > 0, aspectRatio > 0 else { return image }
     if let cgImage = image.cgImage, let plate = ChannelLogoPlate.plate(for: cgImage) {

@@ -282,6 +282,8 @@ struct MacNavigationHistoryButtons: View {
       return (hub.name, hub.isCompany ? "building.2" : "tag")
     case .serviceGenre(let genre):
       return (genre.title, "square.grid.2x2")
+    case .homePlace(let place):
+      return (place.title, "square.grid.2x2")
     case .guestCollections(let id):
       return (GuestCollectionsView.SubcategoryInfo.find(id)?.title ?? place.title, "rectangle.stack")
     case .bookmark(let bookmark):

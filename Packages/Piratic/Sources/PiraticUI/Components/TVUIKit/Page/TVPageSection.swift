@@ -648,6 +648,14 @@ public struct TVPageSection: Identifiable, Hashable {
     self.items = items
   }
 
+  /// The section with a drawn tile after its cards: «Показать все» at the end of a rail.
+  public func appending(_ tile: TVPageTile) -> TVPageSection {
+    TVPageSection(id: id, title: title, count: count, kind: kind, flow: flow, columns: columns, caption: caption,
+                  rows: rows, match: match, loadsMore: loadsMore, showsRating: showsRating, groups: groups,
+                  headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
+                  overlayOnFocus: overlayOnFocus, items: items + [.tile(tile)])
+  }
+
   // MARK: - Templates
 
   /// 2:3 posters, 6 across by default (HIG 260 at 1920).
