@@ -83,7 +83,7 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
   a genre by decade, a theme, a country, a studio, a year, an actor and every streaming service, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.
-- Four rows at a time, asked for before the page's end is seen, and none waits more than 8 s: a late
+- Four rows at a time, eight once there are two dozen, asked for before the page's end is seen, and none waits more than 8 s: a late
   row is asked for again further down, three times at most. A list with fewer than five titles is left out; when
   nothing answers, the same rows are asked for again.
 - Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on

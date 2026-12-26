@@ -85,7 +85,8 @@ final class HomeFeed {
     var didFail = false
   }
 
-  private static let batch = 4
+  /// Few at first, to be on screen soon; then more, or a held Down gets to the end (12 rows a second).
+  private var batch: Int { rows.count < 24 ? 4 : 8 }
   /// How long the page waits for a row, and how many rows later a late one is asked for again
   /// (its answer is kept by then).
   private static let patience: Swift.Duration = .seconds(8)
@@ -178,7 +179,7 @@ final class HomeFeed {
       entries = HomeFeedEntry.rejoined(shown, at: position, with: HomeFeedEntry.feed(collections: late, taken: taken).filter { admits($0) })
     }
     guard let entries else { return false }
-    let next = Array(entries.dropFirst(position).prefix(Self.batch))
+    let next = Array(entries.dropFirst(position).prefix(batch))
     guard !next.isEmpty else {
       hasMore = false
       return false
