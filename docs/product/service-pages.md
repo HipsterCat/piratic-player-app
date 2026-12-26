@@ -7,7 +7,7 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 ## Menu
 
 - Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, «Не на Кинопабе», Загружено,
-  История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» waits in Edit), Сервисы. No «Коллекции»
+  История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» is off from the start), Сервисы. No «Коллекции»
   section: «New Folder» is in Библиотека's header (Sasha, 2026-12-26). Rows carry the service's own mark.
 - iPad with one bookmark folder: «Закладки» is that folder under its name, and «Коллекции» does not repeat it.
 - iPad's sidebar draws a line in place of each group's name: Поиск, Главная, Подписки, Закладки; Сериалы,
@@ -15,8 +15,10 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   История; the folders. Edit still ticks and drags inside each group, and the closed top bar still prints
   the group's name. «Коллекции» keeps its name: its header holds the folders' sort menu
   (Sasha, 2026-12-25).
-- Which services show and in what order is set in the sidebar's own Edit: a tick and a drag
-  (Mac, iPad). There is no separate settings window for it. iPhone has no sidebar, so Settings ›
+- Mac's sidebar has no Edit: its checkboxes shifted the rows and lagged (Sasha, 2026-12-26). What it
+  shows is ticked in Settings › Боковое меню, where Главная and Закладки, which cannot be hidden, have a
+  dimmed tick; the services are dragged into order right in the sidebar.
+- On iPad which services show and in what order is set in the sidebar's own Edit: a tick and a drag. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
   and shows the pages in the sidebar layout only.
 - On from the start: all but Trakt. Кинопаб is there only while it is connected (iPhone's
@@ -83,6 +85,7 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
   a genre by decade, a theme, a country, a studio, a year, an actor and every streaming service, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.
+  Only the first line of tags is «Идеи на вечер», those further down are «Другие идеи».
 - Four rows at a time, eight once there are two dozen, asked for before the page's end is seen, and none waits more than 8 s: a late
   row is asked for again further down, three times at most. A list with fewer than five titles is left out; when
   nothing answers, the same rows are asked for again.

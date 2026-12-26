@@ -71,22 +71,20 @@ struct EPGProgram: Hashable, Codable, Sendable {
 }
 
 extension Array where Element == EPGProgram {
-  /// For each programme, in start order, the heading of the day it opens: «Сегодня»,
-  /// «Завтра», «Понедельник, 28 декабря»; nil for the rest of that day. What began before
-  /// midnight and is still on is today's.
-  func dayHeadings(at now: Date, calendar: Calendar = .current) -> [String?] {
-    var last: Date?
+  /// For each programme, the day it begins on: nil today, «Завтра», «Пн, 28 дек.». What began
+  /// before midnight and is still on is today's.
+  func dayNames(at now: Date, calendar: Calendar = .current) -> [String?] {
+    let today = calendar.startOfDay(for: now)
     return map { program in
       let day = calendar.startOfDay(for: Swift.max(program.start, now))
-      defer { last = day }
-      return day == last ? nil : Self.dayHeading(day, calendar: calendar)
+      return day == today ? nil : Self.dayName(day, calendar: calendar)
     }
   }
 
-  private static func dayHeading(_ day: Date, calendar: Calendar) -> String {
-    let words = calendar.isDateInToday(day) || calendar.isDateInTomorrow(day)
+  private static func dayName(_ day: Date, calendar: Calendar) -> String {
+    let words = calendar.isDateInTomorrow(day)
       ? relativeDay.string(from: day)
-      : day.formatted(.dateTime.weekday(.wide).day().month(.wide))
+      : day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     return words.prefix(1).uppercased() + words.dropFirst()
   }
 

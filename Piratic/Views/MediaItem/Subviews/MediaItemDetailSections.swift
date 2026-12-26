@@ -8433,6 +8433,8 @@ struct MediaItemWhereToWatchSection: View {
   var playSource: (VersionSource) async -> Void = { _ in }
   /// The same for Кинопаб's own copy.
   var kinoPubFacts: TitlePlaybackFacts? = nil
+  /// Plays Кинопаб's copy here, on a page opened without it (`kinoPubCatalogID`), signed in.
+  var kinoPubCopy: KinoPubCopyPlay? = nil
   var titleID: Int? = nil
   /// VK Видео's and Rutube's live search, the popup's own: their cards say what it found
   /// (Sasha 2026-12-22: «внизу еще рутуб всегда искать»). Read here only, so an answer
@@ -8545,7 +8547,7 @@ struct MediaItemWhereToWatchSection: View {
     case .kinoPub(let entry):
       KinoPubWatchCard(entry: entry, facts: facts)
     case .kinoPubCatalog(let id):
-      KinoPubConnectCard(kinopubID: id, facts: facts)
+      KinoPubConnectCard(copy: kinoPubCopy, facts: facts)
     case .server(let offer):
       WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
     case .offer(let offer):
@@ -8602,6 +8604,8 @@ struct WhereToWatchSheet: View {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// Signed in, on a title's page: the row plays Кинопаб's copy instead of opening its page.
+  var kinoPubCopy: KinoPubCopyPlay? = nil
   /// Whether this device plays a service's title in our player (soap4.me signed in), and
   /// the video it plays: the row goes inside, never to the service's site (Sasha 2026-12-20:
   /// «стрелка то есть обман»). Nil where the popup has no page to play from (Home's banner).
@@ -9074,7 +9078,11 @@ struct WhereToWatchSheet: View {
     let failure = loader.failure(of: key)
     return rowShell(id, enabled: true, action: action) {
       HStack(spacing: Self.logoSpacing) {
-        WatchProviderLogo(provider: provider, size: Self.logoSize)
+        if provider.id == VersionSourceMemory.kinoPub {
+          KinoPubAppIcon(size: Self.logoSize)
+        } else {
+          WatchProviderLogo(provider: provider, size: Self.logoSize)
+        }
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: provider.name)
             .foregroundStyle(.primary)
@@ -9233,7 +9241,21 @@ struct WhereToWatchSheet: View {
     .animation(.easeOut(duration: 0.2), value: state)
   }
 
+  @ViewBuilder
   private func kinoPubRow(_ id: Int) -> some View {
+    if let kinoPubCopy {
+      playerRow(.kinoPub, key: VersionSourceMemory.kinoPub,
+                provider: WatchProvider(id: VersionSourceMemory.kinoPub, name: "KinoPub".localized),
+                line: kinoPubCopy.lacksEpisode ? "VersionPicker_NoEpisode".localized : WatchOfferText.kind(.flatrate),
+                facts: kinoPubCopy.shownFacts) {
+        load(VersionSourceMemory.kinoPub, kinoPubCopy.resolve)
+      }
+    } else {
+      kinoPubPageRow(id)
+    }
+  }
+
+  private func kinoPubPageRow(_ id: Int) -> some View {
     rowShell(.kinoPub, enabled: true) {
       openKinoPub(id)
     } label: {
@@ -9396,6 +9418,8 @@ struct WhereToWatchPopup: ViewModifier {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  /// Кинопаб's copy, played from its row; read inside the popup.
+  var kinoPubCopy: () -> KinoPubCopyPlay? = { nil }
   /// A service our player plays (soap4.me): whether here, and its video. The popup stays up
   /// while the row loads it and closes when it is ready.
   var playsInApp: ((WatchOffer) -> Bool)? = nil
@@ -9447,6 +9471,7 @@ struct WhereToWatchPopup: ViewModifier {
                                 afterDismiss = { openKinoPub(id) }
                                 isPresented = false
                               },
+                              kinoPubCopy: kinoPubCopy,
                               playsInApp: playsInApp,
                               resolveInApp: resolveInApp,
                               sources: sources, sourcesSearching: sourcesSearching,
@@ -9494,6 +9519,7 @@ private struct WhereToWatchFeedSheet: View {
   var kinoPubCatalogID: Int?
   var kinoPubConnected: Bool
   var openKinoPub: (Int) -> Void
+  var kinoPubCopy: () -> KinoPubCopyPlay?
   var playsInApp: ((WatchOffer) -> Bool)?
   var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome
   var sources: () -> [VersionSource]
@@ -9508,6 +9534,7 @@ private struct WhereToWatchFeedSheet: View {
   var body: some View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
+                      kinoPubCopy: kinoPubCopy(),
                       playsInApp: playsInApp, resolveInApp: resolveInApp,
                       filmixVoices: feed.filmixVoices, sources: sources(),
                       sourcesSearching: sourcesSearching(), servers: feed.servers,
@@ -9988,27 +10015,31 @@ private struct KinoPubWatchCard: View {
 }
 
 /// kino.pub on «Где смотреть» of a page opened without it, when kino.pub has the title:
-/// signed out, the card opens kino.pub's sign-in («нужен вход»); signed in, kino.pub's own
-/// page of the title, where Play plays it.
+/// signed out, the card opens kino.pub's sign-in («нужен вход»); signed in, it plays.
 private struct KinoPubConnectCard: View {
-  let kinopubID: Int
+  /// Nil signed out.
+  let copy: KinoPubCopyPlay?
   var facts: TitlePlaybackFacts? = nil
-  @EnvironmentObject private var authState: AuthState
-  @Environment(NavigationState.self) private var navigationState
   @State private var isHovered = false
+  @State private var loading = false
 
-  private var connected: Bool { authState.userState == .authorized }
+  private var line: String {
+    guard let copy else { return "WatchOffer_SignInNeeded".localized }
+    return copy.lacksEpisode ? "VersionPicker_NoEpisode".localized : WatchOfferText.kind(.flatrate)
+  }
 
   var body: some View {
     Button {
-      if connected {
-        navigationState.push(Route.detailsById(kinopubID))
-      } else {
-        SourceConnection.shared.connectKinoPub()
+      guard let copy else { return SourceConnection.shared.connectKinoPub() }
+      guard !loading else { return }
+      loading = true
+      Task { @MainActor in
+        copy.play(await copy.resolve())
+        loading = false
       }
     } label: {
-      KinoPubWatchLabel(line: connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized,
-                        facts: connected ? facts : nil, glyph: "chevron.forward", isHovered: isHovered)
+      KinoPubWatchLabel(line: line, facts: copy == nil ? nil : facts,
+                        glyph: copy == nil ? "chevron.forward" : "play.fill", isHovered: isHovered, loading: loading)
     }
     .buttonStyle(CardPressStyle())
     .onHover { inside in
@@ -10024,8 +10055,11 @@ private struct KinoPubWatchLabel: View {
   var facts: TitlePlaybackFacts? = nil
   let glyph: String
   let isHovered: Bool
+  /// What the press plays is still being asked for.
+  var loading = false
   /// The stream behind a press is loading (`PlayerLink` → `PlaybackLauncher`).
-  @Environment(\.playLaunching) private var launching
+  @Environment(\.playLaunching) private var playLaunching
+  private var launching: Bool { loading || playLaunching }
   @Environment(\.dynamicTypeSize) private var typeSize
 
   @AppStorage(WhereToWatchPreferences.styleKey) private var style = WhereToWatchPreferences.Style.cards.rawValue
@@ -10057,6 +10091,23 @@ private struct KinoPubWatchLabel: View {
 }
 
 #endif
+
+/// Кинопаб's copy of a title whose page was opened without Кинопаб, as «Где смотреть» plays it.
+struct KinoPubCopyPlay {
+  /// What it opens with; nil until Кинопаб has answered.
+  var facts: TitlePlaybackFacts?
+  /// Кинопаб has the series but not the episode Play opens.
+  var lacksEpisode = false
+  let resolve: @MainActor () async -> PlaybackAlternatives.Outcome
+  let play: @MainActor (PlaybackAlternatives.Outcome) -> Void
+
+  /// Without the length: it is the same in every source.
+  var shownFacts: TitlePlaybackFacts? {
+    var shown = facts
+    shown?.runtime = nil
+    return shown?.isEmpty == false ? shown : nil
+  }
+}
 
 // Shared with «Выберите версию», which tvOS draws too.
 /// Кинопаб's tile beside the services' app icons: the same full rounded square, black in

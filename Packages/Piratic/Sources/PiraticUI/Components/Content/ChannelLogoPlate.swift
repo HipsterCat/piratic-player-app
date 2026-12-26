@@ -155,6 +155,46 @@ public enum ChannelLogoPlate {
                           blue: hueColor[bin].2 / total))
   }
 
+  /// The ground of a logo that filling a wider tile would cut at the top or the bottom (a
+  /// tall trophy on white): both sides of the picture are one plain colour, and something
+  /// else stands in the rows the crop takes. `nil` for a photograph, and for a logo that the
+  /// crop leaves whole.
+  public static func groundOfCutMark(in image: CGImage, aspectRatio: CGFloat) -> Color? {
+    let width = 64, height = 48
+    let shape = CGFloat(image.width) / CGFloat(max(image.height, 1))
+    guard aspectRatio > 0, shape < aspectRatio else { return nil }
+    let cut = Int((CGFloat(height) * (1 - shape / aspectRatio) / 2).rounded())
+    guard cut > 0 else { return nil }
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+      guard let context = CGContext(data: buffer.baseAddress, width: width, height: height,
+                                    bitsPerComponent: 8, bytesPerRow: width * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+      context.interpolationQuality = .medium
+      context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+      return true
+    }
+    guard drawn else { return nil }
+    func channel(_ x: Int, _ y: Int, _ index: Int) -> Double {
+      Double(pixels[(y * width + x) * 4 + index]) / 255
+    }
+
+    var ground = [0.0, 0.0, 0.0]
+    for index in 0..<3 {
+      let side = (0..<height).flatMap { [channel(0, $0, index), channel(width - 1, $0, index)] }
+      guard let low = side.min(), let high = side.max(), high - low <= 0.06 else { return nil }
+      ground[index] = side.reduce(0, +) / Double(side.count)
+    }
+    let taken = Array(0..<cut) + Array((height - cut)..<height)
+    let marked = taken.contains { y in
+      (0..<width).contains { x in
+        (0..<3).contains { abs(channel(x, y, $0) - ground[$0]) > 0.25 }
+      }
+    }
+    return marked ? Color(red: ground[0], green: ground[1], blue: ground[2]) : nil
+  }
+
   /// An opaque logo narrower (or wider) than its tile is carried out to the tile's edges by
   /// its own outermost column (or row) — right for a smooth plate, a gradient included. An
   /// edge with detail in it (scan lines, letters running off the side) would stretch into

@@ -14,13 +14,16 @@ import PiraticUI
 struct ConnectedEpisodes {
   /// Service ids by `Soap4meSource.episodeKey`.
   var servers: [String: [String]] = [:]
+  /// Кинопаб's, on a page opened without it.
+  var kinoPub: Set<String> = []
   var soap4me: [String: [Soap4mePlayback.File]] = [:]
   /// The source last picked for the title goes first, as with the page's main Play.
   var last: String?
 
   func source(season: Int, episode: Int) -> String? {
     let key = Soap4meSource.episodeKey(season: season, episode: episode)
-    let ids = (servers[key] ?? []) + (soap4me[key]?.isEmpty == false ? ["soap4me"] : [])
+    let ids = (servers[key] ?? []) + (kinoPub.contains(key) ? [VersionSourceMemory.kinoPub] : [])
+      + (soap4me[key]?.isEmpty == false ? ["soap4me"] : [])
     return ids.first { $0 == last } ?? ids.first
   }
 

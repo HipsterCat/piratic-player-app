@@ -419,7 +419,8 @@ final class FilteredShelfCatalog: ObservableObject {
 /// films, each in the server's order (`HomeCatalog.unfinishedCards`), in one grid. Not the
 /// Home row's «see all» — that one ranks bookmarks and new episodes in (Sasha, 2026-11-29).
 /// On the Mac the sidebar's Series / Films rows are the filter (`kind` comes from the
-/// sidebar selection); without such rows (iPad) it is a segmented control in the toolbar.
+/// sidebar selection); without such rows it is a segmented control: in the toolbar on
+/// iPhone, on the page under the top tabs on a wide iPad (`filterSitsOnPage`).
 struct UnfinishedListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
@@ -434,6 +435,9 @@ struct UnfinishedListView: View {
   @State private var loadError: Error?
   @State private var localKind: MediaKindFilter = .all
   private let externalKind: Binding<MediaKindFilter>?
+#if os(iOS)
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
 
   init(catalog: @autoclosure @escaping () -> HomeCatalog, kind: Binding<MediaKindFilter>? = nil) {
     _catalogStorage = State(wrappedValue: LazyModel(catalog))
@@ -477,16 +481,8 @@ struct UnfinishedListView: View {
       .toolbar {
         // Only where the sidebar has no Series / Films rows (iPad, iPhone): on the Mac the
         // rows are the filter, and a second control for it is noise (Sasha, 2026-11-29).
-        if externalKind == nil {
-          ToolbarItem(placement: .primaryAction) {
-            Picker("Show", selection: kind) {
-              ForEach(MediaKindFilter.allCases) { option in
-                Text(option.title).tag(option)
-              }
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
-          }
+        if externalKind == nil, !filterSitsOnPage {
+          ToolbarItem(placement: .primaryAction) { kindPicker }
 #if !os(tvOS) && !os(visionOS)
           // The segmented control is its own capsule: no toolbar glass around it, or it
           // reads as a capsule in a capsule (Sasha, 2026-12-06).
@@ -494,6 +490,13 @@ struct UnfinishedListView: View {
 #endif
         }
       }
+#if os(iOS)
+      .safeAreaBar(edge: .top) {
+        if externalKind == nil, filterSitsOnPage {
+          kindPicker.padding(.vertical, LibraryFilterMetrics.verticalPadding)
+        }
+      }
+#endif
       .task {
         cardMenu.bind(errorHandler: errorHandler)
         await load()
@@ -510,6 +513,26 @@ struct UnfinishedListView: View {
         invalidated: { Task { await load() } }
       )
       .mediaCardNewFolderAlert(cardMenu)
+  }
+
+  /// A wide iPad has the app's tabs in the middle of the bar, and the control in the
+  /// toolbar slid under them in portrait.
+  private var filterSitsOnPage: Bool {
+#if os(iOS)
+    UIDevice.current.userInterfaceIdiom == .pad && horizontalSizeClass == .regular
+#else
+    false
+#endif
+  }
+
+  private var kindPicker: some View {
+    Picker("Show", selection: kind) {
+      ForEach(MediaKindFilter.allCases) { option in
+        Text(option.title).tag(option)
+      }
+    }
+    .pickerStyle(.segmented)
+    .fixedSize()
   }
 
   /// Pull-to-refresh: the watching lists again, not the copy cached a minute ago.

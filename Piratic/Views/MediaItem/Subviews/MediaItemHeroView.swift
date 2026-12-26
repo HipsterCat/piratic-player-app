@@ -1350,6 +1350,8 @@ struct MediaItemHeroView: View {
   var connectedOpening: ConnectedOpening? = nil
   /// kino.pub's row picked: its page (signed in) or the sign-in, from the page.
   var openKinoPub: (Int) -> Void = { _ in }
+  /// Кинопаб's copy, which its row of «Где смотреть» plays on a page opened without Кинопаб.
+  var kinoPubCopy: () -> KinoPubCopyPlay? = { nil }
   /// Such a title not out yet: Play is its Bookmarks («Добавить в закладки») instead of «Где смотреть».
   var isUnreleasedTitle: Bool = false
   /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
@@ -5447,7 +5449,7 @@ struct MediaItemHeroView: View {
     .modifier(WhereToWatchPopup(request: $whereToWatchRequest, title: mediaItem.displayTitle,
                                 feed: whereToWatchFeed ?? Self.noWhereToWatchFeed,
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
-                                openKinoPub: openKinoPub,
+                                openKinoPub: openKinoPub, kinoPubCopy: kinoPubCopy,
                                 playsInApp: whereToWatchPlaysInApp, resolveInApp: whereToWatchResolveInApp,
                                 sources: whereToWatchSources, sourcesSearching: whereToWatchSourcesSearching,
                                 willOpen: prepareWhereToWatch))
@@ -5848,7 +5850,7 @@ struct MediaItemHeroView: View {
                                    feed: whereToWatchFeed, playsInApp: whereToWatchPlaysInApp,
                                    playInApp: whereToWatchPlayInApp, signIn: whereToWatchSignIn,
                                    kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
-                                   openKinoPub: openKinoPub))
+                                   openKinoPub: openKinoPub, kinoPubCopy: kinoPubCopy))
       .onChange(of: isWatched) { _, _ in
         loadingActions.remove(.markWatched)
       }
@@ -6538,7 +6540,7 @@ struct HeroVibrantLabel: ViewModifier {
 /// only Cancel, then named the services it could not open in a sentence). It reads the
 /// page's offers as they are and fills in as they come; nothing is asked again here.
 /// A service with an Apple TV app opens it; one without stays in the list, dimmed, with
-/// why. Кинопаб first: its sign-in, or its page once signed in.
+/// why. Кинопаб first: its sign-in, or it plays once signed in.
 private struct WhereToWatchDialog: ViewModifier {
   @Binding var isPresented: Bool
   let offers: [WatchOffer]?
@@ -6549,20 +6551,29 @@ private struct WhereToWatchDialog: ViewModifier {
   var kinoPubCatalogID: Int? = nil
   var kinoPubConnected = false
   var openKinoPub: (Int) -> Void = { _ in }
+  var kinoPubCopy: () -> KinoPubCopyPlay? = { nil }
   /// The server row pressed. It plays once the cover is gone: a player pushed while the
   /// cover was still leaving got `onDisappear` at once, which ended its stream and left a
   /// spinner on black (2026-12-23).
   @State private var picked: WatchOffer?
+  @State private var pickedKinoPub = false
 
   func body(content: Content) -> some View {
     content
       .fullScreenCover(isPresented: $isPresented, onDismiss: {
+        if pickedKinoPub {
+          pickedKinoPub = false
+          guard let copy = kinoPubCopy() else { return }
+          Task { copy.play(await copy.resolve()) }
+          return
+        }
         guard let offer = picked else { return }
         picked = nil
         Task { await playInApp(offer) }
       }) {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
-                            kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
+                            kinoPubConnected: kinoPubConnected,
+                            openKinoPub: { if kinoPubCopy() != nil { pickedKinoPub = true } else { openKinoPub($0) } },
                             servers: feed?.servers ?? [],
                             lastSource: feed?.titleID.flatMap(VersionSourceMemory.last), playsInApp: playsInApp, signIn: signIn, pick: { picked = $0 })
           .presentationBackground(.clear)

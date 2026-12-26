@@ -4057,6 +4057,10 @@ enum PlayerTabPlatter {
   static var tileRun: TVUIKitMediaItemRail.TileRun {
     .init(height: platterHeight - inset * 2, spacing: spacing, inset: inset)
   }
+  /// Programme cards, picture and words, as tall as Info's platter and on the page's margins.
+  static var cardRun: TVUIKitMediaItemRail.TileRun {
+    .init(height: platterHeight, spacing: TVHIGGrid.gutter, inset: TVHIGGrid.sideInset, textHeight: 72)
+  }
 }
 
 /// The tab `railTab` builds: the platter, and the rail centred on it. UIKit, not a SwiftUI
@@ -4078,6 +4082,8 @@ final class PlayerRailTab: UIViewController {
     /// shows in the margin, as do the ones after the last that fits, the way the Apple TV
     /// app's own Chapters and Continue Watching run to the screen's edges (Sasha, 2026-10-21).
     case open
+    /// `.open`'s row of cards that carry their own words (`PlayerTabPlatter.cardRun`).
+    case cards
 
     static var current: Style { FeatureFlags.playerTabsPlatter ? .platter : .open }
   }
@@ -4092,7 +4098,7 @@ final class PlayerRailTab: UIViewController {
     switch Style.current {
     case .platter:
       points = Double(PlayerTabPlatter.tileRun.height * 16 / 9)
-    case .open:
+    case .open, .cards:
       points = Double(TVHIGGrid.resolve(columns: openColumns,
                                         contentWidth: TVHIGGrid.referenceContentWidth).cardWidth)
     }
@@ -4210,12 +4216,17 @@ final class PlayerRailTab: UIViewController {
       let run = PlayerTabPlatter.tileRun
       railTop?.constant = (frame - run.height) / 2
       railHeight?.constant = run.height
-    case .open:
+    case .open, .cards:
       // The row is the screen's width, wherever AVKit put the tab in it.
       guard let window = view.window, view.bounds.width > 1 else { return }
       let tab = view.convert(view.bounds, to: window)
       railLeading?.constant = -tab.minX
       railTrailing?.constant = window.bounds.width - tab.maxX
+      if style == .cards {
+        railTop?.constant = 0
+        railHeight?.constant = PlayerTabPlatter.cardRun.height
+        return
+      }
       let width = window.bounds.width
       // The still run's own top inset is the focus room; the still sits under it.
       let card = TVHIGGrid.resolve(columns: columns,
@@ -4666,10 +4677,10 @@ extension PlayerManager {
     }
   }
 
-  /// What the channel has on now and after it, a tile each under its day: the programme's
-  /// picture when the guide has one (Yandex) over the channel's own tile, its name under it,
-  /// its hours on the chip; the programme on air marked as the one on screen, with how far
-  /// it is. Nothing to select — a channel plays what is on air, there is no archive to open.
+  /// What the channel has on now and after it, a card each: the programme's picture when the
+  /// guide has one (Yandex), else the channel's own, and on the card under it the name and the
+  /// hours, with the day when it is not today; the programme on air marked as the one on
+  /// screen. No bar: nothing here moves while it is looked at (Sasha, 2026-12-26). Nothing to select — a channel plays what is on air, there is no archive to open.
   @MainActor
   private func makeScheduleTab(for channel: TVChannel, now: Date) -> UIViewController? {
     let programmes = (liveTabsGuide[channel.id] ?? [])
@@ -4682,9 +4693,9 @@ extension PlayerManager {
       return nil
     }
     let channelTile = TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel))
-    let headings = Array(programmes).dayHeadings(at: now)
+    let days = Array(programmes).dayNames(at: now)
     let itemsAt: (Date) -> [TVUIKitMediaItem] = { date in
-      zip(programmes, headings).map { programme, heading in
+      zip(programmes, days).map { programme, day in
         let hours = [programme.start, programme.stop]
           .map { $0.formatted(date: .omitted, time: .shortened) }.joined(separator: "–")
         var item = TVUIKitMediaItem(
@@ -4694,18 +4705,15 @@ extension PlayerManager {
           tileStyle: channelTile.tileStyle,
           caption: programme.displayTitle,
           status: .unavailable,
-          timeLabel: hours,
+          timeLabel: [day, hours].compactMap { $0 }.joined(separator: ", "),
           artworkFit: .letterbox,
           isNowPlaying: programme.isLive(at: date),
           bundledImageName: channelTile.bundledImageName,
           focusBackgroundName: channelTile.focusBackgroundName)
         item.overPictureURL = programme.image(alias: "960x540")
-        // The hours stay on the chip here, so the time left is not said.
-        var look = TVChannelsView.look(of: programme, at: date)
-        look.remaining = nil
-        item.broadcast = look
-        item.spokenDetail = look.liveText
-        item.groupHeading = heading
+        let live = TVChannelsView.look(of: programme, at: date).liveText
+        item.broadcast = .init(liveText: live)
+        item.spokenDetail = live
         return item
       }
     }
@@ -4718,7 +4726,7 @@ extension PlayerManager {
     // Down lands on what is on air.
     let tab = Self.railTab(items: items,
                            entryItemID: items.first(where: \.isNowPlaying)?.id ?? items.first?.id,
-                           columns: Self.liveTabColumns, caption: .always, overlayOnFocus: false,
+                           asCards: true,
                            itemsNow: { itemsAt(Date()) },
                            onSelect: { _ in })
     tab.title = "Schedule".localized
@@ -4728,7 +4736,7 @@ extension PlayerManager {
 
   /// How far ahead the Schedule tab reaches: about two days of a sports channel.
   private static let scheduleTabLength = 48
-  /// The TV grid's tile, which leaves room for the day over it and the name under it.
+  /// The TV grid's tile, which leaves room for the name under it.
   private static let liveTabColumns = 5
 
   /// Every channel the TV grid offers: its logo, what is on air under it, live or not, and in
@@ -4787,9 +4795,10 @@ extension PlayerManager {
                               columns: Int = PlayerRailTab.openColumns,
                               caption: TVPageCaption = .never,
                               overlayOnFocus: Bool = true,
+                              asCards: Bool = false,
                               itemsNow: (() -> [TVUIKitMediaItem])? = nil,
                               onSelect: @escaping (Int) -> Void) -> UIViewController {
-    let style = PlayerRailTab.Style.current
+    let style: PlayerRailTab.Style = asCards ? .cards : .current
     let rail: TVUIKitMediaItemRail
     switch style {
     case .platter:
@@ -4801,6 +4810,14 @@ extension PlayerManager {
                                   fillsHeight: true,
                                   overlayOnFocus: overlayOnFocus,
                                   tileRun: PlayerTabPlatter.tileRun)
+    case .cards:
+      rail = TVUIKitMediaItemRail(items: items,
+                                  contentInset: PlayerTabPlatter.cardRun.inset,
+                                  entryItemID: entryItemID,
+                                  animatesEntryScroll: false,
+                                  onSelect: onSelect,
+                                  fillsHeight: true,
+                                  tileRun: PlayerTabPlatter.cardRun)
     case .open:
       rail = TVUIKitMediaItemRail(items: items,
                                   contentInset: PlayerRailTab.openSideInset,
@@ -5165,6 +5182,12 @@ enum ExternalTitleProgress {
     guard let row = (defaults.dictionary(forKey: key) as? [String: [Double]])?["\(titleID)-\(season)-\(episode)"],
           row.count >= 2 else { return nil }
     return WatchProgress(position: row[0], duration: row[1])
+  }
+
+  /// Whether anything of the title was played on this device.
+  static func hasPlace(titleID: Int, defaults: UserDefaults = .standard) -> Bool {
+    let prefix = "\(titleID)-"
+    return (defaults.dictionary(forKey: key) ?? [:]).keys.contains { $0.hasPrefix(prefix) }
   }
 
   struct Last: Equatable {
