@@ -240,7 +240,7 @@ public struct MediaCapsuleLink: View {
     let isDark = colorScheme == .dark
     return Capsule()
       .fill(Color.Piratic.raisedCapsule(colorScheme))
-      .shadow(color: .black.opacity(isRaised ? (isDark ? 0.6 : 0.22) : 0), radius: isRaised ? 9 : 4, y: isRaised ? 4 : 1)
+      .shadow(color: .black.opacity(isRaised ? (isDark ? 0.7 : 0.34) : 0), radius: isRaised ? 11 : 4, y: isRaised ? 5 : 1)
       .overlay {
         Capsule().fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
       }
