@@ -159,11 +159,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #if os(tvOS)
     return metrics
 #else
-    // The page's margin sizes the cards too: over a Mac grid on the scene padding (20) the
-    // rail's cards, sized for its own 40, were narrower than the grid's.
-    guard let base = pageMargins?.base else { return metrics }
-    return ShelfMetrics(inset: base, gutter: metrics.gutter, columns: metrics.columns,
-                        fixedCardWidth: metrics.fixedCardWidth)
+    return metrics.on(pageMargins)
 #endif
   }
 

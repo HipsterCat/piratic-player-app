@@ -116,7 +116,9 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   start. Each has a picture: the guide's, or the two teams' crests on their colours. News, studio talk,
   reviews and round-the-clock repeats stay out, and a match on several channels is one card. The worker
   picks (`events` of `/v1/epg/kinopub`), `TVBroadcasts` sorts by the clock. A coming one opens what it is
-  and when, not the player. The channels themselves are on «ТВ».
+  and when, not the player. The channels themselves are on «ТВ». Their cards are Continue Watching's in size and
+  build on every platform (Sasha, 2026-12-26: a video is never smaller there): `ShelfMetrics.landscapeShelf`; on
+  Apple TV four across, the name in one line with focus.
 - Every row's header has «›» (Sasha, 2026-12-26). Tags, genres, countries, decades, services, streaming
   services, studios, people and broadcasts open whole on a page of their own (`HomeSectionView`): the tags by genre,
   the others with more than the row holds. A row of studios alone does
