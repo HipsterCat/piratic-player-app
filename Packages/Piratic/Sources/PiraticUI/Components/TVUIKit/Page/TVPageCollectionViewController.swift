@@ -1333,6 +1333,9 @@ public final class TVPageCollectionViewController: UIViewController {
         }
       }
       let handoff = focusHandoff(to: newSections)
+      // Whatever still waits for a layout pass gets it with the rows it was asked for: the
+      // section provider goes by index, and from here on `sections` are the new ones.
+      if isViewLoaded, hasAppliedOnce { collectionView.layoutIfNeeded() }
       let layoutAffecting = newSections.map(Self.layoutSignature) != sections.map(Self.layoutSignature)
       // A snapshot reconfigures items, never a section's header: a section that kept its
       // id but changed its title or count («0 unwatched episodes» while it was empty)
@@ -1350,12 +1353,6 @@ public final class TVPageCollectionViewController: UIViewController {
       // Section indexes may mean other strips now; the next scroll says where titles stand.
       stickyShifts = [:]
       pendingReconfigure = changed
-      if layoutAffecting, isViewLoaded {
-        // Column count / kind / flow moved: the section provider must run again.
-        // A grid growing by a page of items is not in the signature — repeating
-        // row groups pick the new count up from the snapshot.
-        collectionView.collectionViewLayout.invalidateLayout()
-      }
       let nextRatings = newSections.first { $0.id == "ratings" }
       if let previousRatings, let nextRatings, hasAppliedOnce,
          Self.groupItemIDs(previousRatings) != Self.groupItemIDs(nextRatings) {
@@ -1363,11 +1360,11 @@ public final class TVPageCollectionViewController: UIViewController {
         // so only these cards slide. The rest of the page already matches.
         let settled = sections
         sections = Self.stagingRatings(in: newSections, like: previousRatings)
-        applySnapshot(animated: false)
+        applySnapshot(animated: false, relayout: layoutAffecting)
         sections = settled
-        applySnapshot(animated: true)
+        applySnapshot(animated: true, relayout: layoutAffecting)
       } else {
-        applySnapshot(animated: animated)
+        applySnapshot(animated: animated, relayout: layoutAffecting)
       }
       reconfigureHeaders(headersChanged)
       if let handoff { handFocus(to: handoff, now: ownsFocus) }
@@ -1950,7 +1947,12 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
-  private func applySnapshot(animated: Bool) {
+  /// `relayout`: column count / kind / flow moved, so the section provider must run again. A
+  /// grid growing by a page of items does not need it: repeating row groups pick the new count
+  /// up from the snapshot. Only once the snapshot is in: a layout invalidated before it was
+  /// solved for the old rows with the new sections, so with a row arriving over them the score
+  /// cards started from another row's frames and stretched across the page (2026-12-26).
+  private func applySnapshot(animated: Bool, relayout: Bool = false) {
     guard isViewLoaded, dataSource != nil else { return }
     registerHostedCells()
     var snapshot = NSDiffableDataSourceSnapshot<String, TVPageItemID>()
@@ -1968,6 +1970,7 @@ public final class TVPageCollectionViewController: UIViewController {
     pendingReconfigure = []
     holdingFocusedCard {
       dataSource.apply(snapshot, animatingDifferences: animated && hasAppliedOnce)
+      if relayout { collectionView.collectionViewLayout.invalidateLayout() }
     }
     hasAppliedOnce = true
     parkReturnFocus()
