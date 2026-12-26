@@ -77,7 +77,7 @@ final class TVUIKitTileArtworkTests: XCTestCase {
                             bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue)
     guard let context, let cgImage = image.cgImage else { return -1 }
     let scale = image.scale
-    context.draw(cgImage, in: CGRect(x: -x * scale, y: (y + 0.5) * scale - CGFloat(cgImage.height),
+    context.draw(cgImage, in: CGRect(x: -x * scale, y: (y * scale).rounded(.down) + 1 - CGFloat(cgImage.height),
                                      width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
     return CGFloat(pixel) / 255
   }
