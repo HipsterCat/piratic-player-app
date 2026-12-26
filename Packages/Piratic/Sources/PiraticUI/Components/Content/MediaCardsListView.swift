@@ -259,6 +259,7 @@ public struct MediaCardsListView: View {
           previewCard: card,
           previewSurface: .shelf
         ))
+        .catalogRowActions(card, entries: contextMenuProvider.map { provider in { provider(card) } })
         Divider().opacity(0.35)
       }
     }

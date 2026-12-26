@@ -16,18 +16,21 @@ public struct EpisodeServiceScore: Sendable, Hashable, Codable {
   /// Out of 10, whatever the service's own scale.
   public let score: Double?
   public let votes: Int?
+  /// How many comments the service holds for the episode.
+  public let comments: Int?
   /// The episode's id on that service.
   public let id: String?
   /// The episode's page there.
   public let url: URL?
 
   public init(source: String, label: String, logo: String? = nil, score: Double? = nil,
-              votes: Int? = nil, id: String? = nil, url: URL? = nil) {
+              votes: Int? = nil, comments: Int? = nil, id: String? = nil, url: URL? = nil) {
     self.source = source
     self.label = label
     self.logo = logo
     self.score = score
     self.votes = votes
+    self.comments = comments
     self.id = id
     self.url = url
   }
@@ -46,6 +49,7 @@ public enum EpisodeServiceScores {
       let id: String?
       let score: Double?
       let votes: Int?
+      var comments: Int? = nil
       let url: String?
     }
     let sources: [Source]
@@ -91,6 +95,7 @@ public enum EpisodeServiceScores {
           list.append(EpisodeServiceScore(
             source: source.id, label: source.label ?? source.id, logo: source.logo,
             score: score, votes: score == nil ? nil : entry.votes.flatMap { $0 > 0 ? $0 : nil },
+            comments: entry.comments.flatMap { $0 > 0 ? $0 : nil },
             id: entry.id, url: url
           ))
         }
@@ -166,10 +171,11 @@ private extension EpisodeSchedule {
 extension KinopoiskLiveRatingsSource {
   private static let serviceScoresTTL: TimeInterval = 6 * 60 * 60
 
-  /// Every service's id and score per episode of the kino.pub title, from the worker.
+  /// Every service's id and score per episode of the title, from the worker: by its kino.pub
+  /// id, or by the stand-in one of a series kino.pub lacks (`ExternalTitle.itemID`).
   /// Empty when the worker has none or cannot be reached.
   public func episodeServiceScores(kinopub: Int) async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
-    guard kinopub > 0, let base = workerBaseURL else { return [:] }
+    guard kinopub != 0, let base = workerBaseURL else { return [:] }
     var components = URLComponents(url: base.appending(path: "v1/episodes/scores"), resolvingAgainstBaseURL: false)
     components?.queryItems = [URLQueryItem(name: "kinopub", value: String(kinopub))]
     guard let url = components?.url else { return [:] }

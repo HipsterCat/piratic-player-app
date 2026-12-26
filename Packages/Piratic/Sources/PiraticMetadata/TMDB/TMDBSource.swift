@@ -760,7 +760,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         english: englishTitles[key],
         original: credit.originalDisplayTitle
       ) else { return }
-      rows.append(PersonCredit(
+      var row = PersonCredit(
         tmdbId: tmdbId,
         mediaType: mediaType,
         title: title,
@@ -775,7 +775,11 @@ public final class TMDBSource: MetadataSource, Sendable {
         voteAverage: (credit.voteAverage ?? 0) > 0 ? credit.voteAverage : nil,
         voteCount: credit.voteCount,
         popularity: credit.popularity
-      ))
+      )
+      row.overview = credit.overview
+      row.tmdbGenreIDs = credit.genreIds ?? []
+      row.countries = credit.originCountry ?? []
+      rows.append(row)
     }
     for credit in combined.cast ?? [] { append(credit, asCast: true) }
     for credit in combined.crew ?? [] { append(credit, asCast: false) }

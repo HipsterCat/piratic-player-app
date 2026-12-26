@@ -391,6 +391,7 @@ struct PersonItemsView: View {
     LazyVStack(alignment: .leading, spacing: 0) {
       ForEach(timelineCards) { card in
         timelineCell(card, listRow: true)
+          .catalogRowActions(card, entries: { timelineMenuEntries(card) })
         Divider().opacity(0.35)
       }
     }

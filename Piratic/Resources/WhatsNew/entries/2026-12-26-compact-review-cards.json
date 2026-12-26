@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Карточки отзывов стали ниже, а их заголовки заметнее"
+  ],
+  "en": [
+    "Review cards are shorter and their titles stand out more"
+  ]
+}

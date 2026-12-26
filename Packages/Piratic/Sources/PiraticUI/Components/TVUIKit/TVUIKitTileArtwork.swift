@@ -426,8 +426,10 @@ public enum TVUIKitTileArtwork {
   public static func placeholder(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    image(tint: quietFill(traits: traits), symbol: nil, size: size, cornerRadius: cornerRadius,
-          fillAlpha: 1, traits: traits)
+    // The fill's own alpha: at 1 the light plate, a label at 14%, came out solid black.
+    let fill = quietFill(traits: traits)
+    return image(tint: fill, symbol: nil, size: size, cornerRadius: cornerRadius,
+                 fillAlpha: fill.cgColor.alpha, traits: traits)
   }
 
   /// Draws `size` points into a 32-bit BGRA, premultiplied sRGB bitmap at the screen's

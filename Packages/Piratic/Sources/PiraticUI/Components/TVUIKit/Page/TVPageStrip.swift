@@ -165,7 +165,9 @@ struct TVPageStripPlan {
     let roomAbove = metrics.joined().map(\.insets.top).max() ?? 0
     // Titled: the title strip, then the same air a titled row leaves under its header.
     // Untitled: just the room the focused cards need.
-    let artTop = hasTitles ? titleHeight + TVHIGGrid.headerToItems : roomAbove
+    let titleGap = UIAccessibility.isReduceMotionEnabled
+      ? max(roomAbove, TVHIGGrid.headerToItems) : TVHIGGrid.headerToItems
+    let artTop = hasTitles ? titleHeight + titleGap : roomAbove
 
     var frames: [CGRect] = []
     var titleRecords: [(item: Int, labelWidth: CGFloat)] = []
@@ -248,8 +250,7 @@ extension TVPageStripPlan {
 }
 
 extension TVPageLayout {
-  /// Air between two groups of cards in a strip, art to art — half the HIG's 80 between
-  /// titled rows (Sasha, 2026-10-06). The titles over the groups do the telling-apart.
+  /// Horizontal space between groups, independent of vertical shelf spacing.
   public static let stripGroupGap: CGFloat = 40
   /// Between two groups of pills: they keep the wider gap, because the spacing inside a
   /// pill row (`chipSpacing`) is already close to the half.

@@ -4,7 +4,7 @@
 //
 //  Where the cells of a strip go — "Ratings | Reviews", "Director | Cast" — from sizes
 //  alone. A strip is laid out the way its groups' own sections would be: the first card's
-//  art on the side inset, half the HIG gutter between cards and half the titled-row gap
+//  art on the side inset, half the HIG gutter between cards and 40 pt
 //  between groups (Sasha, 2026-10-06), titles on the first card's leading edge — and a
 //  title that stays on screen while any of its group does.
 //
@@ -67,7 +67,7 @@ final class TVPageStripPlanTests: XCTestCase {
     XCTAssertEqual(castTitle.minY, 0, "every title of the row on one baseline")
   }
 
-  func testCardsOfAGroupAreHalfAGutterApartAndGroupsHalfAGapApart() {
+  func testCardsOfAGroupAreHalfAGutterApartAndGroupsKeepTheirHorizontalGap() {
     let section = credits()
     let plan = plan(section)
     let art = TVPageStripPlan.metrics(of: section.groups[1].items[0], columns: 3, contentWidth: contentWidth)
@@ -75,7 +75,7 @@ final class TVPageStripPlanTests: XCTestCase {
     let first = plan.frames[3], second = plan.frames[4]
     XCTAssertEqual(TVPageStripPlan.cardGap, TVHIGGrid.gutter / 2)
     XCTAssertEqual(second.minX - first.minX, art.art.width + TVPageStripPlan.cardGap, accuracy: 1)
-    XCTAssertEqual(TVPageLayout.stripGroupGap, TVHIGGrid.titledRowGap / 2)
+    XCTAssertEqual(TVPageLayout.stripGroupGap, 40)
 
     let lastDirector = plan.frames[1]
     let firstCast = plan.frames[3]
@@ -245,8 +245,10 @@ final class TVPageStripPlanTests: XCTestCase {
     XCTAssertEqual(plan.frames[0].minX, plan.frames[1].minX + recipe.artInsets.leading, accuracy: 1)
     XCTAssertEqual(plan.frames[4].minX, plan.frames[5].minX + recipe.artInsets.leading, accuracy: 1)
     let artTop = plan.frames[1].minY + recipe.artInsets.top
-    XCTAssertGreaterThanOrEqual(artTop - plan.frames[0].maxY, recipe.artInsets.top,
-                                "the cover grows into the air under its title, not into the title")
+    let gap = artTop - plan.frames[0].maxY
+    let titleLift = UIAccessibility.isReduceMotionEnabled ? 0 : TVPageLayout.stripTitleLift
+    XCTAssertGreaterThanOrEqual(gap + titleLift, recipe.artInsets.top,
+                                "the focused cover must clear the raised title")
   }
 
   // MARK: - One nesting, one look

@@ -928,7 +928,9 @@ final class TVPageReviewContent: TVPageCardContent {
         heading.append(Self.face(tone, font: font, focused: focused))
         if review.title != nil { heading.append(NSAttributedString(string: " ")) }
       }
-      if let title = review.title { heading.append(NSAttributedString(string: title)) }
+      if let title = review.title {
+        heading.append(NSAttributedString(string: title, attributes: [.font: TVPageFonts.font(.body, weight: .medium)]))
+      }
     }
     headlineLabel.attributedText = heading
     publicationLabel.attributedText = publicationText

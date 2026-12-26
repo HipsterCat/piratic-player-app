@@ -48,6 +48,14 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   (Sasha, 2026-12-26). The last two are one choice for all these pages.
 - **prd** — The filters of a person's page there have no icons but the order's. Only «Все роли» has the
   total: the source reads «Везде» alone (Sasha, 2026-12-26), films and series «Фильмы и сериалы».
+- **prd** — A row of «Список» never says less than a captioned poster, on any page of titles and whatever
+  Settings › Cards hides there: both names, the day, countries, genres, length, age, scores and the plot,
+  and for Кинопаб the quality, sound and cast: all the source's list sends, with no request per row
+  (Sasha, 2026-12-26). `MediaCardListText`.
+- **prd** — At a row's end stand buttons: the bookmark and «…», before them the watched mark and «Где смотреть»
+  where the title takes them (Sasha, 2026-12-26: buttons; which and in what order is Claude's choice).
+- **idea** — An iPhone's row keeps «…» alone. On Apple TV a row is one stop for the remote: its marks are
+  shown, the actions are in the menu under a long press.
 - **idea** — A person's page on Apple TV has no choice of the look.
 - **idea** — A follow made on Apple TV notifies on the other devices, where iCloud takes it.
 - **idea** — On Apple TV a company's titles to come are a «Скоро» row under its titles.
