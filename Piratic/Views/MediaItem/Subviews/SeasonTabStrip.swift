@@ -17,7 +17,8 @@ struct SeasonTab: Identifiable, Equatable {
     case available
     /// Announced, not out yet — a calendar.
     case soon
-    /// Out somewhere, but kino.pub does not have it — a lock.
+    /// Out somewhere, but kino.pub does not have it — a lock; on tvOS like any other
+    /// season (Sasha, 2026-12-26).
     case unavailable
     /// No season: the best episodes of a long show («Лучшие»).
     case best
@@ -27,9 +28,15 @@ struct SeasonTab: Identifiable, Equatable {
       switch self {
       case .available, .best: nil
       case .soon: "calendar"
-      case .unavailable: "lock.fill"
+      case .unavailable: Self.unavailableSymbol
       }
     }
+
+#if os(tvOS)
+    private static let unavailableSymbol: String? = nil
+#else
+    private static let unavailableSymbol: String? = "lock.fill"
+#endif
   }
 
   /// `Season.id` for a season kino.pub has. For the rest, the id of the rail card that stands
@@ -116,7 +123,11 @@ struct SeasonTab: Identifiable, Equatable {
         return "\(seasons), \(premiereDateLabel)"
       }
       return "\(seasons), \("MediaItem_NotAvailableYet".localized)"
+#if os(tvOS)
+    case .unavailable: return seasons
+#else
     case .unavailable: return "\(seasons), \("MediaItem_NotOnKinoPub".localized)"
+#endif
     }
   }
 }
