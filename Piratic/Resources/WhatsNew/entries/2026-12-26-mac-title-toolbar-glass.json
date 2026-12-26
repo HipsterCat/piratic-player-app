@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["В светлой теме кнопки вверху страницы фильма сразу тёмные и стеклянные, без белых кружков"],
+  "en": ["In the light theme, the buttons over a title's picture are dark glass right from the start"]
+}

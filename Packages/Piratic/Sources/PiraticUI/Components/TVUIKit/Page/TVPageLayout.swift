@@ -440,6 +440,8 @@ public enum TVPageLayout {
     layoutSection.interGroupSpacing = rowGap
     var edges = insets(for: recipe, sideInset: sideInset, titled: section.title != nil,
                        captioned: hasStandingCaption(section))
+    // Grid headings stay put even as the top row grows.
+    edges.top = max(0, edges.top)
     if section.kind == .still {
       // The same air under the last row as between rows — the text line, then
       // `captionedRowGap` — before the next title. `insets` already had the line in it,
@@ -658,7 +660,10 @@ public enum TVPageLayout {
       ? captionedRowGap
       : TVHIGGrid.titledRowGap + recipe.belowItem - recipe.artInsets.bottom
     return NSDirectionalEdgeInsets(
-      top: max(top - recipe.artInsets.top, 0),
+      // The focused envelope can overlap the header. The resting art stays
+      // exactly headerToItems below it, and the title lifts with focus.
+      top: titled && !UIAccessibility.isReduceMotionEnabled
+        ? top - recipe.artInsets.top : max(top - recipe.artInsets.top, 0),
       leading: max(sideInset - recipe.artInsets.leading, 0),
       bottom: max(bottom, 0),
       trailing: max(sideInset - recipe.artInsets.trailing, 0)

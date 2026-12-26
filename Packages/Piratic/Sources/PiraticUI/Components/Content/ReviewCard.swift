@@ -653,7 +653,8 @@ private struct ReviewHeading: View {
                   font: review.scale > 5 ? InfoPopupMetrics.captionFont : TypeScale.detailBody)
     } else if review.title != nil || review.tone != nil {
       heading
-        .font(TypeScale.detailBody)
+        // Heavier than the review under it, which is set in the same size (Sasha, 2026-12-26).
+        .font(TypeScale.detailBody.weight(.medium))
         .foregroundStyle(Color.Piratic.text)
     }
   }

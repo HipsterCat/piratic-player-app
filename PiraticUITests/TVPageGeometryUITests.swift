@@ -18,11 +18,42 @@ final class TVPageGeometryUITests: XCTestCase {
 
   override func setUpWithError() throws {
     continueAfterFailure = false
-    // The Library fixture walk is stand-in data — no session. Everything else in
+    // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
-    if name.contains("testLibrarySidebarSelection") { return }
+    if name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
+    }
+  }
+
+  func testShelfTitles() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark", "-PIRATICLibraryFixture", "YES",
+                            "-PIRATICHomeShelves", "YES", "-UIFocusLoggingEnabled", "YES"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.home"].waitForExistence(timeout: 15))
+    let remote = XCUIRemote.shared
+    let steps: [XCUIRemote.Button] = [.right, .right, .left, .left, .down, .right, .left, .down,
+                                       .right, .right, .left, .left, .down, .right, .right, .left]
+    var positions: [CGFloat] = []
+    for index in 0...steps.count {
+      if index > 0 { remote.press(steps[index - 1]) }
+      Thread.sleep(forTimeInterval: 0.85)
+      let title = index < 5 ? "Продолжить" : index < 8 ? "Новинки"
+        : index < 13 ? "Недавно добавленные" : "Недавно обновлённые"
+      positions.append(app.staticTexts[title].firstMatch.frame.minY)
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = "shelf-\(index)"
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    XCTAssertLessThan(positions[0], positions[1])
+    XCTAssertEqual(positions[0], positions[4], accuracy: 1)
+    XCTAssertLessThan(positions[5], positions[6])
+    for first in [8, 13] {
+      XCTAssertEqual(positions[first], positions[first + 1], accuracy: 1)
+      XCTAssertLessThan(positions[first + 1], positions[first + 2])
+      XCTAssertEqual(positions[first], positions[first + 3], accuracy: 1)
     }
   }
 

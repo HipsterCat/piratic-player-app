@@ -47,6 +47,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   private var currentURL: URL?
   private var recipe: TVPageCellRecipe?
+  var focusLift: CGFloat { recipe?.artInsets.top ?? 0 }
   private var caption: TVPageCaption = .never
   /// The caption fades in and out with the focus; else it is there at rest too.
   private var captionReveals = false
@@ -1349,6 +1350,7 @@ final class TVPageTitleButton: UIButton {
 final class TVPageHeaderView: UICollectionReusableView {
   private let titleLabel = UILabel()
   private let countLabel = UILabel()
+  private(set) lazy var titles = UIStackView(arrangedSubviews: [titleLabel, countLabel])
   private let actionsStack = UIStackView()
   private var actionCells: [TVPageChipView] = []
   private var actionWidth: [NSLayoutConstraint] = []
@@ -1367,7 +1369,6 @@ final class TVPageHeaderView: UICollectionReusableView {
   private var opensWhole = false
   /// The way back from the title, across the whole row.
   private let rowGuide = UIFocusGuide()
-  private var titles: UIStackView?
   var onTitleSelect: (() -> Void)?
   var onChipOption: ((String, String) -> Void)?
   var onChipSelection: ((String, Set<String>) -> Void)?
@@ -1386,22 +1387,22 @@ final class TVPageHeaderView: UICollectionReusableView {
     countLabel.textColor = .tertiaryLabel
     countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-    let titles = UIStackView(arrangedSubviews: [titleLabel, countLabel])
-    self.titles = titles
     titles.axis = .horizontal
     titles.alignment = .firstBaseline
     titles.spacing = 12
-    titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    let spacer = UIView()
+    titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
     actionsStack.axis = .horizontal
     actionsStack.alignment = .center
     actionsStack.spacing = 12
     actionsStack.setContentHuggingPriority(.required, for: .horizontal)
 
-    let stack = UIStackView(arrangedSubviews: [titles, actionsStack])
+    let stack = UIStackView(arrangedSubviews: [titles, spacer, actionsStack])
     stack.axis = .horizontal
     stack.alignment = .center
     stack.spacing = 24
+    stack.setCustomSpacing(0, after: titles)
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
     NSLayoutConstraint.activate([
@@ -1411,11 +1412,11 @@ final class TVPageHeaderView: UICollectionReusableView {
       stack.bottomAnchor.constraint(equalTo: bottomAnchor)
     ])
     // Over the label, which keeps the place: the plate may stand out of the strip, and the
-    // row's height does not depend on it.
+    // row's height does not depend on it. Inside `titles`, so it rises over a lifted card too.
     titleButton.translatesAutoresizingMaskIntoConstraints = false
     titleButton.isHidden = true
     titleButton.addAction(UIAction { [weak self] _ in self?.onTitleSelect?() }, for: .primaryActionTriggered)
-    addSubview(titleButton)
+    titles.addSubview(titleButton)
     addLayoutGuide(rowGuide)
     rowGuide.isEnabled = false
     NSLayoutConstraint.activate([
@@ -1463,6 +1464,13 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// titles over a strip's groups.
   static var titleFont: UIFont { font(.headline, weight: .semibold) }
 
+  /// What a lifted card must clear, in `titles`' own coordinates: the words and the chevron.
+  var titleSpan: CGRect {
+    var span = titles.bounds
+    if opensWhole { span.size.width = max(span.width, titleButton.frame.maxX - span.minX) }
+    return span
+  }
+
   func configure(id: String, title: String, count: String?, actions: [TVPageChip] = [], opensWhole: Bool = false) {
     self.opensWhole = opensWhole
     titleLabel.text = title
@@ -1471,8 +1479,8 @@ final class TVPageHeaderView: UICollectionReusableView {
     titleButton.isHidden = !opensWhole
     if opensWhole { titleButton.title = title }
     titleButton.accessibilityIdentifier = "piratic.rowTitle.\(id)"
-    titles?.setCustomSpacing(opensWhole ? TVPageTitleButton.chevronRoom : UIStackView.spacingUseDefault,
-                             after: titleLabel)
+    titles.setCustomSpacing(opensWhole ? TVPageTitleButton.chevronRoom : UIStackView.spacingUseDefault,
+                            after: titleLabel)
     countLabel.text = count
     countLabel.isHidden = count == nil
     accessibilityLabel = count.map { "\(title), \($0)" } ?? title
