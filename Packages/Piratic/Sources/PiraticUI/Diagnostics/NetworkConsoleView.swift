@@ -66,10 +66,14 @@ private struct NetworkConsoleExportView: View {
     } actions: {
       actions
         .disabled(isPreparing)
-      ProgressView()
-        .controlSize(.small)
-        .opacity(isPreparing ? 1 : 0)
-        .accessibilityHidden(!isPreparing)
+    }
+    // Outside the row of buttons: a hidden spinner there pushed them off centre.
+    .overlay(alignment: .bottom) {
+      if isPreparing {
+        ProgressView()
+          .controlSize(.small)
+          .padding()
+      }
     }
 #if os(macOS)
     .onAppear(perform: findPulse)
