@@ -26,7 +26,7 @@ struct CatalogHub: Hashable, Sendable {
   var emoji: String?
   var logoURL: URL?
 
-  static func == (a: CatalogHub, b: CatalogHub) -> Bool { 
+  static func == (a: CatalogHub, b: CatalogHub) -> Bool {
     a.kind == b.kind && a.key == b.key && a.studioKey == b.studioKey
   }
 
