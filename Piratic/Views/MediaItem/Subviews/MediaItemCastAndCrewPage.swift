@@ -95,7 +95,11 @@ struct MediaItemCastAndCrewPage: View {
       }
     }
 #endif
+#if os(macOS)
+    .macPageTitle(Text(payload.item.displayTitle), hasColumns: true, windowTitle: payload.item.displayTitle)
+#else
     .platformNavigationTitle(payload.item.displayTitle)
+#endif
     .modifier(PageTabBarScheme())
 #if os(iOS) || os(macOS)
     .navigationSubtitle("MediaItem_CastSection".localized)
@@ -157,6 +161,9 @@ struct MediaItemCastAndCrewPage: View {
       CastAndCrewAllPane(sections: splitSections,
                          title: payload.item.displayTitle,
                          onPick: { selectedID = $0 })
+#if os(macOS)
+      .macToolbarBacking()
+#endif
     } else if let entry = selectedEntry {
       PersonItemsView.make(person: entry.person,
                            linkProvider: linkProvider,

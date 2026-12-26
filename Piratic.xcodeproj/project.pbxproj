@@ -470,6 +470,7 @@
 		E5C3A7101C1A1C1A1C2C0002 /* SeasonCountStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C2C0001 /* SeasonCountStore.swift */; };
 		E5C3A7101C1A1C1A1C2D0002 /* SeriesTotalsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C2D0001 /* SeriesTotalsStore.swift */; };
 		FCF441908F729D012466A4E0 /* View+PlatformNavigationTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30157F84644BF5576ADFAD2 /* View+PlatformNavigationTitle.swift */; };
+		5AF7ED6E0B1F4E2A9C3D7710 /* MacToolbarFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AF7ED6E0B1F4E2A9C3D7711 /* MacToolbarFade.swift */; };
 		FD6464F9959B248A5DF86B3D /* PlayerUpNextTabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6BCB462DEAA6B765A727607 /* PlayerUpNextTabUITests.swift */; };
 		FDAE85E2B5B1A44EE5BA78F2 /* TVHomeHeroUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21AAB21CE27D9D9B5045AD6 /* TVHomeHeroUITests.swift */; };
 		FEA50411EDE4A205449B753D /* Launch Screen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = ADAAD396863FF3B1CBC5D31F /* Launch Screen.storyboard */; platformFilter = ios; };
@@ -722,6 +723,7 @@
 		C2C742565BDA95E9E1FD8127 /* VideoContentServiceImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoContentServiceImpl.swift; sourceTree = "<group>"; };
 		C2EC3AA2446C58A67FE632C1 /* HLSDownloadsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSDownloadsStore.swift; sourceTree = "<group>"; };
 		C30157F84644BF5576ADFAD2 /* View+PlatformNavigationTitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "View+PlatformNavigationTitle.swift"; sourceTree = "<group>"; };
+		5AF7ED6E0B1F4E2A9C3D7711 /* MacToolbarFade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacToolbarFade.swift; sourceTree = "<group>"; };
 		C339F122EC3FBED58AF75778 /* PlaybackEpisodesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEpisodesTests.swift; sourceTree = "<group>"; };
 		C348E15CCD2E02C7EBB189DF /* TVPosterCoverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPosterCoverTests.swift; sourceTree = "<group>"; };
 		7A1B7E15D4B94F6A8E31B7D2 /* TVCoverStaysTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVCoverStaysTests.swift; sourceTree = "<group>"; };
@@ -1624,6 +1626,7 @@
 				CD3D96416F910A4A9F66D9CF /* BestVideoQualityFinder.swift */,
 				EDFDC5F44BC934CB8E07B192 /* ArtworkPixelWidth.swift */,
 				C30157F84644BF5576ADFAD2 /* View+PlatformNavigationTitle.swift */,
+				5AF7ED6E0B1F4E2A9C3D7711 /* MacToolbarFade.swift */,
 				D876C2954502823586E834E8 /* Bundle+Data.swift */,
 				C972066063BBDB7FFD3870DC /* APIClientError+Description.swift */,
 				C856576BBDDBD438334A7F6B /* String+Localization.swift */,
@@ -2459,6 +2462,7 @@
 				C75FC424D744979D16E5B95E /* BestVideoQualityFinder.swift in Sources */,
 				CC19D980019D79A4716542D8 /* ArtworkPixelWidth.swift in Sources */,
 				FCF441908F729D012466A4E0 /* View+PlatformNavigationTitle.swift in Sources */,
+				5AF7ED6E0B1F4E2A9C3D7710 /* MacToolbarFade.swift in Sources */,
 				F8F510487CEE15794717A97E /* Bundle+Data.swift in Sources */,
 				CAC371E97315CCC1E21821DE /* APIClientError+Description.swift in Sources */,
 				778EA051E7DB4D62B2CDD9EB /* ShellRemount.swift in Sources */,

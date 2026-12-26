@@ -973,11 +973,10 @@ private struct HeroUnderChrome: ViewModifier {
     // No `toolbarColorScheme` over the picture: it drew the Settings gear white on light
     // glass, where it could not be seen (Sasha, 2026-11-29). With the toolbar's background
     // hidden the glass does not pick its look from the picture either; the app darkens
-    // the glass itself (`MacDarkToolbarGlass`), and once the rows are under the toolbar
-    // the choice is the system's.
+    // the glass itself (`MacDarkToolbarGlass`). That background, and what stands under the
+    // toolbar once the rows are there, is the page title's (`MacToolbarBacking`).
     content
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
-      .toolbarBackgroundVisibility(showsArtworkUnderBar ? .hidden : .automatic, for: .windowToolbar)
 #endif
   }
 }

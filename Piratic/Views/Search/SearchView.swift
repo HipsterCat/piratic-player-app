@@ -734,6 +734,7 @@ struct SearchView: View {
         if catalog.searchField != field { catalog.updateSearchField(field) }
       }
       .navigationTitle("Search")
+      .macToolbarBacking()
 #elseif os(iOS) || os(visionOS)
       // While the field is in use: searching, the bar's toolbar with its Filters button is gone
       // with the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху

@@ -1245,7 +1245,7 @@ private struct PageTitle: ViewModifier {
     // Apple TV app's Home; «Главная» comes in once it has scrolled away (Sasha, 2026-11-29).
     let isGlassDark = isBlank && heroPhase.isToolbarGlassDark
     content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
-                         hardEdge: isBlank, windowTitle: windowTitle)
+                         windowTitle: windowTitle)
       // Dark glass over the picture, as on the title page (Sasha, 2026-12-26); Back /
       // Forward and the Settings gear draw for it by the key.
       .preference(key: MacToolbarOverDarkPageKey.self, value: isGlassDark)
