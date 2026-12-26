@@ -131,8 +131,17 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
     var image: Image { isMark ? Image.piraticUI(picture) : Image(decorative: picture) }
   }
 
-  /// «Все» under the service's mark, then the genres, on one row (Sasha, 2026-12-25). kino.pub's own genre ids, the
-  /// most opened first; the names are `Genre_<id>`, so the row is whole from the first frame.
+  /// White in the dark, where the black disc sinks into a dark capsule. Apple TV keeps the
+  /// black one: its focused capsule is white in either appearance.
+#if os(tvOS)
+  private static let capsuleMark = "kinopub_big_color"
+#else
+  private static let capsuleMark = "kinopub_big_adaptive"
+#endif
+
+  /// «Все» under the service's mark, then the genres, on one row (Sasha, 2026-12-25).
+  /// kino.pub's own genre ids, the most opened first; the names are `Genre_<id>`, so the row
+  /// is whole from the first frame.
   var capsules: [Capsule] {
     guard self == .kinopub else { return [] }
     let genres: [(id: Int, picture: String)] = [
@@ -141,7 +150,7 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
       (6, "family"), (11, "supernatural"), (3, "biography"), (18, "history"), (15, "war"),
       (20, "sport"), (14, "western"),
     ]
-    return [Capsule(id: "capsule-all", title: "All".localized, picture: artwork, isMark: true,
+    return [Capsule(id: "capsule-all", title: "All".localized, picture: Self.capsuleMark, isMark: true,
                     route: .kinopubCatalog)]
       + genres.map { genre in
         let title = "Genre_\(genre.id)".localized
