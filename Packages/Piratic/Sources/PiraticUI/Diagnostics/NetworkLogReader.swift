@@ -212,9 +212,9 @@ public struct NetworkLogReader: Sendable {
     return .init(text: isJSON ? indented(text) : text, bytes: data.count)
   }
 
-  /// Valid JSON with line breaks and indents. The values stay as the server wrote them:
-  /// parsing and writing it again turned 7.3 into 7.2999999999999998. Only escapes that
-  /// hide readable text (`\/`, `\u0441`) are opened up.
+  /// Valid JSON with line breaks and indents, not parsed and written again: that turns 7.3
+  /// into 7.2999999999999998. Pulse does it at capture, to redact tokens, so such tails are
+  /// put right here (`number`). Escapes that hide readable text (`\/`, `\u0441`) are opened up.
   private static func indented(_ json: String) -> String {
     let input = Array(json.utf8)
     var output: [UInt8] = []
@@ -295,11 +295,25 @@ public struct NetworkLogReader: Sendable {
       case _ where isSpace(byte):
         break
       default:
-        output.append(byte)
+        // A number, `true`, `false` or `null`: up to the next separator.
+        var end = index + 1
+        while end < input.count, !isSpace(input[end]), !",]}".utf8.contains(input[end]) { end += 1 }
+        output.append(contentsOf: Array(number(String(decoding: input[index..<end], as: UTF8.self)).utf8))
+        index = end
+        continue
       }
       index += 1
     }
     return String(decoding: output, as: UTF8.self)
+  }
+
+  /// «7.2999999999999998» is the double 7.3 written with 17 digits; the shortest text for
+  /// the same double is what the server sent. Anything shorter stays as it is.
+  private static func number(_ token: String) -> String {
+    guard token.contains("."), !token.contains("e"), !token.contains("E"),
+          token.filter(\.isNumber).count >= 16, let value = Double(token) else { return token }
+    let shortest = "\(value)"
+    return shortest.contains("e") ? token : shortest
   }
 
   private static func isSpace(_ byte: UInt8) -> Bool {

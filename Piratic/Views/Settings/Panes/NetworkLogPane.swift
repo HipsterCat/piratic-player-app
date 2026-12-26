@@ -128,6 +128,8 @@ struct NetworkLogPane: View {
       }
     }
     .listStyle(.inset)
+    // Another filter or search is another list: it starts at its top.
+    .id("\(failuresOnly) \(search)")
     .onScrollGeometryChange(for: Bool.self) { geometry in
       geometry.contentOffset.y + geometry.contentInsets.top <= 8
     } action: { _, atTop in

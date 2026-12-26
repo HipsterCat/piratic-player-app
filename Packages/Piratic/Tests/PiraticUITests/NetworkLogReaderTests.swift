@@ -79,6 +79,13 @@ final class NetworkLogReaderTests: XCTestCase {
       """#)
   }
 
+  /// Pulse rewrites answers while redacting tokens and leaves doubles with 17 digits.
+  func testLongDoubleTailsAreShortened() {
+    let json = "[7.2999999999999998,-1.8999999999999999,3.14,20,1234567890123456789]"
+    XCTAssertEqual(NetworkLogReader.body(Data(json.utf8))?.text,
+                   "[\n  7.3,\n  -1.9,\n  3.14,\n  20,\n  1234567890123456789\n]")
+  }
+
   func testBinaryBodyHasNoText() {
     XCTAssertNil(NetworkLogReader.body(Data([0xff, 0xfe, 0x00]))?.text)
     XCTAssertNil(NetworkLogReader.body(Data()))
