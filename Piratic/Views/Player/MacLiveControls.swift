@@ -726,7 +726,7 @@ struct MacLiveControls: View {
     }
   }
 
-  /// The channel with «Прямой эфир», the programme — and under UHF with the Info popover,
+  /// The channel with LIVE, the programme — and under UHF with the Info popover,
   /// what it is about. No hours: the bar has them (Sasha, 2026-12-02). The logo only with
   /// Player › Channel Logo: otherwise the line names the channel, as the system player's
   /// names the show.
@@ -740,9 +740,9 @@ struct MacLiveControls: View {
             .id(channel.id)
         }
         Text(channel.title)
-        // «Прямой эфир» is about the programme, so it sits with it, never on the bar.
+        // LIVE here is about the programme, so it sits with it, never on the bar.
         if manager.liveProgram?.isLiveBroadcast == true {
-          TVLiveBadge()
+          LiveBadge(spoken: "Live Broadcast".localized)
         }
       }
       .font(.headline)

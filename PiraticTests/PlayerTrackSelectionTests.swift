@@ -973,6 +973,8 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults))
     ExternalTitleProgress.record(video, position: 600, duration: 2400, defaults: defaults)
     XCTAssertEqual(ExternalTitleProgress.position(of: video, defaults: defaults), 600)
+    XCTAssertTrue(ExternalTitleProgress.hasPlace(titleID: 9, defaults: defaults))
+    XCTAssertFalse(ExternalTitleProgress.hasPlace(titleID: 90, defaults: defaults))
     XCTAssertNil(ExternalTitleProgress.position(of: other, defaults: defaults))
     ExternalTitleProgress.record(video, position: 2300, duration: 2400, defaults: defaults)
     XCTAssertNil(ExternalTitleProgress.position(of: video, defaults: defaults), "Nearly watched starts over")

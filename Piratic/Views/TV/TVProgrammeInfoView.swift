@@ -34,7 +34,7 @@ struct TVProgrammeInfoView: View {
           .fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 8) {
           if program.isLiveBroadcast {
-            TVLiveBadge()
+            LiveBadge(spoken: "Live Broadcast".localized)
           }
           Text(verbatim: "\(channel.title) · \(Self.hours(program))")
             .foregroundStyle(.secondary)
@@ -187,19 +187,6 @@ struct TVProgrammeProgress: View {
     }
     .padding(6)
     .frame(maxWidth: .infinity, alignment: .leading)
-  }
-}
-
-/// «Прямой эфир»: the programme itself is broadcast live (`EPGProgram.isLiveBroadcast`) —
-/// not to be confused with the player's LIVE, which says the picture is at the live edge.
-struct TVLiveBadge: View {
-  var body: some View {
-    Text("Live Broadcast".localized)
-      .font(.caption2.weight(.bold))
-      .foregroundStyle(.white)
-      .padding(.horizontal, 6)
-      .padding(.vertical, 2)
-      .background(Color.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
   }
 }
 

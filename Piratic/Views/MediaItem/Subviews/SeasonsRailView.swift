@@ -4054,7 +4054,10 @@ struct SeasonsRailView: View {
       case .serverFailed(let failure):
         onServerFailure?(failure)
       case .play(let item, _):
-        guard let video = item as? ExternalVideo else { return }
+        guard let video = item as? ExternalVideo else {
+          mediaNavigation?(linkProvider.player(for: item))
+          return
+        }
 #if os(macOS)
         PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
         openWindow(id: PlaybackWindowState.windowID)

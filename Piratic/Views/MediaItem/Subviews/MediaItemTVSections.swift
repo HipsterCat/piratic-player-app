@@ -195,8 +195,7 @@ enum MediaItemTVSections {
     guard !offers.isEmpty || hasKinoPub else { return [] }
     var items: [TVPageItem] = []
     if hasKinoPub {
-      // On kino.pub's own page it plays; on a page opened without it, signed out it opens
-      // kino.pub's sign-in, signed in kino.pub's page of the title.
+      // It plays, on a page opened without it too; signed out it opens its sign-in there.
       let connected = input.kinoPubPlays || input.kinoPubConnected
       let line = connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized
       items.append(.info(.track(TVPageInfoCard.Track(
@@ -212,7 +211,7 @@ enum MediaItemTVSections {
         artworkInitial: "K",
         artworkMark: "kinopub_big_white",
         artworkMarkOnBlack: true,
-        corner: .init(input.kinoPubPlays ? .plays : .opensPage, isLoading: input.loadingCard == ID.kinoPubWatch)))))
+        corner: .init(connected ? .plays : .opensPage, isLoading: input.loadingCard == ID.kinoPubWatch)))))
     }
     items += offers.map { offer in
       var detail: String?
@@ -440,7 +439,7 @@ enum MediaItemTVSections {
       .info(.company(TVPageInfoCard.Company(
         id: ID.companyPrefix + item.id,
         name: item.company.name,
-        kind: (item.isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio").localized,
+        kind: TitleCompany.kindKey(item.company, isNetwork: item.isNetwork).localized,
         logo: item.company.logoURL)))
     }
     return [.strip(id: "companies", title: "MediaItem_Companies".localized,

@@ -245,15 +245,10 @@ struct TVChannelsView: View {
     return tile
   }
 
-  /// What a programme's tile says over its picture: live, how far it is, how long is left.
+  /// What a programme's tile says over its picture: live, and how far it is.
   static func look(of program: EPGProgram, at now: Date) -> TVUIKitMediaItem.Broadcast {
-    let elapsed = program.elapsed(at: now)
-    return .init(liveText: program.isLiveBroadcast && program.start <= now ? "Live Broadcast".localized : nil,
-                 elapsed: elapsed?.fraction,
-                 remaining: elapsed.map {
-                   RemainingText(progress: $0.fraction, durationSeconds: $0.duration)
-                     .formatted(MediaSurface.timeBadge.runtimeLength)
-                 })
+    .init(liveText: program.isLiveBroadcast && program.start <= now ? "Live Broadcast".localized : nil,
+          elapsed: program.elapsed(at: now)?.fraction)
   }
 
   /// A broadcast's picture, with a badge that says it is live, or when it begins. No bar:
@@ -759,7 +754,7 @@ struct ChannelTile: View {
       .overlay { picture }
       .overlay(alignment: .topLeading) {
         if let onAir, onAir.isLiveBroadcast, onAir.start <= now {
-          TVLiveBadge().padding(8).transition(.opacity)
+          LiveBadge(spoken: "Live Broadcast".localized).padding(5).transition(.opacity)
         }
       }
       .overlay { CardHoverShade(isEngaged: isEngaged) }

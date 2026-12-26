@@ -7,14 +7,19 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
 
 - **prd** — A studio and a TV network open with their logo, name and «Подписаться»; a genre, a theme
   and a country open with the first title's picture and the narrower tags.
+- **prd** — A company that is a network and a studio at once is one: one logo in «Компании», counted
+  once, one page with what it showed and what it made (Sasha, 2026-12-26). TMDB numbers the two apart, so
+  the name ties them, whatever its case («iQiyi», «iQIYI»); namesakes of two countries stay two unless
+  they share the logo. `TitleCompany`.
+- **idea** — Following it on that page and on its studio's page is one follow.
 - **prd** — «Скоро» on these pages is folded by default and says how many titles it holds. A studio's go by day, with
   or without a poster; a genre's are the 40 most awaited, posters only.
 - **prd** — The titles are narrowed by the app's own filter sheet. No picture quality there: the list
   is TMDB's, and the rating is TMDB's too.
 - **idea** — Rating order and rating limits leave out titles under 20 votes; year order does so for
   tags only. The number is Claude's.
-- **idea** — The number beside «Фильмы и сериалы» is hidden when a picked genre makes TMDB count a
-  title twice.
+- **idea** — The number beside «Фильмы и сериалы» is hidden when TMDB would count a title twice: a
+  picked genre, or a network that is a studio too.
 - **prd** — «Подписаться» on people and companies has a plus, then a quiet checkmark: the bell is a
   series' own.
 - **prd** — A studio's plate fills the top of the screen, under the bar and the clock. Its name stands

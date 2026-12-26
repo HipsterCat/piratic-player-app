@@ -211,6 +211,8 @@ struct HomeFeedEntry: Identifiable {
 
   // MARK: Capsules
 
+  var isFirstThemes: Bool { id == Self.idPrefix + "themes-0" }
+
   private static let capsulesInLine = 14
 
   /// Tags of what a title is about, a line of them at a time; nil once all have been shown.
@@ -379,7 +381,8 @@ struct HomeFeedEntry: Identifiable {
                         dated(genre.key, decade)))
       }
     }
-    for word in TitleTagVocabulary.all {
+    // «Miniseries» is a row of its own.
+    for word in TitleTagVocabulary.all where !word.keywordIDs.contains(11162) {
       let name = CatalogHub(theme: word).name
       let keywords = word.keywordIDs.map(String.init).joined(separator: "%7C")
       for isSeries in [false, true] {

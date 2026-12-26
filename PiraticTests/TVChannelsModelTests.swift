@@ -161,7 +161,6 @@ final class TVChannelsModelTests: XCTestCase {
     XCTAssertEqual(withProgram.title, "COLLEGE BASKETBALL")
     XCTAssertNotNil(withProgram.broadcast?.liveText)
     XCTAssertEqual(withProgram.broadcast?.elapsed ?? 0, 0.5, accuracy: 0.01)
-    XCTAssertNotNil(withProgram.broadcast?.remaining)
     XCTAssertTrue(withProgram.plays)
     XCTAssertNil(withProgram.focusedTitle)
     XCTAssertNil(withProgram.subtitle)
@@ -198,7 +197,7 @@ final class TVChannelsModelTests: XCTestCase {
   }
 
   /// One heading a day; a programme that began yesterday and is still on is today's.
-  func testScheduleNamesEachDayOnce() {
+  func testScheduleNamesEveryDayButToday() {
     let calendar = Calendar.current
     let today = calendar.startOfDay(for: Date())
     func at(_ days: Int, _ hour: Int) -> Date {
@@ -206,9 +205,9 @@ final class TVChannelsModelTests: XCTestCase {
     }
     let starts = [at(-1, 23), at(0, 2), at(0, 20), at(1, 1), at(1, 9), at(2, 5)]
     let programmes = starts.map { EPGProgram(title: "P", start: $0, stop: $0.addingTimeInterval(7_200)) }
-    let headings = programmes.dayHeadings(at: at(0, 0).addingTimeInterval(60))
-    XCTAssertEqual(headings.map { $0 != nil }, [true, false, false, true, false, true])
-    XCTAssertEqual(Set(headings.compactMap { $0 }).count, 3)
+    let days = programmes.dayNames(at: at(0, 0).addingTimeInterval(60))
+    XCTAssertEqual(days.map { $0 != nil }, [false, false, false, true, true, true])
+    XCTAssertEqual(Set(days.compactMap { $0 }).count, 2)
   }
 #endif
 

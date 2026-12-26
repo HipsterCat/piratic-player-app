@@ -4155,6 +4155,11 @@ class HomeCatalog {
   static func guestCard(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute,
                         scoredBy: ServicePage? = nil) -> MediaCard {
     let external = ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries)
+    // A row of the worker's own (it has our id) knows whether Кинопаб has the title: its page
+    // opens at once (`KinoPubTitleRedirect`).
+    if let row = title.row, row.id != nil {
+      ExternalTitle.kinoPubHints[external.itemID] = row.sources.kinopub ?? 0
+    }
     let poster = images.url(.poster, tmdb: title.key, width: PersonFilmography.posterPixelWidth)?
       .absoluteString
       ?? title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" }

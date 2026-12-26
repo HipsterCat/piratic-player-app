@@ -427,8 +427,7 @@ struct AboutCard<Content: View>: View {
       .padding(AboutMetrics.cardPadding)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background {
-        RoundedRectangle(cornerRadius: AboutMetrics.cardCornerRadius, style: .continuous)
-          .fill(.thinMaterial)
+        CardSurface(RoundedRectangle(cornerRadius: AboutMetrics.cardCornerRadius, style: .continuous))
       }
   }
 }

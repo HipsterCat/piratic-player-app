@@ -198,22 +198,18 @@ public struct TVUIKitMediaItem: Identifiable, Hashable {
   public var overPictureURL: URL?
   /// Set, the tile is a programme on a channel.
   public var broadcast: Broadcast?
-  /// The tile opens a group in a rail, under this heading: the day of a channel's guide.
-  public var groupHeading: String?
 
   /// What a programme's tile says over its picture, as the Mac's channel tile does.
   public struct Broadcast: Hashable, Sendable {
-    /// The red «Прямой эфир», in focus and at rest: the system's live badge shows in focus only.
+    /// Set, the tile wears LIVE, in focus and at rest: the system's live badge shows in focus
+    /// only. The text itself is what VoiceOver says.
     public var liveText: String?
     /// How much of it has gone, 0…1; nil when it is not on air.
     public var elapsed: Double?
-    /// «Ещё 21м», beside the bar.
-    public var remaining: String?
 
-    public init(liveText: String? = nil, elapsed: Double? = nil, remaining: String? = nil) {
+    public init(liveText: String? = nil, elapsed: Double? = nil) {
       self.liveText = liveText
       self.elapsed = elapsed
-      self.remaining = remaining
     }
   }
 
@@ -486,16 +482,20 @@ public struct TVUIKitMediaItemRail: UIViewControllerRepresentable {
     public var height: CGFloat
     public var spacing: CGFloat
     public var inset: CGFloat
+    /// Room for words on the card itself, under its picture: the tiles are programme cards
+    /// (`TVProgrammeCardCell`), and `height` is the whole card's.
+    public var textHeight: CGFloat
 
-    public init(height: CGFloat, spacing: CGFloat, inset: CGFloat) {
+    public init(height: CGFloat, spacing: CGFloat, inset: CGFloat, textHeight: CGFloat = 0) {
       self.height = height
       self.spacing = spacing
       self.inset = inset
+      self.textHeight = textHeight
     }
 
     @MainActor
     func section() -> NSCollectionLayoutSection {
-      let size = NSCollectionLayoutSize(widthDimension: .absolute((height * 16 / 9).rounded()),
+      let size = NSCollectionLayoutSize(widthDimension: .absolute(((height - textHeight) * 16 / 9).rounded()),
                                         heightDimension: .absolute(height))
       let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,
                                                      subitems: [NSCollectionLayoutItem(layoutSize: size)])
@@ -803,6 +803,7 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     view.delegate = self
     view.prefetchDataSource = self
     view.register(TVUIKitMediaItemCell.self, forCellWithReuseIdentifier: TVUIKitMediaItemCell.reuseID)
+    view.register(TVProgrammeCardCell.self, forCellWithReuseIdentifier: TVProgrammeCardCell.reuseID)
     view.register(TVUIKitSeasonCardCell.self, forCellWithReuseIdentifier: TVUIKitSeasonCardCell.reuseID)
     return view
   }()
@@ -855,60 +856,12 @@ public final class TVUIKitMediaItemRailController: UIViewController {
   /// loads on focus" question has measurements behind it rather than screenshots.
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    syncHeadings()
     FocusLog.railGeometry(collectionView, section: "wide-rail")
     // `apply` comes before the view has a width, where the scroll to the entry is a no-op;
     // the first pass with one is where the rail can first stand on it.
     if !hasParkedOnEntry, entryItemID != nil, collectionView.bounds.width > 1 {
       hasParkedOnEntry = true
       scrollToEntry(animated: false)
-    }
-  }
-
-  /// `TVUIKitMediaItem.groupHeading`s, and the item each stands over.
-  private var headings: [(label: UILabel, index: Int)] = []
-
-  private func syncHeadings() {
-    let named = items.indices.filter { items[$0].groupHeading != nil }
-    guard !named.isEmpty || !headings.isEmpty else { return }
-    while headings.count > named.count { headings.removeLast().label.removeFromSuperview() }
-    while headings.count < named.count {
-      let label = UILabel()
-      label.adjustsFontForContentSizeCategory = true
-      label.font = .preferredFont(forTextStyle: .caption2)
-      label.textColor = .label
-      collectionView.addSubview(label)
-      headings.append((label, 0))
-    }
-    for (slot, index) in named.enumerated() {
-      headings[slot].index = index
-      headings[slot].label.text = items[index].groupHeading
-    }
-    // The frames of the items as they are now.
-    collectionView.layoutIfNeeded()
-    placeHeadings()
-  }
-
-  /// Each over the first tile of its group, clear of the room a focused picture grows into.
-  /// A group scrolled past the margin keeps its heading there until the next one pushes it out.
-  private func placeHeadings() {
-    guard !headings.isEmpty else { return }
-    let layout = collectionView.collectionViewLayout
-    let frames = headings.map { layout.layoutAttributesForItem(at: IndexPath(item: $0.index, section: 0))?.frame }
-    for (slot, heading) in headings.enumerated() {
-      guard let frame = frames[slot] else {
-        heading.label.isHidden = true
-        continue
-      }
-      let size = heading.label.intrinsicContentSize
-      var x = max(frame.minX, collectionView.contentOffset.x + contentInset)
-      if slot + 1 < frames.count, let next = frames[slot + 1] {
-        x = min(x, next.minX - TVHIGGrid.gutter - size.width)
-      }
-      heading.label.isHidden = false
-      heading.label.frame = CGRect(x: x, y: frame.minY - TVHIGGrid.focusRoom(cardHeight: frame.height)
-                                     - TVPageCellMetrics.stillTextGap - size.height,
-                                   width: size.width, height: size.height)
     }
   }
 
@@ -1040,7 +993,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     guard prefixMatches, collectionView.window != nil else {
       items = next
       reloadKeepingFocus()
-      syncHeadings()
       return
     }
     let changed = (0..<previous.count).compactMap { index -> IndexPath? in
@@ -1061,7 +1013,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
       guard let cell = collectionView.cellForItem(at: path) else { continue }
       configure(cell, at: path)
     }
-    syncHeadings()
   }
 
   private func reloadKeepingFocus() {
@@ -1168,7 +1119,6 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSourcePrefetching 
 
 extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollectionViewDelegate {
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    placeHeadings()
     guard reportsSeasonScroll, scrollView === collectionView else { return }
     PerfSignpost.noteSeasonScroll("rail")
   }
@@ -1201,10 +1151,10 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
       configure(cell, at: indexPath)
       return cell
     }
+    let drawsCards = (tileRun?.textHeight ?? 0) > 0
     let cell = collectionView.dequeueReusableCell(
-      withReuseIdentifier: TVUIKitMediaItemCell.reuseID,
-      for: indexPath
-    ) as! TVUIKitMediaItemCell
+      withReuseIdentifier: drawsCards ? TVProgrammeCardCell.reuseID : TVUIKitMediaItemCell.reuseID,
+      for: indexPath)
     configure(cell, at: indexPath)
     return cell
   }
@@ -1213,6 +1163,10 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
     guard items.indices.contains(indexPath.item) else { return }
     if let card = items[indexPath.item].seasonCard, let cell = cell as? TVUIKitSeasonCardCell {
       cell.configure(card, id: items[indexPath.item].id)
+      return
+    }
+    if let cell = cell as? TVProgrammeCardCell {
+      cell.configure(items[indexPath.item])
       return
     }
     guard let cell = cell as? TVUIKitMediaItemCell else { return }
@@ -1551,6 +1505,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
                   showsPlayingBadge: item.showsPlayingBadge, broadcast: item.broadcast,
                   showsTime: !overlayOnFocus || state.isFocused)
     overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: state.isFocused)
+    // A channel's logo or a programme's: Play, the time and the bar stand on it.
+    overlay.applyFocusShade(state.isFocused && (item.broadcast != nil
+      || (item.focusGlyph == .play && item.artworkFit == .letterbox)))
     config.overlayView = overlay
 
     // **Apple API limitation:** `.liveContent()` is two blurs (a dark one and a pink one),
@@ -1942,17 +1899,20 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private func loadOverPicture(for item: TVUIKitMediaItem) {
     guard let url = item.overPictureURL, overPicture == nil, overPictureTask == nil else { return }
     let size = contentView.bounds.width > 1 ? contentView.bounds.size : TVUIKitTileArtwork.wideSize
-    if let hit = TVUIKitRemoteImage.cached(url: url, size: size, mode: .fill) {
-      overPicture = hit
+    // Whole, not cropped to the tile: the guide's pictures are 4:3, and `overArtwork` decides
+    // which of them may lose their top and bottom. As wide as the tile, however tall.
+    let box = CGSize(width: size.width, height: size.width)
+    if let hit = TVUIKitRemoteImage.cached(url: url, size: box, mode: .fit) {
+      overPicture = TVUIKitTileArtwork.overArtwork(hit, aspectRatio: 16 / 9)
       setNeedsUpdateConfiguration()
       return
     }
     overPictureTask = Task { [weak self] in
-      let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill)
+      let image = await TVUIKitRemoteImage.load(url: url, size: box, mode: .fit)
       guard let self, !Task.isCancelled, self.item?.overPictureURL == url else { return }
       self.overPictureTask = nil
       guard let image else { return }
-      self.overPicture = image
+      self.overPicture = TVUIKitTileArtwork.overArtwork(image, aspectRatio: 16 / 9)
       UIView.transition(with: self.contentView, duration: 0.3,
                         options: [.transitionCrossDissolve, .allowUserInteraction]) {
         self.updateConfiguration(using: self.configurationState)
@@ -2176,6 +2136,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private let runtimeBadge = TVUIKitMediaItemOverlayView.makePill()
   private let runtimeLabel = UILabel()
   private let badge = TVUIKitMediaItemOverlayView.makePill()
+  /// Under the word LIVE.
+  private let liveGround = LiveBadgeGround()
   private let badgeIcon = UIImageView()
   private let badgeLabel = UILabel()
   private var badgeIconWidth: NSLayoutConstraint!
@@ -2227,6 +2189,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
   }
   private var showsCenterGlass = false
   private let centerGlassGlyph = UIImageView(image: UIImage(systemName: "play.fill"))
+  /// Over a channel's tile in focus, as `CardHoverShade` is on the Mac. Darker: a white logo
+  /// plate under the Mac's 10 % still hid the white bar.
+  private let focusShade = UIView()
   /// What `centerGlassGlyph` draws now: Play, the bell or the magnifying glass.
   private var centerGlassGlyphKind: LandscapePlayGlyph? = .play
   private let centerYouTube = UIImageView(image: UIImage(named: "youtube-play", in: .module, with: nil))
@@ -2243,6 +2208,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private static let badgeHeight: CGFloat = 28
   /// Both pills stand this far in from their corner.
   private static let badgeInset: CGFloat = 8
+  /// LIVE is nearer: its half-circle follows the still's 20 pt corner.
+  private static let liveInset: CGFloat = 6
   /// The bar's height and its distance from the bottom edge, under a pill that shares the corner.
   private static let barRoom: CGFloat = 18
   /// Over the blur, so white type still reads on a bright still.
@@ -2256,6 +2223,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     return UIFontMetrics(forTextStyle: .caption2)
       .scaledFont(for: caption2.withSize(size))
   }()
+
+  private static let liveFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(
+    for: .systemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .heavy))
 
   /// The runtime / Watched pill: blurred like the centre Play's glass, so it reads over
   /// any still without a flat dark slab (Sasha, 2026-12-01: «блюрчик на плашку»).
@@ -2285,6 +2255,10 @@ final class TVUIKitMediaItemOverlayView: UIView {
 //    scrim.isHidden = true
 //    addSubview(scrim)
 
+    focusShade.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+    focusShade.alpha = 0
+    focusShade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    addSubview(focusShade)
     centerShadow.alpha = 0
     addSubview(centerShadow)
     centerGlass.contentView.addSubview(centerLight)
@@ -2334,6 +2308,10 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badge.layer.cornerCurve = .continuous
     badge.isHidden = true
     addSubview(badge)
+    liveGround.isHidden = true
+    liveGround.frame = badge.contentView.bounds
+    liveGround.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    badge.contentView.addSubview(liveGround)
 
     badgeIcon.translatesAutoresizingMaskIntoConstraints = false
 //    badgeIcon.tintColor = .white
@@ -2454,8 +2432,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     runtimeBadgeTrailing.constant = -(Self.badgeInset + bounds.maxX - visible.maxX)
     let bar = progressTrack.isHidden ? 0 : Self.barRoom
     runtimeBadgeBottom.constant = -(Self.badgeInset + bar + bounds.maxY - visible.maxY)
-    badgeLeading.constant = Self.badgeInset + visible.minX - bounds.minX
-    badgeTop.constant = Self.badgeInset + visible.minY - bounds.minY
+    let inset = liveGround.isHidden ? Self.badgeInset : Self.liveInset
+    badgeLeading.constant = inset + visible.minX - bounds.minX
+    badgeTop.constant = inset + visible.minY - bounds.minY
   }
 
   override func layoutSubviews() {
@@ -2515,6 +2494,12 @@ final class TVUIKitMediaItemOverlayView: UIView {
     trailerHost = host
   }
 
+  func applyFocusShade(_ isOn: Bool) {
+    let alpha: CGFloat = isOn ? 1 : 0
+    guard focusShade.alpha != alpha else { return }
+    UIView.animate(withDuration: 0.2) { self.focusShade.alpha = alpha }
+  }
+
   /// The centre Play, shown while focused, faded as the focus moves. Over a trailer that
   /// plays too, as under the pointer on the Mac (Sasha, 2026-12-24).
   func applyFocusGlyph(_ glyph: LandscapePlayGlyph?, focused: Bool) {
@@ -2572,15 +2557,17 @@ final class TVUIKitMediaItemOverlayView: UIView {
 
     // At rest too (Sasha, 2026-10-11, replacing "only while focused" of 2026-09-21).
     // The episode on screen trades its bar for the runtime, like a tile with none.
-    let time = broadcast?.remaining ?? timeLabel
-    let showsRuntime = showsTime && (status.showsRuntime || isNowPlaying) && time?.isEmpty == false
-    runtimeLabel.text = time
+    let showsRuntime = showsTime && (status.showsRuntime || isNowPlaying) && timeLabel?.isEmpty == false
+    runtimeLabel.text = timeLabel
     runtimeBadge.isHidden = !showsRuntime
 
-    let live = showsPlayingBadge ? nil : broadcast?.liveText
-    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : live ?? status.overlayBadgeText
-    let symbol = showsPlayingBadge || live != nil ? nil : status.badgeSymbol
-    badge.contentView.backgroundColor = showsPlayingBadge ? .white : live != nil ? .systemRed : Self.badgeFill
+    let isLive = !showsPlayingBadge && broadcast?.liveText != nil
+    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing")
+      : isLive ? LiveBadge.text : status.overlayBadgeText
+    let symbol = showsPlayingBadge || isLive ? nil : status.badgeSymbol
+    badge.contentView.backgroundColor = showsPlayingBadge ? .white : Self.badgeFill
+    liveGround.isHidden = !isLive
+    badgeLabel.font = isLive ? Self.liveFont : Self.pillFont
     badgeLabel.textColor = showsPlayingBadge ? .black : .white
     if text != nil || symbol != nil {
       badge.isHidden = false
@@ -2601,5 +2588,17 @@ final class TVUIKitMediaItemOverlayView: UIView {
     gradientLayer.isHidden = true
   }
 
+}
+
+/// `LiveBadge`'s gradient behind the overlay's word.
+private final class LiveBadgeGround: UIView {
+  override class var layerClass: AnyClass { CAGradientLayer.self }
+
+  init() {
+    super.init(frame: .zero)
+    (layer as? CAGradientLayer)?.colors = LiveBadge.colors.map { UIColor($0).cgColor }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 #endif
