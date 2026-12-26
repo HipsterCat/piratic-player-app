@@ -378,7 +378,7 @@ private struct ScoreArc: Shape {
 
 // MARK: - Card
 
-/// The card on the pointer platforms: borderless — the page's material at rest, a shade
+/// The card on the pointer platforms: borderless — `CardSurface` at rest, a shade
 /// lighter under the pointer, nothing inverted (Sasha, 2026-11-09) — and, when it leads
 /// somewhere, a navigation link whose chevron shows only while the card is hovered.
 public struct ScoreSummaryCard: View {
@@ -423,10 +423,7 @@ public struct ScoreSummaryCard: View {
       .frame(width: M.cardWidth)
       .frame(maxHeight: .infinity, alignment: .top)
       .background {
-        ZStack {
-          shape.fill(.regularMaterial)
-          shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: engaged, pressed: pressed)))
-        }
+        CardSurface(shape, hovered: engaged, pressed: pressed)
       }
       .contentShape(shape)
 #if !os(tvOS)

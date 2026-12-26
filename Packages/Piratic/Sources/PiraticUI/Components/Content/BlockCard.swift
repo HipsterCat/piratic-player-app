@@ -19,12 +19,10 @@ import SwiftUI
 /// - `.flat` — the card is a surface. It holds its own rows, any of which may be
 ///   controls (the table shape), or none at all.
 ///
-/// **Fill is a `Material`, never a colour.** The detail page sits on an ambient wash
-/// of the title's own artwork; a card painted in a fixed grey stops belonging to it,
-/// and a material keeps sampling whatever the page is showing. Materials also do
-/// their own Reduce Transparency / Increase Contrast degradation, which is why this
-/// does not route through `piraticGlass` — glass is chrome floating *over* content, and
-/// a block card is content.
+/// **Fill is `CardSurface`**: the system's see-through fill, so the page's own colours show
+/// through the card. Not a `Material`: over the title's blurred picture a material samples
+/// the same colours the page is made of and the card disappears (Sasha, 2026-12-26). Nor
+/// `piraticGlass`: glass is chrome floating *over* content, and a block card is content.
 ///
 /// tvOS is not a customer of this yet (its media surfaces are TVUIKit), but the card
 /// compiles there and takes the system `.card` button style when interactive, so
@@ -52,7 +50,7 @@ public struct BlockCard<Content: View>: View {
   private let height: CGFloat?
   /// Fill the height a rail hands down, rather than the card's natural one.
   private let fillsHeight: Bool
-  /// A wash over the material — a review's tone. Nil is the plain card.
+  /// A wash instead of the card's surface — a review's tone. Nil is the plain card.
   private let tint: Color?
   private let content: Content
 
@@ -141,26 +139,47 @@ public struct BlockCard<Content: View>: View {
       .background {
         ZStack {
           if let tint {
-            // A tinted card is its tint alone. Over the grey material the green and red
-            // read muddy (Sasha, 2026-11-30); the wash deepens on hover and press instead
-            // of the material swapping, which under a colour was barely visible (2026-11-09).
+            // A tinted card is its tint alone. Over a grey surface the green and red
+            // read muddy (Sasha, 2026-11-30); the wash deepens on hover and press.
             BlockMetrics.shape.fill(tint.opacity(isPressed ? 0.30 : (isEngaged ? 0.24 : 0.16)))
           } else {
-            BlockMetrics.shape.fill(.regularMaterial)
-            // The «Зрители» card's hover (`ScoreSummaryCard`): a primary wash over the
-            // material. The thin → thick material swap alone was too faint to read
-            // (Sasha, 2026-11-29).
-            BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
+            CardSurface(BlockMetrics.shape, hovered: isEngaged, pressed: isPressed)
           }
         }
         .overlay {
-          // Increase Contrast: a tinted card has no material to darken, so it gets an edge.
+          // Increase Contrast: the tint does not deepen by itself, so it gets an edge.
           if let tint, colorSchemeContrast == .increased {
             BlockMetrics.shape.strokeBorder(tint, lineWidth: 1)
           }
         }
       }
       .contentShape(BlockMetrics.shape)
+  }
+}
+
+// MARK: - Surface
+
+/// What every card on the title page lies on: companies, «Где смотреть», ratings, reviews,
+/// awards, facts, the age card, tags. One fill, so cards side by side match (Sasha,
+/// 2026-12-26). The system's own fills, which adapt to Increase Contrast; a step denser in
+/// the light, where the dark theme's one is all but white on a white page.
+public struct CardSurface<S: Shape>: View {
+  private let shape: S
+  private let hovered: Bool
+  private let pressed: Bool
+  @Environment(\.colorScheme) private var colorScheme
+
+  public init(_ shape: S, hovered: Bool = false, pressed: Bool = false) {
+    self.shape = shape
+    self.hovered = hovered
+    self.pressed = pressed
+  }
+
+  public var body: some View {
+    ZStack {
+      shape.fill(colorScheme == .dark ? AnyShapeStyle(.fill.quaternary) : AnyShapeStyle(.fill.secondary))
+      shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: hovered, pressed: pressed)))
+    }
   }
 }
 
@@ -246,7 +265,7 @@ public extension EnvironmentValues {
 public struct CardPressStyle: ButtonStyle {
   public init() {}
 
-  /// The primary wash over the card's material: 0 at rest, 0.06 under the pointer
+  /// The primary wash over the card's surface: 0 at rest, 0.06 under the pointer
   /// («Зрители», Sasha 2026-11-29), 0.14 held down.
   public static func wash(hovered: Bool, pressed: Bool) -> Double {
     pressed ? 0.14 : (hovered ? 0.06 : 0)
@@ -452,7 +471,7 @@ public enum BlockMetrics {
     .padding(.vertical, 24)
   }
   .background {
-    // Something for the material to sample — a flat fill makes every card look painted on.
+    // Colours behind the cards: their surface is see-through.
     LinearGradient(colors: [.indigo, .black, .teal],
                    startPoint: .topLeading,
                    endPoint: .bottomTrailing)

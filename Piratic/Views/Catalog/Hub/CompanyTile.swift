@@ -170,10 +170,7 @@ struct CompanyCardBackground: ViewModifier {
   func body(content: Content) -> some View {
     content
       .background {
-        ZStack {
-          BlockMetrics.shape.fill(.fill.quaternary)
-          BlockMetrics.shape.fill(Color.primary.opacity(CardPressStyle.wash(hovered: isEngaged, pressed: isPressed)))
-        }
+        CardSurface(BlockMetrics.shape, hovered: isEngaged, pressed: isPressed)
       }
       .contentShape(BlockMetrics.shape)
   }

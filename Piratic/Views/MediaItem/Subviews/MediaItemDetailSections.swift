@@ -3225,10 +3225,7 @@ struct SummaryStyleCard<Mark: View, Content: View>: View {
     .frame(width: M.cardWidth, alignment: .leading)
     .frame(maxHeight: .infinity, alignment: .top)
     .background {
-      ZStack {
-        shape.fill(.regularMaterial)
-        shape.fill(Color.primary.opacity(hovered ? 0.06 : 0))
-      }
+      CardSurface(shape, hovered: hovered)
     }
     .contentShape(shape)
 #if !os(tvOS)
@@ -6359,7 +6356,7 @@ struct MediaItemInfoColumns: View {
         .foregroundStyle(Color.Piratic.text)
         .padding(.horizontal, MediaItemInfoColumns.tagHorizontalPadding)
         .padding(.vertical, MediaItemInfoColumns.tagVerticalPadding)
-        .background(Capsule().fill(.thinMaterial))
+        .background { CardSurface(Capsule()) }
     }
   }
 
