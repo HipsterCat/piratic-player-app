@@ -21,7 +21,7 @@ final class TVPageGeometryUITests: XCTestCase {
     // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
     if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection")
-      || name.contains("testLibraryHistory") || name.contains("testCardPlay") { return }
+      || name.contains("testLibraryHistory") || name.contains("testCardPlay") || name.contains("testHistoryCards") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
     }
@@ -191,6 +191,33 @@ final class TVPageGeometryUITests: XCTestCase {
     XCTAssertEqual(play.count, 1, "after quick presses")
     try shootCardPlay("\(tag)\(scheme)-quick")
     app.terminate()
+  }
+
+  /// «История»: an episode reads the same before, under and after focus.
+  func testHistoryCardsKeepTheirWords() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark", "-PIRATICLibraryFixture", "YES",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let page = app.collectionViews["piratic.page.library"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    for _ in 0..<6 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    let row = app.descendants(matching: .any)["piratic.library.section.history"]
+    XCTAssertTrue(row.waitForExistence(timeout: 10))
+    for _ in 0..<20 where !row.hasFocus { press(.down, wait: 0.5) }
+    for _ in 0..<20 where !row.hasFocus { press(.up, wait: 0.5) }
+    XCTAssertTrue(row.hasFocus, focusDescription(app))
+    Thread.sleep(forTimeInterval: 2)
+    try shootCardPlay("history-rest")
+    press(.right, wait: 1.5)
+    let focused = page.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    XCTAssertTrue(focused.exists, focusDescription(app))
+    XCTAssertTrue(focused.label.hasPrefix("1 сезон, "), focused.label)
+    try shootCardPlay("history-focus")
+    press(.right, wait: 1.5)
+    press(.down, wait: 1.5)
+    try shootCardPlay("history-after")
   }
 
   /// Into the folder whose shots CI publishes.

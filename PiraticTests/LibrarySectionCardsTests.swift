@@ -524,6 +524,34 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(SeriesTotalsStore(directory: directory) { _ in nil }.totals(of: 7)?.episodes, 42)
   }
 
+#if os(tvOS)
+  /// Apple TV: the episode alone, the same at rest and under focus, and no time.
+  func testHistoryTileSaysOnlyTheEpisode() {
+    let entry = HistoryEntry(
+      item: .init(id: 8, type: "serial", title: "Очень странные дела / Stranger Things", posters: posters),
+      media: .init(id: 971, number: 1, snumber: 5, thumbnail: "thumb.jpg", duration: 2500),
+      time: 400,
+      lastSeen: 1_700_000_000
+    )
+    let card = HistoryView.card(for: entry, id: 42)
+    let item = TVUIKitMediaItem(card: card)
+    XCTAssertEqual(item.caption, EpisodeText(season: 5, number: 1).text(for: .historyRow))
+    XCTAssertNil(item.focusedCaption)
+    XCTAssertNil(item.captionOverTitledArt)
+    XCTAssertNil(item.detail)
+    XCTAssertEqual(item.focusGlyph, .play)
+    XCTAssertTrue(item.spokenDetail?.contains(card.title) == true, "VoiceOver names the series")
+  }
+
+  func testHistoryTileOfAFilmSaysItsTitle() {
+    let entry = HistoryEntry(item: .init(id: 9, type: "movie", title: "Дюна", posters: posters),
+                             media: .init(id: 972, number: 1, duration: 9_000), time: 400, lastSeen: 1_700_000_000)
+    let item = TVUIKitMediaItem(card: HistoryView.card(for: entry, id: 43))
+    XCTAssertEqual(item.caption, "Дюна")
+    XCTAssertNil(item.detail)
+  }
+#endif
+
   /// Notes-style headings: today, yesterday, the week, the month, this year's months,
   /// earlier years — each card's watched line saying only what its heading doesn't.
   func testHistoryGroupsByDateLikeNotes() {

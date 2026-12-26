@@ -352,9 +352,16 @@ public extension TVUIKitMediaItem {
       && (card.continuePeekHint != nil || card.overlayNamesVideo
         // Rows saved before a played film carried its hint still have the date.
         || card.continueWatchingActivityDate != nil)
+    // «История»: which episode, the same words at rest and under focus; the cover says of
+    // what series, the heading says when (Sasha, 2026-12-26). VoiceOver gets both.
+    let playedEpisode: String? = {
+      guard card.watchedAt != nil, let season = card.season, let episode = card.video else { return nil }
+      return EpisodeText(season: season, number: episode).text(for: .historyRow)
+    }()
     let caption: String? = {
       // How big the series is; its name is on the cover (Sasha, 2026-12-26).
       if let group = card.playGroup { return group.caption ?? card.title }
+      if let playedEpisode { return playedEpisode }
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
       // «Календарь»: the day and the episode, never the series' name, as on the iPhone
@@ -372,10 +379,10 @@ public extension TVUIKitMediaItem {
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    let titledArtCaption = stackedCaption || continueWatching || card.release != nil || directWide == nil || !card.overlayNamesVideo
+    let titledArtCaption = playedEpisode != nil || stackedCaption || continueWatching || card.release != nil || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     let focusedCaption: String? = {
-      if stackedCaption { return nil }
+      if stackedCaption || playedEpisode != nil { return nil }
       if continueWatching {
         guard card.overlayNamesVideo else { return nil }
         if card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
@@ -400,7 +407,10 @@ public extension TVUIKitMediaItem {
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
-    if !stackedCaption { spokenDetail = card.release?.titledEpisode }
+    if !stackedCaption {
+      spokenDetail = card.watchedAt == nil ? card.release?.titledEpisode
+        : [playedEpisode == nil && card.playGroup == nil ? nil : card.title, subtitle].compactMap { $0 }.joined(separator: ", ")
+    }
   }
 
   /// The line under the tile once the picture is known: without the title when the
@@ -2089,6 +2099,63 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   }
 }
 
+// MARK: - Glass depth
+
+/// The light and the shadow of a round piece of glass, drawn once for each diameter: two
+/// still pictures cost a moving card nothing, a live shadow or a gradient mask would.
+@MainActor
+private enum TVGlassDepth {
+  private static var drawn: [CGFloat: (light: UIImage, shadow: UIImage)] = [:]
+
+  static func images(diameter: CGFloat) -> (light: UIImage, shadow: UIImage) {
+    if let known = drawn[diameter] { return known }
+    let images = (light: light(diameter), shadow: shadow(diameter))
+    drawn[diameter] = images
+    return images
+  }
+
+  /// A sheen from the top, and a rim lit from the upper left with its echo at the lower right.
+  private static func light(_ diameter: CGFloat) -> UIImage {
+    let bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+    return UIGraphicsImageRenderer(bounds: bounds).image { context in
+      let cg = context.cgContext
+      cg.addEllipse(in: bounds)
+      cg.clip()
+      fill(cg, [(0, 0.28), (0.5, 0.04), (1, 0)], to: CGPoint(x: 0, y: diameter))
+      let width = max(1.5, diameter * 0.022)
+      cg.addEllipse(in: bounds)
+      cg.addEllipse(in: bounds.insetBy(dx: width, dy: width))
+      cg.clip(using: .evenOdd)
+      fill(cg, [(0.1, 0.95), (0.45, 0.2), (0.6, 0.15), (0.9, 0.6)], to: CGPoint(x: diameter, y: diameter))
+    }
+  }
+
+  private static func fill(_ cg: CGContext, _ stops: [(at: CGFloat, alpha: CGFloat)], to end: CGPoint) {
+    let colors = stops.map { UIColor.white.withAlphaComponent($0.alpha).cgColor } as CFArray
+    guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                    locations: stops.map(\.at)) else { return }
+    cg.drawLinearGradient(gradient, start: .zero, end: end,
+                          options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+  }
+
+  /// Only outside the circle: under the glass it would darken what the glass takes its tone from.
+  private static func shadow(_ diameter: CGFloat) -> UIImage {
+    let margin = (diameter * 0.3).rounded()
+    let bounds = CGRect(x: 0, y: 0, width: diameter + margin * 2, height: diameter + margin * 2)
+    let circle = bounds.insetBy(dx: margin, dy: margin)
+    return UIGraphicsImageRenderer(bounds: bounds).image { context in
+      let cg = context.cgContext
+      cg.addRect(bounds)
+      cg.addEllipse(in: circle)
+      cg.clip(using: .evenOdd)
+      cg.setShadow(offset: CGSize(width: 0, height: diameter * 0.04), blur: diameter * 0.2,
+                   color: UIColor.black.withAlphaComponent(0.5).cgColor)
+      UIColor.black.setFill()
+      cg.fillEllipse(in: circle)
+    }
+  }
+}
+
 // MARK: - Overlay
 
 /// Sits on `TVMediaItemContentConfiguration.overlayView`, which the system pins over the
@@ -2140,12 +2207,16 @@ final class TVUIKitMediaItemOverlayView: UIView {
     } else {
       view.clipsToBounds = true
       view.layer.cornerCurve = .circular
-      view.layer.borderColor = UIColor.white.withAlphaComponent(0.35).cgColor
     }
     view.contentView.alpha = 0
     return view
   }()
-  /// Apple TVs without Liquid Glass get a blurred disc with a light rim.
+  /// The light on the glass and the shadow round it. The system's own glass is a flat disc
+  /// on tvOS (26.5 and 27.3, `.regular` and `.clear`): it takes the still's tone and turns
+  /// the glyph dark or white, but has no rim, and on an even still its edge is lost.
+  private let centerLight = UIImageView()
+  private let centerShadow = UIImageView()
+  /// Apple TVs without Liquid Glass get a blurred disc under the same light.
   private static let drawsCenterGlass: Bool = {
     guard #available(tvOS 26.0, *) else { return false }
     return !DevicePower.drawsFlatLook
@@ -2214,6 +2285,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
 //    scrim.isHidden = true
 //    addSubview(scrim)
 
+    centerShadow.alpha = 0
+    addSubview(centerShadow)
+    centerGlass.contentView.addSubview(centerLight)
     centerGlassGlyph.tintColor = .label
     centerGlassGlyph.contentMode = .scaleAspectFit
     centerGlass.contentView.addSubview(centerGlassGlyph)
@@ -2403,6 +2477,14 @@ final class TVUIKitMediaItemOverlayView: UIView {
     centerGlass.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
     centerGlass.center = center
     if !Self.drawsCenterGlass { centerGlass.layer.cornerRadius = diameter / 2 }
+    centerLight.frame = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+    if diameter > 0, centerLight.image?.size.width != diameter {
+      let depth = TVGlassDepth.images(diameter: diameter)
+      centerLight.image = depth.light
+      centerShadow.image = depth.shadow
+      centerShadow.bounds = CGRect(origin: .zero, size: depth.shadow.size)
+    }
+    centerShadow.center = center
     let glyph = diameter * 0.42
     // No nudge for the triangle: `play.fill` already stands a little right in its own box,
     // and a second one read as off-centre (Sasha, 2026-12-26).
@@ -2461,7 +2543,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
       if glassChanges {
         self.centerGlass.effect = glass ? Self.makeCenterEffect() : nil
         self.centerGlass.contentView.alpha = glass ? 1 : 0
-        if !Self.drawsCenterGlass { self.centerGlass.layer.borderWidth = glass ? 1 : 0 }
+        self.centerShadow.alpha = glass ? 1 : 0
       }
       self.centerYouTube.alpha = youTube
     }

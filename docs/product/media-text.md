@@ -72,6 +72,11 @@ Play, no time, no progress. A press opens its episodes out beside it, a second p
 under focus, on every tile without a progress bar, watched or not; a tile in progress shows the bar
 instead. It sits on the same dark pill as the «Просмотрено» badge — bare, it did not read over the art.
 
+**History on Apple TV** — prd, Sasha, 2026-12-26: under a card only `5 сезон, 1 серия` (a film: its
+title), the same words at rest, under focus and after it. No series name (the cover says it) and no
+time of watching (the headings date the rows). Focus adds the Play and the bar or the runtime, as in
+Continue Watching. VoiceOver still names the series and the time.
+
 ## Follow, bookmarks, progress
 
 - **Follow is a series' alone**; a film is kept with bookmarks, and has no follow or
