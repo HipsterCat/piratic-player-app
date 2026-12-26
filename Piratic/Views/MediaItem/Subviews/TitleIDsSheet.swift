@@ -196,7 +196,7 @@ struct TitleIDsSheet: View {
     let others = loaded.ids.keys.filter { !fixed.contains($0) && !Self.hidden.contains($0) }.sorted()
     guard !others.isEmpty else { return groups }
     return groups + [Group(id: "other", title: String(localized: "Other"),
-                           rows: others.map { Namespace(key: $0, title: $0, prompt: "") })]
+                           rows: others.map { Namespace(key: $0, title: $0 == "tvoe" ? "TVOE" : $0, prompt: "") })]
   }
 
   private var client: WorkerImageAdminClient? {
@@ -573,6 +573,8 @@ struct TitleIDsSheet: View {
         ServiceIDIcon(key: namespace.key, name: namespace.title)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: namespace.title)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
           if forgotten, let stored {
             Text(verbatim: String(localized: "TitleIDs_Rejected") + " " + stored.value)
               .font(.caption)
