@@ -633,7 +633,10 @@ public final class TVPageCollectionViewController: UIViewController {
       view.layer.mask = fade
     }
     let inset = collectionView.adjustedContentInset.top
-    let top = collectionView.frame.minY + inset - PaneEdgeFade.top
+    // The constraint, not the collection's frame: this runs before the layout pass that moves the
+    // collection up, and that pass need not come back here (Search opened again from another tab,
+    // measured on 26.5 and 27.3). The line then stayed 398 pt too low, over the first posters.
+    let top = (windowExtension.first?.constant ?? 0) + inset - PaneEdgeFade.top
     let leading = -PaneEdgeFade.leadingReach
     let frame = CGRect(x: leading, y: top, width: paneWidth + trailingBleed - leading,
                        height: max(view.bounds.height - top, 0) + 200)
