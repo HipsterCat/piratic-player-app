@@ -337,7 +337,7 @@ jobs:
 
       # PiraticUI's shader is compiled by `swift test` too.
       - name: Test packages
-        if: false
+        if: ${{ !cancelled() && env.PACKAGES == 'true' }}
         run: |
           set -o pipefail
           status=0
@@ -363,7 +363,7 @@ jobs:
           if [ "$SUITE" = "full" ]; then
             echo "ONLY_TESTING=" >> "$GITHUB_ENV"
           else
-            echo "ONLY_TESTING=-only-testing:PiraticTests/LibrarySectionCardsTests -only-testing:PiraticUITests/TVPageGeometryUITests/testLibraryHistoryJoinsSeasons" >> "$GITHUB_ENV"
+            echo "ONLY_TESTING=-only-testing:PiraticTests -only-testing:PiraticUITests/SmokeUITests -only-testing:PiraticUITests/PlaybackHLSUITests" >> "$GITHUB_ENV"
           fi
 
       - name: Slow HLS for the early-Down player test
@@ -479,7 +479,7 @@ jobs:
           REF: refs/ci-shots/${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           shopt -s nullglob
-          shots=(/tmp/piratic-page-shots/*.png)
+          shots=(/tmp/piratic-detail-shots/*.png)
           echo "${#shots[@]} screenshot(s)"
           [ ${#shots[@]} -gt 0 ] || exit 0
           dir="$RUNNER_TEMP/detail-shots"
@@ -493,6 +493,9 @@ jobs:
           tree=$(git --git-dir="$GITHUB_WORKSPACE/.git" write-tree)
           commit=$(git --git-dir="$GITHUB_WORKSPACE/.git" -c user.name="CI" -c user.email="ci@users.noreply.github.com" \
             commit-tree "$tree" -m "Detail page screenshots, run ${{ github.run_id }} (${{ github.sha }})")
+          for old in $(git ls-remote origin 'refs/ci-shots/*' | cut -f2); do
+            git push origin --delete "$old" || true
+          done
           git push origin "$commit:$REF"
           echo "::notice::Detail page screenshots: git fetch origin $REF"
 
