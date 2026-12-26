@@ -269,7 +269,13 @@ class LibraryCatalog: ObservableObject {
 
     do {
       if isFirstPage, !silent {
+#if os(tvOS)
         listingPageSize = await GridViewport.shared.pageSize()
+#else
+        // The look the page is in (`catalogGridChrome`): the list shows far fewer titles.
+        let layout = MediaGridLayout.resolved(from: UserDefaults.standard.string(forKey: MediaGridLayout.storageKey))
+        listingPageSize = await GridViewport.shared.pageSize(for: layout)
+#endif
         guard generation == loadGeneration, !Task.isCancelled else { return }
       }
       // Page 1 and the size stated: the server's default page is 50, more than most windows

@@ -50,6 +50,9 @@ public struct GridScreenful: Equatable, Sendable {
     return columns * max(1, min(max(rows + 1, smallest), Self.largestPage / columns))
   }
 
+  /// The same for the list look: its rows are few to a window.
+  public var listPageSize: Int { min(max(listRows + 1, Self.smallestPage), Self.largestPage) }
+
   /// Skeletons under `loaded` cards while the next page is on its way: the rest of the last
   /// row and a row more, or down to the bottom edge when the cards end above it.
   public func skeletonTail(loaded: Int) -> Int {
@@ -87,13 +90,14 @@ public final class GridViewport {
   /// first page, and keeps it: the server counts pages by it.
   ///
   /// A tab restored at launch may ask before its first layout, so a moment is given to it.
-  public func pageSize() async -> Int {
+  public func pageSize(for layout: MediaGridLayout = .posters) async -> Int {
     for _ in 0..<10 where size == nil && !Task.isCancelled {
       try? await Task.sleep(for: .milliseconds(10))
     }
     guard let size else { return GridScreenful.unmeasuredPage }
-    return GridScreenful.posters(in: size, typeSize: typeSize,
-                                 showsCaption: MediaCardDisplaySettings.shared.snapshot.showsCaptionLine).pageSize
+    let screenful = GridScreenful.posters(in: size, typeSize: typeSize,
+                                          showsCaption: MediaCardDisplaySettings.shared.snapshot.showsCaptionLine)
+    return layout == .list ? screenful.listPageSize : screenful.pageSize
   }
 }
 
