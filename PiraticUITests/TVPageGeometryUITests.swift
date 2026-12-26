@@ -827,6 +827,50 @@ final class TVPageGeometryUITests: XCTestCase {
     app.terminate()
   }
 
+  /// The other choice in History's View Options: by day, by month or one list. A pick changes
+  /// the headings at once, and «Объединять сериалы» over it keeps its place in the menu.
+  func testLibraryHistoryGroupsByDate() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-AppleLanguages", "(ru)"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    let history = app.descendants(matching: .any)["piratic.library.section.history"]
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<10 where !history.hasFocus { press(.down, wait: 0.8) }
+    XCTAssertTrue(history.hasFocus, "never reached History: \(focusDescription(app))")
+    press(.right, wait: 2)
+
+    let options = app.descendants(matching: .any)["piratic.chip.viewOptions"]
+    func labelled(_ label: String, focused: Bool = false) -> XCUIElementQuery {
+      app.descendants(matching: .any).matching(
+        NSPredicate(format: focused ? "label == %@ AND hasFocus == true" : "label == %@", label))
+    }
+    func pick(_ title: String, shot: String) throws {
+      press(.up, wait: 1)
+      for _ in 0..<3 where !options.hasFocus { press(.left, wait: 0.6) }
+      XCTAssertTrue(options.hasFocus, "never reached View Options: \(focusDescription(app))")
+      press(.select, wait: 1.5)
+      try shoot(app, name: "lib-dates-\(shot)-menu")
+      for _ in 0..<4 { press(.up, wait: 0.4) }
+      for _ in 0..<4 where labelled(title, focused: true).count == 0 { press(.down, wait: 0.6) }
+      XCTAssertGreaterThan(labelled(title, focused: true).count, 0, "never reached \(title): \(focusDescription(app))")
+      press(.select, wait: 2)
+      press(.down, wait: 1)
+      try shoot(app, name: "lib-dates-\(shot)")
+    }
+    try pick("По дням", shot: "1-day")
+    XCTAssertGreaterThan(labelled("Сегодня").count, 0)
+    try pick("По месяцам", shot: "2-month")
+    XCTAssertEqual(labelled("Сегодня").count, 0, "still grouped by day")
+    try pick("Не группировать", shot: "3-none")
+    XCTAssertEqual(labelled("Сегодня").count, 0)
+    try pick("По дням", shot: "4-day")
+    XCTAssertGreaterThan(labelled("Сегодня").count, 0)
+    app.terminate()
+  }
+
   private func sidebarRowHasFocus(in app: XCUIApplication) -> Bool {
     focusedSidebarRow(in: app) != nil
   }

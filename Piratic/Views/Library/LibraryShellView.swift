@@ -102,15 +102,12 @@ struct LibraryShellView: View {
     .focusedSceneValue(\.showsListArrangement, model.selection == .history)
 #if os(iOS) || os(visionOS)
     // Only Recently Watched has anything to arrange, so the control only appears there.
-    // macOS reaches the same two options through the View menu.
+    // macOS reaches the same options through the View menu.
     .toolbar {
       if model.selection == .history {
         ToolbarItem(placement: .topBarTrailing) {
           Menu {
-            Toggle("Combine Shows", systemImage: "rectangle.stack",
-                   isOn: HistoryGrouping.combinesShows($historyGrouping))
-            Toggle("Group By Date", systemImage: "calendar",
-                   isOn: HistorySectioning.groupsByDate($historySectioning))
+            HistoryArrangementItems()
           } label: {
             Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
           }
@@ -347,7 +344,11 @@ struct LibraryShellView: View {
         case TVSearchFilters.folderDelete:
           if case .folder(let id) = model.selection { model.promptDeleteFolder(id: id) }
         case TVSearchFilters.viewOptions:
-          HistoryGrouping.combinesShows($historyGrouping).wrappedValue.toggle()
+          if let choice = HistorySectioning(rawValue: option) {
+            historySectioning = choice.rawValue
+          } else {
+            HistoryGrouping.combinesShows($historyGrouping).wrappedValue.toggle()
+          }
         default:
           TVSearchFilters.apply(chip: chip, option: option, to: catalog)
         }

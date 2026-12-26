@@ -1230,7 +1230,7 @@ enum TVSearchFilters {
   // MARK: A list's page
 
   static let works = "works", layout = "layout", hide = "hide"
-  /// History's own: «Объединять сериалы».
+  /// History's own: «Объединять сериалы» and the date grouping.
   static let viewOptions = "viewOptions", combineShows = "combineShows"
 
   /// The row over a collection's or a studio's titles, from the left (Sasha, 2026-12-25): the order
@@ -1345,13 +1345,25 @@ enum TVSearchFilters {
     // Newest first and no sort: it could only reorder the pages already loaded
     // (Sasha, 2026-12-26). The View Options of the iPhone's toolbar and the Mac's View menu.
     case .history:
-      let combine = option(combineShows, "Combine Shows".localized, HistoryGrouping.current == .byShow)
-      return [TVPageChip(id: viewOptions, title: "View Options".localized, systemImage: "rectangle.stack",
-                         menu: .init(nodes: [combine]), showsTitle: false),
+      return [historyOptions(),
               typeChip(for: catalog.filter, kinds: catalog.filterKinds)]
     default:
       return controlChips(catalog: catalog, includeType: true, showsTitle: false)
     }
+  }
+
+  /// Joining by series, then one of the date groupings: one of those is always checked, so the
+  /// names keep their place when the switch over them turns. The glyph people know from the
+  /// search's Filters (Sasha, 2026-12-26).
+  static func historyOptions() -> TVPageChip {
+    let dates = HistorySectioning.choices.map {
+      option($0.rawValue, $0.titleKey.localized, $0 == HistorySectioning.current)
+    }
+    return TVPageChip(
+      id: viewOptions, title: "View Options".localized, systemImage: "line.3.horizontal.decrease",
+      menu: .init(nodes: [option(combineShows, "Combine Shows".localized, HistoryGrouping.current == .byShow),
+                          .section(title: "Group By Date".localized, children: dates)]),
+      showsTitle: false)
   }
 
   /// Type — "Все" on top, checked by default. Types combine freely; the presets
