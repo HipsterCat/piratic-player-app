@@ -2686,10 +2686,11 @@ struct SeasonsRailView: View {
       contextMenuProvider: { id in
         if let season = cardSeason(id) { return seasonContextEntries(season, entries: entries) }
         guard let entry = entries.first(where: { $0.id == id }) else { return [] }
+        let own = seasonSection(of: entry, entries: entries)
         if case .playable(let season, let episode, let schedule) = entry, !Self.clocksOut(episode, schedule) {
-          return contextEntries(for: episode, season: season)
+          return contextEntries(for: episode, season: season) + own
         }
-        return waitingContextEntries(for: entry)
+        return waitingContextEntries(for: entry) + own
       }
     )
     .onAppear {
@@ -2717,6 +2718,18 @@ struct SeasonsRailView: View {
     return opening.id
   }
 
+  /// The season's own actions in its episodes' menus, where an announced season leaves the
+  /// one that is out without a card (`showsSeasonCards`): the pills have no menu on tvOS.
+  private func seasonSection(of entry: RailEntry, entries: [RailEntry]) -> [MediaCardContextEntry] {
+    guard seasons.count > 1, !showsSeasonCards, let season = entry.season else { return [] }
+    let number = tabs.first { $0.id == season.id }?.first ?? KinoPubMediaMapping.seasonNumber(season)
+    let actions = seasonContextEntries(season, entries: entries).compactMap { entry -> MediaCardContextAction? in
+      if case .action(let action) = entry { return action }
+      return nil
+    }
+    return [.section(id: "season", title: SeasonText(number).formatted(.long), actions: actions)]
+  }
+
   /// The season card's menu on tvOS: the iOS / macOS card's, less what tvOS has no place
   /// for yet (the image browser, links out of the app).
   private func seasonContextEntries(_ season: Season, entries: [RailEntry]) -> [MediaCardContextEntry] {
@@ -2728,13 +2741,15 @@ struct SeasonsRailView: View {
                                 systemImage: "info.circle") { [self] in
       presentSeasonInfo(info)
     }))
-    let collapsed = rail.collapsedSeasonIDs.contains(season.id)
-    result.append(.action(.init(id: "season.fold",
-                                title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized,
-                                systemImage: collapsed ? "rectangle.expand.vertical"
-                                  : "rectangle.compress.vertical") { [self] in
-      toggleCollapsed(season.id)
-    }))
+    if showsSeasonCards {
+      let collapsed = rail.collapsedSeasonIDs.contains(season.id)
+      result.append(.action(.init(id: "season.fold",
+                                  title: (collapsed ? "Expand Episodes" : "Collapse Episodes").localized,
+                                  systemImage: collapsed ? "rectangle.expand.vertical"
+                                    : "rectangle.compress.vertical") { [self] in
+        toggleCollapsed(season.id)
+      }))
+    }
     if let mark = pageSeasonMark(season) {
       result.append(.action(.init(id: "season.watched",
                                   title: (mark.isWatched ? "Menu_MarkUnwatched" : "MediaAction_MarkWatchedMenu").localized,

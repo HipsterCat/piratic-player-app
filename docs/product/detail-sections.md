@@ -31,7 +31,8 @@ an episode shown apart from its series names it: its Info, the version choice, Â
 
 **prd â€” A season's poster in the rail, Sasha, 2026-12-26.** It stands before each season's episodes
 only when two or more seasons are out. With one out there is none, on every platform, whatever is
-announced; specials do not count. The season's own actions are in the menu of its pill.
+announced; specials do not count. The season's own actions are in the menu of
+its pill; on Apple TV, whose pills have none, in its episodes' menus.
 
 ## Seasons rail (tvOS)
 
