@@ -5,15 +5,24 @@ final class BrandPlateTests: XCTestCase {
   private let plate = BrandPlate(mark: "ivi", light: .init(0xFFFFFF, 0), dark: .init(0, 0))
   private let size = CGSize(width: 320, height: 180)
 
-  func testCoversStayOnTheCardAndOffTheMark() {
-    for count in 1...8 {
+  func testWallRepeatsNoCoverWhileItIsShortOfThem() {
+    for count in 1...12 {
       let layout = plate.layout(in: size, covers: count)
-      XCTAssertEqual(layout.covers.count, [1, 2, 3, 4, 4, 6, 6, 6][count - 1])
-      for cover in layout.covers {
-        XCTAssertTrue(CGRect(origin: .zero, size: size).contains(cover), "\(count)")
-        XCTAssertFalse(layout.mark.intersects(cover), "\(count)")
+      XCTAssertEqual(layout.covers.count, count < 6 ? count : BrandPlate.coverCount)
+      XCTAssertTrue(layout.covers.allSatisfy { $0.index < count })
+      if count < 6 || count >= BrandPlate.coverCount {
+        XCTAssertEqual(Set(layout.covers.map(\.index)).count, layout.covers.count, "\(count)")
       }
-      XCTAssertGreaterThan(layout.mark.minX, 0)
+    }
+  }
+
+  func testMarkIsWholeAndTheCoversDoNotOverlap() {
+    let layout = plate.layout(in: size, covers: BrandPlate.coverCount)
+    XCTAssertTrue(CGRect(origin: .zero, size: size).contains(layout.mark))
+    for (index, cover) in layout.covers.enumerated() {
+      for other in layout.covers.dropFirst(index + 1) {
+        XCTAssertFalse(cover.frame.intersects(other.frame))
+      }
     }
   }
 

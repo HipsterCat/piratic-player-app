@@ -1807,13 +1807,13 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusBackgroundImage = nil
     artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: brand.covers.map { _ in nil }, traits: traits)
     guard !brand.covers.isEmpty else { return }
-    let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].size
+    let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].frame.size
     imageTask = Task { [weak self] in
       for attempt in 1...Self.fanAttempts {
-        // What has come in three seconds is shown; the rest is waited for. On a first launch
-        // the covers took longer than all the attempts, and the grey places stayed.
+        // What has come in three seconds is shown; the rest gets longer, or on a first launch
+        // the attempts run out before the covers are in and the places stay empty.
         let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size,
-                                                           patience: attempt == 1 ? TVUIKitCollectionFan.patience : .seconds(60))
+                                                           patience: attempt == 1 ? TVUIKitCollectionFan.patience : .seconds(10))
         guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.brand == brand else { return }
         self.brandComplete = !covers.contains { $0 == nil }
         self.artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: covers, traits: traits)

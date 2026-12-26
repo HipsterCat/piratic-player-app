@@ -98,7 +98,7 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   not say «Студия» under each.
 - The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`).
 - A service's card is its large mark on its own colour, as the streaming services' cards are, with a
-  small grid of six covers beside it (`BrandPlate`, one layout for all platforms; Sasha, 2026-12-26).
+  leaning wall of ten covers behind it that sinks into that colour (`BrandPlate`, one layout for all platforms; Sasha, 2026-12-26).
   Muted in dark. Without covers (Кинопаб with no account) the mark stands in the middle. Under the
   pointer both kinds of card darken as posters and stills do (`CardHoverShade`).
 - No year in a row's name unless the row filters by it: Rotten Tomatoes' «Best of 2026» goes by US
