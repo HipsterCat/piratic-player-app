@@ -16556,6 +16556,22 @@
         }
       }
     },
+    "Kinopub isn't answering right now. Try again a little later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering right now. Try again a little later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает. Попробуй чуть позже."
+          }
+        }
+      }
+    },
     "Kinopub isn't answering: %@ outage since %@ (kinopub.online)." : {
       "localizations" : {
         "en" : {

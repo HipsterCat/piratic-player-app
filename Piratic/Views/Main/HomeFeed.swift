@@ -56,6 +56,8 @@ final class HomeFeed {
   /// How many times a late row was moved further down.
   @ObservationIgnored private var putOff: [String: Int] = [:]
   @ObservationIgnored private var isGuest = false
+  /// A guest page is also shown to an account whose Кинопаб is silent: nothing to connect then.
+  @ObservationIgnored private var isSignedIn = false
   @ObservationIgnored private var digitalOnly = false
   /// Answers asked for before a `reset` belong to a feed that is gone.
   @ObservationIgnored private var generation = 0
@@ -132,9 +134,11 @@ final class HomeFeed {
   /// The next few rows. `head`: the rows above the feed, which the first ones do not repeat;
   /// `taken`: the lists those are made of. False when nothing answered, and the same rows are
   /// asked for next time.
-  func loadNext(under head: [MediaRow], besides taken: Set<String>, isGuest: Bool, digitalOnly: Bool) async -> Bool {
+  func loadNext(under head: [MediaRow], besides taken: Set<String>, isGuest: Bool, isSignedIn: Bool,
+                digitalOnly: Bool) async -> Bool {
     guard hasMore, let lookup = metadata.catalogTitles else { return false }
     self.isGuest = isGuest
+    self.isSignedIn = isSignedIn
     self.digitalOnly = digitalOnly
     let current = generation
     if entries == nil {
@@ -289,7 +293,7 @@ final class HomeFeed {
       let cards = page == .kinopub
         ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
         : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
-      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && isGuest)
+      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && !isSignedIn)
     }
   }
 

@@ -70,7 +70,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// not from the store.
   private let isGuest: Bool
   /// The cards are this device's own list: a guest's sections and «Не на Кинопабе».
-  private var isLocal: Bool { isGuest || section == .notOnKinopub }
+  var isLocal: Bool { isGuest || section == .notOnKinopub }
   private var localBase: [MediaCard] = []
   private var pagination: Pagination?
   private var isFetchingPage = false
