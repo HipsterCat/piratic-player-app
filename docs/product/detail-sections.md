@@ -353,6 +353,13 @@ below are Claude's reading of «в рамках овервью», not Sasha's wo
 - Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
 - Debug: `-PIRATICOpenEpisodeScores YES` with `-PIRATICOpenTMDB …` or `-PIRATICOpenItem …`.
 
+## The buttons in an episode's Info (Sasha, 2026-12-26)
+
+iPhone, iPad and Mac. Two glass buttons over the sheet's whole width: «Где смотреть» and the watched
+check. One has its words, the other is a circle with its glyph, as in the hero: «Где смотреть» until
+the episode is watched, then «Просмотрено». A press on the check marks this episode alone, a second
+one takes the mark off. «Оценить» is in the sheet's «…».
+
 ## A season's Info (Sasha, 2026-12-25)
 
 A season opens in the same tabbed popup as an episode («думал это будет шитом как и все»), never on

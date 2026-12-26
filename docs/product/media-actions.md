@@ -130,7 +130,8 @@ One sheet (`RatingSheet`) for a film, a series, a season and an episode: ten sta
 watched, and the button on its own under them. Once rated, every entry reads «Ваша оценка: 8».
 
 - **Where:** first in the title page's «…» (on tvOS the hero's); first tile of the ratings row
-  (not tvOS); the menu of an episode and of a season; their Info (not tvOS). Not for what is not out.
+  (not tvOS); the menu of an episode and of a season; the season's Info, and the «…» of the episode's
+  (Sasha, 2026-12-26; not tvOS). Not for what is not out.
 - **Просмотрено:** «Сейчас» by default for a film or episode not watched yet. A whole season or
   series, and anything already watched, stays unmarked unless asked. tvOS has no date picker, so no
   «Выбрать дату».

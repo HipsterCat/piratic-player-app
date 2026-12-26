@@ -1780,8 +1780,14 @@ struct SeasonsRailView: View {
     guard !Task.isCancelled, !debugOpenedEpisodeInfo else { return }
     let tab = selectedTabID ?? Self.preferredOpeningTabID(seasons: seasons)
     let match = entries.first { entry in
-      guard case .playable(let season, let episode, _) = entry else { return false }
-      return episode.number == number && (tab == nil || season.id == tab)
+      switch entry {
+      case .playable(let season, let episode, _):
+        return episode.number == number && (tab == nil || season.id == tab)
+      case .unavailable(let season, let schedule):
+        return schedule.episodeNumber == number && (tab == nil || season.id == tab)
+      default:
+        return false
+      }
     }
     guard let match else { return }
     debugOpenedEpisodeInfo = true
@@ -1859,11 +1865,24 @@ struct SeasonsRailView: View {
   @ViewBuilder
   private var infoLinksMenu: some View {
     let links = infoLinks
+    // An episode's rating is here, not a button beside «Где смотреть» (Sasha, 2026-12-26).
+    if let target = infoRating, let rate = rateFromInfo(target) {
+      Section {
+        Button(action: rate) { RateLabel(score: ownScore(target)) }
+          .accessibilityIdentifier("piratic.info.rate")
+      }
+    }
     Section("Go To") {
       ForEach(links) { link in
         Button(link.name) { openURL(link.url) }
       }
     }
+  }
+
+  /// What the «…» rates: the episode on its own tab.
+  private var infoRating: RatingTarget? {
+    guard showsEpisodeInfo, shownInfoTab == .episode, let content = episodeInfoContent else { return nil }
+    return episodeRatingTarget(entryID: content.episodeID)
   }
 
   private var infoLinks: [SeasonLinks.Link] {
@@ -1907,17 +1926,20 @@ struct SeasonsRailView: View {
     /// The «…»'s pages: metadata that lands after the popup opened (Trakt, TVmaze, IMDb's
     /// episode ids) adds them, and the Mac's hosted copy must show them.
     var links: [SeasonLinks.Link] = []
+    /// The «…»'s «Оценить» says the viewer's score.
+    var ownScore: Int?
 #endif
   }
 
   private var infoPopupKey: InfoPopupKey {
-    var key = InfoPopupKey(content: episodeInfoContent, season: infoSeason, tab: shownInfoTab,
+    var key = InfoPopupKey(content: currentEpisodeInfo, season: infoSeason, tab: shownInfoTab,
                            seasonExtras: infoSeason.flatMap { seasonExtras[$0.number] })
     if showsEpisodeInfo, shownInfoTab == .season, let infoSeason {
       key.episodeLines = currentEpisodeLines(infoSeason)
     }
 #if !os(tvOS)
     key.links = infoLinks
+    key.ownScore = infoRating.flatMap(ownScore)
 #endif
     return key
   }
@@ -1976,12 +1998,54 @@ struct SeasonsRailView: View {
                                onRate: rateFromInfo(target), company: company(of: info))
       }
     case .episode:
-      if let content = episodeInfoContent {
-        let target = episodeRatingTarget(entryID: content.episodeID)
+      if let content = currentEpisodeInfo {
         EpisodeInfoPopupContent(content: content, onWhereToWatch: whereToWatchAction(content),
-                                ownScore: ownScore(target), onRate: rateFromInfo(target))
+                                onToggleWatched: watchedAction(content))
       }
     }
+  }
+
+  /// The popup's episode with its watched mark and time left as they are now: both can
+  /// change while it is up.
+  private var currentEpisodeInfo: EpisodeInfoContent? {
+    guard showsEpisodeInfo, var content = episodeInfoContent else { return episodeInfoContent }
+    switch entry(id: content.episodeID) {
+    case .playable(_, let episode, _):
+      content.isWatched = episode.showsWatched
+      content.fullRuntime = Self.infoRuntime(content.durationSeconds, progress: episode.watchProgress.resumeFraction)
+    case .unavailable(_, let schedule):
+      content.isWatched = missingIsWatched(schedule)
+    default:
+      break
+    }
+    return content
+  }
+
+  /// «58 мин», or «Ещё 12 мин» while under way.
+  private static func infoRuntime(_ seconds: Int?, progress: Double?) -> String? {
+    guard let seconds else { return nil }
+    guard let progress else { return RuntimeText(seconds: seconds).formatted(.medium) }
+    return RemainingText(progress: progress, durationSeconds: seconds).formatted(.medium)
+  }
+
+  /// The Info's check: this episode alone, as in its card's menu. Nil on tvOS, where the
+  /// menus have it, and for an episode that is not out.
+  private func watchedAction(_ content: EpisodeInfoContent) -> (() -> Void)? {
+#if os(tvOS)
+    return nil
+#else
+    guard content.isOut else { return nil }
+    switch entry(id: content.episodeID) {
+    case .playable(let season, let episode, _):
+      guard let onToggleWatched else { return nil }
+      return { onToggleWatched(episode, season) }
+    case .unavailable(_, let schedule):
+      guard let onMarkMissing else { return nil }
+      return { onMarkMissing([Self.number(schedule)], !content.isWatched) }
+    default:
+      return nil
+    }
+#endif
   }
 
   // MARK: - The viewer's rating
@@ -2300,8 +2364,9 @@ struct SeasonsRailView: View {
         return schedule.isSeasonFinale ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
       },
       airDates: Self.airDateSources(schedule),
-      fullRuntime: runtime.flatMap { RuntimeText(seconds: $0).formatted(.medium) },
-      timeChip: LandscapeTimeBadge(durationSeconds: runtime, progress: nil, isWatched: false)?.kind,
+      fullRuntime: Self.infoRuntime(runtime, progress: nil),
+      durationSeconds: runtime,
+      isWatched: missingIsWatched(schedule),
       stills: still.map { [$0] } ?? [],
       stillNames: Set([still, schedule.still].compactMap { $0?.lastPathComponent }),
       synopsis: schedule.overview?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty,
@@ -2365,17 +2430,9 @@ struct SeasonsRailView: View {
         return schedule?.isSeasonFinale == true ? "\(full) · \("MediaItem_SeasonFinale".localized)" : full
       },
       airDates: schedule.map(Self.airDateSources) ?? [],
-      fullRuntime: durationSeconds.flatMap { seconds in
-        let runtime = RuntimeText(seconds: seconds)
-        guard let fraction = episode.watchProgress.resumeFraction else {
-          return runtime.formatted(.medium)
-        }
-        return RemainingText(progress: fraction, durationSeconds: seconds).formatted(.medium)
-      },
-      timeChip: LandscapeTimeBadge(durationSeconds: durationSeconds,
-                                   progress: episode.watchProgress.resumeFraction,
-                                   isWatched: episode.showsWatched)?.kind
-        ?? (episode.showsWatched ? .watched(total: "") : nil),
+      fullRuntime: Self.infoRuntime(durationSeconds, progress: episode.watchProgress.resumeFraction),
+      durationSeconds: durationSeconds,
+      isWatched: episode.showsWatched,
       stills: still.map { [blursStill ? EpisodeSpoilers.blurred($0) : $0] } ?? [],
       stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
       kinopubStill: episode.thumbnail.isEmpty ? nil
@@ -4532,9 +4589,9 @@ struct EpisodeInfoContent: Equatable {
   var airDates: [EpisodeAirDate] = []
   /// The runtime in words, or the time left while under way: «7 мин», «Ещё 12 мин».
   var fullRuntime: String?
-  /// The rail card's time chip: the runtime, ✓ and the runtime once watched, the time
-  /// left while under way.
-  var timeChip: LandscapeTimeBadge.Kind?
+  /// What `fullRuntime` is worked out from.
+  var durationSeconds: Int? = nil
+  var isWatched = false
   /// Frames: the rail's still, then TMDB's when they come.
   var stills: [URL]
   /// File names already in `stills` — the worker's still is usually TMDB's first frame
@@ -4641,8 +4698,6 @@ struct EpisodeInfoContent: Equatable {
   /// The runtime, before the badges, written out everywhere: «✓ 40 мин», «Ещё 12 мин»
   /// (Sasha, 2026-11-30: the iPhone's «40м» had the room, and the line wraps when not).
   @MainActor var runtimeText: Text? {
-    let isWatched: Bool
-    if case .watched = timeChip { isWatched = true } else { isWatched = false }
     let mark = Image(systemName: "checkmark")
     return switch (isWatched, fullRuntime) {
     case (true, let runtime?): Text("\(mark) \(runtime)")
@@ -4724,9 +4779,8 @@ struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
   /// Opens the episode's «Где смотреть». Nil: no button.
   var onWhereToWatch: (() -> Void)? = nil
-  var ownScore: Int? = nil
-  /// Opens the rating's sheet. Nil: no button.
-  var onRate: (() -> Void)? = nil
+  /// Marks the episode watched, or takes the mark off. Nil: no check.
+  var onToggleWatched: (() -> Void)? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
@@ -4740,19 +4794,9 @@ struct EpisodeInfoPopupContent: View {
       scoresAndBadges
 
 #if !os(tvOS)
-      if onWhereToWatch != nil || onRate != nil {
-        AboutFlowLayout(spacing: 10, lineSpacing: 10) {
-          if let onRate { InfoRateButton(score: ownScore, action: onRate) }
-          if let onWhereToWatch {
-            Button(action: onWhereToWatch) {
-              Label("MediaItem_WhereToWatch".localized, systemImage: "magnifyingglass")
-            }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .controlSize(.large)
-            .accessibilityIdentifier("piratic.episodeInfo.whereToWatch")
-          }
-        }
+      if onWhereToWatch != nil || onToggleWatched != nil {
+        EpisodeInfoActions(isWatched: content.isWatched, onWhereToWatch: onWhereToWatch,
+                           onToggleWatched: onToggleWatched)
       }
 #endif
 
@@ -4892,6 +4936,65 @@ private struct OverallScoreLabel: View {
 }
 
 #if !os(tvOS)
+/// «Где смотреть» and the watched check, over the sheet's whole width. One of them has its
+/// words, the other is a circle as in the hero: «Где смотреть» until the episode is watched,
+/// then the check (Sasha, 2026-12-26).
+struct EpisodeInfoActions: View {
+  let isWatched: Bool
+  var onWhereToWatch: (() -> Void)?
+  var onToggleWatched: (() -> Void)?
+
+#if os(macOS)
+  @ScaledMetric(relativeTo: .body) private var height: CGFloat = 34
+#else
+  @ScaledMetric(relativeTo: .body) private var height: CGFloat = 44
+#endif
+  private static let spacing: CGFloat = 8
+
+  var body: some View {
+    piraticGlassGroup(spacing: Self.spacing) {
+      HStack(spacing: Self.spacing) {
+        if let onWhereToWatch {
+          button("MediaItem_WhereToWatch".localized, symbol: "magnifyingglass",
+                 showsTitle: !isWatched || onToggleWatched == nil, action: onWhereToWatch)
+            .accessibilityIdentifier("piratic.episodeInfo.whereToWatch")
+        }
+        if let onToggleWatched {
+          button((isWatched ? "Watched" : "MediaAction_MarkWatchedMenu").localized, symbol: "checkmark",
+                 showsTitle: isWatched || onWhereToWatch == nil, action: onToggleWatched)
+            .accessibilityAddTraits(isWatched ? .isSelected : [])
+            .accessibilityIdentifier("piratic.episodeInfo.watched")
+        }
+      }
+    }
+    .animation(.smooth(duration: 0.35), value: isWatched)
+  }
+
+  private func button(_ title: String, symbol: String, showsTitle: Bool,
+                      action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      HStack(spacing: 6) {
+        Image(systemName: symbol)
+        if showsTitle {
+          Text(verbatim: title)
+            .lineLimit(1)
+            .transition(.opacity)
+        }
+      }
+      .font(.body.weight(.medium))
+      .foregroundStyle(Color.Piratic.text)
+      .padding(.horizontal, showsTitle ? 14 : 0)
+      .frame(maxWidth: showsTitle ? .infinity : height)
+      .frame(height: height)
+      .contentShape(.capsule)
+      .piraticGlass(in: .capsule, interactive: true)
+    }
+    .buttonStyle(.plain)
+    .help(title)
+    .accessibilityLabel(Text(verbatim: title))
+  }
+}
+
 struct InfoRateButton: View {
   let score: Int?
   let action: () -> Void
