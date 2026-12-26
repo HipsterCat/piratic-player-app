@@ -199,20 +199,25 @@ final class WatchingListCache {
   }
 
   /// «Недосмотрено»'s own titles out of kino.pub's lists: a followed series is in «Подписки»
-  /// (Sasha, 2026-11-29), and a title listed twice counts once.
+  /// (Sasha, 2026-11-29), and a title listed twice counts once. `older` go last: the ones left
+  /// unfinished under the viewer's earlier accounts (`ImportedLibrary`).
   static func unfinished(movies: [WatchingItem], serials: [WatchingItem],
-                         followed: [WatchingItem]) -> (serials: [WatchingItem], movies: [WatchingItem]) {
+                         followed: [WatchingItem],
+                         older: [WatchingItem] = []) -> (serials: [WatchingItem], movies: [WatchingItem]) {
     let followedIDs = Set(followed.map(\.id))
     var seen = Set<Int>()
     let series = serials.filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
-    return (series, movies.filter { seen.insert($0.id).inserted })
+    let films = movies.filter { seen.insert($0.id).inserted }
+    let rest = older.filter { !followedIDs.contains($0.id) && seen.insert($0.id).inserted }
+    return (series + rest.filter(\.isEpisodicType), films + rest.filter { !$0.isEpisodicType })
   }
 
   private func countUnfinished() {
     guard let movies = lastFetched[.movies],
           let serials = lastFetched[.serials(subscribed: false)],
           let followed = lastFetched[.serials(subscribed: true)] else { return }
-    let titles = Self.unfinished(movies: movies, serials: serials, followed: followed)
+    let titles = Self.unfinished(movies: movies, serials: serials, followed: followed,
+                                 older: ImportedLibrary.currentUnfinished)
     let total = titles.serials.count + titles.movies.count
     if unfinishedTotal != total { unfinishedTotal = total }
   }

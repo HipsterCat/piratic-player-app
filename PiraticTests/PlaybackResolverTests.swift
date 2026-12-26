@@ -297,6 +297,33 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(settled([]), [])
   }
 
+  /// «Рассвет Воут»: the schedule never came, and nothing asked for it again.
+  func testOnlyASeasonThatShouldHaveEpisodesIsRetried() {
+    var metadata = TitleMetadata()
+    metadata.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 8), SeasonSummary(seasonNumber: 2, episodeCount: 0)]
+    XCTAssertEqual(OfficialSeasons.unanswered([1, 2, 3], by: [], metadata: metadata), [1])
+    XCTAssertEqual(OfficialSeasons.unanswered([1], by: [EpisodeSchedule(episodeNumber: 1, seasonNumber: 1)],
+                                              metadata: metadata), [])
+  }
+
+  func testOnlyTheFirstEpisodeTakesTheDayItsSeasonStarts() {
+    let premiere = Date(timeIntervalSince1970: 1_804_032_000)
+    let own = premiere.addingTimeInterval(86_400)
+    var metadata = TitleMetadata()
+    metadata.firstAirDate = premiere
+    metadata.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 8), SeasonSummary(seasonNumber: 2, episodeCount: 8)]
+    func days(_ episodes: [EpisodeSchedule]) -> [Date?] {
+      OfficialSeasons.dated(episodes, metadata: metadata).map(\.airDate)
+    }
+    func episode(_ season: Int, _ number: Int, _ day: Date? = nil) -> EpisodeSchedule {
+      EpisodeSchedule(episodeNumber: number, seasonNumber: season, airDate: day)
+    }
+    XCTAssertEqual(days([episode(1, 1), episode(1, 2), episode(2, 1), episode(0, 1)]), [premiere, nil, nil, nil])
+    XCTAssertEqual(days([episode(1, 1, own)]), [own], "the episode's own day wins")
+    metadata.seasonSummaries[1].airDate = own
+    XCTAssertEqual(days([episode(2, 1), episode(2, 2)]), [own, nil])
+  }
+
   func testSeasonsAreAskedByTheTMDBIdOfTheMetadata() {
     let identity = MediaIdentity(kinopubId: 1, imdb: "tt53629363", kinopoisk: nil, title: "T",
                                  originalTitle: "T", year: 2026, isSeries: true)
