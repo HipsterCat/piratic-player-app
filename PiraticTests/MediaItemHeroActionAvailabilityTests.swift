@@ -40,9 +40,9 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
                 "ntv", "ctc", "rottentomatoes", "metacritic", "letterboxd", "myshows", "must", "simkl", "douban", "kinomail",
                 "wetrakr", "rogerebert", "commonsense", "filmru", "mal", "shikimori", "anilist", "anidb", "kitsu"]
     for key in keys {
-      let asset = ServiceMark.assetName(key: key, name: key)
+      let asset = ServiceIDIcon.assetName(key: key, name: key)
       XCTAssertNotNil(asset, key)
-      XCTAssertTrue(ServiceMark.hasAsset(asset ?? ""), "\(key): \(asset ?? "")")
+      XCTAssertTrue(ServiceIDIcon.hasAsset(asset ?? ""), "\(key): \(asset ?? "")")
     }
   }
 

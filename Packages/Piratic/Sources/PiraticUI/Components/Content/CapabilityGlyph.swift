@@ -201,7 +201,7 @@ public enum WatchServiceMark {
 
 /// A service's icon in a list of ids or pages, by the worker's key for it (`/v1/services`): a
 /// watch service's own mark, a ratings or anime site's, else a globe.
-public struct ServiceMark: View {
+public struct ServiceIDIcon: View {
   public static let side: CGFloat = 24
 
   private let asset: String?

@@ -407,7 +407,7 @@ struct TitleIDsSheet: View {
     let chosen = isCurrent && !rejected
     let content = VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 8) {
-        ServiceMark(key: candidate.source, name: name)
+        ServiceIDIcon(key: candidate.source, name: name)
         Text(verbatim: name)
         Spacer(minLength: 8)
         Text(verbatim: candidate.value)
@@ -428,7 +428,7 @@ struct TitleIDsSheet: View {
       }
       // Under the name, past the icon.
       pageTitleLine(candidate.url, rejected: rejected)
-        .padding(.leading, ServiceMark.side + 8)
+        .padding(.leading, ServiceIDIcon.side + 8)
     }
 #if os(tvOS)
     content
@@ -565,7 +565,7 @@ struct TitleIDsSheet: View {
       }
     } label: {
       HStack(spacing: 8) {
-        ServiceMark(key: namespace.key, name: namespace.title)
+        ServiceIDIcon(key: namespace.key, name: namespace.title)
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: namespace.title)
           if forgotten, let stored {
