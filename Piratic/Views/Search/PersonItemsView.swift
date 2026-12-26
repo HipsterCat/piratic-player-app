@@ -613,7 +613,7 @@ struct PersonItemsView: View {
                                  optionID: { $0?.rawValue ?? Self.everything }, name: partTitle))
     }
     if hasBothKinds {
-      chips.append(narrowingChip(Self.kindChip, symbol: "movieclapper", part: \.kind,
+      chips.append(narrowingChip(Self.kindChip, symbol: nil, part: \.kind,
                                  choices: [nil, .movies, .series],
                                  optionID: { $0?.rawValue ?? Self.everything },
                                  name: { ($0?.titleKey ?? "All").localized }))
@@ -628,7 +628,7 @@ struct PersonItemsView: View {
 
   /// `choices`: the first narrows nothing.
   private func narrowingChip<Value: Hashable>(
-    _ id: String, symbol: String, part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
+    _ id: String, symbol: String?, part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
     choices: [Value], optionID: (Value) -> String, name: (Value) -> String
   ) -> TVPageChip {
     let picked = narrowing[keyPath: part]

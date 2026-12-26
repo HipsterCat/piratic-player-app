@@ -388,6 +388,8 @@ public enum TVPageLayout {
       // block used to be counted twice on top of `gridRowSpacing`: 160 pt from one row of
       // art to the next, 112 of them empty (the Library's Continue, Sasha 2026-10-17).
       rowGap = recipe.belowItem + captionedRowGap
+    } else if section.kind == .card {
+      rowGap = cardRowSpacing - recipe.artInsets.top - recipe.artInsets.bottom
     } else {
       rowGap = gridRowSpacing + recipe.belowItem - recipe.artInsets.top - recipe.artInsets.bottom
     }
@@ -471,7 +473,7 @@ public enum TVPageLayout {
     case .person:
       return TVPageMastheadCell.photoSize.height
     case .collection:
-      return (header.companyLogoURL == nil ? 110 : 220) + (TVPageMastheadCell.hasActionsUnderText(header) ? 94 : 0)
+      return header.companyLogoURL == nil ? 115 : 215
     }
   }
 

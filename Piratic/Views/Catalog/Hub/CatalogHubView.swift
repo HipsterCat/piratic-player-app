@@ -468,7 +468,7 @@ struct CatalogHubView: View {
   @Environment(ErrorHandler.self) private var errorHandler
   @Environment(\.openURL) private var openURL
   @ObservedObject private var follows = TopicFollowStore.shared
-  @AppStorage(TVSearchFilters.cardStyleKey) private var cardStyle = MediaCardRailStyle.posters
+  @AppStorage(TVTitlesLayout.storageKey) private var layout = TVTitlesLayout.posters
   @AppStorage(TVSearchFilters.hidesWatchedKey) private var hidesWatched = false
   @State private var watched: Set<Int> = []
 
@@ -496,7 +496,7 @@ struct CatalogHubView: View {
       },
       onChipOption: { chip, option in
         switch chip {
-        case TVSearchFilters.cardStyle: cardStyle = MediaCardRailStyle(rawValue: option) ?? .posters
+        case TVSearchFilters.layout: layout = TVTitlesLayout(rawValue: option) ?? .posters
         case TVSearchFilters.works:
           let kind = PersonFilmography.Kind(rawValue: option)
           model.update {
@@ -550,18 +550,21 @@ struct CatalogHubView: View {
   private var sections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "hub-header", masthead)
     let controls = TVSearchFilters.titleControls(
-      catalog: model, works: model.filterTypes.count > 1 ? TVSearchFilters.worksChip(pickedKind) : nil,
-      style: cardStyle, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
+      catalog: model, works: model.filterTypes.count > 1 ? TVSearchFilters.worksChip(pickedKind) { kind in
+        // TMDB counts what is picked, not the other choices.
+        kind == pickedKind ? model.total : nil
+      } : nil,
+      layout: layout, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
     guard !model.cards.isEmpty else {
       guard model.isLoading else {
         // A new studio may have nothing out yet, only films on the way.
         return model.coming.isEmpty || pickedKind != nil ? [header, controls] : [header, comingRail]
       }
-      return [header, controls, TVSearchFilters.titlePlaceholder(id: "titles", style: cardStyle)]
+      return [header, controls, TVSearchFilters.titlePlaceholder(id: "titles", layout: layout)]
     }
     let reachedEnd = model.pagination.phase == .complete
     var sections = [header, controls,
-                    TVSearchFilters.titleGrid(id: "titles", style: cardStyle,
+                    TVSearchFilters.titleGrid(id: "titles", layout: layout,
                                               loadsMore: !reachedEnd && !model.loadFailed, cards: shownCards)]
     if model.loadFailed {
       // A later page failed: the posters stay, and the row under them asks for it again.
@@ -583,12 +586,12 @@ struct CatalogHubView: View {
 
   private var masthead: TVPageMasthead {
     let logo = model.company?.logoURL ?? hub.logoURL
-    let line = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.joined(separator: "  ·  ")
+    let about = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.map { TVPageFact(value: $0) }
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
-                          subtitle: line,
                           actions: topic.map { [.follow(isFollowed: follows.contains($0.id))] } ?? [],
-                          companyLogoURL: logo)
+                          companyLogoURL: logo,
+                          facts: about + CollectionCounts.facts(total: model.total))
   }
 
   private var status: TVPageStatus {
