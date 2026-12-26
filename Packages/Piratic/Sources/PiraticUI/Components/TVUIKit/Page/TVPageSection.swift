@@ -888,7 +888,7 @@ public struct TVPageSection: Identifiable, Hashable {
                       return seen.insert(id).inserted
                     })
       }
-      return .strip(id: id, title: title, groups: groups)
+      return .strip(id: id, title: title, count: count, groups: groups)
     }
     let kept = items.indices.compactMap { index -> TVPageItem? in
       let id = itemID(at: index)
