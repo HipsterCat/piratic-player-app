@@ -118,8 +118,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     NSLayoutConstraint.activate([
       watchedGlyph.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 16),
       watchedGlyph.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -14),
-      ratingChip.topAnchor.constraint(equalTo: host.topAnchor, constant: 12),
-      ratingChip.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -12)
+      ratingChip.topAnchor.constraint(equalTo: host.topAnchor, constant: 16),
+      ratingChip.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -16)
     ])
   }
 
