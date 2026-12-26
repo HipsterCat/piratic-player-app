@@ -558,7 +558,11 @@ enum DetailFixture: String, CaseIterable, Identifiable {
     )
     context.actionsService = UserActionsServiceMock()
     context.collectionsService = CollectionsServiceMock()
-    context.metadataService = MetadataService(sources: [DetailFixtureMetadataSource()])
+    // Opened from a card, the page asks the worker for its pictures, as the real one does:
+    // 404 for the fixture's own id, a wide picture for `-PIRATICFixtureItemID`.
+    context.metadataService = UserDefaults.standard.bool(forKey: "PIRATICFixtureFromCard")
+      ? MetadataService(sources: [DetailFixtureMetadataSource()], images: base.metadataService.images)
+      : MetadataService(sources: [DetailFixtureMetadataSource()])
     context.traktRepliesService = TraktRepliesServiceMock(repliesByComment: [
       traktReviewID: [
         TraktCommentReply(id: 9_902_032, author: "FrameByFrame", text: "That last shot stayed with me too.",
