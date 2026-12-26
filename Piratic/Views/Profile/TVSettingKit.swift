@@ -520,6 +520,7 @@ enum TSKPageController {
     class_addMethod(subclass, defaultSel, imp_implementationWithBlock(defaultIndexPath), "@@:")
     addCellImage(to: subclass, base: base)
     addEditingMethods(to: subclass, base: base)
+    addFocusMemory(to: subclass, base: base)
     class_addMethod(subclass, NSSelectorFromString("loadSettingGroups"),
                     imp_implementationWithBlock(load), "@@:")
     class_addMethod(subclass, NSSelectorFromString("previewForItemAtIndexPath:"),
@@ -550,6 +551,60 @@ enum TSKPageController {
       return cell
     }
     class_addMethod(subclass, cellSel, imp_implementationWithBlock(cellForRow), "@@:@@")
+  }
+
+  /// **Back returns to the row it left from.** A reload makes every `TSKSettingItem` anew, so
+  /// for the diffable source all rows are new ones, and the table forgets which it had focus
+  /// on. The pages under the open one are reloaded with it, so the page keeps the row itself
+  /// (`TSKPageBox.focusedRow`) and answers UIKit's question with it. Editing has its own focus.
+  private static func addFocusMemory(to subclass: AnyClass, base: AnyClass) {
+    let updateSel = #selector(UITableViewDelegate.tableView(_:didUpdateFocusIn:with:))
+    typealias Update = @convention(c) (AnyObject, Selector, UITableView, UITableViewFocusUpdateContext, UIFocusAnimationCoordinator) -> Void
+    let inheritedUpdate = class_getInstanceMethod(base, updateSel).map {
+      unsafeBitCast(method_getImplementation($0), to: Update.self)
+    }
+    let update: @convention(block) (NSObject, UITableView, UITableViewFocusUpdateContext, UIFocusAnimationCoordinator) -> Void = { controller, table, context, coordinator in
+      nonisolated(unsafe) let page = controller
+      let focus = context
+      MainActor.assumeIsolated {
+        // Nil when focus leaves the table: the row it left from is the one to keep.
+        if let path = focus.nextFocusedIndexPath, let box = box(of: page), !box.isEditing {
+          box.focusedRow = (path, rowTitle(at: path, in: page))
+        }
+      }
+      inheritedUpdate?(controller, updateSel, table, context, coordinator)
+    }
+    class_addMethod(subclass, updateSel, imp_implementationWithBlock(update), "v@:@@@")
+
+    let preferredSel = #selector(UITableViewDelegate.indexPathForPreferredFocusedView(in:))
+    typealias Preferred = @convention(c) (AnyObject, Selector, UITableView) -> NSIndexPath?
+    let inheritedPreferred = class_getInstanceMethod(base, preferredSel).map {
+      unsafeBitCast(method_getImplementation($0), to: Preferred.self)
+    }
+    let preferred: @convention(block) (NSObject, UITableView) -> NSIndexPath? = { controller, table in
+      nonisolated(unsafe) let page = controller
+      let list = table
+      nonisolated(unsafe) var kept: NSIndexPath?
+      MainActor.assumeIsolated { kept = keptRow(of: page, in: list) as NSIndexPath? }
+      return kept ?? inheritedPreferred?(controller, preferredSel, table)
+    }
+    class_addMethod(subclass, preferredSel, imp_implementationWithBlock(preferred), "@@:@")
+  }
+
+  /// Where the kept row is now: a reload can add or hide rows above it.
+  private static func keptRow(of controller: NSObject, in table: UITableView) -> IndexPath? {
+    guard let box = box(of: controller), !box.isEditing, let (path, title) = box.focusedRow else { return nil }
+    let titles = (0..<table.numberOfSections).map { section in
+      (0..<table.numberOfRows(inSection: section)).map { rowTitle(at: IndexPath(row: $0, section: section), in: controller) }
+    }
+    return TSKFocusedRow.find(path, title: title, in: titles)
+  }
+
+  private static func rowTitle(at path: IndexPath, in controller: NSObject) -> String? {
+    let item = controller.perform(NSSelectorFromString("settingItemAtIndexPath:"), with: path as NSIndexPath)?
+      .takeUnretainedValue() as? NSObject
+    guard let item, item.responds(to: NSSelectorFromString("localizedTitle")) else { return nil }
+    return item.value(forKey: "localizedTitle") as? String
   }
 
   /// **Focus enters an editing row on its ≡, not on its trash.** Left to itself UIKit prefers
@@ -762,6 +817,9 @@ enum TSKPageController {
     let controller = cls.init()
     objc_setAssociatedObject(controller, &TSKKeys.page, box, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     controller.title = page.title.map(TSKTitleCase.apply)
+    // UIKit would first go back to the cell that had focus, and after two reloads that cell is
+    // on another row. The page knows the row (`addFocusMemory`).
+    controller.restoresFocusAfterTransition = false
     if page.editing != nil { installEditButtons(on: controller, editing: false) }
     return controller
   }
@@ -790,6 +848,26 @@ enum TSKPageController {
   }
 }
 
+/// Finds a page's row again after its rows were re-read.
+enum TSKFocusedRow {
+  /// The same title nearest to the old place (its section first), or the old place itself when
+  /// the title is gone: a new interface language renames every row.
+  static func find(_ path: IndexPath, title: String?, in titles: [[String?]]) -> IndexPath? {
+    if let title {
+      let matches = titles.enumerated().flatMap { section, rows in
+        rows.indices.filter { rows[$0] == title }.map { IndexPath(row: $0, section: section) }
+      }
+      let nearest = matches.min {
+        (abs($0.section - path.section), abs($0.row - path.row))
+          < (abs($1.section - path.section), abs($1.row - path.row))
+      }
+      if let nearest { return nearest }
+    }
+    guard titles.indices.contains(path.section), let last = titles[path.section].indices.last else { return nil }
+    return IndexPath(row: min(path.row, last), section: path.section)
+  }
+}
+
 @MainActor
 private final class TSKPageBox: NSObject {
   let page: TSKPage
@@ -802,6 +880,8 @@ private final class TSKPageBox: NSObject {
     self.actions = actions
   }
 
+  /// The row focus was last on, with its title (`TSKPageController.addFocusMemory`).
+  var focusedRow: (path: IndexPath, title: String?)?
   /// Set by the controller's `setEditing:animated:`.
   var isEditing = false
   /// What *Cancel* runs, from `TSKEditing.begin`.

@@ -46,7 +46,8 @@ struct MediaItemCompaniesSection: View {
     if !companies.isEmpty {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_Companies", count: "\(companies.count)")
-        BlockRail(inset: MediaItemLayout.horizontalInset, snapLimit: .never) {
+        BlockRail(inset: MediaItemLayout.horizontalInset, snapLimit: .never,
+                  artworkHeight: CompanyTile.artworkHeight(width: width)) {
           ForEach(companies) { item in
             Group {
               if let hub = item.hub {
@@ -73,6 +74,11 @@ struct CompanyTile: View {
   var showsKind = true
   @State private var isHovered = false
 
+  private static let aspect: CGFloat = 16 / 10
+
+  /// The plate's height on a card this wide, for a rail's arrows (`BlockRail`).
+  static func artworkHeight(width: CGFloat) -> CGFloat { width / aspect }
+
   var body: some View {
     // Inside the button's label, where the keyboard's focus is known: focus = hover.
     CardFocusReader { isFocused in tile(isEngaged: isHovered || isFocused) }
@@ -84,7 +90,7 @@ struct CompanyTile: View {
   private func tile(isEngaged: Bool) -> some View {
     VStack(spacing: Metrics.cardCaptionSpacing) {
       Color.clear
-        .aspectRatio(16 / 10, contentMode: .fit)
+        .aspectRatio(Self.aspect, contentMode: .fit)
         .overlay { CompanyLogo(company: company).padding(20) }
         .modifier(CompanyCardBackground(isEngaged: isEngaged))
       VStack(spacing: 1) {

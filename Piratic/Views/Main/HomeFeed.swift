@@ -25,7 +25,8 @@ final class HomeFeed {
     case streaming([StreamingService])
     case studios([CatalogHub])
     case people([TitleSearch.Person])
-    case channels([TVChannel])
+    /// All that is known, on air or not: the row picks by the clock as it is drawn.
+    case broadcasts(TVBroadcasts.Moment, [TVBroadcast])
 
     var count: Int {
       switch self {
@@ -33,7 +34,7 @@ final class HomeFeed {
       case .streaming(let services): services.count
       case .studios(let hubs): hubs.count
       case .people(let people): people.count
-      case .channels(let channels): channels.count
+      case .broadcasts(let moment, let all): TVBroadcasts.at(moment, of: all, now: Date(), varied: true).count
       }
     }
   }
@@ -51,8 +52,6 @@ final class HomeFeed {
   private(set) var hasMore = true
   /// The last ask was answered by nobody.
   private(set) var didFail = false
-  /// What is on the air, by channel; it arrives after the channels do.
-  private(set) var schedules: [Int: [EPGProgram]] = [:]
   private var cursors: [String: Cursor] = [:]
 
   @ObservationIgnored private(set) var places: [String: Places] = [:]
@@ -63,6 +62,8 @@ final class HomeFeed {
   /// What is still to be shown, in order; nil until the first ask.
   @ObservationIgnored private var entries: [HomeFeedEntry]?
   @ObservationIgnored private var position = 0
+  /// Ready collections that came after the feed had begun without them.
+  @ObservationIgnored private var lateCollections: [CatalogTitlesClient.ListEntry]?
   /// How many times a late row was moved further down.
   @ObservationIgnored private var putOff: [String: Int] = [:]
   @ObservationIgnored private var isGuest = false
@@ -92,6 +93,7 @@ final class HomeFeed {
   private static let mostPutOffs = 3
   /// Fewer titles than this is not a shelf.
   private static let fewestCards = 5
+  private static let fewestBroadcasts = 3
   /// iOS 26's page keeps every row it has made (`MediaRowsView.stack`), so there the feed
   /// ends; the others drop what is far away.
   private static let mostRows: Int = {
@@ -120,7 +122,6 @@ final class HomeFeed {
     if !rows.isEmpty { rows = [] }
     hasMore = true
     cursors = [:]
-    schedules = [:]
     places = [:]
     Self.sectionSeeds = [:]
     capsules = [:]
@@ -131,6 +132,7 @@ final class HomeFeed {
     calendarIDs = []
     entries = nil
     position = 0
+    lateCollections = nil
   }
 
   func owns(_ rowID: String) -> Bool { rowID.hasPrefix(HomeFeedEntry.idPrefix) }
@@ -153,10 +155,22 @@ final class HomeFeed {
     self.digitalOnly = digitalOnly
     let current = generation
     if entries == nil {
-      // The ready collections come last in the feed: without them it is still a feed.
-      let sections = await lookup.listSections() ?? []
+      // The ready collections come last in the feed, so nothing waits long for them: late
+      // ones join what is still to be shown.
+      let asking = Task { await lookup.listSections()?.flatMap(\.lists) ?? [] }
+      let collections = await Self.inTime { await asking.value }
       guard current == generation, !Task.isCancelled else { return false }
-      entries = HomeFeedEntry.feed(collections: sections.flatMap(\.lists), taken: taken)
+      entries = HomeFeedEntry.feed(collections: collections ?? [], taken: taken)
+      if collections == nil {
+        tasks["collections"] = Task { [weak self] in
+          let late = await asking.value
+          guard let self, current == self.generation, !Task.isCancelled, !late.isEmpty else { return }
+          self.lateCollections = late
+        }
+      }
+    } else if let late = lateCollections, let shown = entries {
+      lateCollections = nil
+      entries = HomeFeedEntry.rejoined(shown, at: position, with: HomeFeedEntry.feed(collections: late, taken: taken))
     }
     guard let entries else { return false }
     let next = Array(entries.dropFirst(position).prefix(Self.batch))
@@ -191,7 +205,6 @@ final class HomeFeed {
       places[answer.row.id] = answer.places
       for capsule in answer.capsules { capsules[capsule.id] = capsule }
       if case .calendar = answer.kind { calendarIDs = Set(answer.row.cards.map(\.id)) }
-      if case .channels(let channels) = answer.places { loadSchedules(of: channels) }
     }
 
     for (index, list) in asked {
@@ -281,9 +294,10 @@ final class HomeFeed {
     case .people:
       let people = await people(lookup: lookup)
       return people.isEmpty ? nil : row(.people(people), of: .people)
-    case .channels:
-      let channels = await channels()
-      return channels.isEmpty ? nil : row(.channels(channels), title: "HomeFeed_OnTV", destination: .homePlace(.tv))
+    case .broadcasts(let moment):
+      let content = Places.broadcasts(moment, await broadcasts())
+      guard content.count >= Self.fewestBroadcasts else { return nil }
+      return row(content, of: moment == .onAir ? .onAir : .comingUp)
     }
   }
 
@@ -296,7 +310,8 @@ final class HomeFeed {
     // Кинопаб's card is another one with an account: the row may still be from before.
     if case .services(let services) = places,
        services.contains(where: { $0.page == .kinopub && $0.needsConnecting != isGuest }) { return nil }
-    return (places, section != .studios)
+    // Broadcasts end: their page asks again behind the row's.
+    return (places, ![.studios, .onAir, .comingUp].contains(section))
   }
 
   /// A section of cards for its own page, and whether all of it came; nil when nothing answered.
@@ -305,6 +320,8 @@ final class HomeFeed {
     self.isGuest = isGuest
     isSignedIn = !isGuest // Here a guest is who has no account, whether Кинопаб answers or not.
     switch section {
+    case .onAir, .comingUp:
+      return (.broadcasts(section == .onAir ? .onAir : .comingUp, await broadcasts()), true)
     case .services:
       return (.services(await services(lookup: lookup)), true)
     case .streaming:
@@ -346,7 +363,7 @@ final class HomeFeed {
       let cards = page == .kinopub
         ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
         : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
-      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && !isSignedIn)
+      return Service(page: page, cards: Array(cards.prefix(BrandPlate.coverCount)), needsConnecting: page == .kinopub && !isSignedIn)
     }
   }
 
@@ -361,28 +378,26 @@ final class HomeFeed {
     }
   }
 
-  /// Кинопаб's channels, then those of the viewer's own sources that play at once.
-  private func channels() async -> [TVChannel] {
-    let own = TVSourceStore.shared.channelSources.flatMap { TVSourceStore.shared.channels[$0.id] ?? [] }
-    let kinopub = isGuest ? [] : (try? await contentService.fetchTVChannels()) ?? []
-    return Array((kinopub + own).filter { !$0.stream.isEmpty }.prefix(HomeCatalog.shelfPageSize * 2))
-  }
-
-  /// The guide is slow the first time; the channels do not wait for it.
-  private func loadSchedules(of channels: [TVChannel]) {
-    let listed = channels.filter { !TVSourceStore.isOwn($0) }
-    guard !listed.isEmpty else { return }
-    tasks["schedules"]?.cancel()
-    tasks["schedules"] = Task { [weak self] in
-      let guide = await EPGServiceImpl.shared.schedules(for: listed)
-      guard !Task.isCancelled else { return }
-      self?.schedules = guide
+  /// What Кинопаб's channels show, then those of the viewer's own sources that play at once.
+  private func broadcasts() async -> [TVBroadcast] {
+    let sources = TVSourceStore.shared
+    let own = TVBroadcasts.own(sources.channelSources.flatMap { sources.channels[$0.id] ?? [] },
+                               schedules: sources.schedules)
+    let isRussian = AppLanguage.lookupLocale.language.languageCode?.identifier == "ru"
+#if DEBUG
+    // `-PIRATICHomeBroadcasts YES`: the real guide without an account; every channel plays a sample.
+    if UserDefaults.standard.bool(forKey: "PIRATICHomeBroadcasts") {
+      let channels = TVChannelCatalog.channels.map {
+        TVChannel(id: $0.id, title: $0.title, name: $0.name, logo: $0.logo,
+                  stream: "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8")
+      }
+      return TVBroadcasts.resolve(await EPGServiceImpl.shared.events(), channels: channels, isRussian: isRussian)
     }
-  }
-
-  func onAir(_ channel: TVChannel, at date: Date) -> EPGProgram? {
-    let schedule = TVSourceStore.isOwn(channel) ? TVSourceStore.shared.schedules[channel.id] : schedules[channel.id]
-    return schedule?.live(at: date)
+#endif
+    guard !isGuest else { return own }
+    async let events = EPGServiceImpl.shared.events()
+    let channels = (try? await contentService.fetchTVChannels()) ?? []
+    return TVBroadcasts.resolve(await events, channels: channels, isRussian: isRussian) + own
   }
 
   // MARK: - Along a row

@@ -1105,6 +1105,55 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertEqual(alone.rows.count, 1)
   }
 
+  /// Three critics at most on the title page; Roger Ebert and film.ru's reviewers only make up
+  /// the number (Sasha, 2026-12-26). The ratings page lists everyone, with the same score.
+  func testCriticsCardHoldsThreeAndFillsUpWithEbertAndFilmRu() throws {
+    func critics(_ kinds: [ExternalRating.Kind], rowLimit: Int? = ScoreSummary.rowLimit) throws -> ScoreSummary {
+      var metadata = TitleMetadata()
+      metadata.externalRatings = kinds.map { kind in
+        ExternalRating(kind: kind, value: kind == .rogerEbert ? 3 : kind == .filmRuCritics ? 8 : 80,
+                       votes: kind == .rogerEbert || kind == .filmRuCritics ? nil : 50)
+      }
+      return try XCTUnwrap(RatingSources.summaries(for: input().mediaItem, metadata: metadata, rowLimit: rowLimit).critics)
+    }
+    let all: [ExternalRating.Kind] = [.filmRuCritics, .rogerEbert, .rottenTomatoes, .metacritic, .kinopoiskCriticsRussia]
+    let full = try critics(all)
+    XCTAssertEqual(full.rows.count, 3)
+    XCTAssertFalse(full.rows.contains { $0.marks == [.rogerEbert] || $0.marks == [.filmRuCritics] })
+    let page = try critics(all, rowLimit: nil)
+    XCTAssertEqual(page.rows.count, 5)
+    XCTAssertEqual(page.score, full.score)
+
+    let two = try critics([.filmRuCritics, .rogerEbert, .rottenTomatoes, .metacritic])
+    XCTAssertEqual(two.rows.count, 3)
+    XCTAssertEqual(two.rows.last?.marks, [.rogerEbert])
+    XCTAssertEqual(try critics([.filmRuCritics, .rogerEbert, .rottenTomatoes]).rows.last?.marks, [.filmRuCritics])
+  }
+
+  /// The reviews open with the critics whose publication has a logo, then the viewers.
+  func testReviewsLeadWithCriticsWhosePublicationHasALogo() throws {
+    func critic(_ publication: String) -> Review {
+      Review(author: "Critic", title: "", body: "Text", source: .criticsLive, publication: publication)
+    }
+    func viewers(_ count: Int) -> [Review] { (0..<count).map { Review(author: "v\($0)", title: "", body: "Text") } }
+    let critics = [critic("Uproxx"), critic("Variety"), critic("The New York Times")]
+    XCTAssertEqual(TitleReviewRail.reviews(critics: critics, viewers: viewers(2)).map { $0.publication ?? $0.author },
+                   ["Variety", "The New York Times", "v0", "v1", "Uproxx"])
+    let full = TitleReviewRail.reviews(critics: critics, viewers: viewers(20))
+    XCTAssertEqual(full.count, TitleReviewRail.limit)
+    XCTAssertFalse(full.contains { $0.publication == "Uproxx" })
+
+    let sections = MediaItemTVSections.make(input {
+      $0.ratingsSummaryCards = true
+      $0.criticReviews = critics
+    })
+    let first = try XCTUnwrap(sections.first { $0.id == "ratings" }?.groups[0].items.lazy.compactMap { item -> Review? in
+      if case .info(.review(let card)) = item { return card.presentation.review }
+      return nil
+    }.first)
+    XCTAssertEqual(first.publication, "Variety")
+  }
+
   /// The critics' card says how their reviews were meant: Rotten Tomatoes' fresh and rotten and
   /// Metacritic's positive, mixed and negative, added up (Sasha, 2026-11-29).
   func testCriticsCardCountsTheCriticsTones() throws {

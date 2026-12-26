@@ -214,10 +214,12 @@ private struct MediaTileShelf: View {
 
   var body: some View {
     let metrics = ShelfMetrics.landscape(width: containerWidth, typeSize: typeSize)
+    let cardWidth = metrics.cardWidth(in: containerWidth)
     VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
       SectionHeader(title: row.title)
         .pageMarginPadding(fallback: metrics.inset)
-      BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+      BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                artworkHeight: CollectionTileArt.height(width: cardWidth)) {
         ForEach(row.tiles) { tile in
           NavigationLink(value: tile.destination) {
             CollectionTile(title: tile.title, total: nil, posters: [], cover: .art(Image.piraticUI(tile.artwork)))
@@ -225,7 +227,7 @@ private struct MediaTileShelf: View {
           .railCardInnerControl()
           .buttonStyle(MediaCardButtonStyle())
           .keyboardFocusCard(tile.id) { row.onOpen(tile) }
-          .frame(width: metrics.cardWidth(in: containerWidth))
+          .frame(width: cardWidth)
         }
       }
     }

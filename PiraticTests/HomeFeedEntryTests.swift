@@ -16,7 +16,7 @@ final class HomeFeedEntryTests: XCTestCase {
 
   func testHoldsEveryPartOfTheAppNearTheTop() {
     let top = HomeFeedEntry.feed(collections: [], now: now).prefix(20).map(\.id)
-    for part in ["themes-0", "calendar", "services", "channels", "critics-year", "alltime-films",
+    for part in ["themes-0", "calendar", "services", "on-air", "coming-up", "critics-year", "alltime-films",
                  "alltime-series", "streaming", "anime", "reality", "people", "standup", "studios"] {
       XCTAssertTrue(top.contains("feed-\(part)"), part)
     }
@@ -32,6 +32,20 @@ final class HomeFeedEntryTests: XCTestCase {
     let ids = HomeFeedEntry.feed(collections: [], now: now).map(\.id)
     XCTAssertEqual(ids, HomeFeedEntry.feed(collections: [], now: now.addingTimeInterval(60)).map(\.id))
     XCTAssertNotEqual(ids, HomeFeedEntry.feed(collections: [], now: now.addingTimeInterval(86_400)).map(\.id))
+  }
+
+  /// Collections that came late: what was shown stays, a row put off comes again, nothing twice.
+  func testLateCollectionsJoinWhatIsStillToCome() throws {
+    var entries = HomeFeedEntry.feed(collections: [], now: now)
+    entries.insert(entries[2], at: 12)
+    let json = Data(#"{"id":"1","title":"Лучшее","count":40,"path":"v1/lists/kinopub/1"}"#.utf8)
+    let late = [try JSONDecoder().decode(CatalogTitlesClient.ListEntry.self, from: json)]
+    let feed = HomeFeedEntry.feed(collections: late, now: now, isRussian: true)
+    let ids = HomeFeedEntry.rejoined(entries, at: 8, with: feed).map(\.id)
+    XCTAssertEqual(Array(ids.prefix(8)), Array(entries.prefix(8).map(\.id)))
+    XCTAssertEqual(ids[8], entries[2].id)
+    XCTAssertEqual(ids.filter { $0 == "feed-collection-v1/lists/kinopub/1" }.count, 1)
+    XCTAssertEqual(ids.count, Set(ids).count + 1)
   }
 
   func testLeavesOutTheListsAlreadyOnThePage() {

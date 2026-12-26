@@ -42,6 +42,8 @@ actor EPGServiceImpl: EPGService {
   private struct Cached: Codable {
     let fetchedAt: Date
     let schedules: [Int: [EPGProgram]]
+    /// Nil in a copy kept by a build that did not read them.
+    var events: [TVEvent]?
   }
 
   init(session: URLSession = .shared,
@@ -55,7 +57,7 @@ actor EPGServiceImpl: EPGService {
     var result: [Int: [EPGProgram]] = [:]
     let ids = channels.map(\.id)
     if ids.contains(where: { $0 >= 0 }) {
-      let all = await guide()
+      let all = await guide()?.schedules ?? [:]
       for id in ids { result[id] = all[id] }
     }
     // The viewer's own channels (a playlist's XMLTV, a Plex or Jellyfin guide) are read by
@@ -68,20 +70,26 @@ actor EPGServiceImpl: EPGService {
     return result
   }
 
+  func events() async -> [TVEvent] {
+    let kept = await guide()
+    if let events = kept?.events { return events }
+    return await startRefresh().value?.events ?? []
+  }
+
   // MARK: - The guide
 
-  private func guide(now: Date = Date()) async -> [Int: [EPGProgram]] {
+  private func guide(now: Date = Date()) async -> Cached? {
     if !hasReadDisk {
       hasReadDisk = true
       kept = loadFromDisk()
     }
-    guard let kept else { return await startRefresh().value?.schedules ?? [:] }
+    guard let kept else { return await startRefresh().value }
     let age = now.timeIntervalSince(kept.fetchedAt)
-    if age < Self.freshness { return kept.schedules }
-    if let failedAt, now.timeIntervalSince(failedAt) < Self.retryDelay { return kept.schedules }
+    if age < Self.freshness { return kept }
+    if let failedAt, now.timeIntervalSince(failedAt) < Self.retryDelay { return kept }
     let task = startRefresh()
-    if age < Self.usable { return kept.schedules }
-    return (await task.value ?? kept).schedules
+    if age < Self.usable { return kept }
+    return await task.value ?? kept
   }
 
   private func startRefresh() -> Task<Cached?, Never> {
@@ -111,7 +119,7 @@ actor EPGServiceImpl: EPGService {
       }
       let schedules = try Self.decode(data)
       guard !schedules.isEmpty else { return nil }
-      let fresh = Cached(fetchedAt: Date(), schedules: schedules)
+      let fresh = Cached(fetchedAt: Date(), schedules: schedules, events: Self.decodeEvents(data))
       saveToDisk(fresh)
       return fresh
     } catch {
@@ -146,6 +154,41 @@ actor EPGServiceImpl: EPGService {
       result[id] = programs
     }
     return result
+  }
+
+  /// The worker's pick (`TVEvent`). One it cannot read costs that one, not the guide.
+  static func decodeEvents(_ data: Data) -> [TVEvent] {
+    struct Answer: Decodable { let events: [Lossy]? }
+    struct Lossy: Decodable {
+      let event: Event?
+      init(from decoder: Decoder) { event = try? Event(from: decoder) }
+    }
+    struct Event: Decodable {
+      let id: String
+      let title: String
+      let title_en: String?
+      let subtitle: String?
+      let desc: String?
+      let channels: [String]
+      let start_date: String
+      let stop_date: String
+      let live: Bool?
+      let image: String
+      let score: Int
+    }
+    let formatter = ISO8601DateFormatter()
+    return (try? JSONDecoder().decode(Answer.self, from: data))?.events?.compactMap { lossy in
+      guard let event = lossy.event, let start = formatter.date(from: event.start_date),
+            let stop = formatter.date(from: event.stop_date), stop > start else { return nil }
+      // Yandex's pictures take a size; a match our worker drew is a finished file.
+      let base = programmeImage(event.image)
+      let drawn = URL(string: event.image).flatMap { $0.scheme == "https" && $0.host == guideURL.host ? $0 : nil }
+      guard base != nil || drawn != nil else { return nil }
+      return TVEvent(id: event.id, title: event.title, titleEnglish: event.title_en, subtitle: event.subtitle,
+                     channelIDs: event.channels.compactMap(Int.init), score: event.score,
+                     program: EPGProgram(title: event.title, start: start, stop: stop, image: base,
+                                         live: event.live, summary: event.desc, picture: drawn))
+    } ?? []
   }
 
   private struct Entry: Decodable {

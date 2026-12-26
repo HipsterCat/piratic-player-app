@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  The pages Home's cards and headers lead to (`Route.homePlace`): a service, a streaming
-//  service, the channels, and the whole of a row mixed from several services.
+//  service, and the whole of a row mixed from several services.
 //
 
 import KinoPubBackend
@@ -16,7 +16,6 @@ enum HomePlace: Hashable {
   case streaming(StreamingService)
   case mix(HomeMix)
   case section(HomeSection)
-  case tv
 
   var title: String {
     switch self {
@@ -24,7 +23,6 @@ enum HomePlace: Hashable {
     case .streaming(let service): service.name
     case .mix(let mix): mix.titleKey.localized
     case .section(let section): section.titleKey.localized
-    case .tv: "TV".localized
     }
   }
 }
@@ -48,8 +46,6 @@ struct HomePlaceView: View {
       HomeSectionView(section: section, isGuest: authState.userState != .authorized,
                       feed: HomeFeed(metadata: appContext.metadataService, contentService: appContext.contentService,
                                      store: appContext.contentStore))
-    case .tv:
-      HomeChannelsPage(contentService: appContext.contentService)
     }
   }
 
@@ -57,17 +53,6 @@ struct HomePlaceView: View {
     HomeCatalog(itemsService: appContext.contentService, authState: authState, errorHandler: errorHandler,
                 listPage: listPage, service: service)
   }
-}
-
-/// «ТВ» opened from Home's row, over Home.
-private struct HomeChannelsPage: View {
-  @State private var model: TVChannelsModel
-
-  init(contentService: VideoContentService) {
-    _model = State(initialValue: TVChannelsModel(contentService: contentService))
-  }
-
-  var body: some View { TVChannelsView(model: model) }
 }
 
 /// A common row whole: it opens on the row's cards and goes on through every service's list.

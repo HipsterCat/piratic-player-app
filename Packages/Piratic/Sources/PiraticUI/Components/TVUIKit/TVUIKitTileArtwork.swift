@@ -230,20 +230,59 @@ public enum TVUIKitTileArtwork {
     }
   }
 
-  /// A service's mark on a deep wash of its own colour: the plate a channel's card has, given
-  /// by the page instead of read off the mark, whose own plate for a colourful one is near
-  /// white and glared on the dark page (Sasha, 2026-12-26). A one-colour mark is drawn white.
-  public static func mark(_ image: UIImage, onWash tint: UIColor) -> UIImage {
-    let mark = image.renderingMode == .alwaysTemplate
-      ? image.withTintColor(.white, renderingMode: .alwaysOriginal) : image
-    let plate = wide(tint: tint, symbol: nil, style: .gradient)
-    let frame = ChannelLogoPlate.markFrame(for: mark.size, in: wideSize)
-    return render(size: wideSize) { _ in
-      UIColor.black.setFill()
-      UIRectFill(CGRect(origin: .zero, size: wideSize))
-      plate.draw(in: CGRect(origin: .zero, size: wideSize))
-      mark.draw(in: frame)
+  /// A service's card (`BrandPlate`), as `BrandPlateView` draws it elsewhere. A cover still on
+  /// its way is a faint card in its place.
+  static func brandPlate(_ plate: BrandPlate, covers: [UIImage?], traits: UITraitCollection) -> UIImage {
+    let isDark = traits.userInterfaceStyle == .dark
+    let layout = plate.layout(in: wideSize, covers: covers.count)
+    let colors = plate.wash(isDark: isDark).colors.map { UIColor($0).cgColor }
+    let source = UIImage(named: plate.mark, in: .module, compatibleWith: traits)
+    let mark = source?.renderingMode == .alwaysTemplate
+      ? source?.withTintColor(.white, renderingMode: .alwaysOriginal) : source
+    return render(size: wideSize) { context in
+      if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray,
+                                   locations: [0, 1]) {
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: wideSize.width, y: wideSize.height),
+                                   options: [])
+      }
+      if !layout.covers.isEmpty {
+        drawWall(layout, covers: covers, in: context)
+        fade(BrandPlate.sideFade, into: colors[0], from: .zero, to: CGPoint(x: wideSize.width, y: 0), in: context)
+        fade(BrandPlate.bottomFade, into: colors[1], from: CGPoint(x: 0, y: wideSize.height), to: .zero, in: context)
+        context.setFillColor(gray: 0, alpha: BrandPlate.shade(isDark: isDark))
+        context.fill(CGRect(origin: .zero, size: wideSize))
+      }
+      if let mark { TVUIKitCollectionFan.draw(mark, aspectFitIn: layout.mark) }
     }
+  }
+
+  private static func drawWall(_ layout: BrandPlate.Layout, covers: [UIImage?], in context: CGContext) {
+    let anchor = CGPoint(x: wideSize.width * BrandPlate.tiltAnchor.x, y: wideSize.height * BrandPlate.tiltAnchor.y)
+    context.saveGState()
+    context.translateBy(x: anchor.x, y: anchor.y)
+    context.rotate(by: BrandPlate.tilt.radians)
+    context.translateBy(x: -anchor.x, y: -anchor.y)
+    for place in layout.covers {
+      context.saveGState()
+      UIBezierPath(roundedRect: place.frame, cornerRadius: max(4, place.frame.width * 0.06)).addClip()
+      if let cover = covers[place.index] {
+        TVUIKitCollectionFan.draw(cover, aspectFillIn: place.frame)
+      } else {
+        context.setFillColor(gray: 1, alpha: 0.1)
+        context.fill(place.frame)
+      }
+      context.restoreGState()
+    }
+    context.restoreGState()
+  }
+
+  private static func fade(_ stops: [(location: CGFloat, opacity: CGFloat)], into color: CGColor,
+                           from start: CGPoint, to end: CGPoint, in context: CGContext) {
+    let colors = stops.compactMap { color.copy(alpha: $0.opacity) }
+    guard let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray,
+                                    locations: stops.map(\.location)) else { return }
+    context.drawLinearGradient(gradient, start: start, end: end,
+                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
   }
 
   /// The plate under a tile with no picture yet: the

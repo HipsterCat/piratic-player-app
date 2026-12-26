@@ -1955,8 +1955,23 @@ final class MediaItemModel: PlaybackTitle {
     var payload = RatingsAndReviews(item: hero.mediaItem, metadata: hero.externalMetadata,
                                     likeCount: hero.likeCount, dislikeCount: hero.dislikeCount, tab: tab)
     payload.episodeScores = episodeScores
+    payload.criticReviews = extras.criticReviews.reviews
     payload.source = RatingsAndReviews.Source(self)
     return payload
+  }
+
+  /// The critics' reviews for the title page's rail, asked once the page knows Metacritic or
+  /// Rotten Tomatoes has the title (Sasha, 2026-12-26).
+  func loadCriticReviews(from pager: ReviewPager?) async {
+    guard let pager, !isUnreleased,
+          let imdb = RatingsAndReviews.criticsIMDb(of: mediaItem, metadata: externalMetadata),
+          extras.criticReviews.imdb != imdb else { return }
+    let found = await pager.criticReviews(imdb: imdb, isSeries: mediaItem.isSeries, kinopubID: mediaItem.id)
+    guard !Task.isCancelled else { return }
+    // Nothing found is not kept: the ask may have failed, and the next visit repeats it.
+    let answer = found.isEmpty ? TitleCriticReviews() : TitleCriticReviews(imdb: imdb, reviews: found)
+    guard answer != extras.criticReviews else { return }
+    withAnimation(.smooth) { extras.criticReviews = answer }
   }
 
   /// What «Оценки серий» is opened with; nil for a film and for a series not out yet.
@@ -2460,6 +2475,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.videosPlace = videosPlace
     copy.characters = characters
     copy.titleLists = titleLists
+    copy.criticReviews = extras.criticReviews
     copy.concertMusic = concertMusic
     copy.concertMusicSettled = concertMusicSettled
     copy.albumRating = appliedAlbumRating
@@ -2639,6 +2655,7 @@ final class MediaItemModel: PlaybackTitle {
 #endif
     characters = copy.characters
     titleLists = copy.titleLists
+    extras.criticReviews = copy.criticReviews
     titleListsID = copy.metadata.tmdbId
     concertMusic = copy.concertMusic
     concertMusicSettled = copy.concertMusicSettled
@@ -5920,6 +5937,7 @@ struct TitlePageCopy {
   var videoLateAt = 0
   var characters: [TitleCharacter] = []
   var titleLists: [CatalogTitlesClient.ListEntry] = []
+  var criticReviews = TitleCriticReviews()
   var concertMusic: ConcertMusic?
   var concertMusicSettled = false
   var albumRating: ExternalRating?
