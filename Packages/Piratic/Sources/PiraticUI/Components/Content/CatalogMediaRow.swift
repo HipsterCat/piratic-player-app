@@ -177,6 +177,11 @@ public struct CatalogMediaRow: View {
   }
 }
 
+extension CatalogMediaRow {
+  /// How tall a row is at least: the cover and its padding.
+  static var rowHeight: CGFloat { Metrics.posterHeight + Metrics.verticalPadding * 2 }
+}
+
 /// A row still loading, as tall as a real one.
 public struct CatalogMediaRowPlaceholder: View {
   public init() {}

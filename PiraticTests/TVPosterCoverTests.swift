@@ -324,6 +324,20 @@ final class TVPosterCoverTests: XCTestCase {
     }
   }
 
+  /// Rows of captioned covers stand as far apart as rows of stills, caption to art, and the
+  /// caption of a grown cover still ends above the next row's art (Sasha, 2026-12-26).
+  func testACaptionedGridsRowsStandAsStillsDo() async throws {
+    let (cells, recipe) = try await row(caption: .always)
+    let gap = TVPageLayout.captionedGridRowGap(recipe)
+    let nextArt = recipe.itemSize.height + gap + recipe.artInsets.top
+    for cell in cells {
+      XCTAssertEqual(nextArt - cell.captionView.frame.maxY, TVPageLayout.captionedRowGap, accuracy: 1.5)
+      cell.captionView.setFocusedLook(drop: cell.focusDrop)
+      XCTAssertLessThan(cell.captionView.frame.maxY, nextArt - 20)
+      cell.removeFromSuperview()
+    }
+  }
+
   /// A cell is dequeued again and again as a grid scrolls, with a cover of another shape each
   /// time. Nothing it showed before may change the art or the caption it shows now.
   func testReusedCellsKeepTheirArtAndTheirTwoLines() async throws {

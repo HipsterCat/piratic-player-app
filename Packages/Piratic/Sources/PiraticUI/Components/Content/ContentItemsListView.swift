@@ -9,9 +9,9 @@ public struct ContentItemsListView<Header: View>: View {
   public var navigationLinkProvider: (MediaItem) -> any Hashable
   /// Long-press / secondary-click menu. Empty array leaves the poster without one.
   public var contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])?
-  /// Poster tiles drawn while the first page is still unknown, so the grid's
-  /// shape is on screen before the response arrives.
-  private let placeholderCount: Int
+  /// The first page is still unknown: skeletons cover the window (`GridScreenful`), so the
+  /// grid's shape is on screen before the response arrives.
+  private let showsSkeleton: Bool
   private let emptyMessage: LocalizedStringKey?
   /// Under the empty state: the button that makes the page full again — «Сбросить все
   /// фильтры» when filters emptied it, as Podcasts' «No Episodes · Clear All Filters».
@@ -38,7 +38,7 @@ public struct ContentItemsListView<Header: View>: View {
 #if os(tvOS)
   @State private var containerWidth: CGFloat = 1920
 #else
-  @State private var measuredMetrics: ShelfMetrics?
+  @State private var measured: GridScreenful?
 #endif
 
 #if os(tvOS)
@@ -58,8 +58,23 @@ public struct ContentItemsListView<Header: View>: View {
 #if os(tvOS)
     .posters(width: containerWidth, typeSize: dynamicTypeSize)
 #else
-    measuredMetrics ?? .posters(width: 1920, typeSize: dynamicTypeSize)
+    measured?.metrics ?? .posters(width: 1920, typeSize: dynamicTypeSize)
 #endif
+  }
+
+  /// nil until the page has its size: skeletons drawn for a guessed width were laid out twice.
+  private var screenful: GridScreenful? {
+#if os(tvOS)
+    .posters(in: CGSize(width: containerWidth, height: 1080), typeSize: dynamicTypeSize,
+             captionLines: Self.captionLines)
+#else
+    measured
+#endif
+  }
+
+  /// The next page is coming and the grid shows it with skeletons, not with a spinner.
+  private var showsSkeletonTail: Bool {
+    !usesListLayout && !items.isEmpty && pagination.phase == .loading
   }
 
   private var gridInset: CGFloat {
@@ -94,7 +109,7 @@ public struct ContentItemsListView<Header: View>: View {
               onLoadMoreContent: @escaping (MediaItem) -> Void,
               navigationLinkProvider: @escaping (MediaItem) -> any Hashable,
               contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])? = nil,
-              placeholderCount: Int = 0,
+              showsSkeleton: Bool = false,
               emptyMessage: LocalizedStringKey? = nil,
               emptyAction: (title: LocalizedStringKey, action: () -> Void)? = nil,
               pagination: PaginationState = .idle,
@@ -107,7 +122,7 @@ public struct ContentItemsListView<Header: View>: View {
     self.onLoadMoreContent = onLoadMoreContent
     self.navigationLinkProvider = navigationLinkProvider
     self.contextMenuProvider = contextMenuProvider
-    self.placeholderCount = placeholderCount
+    self.showsSkeleton = showsSkeleton
     self.emptyMessage = emptyMessage
     self.emptyAction = emptyAction
     self.pagination = pagination
@@ -133,7 +148,7 @@ public struct ContentItemsListView<Header: View>: View {
     VStack(alignment: .leading, spacing: 0) {
       header
 
-      if items.isEmpty, placeholderCount == 0, let emptyMessage {
+      if items.isEmpty, !showsSkeleton, let emptyMessage {
         UnavailableView(title: emptyMessage, systemImage: "magnifyingglass",
                         retryTitle: emptyAction?.title, onRetry: emptyAction?.action)
           // Centred across the page. In a `.leading` stack it hugged its own words
@@ -141,9 +156,9 @@ public struct ContentItemsListView<Header: View>: View {
           // which is not what an empty state looks like anywhere in the system.
           .frame(maxWidth: .infinity)
           .padding(.top, 40)
-      } else if items.isEmpty, placeholderCount > 0 {
+      } else if items.isEmpty, showsSkeleton {
         LazyVGrid(columns: gridColumns, spacing: metrics.gutter) {
-          ForEach(0..<placeholderCount, id: \.self) { _ in
+          ForEach(0..<(screenful?.skeletonCount ?? 0), id: \.self) { _ in
             placeholderCard
           }
         }
@@ -193,7 +208,7 @@ public struct ContentItemsListView<Header: View>: View {
       VStack(alignment: .leading, spacing: 0) {
         header
 
-        if items.isEmpty, placeholderCount == 0, let emptyMessage {
+        if items.isEmpty, !showsSkeleton, let emptyMessage {
           UnavailableView(title: emptyMessage, systemImage: "magnifyingglass",
                         retryTitle: emptyAction?.title, onRetry: emptyAction?.action)
             // Centred across the page. In a `.leading` stack it hugged its own words
@@ -207,6 +222,9 @@ public struct ContentItemsListView<Header: View>: View {
           gridBody
         }
       }
+    }
+    .loadsPagesUntilFilled(count: items.count, pagination: pagination) {
+      if let last = items.last { onLoadMoreContent(last) }
     }
 #if !os(tvOS)
     .remembersScroll()
@@ -225,11 +243,15 @@ public struct ContentItemsListView<Header: View>: View {
     // return from a detail page.
     .defaultFocus($focusedItemID, items.first?.id)
 #else
-    .onGeometryChange(for: ShelfMetrics?.self) { [dynamicTypeSize] proxy in
+    // A vertical scroll view is as wide as its content: with none yet it would measure 0.
+    .frame(maxWidth: .infinity)
+    .onGeometryChange(for: GridScreenful?.self) { [dynamicTypeSize, captionLines = Self.captionLines] proxy in
       guard proxy.size.width > 0 else { return nil }
-      return .posters(width: proxy.size.width, typeSize: dynamicTypeSize)
-    } action: { metrics in
-      if let metrics { measuredMetrics = metrics }
+      let insets = proxy.safeAreaInsets
+      return .posters(in: CGSize(width: proxy.size.width, height: proxy.size.height + insets.top + insets.bottom),
+                      typeSize: dynamicTypeSize, captionLines: captionLines)
+    } action: { screenful in
+      if let screenful { measured = screenful }
     }
 #endif
   }
@@ -237,8 +259,8 @@ public struct ContentItemsListView<Header: View>: View {
   private var gridBody: some View {
     Group {
       LazyVGrid(columns: gridColumns, spacing: metrics.gutter) {
-        if items.isEmpty, placeholderCount > 0 {
-          ForEach(0..<placeholderCount, id: \.self) { _ in
+        if items.isEmpty, showsSkeleton {
+          ForEach(0..<(screenful?.skeletonCount ?? 0), id: \.self) { _ in
             placeholderCard
           }
         } else {
@@ -268,6 +290,11 @@ public struct ContentItemsListView<Header: View>: View {
               previewSurface: .shelf
             ))
           }
+          if showsSkeletonTail, let screenful {
+            ForEach(0..<screenful.skeletonTail(loaded: items.count), id: \.self) { _ in
+              placeholderCard
+            }
+          }
         }
       }
       .cardGridMargins(gridInset)
@@ -280,8 +307,8 @@ public struct ContentItemsListView<Header: View>: View {
   private var listBody: some View {
     Group {
       LazyVStack(alignment: .leading, spacing: 0) {
-        if items.isEmpty, placeholderCount > 0 {
-          ForEach(0..<min(placeholderCount, 8), id: \.self) { _ in
+        if items.isEmpty, showsSkeleton {
+          ForEach(0..<(screenful?.listRows ?? 0), id: \.self) { _ in
             CatalogMediaRowPlaceholder()
             Divider().opacity(0.35)
           }
@@ -319,7 +346,9 @@ public struct ContentItemsListView<Header: View>: View {
 
   @ViewBuilder
   private var listFooter: some View {
-    PaginationFooter(state: pagination, onRetry: onRetryPagination)
+    if !showsSkeletonTail {
+      PaginationFooter(state: pagination, onRetry: onRetryPagination)
+    }
 
     if let footer, !items.isEmpty {
       footer
@@ -331,31 +360,10 @@ public struct ContentItemsListView<Header: View>: View {
     }
   }
 
-  /// Same footprint as a real poster card (tile + caption line), inert so focus
-  /// stays on the filters / search field while the page is still loading.
-  private var placeholderCard: some View {
-    VStack(alignment: .leading, spacing: Metrics.cardCaptionSpacing) {
-      ArtworkPlate()
-        .aspectRatio(CardAspect.poster.ratio, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .clipShape(MediaCardView.artworkShape)
-        .piraticGlassRim(in: MediaCardView.artworkShape)
+  private var placeholderCard: some View { GridSkeletonCard(aspect: .poster) }
 
-      // A caption line only while the cards will have one: with title, year, genre and
-      // country off the grid's rows sit a gutter apart, so must the skeleton's.
-      if Self.placeholderReservesCaption {
-        Text(" ")
-          .font(TypeScale.cardTitle)
-          .opacity(0)
-          .frame(maxWidth: .infinity, alignment: .leading)
-      }
-    }
-    .accessibilityHidden(true)
-  }
-
-  private static var placeholderReservesCaption: Bool {
-    let settings = MediaCardDisplaySettings.shared.snapshot
-    return settings.showTitle || settings.showYear || settings.showGenre || settings.showCountry
+  private static var captionLines: Int {
+    MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster)
   }
 }
 
@@ -364,7 +372,7 @@ public extension ContentItemsListView where Header == EmptyView {
        onLoadMoreContent: @escaping (MediaItem) -> Void,
        navigationLinkProvider: @escaping (MediaItem) -> any Hashable,
        contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])? = nil,
-       placeholderCount: Int = 0,
+       showsSkeleton: Bool = false,
        emptyMessage: LocalizedStringKey? = nil,
        emptyAction: (title: LocalizedStringKey, action: () -> Void)? = nil,
        pagination: PaginationState = .idle,
@@ -373,12 +381,40 @@ public extension ContentItemsListView where Header == EmptyView {
               onLoadMoreContent: onLoadMoreContent,
               navigationLinkProvider: navigationLinkProvider,
               contextMenuProvider: contextMenuProvider,
-              placeholderCount: placeholderCount,
+              showsSkeleton: showsSkeleton,
               emptyMessage: emptyMessage,
               emptyAction: emptyAction,
               pagination: pagination,
               onRetryPagination: onRetryPagination,
               header: { EmptyView() })
+  }
+}
+
+/// Same footprint as a real card (tile + caption line), inert so focus stays on the
+/// filters / search field while the page is still loading.
+struct GridSkeletonCard: View {
+  let aspect: CardAspect
+
+  var body: some View {
+    let lines = MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(aspect)
+    VStack(alignment: .leading, spacing: Metrics.cardCaptionSpacing) {
+      ArtworkPlate()
+        .aspectRatio(aspect.ratio, contentMode: .fit)
+        .frame(maxWidth: .infinity)
+        .clipShape(MediaCardView.artworkShape)
+        .piraticGlassRim(in: MediaCardView.artworkShape)
+
+      // The caption's own lines, blank: the card that comes is exactly as tall.
+      if lines > 0 {
+        VStack(spacing: 4) {
+          ForEach(0..<lines, id: \.self) { line in
+            Text(verbatim: " ")
+              .font(line == 0 ? TypeScale.cardTitle : TypeScale.cardMeta)
+          }
+        }
+      }
+    }
+    .accessibilityHidden(true)
   }
 }
 
