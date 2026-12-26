@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В «Где смотреть» источники, которые играют в приложении, отмечены значком Play, а не стрелкой"],
+  "en": ["In Where to Watch, sources that play in the app show a Play mark instead of an arrow"]
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Кнопки вверху окна парят над страницей: полосы с границей под ними больше нет"],
+  "en": ["The buttons at the top of the window float over the page, with no strip under them"]
+}
