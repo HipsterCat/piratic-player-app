@@ -1896,6 +1896,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
   /// A programme's picture over its channel's logo. One that did not load is asked for again
   /// the next time the tile is configured.
+  private static let overPictureRetries: [Duration] = [.seconds(3), .seconds(15)]
+
   private func loadOverPicture(for item: TVUIKitMediaItem) {
     guard let url = item.overPictureURL, overPicture == nil, overPictureTask == nil else { return }
     let size = contentView.bounds.width > 1 ? contentView.bounds.size : TVUIKitTileArtwork.wideSize
@@ -1908,7 +1910,13 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       return
     }
     overPictureTask = Task { [weak self] in
-      let image = await TVUIKitRemoteImage.load(url: url, size: box, mode: .fit)
+      var image = await TVUIKitRemoteImage.load(url: url, size: box, mode: .fit)
+      // A first launch asks for more than a slow line brings in time: the card on screen asks again.
+      for delay in Self.overPictureRetries where image == nil {
+        try? await Task.sleep(for: delay)
+        guard !Task.isCancelled else { return }
+        image = await TVUIKitRemoteImage.load(url: url, size: box, mode: .fit)
+      }
       guard let self, !Task.isCancelled, self.item?.overPictureURL == url else { return }
       self.overPictureTask = nil
       guard let image else { return }
