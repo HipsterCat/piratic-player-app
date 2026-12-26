@@ -40,6 +40,10 @@ private struct PageColorSchemeRestore: ViewModifier {
   @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
-    content.environment(\.colorScheme, pageColorScheme ?? colorScheme)
+    content
+      .environment(\.colorScheme, pageColorScheme ?? colorScheme)
+      // A sheet stands on its own ground: the page's light ink for labels over its picture
+      // made a section's count white on a white sheet (Sasha, 2026-12-26).
+      .environment(\.secondaryLabelsOverArt, false)
   }
 }

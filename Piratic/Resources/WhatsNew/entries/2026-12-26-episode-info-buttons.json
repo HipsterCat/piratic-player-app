@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "В окне серии можно сразу отметить просмотр, а оценка переехала в меню «…»",
+    "Комментарии к серии собраны в один список, а не разделены по сервисам"
+  ],
+  "en": [
+    "Mark an episode as watched right in its info; rating it has moved to the “…” menu",
+    "Comments on an episode are one list instead of one per service"
+  ]
+}

@@ -29,6 +29,11 @@ directly under the hero and are not part of this order.
 its rail is «Все серии», its episode «10 серия». With a second season known (an announced one counts),
 an episode shown apart from its series names it: its Info, the version choice, «Где смотреть».
 
+**prd — A season's poster in the rail, Sasha, 2026-12-26.** It stands before each season's episodes
+only when two or more seasons are out. With one out there is none, on every platform, whatever is
+announced; specials do not count. The season's own actions are in the menu of
+its pill; on Apple TV, whose pills have none, in its episodes' menus.
+
 ## Seasons rail (tvOS)
 
 **prd — Sasha, 2026-10-11; seen in the simulator (tvOS 27.2 and 26.5), not yet on a device.** The
@@ -354,6 +359,19 @@ below are Claude's reading of «в рамках овервью», not Sasha's wo
 - A season longer than 40 episodes is laid out in rows of ten instead of a column.
 - Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
 - Debug: `-PIRATICOpenEpisodeScores YES` with `-PIRATICOpenTMDB …` or `-PIRATICOpenItem …`.
+
+## The buttons in an episode's Info (Sasha, 2026-12-26)
+
+iPhone, iPad and Mac. Two glass buttons over the sheet's whole width: «Где смотреть» and the watched
+check. One has its words, the other is a circle with its glyph, as in the hero: «Где смотреть» until
+the episode is watched, then «Просмотрено». A press on the check marks this episode alone, a second
+one takes the mark off. «Оценить» is in the sheet's «…».
+
+## The comments in an episode's Info (Sasha, 2026-12-26)
+
+One «Комментарии» for every service that has them (MyShows, soap4.me now), the most liked first and
+no service in the title. Five in the sheet, a line between them, no faces; the replies stand at the
+start of a comment's last line, the votes at its end. The header opens the whole list, with faces.
 
 ## A season's Info (Sasha, 2026-12-25)
 
