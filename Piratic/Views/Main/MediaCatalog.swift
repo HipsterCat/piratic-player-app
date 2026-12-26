@@ -136,7 +136,7 @@ class MediaCatalog: ObservableObject {
 
     // O(1) by id — never firstIndex(of:), which deep-compares MediaItem.
     guard CatalogLoadMore.isThresholdItem(item, in: items),
-          pagination.current <= pagination.total else {
+          pagination.current < pagination.total else {
       return
     }
     Logger.app.debug("load more content after item: \(item.id)")

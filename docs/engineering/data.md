@@ -127,6 +127,11 @@ idea had been «50 items on every launch for every shelf» before; it must not b
   `GridViewport.shared.pageSize()`: the rows the window shows and one more, whole rows, 12 to
   50. `RouteStack` reports the window. The size is taken with page 1 and kept for the list,
   because kino.pub counts pages by it. The next page is asked for when the last card appears.
+- **A list fills its window by itself.** `loadsPagesUntilFilled` sits on the scroll view of every
+  paged grid, list and rail (not tvOS's own pages): while the end is on screen it asks for the
+  next page, also after a page that added no card and after the window grew. The last card's
+  `onAppear` alone comes once, and a list with nothing to scroll never asked again. The end, a
+  failed page and five pages in a row without a card stop it. A new paged page needs it too.
 - **Skeletons** (`GridScreenful.skeletonCount`) are whole rows to the bottom edge; while the
   next page loads the grid ends in `skeletonTail`, not a spinner. No counts in call sites.
 - **Home rails** ask for one short page each, 8 on tvOS and 12 elsewhere

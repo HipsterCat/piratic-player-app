@@ -7,9 +7,11 @@
     "iphone"
   ],
   "ru": [
-    "Пока каталог загружается, заготовки постеров заполняют всё окно, а не только его верх"
+    "Пока каталог загружается, заготовки постеров заполняют всё окно, а не только его верх",
+    "На большом экране списки догружаются сами, пока не заполнят окно"
   ],
   "en": [
-    "While the catalog loads, poster placeholders fill the whole window, not just its top"
+    "While the catalog loads, poster placeholders fill the whole window, not just its top",
+    "On a large screen lists keep loading until they fill the window"
   ]
 }

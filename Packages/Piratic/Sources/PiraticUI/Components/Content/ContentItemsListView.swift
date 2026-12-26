@@ -223,6 +223,9 @@ public struct ContentItemsListView<Header: View>: View {
         }
       }
     }
+    .loadsPagesUntilFilled(count: items.count, pagination: pagination) {
+      if let last = items.last { onLoadMoreContent(last) }
+    }
 #if !os(tvOS)
     .remembersScroll()
 #endif

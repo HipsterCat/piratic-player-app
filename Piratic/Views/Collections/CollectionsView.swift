@@ -245,6 +245,9 @@ struct CollectionsView: View {
         .padding(.vertical, Self.verticalInset)
       }
     }
+    .loadsPagesUntilFilled(count: model.collections.count, pagination: model.paginationState) {
+      if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
+    }
 #if os(tvOS)
     .scrollClipDisabled()
 #endif
@@ -417,6 +420,9 @@ struct CollectionsView: View {
       }
       .padding(.vertical, Self.verticalInset)
     }
+    .loadsPagesUntilFilled(count: model.collections.count, pagination: model.paginationState) {
+      if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
+    }
 #if os(tvOS)
     .scrollClipDisabled()
 #endif
@@ -436,6 +442,9 @@ struct CollectionsView: View {
       }
       .padding(.horizontal, Self.horizontalInset)
       .padding(.vertical, Self.verticalInset)
+    }
+    .loadsPagesUntilFilled(count: model.collections.count, pagination: model.paginationState) {
+      if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
     }
 #if os(tvOS)
     // A focused row's lift draws outside its frame; the page's edges must not cut it.

@@ -459,6 +459,9 @@ public struct MediaCardsListView: View {
           .padding(.bottom, Metrics.focusPadding)
       }
     }
+    .loadsPagesUntilFilled(count: cards.count, pagination: pagination) {
+      if let last = cards.last { onLoadMoreContent(last) }
+    }
 #if !os(tvOS)
     .remembersScroll()
     .modifier(RailTrailerTracking(cards: cards, isGrid: true))
