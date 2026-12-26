@@ -50,13 +50,30 @@ Where the remote lands:
   it was, and Down from the hero is the episode you left. Only opening the page again (or a new
   one) puts it back on the hero's episode.
 - **Up from any episode** lands on **the selected tab**, never a neighbour that happens to be nearer,
-  and the rail does not move. One season has no tabs: Up goes to the hero.
+  and the rail does not move. One season has no tabs: Up goes to the row's title.
 - **Left / Right on the tabs** selects as it goes; the rail goes to that season's first unwatched
   episode, else its first.
 - **Down from the tabs** is the episode you came up from, or the new season's.
 - **Up from the tabs** is the hero's **main button**, not the one physically above.
 - The tabs look like the Library's sidebar rows: focused and selected are the system list cell's own
   looks.
+- **With tabs nothing in the row's line moves** when a card lifts under it (Sasha, 2026-12-26).
+
+## Row titles (tvOS)
+
+**prd — Sasha, 2026-12-26.** The rows are Home's ([service-pages.md](service-pages.md)): a count beside
+the title, the title is a button that opens the row whole, and it steps out of the lifted card's way.
+
+| Title | Opens |
+| --- | --- |
+| «Все серии» (one season, no tabs) | every episode in a grid, with the rail's marks and menus |
+| Trailers and videos | every video in a grid |
+| Cast & Crew | everyone, in the Mac page's blocks; the count is theirs, not the row's cards |
+| Ratings | the page of ratings and reviews |
+| A collection | the collection |
+
+Characters, a concert's line-up, companies and «Где смотреть» are whole in their row: their titles have
+a count and stay plain text.
 
 - **An aired episode Кинопаб lacks looks like any other** (Sasha, 2026-12-26): no lock, no «Ещё нет на
   Кинопабе». Кинопаб is one source of several: Select plays it from a connected source that has it, else
@@ -440,9 +457,8 @@ Sasha has not confirmed any of them.**
 
 - **"Collections / Подборки" is every shelf that Similar did not take in** — the collections this
   title is in, in the model's own order ([related-sections.md](related-sections.md)). A shelf is
-  covers only. Its page of its own — all of a collection's titles — is no longer reachable from the
-  shelf on tvOS (the *See all* tile was cut); a person's page still opens from the person's card in
-  Cast & Crew.
+  covers only; the collection's page opens from the shelf's title, a person's page from the person's
+  card in Cast & Crew.
 - **Similar's groups are not capped.** The first can hold a screenful and more, and Right through
   all of it is the way to the lead's and the director's. Whether each group wants a limit (six, a
   screen) is not decided.
