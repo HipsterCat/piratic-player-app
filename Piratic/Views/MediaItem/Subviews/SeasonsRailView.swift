@@ -3326,8 +3326,9 @@ struct SeasonsRailView: View {
     }
   }
 
-  /// The menu of an episode with nothing to play: its Info, following the series, and
-  /// «Где смотреть» once it has aired (Sasha, 2026-11-29: these had no menu at all).
+  /// The menu of an episode with nothing to play: its Info, and «Где смотреть» once it has
+  /// aired (Sasha, 2026-11-29: these had no menu at all). Following is the series', offered by
+  /// its page and by cards that stand for it elsewhere, never here (Sasha, 2026-12-26).
   func waitingContextEntries(for entry: RailEntry) -> [MediaCardContextEntry] {
     switch entry {
     case .playable, .unavailable: break
@@ -3369,13 +3370,6 @@ struct SeasonsRailView: View {
     }()
     if let goTo {
       items.append(goTo)
-    }
-    if let onToggleFollow {
-      items.append(.divider(id: "divider-follow"))
-      items.append(.action(MediaCardContextAction(id: "toggle-watchlist",
-                                                  title: MediaActionCopy.followMenuTitle(isFollowing: isFollowing),
-                                                  systemImage: isFollowing ? "bell.slash" : "bell",
-                                                  handler: onToggleFollow)))
     }
     return items
   }
