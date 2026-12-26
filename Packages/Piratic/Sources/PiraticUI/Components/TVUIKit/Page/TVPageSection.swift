@@ -112,6 +112,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   /// Off: an icon-only round button — the title is its accessibility label ("Reset
   /// Filters" as ×).
   public let showsTitle: Bool
+  /// An icon-only pull-down that says it is one, a capsule rather than a circle.
+  public let showsChevron: Bool
   /// Select puts more sections on the page, and the chip leaves with the last of them:
   /// focus goes on to the first one it showed.
   public let revealsSections: Bool
@@ -233,6 +235,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
               isEnabled: Bool = true,
               alignment: Alignment = .leading,
               showsTitle: Bool = true,
+              showsChevron: Bool = false,
               revealsSections: Bool = false) {
     self.id = id
     self.title = title
@@ -243,6 +246,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     self.isEnabled = isEnabled
     self.alignment = alignment
     self.showsTitle = showsTitle
+    self.showsChevron = showsChevron
     self.revealsSections = revealsSections
   }
 }
@@ -286,7 +290,7 @@ public struct TVPageTile: Identifiable, Hashable {
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
   public let fanID: Int?
-  /// The line under a collection's name: its size, views, saves, author.
+  /// The line under a collection's name: its size, views, saves.
   public let facts: [TVPageFact]
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
@@ -409,11 +413,11 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let biographyMore: String?
   /// A person's portraits, the first that loads is shown.
   public let portraits: [Portrait]
-  /// The page's buttons: in a person's top trailing corner, under the text elsewhere.
+  /// The page's buttons, in the header's top trailing corner.
   public let actions: [TVPageChip]
   /// A studio's or a network's logo over the name. Its room is kept while it loads.
   public let companyLogoURL: URL?
-  /// A collection's numbers, a line under the name.
+  /// A line under the name: a studio's kind, place and number of titles, a collection's numbers.
   public let facts: [TVPageFact]
 
   public init(style: Style,
@@ -728,11 +732,13 @@ public struct TVPageSection: Identifiable, Hashable {
                            count: String? = nil,
                            columns: Int = 3,
                            rows: Int = 1,
+                           flow: TVPageFlow = .rail,
+                           loadsMore: Bool = false,
                            match: String? = nil,
                            omittedCaptionGenreIDs: Set<String> = [],
                            items: [TVPageItem]) -> TVPageSection {
-    TVPageSection(id: id, title: title, count: count, kind: .card, flow: .rail,
-                  columns: columns, caption: .always, rows: rows, match: match,
+    TVPageSection(id: id, title: title, count: count, kind: .card, flow: flow,
+                  columns: columns, caption: .always, rows: rows, match: match, loadsMore: loadsMore,
                   omittedCaptionGenreIDs: omittedCaptionGenreIDs, items: items)
   }
 

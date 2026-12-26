@@ -4,29 +4,29 @@
 //  PiraticUI
 //
 //  A number or a name with a symbol in place of its word: how many titles a list has, its views
-//  and saves, who made it (Sasha, 2026-12-25). Under a list's card and in the list's own header.
+//  and saves (Sasha, 2026-12-25). Under a list's card and in a page's header.
 //
 
 import UIKit
 
 public struct TVPageFact: Hashable, Sendable {
-  public enum Symbol: Hashable, Sendable {
-    case system(String)
-    /// A one-colour mark of ours, by its name in `Media.xcassets`.
-    case mark(String)
-    /// A rating service's mark, in its colours or grey.
-    case score(MediaScoreLogo.Source, MediaScoreStyle)
+  struct Mark: Hashable, Sendable {
+    let source: MediaScoreLogo.Source
+    let style: MediaScoreStyle
   }
 
-  public let symbol: Symbol?
+  /// An SF Symbol; nil where the value speaks for itself.
+  public let symbol: String?
+  /// A rating service's mark in the symbol's place, in its colours or grey.
+  private(set) var mark: Mark?
   public let value: String
   /// What VoiceOver says: the symbol's word with the value.
   public let spoken: String
 
-  public init(symbol: Symbol?, value: String, spoken: String) {
+  public init(symbol: String? = nil, value: String, spoken: String? = nil) {
     self.symbol = symbol
     self.value = value
-    self.spoken = spoken
+    self.spoken = spoken ?? value
   }
 }
 
@@ -38,9 +38,15 @@ extension [TVPageFact] {
   @MainActor
   func line(font: UIFont, color: UIColor) -> NSAttributedString {
     let line = NSMutableAttributedString()
+    let configuration = UIImage.SymbolConfiguration(font: font, scale: .small)
     for fact in self {
       if line.length > 0 { line.append(NSAttributedString(string: "\u{2003}")) }
-      if let symbol = fact.symbol, let image = symbol.image(font: font) {
+      let symbol = fact.symbol.flatMap { UIImage(systemName: $0, withConfiguration: configuration) }?
+        .withRenderingMode(.alwaysTemplate)
+      let mark = fact.mark.flatMap {
+        TVScoreMarks.image($0.source, height: font.capHeight.rounded() + 2, style: $0.style)
+      }
+      if let image = mark ?? symbol {
         let attachment = NSTextAttachment(image: image)
         attachment.bounds = CGRect(x: 0, y: (font.capHeight - image.size.height) / 2,
                                    width: image.size.width, height: image.size.height)
@@ -57,13 +63,14 @@ extension [TVPageFact] {
 extension TVPageFact {
   /// One service's score behind its mark.
   init(score item: MediaScoreItem, style: MediaScoreStyle) {
-    self.init(symbol: .score(item.source, style), value: item.displayScore,
+    self.init(symbol: nil, value: item.displayScore,
               spoken: "\(item.source.spokenName) \(item.displayScore)")
+    mark = Mark(source: item.source, style: style)
   }
 
   /// The services' scores as one number.
   init(star rating: Rating) {
-    self.init(symbol: .system("star.fill"), value: rating.formatted, spoken: rating.formatted)
+    self.init(symbol: "star.fill", value: rating.formatted, spoken: rating.formatted)
   }
 }
 
@@ -143,26 +150,6 @@ extension UIImage {
       UIColor.white.withAlphaComponent(0.35).setFill()
       context.fill(bounds, blendMode: .normal)
       draw(in: bounds, blendMode: .destinationIn, alpha: 1)
-    }
-  }
-}
-
-@MainActor
-private extension TVPageFact.Symbol {
-  func image(font: UIFont) -> UIImage? {
-    switch self {
-    case .score(let source, let style):
-      return TVScoreMarks.image(source, height: font.capHeight.rounded() + 2, style: style)
-    case .system(let name):
-      return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small))?
-        .withRenderingMode(.alwaysTemplate)
-    case .mark(let name):
-      guard let mark = UIImage(named: name, in: .module, compatibleWith: nil) else { return nil }
-      // As tall as the system's symbols beside it.
-      let side = font.pointSize * 0.86
-      return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
-        mark.draw(in: CGRect(x: 0, y: 0, width: side, height: side))
-      }.withRenderingMode(.alwaysTemplate)
     }
   }
 }

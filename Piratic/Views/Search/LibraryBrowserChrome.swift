@@ -294,7 +294,7 @@ struct LibraryFiltersButton: View {
 
 #endif
 
-/// The icon left of a sort field, one for every Sort menu, by the field's title key.
+/// The icon left of a sort field, one for every Sort menu off the TV, by the field's title key.
 enum SortMenuIcon {
   static func symbol(for titleKey: String) -> String {
     switch titleKey {
@@ -348,7 +348,11 @@ struct SortMenuSections<Field: Hashable>: View {
           }
         }
       )) {
+#if os(tvOS)
+        Text(LocalizedStringKey(titleKey(option)))
+#else
         Label(LocalizedStringKey(titleKey(option)), systemImage: SortMenuIcon.symbol(for: titleKey(option)))
+#endif
         if option == field && hasDirection(option) {
           Text(LocalizedStringKey(descending ? descendingTitleKey(option) : ascendingTitleKey(option)))
         }
