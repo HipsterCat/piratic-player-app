@@ -103,7 +103,14 @@ public struct MediaCardCaptionLink: View {
       .environment(\.episodeCardMenuWidth, menu == nil ? 0 : Self.menuSide)
       // Beside the button, not in it: a control inside a button is not pressed on its own.
       .overlay(alignment: .topTrailing) {
-        if let menu { menuButton(menu) }
+        if let menu {
+          // A finger's size, higher than the title: laid over a line of the title's own type,
+          // it is centred on the title at every text size.
+          Text(verbatim: " ")
+            .font(TypeScale.episodeCardTitle.weight(.semibold))
+            .hidden()
+            .overlay(alignment: .trailing) { menuButton(menu) }
+        }
       }
 #endif
   }
@@ -124,13 +131,9 @@ public struct MediaCardCaptionLink: View {
     .menuIndicator(.hidden)
     .fixedSize()
     .railCardInnerControl(isRailCell)
-    // The title's line is lower than a finger: the button is centred on it, over its edges.
-    .alignmentGuide(.top) { $0[VerticalAlignment.center] - Self.titleLineHeight / 2 }
     .accessibilityLabel(Text("SectionMenuMore", bundle: .main))
     .accessibilityIdentifier("piratic.episodeCard.more")
   }
-
-  private static let titleLineHeight: CGFloat = 20
 #endif
 
   @ViewBuilder

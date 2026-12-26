@@ -4795,7 +4795,8 @@ struct EpisodeInfoPopupContent: View {
     if scores.hasDisplayableScore || !badges.isEmpty || runtime != nil || date != nil || !sourceDates.isEmpty {
       VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing * 0.4) {
         if scores.hasDisplayableScore {
-          HStack(alignment: .firstTextBaseline, spacing: MediaItemHeroView.metaSpacing) {
+          // The scores' layout tells no baseline; its lines are as high as this label.
+          HStack(alignment: .top, spacing: MediaItemHeroView.metaSpacing) {
             OverallScoreLabel(scores: scores)
             MediaScoresView(scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true, wraps: true)
           }
@@ -4896,11 +4897,11 @@ struct SeasonInfoPopupContent: View {
           // Four scores with their counts can be wider than the sheet, and a wider row pushed
           // the whole tab's inset in: the counts go first, then the row is cut at the edge.
           ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: MediaItemHeroView.metaSpacing) {
+            HStack(spacing: MediaItemHeroView.metaSpacing) {
               OverallScoreLabel(scores: info.scores)
               MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
             }
-            HStack(alignment: .firstTextBaseline, spacing: MediaItemHeroView.metaSpacing) {
+            HStack(spacing: MediaItemHeroView.metaSpacing) {
               OverallScoreLabel(scores: info.scores)
               MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
             }
