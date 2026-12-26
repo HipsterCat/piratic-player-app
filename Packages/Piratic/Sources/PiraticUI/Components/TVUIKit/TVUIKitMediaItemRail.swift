@@ -2284,6 +2284,11 @@ final class TVUIKitMediaItemOverlayView: UIView {
     progressFill.translatesAutoresizingMaskIntoConstraints = false
     progressFill.backgroundColor = .white
     progressFill.layer.cornerRadius = 3
+    // On a programme's tile only (`apply`): its picture may be a logo on white, and the white
+    // bar was lost there at rest.
+    progressFill.layer.shadowColor = UIColor.black.cgColor
+    progressFill.layer.shadowOffset = .zero
+    progressFill.layer.shadowRadius = 3
     progressTrack.addSubview(progressFill)
 
     badgeIconWidth = badgeIcon.widthAnchor.constraint(equalToConstant: Self.badgeIconSize)
@@ -2481,6 +2486,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
     let progress = broadcast?.elapsed ?? (isNowPlaying ? 0 : status.progress)
     progressFraction = showsTime ? CGFloat(min(max(progress, 0), 1)) : 0
     progressTrack.isHidden = progressFraction <= 0
+    progressFill.layer.shadowOpacity = broadcast == nil ? 0 : 0.6
     setNeedsLayout()
 
     // At rest too (Sasha, 2026-10-11, replacing "only while focused" of 2026-09-21).
