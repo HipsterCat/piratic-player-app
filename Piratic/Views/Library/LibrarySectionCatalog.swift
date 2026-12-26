@@ -660,12 +660,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     async let followedTask = watching.serials(subscribedOnly: true, using: service)
     let movies = try await moviesTask
     let unfinished = (try? await unfinishedTask) ?? []
-    let followed = Set(((try? await followedTask) ?? []).map(\.id))
-    var seen = Set<Int>()
+    let followed = (try? await followedTask) ?? []
     // The three lists are the section; no `/v1/history` (Sasha, 2026-11-23).
-    return (movies + unfinished.filter { !followed.contains($0.id) })
-      .filter { seen.insert($0.id).inserted }
-      .map { continueCard(for: $0, history: nil) }
+    let titles = WatchingListCache.unfinished(movies: movies, serials: unfinished, followed: followed)
+    return (titles.movies + titles.serials).map { continueCard(for: $0, history: nil) }
   }
 
   /// `/v1/watching/*` plus the newest history / local resume point for remaining time.
