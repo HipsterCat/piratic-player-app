@@ -159,11 +159,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #if os(tvOS)
     return metrics
 #else
-    // The page's margin sizes the cards too: over a Mac grid on the scene padding (20) the
-    // rail's cards, sized for its own 40, were narrower than the grid's.
-    guard let base = pageMargins?.base else { return metrics }
-    return ShelfMetrics(inset: base, gutter: metrics.gutter, columns: metrics.columns,
-                        fixedCardWidth: metrics.fixedCardWidth)
+    return metrics.on(pageMargins)
 #endif
   }
 
@@ -446,6 +442,9 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       .padding(.vertical, railFocusPadding)
 #endif
     }
+    // A rail whose cards all fit a wide window has nothing to scroll to its end by.
+    .loadsPagesUntilFilled(axis: .horizontal, count: sourceCards.count, pagination: pagination,
+                           loadMore: onNearEnd.map { ask in { if let last = sourceCards.last { ask(last) } } })
     .keyboardFocusRail()
     .horizontalPagingArrows(artwork: (top: railFocusPadding, height: tailTileHeight))
 #if os(tvOS)

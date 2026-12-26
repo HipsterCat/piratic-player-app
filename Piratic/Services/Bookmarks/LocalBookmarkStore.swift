@@ -36,6 +36,13 @@ struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
   /// moves it back into kino.pub, which would take it off this one's list.
   var keptBy: String?
 
+  /// The prefix of `keptBy` for a bookmark of an earlier Кинопаб account, put into iCloud with
+  /// its history (`ImportedLibrary`); that account's card id follows. Such a one is listed after
+  /// Кинопаб's own and never moved into the account in use.
+  static let importedPrefix = "import:"
+  var isImported: Bool { keptBy?.hasPrefix(Self.importedPrefix) == true }
+  var importedKinopubID: Int? { isImported ? keptBy.flatMap { Int($0.dropFirst(Self.importedPrefix.count)) } : nil }
+
   var id: Int { itemID }
 
   init(itemID: Int, title: String, year: Int?, posterURL: String?, isSeries: Bool,
@@ -114,6 +121,12 @@ final class LocalBookmarkStore: ObservableObject {
   var bookmarksWhileSignedIn: [LocalBookmark] {
     let me = deviceID
     return bookmarks.filter { $0.keptBy == nil || $0.keptBy == me }
+  }
+
+  /// The earlier accounts' bookmarks (`LocalBookmark.importedPrefix`), without those the account
+  /// in use is known to have in a folder.
+  func imported(isBookmarked: (Int) -> Bool = { BookmarkMembershipStore.shared.isBookmarked($0) }) -> [LocalBookmark] {
+    bookmarks.filter { $0.isImported && !($0.importedKinopubID.map(isBookmarked) ?? false) }
   }
 
   private var deviceID: String { CloudDevice.id(in: defaults) }
@@ -282,11 +295,18 @@ enum LocalBookmarkHome {
     LocalBookmarkStore.shared.bookmarksWhileSignedIn.compactMap { LocalBookmarksView.item(for: $0) }
   }
 
-  /// The TMDB page of a device's bookmark; nil for a title of kino.pub's.
+  /// The earlier accounts' bookmarks, listed after kino.pub's titles.
+  static var importedItems: [MediaItem] {
+    LocalBookmarkStore.shared.imported().compactMap { LocalBookmarksView.item(for: $0) }
+  }
+
+  /// The page of a device's bookmark: TMDB's, or kino.pub's when it came from there; nil for a
+  /// title of kino.pub's.
   static func route(for itemID: Int) -> Route? {
     guard ExternalTitle(itemID: itemID) != nil,
-          let bookmark = LocalBookmarkStore.shared.records[itemID],
-          let item = LocalBookmarksView.item(for: bookmark) else { return nil }
+          let bookmark = LocalBookmarkStore.shared.records[itemID] else { return nil }
+    if let kinopubID = bookmark.importedKinopubID { return .detailsById(kinopubID) }
+    guard let item = LocalBookmarksView.item(for: bookmark) else { return nil }
     return .details(item)
   }
 
@@ -304,9 +324,14 @@ enum LocalBookmarkHome {
     folder.count != "0" || count(of: folder) > 0
   }
 
+  /// How many titles the device adds to Кинопаб's.
+  static var deviceCount: Int {
+    LocalBookmarkStore.shared.bookmarksWhileSignedIn.count + LocalBookmarkStore.shared.imported().count
+  }
+
   /// How many titles the folder lists: kino.pub's own number and the device's bookmarks in it.
   static func count(of folder: Bookmark) -> Int {
-    (Int(folder.count) ?? 0) + (holds(folder.id) ? LocalBookmarkStore.shared.bookmarksWhileSignedIn.count : 0)
+    (Int(folder.count) ?? 0) + (holds(folder.id) ? deviceCount : 0)
   }
 }
 

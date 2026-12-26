@@ -346,6 +346,10 @@ struct PersonItemsView: View {
       }
       .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
     }
+    .loadsPagesUntilFilled(count: catalog.items.count, pagination: catalog.paginationState,
+                           loadMore: showsFeaturedWhole ? nil : {
+      if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
+    })
     .remembersScroll()
     .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
       ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)

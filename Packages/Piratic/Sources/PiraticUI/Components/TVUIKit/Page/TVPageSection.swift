@@ -752,9 +752,11 @@ public struct TVPageSection: Identifiable, Hashable {
                            columns: Int = 4,
                            flow: TVPageFlow = .rail,
                            loadsMore: Bool = false,
+                           caption: TVPageCaption? = nil,
                            tiles: [TVPageTile]) -> TVPageSection {
     TVPageSection(id: id, title: title, count: count, kind: .still, flow: flow,
-                  columns: columns, caption: tiles.contains { $0.fanID != nil || $0.hasTwoLines } ? .alwaysWithPart : .always,
+                  columns: columns,
+                  caption: caption ?? (tiles.contains { $0.fanID != nil || $0.hasTwoLines } ? .alwaysWithPart : .always),
                   loadsMore: loadsMore, items: tiles.map(TVPageItem.tile))
   }
 

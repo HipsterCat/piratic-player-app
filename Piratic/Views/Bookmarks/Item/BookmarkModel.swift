@@ -14,7 +14,7 @@ class BookmarkModel: ObservableObject {
 
   public var bookmark: Bookmark
   /// The folder's titles: the device's own bookmarks first, when this is the folder that
-  /// lists them (`LocalBookmarkHome`), then kino.pub's.
+  /// lists them (`LocalBookmarkHome`), then kino.pub's, then the earlier accounts' ones.
   @Published public var items: [MediaItem] = []
   /// kino.pub's titles, the pages loaded so far.
   private var serverItems: [MediaItem] = [] {
@@ -48,7 +48,12 @@ class BookmarkModel: ObservableObject {
   }
 
   private func assembleItems() {
-    items = (LocalBookmarkHome.holds(bookmark.id) ? LocalBookmarkHome.items : []) + serverItems
+    guard LocalBookmarkHome.holds(bookmark.id) else {
+      items = serverItems
+      return
+    }
+    let hasEveryPage = pagination.map { $0.current >= $0.total } ?? false
+    items = LocalBookmarkHome.items + serverItems + (hasEveryPage ? LocalBookmarkHome.importedItems : [])
   }
 
   /// A title taken out of this folder leaves the grid now; one put back (kino.pub
@@ -100,12 +105,12 @@ class BookmarkModel: ObservableObject {
     do {
       let page = isFirstPage ? nil : pagination.map { $0.current + 1 }
       let data = try await contentService.fetchBookmarkItems(id: "\(bookmark.id)", page: page)
+      pagination = data.pagination
       if isFirstPage {
         serverItems = data.items
       } else {
         serverItems.append(contentsOf: data.items)
       }
-      pagination = data.pagination
       paginationFailed = false
     } catch {
       Logger.app.debug("fetch bookmark items error: \(error)")

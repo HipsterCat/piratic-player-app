@@ -494,6 +494,8 @@ public struct WorkerImageAdminClient: Sendable {
       }
       entries[namespace] = .init(value: value, method: fields["method"] as? String)
     }
+    // A TMDB-only title's document names its stand-in (negative) here: no Кинопаб card.
+    if let card = entries["kinopub"], Int(card.value) ?? 0 <= 0 { entries["kinopub"] = nil }
     // Our own title (`/v1/title`, D1 title_key) holds the ids the KV card never had:
     // TheTVDB, Wikidata, MAL, TVmaze, Wink… They fill the namespaces the card lacks, with how
     // each was found.

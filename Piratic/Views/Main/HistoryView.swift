@@ -272,8 +272,13 @@ struct HistoryView: View {
     @Bindable var errorHandler = errorHandler
     Group {
       if cards.isEmpty && !isLoaded {
+#if os(tvOS)
         LoadingIndicatorView()
           .pageStateScrollRoot()
+#else
+        MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
+                           skeleton: layout == .posters ? .poster : .landscape)
+#endif
       } else if cards.isEmpty && loadFailed {
         UnavailableView(title: "Couldn't Load",
                         systemImage: "wifi.exclamationmark",
@@ -379,8 +384,14 @@ struct HistoryView: View {
       && (pagination.map { $0.current < $0.total } ?? false)
   }
 
-  /// Lays `plays` out for the grid, then asks how big the series among them are.
+  /// Lays `plays` out for the grid, with the older accounts' ones (`ImportedLibrary`), then asks how big the series among them are.
   private func publish() {
+    var plays = plays
+    if authState.userState == .authorized {
+      plays = ImportedLibrary.current.joined(
+        to: plays, isComplete: pagination.map { $0.current >= $0.total } ?? false,
+        clearedAt: appContext.localProgressStore.clearedAt)
+    }
     guard grouping == .byShow, authState.userState == .authorized else {
       cards = plays
       return
@@ -433,8 +444,8 @@ struct HistoryView: View {
       var seen = Set(isFirstPage ? [] : plays.map(\.id))
       let fresh = newPlays.filter { seen.insert($0.id).inserted }
       plays = isFirstPage ? fresh : plays + fresh
-      publish()
       pagination = data.pagination
+      publish()
       isLoaded = true
       loadFailed = false
       loadError = nil

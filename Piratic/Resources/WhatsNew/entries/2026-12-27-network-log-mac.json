@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "new",
+  "platforms": ["mac"],
+  "ru": ["Журнал сети теперь можно читать прямо в настройках: поиск, ошибки и ответ сервера целиком"],
+  "en": ["The network log can now be read right in Settings: search, failures and full server answers"]
+}

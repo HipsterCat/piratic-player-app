@@ -323,7 +323,7 @@ enum UnifiedSearch {
   static func merge(hits: [Hit],
                     links: [String: CatalogTitle],
                     kinopub: [KinopubEntry],
-                    kinopubPageSize: Int = 20,  // `LibraryCatalog.pageSize`
+                    kinopubPageSize: Int = 20,  // `LibraryCatalog.searchPageSize`
                     tmdbFinished: Bool = true,
                     images: TitleImageRoute = TitleImageRoute(baseURL: nil)) -> [MediaCard] {
     let byID = Dictionary(kinopub.map { ($0.card.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -589,6 +589,7 @@ struct GuestSearchView: View {
         .macToolbarSearch()
         .navigationTitle("Search")
         .navigationSubtitle(subtitle)
+        .macToolbarBacking()
 #else
         .modifier(SearchPillsBar(signedIn: false, showsSource: hasQuery, hasQuery: hasQuery) {
           FilterBarMenus(catalog: filters)

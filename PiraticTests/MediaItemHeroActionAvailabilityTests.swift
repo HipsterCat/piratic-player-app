@@ -17,14 +17,38 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
       ("116", "Amediateka", "amediateka"), ("117", "Кинопоиск", "kinopoisk_big_colorful"),
       ("kp:Смотрёшка", "Смотрёшка", "smotreshka"), ("283", "Crunchyroll", "crunchyroll"),
       ("8", "Netflix", "netflix"), ("kinoflex", "Flex", "kinoflex"),
+      ("577", "TvIgle", "tvigle"), ("kp:Первый канал", "Первый канал", "watch-1tv"), ("ntv", "НТВ", "watch-ntv"),
+      ("ctc", "СТС", "watch-ctc"), ("yummyanime", "YummyAnime", "yummyanime"), ("350", "Apple TV", "appletv"),
+      ("9", "Amazon Prime Video", "primevideo"), ("337", "Disney Plus", "disneyplus"),
+      ("337", "Disney+", "disneyplus"), ("1899", "HBO Max", "hbomax"), ("15", "Hulu", "hulu"),
+      ("531", "Paramount+", "paramountplus"), ("386", "Peacock Premium", "peacock"), ("73", "Tubi TV", "tubi"),
+      ("43", "Starz", "starz"), ("300", "Pluto TV", "plutotv"), ("629", "OSN+", "osnplus"),
+      ("bilibili_cn", "Bilibili (Китай)", "bilibili"),
     ]
     for service in expected {
       XCTAssertEqual(WatchServiceMark.assetName(id: service.id, name: service.name), service.asset, service.name)
     }
   }
 
+  /// Title IDs: every service the worker's table names by a common key has its icon in the app.
+  func testTitleIDsServicesHaveTheirIcons() {
+    let keys = ["kinopub", "imdb", "tmdb", "kinopoisk", "tvdb", "tvmaze", "wikidata", "trakt_slug", "plex_slug", "okko", "ivi",
+                "wink", "start", "premier", "kion", "amediateka", "tvoe_alias", "sakhtv", "soap4me", "smotrim", "vkvideo",
+                "vkvideo_page", "rutube", "youtube", "yandex", "smotreshka", "deep", "kinoflex", "anilibria", "yummyanime",
+                "crunchyroll", "apple", "netflix", "primevideo", "disneyplus", "max", "hulu", "hulu_jp", "paramountplus",
+                "peacock", "mubi", "tubi", "bilibili", "laftel", "aniplus", "kinogo", "hdrezka", "filmix", "seasonvar", "1tv",
+                "ntv", "ctc", "rottentomatoes", "metacritic", "letterboxd", "myshows", "must", "simkl", "douban", "kinomail",
+                "wetrakr", "rogerebert", "commonsense", "filmru", "mal", "shikimori", "anilist", "anidb", "kitsu",
+                "anisearch", "livechart", "bangumi", "ann", "annict", "kaize", "notify", "hikka", "watchmode"]
+    for key in keys {
+      let asset = ServiceIDIcon.assetName(key: key, name: key)
+      XCTAssertNotNil(asset, key)
+      XCTAssertTrue(ServiceIDIcon.hasAsset(asset ?? ""), "\(key): \(asset ?? "")")
+    }
+  }
+
   func testAnotherServiceKeepsItsOwnLogo() {
-    for name in ["Premiere Max", "Starz", "Кино Старт", "HBO Max", "Официальный сайт"] {
+    for name in ["Premiere Max", "Starzplay", "Кино Старт", "DisneyNOW", "Официальный сайт"] {
       XCTAssertNil(WatchServiceMark.assetName(id: "1", name: name), name)
     }
     XCTAssertNil(WatchServiceMark.assetName(id: "12", name: "Crackle"), "12 is an age badge's asset")
@@ -115,6 +139,8 @@ final class TitleIDInputTests: XCTestCase {
       ("apple", "umc.cmc.1srk2goyh2q2zdxcx605w8vtx", "umc.cmc.1srk2goyh2q2zdxcx605w8vtx"),
       ("sakhtv", "https://sakh.tv/show/slug/", "show/slug"),
       ("kinopoisk", "13889733", "13889733"),
+      ("kinopub", "https://kino.pub/item/view/128098/s1e2", "128098"),
+      ("kinopub", "128098", "128098"),
       ("yandex", " kin013889733 ", "kin013889733"),
       ("tvdb", "https://thetvdb.com/series/some-show", "https://thetvdb.com/series/some-show"),
     ]

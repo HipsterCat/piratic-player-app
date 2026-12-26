@@ -41,9 +41,14 @@ struct LocalBookmarksView: View {
       }
   }
 
+  private func kinoPubID(_ itemID: Int) -> Int? {
+    guard authState.phase == .signedIn else { return nil }
+    return kinoPubIDs[itemID] ?? store.records[itemID]?.importedKinopubID
+  }
+
   @ViewBuilder
   private var content: some View {
-    let bookmarks = authState.phase == .signedIn ? store.bookmarksWhileSignedIn : store.bookmarks
+    let bookmarks = authState.phase == .signedIn ? store.bookmarksWhileSignedIn + store.imported() : store.bookmarks
     if bookmarks.isEmpty {
       UnavailableView(title: "LocalBookmarks_Empty_Title",
                       systemImage: "bookmark",
@@ -56,7 +61,7 @@ struct LocalBookmarksView: View {
         cards: bookmarks.compactMap { items[$0.itemID].map(MediaCard.init) },
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { card in
-          if let id = kinoPubIDs[card.id] { return Route.detailsById(id) }
+          if let id = kinoPubID(card.id) { return Route.detailsById(id) }
           return items[card.id].map { Route.details($0) } ?? Route.detailsById(card.id)
         },
         contextMenuProvider: { card in
@@ -64,7 +69,7 @@ struct LocalBookmarksView: View {
             for: card,
             menu: cardMenu,
             onGoToTitle: {
-              if let id = kinoPubIDs[card.id] {
+              if let id = kinoPubID(card.id) {
                 navigationState.push(.detailsById(id))
               } else if let item = items[card.id] {
                 navigationState.push(.details(item))

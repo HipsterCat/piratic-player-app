@@ -58,6 +58,7 @@ struct CatalogHubView: View {
       }
       .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
     }
+    .loadsPagesUntilFilled(count: model.cards.count, pagination: model.pagination) { model.loadMore() }
     .remembersScroll()
     .onScrollGeometryChange(for: Bool.self) { [nameBottom] geometry in
       ScrolledTitleBar.isNameGone(geometry, nameBottom: nameBottom)
@@ -438,6 +439,7 @@ struct ScrolledTitleBar: ViewModifier {
       // Window › keeps the page's name while the bar has none.
       .preference(key: MacWindowMenuTitleKey.self, value: title)
       .scrollEdgeEffectStyle(.soft, for: .top)
+      .macToolbarBacking()
 #else
     content
       .navigationTitle(title)

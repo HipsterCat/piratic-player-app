@@ -232,6 +232,37 @@ enum OfficialSeasons {
     return asked.subtracting(metadata.seasonSummaries.filter { ($0.episodeCount ?? 0) > 0 }.map(\.seasonNumber))
   }
 
+  /// Of the `asked` seasons that brought nothing, those TMDB counts episodes in: the fetch failed,
+  /// so they are asked again.
+  static func unanswered(_ asked: Set<Int>, by fresh: [EpisodeSchedule], metadata: TitleMetadata) -> Set<Int> {
+    guard fresh.isEmpty else { return [] }
+    return asked.intersection(metadata.seasonSummaries.filter { ($0.episodeCount ?? 0) > 0 }.map(\.seasonNumber))
+  }
+
+  /// The pauses before a season that brought nothing is asked again.
+  static let retryPauses: [Swift.Duration] = [.seconds(4), .seconds(15), .seconds(60)]
+
+  /// The day a season's first episode airs when the episode itself has none: the season's own
+  /// day, and for the first season the series' premiere (Sasha, 2026-12-26: «не предположить
+  /// что сериал 3 марта 2027 первая серия выйдет 3 марта??»).
+  static func startDate(ofSeason number: Int, metadata: TitleMetadata) -> Date? {
+    guard number > 0 else { return nil }
+    return metadata.seasonSummaries.first { $0.seasonNumber == number }?.airDate
+      ?? (number == 1 ? metadata.firstAirDate : nil)
+  }
+
+  /// The first episodes without a day of their own take ``startDate(ofSeason:metadata:)``. The
+  /// others stay undated: only a source can name their day.
+  static func dated(_ episodes: [EpisodeSchedule], metadata: TitleMetadata) -> [EpisodeSchedule] {
+    episodes.map { episode in
+      guard episode.episodeNumber == 1, episode.airDate == nil,
+            let day = startDate(ofSeason: episode.seasonNumber, metadata: metadata) else { return episode }
+      var dated = episode
+      dated.airDate = day
+      return dated
+    }
+  }
+
   /// `fresh` over `existing`: an episode asked again replaces its old copy.
   static func merging(_ existing: [EpisodeSchedule], _ fresh: [EpisodeSchedule]) -> [EpisodeSchedule] {
     func key(_ episode: EpisodeSchedule) -> String {

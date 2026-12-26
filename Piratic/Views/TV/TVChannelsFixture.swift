@@ -96,7 +96,8 @@ enum TVChannelsFixture {
 }
 
 /// The real TV tab beside a Watch Now stand-in, in production's `.tabBarOnly` bar, so Up
-/// from the grid reaches the bar and Left / Right there leave the tab and come back.
+/// from the grid reaches the bar and Left / Right there leave the tab and come back. With
+/// `-tvNavigationStyle sidebar`, under the sidebar.
 struct TVChannelsFixtureRoot: View {
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.appContext) private var appContext
@@ -105,7 +106,7 @@ struct TVChannelsFixtureRoot: View {
   var body: some View {
     @Bindable var navigationState = navigationState
     TabView(selection: $navigationState.selectedTab) {
-      Tab(value: NavigationTabs.home) { Color.clear } label: { Text("Watch Now") }
+      Tab(value: NavigationTabs.home) { Color.clear } label: { label("Watch Now", symbol: "house") }
       Tab(value: NavigationTabs.tv) {
         // `diskCacheURL: nil` — UI tests must not write `fixture.invalid` streams into
         // the shared simulator Caches folder the real TV tab also reads (#123 review).
@@ -113,9 +114,9 @@ struct TVChannelsFixtureRoot: View {
                                               epgService: TVChannelsFixture.guide,
                                               initialChannels: TVChannelsFixture.channels,
                                               diskCacheURL: nil))
-      } label: { Text("TV") }
+      } label: { label("TV", symbol: "tv") }
     }
-    .tabViewStyle(.tabBarOnly)
+    .modifier(FixtureTabStyle())
     .onAppear {
       // The grid is "the TV tab as a signed-in account has it". kino.pub channels
       // stay behind `hasKinoPub`; a guest CI run otherwise paints the empty
@@ -123,6 +124,12 @@ struct TVChannelsFixtureRoot: View {
       authState.userState = .authorized
       navigationState.selectedTab = .tv
     }
+  }
+
+  /// A name alone in the bar, a symbol beside it in the sidebar, as `TabsNavigationView` has them.
+  @ViewBuilder
+  private func label(_ title: LocalizedStringKey, symbol: String) -> some View {
+    if FixtureTabStyle.isSidebar { Label(title, systemImage: symbol) } else { Text(title) }
   }
 }
 #endif

@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "С боковым меню «Весь каталог» и «ТВ» больше не прячутся под его кнопкой",
+    "«Добавить» и сортировка вернулись в «ТВ» при боковом меню",
+    "Каталог открывается на первой обложке, а не на сортировке"
+  ],
+  "en": [
+    "With the sidebar, the catalog and TV no longer hide under its button",
+    "Add and Sort are back on the TV page with the sidebar",
+    "The catalog opens on its first poster, not on Sort"
+  ]
+}

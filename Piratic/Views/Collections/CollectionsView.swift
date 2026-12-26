@@ -245,6 +245,9 @@ struct CollectionsView: View {
         .padding(.vertical, Self.verticalInset)
       }
     }
+    .loadsPagesUntilFilled(count: model.collections.count, pagination: model.paginationState) {
+      if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
+    }
 #if os(tvOS)
     .scrollClipDisabled()
 #endif
@@ -274,6 +277,8 @@ struct CollectionsView: View {
         if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
       },
       onRetry: { Task { await model.refresh() } },
+      // The place opens on its first collection, the filters one Up away, as the catalog does.
+      prefersFirstPosterFocus: offersSources,
       // A new sort or grouping starts the page at its top; pages appended keep focus.
       contentID: "\(groupsByCategory)|\(model.filter.sort.rawValue)|\(model.filter.sortDescending)"
     )
@@ -417,6 +422,9 @@ struct CollectionsView: View {
       }
       .padding(.vertical, Self.verticalInset)
     }
+    .loadsPagesUntilFilled(count: model.collections.count, pagination: model.paginationState) {
+      if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
+    }
 #if os(tvOS)
     .scrollClipDisabled()
 #endif
@@ -436,6 +444,9 @@ struct CollectionsView: View {
       }
       .padding(.horizontal, Self.horizontalInset)
       .padding(.vertical, Self.verticalInset)
+    }
+    .loadsPagesUntilFilled(count: model.collections.count, pagination: model.paginationState) {
+      if let last = model.collections.last { model.loadMoreIfNeeded(after: last) }
     }
 #if os(tvOS)
     // A focused row's lift draws outside its frame; the page's edges must not cut it.

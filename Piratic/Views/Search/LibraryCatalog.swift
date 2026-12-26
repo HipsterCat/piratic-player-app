@@ -82,7 +82,13 @@ class LibraryCatalog: ObservableObject {
   /// debounce. Search's merged answer (`UnifiedSearch`) joins kino.pub's rows only when
   /// both sides answer the same text.
   @Published public private(set) var itemsQuery: String = ""
-  static let pageSize = 20
+  /// Search's page, fixed: its merged answer counts Кинопаб's rows by it (`TitleSearch.merge`),
+  /// and a person's credits are drained page by page. A plain listing asks for what the
+  /// window shows (`listingPageSize`).
+  static let searchPageSize = 20
+  /// The listing's page: the window's posters and a row more (`GridScreenful`). Taken with the
+  /// first page and kept for the list: the server counts pages by it.
+  private var listingPageSize = GridScreenful.unmeasuredPage
   @Published public var filter: LibraryFilter = LibraryFilter()
   /// Each loaded title's type, for filing results by kind — `MediaItem.type` is a string.
   var itemTypes: [Int: MediaType] {
@@ -262,8 +268,18 @@ class LibraryCatalog: ObservableObject {
     }
 
     do {
-      // Page 1 stated, 20 a page — the server's default page is 50, more than a screen
-      // of results needs before the next page is asked for. Silent revalidation is
+      if isFirstPage, !silent {
+#if os(tvOS)
+        listingPageSize = await GridViewport.shared.pageSize()
+#else
+        // The look the page is in (`catalogGridChrome`): the list shows far fewer titles.
+        let layout = MediaGridLayout.resolved(from: UserDefaults.standard.string(forKey: MediaGridLayout.storageKey))
+        listingPageSize = await GridViewport.shared.pageSize(for: layout)
+#endif
+        guard generation == loadGeneration, !Task.isCancelled else { return }
+      }
+      // Page 1 and the size stated: the server's default page is 50, more than most windows
+      // show before the next page is asked for. Silent revalidation is
       // always page 1, even when later pages are already painted.
       let page = silent ? 1 : (pagination.map { $0.current + 1 } ?? 1)
       let asked = searchQuery
@@ -282,11 +298,11 @@ class LibraryCatalog: ObservableObject {
         if searchField == nil, searchesEveryField {
           let query = searchQuery
           async let titles = itemsService.search(query: query, filter: searchFilter, sort: searchSort,
-                                                 field: .title, page: page, perPage: Self.pageSize)
+                                                 field: .title, page: page, perPage: Self.searchPageSize)
           async let directors = itemsService.search(query: query, filter: searchFilter, sort: searchSort,
-                                                    field: .director, page: page, perPage: Self.pageSize)
+                                                    field: .director, page: page, perPage: Self.searchPageSize)
           async let cast = itemsService.search(query: query, filter: searchFilter, sort: searchSort,
-                                               field: .cast, page: page, perPage: Self.pageSize)
+                                               field: .cast, page: page, perPage: Self.searchPageSize)
           let titlePage = try await titles
           let directorPage = try await directors
           let castPage = try await cast
@@ -304,7 +320,7 @@ class LibraryCatalog: ObservableObject {
         } else {
           creditSearchItems = []
           data = try await itemsService.search(query: searchQuery, filter: searchFilter, sort: searchSort,
-                                               field: searchField, page: page, perPage: Self.pageSize)
+                                               field: searchField, page: page, perPage: Self.searchPageSize)
         }
       } else {
         creditSearchItems = []
@@ -313,7 +329,10 @@ class LibraryCatalog: ObservableObject {
         if let person = filter.person, person.queryNames.count > 1, page == 1 {
           data = try await fetchPersonFilmography(person: person, filter: filter)
         } else {
-          data = try await itemsService.fetchItems(filter: filter, page: page, perPage: Self.pageSize)
+          let size = filter.person == nil ? listingPageSize : Self.searchPageSize
+          Logger.app.info("Catalog: page \(page, privacy: .public) of \(size, privacy: .public)")
+          if let delay = DebugLaunch.slowListing { try await Task.sleep(for: .seconds(delay)) }
+          data = try await itemsService.fetchItems(filter: filter, page: page, perPage: size)
         }
       }
       guard generation == loadGeneration, !Task.isCancelled else { return }
@@ -373,7 +392,7 @@ class LibraryCatalog: ObservableObject {
                                    tmdbPersonId: person.tmdbPersonId,
                                    catalogNames: [name],
                                    sourceItemID: person.sourceItemID)
-      let page = try await itemsService.fetchItems(filter: attempt, page: 1, perPage: Self.pageSize)
+      let page = try await itemsService.fetchItems(filter: attempt, page: 1, perPage: Self.searchPageSize)
       if pagination == nil { pagination = page.pagination }
       for item in page.items where seen.insert(item.id).inserted {
         merged.append(item)
@@ -384,7 +403,7 @@ class LibraryCatalog: ObservableObject {
     let pages = max(pagination?.total ?? 1, 1)
     return PaginatedData(
       items: merged,
-      pagination: Pagination(total: pages, current: 1, perpage: Self.pageSize)
+      pagination: Pagination(total: pages, current: 1, perpage: Self.searchPageSize)
     )
   }
 

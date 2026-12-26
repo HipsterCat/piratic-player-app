@@ -386,6 +386,11 @@ final class LocalWatchProgressStore: Sendable {
     state.withLock { $0.records.values.filter { $0.itemID == itemID } }
   }
 
+  /// When the title's points were last removed, here or on another device.
+  func clearedAt(_ itemID: Int) -> Date? {
+    state.withLock { $0.cleared[itemID] }
+  }
+
   /// `publish: false` removes the rows here only (fixture leftovers): no removal goes to
   /// the other devices. Otherwise the removal is published even with no row here — a
   /// card removed before iCloud delivered its point must not come back with it.

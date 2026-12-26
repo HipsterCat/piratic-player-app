@@ -109,6 +109,9 @@ struct LibraryView: View {
       }
       .padding(.vertical, 8)
     }
+    .loadsPagesUntilFilled(count: bookmarks.cards.count, pagination: bookmarks.paginationState) {
+      if let last = bookmarks.cards.last { bookmarks.loadMoreContent(after: last) }
+    }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
   }
 

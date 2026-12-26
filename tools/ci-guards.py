@@ -14,6 +14,10 @@ Each one is a mistake that used to cost a full Xcode run (1–2 h) to find:
 4. A What's New entry the app or AppChangelogTests reject: no `kind`, a hand-written
    `version`, ru/en line counts that differ, a note over AppChangelog.maxNoteLength,
    the brand written «kino.pub» or the word «тайтл».
+5. A page size typed by hand. A grid asks for what its window shows (`GridScreenful`), a
+   Home rail for one short page (`HomeCatalog.shelfPageSize`); «50 everywhere, on every
+   launch» is what this turned into before (Sasha, 2026-12-27). The few fixed sizes with a
+   reason are listed in PAGE_SIZES.
 
 Run locally: `python3 tools/ci-guards.py` (exit 1 and one line per problem).
 """
@@ -34,6 +38,34 @@ KINDS = {"new", "improved", "fixed"}
 PLATFORMS = {"iphone", "ipad", "mac", "tv", "vision"}
 # Versions come from date + versions.json since this day (PR #423).
 VERSION_FROM_DATE_SINCE = "2026-12-10"
+
+# Every fixed page size of the app, by file: the numbers allowed there and why. A new one
+# needs a reason as good as these; a bigger one needs Sasha.
+PAGE_SIZES = {
+    "Piratic/Views/Main/HomeCatalog.swift": {8, 12},  # one rail (tvOS, others); hero pool
+    "Piratic/Views/Search/LibraryCatalog.swift": {20},  # search, merged with TMDB's pages of 20
+    "Piratic/Views/Search/TitleSearch.swift": {20},  # the same page, seen from the merge
+    "Piratic/Views/Library/LibrarySectionCatalog.swift": {20, 50},  # history: a row per play
+    "Piratic/Views/Bookmarks/List/PersonalLibraryCatalog.swift": {20},  # history, launch path
+    "Piratic/Views/Collections/CollectionsModel.swift": {100},  # ~600 in all, grouping needs all
+    "Piratic/Services/Bookmarks/BookmarkMembershipStore.swift": {50},  # background walk
+    "Piratic/Services/Bookmarks/KinoPubKeptLibrary.swift": {20, 50},  # background, 120 s after launch
+    "Piratic/Services/VideoContent/VideoContentService.swift": {20},
+    "Piratic/Services/VideoContent/VideoContentServiceImpl.swift": {20},
+    "Piratic/Services/VideoContent/VideoContentServiceMock.swift": {20},
+    "Piratic/Views/Root/DetailFixture.swift": {20, 24},  # fixtures, no server
+    "Piratic/Services/SystemIntegration/TitleEntity.swift": {10},  # Siri's list
+    "Piratic/Views/Settings/Panes/NetworkLogPane.swift": {300},  # the log on disk, no server
+    # The viewer's own server, walked whole:
+    "Piratic/Views/TV/JellyfinLiveTV.swift": {200},
+    "Piratic/Views/TV/PlexLiveTV.swift": {500},
+    "Piratic/Services/MediaServers/PlexLibrary.swift": {500},
+    "Piratic/Services/MediaServers/JellyfinLibrary.swift": {500},
+}
+# `perPage: 50`, `perPage = 50`, `static let shelfPageSize = 12`, `perPage: Int = 20`.
+PAGE_SIZE = re.compile(r"\b\w*(?:per_?page|pagesize)\w*\s*(?::\s*Int\??\s*)?(?:=(?!=)|:)[^,)\n{]*?\b(\d+)\b", re.I)
+# `static var shelfPageSize: Int { … 8 … 12 … }`
+PAGE_SIZE_BODY = re.compile(r"\bvar\s+\w*(?:perpage|pagesize)\w*\s*:\s*Int\s*\{([^}]*)\}", re.I)
 
 problems: list[str] = []
 
@@ -166,11 +198,27 @@ def check_whats_new() -> None:
                 problem(file, f"«тайтл»: {text[:40]!r}")
 
 
+def check_page_sizes() -> None:
+    for file in (ROOT / "Piratic").rglob("*.swift"):
+        code = strip_code(file.read_text(encoding="utf-8"))
+        found = [(m.start(), int(m.group(1))) for m in PAGE_SIZE.finditer(code)]
+        for body in PAGE_SIZE_BODY.finditer(code):
+            found += [(body.start(), int(n)) for n in re.findall(r"\b\d+\b", body.group(1))]
+        allowed = PAGE_SIZES.get(file.relative_to(ROOT).as_posix(), set())
+        for start, size in found:
+            if size > 1 and size not in allowed:
+                line = code.count("\n", 0, start) + 1
+                problem(file, f"line {line}: a page of {size} typed by hand. A grid asks for what the "
+                              "window shows (GridViewport.shared.pageSize()), a rail for "
+                              "HomeCatalog.shelfPageSize; see PAGE_SIZES in tools/ci-guards.py")
+
+
 def main() -> int:
     check_swift_files_in_project()
     check_string_catalogs()
     check_nested_tests()
     check_whats_new()
+    check_page_sizes()
     for line in problems:
         print(f"::error::{line}" if "GITHUB_ACTIONS" in __import__("os").environ else line)
     print(f"ci-guards: {len(problems)} problem(s)")

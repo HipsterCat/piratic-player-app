@@ -3140,6 +3140,9 @@ struct MediaItemAwardsPage: View {
     }
     .formStyle(.grouped)
     .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
+#if os(macOS)
+    .macToolbarBacking()
+#endif
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
@@ -8546,7 +8549,7 @@ struct MediaItemWhereToWatchSection: View {
     switch card {
     case .kinoPub(let entry):
       KinoPubWatchCard(entry: entry, facts: facts)
-    case .kinoPubCatalog(let id):
+    case .kinoPubCatalog:
       KinoPubConnectCard(copy: kinoPubCopy, facts: facts)
     case .server(let offer):
       WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
@@ -9071,9 +9074,12 @@ struct WhereToWatchSheet: View {
   }
 
   /// A row our player plays: the service, how it has the title — «Проверяем…» while its video
-  /// loads, or why it did not start — and a chevron that gives way to the spinner.
+  /// loads, or why it did not start — and Play, under the pointer where there is one, that
+  /// gives way to the spinner. An arrow is only for what leads elsewhere: a site, another app,
+  /// a sign-in (`plays` false). On rows that play it read as «уйти наружу» (2026-12-26).
   private func playerRow(_ id: RowID, key: String, provider: WatchProvider, line: String,
-                         facts: TitlePlaybackFacts? = nil, action: @escaping () -> Void) -> some View {
+                         facts: TitlePlaybackFacts? = nil, plays: Bool = true,
+                         action: @escaping () -> Void) -> some View {
     let isLoading = loader.loadingID == key
     let failure = loader.failure(of: key)
     return rowShell(id, enabled: true, action: action) {
@@ -9109,9 +9115,10 @@ struct WhereToWatchSheet: View {
           ProgressView().controlSize(.small)
             .transition(.opacity)
         } else {
-          Image(systemName: "chevron.forward")
+          Image(systemName: plays ? "play.fill" : "chevron.forward")
             .font(Self.chevronFont)
             .foregroundStyle(.tertiary)
+            .opacity(!plays || !Self.litOnHover || isLit(id) ? 1 : 0)
             .transition(.opacity)
         }
       }
@@ -9138,7 +9145,7 @@ struct WhereToWatchSheet: View {
     }
   }
 
-  /// A service our player plays: inside, a chevron as Кинопаб's; its line only how («По
+  /// A service our player plays: Play as Кинопаб's; its line only how («По
   /// подписке», «Нужен вход»): the section's heading already says «В Пиратике».
   private func inAppRow(_ offer: WatchOffer, action: InAppAction) -> some View {
     let key = "offer.\(offer.id)"
@@ -9148,7 +9155,7 @@ struct WhereToWatchSheet: View {
       ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
     return playerRow(.offer(offer.id), key: key, provider: offer.provider,
                      line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
-                     facts: action == .play ? facts(of: .offer(offer.id)) : nil) {
+                     facts: action == .play ? facts(of: .offer(offer.id)) : nil, plays: action == .play) {
       if action == .play {
         load(key) { [resolveInApp] in
           if let resolve { return await resolve() }
@@ -9927,6 +9934,8 @@ struct WatchIconTile<Logo: View>: View {
   let action: (() -> Void)?
   @ViewBuilder var logo: (CGFloat) -> Logo
   @State private var isHovered = false
+  /// One keyboard stop per tile on the Mac, as a card's (`keyboardFocusCard`).
+  @State private var keyboardID = UUID()
 
   static var iconSize: CGFloat { WatchIconMetrics.iconSize }
   static var width: CGFloat { WatchIconMetrics.width }
@@ -9935,13 +9944,19 @@ struct WatchIconTile<Logo: View>: View {
   var body: some View {
     if let action {
       Button(action: action) { face }
+        .railCardInnerControl()
         .buttonStyle(CardPressStyle())
+        .keyboardFocusCard(keyboardID, action: action)
     } else {
       face
     }
   }
 
   private var face: some View {
+    CardFocusReader { focused in face(isEngaged: isHovered || focused) }
+  }
+
+  private func face(isEngaged: Bool) -> some View {
     VStack(spacing: 6) {
       logo(Self.iconSize)
         .overlay {
@@ -9951,8 +9966,8 @@ struct WatchIconTile<Logo: View>: View {
               .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Self.iconSize * 0.22, style: .continuous))
           }
         }
-        .scaleEffect(isHovered ? 1.05 : 1)
-        .shadow(color: .black.opacity(isHovered ? 0.18 : 0), radius: 6, y: 2)
+        .scaleEffect(isEngaged ? 1.05 : 1)
+        .shadow(color: .black.opacity(isEngaged ? 0.18 : 0), radius: 6, y: 2)
       Text(verbatim: name)
         .font(TypeScale.cardMeta)
         .foregroundStyle(Color.Piratic.text)
@@ -10003,7 +10018,8 @@ private struct KinoPubWatchCard: View {
   var body: some View {
     // The card stays while the stream loads, the spinner inside it where the play glyph
     // shows (Sasha 2026-12-15: «пропадает и на его месте лоадер а не в карточке»).
-    PlayerLink(route: entry.route, item: entry.item, mode: .media, zoomsFromLabel: false) {
+    PlayerLink(route: entry.route, item: entry.item, mode: .media, keyboardID: VersionSourceMemory.kinoPub,
+               zoomsFromLabel: false) {
       KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), facts: facts, glyph: "play.fill", isHovered: isHovered)
     }
     .buttonStyle(CardPressStyle())
@@ -10029,23 +10045,27 @@ private struct KinoPubConnectCard: View {
   }
 
   var body: some View {
-    Button {
-      guard let copy else { return SourceConnection.shared.connectKinoPub() }
-      guard !loading else { return }
-      loading = true
-      Task { @MainActor in
-        copy.play(await copy.resolve())
-        loading = false
-      }
-    } label: {
+    Button(action: press) {
       KinoPubWatchLabel(line: line, facts: copy == nil ? nil : facts,
                         glyph: copy == nil ? "chevron.forward" : "play.fill", isHovered: isHovered, loading: loading)
     }
+    .railCardInnerControl()
     .buttonStyle(CardPressStyle())
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
+    .keyboardFocusCard(VersionSourceMemory.kinoPub, action: press)
     .accessibilityElement(children: .combine)
+  }
+
+  private func press() {
+    guard let copy else { return SourceConnection.shared.connectKinoPub() }
+    guard !loading else { return }
+    loading = true
+    Task { @MainActor in
+      copy.play(await copy.resolve())
+      loading = false
+    }
   }
 }
 
@@ -10076,14 +10096,18 @@ private struct KinoPubWatchLabel: View {
   }
 
   private var cardBody: some View {
-    BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
+    BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true, hovered: isHovered) {
       WatchOfferLabel(title: Text("KinoPub"),
                       caption: Text(verbatim: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current)),
                       facts: facts) { size in
         KinoPubAppIcon(size: size)
       }
       .overlay(alignment: .topTrailing) {
-        WatchCardCornerMark(glyph: glyph, visible: isHovered, loading: launching)
+        CardPressReader { pressed in
+          CardFocusReader { focused in
+            WatchCardCornerMark(glyph: glyph, visible: isHovered || focused || pressed, loading: launching)
+          }
+        }
       }
     }
     .contentShape(Rectangle())

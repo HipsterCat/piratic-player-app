@@ -275,6 +275,17 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICSlowListing <seconds>`: every page of the catalog's grid arrives this much
+  /// later, for shots of its skeletons and of the ones under the last row.
+  public static var slowListing: Double? {
+#if DEBUG
+    let seconds = UserDefaults.standard.double(forKey: "PIRATICSlowListing")
+    return seconds > 0 ? seconds : nil
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICSlowMetadata <seconds>`: the detail fixture's stand-in TMDB answers that late
   /// instead of on the first frame — the bell, Follow and the episode dates arrive while
   /// the page is up, as they do from the real TMDB.

@@ -65,9 +65,6 @@ struct SearchView: View {
     _catalog = StateObject(wrappedValue: catalog())
   }
 
-  /// Enough empty posters to sketch a couple of rows before the page arrives.
-  private static let placeholderCount = 12
-
   var body: some View {
 #if os(tvOS)
     if FeatureFlags.tvUIKitSearch {
@@ -714,7 +711,7 @@ struct SearchView: View {
                 openURL: { openURL($0) }
               )
             },
-            placeholderCount: showsPlaceholders ? Self.placeholderCount : 0,
+            showsSkeleton: showsPlaceholders,
             emptyMessage: showsEmptyMessage ? "No Results" : nil,
             emptyAction: catalog.filter.hasActiveFilters
               ? (title: "Clear All Filters", action: { catalog.clearFilters() }) : nil,
@@ -737,6 +734,7 @@ struct SearchView: View {
         if catalog.searchField != field { catalog.updateSearchField(field) }
       }
       .navigationTitle("Search")
+      .macToolbarBacking()
 #elseif os(iOS) || os(visionOS)
       // While the field is in use: searching, the bar's toolbar with its Filters button is gone
       // with the large title (Sasha 2026-12-13: «Пилюли под полем ввода когда запрос, сверху

@@ -296,7 +296,7 @@ final class HomeFeed {
       return nil
     case .capsules(let section, let capsules):
       // The lines of tags further down are other ones than the first.
-      let title = section == .themes && !entry.isFirstThemes ? "HomeFeed_OtherIdeas" : section.titleKey
+      let title = section == .themes && !entry.isFirstThemes ? "HomeFeed_OtherThemes" : section.titleKey
       let row = MediaRow(id: entry.id, title: title.localized, cards: [],
                          destination: Route.homePlace(.section(section)), places: .capsules(capsules.map(\.link)))
       return PlacesRow(kind: entry.kind, row: row, capsules: capsules)

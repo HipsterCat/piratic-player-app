@@ -64,6 +64,7 @@ struct RouteStack<Content: View>: View {
         .tvNavigationZoom()
 #endif
     }
+    .reportsGridViewport()
 #if os(macOS)
     // Made anew when the split view emptied it on a switch of places (`arrivingTab`).
     .id(navigationState.refusedPops)

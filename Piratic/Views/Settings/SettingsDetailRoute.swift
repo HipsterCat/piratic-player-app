@@ -16,6 +16,10 @@ enum SettingsDetailRoute: Hashable {
   /// Not DEBUG-only on purpose: the launches worth reading a log for happen on a real
   /// Apple TV running a TestFlight build, with no Xcode attached.
   case networkLog
+#if os(macOS)
+  /// One request of the log, by Pulse's task id.
+  case networkRequest(UUID)
+#endif
   case diagnosticReports
   case diagnosticReport(URL)
   /// Every `FeatureFlag`, switchable — in TestFlight builds too, which is where a flag

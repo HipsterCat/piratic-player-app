@@ -100,8 +100,7 @@ final class LibraryModel: ObservableObject {
   }
 
   private var currentLocalBookmarkCount: Int {
-    let store = LocalBookmarkStore.shared
-    return isGuest ? store.bookmarks.count : store.bookmarksWhileSignedIn.count
+    isGuest ? LocalBookmarkStore.shared.bookmarks.count : LocalBookmarkHome.deviceCount
   }
 
   private func localBookmarksChanged() {

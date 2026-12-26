@@ -59,9 +59,7 @@ struct CollectionDetailView: View {
     tvCatalog
       .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
 #else
-    if model.items.isEmpty && model.isLoading {
-      LoadingIndicatorView()
-    } else if model.items.isEmpty && model.loadFailed {
+    if model.items.isEmpty && model.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: model.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
@@ -69,7 +67,7 @@ struct CollectionDetailView: View {
                       onRetry: {
         Task { await model.fetch() }
       })
-    } else if model.items.isEmpty {
+    } else if model.items.isEmpty && !model.isLoading {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else {
       ContentItemsListView(
@@ -84,6 +82,7 @@ struct CollectionDetailView: View {
             openURL: { openURL($0) }
           )
         },
+        showsSkeleton: model.items.isEmpty,
         // The whole collection arrives in one page, so the count is its size.
         footer: Text("Collection.TitleCount \(model.items.count)")
       ) {

@@ -198,6 +198,7 @@ Internals and history: [docs/engineering/detail-page.md](docs/engineering/detail
 - Glass samples what is behind it; a flat page fill degrades it to a slab.
 - Navigation bar and tab bar are the system's: system `TabView` (adaptive on iPad), no hiding, no
   custom bar over content, no material stacked behind a page to "help" it.
+  One exception (Sasha, 2026-12-27): `MacToolbarBacking`, the fade under the Mac's window toolbar.
   `backgroundExtensionEffect` as shell chrome is banned.
 - A background change is a fixed backdrop state plus a system material, checked in light **and**
   dark. tvOS has no `systemBackground`.
@@ -223,6 +224,8 @@ Internals and history: [docs/engineering/detail-page.md](docs/engineering/detail
   `BookmarkMembershipStore` + `BookmarkFoldersStore`; watching lists share `WatchingListCache`
   (memory TTL, coalesce; invalidate on mark/follow/hide and playback end — not progress ticks).
   No other cache. Local optimistic writes win until the server contradicts them.
+- **A page asks for what its window shows** (`GridScreenful`, `GridViewport`), never a typed-in
+  number; CI checks ([data.md](docs/engineering/data.md#how-much-a-page-asks-for)).
 - A detail page fetches no bookmark list — membership is on the item payload.
 - A `nolinks` payload still lists `files` without URLs: ask `hasPlayableURL`, never assume one.
 - tvOS purges `Caches/` when the app is not running — lean on in-memory TTLs.

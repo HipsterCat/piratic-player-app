@@ -47,9 +47,7 @@ struct ShortcutItemsView: View {
 
   @ViewBuilder
   private var content: some View {
-    if catalog.items.isEmpty && catalog.isLoading {
-      LoadingIndicatorView()
-    } else if catalog.items.isEmpty && catalog.loadFailed {
+    if catalog.items.isEmpty && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
@@ -57,7 +55,7 @@ struct ShortcutItemsView: View {
                       onRetry: {
         catalog.refresh()
       })
-    } else if catalog.items.isEmpty {
+    } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       grid
@@ -81,6 +79,7 @@ struct ShortcutItemsView: View {
           openURL: { openURL($0) }
         )
       },
+      showsSkeleton: !catalog.hasLoaded,
       pagination: catalog.paginationState,
       onRetryPagination: {
         catalog.retryPagination()
@@ -204,15 +203,13 @@ struct FilteredShelfView: View {
 #else
   @ViewBuilder
   private var content: some View {
-    if catalog.items.isEmpty && catalog.isLoading {
-      LoadingIndicatorView()
-    } else if catalog.items.isEmpty && catalog.loadFailed {
+    if catalog.items.isEmpty && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { catalog.refresh() })
-    } else if catalog.items.isEmpty {
+    } else if catalog.items.isEmpty && catalog.hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack", takesFocus: true)
     } else {
       ContentItemsListView(
@@ -231,6 +228,7 @@ struct FilteredShelfView: View {
             openURL: { openURL($0) }
           )
         },
+        showsSkeleton: !catalog.hasLoaded,
         pagination: catalog.paginationState,
         onRetryPagination: { catalog.retryPagination() }
       )
@@ -284,7 +282,10 @@ final class FilteredShelfCatalog: ObservableObject {
   private let shortcut: MediaShortcut?
   private let itemsService: VideoContentService
   private let errorHandler: ErrorHandler
-  private let perPage: Int
+  /// As many titles as the window shows and a row more (`GridScreenful`). Taken with the
+  /// list's first request and kept: with one that changed on the way, the pages after it
+  /// could only be small ones (`page(forOffset:maxPerPage:)`).
+  private var perPage: Int?
   private var isFetching = false
   /// How far into the server's list the grid has read; nil until the first page (or a
   /// shelf's seed) is in. Paging goes by position, not by page number: a page opened
@@ -315,7 +316,6 @@ final class FilteredShelfCatalog: ObservableObject {
     self.shortcut = shortcut
     self.itemsService = itemsService
     self.errorHandler = errorHandler
-    self.perPage = CatalogPageSize.grid
     if let seed, !seed.items.isEmpty {
       items = seed.items
       offset = seed.offset
@@ -350,8 +350,12 @@ final class FilteredShelfCatalog: ObservableObject {
     if isFirstPage && items.isEmpty { isLoading = true }
     defer { isLoading = false }
 
+    let largest: Int
+    if let perPage, !isFirstPage { largest = perPage } else { largest = await GridViewport.shared.pageSize() }
+    perPage = largest
+
     do {
-      let (page, size) = Self.page(forOffset: offset ?? 0, maxPerPage: perPage)
+      let (page, size) = Self.page(forOffset: offset ?? 0, maxPerPage: largest)
       let data = if let shortcut {
         try await itemsService.fetch(shortcut: shortcut, filter: filter,
                                      page: page == 1 ? nil : page, perPage: size)
@@ -1042,7 +1046,8 @@ struct GuestListView: View {
   @ViewBuilder
   private var listing: some View {
     if (cards.isEmpty && (isLoading || (!loadFailed && !reachedEnd))) || waitsForWholeList {
-      LoadingIndicatorView()
+      MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
+                         skeleton: .poster)
     } else if cards.isEmpty && loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -1269,7 +1274,8 @@ struct TrailersListView: View {
     } else if hasLoaded {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else {
-      LoadingIndicatorView()
+      MediaCardsListView(cards: [], onLoadMoreContent: { _ in }, navigationLinkProvider: { $0.id },
+                         skeleton: .landscape)
     }
   }
 #endif

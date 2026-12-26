@@ -4,10 +4,10 @@
   "platforms": ["tv"],
   "ru": [
     "В разделе «ТВ» на карточках каналов кадр передачи, а на выбранной видно, сколько уже прошло",
-    "Программа канала в плеере — карточки с кадром, названием, днём и временем передачи"
+    "Программа и каналы в плеере — карточки, на которых сразу и картинка, и название"
   ],
   "en": [
     "Channel cards in TV show the programme's picture, and the selected one shows how far it is",
-    "A channel's schedule in the player is cards with each programme's picture, name, day and time"
+    "Schedule and Channels in the player are cards with the picture and the name together"
   ]
 }
