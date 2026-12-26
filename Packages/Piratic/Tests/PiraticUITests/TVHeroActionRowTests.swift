@@ -51,16 +51,30 @@ final class TVHeroActionRowTests: XCTestCase {
     XCTAssertEqual(play.configuration?.title, "Replay")
   }
 
-  /// White labels on glass over a white page were white on white.
-  func testButtonsAreBackedOnALightPageOnly() {
+  /// On a light page the buttons wear the banner's light fill and black ink, those that come
+  /// or change there too; over a picture they are the system's glass again.
+  func testButtonsWearTheLightFillOnALightPageOnly() {
     let row = TVHeroActionRowView()
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    window.isHidden = false
+    window.addSubview(row)
+    let fill = UIColor.black.withAlphaComponent(TVRestingButtonFill.opacity(highContrast: false))
+    func filled() -> [Bool] {
+      buttons(in: row).map {
+        $0.configuration?.background.backgroundColor == fill && $0.configuration?.baseForegroundColor == .black
+      }
+    }
     row.apply([action(.play, .playPill, title: "Play")], entry: .play)
-    XCTAssertNil(buttons(in: row)[0].backing)
+    XCTAssertEqual(filled(), [false])
     row.onLightPage = true
-    row.apply([action(.play, .playPill, title: "Play"), action(.more)], entry: .play)
-    XCTAssertEqual(buttons(in: row).map { ($0.backing?.alpha ?? 0) > 0.5 }, [true, true])
+    XCTAssertEqual(filled(), [true])
+    row.apply([action(.play, .playPill, title: "Resume"), action(.more)], entry: .play)
+    row.updateTraitsIfNeeded()
+    XCTAssertEqual(filled(), [true, true])
+    XCTAssertEqual(buttons(in: row)[0].configuration?.title, "Resume")
     row.onLightPage = false
-    XCTAssertEqual(buttons(in: row).map { $0.backing?.alpha }, [0, 0])
+    XCTAssertEqual(filled(), [false, false])
+    XCTAssertEqual(buttons(in: row)[0].configuration?.title, "Resume")
   }
 
   /// An open menu keeps its button: what came meanwhile is shown once it has closed.
