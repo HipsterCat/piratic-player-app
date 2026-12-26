@@ -166,6 +166,14 @@ enum SettingsMerge {
     return result
   }
 
+  /// Whether to hold back until iCloud has answered. On a device's first launch the store
+  /// is empty while it downloads, which looks just like a viewer with nothing in iCloud:
+  /// a television with old settings of its own would send them over the ones the viewer
+  /// chose elsewhere (English covers from a TV, Sasha 2026-12-26).
+  static func waitsForCloud(hasAgreed: Bool, cloudIsEmpty: Bool, cloudAnswered: Bool) -> Bool {
+    !hasAgreed && cloudIsEmpty && !cloudAnswered
+  }
+
   /// Property-list equality, which is what both stores hold.
   static func same(_ lhs: Any?, _ rhs: Any?) -> Bool {
     switch (lhs, rhs) {
@@ -209,6 +217,10 @@ final class SettingsCloudSync {
   @ObservationIgnored private var observers: [NSObjectProtocol] = []
   @ObservationIgnored private var pendingLocalSync: Task<Void, Never>?
   @ObservationIgnored private var isApplying = false
+  /// iCloud sent something, or was given `firstAnswerWait` to.
+  @ObservationIgnored private var cloudAnswered = false
+  @ObservationIgnored private var firstAnswer: Task<Void, Never>?
+  private static let firstAnswerWait: Duration = .seconds(60)
   @ObservationIgnored private var started = false
 
   init(defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier,
@@ -292,6 +304,12 @@ final class SettingsCloudSync {
       remote[setting] = value
     }
     let base = (defaults.dictionary(forKey: Self.baseKey) ?? [:]).filter { SyncedSettings.includes($0.key) }
+
+    if SettingsMerge.waitsForCloud(hasAgreed: !base.isEmpty, cloudIsEmpty: remote.isEmpty,
+                                   cloudAnswered: cloudAnswered) {
+      waitForFirstAnswer()
+      return
+    }
 
     var result = SettingsMerge.merge(local: local, cloud: remote, base: base)
 
@@ -383,7 +401,21 @@ final class SettingsCloudSync {
     })
   }
 
+  /// Nothing after a minute: the viewer has no settings in iCloud, so this device's go there.
+  private func waitForFirstAnswer() {
+    guard firstAnswer == nil else { return }
+    firstAnswer = Task { [weak self] in
+      try? await Task.sleep(for: Self.firstAnswerWait)
+      guard !Task.isCancelled, let self else { return }
+      self.firstAnswer = nil
+      self.cloudAnswered = true
+      self.sync()
+    }
+  }
+
   private func stopObserving() {
+    firstAnswer?.cancel()
+    firstAnswer = nil
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
     observers = []
     pendingLocalSync?.cancel()
@@ -408,8 +440,12 @@ final class SettingsCloudSync {
     case NSUbiquitousKeyValueStoreAccountChange:
       // Another account's settings: nothing was agreed with it yet.
       defaults.removeObject(forKey: Self.baseKey)
+      cloudAnswered = false
       sync()
     default:
+      cloudAnswered = true
+      firstAnswer?.cancel()
+      firstAnswer = nil
       sync()
     }
   }
