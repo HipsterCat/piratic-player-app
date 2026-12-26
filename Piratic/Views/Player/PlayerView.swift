@@ -1927,6 +1927,7 @@ struct PlayerSplitCard: View {
   private let mode: WatchMode
   private let card: MediaCard
   private let keyboardID: AnyHashable
+  private let menu: (() -> [MediaCardContextEntry])?
   private let onCaption: () -> Void
 
 #if os(macOS)
@@ -1934,17 +1935,20 @@ struct PlayerSplitCard: View {
   @Environment(NavigationState.self) private var navigationState
 #endif
 
+  /// - Parameter menu: the «…» of a large episode card (`MediaCardCaptionLink`).
   init(route: any Hashable,
        item: any PlayableItem,
        mode: WatchMode,
        card: MediaCard,
        keyboardID: AnyHashable,
+       menu: (() -> [MediaCardContextEntry])? = nil,
        onCaption: @escaping () -> Void) {
     self.route = route
     self.item = item
     self.mode = mode
     self.card = card
     self.keyboardID = keyboardID
+    self.menu = menu
     self.onCaption = onCaption
   }
 
@@ -1957,8 +1961,9 @@ struct PlayerSplitCard: View {
         MediaCardView(card: card, caption: .none)
       }
       .railCardInnerControl()
-      MediaCardCaptionLink(card: card, caption: .always, isRailCell: true, action: onCaption)
+      MediaCardCaptionLink(card: card, caption: .always, isRailCell: true, menu: menu, action: onCaption)
     }
+    .episodeCardHover(card)
 #if os(macOS)
     .keyboardFocusCard(keyboardID) {
       PlaybackLauncher.shared.nextSource = launchSource

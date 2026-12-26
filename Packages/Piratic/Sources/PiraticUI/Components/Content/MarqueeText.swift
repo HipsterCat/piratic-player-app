@@ -122,7 +122,13 @@ private struct MarqueeWidthModifier: ViewModifier {
     if fillsWidth {
       content.frame(maxWidth: .infinity, alignment: alignment)
     } else {
+#if os(tvOS)
       content.fixedSize(horizontal: true, vertical: false)
+#else
+      // A Text hugs its words by itself, and still gives way where the line is short: held
+      // to its full width, a long name drew the whole caption over the next card.
+      content
+#endif
     }
   }
 }

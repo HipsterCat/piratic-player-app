@@ -5,7 +5,7 @@
 //  Every episode of the series as one list (`EpisodeBlockList`): a block per season, the
 //  rows the rail's own entries, with the rail's menus, marks and Info (Sasha, 2026-12-23,
 //  four screenshots of another app: «гвоздь программы это серии с сезонами»). A long show
-//  has its best episodes under «Лучшие», a pill beside the seasons over the rail (not in the
+//  has its best episodes under «Лучшие», a star before the seasons over the rail (not in the
 //  list: Sasha, 2026-12-25), and TMDB's specials are a folded block over the first season.
 //  iPhone, iPad and Mac.
 //
@@ -96,7 +96,7 @@ extension SeasonsRailView {
   }
 
   /// Enough episodes for «Лучшие серии» to be worth a place in the menu.
-  private var isLongShow: Bool {
+  var isLongShow: Bool {
     max(seasons.reduce(0) { $0 + $1.episodes.count }, externalMetadata.numberOfEpisodes ?? 0)
       >= EpisodeHighlights.minimumRatedForBest
   }
@@ -114,13 +114,18 @@ extension SeasonsRailView {
   /// The scores of the whole series, for the badges of seasons whose schedule is not in
   /// yet and for the best of a long show. Two cached answers.
   func loadEpisodeScores() async {
-    guard episodeScores.isEmpty || episodeServiceScores.isEmpty, let seriesEpisodeScores else { return }
+    guard episodeScores.isEmpty || episodeServiceScores.isEmpty, let seriesEpisodeScores else {
+      episodeScoresAnswered = true
+      return
+    }
     async let services = seriesServiceScores?() ?? [:]
     let scores = episodeScores.isEmpty ? await seriesEpisodeScores() : [:]
     let serviceScores = await services
     guard !Task.isCancelled else { return }
     if !scores.isEmpty { episodeScores = scores }
     if !serviceScores.isEmpty { episodeServiceScores = serviceScores }
+    // No season on the page yet: the seasons ask again when they come.
+    if !seasons.isEmpty { episodeScoresAnswered = true }
   }
 
   // MARK: Specials
@@ -387,6 +392,7 @@ extension SeasonsRailView {
   /// change places under the finger as a season's schedule comes in.
   struct BestEpisodesKey: Equatable {
     let isShown: Bool
+    let isAnswered: Bool
     let episodes: Int
     let official: Int
     let scores: Int
@@ -395,7 +401,8 @@ extension SeasonsRailView {
   }
 
   var bestEpisodesKey: BestEpisodesKey {
-    BestEpisodesKey(isShown: rail.showsBest, episodes: seasons.reduce(0) { $0 + $1.episodes.count },
+    BestEpisodesKey(isShown: showsBest, isAnswered: episodeScoresAnswered,
+                    episodes: seasons.reduce(0) { $0 + $1.episodes.count },
                     official: officialEpisodes.count, scores: episodeScores.count,
                     serviceScores: episodeServiceScores.count, preference: scoresPreference)
   }
@@ -403,11 +410,64 @@ extension SeasonsRailView {
   /// The best of a long show for the pill beside the seasons, best first; none for a short
   /// one. Kept in the rail's memory: a page opened again has the pill from its first frame.
   func updateBestEpisodes() {
-    guard !rail.showsBest, isLongShow, !(episodeScores.isEmpty && episodeServiceScores.isEmpty) else { return }
+    guard !showsBest else { return }
+    defer {
+      if episodeScoresAnswered {
+        rail.bestIsSettled = true
+        // The star was pressed before anybody knew, and there is nothing under it.
+        if rail.bestEntryIDs.isEmpty { rail.showsBest = false }
+      }
+    }
+    guard isLongShow, !(episodeScores.isEmpty && episodeServiceScores.isEmpty) else { return }
     let items = listItems(entries, chips: seasonNumbers(tabs)).filter { $0.entry.season?.number != 0 }
-    let entryIDs = Dictionary(items.map { ($0.id, $0.entry.id) }, uniquingKeysWith: { first, _ in first })
-    let best = EpisodeHighlights.best(of: Self.ranked(items)).compactMap { entryIDs[$0] }
-    if rail.bestEntryIDs != best { rail.bestEntryIDs = best }
+    let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let best = EpisodeHighlights.best(of: Self.ranked(items)).compactMap { byID[$0] }
+    rail.bestSchedules = Dictionary(best.compactMap { item in item.schedule.map { (item.entry.id, $0) } },
+                                    uniquingKeysWith: { first, _ in first })
+    let ids = best.map(\.entry.id)
+    if rail.bestEntryIDs != ids { rail.bestEntryIDs = ids }
+  }
+
+  /// The best among `entries`, as the star's menu has them stand.
+  func arrangedBest(_ entries: [RailEntry]) -> [RailEntry] {
+    let picked = Set(rail.bestEntryIDs)
+    let byID = Dictionary(entries.filter { picked.contains($0.id) }.map { ($0.id, $0) },
+                          uniquingKeysWith: { first, _ in first })
+    return rail.bestOrder.arranged(best: rail.bestEntryIDs, shuffled: rail.shuffledBestIDs, listed: entries.map(\.id))
+      .compactMap { byID[$0] }
+  }
+
+  /// The seasons whose schedule «Лучшие» still lack, and what an ask waits for: one made
+  /// before the title's metadata was in came to nothing.
+  struct BestSchedulesRequest: Equatable {
+    let seasons: [Int]
+    let knownSeasons: Int
+    let awaitsGrid: Bool
+  }
+
+  func bestSchedulesRequest(_ best: [RailEntry]) -> BestSchedulesRequest {
+    BestSchedulesRequest(seasons: seasonsWithoutSchedule(best).map(\.id),
+                         knownSeasons: externalMetadata.seasonSummaries.count, awaitsGrid: awaitsEpisodeGrid)
+  }
+
+  /// The best stand in seasons nobody scrolled to, so their dates and synopses are asked for
+  /// here (Sasha, 2026-12-26). Those seasons alone: `hydrate` opens the neighbours too.
+  func askBestSchedules(_ best: [RailEntry]) {
+    let missing = seasonsWithoutSchedule(best)
+    guard !missing.isEmpty else { return }
+    rail.hydratedSeasonIDs.formUnion(missing.map(\.id))
+    for season in missing {
+      if Self.isGapSeason(season.id), let onOfficialSeasonVisible {
+        onOfficialSeasonVisible(season.number)
+      } else {
+        onSeasonVisible?(season.number)
+      }
+    }
+  }
+
+  private func seasonsWithoutSchedule(_ best: [RailEntry]) -> [Season] {
+    var seen = Set<Int>()
+    return best.filter { $0.schedule == nil }.compactMap(\.season).filter { seen.insert($0.id).inserted }
   }
 
   // MARK: Marks
@@ -762,3 +822,41 @@ private extension String {
 }
 
 #endif
+
+/// How «Лучшие» stand in the rail: as they aired unless the star's menu says otherwise.
+enum BestEpisodesOrder: CaseIterable {
+  case episodes, rating, shuffled
+
+  var title: String {
+    switch self {
+    case .episodes: "EpisodeList_BestInOrder".localized
+    case .rating: "EpisodeList_BestByRating".localized
+    case .shuffled: "EpisodeList_BestShuffled".localized
+    }
+  }
+
+  var symbol: String {
+    switch self {
+    case .episodes: "list.number"
+    case .rating: "star"
+    case .shuffled: "shuffle"
+    }
+  }
+
+  /// - Parameters:
+  ///   - best: best first.
+  ///   - shuffled: the last shuffle; of an older set of the best, it only says what it knows.
+  ///   - listed: every episode of the rail, first to last.
+  func arranged(best: [Int], shuffled: [Int], listed: [Int]) -> [Int] {
+    switch self {
+    case .rating:
+      return best
+    case .episodes:
+      let picked = Set(best)
+      return listed.filter(picked.contains)
+    case .shuffled:
+      let (picked, known) = (Set(best), Set(shuffled))
+      return shuffled.filter(picked.contains) + best.filter { !known.contains($0) }
+    }
+  }
+}
