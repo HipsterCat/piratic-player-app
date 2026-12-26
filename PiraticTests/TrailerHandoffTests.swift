@@ -148,9 +148,10 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertNil(home.player, "Given up on a moment ago")
   }
 
-  /// The bar's buttons stand with a spinner from the start of loading.
-  func testLoadingTrailerIsPreparing() {
+  /// The bar's spinner is for a trailer that stopped while watched, not for the first loading.
+  func testFirstLoadingHasNoSpinner() {
     XCTAssertTrue(home.isPreparing)
+    XCTAssertFalse(home.isReloading)
     home.stop()
     XCTAssertFalse(home.isPreparing)
   }

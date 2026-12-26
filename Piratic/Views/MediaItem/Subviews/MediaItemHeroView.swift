@@ -33,9 +33,13 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isFrameShown: Bool = false
   /// The trailer is what the hero shows now, not the still.
   var isShowing: Bool { player != nil && isReady && isFrameShown }
-  /// On its way — loading its reserve, or loading again after a stall — with the still up:
-  /// the bar's buttons say so with a spinner (Sasha, 2026-12-26).
+  /// On its way — loading its reserve, or loading again after a stall — with the still up.
   var isPreparing: Bool { player != nil && !isShowing && !isExpanded && !isFrameOverdue }
+  /// Someone was watching it and it stopped: the bar's buttons stay, with a spinner. One not
+  /// seen yet is only the still, no buttons and no spinner (Sasha, 2026-12-26).
+  var isReloading: Bool { isStalled && isPreparing }
+  /// Stopped with its picture on screen, and not back on screen since.
+  @Published private(set) var isStalled = false
   /// Ready, but no frame came (`AmbientTrailerReserve.framePatience`).
   @Published private(set) var isFrameOverdue = false
   /// Loads the reserve, then watches that the picture keeps moving.
@@ -286,6 +290,7 @@ final class TrailerPreviewModel: ObservableObject {
     alternatives = other.alternatives
     loadingSince = other.loadingSince
     stalls = other.stalls
+    isStalled = other.isStalled
     isMuted = other.isMuted
     hasSound = other.hasSound
     // Not yet past the logo: this model does the seek, before anything shows.
@@ -735,7 +740,10 @@ final class TrailerPreviewModel: ObservableObject {
     if let passenger = Self.passenger, passenger !== self, passenger.player === player {
       passenger.teardown()
     }
+    let wasStalled = isStalled
     start(url: next.url, hasSound: next.hasSound, resumeAt: next.startAt, alternatives: alternatives)
+    // Swapped under someone who was watching: the buttons wait for the new one too.
+    if wasStalled, player != nil { isStalled = true }
   }
 
   private func nextAlternative(after url: URL?) -> HeroTrailerStream? {
@@ -773,6 +781,7 @@ final class TrailerPreviewModel: ObservableObject {
         frameless = self.isReady && !self.isFrameShown ? frameless + step : 0
         let overdue = frameless >= AmbientTrailerReserve.framePatience
         if self.isFrameOverdue != overdue { self.isFrameOverdue = overdue }
+        if self.isStalled, self.isShowing { self.isStalled = false }
         let now = player.currentTime().seconds
         let left = item.duration.seconds - now
         // On its last frame it is over, not stalled.
@@ -785,6 +794,7 @@ final class TrailerPreviewModel: ObservableObject {
         still += step
         guard still >= AmbientTrailerReserve.stallAfter else { continue }
         self.stalls += 1
+        if self.isShowing { self.isStalled = true }
         guard self.stalls <= AmbientTrailerReserve.maxStalls else {
           self.giveUp()
           return
@@ -856,6 +866,7 @@ final class TrailerPreviewModel: ObservableObject {
     reserveTask?.cancel()
     reserveTask = nil
     stalls = 0
+    if isStalled { isStalled = false }
     if isFrameOverdue { isFrameOverdue = false }
     isReady = false
     isFrameShown = false
@@ -1076,7 +1087,7 @@ struct HeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if trailer.isShowing || trailer.isPreparing, phase.isHeroOnScreen {
+      if trailer.isShowing || trailer.isReloading, phase.isHeroOnScreen {
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
       }
     }
@@ -1103,7 +1114,7 @@ struct HeroTrailerButtons: ToolbarContent {
                 systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
         }
         .help(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off")
-        .disabled(trailer.isPreparing)
+        .disabled(trailer.isReloading)
       }
       Button {
         TrailerFullScreenPresenter.present(trailer)
@@ -1111,14 +1122,14 @@ struct HeroTrailerButtons: ToolbarContent {
 #if os(macOS)
         // The glyph keeps its place under the spinner, so neither button moves.
         Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-          .opacity(trailer.isPreparing ? 0 : 1)
+          .opacity(trailer.isReloading ? 0 : 1)
           .overlay {
-            if trailer.isPreparing { ProgressView().controlSize(.small) }
+            if trailer.isReloading { ProgressView().controlSize(.small) }
           }
 #else
         // iOS's bar takes only the image out of a label and drops what is drawn over it, so
         // there the spinner is the label; the bar keeps its button one size.
-        if trailer.isPreparing {
+        if trailer.isReloading {
           ProgressView().accessibilityLabel("Full Screen")
         } else {
           Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
@@ -1126,7 +1137,7 @@ struct HeroTrailerButtons: ToolbarContent {
 #endif
       }
       .help("Full Screen")
-      .disabled(trailer.isPreparing)
+      .disabled(trailer.isReloading)
     }
 #if !os(visionOS)
     ToolbarSpacer(.fixed, placement: placement)

@@ -105,11 +105,11 @@ final class TVPosterCoverTests: XCTestCase {
 
   // MARK: Captions follow the shape
 
-  /// A rail names no cover and a grid names every one (Sasha, 2026-10-06) — whatever the call
-  /// site says nothing about.
-  func testRailsHaveNoCaptionsAndGridsNameEveryCover() {
+  /// A rail names the focused cover (Sasha, 2026-12-26) and a grid names every one — whatever
+  /// the call site says nothing about.
+  func testRailsNameTheFocusedCoverAndGridsNameEveryCover() {
     let card = MediaCard(id: 1, posterURL: "", title: "A")
-    XCTAssertEqual(TVPageSection.posters(id: "r", title: nil, cards: [card]).caption, .never)
+    XCTAssertEqual(TVPageSection.posters(id: "r", title: nil, cards: [card]).caption, .onFocus)
     XCTAssertEqual(TVPageSection.posters(id: "g", title: nil, flow: .grid, cards: [card]).caption, .always)
     XCTAssertEqual(TVPageSection.posters(id: "s", title: nil, caption: .always, cards: [card]).caption, .always,
                    "search's shelves say so themselves")
@@ -141,7 +141,7 @@ final class TVPosterCoverTests: XCTestCase {
                    EpisodesLeftText(3)?.formatted(), "what is left beats the year")
     XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: caughtUp, caption: .always))
     XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: bare, caption: .always))
-    XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: followed, caption: .never), "a rail has no caption")
+    XCTAssertNil(TVPageLockupPosterCell.posterSubtitle(for: followed, caption: .onFocus), "a rail says the name alone")
   }
 
   // MARK: The caption under a cover
@@ -159,6 +159,84 @@ final class TVPosterCoverTests: XCTestCase {
     XCTAssertEqual(captioned.artSize, bare.artSize)
     XCTAssertEqual(captioned.posterContentSize, bare.posterContentSize)
     XCTAssertEqual(bare.captionHeight, 0)
+  }
+
+  /// The name of a rail's focused cover costs the page nothing: the envelope is a bare cover's,
+  /// and the line under the grown cover ends above the next row's title.
+  func testANameOnFocusTakesNoRoomAndFitsTheGapUnderTheRow() async throws {
+    let bare = try await measuredRecipe(caption: .never)
+    let (cells, recipe) = try await row(caption: .onFocus)
+    XCTAssertEqual(recipe, bare)
+    let line = TVPageCaptionView.lineHeight(category: TVPageCellMetrics.contentSizeCategory)
+    for (cell, entry) in zip(cells, entries) {
+      let caption = cell.captionView
+      XCTAssertFalse(caption.isHidden, entry.title)
+      XCTAssertEqual(caption.alpha, 0, "\(entry.title): there at rest")
+      XCTAssertEqual(caption.titleText, entry.title)
+      XCTAssertNil(caption.detailText, entry.title)
+      XCTAssertEqual(caption.bounds.height, line, accuracy: 0.5, entry.title)
+      let artBottom = recipe.artInsets.top + recipe.artSize.height
+      XCTAssertEqual(caption.frame.minY, artBottom + TVPageLockupPosterCell.footerGap, accuracy: 1, entry.title)
+      caption.setFocusedLook(drop: cell.focusDrop)
+      XCTAssertLessThanOrEqual(caption.frame.maxY, artBottom + TVHIGGrid.titledRowGap, "\(entry.title): on the next title")
+      cell.removeFromSuperview()
+    }
+    XCTAssertEqual(TVPageLayout.rowGapUnderCovers(focusDrop: recipe.focusDrop), TVHIGGrid.titledRowGap)
+  }
+
+  /// Settings › Appearance › Posters: other words in the same places, the poster as it was.
+  func testTheViewersLookChangesWordsNotSizes() async throws {
+    let recipe = try await measuredRecipe(caption: .onFocus)
+    let rated = MediaCard(id: 1, posterURL: "", title: "A", year: 2019)
+      .withScores(MediaScores(imdb: 8.4, imdbVotes: 900, kinopoisk: 8.1, kinopoiskVotes: 500))
+    let unrated = MediaCard(id: 2, posterURL: "", title: "B", year: 2019)
+    let cell = TVPageLockupPosterCell(frame: CGRect(origin: CGPoint(x: 100, y: 100), size: recipe.itemSize))
+    window.addSubview(cell)
+    defer { cell.removeFromSuperview() }
+
+    cell.configure(card: rated, recipe: recipe, caption: .onFocus,
+                   look: TVPosterLook(caption: .scores, captionMoment: .always, badge: .star, badgeMoment: .always))
+    window.layoutIfNeeded()
+    let lockup = cell.posterView.frame
+    XCTAssertTrue(cell.captionView.titleText?.contains("8.4") == true, cell.captionView.titleText ?? "nil")
+    XCTAssertTrue(cell.captionView.titleText?.contains("8.1") == true, cell.captionView.titleText ?? "nil")
+    XCTAssertEqual(cell.captionView.alpha, 1, "asked for at rest too")
+    XCTAssertEqual(cell.ratingChip.alpha, 1)
+    XCTAssertFalse(cell.ratingChip.isHidden)
+    cell.resetStaleFocusAppearance()
+    XCTAssertEqual(cell.captionView.alpha, 1, "the focus passed by")
+
+    cell.configure(card: unrated, recipe: recipe, caption: .onFocus,
+                   look: TVPosterLook(caption: .scores, badge: .scores))
+    XCTAssertEqual(cell.captionView.titleText, "B", "no scores: the name")
+    XCTAssertEqual(cell.captionView.alpha, 0)
+    XCTAssertTrue(cell.ratingChip.isHidden, "an empty plate")
+
+    cell.configure(card: rated, recipe: recipe, caption: .onFocus, look: TVPosterLook(caption: .none, badge: .scores))
+    XCTAssertTrue(cell.captionView.isHidden)
+    XCTAssertFalse(cell.ratingChip.isHidden)
+    XCTAssertEqual(cell.ratingChip.alpha, 0, "waits for the focus")
+
+    cell.configure(card: rated, recipe: recipe, caption: .onFocus, look: TVPosterLook())
+    window.layoutIfNeeded()
+    XCTAssertEqual(cell.captionView.titleText, "A")
+    XCTAssertTrue(cell.ratingChip.isHidden)
+    XCTAssertEqual(cell.posterView.frame, lockup)
+  }
+
+  /// A grid keeps its names; the scores take the year's line, not the episode count's.
+  func testScoresInAGridTakeTheYearsLine() async throws {
+    let recipe = try await measuredRecipe(caption: .always)
+    let scores = MediaScores(imdb: 8.4, imdbVotes: 900)
+    let cell = TVPageLockupPosterCell(frame: CGRect(origin: .zero, size: recipe.itemSize))
+    let look = TVPosterLook(caption: .scores)
+    cell.configure(card: MediaCard(id: 1, posterURL: "", title: "A", year: 2019).withScores(scores),
+                   recipe: recipe, caption: .always, look: look)
+    XCTAssertEqual(cell.captionView.titleText, "A")
+    XCTAssertTrue(cell.captionView.detailText?.contains("8.4") == true)
+    cell.configure(card: MediaCard(id: 2, posterURL: "", title: "B", year: 2019, unwatchedEpisodes: 3).withScores(scores),
+                   recipe: recipe, caption: .always, look: look)
+    XCTAssertEqual(cell.captionView.detailText, EpisodesLeftText(3)?.formatted())
   }
 
   /// A person's titles say the part under the year: one line more, the cover as it was.
