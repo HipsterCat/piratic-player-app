@@ -82,13 +82,16 @@ final class TVMenuBackUITests: XCTestCase {
       XCTAssertTrue(grid.waitForExistence(timeout: 30), "\(page.name) never opened")
       Thread.sleep(forTimeInterval: 2)
       let focused = grid.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
-      let start = grid.cells[focused.identifier].firstMatch
+      XCTAssertTrue(focused.exists, "\(page.name): nothing on the page has focus\n\(focusDescription(app))")
+      let start = grid.descendants(matching: .any)[focused.identifier].firstMatch
+      XCTAssertTrue(start.exists, "\(page.name): the first focused card cannot be found again")
       for _ in 0..<3 {
         XCUIRemote.shared.press(.down)
         Thread.sleep(forTimeInterval: 0.8)
       }
       try shoot(app, name: "pushed-\(page.name)-deep")
-      // On the top row Menu always went back: the test says nothing from there.
+      // On the top row Menu always went back: the test says nothing from there. A first card
+      // that is gone has scrolled off.
       XCTAssertTrue(focused.exists && (!start.exists || start.frame.maxY <= focused.frame.minY),
                     "\(page.name): focus is not below the first row\n\(focusDescription(app))")
       XCUIRemote.shared.press(.menu)
