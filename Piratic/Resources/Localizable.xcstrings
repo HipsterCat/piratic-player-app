@@ -20406,6 +20406,23 @@
         }
       }
     },
+    "MediaItem_EpisodeComments" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comments"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Комментарии"
+          }
+        }
+      }
+    },
     "MediaItem_EpisodeLead" : {
       "comment" : "Bold lead of the hero synopsis: episode number and name",
       "extractionState" : "manual",
@@ -21379,23 +21396,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Все комментарии на MyShows"
-          }
-        }
-      }
-    },
-    "MediaItem_MyShowsComments" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MyShows comments"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Комментарии MyShows"
           }
         }
       }
@@ -22893,23 +22893,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Разметки пока нет: плеер ничего не предложит пропустить."
-          }
-        }
-      }
-    },
-    "MediaItem_Soap4meComments" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "soap4.me comments"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Комментарии soap4.me"
           }
         }
       }
