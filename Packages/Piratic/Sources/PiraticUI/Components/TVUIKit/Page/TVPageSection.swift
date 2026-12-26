@@ -294,6 +294,8 @@ public struct TVPageTile: Identifiable, Hashable {
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
   public let fanID: Int?
+  /// A service's card: its mark on its colour and a grid of covers, instead of the tint and glyph.
+  public let brand: TVUIKitMediaItem.Brand?
   /// The line under a collection's name: its size, views, saves.
   public let facts: [TVPageFact]
 
@@ -301,8 +303,9 @@ public struct TVPageTile: Identifiable, Hashable {
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
               focusedTitle: String? = nil, subtitle: String? = nil,
               subtitleOnFocus: Bool = false, liveBadge: String? = nil, fanID: Int? = nil,
-              facts: [TVPageFact] = []) {
+              brand: TVUIKitMediaItem.Brand? = nil, facts: [TVPageFact] = []) {
     self.id = id
+    self.brand = brand
     self.facts = facts
     self.fanID = fanID
     self.liveBadge = liveBadge
@@ -379,6 +382,7 @@ public extension TVUIKitMediaItem {
               detailOnFocus: tile.subtitleOnFocus,
               accessibilityID: "piratic.tile.\(tile.id)")
     fanID = tile.fanID
+    brand = tile.brand
     drawsOwnCaption = tile.fanID != nil
     facts = tile.facts
     if !tile.facts.isEmpty { spokenDetail = tile.facts.spoken }

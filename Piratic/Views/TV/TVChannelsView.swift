@@ -678,11 +678,7 @@ struct ChannelTile: View {
           TVLiveBadge().padding(8).transition(.opacity)
         }
       }
-      .overlay {
-        // The horizontal cards' pointer affordance (`MediaCardView.artworkBox`).
-        Color.black.opacity(isEngaged ? 0.1 : 0)
-          .allowsHitTesting(false)
-      }
+      .overlay { CardHoverShade(isEngaged: isEngaged) }
 #if os(macOS)
       .overlay(alignment: .bottomLeading) {
         // Hover / focus: how far the programme is, as «Продолжить» shows how far a film is

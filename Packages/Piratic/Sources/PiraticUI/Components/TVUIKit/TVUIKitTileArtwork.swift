@@ -230,19 +230,30 @@ public enum TVUIKitTileArtwork {
     }
   }
 
-  /// A service's mark on a deep wash of its own colour: the plate a channel's card has, given
-  /// by the page instead of read off the mark, whose own plate for a colourful one is near
-  /// white and glared on the dark page (Sasha, 2026-12-26). A one-colour mark is drawn white.
-  public static func mark(_ image: UIImage, onWash tint: UIColor) -> UIImage {
-    let mark = image.renderingMode == .alwaysTemplate
-      ? image.withTintColor(.white, renderingMode: .alwaysOriginal) : image
-    let plate = wide(tint: tint, symbol: nil, style: .gradient)
-    let frame = ChannelLogoPlate.markFrame(for: mark.size, in: wideSize)
-    return render(size: wideSize) { _ in
-      UIColor.black.setFill()
-      UIRectFill(CGRect(origin: .zero, size: wideSize))
-      plate.draw(in: CGRect(origin: .zero, size: wideSize))
-      mark.draw(in: frame)
+  /// A service's card (`BrandPlate`), as `BrandPlateView` draws it elsewhere. A cover still on
+  /// its way is a grey card in its place.
+  static func brandPlate(_ plate: BrandPlate, covers: [UIImage?], traits: UITraitCollection) -> UIImage {
+    let palette = TVUIKitCollectionFan.Palette(traits: traits)
+    let layout = plate.layout(in: wideSize, covers: covers.count)
+    let colors = plate.wash(isDark: traits.userInterfaceStyle == .dark).colors.map { UIColor($0).cgColor }
+    let source = UIImage(named: plate.mark, in: .module, compatibleWith: traits)
+    let mark = source?.renderingMode == .alwaysTemplate
+      ? source?.withTintColor(.white, renderingMode: .alwaysOriginal) : source
+    return render(size: wideSize) { context in
+      if let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray,
+                                   locations: [0, 1]) {
+        context.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: wideSize.width, y: wideSize.height),
+                                   options: [])
+      }
+      if let mark { TVUIKitCollectionFan.draw(mark, aspectFitIn: layout.mark) }
+      for (cover, frame) in zip(covers, layout.covers) {
+        context.saveGState()
+        UIBezierPath(roundedRect: frame, cornerRadius: max(4, frame.width * 0.06)).addClip()
+        (cover == nil ? palette.placeholderCard : palette.card).setFill()
+        UIRectFill(frame)
+        if let cover { TVUIKitCollectionFan.draw(cover, aspectFillIn: frame) }
+        context.restoreGState()
+      }
     }
   }
 

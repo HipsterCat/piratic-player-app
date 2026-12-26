@@ -120,7 +120,7 @@ public enum TVUIKitCollectionFan {
     case .covers(let ladders):
       let ladders = Array(ladders.prefix(3))
       guard !ladders.isEmpty else { return nil }
-      let covers = await loadCovers(ladders)
+      let covers = await loadCovers(ladders, size: posterSize)
       guard !Task.isCancelled else { return nil }
       // A cover that missed the wait or failed is not kept: the next visit draws the fan
       // again, from the image cache by then.
@@ -168,8 +168,7 @@ public enum TVUIKitCollectionFan {
   /// Each ladder's first picture that loads, in order; nil where every rung failed or the
   /// wait ran out. Late covers keep loading into the image cache for the next visit.
   @MainActor
-  private static func loadCovers(_ ladders: [[URL]]) async -> [UIImage?] {
-    let size = posterSize
+  static func loadCovers(_ ladders: [[URL]], size: CGSize) async -> [UIImage?] {
     // Each cover reports its index when it settles; the wait ends at the last one or at
     // `patience`, whichever is first. Unstructured, on the main actor like
     // `TVUIKitRemoteImage`: a cover that misses the wait is not cancelled, it finishes
@@ -308,7 +307,7 @@ public enum TVUIKitCollectionFan {
     symbol.draw(at: origin)
   }
 
-  private static func draw(_ image: UIImage, aspectFillIn rect: CGRect) {
+  static func draw(_ image: UIImage, aspectFillIn rect: CGRect) {
     guard image.size.width > 0, image.size.height > 0 else { return }
     let scale = max(rect.width / image.size.width, rect.height / image.size.height)
     let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
@@ -316,7 +315,7 @@ public enum TVUIKitCollectionFan {
                           width: size.width, height: size.height))
   }
 
-  private static func draw(_ image: UIImage, aspectFitIn rect: CGRect) {
+  static func draw(_ image: UIImage, aspectFitIn rect: CGRect) {
     guard image.size.width > 0, image.size.height > 0 else { return }
     let scale = min(rect.width / image.size.width, rect.height / image.size.height)
     let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)

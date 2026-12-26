@@ -90,6 +90,11 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   services, studios and people open whole on a page of their own (`HomeSectionView`): the tags by genre,
   the others with more than the row holds. A row of studios alone does
   not say «Студия» under each.
-- The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`). On Apple TV a service's
-  card is its mark on a deep wash of its colour (`ServicePage.plate`), as a channel's is, never white.
+- The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`).
+- A service's card is its large mark on its own colour, as the streaming services' cards are, with a
+  small grid of six covers beside it (`BrandPlate`, one layout for all platforms; Sasha, 2026-12-26).
+  Muted in dark. Without covers (Кинопаб with no account) the mark stands in the middle. Under the
+  pointer both kinds of card darken as posters and stills do (`CardHoverShade`).
+- No year in a row's name unless the row filters by it: Rotten Tomatoes' «Best of 2026» goes by US
+  releases, so a fifth of it is dated 2025 on our cards. That row is «Критики в восторге».
 - iOS 26 draws all rows of a page at once, so there the feed stops at 60.

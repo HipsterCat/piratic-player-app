@@ -1511,10 +1511,9 @@ public struct MediaCardView: View {
         // Not on a landscape card with nothing to play (an episode not out, or not on
         // kino.pub): the dim is the play affordance there (Sasha, 2026-10-30). A «Календарь»
         // card opens its title, as a poster does, and answers the pointer the same way.
-        Color.black.opacity(card.usesStillChrome && !playsOnSelect && card.release == nil ? 0
-                            : (isEngaged && !card.isWatched && dimsWatchedArtwork) ? 0.1
-                            : (isEngaged && !dimsWatchedArtwork) ? 0.1 : 0)
-        .allowsHitTesting(false)
+        CardHoverShade(isEngaged: isEngaged
+                       && (!card.usesStillChrome || playsOnSelect || card.release != nil)
+                       && (!dimsWatchedArtwork || !card.isWatched))
 #endif
 
       // The press is loading its stream: Play's own circle spins (the app's

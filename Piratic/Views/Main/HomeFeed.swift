@@ -346,7 +346,7 @@ final class HomeFeed {
       let cards = page == .kinopub
         ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
         : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
-      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && !isSignedIn)
+      return Service(page: page, cards: Array(cards.prefix(BrandPlate.coverCount)), needsConnecting: page == .kinopub && !isSignedIn)
     }
   }
 
