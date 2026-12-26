@@ -306,7 +306,12 @@ final class TVChannelsUITests: XCTestCase {
     try shoot("tabs-5-channels")
     tap(.down)
     tap(.right)
+    let channel = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true",
+                                                 "piratic.tile.")).firstMatch
+    XCTAssertTrue(channel.exists, "Down did not reach the channels: \(focusedDescription)")
     try shoot("tabs-6-channels-focused")
+    tap(.up)
+    XCTAssertFalse(channel.exists, "Up did not leave the channels: \(focusedDescription)")
     XCTAssertEqual(app.state, .runningForeground)
   }
 

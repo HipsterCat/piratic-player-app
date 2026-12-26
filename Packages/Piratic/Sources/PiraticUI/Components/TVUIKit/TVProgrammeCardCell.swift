@@ -3,8 +3,8 @@
 //  TVProgrammeCardCell.swift
 //  PiraticUI
 //
-//  A programme in the live player's Schedule: the picture with its name and hours under it,
-//  all on one card, as the system player's own Chapters are drawn (Sasha, 2026-12-26). Words
+//  A programme in the live player's Schedule, or a channel in its Channels: the picture with
+//  the name and the hours (or the channel) under it, all on one card, as the system player's own Chapters are drawn (Sasha, 2026-12-26). Words
 //  loose over the video were lost on a white frame.
 //
 //  **Apple API limitation:** AVKit draws its chapter cards only for
@@ -27,7 +27,8 @@ final class TVProgrammeCardCell: UICollectionViewCell {
   private let picture = UIImageView()
   private let overlay = TVUIKitMediaItemOverlayView()
   private let titleLabel = UILabel()
-  private let timeLabel = UILabel()
+  /// The hours, or the channel's name.
+  private let detailLabel = UILabel()
   /// Round the card of what is on now, at rest.
   private let nowRing = UIView()
 
@@ -66,11 +67,11 @@ final class TVProgrammeCardCell: UICollectionViewCell {
     picture.contentMode = .scaleAspectFill
     picture.clipsToBounds = true
     titleLabel.font = TVPageFonts.font(.caption1, weight: .medium)
-    timeLabel.font = TVPageFonts.font(.caption2, weight: .regular)
+    detailLabel.font = TVPageFonts.font(.caption2, weight: .regular)
     titleLabel.enablesMarqueeWhenAncestorFocused = true
-    timeLabel.adjustsFontSizeToFitWidth = true
-    timeLabel.minimumScaleFactor = 0.75
-    for view in [plate, picture, overlay, titleLabel, timeLabel] { content.addSubview(view) }
+    detailLabel.adjustsFontSizeToFitWidth = true
+    detailLabel.minimumScaleFactor = 0.75
+    for view in [plate, picture, overlay, titleLabel, detailLabel] { content.addSubview(view) }
     content.onLayout = { [weak self] in self?.layoutContent(in: $0) }
     content.translatesAutoresizingMaskIntoConstraints = false
     host.addSubview(content)
@@ -94,12 +95,23 @@ final class TVProgrammeCardCell: UICollectionViewCell {
     accessibilityIdentifier = item.accessibilityID ?? "piratic.rail.item.\(item.id)"
     accessibilityLabel = [item.caption, item.timeLabel, item.spokenDetail].compactMap { $0 }.joined(separator: ", ")
     titleLabel.text = item.caption
-    timeLabel.text = item.timeLabel
-    overlay.apply(status: item.status, timeLabel: nil, broadcast: item.broadcast, showsTime: false)
+    detailLabel.text = item.timeLabel ?? item.detail
+    drawOverlay()
     nowRing.isHidden = !item.isNowPlaying
+    content.setNeedsLayout()
     guard previous?.id != item.id || previous?.overPictureURL != item.overPictureURL
       || previous?.imageURL != item.imageURL else { return }
     loadPicture(for: item)
+  }
+
+  private var looksFocused = false
+
+  /// LIVE always; in focus Play and the bar, where the item has them.
+  private func drawOverlay() {
+    guard let item else { return }
+    overlay.apply(status: item.status, timeLabel: nil, broadcast: item.broadcast, showsTime: looksFocused)
+    overlay.applyFocusGlyph(item.focusGlyph, focused: looksFocused)
+    overlay.applyFocusShade(looksFocused && item.focusGlyph == .play)
   }
 
   // MARK: Picture
@@ -178,11 +190,11 @@ final class TVProgrammeCardCell: UICollectionViewCell {
     picture.frame = CGRect(x: 0, y: 0, width: bounds.width, height: (bounds.width / Self.pictureAspect).rounded())
     overlay.frame = picture.frame
     let titleHeight = titleLabel.font.linePitch
-    let timeHeight = timeLabel.font.linePitch
+    let detailHeight = detailLabel.text == nil ? 0 : detailLabel.font.linePitch
     let width = bounds.width - Self.padding * 2
-    let top = picture.frame.maxY + max((bounds.height - picture.frame.maxY - titleHeight - timeHeight) / 2, 0)
+    let top = picture.frame.maxY + max((bounds.height - picture.frame.maxY - titleHeight - detailHeight) / 2, 0)
     titleLabel.frame = CGRect(x: Self.padding, y: top.rounded(), width: width, height: titleHeight)
-    timeLabel.frame = CGRect(x: Self.padding, y: titleLabel.frame.maxY, width: width, height: timeHeight)
+    detailLabel.frame = CGRect(x: Self.padding, y: titleLabel.frame.maxY, width: width, height: detailHeight)
   }
 
   // MARK: Focus
@@ -199,10 +211,12 @@ final class TVProgrammeCardCell: UICollectionViewCell {
 
   /// Colour only: light words on the dark plate at rest, dark on the system's white in focus.
   private func applyFocusLook(_ focused: Bool) {
+    looksFocused = focused
+    drawOverlay()
     plate.alpha = focused ? 0 : 1
     nowRing.alpha = focused ? 0 : 1
     titleLabel.textColor = focused ? .black : .white
-    timeLabel.textColor = focused ? UIColor.black.withAlphaComponent(0.6) : UIColor.white.withAlphaComponent(0.7)
+    detailLabel.textColor = focused ? UIColor.black.withAlphaComponent(0.6) : UIColor.white.withAlphaComponent(0.7)
   }
 
   override func prepareForReuse() {
