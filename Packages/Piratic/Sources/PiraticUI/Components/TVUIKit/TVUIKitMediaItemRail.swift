@@ -1297,6 +1297,20 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// can drop it; the handler only swaps the overlay glyph, never the cell.
   private var launchingObserver: NSObjectProtocol?
 
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    // A service's card is drawn for one appearance, and a cell on screen is not configured again.
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: TVUIKitMediaItemCell, _) in
+      guard let item = cell.item, item.brand != nil,
+            cell.brandStyle != cell.traitCollection.userInterfaceStyle else { return }
+      cell.loadArtwork(for: item)
+      cell.setNeedsUpdateConfiguration()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
   /// A tile of a list still loading: the bare plate and no still configuration. The system's
   /// still lifts with any focused ancestor, and a grid of skeletons can only hold focus as a
   /// whole, so every tile of it rose at once (tvOS 26.5, 2026-12-26).

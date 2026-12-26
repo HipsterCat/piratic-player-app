@@ -55,7 +55,8 @@ public struct BrandPlate: Hashable, Sendable {
     var covers: [CGRect]
   }
 
-  /// Fewer than six covers make a narrower grid; with none the mark has the card to itself.
+  /// Fewer than six covers make a narrower grid, always a full one (of five, four are shown);
+  /// with none the mark has the card to itself.
   func layout(in size: CGSize, covers count: Int) -> Layout {
     let count = min(max(count, 0), Self.coverCount)
     let inset = size.height * 0.09
