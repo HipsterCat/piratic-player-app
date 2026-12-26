@@ -1313,6 +1313,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   func configureSkeleton() {
     isSkeleton = true
     item = nil
+    ownCaption?.isHidden = true
     accessibilityIdentifier = nil
     accessibilityLabel = nil
     updateConfiguration(using: configurationState)

@@ -77,7 +77,8 @@ public enum TVPageFlow: Hashable, Sendable {
 /// follow it. People always show their name — that is how the monogram cell is built.
 public enum TVPageCaption: Hashable, Sendable {
   /// Only under the focused card: a cover's title or a wide card's line, one line that runs when
-  /// it is long (`TVPageCaptionView`), in the air a rail already keeps under its cards: the page is laid out as with `.never` and nothing moves.
+  /// it is long (`TVPageCaptionView`), in the air a rail already keeps under its
+  /// cards: the page is laid out as with `.never` and nothing moves.
   case onFocus
   case always
   /// Always, with one more line: under a cover the part a person had in it (`MediaCard.creditRole`),
