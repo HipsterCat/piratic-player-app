@@ -153,6 +153,7 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(model.headerTitle(for: .unwatched, cards: cards),
                    UnfinishedCountText(2).formatted(),
                    "Continue is «2 недосмотрено», never the bare number")
+    XCTAssertEqual(model.headerTitle(for: .history, cards: cards), model.title(for: .history))
     XCTAssertEqual(model.headerTitle(for: .history, cards: []),
                    model.title(for: .history),
                    "with no count the section name is the one label")

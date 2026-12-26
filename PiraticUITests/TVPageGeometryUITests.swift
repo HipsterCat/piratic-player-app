@@ -843,9 +843,13 @@ final class TVPageGeometryUITests: XCTestCase {
     press(.right, wait: 2)
 
     let options = app.descendants(matching: .any)["piratic.chip.viewOptions"]
-    func labelled(_ label: String, focused: Bool = false) -> XCUIElementQuery {
-      app.descendants(matching: .any).matching(
-        NSPredicate(format: focused ? "label == %@ AND hasFocus == true" : "label == %@", label))
+    func labelled(_ label: String) -> XCUIElementQuery {
+      app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label))
+    }
+    // The menu's focused row is a cell with no label of its own; the words are inside it.
+    func rowHasFocus(_ title: String) -> Bool {
+      app.cells.matching(NSPredicate(format: "hasFocus == true"))
+        .containing(NSPredicate(format: "label == %@", title)).count > 0
     }
     func pick(_ title: String, shot: String) throws {
       press(.up, wait: 1)
@@ -854,8 +858,8 @@ final class TVPageGeometryUITests: XCTestCase {
       press(.select, wait: 1.5)
       try shoot(app, name: "lib-dates-\(shot)-menu")
       for _ in 0..<4 { press(.up, wait: 0.4) }
-      for _ in 0..<4 where labelled(title, focused: true).count == 0 { press(.down, wait: 0.6) }
-      XCTAssertGreaterThan(labelled(title, focused: true).count, 0, "never reached \(title): \(focusDescription(app))")
+      for _ in 0..<4 where !rowHasFocus(title) { press(.down, wait: 0.6) }
+      XCTAssertTrue(rowHasFocus(title), "never reached \(title): \(focusDescription(app))")
       press(.select, wait: 2)
       press(.down, wait: 1)
       try shoot(app, name: "lib-dates-\(shot)")

@@ -188,6 +188,9 @@ final class LibraryModel: ObservableObject {
         return title(for: section)
       }
       return TotalCountText(count).formatted()
+    // Ungrouped it is one list, and only the pages loaded so far could be counted.
+    case .history:
+      return title(for: section)
     default:
       return headerCount(for: section, cards: cards) ?? title(for: section)
     }
