@@ -1837,7 +1837,7 @@ public final class TVPageCollectionViewController: UIViewController {
   private func firstRowCard(in section: Int) -> UIView? {
     guard sections.indices.contains(section) else { return nil }
     guard sections[section].flow == .grid else {
-      return lastFocusedPath.flatMap { $0.section == section ? collectionView.cellForItem(at: $0) : nil }
+      return rememberedIndexPath().flatMap { $0.section == section ? collectionView.cellForItem(at: $0) : nil }
     }
     let count = min(sections[section].loadedCount, gridColumns(for: sections[section]))
     guard count > 0 else { return nil }

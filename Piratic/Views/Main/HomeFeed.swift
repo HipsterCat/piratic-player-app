@@ -26,6 +26,16 @@ final class HomeFeed {
     case studios([CatalogHub])
     case people([TitleSearch.Person])
     case channels([TVChannel])
+
+    var count: Int {
+      switch self {
+      case .services(let services): services.count
+      case .streaming(let services): services.count
+      case .studios(let hubs): hubs.count
+      case .people(let people): people.count
+      case .channels(let channels): channels.count
+      }
+    }
   }
 
   /// A service to look into: its page and the first of what is there.
@@ -242,8 +252,10 @@ final class HomeFeed {
                               places: .drawnByPage),
                 places: content)
     }
+    let current = generation
     func row(_ content: Places, of section: HomeSection) -> PlacesRow {
-      Self.sectionSeeds[section] = content
+      // An answer from before a reset is nobody's any more.
+      if current == generation { Self.sectionSeeds[section] = content }
       return row(content, title: section.titleKey, destination: .homePlace(.section(section)))
     }
     switch entry.kind {
@@ -279,21 +291,22 @@ final class HomeFeed {
     sectionSeeds[section].map { ($0, section != .studios) }
   }
 
-  /// A section of cards whole, for its own page; nil when nothing answered.
-  func whole(_ section: HomeSection, isGuest: Bool) async -> Places? {
+  /// A section of cards for its own page, and whether all of it came; nil when nothing answered.
+  func whole(_ section: HomeSection, isGuest: Bool) async -> (places: Places, isWhole: Bool)? {
     guard let lookup = metadata.catalogTitles else { return nil }
     self.isGuest = isGuest
     switch section {
     case .services:
-      return .services(await services(lookup: lookup))
+      return (.services(await services(lookup: lookup)), true)
     case .streaming:
-      return .streaming(StreamingService.all)
+      return (.streaming(StreamingService.all), true)
     case .studios:
-      let hubs = await studios(HomeFeedEntry.studios + HomeFeedEntry.moreStudios, lookup: lookup)
-      return hubs.isEmpty ? nil : .studios(hubs)
+      let wanted = HomeFeedEntry.studios + HomeFeedEntry.moreStudios
+      let hubs = await studios(wanted, lookup: lookup)
+      return hubs.isEmpty ? nil : (.studios(hubs), hubs.count == wanted.count)
     case .people:
       let people = await people(lookup: lookup)
-      return people.isEmpty ? nil : .people(people)
+      return people.isEmpty ? nil : (.people(people), true)
     case .themes, .genres, .countries, .decades:
       return nil // `HomeFeedEntry.whole`: nothing to ask for.
     }

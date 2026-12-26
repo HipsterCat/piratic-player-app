@@ -166,7 +166,8 @@ public struct MediaCapsuleLink: View {
           .accessibilityHidden(true)
         Text(verbatim: capsule.title)
       }
-      .fixedSize()
+      // Its own width in a rail; wrapped where a page's line is narrower (large text).
+      .fixedSize(horizontal: false, vertical: true)
     }
     .buttonStyle(MediaCapsuleStyle())
   }

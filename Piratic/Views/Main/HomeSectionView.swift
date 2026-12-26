@@ -27,22 +27,30 @@ struct HomeSectionView: View {
   @State private var isWhole = false
   @State private var didFail = false
 
+  /// Whose account `places` is for: Кинопаб's card connects it or opens it.
+  @State private var loadedAsGuest: Bool?
+
   private func load() async {
-    guard !section.isCapsules, !isWhole else { return }
-    if places == nil, let seed = HomeFeed.seed(of: section) {
+    guard !section.isCapsules else { return }
+    let isFirst = loadedAsGuest == nil
+    if loadedAsGuest != isGuest { isWhole = false }
+    loadedAsGuest = isGuest
+    guard !isWhole else { return }
+    if isFirst, let seed = HomeFeed.seed(of: section) {
       places = seed.places
       isWhole = seed.isWhole
       if isWhole { return }
     }
     didFail = false
-    let answer = await feed.whole(section, isGuest: isGuest)
-    guard !Task.isCancelled else { return }
-    if let answer {
-      places = answer
-      isWhole = true
-    } else {
-      didFail = places == nil
+    // A studio that did not answer is asked for once more; those that did are kept.
+    for _ in 0..<2 {
+      let answer = await feed.whole(section, isGuest: isGuest)
+      guard !Task.isCancelled else { return }
+      if let answer, answer.places.count >= places?.count ?? 0 { places = answer.places }
+      isWhole = answer?.isWhole ?? false
+      if isWhole { return }
     }
+    didFail = places == nil
   }
 
 #if os(tvOS)
@@ -72,7 +80,7 @@ struct HomeSectionView: View {
       onRetry: { Task { await load() } }
     )
     .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
-    .task { await load() }
+    .task(id: isGuest) { await load() }
   }
 
   private static let chipsInLine = 8
@@ -108,7 +116,7 @@ struct HomeSectionView: View {
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
       .platformNavigationTitle(section.titleKey.localized)
       .background(Color.Piratic.background)
-      .task { await load() }
+      .task(id: isGuest) { await load() }
   }
 
   @ViewBuilder

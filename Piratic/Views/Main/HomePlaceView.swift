@@ -76,10 +76,10 @@ private struct HomeMixView: View {
   @State private var catalog: HomeCatalog
   @State private var cards: [MediaCard]
   @State private var items: [Int: MediaItem]
-  @State private var nextPage = 1
+  @State private var progress: HomeCatalog.MixProgress
   @State private var isLoading = false
   @State private var didFail = false
-  @State private var isWhole = false
+  private var isWhole: Bool { progress.isWhole }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openURL) private var openURL
@@ -90,8 +90,7 @@ private struct HomeMixView: View {
     _catalog = State(initialValue: catalog)
     _cards = State(initialValue: seed?.cards ?? [])
     _items = State(initialValue: seed?.items ?? [:])
-    _nextPage = State(initialValue: seed?.nextPage ?? 1)
-    _isWhole = State(initialValue: seed?.isWhole ?? false)
+    _progress = State(initialValue: seed?.progress ?? HomeCatalog.MixProgress())
   }
 
   var body: some View {
@@ -122,20 +121,18 @@ private struct HomeMixView: View {
     isLoading = true
     defer { isLoading = false }
     didFail = false
-    while nextPage <= HomeCatalog.guestLastPage, !Task.isCancelled {
-      guard let page = await catalog.mixPage(mix, number: nextPage) else {
+    while !isWhole, !Task.isCancelled {
+      guard let page = await catalog.mixPage(mix, after: progress) else {
         didFail = true
         return
       }
-      nextPage += 1
-      isWhole = page.isLast
+      progress = page.progress
       items.merge(page.items) { current, _ in current }
       let more = HomeCatalog.mixed([cards + page.cards])
-      guard more.count > cards.count || page.isLast else { continue }
+      guard more.count > cards.count || isWhole else { continue }
       cards = more
       return
     }
-    isWhole = true
   }
 
 #if os(tvOS)
