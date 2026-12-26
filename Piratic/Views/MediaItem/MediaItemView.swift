@@ -245,6 +245,17 @@ final class MediaItemHeroPhase {
   /// Mac: the hero has gone up under the window toolbar, which then names the title,
   /// as Apple Music's artist page does. Written by the hero once per crossing.
   var isHeroPastToolbar = false
+#if os(macOS)
+  /// The toolbar has no glass of the kind `MacDarkToolbarGlass` darkens: it stays the
+  /// system's, and so do the glyphs on it.
+  var toolbarGlassStaysSystem = false
+  /// The toolbar's buttons stand on dark glass: over the dark page's rows by the system's
+  /// own choice, over the picture by `MacDarkToolbarGlass`.
+  var isToolbarGlassDark: Bool {
+    isHeroPastToolbar ? TitlePageBackdropPreference.isBlurred
+      : !toolbarGlassStaysSystem && (TitlePageBackdropPreference.isBlurred || showsPicture)
+  }
+#endif
   /// The details payload has been on screen for at least one update: from then on the
   /// hero morphs what changes (caption, facts line, button row). The update that brings
   /// the payload snaps — morphing the card's hero into the title's drew both facts lines
@@ -617,8 +628,7 @@ struct MediaItemView: View {
       .modifier(MacTitlePageToolbar(phase: itemModel.heroPhase,
                                     itemID: itemModel.hero.mediaItem.id,
                                     title: itemModel.hero.mediaItem.displayTitle,
-                                    subtitle: macToolbarSubtitle,
-                                    forcesDark: usesBlurredBackdrop))
+                                    subtitle: macToolbarSubtitle))
 #endif
 #if os(iOS) || os(visionOS) || os(macOS)
       .toolbar {
@@ -1158,7 +1168,7 @@ struct MediaItemView: View {
       // A film has no bell beside it, so this «…» stands alone in its glass as the
       // external one does, and stayed black over the dark page beside white Back /
       // Forward (Sasha, 2026-12-10). Beside the bell the label is white either way.
-      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+      LoneMenuLabel(phase: itemModel.heroPhase) {
         Label("More", systemImage: "ellipsis")
       }
 #else
@@ -1231,7 +1241,7 @@ struct MediaItemView: View {
       }
     } label: {
 #if os(macOS)
-      LoneMenuLabel(phase: itemModel.heroPhase, overDarkPage: usesBlurredBackdrop) {
+      LoneMenuLabel(phase: itemModel.heroPhase) {
         Label("More", systemImage: "ellipsis")
       }
 #else
@@ -3830,24 +3840,31 @@ extension MediaItemView {
   }
 }
 
-/// A toolbar Menu's label on the title page (both «…»: Кинопаб's and a title it lacks). A Menu's glyph does not follow the glass
-/// under it as a plain button's (or a Menu grouped with one) does: «…» stayed black on the
-/// dark glass over the dark page's rows beside the gear's white (Sasha, 2026-12-05). Dark
-/// on the label only then; on the whole Menu it went faint grey, always dark drew white on
-/// the light glass at the top. Reads the phase itself, so the page does not re-run.
+/// A toolbar Menu's label on the title page (both «…»: Кинопаб's and a title it lacks). A
+/// Menu's glyph does not follow the glass under it as a plain button's (or a Menu grouped
+/// with one) does: «…» stayed black on the dark glass beside the gear's white (Sasha,
+/// 2026-12-05). On the label only: on the whole Menu it went faint grey. Reads the phase
+/// itself, so the page does not re-run.
 private struct LoneMenuLabel<Content: View>: View {
   let phase: MediaItemHeroPhase
-  let overDarkPage: Bool
   @ViewBuilder let content: Content
-  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
-    content
-      .environment(\.colorScheme, overDarkPage && phase.isHeroPastToolbar ? .dark : colorScheme)
+    content.modifier(MacGlassGlyph(isDark: phase.isToolbarGlassDark))
   }
 }
 
-/// The title page's toolbar: dark over the picture, nameless while the hero is on screen,
+/// A toolbar label drawn for dark glass, or for the window's.
+struct MacGlassGlyph: ViewModifier {
+  let isDark: Bool
+  @Environment(\.colorScheme) private var colorScheme
+
+  func body(content: Content) -> some View {
+    content.environment(\.colorScheme, isDark ? .dark : colorScheme)
+  }
+}
+
+/// The title page's toolbar: dark glass over the picture, nameless while the hero is on screen,
 /// the system's own once the hero has gone under it. Reads the phase itself, so only
 /// this modifier — not the page — re-runs when the hero crosses.
 private struct MacTitlePageToolbar: ViewModifier {
@@ -3855,17 +3872,15 @@ private struct MacTitlePageToolbar: ViewModifier {
   let itemID: Int
   let title: String
   let subtitle: String
-  /// The page is dark over its blurred picture or colours (`TitlePageBackdropPreference`).
-  var forcesDark = false
   @Environment(NavigationState.self) private var navigationState
 
   func body(content: Content) -> some View {
     let past = phase.isHeroPastToolbar
+    let isGlassDark = phase.isToolbarGlassDark
     content
-      // No scheme of our own over the picture: the toolbar's glass picks light or dark
-      // glyphs from what is under it, as Finder's and Yattee's do. A forced dark scheme
-      // drew white glyphs on light glass over a light picture, unreadable (Sasha,
-      // 2026-11-29), and its flip rebuilt the toolbar's items (~25 ms).
+      // No `toolbarColorScheme`: it draws white glyphs and leaves the glass light,
+      // unreadable (Sasha, 2026-11-29), and its flip rebuilt the toolbar's items (~25 ms).
+      // The glass itself goes dark below (`MacDarkToolbarGlass`), the glyphs with it.
       .navigationTitle(past ? title : "")
       .preference(key: MacWindowMenuTitleKey.self, value: title)
       .navigationSubtitle(past ? subtitle : "")
@@ -3874,11 +3889,17 @@ private struct MacTitlePageToolbar: ViewModifier {
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
       // A hidden toolbar background took the scroll edge with it: hidden over the
-      // picture only, the system's own once the rows are under the toolbar.
+      // picture only, the system's own once the rows are under the toolbar. Not hidden, it
+      // draws a band with a hairline across the picture.
       .toolbarBackgroundVisibility(past ? .automatic : .hidden, for: .windowToolbar)
-      // The window's Back / Forward draw for the dark glass once the dark page's rows are
-      // under the toolbar (`MacToolbarOverDarkPageKey`); this page's own «…» does already.
-      .preference(key: MacToolbarOverDarkPageKey.self, value: forcesDark && past)
+      // Dark glass from the first frame, not only once the rows are under the toolbar
+      // (Sasha, 2026-12-26). The window's Back / Forward draw for it by the key; this
+      // page's own items read the phase.
+      .preference(key: MacToolbarOverDarkPageKey.self, value: isGlassDark)
+      .background {
+        MacDarkToolbarGlass(isOn: isGlassDark) { phase.toolbarGlassStaysSystem = true }
+          .accessibilityHidden(true)
+      }
       // The name for the window's Back / Forward menus.
       .onChange(of: title, initial: true) {
         navigationState.macHistory.remember(title: title, for: itemID)

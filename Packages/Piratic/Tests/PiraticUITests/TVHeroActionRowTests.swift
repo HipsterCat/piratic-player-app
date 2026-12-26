@@ -98,6 +98,32 @@ final class TVHeroActionRowTests: XCTestCase {
     XCTAssertEqual(row.fittingSize.width, width, accuracy: 1)
   }
 
+  /// «Смотреть» with the magnifying glass is as wide as «Смотреть» with the triangle, with
+  /// a resume bar too, and the title starts in one place (Sasha, 2026-12-26).
+  func testPlayIsAsWideWithAnyGlyph() throws {
+    for progress in [nil, 0.4] as [Double?] {
+      var widths: [CGFloat] = []
+      var titles: [CGFloat] = []
+      for glyph in ["play.fill", MediaActionCatalog.whereToWatchGlyph, MediaActionCatalog.replayGlyph] {
+        let row = TVHeroActionRowView()
+        var play = action(.play, .playPill, title: "Смотреть")
+        play.appearance.systemImage = glyph
+        play.appearance.progress = progress
+        row.apply([play], entry: .play)
+        lay(row, in: 1000)
+        let button = try XCTUnwrap(row.entryButton)
+        button.layoutIfNeeded()
+        let title = try XCTUnwrap(button.titleLabel)
+        widths.append(row.fittingSize.width)
+        titles.append(title.convert(title.bounds, to: button).minX)
+      }
+      for index in 1..<widths.count {
+        XCTAssertEqual(widths[index], widths[0], accuracy: 1)
+        XCTAssertEqual(titles[index], titles[0], accuracy: 1)
+      }
+    }
+  }
+
   func testCirclesAreOneSize() {
     let row = TVHeroActionRowView()
     row.apply([action(.bookmark), action(.more)], entry: .play)
