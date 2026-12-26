@@ -75,6 +75,11 @@ public struct MediaActionAppearance: Hashable, Identifiable, Sendable {
     self.accessibilityLabel = accessibilityLabel
     self.isLoading = isLoading
   }
+
+  /// Play's glyph stands in the circles' square, whichever it is: «Смотреть» with the
+  /// magnifying glass is as wide as «Смотреть» with the triangle, and the glyph changes in
+  /// its place (Sasha, 2026-12-26).
+  var glyphKeepsSlot: Bool { id == .play }
 }
 
 /// One version of a film, as a play button: the name kino.pub gave it (nil when it gave
