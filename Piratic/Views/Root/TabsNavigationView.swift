@@ -267,6 +267,7 @@ struct TabsNavigationView: View {
               AppAbsence.returnedAfterLongAbsence() else { return }
         Task { await syncSidebarFolders() }
       }
+      .modifier(WatchingCountsRefresh())
       // DESIGN: offline / reachability banner when `networkMonitor.isOnline` flips false.
       .onChange(of: networkMonitor.isOnline) { _, _ in }
   }
@@ -827,6 +828,7 @@ struct TabsNavigationView: View {
                        tag: .continueWatching,
                        kindTag: { .continueWatchingKind($0) },
                        isExpanded: unfinishedExpandedBinding,
+                       count: sidebarBadge(place),
                        reselect: sidebarReselect)
     } else {
       macSidebarRow(place)
@@ -1142,7 +1144,7 @@ struct TabsNavigationView: View {
           Tab(value: spec.tab) {
             content(for: spec.tab)
           } label: {
-            Text(spec.title)
+            tvTabTitle(spec.title, count: tabBadge(spec.tab))
           }
         }
 
@@ -1182,8 +1184,14 @@ struct TabsNavigationView: View {
         }
 
         // What is the viewer's, on one page with its own list of sections.
-        Tab("TabLibrary", systemImage: "rectangle.stack", value: NavigationTabs.library) {
+        Tab(value: NavigationTabs.library) {
           content(for: .library)
+        } label: {
+          Label {
+            tvTabTitle("TabLibrary", count: tabBadge(.library))
+          } icon: {
+            Image(systemName: "rectangle.stack")
+          }
         }
 
         ForEach(tvSidebarPlaces(.browse).filter(\.leadsCatalog)) { place in
@@ -1212,6 +1220,16 @@ struct TabsNavigationView: View {
       }
       .tabViewStyle(.sidebarAdaptable)
     }
+  }
+
+  /// A tab's name with its number after it; zero is the name alone. tvOS has no tab badge to
+  /// give it to (27.3): SwiftUI's `badge` is unavailable, `UITabBarController.tabs` is empty
+  /// under `TabView`, a `UITabBarItem.badgeValue` is drawn and then reset by SwiftUI, and the
+  /// sidebar has no `UITabBarController` at all.
+  private func tvTabTitle(_ title: LocalizedStringKey, count: Int) -> Text {
+    guard count > 0 else { return Text(title) }
+    let number = Text(count, format: .number.grouping(.never)).foregroundStyle(.secondary)
+    return Text("\(Text(title))  \(number)")
   }
 
   /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a
@@ -1315,7 +1333,7 @@ struct TabsNavigationView: View {
         value: NavigationTabs.watchlist) {
       padPlaceContent(.subscriptions)
     }
-    .badge(unwatchedEpisodesCount)
+    .badge(newEpisodesCount)
     .customizationID("tab.subscriptions")
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
     .hidden(!hasSource)
@@ -1672,20 +1690,12 @@ struct TabsNavigationView: View {
   /// `@available(tvOS, unavailable)` — the TV bar builds its tabs without this.
   @TabContentBuilder<NavigationTabs>
   private func browseTab(_ spec: TabSpec) -> some TabContent<NavigationTabs> {
-    if spec.tab == .watchlist {
-      Tab(value: spec.tab) {
-        tabRoot(spec.tab)
-      } label: {
-        Label { Text(spec.title) } icon: { Image(glyph: spec.systemImage) }
-      }
-      .badge(unwatchedEpisodesCount)
-    } else {
-      Tab(value: spec.tab) {
-        tabRoot(spec.tab)
-      } label: {
-        Label { Text(spec.title) } icon: { Image(glyph: spec.systemImage) }
-      }
+    Tab(value: spec.tab) {
+      tabRoot(spec.tab)
+    } label: {
+      Label { Text(spec.title) } icon: { Image(glyph: spec.systemImage) }
     }
+    .badge(tabBadge(spec.tab))
   }
 
   /// On the Mac each tab is a hosting view of its own that asks its content for a minimum
@@ -1702,20 +1712,29 @@ struct TabsNavigationView: View {
 
   // MARK: - Badges
 
-  /// Episodes out and not yet watched, across every followed serial — never the number of
-  /// serials. Read from `WatchingListCache` as it changes, the very number «Новые серии»
-  /// puts under its title. The Library badge it replaces added the number of followed
-  /// serials to the number of titles in every bookmark folder: a sum of two unrelated
-  /// counts (Sasha, 2026-10-30). Zero shows no badge.
-  private var unwatchedEpisodesCount: Int {
+  /// New episodes of the followed serials (`NewEpisodesCount`): the app icon's number. Zero
+  /// shows no badge.
+  private var newEpisodesCount: Int {
     guard authState.phase == .signedIn else { return 0 }
-    return (WatchingListCache.shared.followedEpisodeTotal ?? 0) + SubscriptionCalendar.shared.localUnwatchedTotal
+    return NewEpisodesCount.shared.known ?? 0
   }
 
-  /// A sidebar row's count: new episodes on «Подписки», downloads on «Загружено».
+  /// A bar's tab: new episodes on the one that leads to «Подписки» — its own, or «Моё» in a
+  /// bar without it (Apple TV; an iPhone with «Подписки» turned off).
+  private func tabBadge(_ tab: NavigationTabs) -> Int {
+    switch tab {
+    case .watchlist: newEpisodesCount
+    case .library: activeBrowseTabs.contains { $0.tab == .watchlist } ? 0 : newEpisodesCount
+    default: 0
+    }
+  }
+
+  /// A sidebar row's count: new episodes on «Подписки», titles on «Недосмотрено», downloads
+  /// on «Загружено».
   private func sidebarBadge(_ place: SidebarPlace) -> Int {
     switch place {
-    case .subscriptions: unwatchedEpisodesCount
+    case .subscriptions: newEpisodesCount
+    case .unfinished: authState.phase == .signedIn ? WatchingListCache.shared.unfinishedTotal ?? 0 : 0
     case .downloads: FeatureFlags.downloadsEnabled ? downloadsBadge.count : 0
     default: 0
     }
@@ -1953,7 +1972,7 @@ struct TabsNavigationView: View {
     // Signed out while the lists were out: they are the old account's.
     guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
     sidebarFolders = folders
-    AppIconBadgeController.apply(serials: serials)
+    AppIconBadgeController.refresh()
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
     await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
@@ -1969,7 +1988,7 @@ struct TabsNavigationView: View {
     let serials = await watchlistTask
     guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
     if folders != sidebarFolders { sidebarFolders = folders }
-    AppIconBadgeController.apply(serials: serials)
+    AppIconBadgeController.refresh()
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
     await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
@@ -1991,12 +2010,11 @@ struct TabsNavigationView: View {
       .recentlyUpdatedFirst()
   }
 
-  /// The badge reads `WatchingListCache.followedEpisodeTotal`; this only makes sure the
-  /// followed list is there (a warm cache answers without a request). Errors keep the
-  /// last number. Also returns the serials so the Home Screen badge can count
-  /// shows-with-new when that mode is on.
+  /// The badges read `WatchingListCache`'s totals; this only makes sure its lists are there
+  /// (warm ones answer without a request). Errors keep the last numbers.
   private func refreshFollowedList() async -> [WatchingItem] {
     Task { await SubscriptionCalendar.shared.refreshLocalFollows() }
+    Task { await WatchingListCache.shared.refreshCounts(using: appContext.contentService) }
     do {
       return try await WatchingListCache.shared.serials(subscribedOnly: true,
                                                        using: appContext.contentService)
@@ -2018,6 +2036,29 @@ struct TabsNavigationView: View {
 
  Working prototypes: Views/UILab/UILabRoot.swift (adaptable vs split).
 */
+
+/// The menu's numbers after a watched mark, an unfollow or the end of playback, on whatever
+/// page that happened: the lists were dropped, and only Home and the Library ask for them
+/// again. A type of its own so that the tick does not run the whole shell's body.
+private struct WatchingCountsRefresh: ViewModifier {
+  @EnvironmentObject private var authState: AuthState
+  @Environment(\.appContext) private var appContext
+  @State private var changes = 0
+
+  func body(content: Content) -> some View {
+    content
+      .onReceive(NotificationCenter.default.publisher(for: .contentStoreDidInvalidateWatch)) { _ in
+        changes += 1
+      }
+      .task(id: changes) {
+        guard changes > 0, authState.phase == .signedIn else { return }
+        // Several marks in a row are one refresh, and Home's own is let through first.
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return }
+        await WatchingListCache.shared.refreshCounts(using: appContext.contentService)
+      }
+  }
+}
 
 /// Dedicated Catalog tab (`NavigationTabs.catalog`) separated from Search for genre,
 /// type, country, year, rating, and sort browsing without the search keyboard.
@@ -3658,6 +3699,8 @@ struct SidebarKindGroup: View {
   let tag: NavigationTabs
   let kindTag: (MediaKindFilter) -> NavigationTabs
   @Binding var isExpanded: Bool
+  /// All kinds together; zero shows nothing.
+  var count = 0
   let reselect: (NavigationTabs) -> Void
 
   var body: some View {
@@ -3669,6 +3712,7 @@ struct SidebarKindGroup: View {
       }
     } label: {
       Label(title, systemImage: systemImage)
+        .badge(count)
         .tag(tag)
         .sidebarReselect(tag, using: reselect)
     }

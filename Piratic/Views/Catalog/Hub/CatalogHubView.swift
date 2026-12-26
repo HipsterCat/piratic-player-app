@@ -291,6 +291,7 @@ struct CatalogHubView: View {
     } label: {
       Text(picked == .movie ? "Movies" : picked == .serial ? "Series" : "Type")
         .lineLimit(1)
+        .modifier(PageMenuChevron())
     }
     .fixedSize()
     .modifier(LibraryFilterGlassStyle(isProminent: picked != nil))
@@ -470,7 +471,7 @@ struct CatalogHubView: View {
   @Environment(\.openURL) private var openURL
   @ObservedObject private var follows = TopicFollowStore.shared
   @AppStorage(TVTitlesLayout.storageKey) private var layout = TVTitlesLayout.posters
-  @AppStorage(TVHiddenTitles.storageKey) private var hides: TVHiddenTitles = []
+  @AppStorage(HiddenTitles.storageKey) private var hides: HiddenTitles = []
   @State private var hiddenIDs: Set<Int> = []
 
   init(hub: CatalogHub, isGuest: Bool) {
@@ -507,7 +508,7 @@ struct CatalogHubView: View {
         }
       },
       onChipSelection: { chip, picked in
-        if chip == TVSearchFilters.hide { hides = TVHiddenTitles(picked: picked) }
+        if chip == TVSearchFilters.hide { hides = HiddenTitles(picked: picked) }
       },
       onNearEnd: { section in
         if section.id == "titles", !model.loadFailed { model.loadMore() }

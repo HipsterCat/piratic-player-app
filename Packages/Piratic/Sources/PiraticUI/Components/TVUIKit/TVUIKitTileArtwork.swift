@@ -256,7 +256,7 @@ public enum TVUIKitTileArtwork {
       : UIColor(red: 209 / 255, green: 209 / 255, blue: 214 / 255, alpha: 1)
   }
 
-  /// Tertiary-weight ink for the iconic SF Symbol on a quiet plate.
+  /// Tertiary-weight ink for the SF Symbol on a quiet plate.
   public static func quietGlyph(traits: UITraitCollection? = nil) -> UIColor {
     let traits = traits ?? .current
     let dark = traits.userInterfaceStyle == .dark
@@ -264,17 +264,10 @@ public enum TVUIKitTileArtwork {
       .resolvedColor(with: traits)
   }
 
-  /// Iconic empty episode still: quiet underlay + `play.rectangle.on.rectangle`.
-  public static func iconicStill(size: CGSize = wideSize,
-                                 cornerRadius: CGFloat = 0,
-                                 traits: UITraitCollection? = nil) -> UIImage {
-    image(tint: quietFill(traits: traits),
-          symbol: "play.rectangle.on.rectangle",
-          size: size,
-          cornerRadius: cornerRadius,
-          fillAlpha: 1,
-          glyphColor: quietGlyph(traits: traits),
-          traits: traits)
+  /// An episode still nobody has, or that has not come yet: `posterPlate` without a name
+  /// (the line under the tile has it) or a hairline (the system rounds the still's corners).
+  public static func episodePlate(size: CGSize = wideSize, traits: UITraitCollection? = nil) -> UIImage {
+    posterPlate(size: size, drawsRim: false, traits: traits)
   }
 
   /// Empty YouTube trailer tile: quiet plate + YouTube logo — not an SF Symbol
@@ -316,12 +309,14 @@ public enum TVUIKitTileArtwork {
                                  colors: ArtworkColors? = nil,
                                  size: CGSize,
                                  cornerRadius: CGFloat = 0,
+                                 drawsRim: Bool = true,
                                  traits: UITraitCollection? = nil) -> UIImage {
     let traits = traits ?? .current
     let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
     let dark = traits.userInterfaceStyle == .dark
     let highContrast = traits.accessibilityContrast == .high
-    let key = plateKey(title: title, colors: colors, size: size, cornerRadius: cornerRadius, traits: traits)
+    let key = plateKey(title: title, colors: colors, size: size, cornerRadius: cornerRadius, drawsRim: drawsRim,
+                       traits: traits)
     if let cached = cachedImage(for: key) { return cached }
 
     let bounds = CGRect(origin: .zero, size: size)
@@ -343,11 +338,13 @@ public enum TVUIKitTileArtwork {
         }
       }
       // `piraticGlassRim`, a hair wider: a TV is watched from across the room.
-      let rim = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
-                             cornerRadius: max(cornerRadius - 0.5, 0))
-      rim.lineWidth = 1
-      UIColor(white: dark ? 1 : 0, alpha: 0.18).setStroke()
-      rim.stroke()
+      if drawsRim {
+        let rim = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
+                               cornerRadius: max(cornerRadius - 0.5, 0))
+        rim.lineWidth = 1
+        UIColor(white: dark ? 1 : 0, alpha: 0.18).setStroke()
+        rim.stroke()
+      }
 
       guard !trimmed.isEmpty else { return }
       let ink = colors != nil ? UIColor.white : UIColor(white: dark ? 1 : 0, alpha: 0.6)
@@ -364,9 +361,10 @@ public enum TVUIKitTileArtwork {
   }
 
   private static func plateKey(title: String, colors: ArtworkColors?, size: CGSize, cornerRadius: CGFloat,
-                               traits: UITraitCollection) -> NSString {
+                               drawsRim: Bool = true, traits: UITraitCollection) -> NSString {
     let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
     let look = (traits.userInterfaceStyle == .dark ? "d" : "l") + (traits.accessibilityContrast == .high ? "h" : "")
+      + (drawsRim ? "" : "-bare")
     return "plate-v2-\(name)-\(colors?.rawValue ?? "-")-\(Int(size.width))x\(Int(size.height))-r\(Int(cornerRadius))-\(look)" as NSString
   }
 
