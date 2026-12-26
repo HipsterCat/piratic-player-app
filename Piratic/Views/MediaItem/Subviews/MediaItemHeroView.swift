@@ -1106,7 +1106,7 @@ struct HeroTrailerButtons: ToolbarContent {
   /// last item in every case (Sasha, 2026-12-02); `.primaryAction` went to its right.
   var placement: ToolbarItemPlacement = .primaryAction
 #if os(macOS)
-  /// The title page's glass is dark (`MacDarkToolbarGlass`): the glyphs draw for it.
+  /// The page's toolbar glass is dark (`MacDarkToolbarGlass`): the glyphs draw for it.
   var isOverDarkGlass = false
 #endif
 

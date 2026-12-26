@@ -546,7 +546,8 @@ final class TVHeroActionButton: TVPageMenuButton {
       glass.title = isCircle ? nil : look.title
       let symbol = look.systemImage.isEmpty ? nil
         : UIImage(systemName: look.systemImage, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
-      glass.image = TVHeroButtonStyle.image(symbol, withBar: look.progress, drawsSymbol: !waitsAsPlay)
+      TVHeroButtonStyle.setGlyph(symbol, of: look, leading: glass.contentInsets.leading,
+                                 drawsSymbol: !waitsAsPlay, in: &glass)
     }
     return glass
   }

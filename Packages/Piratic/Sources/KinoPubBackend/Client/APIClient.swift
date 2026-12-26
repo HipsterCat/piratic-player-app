@@ -102,13 +102,16 @@ public final class APIClient: Sendable {
     guard let hosts, requestData.baseURLOverride == nil else {
       return try await sendOnce(requestData, host: nil)
     }
+    hosts.requestStarted()
+    var isCancelled = false
+    defer { hosts.requestEnded(cancelled: isCancelled) }
     let order = hosts.attemptOrder(for: requestData)
     for (attempt, host) in order.enumerated() {
       let isLast = attempt == order.count - 1
       do {
         let (data, response) = try await sendOnce(
           requestData, host: host.url,
-          timeout: !isLast && requestData.isRepeatable ? APIHostPool.fallbackAttemptTimeout : nil
+          timeout: APIHostPool.timeout(for: requestData, isLast: isLast)
         )
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let hostPage = APIHostPool.isHostPage(response, data: data)
@@ -127,7 +130,10 @@ public final class APIClient: Sendable {
         return (data, response)
       } catch {
         let underlying = Self.transportError(error)
-        if Task.isCancelled || (underlying as? URLError)?.code == .cancelled { throw error }
+        if Task.isCancelled || (underlying as? URLError)?.code == .cancelled {
+          isCancelled = true
+          throw error
+        }
         if underlying is URLError {
           hosts.recordFailure(of: host, reason: APIHostPool.reason(for: underlying))
         }

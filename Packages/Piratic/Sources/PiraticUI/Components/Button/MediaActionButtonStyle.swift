@@ -69,7 +69,7 @@ public enum MediaActionMetrics {
   /// «Продолжить», Bookmarks, Download, Shuffle) on one line at the default type size.
   /// `MediaActionRowFitTests` holds it.
 #if os(macOS)
-  public static let minimumRowWidth: CGFloat = 340
+  public static let minimumRowWidth: CGFloat = 345
 #else
   public static let minimumRowWidth: CGFloat = 420
 #endif

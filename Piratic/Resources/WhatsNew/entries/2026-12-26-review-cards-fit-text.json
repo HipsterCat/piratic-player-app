@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Отзывы в одну колонку стали высотой по тексту, и в них помещается больше строк"
+  ],
+  "en": [
+    "Reviews in one column are as tall as their text and show more lines"
+  ]
+}

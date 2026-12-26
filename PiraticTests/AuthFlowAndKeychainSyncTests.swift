@@ -1334,4 +1334,79 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(authService.polledCodes, ["ABCD", "ABCD", "ABCD"])
     XCTAssertEqual(feedbackSpy.authorizedEvents, [false])
   }
+
+  // MARK: - Кинопаб not answering, session expired
+
+  /// A session in the Keychain, until it is cleared.
+  private final class StoredTokenService: AccessTokenService {
+    private let stored = Mutex<AccessToken?>(AccessToken(accessToken: "a", refreshToken: "r", expiresIn: 0))
+    var accessTokenExpiresAt: Date? { nil }
+    func set<T>(token: T) where T: Token { stored.withLock { $0 = token as? AccessToken } }
+    func token<T>() -> T? where T: Token { stored.withLock { $0 as? T } }
+    func reloadFromKeychain() -> (token: AccessToken?, didChangeExternally: Bool) { (stored.withLock { $0 }, false) }
+    func clear() { stored.withLock { $0 = nil } }
+    func clear(userInitiated: Bool) { clear() }
+    func isAccessTokenExpiring(within interval: TimeInterval) -> Bool { true }
+  }
+
+  func testARenewalThatFailsMakesKinopubOutUntilOneGetsThrough() async {
+    let authService = ScriptedAuthService()
+    let tokens = StoredTokenService()
+    authService.refreshHandler = { throw APIClientError.networkError(URLError(.cannotConnectToHost)) }
+    let authState = AuthState(authService: authService, accessTokenService: tokens,
+                              hosts: APIHostPool(defaults: .suite("AuthStateOut"), storageKey: "test"))
+    authState.markSignedIn()
+    XCTAssertTrue(authState.usesKinopub)
+
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedIn, "a dead host does not end the session")
+    XCTAssertTrue(authState.isKinopubOut)
+    XCTAssertFalse(authState.usesKinopub)
+
+    authService.refreshHandler = nil
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertFalse(authState.isKinopubOut)
+    XCTAssertTrue(authState.usesKinopub)
+  }
+
+  func testARefusedRenewalSaysTheSessionExpired() async {
+    let authService = ScriptedAuthService()
+    let tokens = StoredTokenService()
+    authService.refreshHandler = {
+      // As the real service does with a token Кинопаб refuses.
+      tokens.clear()
+      throw ScriptedAuthService.invalidGrantError
+    }
+    let authState = AuthState(authService: authService, accessTokenService: tokens)
+    authState.markSignedIn()
+    XCTAssertFalse(authState.sessionExpired)
+
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedOut)
+    XCTAssertTrue(authState.sessionExpired)
+
+    authState.markSignedIn()
+    XCTAssertFalse(authState.sessionExpired)
+  }
+
+  /// A renewal that timed out may have reached Кинопаб: the refusal after it gets one more try.
+  func testARefusalRightAfterATimeoutKeepsTheSessionOnce() async {
+    let authService = ScriptedAuthService()
+    let tokens = StoredTokenService()
+    authService.refreshHandler = { throw APIClientError.networkError(URLError(.timedOut)) }
+    let authState = AuthState(authService: authService, accessTokenService: tokens)
+    authState.markSignedIn()
+    _ = await authState.recoverFromUnauthorized()
+
+    authService.refreshHandler = { throw ScriptedAuthService.invalidGrantError }
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedIn)
+
+    authService.refreshHandler = {
+      tokens.clear()
+      throw ScriptedAuthService.invalidGrantError
+    }
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedOut)
+  }
 }

@@ -58,9 +58,12 @@ public struct MediaCardCaptionLink: View {
   private let detail: (any Hashable)?
   private let action: (() -> Void)?
   private let isRailCell: Bool
+  private let menu: (() -> [MediaCardContextEntry])?
 
 #if !os(tvOS)
   @State private var isHovered = false
+  /// The «…» of a large episode card: its circle, and the room the title leaves it.
+  private static let menuSide: CGFloat = 28
 #endif
 
   /// Pushes `detail`.
@@ -70,16 +73,21 @@ public struct MediaCardCaptionLink: View {
     self.detail = detail
     self.action = nil
     self.isRailCell = isRailCell
+    self.menu = nil
   }
 
   /// Runs `action`.
+  /// - Parameter menu: the card's right-click menu, which a large episode card opens from a
+  ///   «…» in its title line too, always in sight (Sasha, 2026-12-26).
   public init(card: MediaCard, caption: MediaCardCaption, isRailCell: Bool = false,
+              menu: (() -> [MediaCardContextEntry])? = nil,
               action: @escaping () -> Void) {
     self.card = card
     self.caption = caption
     self.detail = nil
     self.action = action
     self.isRailCell = isRailCell
+    self.menu = card.episodeCaption == nil ? nil : menu
   }
 
   public var body: some View {
@@ -92,8 +100,41 @@ public struct MediaCardCaptionLink: View {
       .opacity(isHovered ? 0.8 : 1)
       .onHover { isHovered = $0 }
       .animation(.easeOut(duration: 0.2), value: isHovered)
+      .environment(\.episodeCardMenuWidth, menu == nil ? 0 : Self.menuSide)
+      // Beside the button, not in it: a control inside a button is not pressed on its own.
+      .overlay(alignment: .topTrailing) {
+        if let menu {
+          // A finger's size, higher than the title: laid over a line of the title's own type,
+          // it is centred on the title at every text size.
+          Text(verbatim: " ")
+            .font(TypeScale.episodeCardTitle.weight(.semibold))
+            .hidden()
+            .overlay(alignment: .trailing) { menuButton(menu) }
+        }
+      }
 #endif
   }
+
+#if !os(tvOS)
+  private func menuButton(_ entries: @escaping () -> [MediaCardContextEntry]) -> some View {
+    Menu {
+      DeferredMenuContent { MediaCardContextMenuItems(entries: entries()) }
+    } label: {
+      Image(systemName: "ellipsis")
+        .font(TypeScale.episodeCardTitle)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .frame(width: Self.menuSide, height: Self.menuSide, alignment: .trailing)
+        .contentShape(Rectangle())
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .fixedSize()
+    .railCardInnerControl(isRailCell)
+    .accessibilityLabel(Text("SectionMenuMore", bundle: .main))
+    .accessibilityIdentifier("piratic.episodeCard.more")
+  }
+#endif
 
   @ViewBuilder
   private var control: some View {

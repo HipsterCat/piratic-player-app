@@ -324,16 +324,22 @@ public struct ReviewCard: View {
   let review: Review
   let width: CGFloat?
   let height: CGFloat?
+  /// Set: the card is as tall as its text, up to this many lines, unless its place gives it a
+  /// height (`ColumnFlow.rowHeight`). Nil: it fills the height it is given.
+  let maximumLines: Int?
   let action: () -> Void
 
   @Environment(\.dynamicTypeSize) private var typeSize
+  /// A review no taller than this in larger type is short enough for it.
+  @ScaledMetric(relativeTo: .title2) private var grownHeight: CGFloat = 88
   @Environment(\.locale) private var locale
 
   public init(review: Review, width: CGFloat? = BlockMetrics.textCardWidth, height: CGFloat? = nil,
-              action: @escaping () -> Void) {
+              maximumLines: Int? = nil, action: @escaping () -> Void) {
     self.review = review
     self.width = width
     self.height = height
+    self.maximumLines = maximumLines
     self.action = action
   }
 
@@ -347,7 +353,18 @@ public struct ReviewCard: View {
           .lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
         Group {
-          if typeSize > .large {
+          if let maximumLines {
+            NaturalHeight {
+              ViewThatFits(in: .vertical) {
+                OnlyIfShort(limit: grownHeight) { grown(excerpt, font: .title2) }
+                OnlyIfShort(limit: grownHeight) { grown(excerpt, font: .title3) }
+                Text(excerpt)
+                  .font(TypeScale.detailBody)
+                  .lineLimit(maximumLines)
+                  .frame(maxWidth: .infinity, alignment: .leading)
+              }
+            }
+          } else if typeSize > .large {
             Text(excerpt)
               .font(TypeScale.detailBody)
               .lineLimit(4)
@@ -374,6 +391,41 @@ public struct ReviewCard: View {
       .font(font)
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// Lets a `ViewThatFits` take the height it needs. Asked for its ideal height it always
+/// answers with its first view; here it is offered more than any card has instead, and the
+/// views rule themselves out (`OnlyIfShort`).
+private struct NaturalHeight: Layout {
+  static let unlimited: CGFloat = 5_000
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    subviews.first?.sizeThatFits(offer(proposal)) ?? .zero
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: offer(ProposedViewSize(width: bounds.width, height: proposal.height)))
+  }
+
+  /// Half a point more than given: a text offered exactly the height it asked for must not
+  /// lose its last line to rounding.
+  private func offer(_ proposal: ProposedViewSize) -> ProposedViewSize {
+    ProposedViewSize(width: proposal.width, height: proposal.height.map { min($0 + 0.5, Self.unlimited) } ?? Self.unlimited)
+  }
+}
+
+/// A `ViewThatFits` choice that fits only while it is no taller than `limit`.
+private struct OnlyIfShort: Layout {
+  let limit: CGFloat
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) else { return .zero }
+    return size.height <= limit ? size : CGSize(width: size.width, height: NaturalHeight.unlimited * 2)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
   }
 }
 #endif
@@ -677,7 +729,14 @@ private struct ReviewFooter: View {
   var sourceURL: URL?
 
   @Environment(\.locale) private var locale
-  @ScaledMetric(relativeTo: .footnote) private var previewMarkHeight: CGFloat = 14
+  /// On an iPhone no smaller than the face in the heading (Sasha, 2026-12-26).
+  @ScaledMetric(relativeTo: .footnote) private var previewMarkHeight: CGFloat = {
+#if os(iOS)
+    UIDevice.current.userInterfaceIdiom == .phone ? 20 : 14
+#else
+    14
+#endif
+  }()
   @ScaledMetric(relativeTo: .body) private var sheetMarkHeight: CGFloat = {
 #if os(tvOS)
     36

@@ -409,7 +409,7 @@ public struct TVPageMasthead: Hashable, Sendable {
   /// A smaller line over the name: whose lists these are.
   public let eyebrow: String?
   public let title: String
-  /// Beside the name, as beside a row's title.
+  /// Beside the name, in the sections' capsule.
   public let count: String?
   /// A second line under the name: a person's roles, a company's place.
   public let subtitle: String?

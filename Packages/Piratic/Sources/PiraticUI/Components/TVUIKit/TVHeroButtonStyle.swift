@@ -51,16 +51,31 @@ enum TVHeroButtonStyle {
     return configuration
   }
 
+  /// Puts the glyph (and the resume bar) on a pill. A glyph that keeps its slot is centred
+  /// in the circles' box by the space round it, not by a wider image: it stays a symbol, so
+  /// the system can still replace it with another. `leading` is the pill's own inset.
+  static func setGlyph(_ symbol: UIImage?, of look: MediaActionAppearance, leading: CGFloat,
+                       drawsSymbol: Bool = true, in configuration: inout UIButton.Configuration) {
+    let margin = look.glyphKeepsSlot
+      ? symbol.map { (MediaActionMetrics.circleGlyphSlot - $0.size.width) / 2 } ?? 0
+      : 0
+    configuration.contentInsets.leading = leading + margin
+    // With a bar the glyph's right side is inside the image.
+    configuration.imagePadding = MediaActionMetrics.contentSpacing + (look.progress == nil ? margin : 0)
+    configuration.image = image(symbol, withBar: look.progress, glyphMargin: margin, drawsSymbol: drawsSymbol)
+  }
+
   /// The glyph and the resume bar (`MediaActionProgressTrack`: same size, same gap) as one
   /// template image, so the button tints both with its own foreground and they invert
   /// together on focus, as the SwiftUI bar does with `.primary` / `.tertiary`. UIButton has
   /// no slot for a bar of its own. `drawsSymbol` false leaves the glyph's place empty.
-  static func image(_ symbol: UIImage?, withBar progress: Double?, drawsSymbol: Bool = true) -> UIImage? {
+  static func image(_ symbol: UIImage?, withBar progress: Double?, glyphMargin: CGFloat = 0,
+                    drawsSymbol: Bool = true) -> UIImage? {
     guard let symbol else { return nil }
     guard progress != nil || !drawsSymbol else { return symbol }
     let bar = progress == nil ? .zero
       : CGSize(width: MediaActionMetrics.progressWidth, height: MediaActionMetrics.progressHeight)
-    let gap = progress == nil ? 0 : MediaActionMetrics.contentSpacing
+    let gap = progress == nil ? 0 : MediaActionMetrics.contentSpacing + glyphMargin
     let size = CGSize(width: symbol.size.width + gap + bar.width,
                       height: max(symbol.size.height, bar.height))
     let image = UIGraphicsImageRenderer(size: size).image { _ in

@@ -6,12 +6,31 @@ import Foundation
 /// CloudFront distribution whose origin is the same worker) replaces the worker host in picture
 /// URLs only: `/img/…` routes and the `/t/p/…` TMDB forwarder. API calls, admin writes and
 /// everything else stay on the worker host. No key → pictures come from the worker as before.
+///
+/// Some networks let that distribution's short answers through and stall its pictures (a
+/// tester's Apple TV in Russia, 2026-12-26): `direct` is the way around it, the worker itself.
 public enum ImageHost {
-  public static let base: URL? = {
-    guard let raw = Bundle.main.object(forInfoDictionaryKey: "ImageBaseURL") as? String,
+  public static let base = configured("ImageBaseURL")
+  private static let worker = configured("TMDBProxyBaseURL")
+
+  private static func configured(_ key: String) -> URL? {
+    guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String,
           !raw.isEmpty, let url = URL(string: raw), url.host != nil else { return nil }
     return url
-  }()
+  }
+
+  /// The same picture from the worker itself, for a `url` on the image host. Nil for any
+  /// other address, or with no image host configured.
+  public static func direct(_ url: URL) -> URL? { direct(url, base: base, worker: worker) }
+
+  static func direct(_ url: URL, base: URL?, worker: URL?) -> URL? {
+    guard let base, let worker, let host = url.host, host == base.host, host != worker.host,
+          var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+    components.scheme = worker.scheme
+    components.host = worker.host
+    components.port = worker.port
+    return components.url
+  }
 
   /// `proxyBase` (the worker) for a picture URL, or the image host when one is configured.
   public static func pictures(from proxyBase: URL?) -> URL? {
