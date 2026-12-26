@@ -135,7 +135,7 @@ enum SourceOrder {
     func rank(_ item: Item) -> (Int, Int) {
       settled ? (-quality(item), -voices(item)) : (id(item).flatMap { places[$0] } ?? .max, 0)
     }
-    let isRest = { (item: Item) in id(item).map { tier($0, last: last) } ?? rest == rest }
+    func isRest(_ item: Item) -> Bool { id(item).map { tier($0, last: last) } ?? rest == rest }
     let inOrder = items.enumerated().filter { isRest($0.element) }
       .map { offset, item in (rank: rank(item), offset: offset, item: item) }
       .sorted { ($0.rank.0, $0.rank.1, $0.offset) < ($1.rank.0, $1.rank.1, $1.offset) }
