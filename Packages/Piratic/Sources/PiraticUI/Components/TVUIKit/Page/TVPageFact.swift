@@ -18,7 +18,7 @@ public struct TVPageFact: Hashable, Sendable {
   /// An SF Symbol; nil where the value speaks for itself.
   public let symbol: String?
   /// A rating service's mark in the symbol's place, in its colours or grey.
-  private(set) var mark: Mark?
+  fileprivate(set) var mark: Mark?
   public let value: String
   /// What VoiceOver says: the symbol's word with the value.
   public let spoken: String
@@ -32,6 +32,16 @@ public struct TVPageFact: Hashable, Sendable {
 
 extension [TVPageFact] {
   var spoken: String { map(\.spoken).joined(separator: ", ") }
+
+  /// The same facts with the services' marks in another style.
+  func marked(_ style: MediaScoreStyle) -> [TVPageFact] {
+    map { fact in
+      guard let mark = fact.mark else { return fact }
+      var fact = fact
+      fact.mark = .init(source: mark.source, style: style)
+      return fact
+    }
+  }
 
   /// The facts in one line. The symbols are templates and take the text's colour; a rating
   /// service's mark keeps its own.
@@ -107,7 +117,7 @@ extension TVPosterLook {
   }
 
   private func scoreFacts(for card: MediaCard) -> [TVPageFact] {
-    scores(of: card.scores).map { TVPageFact(score: $0, style: markStyle) }
+    scores(of: card.scores).map { TVPageFact(score: $0, style: marks.style(focused: false)) }
   }
 
   private func starFacts(for card: MediaCard) -> [TVPageFact] {

@@ -108,7 +108,7 @@ public extension TVUIKitContextMenuBuilder {
 
   /// Shows the cells hidden under a menu again; from `TVContextMenuHandoff.menuWillEnd`, as the
   /// menu starts to close. Each comes back at the alpha it had before it was hidden — a tile
-  /// a rail dims (a season that is not the selected one) stays dimmed — and only the cells
+  /// a rail dims stays dimmed — and only the cells
   /// that were hidden: a card pressed without a menu is drawn (`cardPressBegan`) but never
   /// hidden, and 1 written over its alpha lit it at full brightness.
   @MainActor

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Окно «Где смотреть» у сериала показывает те же источники, что и полка на странице"
+  ],
+  "en": [
+    "A series' Where to Watch window lists the same sources as the row on its page"
+  ]
+}

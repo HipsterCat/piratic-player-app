@@ -8463,38 +8463,22 @@ struct MediaItemWhereToWatchSection: View {
     }
     cards += offers.filter { WatchOfferCard.playsInApp($0) }.map { .offer($0) }
     if filmix != nil { cards.append(.filmix) }
-    let listed = Set(cards.map(\.id) + WhereToWatchPreferences.onlineProviders)
-    let rest = sources.filter { $0.status == .ready && $0.resolve != nil && !listed.contains($0.id) }
-    cards += rest.map { .source($0) }
-    let places = Dictionary(arrived.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
-    let last = titleID.flatMap(VersionSourceMemory.last)
-    let settled = isSettled(sources)
-    // As the popup sorts them: quality, then more voices.
-    func rank(_ card: InAppCard) -> (Int, Int) {
-      guard settled else { return (places[card.id] ?? .max, 0) }
-      let voices = sources.first { $0.id == card.id && $0.status == .ready }?.voices ?? 0
-      return (-SourceOrder.quality(facts(of: card.id, in: sources)?.quality.first), -voices)
-    }
-    let inOrder = cards.enumerated().sorted {
-      let left = rank($0.element), right = rank($1.element)
-      return (left.0, left.1, $0.offset) < (right.0, right.1, $1.offset)
-    }.map(\.element)
-    // Only the last group stands as it came; the others keep the order named above.
-    let isRest = { (card: InAppCard) in SourceOrder.tier(card.id, last: last) == SourceOrder.rest }
-    return SourceOrder.sorted(cards.filter { !isRest($0) } + inOrder.filter(isRest), last: last,
-                              quality: { SourceOrder.quality(facts(of: $0.id, in: sources)?.quality.first) },
-                              id: { $0.id })
+    cards += VersionSource.playingHere(sources, besides: Set(cards.map(\.id))).map { .source($0) }
+    // As the popup sorts them.
+    return SourceOrder.arriving(cards, last: titleID.flatMap(VersionSourceMemory.last), arrived: arrived,
+                                settled: isSettled(sources),
+                                quality: { SourceOrder.quality(facts(of: $0.id, in: sources)?.quality.first) },
+                                voices: { card in sources.first { $0.id == card.id && $0.status == .ready }?.voices ?? 0 },
+                                id: { $0.id })
   }
 
   private func isSettled(_ sources: [VersionSource]) -> Bool {
     !sourcesSearching() && !sources.contains { $0.status == .checking }
   }
 
-  /// What a press opens there, without the length: it is the same everywhere (Sasha,
-  /// 2026-12-25: «время там не надо»).
   private func facts(of id: String, in sources: [VersionSource]) -> TitlePlaybackFacts? {
-    var facts = id == VersionSourceMemory.kinoPub ? kinoPubFacts
-      : sources.first { $0.id == id && $0.status == .ready }.flatMap { $0.opening ?? $0.facts }
+    guard id == VersionSourceMemory.kinoPub else { return VersionSource.openingFacts(of: id, in: sources) }
+    var facts = kinoPubFacts
     facts?.runtime = nil
     return facts?.isEmpty == false ? facts : nil
   }
@@ -8529,27 +8513,18 @@ struct MediaItemWhereToWatchSection: View {
         }
       }
       .onChange(of: here.map(\.id), initial: true) { _, ids in
-        if isSettled(sources) {
-          // One that comes after all joins at the end of these.
-          arrived = ids
-        } else {
-          let new = ids.filter { !arrived.contains($0) }
-          if !new.isEmpty { arrived += new }
-        }
+        arrived = SourceOrder.arrivals(arrived, showing: ids, settled: isSettled(sources))
       }
     }
   }
 
   /// The services that open elsewhere, less the ones that play here under the same name.
   private func outside(_ offers: [WatchOffer], besides here: [InAppCard]) -> [WatchOffer] {
-    let sources = here.compactMap { card -> LampacSourceRow? in
-      guard case .source(let source) = card else { return nil }
-      return LampacSourceRow(id: source.id, provider: WatchProvider(id: source.id, name: source.name), line: nil)
+    let sources = here.compactMap { card -> VersionSource? in
+      if case .source(let source) = card { source } else { nil }
     }
-    let ids = Set(sources.map(\.id))
     return WhereToWatchPreferences.besides(sources, offers.filter {
-      !WatchOfferCard.playsInApp($0) && !ids.contains($0.provider.id)
-        && !(filmix != nil && WhereToWatchPreferences.isFilmixPage($0))
+      !WatchOfferCard.playsInApp($0) && !(filmix != nil && WhereToWatchPreferences.isFilmixPage($0))
     })
   }
 
@@ -8625,17 +8600,16 @@ struct WhereToWatchSheet: View {
   /// Filmix and the viewer's Lampac server have the title: listed in «В Пиратике», as on the
   /// page's row (Sasha 2026-12-22: «заранее известно филмикс а в попапе его нет»).
   var filmixVoices: [FilmixVoice] = []
-  /// The sources the viewer's Lampac server found the film on, a row each by name; «Ищу…»
-  /// while asked and none found yet; nothing once none has it.
-  var lampacSources: [LampacSourceRow] = []
-  var lampacChecking = false
+  /// What each source has of the film, or of the episode Play opens: the very list the page's
+  /// row draws its cards from (`VersionSource.playingHere`), so the two never differ. The
+  /// viewer's Lampac sources get a row each once found, «Ищу…» while asked and none found yet.
+  var sources: [VersionSource] = []
+  var sourcesSearching = false
   /// The viewer's Plex and Jellyfin servers that have it.
   var servers: [WatchOffer] = []
   /// Filmix's video in the voice picked: with several, each is a row of its own (Sasha
   /// 2026-12-22: «звук тут указан а в выборе внутри нет»).
   var resolveFilmix: @MainActor (String) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
-  /// The video of the Lampac source picked, by its module id.
-  var resolveLampac: @MainActor (String) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
   private var filmix: Bool { !filmixVoices.isEmpty }
   /// The services are being asked.
   var loading = false
@@ -8659,6 +8633,8 @@ struct WhereToWatchSheet: View {
   @Environment(\.openURL) private var openURL
   @AppStorage(WhereToWatchPreferences.countryKey) private var country = WhereToWatchPreferences.defaultCountry
   @State private var showsAbroad = false
+  /// The in-app rows in the order they came, as the page's row keeps its cards.
+  @State private var arrived: [String] = []
   /// The pressed row's video loads with the popup still up, as in «Выберите версию» (Sasha
   /// 2026-12-25: «а чего проверка в рамках попапа не появилась» — the popup closed at once
   /// and the source was checked in a toast on the page).
@@ -8689,7 +8665,11 @@ struct WhereToWatchSheet: View {
     }
     // A row the search did not find moves down in place, not in a jump.
     .animation(.snappy, value: online)
+    .animation(.snappy, value: inAppIDs(sections))
     .animation(.easeInOut(duration: 0.2), value: loader.loadingID)
+    .onChange(of: inAppIDs(sections), initial: true) { _, ids in
+      arrived = SourceOrder.arrivals(arrived, showing: ids, settled: sourcesSettled)
+    }
     .resumeQuestionDialog(list: loader.listID)
     .serverFailureAlert($loader.serverFailure)
     .onDisappear { loader.cancel() }
@@ -8722,9 +8702,25 @@ struct WhereToWatchSheet: View {
       // Filmix after soap4.me, as in the page's row (`ordered` keeps this order).
       offers = servers.filter { !known.contains($0.provider.id) } + offers
       if filmix, !known.contains(WatchOffer.filmix.provider.id) { offers.append(.filmix) }
-      offers = WhereToWatchPreferences.besides(lampacSources, offers)
+      offers = WhereToWatchPreferences.besides(sourcesHere(besides: offers), offers)
     }
     return offers
+  }
+
+  /// The sources with a row of their own: the page's cards, less the services `offers` play.
+  private func sourcesHere(besides offers: [WatchOffer]) -> [VersionSource] {
+    guard playsInApp != nil, episodeFeed == nil else { return [] }
+    return VersionSource.playingHere(sources, besides: Set(offers.filter { WatchOfferCard.playsInApp($0) }.map(\.provider.id)))
+  }
+
+  /// Every source has said whether it has it.
+  private var sourcesSettled: Bool {
+    settled && !sourcesSearching && !sources.contains { $0.status == .checking }
+  }
+
+  private func inAppIDs(_ sections: [Section]) -> [String] {
+    var seen = Set<String>()
+    return (sections.first { $0.id == .inApp }?.rows ?? []).compactMap(sourceID).filter { seen.insert($0).inserted }
   }
 
   /// The services have answered: what is missing now is missing.
@@ -8741,8 +8737,8 @@ struct WhereToWatchSheet: View {
     case inAppStatus(String)
     /// One of Filmix's voices, where it has several.
     case filmixVoice(FilmixVoice)
-    /// A source the viewer's Lampac server found the film on.
-    case lampacSource(LampacSourceRow)
+    /// One of `sources`, by its id.
+    case source(String)
     /// Lampac's sources are still being asked.
     case lampacStatus
     /// VK Видео or Rutube before the answer lists it.
@@ -8773,15 +8769,21 @@ struct WhereToWatchSheet: View {
         }
       }
       if playsInApp != nil {
-        rows += lampacSources.map { .lampacSource($0) }
-        if lampacChecking { rows.append(.lampacStatus) }
+        let found = sourcesHere(besides: groups.inApp)
+        rows += found.map { .source($0.id) }
+        // The viewer's own servers are not Lampac's search.
+        if found.isEmpty, sources.contains(where: { $0.status == .checking && !MediaServers.sourceIDs.contains($0.id) }) {
+          rows.append(.lampacStatus)
+        }
       }
       // soap4.me is asked for every title: «Ищу…» while asked, gone once the answer lacks it
       // (Sasha 2026-12-22: «зачем показывать не нашлось?»).
-      if !settled, !groups.inApp.contains(where: { $0.provider.id == "soap4me" }), !hidden.contains("soap4me") {
+      if !settled, !rows.contains(where: { sourceID($0) == "soap4me" }), !hidden.contains("soap4me") {
         rows.append(.inAppStatus("soap4me"))
       }
-      rows = SourceOrder.sorted(rows, last: lastSource, id: sourceID)
+      rows = SourceOrder.arriving(rows, last: lastSource, arrived: arrived, settled: sourcesSettled,
+                                  quality: { SourceOrder.quality(facts(of: $0)?.quality.first) },
+                                  voices: { row in sources.first { $0.id == sourceID(row) }?.voices ?? 0 }, id: sourceID)
       if !rows.isEmpty { result.append(Section(id: .inApp, rows: rows)) }
     } else {
       // Signed in, they are in the episode's own list above.
@@ -8812,10 +8814,15 @@ struct WhereToWatchSheet: View {
     case .kinoPub: VersionSourceMemory.kinoPub
     case .offer(let id): offer(id)?.provider.id
     case .filmixVoice: WatchOffer.filmix.provider.id
-    case .lampacSource(let source): VersionSourceMemory.lampacServiceID(source.id)
+    case .source(let id): id
     case .inAppStatus(let id): id
     default: nil
     }
+  }
+
+  /// What the row opens, in the words of the page's card.
+  private func facts(of row: RowID) -> TitlePlaybackFacts? {
+    sourceID(row).flatMap { VersionSource.openingFacts(of: $0, in: sources) }
   }
 
   /// A VK Видео or Rutube row the live search did not find.
@@ -8942,7 +8949,7 @@ struct WhereToWatchSheet: View {
   private func focusOrder(_ sections: [Section]) -> [RowID] {
     sections.flatMap(\.rows).filter { id in
       switch id {
-      case .kinoPub, .filmixVoice, .lampacSource: return true
+      case .kinoPub, .filmixVoice, .source: return true
       case .offer(let offerID):
         guard let offer = offer(offerID) else { return false }
         if let action = inAppAction(offer), action != .site { return true }
@@ -8976,8 +8983,8 @@ struct WhereToWatchSheet: View {
       if let offer = offer(offerID) { offerRow(offer) }
     case .filmixVoice(let voice):
       filmixVoiceRow(voice)
-    case .lampacSource(let source):
-      lampacSourceRow(source)
+    case .source(let sourceID):
+      if let source = sources.first(where: { $0.id == sourceID }) { sourceRow(source) }
     case .lampacStatus:
       statusRow(WatchOffer.lampac.provider, state: .checking, missing: Text("WhereToWatch_NotFound"))
     case .inAppStatus(let providerID):
@@ -9051,7 +9058,7 @@ struct WhereToWatchSheet: View {
   /// A row our player plays: the service, how it has the title — «Проверяем…» while its video
   /// loads, or why it did not start — and a chevron that gives way to the spinner.
   private func playerRow(_ id: RowID, key: String, provider: WatchProvider, line: String,
-                         action: @escaping () -> Void) -> some View {
+                         facts: TitlePlaybackFacts? = nil, action: @escaping () -> Void) -> some View {
     let isLoading = loader.loadingID == key
     let failure = loader.failure(of: key)
     return rowShell(id, enabled: true, action: action) {
@@ -9060,11 +9067,19 @@ struct WhereToWatchSheet: View {
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: provider.name)
             .foregroundStyle(.primary)
-          Text(verbatim: isLoading ? String(localized: "WhereToWatch_CheckingSource") : failure ?? line)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .lineLimit(failure == nil || isLoading ? 1 : 3)
-            .contentTransition(.opacity)
+          Group {
+            if let facts, !isLoading, failure == nil {
+              SourceFactsLine(facts: facts)
+                .transition(.opacity)
+            } else {
+              Text(verbatim: isLoading ? String(localized: "WhereToWatch_CheckingSource") : failure ?? line)
+                .lineLimit(failure == nil || isLoading ? 1 : 3)
+                .contentTransition(.opacity)
+                .transition(.opacity)
+            }
+          }
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
         }
         // A longer line (the failure) fades in at its full height while the row still grows to
         // it: cut to the row, so it never lies over the next one. Full width first, or the cut
@@ -9108,10 +9123,18 @@ struct WhereToWatchSheet: View {
   /// подписке», «Нужен вход»): the section's heading already says «В Пиратике».
   private func inAppRow(_ offer: WatchOffer, action: InAppAction) -> some View {
     let key = "offer.\(offer.id)"
+    let id = offer.provider.id
+    // Lampac's Filmix stands in for ours where it is the better one, as on the page's card.
+    let resolve = id == WatchOffer.filmix.provider.id
+      ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
     return playerRow(.offer(offer.id), key: key, provider: offer.provider,
-                     line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized) {
+                     line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
+                     facts: action == .play ? facts(of: .offer(offer.id)) : nil) {
       if action == .play {
-        load(key) { [resolveInApp] in await resolveInApp(offer) }
+        load(key) { [resolveInApp] in
+          if let resolve { return await resolve() }
+          return await resolveInApp(offer)
+        }
       } else {
         SourceConnection.shared.connect()
       }
@@ -9125,11 +9148,12 @@ struct WhereToWatchSheet: View {
     }
   }
 
-  private func lampacSourceRow(_ source: LampacSourceRow) -> some View {
-    let key = "lampac.\(source.id)"
-    return playerRow(.lampacSource(source), key: key, provider: source.provider,
-                     line: source.line ?? WatchOfferText.kind(.free)) {
-      load(key) { [resolveLampac] in await resolveLampac(source.id) }
+  private func sourceRow(_ source: VersionSource) -> some View {
+    let key = "source.\(source.id)"
+    return playerRow(.source(source.id), key: key,
+                     provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+                     line: WatchOfferText.kind(.free), facts: facts(of: .source(source.id))) {
+      if let resolve = source.resolve { load(key, resolve) }
     }
   }
 
@@ -9365,6 +9389,9 @@ struct WhereToWatchPopup: ViewModifier {
   /// while the row loads it and closes when it is ready.
   var playsInApp: ((WatchOffer) -> Bool)? = nil
   var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
+  /// The page's sources that play here and whether more may come, read inside the popup.
+  var sources: () -> [VersionSource] = { [] }
+  var sourcesSearching: () -> Bool = { false }
   /// An episode's popup (its magnifying glass): its sources, asked as it opens.
   var episodeFeed: VersionPickerFeed? = nil
   /// kino.pub's own copy of the episode, when it has it.
@@ -9411,6 +9438,7 @@ struct WhereToWatchPopup: ViewModifier {
                               },
                               playsInApp: playsInApp,
                               resolveInApp: resolveInApp,
+                              sources: sources, sourcesSearching: sourcesSearching,
                               episodeFeed: episodeFeed,
                               episodeOnKinoPub: episodeOnKinoPub,
                               offersSignIn: offersSignIn,
@@ -9434,6 +9462,8 @@ private struct WhereToWatchFeedSheet: View {
   var openKinoPub: (Int) -> Void
   var playsInApp: ((WatchOffer) -> Bool)?
   var resolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome
+  var sources: () -> [VersionSource]
+  var sourcesSearching: () -> Bool
   var episodeFeed: VersionPickerFeed?
   var episodeOnKinoPub: EpisodeOnKinoPub?
   var offersSignIn: Bool
@@ -9445,15 +9475,11 @@ private struct WhereToWatchFeedSheet: View {
     WhereToWatchSheet(offers: feed.offers, kinoPubCatalogID: kinoPubCatalogID,
                       kinoPubConnected: kinoPubConnected, openKinoPub: openKinoPub,
                       playsInApp: playsInApp, resolveInApp: resolveInApp,
-                      filmixVoices: feed.filmixVoices, lampacSources: feed.lampacSources,
-                      lampacChecking: feed.lampacChecking, servers: feed.servers,
+                      filmixVoices: feed.filmixVoices, sources: sources(),
+                      sourcesSearching: sourcesSearching(), servers: feed.servers,
                       resolveFilmix: { translation in
                         feed.filmixPick = translation
                         return await resolveInApp(.filmix)
-                      },
-                      resolveLampac: { id in
-                        feed.lampacPick = id
-                        return await resolveInApp(.lampac)
                       },
                       loading: feed.loading, online: feed.onlineStates.keepingSavedPages(of: feed.offers),
                       episodeFeed: episodeFeed, episodeOnKinoPub: episodeOnKinoPub, offersSignIn: offersSignIn,
@@ -9609,13 +9635,8 @@ private struct WatchOfferLabel<Logo: View>: View {
             .opacity(facts == nil ? 1 : 0)
             .accessibilityHidden(facts != nil)
           if let facts {
-            // What does not fit gives way, as in the list: the voicing, then the studio.
-            ViewThatFits(in: .horizontal) {
-              factsLine(facts.namingVoice())
-              factsLine(facts.trimmed(voicing: true).namingVoice())
-              factsLine(facts.trimmed(voicing: true, studio: true))
-            }
-            .transition(.opacity)
+            SourceFactsLine(facts: facts)
+              .transition(.opacity)
           }
         }
         .font(TypeScale.cardMeta)
@@ -9626,6 +9647,20 @@ private struct WatchOfferLabel<Logo: View>: View {
     }
     .frame(maxWidth: typeSize > .large ? nil : facts == nil ? WatchOfferCard.maxWidth : WatchOfferCard.factsMaxWidth,
            maxHeight: .infinity, alignment: .leading)
+  }
+}
+
+/// What a source plays, in one line of a card or a row. What does not fit gives way, as in
+/// «Выберите версию»: the voicing, then the studio.
+private struct SourceFactsLine: View {
+  let facts: TitlePlaybackFacts
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      factsLine(facts.namingVoice())
+      factsLine(facts.trimmed(voicing: true).namingVoice())
+      factsLine(facts.trimmed(voicing: true, studio: true))
+    }
   }
 
   private func factsLine(_ facts: TitlePlaybackFacts) -> some View {

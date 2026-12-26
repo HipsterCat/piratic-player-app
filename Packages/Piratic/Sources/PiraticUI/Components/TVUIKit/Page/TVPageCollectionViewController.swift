@@ -69,6 +69,9 @@ public final class TVPageCollectionViewController: UIViewController {
   public var onChipSelection: ((String, Set<String>) -> Void)?
   /// The section's last loaded item came on screen; the owner decides if there is more.
   public var onNearEnd: ((TVPageSection) -> Void)?
+  /// One of the last few sections came on screen (`TVPage.onNearBottom`).
+  public var onNearBottom: (() -> Void)?
+  private static let sectionsNearBottom = 4
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   /// Worker image route for focused episode stills (same as macOS hover).
   public var titleImageRoute = TitleImageRoute(baseURL: nil)
@@ -356,6 +359,12 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let id = notice.object as? Int else { return }
       MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
     }
+    pictureObserver = NotificationCenter.default.addObserver(
+      forName: Artwork.pictureDidChange, object: nil, queue: .main
+    ) { [weak self] notice in
+      guard let id = notice.userInfo?["titleID"] as? Int else { return }
+      MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
+    }
 
     configureDataSource()
     applySnapshot(animated: false)
@@ -428,6 +437,8 @@ public final class TVPageCollectionViewController: UIViewController {
   private var coverObserver: NSObjectProtocol?
   private var posterLookObserver: NSObjectProtocol?
   private var titleArtworkObserver: NSObjectProtocol?
+  /// A title picture on disk gave way to a newer one (`ArtworkKeptCopy`).
+  private var pictureObserver: NSObjectProtocol?
 
   deinit {
     // A view controller is destroyed on the main thread. `deinit` itself is
@@ -444,6 +455,9 @@ public final class TVPageCollectionViewController: UIViewController {
       }
       if let titleArtworkObserver {
         NotificationCenter.default.removeObserver(titleArtworkObserver)
+      }
+      if let pictureObserver {
+        NotificationCenter.default.removeObserver(pictureObserver)
       }
     }
   }
@@ -2336,6 +2350,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if DebugLaunch.layoutDebug { cell.contentView.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.25) }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
+    if indexPath.section >= sections.count - Self.sectionsNearBottom { onNearBottom?() }
     // A chip row or the banner has no pages, and skeleton tiles are not data.
     guard section.kind != .chip, section.kind != .masthead, section.kind != .banner,
           section.kind != .hero, section.kind != .strip, section.kind != .infoCard,

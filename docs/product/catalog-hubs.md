@@ -43,9 +43,11 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   corner (Sasha, 2026-12-25: «надо везде слева тогда», 2026-12-26: «это не основное действие»).
 - **prd** — The buttons under it, from the left: the order with its direction («Год ∙ сначала новые»,
   where focus enters, so the page opens at its top), films or series with their number and no icon,
-  the look (the grid's icon without a word: «Постеры» and «Список» as on the Mac, and
-  «Горизонтальные»), «Скрыть просмотренные» once something there is watched. The last two are one choice
-  for all these pages.
+  the look (the grid's icon without a word: «Постеры» and «Список» as on the Mac, and «Обложки»), and
+  the search's filter icon with «Скрыть»: «Просмотренные», «Мои закладки», neither checked at first
+  (Sasha, 2026-12-26). The last two are one choice for all these pages.
+- **prd** — The filters of a person's page there have no icons but the order's. Only «Все роли» has the
+  total: the source reads «Везде» alone (Sasha, 2026-12-26), films and series «Фильмы и сериалы».
 - **idea** — A person's page on Apple TV has no choice of the look.
 - **idea** — A follow made on Apple TV notifies on the other devices, where iCloud takes it.
 - **idea** — On Apple TV a company's titles to come are a «Скоро» row under its titles.

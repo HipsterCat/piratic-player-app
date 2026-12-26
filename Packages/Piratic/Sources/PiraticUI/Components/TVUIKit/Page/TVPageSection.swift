@@ -402,7 +402,11 @@ public struct TVPageMasthead: Hashable, Sendable {
   }
 
   public let style: Style
+  /// A smaller line over the name: whose lists these are.
+  public let eyebrow: String?
   public let title: String
+  /// Beside the name, as beside a row's title.
+  public let count: String?
   /// A second line under the name: a person's roles, a company's place.
   public let subtitle: String?
   /// A person's dates and birthplace, a line each.
@@ -421,7 +425,9 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let facts: [TVPageFact]
 
   public init(style: Style,
+              eyebrow: String? = nil,
               title: String,
+              count: String? = nil,
               subtitle: String? = nil,
               details: [String] = [],
               biography: String? = nil,
@@ -431,7 +437,9 @@ public struct TVPageMasthead: Hashable, Sendable {
               companyLogoURL: URL? = nil,
               facts: [TVPageFact] = []) {
     self.style = style
+    self.eyebrow = eyebrow
     self.title = title
+    self.count = count
     self.subtitle = subtitle
     self.details = details
     self.biography = biography
@@ -643,6 +651,14 @@ public struct TVPageSection: Identifiable, Hashable {
     self.omittedCaptionGenreIDs = omittedCaptionGenreIDs
     self.overlayOnFocus = overlayOnFocus
     self.items = items
+  }
+
+  /// The section with a drawn tile after its cards: «Показать все» at the end of a rail.
+  public func appending(_ tile: TVPageTile) -> TVPageSection {
+    TVPageSection(id: id, title: title, count: count, kind: kind, flow: flow, columns: columns, caption: caption,
+                  rows: rows, match: match, loadsMore: loadsMore, showsRating: showsRating, groups: groups,
+                  headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
+                  overlayOnFocus: overlayOnFocus, items: items + [.tile(tile)])
   }
 
   // MARK: - Templates
