@@ -43,6 +43,7 @@ public struct FallbackRemoteImage: View {
   private let onLoaded: (() -> Void)?
   private let onFailed: (() -> Void)?
   private let onMissing: (() -> Void)?
+  private let onGaveUp: (() -> Void)?
   /// The bitmap of each picture it shows, for a caller reading how light it is
   /// (`ArtworkLuminance`).
   private let onImage: ((CGImage) -> Void)?
@@ -64,6 +65,7 @@ public struct FallbackRemoteImage: View {
   /// timeout, no network): the candidates are asked again and `onLoaded` can still come.
   /// `onMissing`: there is no picture — no candidates, or each answered 404 / 410. Right
   /// after `onFailed`, or later, when an ask again finds it out.
+  /// `onGaveUp`: every ask again failed too, without a 404: nothing comes on this visit.
   public init(urls: [URL], contentMode: ContentMode = .fill,
               size: CGSize = .zero,
               resizeMode: Artwork.ResizeMode = .fill,
@@ -74,6 +76,7 @@ public struct FallbackRemoteImage: View {
               fadesInFetched: Bool = false,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onMissing: (() -> Void)? = nil,
+              onGaveUp: (() -> Void)? = nil,
               onImage: ((CGImage) -> Void)? = nil) {
     self.urls = urls
     self.contentMode = contentMode
@@ -87,6 +90,7 @@ public struct FallbackRemoteImage: View {
     self.onLoaded = onLoaded
     self.onFailed = onFailed
     self.onMissing = onMissing
+    self.onGaveUp = onGaveUp
     self.onImage = onImage
   }
 
@@ -321,6 +325,7 @@ public struct FallbackRemoteImage: View {
         return
       }
     }
+    if rung == urls.count { onGaveUp?() }
   }
 
   /// How long a 404 / 410 keeps a candidate from being asked again by a view that
@@ -333,7 +338,7 @@ public struct FallbackRemoteImage: View {
   /// Every candidate answered 404 / 410 a moment ago (or there are none): there is no
   /// picture. One that timed out or met no network may still come.
   @MainActor
-  static func allMissing(_ urls: [URL]) -> Bool { urls.allSatisfy(missedRecently) }
+  public static func allMissing(_ urls: [URL]) -> Bool { urls.allSatisfy(missedRecently) }
 
   @MainActor
   static func noteMiss(_ url: URL) {

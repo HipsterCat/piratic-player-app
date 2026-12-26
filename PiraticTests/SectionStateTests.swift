@@ -297,6 +297,15 @@ final class SectionStateTests: XCTestCase {
   }
 
   /// `@State` builds its value on every init of the view; the model behind it is built once.
+  /// The hero lays out for a wide picture until it is known that there is none.
+  func testTheHeroExpectsAPictureUntilItIsKnownMissing() throws {
+    let item = MediaItem.mock(id: 77)
+    let route = try XCTUnwrap(URL(string: "https://stub.test/\(UUID().uuidString)"))
+    XCTAssertTrue(MediaItemHeroView.expectsPicture(candidates: [route], item: item, lookupComplete: true))
+    XCTAssertTrue(MediaItemHeroView.expectsPicture(candidates: [], item: item, lookupComplete: false))
+    XCTAssertFalse(MediaItemHeroView.expectsPicture(candidates: [], item: item, lookupComplete: true))
+  }
+
   func testLazyModelIsMadeOnFirstUseOnly() {
     var made = 0
     let lazy = LazyModel { made += 1; return NSObject() }
