@@ -189,10 +189,10 @@ public final class KinopoiskSource: MetadataSource, Sendable {
     var part = TitleMetadata()
     let (response, debug) = await fetchFacts(filmId: filmId)
     part.debugLog = [debug]
-    part.facts = (response?.items ?? []).compactMap { item in
+    part.facts = Fact.unique((response?.items ?? []).compactMap { item in
       guard let raw = item.text, !raw.isEmpty else { return nil }
       return Fact(text: Self.stripHTML(raw), isSpoiler: item.spoiler ?? false)
-    }
+    })
     return part
   }
 
