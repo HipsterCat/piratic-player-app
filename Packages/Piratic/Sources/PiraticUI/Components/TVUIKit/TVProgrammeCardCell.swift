@@ -87,8 +87,6 @@ final class TVProgrammeCardCell: UICollectionViewCell {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  override var canBecomeFocused: Bool { true }
-
   func configure(_ item: TVUIKitMediaItem) {
     let previous = self.item
     self.item = item

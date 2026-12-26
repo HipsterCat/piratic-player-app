@@ -267,6 +267,7 @@ final class TVChannelsUITests: XCTestCase {
     launch(realArt: true, extra: ["-PIRATICFixtureRealPlayer", "YES",
                                   "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"])
     try enterGrid()
+    let playing = focusedTileID
     XCUIRemote.shared.press(.select)
     Thread.sleep(forTimeInterval: 12)
     let tap: (XCUIRemote.Button) -> Void = { button in
@@ -305,6 +306,7 @@ final class TVChannelsUITests: XCTestCase {
     tap(.right)
     try shoot("tabs-5-channels")
     tap(.down)
+    XCTAssertEqual(focusedTileID, playing, "Down did not land on the channel playing: \(focusedDescription)")
     tap(.right)
     let channel = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true",
                                                  "piratic.tile.")).firstMatch
