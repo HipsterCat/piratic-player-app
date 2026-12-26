@@ -54,13 +54,15 @@ public extension View {
   /// `overPicture`: a picture runs up under the toolbar (the Home hero) — no title, no
   /// toolbar backing and no scroll edge there, as the Apple TV app's Home; the title
   /// comes in once the picture has gone under the toolbar.
-  /// `hardEdge`: the system's hard scroll edge under the toolbar instead of the soft one —
-  /// on Home the soft one let a row's big header show through under the title.
   func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false,
-                    hardEdge: Bool = false, windowTitle: String? = nil) -> some View {
+                    windowTitle: String? = nil) -> some View {
     modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture,
-                               hardEdge: hardEdge, windowTitle: windowTitle))
+                               windowTitle: windowTitle))
   }
+
+  /// The toolbar's backing for a page that sets its title itself, and for a list column
+  /// that scrolls under the toolbar beside the page (`MacToolbarBacking`).
+  func macToolbarBacking() -> some View { modifier(MacToolbarBacking(isBare: false)) }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
   /// reserving the accessory strip (Search fills it with filters). Back/forward
@@ -126,7 +128,6 @@ private struct MacLargePageTitle: ViewModifier {
   let title: Text
   let isBlank: Bool
   let overPicture: Bool
-  let hardEdge: Bool
   let windowTitle: String?
   @Environment(\.macLargePageTitles) private var enabled
   @Environment(\.macLargePageTitleInToolbar) private var showsInToolbar
@@ -160,10 +161,9 @@ private struct MacLargePageTitle: ViewModifier {
         let away = travel.height > 0 && travelled >= travel.height
         if away != isScrolledAway { isScrolledAway = away }
       }
-      // The page runs up under the toolbar, as the TV app's: no toolbar backing of its
-      // own (it showed as a strip over the page, and came and went under the pointer);
-      // the system's scroll-edge effect still backs the toolbar once rows go under it.
-      .toolbarBackgroundVisibility(enabled || overPicture ? .hidden : .automatic, for: .windowToolbar)
+      // The page runs up under the toolbar, as the TV app's: never the toolbar's own backing
+      // (a strip with a line under it), but a blur that thins out below the toolbar.
+      .modifier(MacToolbarBacking(isBare: enabled || overPicture))
       // Switched off, the toolbar names every page — a person's page too — except over
       // the Home picture.
       .navigationTitle(overPicture
@@ -171,7 +171,7 @@ private struct MacLargePageTitle: ViewModifier {
                        ? Text(verbatim: "") : title)
       .preference(key: MacWindowMenuTitleKey.self, value: windowTitle)
       // On, the soft edge comes in with the toolbar's title and goes with it.
-      .scrollEdgeEffectStyle(hardEdge ? .hard : .soft, for: .top)
+      .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(overPicture || (enabled && isActive && !isScrolledAway), for: .top)
   }
 }

@@ -2474,6 +2474,8 @@ private struct MacGenresView: View {
           proxy.scrollTo(selection, anchor: .center)
         }
       }
+      // The toolbar's title stands over this column, not over the page beside it.
+      .macToolbarBacking()
     } detail: {
       RouteStack(tab: .genres) {
         if let selection, let genre = genres.first(where: { $0.id == selection }) {
@@ -2614,6 +2616,8 @@ private struct GuestSectionsView: View {
           proxy.scrollTo(selection, anchor: .center)
         }
       }
+      // The toolbar's title stands over this column, not over the page beside it.
+      .macToolbarBacking()
     } detail: {
       RouteStack(tab: tab) {
         if let row = rows.first(where: { $0.id == selection }) ?? rows.first {

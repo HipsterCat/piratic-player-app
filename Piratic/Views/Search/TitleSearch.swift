@@ -589,6 +589,7 @@ struct GuestSearchView: View {
         .macToolbarSearch()
         .navigationTitle("Search")
         .navigationSubtitle(subtitle)
+        .macToolbarBacking()
 #else
         .modifier(SearchPillsBar(signedIn: false, showsSource: hasQuery, hasQuery: hasQuery) {
           FilterBarMenus(catalog: filters)

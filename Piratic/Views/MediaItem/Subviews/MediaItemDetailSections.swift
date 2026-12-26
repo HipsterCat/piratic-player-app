@@ -3140,6 +3140,9 @@ struct MediaItemAwardsPage: View {
     }
     .formStyle(.grouped)
     .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
+#if os(macOS)
+    .macToolbarBacking()
+#endif
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif

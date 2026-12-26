@@ -24,6 +24,9 @@ import SwiftUI
 /// appearance AppKit gives it once the rows are under it. Nothing above the glass is touched:
 /// not the window, the title bar or the sidebar's own items. AppKit writes its choice one
 /// view higher, so the two never overwrite each other and nothing jumps at the crossing.
+/// The labels of the window's title get it too: the toolbar's background stays hidden once the
+/// rows are under it (`MacToolbarBacking`), and on a title page dark over its blurred picture
+/// the title was black on black in Light.
 /// Where no item stands in such a view the toolbar stays as the system draws it, and
 /// `onUnavailable` says so, for the glyphs to stay as they were too.
 struct MacDarkToolbarGlass: NSViewRepresentable {
@@ -82,12 +85,19 @@ private final class MacToolbarGlass {
   private let darkened = NSHashTable<NSView>.weakObjects()
   private var placements: [ObjectIdentifier: NSKeyValueObservation] = [:]
   private var isPending = false
+  private var titles: [NSKeyValueObservation] = []
 
   private init(_ window: NSWindow) {
     self.window = window
     // SwiftUI rebuilds the page's items as the page changes; new ones come in new glass.
     NotificationCenter.default.addObserver(self, selector: #selector(willAddItem),
                                            name: NSToolbar.willAddItemNotification, object: nil)
+    // The title comes in as the hero goes under the toolbar, on a page that stays dark.
+    let retitled: (NSWindow, Any) -> Void = { [weak self] _, _ in
+      MainActor.assumeIsolated { self?.update(); self?.settle() }
+    }
+    titles = [window.observe(\.title) { window, _ in retitled(window, ()) },
+              window.observe(\.subtitle) { window, _ in retitled(window, ()) }]
   }
 
   func set(_ isOn: Bool, for page: MacDarkToolbarGlass.Probe) {
@@ -131,7 +141,7 @@ private final class MacToolbarGlass {
     let current = Set(items.map(ObjectIdentifier.init))
     placements = placements.filter { current.contains($0.key) }
     items.forEach(follow)
-    let glass = items.compactMap { $0.view.flatMap(Self.glass(around:)) }
+    let glass = items.compactMap { $0.view.flatMap(Self.glass(around:)) } + (items.isEmpty ? [] : titleLabels)
     for view in darkened.allObjects where !glass.contains(view) {
       view.appearance = nil
       darkened.remove(view)
@@ -141,6 +151,17 @@ private final class MacToolbarGlass {
       view.appearance = NSAppearance(named: .vibrantDark)
       darkened.add(view)
     }
+  }
+
+  /// The labels the toolbar draws the window's title and subtitle in.
+  private var titleLabels: [NSView] {
+    guard let window, let titlebar = window.standardWindowButton(.closeButton)?.superview else { return [] }
+    let names = [window.title, window.subtitle].filter { !$0.isEmpty }
+    func labels(in view: NSView) -> [NSView] {
+      if let label = view as? NSTextField { return names.contains(label.stringValue) ? [label] : [] }
+      return view.subviews.flatMap(labels(in:))
+    }
+    return names.isEmpty ? [] : labels(in: titlebar)
   }
 
   /// The items on the page's side of the sidebar's separator.

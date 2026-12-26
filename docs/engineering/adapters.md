@@ -268,6 +268,31 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   Forward and the Settings gear draw their glyphs. AppKit writes one view higher
   (`NSToolbarPlatterView`), so the two do not meet. With no such view the look is the system's.
   Probed on macOS 27.4, SDK 27.3. Re-probe with each SDK.
+- **`MacToolbarBacking`** (macOS, every page with a title in the window toolbar) — **a trial, not
+  settled** (2026-12-27, asked by Sasha: why not glass buttons over the page with no strip, as on
+  iPhone). It breaks the ban on a material of our own over content in AGENTS.md, so it stays only on
+  Sasha's word. The toolbar's background is always hidden, and an `NSVisualEffectView` cut by its
+  public `maskImage` stands under the toolbar: whole behind the title, gone 14 pt below
+  (more veiled the first row of a page at rest). Not over a hero's picture. `.headerView`, and
+  `.hudWindow` over a title page's blurred picture, where the first took the desktop's tint. A page
+  that sets its title itself calls `macToolbarBacking()`, as does a list column beside the page:
+  without it that page keeps the system's strip, or the column runs through the title. Probed on macOS 27.4, SDK 27.3, in a sample app:
+
+  | Variant | Line below | Title over a row's header |
+  | --- | --- | --- |
+  | Background `.automatic`, edge `.hard` or `.soft`, outside or on the scroll view, or none set | yes | readable (`.hard`), smudged (`.soft`) |
+  | The same with `titlebarSeparatorStyle = .none`, or the `NSTitlebarBackgroundView` hidden | yes | smudged |
+  | `safeAreaBar(edge: .top)`, background `.automatic` | yes | smudged |
+  | Background `.hidden` or `.clear`, `titlebarAppearsTransparent`, `safeAreaBar` with it hidden | no edge at all | unreadable |
+  | `NSTitlebarAccessoryViewController`, `.softStyle` | yes; none and no edge with the background hidden | smudged; unreadable |
+  | `NSSplitViewItemAccessoryViewController`, `.softStyle`, background hidden | no, a real soft fade | unreadable: the fade has no blur |
+  | The same accessory `.hardStyle` or `.automaticStyle` | yes | readable |
+  | `ProgressiveBlur` over the page | yes: on the Mac it draws its whole material | readable |
+  | Material with a mask (this) | no | readable |
+
+  With the background hidden AppKit no longer turns the glass or the title dark over a dark page;
+  `MacDarkToolbarGlass` does it for the title page. Re-probe with each SDK: a soft edge with blur
+  and no line from the system replaces it.
 - **`TVPagePlatter.round`** (tvOS, the page's cards) — `TVCardView` rounds itself by 20 pt on tvOS 27
   with no public property for it. Rounding the layers that clip the content view leaves the white
   platter and the rim at 20 under focus. So the view that draws the card (`_UIFloatingContentView`,
