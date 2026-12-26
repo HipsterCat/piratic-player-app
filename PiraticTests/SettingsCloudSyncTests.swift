@@ -47,6 +47,15 @@ final class SettingsCloudSyncTests: XCTestCase {
     XCTAssertEqual(result.base.count, 2)
   }
 
+  /// A device's first launch sees an empty store until iCloud answers: its own old settings
+  /// must not go out over the viewer's.
+  func testANewDeviceWaitsForICloudBeforeSending() {
+    XCTAssertTrue(SettingsMerge.waitsForCloud(hasAgreed: false, cloudIsEmpty: true, cloudAnswered: false))
+    XCTAssertFalse(SettingsMerge.waitsForCloud(hasAgreed: false, cloudIsEmpty: true, cloudAnswered: true))
+    XCTAssertFalse(SettingsMerge.waitsForCloud(hasAgreed: false, cloudIsEmpty: false, cloudAnswered: false))
+    XCTAssertFalse(SettingsMerge.waitsForCloud(hasAgreed: true, cloudIsEmpty: true, cloudAnswered: false))
+  }
+
   func testAChangeHereIsSent() {
     let result = SettingsMerge.merge(local: ["subtitleMode": "always"],
                                      cloud: ["subtitleMode": "foreignAudio"],
