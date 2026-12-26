@@ -1195,6 +1195,9 @@ class HomeCatalog {
       .sink { [weak self] _ in
         guard let self, self.wantsGuestPage != self.isGuest else { return }
         self.supersedeFetch()
+        // Not waited for, as `fetch` does: it may hang on for as long as its slowest request
+        // (40 s, 2026-12-26), and what it still brings is dropped by its generation.
+        self.fetchTask = nil
         self.spawn { await self.fetch() }
       }
       .store(in: &bag)

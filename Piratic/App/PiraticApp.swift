@@ -82,11 +82,7 @@ struct PiraticApp: App {
   @State private var errorHandler = ErrorHandler()
   @State private var appLanguage = AppLanguage.shared
   @StateObject var networkMonitor = NetworkMonitor()
-  @StateObject var authState = AuthState(authService: AppContext.shared.authService,
-                                         accessTokenService: AppContext.shared.accessTokenService,
-                                         handlesAppWideAuthEvents: true,
-                                         hosts: AppContext.apiHosts,
-                                         askKinopub: { _ = try? await AppContext.shared.userService.fetchUserData() })
+  @StateObject var authState = Self.makeAuthState()
   
   
 #if os(iOS) || os(visionOS) || os(tvOS)
@@ -96,6 +92,17 @@ struct PiraticApp: App {
 #if os(macOS)
   @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
 #endif
+
+  /// Not written in place above: an async closure inside a property's initial value does not
+  /// compile there ("both main actor-isolated and @concurrent").
+  @MainActor
+  private static func makeAuthState() -> AuthState {
+    AuthState(authService: AppContext.shared.authService,
+              accessTokenService: AppContext.shared.accessTokenService,
+              handlesAppWideAuthEvents: true,
+              hosts: AppContext.apiHosts,
+              askKinopub: { _ = try? await AppContext.shared.userService.fetchUserData() })
+  }
 
   init() {
     // Before anything reads a flag: the launch-time ones are pinned here for the session.
