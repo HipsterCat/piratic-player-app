@@ -5010,7 +5010,6 @@ struct EpisodeInfoActions: View {
         if showsTitle {
           Text(verbatim: title)
             .lineLimit(1)
-            .fixedSize()
             // Gone before the button is a circle, there once it has the room.
             .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.12)),
                                     removal: .opacity.animation(.easeOut(duration: 0.12))))
