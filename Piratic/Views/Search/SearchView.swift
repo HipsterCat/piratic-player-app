@@ -335,19 +335,23 @@ struct SearchView: View {
   private var tvGuestBrowseSections: [TVPageSection] {
     let search = TitleSearch.shared
     let people = tvGuestTrendingPeople.map { person in
-      TVUIKitPerson(id: person.id,
-                    name: person.name,
-                    nameComponents: TVUIKitPerson.nameComponents(from: person.name),
-                    caption: search.trendingPeople.first { $0.mediaPerson.id == person.id }?.caption,
-                    photoURL: person.photoURL)
+      TVPageItem.person(TVUIKitPerson(
+        id: person.id,
+        name: person.name,
+        nameComponents: TVUIKitPerson.nameComponents(from: person.name),
+        caption: search.trendingPeople.first { $0.mediaPerson.id == person.id }?.caption,
+        photoURL: person.photoURL
+      ))
     }
     let cards = search.trendingCards
     if people.isEmpty && cards.isEmpty {
       return search.trendingFailed ? [] : [.placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
     return [
-      people.isEmpty ? nil : TVPageSection.people(id: "trending.people",
-                                                  title: "Search_TrendingPeople".localized, people: people),
+      // The wide card a person has among the top results (`topCards`), one row of them:
+      // the titles under it stay on screen.
+      people.isEmpty ? nil : TVPageSection.cards(id: "trending.people",
+                                                 title: "Search_TrendingPeople".localized, items: people),
       cards.isEmpty ? nil : TVPageSection.posters(id: "trending.titles", title: "Search_TrendingTitles".localized,
                                                   flow: .grid, caption: .always, cards: cards)
     ].compactMap { $0 }
