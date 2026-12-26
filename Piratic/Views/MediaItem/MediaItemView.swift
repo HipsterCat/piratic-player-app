@@ -1490,6 +1490,8 @@ struct MediaItemView: View {
                             whereToWatchPlayInApp: { offer in await playServiceInApp(offer) },
                             whereToWatchSignIn: whereToWatchSignIn,
                             whereToWatchResolveInApp: { offer in await resolveServiceInApp(offer) },
+                            whereToWatchSources: heroWhereToWatchSources,
+                            whereToWatchSourcesSearching: { [itemModel] in itemModel.resolver.lampacSearching },
                             playFromConnectedSource: connected?.play,
                             connectedOpening: connected.map(opening(of:)),
                             openKinoPub: openKinoPub,
@@ -3095,6 +3097,16 @@ struct MediaItemView: View {
 #endif
   }
 
+  /// The popup's sources that play here: the page's own row's, read inside the popup (Sasha
+  /// 2026-12-26: a series' popup had none of the Lampac sources its row showed).
+  private var heroWhereToWatchSources: () -> [VersionSource] {
+#if os(tvOS)
+    { [] }
+#else
+    { whereToWatchRowSources }
+#endif
+  }
+
   /// What the hero's «Где смотреть» lists: on Apple TV the row's own list.
   private var heroWatchOffers: [WatchOffer]? {
 #if os(tvOS)
@@ -3247,7 +3259,8 @@ struct MediaItemView: View {
     return resolver.soap4meDefaultFile(season: next.season, episode: next.episode) == nil
   }
 
-  /// The page's «Где смотреть» cards' sources: the popup's rows for what Play opens.
+  /// «Где смотреть»'s sources, the page's cards and the popup's rows alike: what each has of
+  /// what Play opens.
   private var whereToWatchRowSources: [VersionSource] {
     guard itemModel.hero.mediaItem.isSeriesTitle else { return versionSources(for: nil, onExternalPage: true) }
     guard let next = whereToWatchRowEpisode else { return [] }
@@ -3326,17 +3339,6 @@ struct MediaItemView: View {
     return ConnectedOpening(playback: facts, volume: volume)
   }
 
-  /// The Lampac source a «Где смотреть» row or card named (`lampacPick`), else any in order.
-  private func resolvePickedLampacSource() async -> PlaybackAlternatives.Outcome {
-    let pick = itemModel.whereToWatchFeed.lampacPick
-    itemModel.whereToWatchFeed.lampacPick = nil
-    let balancer = pick.flatMap { id in itemModel.resolver.lampacBalancers.first { $0.id == id } }
-    return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-      // A named source is on the row or card that was pressed, with its own spinner.
-      await itemModel.resolver.lampacPlay(balancer: balancer, announces: balancer == nil)
-    }()
-  }
-
   private func resolveFilmix(translation: String?) async -> PlaybackAlternatives.Outcome {
     // A series: the episode Play opens, never another one.
     let numbers = itemModel.resolver.filmixEpisodeToPlay
@@ -3363,9 +3365,6 @@ struct MediaItemView: View {
     }
     if MediaServers.sourceIDs.contains(offer.provider.id) {
       return await resolveFromServer(offer)
-    }
-    if offer.provider.id == WatchOffer.lampac.provider.id {
-      return await resolvePickedLampacSource()
     }
     if let found = itemModel.resolver.lampacOffers[offer.provider.id] {
       return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {

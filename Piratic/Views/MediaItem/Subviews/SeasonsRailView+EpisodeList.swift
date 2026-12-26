@@ -57,7 +57,7 @@ extension EpisodeListItem {
     switch entry {
     case .playable(let season, let episode, _): (season, episode)
     case .placeholder(let season, let episode): episode.id > 0 ? (season, episode) : nil
-    case .unavailable, .missingSeasons, .upcomingSeason: nil
+    case .unavailable, .missingSeasons: nil
     }
   }
 }
@@ -352,7 +352,7 @@ extension SeasonsRailView {
       date = isOutUndated(schedule) ? nil : state.caption(withTime: false)
       mark = marked.contains(Self.number(schedule)) ? .watched
         : isOut(schedule) || playsElsewhere(schedule) ? .unwatched : .upcoming
-    case .missingSeasons, .upcomingSeason:
+    case .missingSeasons:
       break
     }
     return EpisodeListItem(id: Self.listID(entry.id), entry: entry, schedule: schedule,
@@ -424,7 +424,7 @@ extension SeasonsRailView {
       onToggleWatched?(episode, season)
     case .unavailable(_, let schedule):
       onMarkMissing?([Self.number(schedule)], item.mark != .watched)
-    case .missingSeasons, .upcomingSeason:
+    case .missingSeasons:
       break
     }
   }

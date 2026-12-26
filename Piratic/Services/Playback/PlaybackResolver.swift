@@ -108,7 +108,7 @@ extension PlaybackTitle {
 @Observable
 final class PlaybackResolver {
   /// Whose answer changed (`PlaybackTitle.sourceChanged`).
-  enum Source { case servers, filmix, lampac, lampacOffers }
+  enum Source { case servers, filmix, lampacOffers }
 
   /// The title this resolves; it owns the resolver, so weak. Without it nothing is found.
   @ObservationIgnored
@@ -138,9 +138,7 @@ final class PlaybackResolver {
   }
   /// The sources the viewer's own Lampac server lists for this title (Rezka's voices through
   /// phantom, Collaps, Kodik…), best first; empty without a server or while unknown.
-  var lampacBalancers: [LampacBalancer] = [] {
-    didSet { title?.sourceChanged(.lampac) }
-  }
+  var lampacBalancers: [LampacBalancer] = []
   /// The source being checked, by name, while Lampac looks for a stream.
   var lampacStatus: String?
   /// «Где смотреть» services Lampac found this film on, by offer id (`rutube`, `vkvideo`,
@@ -150,13 +148,9 @@ final class PlaybackResolver {
   }
   /// What each Lampac source has for the film or the episode Play opens, asked when
   /// «Выберите версию» opens (`probeLampac`), by `LampacBalancer.playbackKey`.
-  var lampacFacts: [String: LampacSourceFacts] = [:] {
-    didSet { title?.sourceChanged(.lampac) }
-  }
+  var lampacFacts: [String: LampacSourceFacts] = [:]
   /// Lampac is still checking which of its sources have the title.
-  var lampacSearching = false {
-    didSet { title?.sourceChanged(.lampac) }
-  }
+  var lampacSearching = false
   /// The series' episodes on VK Видео and Rutube, from its playlists (worker
   /// `/v1/online/episodes`, Sasha 2026-12-14). Nil until asked, for films and without a worker.
   var onlineEpisodes: OnlineEpisodes?
@@ -299,7 +293,6 @@ final class PlaybackResolver {
   func playsInPiratic(_ offer: WatchOffer) -> Bool {
     switch offer.provider.id {
     case WatchOffer.filmix.provider.id: !filmixRowFiles.isEmpty
-    case WatchOffer.lampac.provider.id: !lampacFilmBalancers.isEmpty
     case let id where MediaServers.sourceIDs.contains(id): serverTitles.contains { $0.source.kind.rawValue == id }
     default:
 #if os(tvOS)

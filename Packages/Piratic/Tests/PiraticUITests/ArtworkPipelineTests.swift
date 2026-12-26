@@ -161,7 +161,7 @@ final class ArtworkPipelineTests: XCTestCase {
   func testEvictionConstants() {
     XCTAssertEqual(Artwork.memoryEntryTTL, 15 * 60)
     XCTAssertEqual(Artwork.memoryEntryCostLimit, 0.2, accuracy: 0.0001)
-    XCTAssertEqual(Artwork.diskEntryMaxAge, 7 * 24 * 60 * 60)
+    XCTAssertEqual(Artwork.diskEntryMaxAge, 30 * 24 * 60 * 60)
   }
 
   func testExpiredDiskURLsUsesAccessAgeAndSkipsHidden() throws {
@@ -182,9 +182,9 @@ final class ArtworkPipelineTests: XCTestCase {
       Artwork.expiredDiskURLs(in: dir, olderThan: 0).isEmpty
     )
 
-    let eightDays = Date().addingTimeInterval(8 * 24 * 60 * 60)
+    let nextMonth = Date().addingTimeInterval(31 * 24 * 60 * 60)
     let expired = Artwork.expiredDiskURLs(
-      in: dir, olderThan: Artwork.diskEntryMaxAge, now: eightDays
+      in: dir, olderThan: Artwork.diskEntryMaxAge, now: nextMonth
     )
     XCTAssertEqual(Set(expired.map(\.lastPathComponent)), ["poster.bin"])
   }

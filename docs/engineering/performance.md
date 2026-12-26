@@ -270,6 +270,11 @@ never measured, each fetched in full twice. Probes are now `HEAD`s, and a pictur
 without colours is not asked again that day (edit tokens are part of the key). After: first
 launch 12 `HEAD`s, second launch none.
 
+Since 2026-12-26 a title picture (`/img/{kind}/by/kinopub/{id}`) is one file whatever the day, the
+ids the asking screen knew or the edit token (`ArtworkKeptCopy.swift`). The log says `image` for a
+download, `kept` for a file taken over from an older address, `check` for the daily `HEAD` behind a picture already drawn, `colors` for a probe. A
+second launch on the same day should show neither `image` nor `check` for pictures on disk.
+
 ## 5b. Scroll and hover drops without Instruments (`-PIRATICPerfScroll`)
 
 Mac only. Launch a **Release** build with

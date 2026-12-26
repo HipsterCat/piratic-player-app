@@ -1327,6 +1327,10 @@ struct MediaItemHeroView: View {
   var whereToWatchSignIn: ((WatchOffer) -> WatchSignIn?)? = nil
   /// The video such a row of the popup plays, or why not: the row loads it in place.
   var whereToWatchResolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
+  /// The sources that play here, as the page's row lists them, and whether more may come: read
+  /// only inside the popup.
+  var whereToWatchSources: () -> [VersionSource] = { [] }
+  var whereToWatchSourcesSearching: () -> Bool = { false }
   /// Plays such a title from a connected source that has it (soap4.me, the viewer's own
   /// server). Nil: Play is the magnifying glass and opens «Где смотреть».
   var playFromConnectedSource: (() async -> Void)? = nil
@@ -5429,6 +5433,7 @@ struct MediaItemHeroView: View {
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                 openKinoPub: openKinoPub,
                                 playsInApp: whereToWatchPlaysInApp, resolveInApp: whereToWatchResolveInApp,
+                                sources: whereToWatchSources, sourcesSearching: whereToWatchSourcesSearching,
                                 willOpen: prepareWhereToWatch))
   }
 #endif
