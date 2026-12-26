@@ -122,6 +122,7 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
   /// The focused platter is white in both appearances, so its text is black there.
   private func applyFocusColors(_ focused: Bool) {
     TVPagePlatter.dress(cardView.contentView, focused: focused)
+    setNeedsLayout()
     platterShadow.alpha = focused ? 0 : 1
     let primary: UIColor = focused ? .black : .label
     let secondary: UIColor = focused ? UIColor.black.withAlphaComponent(0.6) : .secondaryLabel

@@ -255,6 +255,20 @@ public struct ArtworkMesh: Equatable, Sendable {
   }
 }
 
+extension ArtworkMesh {
+  /// What the picture lends a plate it lies on: its upper and lower rows, each a clean colour
+  /// and how far to lean to it. Grey lends next to nothing: mixed into white it reads as dirt.
+  func plateTints(dark: Bool) -> (top: (color: RGB, strength: Double), bottom: (color: RGB, strength: Double)) {
+    func tint(_ row: ArraySlice<RGB>) -> (color: RGB, strength: Double) {
+      let (hue, saturation, brightness) = RGB.mix(Array(row)).hsb
+      let color = RGB(hue: hue, saturation: min(1, saturation * 1.35),
+                      brightness: dark ? min(max(brightness, 0.4), 0.6) : max(brightness, 0.9))
+      return (color, min(1, saturation / 0.35))
+    }
+    return (tint(cells[0..<3]), tint(cells[6..<9]))
+  }
+}
+
 /// Full-bleed `ArtworkMesh`. A new mesh or tone animates in place.
 struct ArtworkMeshView: View {
   let mesh: ArtworkMesh

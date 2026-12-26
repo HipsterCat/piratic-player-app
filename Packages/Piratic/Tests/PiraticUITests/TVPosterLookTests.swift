@@ -58,6 +58,16 @@ final class TVPosterLookTests: XCTestCase {
     XCTAssertEqual(look.scores(of: all, mostVotedFirst: true).map(\.source), [.kinopoisk, .imdb])
   }
 
+  func testMarksStandLeftUntilChosen() throws {
+    let name = "TVPosterLookTests.side"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defaults.removePersistentDomain(forName: name)
+    defer { defaults.removePersistentDomain(forName: name) }
+    XCTAssertEqual(TVPosterLook.stored(in: defaults).badgeSide, .leading)
+    defaults.set("trailing", forKey: TVPosterLook.badgeSideKey)
+    XCTAssertEqual(TVPosterLook.stored(in: defaults).badgeSide, .trailing)
+  }
+
   func testStoredChoices() throws {
     let name = "TVPosterLookTests"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

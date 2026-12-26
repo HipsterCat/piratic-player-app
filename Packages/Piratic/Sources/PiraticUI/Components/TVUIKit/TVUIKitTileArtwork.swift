@@ -246,7 +246,7 @@ public enum TVUIKitTileArtwork {
     }
   }
 
-  /// The plate under a tile with no picture yet, and under a collection's covers: the
+  /// The plate under a tile with no picture yet: the
   /// system's own waiting tiles, `systemGray4` in light and `systemGray5` in dark (read off
   /// Settings › Screen Saver, Sasha's screenshots, 2026-12-26; tvOS does not offer the names).
   /// Opaque, always: the system's card shadow shows through a wash of the label.

@@ -4,9 +4,9 @@
 //  PiraticUI
 //
 //  The top of a person's, a studio's, a collection's and a list's page, one header for all of
-//  them, from the left margin (Sasha, 2026-12-25). A person: a portrait, and beside it the name
-//  with the age, the name in the original, the roles, the birthplace and dates, the first lines of
-//  the biography. The others: a studio's logo, the name,
+//  them, from the left margin (Sasha, 2026-12-25). A person: a portrait, and beside it the name,
+//  a line with the original name, the age and the birthplace, the roles, the first lines of the
+//  biography. The others: a studio's logo, the name,
 //  a line under it, the list's numbers. «Подписаться» in the top trailing corner. One size for
 //  every name and one style for every line under it (Sasha, 2026-12-26).
 //  The band itself never takes focus, its controls do: focus on the whole of it was a grey slab
@@ -48,11 +48,9 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private let nameLabel = UILabel()
   /// The sections' own counter, after the name.
   private let countView = TVPageCountLabel()
-  /// The same place without the capsule.
-  private let noteLabel = UILabel()
   private let countSpacer = UIView()
-  private lazy var nameRow = UIStackView(arrangedSubviews: [nameLabel, countView, noteLabel, countSpacer])
-  private let originalLabel = UILabel()
+  private lazy var nameRow = UIStackView(arrangedSubviews: [nameLabel, countView, countSpacer])
+  private let nameLineLabel = UILabel()
   private let rolesLabel = UILabel()
   private let detailsLabel = UILabel()
   private let factsLabel = UILabel()
@@ -108,13 +106,10 @@ final class TVPageMastheadCell: UICollectionViewCell {
     }
     // Between the name and the lines under it (Sasha, 2026-12-26).
     rolesLabel.textColor = UIColor.label.withAlphaComponent(0.8)
-    // The posters' own second line.
-    originalLabel.font = TVPageCaptionView.detailFont(category: traitCollection.preferredContentSizeCategory)
-    originalLabel.textColor = .secondaryLabel
-    noteLabel.font = TVPageCountLabel.countFont
-    noteLabel.textColor = .secondaryLabel
-    noteLabel.adjustsFontForContentSizeCategory = true
-    noteLabel.isAccessibilityElement = false
+    // As light as the posters' second line, a size up: at theirs the age was too small
+    // (Sasha, 2026-12-26).
+    nameLineLabel.font = TVPageFonts.font(.body, weight: .regular)
+    nameLineLabel.textColor = .secondaryLabel
     detailsLabel.numberOfLines = 0
     biography.onSelect = { [weak self] in self?.onBiography?() }
 
@@ -129,19 +124,17 @@ final class TVPageMastheadCell: UICollectionViewCell {
     nameRow.spacing = Self.countGap
     // Below `fill`: a short name must not narrow the lines under it to its own width.
     nameLabel.setContentHuggingPriority(.defaultLow + 1, for: .horizontal)
-    for view in [countView, noteLabel] {
-      view.setContentHuggingPriority(.required, for: .horizontal)
-      view.setContentCompressionResistancePriority(.required, for: .horizontal)
-    }
+    countView.setContentHuggingPriority(.required, for: .horizontal)
+    countView.setContentCompressionResistancePriority(.required, for: .horizontal)
     countView.isAccessibilityElement = false
-    for label in [eyebrowLabel, nameLabel, originalLabel, rolesLabel, detailsLabel, factsLabel] {
+    for label in [eyebrowLabel, nameLabel, nameLineLabel, rolesLabel, detailsLabel, factsLabel] {
       label.adjustsFontForContentSizeCategory = true
       // A long name gives way to the button in the corner.
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
       text.addArrangedSubview(label === nameLabel ? nameRow : label)
     }
     text.addArrangedSubview(biography)
-    text.setCustomSpacing(10, after: originalLabel)
+    text.setCustomSpacing(24, after: nameLineLabel)
     text.setCustomSpacing(14, after: detailsLabel)
 
     actions.axis = .horizontal
@@ -239,12 +232,15 @@ final class TVPageMastheadCell: UICollectionViewCell {
     factsLabel.isHidden = header.facts.isEmpty
     set(eyebrowLabel, header.eyebrow)
     set(nameLabel, header.title)
-    nameLabel.accessibilityLabel = (header.count ?? header.note).map { "\(header.title), \($0)" }
+    nameLabel.accessibilityLabel = header.count.map { "\(header.title), \($0)" }
     countView.text = header.count
     countView.isHidden = header.count == nil
-    set(noteLabel, header.note)
-    countSpacer.isHidden = header.count == nil && header.note == nil
-    set(originalLabel, header.originalTitle)
+    countSpacer.isHidden = header.count == nil
+    set(nameLineLabel, header.nameLine)
+    // The roles are a person's last line before the biography.
+    text.setCustomSpacing(isPerson ? 28 : UIStackView.spacingUseDefault, after: rolesLabel)
+    // With these the text ends with the portrait.
+    text.setCustomSpacing(isPerson ? 8 : UIStackView.spacingUseDefault, after: nameRow)
     set(rolesLabel, header.subtitle)
     set(detailsLabel, header.details.joined(separator: "\n"))
     biography.configure(text: header.biography, more: header.biographyMore)

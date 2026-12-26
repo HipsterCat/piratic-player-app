@@ -110,8 +110,7 @@ public enum TVUIKitCollectionFan {
       pair = Pair(rest: art, spread: art)
     case .logo(let image):
       let logo = TVUIKitTileArtwork.render(size: plateSize) { context in
-        context.setFillColor(palette.plate.cgColor)
-        context.fill(CGRect(origin: .zero, size: plateSize))
+        drawPlate(in: context, palette: palette)
         let box = CGRect(origin: .zero, size: plateSize).insetBy(dx: plateSize.width * 0.11,
                                                                 dy: plateSize.height * 0.14)
         draw(image, aspectFitIn: box)
@@ -127,8 +126,9 @@ public enum TVUIKitCollectionFan {
       complete = !covers.contains { $0 == nil }
       // Drawn off the main actor: two full-size bitmaps per card while a grid scrolls.
       pair = await Task.detached(priority: .userInitiated) {
-        Pair(rest: fan(covers, engaged: false, palette: palette),
-             spread: fan(covers, engaged: true, palette: palette))
+        let tints = plateTints(covers, dark: palette.dark)
+        return Pair(rest: fan(covers, engaged: false, palette: palette, tints: tints),
+                    spread: fan(covers, engaged: true, palette: palette, tints: tints))
       }.value
     }
     guard startKey == key(id: id, traits: traits) as String else { return nil }
@@ -148,8 +148,7 @@ public enum TVUIKitCollectionFan {
     }
     let palette = Palette(traits: traits)
     let image = TVUIKitTileArtwork.render(size: plateSize) { context in
-      context.setFillColor(palette.plate.cgColor)
-      context.fill(CGRect(origin: .zero, size: plateSize))
+      drawPlate(in: context, palette: palette)
       for index in [2, 1, 0] {
         drawCard(at: slot(index: index, count: 3, engaged: false), in: context, palette: palette) { rect in
           context.setFillColor(palette.placeholderCard.cgColor)
@@ -221,7 +220,11 @@ public enum TVUIKitCollectionFan {
 
   /// Colours resolved once on the main actor, so drawing can run anywhere.
   struct Palette: Sendable {
-    let plate: UIColor
+    let dark: Bool
+    /// The plate from top to bottom, the same under every card: white into a light grey,
+    /// in dark a step deeper than the page (Sasha, 2026-12-26).
+    let plateTop: ArtworkColors.RGB
+    let plateBottom: ArtworkColors.RGB
     let card: UIColor
     let placeholderCard: UIColor
     let edge: UIColor
@@ -229,7 +232,9 @@ public enum TVUIKitCollectionFan {
 
     init(traits: UITraitCollection) {
       let dark = traits.userInterfaceStyle == .dark
-      plate = TVUIKitTileArtwork.quietFill(traits: traits)
+      self.dark = dark
+      plateTop = dark ? .init(red: 0.115, green: 0.115, blue: 0.122) : .init(red: 1, green: 1, blue: 1)
+      plateBottom = dark ? .init(red: 0.05, green: 0.05, blue: 0.055) : .init(red: 0.895, green: 0.895, blue: 0.915)
       card = dark ? UIColor(white: 0.10, alpha: 1) : UIColor(white: 0.98, alpha: 1)
       placeholderCard = dark ? UIColor(white: 0.30, alpha: 1) : UIColor(white: 0.80, alpha: 1)
       edge = dark ? UIColor(white: 1, alpha: 0.16) : UIColor(white: 0, alpha: 0.14)
@@ -237,10 +242,10 @@ public enum TVUIKitCollectionFan {
     }
   }
 
-  private static func fan(_ covers: [UIImage?], engaged: Bool, palette: Palette) -> UIImage {
+  private static func fan(_ covers: [UIImage?], engaged: Bool, palette: Palette,
+                          tints: [PlateTint]) -> UIImage {
     TVUIKitTileArtwork.render(size: plateSize) { context in
-      context.setFillColor(palette.plate.cgColor)
-      context.fill(CGRect(origin: .zero, size: plateSize))
+      drawPlate(in: context, palette: palette, tints: tints)
       // Back to front: the first title is the one on top.
       for (index, cover) in covers.enumerated().reversed() {
         drawCard(at: slot(index: index, count: covers.count, engaged: engaged),
@@ -255,6 +260,73 @@ public enum TVUIKitCollectionFan {
         }
       }
     }
+  }
+
+  /// What one cover lends the plate under it, above and below.
+  private typealias PlateTint = (top: (color: ArtworkColors.RGB, strength: Double),
+                                 bottom: (color: ArtworkColors.RGB, strength: Double))
+
+  /// The covers' own colours, left to right as the fan lies. Read off the covers, which are
+  /// here already, as the title page reads its picture (`ArtworkMesh`).
+  private static func plateTints(_ covers: [UIImage?], dark: Bool) -> [PlateTint] {
+    let order: [Int] = switch covers.count {
+    case 3: [1, 0, 2]
+    default: Array(covers.indices)
+    }
+    return order.compactMap { index -> PlateTint? in
+      guard let cover = covers[index] else { return nil }
+      let small = CGSize(width: 24, height: 36)
+      let bitmap = TVUIKitTileArtwork.render(size: small, scale: 1) { _ in
+        draw(cover, aspectFillIn: CGRect(origin: .zero, size: small))
+      }
+      return bitmap.cgImage.flatMap { ArtworkMesh(image: $0) }?.plateTints(dark: dark)
+    }
+  }
+
+  /// The plate: the common gradient with the covers' colours breathed over it, fuller towards
+  /// the bottom, so the top stays white. A small opaque bitmap scaled up.
+  private static func drawPlate(in context: CGContext, palette: Palette, tints: [PlateTint] = []) {
+    let width = 48, height = 54
+    let most = palette.dark ? (top: 0.16, bottom: 0.38) : (top: 0.06, bottom: 0.32)
+    var pixels = [UInt8](repeating: 255, count: width * height * 4)
+    for y in 0..<height {
+      let v = Double(y) / Double(height - 1)
+      for x in 0..<width {
+        // Between which two covers this column lies, eased so no cover's middle shows as a band.
+        let position = Double(x) / Double(width - 1) * Double(max(tints.count - 1, 0))
+        let left = min(Int(position), max(tints.count - 1, 0))
+        let right = min(left + 1, max(tints.count - 1, 0))
+        let part = position - Double(left)
+        let u = part * part * (3 - 2 * part)
+        func value(_ channel: KeyPath<ArtworkColors.RGB, Double>) -> UInt8 {
+          func leaned(_ base: Double, _ tint: (color: ArtworkColors.RGB, strength: Double), _ most: Double) -> Double {
+            base + (tint.color[keyPath: channel] - base) * tint.strength * most
+          }
+          let plate = palette.plateTop[keyPath: channel] * (1 - v) + palette.plateBottom[keyPath: channel] * v
+          var result = plate
+          if !tints.isEmpty {
+            let top = leaned(plate, tints[left].top, most.top) * (1 - u) + leaned(plate, tints[right].top, most.top) * u
+            let bottom = leaned(plate, tints[left].bottom, most.bottom) * (1 - u)
+              + leaned(plate, tints[right].bottom, most.bottom) * u
+            result = top * (1 - v) + bottom * v
+          }
+          return UInt8((min(max(result, 0), 1) * 255).rounded())
+        }
+        let offset = (y * width + x) * 4
+        pixels[offset] = value(\.red)
+        pixels[offset + 1] = value(\.green)
+        pixels[offset + 2] = value(\.blue)
+      }
+    }
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let provider = CGDataProvider(data: Data(pixels) as CFData),
+          let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                              bytesPerRow: width * 4, space: space,
+                              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                              provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    else { return }
+    context.interpolationQuality = .high
+    UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: plateSize))
   }
 
   /// One card: shadow, rounded clip, contents, hairline edge — placed by `slot`.
