@@ -9074,9 +9074,12 @@ struct WhereToWatchSheet: View {
   }
 
   /// A row our player plays: the service, how it has the title — «Проверяем…» while its video
-  /// loads, or why it did not start — and a chevron that gives way to the spinner.
+  /// loads, or why it did not start — and Play, under the pointer where there is one, that
+  /// gives way to the spinner. An arrow is only for what leads elsewhere: a site, another app,
+  /// a sign-in (`plays` false). On rows that play it read as «уйти наружу» (2026-12-26).
   private func playerRow(_ id: RowID, key: String, provider: WatchProvider, line: String,
-                         facts: TitlePlaybackFacts? = nil, action: @escaping () -> Void) -> some View {
+                         facts: TitlePlaybackFacts? = nil, plays: Bool = true,
+                         action: @escaping () -> Void) -> some View {
     let isLoading = loader.loadingID == key
     let failure = loader.failure(of: key)
     return rowShell(id, enabled: true, action: action) {
@@ -9112,9 +9115,10 @@ struct WhereToWatchSheet: View {
           ProgressView().controlSize(.small)
             .transition(.opacity)
         } else {
-          Image(systemName: "chevron.forward")
+          Image(systemName: plays ? "play.fill" : "chevron.forward")
             .font(Self.chevronFont)
             .foregroundStyle(.tertiary)
+            .opacity(!plays || !Self.litOnHover || isLit(id) ? 1 : 0)
             .transition(.opacity)
         }
       }
@@ -9141,7 +9145,7 @@ struct WhereToWatchSheet: View {
     }
   }
 
-  /// A service our player plays: inside, a chevron as Кинопаб's; its line only how («По
+  /// A service our player plays: Play as Кинопаб's; its line only how («По
   /// подписке», «Нужен вход»): the section's heading already says «В Пиратике».
   private func inAppRow(_ offer: WatchOffer, action: InAppAction) -> some View {
     let key = "offer.\(offer.id)"
@@ -9151,7 +9155,7 @@ struct WhereToWatchSheet: View {
       ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
     return playerRow(.offer(offer.id), key: key, provider: offer.provider,
                      line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
-                     facts: action == .play ? facts(of: .offer(offer.id)) : nil) {
+                     facts: action == .play ? facts(of: .offer(offer.id)) : nil, plays: action == .play) {
       if action == .play {
         load(key) { [resolveInApp] in
           if let resolve { return await resolve() }

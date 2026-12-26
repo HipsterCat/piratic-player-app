@@ -558,6 +558,11 @@ final class TitlePageTwins: @unchecked Sendable {
 
   func pageID(_ routeID: Int) -> Int { pages[routeID] ?? routeID }
 
+  /// The TMDB card whose route shows this Кинопаб page.
+  func externalID(showing pageID: Int) -> Int? {
+    pages.first { $0.value == pageID && ExternalTitle(itemID: $0.key) != nil }?.key
+  }
+
   /// `page` nil: the route shows its own.
   func note(route: Int, page: Int?) {
     let page = page == route ? nil : page
@@ -639,11 +644,11 @@ struct KinoPubTitleRedirect<Content: View>: View {
 enum KinoPubTwinPage {
   static let patience: Swift.Duration = .milliseconds(1500)
 
-  /// What was played or downloaded from another source is kept under TMDB's id: its page is the
-  /// one that knows the place to go on from.
+  /// What was downloaded from another source is kept under TMDB's id: its page plays it. What
+  /// was only played there does not keep the page: its place comes along
+  /// (`MediaItemModel.carryExternalPlaces`).
   static func staysExternal(_ external: ExternalTitle) -> Bool {
     let id = external.itemID
-    if ExternalTitleProgress.hasPlace(titleID: id) { return true }
     let center = AppContext.shared.downloadsCenter
     return center.downloaded.contains { $0.meta.id == id } || center.activities.contains { $0.meta.id == id }
   }
