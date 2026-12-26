@@ -113,8 +113,9 @@ final class TVPageCaptionView: UIView {
   /// The lines, at the size the page is measured at. `lines` is the room the page gives every
   /// caption, whatever this one has to say.
   /// `facts`: a list's numbers for the detail line, which then runs with the title when too long.
+  /// `titleFacts`: a poster's scores, in the title's place.
   func configure(title text: String?, detail detailText: String?, part partText: String? = nil, lines: Int = 2,
-                 facts: [TVPageFact] = [], category: UIContentSizeCategory) {
+                 facts: [TVPageFact] = [], titleFacts: [TVPageFact] = [], category: UIContentSizeCategory) {
     let isThree = lines == 3
     let share = isThree ? thirds : lines == 1 ? whole : halves
     if !share.isActive {
@@ -125,6 +126,7 @@ final class TVPageCaptionView: UIView {
     detail.font = Self.detailFont(category: category)
     part.font = Self.detailFont(category: category)
     title.text = text
+    if !titleFacts.isEmpty { title.attributedText = titleFacts.line(font: title.font, color: .secondaryLabel) }
     // No year known: the part stands right under the title, not under an empty line.
     let hasDetail = detailText?.isEmpty == false
     detail.text = hasDetail || !isThree ? detailText : partText

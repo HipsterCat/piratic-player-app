@@ -348,6 +348,11 @@ public final class TVPageCollectionViewController: UIViewController {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.reloadVisibleCovers() }
     }
+    posterLookObserver = NotificationCenter.default.addObserver(
+      forName: TVPosterLook.didChange, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.reconfigurePosters() }
+    }
     titleArtworkObserver = NotificationCenter.default.addObserver(
       forName: CoverArtwork.didRefreshTitle, object: nil, queue: .main
     ) { [weak self] notice in
@@ -425,6 +430,7 @@ public final class TVPageCollectionViewController: UIViewController {
   private var nestedLayoutCount = 0
   private var metricsMeasuredObserver: NSObjectProtocol?
   private var coverObserver: NSObjectProtocol?
+  private var posterLookObserver: NSObjectProtocol?
   private var titleArtworkObserver: NSObjectProtocol?
 
   deinit {
@@ -433,6 +439,9 @@ public final class TVPageCollectionViewController: UIViewController {
     MainActor.assumeIsolated {
       if let metricsMeasuredObserver {
         NotificationCenter.default.removeObserver(metricsMeasuredObserver)
+      }
+      if let posterLookObserver {
+        NotificationCenter.default.removeObserver(posterLookObserver)
       }
       if let coverObserver {
         NotificationCenter.default.removeObserver(coverObserver)
@@ -1764,6 +1773,20 @@ public final class TVPageCollectionViewController: UIViewController {
         guard case .card(let card)? = itemsByID[id] else { return false }
         return card.itemID == titleID
       }
+    guard !ids.isEmpty else { return }
+    pendingReconfigure = ids
+    applySnapshot(animated: false)
+  }
+
+  /// The viewer changed what posters say. Every poster the page holds, not the visible ones:
+  /// cells prepared ahead of the scroll would come in with the old line. Only cells that
+  /// exist are configured again.
+  private func reconfigurePosters() {
+    guard isViewLoaded, dataSource != nil else { return }
+    let ids = dataSource.snapshot().itemIdentifiers.filter { id in
+      guard case .card? = itemsByID[id], let kind = sectionsByID[id.section]?.kind else { return false }
+      return kind.isLockup || kind == .strip
+    }
     guard !ids.isEmpty else { return }
     pendingReconfigure = ids
     applySnapshot(animated: false)

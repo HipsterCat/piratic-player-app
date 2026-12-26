@@ -43,12 +43,19 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   let captionView = TVPageCaptionView()
   private var lockupHeight: NSLayoutConstraint!
   private let watchedGlyph = UIImageView()
-  /// The title's score, top-trailing, for rows that set `showsRating`.
-  private let ratingChip = TVPageRatingChip()
+  /// The title's scores, top-trailing, when the viewer turned the badge on (`TVPosterLook.badge`).
+  let ratingChip = TVPageRatingChip()
 
   private var currentURL: URL?
   private var recipe: TVPageCellRecipe?
   private var caption: TVPageCaption = .never
+  /// The caption fades in and out with the focus; else it is there at rest too.
+  private var captionReveals = false
+  /// The same for the badge in the corner.
+  private var badgeReveals = false
+  /// The settings' sample is drawn as if focused, without the lockup's own growth.
+  private var showsFocusedSample = false
+  private var looksFocused: Bool { isFocused || showsFocusedSample }
   /// What the recipe was measured for — a cover or a square — so a resize can measure again.
   var kind: TVPageCellKind = .poster
 
@@ -118,12 +125,11 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
 
   func configure(card: MediaCard, recipe: TVPageCellRecipe, caption: TVPageCaption,
-                 showsRating: Bool = false, omittingGenreIDs: Set<String> = []) {
+                 showsRating: Bool = false, omittingGenreIDs: Set<String> = [],
+                 look: TVPosterLook = .current) {
     ShownCards.shared.note(card)
     place(recipe: recipe)
-    applyCaption(caption, title: card.title,
-                 detail: Self.posterSubtitle(for: card, caption: caption, omittingGenreIDs: omittingGenreIDs),
-                 part: caption == .alwaysWithPart ? card.creditRole : nil)
+    applyCaption(for: card, caption: caption, look: look, omittingGenreIDs: omittingGenreIDs)
 
     let posterID = "piratic.poster.\(card.id)"
     accessibilityIdentifier = posterID
@@ -132,13 +138,52 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     posterView.accessibilityLabel = card.title
 
     watchedGlyph.isHidden = !card.isWatched
-    let rating = showsRating ? card.rating?.formatted : nil
-    ratingChip.text = rating
-    ratingChip.isHidden = rating == nil
+    applyBadge(for: card, look: look, always: showsRating)
 
     drawnTile = nil
     plateTitle = card.title
     loadImage(URL(string: card.coverURL))
+  }
+
+  /// The viewer's choice (Settings › Appearance › Posters) on what the page asked for. A
+  /// collection keeps its name: that is all it has.
+  private func applyCaption(for card: MediaCard, caption: TVPageCaption, look: TVPosterLook,
+                            omittingGenreIDs: Set<String>) {
+    let facts = card.opensCollection ? [] : look.captionFacts(for: card)
+    let detail = Self.posterSubtitle(for: card, caption: caption, omittingGenreIDs: omittingGenreIDs)
+    switch caption {
+    case .never:
+      applyCaption(.never, title: nil, detail: nil)
+    case .onFocus:
+      let isOff = look.caption == .none && !card.opensCollection
+      applyCaption(isOff ? .never : .onFocus, title: card.title, detail: nil, titleFacts: facts,
+                   reveals: look.captionMoment == .onFocus)
+    case .always:
+      // How many episodes are left is what a followed series stands in its grid for.
+      let isFollowed = EpisodesLeftText(card.unwatchedEpisodes) != nil
+      applyCaption(.always, title: card.title, detail: detail, facts: isFollowed ? [] : facts)
+    case .alwaysWithPart:
+      applyCaption(.alwaysWithPart, title: card.title, detail: detail, part: card.creditRole)
+    }
+    accessibilityValue = facts.isEmpty ? nil : facts.spoken
+  }
+
+  /// `always`: the section shows a score whatever the viewer chose (the templates gallery).
+  private func applyBadge(for card: MediaCard, look: TVPosterLook, always: Bool) {
+    var look = look
+    if always, look.badge == .none { (look.badge, look.badgeMoment) = (.star, .always) }
+    let facts = look.badgeFacts(for: card)
+    ratingChip.show(facts)
+    ratingChip.isHidden = facts.isEmpty
+    badgeReveals = look.badgeMoment == .onFocus
+    ratingChip.alpha = badgeReveals && !looksFocused ? 0 : 1
+    if accessibilityValue == nil, !facts.isEmpty { accessibilityValue = facts.spoken }
+  }
+
+  /// Settings' sample: this poster as it looks with focus or without.
+  func configureSample(card: MediaCard, recipe: TVPageCellRecipe, look: TVPosterLook, focused: Bool) {
+    showsFocusedSample = focused
+    configure(card: card, recipe: recipe, caption: .onFocus, look: look)
   }
 
   /// The title on the plate a missing cover shows (`TVUIKitTileArtwork.posterPlate`).
@@ -151,6 +196,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     plateTitle = ""
     place(recipe: recipe)
     applyCaption(caption, title: tile.title, detail: nil)
+    accessibilityValue = nil
     accessibilityIdentifier = "piratic.tile.\(tile.id)"
     accessibilityLabel = tile.title
     posterView.accessibilityIdentifier = accessibilityIdentifier
@@ -292,8 +338,12 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   /// The caption is ours — one to three lines in `TVPageCaptionView` — and the lockup never has a
   /// footer. `.onFocus` shows it only while the cover is focused.
-  private func applyCaption(_ caption: TVPageCaption, title: String?, detail: String?, part: String? = nil) {
+  /// `titleFacts` stand in the title's place, `facts` in the detail's. `reveals`: the
+  /// `.onFocus` line waits for the focus, or stands in the row's gap at rest too.
+  private func applyCaption(_ caption: TVPageCaption, title: String?, detail: String?, part: String? = nil,
+                            titleFacts: [TVPageFact] = [], facts: [TVPageFact] = [], reveals: Bool = true) {
     self.caption = caption
+    captionReveals = caption == .onFocus && reveals
     placeCaption()
     switch caption {
     case .never:
@@ -301,11 +351,11 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       captionView.configure(title: nil, detail: nil, category: TVPageCellMetrics.contentSizeCategory)
     case .always, .alwaysWithPart, .onFocus:
       captionView.configure(title: title, detail: detail, part: part, lines: caption.lineCount,
-                            category: TVPageCellMetrics.contentSizeCategory)
+                            facts: facts, titleFacts: titleFacts, category: TVPageCellMetrics.contentSizeCategory)
       captionView.isHidden = false
-      captionView.alpha = caption == .onFocus && !isFocused ? 0 : 1
-      if isFocused {
-        captionView.setFocusedLook(drop: focusDrop)
+      captionView.alpha = captionReveals && !looksFocused ? 0 : 1
+      if looksFocused {
+        captionView.setFocusedLook(drop: isFocused ? focusDrop : 0)
         captionView.startScrolling()
       }
     }
@@ -342,7 +392,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       )
     }
     if !captionView.isHidden {
-      captionView.setFocused(focused, drop: focusDrop, reveals: caption == .onFocus, in: coordinator)
+      captionView.setFocused(focused, drop: focusDrop, reveals: captionReveals, in: coordinator)
+    }
+    if badgeReveals, !ratingChip.isHidden {
+      coordinator.addCoordinatedAnimations({ [weak self] in self?.ratingChip.alpha = focused ? 1 : 0 })
     }
     coordinator.addCoordinatedAnimations(nil, completion: { [weak self] in
       guard let self, !focused else { return }
@@ -368,7 +421,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// leaves every lockup of the row lifted, tilting and captioned while nothing is
   /// focused. This undoes the system's stranded motion; it runs no motion of its own.
   func resetStaleFocusAppearance() {
-    guard !isFocused else { return }
+    guard !looksFocused else { return }
     func clear(_ view: UIView) {
       if !view.transform.isIdentity { view.transform = .identity }
       if !CATransform3DIsIdentity(view.layer.transform) { view.layer.transform = CATransform3DIdentity }
@@ -376,7 +429,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       view.subviews.forEach(clear)
     }
     clear(posterView)
-    captionView.resetToRest(reveals: caption == .onFocus)
+    captionView.resetToRest(reveals: captionReveals)
+    if badgeReveals { ratingChip.alpha = 0 }
   }
 
   override func prepareForReuse() {
@@ -386,6 +440,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     plateTitle = ""
     posterView.image = nil
     caption = .never
+    captionReveals = false
+    badgeReveals = false
     captionView.configure(title: nil, detail: nil, category: TVPageCellMetrics.contentSizeCategory)
     captionView.isHidden = true
     watchedGlyph.isHidden = true
@@ -393,6 +449,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     resetStaleFocusAppearance()
     accessibilityIdentifier = nil
     accessibilityLabel = nil
+    accessibilityValue = nil
     posterView.accessibilityIdentifier = nil
     posterView.accessibilityLabel = nil
   }
@@ -408,9 +465,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 final class TVPageRatingChip: UIView {
   private let label = UILabel()
 
-  var text: String? {
-    get { label.text }
-    set { label.text = newValue }
+  /// The numbers with their marks, as one string.
+  func show(_ facts: [TVPageFact]) {
+    label.attributedText = facts.isEmpty ? nil : facts.line(font: label.font, color: .white)
   }
 
   override init(frame: CGRect) {

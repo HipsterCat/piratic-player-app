@@ -37,6 +37,329 @@
         }
       }
     },
+    "TVPoster.badge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Badge in the corner"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Плашка в углу"
+          }
+        }
+      }
+    },
+    "TVPoster.badge.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A score in the poster’s top corner."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка в верхнем углу постера."
+          }
+        }
+      }
+    },
+    "TVPoster.badge.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Show"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не показывать"
+          }
+        }
+      }
+    },
+    "TVPoster.badge.scores" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "TVPoster.badge.star" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One overall score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одна общая оценка"
+          }
+        }
+      }
+    },
+    "TVPoster.badgeMoment.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the selected poster only, or on every poster."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только на выбранном постере или на каждом."
+          }
+        }
+      }
+    },
+    "TVPoster.caption" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under the poster"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Под постером"
+          }
+        }
+      }
+    },
+    "TVPoster.caption.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With scores or one overall score, a title nobody has rated yet shows its name. Grids always keep the name."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если оценок ещё нет, под постером будет название. В сетках название видно всегда."
+          }
+        }
+      }
+    },
+    "TVPoster.caption.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего"
+          }
+        }
+      }
+    },
+    "TVPoster.caption.scores" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценки"
+          }
+        }
+      }
+    },
+    "TVPoster.caption.star" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One overall score"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одна общая оценка"
+          }
+        }
+      }
+    },
+    "TVPoster.caption.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название"
+          }
+        }
+      }
+    },
+    "TVPoster.captionMoment.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Under the selected poster only, or under every poster in the row."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только под выбранным постером или под каждым в ряду."
+          }
+        }
+      }
+    },
+    "TVPoster.entry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Posters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вид постеров"
+          }
+        }
+      }
+    },
+    "TVPoster.entry.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The title or the scores under a poster, and a badge with a score in its corner."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название или оценки под постером и плашка с оценкой в углу."
+          }
+        }
+      }
+    },
+    "TVPoster.moment.onFocus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When selected"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При выборе"
+          }
+        }
+      }
+    },
+    "TVPoster.sample.atRest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not selected"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не выбран"
+          }
+        }
+      }
+    },
+    "TVPoster.sample.focused" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбран"
+          }
+        }
+      }
+    },
+    "TVPoster.sources" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which scores"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Какие оценки"
+          }
+        }
+      }
+    },
     "—" : {
       "comment" : "A placeholder text.",
       "isCommentAutoGenerated" : true
@@ -1573,22 +1896,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Всегда включены"
-          }
-        }
-      }
-    },
-    "Always, on focus, or only when the score is green or gold." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Always, on focus, or only when the score is green or gold."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Всегда, по фокусу или только когда оценка зелёная или золотая."
           }
         }
       }
@@ -4533,22 +4840,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Средняя из IMDb и Кинопоиска, если есть обе оценки."
-          }
-        }
-      }
-    },
-    "Combined plaque, or one source." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Combined plaque, or one source."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Общая плашка или один источник."
           }
         }
       }
@@ -25015,22 +25306,6 @@
         }
       }
     },
-    "On poster uses the coloured plaque. Under title shows IMDb / Kinopoisk logos separately." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On poster uses the coloured plaque. Under title shows IMDb / Kinopoisk logos separately."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На постере — цветная плашка. Под названием — отдельно логотипы IMDb и Кинопоиска."
-          }
-        }
-      }
-    },
     "On poster uses the coloured plaque. Under title shows IMDb / Kinopoisk logos separately. High ratings are green or gold." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -27499,22 +27774,6 @@
     "Poster grid stand-in." : {
       "comment" : "A description of the content of a library item.",
       "isCommentAutoGenerated" : true
-    },
-    "Poster score" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Poster score"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оценка на постере"
-          }
-        }
-      }
     },
     "Posters" : {
       "extractionState" : "manual",
@@ -36426,22 +36685,6 @@
         }
       }
     },
-    "Template marks instead of colour logos under the title." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Template marks instead of colour logos under the title."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Под названием — однотонные значки вместо цветных логотипов."
-          }
-        }
-      }
-    },
     "The app couldn't read the server's answer. An update may fix it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39853,22 +40096,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Под названием"
-          }
-        }
-      }
-    },
-    "Under-title row shows one combined turnout number." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Under-title row shows one combined turnout number."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Под названием — одно общее число оценок."
           }
         }
       }
