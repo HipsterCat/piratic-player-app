@@ -1334,8 +1334,14 @@ public final class TVPageCollectionViewController: UIViewController {
       }
       let handoff = focusHandoff(to: newSections)
       // Whatever still waits for a layout pass gets it with the rows it was asked for: the
-      // section provider goes by index, and from here on `sections` are the new ones.
-      if isViewLoaded, hasAppliedOnce { collectionView.layoutIfNeeded() }
+      // section provider goes by index, and from here on `sections` are the new ones. Only on
+      // screen: a page still being put together (Search) kept the offset of that early pass, 6 pt off.
+      if collectionView.window != nil, hasAppliedOnce {
+        collectionView.layoutIfNeeded()
+        // Focus that came just now had no pass of its own yet, and nothing held its card.
+        heldCard = focusedCard()
+      }
+      let movesFocusedCard = rowsAboveFocusedCardChange(to: newSections)
       let layoutAffecting = newSections.map(Self.layoutSignature) != sections.map(Self.layoutSignature)
       // A snapshot reconfigures items, never a section's header: a section that kept its
       // id but changed its title or count («0 unwatched episodes» while it was empty)
@@ -1364,7 +1370,7 @@ public final class TVPageCollectionViewController: UIViewController {
         sections = settled
         applySnapshot(animated: true, relayout: layoutAffecting)
       } else {
-        applySnapshot(animated: animated, relayout: layoutAffecting)
+        applySnapshot(animated: animated && !movesFocusedCard, relayout: layoutAffecting)
       }
       reconfigureHeaders(headersChanged)
       if let handoff { handFocus(to: handoff, now: ownsFocus) }
@@ -1416,6 +1422,15 @@ public final class TVPageCollectionViewController: UIViewController {
     heldCard = focusedCard()
     guard let held, let heldCard, held.id == heldCard.id, held.minY != heldCard.minY else { return }
     movePage(toShow: heldCard.minY, at: held.minY - offsetBefore)
+  }
+
+  /// Such an update is not animated: the page's offset goes to the card's new place at once, and
+  /// cells still on their way from the old one flew in from above the screen, over the new rows.
+  private func rowsAboveFocusedCardChange(to newSections: [TVPageSection]) -> Bool {
+    guard let id = focusedCard()?.id,
+          let old = sections.firstIndex(where: { $0.id == id.section }),
+          let new = newSections.firstIndex(where: { $0.id == id.section }) else { return false }
+    return sections[..<old].map(Self.layoutSignature) != newSections[..<new].map(Self.layoutSignature)
   }
 
   /// `update`, with the focused card where it was on screen. The collection view moves its
