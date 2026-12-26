@@ -193,6 +193,29 @@ public struct TVUIKitMediaItem: Identifiable, Hashable {
   public var drawsOwnCaption = false
   public var facts: [TVPageFact] = []
   public var captionDetail: String?
+  /// Drawn over the tile's own picture (a channel's logo) once it loads; the logo stays when
+  /// it does not.
+  public var overPictureURL: URL?
+  /// Set, the tile is a programme on a channel.
+  public var broadcast: Broadcast?
+  /// The tile opens a group in a rail, under this heading: the day of a channel's guide.
+  public var groupHeading: String?
+
+  /// What a programme's tile says over its picture, as the Mac's channel tile does.
+  public struct Broadcast: Hashable, Sendable {
+    /// The red «Прямой эфир», in focus and at rest: the system's live badge shows in focus only.
+    public var liveText: String?
+    /// How much of it has gone, 0…1; nil when it is not on air.
+    public var elapsed: Double?
+    /// «Ещё 21м», beside the bar.
+    public var remaining: String?
+
+    public init(liveText: String? = nil, elapsed: Double? = nil, remaining: String? = nil) {
+      self.liveText = liveText
+      self.elapsed = elapsed
+      self.remaining = remaining
+    }
+  }
 
   /// A season's card on the episode rail. Each line comes as a list of candidates, longest
   /// first: the card is a poster's width, so the cell draws the first that fits.
@@ -822,12 +845,60 @@ public final class TVUIKitMediaItemRailController: UIViewController {
   /// loads on focus" question has measurements behind it rather than screenshots.
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    syncHeadings()
     FocusLog.railGeometry(collectionView, section: "wide-rail")
     // `apply` comes before the view has a width, where the scroll to the entry is a no-op;
     // the first pass with one is where the rail can first stand on it.
     if !hasParkedOnEntry, entryItemID != nil, collectionView.bounds.width > 1 {
       hasParkedOnEntry = true
       scrollToEntry(animated: false)
+    }
+  }
+
+  /// `TVUIKitMediaItem.groupHeading`s, and the item each stands over.
+  private var headings: [(label: UILabel, index: Int)] = []
+
+  private func syncHeadings() {
+    let named = items.indices.filter { items[$0].groupHeading != nil }
+    guard !named.isEmpty || !headings.isEmpty else { return }
+    while headings.count > named.count { headings.removeLast().label.removeFromSuperview() }
+    while headings.count < named.count {
+      let label = UILabel()
+      label.adjustsFontForContentSizeCategory = true
+      label.font = .preferredFont(forTextStyle: .caption2)
+      label.textColor = .label
+      collectionView.addSubview(label)
+      headings.append((label, 0))
+    }
+    for (slot, index) in named.enumerated() {
+      headings[slot].index = index
+      headings[slot].label.text = items[index].groupHeading
+    }
+    // The frames of the items as they are now.
+    collectionView.layoutIfNeeded()
+    placeHeadings()
+  }
+
+  /// Each over the first tile of its group, clear of the room a focused picture grows into.
+  /// A group scrolled past the margin keeps its heading there until the next one pushes it out.
+  private func placeHeadings() {
+    guard !headings.isEmpty else { return }
+    let layout = collectionView.collectionViewLayout
+    let frames = headings.map { layout.layoutAttributesForItem(at: IndexPath(item: $0.index, section: 0))?.frame }
+    for (slot, heading) in headings.enumerated() {
+      guard let frame = frames[slot] else {
+        heading.label.isHidden = true
+        continue
+      }
+      let size = heading.label.intrinsicContentSize
+      var x = max(frame.minX, collectionView.contentOffset.x + contentInset)
+      if slot + 1 < frames.count, let next = frames[slot + 1] {
+        x = min(x, next.minX - TVHIGGrid.gutter - size.width)
+      }
+      heading.label.isHidden = false
+      heading.label.frame = CGRect(x: x, y: frame.minY - TVHIGGrid.focusRoom(cardHeight: frame.height)
+                                     - TVPageCellMetrics.stillTextGap - size.height,
+                                   width: size.width, height: size.height)
     }
   }
 
@@ -925,6 +996,12 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     syncItems(to: items)
   }
 
+  /// The same items with newer facts (how far a programme is), drawn in place.
+  public func refresh(items next: [TVUIKitMediaItem]) {
+    guard items != next else { return }
+    syncItems(to: next)
+  }
+
   /// Appends and in-place edits keep the focused cell. `reloadData` rebuilds it: the
   /// system's focus scale is dropped while the overlay (play glyph, colours) comes
   /// back from `configurationState.isFocused`, which is the trailer that loses its
@@ -953,6 +1030,7 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     guard prefixMatches, collectionView.window != nil else {
       items = next
       reloadKeepingFocus()
+      syncHeadings()
       return
     }
     let changed = (0..<previous.count).compactMap { index -> IndexPath? in
@@ -973,6 +1051,7 @@ public final class TVUIKitMediaItemRailController: UIViewController {
       guard let cell = collectionView.cellForItem(at: path) else { continue }
       configure(cell, at: path)
     }
+    syncHeadings()
   }
 
   private func reloadKeepingFocus() {
@@ -1079,6 +1158,7 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSourcePrefetching 
 
 extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollectionViewDelegate {
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    placeHeadings()
     guard reportsSeasonScroll, scrollView === collectionView else { return }
     PerfSignpost.noteSeasonScroll("rail")
   }
@@ -1257,6 +1337,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var focusArtwork: UIImage?
   private var focusTask: Task<Void, Never>?
   private var focusLoadedFor: URL?
+  /// `TVUIKitMediaItem.overPictureURL`, once loaded.
+  private var overPicture: UIImage?
+  private var overPictureTask: Task<Void, Never>?
   /// Appearance › Covers the fan on this cell was drawn (or is loading) for.
   private var fanLanguage: String?
   /// The fan on show has every cover (`TVUIKitCollectionFan.Pair.complete`).
@@ -1327,7 +1410,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     cellAllowsFocus = allowsFocus
     self.hidesCaption = hidesCaption
     self.overlayOnFocus = overlayOnFocus
-    let keepsArtwork = self.item?.imageURL == item.imageURL
+    // The whole ladder, not `imageURL` alone: an episode with no still of its own has nil
+    // there, nil matched the empty cell's nil, and the series' picture was never asked for
+    // (Sasha, 2026-12-26).
+    let ladder = Self.pictureLadder(for: item)
+    let keepsArtwork = (self.item.map(Self.pictureLadder(for:)) ?? []) == ladder
       && self.item?.bundledImageName == item.bundledImageName
       && self.item?.focusBackgroundName == item.focusBackgroundName
       && self.item?.fanID == item.fanID
@@ -1336,7 +1423,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && (item.fanID != nil ? (artwork != nil || imageTask != nil)
             && fanLanguage == TVUIKitCollectionFan.coverLanguage
           : item.bundledImageName == nil
-          ? loadedURL == item.imageURL
+          ? loadedURL == ladder.first
           : loadedBundledName == item.bundledImageName)
     if self.item?.focusImageURL != item.focusImageURL || self.item?.fanID != item.fanID {
       focusTask?.cancel()
@@ -1344,6 +1431,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       focusArtwork = nil
       focusLoadedFor = nil
     }
+    if self.item?.overPictureURL != item.overPictureURL { dropOverPicture() }
     let previous = self.item
     let hadCaptionOnFocus = self.captionOnFocus
     self.captionOnFocus = captionOnFocus
@@ -1354,6 +1442,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     applyOwnCaption(for: item, replacing: hadCaptionOnFocus == captionOnFocus ? previous : nil)
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
+    loadOverPicture(for: item)
     if !keepsArtwork {
       if !keepsPictureWhileLoading(from: previous, to: item) {
         artwork = nil
@@ -1397,12 +1486,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     guard !bounds.isEmpty else { return }
 
     var config = TVMediaItemContentConfiguration.wideCell().updated(for: state)
-    // Focused playable empty stills: quiet plate without the iconic SF Symbol so the
-    // centre glass Play is the only affordance (Sasha — trailers had it, episodes looked
-    // like the placeholder glyph was "already playing").
-    if artwork == nil, markImage == nil, state.isFocused, item.focusGlyph == .play,
-       item.symbol == "play.rectangle.on.rectangle" {
-      config.image = TVUIKitTileArtwork.placeholder(traits: traitCollection)
+    if let overPicture {
+      config.image = overPicture
     } else if item.focusBackgroundName != nil, let mark = markImage {
       // Logo mark + focus BG: BG only while focused; at rest the mark sits on the plate.
       config.image = Self.channelMarkArtwork(mark: mark,
@@ -1446,14 +1531,15 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     // overlay and outranks the capability badge — 4K on something you cannot watch yet
     // is not the useful fact.
     var badge: SystemBadge?
-    if item.status.overlayBadgeText == nil, !item.showsPlayingBadge, let text = item.badgeText, !text.isEmpty {
+    if item.status.overlayBadgeText == nil, item.broadcast?.liveText == nil, !item.showsPlayingBadge, let text = item.badgeText, !text.isEmpty {
       badge = SystemBadge(text: text, isLive: item.badgeIsLive)
       config.badgeText = text
       config.badgeProperties = item.badgeIsLive ? .liveContent() : .default()
     }
 
     overlay.apply(status: item.status, timeLabel: item.timeLabel, isNowPlaying: item.isNowPlaying,
-                  showsPlayingBadge: item.showsPlayingBadge, showsTime: !overlayOnFocus || state.isFocused)
+                  showsPlayingBadge: item.showsPlayingBadge, broadcast: item.broadcast,
+                  showsTime: !overlayOnFocus || state.isFocused)
     overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: state.isFocused)
     config.overlayView = overlay
 
@@ -1574,10 +1660,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     if item.focusGlyph == .youtube || item.focusGlyph == .loading {
       return TVUIKitTileArtwork.youTubeStill(traits: traitCollection)
     }
-    // Empty episode stills: quiet tertiary plate + muted SF Symbol — not bright
-    // secondaryLabel / label chrome on dark tvOS (Sasha, 2026-11-14).
+    // An episode with no picture yet: the plate iPhone, iPad and Mac show, with nothing on
+    // it. A symbol there ran into the bell or Play that focus puts in the same place
+    // (Sasha, 2026-12-26).
     if item.symbol == "play.rectangle.on.rectangle" {
-      return TVUIKitTileArtwork.iconicStill(traits: traitCollection)
+      return TVUIKitTileArtwork.episodePlate(traits: traitCollection)
     }
     guard let tint = item.tint else { return TVUIKitTileArtwork.placeholder(traits: traitCollection) }
     // A channel plate is the logo's own colour, opaque, so the tile does not change
@@ -1596,10 +1683,26 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     func isPhotograph(_ item: TVUIKitMediaItem) -> Bool {
       item.fanID == nil && item.brand == nil && item.bundledImageName == nil
     }
-    guard let previous, previous.id == item.id, artwork != nil, let next = item.imageURL,
+    guard let previous, previous.id == item.id, artwork != nil,
+          let next = Self.pictureLadder(for: item).first,
           isPhotograph(previous), isPhotograph(item) else { return false }
-    let isBlurred = previous.imageURL.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
+    let isBlurred = Self.pictureLadder(for: previous).first.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
     return isBlurred || !EpisodeSpoilers.unmarked(next).blurred
+  }
+
+  /// Ladder (KP-23), one picture per tile: the plate at rest until the unique still
+  /// arrives, then the kino.pub thumb if it 404s, then the series backdrop as the last
+  /// resort. The series backdrop used to go up first "while the unique still loads", and
+  /// the viewer saw two or three pictures replace each other on one card (Sasha,
+  /// 2026-11-21). A vertical cover is never a 16:9 tile's fallback: with Russian covers on,
+  /// `posters.big` became a Kinopoisk one-sheet cropped wide.
+  private static func pictureLadder(for item: TVUIKitMediaItem) -> [URL] {
+    let own = [item.imageURL, item.fallbackImageURL].compactMap { $0 }
+    let backdrops = [item.backdropImageURL, item.fallbackBackdropImageURL].compactMap { $0 }
+      .filter { !isVerticalCover($0) }
+    return (own + backdrops).reduce(into: []) { ladder, url in
+      if !ladder.contains(url) { ladder.append(url) }
+    }
   }
 
   private func loadArtwork(for item: TVUIKitMediaItem) {
@@ -1634,23 +1737,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     markImage = nil
     focusBackgroundImage = nil
-    // Ladder (KP-23), one picture per tile: the iconic tint/symbol at rest until the
-    // unique still arrives, then the kino.pub thumb if it 404s, then the series
-    // backdrop as the last resort. The series backdrop used to go up first "while the
-    // unique still loads", and the viewer saw two or three pictures replace each other
-    // on one card (Sasha, 2026-11-21). A vertical cover is never a 16:9 tile's fallback:
-    // with Russian covers on, `posters.big` became a Kinopoisk one-sheet cropped wide.
     let unique = item.imageURL
-    let kinopub = item.fallbackImageURL.flatMap { $0 == unique ? nil : $0 }
-    let backdrop = item.backdropImageURL.flatMap {
-      $0 == unique || $0 == kinopub || Self.isVerticalCover($0) ? nil : $0
-    }
     let size = contentView.bounds.size
     let mode: Artwork.ResizeMode = item.artworkFit == .letterbox ? .fit : .fill
-    let lastResort = item.fallbackBackdropImageURL.flatMap {
-      $0 == unique || $0 == kinopub || $0 == backdrop || Self.isVerticalCover($0) ? nil : $0
-    }
-    let ladder = [unique, kinopub, backdrop, lastResort].compactMap { $0 }
+    let ladder = Self.pictureLadder(for: item)
     guard !ladder.isEmpty else {
       ArtworkLog.skipped(by: "wide", reason: "no artwork URL")
       return
@@ -1831,6 +1921,35 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// Draws of one fan while its covers come in, each up to `TVUIKitCollectionFan.patience`.
   private static let fanAttempts = 6
 
+  private func dropOverPicture() {
+    overPictureTask?.cancel()
+    overPictureTask = nil
+    overPicture = nil
+  }
+
+  /// A programme's picture over its channel's logo. One that did not load is asked for again
+  /// the next time the tile is configured.
+  private func loadOverPicture(for item: TVUIKitMediaItem) {
+    guard let url = item.overPictureURL, overPicture == nil, overPictureTask == nil else { return }
+    let size = contentView.bounds.width > 1 ? contentView.bounds.size : TVUIKitTileArtwork.wideSize
+    if let hit = TVUIKitRemoteImage.cached(url: url, size: size, mode: .fill) {
+      overPicture = hit
+      setNeedsUpdateConfiguration()
+      return
+    }
+    overPictureTask = Task { [weak self] in
+      let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill)
+      guard let self, !Task.isCancelled, self.item?.overPictureURL == url else { return }
+      self.overPictureTask = nil
+      guard let image else { return }
+      self.overPicture = image
+      UIView.transition(with: self.contentView, duration: 0.3,
+                        options: [.transitionCrossDissolve, .allowUserInteraction]) {
+        self.updateConfiguration(using: self.configurationState)
+      }
+    }
+  }
+
   /// Focus = hover: the episode still the Mac card shows under the pointer. Loaded the
   /// first time the tile is focused (a cache hit swaps in with the focus itself), then
   /// crossfaded in if focus is still here when it lands.
@@ -1907,6 +2026,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusTask = nil
     focusArtwork = nil
     focusLoadedFor = nil
+    dropOverPicture()
     fanLanguage = nil
     fanComplete = true
     brandStyle = nil
@@ -2035,6 +2155,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private static let badgeHeight: CGFloat = 28
   /// Both pills stand this far in from their corner.
   private static let badgeInset: CGFloat = 8
+  /// The bar's height and its distance from the bottom edge, under a pill that shares the corner.
+  private static let barRoom: CGFloat = 18
   /// Over the blur, so white type still reads on a bright still.
   private static let badgeFill = UIColor.black.withAlphaComponent(0.2)
   /// A step under `caption2`, the smallest text style (Sasha, 2026-12-01: «уменьши шрифт
@@ -2233,7 +2355,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
     }
     guard !visible.isNull, visible.width > 1, visible.height > 1 else { return }
     runtimeBadgeTrailing.constant = -(Self.badgeInset + bounds.maxX - visible.maxX)
-    runtimeBadgeBottom.constant = -(Self.badgeInset + bounds.maxY - visible.maxY)
+    let bar = progressTrack.isHidden ? 0 : Self.barRoom
+    runtimeBadgeBottom.constant = -(Self.badgeInset + bar + bounds.maxY - visible.maxY)
     badgeLeading.constant = Self.badgeInset + visible.minX - bounds.minX
     badgeTop.constant = Self.badgeInset + visible.minY - bounds.minY
   }
@@ -2317,7 +2440,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   /// - Parameter showsTime: false keeps the runtime and the bar out (an unfocused tile in the
   ///   player's tabs).
   func apply(status: TVUIKitMediaItemStatus, timeLabel: String?, isNowPlaying: Bool = false,
-             showsPlayingBadge: Bool = false, showsTime: Bool = true) {
+             showsPlayingBadge: Bool = false, broadcast: TVUIKitMediaItem.Broadcast? = nil,
+             showsTime: Bool = true) {
     scrim.isHidden = !status.dimsArtwork
     // Off (Sasha, 2026-10-21: the ring says it). Kept for dimming watched or upcoming tiles
     // as a viewer's choice later, cleared on focus.
@@ -2328,19 +2452,23 @@ final class TVUIKitMediaItemOverlayView: UIView {
     glyphView.isHidden = glyph == nil
 
     // The episode on screen has no bar: the player's own scrubber is where it is.
-    progressFraction = isNowPlaying || !showsTime ? 0 : CGFloat(status.progress)
+    // A programme's bar says how much of it has gone, on the channel on screen too.
+    let progress = broadcast?.elapsed ?? (isNowPlaying ? 0 : status.progress)
+    progressFraction = showsTime ? CGFloat(min(max(progress, 0), 1)) : 0
     progressTrack.isHidden = progressFraction <= 0
     setNeedsLayout()
 
     // At rest too (Sasha, 2026-10-11, replacing "only while focused" of 2026-09-21).
     // The episode on screen trades its bar for the runtime, like a tile with none.
-    let showsRuntime = showsTime && (status.showsRuntime || isNowPlaying) && timeLabel?.isEmpty == false
-    runtimeLabel.text = timeLabel
+    let time = broadcast?.remaining ?? timeLabel
+    let showsRuntime = showsTime && (status.showsRuntime || isNowPlaying) && time?.isEmpty == false
+    runtimeLabel.text = time
     runtimeBadge.isHidden = !showsRuntime
 
-    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : status.overlayBadgeText
-    let symbol = showsPlayingBadge ? nil : status.badgeSymbol
-    badge.contentView.backgroundColor = showsPlayingBadge ? .white : Self.badgeFill
+    let live = showsPlayingBadge ? nil : broadcast?.liveText
+    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : live ?? status.overlayBadgeText
+    let symbol = showsPlayingBadge || live != nil ? nil : status.badgeSymbol
+    badge.contentView.backgroundColor = showsPlayingBadge ? .white : live != nil ? .systemRed : Self.badgeFill
     badgeLabel.textColor = showsPlayingBadge ? .black : .white
     if text != nil || symbol != nil {
       badge.isHidden = false
