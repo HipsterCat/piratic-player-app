@@ -206,12 +206,6 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   and takes the buttons away, so a `UIFocusGuide` in the strip under the buttons hands Up
   from the page's top-right column to them (off while focus is in the bar). Measured on
   tvOS 27.3, 2026-12-18. Re-probe when SwiftUI's tvOS `TabView` gains accessories.
-- **`TVPageCollectionViewController.sidebarMenuRoom`** (tvOS) — with `.sidebarAdaptable` the
-  collapsed sidebar's button floats over the page's top left corner (x 40–320, y 51–113 pt)
-  and the safe area stays the overscan's 60 pt, so the first row of a page without a hero went
-  under it (Sasha, 2026-12-26). Such pages start 133 pt from the screen's top;
-  `\.tvSidebarMenu` says that the page stands there. Remove it when a safe area or a layout
-  guide counts the button in. Re-probe with each SDK.
 - **`NavigationState.arrivingTab` / `refusedPops` (macOS)** — `NavigationSplitView` pops the
   detail column's `NavigationStack` whenever the sidebar's selection changes
   (`NavigationColumnState.popAllForSelectionChange`), after the column already holds the new

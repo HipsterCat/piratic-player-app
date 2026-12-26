@@ -153,11 +153,6 @@ public struct TVPage: View {
   }
 }
 
-extension EnvironmentValues {
-  /// The pages stand under `.sidebarAdaptable`, whose collapsed button floats over them.
-  @Entry public var tvSidebarMenu: Bool = false
-}
-
 /// «Put focus on this section»; the number tells one ask from the next.
 public struct TVPageFocusRequest: Equatable, Sendable {
   let sectionID: String
@@ -217,7 +212,6 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   @Environment(\.titleImageRoute) private var titleImageRoute
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.railVideo) private var railVideo
-  @Environment(\.tvSidebarMenu) private var tvSidebarMenu
 
   func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -251,7 +245,6 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
 
   private func bind(_ controller: TVPageCollectionViewController) {
     controller.pageStyle = UIUserInterfaceStyle(pageScheme)
-    controller.standsUnderSidebarMenu = tvSidebarMenu
     controller.accessibilityID = accessibilityID
     // The banner and the wide cells too: whatever was pressed names its page.
     controller.onSelect = { [onSelect] section, item in

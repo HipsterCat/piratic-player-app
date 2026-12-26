@@ -1211,7 +1211,6 @@ struct TabsNavigationView: View {
         }
       }
       .tabViewStyle(.sidebarAdaptable)
-      .environment(\.tvSidebarMenu, true)
     }
   }
 
@@ -2028,6 +2027,8 @@ struct FilterCatalogTabView: View {
   @Environment(\.openURL) private var openURL
 #if os(tvOS)
   @EnvironmentObject private var authState: AuthState
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
+  private var hasSidebar: Bool { TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar }
 #endif
 
   @StateObject private var catalog: LibraryCatalog
@@ -2134,7 +2135,9 @@ struct FilterCatalogTabView: View {
       // a header the first filter has the focus (Sasha, 2026-12-25).
       prefersFirstPosterFocus: !isPushed
     )
-    .ignoresSafeArea(edges: isPushed ? [.horizontal, .bottom] : .all)
+    // Under the tab bar, whose region comes back as the page's inset. The sidebar's collapsed
+    // button floats over the page and only SwiftUI's own safe area counts it in.
+    .ignoresSafeArea(edges: isPushed || hasSidebar ? [.horizontal, .bottom] : .all)
     .onChange(of: authState.isKinopubOut) { _, isOut in
       if !isOut, catalog.items.isEmpty { Task { await catalog.refresh() } }
     }

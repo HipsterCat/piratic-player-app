@@ -898,38 +898,13 @@ public final class TVPageCollectionViewController: UIViewController {
     }
   }
 
-  /// The page is a place of the `.sidebarAdaptable` sidebar, whose collapsed button floats over
-  /// its top left corner (`EnvironmentValues.tvSidebarMenu`).
-  public var standsUnderSidebarMenu = false {
-    didSet { if standsUnderSidebarMenu != oldValue, isViewLoaded { updateContentInsets() } }
-  }
-
-  /// Where the first row starts under the sidebar's collapsed button, from the screen's top:
-  /// the button ends at 113 pt, and no safe area or layout guide of tvOS counts it in
-  /// (docs/engineering/adapters.md).
-  private static let sidebarMenuRoom: CGFloat = 133
-
-  /// The content inset that brings the first row under that button, 0 where nothing meets it: a page
-  /// pushed over the place, a hero, which runs under it, the Library's grid beside its own
-  /// list, and Search, which stands under its field.
-  private var sidebarMenuTop: CGFloat {
-    guard standsUnderSidebarMenu, !isPushed, let window = view.window else { return 0 }
-    switch sections.first?.kind {
-    case .hero, .hosted, .banner: return 0
-    default: break
-    }
-    var controller: UIViewController? = self
-    while let current = controller {
-      if current is UISearchController { return 0 }
-      controller = current.parent
-    }
-    let frame = view.convert(view.bounds, to: window)
-    guard frame.minX < window.bounds.width / 6 else { return 0 }
-    // A header brings its own margin from the screen's top; the collection's safe area is
-    // added to this inset by the system. The collection may start above the page's own view.
-    let own = startsAtScreenTop ? TVHIGGrid.sideInset : collectionView.safeAreaInsets.top
-    let start = view.convert(collectionView.frame, to: window).minY
-    return max(Self.sidebarMenuRoom - start - own, 0)
+  /// A place that opens with a header stands under the sidebar's collapsed button (or the tab
+  /// bar), which the host's safe area counts in: the header's own margin from the screen's top
+  /// is short of it. A pushed page has neither over it.
+  private var headerRoom: CGFloat {
+    guard !isPushed, let window = view.window else { return 0 }
+    let top = view.convert(view.bounds, to: window).minY
+    return top > TVHIGGrid.sideInset ? top + TVHIGGrid.headerToItems - TVHIGGrid.sideInset : 0
   }
 
   private func applyContentInsets() {
@@ -943,13 +918,13 @@ public final class TVPageCollectionViewController: UIViewController {
     if !startsAtScreenTop, collectionView.safeAreaInsets.top < 1 {
       top = max(top, windowCoveredSafeArea.top)
     }
-    let menuTop = sidebarMenuTop
-    top = max(top, menuTop)
+    let headerTop = startsWithHeader ? headerRoom : 0
+    top = max(top, headerTop)
     let bottom = extended.count == 4 ? extended[3] : 0
     let insets = UIEdgeInsets(top: top, left: 0, bottom: TVHIGGrid.verticalInset + bottom, right: 0)
     guard collectionView.contentInset != insets else { return }
-    // The page is in its place before its top grows: it stays at the top, not under the button.
-    let wasAtTop = menuTop > 0 && collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
+    // The page is in its place before its top grows: it stays at the top, not under the bar.
+    let wasAtTop = headerTop > 0 && collectionView.contentOffset.y <= -collectionView.adjustedContentInset.top + 1
     collectionView.contentInset = insets
     if wasAtTop { collectionView.contentOffset.y = -collectionView.adjustedContentInset.top }
     publishHeroBackdropGeometry()

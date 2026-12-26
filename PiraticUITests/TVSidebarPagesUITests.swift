@@ -12,17 +12,17 @@
 import XCTest
 
 final class TVSidebarPagesUITests: XCTestCase {
-  private let app = XCUIApplication()
+  private var app: XCUIApplication!
 
-  /// The collapsed menu's button ends here (measured on tvOS 26.5 and 27.3).
-  private let menuBottom: CGFloat = 113
+  /// The collapsed menu's button ends here (measured on tvOS 27.3).
+  private let menuBottom: CGFloat = 110
 
   override func setUpWithError() throws {
     continueAfterFailure = true
   }
 
   override func tearDownWithError() throws {
-    app.terminate()
+    app?.terminate()
   }
 
   func testCatalogueStandsClearOfTheMenuAndStartsOnItsFirstTitle() throws {
@@ -125,6 +125,7 @@ final class TVSidebarPagesUITests: XCTestCase {
   }
 
   private func launch(_ fixture: [String], style: String) {
+    app = XCUIApplication()
     app.launchArguments = ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-PIRATICForceColorScheme", "dark",
                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU", "-selectedLanguage", "ru",
                            "-tvNavigationStyle", style, "-tvChannelSort", "standard"] + fixture

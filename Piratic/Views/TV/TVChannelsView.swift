@@ -44,8 +44,9 @@ struct TVChannelsView: View {
       TimelineView(.everyMinute) { timeline in
         page(at: timeline.date)
       }
-      // Under the tab bar, as every tab's page is (`MainView.page`).
-      .ignoresSafeArea()
+      // Under the tab bar, as every tab's page is (`MainView.page`); below the sidebar's
+      // collapsed button, which only the safe area counts in.
+      .ignoresSafeArea(edges: hasSidebar ? [.horizontal, .bottom] : .all)
       // `load` reuses a fresh `/v1/tv` answer (≤1 h); Retry still calls `fetch`.
       .task(id: hasKinoPub) { if hasKinoPub { await model.load() } }
       .task { await sources.refresh() }
