@@ -133,12 +133,13 @@ public enum TVPageLayout {
         guard all.indices.contains(index) else { return fallback }
         let inset = max(sideInset() - adjustedLeading(), 0)
         let next = all.indices.contains(index + 1) ? all[index + 1] : nil
+        let previous = index > 0 ? all[index - 1] : nil
         let scrolled: (@MainActor ([Int: CGFloat]) -> Void)? = stripScrolled.map { report in
           { @MainActor shifts in report(index, shifts) }
         }
         let containerWidth = environment.container.effectiveContentSize.width
         let contentWidth = screenContentWidth() ?? max(containerWidth - inset * 2, 1)
-        let built = section(for: all[index], environment: environment, sideInset: inset, next: next,
+        let built = section(for: all[index], environment: environment, sideInset: inset, next: next, previous: previous,
                             contentWidth: contentWidth, stripScrolled: scrolled, heroHeight: heroHeight(),
                             hostedHeight: hostedHeight)
         built.contentInsets.trailing += trailingBleed()
@@ -160,6 +161,7 @@ public enum TVPageLayout {
                              environment: NSCollectionLayoutEnvironment,
                              sideInset: CGFloat,
                              next: TVPageSection? = nil,
+                             previous: TVPageSection? = nil,
                              contentWidth fixedContentWidth: CGFloat? = nil,
                              stripScrolled: (@MainActor ([Int: CGFloat]) -> Void)? = nil,
                              heroHeight: CGFloat = 0,
@@ -174,8 +176,10 @@ public enum TVPageLayout {
     case (.chip, _):
       let centered = section.items.contains(where: Self.isCenterChip)
       let pinned = section.items.contains(where: Self.isTrailingChip)
+      // Under a header the row is as far from the next title as from the header (Sasha, 2026-12-26).
+      let close = pinned || centered || previous?.kind == .masthead
       let bottom = chipRowBottom(before: next, contentWidth: contentWidth,
-                                 otherwise: pinned || centered ? TVHIGGrid.titledRowGap / 2 : TVHIGGrid.titledRowGap)
+                                 otherwise: close ? TVHIGGrid.titledRowGap / 2 : TVHIGGrid.titledRowGap)
       if centered {
         layoutSection = centeredChipRow(section, sideInset: sideInset, bottom: bottom)
       } else if pinned {

@@ -102,10 +102,6 @@ struct CollectionDetailView: View {
       status: tvStatus,
       accessibilityID: "piratic.page.collection",
       onSelect: { _, item in
-        if case .chip(let chip) = item {
-          if chip.id == TVSearchFilters.hideWatched { hidesWatched.toggle() }
-          return
-        }
         guard let card = item.card,
               let media = model.items.first(where: { $0.id == card.itemID })
                 ?? model.allItems.first(where: { $0.id == card.itemID }) else { return }
@@ -118,7 +114,9 @@ struct CollectionDetailView: View {
         default: TVSearchFilters.apply(chip: chip, option: option, to: model)
         }
       },
-      onChipSelection: { _, _ in },
+      onChipSelection: { chip, picked in
+        if chip == TVSearchFilters.hide { hides = TVHiddenTitles(picked: picked) }
+      },
       contextMenuProvider: { card in
         MediaCardContextMenus.entries(
           for: card,
@@ -131,21 +129,24 @@ struct CollectionDetailView: View {
       onRetry: { Task { await model.fetch() } }
       // Focus enters on the order (Sasha, 2026-12-25): on a poster the page opened scrolled.
     )
-    .onAppear { watched = TVSearchFilters.watchedIDs(model.allItems.map { MediaCard($0) }) }
-    .onChange(of: model.allItems.count) { _, _ in
-      watched = TVSearchFilters.watchedIDs(model.allItems.map { MediaCard($0) })
-    }
+    .onAppear { updateHidden() }
+    .onChange(of: model.allItems.count) { _, _ in updateHidden() }
+    .onChange(of: hides) { _, _ in updateHidden() }
+  }
+
+  private func updateHidden() {
+    hiddenIDs = hides.ids(in: model.allItems.map { MediaCard($0) })
   }
 
   @AppStorage(TVTitlesLayout.storageKey) private var layout = TVTitlesLayout.posters
-  @AppStorage(TVSearchFilters.hidesWatchedKey) private var hidesWatched = false
+  @AppStorage(TVHiddenTitles.storageKey) private var hides: TVHiddenTitles = []
   @State private var kind: PersonFilmography.Kind?
-  @State private var watched: Set<Int> = []
+  @State private var hiddenIDs: Set<Int> = []
 
   /// The name and its numbers, the buttons, then the titles. Default sort is year descending.
   private var tvSections: [TVPageSection] {
     let all = model.items.map { MediaCard.listRow($0) }
-    let unhidden = hidesWatched ? all.filter { !watched.contains($0.id) } : all
+    let unhidden = all.filter { !hiddenIDs.contains($0.id) }
     func cards(_ kind: PersonFilmography.Kind?) -> [MediaCard] {
       kind.map { kind in unhidden.filter(kind.admits) } ?? unhidden
     }
@@ -155,7 +156,7 @@ struct CollectionDetailView: View {
     let hasBothKinds = Set(all.map(\.isSeries)).count > 1
     let controls = TVSearchFilters.titleControls(
       catalog: model, works: hasBothKinds ? TVSearchFilters.worksChip(kind) { cards($0).count } : nil,
-      layout: layout, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
+      layout: layout, hides: hides)
     if model.allItems.isEmpty && model.isLoading {
       return [header, controls, TVSearchFilters.titlePlaceholder(id: "collection", layout: layout)]
     }

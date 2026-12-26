@@ -470,8 +470,8 @@ struct CatalogHubView: View {
   @Environment(\.openURL) private var openURL
   @ObservedObject private var follows = TopicFollowStore.shared
   @AppStorage(TVTitlesLayout.storageKey) private var layout = TVTitlesLayout.posters
-  @AppStorage(TVSearchFilters.hidesWatchedKey) private var hidesWatched = false
-  @State private var watched: Set<Int> = []
+  @AppStorage(TVHiddenTitles.storageKey) private var hides: TVHiddenTitles = []
+  @State private var hiddenIDs: Set<Int> = []
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
@@ -488,7 +488,6 @@ struct CatalogHubView: View {
           switch chip.id {
           case Self.retryChip: model.loadMore()
           case TVPageChip.followID: if let topic { follows.toggle(topic) }
-          case TVSearchFilters.hideWatched: hidesWatched.toggle()
           default: break
           }
           return
@@ -507,6 +506,9 @@ struct CatalogHubView: View {
         default: TVSearchFilters.apply(chip: chip, option: option, to: model)
         }
       },
+      onChipSelection: { chip, picked in
+        if chip == TVSearchFilters.hide { hides = TVHiddenTitles(picked: picked) }
+      },
       onNearEnd: { section in
         if section.id == "titles", !model.loadFailed { model.loadMore() }
       },
@@ -522,21 +524,19 @@ struct CatalogHubView: View {
     }
     .task { await cardMenu.refreshFolders() }
     .mediaCardNewFolderAlert(cardMenu)
-    .onAppear { watched = TVSearchFilters.watchedIDs(model.cards) }
-    .onChange(of: model.cards) { _, cards in
-      watched = TVSearchFilters.watchedIDs(cards)
-      loadRestWhileHiding()
-    }
-    .onChange(of: hidesWatched) { _, _ in loadRestWhileHiding() }
+    .onAppear { hiddenIDs = hides.ids(in: model.cards) }
+    .onChange(of: model.cards) { _, _ in updateHidden() }
+    .onChange(of: hides) { _, _ in updateHidden() }
   }
 
   private var shownCards: [MediaCard] {
-    hidesWatched ? model.cards.filter { !watched.contains($0.id) } : model.cards
+    model.cards.filter { !hiddenIDs.contains($0.id) }
   }
 
-  /// Hiding can leave too few titles for the grid's end to ask for the next page.
-  private func loadRestWhileHiding() {
-    guard hidesWatched, shownCards.count < 12, !model.cards.isEmpty, !model.loadFailed else { return }
+  private func updateHidden() {
+    hiddenIDs = hides.ids(in: model.cards)
+    // Hiding can leave too few titles for the grid's end to ask for the next page.
+    guard !hides.isEmpty, shownCards.count < 12, !model.cards.isEmpty, !model.loadFailed else { return }
     model.loadMore()
   }
 
@@ -555,7 +555,7 @@ struct CatalogHubView: View {
         // TMDB counts what is picked, not the other choices.
         kind == pickedKind ? model.total : nil
       } : nil,
-      layout: layout, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
+      layout: layout, hides: hides)
     guard !model.cards.isEmpty else {
       guard model.isLoading else {
         // A new studio may have nothing out yet, only films on the way.

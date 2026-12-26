@@ -43,9 +43,11 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   corner (Sasha, 2026-12-25: «надо везде слева тогда», 2026-12-26: «это не основное действие»).
 - **prd** — The buttons under it, from the left: the order with its direction («Год ∙ сначала новые»,
   where focus enters, so the page opens at its top), films or series with their number and no icon,
-  the look (the grid's icon without a word: «Постеры» and «Список» as on the Mac, and
-  «Горизонтальные»), «Скрыть просмотренные» once something there is watched. The last two are one choice
-  for all these pages.
+  the look (the grid's icon without a word: «Постеры» and «Список» as on the Mac, and «Обложки»), and
+  the search's filter icon with «Скрыть»: «Просмотренные», «Мои закладки», neither checked at first
+  (Sasha, 2026-12-26). The last two are one choice for all these pages.
+- **prd** — The filters of a person's page there have no icons but the order's. Only «Все роли» has the
+  total: the source reads «Везде» alone (Sasha, 2026-12-26), films and series «Фильмы и сериалы».
 - **prd** — A row of «Список» never says less than a captioned poster, on any page of titles and whatever
   Settings › Cards hides there: both names, the day, countries, genres, length, age, scores and the plot,
   and for Кинопаб the quality, sound and cast: all the source's list sends, with no request per row
