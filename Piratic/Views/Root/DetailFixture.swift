@@ -1156,13 +1156,19 @@ struct LibraryFixtureRoot: View {
         let seed = 300 + row * names.count + index
         let name = names[(index + row * 2) % names.count]
         let art = DetailFixtureArt.posters(seed: seed, label: row == 0 ? "" : name)
-        return MediaCard(id: seed, posterURL: art["big"] as? String ?? "", title: name,
-                         progress: row == 0 ? Double(index + 1) / 10 : nil,
-                         landscapeImageURL: row == 0 ? art["wide"] as? String : nil)
+        var card = MediaCard(id: seed, posterURL: art["big"] as? String ?? "", title: name,
+                             progress: row == 0 ? Double(index + 1) / 10 : nil,
+                             landscapeImageURL: row == 0 ? art["wide"] as? String : nil,
+                             // Every other card an episode, short names and long ones; the rest films.
+                             overlayLabel: row == 0 && index % 2 == 0
+                               ? "S2 E\(index + 1): " + (index % 4 == 0 ? "Возвращение домой после долгой зимы" : "Утро") : nil)
+        card.overlayNamesVideo = card.overlayLabel != nil
+        card.continuePeekHint = row == 0 ? "Недосмотрено" : nil
+        return card
       }
       if row == 0 {
         return .stills(id: HomeCatalog.continueWatchingRowID, title: title,
-                       columns: MainView.continueWatchingColumns, caption: .always,
+                       columns: MainView.stillColumns,
                        overlayOnFocus: true, cards: cards)
       }
       return .posters(id: "shelf-\(row)", title: title, cards: cards)

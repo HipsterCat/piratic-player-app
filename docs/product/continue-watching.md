@@ -17,9 +17,10 @@ to the Library tab or to Catalog. On tvOS the header has no chevron.
 unfinished serial on the account — hundreds, for a long-lived one — and past the first screen that
 is a list of things abandoned years ago. A sideways scroll with no end defeats the point of the row.
 
-**prd** — On tvOS the row is five 16:9 stills across (HIG 5-column). The title stays under the
-tile at rest, not only on focus. On focus an episode card shows the episode line
-(`S2 E7: …`) and a film with several versions shows the version name. A film with one
+**prd** — On tvOS the row is four 16:9 stills across, the size of the title page's episodes
+(Sasha, 2026-12-26). Nothing stands under a card at rest. The focused one is named in one line,
+as posters are, and a long line runs: an episode card says the episode, then the series
+(`S2 E7: … ∙ …`), a film with several versions the version, then the film. A film with one
 video keeps its cover on focus; only a multi-version film may swap the still.
 
 ## Interaction
