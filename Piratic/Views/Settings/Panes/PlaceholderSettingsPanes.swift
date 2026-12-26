@@ -767,6 +767,8 @@ struct SidebarSettingsPane: View {
         }
 #if os(macOS)
         .toggleStyle(.checkbox)
+#endif
+#if os(macOS)
         // The bookmark folders come after «Недосмотрено» in the sidebar; one row for them all.
         if place == .unfinished {
           alwaysShownRow("Bookmarks".localized, systemImage: "bookmark")
