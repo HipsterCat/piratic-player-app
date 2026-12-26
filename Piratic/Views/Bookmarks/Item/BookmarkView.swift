@@ -27,6 +27,8 @@ struct BookmarkView: View {
     .task {
       cardMenu.bind(errorHandler: errorHandler)
       await model.fetchItems()
+      // What kino.pub has by now of the device's bookmarks goes over to its folder.
+      if LocalBookmarkHome.holds(model.bookmark.id) { await LocalBookmarkPromotion.run(force: true) }
     }
     .task { await cardMenu.refreshFolders() }
     .onReceive(NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)) { note in
@@ -56,7 +58,10 @@ struct BookmarkView: View {
         BookmarksRoutesLinkProvider().link(for: item)
       },
       contextMenuProvider: { item in
-        MediaCardContextMenus.entries(
+        LocalBookmarkHome.menuEntries(for: MediaCard(item), menu: cardMenu,
+                                      pushRoute: { navigationState.push($0) },
+                                      openURL: { openURL($0) })
+        ?? MediaCardContextMenus.entries(
           for: item,
           menu: cardMenu,
           pushRoute: { navigationState.push($0) },

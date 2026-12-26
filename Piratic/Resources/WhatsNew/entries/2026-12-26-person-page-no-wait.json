@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": [
+    "Страница человека больше не ждёт медленную сверку с каталогом"
+  ],
+  "en": [
+    "A person's page no longer waits for a slow catalogue check"
+  ]
+}

@@ -2,7 +2,8 @@
 //  LocalBookmarksView.swift
 //  Piratic
 //
-//  «Закладки» with no source connected: the titles bookmarked on this device and the
+//  «Закладки» with no source connected, or with folders none of which takes these in
+//  (`LocalBookmarkHome`): the titles bookmarked on this device and the
 //  viewer's other devices (`LocalBookmarkStore`), the same grid every listing uses. A
 //  title's page is its TMDB one, as from the guest rows (Sasha, 2026-12-06).
 //
@@ -21,12 +22,10 @@ struct LocalBookmarksView: View {
   @State private var kinoPubIDs: [Int: Int] = [:]
   /// Hosts Change Images for the cards' menus (admin only).
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
-  /// «Закладки» without kino.pub; «Не на Кинопабе» beside its folders when signed in.
-  var title: String = "Bookmarks".localized
 
   var body: some View {
     content
-      .platformNavigationTitle(title)
+      .platformNavigationTitle("Bookmarks")
       .background(Color.Piratic.background)
 #if !os(tvOS)
       .catalogGridChrome()

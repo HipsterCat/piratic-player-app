@@ -265,7 +265,7 @@ struct EditBookmarkSheet: View {
   /// «Закладки» first, as Safari keeps its Bookmarks on top; the rest newest first.
   private var orderedFolders: [Folder] {
     if banner.isLocal {
-      return [Folder(id: LocalBookmarkStore.folderID, title: BookmarkQuickAdd.defaultFolderTitle, symbol: "book")]
+      return [Folder(id: LocalBookmarkStore.folderID, title: LocalBookmarkHome.title, symbol: "book")]
     }
     let all = folders.folders.recentlyUpdatedFirst()
     let main = BookmarkQuickAdd.defaultFolder(in: all)
