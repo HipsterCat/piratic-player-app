@@ -31,6 +31,17 @@ final class MediaActionCircleSizeTests: XCTestCase {
     }
   }
 
+  /// «Смотреть» with the magnifying glass is as wide as «Смотреть» with the triangle
+  /// (Sasha, 2026-12-26).
+  func testPlayIsAsWideWithAnyGlyph() {
+    let play = size(button(.play, .playPill, "play.fill", title: "Смотреть"))
+    for glyph in [MediaActionCatalog.whereToWatchGlyph, MediaActionCatalog.replayGlyph, "bookmark"] {
+      let other = size(button(.play, .playPill, glyph, title: "Смотреть"))
+      XCTAssertEqual(other.width, play.width, accuracy: 0.5, glyph)
+      XCTAssertEqual(other.height, play.height, accuracy: 0.5, glyph)
+    }
+  }
+
   private func button(_ id: MediaActionID, _ chrome: MediaActionChrome, _ symbol: String,
                       title: String?) -> some View {
     MediaActionButton(MediaActionAppearance(id: id, chrome: chrome, systemImage: symbol,

@@ -91,6 +91,12 @@ public final class APIHostPool: Sendable {
 
   private struct State {
     var index: Int
+    /// Requests that wait for an answer, whichever host they are at.
+    var waiting = 0
+    /// Since when kino.pub has been asked with no answer from any host.
+    var silentSince: Date?
+    var failedInSilence = false
+    var hasAnswered = false
     var outcomes: [String: Outcome] = [:]
     var lastSwitch: (date: Date, from: String, to: String, reason: String)?
   }
@@ -151,6 +157,15 @@ public final class APIHostPool: Sendable {
   /// A try that has another host behind it gives up sooner than URLSession's 60 s.
   static let fallbackAttemptTimeout: TimeInterval = 10
 
+  /// A token request cannot be sent twice, so it waits on one host alone. On a dead one it
+  /// held the session for URLSession's 60 s (a tester's Apple TV, 2026-12-26).
+  static let tokenTimeout: TimeInterval = 20
+
+  static func timeout(for endpoint: Endpoint, isLast: Bool) -> TimeInterval? {
+    if endpoint.path.hasSuffix("/oauth2/token") { return tokenTimeout }
+    return !isLast && endpoint.isRepeatable ? fallbackAttemptTimeout : nil
+  }
+
   func attemptOrder(for endpoint: Endpoint) -> [Host] {
     let order = attemptOrder
     return Self.permitsReadOnlyMirrors(endpoint) ? order : order.filter { !$0.isReadOnly }
@@ -166,16 +181,74 @@ public final class APIHostPool: Sendable {
     }
   }
 
+  // MARK: - Silence
+
+  /// Posted on the main queue when kino.pub is asked with no answer yet (`silentSince` set)
+  /// and when any host answers it (`silentSince` nil again).
+  public static let silenceDidChangeNotification = Notification.Name("KinoPubAPIHostPoolSilenceDidChange")
+
+  /// Since when kino.pub has been asked and no host has answered; nil while it answers or
+  /// nothing is asked. A refusal (401) is an answer, a gateway's 502 is not.
+  public var silentSince: Date? { state.withLock { $0.silentSince } }
+
+  /// Whether any host has answered since launch.
+  public var hasAnswered: Bool { state.withLock { $0.hasAnswered } }
+
+  func requestStarted(now: Date = Date()) {
+    changeSilence { state in
+      state.waiting += 1
+      if state.silentSince == nil { state.silentSince = now }
+    }
+  }
+
+  /// How long a silence has to last to count, whether or not its requests were let finish.
+  public static let silenceThatCounts: TimeInterval = 6
+
+  /// The request is over, answered or not. One dropped by the app says nothing of kino.pub:
+  /// with no other out and none failed, there is no silence to speak of. Unless it had
+  /// waited long already: a page that gives up on kino.pub drops its requests, and that
+  /// must not read as kino.pub being back.
+  func requestEnded(cancelled: Bool, now: Date = Date()) {
+    changeSilence { state in
+      state.waiting = max(0, state.waiting - 1)
+      if cancelled, state.waiting == 0, !state.failedInSilence, let since = state.silentSince,
+         now.timeIntervalSince(since) < Self.silenceThatCounts {
+        state.silentSince = nil
+      }
+    }
+  }
+
+  private func changeSilence(_ change: (inout State) -> Void) {
+    let changed = state.withLock { state in
+      let was = state.silentSince
+      change(&state)
+      return (was == nil) != (state.silentSince == nil)
+    }
+    if changed { postSilenceChange() }
+  }
+
+  private func postSilenceChange() {
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(name: Self.silenceDidChangeNotification, object: self)
+    }
+  }
+
   /// Record the answer and keep the preferred read mirror across account writes.
   public func recordAnswer(from host: Host, status: Int, for endpoint: Endpoint? = nil) {
     let preservesReadMirror = endpoint.map { !Self.permitsReadOnlyMirrors($0) } ?? false
     update(host: host, outcome: .answered(status: status), makeCurrent: true, reason: nil,
            preservesReadMirror: preservesReadMirror)
+    changeSilence { state in
+      state.silentSince = nil
+      state.failedInSilence = false
+      state.hasAnswered = true
+    }
   }
 
   /// A host failed in a way that moved the request on.
   public func recordFailure(of host: Host, reason: String) {
     update(host: host, outcome: .failed(reason: reason), makeCurrent: false, reason: reason)
+    state.withLock { $0.failedInSilence = true }
   }
 
   /// Settings: start from this host from now on.

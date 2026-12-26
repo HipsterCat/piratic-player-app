@@ -51,7 +51,7 @@ extension EpisodeScores {
   /// Nil where too few episodes are rated.
   @MainActor
   func load(from service: MetadataService, shown: TitleScoresPreference = .current) async -> Loaded? {
-    let series = await service.seriesEpisodes(seriesIMDb: imdb, kinopub: kinopub, known: known)
+    let series = await service.seriesEpisodes(seriesIMDb: imdb, kinopub: kinopub ?? item.id, known: known)
     let rows = series.episodes
     // `next` is in the schedule's numbers.
     let coming = series.isIMDbNumbered ? nil : next.flatMap { next in

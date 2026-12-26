@@ -7908,6 +7908,23 @@
         }
       }
     },
+    "EpisodeCard_Finale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finale"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Финал"
+          }
+        }
+      }
+    },
     "EpisodeCard_SpokenScore" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8057,6 +8074,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лучшие серии"
+          }
+        }
+      }
+    },
+    "EpisodeList_BestByRating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По рейтингу"
+          }
+        }
+      }
+    },
+    "EpisodeList_BestInOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Order"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По порядку"
+          }
+        }
+      }
+    },
+    "EpisodeList_BestShuffled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shuffled"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вперемешку"
           }
         }
       }
@@ -16488,6 +16556,22 @@
         }
       }
     },
+    "Kinopub isn't answering right now. Try again a little later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering right now. Try again a little later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает. Попробуй чуть позже."
+          }
+        }
+      }
+    },
     "Kinopub isn't answering: %@ outage since %@ (kinopub.online)." : {
       "localizations" : {
         "en" : {
@@ -22292,7 +22376,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сезон %d"
+            "value" : "%d сезон"
           }
         }
       }

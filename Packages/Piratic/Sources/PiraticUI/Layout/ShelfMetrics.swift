@@ -222,19 +222,20 @@ public struct ShelfMetrics: Equatable, Sendable {
 #endif
   }
 
-  /// The same shelf with larger cards (`EpisodeCardStyle.large`): two of them, with their
-  /// gap, are as wide as three of the usual ones, so every second card still stands on
-  /// the grid of the rails around it.
+  /// The same shelf with larger cards (`EpisodeCardStyle.large`): three columns for four, and
+  /// whole ones, so the row fills the width as every other shelf does. Half as wide again,
+  /// as they were at first, two and a bit fitted a Mac's window (Sasha, 2026-12-26: «по три
+  /// чтобы влезало»).
   ///
   /// A two-column shelf (a phone) shows one large card, so there is no grid to keep: at
   /// one and a half, a season's poster and its first episode filled an iPhone to the edge
   /// and nothing said the rail goes on. A little narrower, the next card peeks in.
   public func enlarged(in containerWidth: CGFloat) -> Self {
-    let usual = cardWidth(in: containerWidth)
-    return .init(inset: inset,
-                 gutter: gutter,
-                 columns: max(1, columns * 2 / 3),
-                 fixedCardWidth: columns > 2 ? usual * 1.5 + gutter / 2 : usual * 1.4)
+    guard columns > 2 else {
+      return .init(inset: inset, gutter: gutter, columns: 1,
+                   fixedCardWidth: cardWidth(in: containerWidth) * 1.4)
+    }
+    return .init(inset: inset, gutter: gutter, columns: (columns * 3 + 2) / 4)
   }
 
   /// Contained 16:9 Home banner cards. Phone fills the width (1 column); wide

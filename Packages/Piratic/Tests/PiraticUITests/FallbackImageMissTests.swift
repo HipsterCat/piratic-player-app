@@ -71,6 +71,99 @@ final class FallbackImageMissTests: XCTestCase {
   }
 }
 
+/// The image host stalls on some networks; the worker itself is asked then.
+final class ImageHostFallbackTests: XCTestCase {
+
+  private static let picture = Data([1, 2, 3])
+
+  private func load(_ url: URL, with loader: ArtworkDataLoader) async throws -> Data {
+    let received = ReceivedData()
+    return try await withCheckedThrowingContinuation { continuation in
+      _ = loader.loadData(with: URLRequest(url: url),
+                          didReceiveData: { data, _ in received.append(data) },
+                          completion: { error in
+        if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: received.data) }
+      })
+    }
+  }
+
+  private func makeLoader() -> ArtworkDataLoader {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [ImageHostStub.self]
+    return ArtworkDataLoader(DataLoader(configuration: configuration)) { url in
+      url.host == "worker.test" ? nil : URL(string: "https://worker.test\(url.path)")
+    }
+  }
+
+  func testAStalledPictureComesFromTheWorker() async throws {
+    ImageHostStub.reset()
+    let data = try await load(XCTUnwrap(URL(string: "https://stalled.test/img/a.jpg")), with: makeLoader())
+    XCTAssertEqual(data, Self.picture)
+    XCTAssertEqual(ImageHostStub.askedHosts, ["stalled.test", "worker.test"])
+  }
+
+  func testAPictureThatAnswersIsAskedOnce() async throws {
+    ImageHostStub.reset()
+    _ = try await load(XCTUnwrap(URL(string: "https://fine.test/img/a.jpg")), with: makeLoader())
+    XCTAssertEqual(ImageHostStub.askedHosts, ["fine.test"])
+  }
+
+  func testAfterTwoStallsTheWorkerIsAskedFirst() async throws {
+    ImageHostStub.reset()
+    let loader = makeLoader()
+    for name in ["a", "b", "c"] {
+      _ = try await load(XCTUnwrap(URL(string: "https://stalled.test/img/\(name).jpg")), with: loader)
+    }
+    XCTAssertEqual(ImageHostStub.askedHosts,
+                   ["stalled.test", "worker.test", "stalled.test", "worker.test", "worker.test"])
+  }
+
+  func testHealthForgetsAfterAWhileAndOnAnAnswer() {
+    let health = ImageHostHealth()
+    let now = Date(timeIntervalSince1970: 0)
+    health.noteWorkedAround(now: now)
+    XCTAssertFalse(health.isStalled(now: now))
+    health.noteAnswer()
+    health.noteWorkedAround(now: now)
+    XCTAssertFalse(health.isStalled(now: now), "an answer between them clears the first")
+    health.noteWorkedAround(now: now)
+    XCTAssertTrue(health.isStalled(now: now))
+    XCTAssertFalse(health.isStalled(now: now.addingTimeInterval(ImageHostHealth.stalledFor)))
+  }
+}
+
+private final class ReceivedData: @unchecked Sendable {
+  private let lock = NSLock()
+  private var stored = Data()
+  var data: Data { lock.withLock { stored } }
+  func append(_ data: Data) { lock.withLock { stored.append(data) } }
+}
+
+private final class ImageHostStub: URLProtocol, @unchecked Sendable {
+  private static let lock = NSLock()
+  nonisolated(unsafe) private static var hosts: [String] = []
+  static var askedHosts: [String] { lock.withLock { hosts } }
+  static func reset() { lock.withLock { hosts = [] } }
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url, let host = url.host else { return }
+    Self.lock.withLock { Self.hosts.append(host) }
+    if host == "stalled.test" {
+      client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+      return
+    }
+    let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data([1, 2, 3]))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
+}
+
 private final class FailingArtworkStub: URLProtocol, @unchecked Sendable {
   override class func canInit(with request: URLRequest) -> Bool { true }
   override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

@@ -337,10 +337,7 @@ private struct MediaCardPeekCaption: View {
   /// translation when the reader prefers originals. The card's own second line otherwise,
   /// as the card draws it under Settings › Cards.
   private var originalTitle: String? {
-    let other = [card.originalTitle, card.catalogTitle]
-      .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-      .first { !$0.isEmpty && $0 != card.title }
-    if let other { return other }
+    if let other = card.otherTitle { return other }
     guard settings.showOriginalTitle, let subtitle = card.subtitle,
           !subtitle.isEmpty, subtitle != card.title else { return nil }
     return subtitle

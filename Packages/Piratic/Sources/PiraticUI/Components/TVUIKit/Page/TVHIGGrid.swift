@@ -39,13 +39,14 @@ public enum TVHIGGrid {
   /// text itself lands ~`TVPageLayout.headerHeight` lower.
   public static let pageTopGap: CGFloat = 0
 
-  /// Vertical rhythm between *titled* rows (bottom of one row's unfocused cards to the
-  /// next row's title). Product decision 2026-09 (Sasha): 80, down from the HIG 100.
-  public static let titledRowGap: CGFloat = 80
+  /// One shared gap from resting art to the next title. Each side used to be 40 pt.
+  public static let sectionTop: CGFloat = 44
+  public static let sectionBottom: CGFloat = 52
+  public static let titledRowGap = sectionBottom + sectionTop
 
   /// Space between a row title's baseline box and the top of its unfocused cards. The
   /// focused card grows into this; it must stay clear of the title text.
-  public static let headerToItems: CGFloat = 24
+  public static let headerToItems: CGFloat = 12
 
   /// A focused lockup grows roughly a tenth of its size (measured on TVPosterView at
   /// 260 wide: ~1.10×). Half of the growth lands above the unfocused top edge.

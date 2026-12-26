@@ -597,6 +597,7 @@ class HomeCatalog {
           await fetch()
         } else if let feed {
           guard await feed.loadNext(under: rows, besides: serviceListPaths, isGuest: isGuest,
+                                    isSignedIn: authState.userState == .authorized,
                                     digitalOnly: digitalOnly) else {
             // Nothing answered. While the foot is looked at it asks again, more and more seldom.
             guard sectionsFootVisible, hasMoreSections else { break }
@@ -1058,7 +1059,8 @@ class HomeCatalog {
   /// card so its own kino.pub still stays the fallback behind the worker's 404.
   public private(set) var bannerBackdrops: [Int: URL] = [:]
   public private(set) var isLoaded: Bool = false
-  /// No kino.pub session: the page shows TMDB's lists (`fetchGuestRows`). Set from the
+  /// No kino.pub session, or it does not answer and the page has nothing of its to show
+  /// (`wantsGuestPage`): the page shows TMDB's lists (`fetchGuestRows`). Set from the
   /// first frame, so the hero's skeleton never shows on a page that will have no hero.
   private(set) var isGuest = false
 
@@ -1219,9 +1221,29 @@ class HomeCatalog {
       .filter { $0 != .authorized }
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
-        guard let self, !self.isGuest else { return }
+        guard let self else { return }
+        guard !self.isGuest else {
+          // The lists are up already, while Кинопаб did not answer: only its row goes.
+          self.subscribeForAuth()
+          self.assembleRows()
+          return
+        }
         // The account's fetch still out would put its rows back.
         self.supersedeFetch()
+        self.spawn { await self.fetch() }
+      }
+      .store(in: &bag)
+    // Кинопаб stopped answering, or answers again.
+    authState.$isKinopubOut
+      .removeDuplicates()
+      .dropFirst()
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, self.wantsGuestPage != self.isGuest else { return }
+        self.supersedeFetch()
+        // Not waited for, as `fetch` does: it may hang on for as long as its slowest request
+        // (40 s, 2026-12-26), and what it still brings is dropped by its generation.
+        self.fetchTask = nil
         self.spawn { await self.fetch() }
       }
       .store(in: &bag)
@@ -1455,19 +1477,36 @@ class HomeCatalog {
   }
 
   private var currentFetchInputs: FetchInputs {
-    FetchInputs(isGuest: authState.userState != .authorized, sections: visibleSectionLimit)
+    FetchInputs(isGuest: wantsGuestPage, sections: visibleSectionLimit)
+  }
+
+  /// Our lists instead of kino.pub's shelves: with no session, and with one while Кинопаб
+  /// does not answer and none of its shelves is kept from before. A page that has them
+  /// keeps them; one already on our lists stays there until Кинопаб answers.
+  private var wantsGuestPage: Bool {
+    guard authState.userState == .authorized else { return true }
+    guard authState.isKinopubOut else { return false }
+    return isGuest || !activeHomeSections.contains { spec in
+      switch spec.source {
+      case .filter, .shortcut, .topBookmarks: !store.cards(.homeSection(spec.id)).isEmpty
+      case .collections: !store.cards(.collections).isEmpty
+      case .mixed(let mix): !store.cards(.homeSection(mix.kinopubSection)).isEmpty
+      case .liveTV, .trailers: false
+      }
+    }
   }
 
   private func runFetch() async {
-    let guest = authState.userState != .authorized
+    let guest = wantsGuestPage
     if isGuest != guest {
       isGuest = guest
       // Its cards open another kind of page now.
       feed?.reset()
     }
-    ServerContinue.shared.usesKinoPub = !guest
+    let isSignedIn = authState.userState == .authorized
+    ServerContinue.shared.usesKinoPub = isSignedIn
     if includesContinueWatching { refreshOtherSources() }
-    if isGuest { subscribeForAuth() }
+    if !isSignedIn { subscribeForAuth() }
     guard !showsServiceLists else {
       // Leaving a session: the last account's shelves go now, not when TMDB answers.
       if guestRows == nil {
@@ -1853,7 +1892,7 @@ class HomeCatalog {
     guard includesContinueWatching else { return nil }
     let cards = paintedContinueWatchingCards().filter { card in
       // Without kino.pub the row is what the viewer's own servers go on with.
-      if isGuest, card.serverID == nil { return false }
+      if authState.userState != .authorized, card.serverID == nil { return false }
       // Кинопаб's page goes on with Кинопаб's own titles.
       if service == .kinopub, card.serverID != nil || ExternalTitle(itemID: card.itemID) != nil { return false }
       switch contentType {
@@ -3659,7 +3698,7 @@ class HomeCatalog {
     }
     // Signed in while the lists were out: kino.pub's rows win.
     guard !Task.isCancelled,
-          (authState.userState != .authorized) == isGuest, showsServiceLists,
+          wantsGuestPage == isGuest, showsServiceLists,
           // The viewer rearranged the lists meanwhile: the fetch that change started draws them.
           serviceLists.prefix(visibleSectionLimit).starts(with: lists) else { return }
     // No list answered at all: the worker is unreachable, not an empty chart. Rows
@@ -3989,10 +4028,14 @@ class HomeCatalog {
       scores: card.scores,
       isSeries: card.isSeries,
       year: card.year,
+      yearEnd: card.yearEnd,
+      genres: card.genres,
+      country: card.country,
       primaryAction: .openDetail,
       originalTitle: card.originalTitle
     )
     linked.releaseDate = card.releaseDate
+    linked.listFacts = card.listFacts
     return linked
   }
 
@@ -4043,6 +4086,7 @@ class HomeCatalog {
                              kinopoiskVotes: title.row?.ratings["kinopoisk"]?.votes,
                              tmdb: title.voteAverage, tmdbVotes: title.voteCount)
     scores.service = scoredBy?.score(of: title)
+    let facts = MediaCardListFacts(title)
     var card = MediaCard(
       id: external.itemID,
       posterURL: poster,
@@ -4050,9 +4094,13 @@ class HomeCatalog {
       scores: scores,
       isSeries: title.isSeries,
       year: title.year,
+      yearEnd: facts.values.endYear,
+      genres: title.genres,
+      country: facts.values.countries.first,
       primaryAction: .openDetail,
       originalTitle: title.originalTitle
     )
+    card.listFacts = facts
     // A recent or coming one shows its day in place of the year (`releaseDayLabel`).
     card.releaseDate = title.releaseDate
     // The list sent the pictures' colours: the plate waits in the poster's (`MediaCardView`).
@@ -4083,4 +4131,36 @@ private enum ContinueWatchingFetchError: Error {
   /// outage, not "nothing to continue watching". Signals `ContentStore` to keep the
   /// cached row instead of overwriting it with an empty one.
   case allSourcesFailed
+}
+
+extension CatalogTitlesClient.ListTitle {
+  /// Our genres, the primary first: the row's, or TMDB's numbers from a list of TMDB's own.
+  var genres: [Genre] {
+    if let row, !row.genres.isEmpty { return row.genres.compactMap { GenreVocabulary.genre(id: $0) } }
+    return GenreVocabulary.genres(tmdbIDs: tmdbGenreIDs)
+  }
+}
+
+extension MediaCardListFacts {
+  /// What our lists and TMDB's say of a title, for its «Список» row.
+  convenience init(_ title: CatalogTitlesClient.ListTitle) {
+    self.init { facts in
+      facts.overview = title.overview
+      facts.releaseDate = title.releaseDate
+      guard let row = title.row else { return }
+      facts.countries = row.countries.map { CountryName.name(forCode: $0) }
+      facts.russianAge = row.age?.ru
+      facts.americanAge = row.age?.mpaa
+      facts.seasons = row.series?.seasons
+      facts.episodes = row.series?.episodes
+      if title.isSeries {
+        // «Ended» and «canceled» only: a series between seasons has a last day too.
+        if let series = row.series, ["ended", "canceled"].contains(series.status) {
+          facts.endYear = series.lastAir.flatMap { Int($0.prefix(4)) }
+        }
+      } else {
+        facts.runtimeMinutes = row.runtime
+      }
+    }
+  }
 }

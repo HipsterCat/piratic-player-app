@@ -182,30 +182,34 @@ extension View {
 private struct MacSettingsGear: ViewModifier {
   @Environment(NavigationState.self) private var navigationState
   @Environment(\.openWindow) private var openWindow
+  @State private var overDarkPage = false
 
   func body(content: Content) -> some View {
-    content.overlay {
-      Color.clear
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .toolbar {
-          if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search {
-            // A capsule of its own, not one group with the page's items.
-            ToolbarSpacer(.fixed)
-            ToolbarItem(placement: .primaryAction) {
-              Button {
-                // The app's Settings is a `Window`, not a `Settings` scene (Sasha,
-                // 2026-11-08): the same window ⌘, and the app menu open.
-                openWindow(id: SettingsWindow.id)
-              } label: {
-                Image(systemName: "gear")
+    content
+      .onPreferenceChange(MacToolbarOverDarkPageKey.self) { overDarkPage = $0 }
+      .overlay {
+        Color.clear
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+          .toolbar {
+            if FeatureFlags.macSidebarEnabled, navigationState.selectedTab != .search {
+              // A capsule of its own, not one group with the page's items.
+              ToolbarSpacer(.fixed)
+              ToolbarItem(placement: .primaryAction) {
+                Button {
+                  // The app's Settings is a `Window`, not a `Settings` scene (Sasha,
+                  // 2026-11-08): the same window ⌘, and the app menu open.
+                  openWindow(id: SettingsWindow.id)
+                } label: {
+                  Image(systemName: "gear")
+                    .modifier(MacGlassGlyph(isDark: overDarkPage))
+                }
+                .accessibilityLabel(Text("Settings".localized))
+                .help(Text("Settings".localized))
               }
-              .accessibilityLabel(Text("Settings".localized))
-              .help(Text("Settings".localized))
             }
           }
-        }
-    }
+      }
   }
 }
 #endif

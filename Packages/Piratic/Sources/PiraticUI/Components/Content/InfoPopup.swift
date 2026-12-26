@@ -1310,7 +1310,9 @@ private struct InfoPopupHostOverlay: ViewModifier {
     ) { event in
       // A sheet over the window (an episode frame opened from the panel) owns its clicks
       // and Escape: closing the panel under it closed both (Sasha, 2026-11-29).
-      if let window = event.window, window.sheetParent != nil || window.attachedSheet != nil {
+      // So does the photo viewer, a window of its own over the panel (Sasha, 2026-12-26).
+      if let window = event.window,
+         window is GalleryWindow || window.sheetParent != nil || window.attachedSheet != nil {
         return event
       }
       let height = event.window?.contentView?.bounds.height ?? 0

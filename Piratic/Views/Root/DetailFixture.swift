@@ -1117,7 +1117,44 @@ struct LibraryFixtureRoot: View {
                                                            errorHandler: ErrorHandler(),
                                                            store: LibraryFixtureRoot.store)
 
+#if os(tvOS)
+  /// Home's TVPage with deterministic artwork and no account or network.
+  private static let homeShelves: [TVPageSection] = {
+    let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]
+    return ["Продолжить", "Новинки", "Недавно добавленные", "Недавно обновлённые"].enumerated().map { row, title in
+      let cards = names.indices.map { index -> MediaCard in
+        let seed = 300 + row * names.count + index
+        let name = names[(index + row * 2) % names.count]
+        let art = DetailFixtureArt.posters(seed: seed, label: row == 0 ? "" : name)
+        return MediaCard(id: seed, posterURL: art["big"] as? String ?? "", title: name,
+                         progress: row == 0 ? Double(index + 1) / 10 : nil,
+                         landscapeImageURL: row == 0 ? art["wide"] as? String : nil)
+      }
+      if row == 0 {
+        return .stills(id: HomeCatalog.continueWatchingRowID, title: title,
+                       columns: MainView.continueWatchingColumns, caption: .always,
+                       overlayOnFocus: true, cards: cards)
+      }
+      return .posters(id: "shelf-\(row)", title: title, cards: cards)
+    }
+  }()
+#endif
+
+  @ViewBuilder
   var body: some View {
+#if os(tvOS)
+    if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
+      TVPage(sections: Self.homeShelves, accessibilityID: "piratic.page.home", onSelect: { _, _ in })
+        .ignoresSafeArea(.container, edges: .horizontal)
+    } else {
+      library
+    }
+#else
+    library
+#endif
+  }
+
+  private var library: some View {
     content
       .task {
         guard let delay = DebugLaunch.fixtureWatchOutAfter else { return }

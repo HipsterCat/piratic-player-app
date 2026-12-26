@@ -10,6 +10,7 @@
 
 import SwiftUI
 import PiraticUI
+import PiraticMedia
 import PiraticMetadata
 import KinoPubBackend
 
@@ -377,6 +378,7 @@ enum UnifiedSearch {
       .absoluteString ?? card.posterURL
     let name = title.title?.ru.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } ?? card.title
     let original = title.title?.original.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    let genres = title.genres.compactMap { GenreVocabulary.genre(id: $0) }
     var linked = MediaCard(
       id: kinopubID,
       posterURL: poster,
@@ -388,10 +390,14 @@ enum UnifiedSearch {
       ),
       isSeries: title.kind.map { $0 == "show" } ?? card.isSeries,
       year: title.year ?? card.year,
+      yearEnd: card.yearEnd,
+      genres: genres.isEmpty ? card.genres : genres,
+      country: card.country,
       primaryAction: .openDetail,
       originalTitle: original
     )
     linked.releaseDate = card.releaseDate
+    linked.listFacts = card.listFacts
     return linked
   }
 

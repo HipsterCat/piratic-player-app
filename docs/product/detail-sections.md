@@ -8,10 +8,26 @@ directly under the hero and are not part of this order.
 ## Large episode cards (iOS, iPadOS, macOS)
 
 **prd — Sasha, 2026-12-23, after Zaply on the Mac.** Settings › Appearance › Episode cards: Regular
-(default) or Large. A large card is the usual one half as wide again (1.4 on a phone, so the next one peeks in), with the episode, its name, two
-lines of synopsis and «length · date · ★ score» under the still. The score is IMDb's, else TMDB's,
-less a service switched off in Settings › Ratings. «Hide descriptions» works as everywhere else:
-only an episode not started yet keeps its synopsis back. Not on tvOS (system cells).
+(default) or Large. Reworked with his notes of 2026-12-26. Not on tvOS (system cells).
+
+- **Size:** whole columns, three where the usual cards are four, so the row fills the width. On a
+  phone 1.4 of the usual card, so the next one peeks in.
+- **Title line:** what the usual card says, «7: Name» or «7 серия», with no season and no number over
+  it. A finale has the badge «Финал» after the name. «…» at the end is always in sight and opens the
+  card's right-click menu.
+- **Synopsis:** two lines. «Hide descriptions» works as everywhere else: only an episode not started
+  yet keeps its synopsis back.
+- **Last line,** in regular weight: ★ score, how many comments the services hold (the first to go when
+  the line is short), length, and the date at the far end. On the Mac the date shows under the pointer
+  or the keyboard, and always for an episode still ahead.
+- **Score:** one number of every service that rates episodes (IMDb, TMDB, Trakt, TVmaze, MyShows,
+  soap4.me, MyAnimeList), weighed by votes, less a service switched off in Settings › Ratings. The
+  episode's and the season's Info show the same ★ before the services' own numbers. A series Кинопаб
+  lacks has it too. Services with no score per episode (Kinorium, MyDramaList, doramatv) are not in it.
+
+**prd — Naming a season, Sasha, 2026-12-26.** «1 сезон», never «Сезон 1». The only season goes unsaid:
+its rail is «Все серии», its episode «10 серия». With a second season known (an announced one counts),
+an episode shown apart from its series names it: its Info, the version choice, «Где смотреть».
 
 ## Seasons rail (tvOS)
 
@@ -305,9 +321,14 @@ of a download, «Загружено» as a list.
 - **The circle on the right is always the watched mark**, also on an episode Кинопаб does not have
   (`EpisodeMarkStore`, on the device and in iCloud). With unwatched episodes before it, it asks: «Только эту
   серию» or «И предыдущие тоже». «Где смотреть» is the still's press and in the menu.
-- **«Лучшие»** is not in the list: it is a pill after the seasons over the episode rail (Sasha,
-  2026-12-25). Picked, the rail shows the ten best of a show with thirty rated episodes or more,
-  best first, each with its season; a season's pill brings the seasons back.
+- **A season's menu, over the rail too, has «Отметить просмотр» / «Убрать просмотр»** as soon as an
+  episode of it is out, on a page without Кинопаб as well (Sasha, 2026-12-26).
+- **«Лучшие»** is not in the list: it is a star before the seasons over the episode rail (Sasha,
+  2026-12-26). Picked, it reads «★ Лучшие ⇅» and the rail shows the ten best of a show with thirty
+  rated episodes or more, each with its season, in the order they aired; pressed again, it opens a
+  menu: in order, by rating, shuffled. A season's pill brings the seasons back. A long show has the
+  star from the start, so the seasons don't move when the scores come. Each card has the score it was
+  picked by, and the seasons they stand in are asked for their dates and synopses.
 - **Specials** (TMDB's season 0) are a folded block over the first season. They are not in the count
   of seasons and episodes, the badges, the rail, Play or the next episode.
 - «Свернуть все» / «Развернуть все» is in the bar's top right corner when there is more than one
@@ -367,7 +388,7 @@ the header so the tabs and close button stay in place.
   «Подробности» on iPhone, a tile there on iPad and Mac, a card of the table on Apple TV.
 - It opens all of them. iPhone, iPad, Mac (`TitleListsView`): two pills with their icons, the order
   (Популярность, Дата обновления, Количество, Название) and the look, «Сетка» or «Список». Apple TV
-  (`TitleListsTVPage`): «Списки с этим фильмом» with their number as the heading, the title's name
+  (`TitleListsTVPage`): «Списки с этим фильмом» as the heading with their number in the sections' capsule, the title's name
   as a small grey line over it, then a grid of the fanned cards in the worker's order (Sasha, 2026-12-26).
 - A list says who made it and where from, its size, its likes, and when it last changed, each only
   where the service tells; an Apple TV card has one line for it, symbols with numbers:
