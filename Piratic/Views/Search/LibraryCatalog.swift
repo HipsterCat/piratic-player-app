@@ -324,6 +324,8 @@ class LibraryCatalog: ObservableObject {
           data = try await fetchPersonFilmography(person: person, filter: filter)
         } else {
           let size = filter.person == nil ? listingPageSize : Self.searchPageSize
+          Logger.app.info("Catalog: page \(page, privacy: .public) of \(size, privacy: .public)")
+          if let delay = DebugLaunch.slowListing { try await Task.sleep(for: .seconds(delay)) }
           data = try await itemsService.fetchItems(filter: filter, page: page, perPage: size)
         }
       }
