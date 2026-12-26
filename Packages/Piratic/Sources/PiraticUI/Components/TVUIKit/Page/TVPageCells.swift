@@ -1303,13 +1303,12 @@ final class TVPageTitleButton: UIButton {
     }
   }
 
-  /// The chevron, then its disc. The focused plate is white in either appearance.
+  /// The symbol's own hierarchical rendering: a clear chevron on a faint disc of the same
+  /// colour (Sasha, 2026-12-26). The focused plate is white in either appearance.
   private static func chevron(isFocused: Bool, isShown: Bool) -> UIImage.SymbolConfiguration {
-    let disc = UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: $0.userInterfaceStyle == .dark ? 0.16 : 0.1) }
-    let colors: [UIColor] = isFocused ? [.black.withAlphaComponent(0.7), .black.withAlphaComponent(0.12)]
-      : isShown ? [.secondaryLabel, disc] : [.clear, .clear]
+    let color: UIColor = isFocused ? .black : isShown ? .secondaryLabel : .clear
     return UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .large)
-      .applying(UIImage.SymbolConfiguration(paletteColors: colors))
+      .applying(UIImage.SymbolConfiguration(hierarchicalColor: color))
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
