@@ -72,7 +72,9 @@ final class MacGallerySession {
   }
 }
 
-private final class GalleryWindow: NSWindow {
+/// Its own window over the page: it owns its clicks and Escape, so an app-wide event
+/// monitor under it (`InfoPopupHostOverlay`) must let its events through.
+final class GalleryWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   let session = MacGallerySession()
   var step: (Int) -> Void = { _ in }
