@@ -16,6 +16,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMedia
 import PiraticUI
 
 struct ImportedLibrary: Equatable, Sendable {
