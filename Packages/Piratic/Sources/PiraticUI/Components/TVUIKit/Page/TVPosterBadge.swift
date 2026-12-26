@@ -20,6 +20,15 @@ final class TVPageRatingChip: UIView {
   /// From the poster's edges (Sasha, 2026-12-26: half of the 16 it had).
   static let inset: CGFloat = 8
 
+  /// A focused picture grows more than the frame that crops it: about 1.16 times to the frame's
+  /// 1.11 (measured, tvOS 27.3, 2026-12-26), so the frame eats this share of the poster at each
+  /// edge, and with it nearly all of `inset`. The badge steps in by as much.
+  private static let focusCrop: CGFloat = 0.0215
+
+  static func focusShift(in poster: CGSize) -> CGAffineTransform {
+    CGAffineTransform(translationX: -poster.width * focusCrop, y: poster.height * focusCrop)
+  }
+
   private let label = UILabel()
   /// The blur, or a plain dark plate until there is one. A leaf: it rounds its own picture,
   /// and the label over it needs no mask.

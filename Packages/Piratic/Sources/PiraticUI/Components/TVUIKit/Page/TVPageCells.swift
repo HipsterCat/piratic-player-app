@@ -422,6 +422,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     if !captionView.isHidden {
       captionView.setFocused(focused, drop: focusDrop, reveals: captionReveals, in: coordinator)
     }
+    let badgeShift = focused ? TVPageRatingChip.focusShift(in: posterView.imageView.bounds.size) : .identity
+    coordinator.addCoordinatedAnimations({ [weak self] in self?.ratingChip.transform = badgeShift })
     if badgeReveals, !ratingChip.isHidden {
       coordinator.addCoordinatedAnimations({ [weak self] in self?.ratingChip.alpha = focused ? 1 : 0 })
     }
