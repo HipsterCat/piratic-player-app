@@ -37,6 +37,44 @@ final class CatalogHubTests: XCTestCase {
     XCTAssertTrue(network.released(films, today: today).isEmpty)
   }
 
+  func testANetworkThatIsAStudioHasBothLists() {
+    let hbo = CatalogHub(kind: .network, key: "49", name: "HBO", studioKey: "3268")
+    let lists = hbo.released(LibraryFilter(), today: today)
+    XCTAssertEqual(lists.map(\.isSeries), [false, true, true])
+    XCTAssertEqual(lists.map { query($0)["with_companies"] }, ["3268", nil, "3268"])
+    XCTAssertEqual(lists.map { query($0)["with_networks"] }, [nil, "49", nil])
+    XCTAssertNotEqual(hbo, CatalogHub(kind: .network, key: "49", name: "HBO"))
+  }
+
+  // MARK: One company, two roles
+
+  private func companies(network: ProductionCompany, studio: ProductionCompany) -> [TitleCompany] {
+    var metadata = TitleMetadata()
+    metadata.productionCompanies = [network]
+    metadata.studios = [studio]
+    return TitleCompany.companies(metadata, isSeries: true)
+  }
+
+  func testACompanyInBothRolesStandsOnce() throws {
+    let all = companies(network: ProductionCompany(name: "iQiyi", originCountry: "CN", tmdbID: 1330),
+                        studio: ProductionCompany(name: "iQIYI", originCountry: "CN", tmdbID: 172414))
+    XCTAssertEqual(all.map(\.company.name), ["iQiyi"])
+    let hub = try XCTUnwrap(all.first?.hub)
+    XCTAssertEqual(hub.key, "1330")
+    XCTAssertEqual(hub.studioKey, "172414")
+    XCTAssertEqual(hub.kindTitleKey, "Hub_NetworkAndStudio")
+  }
+
+  func testOtherCompaniesStayApart() {
+    let amc = companies(network: ProductionCompany(name: "AMC", originCountry: "US", tmdbID: 174),
+                        studio: ProductionCompany(name: "AMC Studios", originCountry: "US", tmdbID: 23242))
+    XCTAssertEqual(amc.map(\.company.name), ["AMC", "AMC Studios"])
+    XCTAssertNil(amc.first?.company.studioID)
+    let cbc = companies(network: ProductionCompany(name: "CBC", originCountry: "JP", tmdbID: 1),
+                        studio: ProductionCompany(name: "CBC", originCountry: "CA", tmdbID: 12113))
+    XCTAssertEqual(cbc.count, 2)
+  }
+
   func testTheFilterGoesToTMDB() throws {
     var filter = LibraryFilter(sort: .rating)
     filter.contentTypes = [.movie]

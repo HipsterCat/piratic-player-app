@@ -28,6 +28,23 @@ final class TopicFollowStoreTests: XCTestCase {
     XCTAssertTrue(relaunched.follows.isEmpty)
   }
 
+  func testANetworkThatIsAStudioIsOneFollow() throws {
+    let store = TopicFollowStore(defaults: try defaults(), cloud: nil)
+    let asStudio = TopicFollow(kind: .company, tmdbID: 3268, name: "HBO")
+    let asNetwork = TopicFollow(kind: .network, tmdbID: 49, name: "HBO")
+    let hbo = TopicFollow(kind: .network, tmdbID: 49, name: "HBO", studioID: 3268)
+    // Followed in both roles before they were one.
+    store.toggle(asStudio, now: now)
+    store.toggle(asNetwork, now: now)
+    XCTAssertTrue(store.contains(hbo))
+    XCTAssertFalse(store.toggle(hbo, now: now))
+    XCTAssertTrue(store.follows.isEmpty)
+    XCTAssertTrue(store.toggle(hbo, now: now))
+    XCTAssertTrue(store.contains(asStudio))
+    XCTAssertFalse(store.contains(studio))
+    XCTAssertEqual(store.follows.first?.hub?.studioKey, "3268")
+  }
+
   func testTheLaterChangeOfTwoDevicesWins() {
     var followed = studio, unfollowed = studio
     followed.changedAt = now
