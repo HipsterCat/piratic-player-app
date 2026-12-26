@@ -213,6 +213,27 @@ public enum TVUIKitTileArtwork {
     }
   }
 
+  /// A programme's picture at the tile's shape: cropped to fill it, or whole on its own
+  /// plain ground when the crop would cut a logo (`ChannelLogoPlate.groundOfCutMark`).
+  public static func overArtwork(_ image: UIImage, aspectRatio: CGFloat) -> UIImage {
+    guard let cgImage = image.cgImage, cgImage.width > 0, cgImage.height > 0 else { return image }
+    let width = CGFloat(cgImage.width), height = CGFloat(cgImage.height)
+    if let ground = ChannelLogoPlate.groundOfCutMark(in: cgImage, aspectRatio: aspectRatio) {
+      let canvas = CGSize(width: (image.size.height * aspectRatio).rounded(), height: image.size.height)
+      return render(size: canvas, scale: image.scale) { _ in
+        UIColor(red: ground.red, green: ground.green, blue: ground.blue, alpha: 1).setFill()
+        UIRectFill(CGRect(origin: .zero, size: canvas))
+        image.draw(in: CGRect(x: (canvas.width - image.size.width) / 2, y: 0,
+                              width: image.size.width, height: image.size.height))
+      }
+    }
+    let crop = width / height < aspectRatio
+      ? CGRect(x: 0, y: (height - width / aspectRatio) / 2, width: width, height: width / aspectRatio)
+      : CGRect(x: (width - height * aspectRatio) / 2, y: 0, width: height * aspectRatio, height: height)
+    guard let cropped = cgImage.cropping(to: crop.integral) else { return image }
+    return UIImage(cgImage: cropped, scale: image.scale, orientation: image.imageOrientation)
+  }
+
   /// A transparent logo set into its plate: the plate fills the tile, the mark keeps
   /// `ChannelLogoPlate`'s margins. The canvas is at least the tile's size in pixels so a
   /// small logo is not drawn into a small bitmap.
