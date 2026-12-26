@@ -1521,6 +1521,7 @@ struct MediaItemHeroView: View {
     platformBody
 #if !os(tvOS)
       // The window toolbar goes dark over a picture too — the page reads it from here.
+      .onChange(of: "\(showsPicture) \(showsWash) \(showsCornerPoster) \(holdsPicturePlace)", initial: true) { _, new in tmpLog("picture wash poster holds \(new)") }
       .onChange(of: hasArtBackdrop, initial: true) { _, picture in
         phase.showsPicture = picture
       }
@@ -2546,6 +2547,7 @@ struct MediaItemHeroView: View {
 
   private func noteBackdrop(loaded: Bool) {
     let key = backdropKey
+    tmpLog("backdrop loaded=\(loaded) key=\(key)")
     if let backdropOutcome, backdropOutcome.key == key, backdropOutcome.loaded == loaded { return }
     // Only a place the words were already laid out for is held (`holdsPicturePlace`).
     phase.heldBackdropKey = !loaded && showsPicture ? key : nil
