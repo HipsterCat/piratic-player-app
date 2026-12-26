@@ -2792,6 +2792,7 @@ final class TVPageStatusView: UIView {
   private let spinner = UIActivityIndicatorView(style: .large)
   private let label = UILabel()
   private let retryButton = UIButton(configuration: .gray())
+  private var restingFill: TVRestingFill?
   private let stack = UIStackView()
   private var unavailableHost: UIHostingController<UnavailableView>?
 
@@ -2803,6 +2804,7 @@ final class TVPageStatusView: UIView {
     label.textAlignment = .center
     label.numberOfLines = 2
     retryButton.configuration?.cornerStyle = .capsule
+    restingFill = TVRestingFill(retryButton)
     retryButton.addAction(UIAction { [weak self] _ in self?.onRetry?() }, for: .primaryActionTriggered)
 
     stack.axis = .vertical

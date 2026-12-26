@@ -709,6 +709,7 @@ final class TVPageHeroCell: UICollectionViewCell {
   /// has focus, so Left / Right move between the buttons.
   private let entryGuide = UIFocusGuide()
   private weak var lastButton: UIButton?
+  private var restingFills: [TVRestingFill] = []
   private let timer = UIPageControlTimerProgress(preferredDuration: TVPageHeroCarousel.dwell)
 
   private var leading: NSLayoutConstraint!
@@ -1328,6 +1329,8 @@ final class TVPageHeroCell: UICollectionViewCell {
     next.cornerStyle = .capsule
     nextButton.configuration = TVHeroButtonStyle.sized(next, circle: true)
     nextButton.accessibilityIdentifier = "piratic.hero.next"
+    // On a light page with no picture; over a picture the cell is dark (`setOverPicture`).
+    restingFills = [playButton, bookmarkButton, detailsButton, nextButton].map { TVRestingFill($0) }
     nextButton.addAction(UIAction { [weak self] _ in
       self?.carousel?.step(1)
     }, for: .primaryActionTriggered)

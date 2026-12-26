@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "В светлой теме кнопки и фильтры без фокуса тёмные и хорошо видны"
+  ],
+  "en": [
+    "In the light theme, buttons and filters without focus are dark and easy to see"
+  ]
+}

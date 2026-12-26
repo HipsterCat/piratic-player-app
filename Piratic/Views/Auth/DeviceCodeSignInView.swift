@@ -376,6 +376,8 @@ struct DeviceCodeSignInView<Logo: View>: View {
     }
 #if os(macOS)
     .buttonStyle(.plain)
+#elseif os(tvOS)
+    .tvMainButtonStyle()
 #else
     .buttonStyle(.glassProminent)
     .buttonBorderShape(.capsule)
