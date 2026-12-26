@@ -261,17 +261,29 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     loadError = nil
   }
 
+  /// History on Apple TV: a season's episodes in a row are one card (`joiningSeasons`).
+  /// Joined here, over every page loaded, because a run can go on past the end of a page.
+  private var joinsSeasons: Bool {
+#if os(tvOS)
+    section == .history
+#else
+    false
+#endif
+  }
+
   private func publishCards() {
-    if isLocal {
-      cards = Self.apply(filter, to: localBase, sorted: userSorted)
-      return
-    }
+    let shown = Self.apply(filter, to: loadedCards, sorted: userSorted)
+    cards = joinsSeasons ? HistoryView.joiningSeasons(shown) : shown
+  }
+
+  /// Every card this section has, before the chips narrow it.
+  private var loadedCards: [MediaCard] {
+    if isLocal { return localBase }
     let cached = section.rowKey.map { store.cards($0) } ?? []
     // Page 2 can return while the store is still refreshing page 1, and the two
     // lists then share an id. The grid's identity is that id, so the first copy wins.
     var seen = Set<Int>()
-    let merged = (cached + pagedCards).filter { seen.insert($0.id).inserted }
-    cards = Self.apply(filter, to: merged, sorted: userSorted)
+    return (cached + pagedCards).filter { seen.insert($0.id).inserted }
   }
 
   func update(_ transform: (inout LibraryFilter) -> Void) {
@@ -474,19 +486,24 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         // needed with grouping off: two pages can carry the same play, and ids are
         // synthesised from the entry precisely so identical plays collide here. One
         // response can repeat an id too, so the set grows as the page is accepted.
-        var seen = Set(cards.map(\.id))
+        // Against what is loaded, not what is shown: a joined season shows one of its plays.
+        var seen = Set((joinsSeasons ? loadedCards : cards).map(\.id))
         let fresh = result.cards.filter { seen.insert($0.id).inserted }
 
+        let shownBefore = cards.count
         pagedCards.append(contentsOf: fresh)
         pagination = result.pagination
         paginationFailed = false
         publishCards()
 
-        guard fresh.isEmpty else { return }
+        // A page that went whole into the last season's card shows nothing new either.
+        let joinedWhole = joinsSeasons && !fresh.isEmpty && cards.count == shownBefore
+        guard fresh.isEmpty || joinedWhole else { return }
         // Nothing new, and the threshold card is unchanged — no further `onAppear`
         // will fire, so the grid would sit there looking finished. Walk forward
         // ourselves rather than stalling.
-        barren += 1
+        // A long run of one season is progress, not a dead end, unless a chip hides it.
+        if !joinedWhole || filter.hasActiveFilters { barren += 1 }
         guard barren < Self.emptyPageBudget,
               let pagination, pagination.current < pagination.total else { return }
         page = pagination.current + 1

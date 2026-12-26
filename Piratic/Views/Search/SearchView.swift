@@ -1340,6 +1340,10 @@ enum TVSearchFilters {
       return controlChips(catalog: catalog, includeType: false, showsTitle: false)
     case .folder:
       return folderActionChips() + controlChips(catalog: catalog, includeType: true, showsTitle: false)
+    // Newest first and no sort: it could only reorder the pages already loaded
+    // (Sasha, 2026-12-26).
+    case .history:
+      return [typeChip(for: catalog.filter, kinds: catalog.filterKinds)]
     default:
       return controlChips(catalog: catalog, includeType: true, showsTitle: false)
     }

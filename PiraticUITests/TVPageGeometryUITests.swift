@@ -20,7 +20,8 @@ final class TVPageGeometryUITests: XCTestCase {
     continueAfterFailure = false
     // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
-    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection") { return }
+    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection")
+      || name.contains("testLibraryHistory") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
     }
@@ -772,6 +773,36 @@ final class TVPageGeometryUITests: XCTestCase {
     try pick(["All"])
     try shoot(app, name: "lib-type-3-all-again")
     XCTAssertEqual(posterCount(), 4)
+    app.terminate()
+  }
+
+  /// History has no Sort; Type is in reach from the first card, and Down walks the joined
+  /// seasons to the end of the last page and back.
+  func testLibraryHistoryJoinsSeasons() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-AppleLanguages", "(ru)"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    let history = app.descendants(matching: .any)["piratic.library.section.history"]
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<10 where !history.hasFocus { press(.down, wait: 0.8) }
+    XCTAssertTrue(history.hasFocus, "never reached History: \(focusDescription(app))")
+    press(.right, wait: 2)
+    XCTAssertFalse(sidebarRowHasFocus(in: app), "Right left focus in the sidebar: \(focusDescription(app))")
+    try shoot(app, name: "lib-history-0-top")
+
+    let type = app.descendants(matching: .any)["piratic.chip.type"]
+    XCTAssertTrue(type.exists, "no Type over History")
+    XCTAssertFalse(app.descendants(matching: .any)["piratic.chip.sort"].exists, "Sort is still over History")
+    press(.up, wait: 1)
+    XCTAssertTrue(type.hasFocus, "Up missed Type: \(focusDescription(app))")
+
+    press(.down, 8, wait: 0.8)
+    Thread.sleep(forTimeInterval: 1)
+    try shoot(app, name: "lib-history-1-end")
+    XCTAssertFalse(type.hasFocus, "Down never entered the cards")
     app.terminate()
   }
 

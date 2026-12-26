@@ -46,8 +46,14 @@ enum HistoryGrouping: String, CaseIterable, Identifiable {
 
   /// `@AppStorage` is a view-side wrapper; the catalogs that build history cards are
   /// plain models, so both read the same default through here.
+  /// Apple TV has no such switch and joins a season's episodes itself
+  /// (`HistoryView.joiningSeasons`): a choice synced from an iPhone does not reach it.
   static var current: HistoryGrouping {
+#if os(tvOS)
+    return .none
+#else
     UserDefaults.standard.string(forKey: storageKey).flatMap(HistoryGrouping.init(rawValue:)) ?? .none
+#endif
   }
 
   /// The "Combine Shows" check item, over the stored raw value.
@@ -445,6 +451,18 @@ struct HistoryView: View {
     }
   }
 
+  /// Episodes of one season watched in a row as one card, the newest play's: its date, its
+  /// episode for Play, its id, so older pages joining the run leave the card where it is
+  /// (Apple TV, Sasha, 2026-12-26). Another title in between starts a new card.
+  nonisolated static func joiningSeasons(_ cards: [MediaCard]) -> [MediaCard] {
+    var joined: [MediaCard] = []
+    for card in cards {
+      if let last = joined.last, let season = card.season,
+         last.season == season, last.itemID == card.itemID { continue }
+      joined.append(card)
+    }
+    return joined
+  }
 
   /// Unique per *play*, and stable across refetches so cards don't lose identity mid
   /// scroll. `media.id` alone repeats when one episode is watched twice, so the
