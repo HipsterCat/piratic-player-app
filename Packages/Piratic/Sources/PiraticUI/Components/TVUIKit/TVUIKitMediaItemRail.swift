@@ -481,29 +481,15 @@ public struct TVUIKitMediaItemRail: UIViewControllerRepresentable {
       self.textHeight = textHeight
     }
 
-    /// A card is laid out with the room it grows into around it.
-    @MainActor
-    private var recipe: TVPageCellRecipe {
-      TVPageCellMetrics.cardRecipe(artWidth: ((height - textHeight) * 16 / 9).rounded(), height: height)
-    }
-
-    /// The row's height, and how much of it stands above the resting tiles.
-    @MainActor
-    public var room: (height: CGFloat, top: CGFloat) {
-      textHeight > 0 ? (recipe.itemSize.height, recipe.artInsets.top) : (height, 0)
-    }
-
     @MainActor
     func section() -> NSCollectionLayoutSection {
-      let card = textHeight > 0 ? recipe : nil
-      let side = card?.artInsets.leading ?? 0
-      let size = NSCollectionLayoutSize(widthDimension: .absolute(card?.itemSize.width ?? (height * 16 / 9).rounded()),
-                                        heightDimension: .absolute(card?.itemSize.height ?? height))
+      let size = NSCollectionLayoutSize(widthDimension: .absolute(((height - textHeight) * 16 / 9).rounded()),
+                                        heightDimension: .absolute(height))
       let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,
                                                      subitems: [NSCollectionLayoutItem(layoutSize: size)])
       let section = NSCollectionLayoutSection(group: group)
-      section.interGroupSpacing = spacing - side * 2
-      section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: inset - side, bottom: 0, trailing: inset - side)
+      section.interGroupSpacing = spacing
+      section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset)
       return section
     }
   }

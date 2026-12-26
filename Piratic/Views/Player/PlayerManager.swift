@@ -4223,9 +4223,8 @@ final class PlayerRailTab: UIViewController {
       railLeading?.constant = -tab.minX
       railTrailing?.constant = window.bounds.width - tab.maxX
       if style == .cards {
-        let room = PlayerTabPlatter.cardRun.room
-        railTop?.constant = -room.top
-        railHeight?.constant = room.height
+        railTop?.constant = 0
+        railHeight?.constant = PlayerTabPlatter.cardRun.height
         return
       }
       let width = window.bounds.width

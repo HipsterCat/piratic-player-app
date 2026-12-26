@@ -21,6 +21,7 @@ final class TVProgrammeCardCell: UICollectionViewCell {
   static let reuseID = "TVProgrammeCardCell"
 
   private let cardView = TVCardView()
+  private let content = Content()
   /// Dark under the words at rest, whatever the video shows.
   private let plate = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
   private let picture = UIImageView()
@@ -69,7 +70,16 @@ final class TVProgrammeCardCell: UICollectionViewCell {
     titleLabel.enablesMarqueeWhenAncestorFocused = true
     timeLabel.adjustsFontSizeToFitWidth = true
     timeLabel.minimumScaleFactor = 0.75
-    for view in [plate, picture, overlay, titleLabel, timeLabel] { host.addSubview(view) }
+    for view in [plate, picture, overlay, titleLabel, timeLabel] { content.addSubview(view) }
+    content.onLayout = { [weak self] in self?.layoutContent(in: $0) }
+    content.translatesAutoresizingMaskIntoConstraints = false
+    host.addSubview(content)
+    NSLayoutConstraint.activate([
+      content.topAnchor.constraint(equalTo: host.topAnchor),
+      content.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+      content.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+      content.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+    ])
     isAccessibilityElement = true
     applyFocusLook(false)
   }
@@ -87,7 +97,6 @@ final class TVProgrammeCardCell: UICollectionViewCell {
     timeLabel.text = item.timeLabel
     overlay.apply(status: item.status, timeLabel: nil, broadcast: item.broadcast, showsTime: false)
     nowRing.isHidden = !item.isNowPlaying
-    setNeedsLayout()
     guard previous?.id != item.id || previous?.overPictureURL != item.overPictureURL
       || previous?.imageURL != item.imageURL else { return }
     loadPicture(for: item)
@@ -140,18 +149,31 @@ final class TVProgrammeCardCell: UICollectionViewCell {
 
   // MARK: Layout
 
+  /// The cell is the resting card; the room the card grows into lies outside it. A cell with
+  /// that room in it reached above the player's tab, and Up found no way out of the row.
   override func layoutSubviews() {
     super.layoutSubviews()
-    let recipe = TVPageCellMetrics.cardRecipe(itemSize: bounds.size)
+    let bounds = contentView.bounds
+    let recipe = TVPageCellMetrics.cardRecipe(artWidth: bounds.width, height: bounds.height)
     if cardView.contentSize != recipe.posterContentSize { cardView.contentSize = recipe.posterContentSize }
-    cardView.frame = contentView.bounds
-    cardView.layoutIfNeeded()
+    cardView.frame = CGRect(x: -recipe.artInsets.leading, y: -recipe.artInsets.top,
+                            width: recipe.itemSize.width, height: recipe.itemSize.height)
     let out = Self.ringGap + Self.ringWidth
-    nowRing.frame = contentView.bounds.inset(by: UIEdgeInsets(
-      top: recipe.artInsets.top - out, left: recipe.artInsets.leading - out,
-      bottom: recipe.artInsets.bottom - out, right: recipe.artInsets.trailing - out))
+    nowRing.frame = bounds.insetBy(dx: -out, dy: -out)
+  }
 
-    let bounds = cardView.contentView.bounds
+  /// The card's content view gets its size after the cell's own layout, so what it holds is
+  /// laid out by itself.
+  private final class Content: UIView {
+    var onLayout: ((CGRect) -> Void)?
+
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      onLayout?(bounds)
+    }
+  }
+
+  private func layoutContent(in bounds: CGRect) {
     plate.frame = bounds
     picture.frame = CGRect(x: 0, y: 0, width: bounds.width, height: (bounds.width / Self.pictureAspect).rounded())
     overlay.frame = picture.frame

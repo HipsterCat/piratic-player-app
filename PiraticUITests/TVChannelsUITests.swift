@@ -296,6 +296,7 @@ final class TVChannelsUITests: XCTestCase {
       try shoot("tabs-4-schedule-later-\(step)")
     }
     tap(.up)
+    XCTAssertFalse(tile.exists, "Up did not leave the schedule: \(focusedDescription)")
     tap(.right)
     try shoot("tabs-5-channels")
     tap(.down)
