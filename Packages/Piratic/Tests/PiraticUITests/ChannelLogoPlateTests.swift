@@ -76,4 +76,28 @@ final class ChannelLogoPlateTests: XCTestCase {
     let flat = try XCTUnwrap(ChannelLogoPlate.flatEdge(of: try logo(opaque: true, marks: stripes), columns: true))
     XCTAssertGreaterThan(flat.blue, flat.red)
   }
+
+  /// The guide's pictures are 4:3. A trophy as tall as its white picture stands whole on
+  /// white; one the crop leaves whole, and a photograph, still fill the tile.
+  func testOnlyALogoTheCropWouldCutKeepsItsGround() throws {
+    func picture(_ marks: [CGRect], sides: CGFloat = 1) throws -> CGImage {
+      let context = try XCTUnwrap(CGContext(data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                                            space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+      context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+      context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+      context.setFillColor(red: sides, green: sides, blue: sides, alpha: 1)
+      context.fill(CGRect(x: 0, y: 0, width: 60, height: 150))
+      context.setFillColor(red: 0, green: 0, blue: 0.5, alpha: 1)
+      marks.forEach { context.fill($0) }
+      return try XCTUnwrap(context.makeImage())
+    }
+    let tall = CGRect(x: 150, y: 15, width: 100, height: 270)
+    let short = CGRect(x: 100, y: 60, width: 200, height: 180)
+    let ground = try XCTUnwrap(ChannelLogoPlate.groundOfCutMark(in: try picture([tall]), aspectRatio: 16 / 9))
+    XCTAssertGreaterThan(ground.red, 0.98)
+    XCTAssertNil(ChannelLogoPlate.groundOfCutMark(in: try picture([short]), aspectRatio: 16 / 9))
+    XCTAssertNil(ChannelLogoPlate.groundOfCutMark(in: try picture([tall], sides: 0.4), aspectRatio: 16 / 9))
+    XCTAssertNil(ChannelLogoPlate.groundOfCutMark(in: try picture([tall]), aspectRatio: 4 / 3))
+  }
 }

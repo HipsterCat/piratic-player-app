@@ -1541,6 +1541,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
                   showsPlayingBadge: item.showsPlayingBadge, broadcast: item.broadcast,
                   showsTime: !overlayOnFocus || state.isFocused)
     overlay.applyFocusGlyph(displayedFocusGlyph(for: item), focused: state.isFocused)
+    // A channel's logo or a programme's: Play, the time and the bar stand on it.
+    overlay.applyFocusShade(state.isFocused && (item.broadcast != nil
+      || (item.focusGlyph == .play && item.artworkFit == .letterbox)))
     config.overlayView = overlay
 
     // **Apple API limitation:** `.liveContent()` is two blurs (a dark one and a pink one),
@@ -1928,17 +1931,20 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private func loadOverPicture(for item: TVUIKitMediaItem) {
     guard let url = item.overPictureURL, overPicture == nil, overPictureTask == nil else { return }
     let size = contentView.bounds.width > 1 ? contentView.bounds.size : TVUIKitTileArtwork.wideSize
-    if let hit = TVUIKitRemoteImage.cached(url: url, size: size, mode: .fill) {
-      overPicture = hit
+    // Whole, not cropped to the tile: the guide's pictures are 4:3, and `overArtwork` decides
+    // which of them may lose their top and bottom. As wide as the tile, however tall.
+    let box = CGSize(width: size.width, height: size.width)
+    if let hit = TVUIKitRemoteImage.cached(url: url, size: box, mode: .fit) {
+      overPicture = TVUIKitTileArtwork.overArtwork(hit, aspectRatio: 16 / 9)
       setNeedsUpdateConfiguration()
       return
     }
     overPictureTask = Task { [weak self] in
-      let image = await TVUIKitRemoteImage.load(url: url, size: size, mode: .fill)
+      let image = await TVUIKitRemoteImage.load(url: url, size: box, mode: .fit)
       guard let self, !Task.isCancelled, self.item?.overPictureURL == url else { return }
       self.overPictureTask = nil
       guard let image else { return }
-      self.overPicture = image
+      self.overPicture = TVUIKitTileArtwork.overArtwork(image, aspectRatio: 16 / 9)
       UIView.transition(with: self.contentView, duration: 0.3,
                         options: [.transitionCrossDissolve, .allowUserInteraction]) {
         self.updateConfiguration(using: self.configurationState)
@@ -2135,6 +2141,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     return view
   }()
   private let centerGlassGlyph = UIImageView(image: UIImage(systemName: "play.fill"))
+  /// Over a channel's tile in focus, as `CardHoverShade` is on the Mac. Darker: a white logo
+  /// plate under the Mac's 10 % still hid the white bar.
+  private let focusShade = UIView()
   /// What `centerGlassGlyph` draws now: Play, the bell or the magnifying glass.
   private var centerGlassGlyphKind: LandscapePlayGlyph? = .play
   private let centerYouTube = UIImageView(image: UIImage(named: "youtube-play", in: .module, with: nil))
@@ -2193,6 +2202,10 @@ final class TVUIKitMediaItemOverlayView: UIView {
 //    scrim.isHidden = true
 //    addSubview(scrim)
 
+    focusShade.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+    focusShade.alpha = 0
+    focusShade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    addSubview(focusShade)
     centerGlass.alpha = 0
     centerGlassGlyph.tintColor = .label
     centerGlassGlyph.contentMode = .scaleAspectFit
@@ -2403,6 +2416,12 @@ final class TVUIKitMediaItemOverlayView: UIView {
     host.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     insertSubview(host, at: 0)
     trailerHost = host
+  }
+
+  func applyFocusShade(_ isOn: Bool) {
+    let alpha: CGFloat = isOn ? 1 : 0
+    guard focusShade.alpha != alpha else { return }
+    UIView.animate(withDuration: 0.2) { self.focusShade.alpha = alpha }
   }
 
   /// The centre Play, shown while focused, faded as the focus moves. Over a trailer that
