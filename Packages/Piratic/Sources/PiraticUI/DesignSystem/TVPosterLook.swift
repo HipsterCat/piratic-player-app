@@ -17,6 +17,7 @@ public struct TVPosterLook: Equatable, Sendable {
   public enum Caption: String, CaseIterable, Identifiable, Sendable {
     case title, scores, star, none
     public var id: String { rawValue }
+    public var isRating: Bool { self == .scores || self == .star }
   }
 
   /// The plate in the poster's top trailing corner.
@@ -64,16 +65,19 @@ public struct TVPosterLook: Equatable, Sendable {
   /// Whose scores. Never `.none`: that is the phone's way to hide them, here `caption` and
   /// `badge` say it.
   public var sources: MediaCardCoverScores
-  /// The most voted first, else IMDb before Kinopoisk.
+  /// The line under a poster: the most voted first, else IMDb before Kinopoisk. The badge
+  /// always has the most voted on top.
   public var sortsByVotes: Bool
   /// Until it is chosen here, the app's own choice for the marks (`MediaScoreStyle`).
   public var marks: Marks
 
+  /// Ratings stand in one place, on the poster or under it (Sasha, 2026-12-26). Asked for in
+  /// both, the badge keeps them and the line goes back to the title.
   public init(caption: Caption = .title, captionMoment: Moment = .onFocus,
               badge: Badge = .none, badgeMoment: Moment = .onFocus,
               sources: MediaCardCoverScores = .both, sortsByVotes: Bool = true,
               marks: Marks = .color) {
-    self.caption = caption
+    self.caption = badge != .none && caption.isRating ? .title : caption
     self.captionMoment = captionMoment
     self.badge = badge
     self.badgeMoment = badgeMoment
@@ -105,7 +109,7 @@ public struct TVPosterLook: Equatable, Sendable {
 
   /// The scores a poster shows, two at most: the chosen services', and TMDB's where one of
   /// them has none. On a service's own page (MyAnimeList, Shikimori) that service's alone.
-  public func scores(of scores: MediaScores) -> [MediaScoreItem] {
+  public func scores(of scores: MediaScores, mostVotedFirst: Bool? = nil) -> [MediaScoreItem] {
     if let service = scores.service {
       return [MediaScoreItem(source: service.source, score: service.score, votes: service.votes)]
     }
@@ -115,7 +119,7 @@ public struct TVPosterLook: Equatable, Sendable {
       ($0.source == .imdb && sources.showsIMDb) || ($0.source == .kinopoisk && sources.showsKinopoisk)
     }
     if items.count < limit { items += rated.filter { $0.source == .tmdb } }
-    if sortsByVotes { items.sort(by: MediaScores.sortRatings) }
+    if mostVotedFirst ?? sortsByVotes { items.sort(by: MediaScores.sortRatings) }
     return Array(items.prefix(limit))
   }
 }

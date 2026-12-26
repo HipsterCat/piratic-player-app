@@ -195,22 +195,33 @@ final class TVPosterCoverTests: XCTestCase {
     defer { cell.removeFromSuperview() }
 
     cell.configure(card: rated, recipe: recipe, caption: .onFocus,
-                   look: TVPosterLook(caption: .scores, captionMoment: .always, badge: .star, badgeMoment: .always))
+                   look: TVPosterLook(caption: .scores, captionMoment: .always))
     window.layoutIfNeeded()
     let lockup = cell.posterView.frame
     XCTAssertTrue(cell.captionView.titleText?.contains("8.4") == true, cell.captionView.titleText ?? "nil")
     XCTAssertTrue(cell.captionView.titleText?.contains("8.1") == true, cell.captionView.titleText ?? "nil")
     XCTAssertEqual(cell.captionView.alpha, 1, "asked for at rest too")
-    XCTAssertEqual(cell.ratingChip.alpha, 1)
-    XCTAssertFalse(cell.ratingChip.isHidden)
+    XCTAssertTrue(cell.ratingChip.isHidden)
     cell.resetStaleFocusAppearance()
     XCTAssertEqual(cell.captionView.alpha, 1, "the focus passed by")
 
     cell.configure(card: unrated, recipe: recipe, caption: .onFocus,
-                   look: TVPosterLook(caption: .scores, badge: .scores))
+                   look: TVPosterLook(caption: .scores))
     XCTAssertEqual(cell.captionView.titleText, "B", "no scores: the name")
     XCTAssertEqual(cell.captionView.alpha, 0)
+    cell.configure(card: unrated, recipe: recipe, caption: .onFocus, look: TVPosterLook(badge: .scores))
     XCTAssertTrue(cell.ratingChip.isHidden, "an empty plate")
+
+    cell.configure(card: rated, recipe: recipe, caption: .onFocus,
+                   look: TVPosterLook(badge: .scores, badgeMoment: .always))
+    window.layoutIfNeeded()
+    XCTAssertEqual(cell.captionView.titleText, "A")
+    XCTAssertEqual(cell.ratingChip.alpha, 1)
+    let two = cell.ratingChip.bounds.height
+    cell.configure(card: rated, recipe: recipe, caption: .onFocus,
+                   look: TVPosterLook(badge: .star, badgeMoment: .always))
+    window.layoutIfNeeded()
+    XCTAssertGreaterThan(two, cell.ratingChip.bounds.height * 1.5, "two scores stand one under another")
 
     cell.configure(card: rated, recipe: recipe, caption: .onFocus, look: TVPosterLook(caption: .none, badge: .scores))
     XCTAssertTrue(cell.captionView.isHidden)
