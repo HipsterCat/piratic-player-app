@@ -1,10 +1,14 @@
 {
   "date": "2026-12-26",
   "kind": "fixed",
+  "platforms": [
+    "mac",
+    "ipad"
+  ],
   "ru": [
-    "Mac и iPad: стрелки листания в рядах сервисов, каналов, студий и подборок стоят по центру картинки"
+    "Стрелки листания в рядах сервисов, каналов, студий и подборок стоят по центру картинки"
   ],
   "en": [
-    "Mac and iPad: a row’s paging arrows stand at the middle of its pictures, captions aside"
+    "A row’s paging arrows stand at the middle of its pictures, captions aside"
   ]
 }

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Карточки сервисов и стримингов темнеют под курсором, как постеры"
+  ],
+  "en": [
+    "Cards of services and streaming darken under the pointer, as posters do"
+  ]
+}
