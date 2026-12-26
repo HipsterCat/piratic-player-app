@@ -670,9 +670,12 @@ struct TMDBPersonCredit: Codable, Sendable {
   let popularity: Double?
   let episodeCount: Int?
   let order: Int?
+  let overview: String?
+  let genreIds: [Int]?
+  let originCountry: [String]?
 
   enum CodingKeys: String, CodingKey {
-    case id, title, name, character, job, department, popularity, order
+    case id, title, name, character, job, department, popularity, order, overview
     case mediaType = "media_type"
     case originalTitle = "original_title"
     case originalName = "original_name"
@@ -682,6 +685,8 @@ struct TMDBPersonCredit: Codable, Sendable {
     case voteAverage = "vote_average"
     case voteCount = "vote_count"
     case episodeCount = "episode_count"
+    case genreIds = "genre_ids"
+    case originCountry = "origin_country"
   }
 
   var displayTitle: String? {

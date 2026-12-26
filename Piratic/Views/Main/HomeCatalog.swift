@@ -3989,10 +3989,14 @@ class HomeCatalog {
       scores: card.scores,
       isSeries: card.isSeries,
       year: card.year,
+      yearEnd: card.yearEnd,
+      genres: card.genres,
+      country: card.country,
       primaryAction: .openDetail,
       originalTitle: card.originalTitle
     )
     linked.releaseDate = card.releaseDate
+    linked.listFacts = card.listFacts
     return linked
   }
 
@@ -4043,6 +4047,7 @@ class HomeCatalog {
                              kinopoiskVotes: title.row?.ratings["kinopoisk"]?.votes,
                              tmdb: title.voteAverage, tmdbVotes: title.voteCount)
     scores.service = scoredBy?.score(of: title)
+    let facts = MediaCardListFacts(title)
     var card = MediaCard(
       id: external.itemID,
       posterURL: poster,
@@ -4050,9 +4055,13 @@ class HomeCatalog {
       scores: scores,
       isSeries: title.isSeries,
       year: title.year,
+      yearEnd: facts.values.endYear,
+      genres: title.genres,
+      country: facts.values.countries.first,
       primaryAction: .openDetail,
       originalTitle: title.originalTitle
     )
+    card.listFacts = facts
     // A recent or coming one shows its day in place of the year (`releaseDayLabel`).
     card.releaseDate = title.releaseDate
     // The list sent the pictures' colours: the plate waits in the poster's (`MediaCardView`).
@@ -4083,4 +4092,36 @@ private enum ContinueWatchingFetchError: Error {
   /// outage, not "nothing to continue watching". Signals `ContentStore` to keep the
   /// cached row instead of overwriting it with an empty one.
   case allSourcesFailed
+}
+
+extension CatalogTitlesClient.ListTitle {
+  /// Our genres, the primary first: the row's, or TMDB's numbers from a list of TMDB's own.
+  var genres: [Genre] {
+    if let row, !row.genres.isEmpty { return row.genres.compactMap { GenreVocabulary.genre(id: $0) } }
+    return GenreVocabulary.genres(tmdbIDs: tmdbGenreIDs)
+  }
+}
+
+extension MediaCardListFacts {
+  /// What our lists and TMDB's say of a title, for its «Список» row.
+  convenience init(_ title: CatalogTitlesClient.ListTitle) {
+    self.init { facts in
+      facts.overview = title.overview
+      facts.releaseDate = title.releaseDate
+      guard let row = title.row else { return }
+      facts.countries = row.countries.map { CountryName.name(forCode: $0) }
+      facts.russianAge = row.age?.ru
+      facts.americanAge = row.age?.mpaa
+      facts.seasons = row.series?.seasons
+      facts.episodes = row.series?.episodes
+      if title.isSeries {
+        // «Ended» and «canceled» only: a series between seasons has a last day too.
+        if let series = row.series, ["ended", "canceled"].contains(series.status) {
+          facts.endYear = series.lastAir.flatMap { Int($0.prefix(4)) }
+        }
+      } else {
+        facts.runtimeMinutes = row.runtime
+      }
+    }
+  }
 }

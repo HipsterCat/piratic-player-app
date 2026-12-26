@@ -47,6 +47,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   private var currentURL: URL?
   private var recipe: TVPageCellRecipe?
+  var focusLift: CGFloat { recipe?.artInsets.top ?? 0 }
   private var caption: TVPageCaption = .never
   /// The caption fades in and out with the focus; else it is there at rest too.
   private var captionReveals = false
@@ -494,10 +495,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 final class TVPageRatingChip: UIView {
   private let label = UILabel()
 
-  /// The numbers with their marks, as one string.
+  /// The numbers with their marks, one under another, as one string.
   func show(_ facts: [TVPageFact], fades: Bool = false) {
     if fades { label.fadeNextContents() }
-    label.attributedText = facts.isEmpty ? nil : facts.line(font: label.font, color: .white)
+    label.attributedText = facts.isEmpty ? nil : facts.stack(font: label.font, color: .white)
   }
 
   override init(frame: CGRect) {
@@ -508,6 +509,7 @@ final class TVPageRatingChip: UIView {
     label.font = UIFont.preferredFont(forTextStyle: .caption1)
     label.adjustsFontForContentSizeCategory = true
     label.textColor = .white
+    label.numberOfLines = 0
     addSubview(label)
     NSLayoutConstraint.activate([
       label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
@@ -521,7 +523,8 @@ final class TVPageRatingChip: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    layer.cornerRadius = bounds.height / 2
+    // One score is a capsule; two keep its corners.
+    layer.cornerRadius = min(bounds.height, label.font.lineHeight + 8) / 2
   }
 }
 
@@ -1289,6 +1292,7 @@ final class TVPageDebugSectionBackground: UICollectionReusableView {
 final class TVPageHeaderView: UICollectionReusableView {
   private let titleLabel = UILabel()
   private let countLabel = UILabel()
+  private(set) lazy var titles = UIStackView(arrangedSubviews: [titleLabel, countLabel])
   private let actionsStack = UIStackView()
   private var actionCells: [TVPageChipView] = []
   private var actionWidth: [NSLayoutConstraint] = []
@@ -1316,21 +1320,22 @@ final class TVPageHeaderView: UICollectionReusableView {
     countLabel.textColor = .tertiaryLabel
     countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
-    let titles = UIStackView(arrangedSubviews: [titleLabel, countLabel])
     titles.axis = .horizontal
     titles.alignment = .firstBaseline
     titles.spacing = 12
-    titles.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    let spacer = UIView()
+    titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
 
     actionsStack.axis = .horizontal
     actionsStack.alignment = .center
     actionsStack.spacing = 12
     actionsStack.setContentHuggingPriority(.required, for: .horizontal)
 
-    let stack = UIStackView(arrangedSubviews: [titles, actionsStack])
+    let stack = UIStackView(arrangedSubviews: [titles, spacer, actionsStack])
     stack.axis = .horizontal
     stack.alignment = .center
     stack.spacing = 24
+    stack.setCustomSpacing(0, after: titles)
     stack.translatesAutoresizingMaskIntoConstraints = false
     addSubview(stack)
     NSLayoutConstraint.activate([

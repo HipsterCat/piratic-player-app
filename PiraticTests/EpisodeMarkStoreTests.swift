@@ -22,4 +22,16 @@ final class EpisodeMarkStoreTests: XCTestCase {
     XCTAssertEqual(merged, ["7": ["1x1": -200, "1x2": 300], "8": ["2x1": 5]])
     XCTAssertEqual(EpisodeMarkStore.decode(EpisodeMarkStore.encode(merged)), merged)
   }
+
+  /// A season Кинопаб lacks: a press marks what is left of it, and the next one takes all off.
+  func testASeasonIsMarkedByItsEpisodes() {
+    let (first, second) = (EpisodeNumber(season: 1, episode: 1), EpisodeNumber(season: 1, episode: 2))
+    let partly = SeasonsRailView.missingSeasonMark(out: [first, second], marked: [first])
+    XCTAssertEqual(partly?.isWatched, false)
+    XCTAssertEqual(partly?.numbers, [second])
+    let whole = SeasonsRailView.missingSeasonMark(out: [first, second], marked: [first, second])
+    XCTAssertEqual(whole?.isWatched, true)
+    XCTAssertEqual(whole?.numbers, [first, second])
+    XCTAssertNil(SeasonsRailView.missingSeasonMark(out: [], marked: [first]))
+  }
 }

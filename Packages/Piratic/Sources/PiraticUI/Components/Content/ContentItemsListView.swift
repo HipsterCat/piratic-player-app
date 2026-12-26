@@ -26,7 +26,7 @@ public struct ContentItemsListView<Header: View>: View {
   /// A line under the last row (a collection's count). Shown with room to spare below it,
   /// so the end of a list reads as an end, not a cut.
   private let footer: Text?
-  /// The card a list row draws, where the page holds richer cards than `MediaCard(item)`
+  /// The card a list row draws, where the page holds richer cards than `MediaCard.listRow`
   /// (a TMDB-only list: its scores live on the card, not on the stand-in item).
   private let rowCard: ((MediaItem) -> MediaCard)?
 
@@ -282,13 +282,14 @@ public struct ContentItemsListView<Header: View>: View {
       LazyVStack(alignment: .leading, spacing: 0) {
         if items.isEmpty, placeholderCount > 0 {
           ForEach(0..<min(placeholderCount, 8), id: \.self) { _ in
-            placeholderListRow
+            CatalogMediaRowPlaceholder()
             Divider().opacity(0.35)
           }
         } else {
           ForEach(items, id: \.id) { item in
+            let card = rowCard?(item) ?? .listRow(item)
             NavigationLink(value: navigationLinkProvider(item)) {
-              CatalogMediaRow(card: rowCard?(item) ?? MediaCard(item))
+              CatalogMediaRow(card: card)
                 .onAppear { onLoadMoreContent(item) }
             }
 #if os(tvOS)
@@ -301,9 +302,10 @@ public struct ContentItemsListView<Header: View>: View {
             .modifier(MediaCardContextMenuModifier(
               isEnabled: contextMenuProvider != nil,
               entriesProvider: { contextMenuProvider?(item) ?? [] },
-              previewCard: rowCard?(item) ?? MediaCard(item),
+              previewCard: card,
               previewSurface: .shelf
             ))
+            .catalogRowActions(card, entries: contextMenuProvider.map { provider in { provider(item) } })
             Divider().opacity(0.35)
           }
         }
@@ -355,22 +357,6 @@ public struct ContentItemsListView<Header: View>: View {
     let settings = MediaCardDisplaySettings.shared.snapshot
     return settings.showTitle || settings.showYear || settings.showGenre || settings.showCountry
   }
-
-  private var placeholderListRow: some View {
-    HStack(spacing: 14) {
-      ArtworkPlate()
-        .frame(width: 52, height: 78)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-      VStack(alignment: .leading, spacing: 6) {
-        Color.Piratic.placeholder.frame(height: 14).frame(maxWidth: 180)
-        Color.Piratic.placeholder.frame(height: 12).frame(maxWidth: 120)
-      }
-      Spacer(minLength: 0)
-    }
-    .padding(.vertical, 10)
-    .accessibilityHidden(true)
-  }
-
 }
 
 public extension ContentItemsListView where Header == EmptyView {

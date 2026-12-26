@@ -29,6 +29,10 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   public var parts: [PersonCreditPart] = []
   /// The person's own gender, to word their part («ведущая»).
   public var gender: PersonGender? = nil
+  public var overview: String? = nil
+  public var tmdbGenreIDs: [Int] = []
+  /// ISO 3166 codes. TMDB says them for a series only.
+  public var countries: [String] = []
 
   public var year: Int? {
     guard let releaseDate else { return nil }

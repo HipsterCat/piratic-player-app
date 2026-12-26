@@ -58,6 +58,13 @@ public enum TVPageLayout {
   }
   public static let cardPadding: CGFloat = 16
 
+  /// A title of a list with all its lines (`TVPageTitleRowCell`): three rows on a screen.
+  @MainActor
+  public static var titleRowHeight: CGFloat {
+    let traits = UITraitCollection(preferredContentSizeCategory: TVPageCellMetrics.contentSizeCategory)
+    return UIFontMetrics(forTextStyle: .body).scaledValue(for: 300, compatibleWith: traits).rounded()
+  }
+
   /// Width over height of a banner platter: the backdrop's own 16:9; the scrims carry the words.
   public static let bannerAspect: CGFloat = 16 / 9
 
@@ -243,7 +250,7 @@ public enum TVPageLayout {
     if section.rows > 1 {
       // A column of `rows` envelopes, scrolled sideways as one — the art stacks
       // `gridRowSpacing` apart, like a grid's rows.
-      let between = section.kind == .card ? cardRowSpacing : gridRowSpacing
+      let between = section.kind == .card || section.kind == .titleRow ? cardRowSpacing : gridRowSpacing
       let spacing = between - recipe.artInsets.top - recipe.artInsets.bottom
       let rows = CGFloat(section.rows)
       let column = NSCollectionLayoutSize(
@@ -410,7 +417,7 @@ public enum TVPageLayout {
       // block used to be counted twice on top of `gridRowSpacing`: 160 pt from one row of
       // art to the next, 112 of them empty (the Library's Continue, Sasha 2026-10-17).
       rowGap = recipe.belowItem + captionedRowGap
-    } else if section.kind == .card {
+    } else if section.kind == .card || section.kind == .titleRow {
       rowGap = cardRowSpacing - recipe.artInsets.top - recipe.artInsets.bottom
     } else {
       rowGap = gridRowSpacing + recipe.belowItem - recipe.artInsets.top - recipe.artInsets.bottom
@@ -433,6 +440,8 @@ public enum TVPageLayout {
     layoutSection.interGroupSpacing = rowGap
     var edges = insets(for: recipe, sideInset: sideInset, titled: section.title != nil,
                        captioned: hasStandingCaption(section))
+    // Grid headings stay put even as the top row grows.
+    edges.top = max(0, edges.top)
     if section.kind == .still {
       // The same air under the last row as between rows — the text line, then
       // `captionedRowGap` — before the next title. `insets` already had the line in it,
@@ -651,7 +660,10 @@ public enum TVPageLayout {
       ? captionedRowGap
       : TVHIGGrid.titledRowGap + recipe.belowItem - recipe.artInsets.bottom
     return NSDirectionalEdgeInsets(
-      top: max(top - recipe.artInsets.top, 0),
+      // The focused envelope can overlap the header. The resting art stays
+      // exactly headerToItems below it, and the title lifts with focus.
+      top: titled && !UIAccessibility.isReduceMotionEnabled
+        ? top - recipe.artInsets.top : max(top - recipe.artInsets.top, 0),
       leading: max(sideInset - recipe.artInsets.leading, 0),
       bottom: max(bottom, 0),
       trailing: max(sideInset - recipe.artInsets.trailing, 0)
@@ -788,7 +800,8 @@ public enum TVPageCellMetrics {
     let key = Key(kind: kind, width: artWidth.rounded(), caption: caption,
                   category: contentSizeCategory)
     // Only a lockup or a card builds a real UIKit view. Chips and stills are arithmetic.
-    let expensive = kind == .poster || kind == .square || kind == .card || kind == .infoCard
+    let expensive = kind == .poster || kind == .square || kind == .card || kind == .titleRow
+      || kind == .infoCard
     if let cached = cache[key] {
       if expensive, !probing, !measuredKeys.contains(key) {
         scheduleSettle(key, caption: caption)
@@ -867,6 +880,7 @@ public enum TVPageCellMetrics {
       return TVPageCellRecipe(itemSize: size, artInsets: .zero, belowItem: 0,
                               artSize: size, posterContentSize: size)
     case .card: return measureCard(artWidth: key.width, height: TVPageLayout.cardHeight)
+    case .titleRow: return measureCard(artWidth: key.width, height: TVPageLayout.titleRowHeight)
     case .infoCard: return measureCard(artWidth: key.width, height: TVPageLayout.infoCardHeight)
     case .strip:
       // A strip is sized item by item (`TVPageStripPlan`); there is no one recipe for it.
@@ -911,6 +925,8 @@ public enum TVPageCellMetrics {
       return recipe
     case .card:
       return box(key, height: TVPageLayout.cardHeight)
+    case .titleRow:
+      return box(key, height: TVPageLayout.titleRowHeight)
     case .infoCard:
       return box(key, height: TVPageLayout.infoCardHeight)
     case .chip:
