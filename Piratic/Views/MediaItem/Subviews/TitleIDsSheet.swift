@@ -536,7 +536,9 @@ struct TitleIDsSheet: View {
         if isOwnNumber {
           Text(verbatim: String(target.kinopubID))
             .monospacedDigit()
+#if !os(tvOS)
             .textSelection(.enabled)
+#endif
         } else {
           TextField(text: Binding(
             get: { fields[namespace.key] ?? "" },
