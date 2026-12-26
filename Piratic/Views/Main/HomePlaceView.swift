@@ -166,7 +166,7 @@ private struct HomeMixView: View {
 #else
   @ViewBuilder
   private var content: some View {
-    if !cards.isEmpty {
+    if !cards.isEmpty || !(didFail || isWhole) {
       MediaCardsListView(
         cards: cards,
         onLoadMoreContent: { card in
@@ -176,7 +176,8 @@ private struct HomeMixView: View {
         navigationLinkProvider: { route(for: $0) },
         contextMenuProvider: { menu(for: $0) },
         pagination: pagination,
-        onRetryPagination: { Task { await loadNext() } }
+        onRetryPagination: { Task { await loadNext() } },
+        skeleton: .poster
       )
     } else if didFail {
       UnavailableView(title: "Couldn't Load",
@@ -184,15 +185,13 @@ private struct HomeMixView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await loadNext() } })
-    } else if isWhole {
-      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else {
-      LoadingIndicatorView()
+      UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     }
   }
 
   private var pagination: PaginationState {
-    if isLoading { return PaginationState(phase: .loading, loadedCount: cards.count) }
+    if isLoading, !cards.isEmpty { return PaginationState(phase: .loading, loadedCount: cards.count) }
     if didFail { return PaginationState(phase: .failed, loadedCount: cards.count) }
     return isWhole ? PaginationState(phase: .complete, loadedCount: cards.count) : .idle
   }

@@ -180,9 +180,8 @@ public enum NetworkDiagnostics {
 
   /// Live-streams this store to the Pulse macOS app over Bonjour (`_pulse._tcp`).
   ///
-  /// This is the **only** reader on macOS, where `PulseUI` ships no console — and it is
-  /// the better one on tvOS too, since reading a log on a television with a remote is
-  /// nobody's idea of a good time.
+  /// The better reader for tvOS: reading a log on a television with a remote is nobody's
+  /// idea of a good time.
   ///
   /// Off by default and never called at launch unless the user left it on: discovery asks
   /// for local-network permission, and a diagnostic must not spend the user's first-run

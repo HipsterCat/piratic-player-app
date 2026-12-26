@@ -9930,6 +9930,8 @@ struct WatchIconTile<Logo: View>: View {
   let action: (() -> Void)?
   @ViewBuilder var logo: (CGFloat) -> Logo
   @State private var isHovered = false
+  /// One keyboard stop per tile on the Mac, as a card's (`keyboardFocusCard`).
+  @State private var keyboardID = UUID()
 
   static var iconSize: CGFloat { WatchIconMetrics.iconSize }
   static var width: CGFloat { WatchIconMetrics.width }
@@ -9938,13 +9940,19 @@ struct WatchIconTile<Logo: View>: View {
   var body: some View {
     if let action {
       Button(action: action) { face }
+        .railCardInnerControl()
         .buttonStyle(CardPressStyle())
+        .keyboardFocusCard(keyboardID, action: action)
     } else {
       face
     }
   }
 
   private var face: some View {
+    CardFocusReader { focused in face(isEngaged: isHovered || focused) }
+  }
+
+  private func face(isEngaged: Bool) -> some View {
     VStack(spacing: 6) {
       logo(Self.iconSize)
         .overlay {
@@ -9954,8 +9962,8 @@ struct WatchIconTile<Logo: View>: View {
               .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: Self.iconSize * 0.22, style: .continuous))
           }
         }
-        .scaleEffect(isHovered ? 1.05 : 1)
-        .shadow(color: .black.opacity(isHovered ? 0.18 : 0), radius: 6, y: 2)
+        .scaleEffect(isEngaged ? 1.05 : 1)
+        .shadow(color: .black.opacity(isEngaged ? 0.18 : 0), radius: 6, y: 2)
       Text(verbatim: name)
         .font(TypeScale.cardMeta)
         .foregroundStyle(Color.Piratic.text)
@@ -10006,7 +10014,8 @@ private struct KinoPubWatchCard: View {
   var body: some View {
     // The card stays while the stream loads, the spinner inside it where the play glyph
     // shows (Sasha 2026-12-15: «пропадает и на его месте лоадер а не в карточке»).
-    PlayerLink(route: entry.route, item: entry.item, mode: .media, zoomsFromLabel: false) {
+    PlayerLink(route: entry.route, item: entry.item, mode: .media, keyboardID: VersionSourceMemory.kinoPub,
+               zoomsFromLabel: false) {
       KinoPubWatchLabel(line: WatchOfferText.kind(.flatrate), facts: facts, glyph: "play.fill", isHovered: isHovered)
     }
     .buttonStyle(CardPressStyle())
@@ -10032,23 +10041,27 @@ private struct KinoPubConnectCard: View {
   }
 
   var body: some View {
-    Button {
-      guard let copy else { return SourceConnection.shared.connectKinoPub() }
-      guard !loading else { return }
-      loading = true
-      Task { @MainActor in
-        copy.play(await copy.resolve())
-        loading = false
-      }
-    } label: {
+    Button(action: press) {
       KinoPubWatchLabel(line: line, facts: copy == nil ? nil : facts,
                         glyph: copy == nil ? "chevron.forward" : "play.fill", isHovered: isHovered, loading: loading)
     }
+    .railCardInnerControl()
     .buttonStyle(CardPressStyle())
     .onHover { inside in
       withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
     }
+    .keyboardFocusCard(VersionSourceMemory.kinoPub, action: press)
     .accessibilityElement(children: .combine)
+  }
+
+  private func press() {
+    guard let copy else { return SourceConnection.shared.connectKinoPub() }
+    guard !loading else { return }
+    loading = true
+    Task { @MainActor in
+      copy.play(await copy.resolve())
+      loading = false
+    }
   }
 }
 
@@ -10079,14 +10092,18 @@ private struct KinoPubWatchLabel: View {
   }
 
   private var cardBody: some View {
-    BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true) {
+    BlockCard(.flat, width: WatchOfferCard.width(typeSize), fillsHeight: true, hovered: isHovered) {
       WatchOfferLabel(title: Text("KinoPub"),
                       caption: Text(verbatim: "WatchOffer_InApp".localized + " · " + line.lowercased(with: .current)),
                       facts: facts) { size in
         KinoPubAppIcon(size: size)
       }
       .overlay(alignment: .topTrailing) {
-        WatchCardCornerMark(glyph: glyph, visible: isHovered, loading: launching)
+        CardPressReader { pressed in
+          CardFocusReader { focused in
+            WatchCardCornerMark(glyph: glyph, visible: isHovered || focused || pressed, loading: launching)
+          }
+        }
       }
     }
     .contentShape(Rectangle())

@@ -12,10 +12,10 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   equivalent section at our scale; Apple keeps owning the proportions.
 - **The progress bar in the media-item overlay** — `configuration.playbackProgress` only paints on
   the *focused* tile, and "started, not finished" is what an idle rail has to say.
-- **`NetworkConsoleView`'s macOS branch** — `PulseUI.ConsoleView` does not exist on macOS in Pulse
-  5.2.3 (the module ships `ConsoleView-ios/-tvos/-watchos`, and its public init is fenced
-  `#if !os(macOS)`). Capture still runs there, so the Mac gets export-to-`.pulse`, and streaming to
-  the Pulse app is the live reader. Re-probe on the next Pulse major.
+- **`NetworkLogPane` on the Mac** — `PulseUI.ConsoleView` does not exist on macOS in Pulse 5.2.3
+  (the module ships `ConsoleView-ios/-tvos/-watchos`, and its public init is fenced
+  `#if !os(macOS)`), and the Pulse app asks for a subscription to read a file. The Mac has our own
+  list and request page over `NetworkLogReader`. Re-probe on the next Pulse major.
 - **Auto-connect in `setRemoteLoggingEnabled`** — Pulse keeps `RemoteLoggerSettingsView` internal,
   so there is no server picker to present. "First server found, then remembered" is the only
   selection model its public API offers. Re-probe if that view goes public.

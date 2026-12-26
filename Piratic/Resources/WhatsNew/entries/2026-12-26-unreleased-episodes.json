@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "tv"],
+  "ru": [
+    "Серии ещё не вышедшего сериала снова с картинкой и сведениями, у первой есть дата премьеры"
+  ],
+  "en": [
+    "Episodes of an unreleased series have a picture and Info again, and the first has its date"
+  ]
+}

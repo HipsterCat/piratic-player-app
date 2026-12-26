@@ -222,6 +222,25 @@ public struct ShelfMetrics: Equatable, Sendable {
 #endif
   }
 
+#if !os(tvOS)
+  /// A landscape shelf on a page with `margins`: the one size of every 16:9 card there, Continue
+  /// Watching's and a broadcast's alike (Sasha, 2026-12-26). `width` is the shelf's own, for a
+  /// page that has none.
+  public static func landscapeShelf(width: CGFloat, margins: PageMargins?, typeSize: DynamicTypeSize,
+                                    safeArea: CGFloat = 0) -> (metrics: Self, cardWidth: CGFloat) {
+    let layoutWidth = margins?.contentWidth ?? width
+    let metrics = landscape(width: layoutWidth, typeSize: typeSize, safeArea: safeArea).on(margins)
+    return (metrics, metrics.cardWidth(in: layoutWidth))
+  }
+
+  /// The page's margin sizes the cards too: over a Mac grid on the scene padding (20) the
+  /// rail's cards, sized for its own 40, were narrower than the grid's.
+  func on(_ margins: PageMargins?) -> Self {
+    guard let base = margins?.base else { return self }
+    return .init(inset: base, gutter: gutter, columns: columns, fixedCardWidth: fixedCardWidth)
+  }
+#endif
+
   /// The same shelf with larger cards (`EpisodeCardStyle.large`): three columns for four, and
   /// whole ones, so the row fills the width as every other shelf does. Half as wide again,
   /// as they were at first, two and a bit fitted a Mac's window (Sasha, 2026-12-26: «по три

@@ -358,8 +358,13 @@ final class KinoPubKeptLibrary {
 
   /// The guest «История»: the device's own plays (one card a title, `HistoryView.localCards`)
   /// with the kept kino.pub history under them by date, one card a title too; a title
-  /// played here keeps its own card.
+  /// played here keeps its own card. Then the older accounts' plays (`ImportedLibrary`).
   func guestHistory(local: [MediaCard]) -> [MediaCard] {
+    ImportedLibrary.current.joinedByTitle(to: withKeptHistory(local),
+                                          clearedAt: AppContext.shared.localProgressStore.clearedAt)
+  }
+
+  private func withKeptHistory(_ local: [MediaCard]) -> [MediaCard] {
     guard KeepAfterSignOut.history.isOn(in: defaults), !snapshot.history.isEmpty else { return local }
     let played = Set(local.map(\.itemID))
     // Their page, not Play: nothing here plays a Кинопаб title without the account.

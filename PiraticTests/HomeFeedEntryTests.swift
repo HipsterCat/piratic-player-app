@@ -7,6 +7,7 @@
 //
 
 import XCTest
+import SwiftUI
 import KinoPubBackend
 import PiraticMetadata
 @testable import Piratic
@@ -115,6 +116,19 @@ final class HomeFeedEntryTests: XCTestCase {
         for capsule in capsules { XCTAssertFalse(capsule.title.contains("HomeFeed_"), capsule.title) }
       default: break
       }
+    }
+  }
+
+  /// Every theme of the rows is in the vocabulary, once, and every drawing is in the assets.
+  func testThemesOfTheRowsAreKnownAndTheirPicturesExist() {
+    let ids = HomeFeedEntry.plainThemes
+    XCTAssertEqual(Set(ids).count, ids.count)
+    for id in ids { XCTAssertNotNil(TitleTagVocabulary.word(id: id), "\(id)") }
+    for (id, picture) in HomeFeedEntry.themePictures {
+      XCTAssertNotNil(TitleTagVocabulary.word(id: id), picture)
+#if canImport(UIKit)
+      XCTAssertNotNil(UIImage(named: "genre_color_\(picture)"), picture)
+#endif
     }
   }
 

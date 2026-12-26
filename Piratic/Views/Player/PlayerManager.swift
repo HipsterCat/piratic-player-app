@@ -4109,9 +4109,6 @@ final class PlayerRailTab: UIViewController {
   private let platter = UIHostingController(rootView: AnyView(Color.clear.piraticPlayerGlass(
     in: RoundedRectangle(cornerRadius: PlayerTabPlatter.cornerRadius, style: .continuous))))
   private let rail: TVUIKitMediaItemRailController
-  private let columns: Int
-  /// The line under the tiles (`.open` only): the row runs into it, below the tab's frame.
-  private let caption: TVPageCaption
   /// The same tiles with what the clock has moved on: a channel's programmes.
   private let itemsNow: (() -> [TVUIKitMediaItem])?
   private var clock: Task<Void, Never>?
@@ -4120,12 +4117,10 @@ final class PlayerRailTab: UIViewController {
   private var railLeading: NSLayoutConstraint?
   private var railTrailing: NSLayoutConstraint?
 
-  init(rail: TVUIKitMediaItemRailController, style: Style, columns: Int = PlayerRailTab.openColumns,
-       caption: TVPageCaption = .never, itemsNow: (() -> [TVUIKitMediaItem])? = nil) {
+  init(rail: TVUIKitMediaItemRailController, style: Style,
+       itemsNow: (() -> [TVUIKitMediaItem])? = nil) {
     self.style = style
     self.rail = rail
-    self.columns = columns
-    self.caption = caption
     self.itemsNow = itemsNow
     super.init(nibName: nil, bundle: nil)
   }
@@ -4229,15 +4224,13 @@ final class PlayerRailTab: UIViewController {
       }
       let width = window.bounds.width
       // The still run's own top inset is the focus room; the still sits under it.
-      let card = TVHIGGrid.resolve(columns: columns,
+      let card = TVHIGGrid.resolve(columns: Self.openColumns,
                                    contentWidth: width - Self.openSideInset * 2).cardWidth
       let still = (card * 9 / 16).rounded()
       let focusRoom = TVHIGGrid.focusRoom(cardHeight: still)
       let air = ((frame - still) / 2).rounded()
       railTop?.constant = air - focusRoom
-      railHeight?.constant = caption == .never ? focusRoom + still + air
-        : TVPageLayout.stillRailHeight(columns: columns, caption: caption, containerWidth: width,
-                                       sideInset: Self.openSideInset)
+      railHeight?.constant = focusRoom + still + air
     }
   }
 }
@@ -4736,12 +4729,11 @@ extension PlayerManager {
 
   /// How far ahead the Schedule tab reaches: about two days of a sports channel.
   private static let scheduleTabLength = 48
-  /// The TV grid's tile, which leaves room for the name under it.
-  private static let liveTabColumns = 5
 
-  /// Every channel the TV grid offers: its logo, what is on air under it, live or not, and in
-  /// focus Play and how far the programme is; the one playing marked. Selecting another switches the stream in place
-  /// (`onPlay`, live), as an Up Next tile does.
+  /// Every channel the TV grid offers, on the Schedule's cards: its logo, and under it what is
+  /// on air and the channel's name; in focus Play and how far the programme is; the one playing
+  /// marked. Selecting another switches the stream in place (`onPlay`, live), as an Up Next
+  /// tile does.
   @MainActor
   private func makeChannelsTab(playing: TVChannel, now: Date) -> UIViewController? {
     var channels = TVChannelsModel.playableChannels(playing: playing)
@@ -4755,8 +4747,10 @@ extension PlayerManager {
     let playingID = playing.id
     let itemsAt: (Date) -> [TVUIKitMediaItem] = { date in
       channels.map { channel in
-        TVUIKitMediaItem(tile: TVChannelsView.tile(for: channel, onAir: guide[channel.id]?.live(at: date), at: date),
-                         isNowPlaying: channel.id == playingID)
+        var tile = TVChannelsView.gridTile(for: channel, onAir: guide[channel.id]?.live(at: date), at: date)
+        // The logo, not the programme's frame: here the viewer looks for a channel.
+        tile.picture = nil
+        return TVUIKitMediaItem(tile: tile, isNowPlaying: channel.id == playingID)
       }
     }
     let items = itemsAt(now)
@@ -4764,8 +4758,8 @@ extension PlayerManager {
     if signature == channelsSignature, let channelsTab { return channelsTab }
     channelsSignature = signature
     let byID = Dictionary(channels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let tab = Self.railTab(items: items, entryItemID: playingID, columns: Self.liveTabColumns,
-                           caption: .always, itemsNow: { itemsAt(Date()) }) { [weak self] id in
+    let tab = Self.railTab(items: items, entryItemID: playingID, asCards: true,
+                           itemsNow: { itemsAt(Date()) }) { [weak self] id in
       guard id != playingID, let channel = byID[id] else { return }
       self?.onPlay?(channel)
     }
@@ -4792,9 +4786,6 @@ extension PlayerManager {
   @MainActor
   private static func railTab(items: [TVUIKitMediaItem],
                               entryItemID: Int?,
-                              columns: Int = PlayerRailTab.openColumns,
-                              caption: TVPageCaption = .never,
-                              overlayOnFocus: Bool = true,
                               asCards: Bool = false,
                               itemsNow: (() -> [TVUIKitMediaItem])? = nil,
                               onSelect: @escaping (Int) -> Void) -> UIViewController {
@@ -4808,7 +4799,7 @@ extension PlayerManager {
                                   animatesEntryScroll: false,
                                   onSelect: onSelect,
                                   fillsHeight: true,
-                                  overlayOnFocus: overlayOnFocus,
+                                  overlayOnFocus: true,
                                   tileRun: PlayerTabPlatter.tileRun)
     case .cards:
       rail = TVUIKitMediaItemRail(items: items,
@@ -4821,16 +4812,15 @@ extension PlayerManager {
     case .open:
       rail = TVUIKitMediaItemRail(items: items,
                                   contentInset: PlayerRailTab.openSideInset,
-                                  columns: columns,
-                                  caption: caption,
+                                  columns: PlayerRailTab.openColumns,
+                                  caption: .never,
                                   entryItemID: entryItemID,
                                   animatesEntryScroll: false,
                                   onSelect: onSelect,
                                   fillsHeight: true,
-                                  overlayOnFocus: overlayOnFocus)
+                                  overlayOnFocus: true)
     }
-    return PlayerRailTab(rail: rail.makeController(), style: style, columns: columns, caption: caption,
-                         itemsNow: itemsNow)
+    return PlayerRailTab(rail: rail.makeController(), style: style, itemsNow: itemsNow)
   }
 
   /// Asks the enrichment sources about the next episode once, then rebuilds the tab —
