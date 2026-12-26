@@ -39427,6 +39427,40 @@
         }
       }
     },
+    "TitleIDs_KinopubNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The page of this film or series on Kinopub. Paste its link or number."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Страница этого фильма или сериала на Кинопабе. Вставьте ссылку на неё или номер."
+          }
+        }
+      }
+    },
+    "TitleIDs_KinopubOwnNote" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The number of this very page on Kinopub, it does not change. If the wrong title is tied to it, correct IMDb and TMDB."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Номер этой самой страницы на Кинопабе, он не меняется. Если к ней привязан не тот фильм, исправьте IMDb и TMDB."
+          }
+        }
+      }
+    },
     "TitleIDs_NotThis" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -39542,6 +39576,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@: это не страница фильма или сериала. Нужна ссылка на саму страницу."
+          }
+        }
+      }
+    },
+    "TitleIDs_PasteOtherKinopub %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This page is already Kinopub's, number %@. To tie it to another title, paste an IMDb or TMDB link."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это уже страница Кинопаба, номер %@. Чтобы привязать её к другому фильму, вставьте ссылку на IMDb или TMDB."
           }
         }
       }
@@ -39678,6 +39729,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ищу на сервисах…"
+          }
+        }
+      }
+    },
+    "TitleIDs_Source %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source: %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Источник: %@"
           }
         }
       }
