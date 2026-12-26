@@ -637,7 +637,7 @@ struct KinoPubTitleRedirect<Content: View>: View {
 /// Outside the generic view, as `SignedOutResolvedTitle`.
 @MainActor
 enum KinoPubTwinPage {
-  static let patience: Duration = .milliseconds(1500)
+  static let patience: Swift.Duration = .milliseconds(1500)
 
   /// What was played or downloaded from another source is kept under TMDB's id: its page is the
   /// one that knows the place to go on from.
