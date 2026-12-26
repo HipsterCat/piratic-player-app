@@ -73,6 +73,7 @@ final class HomeFeed {
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
 
+  @ObservationIgnored private let contentType: MediaType?
   @ObservationIgnored private let metadata: MetadataService
   @ObservationIgnored private let contentService: VideoContentService
   @ObservationIgnored private let store: ContentStore
@@ -104,7 +105,9 @@ final class HomeFeed {
 #endif
   }()
 
-  init(metadata: MetadataService, contentService: VideoContentService, store: ContentStore) {
+  /// `contentType`: under Movies or Series, films or series alone; nil on Home.
+  init(metadata: MetadataService, contentService: VideoContentService, store: ContentStore, contentType: MediaType? = nil) {
+    self.contentType = contentType
     self.metadata = metadata
     self.contentService = contentService
     self.store = store
@@ -153,13 +156,16 @@ final class HomeFeed {
     self.isSignedIn = isSignedIn
     self.digitalOnly = digitalOnly
     let current = generation
-    if entries == nil {
+    if entries == nil, let contentType {
+      entries = HomeFeedEntry.feed(of: contentType, taken: taken, titles: Set(head.map(\.title)))
+        .filter { admits($0) }
+    } else if entries == nil {
       // The ready collections come last in the feed, so nothing waits long for them: late
       // ones join what is still to be shown.
       let asking = Task { await lookup.listSections()?.flatMap(\.lists) ?? [] }
       let collections = await Self.inTime { await asking.value }
       guard current == generation, !Task.isCancelled else { return false }
-      entries = HomeFeedEntry.feed(collections: collections ?? [], taken: taken)
+      entries = HomeFeedEntry.feed(collections: collections ?? [], taken: taken).filter { admits($0) }
       if collections == nil {
         tasks["collections"] = Task { [weak self] in
           let late = await asking.value
@@ -169,7 +175,7 @@ final class HomeFeed {
       }
     } else if let late = lateCollections, let shown = entries {
       lateCollections = nil
-      entries = HomeFeedEntry.rejoined(shown, at: position, with: HomeFeedEntry.feed(collections: late, taken: taken))
+      entries = HomeFeedEntry.rejoined(shown, at: position, with: HomeFeedEntry.feed(collections: late, taken: taken).filter { admits($0) })
     }
     guard let entries else { return false }
     let next = Array(entries.dropFirst(position).prefix(Self.batch))
@@ -242,6 +248,12 @@ final class HomeFeed {
     return true
   }
 
+  /// «Digital releases only»: nothing that cinemas show now or that is still to come.
+  private func admits(_ entry: HomeFeedEntry) -> Bool {
+    guard digitalOnly, case .list(let list) = entry.kind else { return true }
+    return !list.coming && !list.isInCinemas
+  }
+
   /// A row that is not a list, with what is kept for it once the page takes it.
   @MainActor
   private struct PlacesRow {
@@ -275,7 +287,7 @@ final class HomeFeed {
     let current = generation
     func row(_ content: Places, of section: HomeSection) -> PlacesRow {
       // An answer from before a reset is nobody's any more.
-      if current == generation { Self.sectionSeeds[section] = content }
+      if current == generation, contentType == nil { Self.sectionSeeds[section] = content }
       return row(content, title: section.titleKey, destination: .homePlace(.section(section)))
     }
     switch entry.kind {
@@ -294,7 +306,11 @@ final class HomeFeed {
     case .services:
       return row(.services(services), of: .services)
     case .streaming:
-      return row(.streaming(StreamingService.all), of: .streaming)
+      // On Movies the services with films, on Series those with series, as the viewer ticked them.
+      let services = contentType == nil ? StreamingService.all
+        : ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
+          .filter { $0.path(for: contentType) != nil }
+      return services.isEmpty ? nil : row(.streaming(services), of: .streaming)
     case .studios(let ids):
       let hubs = await studios(ids, lookup: lookup)
       return hubs.isEmpty ? nil : row(.studios(hubs), of: .studios)

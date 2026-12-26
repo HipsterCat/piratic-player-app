@@ -1081,9 +1081,6 @@ class HomeCatalog {
   /// The failure behind `loadFailed`, so the retry state can say what actually went
   /// wrong (an expired session is not a connection problem).
   public private(set) var loadError: Error?
-  /// Bumped when Settings rearranges the guest / service lists, so a view that
-  /// reads `streamingServices` redraws even when the shelf rows did not change.
-  private(set) var serviceListsEpoch = 0
 
   @ObservationIgnored private var authState: AuthState
   @ObservationIgnored private var errorHandler: ErrorHandler
@@ -1209,8 +1206,9 @@ class HomeCatalog {
     self.kind = kind
     self.listPage = listPage
     self.service = service
-    feed = contentType == nil && kind == nil && listPage == nil && service == nil && watchesHome
-      ? HomeFeed(metadata: metadataService, contentService: itemsService, store: store) : nil
+    // Home, Movies and Series never end; a kind's, a service's and a list's page is that kind's whole.
+    feed = [nil, .movie, .serial].contains(contentType) && kind == nil && listPage == nil && service == nil && watchesHome
+      ? HomeFeed(metadata: metadataService, contentService: itemsService, store: store, contentType: contentType) : nil
     self.isGuest = authState.userState != .authorized
     // Signed out under a mounted page (the shell stays now): the guest page replaces
     // kino.pub's rows, so the last account's shelves are not left showing.
@@ -3299,7 +3297,7 @@ class HomeCatalog {
   }
 
   /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
-  static func guestTomorrow(now: Date = Date()) -> String {
+  nonisolated static func guestTomorrow(now: Date = Date()) -> String {
     guestDay(now.addingTimeInterval(24 * 3600))
   }
 
@@ -3411,21 +3409,10 @@ class HomeCatalog {
 
   private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
 
-  /// The streaming services' cards under the last shelf of Movies and Series: none while more
-  /// shelves are to come above them, which would push them away from under the focus.
-  var streamingServices: [StreamingService] {
-    guard showsServiceLists, kind == nil, listPage == nil, contentType != nil, !hasMoreSections, !rows.isEmpty || hasFetched else { return [] }
-    _ = serviceListsEpoch
-    return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
-      .filter { $0.path(for: contentType) != nil }
-  }
-
   /// Settings changed the lists, or whose lists the page shows. The lists are kept on the
   /// device for hours, so rearranging them asks for nothing.
   private func applyServiceListChoice() {
     guard showsServiceLists || guestRows != nil else { return }
-    // The streaming cards are read off the store, not held here.
-    serviceListsEpoch += 1
     feed?.reset()
     // The banner is the first list's, which may be another one now.
     heroIsServiceList = false
