@@ -53,6 +53,29 @@ struct CompanyMarkProcessor: ImageProcessing, Sendable {
     return CGSize(width: height * aspectRatio, height: height)
   }
 
+  /// The coverage that is drawn neither smaller nor larger. A picture has it: all of its frame
+  /// is inked, but it is no heavier than the logos beside it.
+  static let evenCoverage: CGFloat = 0.4
+
+  /// The size for a mark in a row of others with nothing round them: solid ones are drawn
+  /// smaller and thin lettering larger, so that they look alike. `coverage` is the inked share
+  /// of the mark's own frame. A long line of letters is never thinner than a third of the box,
+  /// while it fits its width.
+  static func balancedSize(aspectRatio: CGFloat, coverage: CGFloat, in box: CGSize) -> CGSize {
+    guard aspectRatio > 0 else { return .zero }
+    let weight = min(max((evenCoverage / max(coverage, 0.01)).squareRoot(), 0.75), 1.3)
+    let area = box.width * box.height * 0.42 * weight
+    let height = min(max((area / aspectRatio).squareRoot(), box.height / 3), box.height, box.width / aspectRatio)
+    return CGSize(width: height * aspectRatio, height: height)
+  }
+
+  /// How much of the frame is inked, 0 to 1.
+  static func coverage(_ image: CGImage) -> CGFloat {
+    guard let canvas = Canvas(image, longestSide: 64) else { return 1 }
+    let sum = stride(from: 3, to: canvas.pixels.count, by: 4).reduce(0) { $0 + Int(canvas.pixels[$1]) }
+    return CGFloat(sum) / CGFloat(255 * canvas.width * canvas.height)
+  }
+
   static func mark(_ image: CGImage) -> Canvas? {
     guard let canvas = Canvas(image)?.trimmed() else { return nil }
     guard let ink = canvas.ink() else { return canvas }
@@ -317,6 +340,9 @@ public struct CompanyMark {
   public var image: Image {
     picture.renderingMode(isStencil ? .template : .original).interpolation(.high).resizable()
   }
+
+  /// How much of its frame is inked (`CompanyMarkProcessor.balancedSize`).
+  var coverage: CGFloat { LogoContrastProcessor.cgImage(of: source).map(CompanyMarkProcessor.coverage) ?? 1 }
 
 #if canImport(UIKit)
   /// The same for a `UIImageView`: a stencil takes its tint.

@@ -762,6 +762,9 @@ public enum TVPageCellMetrics {
   }
 
   private static var cache: [Key: TVPageCellRecipe] = [:]
+  /// The estimates that a measurement replaced. A cell on screen still has the estimate's
+  /// width when it asks for the measured recipe (`recipe(kind:itemWidth:caption:)`).
+  private static var replacedEstimates: [Key: TVPageCellRecipe] = [:]
   /// Widths whose cache entry came from `TVPosterView` / `TVCardView`, not the estimate.
   private static var measuredKeys: Set<Key> = []
   /// Inside `measureCover` / `measureCard`. A poster's `setFrame` lays the window
@@ -867,6 +870,7 @@ public enum TVPageCellMetrics {
     probing = true
     probeCount += 1
     let recipe = measureStored(pending.key, caption: pending.caption)
+    replacedEstimates[pending.key] = cache[pending.key]
     cache[pending.key] = recipe
     measuredKeys.insert(pending.key)
     probing = false
@@ -1132,10 +1136,14 @@ public enum TVPageCellMetrics {
   public static func recipe(kind: TVPageCellKind, itemWidth: CGFloat, caption: TVPageCaption) -> TVPageCellRecipe {
     let captionKey = captionKey(kind, caption)
     let category = contentSizeCategory
-    if let hit = cache.first(where: { $0.key.kind == kind && $0.key.caption == captionKey
-                                        && $0.key.category == category
-                                        && abs($0.value.itemSize.width - itemWidth) < 1 }) {
-      return hit.value
+    func key(in recipes: [Key: TVPageCellRecipe]) -> Key? {
+      recipes.first { $0.key.kind == kind && $0.key.caption == captionKey && $0.key.category == category
+        && abs($0.value.itemSize.width - itemWidth) < 1 }?.key
+    }
+    // Without the second look a width from before the measurement was taken for an art width,
+    // and the cells grew a tenth for one pass and were loaded for that size too.
+    if let key = key(in: cache) ?? key(in: replacedEstimates), let hit = cache[key] {
+      return hit
     }
     return recipe(kind: kind, artWidth: itemWidth, caption: caption)
   }

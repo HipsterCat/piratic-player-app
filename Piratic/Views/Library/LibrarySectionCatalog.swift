@@ -177,8 +177,11 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       filter = LibraryFilter()
       userSorted = false
     }
-    await loadPickerDataIfNeeded()
+    // Side by side: the stored cards used to wait for the filters' genres and countries,
+    // an empty grid for as long as those took.
+    async let pickers: Void = loadPickerDataIfNeeded()
     await load(force: false)
+    await pickers
   }
 
   @Sendable

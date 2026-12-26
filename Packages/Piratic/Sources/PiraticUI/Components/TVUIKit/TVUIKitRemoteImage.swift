@@ -165,11 +165,18 @@ public enum TVUIKitRemoteImage {
   /// Never set `contentModes` here: changing `imageView.contentMode` / clipping the
   /// lockup kills parallax (AGENTS.md). Deferred image assignment for
   /// `focusSizeIncrease` lives on `TVUIKitDeferredPosterView.nuke_display`.
+  ///
+  /// - Parameter placeholder: drawn under the wait and after a failure. Nil when the lockup
+  ///   already shows this title's cover: it stays until the new one is decoded, and for good
+  ///   when the new one fails.
+  /// - Parameter completion: the cover as decoded, when it is handed to the lockup; nil after a
+  ///   failure. Never called for a request that was dropped.
   @discardableResult
   public static func load(into posterView: TVPosterView,
                           url: URL?,
                           size: CGSize,
-                          placeholder: UIImage) -> ImageTask? {
+                          placeholder: UIImage?,
+                          completion: @escaping @MainActor (UIImage?) -> Void = { _ in }) -> ImageTask? {
     guard let url else {
       // `nil` request cancels any in-flight Nuke task tied to this view.
       _ = loadImage(with: nil as ImageRequest?, options: reuseOptions(placeholder: placeholder), into: posterView) { _ in }
@@ -198,10 +205,17 @@ public enum TVUIKitRemoteImage {
       switch result {
       case .success(let response):
         ArtworkLog.loaded(url, from: tier(of: response))
+        completion(response.image)
       case .failure(let error):
         ArtworkLog.failed(url, reason: error.localizedDescription)
+        completion(nil)
       }
     }
+  }
+
+  /// Drop the request in flight and leave the picture on show alone.
+  static func stopLoading(into posterView: TVPosterView) {
+    cancelRequest(for: posterView)
   }
 
   /// Drop any in-flight Nuke request tied to this lockup (reuse / reconfigure).

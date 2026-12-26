@@ -49,6 +49,18 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   let ratingChip = TVPageRatingChip()
 
   private var currentURL: URL?
+  /// The title this cell stands for; nil for a tile, a skeleton and a cell in the reuse pool.
+  private var cardID: Int?
+  /// The cover on show and what it was asked for with. It belongs to one title: nil as soon as
+  /// the cell stands for another, or shows a plate.
+  private var shownCover: (request: CoverRequest, image: UIImage)?
+  private var loadingCover: CoverRequest?
+  private struct CoverRequest: Equatable {
+    let url: URL
+    let decodeSize: CGSize
+  }
+  /// The picture behind the address may be a new one: the next load asks even for the same URL.
+  private var coverIsStale = false
   private var recipe: TVPageCellRecipe?
   var focusLift: CGFloat { recipe?.artInsets.top ?? 0 }
   private var caption: TVPageCaption = .never
@@ -157,6 +169,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
     drawnTile = nil
     plateTitle = card.title
+    if cardID != card.id { forgetCover() }
+    cardID = card.id
     loadImage(URL(string: card.coverURL))
   }
 
@@ -232,7 +246,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     posterView.accessibilityLabel = tile.title
     watchedGlyph.isHidden = true
     ratingChip.isHidden = true
-    currentURL = nil
+    forgetCover()
     TVUIKitRemoteImage.cancel(into: posterView)
     drawnTile = tile
     drawTile(tile)
@@ -256,11 +270,23 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     applyCaption(.never, title: nil, detail: nil)
     watchedGlyph.isHidden = true
     ratingChip.isHidden = true
-    currentURL = nil
+    forgetCover()
     drawnTile = nil
     TVUIKitRemoteImage.cancel(into: posterView)
     setImage(placeholder)
   }
+
+  private func forgetCover() {
+    currentURL = nil
+    cardID = nil
+    shownCover = nil
+    loadingCover = nil
+    coverIsStale = false
+  }
+
+  /// The title's picture changed behind an address that may be the same: the next `configure`
+  /// loads it again, over the cover on show.
+  func coverMayHaveChanged() { coverIsStale = true }
 
   /// What a captioned cover says under its title: a followed series says how many of its
   /// episodes are still unwatched (the Library's *Following* — «2 серии»); everything else
@@ -332,10 +358,12 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       ? TVPageCellMetrics.recipe(kind: kind, artWidth: itemWidth ?? recipe.artSize.width, caption: caption)
       : TVPageCellMetrics.recipe(kind: kind, itemWidth: itemWidth ?? recipe.itemSize.width, caption: caption)
     guard current != recipe else { return }
+    let resized = current.posterContentSize != recipe.posterContentSize
     place(recipe: current)
     if isFocused { captionView.setFocusedLook(drop: focusDrop) }
-    // The lockup takes its focus envelope from the image, so the image is the new size too.
+    // The lockup takes its focus envelope from the image, so the image is handed over again.
     if let currentURL {
+      if resized, let shownCover { setImage(shownCover.image) }
       loadImage(currentURL)
     } else if let drawnTile {
       drawTile(drawnTile)
@@ -403,15 +431,56 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     recipe?.focusDrop ?? 0
   }
 
+  /// A cover on show stays until this title's next one is decoded: a new size, a new address
+  /// or a fresh answer never puts the plate back over it. The first grid of the Library is laid
+  /// out on an estimate, and the measurement 0.2 s later blinked every cover that had come in
+  /// (Sasha, 2026-12-26).
   private func loadImage(_ url: URL?) {
     currentURL = url
-    let decodeSize = recipe?.posterContentSize ?? CGSize(width: 260, height: 390)
-    // A cover already in memory is shown on this pass: no plate is drawn for it.
-    let inMemory = TVUIKitRemoteImage.cached(url: url, size: decodeSize, mode: .fit) != nil
-    let plate = inMemory ? placeholder : coverPlaceholder
+    let decodeSize = coverDecodeSize
+    guard let url, let cardID else {
+      shownCover = nil
+      loadingCover = nil
+      _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: coverPlaceholder)
+      return
+    }
+    let request = CoverRequest(url: url, decodeSize: decodeSize)
+    if !coverIsStale {
+      if shownCover?.request == request {
+        loadingCover = nil
+        TVUIKitRemoteImage.stopLoading(into: posterView)
+        return
+      }
+      // On its way already: the wait goes on under a plate of the present size and name.
+      if loadingCover == request {
+        if shownCover == nil { setImage(coverPlaceholder) }
+        return
+      }
+    }
+    coverIsStale = false
+    loadingCover = request
+    var plate: UIImage?
+    if shownCover == nil {
+      // A cover already in memory is shown on this pass: no plate is drawn for it.
+      let inMemory = TVUIKitRemoteImage.cached(url: url, size: decodeSize, mode: .fit) != nil
+      plate = inMemory ? placeholder : coverPlaceholder
+    }
     // Nuke's `TVPosterView` path — lockup owns aspect / focus scale. No extra
     // UIImageView crop/fill stack.
-    _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: plate)
+    _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: plate) { [weak self] image in
+      guard let self, self.cardID == cardID else { return }
+      self.loadingCover = nil
+      if let image { self.shownCover = (request, image) }
+    }
+  }
+
+  /// What a cover is decoded to: the lockup's width at the cover's own shape. The lockup's
+  /// height comes out a few points different on the estimate and on the measurement, and the
+  /// height is part of the memory key: one cover was decoded twice.
+  private var coverDecodeSize: CGSize {
+    let aspect: CardAspect = kind == .square ? .square : .poster
+    let box = Artwork.bucketedSize(CGSize(width: recipe?.posterContentSize.width ?? 260, height: 1), mode: .fit)
+    return CGSize(width: box.width, height: (box.width / aspect.ratio).rounded())
   }
 
   /// The caption's response to focus is ours: it follows the cover down by the focus room,
@@ -477,7 +546,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   override func prepareForReuse() {
     super.prepareForReuse()
     TVUIKitRemoteImage.cancel(into: posterView)
-    currentURL = nil
+    forgetCover()
     plateTitle = ""
     posterView.image = nil
     ratingChip.picture = nil

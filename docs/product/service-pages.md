@@ -84,6 +84,12 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   a button.
 - «Новые серии» and «Новинки» go on along the row as the others do. The «Показать все» card at a row's
   end is switched off (`HomeFeedTV.showsAllAtRowEnd`; Sasha, 2026-12-26).
+- A row's page shows what the row shows, in the same form (Sasha, 2026-12-26): «Трейлеры и тизеры» opens
+  the trailers on wide stills that play (`TrailersListView`, on every platform), never posters.
+- Apple TV has no navigation title, so every page a row or a genre opens is a `TVPage` with the row's name on
+  top (`TVPageMasthead`) and `.ignoresSafeArea(.container, edges: [.horizontal, .bottom])` (Sasha, 2026-12-26).
+  A bare grid is laid out inside the safe area: no name, and narrower than the row it came from. To look at
+  Кинопаб's pages signed out: `-PIRATICLibraryFixture YES -PIRATICFixturePage shelf|genre|continue|catalog|collections`.
 - Apple TV: a row's title is a button (`TVPageSection.opensWhole`; Sasha, 2026-12-26). Down passes it by.
   Once focus is in the row a chevron on a soft filled disc (no outline, as Apple's) shows by the title, and Up leads there, with the
   system's round plate; Down goes back to the same card. The row's height never changes. The calendar has

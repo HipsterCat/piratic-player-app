@@ -107,6 +107,8 @@ struct VideoContentServiceMock: VideoContentService {
   var history: (@Sendable (_ page: Int) -> HistoryData)? = nil
   /// What `fetchTVChannels` answers with — the TV tab fixture's channels.
   var tvChannels: (@Sendable () -> [TVChannel])? = nil
+  /// What `fetchGenres` answers with, and when.
+  var genres: (@Sendable () async -> [MediaGenre])? = nil
 
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     return PaginatedData.mock(data: [])
@@ -202,7 +204,7 @@ struct VideoContentServiceMock: VideoContentService {
   }
 
   func fetchGenres(for type: MediaType?) async throws -> ArrayData<MediaGenre> {
-    return ArrayData.mock(data: [])
+    return ArrayData.mock(data: await genres?() ?? [])
   }
 
   func fetchCountries() async throws -> ArrayData<Country> {

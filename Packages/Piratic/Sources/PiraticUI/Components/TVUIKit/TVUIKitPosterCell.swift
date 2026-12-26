@@ -30,6 +30,9 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
 
   private var imageTask: Task<Void, Never>?
   private var currentURL: URL?
+  private var cardID: Int?
+  /// The title whose cover the lockup shows; nil under the placeholder.
+  private var shownCardID: Int?
   /// Rungs after `currentURL` (`MediaCard.artworkLadder`): tried in order when it fails.
   private var fallbackURLs: [URL] = []
   private var tileWidth: CGFloat = 260
@@ -175,6 +178,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     configureProgress(card)
     configureWatched(card)
     posterView.alpha = 1
+    cardID = card.id
     loadImage(from: card.coverLadder)
   }
 
@@ -246,16 +250,14 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     currentURL = url
     fallbackURLs = Array(ladder.dropFirst())
     guard let url else {
-      posterView.image = nil
-      placeholderPanel.isHidden = false
+      showPlaceholder()
       ArtworkLog.skipped(by: "poster", reason: "no artwork URL")
       return
     }
     // A /wide/ path in the poster slot letterboxes landscape pixels into 2:3 —
     // the "poster URL drawn as wide" lie (Sasha, 2026-11-14).
     if Self.isWidePosterPath(url) {
-      posterView.image = nil
-      placeholderPanel.isHidden = false
+      showPlaceholder()
       ArtworkLog.skipped(by: "poster", reason: "wide path in poster lockup")
       return
     }
@@ -267,11 +269,12 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
        Self.isPortraitPoster(hit) {
       posterView.image = TVFlatLookCorners.poster(hit)
       placeholderPanel.isHidden = true
+      shownCardID = cardID
       ArtworkLog.servedFromMemory(url, by: "poster")
       return
     }
-    posterView.image = nil
-    placeholderPanel.isHidden = false
+    // This title's cover stays until the next one is in, and for good when that one fails.
+    if shownCardID == nil || shownCardID != cardID { showPlaceholder() }
     ArtworkLog.requested(url, by: "poster")
     let size = posterSize
     let rungs = [url] + fallbackURLs
@@ -284,10 +287,18 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
       await MainActor.run {
         guard let self, self.currentURL == url else { return }
         let usable = image.flatMap { Self.isPortraitPoster($0) ? $0 : nil }
-        self.posterView.image = usable.map { TVFlatLookCorners.poster($0) }
-        self.placeholderPanel.isHidden = usable != nil
+        guard let usable else { return }
+        self.posterView.image = TVFlatLookCorners.poster(usable)
+        self.placeholderPanel.isHidden = true
+        self.shownCardID = self.cardID
       }
     }
+  }
+
+  private func showPlaceholder() {
+    posterView.image = nil
+    placeholderPanel.isHidden = false
+    shownCardID = nil
   }
 
   /// Portrait (or near-square) only — landscape bitmaps in a 2:3 lockup are a lie.
@@ -307,9 +318,9 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     imageTask = nil
     currentURL = nil
     fallbackURLs = []
-    posterView.image = nil
+    cardID = nil
+    showPlaceholder()
     posterView.alpha = 1
-    placeholderPanel.isHidden = false
     progressTrack.isHidden = true
     bottomInfoBlur?.isHidden = true
     watchedGlyph.isHidden = true

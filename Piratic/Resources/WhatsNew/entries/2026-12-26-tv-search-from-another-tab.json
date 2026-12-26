@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Первый ряд в поиске больше не обрезан, когда открываешь поиск с другой вкладки"
+  ],
+  "en": [
+    "The first row in Search is no longer cut off when you open it from another tab"
+  ]
+}

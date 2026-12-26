@@ -90,7 +90,15 @@ final class TVPageHeroCarousel {
   /// The title whose trailer showed a frame: when its hold ends, the banner turns on.
   private var playedID: Int?
 
-  weak var backdrop: TVPageHeroBackdropView?
+  /// The titles can be here before the page's view is (`TVPage` hands over its sections
+  /// first): `update` had no view to show the picture in then, and is not asked again
+  /// while the titles stay the same.
+  weak var backdrop: TVPageHeroBackdropView? {
+    didSet {
+      guard backdrop !== oldValue, hero != nil else { return }
+      backdrop?.show(current, next: next)
+    }
+  }
   weak var cell: TVPageHeroCell? {
     didSet {
       cell?.render(direction: 0)

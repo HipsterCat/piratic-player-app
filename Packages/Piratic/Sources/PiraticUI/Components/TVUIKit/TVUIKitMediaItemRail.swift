@@ -372,7 +372,8 @@ public extension TVUIKitMediaItem {
               // picture on focus, where the system draws the second line.
               detail: stackedCaption ? (subtitle?.isEmpty == false ? subtitle : nil) : card.release?.caption(engaged: true),
               status: status,
-              timeLabel: stackedCaption ? nil : Self.timeLabel(for: card, status: status),
+              // A trailer's says when the title comes out: on its page as on the row.
+              timeLabel: stackedCaption && card.trailer == nil ? nil : Self.timeLabel(for: card, status: status),
               badgeText: Self.badgeText(for: card),
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
@@ -1355,7 +1356,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     if !keepsArtwork {
-      artwork = nil
+      if !keepsPictureWhileLoading(from: previous, to: item) {
+        artwork = nil
+        artworkLanguage = nil
+      }
       // A fan's focus picture is its spread half: it goes with the rest picture.
       if item.fanID != nil { focusArtwork = nil }
       markImage = nil
@@ -1586,11 +1590,23 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
                                     traits: traitCollection)
   }
 
+  /// The same title asked for another picture, or for the one its fallback stands in for: the
+  /// photograph on show stays until the new one is in, never the plate in between. A picture
+  /// that must now be blurred goes at once.
+  private func keepsPictureWhileLoading(from previous: TVUIKitMediaItem?, to item: TVUIKitMediaItem) -> Bool {
+    func isPhotograph(_ item: TVUIKitMediaItem) -> Bool {
+      item.fanID == nil && item.brand == nil && item.bundledImageName == nil
+    }
+    guard let previous, previous.id == item.id, artwork != nil, let next = item.imageURL,
+          isPhotograph(previous), isPhotograph(item) else { return false }
+    let isBlurred = previous.imageURL.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
+    return isBlurred || !EpisodeSpoilers.unmarked(next).blurred
+  }
+
   private func loadArtwork(for item: TVUIKitMediaItem) {
     imageTask?.cancel()
     imageTask = nil
     loadedURL = nil
-    artworkLanguage = nil
     loadedBundledName = nil
     if let fanID = item.fanID {
       loadFan(fanID, for: item)
@@ -1644,6 +1660,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
        let hit = TVUIKitRemoteImage.cached(url: first, size: size, mode: mode) {
       artwork = Self.present(hit, fit: item.artworkFit)
       loadedURL = first
+      artworkLanguage = nil
       // A memory hit keeps no response; the stamp this session saw for the URL does.
       if first == unique, item.captionOverTitledArt != nil {
         artworkLanguage = Artwork.workerLanguage(on: first)

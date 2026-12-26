@@ -104,8 +104,8 @@ struct ShortcutItemsView: View {
   }
 }
 
-/// A Home filter shelf (`Новинки`, `Топ недели`, …) as its own paginated grid.
-/// iOS and macOS only — tvOS row headers have no chevron.
+/// A Home filter shelf (`Новинки`, `Топ недели`, …) or a genre of Кинопаб's as its own
+/// paginated grid.
 struct FilteredShelfView: View {
   private let title: String
 
@@ -140,6 +140,68 @@ struct FilteredShelfView: View {
       .handleError(state: $errorHandler.state)
   }
 
+#if os(tvOS)
+  /// As a guest list's page (`GuestListView`): the name, then the posters, in one collection
+  /// as wide as every other page's. The bare grid had no name (tvOS has no navigation title)
+  /// and was laid out inside the safe area, so it came out narrower than the row it was
+  /// opened from (Sasha, 2026-12-26).
+  private var content: some View {
+    TVPage(
+      sections: tvSections,
+      status: tvStatus,
+      accessibilityID: "piratic.page.shelf",
+      onSelect: { _, item in
+        if case .chip = item {
+          catalog.retryPagination()
+          return
+        }
+        guard let card = item.card else { return }
+        let media = catalog.items.first { $0.id == card.itemID }
+        navigationState.push(media.map { .details($0) } ?? .detailsById(card.itemID))
+      },
+      onNearEnd: { _ in
+        if let last = catalog.items.last { catalog.loadMoreContent(after: last) }
+      },
+      contextMenuProvider: { card in
+        MediaCardContextMenus.entries(
+          for: card,
+          surface: .shelf,
+          menu: cardMenu,
+          pushRoute: { navigationState.push($0) },
+          openURL: { openURL($0) }
+        )
+      },
+      onRetry: { catalog.refresh() },
+      prefersFirstPosterFocus: true
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+  }
+
+  private var tvSections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "shelf-header", TVPageMasthead(style: .collection, title: title))
+    guard !catalog.items.isEmpty else {
+      // Failed or empty: the status speaks under the name.
+      guard !catalog.loadFailed, !catalog.hasLoaded else { return [header] }
+      return [header, .placeholder(id: "shelf", title: nil, kind: .poster, columns: 6, flow: .grid)]
+    }
+    // Inside a genre's page every cover would say it: the caption names the next genre.
+    let posters = TVPageSection.posters(id: "shelf", title: nil, flow: .grid, caption: .always,
+                                        loadsMore: catalog.hasMorePages && !catalog.paginationFailed,
+                                        omittedCaptionGenreIDs: catalog.filter.captionOmittedGenreIDs,
+                                        cards: catalog.items.map { MediaCard($0) })
+    return catalog.paginationFailed ? [header, posters, .listRetry(id: "shelf-retry")] : [header, posters]
+  }
+
+  private var tvStatus: TVPageStatus {
+    guard catalog.items.isEmpty else { return .content }
+    if catalog.loadFailed {
+      return .failed(message: catalog.loadError?.userFacingMessage
+                       ?? "Check your connection and try again.".localized,
+                     retryTitle: "Try Again".localized)
+    }
+    return catalog.hasLoaded ? .message("No Results".localized) : .content
+  }
+#else
   @ViewBuilder
   private var content: some View {
     if catalog.items.isEmpty && catalog.isLoading {
@@ -177,6 +239,7 @@ struct FilteredShelfView: View {
       .environment(\.catalogCaptionOmittedGenreIDs, catalog.filter.captionOmittedGenreIDs)
     }
   }
+#endif
 
   static func make(filter: LibraryFilter,
                    shortcut: MediaShortcut? = nil,
@@ -228,6 +291,10 @@ final class FilteredShelfCatalog: ObservableObject {
   /// from a shelf continues where the shelf's 12-card pages stopped.
   private var offset: Int?
   private var reachedEnd = false
+
+  /// The first page, or a shelf's seed, is in.
+  var hasLoaded: Bool { offset != nil }
+  var hasMorePages: Bool { hasLoaded && !reachedEnd }
 
   /// How many titles the listing holds, once page 1 says.
   var resultCount: Int? {
@@ -566,6 +633,49 @@ struct ContinueWatchingListView: View {
     await load()
   }
 
+#if os(tvOS)
+  /// The row's stills under the row's name, as many across as on Home.
+  private var content: some View {
+    TVPage(
+      sections: tvSections,
+      status: tvStatus,
+      accessibilityID: "piratic.page.continueWatching",
+      onSelect: { _, item in
+        guard let card = item.card else { return }
+        if card.primaryAction == .play {
+          cardMenu.play(card, navigation: navigationState)
+        } else {
+          navigationState.push(route(to: card))
+        }
+      },
+      contextMenuProvider: { menuEntries(for: $0) },
+      onPlay: { cardMenu.play($0, navigation: navigationState) },
+      onRetry: { Task { await load() } },
+      prefersFirstPosterFocus: true
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+  }
+
+  private var tvSections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "continue-header",
+                                        TVPageMasthead(style: .collection, title: "Continue Watching".localized))
+    let columns = MainView.stillColumns
+    guard !cards.isEmpty else {
+      return isLoading
+        ? [header, .placeholder(id: "continue", title: nil, kind: .still, columns: columns, flow: .grid)]
+        : [header]
+    }
+    return [header, .stills(id: "continue", title: nil, columns: columns, flow: .grid, caption: .always,
+                            overlayOnFocus: true, cards: cards)]
+  }
+
+  private var tvStatus: TVPageStatus {
+    guard cards.isEmpty, !isLoading else { return .content }
+    guard loadFailed else { return .message("No Results".localized) }
+    return .failed(message: loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
+                   retryTitle: "Try Again".localized)
+  }
+#else
   @ViewBuilder
   private var content: some View {
     if cards.isEmpty && isLoading {
@@ -588,29 +698,32 @@ struct ContinueWatchingListView: View {
         onPlay: { card in
           cardMenu.play(card, navigation: navigationState)
         },
-        contextMenuProvider: { card in
-          // From the viewer's own server, and not on kino.pub.
-          if card.itemID < 0 {
-            return MediaCardContextMenus.externalEntries(
-              for: card, menu: cardMenu,
-              onGoToTitle: { navigationState.push(route(to: card)) },
-              openURL: { openURL($0) },
-              pushRoute: { navigationState.push($0) },
-              onPlay: { cardMenu.play(card, navigation: navigationState) }
-            )
-          }
-          return MediaCardContextMenus.entries(
-            for: card,
-            surface: .shelf,
-            menu: cardMenu,
-            pushRoute: { navigationState.push($0) },
-            openURL: { openURL($0) },
-            isContinueWatchingStyle: true,
-            onPlay: { cardMenu.play(card, navigation: navigationState) }
-          )
-        }
+        contextMenuProvider: { menuEntries(for: $0) }
       )
     }
+  }
+#endif
+
+  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    // From the viewer's own server, and not on kino.pub.
+    if card.itemID < 0 {
+      return MediaCardContextMenus.externalEntries(
+        for: card, menu: cardMenu,
+        onGoToTitle: { navigationState.push(route(to: card)) },
+        openURL: { openURL($0) },
+        pushRoute: { navigationState.push($0) },
+        onPlay: { cardMenu.play(card, navigation: navigationState) }
+      )
+    }
+    return MediaCardContextMenus.entries(
+      for: card,
+      surface: .shelf,
+      menu: cardMenu,
+      pushRoute: { navigationState.push($0) },
+      openURL: { openURL($0) },
+      isContinueWatchingStyle: true,
+      onPlay: { cardMenu.play(card, navigation: navigationState) }
+    )
   }
 
   private func route(to card: MediaCard) -> Route {
@@ -660,6 +773,16 @@ private extension View {
     }
   }
 }
+
+#if os(tvOS)
+private extension TVPageSection {
+  /// A later page of a list failed: the posters stay, and this row under them asks again.
+  static func listRetry(id: String) -> TVPageSection {
+    .chips(id: id, title: nil, chips: [TVPageChip(id: "\(id).again", title: "Try Again".localized,
+                                                  systemImage: "arrow.clockwise")])
+  }
+}
+#endif
 
 /// A guest page's TMDB row (no source connected) opened as its own grid, page after page
 /// of the same list — the row header's «see all» (Sasha, 2026-12-04). Cards and the title
@@ -882,12 +1005,7 @@ struct GuestListView: View {
     }
     let posters = TVPageSection.posters(id: "guest-list", title: nil, flow: .grid, caption: .always,
                                         loadsMore: !reachedEnd && !loadFailed, cards: cards)
-    guard loadFailed else { return [header, posters] }
-    // A later page failed: the posters stay, and the row under them asks for it again.
-    return [header, posters,
-            .chips(id: "guest-list-retry", title: nil,
-                   chips: [TVPageChip(id: "guest-list.retry", title: "Try Again".localized,
-                                      systemImage: "arrow.clockwise")])]
+    return loadFailed ? [header, posters, .listRetry(id: "guest-list-retry")] : [header, posters]
   }
 
   private var tvStatus: TVPageStatus {
@@ -1028,11 +1146,10 @@ struct GuestListView: View {
   }
 }
 
-#if !os(tvOS)
-/// «Трейлеры и тизеры» in full, behind the row's «›»: the row's own cards in its order (soonest
-/// first), so no Sort and no list layout. A still plays its trailer with sound, its caption opens
-/// the title; under the pointer the trailer plays on the still, as in the row. tvOS rows have
-/// no «›».
+/// «Трейлеры и тизеры» in full, behind the row's «›» or its title on Apple TV: the row's own
+/// cards in its order (soonest first), so no Sort and no list layout. A still plays its trailer
+/// with sound, its caption opens the title (Apple TV: the held card's menu); under the pointer or
+/// the focus the trailer plays on the still, as in the row.
 struct TrailersListView: View {
   let title: String
 
@@ -1075,6 +1192,41 @@ struct TrailersListView: View {
     navigationState.path(for: navigationState.selectedTab).wrappedValue.last == HomeCatalog.trailersPage(title: title)
   }
 
+#if os(tvOS)
+  private var content: some View {
+    TVPage(
+      sections: sections,
+      status: status,
+      accessibilityID: "piratic.page.trailers",
+      onSelect: { _, item in
+        if let card = item.card { play(card) }
+      },
+      contextMenuProvider: { menuEntries(for: $0) },
+      onPlay: { play($0) },
+      onRetry: { Task { await load() } },
+      prefersFirstPosterFocus: true
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+  }
+
+  private var sections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "trailers-header", TVPageMasthead(style: .collection, title: title))
+    guard !cards.isEmpty else {
+      return loadFailed || hasLoaded ? [header]
+        : [header, .placeholder(id: "trailers", title: nil, kind: .still, columns: MainView.stillColumns, flow: .grid)]
+    }
+    return [header, .stills(id: "trailers", title: nil, columns: MainView.stillColumns, flow: .grid,
+                            caption: .always, cards: cards)]
+  }
+
+  private var status: TVPageStatus {
+    guard cards.isEmpty else { return .content }
+    if loadFailed {
+      return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
+    }
+    return hasLoaded ? .message("No Results".localized) : .content
+  }
+#else
   @ViewBuilder
   private var content: some View {
     if !cards.isEmpty {
@@ -1082,7 +1234,7 @@ struct TrailersListView: View {
         cards: cards,
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { route(to: $0) },
-        onPlay: { card in cardMenu.playTrailer(card) { navigationState.push($0) } },
+        onPlay: { play($0) },
         contextMenuProvider: { menuEntries(for: $0) }
       )
     } else if loadFailed {
@@ -1095,6 +1247,15 @@ struct TrailersListView: View {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
     } else {
       LoadingIndicatorView()
+    }
+  }
+#endif
+
+  private func play(_ card: MediaCard) {
+    cardMenu.playTrailer(card) { route in
+      // The trailer is looked up first: a viewer who has left the page by then gets no player.
+      guard isFront else { return }
+      navigationState.push(route)
     }
   }
 
@@ -1139,7 +1300,6 @@ struct TrailersListView: View {
     trailer = HomeCatalog.trailerPlayer(metadata: AppContext.shared.metadataService) { byID[$0] }
   }
 }
-#endif
 
 /// How an opened guest list orders what it has loaded (its Sort menu). The list's own
 /// order first: a franchise in story order, a curator's ranking.
