@@ -2579,8 +2579,12 @@ struct MediaItemHeroView: View {
   /// The blurred poster drew. Kept in the phase, so a page rebuilt on coming back
   /// starts from what it already knew.
   private var showsWash: Bool {
-    guard let heroWashURL, let outcome = phase.washOutcome else { return false }
-    return outcome.key == heroWashURL.absoluteString && outcome.loaded
+    guard let heroWashURL else { return false }
+    // The wash paints at once from the poster its card drew: no plate over it meanwhile.
+    guard let outcome = phase.washOutcome, outcome.key == heroWashURL.absoluteString else {
+      return Artwork.anyCachedImage(for: heroWashURL) != nil
+    }
+    return outcome.loaded
   }
 
   private func noteWash(loaded: Bool) {

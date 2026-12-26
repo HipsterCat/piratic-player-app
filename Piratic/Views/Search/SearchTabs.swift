@@ -268,13 +268,16 @@ private struct SearchSourceMenu: View {
 
   var body: some View {
     Menu {
-      Picker("Source", selection: Binding(get: { current }, set: { SearchTabs.shared.selected = $0 })) {
+      // Not a `Picker`: an inline one shows no heading in a menu, whichever way it is titled
+      // (iOS 27.3). A toggle draws the same checkmark.
+      Section("Search_SourceMenu") {
         ForEach(SearchTabs.available(signedIn: signedIn)) { tab in
-          Text(verbatim: tab.title(signedIn: signedIn)).tag(tab)
+          Toggle(isOn: Binding(get: { current == tab },
+                               set: { if $0 { SearchTabs.shared.selected = tab } })) {
+            Text(verbatim: tab.title(signedIn: signedIn))
+          }
         }
       }
-      .pickerStyle(.inline)
-      .labelsHidden()
     } label: {
       Label {
         if signedIn, current == .all {
