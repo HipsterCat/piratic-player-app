@@ -136,7 +136,13 @@ final class TVCoverStaysTests: XCTestCase {
   func testAnEstimatesWidthFindsTheMeasuredRecipe() async throws {
     let width: CGFloat = 371
     let estimate = estimate(width)
-    try await until { TVPageCellMetrics.isMeasured(kind: .poster, artWidth: width, caption: .always) }
+    // One width waits to be measured at a time, and the app under the tests asks for its own:
+    // ask again, no oftener than the wait itself.
+    for _ in 0..<10 where !TVPageCellMetrics.isMeasured(kind: .poster, artWidth: width, caption: .always) {
+      _ = self.estimate(width)
+      try await Task.sleep(for: .milliseconds(600))
+    }
+    XCTAssertTrue(TVPageCellMetrics.isMeasured(kind: .poster, artWidth: width, caption: .always))
     let found = TVPageCellMetrics.recipe(kind: .poster, itemWidth: estimate.itemSize.width, caption: .always)
     XCTAssertEqual(found.artSize.width, width, accuracy: 2.5)
   }
