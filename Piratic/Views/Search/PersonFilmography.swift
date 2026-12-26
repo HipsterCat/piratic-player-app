@@ -315,14 +315,16 @@ enum PersonFilmography {
   static func featured(cards: [MediaCard],
                        credits: [PersonCredit],
                        byKinopubID: [Int: PersonCredit],
-                       knownFor: String?) -> Set<Int> {
+                       knownFor: String?,
+                       now: Date = Date()) -> Set<Int> {
     let limit = min(featuredLimit, cards.count / 2)
     guard limit >= 4 else { return [] }
     var byExternalID: [Int: PersonCredit] = [:]
     for credit in credits { byExternalID[external(credit).itemID] = credit }
     let trade = knownFor.flatMap(PersonRoleLine.role(department:))
     let ranked = cards.compactMap { card -> (id: Int, score: Double)? in
-      guard let credit = card.id > 0 ? byKinopubID[card.id] : byExternalID[card.id] else { return nil }
+      guard let credit = card.id > 0 ? byKinopubID[card.id] : byExternalID[card.id],
+            credit.releaseDate.map({ $0 <= now }) ?? true else { return nil }
       let score = renown(credit, trade: trade)
       return score > 0 ? (card.id, score) : nil
     }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.id > $1.id }
@@ -374,13 +376,31 @@ enum PersonFilmography {
     return out
   }
 
-  /// The person's TMDB credit for each kino.pub id the worker matched.
+  /// The person's TMDB credit for each kino.pub id the worker matched; a `listed` title it did
+  /// not (or has not yet) goes by its name, kind and year.
   static func creditsByKinopubID(credits: [PersonCredit],
-                                 catalog: [String: CatalogTitle]) -> [Int: PersonCredit] {
+                                 catalog: [String: CatalogTitle],
+                                 listed: [MediaItem] = []) -> [Int: PersonCredit] {
     var out: [Int: PersonCredit] = [:]
     for credit in credits {
       guard let hit = catalog[tmdbKey(credit)] else { continue }
       for id in hit.kinopubIDs where out[id] == nil { out[id] = credit }
+    }
+    let unmatched = listed.filter { out[$0.id] == nil }
+    guard !unmatched.isEmpty else { return out }
+    var byName: [String: [PersonCredit]] = [:]
+    for credit in credits {
+      for name in Set([credit.title, credit.originalTitle].compactMap { $0 }.map(normalize)) where !name.isEmpty {
+        byName[name, default: []].append(credit)
+      }
+    }
+    for item in unmatched {
+      let names = [item.localizedTitle, item.originalTitle, item.title].map(normalize)
+      out[item.id] = names.lazy.compactMap { name in
+        byName[name]?.first { credit in
+          (credit.mediaType == "tv") == item.isEpisodic && credit.year.map { abs($0 - item.year) <= 1 } == true
+        }
+      }.first
     }
     return out
   }
