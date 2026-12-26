@@ -41,9 +41,51 @@ class TVUIKitDeferredPosterView: TVPosterView {
       self.image = nil
       return
     }
+    guard let ready = TVFlatLookCorners.cachedPoster(image, lockup: contentSize) else {
+      // First time on a flat-look Apple TV: the corners are cut off the main thread.
+      let lockup = contentSize
+      Task { [weak self] in
+        let rounded = await Task.detached { TVFlatLookCorners.poster(image, lockup: lockup) }.value
+        guard let self, self.pendingImageToken == token else { return }
+        self.image = rounded
+      }
+      return
+    }
     DispatchQueue.main.async { [weak self] in
       guard let self, self.pendingImageToken == token else { return }
-      self.image = image
+      self.image = ready
+    }
+  }
+
+  /// Every assignment builds the highlight's mask again, the same picture's too: a reused
+  /// cell goes through nil and back to the shared placeholder.
+  override var image: UIImage? {
+    didSet {
+      guard DevicePower.drawsFlatLook else { return }
+      maskedFor = (nil, .zero)
+      setNeedsLayout()
+    }
+  }
+
+  /// What the focus highlight's mask was last built for.
+  private var maskedFor: (image: UIImage?, size: CGSize) = (nil, .zero)
+
+  /// On the flat look the system masks the focus highlight by the picture's own alpha, but
+  /// builds that mask while the image view still fills the whole lockup. The view then shrinks
+  /// to the art, the mask stays behind by the focus room, and its edge shows inside the card
+  /// (tvOS 26.5, 2026-12-26). Asking for the focus look anew, once the view has its final
+  /// size, builds the mask in place.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard DevicePower.drawsFlatLook, let image else { return }
+    contentView.layoutIfNeeded()
+    let size = imageView.bounds.size
+    guard image !== maskedFor.image || size != maskedFor.size else { return }
+    maskedFor = (image, size)
+    // Animated, a focused card whose cover has just come in dropped to rest and grew again.
+    UIView.performWithoutAnimation {
+      imageView.adjustsImageWhenAncestorFocused = false
+      imageView.adjustsImageWhenAncestorFocused = true
     }
   }
 }

@@ -45,10 +45,30 @@ final class HomeFeedEntryTests: XCTestCase {
     for entry in HomeFeedEntry.feed(collections: [], now: now) {
       switch entry.kind {
       case .list(let list): XCTAssertFalse(list.titleKey.localized.contains("HomeFeed_"), list.titleKey)
-      case .capsules(let key, let capsules):
+      case .capsules(let section, let capsules):
+        let key = section.titleKey
         XCTAssertFalse(key.localized.contains("HomeFeed_"), key)
         for capsule in capsules { XCTAssertFalse(capsule.title.contains("HomeFeed_"), capsule.title) }
       default: break
+      }
+    }
+  }
+
+  /// A row's page holds what the row does and more, each once, all of it named.
+  func testASectionWholeHoldsItsRow() {
+    for entry in HomeFeedEntry.feed(collections: [], now: now) {
+      guard case .capsules(let section, let capsules) = entry.kind else { continue }
+      let whole = HomeFeedEntry.whole(section).flatMap(\.capsules)
+      XCTAssertGreaterThan(whole.count, 6, section.rawValue)
+      XCTAssertEqual(Set(whole.map(\.id)).count, whole.count, section.rawValue)
+      XCTAssertTrue(Set(capsules.map(\.id)).isSubset(of: Set(whole.map(\.id))), section.rawValue)
+    }
+    for section in HomeSection.allCases {
+      XCTAssertNotEqual(section.titleKey.localized, section.titleKey)
+      XCTAssertEqual(HomeFeedEntry.whole(section).isEmpty, !section.isCapsules, section.rawValue)
+      for group in HomeFeedEntry.whole(section) {
+        XCTAssertFalse(group.title?.contains("HomeFeed_") ?? false)
+        for capsule in group.capsules { XCTAssertFalse(capsule.title.contains("HomeFeed_"), capsule.title) }
       }
     }
   }

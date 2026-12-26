@@ -1244,6 +1244,8 @@ class HomeCatalog {
         // Not waited for, as `fetch` does: it may hang on for as long as its slowest request
         // (40 s, 2026-12-26), and what it still brings is dropped by its generation.
         self.fetchTask = nil
+        // Nor may the shelves being added: they held our lists' endless feed back meanwhile.
+        self.cancelReveal()
         self.spawn { await self.fetch() }
       }
       .store(in: &bag)
@@ -1313,6 +1315,7 @@ class HomeCatalog {
         guard let self else { return }
         self.store.invalidate(family: .catalog)
         self.cursors.removeAll()
+        self.forgetMixTails()
         self.assembleRows()
         self.supersedeFetch()
         self.spawn { await self.fetch() }
@@ -1326,6 +1329,7 @@ class HomeCatalog {
         .receive(on: RunLoop.main)
         .sink { [weak self] _ in
           guard let self else { return }
+          self.forgetMixTails()
           self.supersedeFetch()
           self.spawn { await self.fetch() }
         }
@@ -1381,14 +1385,19 @@ class HomeCatalog {
     fetchTask?.cancel()
   }
 
-  /// Reload and teardown. Card actions (`hide` / `toggleWatched`) finish unless
-  /// the catalog itself is going away (`cancelOutstandingWork`).
-  private func cancelReloadableWork() {
-    supersedeFetch()
+  /// The shelves being added wait for a fetch that is given up: the next ask starts anew.
+  private func cancelReveal() {
     revealGeneration += 1
     revealTask?.cancel()
     revealTask = nil
     isRevealingSections = false
+  }
+
+  /// Reload and teardown. Card actions (`hide` / `toggleWatched`) finish unless
+  /// the catalog itself is going away (`cancelOutstandingWork`).
+  private func cancelReloadableWork() {
+    supersedeFetch()
+    cancelReveal()
     continueWatchingTask?.cancel()
     continueWatchingTask = nil
     for task in pageTasks.values { task.cancel() }
@@ -1502,6 +1511,7 @@ class HomeCatalog {
       isGuest = guest
       // Its cards open another kind of page now.
       feed?.reset()
+      forgetMixTails()
     }
     let isSignedIn = authState.userState == .authorized
     ServerContinue.shared.usesKinoPub = isSignedIn
@@ -1632,6 +1642,7 @@ class HomeCatalog {
     guard rowID != Self.continueWatchingRowID,
           rowID != Self.topBookmarksRowID,
           rowID != Self.liveTVRowID else { return }
+    if let mix = HomeMix.allCases.first(where: { $0.rowID == rowID }) { return loadMore(of: mix) }
     if !showsServiceLists, let key = try? storeKey(forRow: rowID) {
       reconcileCursor(rowID: rowID, key: key)
     }
@@ -1785,6 +1796,7 @@ class HomeCatalog {
     // A refresh returns every shelf to page 1, so the cursors have to go back with it —
     // otherwise a row that had reached page 5 would ask for page 6 of a one-page row.
     cursors.removeAll()
+    forgetMixTails()
     await fetch()
   }
 
@@ -3726,7 +3738,7 @@ class HomeCatalog {
   }
 
   /// As far as a guest rail pages on; the opened list goes to its end (`GuestListView`).
-  static let guestLastPage = 20
+  nonisolated static let guestLastPage = 20
 
   /// The next TMDB page of a guest rail, appended after what it shows. A page whose
   /// titles are all unreleased or already on the rail asks for the one after it, so the
@@ -3790,37 +3802,120 @@ class HomeCatalog {
   struct MixSeed {
     let cards: [MediaCard]
     let items: [Int: MediaItem]
+    let progress: MixProgress
+  }
+
+  /// How far each list of a common row has been read. One that did not answer stays where it
+  /// is and is asked for the same page next time, while the others go on.
+  struct MixProgress {
+    private var pages: [String: Int] = [:]
+    private var ended: Set<String> = []
+    fileprivate(set) var isWhole = false
+
+    /// Nil once the list has no more.
+    func next(of list: String) -> Int? { ended.contains(list) ? nil : (pages[list] ?? 0) + 1 }
+
+    mutating func read(_ list: String, page: Int, isLast: Bool) {
+      pages[list] = page
+      if isLast || page >= HomeCatalog.guestLastPage { ended.insert(list) }
+    }
+  }
+
+  /// What a common row has read past its services' first pages, along the row.
+  @ObservationIgnored private var mixTails: [HomeMix: [MediaCard]] = [:]
+  @ObservationIgnored private var mixProgress: [HomeMix: MixProgress] = [:]
+  /// What the row's opening read of each list; one that did not answer in time is not here,
+  /// so its first page is still to come.
+  @ObservationIgnored private var mixOpenings: [HomeMix: MixProgress] = [:]
+
+  private func openingProgress(of mix: HomeMix) -> MixProgress {
+    var progress = mixOpenings[mix] ?? MixProgress()
+    if !store.cards(.homeSection(mix.kinopubSection)).isEmpty {
+      progress.read(mix.kinopubSection, page: 1, isLast: false)
+    }
+    return progress
+  }
+
+  /// The row's next page that adds something.
+  private func loadMore(of mix: HomeMix) {
+    let rowID = mix.rowID
+    guard mixLists[mix] != nil else { return }
+    // The cursor only says that there is more; `mixProgress` says from where.
+    var cursor = cursors[rowID] ?? PageCursor(loaded: 1, total: .max)
+    guard cursor.hasMore, !cursor.isLoading, !cursor.didFail else { return }
+    cursor.isLoading = true
+    cursors[rowID] = cursor
+    pageTasks[rowID]?.cancel()
+    pageTasks[rowID] = Task { [weak self] in
+      guard let self else { return }
+      defer { if !Task.isCancelled { self.cursors[rowID]?.isLoading = false } }
+      while let cursor = self.cursors[rowID], cursor.hasMore {
+        let page = await self.mixPage(mix, after: self.mixProgress[mix] ?? self.openingProgress(of: mix))
+        // A refresh took the row back to its first page.
+        guard !Task.isCancelled, self.cursors[rowID] != nil else { return }
+        guard let page else {
+          self.cursors[rowID]?.didFail = true
+          return
+        }
+        self.cursors[rowID]?.loaded += 1
+        self.mixProgress[mix] = page.progress
+        if page.progress.isWhole { self.cursors[rowID]?.total = cursor.loaded + 1 }
+        let shown = Set(self.rows.first { $0.id == rowID }?.cards.map(\.id) ?? [])
+        self.guestItems.merge(page.items) { current, _ in current }
+        self.mixTails[mix, default: []] += page.cards
+        self.assembleRows()
+        if self.rows.first(where: { $0.id == rowID })?.cards.contains(where: { !shown.contains($0.id) }) == true { return }
+      }
+    }
+  }
+
+  /// Back to the rows' first pages, with the cursors.
+  private func forgetMixTails() {
+    for mix in HomeMix.allCases {
+      pageTasks[mix.rowID]?.cancel()
+      cursors[mix.rowID] = nil
+    }
+    mixTails = [:]
+    mixProgress = [:]
   }
 
   private(set) static var mixSeeds: [HomeMix: MixSeed] = [:]
 
-  /// Page `number` of every ticked service's part, mixed as the row is; for the row's «›»
-  /// page. `isLast` once no service has more, nil when none answered.
-  func mixPage(_ mix: HomeMix, number: Int) async -> (cards: [MediaCard], items: [Int: MediaItem], isLast: Bool)? {
+  /// The next page of every ticked service's part, mixed as the row is. Nil when none answered.
+  func mixPage(_ mix: HomeMix, after progress: MixProgress)
+    async -> (cards: [MediaCard], items: [Int: MediaItem], progress: MixProgress)? {
+    var progress = progress
     var lists: [[MediaCard]] = []
     var items: [Int: MediaItem] = [:]
-    var hasMore = false
     var hasAnswer = false
+    var isWhole = true
     for service in mixedServices {
       if service == .kinopub, let spec = Self.homeSectionSpecsByID[mix.kinopubSection],
          let filter = spec.resolvedFilter(excludeConcerts: SectionVisibilityStore.shared.excludeConcertsOnHome),
-         let page = try? await fetchSpecPage(spec, filter: filter, page: number) {
-        hasAnswer = true
-        hasMore = hasMore || number < page.pagination.total
-        lists.append(page.items.map { MediaCard($0) })
+         let number = progress.next(of: spec.id) {
+        if let page = try? await fetchSpecPage(spec, filter: filter, page: number) {
+          hasAnswer = true
+          progress.read(spec.id, page: number, isLast: number >= page.pagination.total)
+          lists.append(page.items.map { MediaCard($0) })
+        }
+        if progress.next(of: spec.id) != nil { isWhole = false }
       }
       for path in mix.paths(of: service) {
-        guard let page = await metadataService.catalogTitles?.tmdbListPage(path, page: number) else { continue }
-        hasAnswer = true
-        hasMore = hasMore || !page.isLast
-        let entries = listEntries(Self.guestShown(page.titles, coming: false, digitalOnly: digitalOnly),
-                                  images: metadataService.images)
-        for entry in entries { items[entry.card.id] = entry.item }
-        lists.append(entries.map(\.card))
+        guard let number = progress.next(of: path) else { continue }
+        if let page = await metadataService.catalogTitles?.tmdbListPage(path, page: number) {
+          hasAnswer = true
+          progress.read(path, page: number, isLast: page.isLast)
+          let entries = listEntries(Self.guestShown(page.titles, coming: false, digitalOnly: digitalOnly),
+                                    images: metadataService.images)
+          for entry in entries { items[entry.card.id] = entry.item }
+          lists.append(entries.map(\.card))
+        }
+        if progress.next(of: path) != nil { isWhole = false }
       }
     }
-    guard hasAnswer else { return nil }
-    return (Self.mixed(lists.map { $0.filter(mix.admits) }), items, !hasMore)
+    guard hasAnswer || isWhole else { return nil }
+    progress.isWhole = isWhole
+    return (Self.mixed(lists.map { $0.filter(mix.admits) }), items, progress)
   }
 
   private var mixedServices: [ServicePage] {
@@ -3850,16 +3945,20 @@ class HomeCatalog {
       let answers = await Self.openings(of: asked, hasRows: true, digitalOnly: digitalOnly, lookup: lookup)
       guard !Task.isCancelled else { return }
       var parts: [ServicePage: [[MediaCard]]] = [:]
+      var opened = MixProgress()
       for (index, entry) in lists.enumerated() {
-        guard let titles = answers[index]?.shown else { continue }
-        let entries = listEntries(titles, images: metadataService.images)
+        guard let opening = answers[index] else { continue }
+        opened.read(entry.path, page: opening.pages, isLast: opening.isWhole)
+        let entries = listEntries(opening.shown, images: metadataService.images)
         for entry in entries { if let item = entry.item { guestItems[entry.card.id] = item } }
         parts[entry.service, default: []].append(entries.map(\.card))
       }
       mixLists[mix] = parts.mapValues { Self.mixed($0) }
+      mixOpenings[mix] = opened
       if answers.isEmpty { mixHasFailed.insert(mix) } else { mixHasFailed.remove(mix) }
     } else {
       mixLists[mix] = [:]
+      mixOpenings[mix] = nil
       mixHasFailed.remove(mix)
     }
     await kinopub
@@ -3881,11 +3980,13 @@ class HomeCatalog {
       let cards = service == .kinopub ? store.cards(.homeSection(mix.kinopubSection)) : parts[service] ?? []
       return cards.filter(mix.admits)
     }
-    let cards = Self.mixed(lists)
+    // The tail stays behind the first pages whatever they turn out to be, so nothing moves.
+    let cards = Self.mixed([Self.mixed(lists) + (mixTails[mix] ?? [])])
     guard !cards.isEmpty else { return nil }
     let row = MediaRow(id: mix.rowID, title: mix.titleKey.localized, cards: cards,
                        destination: Route.homePlace(.mix(mix)))
-    Self.mixSeeds[mix] = MixSeed(cards: cards, items: cards.reduce(into: [:]) { $0[$1.id] = guestItems[$1.id] })
+    Self.mixSeeds[mix] = MixSeed(cards: cards, items: cards.reduce(into: [:]) { $0[$1.id] = guestItems[$1.id] },
+                                 progress: mixProgress[mix] ?? openingProgress(of: mix))
     let mixes = above.filter { row in HomeMix.allCases.contains { $0.rowID == row.id } }
     return Self.withoutRepeats(mixes + [row]).last
   }

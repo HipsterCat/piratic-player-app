@@ -383,8 +383,8 @@ final class TVPageMastheadCell: UICollectionViewCell {
   }
 }
 
-/// `SectionCountCapsule` for a UIKit page: a live hosted view in a page's cell crashed at launch
-/// (`TVPageScoreSummaryCell`).
+/// `SectionCountCapsule` for a UIKit page, in its header and its rows' titles: a live hosted view
+/// in a page's cell crashed at launch (`TVPageScoreSummaryCell`).
 @MainActor
 final class TVPageCountLabel: UILabel {
   /// Twice the capsule's own: read from the sofa.

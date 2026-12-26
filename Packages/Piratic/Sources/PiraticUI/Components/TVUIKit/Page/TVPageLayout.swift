@@ -610,6 +610,7 @@ public enum TVPageLayout {
   }
 
   /// How far below an untitled section's top its art begins.
+  @MainActor
   private static func artTop(_ recipe: TVPageCellRecipe) -> CGFloat {
     insets(for: recipe, sideInset: 0, titled: false).top + recipe.artInsets.top
   }
@@ -647,6 +648,7 @@ public enum TVPageLayout {
   /// `sideInset` from the edge, `headerToItems` under the title, `titledRowGap` above
   /// the next title (measured from the unfocused art bottom, past any text that hangs
   /// below the item).
+  @MainActor
   private static func insets(for recipe: TVPageCellRecipe,
                              sideInset: CGFloat,
                              titled: Bool,

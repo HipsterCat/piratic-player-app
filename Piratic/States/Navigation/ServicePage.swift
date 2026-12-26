@@ -42,6 +42,25 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
     }
   }
 
+#if os(tvOS)
+  /// Its card's colour on Home: the mark's own, deep enough for the mark to stand out on it.
+  var plate: UIColor {
+    let hex: UInt32 = switch self {
+    case .kinopub: 0x3C424D
+    case .soap4me: 0x5A1614
+    case .myAnimeList: 0x16264F
+    case .shikimori: 0x34465A
+    case .ivi: 0x4F0B22
+    case .trakt: 0x2B1A5E
+    }
+    return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                   blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+  }
+
+  /// The mark on `plate`: Кинопаб's black disc would sink into it.
+  var plateMark: String { self == .kinopub ? "kinopub_big_white" : artwork }
+#endif
+
   /// Built from the worker's lists; Кинопаб's page is its own catalogue, by the account.
   var showsLists: Bool { self != .kinopub }
 

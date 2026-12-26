@@ -10,6 +10,7 @@
 //
 
 import Synchronization
+import SwiftUI
 import UIKit
 
 public enum TVUIKitTileArtwork {
@@ -229,16 +230,33 @@ public enum TVUIKitTileArtwork {
     }
   }
 
+  /// A service's mark on a deep wash of its own colour: the plate a channel's card has, given
+  /// by the page instead of read off the mark, whose own plate for a colourful one is near
+  /// white and glared on the dark page (Sasha, 2026-12-26). A one-colour mark is drawn white.
+  public static func mark(_ image: UIImage, onWash tint: UIColor) -> UIImage {
+    let mark = image.renderingMode == .alwaysTemplate
+      ? image.withTintColor(.white, renderingMode: .alwaysOriginal) : image
+    let plate = wide(tint: tint, symbol: nil, style: .gradient)
+    let frame = ChannelLogoPlate.markFrame(for: mark.size, in: wideSize)
+    return render(size: wideSize) { _ in
+      UIColor.black.setFill()
+      UIRectFill(CGRect(origin: .zero, size: wideSize))
+      plate.draw(in: CGRect(origin: .zero, size: wideSize))
+      mark.draw(in: frame)
+    }
+  }
+
   /// Quiet plate for empty episode stills — approximates SwiftUI `.fill.tertiary`, not the
   /// bright label-tier wash that reads as a white card on dark tvOS (Sasha, 2026-11-14).
-  /// Light mode used to be a hardcoded near-white (`white: 0.90`); tvOS has no system
-  /// fill or background colors, so the light plate is the system label at low alpha.
+  /// Light: the grey at the foot of `ArtworkPlate`, so stills and posters wait on the same
+  /// plate. Opaque, always: the system's focus shadow shows through a wash of the label,
+  /// and `image` replaces a tint's own alpha, which made that wash black.
   public static func quietFill(traits: UITraitCollection? = nil) -> UIColor {
     let traits = traits ?? .current
     if traits.userInterfaceStyle == .dark {
       return UIColor(white: 0.22, alpha: 1).resolvedColor(with: traits)
     }
-    return UIColor.label.withAlphaComponent(0.14).resolvedColor(with: traits)
+    return ArtworkPlate.stops(dark: false).last.map { UIColor($0.color) } ?? UIColor(white: 0.86, alpha: 1)
   }
 
   /// Tertiary-weight ink for the iconic SF Symbol on a quiet plate.
@@ -424,10 +442,8 @@ public enum TVUIKitTileArtwork {
   public static func placeholder(size: CGSize = wideSize,
                                  cornerRadius: CGFloat = 0,
                                  traits: UITraitCollection? = nil) -> UIImage {
-    // The fill's own alpha: at 1 the light plate, a label at 14%, came out solid black.
-    let fill = quietFill(traits: traits)
-    return image(tint: fill, symbol: nil, size: size, cornerRadius: cornerRadius,
-                 fillAlpha: fill.cgColor.alpha, traits: traits)
+    image(tint: quietFill(traits: traits), symbol: nil, size: size, cornerRadius: cornerRadius,
+          fillAlpha: 1, traits: traits)
   }
 
   /// Draws `size` points into a 32-bit BGRA, premultiplied sRGB bitmap at the screen's

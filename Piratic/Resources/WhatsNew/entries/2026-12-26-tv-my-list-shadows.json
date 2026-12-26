@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "В «Моё» на Apple TV тень карточки в первом столбце больше не обрезается",
+    "«История» и «Недосмотрено» на Apple TV загружаются с горизонтальными карточками",
+    "На Apple TV HD и первом Apple TV 4K у карточек снова скруглённые углы"
+  ],
+  "en": [
+    "In Library on Apple TV, the shadow of a card in the first column is no longer cut off",
+    "History and Unfinished on Apple TV load with wide cards from the start",
+    "Cards have rounded corners again on Apple TV HD and the first Apple TV 4K"
+  ]
+}

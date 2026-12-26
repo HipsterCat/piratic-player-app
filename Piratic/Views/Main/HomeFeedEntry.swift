@@ -10,19 +10,52 @@
 import Foundation
 import PiraticMedia
 import PiraticMetadata
+import PiraticUI
+import SwiftUI
+
+/// A row of the feed that stands for a part of the app, and that part whole on a page of its
+/// own (`HomeSectionView`): every row's header leads somewhere (Sasha, 2026-12-26).
+enum HomeSection: String, Hashable, CaseIterable {
+  case services, streaming, studios, people
+  case themes, genres, countries, decades
+
+  var titleKey: String {
+    switch self {
+    case .services: "HomeFeed_Services"
+    case .streaming: "Service_Streaming"
+    case .studios: "HomeFeed_Studios"
+    case .people: "HomeFeed_People"
+    case .themes: "HomeFeed_Ideas"
+    case .genres: "SidebarGenres"
+    case .countries: "HomeFeed_Countries"
+    case .decades: "HomeFeed_Decades"
+    }
+  }
+
+  var isCapsules: Bool {
+    switch self {
+    case .themes, .genres, .countries, .decades: true
+    case .services, .streaming, .studios, .people: false
+    }
+  }
+}
 
 struct HomeFeedEntry: Identifiable {
-  struct Capsule {
+  struct Capsule: Identifiable {
     let id: String
     let title: String
     /// Its colour picture in Assets › GenreColors.
     var picture: String?
     let route: Route
+
+    var link: MediaCapsuleRow.Capsule {
+      .init(id: id, title: title, image: picture.map { Image(decorative: $0) }, destination: route)
+    }
   }
 
   enum Kind {
     case list(HomeCatalog.GuestList)
-    case capsules(titleKey: String, [Capsule])
+    case capsules(HomeSection, [Capsule])
     /// TMDB's ids of the studios.
     case studios([Int])
     case calendar, services, streaming, people, channels
@@ -99,7 +132,7 @@ struct HomeFeedEntry: Identifiable {
              + "&sort_by=primary_release_date.desc", "HomeFeed_Standup"),
       list("cartoons", "discover/movie?with_genres=16&without_keywords=210024&primary_release_date.gte=\(ago(730))"
              + "&primary_release_date.lte=\(today)&\(popular)", "HomeFeed_Cartoons"),
-      HomeFeedEntry("studios", .studios([41077, 3, 420, 10342, 174, 33, 2, 4, 5, 923, 11461, 3172, 521, 1, 6704, 10163, 12, 1632])),
+      HomeFeedEntry("studios", .studios(studios)),
       list("documentaries", "discover/tv?with_genres=99&first_air_date.gte=\(ago(1095))&vote_count.gte=5&\(popular)",
            "HomeFeed_Documentaries"),
       genreCapsules(),
@@ -126,19 +159,22 @@ struct HomeFeedEntry: Identifiable {
   private static func themeCapsules(_ themes: [TitleTagWord], line: Int) -> HomeFeedEntry? {
     let words = themes.dropFirst(line * capsulesInLine).prefix(capsulesInLine)
     guard !words.isEmpty else { return nil }
-    return HomeFeedEntry("themes-\(line)", .capsules(titleKey: "HomeFeed_Ideas", words.map {
+    return HomeFeedEntry("themes-\(line)", .capsules(.themes, words.map {
       capsule(CatalogHub(theme: $0))
     }))
   }
 
   private static func genreCapsules() -> HomeFeedEntry? {
-    let genres = GenreVocabulary.tmdbGenres.filter { drawnGenres.contains($0.id) }.compactMap { genre in
-      CatalogHub(genre: genre).map {
-        Capsule(id: idPrefix + "genre-\(genre.id)", title: $0.name,
-                picture: "genre_color_" + genre.id.replacingOccurrences(of: "-", with: ""), route: .hub($0))
-      }
+    let genres = GenreVocabulary.tmdbGenres.filter { drawnGenres.contains($0.id) }.compactMap(genreCapsule)
+    return genres.isEmpty ? nil : HomeFeedEntry("genres", .capsules(.genres, genres))
+  }
+
+  private static func genreCapsule(_ genre: Genre) -> Capsule? {
+    CatalogHub(genre: genre).map {
+      guard drawnGenres.contains(genre.id) else { return capsule($0) }
+      return Capsule(id: idPrefix + "genre-\(genre.id)", title: $0.name,
+                     picture: "genre_color_" + genre.id.replacingOccurrences(of: "-", with: ""), route: .hub($0))
     }
-    return genres.isEmpty ? nil : HomeFeedEntry("genres", .capsules(titleKey: "SidebarGenres", genres))
   }
 
   /// The genres with a colour picture, by our ids.
@@ -148,25 +184,75 @@ struct HomeFeedEntry: Identifiable {
   ]
 
   private static func countryCapsules() -> HomeFeedEntry? {
-    HomeFeedEntry("countries", .capsules(titleKey: "HomeFeed_Countries", (["US", "RU"] + countries).map {
-      capsule(CatalogHub(countryCode: $0, name: WhereToWatchPreferences.countryName($0),
-                         emoji: WhereToWatchPreferences.flag($0)))
-    }))
+    HomeFeedEntry("countries", .capsules(.countries, (["US", "RU"] + countries).map(countryCapsule)))
+  }
+
+  private static func countryCapsule(_ code: String) -> Capsule {
+    capsule(CatalogHub(countryCode: code, name: WhereToWatchPreferences.countryName(code),
+                       emoji: WhereToWatchPreferences.flag(code)))
   }
 
   private static func decadeCapsules(now: Date) -> HomeFeedEntry? {
-    HomeFeedEntry("decades", .capsules(titleKey: "HomeFeed_Decades", decades.reversed().map { decade in
-      let title = "HomeFeed_Decade_\(decade)".localized
-      return Capsule(id: idPrefix + "decade-\(decade)", title: title,
-                     route: .tmdbList(path: "discover/movie?\(years(decade, isSeries: false))&sort_by=vote_count.desc",
-                                      title: title, coming: false))
-    }))
+    HomeFeedEntry("decades", .capsules(.decades, decades.reversed().map(decadeCapsule)))
+  }
+
+  private static func decadeCapsule(_ decade: Int) -> Capsule {
+    let title = "HomeFeed_Decade_\(decade)".localized
+    return Capsule(id: idPrefix + "decade-\(decade)", title: title,
+                   route: .tmdbList(path: "discover/movie?\(years(decade, isSeries: false))&sort_by=vote_count.desc",
+                                    title: title, coming: false))
   }
 
   private static func capsule(_ hub: CatalogHub) -> Capsule {
     Capsule(id: idPrefix + "\(hub.kind.rawValue)-\(hub.key)",
             title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "), route: .hub(hub))
   }
+
+  // MARK: A section whole
+
+  /// Capsules under one name on a section's own page; `route`: the genre the tags are of.
+  struct CapsuleGroup: Identifiable {
+    let id: String
+    var title: String?
+    var route: Route?
+    let capsules: [Capsule]
+  }
+
+  /// Everything a row of capsules shows a part of; empty for a section of cards.
+  static func whole(_ section: HomeSection) -> [CapsuleGroup] {
+    switch section {
+    case .themes:
+      return TitleTagVocabulary.groups.map { group in
+        let genre = group.genre.flatMap(GenreVocabulary.genre(id:)).flatMap(CatalogHub.init(genre:))
+        return CapsuleGroup(id: group.genre ?? "rest", title: genre?.name ?? "HomeFeed_OtherIdeas".localized,
+                            route: genre.map(Route.hub), capsules: group.words.map { capsule(CatalogHub(theme: $0)) })
+      }
+    case .genres:
+      // Those with a picture first: they are the main ones.
+      let genres = GenreVocabulary.tmdbGenres
+      let sorted = genres.filter { drawnGenres.contains($0.id) } + genres.filter { !drawnGenres.contains($0.id) }
+      return [CapsuleGroup(id: section.rawValue, capsules: sorted.compactMap(genreCapsule))]
+    case .countries:
+      let rest = moreCountries.map(countryCapsule).sorted {
+        countryName($0).localizedStandardCompare(countryName($1)) == .orderedAscending
+      }
+      return [CapsuleGroup(id: section.rawValue, capsules: (["US", "RU"] + countries).map(countryCapsule) + rest)]
+    case .decades:
+      return [CapsuleGroup(id: section.rawValue, capsules: ([1930, 1940, 1950] + decades + [2020]).reversed().map(decadeCapsule))]
+    case .services, .streaming, .studios, .people:
+      return []
+    }
+  }
+
+  private static func countryName(_ capsule: Capsule) -> String {
+    if case .hub(let hub) = capsule.route { return hub.name }
+    return capsule.title
+  }
+
+  /// TMDB's ids: the row's studios, then the rest of the known ones.
+  static let studios = [41077, 3, 420, 10342, 174, 33, 2, 4, 5, 923, 11461, 3172, 521, 1, 6704, 10163, 12, 1632]
+  static let moreStudios = [25, 127928, 43, 10146, 90733, 6125, 128064, 491, 21, 60, 34, 559, 2251, 11537, 297, 882,
+                            7, 14, 9195, 7576, 81, 2575, 2785]
 
   // MARK: Ready collections
 
@@ -191,6 +277,10 @@ struct HomeFeedEntry: Identifiable {
 
   private static let decades = [1960, 1970, 1980, 1990, 2000, 2010]
   private static let countries = ["GB", "FR", "IT", "ES", "DE", "JP", "KR", "CN", "IN", "TR", "SE", "DK", "PL", "BR"]
+  /// On the countries' own page only.
+  private static let moreCountries = ["AU", "AT", "AR", "AM", "BE", "BY", "CA", "CH", "CL", "CO", "CZ", "EG", "FI", "GE",
+                                      "GR", "HK", "HU", "ID", "IE", "IL", "IR", "IS", "KZ", "MX", "NL", "NO", "NZ", "PH",
+                                      "PT", "RO", "RS", "TH", "TW", "UA", "ZA"]
   /// TMDB's genres of films by the shelf's name.
   private static let filmGenres: [(key: String, genres: String)] = [
     ("Service_Comedies", "35&without_genres=18"), ("Service_Horror", "27"), ("Service_Dramas", "18"),
