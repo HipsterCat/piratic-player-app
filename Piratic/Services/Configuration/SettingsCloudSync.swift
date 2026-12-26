@@ -61,6 +61,8 @@ enum SyncedSettings {
   static let perDevice: Set<String> = [
     "hiddenSectionIDs", "orderedBrowseTabIDs", "sidebarPlaceVisibility", "padSidebarCustomization.v2",
     "padSidebarDeclaredOrder",
+    // Where this device's network is, not a choice: a TV abroad changed it on the Mac (2026-12-26).
+    "settings.whereToWatch.ipCountry",
   ]
 
 
