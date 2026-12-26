@@ -133,7 +133,6 @@ public struct TitleLogoSlot<Title: View>: View {
       }
     }
     .onAppear {
-      tmpLog("slot appear mark=\(mark) url=\(resolution.url?.absoluteString ?? "nil")")
       session.setResolution(resolution)
       if namesSoon { session.showName(after: TitleLogoSession.nameGrace) }
       onMarkChange?(mark)
@@ -143,7 +142,6 @@ public struct TitleLogoSlot<Title: View>: View {
       session.setResolution(new)
     }
     .onChange(of: mark) { _, new in
-      tmpLog("slot mark=\(new)")
       onMarkChange?(new)
     }
     .onChange(of: session.deliveredLanguage) { _, _ in

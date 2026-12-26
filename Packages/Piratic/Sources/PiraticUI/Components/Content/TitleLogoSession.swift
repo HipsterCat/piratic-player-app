@@ -16,10 +16,6 @@ import AppKit
 import UIKit
 #endif
 
-public func tmpLog(_ text: String) {
-  FileHandle.standardError.write(Data("TMP \(Date().timeIntervalSince1970) \(text)\n".utf8))
-}
-
 /// Loads a title-logo image. ``ArtworkTitleLogoImages`` is the production source;
 /// tests inject a stand-in.
 #if os(macOS)
@@ -122,7 +118,6 @@ public final class TitleLogoSession: ObservableObject {
   }
 
   func handleNameDue() {
-    tmpLog("name due mark=\(mark)")
     guard mark == .empty else { return }
     nameIsDue = true
     republish()
@@ -226,7 +221,6 @@ public final class TitleLogoSession: ObservableObject {
   }
 
   func handleFailed() {
-    tmpLog("logo failed")
     imageFailed = true
     republish()
   }

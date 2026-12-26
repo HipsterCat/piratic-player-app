@@ -27,12 +27,12 @@ jobs:
           app=$(ls -d /tmp/dd/Build/Products/Debug/*.app | head -1); bin="$app/Contents/MacOS/$(defaults read "$app/Contents/Info" CFBundleExecutable)"
           run() {
             name=$1; shift
-            "$bin" -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -NSAppSleepDisabled YES -AppleLanguages '(ru)' "$@" > /tmp/$name.log 2>&1 &
+            "$bin" -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -AppleLanguages '(ru)' "$@" > /tmp/$name.log 2>&1 &
             pid=$!
             for i in $(seq 1 45); do
-              sleep 0.2; echo "shot $i $(perl -MTime::HiRes=time -e 'print time')" >> $out/$name.times; screencapture -x -t jpg $out/$name-$(printf %02d $i).jpg
+              sleep 0.2; screencapture -x -t jpg $out/$name-$(printf %02d $i).jpg
             done
-            kill $pid; wait $pid 2>/dev/null; grep TMP /tmp/$name.log > $out/$name.txt
+            kill $pid; wait $pid 2>/dev/null
           }
           run warm; run first -PIRATICFixtureItemID 129694; run second -PIRATICFixtureItemID 129694; run none
           true
@@ -56,23 +56,16 @@ jobs:
           out=/tmp/outi; mkdir -p $out; grep -E "error:|BUILD" /tmp/buildi.log > $out/build.txt
           app=$(ls -d /tmp/ddi/Build/Products/Debug-iphonesimulator/*.app | head -1); id=$(defaults read "$app/Info" CFBundleIdentifier)
           for kind in iPhone iPad; do
-            udid=$(xcrun simctl list devices available -j | python3 -c "
-          import json,sys
-          d=json.load(sys.stdin)['devices']; best=[]
-          for r,l in d.items():
-            if 'iOS' not in r: continue
-            v=tuple(map(int,r.split('iOS-')[1].split('-')))
-            best+=[(v,x['name'],x['udid']) for x in l if x['name'].startswith('$kind') and 'Pro' in x['name']]
-          print(max(best)[2])")
+            udid=$(xcrun simctl list devices available | grep "$kind" | grep -E "Pro" | head -1 | grep -oE "[0-9A-F-]{36}")
             xcrun simctl boot $udid; xcrun simctl bootstatus $udid -b >/dev/null; sleep 40
             xcrun simctl install $udid "$app"
             for name in warm first second none; do
               extra=; case $name in first|second) extra="-PIRATICFixtureItemID 129694";; esac
               xcrun simctl io $udid recordVideo --codec h264 -f /tmp/$kind-$name.mp4 & rec=$!
               sleep 3
-              xcrun simctl launch --stderr=/tmp/$kind-$name.log --terminate-running-process $udid $id -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -AppleLanguages '(ru)' $extra
+              xcrun simctl launch --terminate-running-process $udid $id -PIRATICDetailFixture film -PIRATICFixtureFromCard YES -PIRATICSlowDetails 60 -AppleLanguages '(ru)' $extra
               sleep 28; kill -INT $rec; wait $rec
-              cp /tmp/$kind-$name.mp4 $out/; grep TMP /tmp/$kind-$name.log > $out/$kind-$name.txt
+              cp /tmp/$kind-$name.mp4 $out/
             done
             xcrun simctl shutdown $udid
           done
