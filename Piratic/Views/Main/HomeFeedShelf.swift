@@ -93,8 +93,13 @@ enum HomeFeedTV {
                               caption: $0.caption, photoURL: $0.photoURL))
       })]
     case .broadcasts(let moment, let all):
-      let now = Date()
-      return tiles(TVBroadcasts.at(moment, of: all, now: now, varied: flow == .rail).map { TVChannelsView.tile(for: $0, at: now) })
+      // Continue Watching's cards: four across, and in the row a name that comes with focus
+      // (Sasha, 2026-12-26: a video is never smaller than there).
+      let now = Date(), isRow = flow == .rail
+      return [.tiles(id: id, title: title, columns: MainView.stillColumns, flow: flow, caption: isRow ? .onFocus : nil,
+                     tiles: TVBroadcasts.at(moment, of: all, now: now, varied: isRow).map {
+                       TVChannelsView.tile(for: $0, at: now, inRow: isRow)
+                     })]
     }
   }
 
@@ -150,8 +155,8 @@ struct HomeFeedShelf: View {
   @State private var width: CGFloat = 390
 
   var body: some View {
-    let metrics = ShelfMetrics.landscape(width: width, typeSize: typeSize)
-    let cardWidth = metrics.cardWidth(in: width)
+    // Continue Watching's cards, to the point: a video is never smaller here (Sasha, 2026-12-26).
+    let (metrics, cardWidth) = ShelfMetrics.landscapeShelf(width: width, margins: pageMargins, typeSize: typeSize)
     VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
       header
         .pageMarginPadding(fallback: metrics.inset)

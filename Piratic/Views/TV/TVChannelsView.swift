@@ -252,10 +252,13 @@ struct TVChannelsView: View {
   }
 
   /// A broadcast's picture, with a badge that says it is live, or when it begins. No bar:
-  /// Home does not draw its rows again every minute.
-  static func tile(for broadcast: TVBroadcast, at now: Date) -> TVPageTile {
+  /// Home does not draw its rows again every minute. `inRow`: one line, as Continue Watching
+  /// has it, says all of it. The channel's logo stands until the picture comes, and for good when
+  /// it does not: a bare plate with no name under it said nothing.
+  static func tile(for broadcast: TVBroadcast, at now: Date, inRow: Bool = false) -> TVPageTile {
     var tile = TVPageTile(id: broadcast.id, title: broadcast.title, tint: Self.plate(for: broadcast.channel.id),
-                          style: .flat, subtitle: broadcast.place)
+                          style: .flat, logo: Self.logo(for: broadcast.channel), focusedTitle: inRow ? "\(broadcast.title) ∙ \(broadcast.place)" : nil,
+                          subtitle: broadcast.place)
     tile.badge = broadcast.startText(at: now)
     tile.broadcast = .init(liveText: look(of: broadcast.program, at: now).liveText)
     tile.plays = broadcast.isOnAir(at: now)
