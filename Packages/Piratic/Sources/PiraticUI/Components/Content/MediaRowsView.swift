@@ -20,9 +20,11 @@ public struct MediaRow: Identifiable, Equatable {
 
   public let id: String
   public let title: String
+  /// Before the title of a row that is a service's.
+  public let mark: ServiceMark?
   /// Sits beside the title in secondary type — how many items the row stands for.
   public let count: String?
-  public let cards: [MediaCard]
+  public private(set) var cards: [MediaCard]
   /// Where the title leads: the same content as a full screen. Nil leaves the title
   /// as plain text, for rows that have no page of their own.
   public let destination: (any Hashable)?
@@ -39,6 +41,7 @@ public struct MediaRow: Identifiable, Equatable {
   public static func == (lhs: MediaRow, rhs: MediaRow) -> Bool {
     lhs.id == rhs.id
       && lhs.title == rhs.title
+      && lhs.mark == rhs.mark
       && lhs.count == rhs.count
       && lhs.cards == rhs.cards
       && lhs.isPlaceholder == rhs.isPlaceholder
@@ -47,6 +50,7 @@ public struct MediaRow: Identifiable, Equatable {
 
   public init(id: String,
               title: String,
+              mark: ServiceMark? = nil,
               count: String? = nil,
               cards: [MediaCard],
               destination: (any Hashable)? = nil,
@@ -57,6 +61,7 @@ public struct MediaRow: Identifiable, Equatable {
     self.places = places
     self.id = id
     self.title = title
+    self.mark = mark
     self.count = count
     self.cards = cards
     self.destination = destination
@@ -66,8 +71,15 @@ public struct MediaRow: Identifiable, Equatable {
   /// The same row with a "see all" that runs `action`. Lets a view attach navigation to
   /// a row a store built — the store has no business knowing about tabs.
   public func opening(_ action: @escaping () -> Void) -> MediaRow {
-    MediaRow(id: id, title: title, count: count, cards: cards,
+    MediaRow(id: id, title: title, mark: mark, count: count, cards: cards,
              destination: destination, onOpen: action, isPlaceholder: isPlaceholder, places: places)
+  }
+
+  /// The same row with other cards: a page more of them, or without the repeated ones.
+  public func holding(_ cards: [MediaCard]) -> MediaRow {
+    var row = self
+    row.cards = cards
+    return row
   }
 }
 
@@ -895,6 +907,7 @@ public struct MediaRowsView: View {
     private var shelf: some View {
       MediaPosterShelf(
         title: row.title,
+        mark: row.mark,
         count: row.count,
         cards: row.cards,
         destination: row.destination,

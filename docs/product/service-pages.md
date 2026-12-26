@@ -72,6 +72,8 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   the calendar of what is followed, series of the week, services to look into (all of them, ticked or
   not; Кинопаб's card offers to connect it), what is on TV now and what is coming, critics' and all-time lists,
   streaming services, anime, reality, people, stand-up, cartoons, studios, documentaries, genres…
+- Each service has a row of its own among them (Sasha, 2026-12-26): its mark as a disc, its name, «›» to its
+  page (`MediaRow.mark`, `ServiceMark`). What is popular there now; Кинопаб's is its novelties, and only with an account.
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
   a genre by decade, a theme, a country and a studio, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.

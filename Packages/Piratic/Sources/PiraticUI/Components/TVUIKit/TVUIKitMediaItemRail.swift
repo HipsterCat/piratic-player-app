@@ -1809,21 +1809,25 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     guard !brand.covers.isEmpty else { return }
     let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].frame.size
     imageTask = Task { [weak self] in
-      for attempt in 1...Self.fanAttempts {
-        // What has come in three seconds is shown; the rest gets longer, or on a first launch
-        // the attempts run out before the covers are in and the places stay empty.
-        let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size,
-                                                           patience: attempt == 1 ? TVUIKitCollectionFan.patience : .seconds(10))
+      var shown = 0
+      for attempt in 1...Self.brandAttempts {
+        // The covers go up as they come: on a first launch the last of them takes half a minute.
+        let started = ContinuousClock.now
+        let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size, patience: Self.brandStep)
         guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.brand == brand else { return }
         self.brandComplete = !covers.contains { $0 == nil }
-        self.artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: covers, traits: traits)
-        UIView.transition(with: self.contentView, duration: 0.3,
-                          options: [.transitionCrossDissolve, .allowUserInteraction]) {
-          self.updateConfiguration(using: self.configurationState)
+        let loaded = covers.count { $0 != nil }
+        if loaded > shown {
+          shown = loaded
+          self.artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: covers, traits: traits)
+          UIView.transition(with: self.contentView, duration: 0.3,
+                            options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.updateConfiguration(using: self.configurationState)
+          }
         }
-        guard !self.brandComplete, attempt < Self.fanAttempts else { break }
-        // A cover late at first is on its way already; after that, one that failed gets time.
-        if attempt > 1 { try? await Task.sleep(for: .seconds(2 * attempt)) }
+        guard !self.brandComplete, attempt < Self.brandAttempts else { break }
+        // Answered before its time and still short: a cover failed, not late.
+        if started.duration(to: .now) < Self.brandStep { try? await Task.sleep(for: .seconds(4)) }
         guard !Task.isCancelled else { return }
       }
       self?.imageTask = nil
@@ -1832,6 +1836,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
   /// Draws of one fan while its covers come in, each up to `TVUIKitCollectionFan.patience`.
   private static let fanAttempts = 6
+  /// A minute of them, for a service's card.
+  private static let brandAttempts = 30
+  private static let brandStep: Swift.Duration = .seconds(2)
 
   /// Focus = hover: the episode still the Mac card shows under the pointer. Loaded the
   /// first time the tile is focused (a cache hit swaps in with the focus itself), then

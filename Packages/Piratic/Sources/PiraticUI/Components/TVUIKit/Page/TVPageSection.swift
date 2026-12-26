@@ -639,6 +639,8 @@ public struct TVPageSection: Identifiable, Hashable {
   /// The title is a button (`TVPage.onTitleSelect`): the row opens whole. Down passes it by;
   /// Up from the row's own cards reaches it (Sasha, 2026-12-26).
   public private(set) var opensWhole = false
+  /// Before the title of a row that is a service's.
+  public private(set) var mark: ServiceMark?
 
   public init(id: String,
               title: String?,
@@ -680,12 +682,18 @@ public struct TVPageSection: Identifiable, Hashable {
                   rows: rows, match: match, loadsMore: loadsMore, showsRating: showsRating, groups: groups,
                   headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
                   overlayOnFocus: overlayOnFocus, items: items + [.tile(tile)])
-      .openingWhole(opensWhole)
+      .openingWhole(opensWhole).marked(mark)
   }
 
   public func openingWhole(_ opens: Bool = true) -> TVPageSection {
     var section = self
     section.opensWhole = opens && title != nil
+    return section
+  }
+
+  public func marked(_ mark: ServiceMark?) -> TVPageSection {
+    var section = self
+    section.mark = mark
     return section
   }
 
@@ -886,7 +894,7 @@ public struct TVPageSection: Identifiable, Hashable {
                   showsRating: showsRating, groups: groups, headerActions: actions,
                   omittedCaptionGenreIDs: omittedCaptionGenreIDs, overlayOnFocus: overlayOnFocus,
                   items: items)
-      .openingWhole(opensWhole)
+      .openingWhole(opensWhole).marked(mark)
   }
 
   /// The same section with `count` skeleton tiles after its items.
@@ -914,7 +922,7 @@ public struct TVPageSection: Identifiable, Hashable {
                       return seen.insert(id).inserted
                     })
       }
-      return .strip(id: id, title: title, count: count, groups: groups).openingWhole(opensWhole)
+      return .strip(id: id, title: title, count: count, groups: groups).openingWhole(opensWhole).marked(mark)
     }
     let kept = items.indices.compactMap { index -> TVPageItem? in
       let id = itemID(at: index)
@@ -925,7 +933,7 @@ public struct TVPageSection: Identifiable, Hashable {
                          showsRating: showsRating, groups: groups, headerActions: headerActions,
                          omittedCaptionGenreIDs: omittedCaptionGenreIDs, overlayOnFocus: overlayOnFocus,
                          items: kept)
-      .openingWhole(opensWhole)
+      .openingWhole(opensWhole).marked(mark)
   }
 
   /// The cell registration this item dequeues. Stable for a given item in a given

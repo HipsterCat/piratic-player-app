@@ -3556,8 +3556,7 @@ class HomeCatalog {
       let cards = rest.count >= firstSight ? rest : row.cards
       above = Array((above + [Set(cards.prefix(firstSight).map(\.id))]).suffix(6))
       guard cards.count != row.cards.count else { return row }
-      return MediaRow(id: row.id, title: row.title, count: row.count, cards: cards,
-                      destination: row.destination, onOpen: row.onOpen)
+      return row.holding(cards)
     }
   }
 

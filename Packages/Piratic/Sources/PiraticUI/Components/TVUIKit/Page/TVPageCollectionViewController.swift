@@ -1342,6 +1342,7 @@ public final class TVPageCollectionViewController: UIViewController {
         guard let previous = previousByID[section.id] else { return false }
         return previous.title != section.title || previous.count != section.count
           || previous.headerActions != section.headerActions || previous.opensWhole != section.opensWhole
+          || previous.mark != section.mark
       }.map(\.id)
       sections = newSections
       sectionsByID = Dictionary(uniqueKeysWithValues: newSections.map { ($0.id, $0) })
@@ -1863,7 +1864,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private func configure(_ view: TVPageHeaderView, for section: TVPageSection) {
     view.configure(id: section.id, title: section.title ?? "", count: section.count,
-                   actions: section.headerActions, opensWhole: section.opensWhole)
+                   actions: section.headerActions, opensWhole: section.opensWhole, mark: section.mark)
     view.onTitleSelect = { [weak self, id = section.id] in
       guard let self, let section = self.sectionsByID[id] else { return }
       self.onTitleSelect?(section)

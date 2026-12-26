@@ -24,7 +24,7 @@ public struct BrandPlate: Hashable, Sendable {
 
     var colors: [Color] { [start, end].map(Self.color) }
 
-    private static func color(_ hex: UInt32) -> Color {
+    static func color(_ hex: UInt32) -> Color {
       Color(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255)
     }
