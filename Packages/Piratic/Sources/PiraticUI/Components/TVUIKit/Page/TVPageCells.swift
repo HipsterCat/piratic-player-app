@@ -497,7 +497,13 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     _ = TVUIKitRemoteImage.load(into: posterView, url: url, size: decodeSize, placeholder: plate) { [weak self] image in
       guard let self, self.cardID == cardID else { return }
       self.loadingCover = nil
-      if let image { self.shownCover = (request, image) }
+      if let image {
+        self.shownCover = (request, image)
+      } else if self.shownCover == nil {
+        // The failed load has just put the bare plate back over the name.
+        self.plateDrawing?.cancel()
+        self.setImage(self.coverPlaceholder)
+      }
     }
   }
 
