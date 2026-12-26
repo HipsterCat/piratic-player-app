@@ -31,10 +31,16 @@ public struct TVPosterLook: Equatable, Sendable {
     public var id: String { rawValue }
   }
 
+  /// Where the marks stand in the badge: before the numbers, or after them at its edge.
+  public enum Side: String, CaseIterable, Identifiable, Sendable {
+    case leading, trailing
+    public var id: String { rawValue }
+  }
+
   /// The services' marks beside the scores.
   public enum Marks: String, CaseIterable, Identifiable, Sendable {
     case color
-    /// Grey at rest, in their colours on the focused poster (Sasha, 2026-12-26).
+    /// In one colour at rest, in their own on the focused poster (Sasha, 2026-12-26).
     case colorOnFocus
     case monochrome
     public var id: String { rawValue }
@@ -53,6 +59,7 @@ public struct TVPosterLook: Equatable, Sendable {
   public static let captionMomentKey = "card.tvCaptionMoment"
   public static let badgeKey = "card.tvBadge"
   public static let badgeMomentKey = "card.tvBadgeMoment"
+  public static let badgeSideKey = "card.tvBadgeSide"
   public static let marksKey = "card.tvMarks"
 
   /// Posted on the main thread after any part of the look changed.
@@ -62,6 +69,7 @@ public struct TVPosterLook: Equatable, Sendable {
   public var captionMoment: Moment
   public var badge: Badge
   public var badgeMoment: Moment
+  public var badgeSide: Side
   /// Whose scores. Never `.none`: that is the phone's way to hide them, here `caption` and
   /// `badge` say it.
   public var sources: MediaCardCoverScores
@@ -74,13 +82,14 @@ public struct TVPosterLook: Equatable, Sendable {
   /// Ratings stand in one place, on the poster or under it (Sasha, 2026-12-26). Asked for in
   /// both, the badge keeps them and the line goes back to the title.
   public init(caption: Caption = .title, captionMoment: Moment = .onFocus,
-              badge: Badge = .none, badgeMoment: Moment = .onFocus,
+              badge: Badge = .none, badgeMoment: Moment = .onFocus, badgeSide: Side = .leading,
               sources: MediaCardCoverScores = .both, sortsByVotes: Bool = true,
               marks: Marks = .color) {
     self.caption = badge != .none && caption.isRating ? .title : caption
     self.captionMoment = captionMoment
     self.badge = badge
     self.badgeMoment = badgeMoment
+    self.badgeSide = badgeSide
     self.sources = sources == .none ? .both : sources
     self.sortsByVotes = sortsByVotes
     self.marks = marks
@@ -101,6 +110,7 @@ public struct TVPosterLook: Equatable, Sendable {
       captionMoment: value(captionMomentKey, .onFocus),
       badge: value(badgeKey, .none),
       badgeMoment: value(badgeMomentKey, .onFocus),
+      badgeSide: value(badgeSideKey, .leading),
       sources: MediaCardCoverScores(imdb: bool(Card.showIMDbRatingKey, Card.defaultShowIMDbRating),
                                     kinopoisk: bool(Card.showKinopoiskRatingKey, Card.defaultShowKinopoiskRating)),
       sortsByVotes: bool(Card.sortRatingsByVotesKey, Card.defaultSortRatingsByVotes),
