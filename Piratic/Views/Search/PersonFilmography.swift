@@ -517,6 +517,17 @@ enum PersonRoleLine {
     return birthday.formattedForDisplay(style) + (deathday.map { " – " + $0.formattedForDisplay(style) } ?? "")
   }
 
+  /// «1923–2008»; «† 2008» without a birthday.
+  static func years(birthday: Date?, deathday: Date?) -> String? {
+    guard let deathday else { return nil }
+    // TMDB's days are midnight GMT.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let end = calendar.component(.year, from: deathday)
+    guard let birthday else { return "† \(end)" }
+    return "\(calendar.component(.year, from: birthday))–\(end)"
+  }
+
   /// «Актёр, продюсер, сценарист»: one capital, the line's own (Sasha, 2026-12-26).
   static func line(_ roles: [PersonCreditRole], gender: PersonGender?) -> String {
     roles.enumerated().map { index, role in
