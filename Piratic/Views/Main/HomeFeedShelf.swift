@@ -149,14 +149,7 @@ struct HomeFeedShelf: View {
           }
         }
       case .people(let people):
-        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never) {
-          ForEach(people) { person in
-            NavigationLink(value: Route.person(person.mediaPerson)) {
-              CastPortraitView(person: person.mediaPerson, member: CastMember(name: person.name, character: nil))
-            }
-            .buttonStyle(PortraitButtonStyle())
-          }
-        }
+        SearchPeopleRail(title: nil, people: people, inset: pageMargins?.leading ?? metrics.inset)
       case nil:
         EmptyView()
       }

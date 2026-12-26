@@ -311,7 +311,8 @@ final class TVUIKitPersonCell: UICollectionViewCell {
     NSLayoutConstraint.activate([
       avatar.topAnchor.constraint(equalTo: contentView.topAnchor),
       avatar.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-      avatar.widthAnchor.constraint(equalTo: contentView.widthAnchor, constant: -32),
+      // The whole column, so the first face starts at the page margin as every row's art does.
+      avatar.widthAnchor.constraint(equalTo: contentView.widthAnchor),
       avatar.heightAnchor.constraint(equalTo: avatar.widthAnchor),
       text.topAnchor.constraint(equalTo: avatar.bottomAnchor, constant: 10),
       text.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -363,6 +364,9 @@ final class TVUIKitPersonCell: UICollectionViewCell {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    // The avatar is laid out in the content view's own pass, after this one: without it the
+    // width was still zero here, and the photo stayed a square until the next layout.
+    contentView.layoutIfNeeded()
     let diameter = avatar.bounds.width
     guard diameter > 1 else { return }
     avatar.layer.cornerRadius = diameter / 2
