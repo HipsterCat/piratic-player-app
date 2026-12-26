@@ -79,6 +79,7 @@ struct MediaItemTVPage: View {
   private var input: MediaItemTVSections.Input {
     .init(mediaItem: model.hero.mediaItem,
           metadata: model.hero.externalMetadata,
+          criticReviews: model.extras.criticReviews.reviews,
           likeCount: model.hero.likeCount,
           dislikeCount: model.hero.dislikeCount,
           myVote: model.hero.myVote,
@@ -130,6 +131,10 @@ struct MediaItemTVPage: View {
       if kinoPubLaunching != launching { kinoPubLaunching = launching }
     }
     .onDisappear { cancelLaunch() }
+    .task(id: RatingsAndReviews.criticsIMDb(of: model.hero.mediaItem, metadata: model.hero.externalMetadata)) {
+      guard FeatureFlags.ratingsSummaryCards else { return }
+      await model.loadCriticReviews(from: appContext.reviewPager)
+    }
     .infoPopup(popupTitle, isPresented: popupBinding) { popupContent }
 #if DEBUG
     // `-PIRATICOpenTMDB movie/<id>:<year>:<name> -PIRATICOpenSpecPopup box-office`: that

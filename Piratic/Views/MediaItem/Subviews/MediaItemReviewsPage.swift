@@ -620,6 +620,7 @@ final class ReviewFeed {
 
   init(payload: RatingsAndReviews) {
     self.payload = payload
+    critics = payload.criticReviews
     mix()
   }
 
@@ -829,6 +830,20 @@ private extension Review {
 }
 #endif
 
+/// The reviews on the title page, beside the viewers' and the critics' cards.
+enum TitleReviewRail {
+  static let limit = 10
+
+  /// Critics whose publication has a logo first (Sasha, 2026-12-26), then the viewers; the
+  /// other critics only where there is room left.
+  static func reviews(critics: [Review], viewers: [Review]) -> [Review] {
+    let marked = critics.filter(\.hasPublicationLogo)
+    let named = critics.filter { !$0.hasPublicationLogo }
+    var seen: Set<String> = []
+    return Array((marked + viewers + named).filter { seen.insert($0.id).inserted }.prefix(limit))
+  }
+}
+
 extension RatingsAndReviews {
   /// Where a source's reviews page on from. Nil: what came is all it gives.
   func feed(for key: ReviewSourceKey) -> ReviewPager.Feed? {
@@ -854,8 +869,14 @@ extension RatingsAndReviews {
   var hasKinopoiskReviews: Bool { reviews.contains { ReviewSourceKey($0).id == nil } }
 
   /// The IMDb id to ask the critics' reviews by; nil: no critics' page is known.
-  var criticsIMDb: String? {
-    guard externalRatings.contains(where: { $0.kind == .metacritic || $0.kind == .rottenTomatoes }) else { return nil }
+  var criticsIMDb: String? { Self.criticsIMDb(of: item, ratings: externalRatings, linkedIMDb: linkedIMDb) }
+
+  static func criticsIMDb(of item: MediaItem, metadata: TitleMetadata) -> String? {
+    criticsIMDb(of: item, ratings: metadata.externalRatings, linkedIMDb: metadata.linkedIMDb)
+  }
+
+  private static func criticsIMDb(of item: MediaItem, ratings: [ExternalRating], linkedIMDb: String?) -> String? {
+    guard ratings.contains(where: { $0.kind == .metacritic || $0.kind == .rottenTomatoes }) else { return nil }
     return item.imdb.flatMap { $0 > 0 ? TMDBIDFormatter.imdbString(from: $0) : nil } ?? linkedIMDb
   }
 
@@ -868,8 +889,10 @@ extension RatingsAndReviews {
     }
   }
 
-  /// The critics' reviews, for a title Metacritic or Rotten Tomatoes has a page for.
+  /// The critics' reviews, for a title Metacritic or Rotten Tomatoes has a page for: the title
+  /// page's when it has them already.
   func criticReviews(from pager: ReviewPager) async -> [Review] {
+    guard criticReviews.isEmpty else { return criticReviews }
     guard let imdb = criticsIMDb else { return [] }
     return await pager.criticReviews(imdb: imdb, isSeries: item.isSeries, kinopubID: item.id)
   }

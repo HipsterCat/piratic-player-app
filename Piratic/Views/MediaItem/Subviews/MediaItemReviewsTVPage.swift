@@ -34,6 +34,7 @@ struct MediaItemReviewsTVPage: View {
 
   init(payload: RatingsAndReviews) {
     opened = payload
+    _criticReviews = State(initialValue: payload.criticReviews)
   }
 
   var body: some View {

@@ -670,8 +670,8 @@ extension RatingSources {
     }
   }
 
-  /// Both cards. `rowLimit` folds a long list's tail into one row of marks (the rail); nil
-  /// lists every source (the page). `reviewCount`: the viewers' reviews the page counts, once
+  /// Both cards. `rowLimit` folds the viewers' long tail into one row of marks and keeps the
+  /// critics to three (the rail); nil lists every source (the page). `reviewCount`: the viewers' reviews the page counts, once
   /// it has read more than the metadata carries.
   static func summaries(for mediaItem: MediaItem,
                         metadata: TitleMetadata,
@@ -755,8 +755,16 @@ extension RatingSources {
                         title: "MediaItem_SummaryCritics".localized,
                         subtitle: reviews > 0 ? reviewsLine(reviews) : nil,
                         score: score,
-                        rows: rows(critics, peak: peak, rowLimit: rowLimit),
+                        rows: rows(rowLimit == nil ? critics : railCritics(critics), peak: peak, rowLimit: nil),
                         tones: tones)
+  }
+
+  /// The critics the title page's card lists: three at most. Roger Ebert and film.ru's
+  /// reviewers only make up the number (Sasha, 2026-12-26); the ratings page lists them all,
+  /// and the card's score is still everyone's, the same as there.
+  private static func railCritics(_ critics: [Score]) -> [Score] {
+    func fillsIn(_ score: Score) -> Bool { score.logo == .rogerEbert || score.logo == .filmRuCritics }
+    return Array((critics.filter { !fillsIn($0) } + critics.filter(fillsIn)).prefix(3))
   }
 
   private static func reviewsLine(_ count: Int) -> String {
@@ -3684,12 +3692,15 @@ struct MediaItemRatingsAndReviewsSection: View {
   var tabDestination: ((RatingsTab) -> any Hashable)? = nil
   /// A series' scores episode by episode, for the card with their chart.
   var episodeScores: EpisodeScores? = nil
+  /// What the critics wrote, once `loadCriticReviews` has it.
+  var criticReviews: [Review] = []
+  var loadCriticReviews: () async -> Void = {}
   @State private var selectedReview: Review?
   @State private var episodeBoard: EpisodeScores.Loaded?
   @Environment(\.appContext) private var appContext
 
   private var reviews: [Review] { externalMetadata.reviews }
-  private var visible: [Review] { Array(reviews.prefix(Self.limit)) }
+  private var visible: [Review] { TitleReviewRail.reviews(critics: criticReviews, viewers: reviews) }
 
   private var hasRatings: Bool {
     !RatingSources.scores(for: mediaItem,
@@ -3713,6 +3724,10 @@ struct MediaItemRatingsAndReviewsSection: View {
       }
     }
     .mediaReviewSheet($selectedReview, item: mediaItem)
+    .task(id: RatingsAndReviews.criticsIMDb(of: mediaItem, metadata: externalMetadata)) {
+      guard FeatureFlags.ratingsSummaryCards else { return }
+      await loadCriticReviews()
+    }
     .task(id: episodeScores?.loadKey) {
       guard let episodeScores, FeatureFlags.ratingsSummaryCards else { return }
       let loaded = await episodeScores.load(from: appContext.metadataService)
@@ -3811,8 +3826,6 @@ struct MediaItemRatingsAndReviewsSection: View {
       }
     }
   }
-
-  static let limit = 10
 }
 
 /// «Кассовые сборы» in the dress of the viewers' card (Sasha's mock-ups, 2026-11-30): the
