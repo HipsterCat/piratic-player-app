@@ -205,7 +205,7 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   public var overPictureURL: URL?
   /// Set, the tile is a programme on a channel.
   public var broadcast: Broadcast?
-  /// A heading over the tile that opens a group in a rail: the day of a channel's guide.
+  /// The tile opens a group in a rail, under this heading: the day of a channel's guide.
   public var groupHeading: String?
 
   /// What a programme's tile says over its picture, as the Mac's channel tile does.
@@ -850,12 +850,60 @@ public final class TVUIKitMediaItemRailController: UIViewController {
   /// loads on focus" question has measurements behind it rather than screenshots.
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
+    syncHeadings()
     FocusLog.railGeometry(collectionView, section: "wide-rail")
     // `apply` comes before the view has a width, where the scroll to the entry is a no-op;
     // the first pass with one is where the rail can first stand on it.
     if !hasParkedOnEntry, entryItemID != nil, collectionView.bounds.width > 1 {
       hasParkedOnEntry = true
       scrollToEntry(animated: false)
+    }
+  }
+
+  /// `TVUIKitMediaItem.groupHeading`s, and the item each stands over.
+  private var headings: [(label: UILabel, index: Int)] = []
+
+  private func syncHeadings() {
+    let named = items.indices.filter { items[$0].groupHeading != nil }
+    guard !named.isEmpty || !headings.isEmpty else { return }
+    while headings.count > named.count { headings.removeLast().label.removeFromSuperview() }
+    while headings.count < named.count {
+      let label = UILabel()
+      label.adjustsFontForContentSizeCategory = true
+      label.font = .preferredFont(forTextStyle: .caption2)
+      label.textColor = .label
+      collectionView.addSubview(label)
+      headings.append((label, 0))
+    }
+    for (slot, index) in named.enumerated() {
+      headings[slot].index = index
+      headings[slot].label.text = items[index].groupHeading
+    }
+    // The frames of the items as they are now.
+    collectionView.layoutIfNeeded()
+    placeHeadings()
+  }
+
+  /// Each over the first tile of its group, clear of the room a focused picture grows into.
+  /// A group scrolled past the margin keeps its heading there until the next one pushes it out.
+  private func placeHeadings() {
+    guard !headings.isEmpty else { return }
+    let layout = collectionView.collectionViewLayout
+    let frames = headings.map { layout.layoutAttributesForItem(at: IndexPath(item: $0.index, section: 0))?.frame }
+    for (slot, heading) in headings.enumerated() {
+      guard let frame = frames[slot] else {
+        heading.label.isHidden = true
+        continue
+      }
+      let size = heading.label.intrinsicContentSize
+      var x = max(frame.minX, collectionView.contentOffset.x + contentInset)
+      if slot + 1 < frames.count, let next = frames[slot + 1] {
+        x = min(x, next.minX - TVHIGGrid.gutter - size.width)
+      }
+      heading.label.isHidden = false
+      heading.label.frame = CGRect(x: x, y: frame.minY - TVHIGGrid.focusRoom(cardHeight: frame.height)
+                                     - TVPageCellMetrics.stillTextGap - size.height,
+                                   width: size.width, height: size.height)
     }
   }
 
@@ -987,6 +1035,7 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     guard prefixMatches, collectionView.window != nil else {
       items = next
       reloadKeepingFocus()
+      syncHeadings()
       return
     }
     let changed = (0..<previous.count).compactMap { index -> IndexPath? in
@@ -1007,6 +1056,7 @@ public final class TVUIKitMediaItemRailController: UIViewController {
       guard let cell = collectionView.cellForItem(at: path) else { continue }
       configure(cell, at: path)
     }
+    syncHeadings()
   }
 
   private func reloadKeepingFocus() {
@@ -1113,6 +1163,7 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSourcePrefetching 
 
 extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollectionViewDelegate {
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
+    placeHeadings()
     guard reportsSeasonScroll, scrollView === collectionView else { return }
     PerfSignpost.noteSeasonScroll("rail")
   }
@@ -1294,8 +1345,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// `TVUIKitMediaItem.overPictureURL`, once loaded.
   private var overPicture: UIImage?
   private var overPictureTask: Task<Void, Never>?
-  /// `TVUIKitMediaItem.groupHeading`, over the cell.
-  private var headingLabel: UILabel?
   /// Appearance › Covers the fan on this cell was drawn (or is loading) for.
   private var fanLanguage: String?
   /// The fan on show has every cover (`TVUIKitCollectionFan.Pair.complete`).
@@ -1353,7 +1402,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     isSkeleton = true
     item = nil
     ownCaption?.isHidden = true
-    headingLabel?.isHidden = true
     accessibilityIdentifier = nil
     accessibilityLabel = nil
     updateConfiguration(using: configurationState)
@@ -1393,7 +1441,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     accessibilityLabel = [item.caption, item.showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : nil,
                           item.timeLabel, item.spokenDetail ?? item.detail].compactMap { $0 }.joined(separator: ", ")
     applyOwnCaption(for: item, replacing: hadCaptionOnFocus == captionOnFocus ? previous : nil)
-    applyHeading(item.groupHeading)
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     loadOverPicture(for: item)
@@ -1776,32 +1823,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     caption.startScrolling()
   }
 
-  private func applyHeading(_ text: String?) {
-    guard let text else {
-      headingLabel?.isHidden = true
-      return
-    }
-    let label = headingLabel ?? UILabel()
-    if label.superview == nil {
-      label.adjustsFontForContentSizeCategory = true
-      label.font = .preferredFont(forTextStyle: .caption2)
-      label.textColor = .label
-      addSubview(label)
-      headingLabel = label
-    }
-    label.isHidden = false
-    label.text = text
-    placeHeading()
-  }
-
-  /// Over the room the focused picture grows into, so the focus never covers it.
-  private func placeHeading() {
-    guard let headingLabel, !headingLabel.isHidden else { return }
-    let size = headingLabel.intrinsicContentSize
-    headingLabel.frame = CGRect(x: 0, y: -(focusDrop + TVPageCellMetrics.stillTextGap + size.height),
-                                width: size.width, height: size.height)
-  }
-
   /// `bounds` and `center`, not `frame`: the caption carries a transform while focused.
   private func placeOwnCaption() {
     guard let ownCaption, !ownCaption.isHidden else { return }
@@ -1816,7 +1837,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   override func layoutSubviews() {
     super.layoutSubviews()
     placeOwnCaption()
-    placeHeading()
     let width = contentView.bounds.width
     if abs(width - captionWidth) > 0.5 {
       captionWidth = width
@@ -2010,7 +2030,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusArtwork = nil
     focusLoadedFor = nil
     dropOverPicture()
-    headingLabel?.isHidden = true
     fanLanguage = nil
     fanComplete = true
     brandStyle = nil

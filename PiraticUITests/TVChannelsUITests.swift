@@ -286,12 +286,15 @@ final class TVChannelsUITests: XCTestCase {
     XCTAssertTrue(tile.exists, "Down did not reach the schedule: \(focusedDescription)")
     for _ in 0..<4 { tap(.right) }
     try shoot("tabs-3-schedule-scrolled")
-    for _ in 0..<12 {
-      XCUIRemote.shared.press(.right)
-      Thread.sleep(forTimeInterval: 0.4)
+    // The day in sight stays named: a heading at the margin through its whole day.
+    for step in 1...4 {
+      for _ in 0..<5 {
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 0.4)
+      }
+      Thread.sleep(forTimeInterval: 1.5)
+      try shoot("tabs-4-schedule-later-\(step)")
     }
-    Thread.sleep(forTimeInterval: 2)
-    try shoot("tabs-4-schedule-later")
     tap(.up)
     tap(.right)
     try shoot("tabs-5-channels")
