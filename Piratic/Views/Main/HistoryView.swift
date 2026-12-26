@@ -451,17 +451,15 @@ struct HistoryView: View {
     }
   }
 
-  /// Episodes of one season watched in a row as one card, the newest play's: its date, its
-  /// episode for Play, its id, so older pages joining the run leave the card where it is
-  /// (Apple TV, Sasha, 2026-12-26). Another title in between starts a new card.
+  /// A season's episodes as one card, the newest play's: its date, its episode for Play, its
+  /// id, so older plays from later pages leave the card where it is (Apple TV, Sasha,
+  /// 2026-12-26). What was watched in between does not split it. Newest first in, and out.
   nonisolated static func joiningSeasons(_ cards: [MediaCard]) -> [MediaCard] {
-    var joined: [MediaCard] = []
-    for card in cards {
-      if let last = joined.last, let season = card.season,
-         last.season == season, last.itemID == card.itemID { continue }
-      joined.append(card)
+    var seen: [Int: Set<Int>] = [:]
+    return cards.filter { card in
+      guard let season = card.season else { return true }
+      return seen[card.itemID, default: []].insert(season).inserted
     }
-    return joined
   }
 
   /// Unique per *play*, and stable across refetches so cards don't lose identity mid

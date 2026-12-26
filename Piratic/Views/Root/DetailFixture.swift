@@ -1137,7 +1137,7 @@ enum LibraryFixture {
   }
 
   /// History: episodes of the followed series, six of one in a row, a few hours apart, twenty
-  /// to a page over three pages: runs that go on past the end of a page.
+  /// to a page over three pages: seasons that go on past the end of a page.
   static func history(page: Int) -> HistoryData {
     let perPage = 20, pages = 3
     let now = Int(Date().timeIntervalSince1970)

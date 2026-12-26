@@ -399,14 +399,14 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertNil(card.overlayLabel)
   }
 
-  func testEpisodesOfASeasonInARowJoinIntoTheNewestPlay() {
+  func testEpisodesOfASeasonJoinIntoTheNewestPlay() {
     func play(_ id: Int, _ item: Int, season: Int?) -> MediaCard {
       MediaCard(id: id, posterURL: "", title: "\(id)", itemID: item, season: season, isSeries: season != nil)
     }
     let cards = [play(1, 10, season: 5), play(2, 10, season: 5), play(3, 10, season: 4),
                  play(4, 20, season: nil), play(5, 20, season: nil),
                  play(6, 10, season: 4), play(7, 30, season: 4)]
-    XCTAssertEqual(HistoryView.joiningSeasons(cards).map(\.id), [1, 3, 4, 5, 6, 7])
+    XCTAssertEqual(HistoryView.joiningSeasons(cards).map(\.id), [1, 3, 4, 5, 7])
   }
 
 #if os(tvOS)
@@ -425,9 +425,10 @@ final class LibrarySectionCardsTests: XCTestCase {
     let service = VideoContentServiceMock(history: { page in
       let entries = (0..<2).map { offset -> HistoryEntry in
         let index = (page - 1) * 2 + offset
-        let isLast = page == 6
-        return HistoryEntry(item: .init(id: isLast ? 2 : 1, type: "serial", title: isLast ? "B" : "A"),
-                            media: .init(id: 100 + index, number: 20 - index, snumber: 1),
+        // A film between two halves of the season, and another series on the last page.
+        let isFilm = index == 1, isLast = page == 6
+        return HistoryEntry(item: .init(id: isFilm ? 3 : isLast ? 2 : 1, type: isFilm ? "movie" : "serial", title: "A"),
+                            media: .init(id: 100 + index, number: isFilm ? 1 : 20 - index, snumber: isFilm ? nil : 1),
                             time: 60, lastSeen: 1_700_000_000 - index * 3_600)
       }
       return HistoryData.mock(data: entries, pagination: Pagination(total: 6, current: page, perpage: 2))
@@ -438,13 +439,13 @@ final class LibrarySectionCardsTests: XCTestCase {
     let catalog = LibrarySectionCatalog(contentService: service, authState: Self.authorized(),
                                         errorHandler: ErrorHandler(), store: store)
     await catalog.activate(.history)
-    let first = try XCTUnwrap(catalog.cards.first)
-    XCTAssertEqual(catalog.cards.count, 1)
+    let first = try XCTUnwrap(catalog.cards.first), last = try XCTUnwrap(catalog.cards.last)
+    XCTAssertEqual(catalog.cards.map(\.itemID), [1, 3])
     XCTAssertEqual(first.video, 20)
 
-    catalog.loadMoreContent(after: first)
-    for _ in 0..<100 where catalog.cards.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
-    XCTAssertEqual(catalog.cards.map(\.itemID), [1, 2])
+    catalog.loadMoreContent(after: last)
+    for _ in 0..<100 where catalog.cards.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(catalog.cards.map(\.itemID), [1, 3, 2])
     XCTAssertEqual(catalog.cards.first?.id, first.id)
     XCTAssertFalse(catalog.hasMorePages)
   }

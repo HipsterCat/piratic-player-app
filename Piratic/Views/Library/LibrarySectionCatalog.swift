@@ -261,8 +261,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     loadError = nil
   }
 
-  /// History on Apple TV: a season's episodes in a row are one card (`joiningSeasons`).
-  /// Joined here, over every page loaded, because a run can go on past the end of a page.
+  /// History on Apple TV: a season's episodes are one card (`joiningSeasons`). Joined
+  /// here, over every page loaded, because a season can go on past the end of a page.
   private var joinsSeasons: Bool {
 #if os(tvOS)
     section == .history
@@ -496,13 +496,13 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         paginationFailed = false
         publishCards()
 
-        // A page that went whole into the last season's card shows nothing new either.
+        // A page that went whole into seasons already listed shows nothing new either.
         let joinedWhole = joinsSeasons && !fresh.isEmpty && cards.count == shownBefore
         guard fresh.isEmpty || joinedWhole else { return }
         // Nothing new, and the threshold card is unchanged — no further `onAppear`
         // will fire, so the grid would sit there looking finished. Walk forward
         // ourselves rather than stalling.
-        // A long run of one season is progress, not a dead end, unless a chip hides it.
+        // More of the same seasons is progress, not a dead end, unless a chip hides it.
         if !joinedWhole || filter.hasActiveFilters { barren += 1 }
         guard barren < Self.emptyPageBudget,
               let pagination, pagination.current < pagination.total else { return }
