@@ -73,6 +73,38 @@ final class TVSearchLayoutUITests: XCTestCase {
     XCTAssertLessThan(elapsed, 3, "Search tab first chrome took \(elapsed)s")
   }
 
+  /// Search opened from another tab, and opened again: the page stands where a launch on Search
+  /// puts it, and nothing of it is faded out. The top fade kept the line it was given before the
+  /// page reached the window's edge, 398 pt too low: an empty band, and the first row of posters
+  /// cut to its bottom strip (Sasha, 2026-12-26). Frames were right all along, so the test looks
+  /// at the picture.
+  func testResultsAreWholeWhenSearchIsOpenedAgainFromAnotherTab() throws {
+    let direct = launch(gridKeyboard: true)
+    let resting = direct.buttons["piratic.chip.sort"].frame.minY
+    direct.terminate()
+
+    let app = launch(gridKeyboard: true, startOnWatchNow: true)
+    let sort = app.buttons["piratic.chip.sort"]
+    for visit in 1...3 {
+      press(.left, wait: 0.2)
+      XCTAssertTrue(sort.waitForExistence(timeout: 5), "visit \(visit): no filter row")
+      Thread.sleep(forTimeInterval: 1)
+      try shoot(app, name: "from-another-tab-\(visit)")
+      XCTAssertEqual(sort.frame.minY, resting, accuracy: 2, "visit \(visit): the first row moved")
+      XCTAssertGreaterThan(try contrast(in: sort.frame, of: app), 0.3, "visit \(visit): the filter row is faded out")
+      if visit < 3 { press(.right, wait: 1) }
+    }
+
+    for _ in 0..<8 where focusedPoster(in: app) == nil { press(.down, wait: 1) }
+    let id = try XCTUnwrap(focusedPoster(in: app), "never reached the posters\n\(focusDescription(app))")
+    try shoot(app, name: "from-another-tab-poster")
+    let card = app.collectionViews["piratic.page.search"].cells[id].frame
+    XCTAssertGreaterThanOrEqual(card.minY, app.frame.height * 396 / 1080, "the focused card is under the fade \(card)")
+    // Its upper third with a little of the page beside it: the card's edge at the least.
+    let top = CGRect(x: card.minX - 20, y: card.minY + 20, width: card.width, height: card.height / 3)
+    XCTAssertGreaterThan(try contrast(in: top, of: app), 0.12, "the focused card's top is faded out")
+  }
+
   /// «Grid keyboard always visible» off. Focus below the keyboard: the grid keyboard slides
   /// away and the page takes the screen's width, as in Apple's apps. Down from the suggestions lands on the filter row
   /// (Genre), not a poster; the keyboard is already gone there. Left from the first column
@@ -388,6 +420,21 @@ final class TVSearchLayoutUITests: XCTestCase {
                   "search results never appeared")
     Thread.sleep(forTimeInterval: 1.5)
     return app
+  }
+
+  /// The lightest pixel less the darkest one in `rect` of the screen, 0…1. The bare page is a
+  /// soft gradient, a few hundredths.
+  private func contrast(in rect: CGRect, of app: XCUIApplication) throws -> Double {
+    let image = try XCTUnwrap(app.screenshot().image.cgImage)
+    let scale = CGFloat(image.width) / app.frame.width
+    let area = rect.intersection(app.frame).applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+    let crop = try XCTUnwrap(image.cropping(to: area), "nothing on screen at \(rect)")
+    var pixels = [UInt8](repeating: 0, count: crop.width * crop.height)
+    let context = try XCTUnwrap(CGContext(data: &pixels, width: crop.width, height: crop.height, bitsPerComponent: 8,
+                                          bytesPerRow: crop.width, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.none.rawValue))
+    context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+    return Double((pixels.max() ?? 0) - (pixels.min() ?? 0)) / 255
   }
 
   /// The box the on-screen result cells fill.
