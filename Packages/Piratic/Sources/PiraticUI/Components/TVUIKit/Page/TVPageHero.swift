@@ -709,6 +709,7 @@ final class TVPageHeroCell: UICollectionViewCell {
   /// has focus, so Left / Right move between the buttons.
   private let entryGuide = UIFocusGuide()
   private weak var lastButton: UIButton?
+  private var restingFills: [TVRestingFill] = []
   private let timer = UIPageControlTimerProgress(preferredDuration: TVPageHeroCarousel.dwell)
 
   private var leading: NSLayoutConstraint!
@@ -1270,7 +1271,9 @@ final class TVPageHeroCell: UICollectionViewCell {
     // its own bounds: back from the player, with «Продолжить …» and the bar, the row kept
     // 43 pt it no longer needed and stretched Bookmark into a capsule (round 15).
     play.titleLineBreakMode = .byTruncatingTail
-    playButton.configuration = TVHeroButtonStyle.sized(play)
+    play = TVHeroButtonStyle.sized(play)
+    playLeadingInset = play.contentInsets.leading
+    playButton.configuration = play
     playButton.accessibilityIdentifier = "piratic.hero.play"
     playButton.addAction(UIAction { [weak self] _ in
       guard let self, let feature = self.shownFeature else { return }
@@ -1326,6 +1329,8 @@ final class TVPageHeroCell: UICollectionViewCell {
     next.cornerStyle = .capsule
     nextButton.configuration = TVHeroButtonStyle.sized(next, circle: true)
     nextButton.accessibilityIdentifier = "piratic.hero.next"
+    // On a light page with no picture; over a picture the cell is dark (`setOverPicture`).
+    restingFills = [playButton, bookmarkButton, detailsButton, nextButton].map { TVRestingFill($0) }
     nextButton.addAction(UIAction { [weak self] _ in
       self?.carousel?.step(1)
     }, for: .primaryActionTriggered)
@@ -1376,6 +1381,8 @@ final class TVPageHeroCell: UICollectionViewCell {
   private var playGlyph = "play.fill"
   private var playProgress: Double?
   private var paintedPlayFont: UIFont?
+  /// Play's own inset, before its glyph is centred in the slot.
+  private var playLeadingInset: CGFloat = 0
 
   /// Play says what the detail page's Play says (`MediaActionCatalog.play`): «Смотреть»,
   /// «Ещё 12 мин» with its bar, «S2E3», Replay's glyph. Plain Play until the title's
@@ -1422,7 +1429,11 @@ final class TVPageHeroCell: UICollectionViewCell {
   private func paintPlayImage() {
     paintedPlayFont = playButton.titleLabel?.font
     let symbol = UIImage(systemName: playGlyph, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
-    playButton.configuration?.image = TVHeroButtonStyle.image(symbol, withBar: playProgress)
+    guard var config = playButton.configuration else { return }
+    let look = MediaActionAppearance(id: .play, chrome: .playPill, systemImage: playGlyph,
+                                     progress: playProgress, accessibilityLabel: "")
+    TVHeroButtonStyle.setGlyph(symbol, of: look, leading: playLeadingInset, in: &config)
+    playButton.configuration = config
   }
 
   private var appliedLabels: TVPageHero.Labels?

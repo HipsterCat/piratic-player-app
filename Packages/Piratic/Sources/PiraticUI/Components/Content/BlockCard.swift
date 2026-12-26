@@ -342,8 +342,14 @@ public struct BlockRail<Content: View>: View {
   }
 }
 
+public extension View {
+  /// The capsules' shadow for a page that lays them out in lines (`MediaCapsuleLink`).
+  func capsuleShadow() -> some View { modifier(SharedCapsuleShadow(isOn: true)) }
+}
+
 /// One shadow for the whole rail, so a capsule's never falls on its neighbour. Under the
-/// paging arrows' fade, which takes the shadow away together with the capsules.
+/// paging arrows' fade, which takes the shadow away together with the capsules. Wide and
+/// faint in the light (Sasha, 2026-12-26).
 private struct SharedCapsuleShadow: ViewModifier {
   let isOn: Bool
   @Environment(\.colorScheme) private var colorScheme
@@ -352,7 +358,8 @@ private struct SharedCapsuleShadow: ViewModifier {
     if isOn {
       content
         .compositingGroup()
-        .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.16), radius: 6, y: 2)
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.45 : 0.1), radius: colorScheme == .dark ? 6 : 14,
+                y: colorScheme == .dark ? 2 : 4)
     } else {
       content
     }
@@ -377,12 +384,17 @@ public enum BlockMetrics {
   public static let spacing: CGFloat = 12
   public static let textCardWidth: CGFloat = 340
   public static let textCardHeight: CGFloat = 190
+  /// A review beside another on the ratings page: a title, four lines of text and the footer. Most reviews
+  /// are short, and a taller card stood half empty (Sasha, 2026-12-26).
+  public static let reviewCardHeight: CGFloat = 152
 #else
   public static let cornerRadius: CGFloat = 14
   public static let padding: CGFloat = 14
   public static let spacing: CGFloat = 10
   public static let textCardWidth: CGFloat = 300
   public static let textCardHeight: CGFloat = 190
+  /// As on the Mac: a title, four lines of text and the footer.
+  public static let reviewCardHeight: CGFloat = 172
 #endif
 
   public static var shape: RoundedRectangle {

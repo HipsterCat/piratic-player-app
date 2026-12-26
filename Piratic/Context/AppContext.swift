@@ -500,23 +500,30 @@ struct AppContext: AppContextProtocol {
 }
 
 #if DEBUG
-/// `-PIRATICFailAPIHost <host>[,<host>…][:502]`: those hosts are unreachable, or answer
-/// with that status. `kino.watch` matches `kino.watch/api`.
+/// `-PIRATICFailAPIHost <host>[,<host>…][:502|:hang]`: those hosts are unreachable, or answer
+/// with that status, or never answer (a blocked network; the request's own timeout ends it).
+/// `kino.watch` matches `kino.watch/api`.
 private final class FailingAPIHostSession: URLSessionProtocol {
   private let hosts: Set<String>
   private let status: Int?
+  private let hangs: Bool
   private let wrapped: URLSessionProtocol
 
   init(spec: String, wrapped: URLSessionProtocol) {
     let parts = spec.split(separator: ":", maxSplits: 1).map(String.init)
     hosts = Set(parts[0].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
     status = parts.count > 1 ? Int(parts[1]) : nil
+    hangs = parts.last == "hang"
     self.wrapped = wrapped
   }
 
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     guard let url = request.url, let host = url.host, hosts.contains(host) else {
       return try await wrapped.data(for: request)
+    }
+    if hangs {
+      try await Task.sleep(for: .seconds(request.timeoutInterval))
+      throw APIClientError.networkError(URLError(.timedOut))
     }
     try await Task.sleep(for: .milliseconds(150))
     if let status, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) {

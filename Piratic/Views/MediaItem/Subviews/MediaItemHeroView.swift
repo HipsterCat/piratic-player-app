@@ -1088,7 +1088,11 @@ struct HeroTrailerToolbar: ViewModifier {
 #endif
     return content.toolbar {
       if trailer.isShowing || trailer.isReloading, phase.isHeroOnScreen {
+#if os(macOS)
+        HeroTrailerButtons(trailer: trailer, showsSound: showsSound, isOverDarkGlass: phase.isToolbarGlassDark)
+#else
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
+#endif
       }
     }
   }
@@ -1101,6 +1105,10 @@ struct HeroTrailerButtons: ToolbarContent {
   /// Home on iOS: beside the hero's Settings gear (`.topBarTrailing`), which stays the
   /// last item in every case (Sasha, 2026-12-02); `.primaryAction` went to its right.
   var placement: ToolbarItemPlacement = .primaryAction
+#if os(macOS)
+  /// The page's toolbar glass is dark (`MacDarkToolbarGlass`): the glyphs draw for it.
+  var isOverDarkGlass = false
+#endif
 
   var body: some ToolbarContent {
     // A cut with no sound track has nothing to turn on; full screen stays, a bar losing both
@@ -1112,6 +1120,9 @@ struct HeroTrailerButtons: ToolbarContent {
         } label: {
           Label(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off",
                 systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+#if os(macOS)
+            .modifier(MacGlassGlyph(isDark: isOverDarkGlass))
+#endif
         }
         .help(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off")
         .disabled(trailer.isReloading)
@@ -1126,6 +1137,7 @@ struct HeroTrailerButtons: ToolbarContent {
           .overlay {
             if trailer.isReloading { ProgressView().controlSize(.small) }
           }
+          .modifier(MacGlassGlyph(isDark: isOverDarkGlass))
 #else
         // iOS's bar takes only the image out of a label and drops what is drawn over it, so
         // there the spinner is the label; the bar keeps its button one size.

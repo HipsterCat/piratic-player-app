@@ -56,7 +56,7 @@ struct SeasonTab: Identifiable, Equatable {
     self.premiereYear = premiereYear
   }
 
-  /// «Лучшие», after the seasons. Below every other id the rail makes up.
+  /// «Лучшие», before the seasons: a star, and its word once picked. Below every other id the rail makes up.
   static let best = SeasonTab(id: -2_200_000_000, first: 0, last: 0, status: .best)
 
   /// Short localized premiere for a soon pill («29 дек. 2026»), not template «… г.».
@@ -95,6 +95,7 @@ struct SeasonTab: Identifiable, Equatable {
   /// the number is a no-break one: a trailing plain space is not measured. Nil when the
   /// selected text has no word (runs, dated soon chips).
   var selectedWord: (prefix: String, suffix: String)? {
+    if status == .best { return ("", "\u{00A0}" + label) }
     let full = selectedLabel
     guard full != label, let range = full.range(of: label) else { return nil }
     let nbsp = "\u{00A0}"
@@ -267,8 +268,14 @@ struct SeasonTabStrip<TabMenu: View>: View {
 
           if tabs.count > 1 {
             ForEach(tabs) { tab in
-              button(for: tab)
-                .id(tab.id)
+              Group {
+                if tab.status == .best, tab.id == selectedID {
+                  menuPill(for: tab)
+                } else {
+                  button(for: tab)
+                }
+              }
+              .id(tab.id)
             }
           }
         }
@@ -277,6 +284,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
         .animation(.easeOut(duration: 0.15), value: isEngaged)
         // The word «сезон» and the capsule slide together from the old pill to the new one.
         .animation(.smooth(duration: 0.35), value: selectedID)
+        .animation(.smooth(duration: 0.35), value: tabs.count)
       }
       // A focused pill grows past its own bounds; the scroll view would shave it.
       .scrollClipDisabled()
@@ -302,12 +310,38 @@ struct SeasonTabStrip<TabMenu: View>: View {
       onSelect(tab)
       markPressed()
     } label: {
-      SeasonPill(tab: tab, isSelected: isSelected, isEngaged: isEngaged, selection: selection)
+      pill(for: tab, isSelected: isSelected)
     }
     .buttonStyle(.plain)
     .contextMenu { DeferredMenuContent { tabMenu(tab) }}
     .accessibilityLabel(tab.spokenLabel)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
+  }
+
+  /// «Лучшие» once picked: pressed again, it opens the order of its episodes (Sasha,
+  /// 2026-12-26).
+  private func menuPill(for tab: SeasonTab) -> some View {
+    Menu {
+      tabMenu(tab)
+    } label: {
+      pill(for: tab, isSelected: true)
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .accessibilityLabel(tab.spokenLabel)
+    .accessibilityAddTraits(.isSelected)
+    .accessibilityIdentifier("piratic.title.bestOrder")
+  }
+
+  private func pill(for tab: SeasonTab, isSelected: Bool) -> some View {
+    SeasonPill(tab: tab, isSelected: isSelected, isEngaged: isEngaged, selection: selection,
+               name: tab.status == .best ? nil : soleSeasonName)
+  }
+
+  /// The only season beside «Лучшие» reads as it does alone («Все серии»), not «1 сезон».
+  private var soleSeasonName: String? {
+    tabs.count == 2 && tabs.contains { $0.status == .best } ? title : nil
   }
 
   /// Engaged for a moment after a press, so a tap on a phone shows the pressed line too —
@@ -346,6 +380,8 @@ struct SeasonPill: View {
   var isEngaged: Bool = false
   /// The strip's namespace: the selected capsule is one view that moves between pills.
   var selection: Namespace.ID? = nil
+  /// Said in place of the season's number.
+  var name: String? = nil
 
   @Environment(\.isFocused) private var isFocused
 
@@ -376,17 +412,28 @@ struct SeasonPill: View {
   /// own, matched across pills. Pressing «2» slides «сезон» from after «1» to after «2»; the
   /// numbers never fade, so nothing is drawn twice.
   private var morphLabel: some View {
-    let word = isSelected ? tab.selectedWord : nil
+    let word = isSelected && name == nil ? tab.selectedWord : nil
     return HStack(alignment: .firstTextBaseline, spacing: 0) {
       if let prefix = word?.prefix, !prefix.isEmpty {
         matchedWord(prefix, id: "prefix")
       }
-      Text(verbatim: tab.label)
+      if tab.status == .best {
+        Image(systemName: "star.fill")
+          .imageScale(.small)
+      } else {
+        Text(verbatim: name ?? tab.label)
+      }
       if let suffix = word?.suffix, !suffix.isEmpty {
         matchedWord(suffix, id: "suffix")
       }
       if let symbol = tab.status.symbol {
         Text(" \(Image(systemName: symbol))")
+      }
+      if tab.status == .best, isSelected {
+        Text("\u{00A0}\(Image(systemName: "arrow.up.arrow.down"))")
+          .font(SeasonTabMetrics.dateFont)
+          .foregroundStyle(.secondary)
+          .transition(.opacity)
       }
     }
   }

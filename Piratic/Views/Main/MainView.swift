@@ -120,7 +120,8 @@ struct MainView: View {
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
   private var showsSourceConnect: Bool {
-    tab == .home && !isPushed && catalog.isGuest && !sourceConnectDismissed && !heroOffersConnect
+    tab == .home && !isPushed && catalog.isGuest && authState.userState != .authorized
+      && !sourceConnectDismissed && !heroOffersConnect
   }
 
   /// The hero is up as the carousel, whose second button is the connect offer. The
@@ -262,7 +263,7 @@ struct MainView: View {
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
-      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
+      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
@@ -490,6 +491,10 @@ struct MainView: View {
           navigationState.push(Route.detailsById(card.id))
         }
       },
+      onTitleSelect: { section in
+        guard let route = homeRows.first(where: { $0.id == section.id })?.destination as? Route else { return }
+        navigationState.push(route)
+      },
       onNearEnd: { section in
         guard isUncovered else { return }
         catalog.loadMore(rowID: section.id)
@@ -612,12 +617,13 @@ struct MainView: View {
         // Poster rails — Watch Now, Movies, Series alike — name the focused cover only, like the
         // trailers' row (Sasha, 2026-12-26): that is `TVPageSection.posters`' own caption for a
         // rail. Catalog / collection / profile grids name every cover.
-        // tvOS headers are not buttons: the whole list opens from a card at the row's end, which
-        // is within a few flicks.
-        let isCommon = HomeMix.allCases.contains { $0.rowID == row.id }
+        let isCommon = HomeFeedTV.showsAllAtRowEnd && HomeMix.allCases.contains { $0.rowID == row.id }
         let posters = TVPageSection.posters(id: row.id, title: row.title, count: row.count,
                                             cards: isCommon ? Array(row.cards.prefix(Self.commonRowLength)) : row.cards)
         result.append(isCommon ? posters.appending(Self.showAllTile) : posters)
+      }
+      if HomeFeedTV.opensWhole(row), result.last?.id == row.id {
+        result[result.count - 1] = result[result.count - 1].openingWhole()
       }
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }
@@ -1238,6 +1244,13 @@ private struct HeroNavigationChrome: ViewModifier {
 @Observable
 final class HomeHeroPhase {
   var isUnderBar = true
+#if os(macOS)
+  /// As on the title page (`MediaItemHeroPhase.toolbarGlassStaysSystem`).
+  var toolbarGlassStaysSystem = false
+  /// Over the hero, the toolbar's buttons stand on dark glass (`MacDarkToolbarGlass`). Its
+  /// skeleton counts: it is black too, so the glass does not turn when the picture lands.
+  var isToolbarGlassDark: Bool { isUnderBar && !toolbarGlassStaysSystem }
+#endif
 }
 
 /// The page's title, not shown over the iOS hero (Sasha, 2026-10-30). Never an empty
@@ -1268,8 +1281,16 @@ private struct PageTitle: ViewModifier {
     // The TV app's large page title; none over the hero.
     // No toolbar title or backing while the hero's picture is under the toolbar, as the
     // Apple TV app's Home; «Главная» comes in once it has scrolled away (Sasha, 2026-11-29).
+    let isGlassDark = isBlank && heroPhase.isToolbarGlassDark
     content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
                          hardEdge: isBlank, windowTitle: windowTitle)
+      // Dark glass over the picture, as on the title page (Sasha, 2026-12-26); Back /
+      // Forward and the Settings gear draw for it by the key.
+      .preference(key: MacToolbarOverDarkPageKey.self, value: isGlassDark)
+      .background {
+        MacDarkToolbarGlass(isOn: isGlassDark) { heroPhase.toolbarGlassStaysSystem = true }
+          .accessibilityHidden(true)
+      }
 #else
     // The title is always set and only taken off the bar over the hero: a blank title
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).

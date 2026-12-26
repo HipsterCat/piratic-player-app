@@ -286,7 +286,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
       }
     }
     .padding(.leading, leadingInset)
-    .padding(.trailing, headerTrailing == nil ? 0 : (pageMargins?.trailing ?? metrics.inset))
+    // A long title wraps at the page's margin, not at the screen's edge (Sasha, 2026-12-26).
+    .padding(.trailing, pageMargins?.trailing ?? metrics.inset)
 #endif
   }
 
