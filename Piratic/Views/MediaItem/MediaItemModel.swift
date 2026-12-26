@@ -4738,7 +4738,7 @@ final class MediaItemModel: PlaybackTitle {
     folderIDsContainingItem = added ? [LocalBookmarkStore.folderID] : []
     if added {
       showBookmarkBanner(BookmarkAddedBanner(itemID: mediaItemId, folderID: LocalBookmarkStore.folderID,
-                                             folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                             folderTitle: LocalBookmarkHome.title,
                                              isLocal: true))
     } else {
       showBookmarkBanner(BookmarkQuickAdd.removedBanner(itemID: mediaItemId, from: [LocalBookmarkStore.folderID]))
