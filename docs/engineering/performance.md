@@ -272,7 +272,7 @@ launch 12 `HEAD`s, second launch none.
 
 Since 2026-12-26 a title picture (`/img/{kind}/by/kinopub/{id}`) is one file whatever the day, the
 ids the asking screen knew or the edit token (`ArtworkKeptCopy.swift`). The log says `image` for a
-download, `check` for the daily `HEAD` behind a picture already drawn, `colors` for a probe. A
+download, `kept` for a file taken over from an older address, `check` for the daily `HEAD` behind a picture already drawn, `colors` for a probe. A
 second launch on the same day should show neither `image` nor `check` for pictures on disk.
 
 ## 5b. Scroll and hover drops without Instruments (`-PIRATICPerfScroll`)

@@ -1126,6 +1126,17 @@ final class ArtworkDataLoader: DataLoading, Sendable {
       }
       original(error)
     }
+    if let url = request.url, let cache = Artwork.diskCache, let kept = Artwork.adoptKeptCopy(for: url, in: cache),
+       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
+      if DebugTrace.artwork { Artwork.networkLog.debug("kept \(url.absoluteString, privacy: .public)") }
+      return MirrorLoad(task: Task {
+        didReceiveData(kept, response)
+        completion(nil)
+        // Nuke files it under its new key first.
+        try? await Task.sleep(for: .seconds(1))
+        ArtworkFreshness.checkIfDue(url)
+      })
+    }
     if DebugTrace.artwork { Artwork.networkLog.debug("image \(request.url?.absoluteString ?? "", privacy: .public)") }
     if let url = request.url, let candidates = KinoPubArtworkCDN.origins(for: url) {
       return MirrorLoad(task: Task {
@@ -1151,16 +1162,6 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           }
         }
         if !Task.isCancelled { completion(lastError) }
-      })
-    }
-    if let url = request.url, let cache = Artwork.diskCache, let kept = Artwork.adoptKeptCopy(for: url, in: cache),
-       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
-      return MirrorLoad(task: Task {
-        didReceiveData(kept, response)
-        completion(nil)
-        // Nuke files it under its new key first.
-        try? await Task.sleep(for: .seconds(1))
-        ArtworkFreshness.checkIfDue(url)
       })
     }
     let (didReceiveData, finished) = Self.notingStamps(of: request, didReceiveData, completion)
