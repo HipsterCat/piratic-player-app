@@ -521,7 +521,7 @@ struct MediaItemRatingsAndReviewsPage: View {
       emptyNote
     } else {
       ForEach(reviews) { review in
-        ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { selectedReview = review }
+        ReviewCard(review: review, width: nil, height: BlockMetrics.reviewCardHeight) { selectedReview = review }
       }
     }
   }
@@ -551,7 +551,7 @@ private struct ReviewColumns: View {
       ForEach(Array(stride(from: 0, to: reviews.count, by: Self.run)), id: \.self) { start in
         ColumnFlow(maximumColumns: maximumColumns) {
           ForEach(reviews[start..<min(start + Self.run, reviews.count)]) { review in
-            ReviewCard(review: review, width: nil, height: BlockMetrics.textCardHeight) { action(review) }
+            ReviewCard(review: review, width: nil, height: BlockMetrics.reviewCardHeight) { action(review) }
           }
         }
       }
