@@ -521,6 +521,7 @@ public struct MediaRowsView: View {
     // The 1GB decode was SwiftUI `MediaCardView` in an eager stack, not this path.
     VStack(alignment: .leading, spacing: Self.rowSpacing) {
       scrollContent
+      pageFoot
     }
 #elseif os(iOS)
     if #available(iOS 27, *) {
@@ -624,28 +625,13 @@ public struct MediaRowsView: View {
       isolatedRow(row)
         .equatable()
     }
-
-    // Not under the hero's skeleton on an empty page: there are no sections yet.
-#if os(tvOS)
-    if let onLoadMoreSections, hasLoadedRows {
-      Button(action: onLoadMoreSections) {
-        Label("Показать ещё секции", systemImage: "plus.circle")
-          .font(TypeScale.cardMeta)
-      }
-      .buttonStyle(.glass)
-      .controlSize(.large)
-      .frame(maxWidth: .infinity)
-      .pageMarginPadding(fallback: ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset)
-      .padding(.top, 8)
-    }
-#endif
   }
 
-#if !os(tvOS)
   /// Under the last shelf. The next shelves load as the page scrolls to it, instead of
   /// behind a button (Sasha, 2026-12-01). It reports being in view and out of it, and the
   /// catalog keeps loading while it is in view — an appear per batch alone missed one and
-  /// left the spinner spinning.
+  /// left the spinner spinning. Not under the hero's skeleton on an empty page: there are no
+  /// sections yet.
   @ViewBuilder
   private var pageFoot: some View {
     if onLoadMoreSections != nil || onSectionsFootVisible != nil, hasLoadedRows {
@@ -661,11 +647,12 @@ public struct MediaRowsView: View {
         })
     }
 
+#if !os(tvOS)
     if let footer {
       MediaTileShelf(row: footer, containerWidth: containerWidth)
     }
-  }
 #endif
+  }
 
 #if os(tvOS)
   private var firstCardKey: CardKey? {
@@ -1002,9 +989,8 @@ private struct HeroUnderChrome: ViewModifier {
 }
 #endif
 
-#if !os(tvOS)
 /// Tells when the page's foot comes into view and leaves it. A lazy stack makes the foot
-/// only near the viewport, so appearing is enough there; the iOS 26 stack is not lazy
+/// only near the viewport, so appearing is enough there; the iOS 26 and tvOS stacks are not lazy
 /// (`MediaRowsView.stack`), and the scroll view is asked instead.
 private struct FootInView: ViewModifier {
   let report: (Bool) -> Void
@@ -1014,7 +1000,9 @@ private struct FootInView: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-#if os(iOS)
+#if os(tvOS)
+    content.onScrollVisibilityChange(threshold: 0.01) { report($0) }
+#elseif os(iOS)
     if #available(iOS 27, *) {
       lazy(content)
     } else {
@@ -1031,7 +1019,6 @@ private struct FootInView: ViewModifier {
       .onDisappear { report(false) }
   }
 }
-#endif
 
 /// Lifts the row title on focus. The stock tvOS button styles would wrap it in a filled
 /// card, which is not how a section header reads.

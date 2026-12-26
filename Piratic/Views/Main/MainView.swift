@@ -509,13 +509,13 @@ struct MainView: View {
         guard isUncovered else { return }
         catalog.loadMore(rowID: section.id)
       },
-      onNearBottom: catalog.isHome ? {
+      onNearBottom: {
         // Out of the collection's own layout pass.
         Task {
           guard isUncovered else { return }
           catalog.loadMoreSections()
         }
-      } : nil,
+      },
       contextMenuProvider: { card in
         guard !card.opensCollection else { return [] }
         if let entries = calendarMenu(for: card) { return entries }
@@ -663,7 +663,8 @@ struct MainView: View {
                      revealsSections: true),
         ]))
       }
-    } else if !homeRows.isEmpty {
+    } else if !homeRows.isEmpty, !catalog.hasMoreSections {
+      // The end of the page: shelves that came above it would carry its focus away.
       result.append(footerActionsSection)
     }
 
@@ -727,14 +728,6 @@ struct MainView: View {
 
   private var footerActionsSection: TVPageSection {
     var chips: [TVPageChip] = []
-    if catalog.feed == nil, catalog.hasMoreSections || catalog.isRevealingSections {
-      chips.append(
-        TVPageChip(id: "footer-load-more",
-                   title: "Показать ещё секции",
-                   systemImage: "plus.circle",
-                   revealsSections: true)
-      )
-    }
     if catalog.includesWatchNowExtras {
       let excludeConcerts = sectionStore.excludeConcertsOnHome
       chips.append(

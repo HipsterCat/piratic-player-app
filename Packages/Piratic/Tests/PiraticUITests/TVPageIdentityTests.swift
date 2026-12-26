@@ -157,7 +157,7 @@ final class TVPageIdentityTests: XCTestCase {
     XCTAssertFalse(TVPageSection.onlyHeroContentChanged(from: old, to: updatedRow))
   }
 
-  /// «Показать ещё секции» leaves with the last rows it shows: focus goes to the first of
+  /// «Повторить» under a feed that got no answer leaves with the rows it brings: focus goes to the first of
   /// them, past a row still in skeletons, and nowhere when nothing came.
   func testTheFirstRevealedSectionIsTheOneThatWasNotThere() {
     let old = TVPageSection.posters(id: "old", title: "Old", cards: [card(1)])

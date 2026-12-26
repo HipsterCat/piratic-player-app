@@ -638,7 +638,17 @@ struct DetailFixtureRoot: View {
       // Under the real tab bar, as in the shipped app.
       TabView(selection: $tab) {
         Tab(value: 0) { stack } label: { Text("Watch Now") }
-        Tab(value: 1) { Color.clear } label: { Text("Movies") }
+        Tab(value: 1) {
+          if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
+            TVPage(sections: [
+              .chips(id: "filters", title: nil, chips: [TVPageChip(id: "sort", title: "Sort")]),
+              .posters(id: "browse", title: nil, flow: .grid,
+                       cards: LibraryFixtureRoot.homeShelves[1].items.compactMap(\.card))
+            ], accessibilityID: "piratic.page.catalog", onSelect: { _, _ in }, prefersFirstPosterFocus: true)
+          } else {
+            Color.clear
+          }
+        } label: { Text("Movies") }
       }
       // Settings › Navigation: the sidebar the shipped app shows (`tvSidebar`) or the bar.
       .modifier(FixtureTabStyle())
@@ -684,23 +694,42 @@ struct DetailFixtureRoot: View {
                      originalTitle: "Zhivaya kniga")
   }
 
+  @ViewBuilder private var fixtureRoot: some View {
+#if os(tvOS)
+    if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
+      TVPage(sections: LibraryFixtureRoot.homeShelves.map { $0.openingWhole() },
+             accessibilityID: "piratic.page.home",
+             onSelect: { _, _ in path.append(.details(DetailFixture.film.makeItem())) },
+             onTitleSelect: { _ in path.append(.details(DetailFixture.film.makeItem())) })
+        .ignoresSafeArea(.container, edges: .horizontal)
+    } else {
+      fixtureList
+    }
+#else
+    fixtureList
+#endif
+  }
+
+  private var fixtureList: some View {
+    VStack(alignment: .leading, spacing: 24) {
+      ForEach(DetailFixture.allCases) { fixture in
+        Button(fixture.title) {
+          path.append(.details(fixture.makeItem()))
+        }
+        .accessibilityIdentifier("piratic.fixture.\(fixture.rawValue)")
+      }
+      // `-PIRATICFixtureCardUnseen YES`: no card drawn, as from a link: the waiting page.
+      if let card = fromCard, !UserDefaults.standard.bool(forKey: "PIRATICFixtureCardUnseen") {
+        MediaCardView(card: card).frame(width: 180)
+      }
+    }
+    .padding(80)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+
   private var stack: some View {
     NavigationStack(path: pathBinding) {
-      VStack(alignment: .leading, spacing: 24) {
-        ForEach(DetailFixture.allCases) { fixture in
-          Button(fixture.title) {
-            path.append(.details(fixture.makeItem()))
-          }
-          .accessibilityIdentifier("piratic.fixture.\(fixture.rawValue)")
-        }
-        // `-PIRATICFixtureCardUnseen YES`: no card drawn, as from a link: the waiting page.
-        if let card = fromCard, !UserDefaults.standard.bool(forKey: "PIRATICFixtureCardUnseen") {
-          MediaCardView(card: card).frame(width: 180)
-        }
-      }
-      .padding(80)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .appRouteDestinations(zoom: zoom)
+      fixtureRoot.appRouteDestinations(zoom: zoom)
     }
     // What a card's Play has to ask (`-PIRATICFixtureCard`).
     .mediaCardNewFolderAlert(cardMenu)
@@ -718,7 +747,8 @@ struct DetailFixtureRoot: View {
       }
     }
     .task {
-      guard path.isEmpty, let start = DetailFixture.launched else { return }
+      guard !UserDefaults.standard.bool(forKey: "PIRATICHomeShelves"),
+            path.isEmpty, let start = DetailFixture.launched else { return }
       // `-PIRATICFixtureCard YES`: Play on the title's card, by the card's own road.
       if DebugLaunch.fixtureCard {
         let item = start.makeItem()
@@ -1198,7 +1228,7 @@ struct LibraryFixtureRoot: View {
 
 #if os(tvOS)
   /// Home's TVPage with deterministic artwork and no account or network.
-  private static let homeShelves: [TVPageSection] = {
+  fileprivate static let homeShelves: [TVPageSection] = {
     let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]
     return ["Продолжить", "Новинки", "Недавно добавленные", "Недавно обновлённые"].enumerated().map { row, title in
       let cards = names.indices.map { index -> MediaCard in

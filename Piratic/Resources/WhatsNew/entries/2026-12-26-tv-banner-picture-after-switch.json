@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": [
+    "Картинка первого фильма в баннере не пропадает при смене вкладок на боковое меню"
+  ],
+  "en": [
+    "The banner's first title keeps its picture when you switch from the tab bar to the sidebar"
+  ]
+}

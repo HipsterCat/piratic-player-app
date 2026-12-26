@@ -439,7 +439,7 @@ enum MediaItemTVSections {
     }
     return [.strip(id: "companies", title: "MediaItem_Companies".localized,
                    count: companies.count.formatted(),
-                   groups: [TVPageGroup(id: "companies", title: nil, columns: 5, items: items)])]
+                   groups: [TVPageGroup(id: "companies", title: nil, columns: 6, items: items)])]
   }
 
   /// The page a company's card opens; nil for one TMDB gave no id for.
