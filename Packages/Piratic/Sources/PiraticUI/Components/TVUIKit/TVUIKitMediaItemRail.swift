@@ -1281,8 +1281,22 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// can drop it; the handler only swaps the overlay glyph, never the cell.
   private var launchingObserver: NSObjectProtocol?
 
+  /// A tile of a list still loading: the bare plate and no still configuration. The system's
+  /// still lifts with any focused ancestor, and a grid of skeletons can only hold focus as a
+  /// whole, so every tile of it rose at once (tvOS 26.5, 2026-12-26).
+  func configureSkeleton() {
+    isSkeleton = true
+    item = nil
+    accessibilityIdentifier = nil
+    accessibilityLabel = nil
+    updateConfiguration(using: configurationState)
+  }
+
+  private var isSkeleton = false
+
   func configure(_ item: TVUIKitMediaItem, allowsFocus: Bool = true, captionOnFocus: Bool = false,
                  hidesCaption: Bool = false, overlayOnFocus: Bool = false) {
+    isSkeleton = false
     cellAllowsFocus = allowsFocus
     self.captionOnFocus = captionOnFocus
     self.hidesCaption = hidesCaption
@@ -1333,7 +1347,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
 
   override func apply(_ layoutAttributes: UICollectionViewLayoutAttributes) {
     super.apply(layoutAttributes)
-    if item != nil, contentConfiguration == nil {
+    if item != nil || isSkeleton, contentConfiguration == nil {
       updateConfiguration(using: configurationState)
     }
   }
@@ -1342,6 +1356,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     super.updateConfiguration(using: state)
     guard let item else {
       contentConfiguration = nil
+      backgroundConfiguration = isSkeleton && !bounds.isEmpty ? skeletonPlate() : nil
       return
     }
     // TVUIKit's image overlay places its label within fixed layout margins. A
@@ -1366,6 +1381,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     } else {
       config.image = artwork ?? fallbackImage(for: item)
     }
+    config.image = config.image.map(TVFlatLookCorners.still)
     // `text` is the line *under* the tile, always visible. Secondary at rest, label
     // when focused (CURRENT.md caption law); the configuration's default is white
     // regardless of appearance, which is what read as "always white, with a shadow".
@@ -1446,6 +1462,18 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     return ring
   }
 
+  /// The poster skeleton's plate in the still's shape, rounded as the system rounds a still.
+  private func skeletonPlate() -> UIBackgroundConfiguration {
+    var plate = UIBackgroundConfiguration.clear()
+    plate.image = TVUIKitTileArtwork.posterPlate(
+      size: bounds.size, cornerRadius: DevicePower.drawsFlatLook ? Self.stillCornerRadius : Self.glassStillCornerRadius,
+      traits: traitCollection)
+    plate.imageContentMode = .scaleToFill
+    return plate
+  }
+
+  /// The still's corners with Liquid Glass, measured on tvOS 27.3 (2026-12-26).
+  private static let glassStillCornerRadius: CGFloat = 20
   private static let ringWidth: CGFloat = 4
   private static let ringGap: CGFloat = 6
   /// `wideCell()`'s still corners, measured off tvOS 27.2 shots (2026-10-21), at rest.
@@ -1821,6 +1849,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     fanComplete = true
     ownCaption?.isHidden = true
     ownCaption?.resetToRest()
+    isSkeleton = false
     item = nil
     artwork = nil
     markImage = nil
