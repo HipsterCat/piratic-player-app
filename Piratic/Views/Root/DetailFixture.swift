@@ -75,7 +75,10 @@ enum DetailFixture: String, CaseIterable, Identifiable {
     case .versions: 9_900_003
     case .versionsUnnamed: 9_900_004
     case .rewatch: 9_900_005
-    case .film: 9_900_006
+    // `-PIRATICFixtureItemID 129694`: a real title's id, so the worker has its pictures.
+    case .film:
+      UserDefaults.standard.integer(forKey: "PIRATICFixtureItemID") > 0
+        ? UserDefaults.standard.integer(forKey: "PIRATICFixtureItemID") : 9_900_006
     case .filmCrew: 9_900_007
     case .seasonStrip: 9_900_008
     case .concert: 9_900_009
@@ -555,7 +558,11 @@ enum DetailFixture: String, CaseIterable, Identifiable {
     )
     context.actionsService = UserActionsServiceMock()
     context.collectionsService = CollectionsServiceMock()
-    context.metadataService = MetadataService(sources: [DetailFixtureMetadataSource()])
+    // Opened from a card, the page asks the worker for its pictures, as the real one does:
+    // 404 for the fixture's own id, a wide picture for `-PIRATICFixtureItemID`.
+    context.metadataService = UserDefaults.standard.bool(forKey: "PIRATICFixtureFromCard")
+      ? MetadataService(sources: [DetailFixtureMetadataSource()], images: base.metadataService.images)
+      : MetadataService(sources: [DetailFixtureMetadataSource()])
     context.traktRepliesService = TraktRepliesServiceMock(repliesByComment: [
       traktReviewID: [
         TraktCommentReply(id: 9_902_032, author: "FrameByFrame", text: "That last shot stayed with me too.",

@@ -76,10 +76,13 @@ final class EpisodeInfoScoresLayoutTests: XCTestCase {
                                          commentsCount: 0, comments: [])
     for width in widths {
       for size in sizes {
-        let tab = EpisodeInfoPopupContent(content: content)
-          .padding(.horizontal, 24)
-        let rendered = try render(tab, width: width + 48, size: size, name: "episode-tab")
-        XCTAssertLessThanOrEqual(rendered.width, width + 48 + 0.5, "the tab grew past \(width) pt at \(size)")
+        for isWatched in [false, true] {
+          content.isWatched = isWatched
+          let tab = EpisodeInfoPopupContent(content: content, onWhereToWatch: {}, onToggleWatched: {})
+            .padding(.horizontal, 24)
+          let rendered = try render(tab, width: width + 48, size: size, name: "episode-tab-\(isWatched)")
+          XCTAssertLessThanOrEqual(rendered.width, width + 48 + 0.5, "the tab grew past \(width) pt at \(size)")
+        }
       }
     }
   }
