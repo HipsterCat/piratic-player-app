@@ -18314,23 +18314,6 @@
         }
       }
     },
-    "LocalBookmarks_NotOnKinopub" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not on Kinopub"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не на Кинопабе"
-          }
-        }
-      }
-    },
     "Logo" : {
       "localizations" : {
         "en" : {
