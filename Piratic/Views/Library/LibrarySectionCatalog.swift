@@ -88,6 +88,11 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private var hasServerCards: Bool {
     !pagedCards.isEmpty || section.rowKey.map { !store.cards($0).isEmpty } == true
   }
+  /// Кинопаб's part of the section to its last page: what the viewer's earlier accounts left
+  /// comes after it.
+  private var hasEveryPage: Bool {
+    pagination.map { $0.current >= $0.total } ?? (isLoaded && !hasServerCards)
+  }
   private var localBase: [MediaCard] = []
   private var pagination: Pagination?
   private var isFetchingPage = false
@@ -266,9 +271,9 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     // else's section over the current one.
     guard section == self.section else { return }
 
-    publishCards()
     isLoading = false
     isLoaded = true
+    publishCards()
     let error = store.lastError(key)
     loadFailed = cards.isEmpty && error != nil
     loadError = cards.isEmpty ? error : nil
@@ -284,7 +289,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     switch section {
     case .allBookmarks, .localBookmarks:
       localBase = (isGuest ? LocalBookmarkStore.shared.bookmarks.compactMap { LocalBookmarksView.item(for: $0) }
-                           : LocalBookmarkHome.items).map(MediaCard.init)
+                           : LocalBookmarkHome.items + LocalBookmarkHome.importedItems).map(MediaCard.init)
     case .history:
       localBase = KinoPubKeptLibrary.shared.guestHistory(
         local: HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries()))
@@ -337,7 +342,11 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     // lists then share an id. The grid's identity is that id, so the first copy wins.
     var seen = Set<Int>()
     let local = listsLocalBookmarks ? LocalBookmarkHome.items.map(MediaCard.init) : []
-    return (local + cached + pagedCards).filter { seen.insert($0.id).inserted }
+    let older = listsLocalBookmarks && hasEveryPage ? LocalBookmarkHome.importedItems.map(MediaCard.init) : []
+    let cards = (local + cached + pagedCards + older).filter { seen.insert($0.id).inserted }
+    guard section == .history else { return cards }
+    return ImportedLibrary.current.joined(to: cards, isComplete: hasEveryPage,
+                                          clearedAt: AppContext.shared.localProgressStore.clearedAt)
   }
 
   func update(_ transform: (inout LibraryFilter) -> Void) {
@@ -734,7 +743,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     let unfinished = (try? await unfinishedTask) ?? []
     let followed = (try? await followedTask) ?? []
     // The three lists are the section; no `/v1/history` (Sasha, 2026-11-23).
-    let titles = WatchingListCache.unfinished(movies: movies, serials: unfinished, followed: followed)
+    let titles = WatchingListCache.unfinished(movies: movies, serials: unfinished, followed: followed,
+                                              older: ImportedLibrary.currentUnfinished)
     return (titles.movies + titles.serials).map { continueCard(for: $0, history: nil) }
   }
 
