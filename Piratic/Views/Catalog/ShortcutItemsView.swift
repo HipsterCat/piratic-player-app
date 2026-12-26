@@ -1252,7 +1252,11 @@ struct TrailersListView: View {
 #endif
 
   private func play(_ card: MediaCard) {
-    cardMenu.playTrailer(card) { navigationState.push($0) }
+    cardMenu.playTrailer(card) { route in
+      // The trailer is looked up first: a viewer who has left the page by then gets no player.
+      guard isFront else { return }
+      navigationState.push(route)
+    }
   }
 
   private func route(to card: MediaCard) -> Route {
