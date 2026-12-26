@@ -89,6 +89,8 @@ enum MediaItemTVSections {
     var characters: [TitleCharacter] = []
     /// A concert's music (`MediaItemModel.concertMusic`): song covers and the line-up.
     var concertMusic: ConcertMusic?
+    /// Everyone on the page Cast & Crew's title opens (`CastAndCrew`); 0 counts the row's cards.
+    var creditsCount = 0
     /// How many lists the title is in (`MediaItemModel.titleLists`).
     var listCount = 0
 
@@ -172,7 +174,7 @@ enum MediaItemTVSections {
                     caption: $0.caption, photoURL: $0.photo)
     }
     let title = (input.concertMusic?.artist?.kind == .group ? "MediaItem_LineUp" : "MediaItem_Performers").localized
-    return [.strip(id: "performers", title: title,
+    return [.strip(id: "performers", title: title, count: cards.count.formatted(),
                    groups: [TVPageGroup(id: "performers", title: nil, columns: 3, items: cards.map(TVPageItem.person))])]
   }
 
@@ -276,7 +278,8 @@ enum MediaItemTVSections {
     return [.strip(id: "ratings",
                    title: "MediaItem_RatingsAndReviews".localized,
                    count: summaries.total > 0 ? summaries.total.formatted(.number.grouping(.automatic)) : nil,
-                   groups: [TVPageGroup(id: "ratings-and-reviews", title: nil, columns: 3, items: items)])]
+                   groups: [TVPageGroup(id: "ratings-and-reviews", title: nil, columns: 3, items: items)])
+              .openingWhole()]
   }
 
   /// The row of score tiles ending in the reviews' count — the variant behind Diagnostics'
@@ -394,8 +397,11 @@ enum MediaItemTVSections {
     var seen = Set<String>()
     let unique = people.filter { seen.insert($0.id).inserted }
     guard !unique.isEmpty else { return [] }
+    let count = max(input.creditsCount, unique.count)
     return [.strip(id: "credits", title: "MediaItem_CastAndCrew".localized,
-                   groups: [TVPageGroup(id: "people", title: nil, columns: 3, items: unique.map(TVPageItem.person))])]
+                   count: count.formatted(.number.grouping(.automatic)),
+                   groups: [TVPageGroup(id: "people", title: nil, columns: 3, items: unique.map(TVPageItem.person))])
+              .openingWhole()]
   }
 
   // MARK: - Characters
@@ -418,7 +424,7 @@ enum MediaItemTVSections {
                            photoURL: card.photo)
     }
     guard !cards.isEmpty else { return [] }
-    return [.strip(id: "characters", title: row.titleKey.localized,
+    return [.strip(id: "characters", title: row.titleKey.localized, count: cards.count.formatted(),
                    groups: [TVPageGroup(id: "characters", title: nil, columns: 3, items: cards.map(TVPageItem.person))])]
   }
 
@@ -804,6 +810,7 @@ enum MediaItemTVSections {
   static func selections(_ input: Input) -> [TVPageSection] {
     input.relatedRows.filter { !isSimilarShelf($0.id) && !$0.cards.isEmpty }.map { row in
       TVPageSection.posters(id: row.id, title: row.title, count: row.count, cards: row.cards)
+        .openingWhole(row.destination != nil)
     }
   }
 

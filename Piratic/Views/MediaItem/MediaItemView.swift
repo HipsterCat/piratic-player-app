@@ -1798,13 +1798,17 @@ struct MediaItemView: View {
   private var findElsewhereAction: ((Int, Int) -> Void)? {
     { [itemModel] season, episode in
       whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
-      itemModel.resolver.probeLampac(season: season, episode: episode)
-      itemModel.resolver.probeServers(season: season, episode: episode)
-      itemModel.loadKinoPubCopy()
+      Self.askSources(of: itemModel, season: season, episode: episode)
 #if !os(tvOS)
       episodeWhereToWatchRequest = true
 #endif
     }
+  }
+
+  private static func askSources(of itemModel: MediaItemModel, season: Int, episode: Int) {
+    itemModel.resolver.probeLampac(season: season, episode: episode)
+    itemModel.resolver.probeServers(season: season, episode: episode)
+    itemModel.loadKinoPubCopy()
   }
 
 #if DEBUG
@@ -1955,7 +1959,9 @@ struct MediaItemView: View {
     // The seasons kino.pub lacks before the announced one, each as a season of its own.
     let all = seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata)
 #if os(tvOS)
-    return seasonsRailView(all)
+    var rail = seasonsRailView(all)
+    rail.onOpenAll = { navigationState.push(.allEpisodes(allEpisodes)) }
+    return rail
 #else
     var rail = seasonsRailView(all)
     rail.seasonCompany = { [itemModel] info, open in
@@ -2003,6 +2009,22 @@ struct MediaItemView: View {
     if itemModel.isExternal, authState.userState == .authorized { connected.kinoPub = itemModel.kinoPubCopyEpisodeKeys }
     return connected
   }
+
+#if os(tvOS)
+  private var allEpisodes: AllEpisodes {
+    AllEpisodes(itemID: itemModel.mediaItemId) {
+      AnyView(AllEpisodesTVPage(model: itemModel, ratingSheet: ratingSheet,
+                                askSources: { Self.askSources(of: itemModel, season: $0, episode: $1) },
+                                sources: { tvEpisodeRows($0, signIn: $1) }) {
+        let seasons = seasonsForDisplay ?? []
+        var rail = seasonsRailView(
+          seasons + SeasonsRailView.gapSeasons(after: seasons, metadata: itemModel.hero.externalMetadata))
+        rail.isWholePage = true
+        return rail
+      })
+    }
+  }
+#endif
 
   private func seasonsRailView(_ shown: [Season]) -> SeasonsRailView {
     SeasonsRailView(seasons: shown,
@@ -4344,6 +4366,38 @@ private struct EpisodeNumbers: Hashable, Identifiable {
 }
 
 #if os(tvOS)
+/// The page behind «Все серии». What the rail asks of its page is shown here: the title page's
+/// own sheets and toasts are under this one.
+private struct AllEpisodesTVPage<Rating: View>: View {
+  let model: MediaItemModel
+  let ratingSheet: (RatingTarget) -> Rating
+  let askSources: (_ season: Int, _ episode: Int) -> Void
+  let sources: (EpisodeNumbers, @escaping @MainActor (WatchSignIn) -> Void) -> [VersionSource]
+  let rail: () -> SeasonsRailView
+  @State private var ratingTarget: RatingTarget?
+  @State private var whereToWatchEpisode: EpisodeNumbers?
+  @Environment(ErrorHandler.self) private var errorHandler
+
+  private var page: SeasonsRailView {
+    var page = rail()
+    page.onRate = { ratingTarget = $0 }
+    page.onFindElsewhere = { season, episode in
+      whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
+      askSources(season, episode)
+    }
+    page.onServerFailure = { errorHandler.setMessage($0.text) }
+    return page
+  }
+
+  var body: some View {
+    page
+      .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+      .sheet(item: $ratingTarget) { ratingSheet($0) }
+      .modifier(EpisodeWhereToWatchTV(episode: $whereToWatchEpisode, model: model, rows: sources))
+      .hudToast(Binding(get: { model.hero.hudToast }, set: { model.hero.hudToast = $0 }))
+  }
+}
+
 /// «Где смотреть» for an aired episode Кинопаб does not have, in the version picker's menu:
 /// a row's video loads on the row, then its player goes up once the menu is gone.
 private struct EpisodeWhereToWatchTV: ViewModifier {

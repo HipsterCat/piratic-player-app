@@ -159,8 +159,7 @@ struct RouteDestination: View {
 #endif
     case .castAndCrew(let payload):
 #if os(tvOS)
-      // Navigating section headers are an iOS/macOS affordance; tvOS keeps the rail.
-      EmptyView()
+      MediaItemCastTVPage(payload: payload, linkProvider: linkProvider)
 #else
       MediaItemCastAndCrewPage(payload: payload, linkProvider: linkProvider)
 #endif
@@ -172,11 +171,10 @@ struct RouteDestination: View {
       MediaItemAwardsPage(payload: payload)
 #endif
     case .titleVideos(let payload):
-#if os(tvOS)
-      // tvOS headers do not navigate; the rail is the whole list.
-      EmptyView()
-#else
       MediaItemVideosPage(payload: payload, linkProvider: linkProvider)
+#if os(tvOS)
+    case .allEpisodes(let payload):
+      payload.page()
 #endif
     case .titleLists(let payload):
 #if os(tvOS)

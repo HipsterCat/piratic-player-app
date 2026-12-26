@@ -401,6 +401,12 @@ struct SeasonsRailView: View {
   var loadSpecials: (() async -> [EpisodeSchedule])? = nil
   /// What the page's sheets wear around the episode list: the questions a download asks.
   var episodeListChrome: ((AnyView) -> AnyView)? = nil
+#if os(tvOS)
+  /// «Все серии» was pressed: every episode on a page of its own.
+  var onOpenAll: (() -> Void)? = nil
+  /// That page: the same episodes in a grid.
+  var isWholePage = false
+#endif
   /// Ask the model to fetch schedule for a season number (kino.pub season.number).
   var onSeasonVisible: ((Int) -> Void)? = nil
   /// A season kino.pub lacks came into view: TMDB's episodes of that TMDB season number.
@@ -1145,7 +1151,9 @@ struct SeasonsRailView: View {
 #if os(tvOS)
     // Tabs and episodes are one UIKit controller on tvOS: where the remote lands between
     // the hero, the tabs and the rail is the focus engine's call (`TVSeasonRail`).
-    seasonRail
+    Group {
+      if isWholePage { episodesPage } else { seasonRail }
+    }
     .infoPopup(Text(episodeInfoTitle),
                isPresented: $showsEpisodeInfo, header: infoHeader, refreshKey: infoPopupKey) {
       infoPopupBody
@@ -1524,9 +1532,6 @@ struct SeasonsRailView: View {
         metadata.nextEpisode?.seasonNumber ?? 0)
   }
 
-#if !os(tvOS)
-  private var stripTitle: String { Self.stripTitle(tabs: tabs, metadata: externalMetadata) }
-
   /// One season: how many episodes it has, beside the word as every section header has its
   /// count. Several seasons: the tabs are the line.
   private var stripCount: String? {
@@ -1534,6 +1539,9 @@ struct SeasonsRailView: View {
     let count = knownEpisodeCount(entries.filter { $0.season != nil })
     return count > 0 ? "\(count)" : nil
   }
+
+#if !os(tvOS)
+  private var stripTitle: String { Self.stripTitle(tabs: tabs, metadata: externalMetadata) }
 
   /// A season tab's menu: the season card's own. Only seasons kino.pub has get one.
   @ViewBuilder
@@ -2656,7 +2664,9 @@ struct SeasonsRailView: View {
     let railItems = tvRailItems(entries, tabs: tabs)
     let cardSeason = { (id: Int) in seasons.first { Self.seasonCardItemID($0.id) == id } }
     return TVSeasonRail(
+      id: "episodes",
       title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
+      count: stripCount,
       tabs: tabs.map { tab in
         TVSeasonTab(id: tab.id, label: tab.label, symbol: tab.status.symbol,
                     detail: tab.status == .soon ? tab.premiereDateLabel : nil,
@@ -2673,6 +2683,7 @@ struct SeasonsRailView: View {
         // Select on a season's card folds or opens its episodes (Sasha, 2026-11-10).
         if let season = cardSeason(id) { toggleCollapsed(season.id) } else { select(entryID: id) }
       },
+      onTitleSelect: onOpenAll,
       onTabSelected: { id in
         // Only a season kino.pub has can be asked about: there is no schedule to fetch
         // for a number it does not carry.
@@ -2685,12 +2696,7 @@ struct SeasonsRailView: View {
       },
       contextMenuProvider: { id in
         if let season = cardSeason(id) { return seasonContextEntries(season, entries: entries) }
-        guard let entry = entries.first(where: { $0.id == id }) else { return [] }
-        let own = seasonSection(of: entry, entries: entries)
-        if case .playable(let season, let episode, let schedule) = entry, !Self.clocksOut(episode, schedule) {
-          return contextEntries(for: episode, season: season) + own
-        }
-        return waitingContextEntries(for: entry) + own
+        return episodeMenu(id, entries: entries)
       }
     )
     .onAppear {
@@ -2699,6 +2705,36 @@ struct SeasonsRailView: View {
         ?? seasons.first?.id
       if let seed { hydrate(around: seed) }
     }
+  }
+
+  private func episodeMenu(_ id: Int, entries: [RailEntry]) -> [MediaCardContextEntry] {
+    guard let entry = entries.first(where: { $0.id == id }) else { return [] }
+    let own = seasonSection(of: entry, entries: entries)
+    if case .playable(let season, let episode, let schedule) = entry, !Self.clocksOut(episode, schedule) {
+      return contextEntries(for: episode, season: season) + own
+    }
+    return waitingContextEntries(for: entry) + own
+  }
+
+  /// What «Все серии» opens: the rail's own episodes, all in sight.
+  private var episodesPage: some View {
+    let entries = entries
+    let tabs = tabs
+    return TVPage(
+      sections: [
+        .masthead(id: "all-episodes-header",
+                  TVPageMasthead(style: .collection, eyebrow: seriesTitle,
+                                 title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
+                                 count: stripCount)),
+        .media(id: "all-episodes", columns: MainView.stillColumns, items: tvRailItems(entries, tabs: tabs).items)
+      ],
+      accessibilityID: "piratic.page.allEpisodes",
+      onSelect: { _, item in
+        if case .media(let still) = item { select(entryID: still.id) }
+      },
+      mediaMenuProvider: { episodeMenu($0, entries: entries) },
+      prefersFirstPosterFocus: true
+    )
   }
 
   /// A folded season keeps only its card: its tab, and an opening inside it, land there.
@@ -6104,7 +6140,8 @@ struct TrailersRailView: View {
   var stillURLs: [URL] = []
   /// False while the hero owns the page, as for the versions.
   var showsChrome: Bool = true
-  /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail.
+  /// The videos page (`MediaItemVideosPage`): every card in a grid instead of the rail; on
+  /// Apple TV the whole page, its header included.
   var isGrid: Bool = false
   /// There are videos, none ready to show yet: cards with nothing in them, of the same height.
   var isPlaceholder: Bool = false
@@ -6169,14 +6206,14 @@ struct TrailersRailView: View {
   }
 
   var body: some View {
+#if os(tvOS)
+    if isGrid { page } else { rail }
+#else
     VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
       if showsChrome {
         header
           .transition(.opacity)
       }
-#if os(tvOS)
-      rail
-#else
       if isGrid {
         grid
       } else {
@@ -6189,7 +6226,6 @@ struct TrailersRailView: View {
         }
         .animation(.easeOut(duration: 0.25), value: isPlaceholder)
       }
-#endif
     }
     .animation(.easeOut(duration: 0.25), value: showsChrome)
     .onGeometryChange(for: CGFloat.self) { proxy in
@@ -6197,22 +6233,25 @@ struct TrailersRailView: View {
     } action: { width in
       if width > 0 { railWidth = width }
     }
+#endif
   }
 
-  /// The page's standard header: the count, and on iOS and macOS the chevron to every
-  /// video in a grid, as the cast and the reviews have it (Sasha, 2026-12-01).
-  @ViewBuilder
+#if !os(tvOS)
+  /// The page's standard header: the count, and the chevron to every video in a grid, as the
+  /// cast and the reviews have it (Sasha, 2026-12-01).
   private var header: some View {
-#if os(tvOS)
-    SectionHeader(title: "MediaItem_TrailersAndVideos".localized, leadingInset: pageInset)
-#else
     MediaItemSectionHeader("MediaItem_TrailersAndVideos",
-                           count: isPlaceholder ? nil : headerCount.formatted(.number.grouping(.automatic)),
-                           destination: isPlaceholder ? nil : linkProvider.videos(TitleVideos(item: item, videos: videos,
-                                                                        stillURLs: stillURLs,
-                                                                        pending: pendingVideos,
-                                                                        showsTitleTrailer: showsTitleTrailer)))
+                           count: isPlaceholder ? nil : countText,
+                           destination: isPlaceholder ? nil : wholePage)
+  }
 #endif
+
+  private var countText: String { headerCount.formatted(.number.grouping(.automatic)) }
+
+  /// Every video in a grid.
+  private var wholePage: any Hashable {
+    linkProvider.videos(TitleVideos(item: item, videos: videos, stillURLs: stillURLs,
+                                    pending: pendingVideos, showsTitleTrailer: showsTitleTrailer))
   }
 
   private var headerCount: Int {
@@ -6422,37 +6461,64 @@ struct TrailersRailView: View {
   }
 
 #if os(tvOS)
+  /// The episodes' own row without its tabs: the title counts the videos and opens them all.
   private var rail: some View {
     let entries = entries
-    return TVUIKitMediaItemRail(
-      items: entries.enumerated().map { index, entry in
-        switch entry {
-        case .kinopub:
-          // Same centre Play-on-focus as Continue Watching / versions (not YouTube).
-          TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry), caption: caption(for: entry),
-                           status: .ready, focusGlyph: .play)
-        case .external(let video):
-          // No second line: the rail is one caption line tall, as every still rail.
-          TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry),
-                           caption: caption(for: entry), status: .ready, focusGlyph: glyph(for: video))
-        }
-      },
+    return TVSeasonRail(
+      id: "trailers",
+      title: "MediaItem_TrailersAndVideos".localized,
+      count: countText,
+      items: stills(entries),
       contentInset: metrics.inset,
       columns: MainView.stillColumns,
-      onSelect: { index in
-        guard entries.indices.contains(index) else { return }
-        switch entries[index] {
-        case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
-        case .external(let video): press(video)
-        }
-      },
+      onSelect: { select($0, of: entries) },
+      onTitleSelect: { mediaNavigation?(wholePage) },
       // UIKit's willDisplay, on the main thread.
-      onNearEnd: { index in MainActor.assumeIsolated { onCardShown?(index) } },
-      contextMenuProvider: { index in
-        entries.indices.contains(index) ? menuEntries(for: entries[index], artwork: []) : []
-      }
+      onItemDisplayed: { index in MainActor.assumeIsolated { onCardShown?(index) } },
+      contextMenuProvider: { menu($0, of: entries) }
     )
     .focusSection()
+  }
+
+  private var page: some View {
+    let entries = entries
+    return TVPage(
+      sections: [
+        .masthead(id: "title-videos-header",
+                  TVPageMasthead(style: .collection, eyebrow: item.displayTitle,
+                                 title: "MediaItem_TrailersAndVideos".localized, count: countText)),
+        .media(id: "title-videos", columns: MainView.stillColumns, items: stills(entries))
+      ],
+      accessibilityID: "piratic.page.titleVideos",
+      onSelect: { _, item in
+        if case .media(let still) = item { select(still.id, of: entries) }
+      },
+      mediaMenuProvider: { menu($0, of: entries) },
+      prefersFirstPosterFocus: true
+    )
+  }
+
+  /// A still's id is its place among the entries.
+  private func stills(_ entries: [Entry]) -> [TVUIKitMediaItem] {
+    entries.enumerated().map { index, entry in
+      // One line: kino.pub's trailer has Play in the centre, as Continue Watching has.
+      let glyph: LandscapePlayGlyph
+      if case .external(let video) = entry { glyph = self.glyph(for: video) } else { glyph = .play }
+      return TVUIKitMediaItem(id: index, imageURL: imageURL(for: entry), caption: caption(for: entry),
+                              status: .ready, focusGlyph: glyph)
+    }
+  }
+
+  private func select(_ index: Int, of entries: [Entry]) {
+    guard entries.indices.contains(index) else { return }
+    switch entries[index] {
+    case .kinopub: mediaNavigation?(linkProvider.trailerPlayer(for: item))
+    case .external(let video): press(video)
+    }
+  }
+
+  private func menu(_ index: Int, of entries: [Entry]) -> [MediaCardContextEntry] {
+    entries.indices.contains(index) ? menuEntries(for: entries[index], artwork: []) : []
   }
 #else
   /// Snaps card to card, as the episodes rail above it (`SeasonsRailView`).
@@ -6564,7 +6630,6 @@ struct TrailersRailView: View {
 #endif
 }
 
-#if !os(tvOS)
 /// «Трейлеры и видео» opened from its header: the title page's videos, every one, in a grid.
 struct MediaItemVideosPage: View {
   let payload: TitleVideos
@@ -6572,30 +6637,44 @@ struct MediaItemVideosPage: View {
   /// The rail's videos plus the ones it had not checked yet, as their stills check out.
   @State private var checked: [TrailerRef]?
 
+  private var grid: some View {
+    TrailersRailView(item: payload.item,
+                     videos: checked ?? payload.videos,
+                     linkProvider: linkProvider,
+                     stillURLs: payload.stillURLs,
+                     showsChrome: false,
+                     isGrid: true,
+                     totalCount: checked?.count ?? payload.videos.count + payload.pending.count,
+                     showsTitleTrailer: payload.showsTitleTrailer)
+  }
+
   var body: some View {
-    ScrollView {
-      TrailersRailView(item: payload.item,
-                       videos: checked ?? payload.videos,
-                       linkProvider: linkProvider,
-                       stillURLs: payload.stillURLs,
-                       showsChrome: false,
-                       isGrid: true,
-                       showsTitleTrailer: payload.showsTitleTrailer)
-        .padding(.vertical, MediaItemLayout.pageSpacing)
-    }
+    content
     .task {
       // The whole grid shows, so every remaining still is checked, a few at a time.
       guard !payload.pending.isEmpty else { return }
       let more = await YouTubeThumbnailProbe.available(payload.pending)
       checked = payload.videos + more
     }
+#if !os(tvOS)
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
+#endif
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)
 #endif
   }
-}
+
+  @ViewBuilder
+  private var content: some View {
+#if os(tvOS)
+    grid.ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+#else
+    ScrollView {
+      grid.padding(.vertical, MediaItemLayout.pageSpacing)
+    }
 #endif
+  }
+}
 
 // MARK: - Previews
 

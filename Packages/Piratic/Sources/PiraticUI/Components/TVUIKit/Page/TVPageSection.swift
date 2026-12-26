@@ -484,6 +484,8 @@ public enum TVPageItem: Hashable {
   case chip(TVPageChip)
   /// Drawn artwork, no photograph: a genre, a category, a "See All" entry.
   case tile(TVPageTile)
+  /// A rail's own still — an episode, a trailer — on the page its row's title opens.
+  case media(TVUIKitMediaItem)
   /// A banner title — see `TVPageCellKind.banner`.
   case feature(TVPageFeature)
   /// The whole hero carousel — see `TVPageCellKind.hero`. One per section.
@@ -515,6 +517,7 @@ public enum TVPageItem: Hashable {
     case .person(let person): return "person.\(person.id)"
     case .chip(let chip): return "chip.\(chip.id)"
     case .tile(let tile): return "tile.\(tile.id)"
+    case .media(let item): return "media.\(item.id)"
     case .feature(let feature): return "feature.\(feature.card.id)"
     case .hero: return "hero"
     case .masthead: return "masthead"
@@ -774,6 +777,15 @@ public struct TVPageSection: Identifiable, Hashable {
                   items: cards.map(TVPageItem.card))
   }
 
+  /// Every still of a rail, on the page its title opens.
+  public static func media(id: String,
+                           title: String? = nil,
+                           columns: Int,
+                           items: [TVUIKitMediaItem]) -> TVPageSection {
+    TVPageSection(id: id, title: title, kind: .still, flow: .grid, columns: columns,
+                  caption: .always, overlayOnFocus: true, items: items.map(TVPageItem.media))
+  }
+
   public static func people(id: String,
                             title: String?,
                             count: String? = nil,
@@ -966,7 +978,7 @@ public struct TVPageSection: Identifiable, Hashable {
     case .feature: return .banner
     case .hero: return .hero
     case .hosted: return .hosted
-    case .tile: return .still
+    case .tile, .media: return .still
     case .card, .placeholder:
       return groupCell == .poster ? .poster : .card
     }
@@ -990,6 +1002,7 @@ public struct TVPageSection: Identifiable, Hashable {
       case .poster, .square: return .poster
       default: return .still
       }
+    case .media: return .still
     case .card, .placeholder:
       return registration(for: sectionKind)
     }

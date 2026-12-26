@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Число рядом с «Оценками» больше не пропадает, пока догружаются новые оценки"
+  ],
+  "en": [
+    "The number beside Ratings no longer disappears while more ratings are loading"
+  ]
+}
