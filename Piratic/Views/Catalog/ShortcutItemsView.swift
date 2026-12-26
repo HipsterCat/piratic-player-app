@@ -1028,11 +1028,10 @@ struct GuestListView: View {
   }
 }
 
-#if !os(tvOS)
-/// «Трейлеры и тизеры» in full, behind the row's «›»: the row's own cards in its order (soonest
-/// first), so no Sort and no list layout. A still plays its trailer with sound, its caption opens
-/// the title; under the pointer the trailer plays on the still, as in the row. tvOS rows have
-/// no «›».
+/// «Трейлеры и тизеры» in full, behind the row's «›» or its title on Apple TV: the row's own
+/// cards in its order (soonest first), so no Sort and no list layout. A still plays its trailer
+/// with sound, its caption opens the title (Apple TV: the held card's menu); under the pointer or
+/// the focus the trailer plays on the still, as in the row.
 struct TrailersListView: View {
   let title: String
 
@@ -1075,6 +1074,41 @@ struct TrailersListView: View {
     navigationState.path(for: navigationState.selectedTab).wrappedValue.last == HomeCatalog.trailersPage(title: title)
   }
 
+#if os(tvOS)
+  private var content: some View {
+    TVPage(
+      sections: sections,
+      status: status,
+      accessibilityID: "piratic.page.trailers",
+      onSelect: { _, item in
+        if let card = item.card { play(card) }
+      },
+      contextMenuProvider: { menuEntries(for: $0) },
+      onPlay: { play($0) },
+      onRetry: { Task { await load() } },
+      prefersFirstPosterFocus: true
+    )
+    .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+  }
+
+  private var sections: [TVPageSection] {
+    let header = TVPageSection.masthead(id: "trailers-header", TVPageMasthead(style: .collection, title: title))
+    guard !cards.isEmpty else {
+      return loadFailed || hasLoaded ? [header]
+        : [header, .placeholder(id: "trailers", title: nil, kind: .still, columns: MainView.stillColumns, flow: .grid)]
+    }
+    return [header, .stills(id: "trailers", title: nil, columns: MainView.stillColumns, flow: .grid,
+                            caption: .always, cards: cards)]
+  }
+
+  private var status: TVPageStatus {
+    guard cards.isEmpty else { return .content }
+    if loadFailed {
+      return .failed(message: "Check your connection and try again.".localized, retryTitle: "Try Again".localized)
+    }
+    return hasLoaded ? .message("No Results".localized) : .content
+  }
+#else
   @ViewBuilder
   private var content: some View {
     if !cards.isEmpty {
@@ -1082,7 +1116,7 @@ struct TrailersListView: View {
         cards: cards,
         onLoadMoreContent: { _ in },
         navigationLinkProvider: { route(to: $0) },
-        onPlay: { card in cardMenu.playTrailer(card) { navigationState.push($0) } },
+        onPlay: { play($0) },
         contextMenuProvider: { menuEntries(for: $0) }
       )
     } else if loadFailed {
@@ -1096,6 +1130,11 @@ struct TrailersListView: View {
     } else {
       LoadingIndicatorView()
     }
+  }
+#endif
+
+  private func play(_ card: MediaCard) {
+    cardMenu.playTrailer(card) { navigationState.push($0) }
   }
 
   private func route(to card: MediaCard) -> Route {
@@ -1139,7 +1178,6 @@ struct TrailersListView: View {
     trailer = HomeCatalog.trailerPlayer(metadata: AppContext.shared.metadataService) { byID[$0] }
   }
 }
-#endif
 
 /// How an opened guest list orders what it has loaded (its Sort menu). The list's own
 /// order first: a franchise in story order, a curator's ranking.
