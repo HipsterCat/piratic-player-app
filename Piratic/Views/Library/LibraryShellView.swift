@@ -436,7 +436,9 @@ struct LibraryShellView: View {
       let empty = catalog.isLoading || catalog.isLoadingMore
         ? TVPageSection.placeholder(id: sectionID, title: title,
                                     kind: model.selection.listsStills ? .still : .poster,
-                                    columns: model.selection.listsStills ? 4 : 6, flow: .grid)
+                                    columns: model.selection.listsStills ? 4 : 6, flow: .grid,
+                                    // Whole rows, whether the sidebar leaves room for three or four.
+                                    count: 12)
         : TVPageSection.posters(id: sectionID, title: title, flow: .grid,
                                 caption: .always, headerActions: actions, cards: [])
       return [empty.withHeaderActions(actions)]
