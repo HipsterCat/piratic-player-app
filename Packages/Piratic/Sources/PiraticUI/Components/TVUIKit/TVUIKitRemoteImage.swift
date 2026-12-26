@@ -82,8 +82,11 @@ class TVUIKitDeferredPosterView: TVPosterView {
     let size = imageView.bounds.size
     guard image !== maskedFor.image || size != maskedFor.size else { return }
     maskedFor = (image, size)
-    imageView.adjustsImageWhenAncestorFocused = false
-    imageView.adjustsImageWhenAncestorFocused = true
+    // Animated, a focused card whose cover has just come in dropped to rest and grew again.
+    UIView.performWithoutAnimation {
+      imageView.adjustsImageWhenAncestorFocused = false
+      imageView.adjustsImageWhenAncestorFocused = true
+    }
   }
 }
 
