@@ -34,6 +34,8 @@ struct MediaItemTVPage: View {
   var focusRequest: TVPageFocusRequest?
   /// Plays a «Где смотреть» service here (`MediaItemView.playServiceInApp`).
   var playService: (WatchOffer) async -> Void = { _ in }
+  /// Кинопаб's copy, which its card plays on a page opened without Кинопаб.
+  var kinoPubCopy: () -> KinoPubCopyPlay? = { nil }
 
 #if DEBUG
   private static let debugSpecPopup = UserDefaults.standard.string(forKey: "PIRATICOpenSpecPopup")
@@ -372,9 +374,12 @@ struct MediaItemTVPage: View {
         mediaNavigation?(entry.route)
         break
       }
-      if track.id == MediaItemTVSections.ID.kinoPubWatch, let id = model.playback.kinoPubCatalogID {
-        if authState.userState == .authorized {
-          mediaNavigation?(Route.detailsById(id))
+      if track.id == MediaItemTVSections.ID.kinoPubWatch, model.playback.kinoPubCatalogID != nil {
+        if let copy = kinoPubCopy() {
+          start(track.id) {
+            let outcome = await copy.resolve()
+            if !Task.isCancelled { copy.play(outcome) }
+          }
         } else {
           SourceConnection.shared.connectKinoPub()
         }

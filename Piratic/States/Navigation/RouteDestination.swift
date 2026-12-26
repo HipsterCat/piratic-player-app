@@ -239,6 +239,12 @@ struct RouteDestination: View {
           kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
                                    openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
         }
+      } else if let external = ExternalTitle(itemID: id) {
+        KinoPubTitleRedirect(external: external, item: known, usesKinopub: authState.usesKinopub) {
+          (found: SignedOutResolvedTitle?) in
+          kinopubOrExternalDetails(for: found?.itemID ?? id, knownItem: found?.item ?? known,
+                                   openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
+        }
       } else {
         kinopubOrExternalDetails(for: id, knownItem: known,
                                  openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
@@ -460,6 +466,7 @@ final class MediaItemModelCache {
   func keep(only ids: Set<Int>, on tab: NavigationTabs) {
     // A narrowed row (Подборки › Trakt) shares its page's stack, so its titles too.
     let prefix = "\(tab.stackTab)#"
+    let ids = ids.union(ids.map(TitlePageTwins.shared.pageID))
     for key in models.keys where key.hasPrefix(prefix) {
       if let id = Int(key.dropFirst(prefix.count)), !ids.contains(id) {
         models[key]?.remember()
@@ -505,37 +512,15 @@ struct SignedOutTitleRedirect<Content: View>: View {
       if answered {
         content(resolved)
       } else {
-        waiting
+        TitlePageWaiting(itemID: kinopubID)
       }
     }
     .task(id: kinopubID) {
       guard !answered else { return }
       resolved = await Self.resolve(kinopubID)
+      TitlePageTwins.shared.note(route: kinopubID, page: resolved?.itemID)
       answered = true
     }
-  }
-
-  /// The pressed card's name on its poster's colours, not an empty page.
-  @ViewBuilder
-  private var waiting: some View {
-#if os(tvOS)
-    LoadingIndicatorView(delay: .milliseconds(700))
-#else
-    if let card = ShownCards.shared.card(for: kinopubID), TitlePageBackdropPreference.isBlurred {
-      let poster = URL(string: card.coverURL)
-      ZStack {
-        MediaItemBlurredBackdrop(urls: [poster].compactMap(\.self), placeholder: poster)
-          .ignoresSafeArea()
-        Text(card.title)
-          .font(TypeScale.heroTitle)
-          .foregroundStyle(.white)
-          .multilineTextAlignment(.center)
-          .padding()
-      }
-    } else {
-      LoadingIndicatorView(delay: .milliseconds(700))
-    }
-#endif
   }
 
   @MainActor
@@ -559,5 +544,153 @@ struct SignedOutTitleRedirect<Content: View>: View {
     let item = external.item(title: name, originalTitle: title.title?.original, year: title.year,
                              posterURL: poster, imdb: title.ids["imdb"], scores: scores)
     return Resolved(itemID: external.itemID, item: item)
+  }
+}
+
+/// Which title's page a route really shows, where that is another id's: a card of a TMDB list
+/// shows Кинопаб's page of the title, a Кинопаб card opened signed out TMDB's. Everything that
+/// goes by the page's id (the model's cache, the backdrop, «Go to Show») asks here. Main thread
+/// only, as `NavigationState`.
+@Observable
+final class TitlePageTwins: @unchecked Sendable {
+  static let shared = TitlePageTwins()
+  private var pages: [Int: Int] = [:]
+
+  func pageID(_ routeID: Int) -> Int { pages[routeID] ?? routeID }
+
+  /// `page` nil: the route shows its own.
+  func note(route: Int, page: Int?) {
+    let page = page == route ? nil : page
+    if pages[route] != page { pages[route] = page }
+  }
+}
+
+/// A TMDB card's page for a viewer with Кинопаб: Кинопаб's own page of the title when it has
+/// it, whichever list, row or filmography the card stood in. Without this the full lists behind
+/// «›» opened TMDB's page, which then looked for sources, found Кинопаб and led to a second page
+/// of the same series (Sasha, 2026-12-26: «открылся еще один сериал купертино»).
+///
+/// Decided once, as the page opens: signing in or a silence of Кинопаб's never swaps the page
+/// under the viewer. A list that named Кинопаб's card opens it at once; else the worker is asked,
+/// at most `patience`, and TMDB's page opens, where Кинопаб plays too (`resolveKinoPubCopy`).
+struct KinoPubTitleRedirect<Content: View>: View {
+  private enum Decision {
+    case asking
+    case page(SignedOutResolvedTitle?)
+  }
+
+  private let external: ExternalTitle
+  private let item: MediaItem?
+  private let content: (SignedOutResolvedTitle?) -> Content
+  @State private var decision: Decision
+
+  init(external: ExternalTitle, item: MediaItem?, usesKinopub: Bool,
+       @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
+    self.external = external
+    self.item = item
+    self.content = content
+    let hint = ExternalTitle.kinoPubHints[external.itemID]
+    let decision: Decision = if !usesKinopub || hint == 0 || KinoPubTwinPage.staysExternal(external) {
+      .page(nil)
+    } else if let hint {
+      .page(KinoPubTwinPage.resolved(hint, external: external, item: item))
+    } else {
+      .asking
+    }
+    _decision = State(initialValue: decision)
+  }
+
+  var body: some View {
+    Group {
+      switch decision {
+      case .asking: TitlePageWaiting(itemID: external.itemID)
+      case .page(let found): content(found)
+      }
+    }
+    .onAppear {
+      if case .page(let found) = decision { note(found) }
+    }
+    .task {
+      guard case .asking = decision else { return }
+      Task { @MainActor in
+        let found = await KinoPubTwinPage.find(external)
+        decide(found.map { KinoPubTwinPage.resolved($0, external: external, item: item) })
+      }
+      try? await Task.sleep(for: KinoPubTwinPage.patience)
+      guard !Task.isCancelled else { return }
+      decide(nil)
+    }
+  }
+
+  /// The first answer stands.
+  private func decide(_ found: SignedOutResolvedTitle?) {
+    guard case .asking = decision else { return }
+    note(found)
+    decision = .page(found)
+  }
+
+  private func note(_ found: SignedOutResolvedTitle?) {
+    TitlePageTwins.shared.note(route: external.itemID, page: found?.itemID)
+  }
+}
+
+/// Outside the generic view, as `SignedOutResolvedTitle`.
+@MainActor
+enum KinoPubTwinPage {
+  static let patience: Swift.Duration = .milliseconds(1500)
+
+  /// What was played or downloaded from another source is kept under TMDB's id: its page is the
+  /// one that knows the place to go on from.
+  static func staysExternal(_ external: ExternalTitle) -> Bool {
+    let id = external.itemID
+    if ExternalTitleProgress.hasPlace(titleID: id) { return true }
+    let center = AppContext.shared.downloadsCenter
+    return center.downloaded.contains { $0.meta.id == id } || center.activities.contains { $0.meta.id == id }
+  }
+
+  static func find(_ external: ExternalTitle) async -> Int? {
+    guard let lookup = AppContext.shared.metadataService.catalogTitles,
+          let answer = await lookup.byTMDB([external.tmdbKey]) else { return nil }
+    let id = answer[external.tmdbKey]?.kinopubIDs.first
+    ExternalTitle.kinoPubHints[external.itemID] = id ?? 0
+    return id
+  }
+
+  /// Кинопаб's page opens on the fullest copy held of the title, else on what the pressed card
+  /// showed, its poster included: the same picture, already in the cache.
+  static func resolved(_ kinopubID: Int, external: ExternalTitle, item: MediaItem?) -> SignedOutResolvedTitle {
+    let context = AppContext.shared
+    let images = context.metadataService.images
+    let known = context.localProgressStore.snapshot(for: kinopubID) ?? ListedItemCache.shared.item(id: kinopubID)
+      ?? ShownCards.shared.card(for: external.itemID).map { MediaItemModel.standIn(for: kinopubID, card: $0) }
+      ?? MediaItemModel.standIn(for: kinopubID, title: item?.localizedTitle ?? "", originalTitle: item?.originalTitle,
+                                year: item?.year, isSeries: external.isSeries, images: images)
+    return SignedOutResolvedTitle(itemID: kinopubID, item: known)
+  }
+}
+
+/// The pressed card's name on its poster's colours while its page is looked up, not an empty page.
+private struct TitlePageWaiting: View {
+  let itemID: Int
+
+  var body: some View {
+#if os(tvOS)
+    LoadingIndicatorView(delay: .milliseconds(700))
+#else
+    if let card = ShownCards.shared.card(for: itemID), TitlePageBackdropPreference.isBlurred {
+      let poster = URL(string: card.coverURL)
+      ZStack {
+        MediaItemBlurredBackdrop(urls: [poster].compactMap(\.self), placeholder: poster)
+          .ignoresSafeArea()
+        Text(card.title)
+          .font(TypeScale.heroTitle)
+          .foregroundStyle(.white)
+          .multilineTextAlignment(.center)
+          .padding()
+      }
+    } else {
+      LoadingIndicatorView(delay: .milliseconds(700))
+    }
+#endif
   }
 }

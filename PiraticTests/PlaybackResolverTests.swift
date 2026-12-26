@@ -172,6 +172,10 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(ConnectedEpisodes(servers: servers).source(season: 1, episode: 2), "plex")
     XCTAssertEqual(ConnectedEpisodes(servers: servers, last: "jellyfin").source(season: 1, episode: 2), "jellyfin")
     XCTAssertEqual(ConnectedEpisodes(servers: servers, last: "filmix").source(season: 1, episode: 2), "plex")
+    let kinoPub: Set = [Soap4meSource.episodeKey(season: 1, episode: 2), Soap4meSource.episodeKey(season: 9, episode: 9)]
+    let withKinoPub = ConnectedEpisodes(servers: servers, kinoPub: kinoPub)
+    XCTAssertEqual(withKinoPub.source(season: 1, episode: 2), "plex")
+    XCTAssertEqual(withKinoPub.source(season: 9, episode: 9), VersionSourceMemory.kinoPub)
   }
 
   /// A page learns the title's ids one source at a time and asks Filmix again each time. What

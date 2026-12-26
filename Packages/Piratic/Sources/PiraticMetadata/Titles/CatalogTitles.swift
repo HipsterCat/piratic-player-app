@@ -373,18 +373,16 @@ public final class CatalogTitlesClient: Sendable {
 
     /// The release day as a local calendar day (midnight here), for the card's date.
     public var releaseDate: Date? {
-      guard let releaseDay else { return nil }
-      return Self.dayFormatter.date(from: releaseDay)
+      releaseDay.flatMap(Self.midnight)
     }
 
     /// The day of our row's `release`, as a local calendar day.
-    public var homeReleaseDate: Date? { row?.release.flatMap { Self.dayFormatter.date(from: $0.date) } }
+    public var homeReleaseDate: Date? { row?.release.flatMap { Self.midnight(of: $0.date) } }
 
     /// Out already: a release day on or before today. A title with no day at all is
     /// not announced yet, so it is not out either.
     public func isReleased(today: Date = Date()) -> Bool {
-      guard let releaseDay else { return false }
-      return releaseDay <= Self.dayFormatter.string(from: today)
+      releaseDate.map { $0 <= today } ?? false
     }
 
     /// Out to be watched at home, not only in cinemas. Where our row does not say, a film
@@ -394,14 +392,16 @@ public final class CatalogTitlesClient: Sendable {
       return isReleased(today: isSeries ? today : today.addingTimeInterval(-90 * 86_400))
     }
 
-    private static let dayFormatter: DateFormatter = {
-      let formatter = DateFormatter()
-      formatter.calendar = Calendar(identifier: .gregorian)
-      formatter.locale = Locale(identifier: "en_US_POSIX")
-      formatter.timeZone = .current
-      formatter.dateFormat = "yyyy-MM-dd"
-      return formatter
-    }()
+    /// The start of a «2026-12-26» here. By its numbers, not by a `DateFormatter`: an endless page
+    /// asks for hundreds of these while it scrolls.
+    private static func midnight(of day: String) -> Date? {
+      let parts = day.split(separator: "-").map { Int($0) }
+      guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2],
+            (1...12).contains(month), (1...31).contains(day) else { return nil }
+      return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    }
+
+    private static let calendar = Calendar(identifier: .gregorian)
   }
 
   /// One page of a TMDB list through the worker's `/3/` relay, in Russian: `trending/all/week`,
