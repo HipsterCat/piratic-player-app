@@ -1340,7 +1340,7 @@ enum TVSearchFilters {
     switch section {
     case .watchlist:
       return controlChips(catalog: catalog, includeType: false, showsTitle: false)
-    case .folder:
+    case .folder where section != .localBookmarks:
       return folderActionChips() + controlChips(catalog: catalog, includeType: true, showsTitle: false)
     // Newest first and no sort: it could only reorder the pages already loaded
     // (Sasha, 2026-12-26). The View Options of the iPhone's toolbar and the Mac's View menu.

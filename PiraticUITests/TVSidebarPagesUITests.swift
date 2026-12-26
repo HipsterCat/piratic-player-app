@@ -74,6 +74,11 @@ final class TVSidebarPagesUITests: XCTestCase {
   private func walk(_ page: XCUIElement, style: String, name: String, card: String, rows: Int = 4) throws {
     pause(3)
     shoot("\(style)-\(name)-0-open")
+    // The menu open at launch closes by itself about 8 s in (focus log, tvOS 26.5), the focus
+    // going to the page. A Select pressed at that moment would open the card it landed on.
+    if style == "sidebar" {
+      for _ in 0..<12 where focusedID(in: page) == nil { pause(1) }
+    }
     enter(page)
     shoot("\(style)-\(name)-1-entered")
     let first = focusedID(in: page)

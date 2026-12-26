@@ -33,7 +33,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   two have their words and a ⌄, and the row scrolls on; with more room the layout is a switch at its end
   (Sasha, 2026-12-26).
 - **prd** — The page opens on «Известные работы», the first of the parts, to see at once who it is; «Все
-  роли» is the next one. It only picks titles out: their order is the order button's, newest first
+  роли» is the next one. Nothing that is not out yet is among them, so «Скоро» stands only under the other parts. It only picks titles out: their order is the order button's, newest first
   (Sasha, 2026-12-26).
 - **idea** — Which ones: at most 20 and no more than half, by TMDB's votes, small parts, single episodes
   and work outside their trade counting for less, talk shows and appearances as themselves not at all.

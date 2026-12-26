@@ -1104,6 +1104,24 @@ enum LibraryFixture {
     return Array(folders.prefix(count))
   }
 
+  /// The device's own bookmarks, `-PIRATICLibraryFixtureLocalBookmarks 3` of them: in a store of
+  /// their own, emptied each launch, never the app's or iCloud's.
+  @MainActor static func makeLocalBookmarks() -> LocalBookmarkStore {
+    let name = "PiraticLibraryFixtureLocalBookmarks"
+    let defaults = UserDefaults(suiteName: name) ?? .standard
+    defaults.removePersistentDomain(forName: name)
+    let store = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false)
+    let titles: [(tmdbID: Int, title: String, year: Int, isSeries: Bool)] = [
+      (1_003_596, "Мстители: Судный день", 2026, false), (1_170_608, "Дюна: Часть третья", 2026, false),
+      (94_997, "Дом Дракона", 2022, true)
+    ]
+    for title in titles.prefix(UserDefaults.standard.integer(forKey: "PIRATICLibraryFixtureLocalBookmarks")) {
+      store.toggle(LocalBookmark(itemID: ExternalTitle(tmdbID: title.tmdbID, isSeries: title.isSeries).itemID,
+                                 title: title.title, year: title.year, posterURL: nil, isSeries: title.isSeries))
+    }
+    return store
+  }
+
   /// Bookmark folders: a short name, and one too long for the sidebar to hug.
   static var folders: [Bookmark] {
     let now = Int(Date().timeIntervalSince1970)

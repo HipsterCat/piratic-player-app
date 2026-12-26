@@ -55,15 +55,15 @@ on:
         description: Platforms to compile and test (ios tvos mac vision)
         type: string
         default: ios tvos mac vision
+      tests:
+        description: Only these tests, space separated (PiraticUITests/SomeUITests), instead of the suite. Their screenshots go to refs/ci-shots
+        type: string
+        default: ""
       runner:
         description: auto and hosted-intel (macos-26-intel, Xcode 26.6, as TestFlight) or hosted (macos-26 arm64, often no machine)
         type: choice
         default: auto
         options: [auto, hosted, hosted-intel]
-      only:
-        description: These tests alone, e.g. PiraticUITests/TVSidebarPagesUITests (space-separated; empty = the suite)
-        type: string
-        default: ""
 
 concurrency:
   # The nightly full run and each manual run have their own group: a push to main must not
@@ -362,14 +362,15 @@ jobs:
       # down, so iOS (and a local run without the script) stay green.
       # Smoke: unit tests, SmokeUITests and PlaybackHLSUITests only; full: everything.
       - name: Test selection
-        id: selection
         if: ${{ !cancelled() && env.TEST_APP == 'true' }}
         env:
-          ONLY: ${{ inputs.only }}
+          NAMED: ${{ inputs.tests }}
         run: |
-          if [ -n "$ONLY" ]; then
-            [[ "$ONLY" =~ ^[A-Za-z0-9_/\ ]+$ ]] || { echo "::error::only: test names and spaces"; exit 1; }
-            echo "ONLY_TESTING=$(printf -- '-only-testing:%s ' $ONLY)" >> "$GITHUB_ENV"
+          if [ -n "$NAMED" ]; then
+            [[ "$NAMED" =~ ^[A-Za-z0-9_/\ ]+$ ]] || { echo "::error::tests: names only"; exit 1; }
+            only=""
+            for name in $NAMED; do only="$only -only-testing:$name"; done
+            echo "ONLY_TESTING=$only" >> "$GITHUB_ENV"
           elif [ "$SUITE" = "full" ]; then
             echo "ONLY_TESTING=" >> "$GITHUB_ENV"
           else
@@ -398,7 +399,7 @@ jobs:
         id: ios
         # A job stopped by its own limit leaves no log; a step stopped by this one does.
         timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 60 }}
-        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.selection.outcome == 'success' && steps.compile.outputs.iOS == 'success' }}
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.ios }}
         run: |
@@ -430,7 +431,7 @@ jobs:
       - name: Test tvOS
         id: tvos
         timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 55 }}
-        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.selection.outcome == 'success' && steps.compile.outputs.tvOS == 'success' }}
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.compile.outputs.tvOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.tvos }}
           IOS_UDID: ${{ steps.sim.outputs.ios }}
