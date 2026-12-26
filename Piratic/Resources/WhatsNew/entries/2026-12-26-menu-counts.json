@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "ru": [
+    "Число с иконки приложения видно у «Подписок», а у «Недосмотрено» есть свой счётчик"
+  ],
+  "en": [
+    "The app icon's number now shows by Subscriptions, and Unfinished has a count of its own"
+  ]
+}
