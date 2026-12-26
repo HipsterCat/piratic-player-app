@@ -141,7 +141,11 @@ final class TVPageCaptionView: UIView {
 
   /// The same scores with their marks in other colours: both styles are one size, so nothing
   /// is laid out anew. Each line keeps the ink it has now.
-  func remark(titleFacts: [TVPageFact], facts: [TVPageFact]) {
+  func remark(titleFacts: [TVPageFact], facts: [TVPageFact], fades: Bool) {
+    if fades {
+      if !titleFacts.isEmpty { title.fadeNextText() }
+      if !facts.isEmpty { detail.fadeNextText() }
+    }
     if !titleFacts.isEmpty { title.attributedText = titleFacts.line(font: title.font, color: title.textColor) }
     if !facts.isEmpty { detail.attributedText = facts.line(font: detail.font, color: detail.textColor) }
   }
@@ -201,6 +205,17 @@ final class TVPageCaptionView: UIView {
   }
 }
 
+extension UILabel {
+  /// On the label's own layer and never on a view that moves: a transition holds a picture of
+  /// its whole layer, and one on the caption showed the scores twice, at rest and dropped.
+  func fadeNextContents() {
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = 0.2
+    layer.add(fade, forKey: "contents.fade")
+  }
+}
+
 /// One line of text, centred, at the font it was given.
 ///
 /// `scrolls`: too wide for the line, at rest it shows its start and fades out at the trailing
@@ -234,6 +249,11 @@ final class TVPageMarqueeLine: UIView {
       echo.attributedText = newValue
       stopScrolling()
     }
+  }
+
+  /// The next text comes in as a cross-fade.
+  func fadeNextText() {
+    label.fadeNextContents()
   }
 
   var font: UIFont {

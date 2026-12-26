@@ -191,26 +191,15 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   }
 
   /// `.colorOnFocus`: grey marks take their colours with the focus and give them back.
-  private func setMarks(focused: Bool) {
+  /// `fades`: as a cross-fade beside the system's focus motion. Two posters at most take part
+  /// in a focus move.
+  private func setMarks(focused: Bool, fades: Bool = false) {
     guard marks == .colorOnFocus, focused != marksLookFocused else { return }
     marksLookFocused = focused
     let style = marks.style(focused: focused)
-    captionView.remark(titleFacts: shownTitleFacts.marked(style), facts: shownDetailFacts.marked(style))
-    if !shownBadgeFacts.isEmpty { ratingChip.show(shownBadgeFacts.marked(style)) }
-  }
-
-  /// The change as a cross-fade beside the system's focus motion. Two posters at most take
-  /// part in a focus move, and one with no service's mark on it does nothing.
-  private func fadeMarks(focused: Bool) {
-    guard marks == .colorOnFocus, focused != marksLookFocused,
-          (shownTitleFacts + shownDetailFacts + shownBadgeFacts).contains(where: { $0.mark != nil }) else { return }
-    for view in [captionView, ratingChip] where !view.isHidden {
-      let fade = CATransition()
-      fade.type = .fade
-      fade.duration = 0.2
-      view.layer.add(fade, forKey: "marks")
-    }
-    setMarks(focused: focused)
+    captionView.remark(titleFacts: shownTitleFacts.marked(style), facts: shownDetailFacts.marked(style),
+                       fades: fades)
+    if !shownBadgeFacts.isEmpty { ratingChip.show(shownBadgeFacts.marked(style), fades: fades) }
   }
 
   /// Settings' sample: this poster as it looks with focus or without.
@@ -426,7 +415,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
         "poster cell focus title=\(accessibilityLabel ?? "?") id=\(accessibilityIdentifier ?? "?") leafIsCell=\(leafIsSelf) posterUserInteraction=\(posterView.isUserInteractionEnabled) chain=\(PosterContextMenuLog.focusedChainDescription(startingFrom: context.nextFocusedView))"
       )
     }
-    fadeMarks(focused: focused)
+    setMarks(focused: focused, fades: true)
     if !captionView.isHidden {
       captionView.setFocused(focused, drop: focusDrop, reveals: captionReveals, in: coordinator)
     }
@@ -506,7 +495,8 @@ final class TVPageRatingChip: UIView {
   private let label = UILabel()
 
   /// The numbers with their marks, as one string.
-  func show(_ facts: [TVPageFact]) {
+  func show(_ facts: [TVPageFact], fades: Bool = false) {
+    if fades { label.fadeNextContents() }
     label.attributedText = facts.isEmpty ? nil : facts.line(font: label.font, color: .white)
   }
 

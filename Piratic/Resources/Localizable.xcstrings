@@ -298,13 +298,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Service logos"
+            "value" : "Colour logos"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Значки сервисов"
+            "value" : "Цветные значки"
           }
         }
       }
@@ -315,13 +315,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Colour"
+            "value" : "Always"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цветные"
+            "value" : "Всегда"
           }
         }
       }
@@ -332,13 +332,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Colour when selected"
+            "value" : "When selected"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цветные при выборе"
+            "value" : "При выборе"
           }
         }
       }
@@ -349,13 +349,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In colour, grey, or grey until the poster is selected."
+            "value" : "The services' logos beside the scores. Without colour they are grey."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Цветные, серые или серые, пока постер не выбран."
+            "value" : "Логотипы сервисов рядом с оценками. Без цвета они серые."
           }
         }
       }
@@ -366,13 +366,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Monochrome"
+            "value" : "Never"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Одноцветные"
+            "value" : "Никогда"
           }
         }
       }
