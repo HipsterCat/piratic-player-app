@@ -65,6 +65,14 @@ final class SeasonsRailMemory {
   var showsBest = false
   /// Those episodes' `RailEntry.id`s, best first. Empty for a short show: no such pill.
   var bestEntryIDs: [Int] = []
+  /// What was known of those episodes when they were picked, by `RailEntry.id`: their scores,
+  /// for a card whose season's schedule is not in.
+  var bestSchedules: [Int: EpisodeSchedule] = [:]
+  /// How «Лучшие» stand, and the order they were last shuffled into.
+  var bestOrder: BestEpisodesOrder = .episodes
+  var shuffledBestIDs: [Int] = []
+  /// Whether the series has a best is known: until then a long show keeps the star's place.
+  var bestIsSettled = false
 }
 
 /// What the episode rail has on screen, kept out of SwiftUI's dependency tracking.
@@ -507,6 +515,8 @@ struct SeasonsRailView: View {
   /// What was pressed in the list and belongs to the page: done once the list is gone.
   @State var afterEpisodeList: (() -> Void)?
   @State var episodeScores: [IMDbEpisodeScores.Key: IMDbEpisodeScores.Score] = [:]
+  /// The whole series' scores were asked for and answered, or never will be.
+  @State var episodeScoresAnswered = false
   @State var episodeServiceScores: [EpisodeServiceScores.Key: [EpisodeServiceScore]] = [:]
   /// TMDB's specials, a row per language, asked for with the episode list.
   @State var specials: [EpisodeSchedule] = []
@@ -1372,14 +1382,15 @@ struct SeasonsRailView: View {
 #if !os(tvOS)
   // MARK: «Лучшие»
 
-  /// On a long show the best episodes are a pill after the seasons, and the rail shows them
-  /// in place of the seasons (Sasha, 2026-12-25: «таб-кнопку в рамках рейла»). After, not
-  /// before: the scores come later than the page, and a pill in front would push the rest.
+  /// On a long show the best episodes are a star before the seasons, and the rail shows them
+  /// in place of the seasons (Sasha, 2026-12-26). The scores come later than the page, so the
+  /// star stands there from the start: arriving after them it would push the seasons.
   private var stripTabs: [SeasonTab] {
-    rail.bestEntryIDs.isEmpty ? tabs : tabs + [.best]
+    let hasBest = !rail.bestEntryIDs.isEmpty || (isLongShow && !rail.bestIsSettled)
+    return hasBest && !tabs.isEmpty ? [.best] + tabs : tabs
   }
 
-  private var showsBest: Bool { rail.showsBest && !rail.bestEntryIDs.isEmpty }
+  var showsBest: Bool { rail.showsBest && !rail.bestEntryIDs.isEmpty }
 
   /// Back to the seasons, at the one picked. The row is a new one, so it is placed as the
   /// page's opening is: once its insets are real, the cards transparent until then.
@@ -1396,8 +1407,7 @@ struct SeasonsRailView: View {
 
   /// The best episodes on the rail's own grid, with the rail's own cards.
   private var bestRail: some View {
-    let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    let best = rail.bestEntryIDs.compactMap { byID[$0] }
+    let best = arrangedBest(entries)
     return ScrollView(.horizontal, showsIndicators: false) {
       LazyHStack(alignment: .top, spacing: metrics.gutter) {
         ForEach(best) { entry in
@@ -1419,6 +1429,26 @@ struct SeasonsRailView: View {
     .scrollPosition($bestPosition, anchor: .leading)
     .modifier(ContextMenuLiftRoom())
     .accessibilityIdentifier("piratic.title.bestEpisodes")
+    .task(id: bestSchedulesRequest(best)) { askBestSchedules(best) }
+  }
+
+  /// The picked star's menu: how the best episodes stand.
+  @ViewBuilder
+  private var bestOrderMenu: some View {
+    ForEach(BestEpisodesOrder.allCases, id: \.self) { order in
+      // A toggle, not a picker: «Вперемешку» pressed again shuffles again.
+      Toggle(isOn: Binding(get: { rail.bestOrder == order }, set: { _ in arrangeBest(order) })) {
+        Label(order.title, systemImage: order.symbol)
+      }
+    }
+  }
+
+  private func arrangeBest(_ order: BestEpisodesOrder) {
+    if order == .shuffled { rail.shuffledBestIDs = rail.bestEntryIDs.shuffled() }
+    withAnimation(.smooth(duration: 0.35)) {
+      rail.bestOrder = order
+      bestPosition.scrollTo(edge: .leading)
+    }
   }
 
 #if DEBUG
@@ -1490,7 +1520,7 @@ struct SeasonsRailView: View {
   @ViewBuilder
   private func tabMenu(_ tab: SeasonTab) -> some View {
     if tab.status == .best {
-      EmptyView()
+      if showsBest { bestOrderMenu }
     } else if tab.status == .available, let season = seasons.first(where: { $0.id == tab.id }) {
       seasonMenu(season: season, number: tab.first)
     } else if tab.first == tab.last {
@@ -3438,7 +3468,8 @@ struct SeasonsRailView: View {
                            playsElsewhere: playsElsewhere(schedule))
       let card = base.withEpisodeCaption(largeCaption(
         season: namesSeason ? seasonNote(season) : nil, number: schedule.episodeNumber, name: schedule.name,
-        schedule: Self.showsLargeCards ? scored(Self.enrichedSchedule(schedule, from: officialEpisodes)) : nil,
+        schedule: Self.showsLargeCards
+          ? withBestScores(scored(Self.enrichedSchedule(schedule, from: officialEpisodes)), entryID: entry.id) : nil,
         durationSeconds: base.durationSeconds, date: day, isAhead: !state.isAired,
         hidesSummary: EpisodeSpoilers.hidesDescriptions))
       let message = state.message(withTime: schedule.hasAirTime)
@@ -3955,11 +3986,24 @@ struct SeasonsRailView: View {
 
   private func railSchedule(_ schedule: EpisodeSchedule?, for episode: Episode,
                             in season: Season) -> EpisodeSchedule? {
-    scored(Self.enrichedSchedule(
+    withBestScores(scored(Self.enrichedSchedule(
       schedule, from: officialEpisodes,
       fallbackSeason: tabs.first { $0.id == season.id }?.first
         ?? KinoPubMediaMapping.seasonNumber(season),
-      fallbackEpisode: episode.number))
+      fallbackEpisode: episode.number)), entryID: episode.id)
+  }
+
+  /// One of «Лучшие» always shows the score it was picked by, also before its season's
+  /// schedule is in (Sasha, 2026-12-26).
+  private func withBestScores(_ schedule: EpisodeSchedule?, entryID: Int) -> EpisodeSchedule? {
+    guard let best = rail.bestSchedules[entryID] else { return schedule }
+    guard var schedule else { return best }
+    if schedule.imdbRating == nil {
+      schedule.imdbRating = best.imdbRating
+      schedule.imdbVotes = best.imdbVotes
+    }
+    if schedule.serviceScores.isEmpty { schedule.serviceScores = best.serviceScores }
+    return schedule
   }
 
   /// The rail's card — the same landscape `MediaCard` History and Continue Watching
