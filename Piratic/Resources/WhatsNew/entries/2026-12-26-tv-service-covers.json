@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "На карточках сервисов больше не остаются серые места вместо обложек"
+  ],
+  "en": [
+    "Service cards no longer keep grey places where covers should be"
+  ]
+}
