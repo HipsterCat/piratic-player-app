@@ -15,18 +15,8 @@ import PiraticUI
 
 @MainActor
 final class MediaCardContextMenuWatchedTests: XCTestCase {
-  private var savedCoverLanguage: Any?
-
-  override func setUp() {
-    savedCoverLanguage = UserDefaults.standard.object(forKey: CoverArtworkPreferences.languageKey)
-  }
-
   override func tearDown() {
-    if let savedCoverLanguage {
-      UserDefaults.standard.set(savedCoverLanguage, forKey: CoverArtworkPreferences.languageKey)
-    } else {
-      UserDefaults.standard.removeObject(forKey: CoverArtworkPreferences.languageKey)
-    }
+    CoverLanguageForTests.set(nil)
   }
 
   /// Returning to a tab runs `.task` again on every mounted page: the same folders must not
@@ -258,8 +248,7 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
   }
 
   func testPreviewSpecUsesCoverURLForPortraitWhenRussian() {
-    CoverArtworkPreferences.set(.russian)
-    defer { CoverArtworkPreferences.set(.english) }
+    CoverLanguageForTests.set(.russian)
     let card = posterCard()
     let spec = MediaCardContextPreviewSpec.from(card: card, surface: .shelf)
     XCTAssertEqual(spec.aspect, .poster)
@@ -289,7 +278,7 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
   }
 
   func testPreviewSpecUsesPosterAspectAndYearGenre() {
-    CoverArtworkPreferences.set(.english)
+    CoverLanguageForTests.set(.english)
     let spec = MediaCardContextPreviewSpec.from(card: posterCard(), surface: .shelf)
     XCTAssertEqual(spec.aspect, .poster)
     XCTAssertEqual(spec.url?.absoluteString, posterCard().coverURL)
@@ -371,5 +360,19 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
 #endif
     let off = MediaCardContextMenus.entries(for: seriesCard(), onOpenImageURL: { _ in }, showsImageURLs: false)
     XCTAssertFalse(off.contains { $0.id.hasPrefix("debug-image-url") })
+  }
+}
+
+/// The cover language a test wants, for this process only. On the Mac the test host has the
+/// viewer's own preferences file: a value written there stayed «English» when a run was
+/// stopped midway, and iCloud took it to their other devices. The launch-argument domain is
+/// read first and never saved.
+enum CoverLanguageForTests {
+  static func set(_ language: CoverArtworkLanguage?) {
+    let defaults = UserDefaults.standard
+    var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    arguments[CoverArtworkPreferences.languageKey] = language?.rawValue
+    defaults.removeVolatileDomain(forName: UserDefaults.argumentDomain)
+    defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
   }
 }

@@ -69,7 +69,7 @@ public enum OfflineArtwork {
     guard let file = file(for: url) else { return false }
     let data: Data
     do {
-      data = try await Artwork.pipeline.data(for: ImageRequest(url: url)).0
+      data = try await Artwork.pipeline.data(for: Artwork.originalRequest(url)).0
     } catch {
       return contains(url)
     }
