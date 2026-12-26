@@ -96,6 +96,25 @@ final class CompanyMarkProcessorTests: XCTestCase {
     XCTAssertLessThanOrEqual(mark.width, 288)
   }
 
+  func testBalancedMarksStayInTheBoxAndSolidOnesAreSmaller() {
+    let box = CGSize(width: 240, height: 100)
+    for aspect in [0.4, 1, 3, 5, 12] as [CGFloat] {
+      let thin = CompanyMarkProcessor.balancedSize(aspectRatio: aspect, coverage: 0.2, in: box)
+      let solid = CompanyMarkProcessor.balancedSize(aspectRatio: aspect, coverage: 0.9, in: box)
+      for size in [thin, solid] {
+        XCTAssertEqual(size.width / size.height, aspect, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(size.width, box.width + 0.001)
+        XCTAssertLessThanOrEqual(size.height, box.height + 0.001)
+      }
+      XCTAssertLessThanOrEqual(solid.height, thin.height)
+    }
+  }
+
+  func testCoverageIsTheInkedShare() throws {
+    let half = try picture(40, 20) { x, _ in x < 20 ? (0, 0, 0, 255) : (0, 0, 0, 0) }
+    XCTAssertEqual(CompanyMarkProcessor.coverage(half), 0.5, accuracy: 0.02)
+  }
+
   func testMarksOfAnyShapeKeepTheirShapeInsideTheBox() {
     let box = CGSize(width: 96, height: 30)
     for aspect in [0.4, 1, 1.24, 3, 10] as [CGFloat] {

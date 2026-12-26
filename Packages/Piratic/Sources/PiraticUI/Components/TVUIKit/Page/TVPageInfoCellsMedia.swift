@@ -3,8 +3,8 @@
 //  TVPageInfoCellsMedia.swift
 //  PiraticUI
 //
-//  The two info cards that are not text in a box: a grid of stills that opens the whole
-//  gallery, and a column of specifications. See `TVPageInfoCells.swift` for the platter
+//  What is not text in a box: a grid of stills that opens the whole gallery, a company's
+//  logo, and a column of specifications. See `TVPageInfoCells.swift` for the platter
 //  they sit on.
 //
 
@@ -153,88 +153,170 @@ final class TVPageGalleryContent: TVPageCardContent {
 
 // MARK: - Company
 
+/// A studio's or a network's logo, a borderless button (Sasha, 2026-12-26): no card, no words at
+/// rest, its name in one line under it with the focus, as under a poster. The lift, the growth and
+/// the tilt are the system's own image effect (`adjustsImageWhenAncestorFocused`, what SwiftUI's
+/// `.borderless` gives an image); nothing here moves the logo.
+///
+/// Every logo is drawn into a picture of the slot's size, so they all grow by the same share.
+/// A company with no logo has its name drawn there instead, and no second one under it.
 @MainActor
-final class TVPageCompanyCell: TVPageInfoCardCell {
-  private let body = TVPageCompanyContent()
+final class TVPageCompanyCell: UICollectionViewCell {
+  /// The tallest a logo gets.
+  static let artHeight: CGFloat = 100
+  /// Clear on each side of the widest one.
+  static let sidePadding: CGFloat = 8
+  private static let pictureCornerRadius: CGFloat = 12
+  private static let nameFont = TVPageFonts.font(.headline, weight: .semibold)
+
+  private let logoView = UIImageView()
+  private let captionView = TVPageCaptionView()
+  private var company: TVPageInfoCard.Company?
+  private var mark: CompanyMark?
+  private var task: Task<Void, Never>?
+  private var drawnSize: CGSize = .zero
+
+  static func insets(artHeight: CGFloat = artHeight) -> NSDirectionalEdgeInsets {
+    let room = TVHIGGrid.focusRoom(cardHeight: artHeight)
+    return NSDirectionalEdgeInsets(top: room, leading: 0, bottom: room, trailing: 0)
+  }
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    install(body)
+    clipsToBounds = false
+    contentView.clipsToBounds = false
+    logoView.contentMode = .center
+    logoView.adjustsImageWhenAncestorFocused = true
+    logoView.masksFocusEffectToContents = true
+    captionView.alpha = 0
+    contentView.addSubview(logoView)
+    contentView.addSubview(captionView)
+    isAccessibilityElement = true
+    accessibilityTraits = .button
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: Self, _) in cell.draw() }
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  override var canBecomeFocused: Bool { true }
+
   func configure(_ company: TVPageInfoCard.Company) {
-    body.configure(company)
     accessibilityIdentifier = "piratic.company.\(company.id)"
     accessibilityLabel = [company.name, company.kind].compactMap { $0 }.joined(separator: ", ")
-    accessibilityTraits = .button
-  }
-}
-
-/// A studio's or a network's logo in the card's ink, dark on the focused platter
-/// (`CompanyMarkProcessor`), over its name and what it is.
-@MainActor
-final class TVPageCompanyContent: TVPageCardContent {
-  private let logoView = CompanyMarkView()
-  private let nameLabel = UILabel()
-  private let kindLabel = UILabel()
-
-  static let nameFont = TVPageFonts.font(.body, weight: .regular)
-  static let kindFont = TVPageFonts.font(.caption1, weight: .regular)
-  static let logoHeight: CGFloat = 104
-  static let logoGap: CGFloat = 20
-  static let nameLines = 2
-
-  static var height: CGFloat {
-    padding * 2 + logoHeight + logoGap + nameFont.linePitch * CGFloat(nameLines) + ceil(kindFont.lineHeight)
+    guard company != self.company else { return }
+    task?.cancel()
+    task = nil
+    self.company = company
+    mark = company.logo.flatMap { Artwork.cachedCompanyMark(for: $0) }
+    captionView.configure(title: company.name, detail: nil, lines: 1,
+                          category: TVPageCellMetrics.contentSizeCategory)
+    captionView.alpha = isFocused ? 1 : 0
+    if isFocused { captionView.setFocusedLook(drop: focusDrop) }
+    draw()
+    if mark == nil, let logo = company.logo { load(logo) }
   }
 
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    nameLabel.font = Self.nameFont
-    kindLabel.font = Self.kindFont
-    for label in [nameLabel, kindLabel] {
-      label.adjustsFontForContentSizeCategory = true
-      label.textAlignment = .center
-      label.lineBreakMode = .byTruncatingTail
-      addSubview(label)
+  private func load(_ url: URL) {
+    task = Task { [weak self] in
+      let mark = try? await Artwork.companyMark(for: url)
+      guard let self, !Task.isCancelled, self.company?.logo == url else { return }
+      self.task = nil
+      guard let mark else { return }
+      self.mark = mark
+      UIView.transition(with: self.logoView, duration: 0.25,
+                        options: [.transitionCrossDissolve, .allowUserInteraction]) { self.draw() }
     }
-    // Two lines, not a marquee: once it has run, a marquee leaves a long name cut mid-letter,
-    // without «…», after focus has gone.
-    nameLabel.numberOfLines = Self.nameLines
-    addSubview(logoView)
-    applyFocusLook(false)
   }
 
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func configure(_ company: TVPageInfoCard.Company) {
-    nameLabel.text = company.name
-    kindLabel.text = company.kind
-    setNeedsLayout()
-    logoView.configure(url: company.logo, name: company.name)
+  /// The logo, or the name in its place, in the page's ink.
+  private func draw() {
+    let size = drawnSize
+    guard let company, size.width > 0, size.height > 0 else { return }
+    let box = CGRect(origin: .zero, size: size).insetBy(dx: Self.sidePadding, dy: 0)
+    let ink = UIColor.label.resolvedColor(with: traitCollection)
+    if let mark {
+      let image = mark.uiImage
+      let fitted = CompanyMarkProcessor.balancedSize(
+        aspectRatio: image.size.width / max(image.size.height, 1), coverage: mark.coverage, in: box.size)
+      let frame = CGRect(x: (size.width - fitted.width) / 2, y: (size.height - fitted.height) / 2,
+                         width: fitted.width, height: fitted.height)
+      logoView.image = TVUIKitTileArtwork.render(size: size) { context in
+        context.interpolationQuality = .high
+        if mark.isStencil {
+          image.withTintColor(ink, renderingMode: .alwaysOriginal).draw(in: frame)
+        } else {
+          UIBezierPath(roundedRect: frame, cornerRadius: Self.pictureCornerRadius).addClip()
+          image.draw(in: frame)
+        }
+      }
+      captionView.isHidden = false
+    } else {
+      let (text, frame, isWhole) = Self.name(company.name, in: box, ink: ink)
+      logoView.image = TVUIKitTileArtwork.render(size: size) { _ in
+        text.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+      }
+      captionView.isHidden = isWhole
+    }
   }
 
-  override func applyFocusLook(_ focused: Bool) {
-    logoView.tintColor = Self.ink(focused: focused)
-    logoView.nameColor = Self.secondaryInk(focused: focused)
-    nameLabel.textColor = Self.ink(focused: focused)
-    kindLabel.textColor = Self.secondaryInk(focused: focused)
+  /// The name on two lines at most, smaller when a word or the whole does not fit.
+  private static func name(_ name: String, in box: CGRect,
+                           ink: UIColor) -> (text: NSAttributedString, frame: CGRect, isWhole: Bool) {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    paragraph.lineBreakMode = .byWordWrapping
+    var share: CGFloat = 1
+    while true {
+      let font = nameFont.withSize(nameFont.pointSize * share)
+      let text = NSAttributedString(string: name, attributes: [
+        .font: font, .foregroundColor: ink, .paragraphStyle: paragraph
+      ])
+      let room = CGSize(width: box.width, height: .greatestFiniteMagnitude)
+      let height = ceil(text.boundingRect(with: room, options: .usesLineFragmentOrigin, context: nil).height)
+      let widestWord = name.split(separator: " ")
+        .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+      let limit = min(ceil(font.lineHeight * 2) + 2, box.height)
+      let fits = height <= limit && widestWord <= box.width
+      if fits || share <= 0.65 {
+        let shown = min(height, limit)
+        return (text, CGRect(x: box.minX, y: box.midY - shown / 2, width: box.width, height: shown), fits)
+      }
+      share -= 0.1
+    }
   }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let pad = Self.padding
-    let width = max(bounds.width - pad * 2, 1)
-    let kindHeight = kindLabel.text == nil ? 0 : ceil(Self.kindFont.lineHeight)
-    let nameRoom = Self.nameFont.linePitch * CGFloat(Self.nameLines)
-    let nameTop = bounds.height - pad - kindHeight - nameRoom
-    let nameHeight = min(ceil(nameLabel.sizeThatFits(CGSize(width: width, height: nameRoom)).height), nameRoom)
-    logoView.frame = CGRect(x: pad, y: pad, width: width, height: max(nameTop - Self.logoGap - pad, 1))
-    nameLabel.frame = CGRect(x: pad, y: nameTop, width: width, height: nameHeight)
-    // Right under the name, so a one-line name does not leave a gap between the two.
-    kindLabel.frame = CGRect(x: pad, y: nameLabel.frame.maxY, width: width, height: kindHeight)
+    let insets = Self.insets()
+    let art = CGRect(x: 0, y: insets.top, width: contentView.bounds.width,
+                     height: max(contentView.bounds.height - insets.top - insets.bottom, 1))
+    logoView.frame = art
+    // Only the focused logo is named, so the line may reach under its neighbours.
+    let line = CGSize(width: art.width * 1.5,
+                      height: TVPageCaptionView.height(category: TVPageCellMetrics.contentSizeCategory, lines: 1))
+    captionView.bounds = CGRect(origin: .zero, size: line)
+    captionView.center = CGPoint(x: art.midX, y: art.maxY + TVPageLockupPosterCell.footerGap + line.height / 2)
+    if drawnSize != art.size {
+      drawnSize = art.size
+      draw()
+    }
+  }
+
+  /// How far down the system's own growth takes the logo's edge.
+  private var focusDrop: CGFloat {
+    max(logoView.focusedFrameGuide.layoutFrame.maxY - logoView.bounds.maxY, 0)
+  }
+
+  override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+    super.didUpdateFocus(in: context, with: coordinator)
+    captionView.setFocused(context.nextFocusedView === self, drop: focusDrop, reveals: true, in: coordinator)
+  }
+
+  override func prepareForReuse() {
+    super.prepareForReuse()
+    captionView.resetToRest(reveals: true)
+    accessibilityIdentifier = nil
+    accessibilityLabel = nil
   }
 }
 

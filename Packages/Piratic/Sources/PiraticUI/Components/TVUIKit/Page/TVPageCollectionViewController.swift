@@ -1144,7 +1144,6 @@ public final class TVPageCollectionViewController: UIViewController {
     let company = UICollectionView.CellRegistration<TVPageCompanyCell, TVPageItemID> {
       [weak self] cell, indexPath, id in
       guard let self, case .info(.company(let company))? = self.itemsByID[id] else { return }
-      cell.apply(recipe: self.infoRecipe(at: indexPath, cell: cell))
       cell.configure(company)
     }
 
