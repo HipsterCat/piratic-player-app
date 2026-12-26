@@ -799,7 +799,7 @@ enum TVPagePlatter {
 /// circle — their photo, or initials on a quiet disc — inset by the padding. Text: title in `.body` (two lines), then in
 /// `.caption2` the original title when that is what matched, and year · genres.
 @MainActor
-final class TVPageWideCardCell: UICollectionViewCell {
+final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource {
   private let cardView = TVCardView()
   private let thumbnail = UIImageView()
   /// A person's photo or initials in a circle — a still image, like the poster
@@ -835,6 +835,9 @@ final class TVPageWideCardCell: UICollectionViewCell {
     contentView.clipsToBounds = false
 
     cardView.translatesAutoresizingMaskIntoConstraints = false
+    // Focus stays on the cell. On the card itself a long press opened no menu: the collection
+    // view was never asked for one.
+    cardView.isUserInteractionEnabled = false
     contentView.addSubview(cardView)
 
     let host = cardView.contentView
@@ -905,6 +908,18 @@ final class TVPageWideCardCell: UICollectionViewCell {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Under an open menu the system lifts a picture of the focused card: the menu takes focus,
+  /// and the live card's text would turn white on the still white platter.
+  var contextMenuPreviewView: UIView? { cardView }
+  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius }
+
+  override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
+      TVUIKitContextMenuBuilder.cardPressBegan(self)
+    }
+    super.pressesBegan(presses, with: event)
+  }
+
   /// Colour only, like the poster caption: the platter's lift, tilt and white fill are
   /// the card view's. `TVLockupViewComponent` would be the lockup's own hook for this,
   /// but the lockup only calls it for its *own* focus — here the cell holds focus (so
@@ -962,7 +977,7 @@ final class TVPageWideCardCell: UICollectionViewCell {
     originalLabel.isHidden = original == nil
     detailLabel.text = Self.detail(for: card, omittingGenreIDs: omittingGenreIDs)
     detailLabel.isHidden = detailLabel.text == nil
-    // The card is what takes focus (and what XCUI reports); the cell id alone is empty there.
+    // The cell takes focus; the card inside carries the same id and label for XCUI.
     let cardID = "piratic.card.\(card.id)"
     accessibilityIdentifier = cardID
     cardView.accessibilityIdentifier = cardID
