@@ -353,6 +353,15 @@ public final class TVPageCollectionViewController: UIViewController {
       collectionView.layer.borderWidth = 3
     }
 
+    if prefersFirstPosterFocus {
+      view.addLayoutGuide(gridEntry)
+      NSLayoutConstraint.activate([
+        gridEntry.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+        gridEntry.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        gridEntry.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+        gridEntry.heightAnchor.constraint(equalToConstant: 12)
+      ])
+    }
     // A catalog that wants its first stop on a poster must not remember the sort
     // chip the engine touches while the grid is still a skeleton.
     collectionView.remembersLastFocusedIndexPath = remembersFocusNow && !prefersFirstPosterFocus
@@ -1283,6 +1292,7 @@ public final class TVPageCollectionViewController: UIViewController {
     nearEndReported = [:]
     // Another list: nothing of the last one is coming back.
     handoffPath = nil
+    selectedTitleID = nil
     lastFocusedPath = nil
     lastFocusedItemID = nil
     (collectionView as? TVPageCollectionView)?.jumpToTop()
@@ -1596,6 +1606,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// One request only — retrying after the remote moves Up into the masthead yanks
   /// focus back to the poster.
   private var didRequestPosterFocus = false
+  private let gridEntry = UIFocusGuide()
 
   private func focusFirstPosterIfNeeded() {
     guard prefersFirstPosterFocus, !didPlacePosterFocus, isViewLoaded else { return }
@@ -1715,58 +1726,14 @@ public final class TVPageCollectionViewController: UIViewController {
   /// `indexPathForPreferredFocusedView`, which answers this, and memory resumes.
   private var handoffPath: IndexPath?
 
-  /// The card focus came back to from nowhere — back out of a title opened from it (the
-  /// navigation controller's restore). Held until the viewer moves focus themselves.
-  private var returnedToPath: IndexPath?
-  private var returnRedirects = 0
-  /// Where the navigation controller's restore put focus, when that was not the card.
-  private var returnLandedPath: IndexPath?
+  // Keep the selected button reachable during the push so UIKit can restore it
+  // directly. A reused header must still represent the same section.
+  private var selectedTitleID: String?
 
-  /// A move off the card focus came back to (or off where the restore put it, before our
-  /// hand-back to the card has landed) that is not a handoff of ours to another card.
-  private func returnedMoveIsUnasked(_ context: UICollectionViewFocusUpdateContext,
-                                     returned: IndexPath) -> Bool {
-    guard let previous = context.previouslyFocusedIndexPath,
-          previous == returned || previous == returnLandedPath else { return false }
-    return handoffPath == nil || handoffPath == returned
-  }
-
-  /// Back out of a title opened from a card, the navigation controller hands focus back to
-  /// that card — and SwiftUI's stack then asks for a focus update of its own from the top,
-  /// which finds no preferred view in the page and infers one from visual layout: the
-  /// first card on screen, the ratings summary (Sasha saw Back land on Ratings;
-  /// TVDetailLayoutUITests.testMenuReturnsToEachHeroBeforeClosingTheTitle). UIKit does not
-  /// ask `shouldUpdateFocusIn` for that reset (probed 2026-11-23, tvOS 26.5), so it cannot
-  /// be refused: a move nobody asked for — no heading, not a handoff of ours — off the card
-  /// focus came back to, while that card is still there, is handed back to it. The viewer's
-  /// first press ends this; at most three times per return, so it can never pin focus.
-  ///
-  /// The restore itself can also land one card off: the navigation controller hands back
-  /// the cell *view* it saw focused, by then reused for the next card (Back to the first
-  /// title landed on «Человек-паук 2» beside the card that opened it), and that restore
-  /// never asks `indexPathForPreferredFocusedView`, where the parked card (`handoffPath`,
-  /// `parkReturnFocus`) waits. The card is the parked one, else the one this page
-  /// remembers by identity (`lastFocusedItemID`) — not that view.
-  private func returnsToReturnedCard(_ context: UICollectionViewFocusUpdateContext,
-                                     next: IndexPath?) -> Bool {
-    guard let returned = returnedToPath, returnRedirects < 3 else { return false }
-    let restoredOffCard = context.previouslyFocusedView == nil
-    guard context.focusHeading.isEmpty, !wantsTopFocus,
-          let next, next != returned,
-          restoredOffCard || returnedMoveIsUnasked(context, returned: returned),
-          dataSource.itemIdentifier(for: returned) != nil else { return false }
-    returnRedirects += 1
-    FocusLog.decision(restoredOffCard
-      ? "page: focus came back to \(next), not to the card it left (\(returned)) — to that card"
-      : "page: focus left the card it came back to without a press (\(returned) → \(next)) — back to it")
-    handFocus(to: .item(returned), now: false)
-    // Inside `didUpdateFocus` a new update is not taken; the next turn of the run loop.
-    DispatchQueue.main.async { [weak self] in
-      guard let self else { return }
-      self.collectionView.setNeedsFocusUpdate()
-      self.collectionView.updateFocusIfNeeded()
-    }
-    return true
+  private var selectedTitle: UIView? {
+    guard let selectedTitleID, let index = sections.firstIndex(where: { $0.id == selectedTitleID }),
+          let header = header(at: index) as? TVPageHeaderView else { return nil }
+    return header.focusableTitle
   }
 
   /// Focus asked for from outside the page: the hero's «+ ещё N» goes to the versions rail.
@@ -1879,6 +1846,7 @@ public final class TVPageCollectionViewController: UIViewController {
                    actions: section.headerActions, opensWhole: section.opensWhole, mark: section.mark)
     view.onTitleSelect = { [weak self, id = section.id] in
       guard let self, let section = self.sectionsByID[id] else { return }
+      self.selectedTitleID = id
       self.onTitleSelect?(section)
     }
   }
@@ -1894,8 +1862,9 @@ public final class TVPageCollectionViewController: UIViewController {
 
   private func updateFocusGuides(of view: TVPageHeaderView, section: Int) {
     let pillFocused = focusedPillSection == section
+    let returning = sections.indices.contains(section) && sections[section].id == selectedTitleID
     view.updateFocusGuides(cardsFocused: !pillFocused && focusedPath?.section == section,
-                           headerFocused: pillFocused,
+                           headerFocused: pillFocused, returningToTitle: returning,
                            returnCard: pillFocused ? firstRowCard(in: section) : nil)
   }
 
@@ -2173,6 +2142,11 @@ public final class TVPageCollectionViewController: UIViewController {
     // While this page already owns focus, do not keep preferring the collection —
     // that trapped Up from the Home hero into a reject instead of the tab bar.
     if ownsFocus { return super.preferredFocusEnvironments }
+    if let selectedTitle { return [selectedTitle] }
+    if remembersFocus, !wantsTopFocus, let path = handoffPath, path == rememberedIndexPath(),
+       let card = collectionView.cellForItem(at: path) {
+      return [card]
+    }
     return [collectionView]
   }
 
@@ -2439,6 +2413,11 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if DebugLaunch.layoutDebug { cell.contentView.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.25) }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
+    // Down from the tab bar goes past the filters. Once inside, Up reaches them.
+    if prefersFirstPosterFocus, sections.first?.kind == .chip, indexPath == firstPosterIndexPath {
+      gridEntry.preferredFocusEnvironments = [cell]
+      gridEntry.isEnabled = !ownsFocus
+    }
     if indexPath.section >= sections.count - Self.sectionsNearBottom { onNearBottom?() }
     // A chip row or the banner has no pages, and skeleton tiles are not data.
     guard section.kind != .chip, section.kind != .masthead, section.kind != .banner,
@@ -2459,6 +2438,9 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   public func collectionView(_ collectionView: UICollectionView,
                              didEndDisplaying cell: UICollectionViewCell,
                              forItemAt indexPath: IndexPath) {
+    if gridEntry.preferredFocusEnvironments.first === cell {
+      gridEntry.preferredFocusEnvironments = []
+    }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
     guard indexPath.item >= section.loadedCount - 1 else { return }
@@ -2489,7 +2471,10 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   public func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {
     if let handoffPath { return handoffPath }
     if wantsTopFocus { return topIndexPath }
-    if prefersFirstPosterFocus { return firstPosterIndexPath }
+    if prefersFirstPosterFocus {
+      if didPlacePosterFocus, remembersFocus, let path = rememberedIndexPath() { return path }
+      return firstPosterIndexPath
+    }
     // A page that opens with focus in it (no tab bar above) starts on the hero — the
     // cell names the button. Once: after that the engine's own geometry decides.
     if sections.first?.kind == .hero || sections.first?.kind == .hosted || startsWithHeader,
@@ -2520,24 +2505,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   public func collectionView(_ collectionView: UICollectionView,
                              didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
                              with coordinator: UIFocusAnimationCoordinator) {
-    // A safety net: the engine fell back to the collection view itself (it keeps focus and
-    // rejects every press — Sasha's "REJECTED up: preferred UIScrollView"). Hand focus to
-    // the top card.
-    if context.nextFocusedView === collectionView, topIndexPath != nil {
-      wantsTopFocus = true
-      handoffPath = nil
-      collectionView.remembersLastFocusedIndexPath = false
-      DispatchQueue.main.async { [weak self] in
-        guard let self, self.ownsFocus else { return }
-        self.collectionView.setNeedsFocusUpdate()
-        self.collectionView.updateFocusIfNeeded()
-        // The engine had started scrolling to the card it picked; stopping that part-way
-        // leaves the page short of its top, and the tab bar, which follows this offset,
-        // half off the screen.
-        self.scrollToTopIfNeeded(animated: true)
-      }
-      return
-    }
     // Out of the page into the tab bar: the bar follows this scroll view and is whole
     // only at its top. The engine scrolls only as far as the cell it leaves needed, so a
     // page left short of the top — an interrupted focus scroll, a list swapped under it —
@@ -2558,17 +2525,11 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
         didPlacePosterFocus = true
         collectionView.remembersLastFocusedIndexPath = remembersFocusNow
       }
-    } else if context.previouslyFocusedView == nil, let resolved {
-      returnedToPath = handoffPath ?? rememberedIndexPath() ?? resolved
-      returnLandedPath = resolved
-      returnRedirects = 0
-      if returnsToReturnedCard(context, next: resolved) { return }
-    } else if !context.focusHeading.isEmpty || resolved == nil {
-      returnedToPath = nil
-      returnLandedPath = nil
-    } else if returnsToReturnedCard(context, next: resolved) {
-      return
     }
+    if context.nextFocusedView?.isDescendant(of: collectionView) == true || !context.focusHeading.isEmpty {
+      selectedTitleID = nil
+    }
+    gridEntry.isEnabled = context.nextFocusedView?.isDescendant(of: collectionView) != true
     focusedPath = resolved
     if let resolved {
       lastFocusedPath = resolved
@@ -2967,6 +2928,9 @@ final class TVPageStatusView: UIView {
 /// rounds its target, and asked for -241.5 against a 242 pt safe area (measured, 26.5,
 /// 2026-10-25), half a point outside the exact match this first checked.
 final class TVPageCollectionView: UICollectionView {
+  // When a list changes, only its descendants are valid focus destinations.
+  override var canBecomeFocused: Bool { false }
+
   override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
     var target = contentOffset
     if contentInset.top > 0.5, abs(target.y + safeAreaInsets.top) <= 1 {

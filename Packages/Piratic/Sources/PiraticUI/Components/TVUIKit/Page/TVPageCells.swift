@@ -1348,6 +1348,7 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// The way back, under the pills: a short first row has no card there.
   private let cardsGuide = UIFocusGuide()
   private let titleButton = TVPageTitleButton()
+  var focusableTitle: UIView? { opensWhole ? titleButton : nil }
   private var opensWhole = false
   /// The way back from the title, across the whole row.
   private let rowGuide = UIFocusGuide()
@@ -1497,8 +1498,9 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// - Parameters:
   ///   - cardsFocused: focus is on a card of this header's own section.
   ///   - headerFocused: focus is in this header, on a pill or on the title.
+  ///   - returningToTitle: the navigation stack can restore the selected title.
   ///   - returnCard: the card Down from a pill goes to; nil unless a pill has focus.
-  func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returnCard: UIView?) {
+  func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returningToTitle: Bool, returnCard: UIView?) {
     let spansRow = opensWhole && actionCells.isEmpty
     NSLayoutConstraint.deactivate(spansRow ? guideToPills : guideToTitle)
     NSLayoutConstraint.activate(spansRow ? guideToTitle : guideToPills)
@@ -1509,7 +1511,7 @@ final class TVPageHeaderView: UICollectionReusableView {
     }
     cardsGuide.isEnabled = returnCard != nil && !opensWhole
     rowGuide.isEnabled = returnCard != nil && opensWhole
-    titleButton.isReachable = opensWhole && (cardsFocused || headerFocused)
+    titleButton.isReachable = opensWhole && (cardsFocused || headerFocused || returningToTitle)
   }
 
   /// The Search filter pill's size: same cell, same measured width, same height.

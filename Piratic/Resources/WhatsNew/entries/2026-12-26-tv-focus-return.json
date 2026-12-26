@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["При возврате фокус остаётся на карточке или заголовке полки, откуда вы перешли"],
+  "en": ["Going back restores focus to the card or shelf title you opened"]
+}

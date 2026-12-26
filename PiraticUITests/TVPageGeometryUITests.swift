@@ -20,10 +20,68 @@ final class TVPageGeometryUITests: XCTestCase {
     continueAfterFailure = false
     // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
-    if name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection") { return }
+    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
     }
+  }
+
+  func testShelfTitlesReturn() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark", "-PIRATICDetailFixture", "film",
+                            "-PIRATICHomeShelves", "YES", "-PIRATICFixtureInTabs", "YES", "-UIFocusLoggingEnabled", "YES"]
+    app.launch()
+    let home = app.collectionViews["piratic.page.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 20))
+    press(.down, 2)
+    press(.right, 3)
+    let id = try XCTUnwrap(focusedPoster(in: app)?.identifier)
+    press(.select, wait: 2)
+    XCTAssertFalse(home.exists)
+    press(.menu, wait: 1.4)
+    XCTAssertEqual(focusedPoster(in: app)?.identifier, id)
+    press(.up)
+    let title = app.descendants(matching: .any)["piratic.rowTitle.shelf-1"]
+    XCTAssertTrue(title.hasFocus)
+    press(.select, wait: 2)
+    XCTAssertFalse(home.exists)
+    press(.menu, wait: 1.4)
+    XCTAssertTrue(title.hasFocus)
+    press(.down)
+    XCTAssertEqual(focusedPoster(in: app)?.identifier, id)
+  }
+
+  func testFocusEntryFromCatalogTab() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICDetailFixture", "film", "-PIRATICHomeShelves", "YES",
+                            "-PIRATICFixtureInTabs", "YES", "-UIFocusLoggingEnabled", "YES"]
+    app.launch()
+    press(.right)
+    XCTAssertTrue(app.collectionViews["piratic.page.catalog"].waitForExistence(timeout: 10))
+    press(.down)
+    XCTAssertNotNil(focusedPoster(in: app))
+    press(.up)
+    XCTAssertTrue(app.descendants(matching: .any)["piratic.chip.sort"].hasFocus)
+  }
+
+  func testFocusEntryAfterLibrarySwitch() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES", "-PIRATICFixtureInTabs", "YES",
+                            "-UIFocusLoggingEnabled", "YES"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 20))
+    press(.down)
+    XCTAssertNotNil(focusedPoster(in: app))
+    press(.left)
+    let subscriptions = app.descendants(matching: .any)["piratic.library.section.watchlist"]
+    for _ in 0..<6 where !subscriptions.hasFocus { press(.up) }
+    XCTAssertTrue(subscriptions.hasFocus)
+    press(.down)
+    press(.up)
+    XCTAssertTrue(subscriptions.hasFocus)
+    press(.up)
+    press(.down)
+    XCTAssertNotNil(focusedPoster(in: app), focusDescription(app))
   }
 
   func testShelfTitles() throws {

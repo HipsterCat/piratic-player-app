@@ -2129,6 +2129,7 @@ struct FilterCatalogTabView: View {
                                       openURL: { openURL($0) })
       },
       onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
+      prefersFirstPosterFocus: true,
       returnsToTopOnMenu: true
     )
     .ignoresSafeArea()

@@ -659,6 +659,20 @@ final class TVDetailLayoutUITests: XCTestCase {
   /// page at once and the positions blinked, never rising to the hero.
   func testMenuReturnsToEachHeroBeforeClosingTheTitle() throws {
     launch("film", extra: ["-PIRATICFixtureInTabs", "YES"])
+    try checkNestedMenu()
+  }
+
+  func testNestedMenuFromShelf() throws {
+    launch("film", extra: ["-PIRATICFixtureInTabs", "YES", "-PIRATICHomeShelves", "YES"])
+    XCTAssertTrue(app.collectionViews["piratic.page.home"].waitForExistence(timeout: 20))
+    step(.down, times: 2)
+    let poster = focusedDescription
+    XCTAssertTrue(poster.contains("piratic.poster."))
+    XCUIRemote.shared.press(.select)
+    try checkNestedMenu()
+  }
+
+  private func checkNestedMenu() throws {
     try waitForHeroFocus()
     let depth = 3
     for level in 1...depth {
