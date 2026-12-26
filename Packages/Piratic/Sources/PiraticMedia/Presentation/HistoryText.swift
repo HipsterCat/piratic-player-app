@@ -168,8 +168,9 @@ public enum HistoryPeriod: Hashable, Sendable {
       // heading. Any day of that month does; the 15th keeps clear of time-zone edges.
       let parts = DateComponents(year: calendar.component(.year, from: Date()), month: month, day: 15)
       guard let day = calendar.date(from: parts) else { return "" }
-      return FixedPatternDates.string(from: day, pattern: "LLLL", locale: language.locale,
-                                      timeZone: calendar.timeZone)
+      // In the caller's calendar: a formatter by pattern names the locale's Gregorian month.
+      return day.formatted(Date.FormatStyle(locale: language.locale, calendar: calendar,
+                                            timeZone: calendar.timeZone).month(.wide))
         .capitalizedFirst(with: language.locale)
     case (.year(let year), _):
       return String(year)

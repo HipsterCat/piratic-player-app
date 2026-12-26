@@ -1,6 +1,9 @@
 import Foundation
 import KinoPubBackend
 import PiraticMetadata
+#if os(tvOS)
+import SwiftUI
+#endif
 
 /// Single destination vocabulary for every tab stack. Stacks stay per-tab; the
 /// cases and `Equatable`/`Hashable` rules are shared so deep links and Back titles
@@ -87,6 +90,10 @@ enum Route: Hashable {
   case titleVideos(TitleVideos)
   /// A detail page's «Списки», every list the title is in.
   case titleLists(TitleLists)
+#if os(tvOS)
+  /// «Все серии» of a series with one season: every episode in a grid.
+  case allEpisodes(AllEpisodes)
+#endif
 
   var isPlayerRoute: Bool { playerRequest != nil }
 
@@ -175,6 +182,11 @@ enum Route: Hashable {
     case .titleLists(let payload):
       hasher.combine(32)
       hasher.combine(payload)
+#if os(tvOS)
+    case .allEpisodes(let payload):
+      hasher.combine(36)
+      hasher.combine(payload)
+#endif
     case .filteredShelf(let filter, let title):
       hasher.combine(14)
       hasher.combine(filter)
@@ -269,6 +281,10 @@ enum Route: Hashable {
       return a == b
     case (.titleLists(let a), .titleLists(let b)):
       return a == b
+#if os(tvOS)
+    case (.allEpisodes(let a), .allEpisodes(let b)):
+      return a == b
+#endif
     case (.filteredShelf(let a, let atitle), .filteredShelf(let b, let btitle)):
       return a == b && atitle == btitle
     case (.shortcutShelf(let a, let af, let atitle), .shortcutShelf(let b, let bf, let btitle)):
@@ -507,6 +523,18 @@ struct TitleVideos: Hashable {
   /// False for a season's videos: the title's own trailer is not among them.
   var showsTitleTrailer = true
 }
+
+#if os(tvOS)
+/// Every episode of a series with one season. The title page draws it (`MediaItemView`): the
+/// episodes are its rail's own, with its marks, menus and what is still loading.
+struct AllEpisodes: Hashable {
+  let itemID: Int
+  let page: @MainActor () -> AnyView
+
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.itemID == rhs.itemID }
+  func hash(into hasher: inout Hasher) { hasher.combine(itemID) }
+}
+#endif
 
 struct CastAndCrew: Hashable {
   let item: MediaItem
@@ -773,6 +801,9 @@ extension Route {
     case .castAndCrew(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .awards(let block): .picture(Self.backdropKey(itemID: block.item.id))
     case .titleVideos(let block): .picture(Self.backdropKey(itemID: block.item.id))
+#if os(tvOS)
+    case .allEpisodes(let block): .picture(Self.backdropKey(itemID: block.itemID))
+#endif
     case .player, .trailerPlayer, .livePlayer: .passThrough
     default: .none
     }

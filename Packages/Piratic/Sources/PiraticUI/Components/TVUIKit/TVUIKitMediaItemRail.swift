@@ -116,7 +116,7 @@ public enum TVUIKitMediaItemStatus: Equatable {
 // MARK: - Model
 
 /// One wide media item — everything the configuration and our overlay can draw.
-public struct TVUIKitMediaItem: Identifiable, Equatable {
+public struct TVUIKitMediaItem: Identifiable, Hashable {
   public let id: Int
   public let imageURL: URL?
   /// Drawn when there is no artwork URL, or until one loads. Genre / category tiles
@@ -288,6 +288,8 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
     self.accessibilityID = accessibilityID
   }
 
+  public func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
   /// A season's card, by its own id.
   public init(id: Int, seasonCard: SeasonCard) {
     self.init(id: id, imageURL: seasonCard.posterURL, caption: seasonCard.captions.first,
@@ -346,9 +348,16 @@ public extension TVUIKitMediaItem {
       && (card.continuePeekHint != nil || card.overlayNamesVideo
         // Rows saved before a played film carried its hint still have the date.
         || card.continueWatchingActivityDate != nil)
+    // «История»: which episode, the same words at rest and under focus; the cover says of
+    // what series, the heading says when (Sasha, 2026-12-26). VoiceOver gets both.
+    let playedEpisode: String? = {
+      guard card.watchedAt != nil, let season = card.season, let episode = card.video else { return nil }
+      return EpisodeText(season: season, number: episode).text(for: .historyRow)
+    }()
     let caption: String? = {
       // How big the series is; its name is on the cover (Sasha, 2026-12-26).
       if let group = card.playGroup { return group.caption ?? card.title }
+      if let playedEpisode { return playedEpisode }
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
       // «Календарь»: the day and the episode, never the series' name, as on the iPhone
@@ -366,10 +375,10 @@ public extension TVUIKitMediaItem {
     // (`directWide` is set exactly then); an episode still never carries the name.
     // Only an episode / version line stands alone: «Bookmarked» without the title
     // would name nothing (`MediaCard.overlayNamesVideo`).
-    let titledArtCaption = stackedCaption || continueWatching || card.release != nil || directWide == nil || !card.overlayNamesVideo
+    let titledArtCaption = playedEpisode != nil || stackedCaption || continueWatching || card.release != nil || directWide == nil || !card.overlayNamesVideo
       ? nil : TVUIKitCardText.caption(for: card, artworkShowsTitle: true)
     let focusedCaption: String? = {
-      if stackedCaption { return nil }
+      if stackedCaption || playedEpisode != nil { return nil }
       if continueWatching {
         guard card.overlayNamesVideo else { return nil }
         if card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
@@ -394,7 +403,10 @@ public extension TVUIKitMediaItem {
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
-    if !stackedCaption { spokenDetail = card.release?.titledEpisode }
+    if !stackedCaption {
+      spokenDetail = card.watchedAt == nil ? card.release?.titledEpisode
+        : [playedEpisode == nil && card.playGroup == nil ? nil : card.title, subtitle].compactMap { $0 }.joined(separator: ", ")
+    }
   }
 
   /// The line under the tile once the picture is known: without the title when the
@@ -1362,7 +1374,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     cellAllowsFocus = allowsFocus
     self.hidesCaption = hidesCaption
     self.overlayOnFocus = overlayOnFocus
-    let keepsArtwork = self.item?.imageURL == item.imageURL
+    // The whole ladder, not `imageURL` alone: an episode with no still of its own has nil
+    // there, nil matched the empty cell's nil, and the series' picture was never asked for
+    // (Sasha, 2026-12-26).
+    let ladder = Self.pictureLadder(for: item)
+    let keepsArtwork = (self.item.map(Self.pictureLadder(for:)) ?? []) == ladder
       && self.item?.bundledImageName == item.bundledImageName
       && self.item?.focusBackgroundName == item.focusBackgroundName
       && self.item?.fanID == item.fanID
@@ -1371,7 +1387,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && (item.fanID != nil ? (artwork != nil || imageTask != nil)
             && fanLanguage == TVUIKitCollectionFan.coverLanguage
           : item.bundledImageName == nil
-          ? loadedURL == item.imageURL
+          ? loadedURL == ladder.first
           : loadedBundledName == item.bundledImageName)
     if self.item?.focusImageURL != item.focusImageURL || self.item?.fanID != item.fanID {
       focusTask?.cancel()
@@ -1434,14 +1450,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     guard !bounds.isEmpty else { return }
 
     var config = TVMediaItemContentConfiguration.wideCell().updated(for: state)
-    // Focused playable empty stills: quiet plate without the iconic SF Symbol so the
-    // centre glass Play is the only affordance (Sasha — trailers had it, episodes looked
-    // like the placeholder glyph was "already playing").
     if let overPicture {
       config.image = overPicture
-    } else if artwork == nil, markImage == nil, state.isFocused, item.focusGlyph == .play,
-       item.symbol == "play.rectangle.on.rectangle" {
-      config.image = TVUIKitTileArtwork.placeholder(traits: traitCollection)
     } else if item.focusBackgroundName != nil, let mark = markImage {
       // Logo mark + focus BG: BG only while focused; at rest the mark sits on the plate.
       config.image = Self.channelMarkArtwork(mark: mark,
@@ -1617,10 +1627,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     if item.focusGlyph == .youtube || item.focusGlyph == .loading {
       return TVUIKitTileArtwork.youTubeStill(traits: traitCollection)
     }
-    // Empty episode stills: quiet tertiary plate + muted SF Symbol — not bright
-    // secondaryLabel / label chrome on dark tvOS (Sasha, 2026-11-14).
+    // An episode with no picture yet: the plate iPhone, iPad and Mac show, with nothing on
+    // it. A symbol there ran into the bell or Play that focus puts in the same place
+    // (Sasha, 2026-12-26).
     if item.symbol == "play.rectangle.on.rectangle" {
-      return TVUIKitTileArtwork.iconicStill(traits: traitCollection)
+      return TVUIKitTileArtwork.episodePlate(traits: traitCollection)
     }
     guard let tint = item.tint else { return TVUIKitTileArtwork.placeholder(traits: traitCollection) }
     // A channel plate is the logo's own colour, opaque, so the tile does not change
@@ -1639,10 +1650,26 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     func isPhotograph(_ item: TVUIKitMediaItem) -> Bool {
       item.fanID == nil && item.brand == nil && item.bundledImageName == nil
     }
-    guard let previous, previous.id == item.id, artwork != nil, let next = item.imageURL,
+    guard let previous, previous.id == item.id, artwork != nil,
+          let next = Self.pictureLadder(for: item).first,
           isPhotograph(previous), isPhotograph(item) else { return false }
-    let isBlurred = previous.imageURL.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
+    let isBlurred = Self.pictureLadder(for: previous).first.map { EpisodeSpoilers.unmarked($0).blurred } ?? false
     return isBlurred || !EpisodeSpoilers.unmarked(next).blurred
+  }
+
+  /// Ladder (KP-23), one picture per tile: the plate at rest until the unique still
+  /// arrives, then the kino.pub thumb if it 404s, then the series backdrop as the last
+  /// resort. The series backdrop used to go up first "while the unique still loads", and
+  /// the viewer saw two or three pictures replace each other on one card (Sasha,
+  /// 2026-11-21). A vertical cover is never a 16:9 tile's fallback: with Russian covers on,
+  /// `posters.big` became a Kinopoisk one-sheet cropped wide.
+  private static func pictureLadder(for item: TVUIKitMediaItem) -> [URL] {
+    let own = [item.imageURL, item.fallbackImageURL].compactMap { $0 }
+    let backdrops = [item.backdropImageURL, item.fallbackBackdropImageURL].compactMap { $0 }
+      .filter { !isVerticalCover($0) }
+    return (own + backdrops).reduce(into: []) { ladder, url in
+      if !ladder.contains(url) { ladder.append(url) }
+    }
   }
 
   private func loadArtwork(for item: TVUIKitMediaItem) {
@@ -1677,23 +1704,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     markImage = nil
     focusBackgroundImage = nil
-    // Ladder (KP-23), one picture per tile: the iconic tint/symbol at rest until the
-    // unique still arrives, then the kino.pub thumb if it 404s, then the series
-    // backdrop as the last resort. The series backdrop used to go up first "while the
-    // unique still loads", and the viewer saw two or three pictures replace each other
-    // on one card (Sasha, 2026-11-21). A vertical cover is never a 16:9 tile's fallback:
-    // with Russian covers on, `posters.big` became a Kinopoisk one-sheet cropped wide.
     let unique = item.imageURL
-    let kinopub = item.fallbackImageURL.flatMap { $0 == unique ? nil : $0 }
-    let backdrop = item.backdropImageURL.flatMap {
-      $0 == unique || $0 == kinopub || Self.isVerticalCover($0) ? nil : $0
-    }
     let size = contentView.bounds.size
     let mode: Artwork.ResizeMode = item.artworkFit == .letterbox ? .fit : .fill
-    let lastResort = item.fallbackBackdropImageURL.flatMap {
-      $0 == unique || $0 == kinopub || $0 == backdrop || Self.isVerticalCover($0) ? nil : $0
-    }
-    let ladder = [unique, kinopub, backdrop, lastResort].compactMap { $0 }
+    let ladder = Self.pictureLadder(for: item)
     guard !ladder.isEmpty else {
       ArtworkLog.skipped(by: "wide", reason: "no artwork URL")
       return
@@ -2045,6 +2059,63 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   }
 }
 
+// MARK: - Glass depth
+
+/// The light and the shadow of a round piece of glass, drawn once for each diameter: two
+/// still pictures cost a moving card nothing, a live shadow or a gradient mask would.
+@MainActor
+private enum TVGlassDepth {
+  private static var drawn: [CGFloat: (light: UIImage, shadow: UIImage)] = [:]
+
+  static func images(diameter: CGFloat) -> (light: UIImage, shadow: UIImage) {
+    if let known = drawn[diameter] { return known }
+    let images = (light: light(diameter), shadow: shadow(diameter))
+    drawn[diameter] = images
+    return images
+  }
+
+  /// A sheen from the top, and a rim lit from the upper left with its echo at the lower right.
+  private static func light(_ diameter: CGFloat) -> UIImage {
+    let bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+    return UIGraphicsImageRenderer(bounds: bounds).image { context in
+      let cg = context.cgContext
+      cg.addEllipse(in: bounds)
+      cg.clip()
+      fill(cg, [(0, 0.28), (0.5, 0.04), (1, 0)], to: CGPoint(x: 0, y: diameter))
+      let width = max(1.5, diameter * 0.022)
+      cg.addEllipse(in: bounds)
+      cg.addEllipse(in: bounds.insetBy(dx: width, dy: width))
+      cg.clip(using: .evenOdd)
+      fill(cg, [(0.1, 0.95), (0.45, 0.2), (0.6, 0.15), (0.9, 0.6)], to: CGPoint(x: diameter, y: diameter))
+    }
+  }
+
+  private static func fill(_ cg: CGContext, _ stops: [(at: CGFloat, alpha: CGFloat)], to end: CGPoint) {
+    let colors = stops.map { UIColor.white.withAlphaComponent($0.alpha).cgColor } as CFArray
+    guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                    locations: stops.map(\.at)) else { return }
+    cg.drawLinearGradient(gradient, start: .zero, end: end,
+                          options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+  }
+
+  /// Only outside the circle: under the glass it would darken what the glass takes its tone from.
+  private static func shadow(_ diameter: CGFloat) -> UIImage {
+    let margin = (diameter * 0.3).rounded()
+    let bounds = CGRect(x: 0, y: 0, width: diameter + margin * 2, height: diameter + margin * 2)
+    let circle = bounds.insetBy(dx: margin, dy: margin)
+    return UIGraphicsImageRenderer(bounds: bounds).image { context in
+      let cg = context.cgContext
+      cg.addRect(bounds)
+      cg.addEllipse(in: circle)
+      cg.clip(using: .evenOdd)
+      cg.setShadow(offset: CGSize(width: 0, height: diameter * 0.04), blur: diameter * 0.2,
+                   color: UIColor.black.withAlphaComponent(0.5).cgColor)
+      UIColor.black.setFill()
+      cg.fillEllipse(in: circle)
+    }
+  }
+}
+
 // MARK: - Overlay
 
 /// Sits on `TVMediaItemContentConfiguration.overlayView`, which the system pins over the
@@ -2088,14 +2159,35 @@ final class TVUIKitMediaItemOverlayView: UIView {
   /// Over the whole still of the episode the player has on screen.
   private let nowPlayingDim = UIView()
   /// The focused tile's centre Play: a glass circle with the glyph, or YouTube's button.
+  /// The glass comes and goes with its `effect`, never with `alpha`, and is rounded by its
+  /// own `cornerConfiguration`, never clipped: a faded or clipped glass view draws a flat
+  /// see-through disc without its rim and shadow.
   private let centerGlass: UIVisualEffectView = {
-    let effect: UIVisualEffect
-    if #available(tvOS 26.0, *) { effect = UIGlassEffect() } else { effect = UIBlurEffect(style: .regular) }
-    let view = UIVisualEffectView(effect: effect)
-    view.clipsToBounds = true
-    view.layer.cornerCurve = .circular
+    let view = UIVisualEffectView(effect: nil)
+    if TVUIKitMediaItemOverlayView.drawsCenterGlass, #available(tvOS 26.0, *) {
+      view.cornerConfiguration = .capsule()
+    } else {
+      view.clipsToBounds = true
+      view.layer.cornerCurve = .circular
+    }
+    view.contentView.alpha = 0
     return view
   }()
+  /// The light on the glass and the shadow round it. The system's own glass is a flat disc
+  /// on tvOS (26.5 and 27.3, `.regular` and `.clear`): it takes the still's tone and turns
+  /// the glyph dark or white, but has no rim, and on an even still its edge is lost.
+  private let centerLight = UIImageView()
+  private let centerShadow = UIImageView()
+  /// Apple TVs without Liquid Glass get a blurred disc under the same light.
+  private static let drawsCenterGlass: Bool = {
+    guard #available(tvOS 26.0, *) else { return false }
+    return !DevicePower.drawsFlatLook
+  }()
+  private static func makeCenterEffect() -> UIVisualEffect {
+    if drawsCenterGlass, #available(tvOS 26.0, *) { return UIGlassEffect(style: .regular) }
+    return UIBlurEffect(style: .regular)
+  }
+  private var showsCenterGlass = false
   private let centerGlassGlyph = UIImageView(image: UIImage(systemName: "play.fill"))
   /// Over a channel's tile in focus, as `CardHoverShade` is on the Mac. Darker: a white logo
   /// plate under the Mac's 10 % still hid the white bar.
@@ -2167,7 +2259,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     focusShade.alpha = 0
     focusShade.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     addSubview(focusShade)
-    centerGlass.alpha = 0
+    centerShadow.alpha = 0
+    addSubview(centerShadow)
+    centerGlass.contentView.addSubview(centerLight)
     centerGlassGlyph.tintColor = .label
     centerGlassGlyph.contentMode = .scaleAspectFit
     centerGlass.contentView.addSubview(centerGlassGlyph)
@@ -2232,19 +2326,21 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badge.contentView.addSubview(badgeLabel)
 
     progressTrack.translatesAutoresizingMaskIntoConstraints = false
-    progressTrack.backgroundColor = UIColor.black.withAlphaComponent(0.2)
+    // See-through mid grey: lighter than a black still, darker than a white one, and it
+    // takes some of the still's colour. The shadow parts it from a grey still. No blur:
+    // every started tile of the rail carries the bar at rest.
+    progressTrack.backgroundColor = UIColor(white: 0.55, alpha: 0.6)
     progressTrack.layer.cornerRadius = 3
+    progressTrack.layer.shadowColor = UIColor.black.cgColor
+    progressTrack.layer.shadowOpacity = 0.3
+    progressTrack.layer.shadowRadius = 2
+    progressTrack.layer.shadowOffset = .zero
     progressTrack.isHidden = true
     addSubview(progressTrack)
 
     progressFill.translatesAutoresizingMaskIntoConstraints = false
     progressFill.backgroundColor = .white
     progressFill.layer.cornerRadius = 3
-    // On a programme's tile only (`apply`): its picture may be a logo on white, and the white
-    // bar was lost there at rest.
-    progressFill.layer.shadowColor = UIColor.black.cgColor
-    progressFill.layer.shadowOffset = .zero
-    progressFill.layer.shadowRadius = 3
     progressTrack.addSubview(progressFill)
 
     badgeIconWidth = badgeIcon.widthAnchor.constraint(equalToConstant: Self.badgeIconSize)
@@ -2349,6 +2445,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badge.layer.cornerRadius = badge.bounds.height / 2
     runtimeBadge.layer.cornerRadius = runtimeBadge.bounds.height / 2
     progressFillWidth.constant = max(progressTrack.bounds.width, 0) * progressFraction
+    progressTrack.layer.shadowPath = UIBezierPath(roundedRect: progressTrack.bounds, cornerRadius: 3).cgPath
     gradientLayer.frame = CGRect(x: 0,
                                  y: bounds.height * (1 - Self.gradientHeightFraction),
                                  width: bounds.width,
@@ -2358,11 +2455,19 @@ final class TVUIKitMediaItemOverlayView: UIView {
     let center = CGPoint(x: bounds.midX, y: bounds.midY)
     centerGlass.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
     centerGlass.center = center
-    centerGlass.layer.cornerRadius = diameter / 2
+    if !Self.drawsCenterGlass { centerGlass.layer.cornerRadius = diameter / 2 }
+    centerLight.frame = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+    if diameter > 0, centerLight.image?.size.width != diameter {
+      let depth = TVGlassDepth.images(diameter: diameter)
+      centerLight.image = depth.light
+      centerShadow.image = depth.shadow
+      centerShadow.bounds = CGRect(origin: .zero, size: depth.shadow.size)
+    }
+    centerShadow.center = center
     let glyph = diameter * 0.42
-    // The triangle's optical centre sits right of its box's.
-    let nudge = centerGlassGlyphKind == .play ? diameter * 0.04 : 0
-    centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2 + nudge, y: (diameter - glyph) / 2,
+    // No nudge for the triangle: `play.fill` already stands a little right in its own box,
+    // and a second one read as off-centre (Sasha, 2026-12-26).
+    centerGlassGlyph.frame = CGRect(x: (diameter - glyph) / 2, y: (diameter - glyph) / 2,
                                     width: glyph, height: glyph)
     centerSpinner.center = CGPoint(x: diameter / 2, y: diameter / 2)
     let youTubeWidth = diameter * 1.4
@@ -2401,7 +2506,7 @@ final class TVUIKitMediaItemOverlayView: UIView {
     // The spinner answers a press, so it stays when focus moves on.
     let loading = glyph == .loading
     let symbol = glyph?.systemImage
-    let glass: CGFloat = (focused && symbol != nil) || loading ? 1 : 0
+    let glass = (focused && symbol != nil) || loading
     if let symbol, glyph != centerGlassGlyphKind {
       centerGlassGlyph.image = UIImage(systemName: symbol)
       centerGlassGlyphKind = glyph
@@ -2411,14 +2516,20 @@ final class TVUIKitMediaItemOverlayView: UIView {
     centerGlassGlyph.isHidden = loading
     if loading { centerSpinner.startAnimating() } else { centerSpinner.stopAnimating() }
     // UITest hook: focused playable tiles expose the centre Play (Sasha checklist).
-    centerGlass.isAccessibilityElement = glass > 0
-    centerGlass.accessibilityIdentifier = glass == 0 ? nil
+    centerGlass.isAccessibilityElement = glass
+    centerGlass.accessibilityIdentifier = !glass ? nil
       : glyph == .play ? "piratic.rail.playGlyph" : "piratic.rail.actionGlyph"
     centerYouTube.isAccessibilityElement = youTube > 0
     centerYouTube.accessibilityIdentifier = youTube > 0 ? "piratic.rail.youtubeGlyph" : nil
-    guard centerGlass.alpha != glass || centerYouTube.alpha != youTube else { return }
+    guard showsCenterGlass != glass || centerYouTube.alpha != youTube else { return }
+    let glassChanges = showsCenterGlass != glass
+    showsCenterGlass = glass
     UIView.animate(withDuration: 0.2) {
-      self.centerGlass.alpha = glass
+      if glassChanges {
+        self.centerGlass.effect = glass ? Self.makeCenterEffect() : nil
+        self.centerGlass.contentView.alpha = glass ? 1 : 0
+        self.centerShadow.alpha = glass ? 1 : 0
+      }
       self.centerYouTube.alpha = youTube
     }
   }
@@ -2442,7 +2553,6 @@ final class TVUIKitMediaItemOverlayView: UIView {
     let progress = broadcast?.elapsed ?? (isNowPlaying ? 0 : status.progress)
     progressFraction = showsTime ? CGFloat(min(max(progress, 0), 1)) : 0
     progressTrack.isHidden = progressFraction <= 0
-    progressFill.layer.shadowOpacity = broadcast == nil ? 0 : 0.6
     setNeedsLayout()
 
     // At rest too (Sasha, 2026-10-11, replacing "only while focused" of 2026-09-21).

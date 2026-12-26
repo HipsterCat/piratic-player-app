@@ -96,6 +96,7 @@ struct LibraryView: View {
             // they are, and the header opens them with the Все / Сериалы / Фильмы segment —
             // not the Home row's ranking (Sasha, 2026-11-30).
             title: "Library_Unfinished".localized,
+            count: WatchingListCache.shared.unfinishedTotal.map { "\($0)" } ?? continueRow.count,
             cards: continueRow.cards,
             destination: Route.unfinished,
             navigationLinkProvider: { card in BookmarksRoutes.detailsById(card.itemID) },
