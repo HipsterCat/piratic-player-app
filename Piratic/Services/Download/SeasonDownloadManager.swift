@@ -225,10 +225,15 @@ final class SeasonDownloadManager: ObservableObject {
       for await (index, meta) in group { metas[index] = meta }
       return metas
     }
+    return track(metas.filter { center.isDownloadedOrActive($0) }, wholeSeasons: wholeSeasons)
+  }
+
+  /// One group per season of the episodes on their way. Returns how many they are.
+  @discardableResult
+  func track(_ metas: [DownloadMeta], wholeSeasons: Set<Int>) -> Int {
     var keysBySeason: [Int: (title: String, mediaId: Int, keys: Set<String>)] = [:]
-    for (item, meta) in zip(prepared, metas) {
-      guard center.isDownloadedOrActive(meta) else { continue }
-      let number = item.season.number
+    for meta in metas {
+      guard let number = meta.metadata.season else { continue }
       var entry = keysBySeason[number] ?? (title: meta.localizedTitle, mediaId: meta.id, keys: Set<String>())
       entry.keys.insert(HLSDownloadKey.make(for: meta))
       keysBySeason[number] = entry

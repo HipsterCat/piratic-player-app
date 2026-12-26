@@ -73,7 +73,7 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
     self.resumeData = resumeData
     self.progress = progress
     self.state = resumeData != nil ? .paused : .queued
-    Logger.kit.debug("[DOWNLOAD] Download for url: \(url) is \(self.state.rawValue)")
+    Logger.kit.debug("[DOWNLOAD] Download for url: \(loggedDownloadURL(url, metadata)) is \(self.state.rawValue)")
   }
 
   /// Pauses the download, keeping resume data so `resume()` picks up where it stopped.
@@ -94,7 +94,7 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
         guard let self else { return }
         self.awaitingPauseData = false
         if let data { self.resumeData = data }
-        Logger.kit.debug("[DOWNLOAD] Download for url: \(self.url.absoluteString) is paused (resume data: \(data != nil))")
+        Logger.kit.debug("[DOWNLOAD] Download for url: \(loggedDownloadURL(self.url, self.metadata)) is paused (resume data: \(data != nil))")
         // Continue was pressed before the session handed the resume data over: it
         // continues now, from where it stopped, not from the start.
         if self.resumesAfterPause {
@@ -147,12 +147,18 @@ public final class Download<Meta: Codable & Equatable & Sendable>: ObservableObj
       task = manager.session.downloadTask(withResumeData: resumeData)
       self.resumeData = nil
     } else {
-      task = manager.session.downloadTask(with: URLRequest(url: url))
+      task = makeTask(manager)
     }
     state = .inProgress
-    Logger.kit.debug("[DOWNLOAD] Download for url: \(self.url) is in progress")
+    Logger.kit.debug("[DOWNLOAD] Download for url: \(loggedDownloadURL(self.url, self.metadata)) is in progress")
     task?.resume()
     onStateChange?(self)
+  }
+
+  private func makeTask<Manager: DownloadManaging>(_ manager: Manager) -> URLSessionDownloadTask {
+    // Every manager of this download holds the same metadata type.
+    let request = (metadata as? Manager.Meta).map { manager.request(for: url, metadata: $0) } ?? URLRequest(url: url)
+    return manager.session.downloadTask(with: request)
   }
 
   /// A task the background session kept running while the app was gone (or suspended):
