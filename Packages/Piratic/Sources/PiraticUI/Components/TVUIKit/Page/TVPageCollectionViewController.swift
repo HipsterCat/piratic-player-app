@@ -2546,8 +2546,10 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if DebugLaunch.layoutDebug { cell.contentView.backgroundColor = UIColor.systemYellow.withAlphaComponent(0.25) }
     guard sections.indices.contains(indexPath.section) else { return }
     let section = sections[indexPath.section]
-    // Down from the tab bar goes past the filters. Once inside, Up reaches them.
-    if prefersFirstPosterFocus, sections.first?.kind == .chip, indexPath == firstPosterIndexPath {
+    // Down from the tab bar goes past the filters. Once inside, Up reaches them. A page of cards
+    // alone needs the guide too: the nearest card is the one under the tab, in mid-row.
+    if prefersFirstPosterFocus, indexPath == firstPosterIndexPath,
+       sections.first?.kind == .chip || (indexPath.section == 0 && section.headerActions.isEmpty) {
       gridEntry.preferredFocusEnvironments = [cell]
       gridEntry.isEnabled = !ownsFocus
     }
