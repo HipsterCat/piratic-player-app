@@ -84,7 +84,9 @@ struct PiraticApp: App {
   @StateObject var networkMonitor = NetworkMonitor()
   @StateObject var authState = AuthState(authService: AppContext.shared.authService,
                                          accessTokenService: AppContext.shared.accessTokenService,
-                                         handlesAppWideAuthEvents: true)
+                                         handlesAppWideAuthEvents: true,
+                                         hosts: AppContext.apiHosts,
+                                         askKinopub: { _ = try? await AppContext.shared.userService.fetchUserData() })
   
   
 #if os(iOS) || os(visionOS) || os(tvOS)

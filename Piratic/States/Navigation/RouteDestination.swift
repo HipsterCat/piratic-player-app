@@ -107,7 +107,7 @@ struct RouteDestination: View {
       GuestListView(path: path, title: title, coming: coming, fromRow: fromRow, scoredBy: scoredBy,
                     seed: fromRow ? HomeCatalog.guestListSeeds[HomeCatalog.seedKey(path, scoredBy: scoredBy)] : nil)
     case .hub(let hub):
-      CatalogHubView(hub: hub, isGuest: authState.userState != .authorized)
+      CatalogHubView(hub: hub, isGuest: !authState.usesKinopub)
     case .serviceGenre(let genre):
       ServiceGenreView(genre: genre)
     case .guestCollections(let id):

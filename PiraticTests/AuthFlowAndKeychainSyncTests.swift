@@ -1334,4 +1334,55 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(authService.polledCodes, ["ABCD", "ABCD", "ABCD"])
     XCTAssertEqual(feedbackSpy.authorizedEvents, [false])
   }
+
+  // MARK: - Кинопаб not answering, session expired
+
+  func testARenewalThatFailsMakesKinopubOutUntilOneGetsThrough() async {
+    let authService = ScriptedAuthService()
+    authService.refreshHandler = { throw APIClientError.networkError(URLError(.cannotConnectToHost)) }
+    let authState = AuthState(authService: authService, accessTokenService: AccessTokenServiceMock(),
+                              hosts: APIHostPool(defaults: .suite("AuthStateOut"), storageKey: "test"))
+    authState.markSignedIn()
+    XCTAssertTrue(authState.usesKinopub)
+
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedIn, "a dead host does not end the session")
+    XCTAssertTrue(authState.isKinopubOut)
+    XCTAssertFalse(authState.usesKinopub)
+
+    authService.refreshHandler = nil
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertFalse(authState.isKinopubOut)
+    XCTAssertTrue(authState.usesKinopub)
+  }
+
+  func testARefusedRenewalSaysTheSessionExpired() async {
+    let authService = ScriptedAuthService()
+    authService.refreshHandler = { throw ScriptedAuthService.invalidGrantError }
+    let authState = AuthState(authService: authService, accessTokenService: AccessTokenServiceMock())
+    authState.markSignedIn()
+    XCTAssertFalse(authState.sessionExpired)
+
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedOut)
+    XCTAssertTrue(authState.sessionExpired)
+
+    authState.markSignedIn()
+    XCTAssertFalse(authState.sessionExpired)
+  }
+
+  /// A renewal that timed out may have reached Кинопаб: the refusal after it gets one more try.
+  func testARefusalRightAfterATimeoutKeepsTheSessionOnce() async {
+    let authService = ScriptedAuthService()
+    authService.refreshHandler = { throw APIClientError.networkError(URLError(.timedOut)) }
+    let authState = AuthState(authService: authService, accessTokenService: AccessTokenServiceMock())
+    authState.markSignedIn()
+    _ = await authState.recoverFromUnauthorized()
+
+    authService.refreshHandler = { throw ScriptedAuthService.invalidGrantError }
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedIn)
+    _ = await authState.recoverFromUnauthorized()
+    XCTAssertEqual(authState.phase, .signedOut)
+  }
 }

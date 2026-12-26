@@ -120,7 +120,7 @@ struct MainView: View {
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
   private var showsSourceConnect: Bool {
-    tab == .home && catalog.isGuest && !sourceConnectDismissed && !heroOffersConnect
+    tab == .home && catalog.isGuest && authState.userState != .authorized && !sourceConnectDismissed && !heroOffersConnect
   }
 
   /// The hero is up as the carousel, whose second button is the connect offer. The

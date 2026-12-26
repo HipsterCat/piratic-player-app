@@ -47,6 +47,31 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   /// True when this session began by exchanging a device code rather than by reviving a
   /// Keychain token — a new kino.pub device record, which gets the profile once.
   @Published private(set) var didActivateDevice = false
+  /// Signed in, but Кинопаб does not answer: no host does, or the session cannot be renewed.
+  /// Pages with nothing of Кинопаб's to show take our own lists meanwhile, instead of
+  /// waiting for it (a tester's Apple TV, 2026-12-26: every tab was empty for minutes).
+  @Published private(set) var isKinopubOut = false
+  /// Кинопаб ended the session, not the viewer: the sign-in screen says so.
+  @Published private(set) var sessionExpired = false
+
+  /// A session, and Кинопаб answering it.
+  var usesKinopub: Bool { userState == .authorized && !isKinopubOut }
+
+  /// Kinopub's hosts, watched for silence. Nil in previews and tests: never out.
+  private let hosts: APIHostPool?
+  /// One cheap request to see whether Кинопаб is back while no page asks it.
+  private let askKinopub: (@MainActor () async -> Void)?
+  private var hostsAreSilent = false { didSet { updateKinopubOut() } }
+  private var isRenewalStuck = false { didSet { updateKinopubOut() } }
+  private var silenceTask: Task<Void, Never>?
+  private var askTask: Task<Void, Never>?
+  private var kinopubHasAnswered = false
+  /// A request came back 401: whatever its clock says, the token is of no use.
+  private var isTokenRefused = false
+  /// How long nothing answers before the pages stop waiting: at launch, and once Кинопаб
+  /// has answered in this run, when one slow request is likelier than a dead service.
+  static let launchPatience: TimeInterval = 6
+  static let laterPatience: TimeInterval = 20
 
   private var authService: AuthorizationService
   private var accessTokenService: AccessTokenService
@@ -96,9 +121,13 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
   ///     the last one created took the API client's recovery away from the app's.
   init(authService: AuthorizationService,
        accessTokenService: AccessTokenService,
-       handlesAppWideAuthEvents: Bool = false) {
+       handlesAppWideAuthEvents: Bool = false,
+       hosts: APIHostPool? = nil,
+       askKinopub: (@MainActor () async -> Void)? = nil) {
     self.authService = authService
     self.accessTokenService = accessTokenService
+    self.hosts = hosts
+    self.askKinopub = askKinopub
     // Optimistic: a Keychain token is enough to show the shell and cached shelves.
     // Refresh runs by expiry (and on content 401); only a fatal grant rejection
     // sends the user to activation.
@@ -111,6 +140,15 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       self.phase = .signedOut
       self.userState = .unauthorized
       self.shouldShowAuthentication = true
+    }
+
+    if let hosts {
+      NotificationCenter.default.addObserver(
+        forName: APIHostPool.silenceDidChangeNotification, object: hosts, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.hostSilenceChanged() }
+      }
+      if hosts.silentSince != nil { hostSilenceChanged() }
     }
 
     guard handlesAppWideAuthEvents else { return }
@@ -137,6 +175,49 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     }
 
     UnauthorizedRequestRecovery.shared.recoverer = self
+  }
+
+  // MARK: - Кинопаб not answering
+
+  private func updateKinopubOut() {
+    let out = phase == .signedIn && (hostsAreSilent || isRenewalStuck)
+    guard out != isKinopubOut else { return }
+    Logger.app.info("Kinopub \(out ? "is not answering" : "answers again")")
+    isKinopubOut = out
+  }
+
+  private func hostSilenceChanged() {
+    silenceTask?.cancel()
+    guard let since = hosts?.silentSince else {
+      if let hosts, hosts.hasAnswered { kinopubHasAnswered = true }
+      askTask?.cancel()
+      askTask = nil
+      if hostsAreSilent { hostsAreSilent = false }
+      return
+    }
+    guard !hostsAreSilent else { return }
+    let patience = kinopubHasAnswered ? Self.laterPatience : Self.launchPatience
+    silenceTask = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(max(0, patience + since.timeIntervalSinceNow)))
+      guard !Task.isCancelled, let self, self.hosts?.silentSince != nil else { return }
+      self.hostsAreSilent = true
+      self.keepAskingKinopub()
+    }
+  }
+
+  /// Asks again now and then: with our lists on screen, no page may be asking Кинопаб.
+  private func keepAskingKinopub() {
+    guard let askKinopub else { return }
+    askTask?.cancel()
+    askTask = Task { [weak self] in
+      var pause: Double = 15
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(pause * Double.random(in: 0.8...1.2)))
+        guard !Task.isCancelled, let self, self.phase == .signedIn, self.hostsAreSilent else { return }
+        await askKinopub()
+        pause = min(pause * 2, 300)
+      }
+    }
   }
 
   /// Checks the authentication state of the user.
@@ -181,12 +262,10 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
 
   /// Device-activation screen got a token — enter the app. `activated` separates that
   /// from a token refresh, which reaches the same state without being a new device.
-  /// `keepsRetryBackoff`: a transient refresh failure keeps the session but not the
-  /// streak's reset, or every retry would wait the first 10 s again.
-  func markSignedIn(activated: Bool = false, keepsRetryBackoff: Bool = false) {
+  func markSignedIn(activated: Bool = false) {
     refreshRetryTask?.cancel()
     refreshRetryTask = nil
-    if !keepsRetryBackoff { refreshRetryAttempt = 0 }
+    refreshRetryAttempt = 0
     if activated {
       didActivateDevice = true
       // A device code makes a new kino.pub device record: it gets the profile once.
@@ -203,6 +282,8 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     phase = .signedIn
     userState = .authorized
     shouldShowAuthentication = false
+    if sessionExpired { sessionExpired = false }
+    updateKinopubOut()
     Logger.app.debug("Auth state: authorized")
     scheduleProactiveRefresh()
   }
@@ -236,6 +317,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       return true
     }
     Logger.app.info("Content endpoint answered 401 — refreshing the token")
+    isTokenRefused = true
     switch await refreshAccessToken() {
     case .succeeded:
       return true
@@ -254,6 +336,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       return
     }
     Logger.app.info("Content endpoint answered 401 — refreshing the token")
+    isTokenRefused = true
     Task { _ = await refreshAccessToken() }
   }
 
@@ -265,9 +348,22 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     }
     let task = Task { await self.performRefresh() }
     refreshTask = task
+    let patience = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(Self.launchPatience))
+      guard !Task.isCancelled else { return }
+      self?.noteRenewalStuck()
+    }
     let outcome = await task.value
+    patience.cancel()
     refreshTask = nil
     return outcome
+  }
+
+  /// The renewal takes long or has failed. A token still good for a while changes nothing.
+  private func noteRenewalStuck() {
+    guard hosts != nil, phase == .signedIn,
+          isTokenRefused || accessTokenService.isAccessTokenExpiring(within: 0) else { return }
+    isRenewalStuck = true
   }
 
   private func performRefresh() async -> TokenRefreshOutcome {
@@ -284,6 +380,8 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       try await job.value
       lastRefreshWasCancelled = false
       lastRefreshSucceededAt = Date()
+      isTokenRefused = false
+      isRenewalStuck = false
       markSignedIn()
       return .succeeded
     } catch let error as APIClientError where error.isFatalAuthError && !lastRefreshWasCancelled {
@@ -300,37 +398,42 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       // session is alive, so this was the rotation race, not the end of it.
       if let _: AccessToken = accessTokenService.token() {
         Logger.app.info("Refresh refused, but the Keychain holds another device's newer token — adopting it")
+        isTokenRefused = false
+        isRenewalStuck = false
         markSignedIn()
         return .succeeded
       }
-      markSignedOut(reason: "refresh rejected")
+      markSignedOut(reason: "refresh rejected", expired: true)
       return .fatalRejection
     } catch let error as APIClientError where error.isFatalAuthError {
       // Rejected, but right after a cancelled attempt — one grace round rather than
       // throwing the viewer at the activation screen on our own race.
       Logger.app.warning("Refresh rejected right after a cancelled one — keeping the session for one retry")
       lastRefreshWasCancelled = false
-      markSignedIn(keepsRetryBackoff: true)
+      noteRenewalStuck()
       scheduleRefreshRetry()
       return .transientFailure
     } catch {
       // Timeout / offline / unreachable host: keep the session. The Keychain token
       // may still be valid and every screen has its own error state — logging out
       // over a network hiccup just throws the user at the activation code screen.
-      lastRefreshWasCancelled = Self.wasCancelled(error)
+      // A timeout is a request cut off too, only by us: it may have reached Кинопаб.
+      lastRefreshWasCancelled = Self.wasCutOff(error)
       Logger.app.warning("Token refresh failed transiently, keeping the session: \(error)")
-      markSignedIn(keepsRetryBackoff: true)
+      noteRenewalStuck()
       scheduleRefreshRetry()
       return .transientFailure
     }
   }
 
-  /// A cancellation anywhere in the chain — the wrapper carries the `URLError` underneath.
-  private static func wasCancelled(_ error: Error) -> Bool {
+  /// A cancellation or a timeout anywhere in the chain — the wrapper carries the `URLError`
+  /// underneath.
+  private static func wasCutOff(_ error: Error) -> Bool {
+    if case APIClientError.networkError(let underlying) = error { return wasCutOff(underlying) }
     if error is CancellationError { return true }
     var stack: [NSError] = [error as NSError]
     while let next = stack.popLast() {
-      if next.domain == NSURLErrorDomain, next.code == NSURLErrorCancelled { return true }
+      if next.domain == NSURLErrorDomain, [NSURLErrorCancelled, NSURLErrorTimedOut].contains(next.code) { return true }
       stack.append(contentsOf: next.underlyingErrors.map { $0 as NSError })
     }
     return false
@@ -391,7 +494,7 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     proactiveRefreshTask = nil
     rememberPreviousUsernameForReauth()
     authService.logout(userInitiated: false)
-    markSignedOut(reason: reason)
+    markSignedOut(reason: reason, expired: true)
   }
 
   private func rememberPreviousUsernameForReauth() {
@@ -435,7 +538,8 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
     }
   }
 
-  private func markSignedOut(reason: String) {
+  /// `expired`: Кинопаб refused the session; the viewer did not sign out.
+  private func markSignedOut(reason: String, expired: Bool = false) {
     didBootstrap = false
     proactiveRefreshTask?.cancel()
     proactiveRefreshTask = nil
@@ -451,8 +555,13 @@ final class AuthState: ObservableObject, UnauthorizedRequestRecovering {
       return
     }
     if didActivateDevice { didActivateDevice = false }
+    // Before `phase`: its change is what opens the sign-in screen.
+    sessionExpired = expired
     phase = .signedOut
     userState = .unauthorized
+    isTokenRefused = false
+    isRenewalStuck = false
+    updateKinopubOut()
     Task { await WatchMarkOutbox.shared.stopRunningDrain() }
     shouldShowAuthentication = true
     Logger.app.info("Auth state: unauthorized (\(reason))")

@@ -1055,9 +1055,13 @@ extension MediaCardContextPreviewSpec {
 final class ArtworkDataLoader: DataLoading, Sendable {
   private static let mirrorAttemptTimeout: TimeInterval = 4
   private let inner: DataLoader
+  /// The worker's own address for a picture on the image host (`ImageHost.direct`).
+  private let direct: @Sendable (URL) -> URL?
+  private let imageHost = ImageHostHealth()
 
-  init(_ inner: DataLoader) {
+  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = { ImageHost.direct($0) }) {
     self.inner = inner
+    self.direct = direct
   }
 
   func loadData(
@@ -1107,15 +1111,62 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     }
     let didReceiveData = Self.notingColors(of: request, didReceiveData)
     guard let url = request.url, NetworkActivity.reportsArtworkRequest(url) else {
-      return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
+      return load(request, didReceiveData: didReceiveData, completion: completion)
     }
     let token = NetworkActivity.begin(request)
     let box = ActivityReportCancellable(token: token)
-    box.hold(inner.loadData(with: request, didReceiveData: didReceiveData) { error in
+    box.hold(load(request, didReceiveData: didReceiveData) { error in
       box.complete()
       completion(error)
     })
     return box
+  }
+
+  /// A picture on the image host, which is also asked from the worker itself when that host
+  /// goes silent (`ImageHost`). Everything else loads as it is.
+  private func load(
+    _ request: URLRequest,
+    didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
+    completion: @escaping @Sendable (Error?) -> Void
+  ) -> any Cancellable {
+    guard let url = request.url, let direct = direct(url) else {
+      return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
+    }
+    return MirrorLoad(task: Task {
+      let order = imageHost.isStalled() ? [direct, url] : [url, direct]
+      var imageHostFailed = false
+      for (index, candidate) in order.enumerated() {
+        guard !Task.isCancelled else { return }
+        var attempt = request
+        attempt.url = candidate
+        let isLast = index == order.count - 1
+        attempt.timeoutInterval = isLast ? Artwork.requestTimeout : ImageHostHealth.attemptTimeout
+        do {
+          let (data, response) = try await inner.session.data(for: attempt)
+          guard !Task.isCancelled else { return }
+          if candidate == url {
+            imageHost.noteAnswer()
+          } else if imageHostFailed {
+            imageHost.noteWorkedAround()
+          }
+          if let error = DataLoader.validate(response: response) {
+            completion(error)
+          } else {
+            didReceiveData(data, response)
+            completion(nil)
+          }
+          return
+        } catch {
+          guard !Task.isCancelled else { return }
+          if candidate == url { imageHostFailed = true }
+          // No network at all: the other address is behind the same one.
+          if isLast || (error as? URLError)?.code == .notConnectedToInternet {
+            completion(error)
+            return
+          }
+        }
+      }
+    })
   }
 
   /// A failure that means no network rather than no picture: a kept picture may stand in.
@@ -1166,6 +1217,39 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   private struct MirrorLoad: Cancellable {
     let task: Task<Void, Never>
     func cancel() { task.cancel() }
+  }
+}
+
+/// Whether pictures from the image host get through on this network. A picture that stalled
+/// there and came from the worker is one strike; two in a row, with no answer from the image
+/// host between them, and the worker is asked first for a while. One strike alone may be a
+/// title the worker was still building.
+final class ImageHostHealth: Sendable {
+  /// Silence this long and the other address is asked. A request's timeout counts from the
+  /// last byte, so a large picture on a slow network is not cut off while it is coming.
+  static let attemptTimeout: TimeInterval = 5
+  static let stalledFor: TimeInterval = 10 * 60
+  private static let strikesToStall = 2
+
+  private struct State {
+    var strikes = 0
+    var stalledUntil: Date?
+  }
+  private let state = Mutex(State())
+
+  func isStalled(now: Date = Date()) -> Bool {
+    state.withLock { $0.stalledUntil.map { now < $0 } ?? false }
+  }
+
+  func noteAnswer() {
+    state.withLock { $0 = State() }
+  }
+
+  func noteWorkedAround(now: Date = Date()) {
+    state.withLock {
+      $0.strikes += 1
+      if $0.strikes >= Self.strikesToStall { $0.stalledUntil = now.addingTimeInterval(Self.stalledFor) }
+    }
   }
 }
 

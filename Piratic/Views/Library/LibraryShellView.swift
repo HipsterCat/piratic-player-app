@@ -30,6 +30,7 @@ struct LibraryShellView: View {
   @AppStorage(HistoryGrouping.storageKey) private var historyGrouping: String = HistoryGrouping.none.rawValue
   @AppStorage(HistorySectioning.storageKey) private var historySectioning: String = HistorySectioning.byDate.rawValue
 #if os(tvOS)
+  @EnvironmentObject private var authState: AuthState
   @FocusState private var sidebarFocused: Bool
   @State private var sidebarLayout = LibrarySidebarLayout()
 #endif
@@ -368,7 +369,7 @@ struct LibraryShellView: View {
                                       pushRoute: { navigationState.push($0) },
                                       openURL: { openURL($0) })
       },
-      onRetry: { Task { await catalog.refresh() } },
+      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
       // Sort and Type sit in the header; entry focus is the first poster.
       prefersFirstPosterFocus: true,
       // First Menu from a grid row below the top returns there; at the top it
@@ -466,10 +467,8 @@ struct LibraryShellView: View {
 
   private var libraryStatus: TVPageStatus {
     let cards = shownCards
-    if cards.isEmpty && catalog.loadFailed {
-      return .failed(message: catalog.loadError?.userFacingMessage
-                       ?? "Check your connection and try again.".localized,
-                     retryTitle: "Try Again".localized)
+    if cards.isEmpty, catalog.loadFailed || (authState.isKinopubOut && !catalog.isLocal) {
+      return authState.kinopubFailure(catalog.loadError)
     }
     if calendarCards.isEmpty, let empty = paneEmpty(visibleCount: cards.count) {
       return .unavailable(title: empty.titleKey,

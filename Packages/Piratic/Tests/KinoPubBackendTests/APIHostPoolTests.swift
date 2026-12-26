@@ -244,4 +244,43 @@ final class APIHostPoolTests: XCTestCase {
     _ = try? await client.performRequest(with: ItemCollectionsRequest(itemId: 24), decodingType: Probe.self)
     XCTAssertEqual(session.asked.first?.absoluteString, "https://api.srvkp.com/api2/v1.1/items/collections/24")
   }
+
+  // MARK: - Silence
+
+  func testSilenceLastsFromTheFirstAskUntilAnyAnswer() {
+    let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
+    XCTAssertNil(pool.silentSince)
+    let asked = Date(timeIntervalSince1970: 100)
+    pool.requestStarted(now: asked)
+    pool.requestStarted(now: asked.addingTimeInterval(5))
+    XCTAssertEqual(pool.silentSince, asked)
+    // A refusal is an answer.
+    pool.recordAnswer(from: pool.current, status: 401)
+    XCTAssertNil(pool.silentSince)
+    XCTAssertTrue(pool.hasAnswered)
+  }
+
+  func testOnlyADroppedRequestIsNoSilence() {
+    let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
+    pool.requestStarted()
+    pool.requestEnded(cancelled: true)
+    XCTAssertNil(pool.silentSince)
+
+    pool.requestStarted()
+    pool.recordFailure(of: pool.current, reason: "timed out")
+    pool.requestEnded(cancelled: true)
+    XCTAssertNotNil(pool.silentSince, "a host had failed before the page was left")
+  }
+
+  func testEveryHostDeadIsSilence() async {
+    let session = HostRoutingSession()
+    let (client, pool) = makeClient(session)
+    for host in pool.hosts {
+      let prefix = host.url.path.hasPrefix("/api") ? "/api" : ""
+      session.replies[host.url.host! + prefix] = .error(.timedOut)
+    }
+    _ = try? await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    XCTAssertNotNil(pool.silentSince)
+    XCTAssertFalse(pool.hasAnswered)
+  }
 }
