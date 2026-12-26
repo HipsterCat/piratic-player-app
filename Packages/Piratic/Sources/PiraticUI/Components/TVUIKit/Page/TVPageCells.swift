@@ -277,6 +277,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   }
 
   private func forgetCover() {
+    plateDrawing?.cancel()
     currentURL = nil
     cardID = nil
     shownCover = nil
@@ -334,6 +335,31 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   }
 
   private static let placeholderCornerRadius: CGFloat = 14
+
+  /// `coverPlaceholder` for a cell coming in: the plate at once, its name as soon as it is drawn off
+  /// the main thread. Set in type for every card a held Down passes, it took a seventh of the
+  /// scroll (2026-12-26).
+  private func incomingPlate(for id: Int) -> UIImage {
+    let title = plateTitle, colors = currentURL.flatMap { Artwork.colors(for: $0) }, traits = traitCollection
+    let size = recipe?.posterContentSize ?? CGSize(width: 260, height: 390)
+    let radius = Self.placeholderCornerRadius
+    if let drawn = TVUIKitTileArtwork.drawnPosterPlate(title: title, colors: colors, size: size,
+                                                       cornerRadius: radius, traits: traits) { return drawn }
+    plateDrawing = Task.detached(priority: .userInitiated) { [weak self] in
+      guard !Task.isCancelled else { return }
+      let plate = TVUIKitTileArtwork.posterPlate(title: title, colors: colors, size: size,
+                                                 cornerRadius: radius, traits: traits)
+      await self?.showPlate(plate, for: id)
+    }
+    return placeholder
+  }
+
+  private func showPlate(_ plate: UIImage, for id: Int) {
+    guard !Task.isCancelled, cardID == id, shownCover == nil else { return }
+    setImage(plate)
+  }
+
+  private var plateDrawing: Task<Void, Never>?
 
   /// The layout gave this cell another size after it was configured: the page's width moved
   /// under visible cells — the Library's sidebar measures itself after the grid's first pass,
@@ -436,6 +462,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// out on an estimate, and the measurement 0.2 s later blinked every cover that had come in
   /// (Sasha, 2026-12-26).
   private func loadImage(_ url: URL?) {
+    plateDrawing?.cancel()
     currentURL = url
     let decodeSize = coverDecodeSize
     guard let url, let cardID else {
@@ -463,7 +490,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     if shownCover == nil {
       // A cover already in memory is shown on this pass: no plate is drawn for it.
       let inMemory = TVUIKitRemoteImage.cached(url: url, size: decodeSize, mode: .fit) != nil
-      plate = inMemory ? placeholder : coverPlaceholder
+      plate = inMemory ? placeholder : incomingPlate(for: cardID)
     }
     // Nuke's `TVPosterView` path — lockup owns aspect / focus scale. No extra
     // UIImageView crop/fill stack.

@@ -321,7 +321,7 @@ public enum TVUIKitTileArtwork {
     let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
     let dark = traits.userInterfaceStyle == .dark
     let highContrast = traits.accessibilityContrast == .high
-    let key = "plate-v2-\(trimmed)-\(colors?.rawValue ?? "-")-\(Int(size.width))x\(Int(size.height))-r\(Int(cornerRadius))-\(dark ? "d" : "l")\(highContrast ? "h" : "")" as NSString
+    let key = plateKey(title: title, colors: colors, size: size, cornerRadius: cornerRadius, traits: traits)
     if let cached = cachedImage(for: key) { return cached }
 
     let bounds = CGRect(origin: .zero, size: size)
@@ -355,6 +355,19 @@ public enum TVUIKitTileArtwork {
     }
     remember(drawn, for: key)
     return drawn
+  }
+
+  /// `posterPlate` where it has been drawn already.
+  static func drawnPosterPlate(title: String, colors: ArtworkColors?, size: CGSize, cornerRadius: CGFloat,
+                               traits: UITraitCollection) -> UIImage? {
+    cachedImage(for: plateKey(title: title, colors: colors, size: size, cornerRadius: cornerRadius, traits: traits))
+  }
+
+  private static func plateKey(title: String, colors: ArtworkColors?, size: CGSize, cornerRadius: CGFloat,
+                               traits: UITraitCollection) -> NSString {
+    let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    let look = (traits.userInterfaceStyle == .dark ? "d" : "l") + (traits.accessibilityContrast == .high ? "h" : "")
+    return "plate-v2-\(name)-\(colors?.rawValue ?? "-")-\(Int(size.width))x\(Int(size.height))-r\(Int(cornerRadius))-\(look)" as NSString
   }
 
   /// The name as `ArtworkPlateTitle` sets it: semibold, centred, up to `maxLines`, always
