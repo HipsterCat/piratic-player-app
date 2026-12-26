@@ -1000,8 +1000,8 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let self else { return }
       let section = self.sectionsByID[id.section]
       let captionOnFocus = section?.caption == .onFocus
-      // Continue Watching's own page (`overlayOnFocus`) says what its row on Home does: the
-      // title at rest, the episode and the runtime under focus.
+      // Continue Watching's own page and «История» (`overlayOnFocus`): one line, and the bar
+      // or the runtime under focus.
       let stacked = section?.flow == .grid && section?.overlayOnFocus != true
       switch self.itemsByID[id] {
       case .card(let card)?:

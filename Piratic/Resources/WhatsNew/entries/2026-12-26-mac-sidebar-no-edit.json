@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Разделы бокового меню теперь выбираются в настройках, а сервисы можно перетаскивать прямо в меню"
+  ],
+  "en": [
+    "Choose what the sidebar shows in Settings, and drag services into order right in the sidebar"
+  ]
+}
