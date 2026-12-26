@@ -362,6 +362,7 @@ jobs:
       # down, so iOS (and a local run without the script) stay green.
       # Smoke: unit tests, SmokeUITests and PlaybackHLSUITests only; full: everything.
       - name: Test selection
+        id: selection
         if: ${{ !cancelled() && env.TEST_APP == 'true' }}
         env:
           ONLY: ${{ inputs.only }}
@@ -397,7 +398,7 @@ jobs:
         id: ios
         # A job stopped by its own limit leaves no log; a step stopped by this one does.
         timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 60 }}
-        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.compile.outputs.iOS == 'success' }}
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' ios ') && steps.selection.outcome == 'success' && steps.compile.outputs.iOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.ios }}
         run: |
@@ -429,7 +430,7 @@ jobs:
       - name: Test tvOS
         id: tvos
         timeout-minutes: ${{ needs.filter.outputs.suite == 'full' && 90 || 55 }}
-        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.compile.outputs.tvOS == 'success' }}
+        if: ${{ !cancelled() && env.TEST_APP == 'true' && contains(env.PLATFORMS, ' tvos ') && steps.selection.outcome == 'success' && steps.compile.outputs.tvOS == 'success' }}
         env:
           UDID: ${{ steps.sim.outputs.tvos }}
           IOS_UDID: ${{ steps.sim.outputs.ios }}

@@ -1228,7 +1228,8 @@ struct LibraryFixtureRoot: View {
   @ViewBuilder
   var body: some View {
 #if os(tvOS)
-    if let page = LibraryFixture.page, DebugLaunch.fixtureInTabs {
+    if let page = LibraryFixture.page, DebugLaunch.fixtureInTabs,
+       page == .kinopubCatalog || page == .collections {
       placeInTabs(page)
     } else if let page = LibraryFixture.page {
       RouteStack(tab: .home) {
