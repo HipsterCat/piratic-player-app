@@ -121,16 +121,17 @@ class BookmarksCatalog: ObservableObject {
   /// title over empty space is worse than no row at all.
   private func assembleRows() {
     let local = LocalBookmarkHome.items.map(MediaCard.init)
+    let older = LocalBookmarkHome.importedItems.map(MediaCard.init)
     let home = LocalBookmarkHome.folder(in: BookmarkFoldersStore.shared.folders)?.id
     var assembled: [MediaRow] = folders.compactMap { folder in
-      let cards = (folder.id == home ? local : []) + store.cards(.folder(folder.id))
+      let cards = folder.id == home ? local + store.cards(.folder(folder.id)) + older : store.cards(.folder(folder.id))
       guard !cards.isEmpty else { return nil }
       return Self.row(for: folder, cards: cards)
     }
     // No folder takes the device's bookmarks in: a «Закладки» of their own.
-    if home == nil, !local.isEmpty {
-      assembled.insert(MediaRow(id: "bookmark-local", title: "Bookmarks".localized, count: "\(local.count)",
-                                cards: local, destination: Route.localBookmarks), at: 0)
+    if home == nil, !(local + older).isEmpty {
+      assembled.insert(MediaRow(id: "bookmark-local", title: "Bookmarks".localized,
+                                count: "\(local.count + older.count)", cards: local + older, destination: Route.localBookmarks), at: 0)
     }
     rows = assembled
   }
