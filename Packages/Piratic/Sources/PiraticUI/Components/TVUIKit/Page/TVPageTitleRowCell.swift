@@ -198,8 +198,9 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
   }
 
   private func loadThumbnail(_ url: URL?) {
-    // The same card configured again (a mark, a page of more titles) keeps its picture.
-    if let url, url == currentURL, thumbnail.image != nil { return }
+    // The same card configured again keeps its picture until the next one is here: a mark, a
+    // page of more titles, or a newer picture under the same address (`Artwork.pictureDidChange`).
+    let keepsPicture = url != nil && url == currentURL && thumbnail.image != nil
     imageTask?.cancel()
     imageTask = nil
     currentURL = url
@@ -212,7 +213,7 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
       thumbnail.image = hit
       return
     }
-    thumbnail.image = placeholder
+    if !keepsPicture { thumbnail.image = placeholder }
     imageTask = Task { [weak self] in
       let image = await TVUIKitRemoteImage.load(url: url, size: size)
       guard let self, !Task.isCancelled, self.currentURL == url, let image else { return }

@@ -1875,7 +1875,7 @@ public final class TVPageCollectionViewController: UIViewController {
     guard isViewLoaded, dataSource != nil else { return }
     let ids = dataSource.snapshot().itemIdentifiers.filter { id in
       guard case .card? = itemsByID[id], let kind = sectionsByID[id.section]?.kind else { return false }
-      return kind.isLockup || kind == .strip
+      return kind.isLockup || kind == .strip || kind == .titleRow
     }
     guard !ids.isEmpty else { return }
     pendingReconfigure = ids
