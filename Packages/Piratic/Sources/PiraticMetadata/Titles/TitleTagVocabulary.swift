@@ -131,7 +131,7 @@ public enum TitleTagVocabulary {
     .init([13141], "🇯🇵", ru: "По манге", en: "Based on Manga"),
     .init([41645], "🎮", ru: "По видеоигре", en: "Based on a Video Game"),
     .init([9672, 328926], "📰", ru: "Реальная история", en: "True Story"),
-    .init([288474], "📱", ru: "По вебтуну", en: "Based on a Webtoon"),
+    .init([288474], "📱", ru: "По веб-комиксу", en: "Based on a Web Comic"),
     .init([319900, 318933], "📓", ru: "По ранобэ", en: "Based on a Light Novel"),
     .init([9714], "♻️", ru: "Ремейк", en: "Remake"),
     .init([15285], "🌱", ru: "Спин-офф", en: "Spin-Off"),
