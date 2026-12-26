@@ -346,6 +346,7 @@ final class PlaybackResolver {
                      season: season, episode: episode)
     }
 #endif
+    if let kept = downloadedCopy(from: sourceID, season: season, episode: episode) { return kept }
     if sourceID == "soap4me" {
       guard let season, let episode else { return await soap4mePlayMovie() }
       // Only the episode soap4.me has, never another one.

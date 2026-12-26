@@ -1031,22 +1031,7 @@ private final class TVScoreMarkView: UIImageView {
     let style = MediaScoreStyle.current
     guard style != drawnStyle else { return }
     drawnStyle = style
-    image = (style == .monochrome ? Self.grey(mark) : mark).withRenderingMode(.alwaysOriginal)
-  }
-
-  /// The mark without its colours (`MediaScoreStyle.monochrome`), at the size it has.
-  private static func grey(_ image: UIImage) -> UIImage {
-    let bounds = CGRect(origin: .zero, size: image.size)
-    return UIGraphicsImageRenderer(size: image.size).image { context in
-      image.draw(in: bounds)
-      // Saturation blending with grey over the mark, then its own alpha back.
-      UIColor.gray.setFill()
-      context.fill(bounds, blendMode: .saturation)
-      // Lifted like `MediaScoreLogo` on a dark page: dark brand colours vanish as plain greys.
-      UIColor.white.withAlphaComponent(0.35).setFill()
-      context.fill(bounds, blendMode: .normal)
-      image.draw(in: bounds, blendMode: .destinationIn, alpha: 1)
-    }
+    image = (style == .monochrome ? mark.greyScoreMark() : mark).withRenderingMode(.alwaysOriginal)
   }
 }
 

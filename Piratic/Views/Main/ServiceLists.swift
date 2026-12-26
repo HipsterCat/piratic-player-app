@@ -47,6 +47,12 @@ extension HomeCatalog {
     }
   }
 
+  /// A page of lists without a banner: a genre's (`ServiceGenre`), a streaming service's.
+  struct ListPage: Equatable {
+    let title: String
+    let lists: [GuestList]
+  }
+
   /// The kinds a page without kino.pub exists for: what TMDB can list by genre.
   static let guestKinds: Set<CatalogKind> = [.anime, .cartoons, .documentaries, .tvShows,
                                              .concerts, .standup, .shorts]
@@ -353,6 +359,32 @@ struct StreamingService: Identifiable, Hashable {
     default:
       return nil
     }
+  }
+
+  /// Its films and its series as shelves of one page, for a card that is of neither.
+  var page: HomeCatalog.ListPage {
+    func lists(_ type: MediaType, popular: String, new: String, top: String) -> [HomeCatalog.GuestList] {
+      guard let path = path(for: type) else { return [] }
+      let day = type == .movie ? "primary_release_date" : "first_air_date"
+      func list(_ slot: String, _ path: String, _ key: String) -> HomeCatalog.GuestList {
+        .init(id: "streaming-\(id)-\(type.rawValue)-\(slot)", path: path, titleKey: key)
+      }
+      func sorted(_ order: String) -> String {
+        path.replacingOccurrences(of: "sort_by=popularity.desc", with: "sort_by=\(order).desc")
+      }
+      // The series' path has its own floor of votes, and TMDB takes one.
+      let rated = type == .movie ? "&vote_count.gte=\(minimumVotes * 3)" : ""
+      return [list("popular", path, popular),
+              list("new", "\(sorted(day))&\(day).lte=\(HomeCatalog.guestDay(Date()))"
+                     + (type == .movie ? "&vote_count.gte=20" : ""), new),
+              list("top", sorted("vote_average") + rated, top)]
+    }
+    let series = lists(.serial, popular: "Home_Guest_PopularSeries", new: "Service_NewSeries", top: "Service_TopRatedSeries")
+    let films = lists(.movie, popular: "Home_Guest_PopularMovies", new: "Service_NewFilms", top: "Home_Guest_TopRatedMovies")
+    // Kind by kind in turns: popular of both, then what is new, then the best.
+    return .init(title: name, lists: (0..<3).flatMap { index in
+      [series, films].compactMap { $0.indices.contains(index) ? $0[index] : nil }
+    })
   }
 
   func route(for contentType: MediaType?) -> Route? {

@@ -709,13 +709,14 @@ struct GuestSearchView: View {
 
 /// People as the title page's cast rail draws them: round portrait, name, what they are known for.
 struct SearchPeopleRail: View {
-  let title: LocalizedStringKey
+  /// Nil where the page draws the header itself (Home's feed).
+  let title: LocalizedStringKey?
   let people: [TitleSearch.Person]
   let inset: CGFloat
 
   var body: some View {
     VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
-      SectionHeader(title, leadingInset: inset)
+      if let title { SectionHeader(title, leadingInset: inset) }
       ScrollView(.horizontal, showsIndicators: false) {
         LazyHStack(alignment: .top, spacing: MediaItemCastSection.spacing) {
           ForEach(people) { person in
@@ -731,7 +732,7 @@ struct SearchPeopleRail: View {
       }
       .horizontalPagingArrows(artwork: CastPortraitView.railArtwork)
     }
-    .padding(.top, Metrics.focusPadding)
+    .padding(.top, title == nil ? 0 : Metrics.focusPadding)
   }
 }
 #endif

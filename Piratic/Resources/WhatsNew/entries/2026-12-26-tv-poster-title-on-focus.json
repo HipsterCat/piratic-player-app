@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Под выбранным постером в рядах теперь видно название",
+    "Название, оценки или плашка в углу постера: Настройки › Внешний вид › Вид постеров"
+  ],
+  "en": [
+    "Poster rows now show the title under the selected poster",
+    "Titles, scores or a corner badge on posters: Settings › Appearance › Posters"
+  ]
+}

@@ -17,10 +17,12 @@
 //  - minimising: the results controller reports its collection through
 //    `setContentScrollView(_:for:)` (the replacement for the deprecated
 //    `searchControllerObservedScrollView`), so the keyboard scrolls away with results.
-//  - the grid keyboard (Settings → General → Keyboard) stands on the left and shifts
-//    the results right; the posters stay the full-screen size and the last column
-//    clips. Focus in the results hides the keyboard (`hidesGridKeyboardWhenUnfocused`,
-//    the one private switch) and the same row fills the width.
+//  - the grid keyboard (Settings → General → Keyboard) stands on the left, the results
+//    in whole columns beside it (`staysBesideGridKeyboard`). The scopes are then a pull-down
+//    at the head of the filter row, as on iPhone: the scope bar came and went with the
+//    third letter and moved the page under it. With «Grid keyboard always visible» off,
+//    focus in the results hides the keyboard (`hidesGridKeyboardWhenUnfocused`, the one
+//    private switch), the posters keep the full-screen size and the last column clips.
 //  The stack itself is built by `TVSearchChrome` when the tab bar is created, so the
 //  first paint is the field and keyboard; posters apply on the next run-loop turn.
 //  Remembering recent queries is the app's job — the system keeps no search history.
@@ -68,6 +70,10 @@ public struct TVSearchPage: View {
   /// Titles for the native scope bar; fewer than two hides it.
   public let scopes: [String]
   public let selectedScope: Int
+  /// The scope pull-down's title beside the grid keyboard; nil is the scope's own name.
+  public let scopeMenuTitle: String?
+  /// The heading over the scopes in that pull-down.
+  public let scopeMenuHeading: String?
   public let onTextChange: (String) -> Void
   public let onScopeChange: (Int) -> Void
   /// A query the user settled on (picked a suggestion) — worth remembering.
@@ -88,6 +94,8 @@ public struct TVSearchPage: View {
               suggestions: [TVSearchSuggestion] = [],
               scopes: [String] = [],
               selectedScope: Int = 0,
+              scopeMenuTitle: String? = nil,
+              scopeMenuHeading: String? = nil,
               onTextChange: @escaping (String) -> Void,
               onScopeChange: @escaping (Int) -> Void = { _ in },
               onCommit: @escaping (String) -> Void = { _ in },
@@ -104,6 +112,8 @@ public struct TVSearchPage: View {
     self.suggestions = suggestions
     self.scopes = scopes
     self.selectedScope = selectedScope
+    self.scopeMenuTitle = scopeMenuTitle
+    self.scopeMenuHeading = scopeMenuHeading
     self.onTextChange = onTextChange
     self.onScopeChange = onScopeChange
     self.onCommit = onCommit
@@ -127,6 +137,8 @@ public struct TVSearchPage: View {
       suggestions: suggestions,
       scopes: scopes,
       selectedScope: selectedScope,
+      scopeMenuTitle: scopeMenuTitle,
+      scopeMenuHeading: scopeMenuHeading,
       onTextChange: onTextChange,
       onScopeChange: onScopeChange,
       onCommit: onCommit,
@@ -151,6 +163,8 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
   let suggestions: [TVSearchSuggestion]
   let scopes: [String]
   let selectedScope: Int
+  let scopeMenuTitle: String?
+  let scopeMenuHeading: String?
   let onTextChange: (String) -> Void
   let onScopeChange: (Int) -> Void
   let onCommit: (String) -> Void
@@ -216,6 +230,7 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
       bindMenuBack(results)
     }
     (controller as? TVSearchPageHostViewController)?.noteOnScreenIfNeeded()
+    (controller as? TVSearchPageHostViewController)?.fadeSuggestionRowEnds()
   }
 
   private func bindMenuBack(_ results: TVPageCollectionViewController) {
@@ -232,33 +247,24 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
     coordinator.onScopeChange = onScopeChange
     coordinator.onCommit = onCommit
     coordinator.pendingSections = sections
+    coordinator.scopes = scopes
+    coordinator.selectedScope = selectedScope
+    coordinator.scopeMenuTitle = scopeMenuTitle
+    coordinator.scopeMenuHeading = scopeMenuHeading
     coordinator.pendingStatus = status
     guard let results = coordinator.results, let search = coordinator.search else { return }
     results.onSelect = onSelect
-    results.onChipOption = onChipOption
+    results.onChipOption = { chip, option in
+      guard chip == Coordinator.scopeChipID else { return onChipOption(chip, option) }
+      if let index = Int(option) { onScopeChange(index) }
+    }
+    results.onGridKeyboardPaneChange = { [weak coordinator] in coordinator?.paneChanged() }
     results.onChipSelection = onChipSelection
     results.onNearEnd = onNearEnd
     results.contextMenuProvider = contextMenuProvider
     results.onRetry = onRetry
-    // Never animated: results change on every keystroke, and a diff animation had the
-    // cards hopping about while the list settled — a rebuild is cheaper on an Apple TV.
-    // Until the keyboard has had a frame, only chips (filters) — not posters.
-    let toApply = coordinator.mediaReady ? sections : sections.filter { $0.kind == .chip }
-    results.apply(sections: toApply, status: coordinator.mediaReady ? status : .content, animated: false)
-
-    let bar = search.searchBar
-    // Our own changes to the bar are not the viewer's pick.
-    coordinator.isUpdatingScopes = true
-    defer { coordinator.isUpdatingScopes = false }
-    if bar.scopeButtonTitles ?? [] != scopes {
-      bar.scopeButtonTitles = scopes.count > 1 ? scopes : nil
-      bar.showsScopeBar = scopes.count > 1
-      coordinator.lastScope = bar.selectedScopeButtonIndex
-    }
-    if scopes.indices.contains(selectedScope), bar.selectedScopeButtonIndex != selectedScope {
-      bar.selectedScopeButtonIndex = selectedScope
-      coordinator.lastScope = selectedScope
-    }
+    coordinator.applySections()
+    coordinator.applyScopes()
 
     if coordinator.shownSuggestions != suggestions {
       coordinator.shownSuggestions = suggestions
@@ -286,10 +292,72 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
     var lastScope = 0
     var isUpdatingScopes = false
 
+    var scopes: [String] = []
+    var selectedScope = 0
+    var scopeMenuTitle: String?
+    var scopeMenuHeading: String?
+    static let scopeChipID = "search.scope"
+
     func commitMedia() {
       guard !mediaReady else { return }
       mediaReady = true
-      results?.apply(sections: pendingSections, status: pendingStatus, animated: false)
+      applySections()
+    }
+
+    func paneChanged() {
+      applySections()
+      applyScopes()
+    }
+
+    /// Never animated: results change on every keystroke, and a diff animation had the
+    /// cards hopping about while the list settled — a rebuild is cheaper on an Apple TV.
+    /// Until the keyboard has had a frame, only chips (filters) — not posters.
+    func applySections() {
+      guard let results else { return }
+      var sections = mediaReady ? pendingSections : pendingSections.filter { $0.kind == .chip }
+      if results.isBesideGridKeyboard, scopes.count > 1 {
+        sections = Self.addingScopeChip(scopeChip, to: sections)
+      }
+      results.apply(sections: sections, status: mediaReady ? pendingStatus : .content, animated: false)
+    }
+
+    /// The scope bar, except beside the grid keyboard (`scopeChip`).
+    func applyScopes() {
+      guard let bar = search?.searchBar else { return }
+      let titles = results?.isBesideGridKeyboard == true ? [] : scopes
+      // Our own changes to the bar are not the viewer's pick.
+      isUpdatingScopes = true
+      defer { isUpdatingScopes = false }
+      if bar.scopeButtonTitles ?? [] != titles {
+        bar.scopeButtonTitles = titles.count > 1 ? titles : nil
+        bar.showsScopeBar = titles.count > 1
+        lastScope = bar.selectedScopeButtonIndex
+      }
+      if titles.indices.contains(selectedScope), bar.selectedScopeButtonIndex != selectedScope {
+        bar.selectedScopeButtonIndex = selectedScope
+        lastScope = selectedScope
+      }
+    }
+
+    private var scopeChip: TVPageChip {
+      let current = scopes.indices.contains(selectedScope) ? selectedScope : 0
+      let options = scopes.indices.map { index in
+        TVPageChip.MenuNode.option(.init(id: "\(index)", title: scopes[index]), isSelected: index == current)
+      }
+      return TVPageChip(id: Self.scopeChipID,
+                        title: scopeMenuTitle ?? scopes[current],
+                        menu: .init(nodes: [.section(title: scopeMenuHeading, children: options)]))
+    }
+
+    /// First in the filter row; a page without one gets the row for it.
+    static func addingScopeChip(_ chip: TVPageChip, to sections: [TVPageSection]) -> [TVPageSection] {
+      guard let first = sections.first, first.kind == .chip, first.title == nil else {
+        return [.chips(id: "filters", title: nil, chips: [chip])] + sections
+      }
+      let chips = first.items.compactMap { item -> TVPageChip? in
+        if case .chip(let chip) = item { chip } else { nil }
+      }
+      return [.chips(id: first.id, title: nil, chips: [chip] + chips)] + sections.dropFirst()
     }
 
     public func updateSearchResults(for searchController: UISearchController) {
@@ -313,6 +381,8 @@ private struct TVSearchPageRepresentable: UIViewControllerRepresentable {
 
     private func report(_ text: String) {
       guard text != lastReported else { return }
+      // Another query is another list: it starts at its top, not where the last one was left.
+      results?.startOver()
       lastReported = text
       onTextChange?(text)
     }

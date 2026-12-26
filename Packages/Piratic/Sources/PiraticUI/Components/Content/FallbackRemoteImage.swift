@@ -51,6 +51,10 @@ public struct FallbackRemoteImage: View {
   /// crossfades instead of cutting.
   @State private var shownURL: URL?
   @State private var measured: CGSize = .zero
+  /// Bumped when a picture of this view was replaced on disk by a newer one
+  /// (``Artwork/pictureDidChange``): it is loaded again and crossfades over the old one.
+  @State private var replaced = 0
+  @State private var loadedReplacement = 0
 
   /// `paintsFromMemory` draws the cached candidate immediately and swaps later decodes atomically.
   /// `standIns` (with `paintsFromMemory`): the candidates that may stand in from memory while
@@ -122,12 +126,15 @@ public struct FallbackRemoteImage: View {
     .task(id: taskKey) {
       await load()
     }
+    .onReceive(NotificationCenter.default.publisher(for: Artwork.pictureDidChange)) { notice in
+      if image != nil, urls.contains(where: { Artwork.isChange(notice, of: $0) }) { replaced += 1 }
+    }
   }
 
   private var decodeSize: CGSize { size != .zero ? size : measured }
 
   private var taskKey: String {
-    "\(listKey)#\(Int(decodeSize.width))x\(Int(decodeSize.height))#\(resizeMode)"
+    "\(listKey)#\(Int(decodeSize.width))x\(Int(decodeSize.height))#\(resizeMode)#\(replaced)"
   }
 
   /// How a picture that had to be fetched comes in. One from the memory cache paints on
@@ -203,7 +210,9 @@ public struct FallbackRemoteImage: View {
       if rung > 0 { await upgrade(below: rung, key: key, box: box, retryNow: true) }
       return
     }
-    if !keepsImageWhileReloading && !paintsFromMemory { image = nil }
+    let isReplacement = replaced != loadedReplacement
+    loadedReplacement = replaced
+    if !keepsImageWhileReloading && !paintsFromMemory && !isReplacement { image = nil }
 
     guard !urls.isEmpty else {
       if DebugTrace.artwork { artLog.debug("FallbackRemoteImage: no candidate URLs") }

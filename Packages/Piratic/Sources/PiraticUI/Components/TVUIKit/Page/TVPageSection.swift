@@ -73,6 +73,8 @@ public enum TVPageFlow: Hashable, Sendable {
 /// When a card's caption is drawn: the poster footer and the still's text line both
 /// follow it. People always show their name — that is how the monogram cell is built.
 public enum TVPageCaption: Hashable, Sendable {
+  /// Only under the focused card. A cover says its title alone, one line, in the air a rail
+  /// already keeps under its covers: the page is laid out as with `.never` and nothing moves.
   case onFocus
   case always
   /// Always, with one more line: under a cover the part a person had in it (`MediaCard.creditRole`),
@@ -85,7 +87,8 @@ public enum TVPageCaption: Hashable, Sendable {
   var lineCount: Int {
     switch self {
     case .never: return 0
-    case .onFocus, .always: return 2
+    case .onFocus: return 1
+    case .always: return 2
     case .alwaysWithPart: return 3
     }
   }
@@ -95,7 +98,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   public let id: String
   public let title: String
   public let systemImage: String?
-  /// A colour picture in the app's assets instead of the symbol; it keeps its colours under focus.
+  /// A colour picture in the app's assets, or a service's mark, instead of the symbol; it keeps its colours under focus.
   public let picture: String?
   /// When set, the chip is a pull-down: Select opens the system menu (`UIButton.menu`
   /// shown as the primary action) and a pick reports the option's id.
@@ -109,6 +112,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   /// Off: an icon-only round button — the title is its accessibility label ("Reset
   /// Filters" as ×).
   public let showsTitle: Bool
+  /// An icon-only pull-down that says it is one, a capsule rather than a circle.
+  public let showsChevron: Bool
   /// Select puts more sections on the page, and the chip leaves with the last of them:
   /// focus goes on to the first one it showed.
   public let revealsSections: Bool
@@ -230,6 +235,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
               isEnabled: Bool = true,
               alignment: Alignment = .leading,
               showsTitle: Bool = true,
+              showsChevron: Bool = false,
               revealsSections: Bool = false) {
     self.id = id
     self.title = title
@@ -240,6 +246,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     self.isEnabled = isEnabled
     self.alignment = alignment
     self.showsTitle = showsTitle
+    self.showsChevron = showsChevron
     self.revealsSections = revealsSections
   }
 }
@@ -283,7 +290,7 @@ public struct TVPageTile: Identifiable, Hashable {
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
   public let fanID: Int?
-  /// The line under a collection's name: its size, views, saves, author.
+  /// The line under a collection's name: its size, views, saves.
   public let facts: [TVPageFact]
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
@@ -406,11 +413,11 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let biographyMore: String?
   /// A person's portraits, the first that loads is shown.
   public let portraits: [Portrait]
-  /// The page's buttons: in a person's top trailing corner, under the text elsewhere.
+  /// The page's buttons, in the header's top trailing corner.
   public let actions: [TVPageChip]
   /// A studio's or a network's logo over the name. Its room is kept while it loads.
   public let companyLogoURL: URL?
-  /// A collection's numbers, a line under the name.
+  /// A line under the name: a studio's kind, place and number of titles, a collection's numbers.
   public let facts: [TVPageFact]
 
   public init(style: Style,
@@ -638,15 +645,22 @@ public struct TVPageSection: Identifiable, Hashable {
     self.items = items
   }
 
+  /// The section with a drawn tile after its cards: «Показать все» at the end of a rail.
+  public func appending(_ tile: TVPageTile) -> TVPageSection {
+    TVPageSection(id: id, title: title, count: count, kind: kind, flow: flow, columns: columns, caption: caption,
+                  rows: rows, match: match, loadsMore: loadsMore, showsRating: showsRating, groups: groups,
+                  headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
+                  overlayOnFocus: overlayOnFocus, items: items + [.tile(tile)])
+  }
+
   // MARK: - Templates
 
   /// 2:3 posters, 6 across by default (HIG 260 at 1920).
   ///
-  /// **Captions follow the shape** (Sasha, 2026-10-06): a *rail* — Watch Now, Movies, Series,
-  /// the shelves under a detail page — has no title or year under its covers, not even on
-  /// focus (`.never`, no footer in the lockup); a *grid* — a catalog, a collection, a
-  /// profile's credits, the Library — names every cover (`.always`). Pass `caption` to say
-  /// otherwise (search's shelves do).
+  /// **Captions follow the shape**: a *rail* — Watch Now, Movies, Series, the shelves under a
+  /// detail page — names the focused cover only, like the trailers' row (`.onFocus`; Sasha,
+  /// 2026-12-26); a *grid* — a catalog, a collection, a profile's credits, the Library — names
+  /// every cover (`.always`). Pass `caption` to say otherwise (search's shelves do).
   public static func posters(id: String,
                              title: String?,
                              count: String? = nil,
@@ -659,7 +673,7 @@ public struct TVPageSection: Identifiable, Hashable {
                              omittedCaptionGenreIDs: Set<String> = [],
                              cards: [MediaCard]) -> TVPageSection {
     TVPageSection(id: id, title: title, count: count, kind: .poster, flow: flow,
-                  columns: columns, caption: caption ?? (flow == .grid ? .always : .never),
+                  columns: columns, caption: caption ?? (flow == .grid ? .always : .onFocus),
                   loadsMore: loadsMore, showsRating: showsRating,
                   headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
                   items: cards.map(TVPageItem.card))
@@ -726,11 +740,13 @@ public struct TVPageSection: Identifiable, Hashable {
                            count: String? = nil,
                            columns: Int = 3,
                            rows: Int = 1,
+                           flow: TVPageFlow = .rail,
+                           loadsMore: Bool = false,
                            match: String? = nil,
                            omittedCaptionGenreIDs: Set<String> = [],
                            items: [TVPageItem]) -> TVPageSection {
-    TVPageSection(id: id, title: title, count: count, kind: .card, flow: .rail,
-                  columns: columns, caption: .always, rows: rows, match: match,
+    TVPageSection(id: id, title: title, count: count, kind: .card, flow: flow,
+                  columns: columns, caption: .always, rows: rows, match: match, loadsMore: loadsMore,
                   omittedCaptionGenreIDs: omittedCaptionGenreIDs, items: items)
   }
 
@@ -794,7 +810,9 @@ public struct TVPageSection: Identifiable, Hashable {
                                  count: Int? = nil) -> TVPageSection {
     let tiles = count ?? (flow == .rail ? columns + 1 : columns * 2)
     return TVPageSection(id: id, title: title, kind: kind, flow: flow, columns: columns,
-                         caption: .never, headerActions: [], items: (0..<tiles).map(TVPageItem.placeholder))
+                         // A cover rail's own caption, so the covers replace the skeletons in the same layout.
+                         caption: kind.isLockup && flow == .rail ? .onFocus : .never,
+                         headerActions: [], items: (0..<tiles).map(TVPageItem.placeholder))
   }
 
   /// True when `new` is the same page as `old` except the hero cell's content (a

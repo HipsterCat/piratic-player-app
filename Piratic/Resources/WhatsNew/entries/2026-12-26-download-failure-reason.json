@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Если загрузка не удалась, в списке видно почему и откуда ещё можно скачать"
+  ],
+  "en": [
+    "A failed download now says why and where else you can get it"
+  ]
+}

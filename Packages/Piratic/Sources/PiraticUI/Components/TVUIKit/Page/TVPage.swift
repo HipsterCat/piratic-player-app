@@ -24,6 +24,9 @@ public struct TVPage: View {
   /// A multi-select pull-down closed with a new selection: (chip id, option ids).
   public let onChipSelection: (String, Set<String>) -> Void
   public let onNearEnd: ((TVPageSection) -> Void)?
+  /// The page's last few sections are coming on screen: a page with more to add adds it now,
+  /// before the remote gets there.
+  public let onNearBottom: (() -> Void)?
   public let contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   /// The hero's Play (`TVPageSection.hero`). Its Details is `onSelect` with a `.feature`.
   public let onPlay: ((MediaCard) -> Void)?
@@ -71,6 +74,7 @@ public struct TVPage: View {
               onChipOption: @escaping (String, String) -> Void = { _, _ in },
               onChipSelection: @escaping (String, Set<String>) -> Void = { _, _ in },
               onNearEnd: ((TVPageSection) -> Void)? = nil,
+              onNearBottom: (() -> Void)? = nil,
               contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               onPlay: ((MediaCard) -> Void)? = nil,
               heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
@@ -92,6 +96,7 @@ public struct TVPage: View {
     self.onChipOption = onChipOption
     self.onChipSelection = onChipSelection
     self.onNearEnd = onNearEnd
+    self.onNearBottom = onNearBottom
     self.contextMenuProvider = contextMenuProvider
     self.onPlay = onPlay
     self.heroBookmarkEntries = heroBookmarkEntries
@@ -121,6 +126,7 @@ public struct TVPage: View {
       onChipOption: onChipOption,
       onChipSelection: onChipSelection,
       onNearEnd: onNearEnd,
+      onNearBottom: onNearBottom,
       contextMenuProvider: contextMenuProvider,
       onPlay: onPlay,
       heroBookmarkEntries: heroBookmarkEntries,
@@ -180,6 +186,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let onChipOption: (String, String) -> Void
   let onChipSelection: (String, Set<String>) -> Void
   let onNearEnd: ((TVPageSection) -> Void)?
+  let onNearBottom: (() -> Void)?
   let contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
   let onPlay: ((MediaCard) -> Void)?
   let heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
@@ -241,6 +248,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.onChipOption = onChipOption
     controller.onChipSelection = onChipSelection
     controller.onNearEnd = onNearEnd
+    controller.onNearBottom = onNearBottom
     controller.contextMenuProvider = contextMenuProvider
     controller.titleImageRoute = titleImageRoute
     controller.heroVideo = heroVideo

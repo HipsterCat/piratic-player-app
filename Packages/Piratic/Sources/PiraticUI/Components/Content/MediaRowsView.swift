@@ -10,6 +10,14 @@ import PiraticMetadata
 
 /// One titled, horizontally scrolling row of cards.
 public struct MediaRow: Identifiable, Equatable {
+  /// What stands in the row in place of titles: ways into other parts of the app.
+  public enum Places: Equatable {
+    /// A line of capsules, each opening a page.
+    case capsules([MediaCapsuleRow.Capsule])
+    /// Drawn by the page that made the row (`MediaRowsView.placesProvider`).
+    case drawnByPage
+  }
+
   public let id: String
   public let title: String
   /// Sits beside the title in secondary type — how many items the row stands for.
@@ -24,6 +32,8 @@ public struct MediaRow: Identifiable, Equatable {
   /// once, skeleton tiles under each title, instead of an empty page under the hero
   /// (Sasha, 2026-12-04).
   public let isPlaceholder: Bool
+  /// Nil: a row of titles (`cards`).
+  public let places: Places?
 
   /// Closures are rebuilt every assemble; identity is the row's cards and title.
   public static func == (lhs: MediaRow, rhs: MediaRow) -> Bool {
@@ -32,6 +42,7 @@ public struct MediaRow: Identifiable, Equatable {
       && lhs.count == rhs.count
       && lhs.cards == rhs.cards
       && lhs.isPlaceholder == rhs.isPlaceholder
+      && lhs.places == rhs.places
   }
 
   public init(id: String,
@@ -40,8 +51,10 @@ public struct MediaRow: Identifiable, Equatable {
               cards: [MediaCard],
               destination: (any Hashable)? = nil,
               onOpen: (() -> Void)? = nil,
-              isPlaceholder: Bool = false) {
+              isPlaceholder: Bool = false,
+              places: Places? = nil) {
     self.isPlaceholder = isPlaceholder
+    self.places = places
     self.id = id
     self.title = title
     self.count = count
@@ -54,7 +67,7 @@ public struct MediaRow: Identifiable, Equatable {
   /// a row a store built — the store has no business knowing about tabs.
   public func opening(_ action: @escaping () -> Void) -> MediaRow {
     MediaRow(id: id, title: title, count: count, cards: cards,
-             destination: destination, onOpen: action, isPlaceholder: isPlaceholder)
+             destination: destination, onOpen: action, isPlaceholder: isPlaceholder, places: places)
   }
 }
 
@@ -90,14 +103,19 @@ public struct MediaTileRow {
 
 /// One line of capsules among the shelves, each opening a page: «Все», then the genres.
 public struct MediaCapsuleRow {
-  public struct Capsule: Identifiable {
+  public struct Capsule: Identifiable, Equatable {
+    public static func == (lhs: Capsule, rhs: Capsule) -> Bool {
+      lhs.id == rhs.id && lhs.title == rhs.title
+    }
+
     public let id: String
     public let title: String
-    /// A colour picture before the name, drawn as tall as a line of it.
-    public let image: Image
+    /// A colour picture before the name, drawn as tall as a line of it. Nil: the name
+    /// alone (a tag's begins with its emoji).
+    public let image: Image?
     public let destination: any Hashable
 
-    public init(id: String, title: String, image: Image, destination: any Hashable) {
+    public init(id: String, title: String, image: Image?, destination: any Hashable) {
       self.id = id
       self.title = title
       self.image = image
@@ -116,21 +134,22 @@ public struct MediaCapsuleRow {
 }
 
 #if !os(tvOS)
-/// `MediaCapsuleRow` as the App Store's row of categories: glass capsules, each with a
+/// `MediaCapsuleRow` as the App Store's row of categories: white capsules, each with a
 /// colour picture and as wide as its name (Sasha, 2026-12-26).
 private struct MediaCapsuleShelf: View {
   let row: MediaCapsuleRow
   let inset: CGFloat
 
   var body: some View {
-    BlockRail(inset: inset, spacing: 10, snapLimit: .never, compactArrows: true) {
+    BlockRail(inset: inset, spacing: 10, snapLimit: .never, isCapsules: true) {
       ForEach(row.capsules) { capsule in
         NavigationLink(value: capsule.destination) {
           HStack(spacing: 8) {
-            capsule.image
+            capsule.image?
               .resizable()
               .scaledToFit()
               .frame(height: pictureHeight)
+              .accessibilityHidden(true)
             Text(verbatim: capsule.title)
           }
           .fixedSize()
@@ -147,23 +166,29 @@ private struct MediaCapsuleShelf: View {
 #endif
 }
 
-/// One capsule of the row. The glass surface itself: on the Mac `.buttonStyle(.glass)` over
-/// a page is a flat grey slab. The padding is inside, so the whole capsule takes the click.
+/// One capsule of the row. A plain raised surface, not glass: glass capsules read as filter
+/// toggles, these are links (Sasha, 2026-12-26). The rail throws one shadow for all of them.
+/// The padding is inside, so the whole capsule takes the click.
 private struct MediaCapsuleStyle: ButtonStyle {
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-#if os(macOS)
       .font(.body.weight(.semibold))
+#if os(macOS)
       .padding(.horizontal, 13)
       .padding(.vertical, 8)
 #else
-      .font(.body.weight(.medium))
       .padding(.horizontal, 14)
       .padding(.vertical, 9)
 #endif
       .foregroundStyle(.primary)
       .contentShape(.capsule)
-      .piraticGlass(in: .capsule, interactive: true)
+      .background(Color.Piratic.raisedCapsule(colorScheme), in: .capsule)
+      .overlay {
+        if contrast == .increased { Capsule().strokeBorder(.secondary) }
+      }
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }
@@ -246,6 +271,9 @@ public struct MediaRowsView: View {
   private let capsules: MediaCapsuleRow?
   /// Under the last shelf: the streaming services' cards.
   private let footer: MediaTileRow?
+  /// Draws a row of `MediaRow.Places.drawnByPage`, header included. Its view observes what it
+  /// shows: the row is not redrawn while the row itself stays the same.
+  private let placesProvider: ((MediaRow) -> AnyView)?
 
   /// Identifies one card in one row. The same item can sit in two rows — Continue
   /// Watching and Hot Series both — so the card's own id is not unique enough to
@@ -312,7 +340,8 @@ public struct MediaRowsView: View {
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
               header: AnyView? = nil,
               capsules: MediaCapsuleRow? = nil,
-              footer: MediaTileRow? = nil) {
+              footer: MediaTileRow? = nil,
+              placesProvider: ((MediaRow) -> AnyView)? = nil) {
     self.rows = rows
     self.bannerCards = bannerCards
     self.hero = hero
@@ -337,6 +366,7 @@ public struct MediaRowsView: View {
     self.header = header
     self.capsules = capsules
     self.footer = footer
+    self.placesProvider = placesProvider
   }
 
   public var body: some View {
@@ -765,7 +795,8 @@ public struct MediaRowsView: View {
       contextMenuProvider: contextMenuProvider,
       onLoadMore: onLoadMore,
       onRetryPagination: onRetryPagination,
-      onRowAppear: onRowAppear
+      onRowAppear: onRowAppear,
+      placesProvider: placesProvider
     )
   }
 
@@ -788,6 +819,7 @@ public struct MediaRowsView: View {
     let onLoadMore: ((MediaRow, MediaCard) -> Void)?
     let onRetryPagination: ((MediaRow) -> Void)?
     let onRowAppear: ((MediaRow) -> Void)?
+    let placesProvider: ((MediaRow) -> AnyView)?
 
     static func == (lhs: IsolatedHomeRow, rhs: IsolatedHomeRow) -> Bool {
       lhs.row == rhs.row
@@ -800,6 +832,33 @@ public struct MediaRowsView: View {
     }
 
     var body: some View {
+      content
+        .id(row.id)
+        .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+      switch row.places {
+      case nil:
+        shelf
+      case .capsules(let capsules):
+#if os(tvOS)
+        EmptyView() // The page's own chips (`TVPageSection.chips`).
+#else
+        let inset = ShelfMetrics.posters(width: containerWidth, typeSize: typeSize).inset
+        VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
+          SectionHeader(title: row.title)
+            .pageMarginPadding(fallback: inset)
+          MediaCapsuleShelf(row: MediaCapsuleRow(capsules: capsules, afterRow: row.id), inset: inset)
+        }
+#endif
+      case .drawnByPage:
+        placesProvider?(row)
+      }
+    }
+
+    private var shelf: some View {
       MediaPosterShelf(
         title: row.title,
         count: row.count,
@@ -821,8 +880,6 @@ public struct MediaRowsView: View {
         prefersInitialFocus: prefersInitialFocus,
         isPlaceholder: row.isPlaceholder
       )
-      .id(row.id)
-      .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
     }
   }
 

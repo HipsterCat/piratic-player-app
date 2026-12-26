@@ -99,6 +99,9 @@ struct SearchView: View {
         suggestions: tvSuggestions,
         scopes: tvSearching ? tvTabs.map { $0.title(signedIn: !isGuest) } : [],
         selectedScope: tvTabs.firstIndex(of: tab) ?? 0,
+        // «Источник», as the iPhone's pill: «Все» alone, beside «Тип», says nothing.
+        scopeMenuTitle: tab == .all && !isGuest ? "Source".localized : nil,
+        scopeMenuHeading: "Search_SourceMenu".localized,
         onTextChange: { searchFieldText = $0 },
         onScopeChange: { index in
           guard tvSearching, tvTabs.indices.contains(index) else { return }
@@ -279,18 +282,26 @@ struct SearchView: View {
       return search.loadFailed
         ? [] : [.placeholder(id: "source", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
-    let people = tvSourcePeople.map { person in
-      TVUIKitPerson(id: person.id, name: person.name,
-                    nameComponents: TVUIKitPerson.nameComponents(from: person.name),
-                    caption: search.people.first { $0.mediaPerson.id == person.id }?.caption,
-                    photoURL: person.photoURL)
-    }
     let cards = search.tabCards(signedIn: !isGuest, images: appContext.metadataService.images)
     return [
-      people.isEmpty ? nil : TVPageSection.people(id: "source.people", title: "Search_People".localized, people: people),
+      peopleCards(id: "source.people", title: "Search_People", people: tvSourcePeople, found: search.people),
       cards.isEmpty ? nil : TVPageSection.posters(id: "source", title: nil, flow: .grid, caption: .always,
                                                   loadsMore: search.canLoadMore && !search.loadFailed, cards: cards)
     ].compactMap { $0 }
+  }
+
+  /// A row of people as the wide cards they are among the top results (`topCards`). One row:
+  /// the titles under it stay on screen.
+  private func peopleCards(id: String, title: String, people: [MediaPerson],
+                           found: [TitleSearch.Person]) -> TVPageSection? {
+    guard !people.isEmpty else { return nil }
+    return .cards(id: id, title: title.localized, items: people.map { person in
+      .person(TVUIKitPerson(id: person.id,
+                            name: person.name,
+                            nameComponents: TVUIKitPerson.nameComponents(from: person.name),
+                            caption: found.first { $0.mediaPerson.id == person.id }?.caption,
+                            photoURL: person.photoURL))
+    })
   }
 
   /// kino.pub's genre / country / sort chips: signed in only.
@@ -332,20 +343,13 @@ struct SearchView: View {
   /// The empty field: people and titles that are current (TMDB, Trakt, IMDb by the worker).
   private var tvGuestBrowseSections: [TVPageSection] {
     let search = TitleSearch.shared
-    let people = tvGuestTrendingPeople.map { person in
-      TVUIKitPerson(id: person.id,
-                    name: person.name,
-                    nameComponents: TVUIKitPerson.nameComponents(from: person.name),
-                    caption: search.trendingPeople.first { $0.mediaPerson.id == person.id }?.caption,
-                    photoURL: person.photoURL)
-    }
+    let people = tvGuestTrendingPeople
     let cards = search.trendingCards
     if people.isEmpty && cards.isEmpty {
       return search.trendingFailed ? [] : [.placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
     return [
-      people.isEmpty ? nil : TVPageSection.people(id: "trending.people",
-                                                  title: "Search_TrendingPeople".localized, people: people),
+      peopleCards(id: "trending.people", title: "Search_TrendingPeople", people: people, found: search.trendingPeople),
       cards.isEmpty ? nil : TVPageSection.posters(id: "trending.titles", title: "Search_TrendingTitles".localized,
                                                   flow: .grid, caption: .always, cards: cards)
     ].compactMap { $0 }
@@ -636,17 +640,18 @@ struct SearchView: View {
 
   /// Empty field: recent queries, then starters. Typing: recents that still match,
   /// then kino.pub's own type-ahead — or, offline, titles the device knows that start
-  /// with what was typed.
+  /// with what was typed. Never empty: the system takes the whole row away with its last
+  /// suggestion, and the results jumped up and back down between letters (Sasha,
+  /// 2026-12-26), so with nothing to complete the empty field's row stays.
   private var tvSuggestions: [TVSearchSuggestion] {
     let query = trimmedQuery
     let recents = SearchHistory.recent
-    guard !query.isEmpty else {
-      let starters = SearchStarters.current.filter { starter in
-        !recents.contains { $0.caseInsensitiveCompare(starter) == .orderedSame }
-      }
-      return (recents.map { TVSearchSuggestion($0, kind: .recent) }
-        + starters.map { TVSearchSuggestion($0, kind: .suggested) }).prefix(8).map { $0 }
+    let starters = SearchStarters.current.filter { starter in
+      !recents.contains { $0.caseInsensitiveCompare(starter) == .orderedSame }
     }
+    let resting = (recents.map { TVSearchSuggestion($0, kind: .recent) }
+      + starters.map { TVSearchSuggestion($0, kind: .suggested) }).prefix(8).map { $0 }
+    guard !query.isEmpty else { return resting }
     let matchingRecents = recents.filter {
       $0.localizedCaseInsensitiveContains(query) && $0.caseInsensitiveCompare(query) != .orderedSame
     }
@@ -665,7 +670,8 @@ struct SearchView: View {
     var seen = Set<String>([query.lowercased()])
     let items = matchingRecents.map { TVSearchSuggestion($0, kind: .recent) }
       + completions.map { TVSearchSuggestion($0, kind: .suggested) }
-    return items.filter { seen.insert($0.text.lowercased()).inserted }.prefix(6).map { $0 }
+    let matches = items.filter { seen.insert($0.text.lowercased()).inserted }.prefix(6)
+    return matches.isEmpty ? resting : Array(matches)
   }
 #endif
 
@@ -1100,6 +1106,79 @@ struct SearchView: View {
 }
 
 #if os(tvOS)
+/// How a page of titles looks on Apple TV: the other devices' «Постеры» and «Список»
+/// (`MediaGridLayout`), and the wide cards Sasha asked for here, «Обложки» (2026-12-26).
+enum TVTitlesLayout: String, CaseIterable {
+  case posters, wide, list
+
+  static let storageKey = "tv.titles.layout"
+
+  var titleKey: String {
+    switch self {
+    case .posters: MediaGridLayout.posters.titleKey
+    case .wide: "Covers"
+    case .list: MediaGridLayout.list.titleKey
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .posters: MediaGridLayout.posters.systemImage
+    case .wide: MediaCardRailStyle.wide.systemImage
+    case .list: MediaGridLayout.list.systemImage
+    }
+  }
+
+  /// A row of the list is the search's wide card, two across.
+  var columns: Int {
+    switch self {
+    case .posters: 6
+    case .wide: 4
+    case .list: 2
+    }
+  }
+}
+
+/// What a page of titles leaves out on Apple TV, the filter menu's «Скрыть». Nothing by default;
+/// one choice for collections and studios.
+struct TVHiddenTitles: OptionSet {
+  let rawValue: Int
+
+  static let watched = TVHiddenTitles(rawValue: 1)
+  static let bookmarks = TVHiddenTitles(rawValue: 2)
+
+  static let storageKey = "tv.titles.hides"
+  static let choices: [(id: String, titleKey: String, hides: TVHiddenTitles)] = [
+    ("watched", "Filter_Hide_Watched", .watched),
+    ("bookmarks", "Filter_Hide_Bookmarks", .bookmarks)
+  ]
+
+  init(rawValue: Int) { self.rawValue = rawValue }
+
+  /// From the ids the menu closed with.
+  init(picked: Set<String>) {
+    self = Self.choices.reduce(into: []) { if picked.contains($1.id) { $0.insert($1.hides) } }
+  }
+
+  /// The ones to leave out of `cards`, as this device and the account's other devices know them.
+  @MainActor
+  func ids(in cards: [MediaCard]) -> Set<Int> {
+    let viewer = AppContext.shared.viewerState
+    return Set(cards.filter { card in
+      (contains(.watched) && viewer.state(for: card.ref, reported: card.reportedState).isWatched)
+        || (contains(.bookmarks) && Self.isBookmarked(card))
+    }.map(\.id))
+  }
+
+  /// In a folder of Кинопаб, or in the list kept without it.
+  @MainActor
+  private static func isBookmarked(_ card: MediaCard) -> Bool {
+    BookmarkMembershipStore.shared.isBookmarked(card.itemID,
+                                                serverHint: card.reportedState.bookmarkFolderIDs ?? [])
+      || LocalBookmarkStore.shared.contains(card.itemID)
+  }
+}
+
 /// The pull-downs above tvOS search results: type, genre, country, years, the other
 /// filters, and the sort at the trailing end. System `UIButton` menus
 /// (`TVPageChip.menu`); every pick is a `LibraryFilter` change. What the server applies
@@ -1150,66 +1229,74 @@ enum TVSearchFilters {
 
   // MARK: A list's page
 
-  static let works = "works", cardStyle = "cardStyle", hideWatched = "hideWatched"
-  /// Shared by the pages of collections and studios.
-  static let cardStyleKey = "tv.titles.cardStyle", hidesWatchedKey = "tv.titles.hidesWatched"
+  static let works = "works", layout = "layout", hide = "hide"
 
   /// The row over a collection's or a studio's titles, from the left (Sasha, 2026-12-25): the order
-  /// with its direction, films or series, the cards' shape, and hiding the watched.
-  /// `works`: nil where all are of one kind. `hidesWatched`: nil where nothing is watched.
+  /// with its direction, films or series, the look, and what to hide.
+  /// `works`: nil where all are of one kind.
   @MainActor
   static func titleControls<Catalog: FilterBarDriver>(catalog: Catalog, works: TVPageChip?,
-                                                      style: MediaCardRailStyle,
-                                                      hidesWatched: Bool?) -> TVPageSection {
+                                                      layout: TVTitlesLayout,
+                                                      hides: TVHiddenTitles) -> TVPageSection {
     let order = TVPageChip(id: sort, title: catalog.sortLine(catalog.filter, separator: " ∙ "),
                            systemImage: "arrow.up.arrow.down", menu: sortMenu(catalog))
-    let shape = TVPageChip(
-      id: cardStyle, title: style.titleKey.localized, systemImage: style.systemImage,
-      menu: .init(options: MediaCardRailStyle.allCases.map {
+    // The picked look's icon without its name, as `LibraryViewOptionsMenu` on the Mac.
+    let look = TVPageChip(
+      id: Self.layout, title: "\("View Options".localized), \(layout.titleKey.localized)",
+      systemImage: layout.systemImage,
+      menu: .init(options: TVTitlesLayout.allCases.map {
         .init(id: $0.rawValue, title: $0.titleKey.localized, systemImage: $0.systemImage)
-      }, selectedID: style.rawValue))
-    // Last: it comes once something is watched, and moves none of the others.
-    let watched = hidesWatched.map {
-      // A checkmark while on, never filled: white without focus looked like a second focus.
-      TVPageChip(id: hideWatched, title: "Downloads_HideWatched".localized, systemImage: $0 ? "checkmark" : "eye.slash")
-    }
-    return .chips(id: "filters", title: nil, chips: [order, works, shape, watched].compactMap { $0 })
+      }, selectedID: layout.rawValue),
+      showsTitle: false, showsChevron: true)
+    // The search's Filters button (Sasha, 2026-12-26). The filled glyph says something is hidden;
+    // the button itself is never filled: white without focus looked like a second focus.
+    let filters = TVPageChip(
+      id: hide, title: "Filters".localized,
+      systemImage: hides.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill",
+      menu: .init(nodes: [.section(title: "Filter_Hide".localized, children: TVHiddenTitles.choices.map {
+        option($0.id, $0.titleKey.localized, hides.contains($0.hides))
+      })], keepsPresented: true),
+      showsTitle: false)
+    return .chips(id: "filters", title: nil, chips: [order, works, look, filters].compactMap { $0 })
   }
 
   /// Films, series or both, with how many of each where that is known.
   static func worksChip(_ picked: PersonFilmography.Kind?,
-                        count: ((PersonFilmography.Kind?) -> Int)? = nil) -> TVPageChip {
+                        count: (PersonFilmography.Kind?) -> Int?) -> TVPageChip {
     func title(_ kind: PersonFilmography.Kind?) -> String {
       let name = (kind?.titleKey ?? "All").localized
-      return count.map { "\(name) (\($0(kind).formatted()))" } ?? name
+      return count(kind).map { "\(name) (\($0.formatted()))" } ?? name
     }
     let kinds: [PersonFilmography.Kind?] = [nil, .movies, .series]
-    return TVPageChip(id: works, title: title(picked), systemImage: "movieclapper",
+    return TVPageChip(id: works, title: title(picked),
                       menu: .init(options: kinds.map { .init(id: $0?.rawValue ?? any, title: title($0)) },
                                   selectedID: picked?.rawValue ?? any),
                       isActive: picked != nil)
   }
 
-  /// The titles in the picked shape.
-  static func titleGrid(id: String, style: MediaCardRailStyle, loadsMore: Bool = false,
+  /// The titles in the picked look.
+  static func titleGrid(id: String, layout: TVTitlesLayout, loadsMore: Bool = false,
                         cards: [MediaCard]) -> TVPageSection {
-    guard style == .wide else {
-      return .posters(id: id, title: nil, flow: .grid, caption: .always, loadsMore: loadsMore, cards: cards)
+    switch layout {
+    case .posters:
+      .posters(id: id, title: nil, flow: .grid, caption: .always, loadsMore: loadsMore, cards: cards)
+    case .wide:
+      .stills(id: id, title: nil, columns: layout.columns, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
+              cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
+    case .list:
+      .cards(id: id, title: nil, columns: layout.columns, flow: .grid, loadsMore: loadsMore,
+             items: cards.map(TVPageItem.card))
     }
-    return .stills(id: id, title: nil, columns: 4, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
-                   cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
   }
 
-  /// The grid's skeleton, in the picked shape too.
-  static func titlePlaceholder(id: String, style: MediaCardRailStyle) -> TVPageSection {
-    .placeholder(id: id, title: nil, kind: style == .wide ? .still : .poster, columns: style == .wide ? 4 : 6, flow: .grid)
-  }
-
-  /// The watched among `cards`, as this device and the account's other devices know them.
-  @MainActor
-  static func watchedIDs(_ cards: [MediaCard]) -> Set<Int> {
-    let viewer = AppContext.shared.viewerState
-    return Set(cards.filter { viewer.state(for: $0.ref, reported: $0.reportedState).isWatched }.map(\.id))
+  /// The grid's skeleton, in the picked look too.
+  static func titlePlaceholder(id: String, layout: TVTitlesLayout) -> TVPageSection {
+    let kind: TVPageCellKind = switch layout {
+    case .posters: .poster
+    case .wide: .still
+    case .list: .card
+    }
+    return .placeholder(id: id, title: nil, kind: kind, columns: layout.columns, flow: .grid)
   }
 
   static let folderRename = "folder.rename"
@@ -1288,14 +1375,13 @@ enum TVSearchFilters {
 
   /// The sort fields as Apple Podcasts lists them (`SortMenuSections` on the other
   /// platforms): names that never change, the checked one with its direction under it;
-  /// picking it again turns the direction round (`apply`).
+  /// picking it again turns the direction round (`apply`). No icons on the TV (Sasha, 2026-12-26).
   @MainActor
   static func sortMenu<Catalog: FilterBarDriver>(_ catalog: Catalog) -> TVPageChip.Menu {
     let filter = catalog.filter
     return .init(options: catalog.sortOrders.map { order in
       let direction = filter.sortDescending ? order.descendingTitleKey : order.ascendingTitleKey
       return .init(id: order.rawValue, title: catalog.sortTitleKey(order).localized,
-                   systemImage: SortMenuIcon.symbol(for: order.titleKey),
                    subtitle: order == filter.sort && catalog.sortHasDirection(order) ? direction.localized : nil)
     }, selectedID: filter.sort.rawValue)
   }

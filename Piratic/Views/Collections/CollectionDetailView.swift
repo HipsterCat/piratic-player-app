@@ -102,10 +102,6 @@ struct CollectionDetailView: View {
       status: tvStatus,
       accessibilityID: "piratic.page.collection",
       onSelect: { _, item in
-        if case .chip(let chip) = item {
-          if chip.id == TVSearchFilters.hideWatched { hidesWatched.toggle() }
-          return
-        }
         guard let card = item.card,
               let media = model.items.first(where: { $0.id == card.itemID })
                 ?? model.allItems.first(where: { $0.id == card.itemID }) else { return }
@@ -113,12 +109,14 @@ struct CollectionDetailView: View {
       },
       onChipOption: { chip, option in
         switch chip {
-        case TVSearchFilters.cardStyle: cardStyle = MediaCardRailStyle(rawValue: option) ?? .posters
+        case TVSearchFilters.layout: layout = TVTitlesLayout(rawValue: option) ?? .posters
         case TVSearchFilters.works: kind = PersonFilmography.Kind(rawValue: option)
         default: TVSearchFilters.apply(chip: chip, option: option, to: model)
         }
       },
-      onChipSelection: { _, _ in },
+      onChipSelection: { chip, picked in
+        if chip == TVSearchFilters.hide { hides = TVHiddenTitles(picked: picked) }
+      },
       contextMenuProvider: { card in
         MediaCardContextMenus.entries(
           for: card,
@@ -131,49 +129,51 @@ struct CollectionDetailView: View {
       onRetry: { Task { await model.fetch() } }
       // Focus enters on the order (Sasha, 2026-12-25): on a poster the page opened scrolled.
     )
-    .onAppear { watched = TVSearchFilters.watchedIDs(model.allItems.map { MediaCard($0) }) }
-    .onChange(of: model.allItems.count) { _, _ in
-      watched = TVSearchFilters.watchedIDs(model.allItems.map { MediaCard($0) })
-    }
+    .onAppear { updateHidden() }
+    .onChange(of: model.allItems.count) { _, _ in updateHidden() }
+    .onChange(of: hides) { _, _ in updateHidden() }
   }
 
-  @AppStorage(TVSearchFilters.cardStyleKey) private var cardStyle = MediaCardRailStyle.posters
-  @AppStorage(TVSearchFilters.hidesWatchedKey) private var hidesWatched = false
+  private func updateHidden() {
+    hiddenIDs = hides.ids(in: model.allItems.map { MediaCard($0) })
+  }
+
+  @AppStorage(TVTitlesLayout.storageKey) private var layout = TVTitlesLayout.posters
+  @AppStorage(TVHiddenTitles.storageKey) private var hides: TVHiddenTitles = []
   @State private var kind: PersonFilmography.Kind?
-  @State private var watched: Set<Int> = []
+  @State private var hiddenIDs: Set<Int> = []
 
   /// The name and its numbers, the buttons, then the titles. Default sort is year descending.
   private var tvSections: [TVPageSection] {
-    let header = TVPageSection.masthead(id: "collection-header", collectionMasthead)
     let all = model.items.map { MediaCard($0) }
-    let unhidden = hidesWatched ? all.filter { !watched.contains($0.id) } : all
+    let unhidden = all.filter { !hiddenIDs.contains($0.id) }
     func cards(_ kind: PersonFilmography.Kind?) -> [MediaCard] {
       kind.map { kind in unhidden.filter(kind.admits) } ?? unhidden
     }
+    let header = TVPageSection.masthead(
+      id: "collection-header",
+      TVPageMasthead(style: .collection, title: model.title, facts: facts(total: unhidden.count)))
     let hasBothKinds = Set(all.map(\.isSeries)).count > 1
     let controls = TVSearchFilters.titleControls(
       catalog: model, works: hasBothKinds ? TVSearchFilters.worksChip(kind) { cards($0).count } : nil,
-      style: cardStyle, hidesWatched: hidesWatched || !watched.isEmpty ? hidesWatched : nil)
+      layout: layout, hides: hides)
     if model.allItems.isEmpty && model.isLoading {
-      return [header, controls, TVSearchFilters.titlePlaceholder(id: "collection", style: cardStyle)]
+      return [header, controls, TVSearchFilters.titlePlaceholder(id: "collection", layout: layout)]
     }
     let shown = cards(kind)
     guard !shown.isEmpty else { return [header, controls] }
-    return [header, controls, TVSearchFilters.titleGrid(id: "collection", style: cardStyle, cards: shown)]
+    return [header, controls, TVSearchFilters.titleGrid(id: "collection", layout: layout, cards: shown)]
   }
 
-  private var collectionMasthead: TVPageMasthead {
-    TVPageMasthead(style: .collection, title: model.title, facts: collectionFacts)
-  }
-
-  private var collectionFacts: [TVPageFact] {
+  /// `total`: of the titles here, the same number «Все» has; the collection's own until they come.
+  private func facts(total: Int) -> [TVPageFact] {
     let collection = model.collection
-    var facts = CollectionCounts.facts(total: collection.itemsCount ?? model.allItems.count,
+    var facts = CollectionCounts.facts(total: model.allItems.isEmpty ? collection.itemsCount : total,
                                        watchers: collection.watchers, views: collection.views)
     if let updated = collection.updated, updated > 0 {
       let date = Date(timeIntervalSince1970: TimeInterval(updated))
         .formattedForDisplay(.dateTime.month(.abbreviated).year().locale(AppLanguage.lookupLocale))
-      facts.append(TVPageFact(symbol: .system("arrow.clockwise"), value: date,
+      facts.append(TVPageFact(symbol: "calendar", value: date,
                               spoken: "\("Updated".localized) \(date)"))
     }
     return facts

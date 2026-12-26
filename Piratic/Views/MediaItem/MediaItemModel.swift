@@ -2509,6 +2509,10 @@ final class MediaItemModel: PlaybackTitle {
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
     copy.videoTVOE = videoTVOE
+    copy.videoStreams = videoStreams
+    copy.videoStreamsAt = videoStreamsAt
+    copy.videoLateStreams = videoLateStreams
+    copy.videoLateAt = videoLateAt
     copy.videosPlace = videosPlace
     copy.characters = characters
     copy.titleLists = titleLists
@@ -2811,6 +2815,8 @@ final class MediaItemModel: PlaybackTitle {
     keepsSourceTrailers = false
     videoCandidatesKnown = false
     videoTVOEKnown = false
+    videoStreamsKnown = false
+    videoStreamsSettled = false
     earlyMetadata = nil
     metadataPassRunning = true
     // A page asked again keeps what it knows (`interim`).
@@ -2825,6 +2831,8 @@ final class MediaItemModel: PlaybackTitle {
         if !videoCandidatesKnown {
           videoCandidatesKnown = true
           videoTVOEKnown = true
+          videoStreamsKnown = true
+          videoStreamsSettled = true
 #if !os(tvOS)
           // Kept from the pass before, whose check of them a reload stopped: checked again.
           probeTitlePageVideosIfNeeded(generation: generation)
@@ -3642,6 +3650,99 @@ final class MediaItemModel: PlaybackTitle {
       self.videoTVOE = tvoe
       self.videoTVOEKnown = true
       self.publishTitlePageVideos()
+      self.limitStreamsWait(generation: generation)
+      let (others, taken) = await self.otherTrailers(besides: tvoe)
+      // First what answers at once, then the slow servers' (Film.ru): one of those does not
+      // hold up the rest.
+      let quick = await TitleTrailerStreams.listed(others, besides: taken) {
+        await TrailerStreamProbe.seconds(of: $0, patience: Self.quickStream)
+      }
+      guard !Task.isCancelled, generation == self.metadataLoadGeneration else { return }
+      // Too late for a page already drawn without videos: its rows stay where they are.
+      guard !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
+      if self.videoStreams.isEmpty { self.videoStreamsAt = self.videoAvailable.count }
+      // A card that came late stays behind the YouTube ones on the next ask, too.
+      let cards = Self.railVideos(quick, of: others)
+      let kept = cards.filter { card in self.videoLateStreams.contains { $0.key == card.key } }
+      self.videoStreams = cards.filter { !kept.contains($0) }
+      self.videoLateStreams = self.videoLateStreams.map { old in kept.first { $0.key == old.key } ?? old }
+      let slow = others.filter { !quick.contains($0) }
+      self.videoStreamsKnown = slow.isEmpty || !quick.isEmpty || self.videoStreamsKnown
+      if slow.isEmpty { self.videoStreamsSettled = true }
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
+      guard !slow.isEmpty else { return }
+      var shown = taken
+      for trailer in quick {
+        guard let seconds = await TrailerStreamProbe.seconds(of: trailer.url) else { continue }
+        shown.append(TitleTrailerStreams.Clip(source: trailer.source, seconds: seconds))
+      }
+      let late = await TitleTrailerStreams.listed(slow, besides: shown)
+      guard !Task.isCancelled, generation == self.metadataLoadGeneration,
+            !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
+      if self.videoLateStreams.isEmpty { self.videoLateAt = self.videoAvailable.count }
+      self.videoLateStreams = kept + Self.railVideos(late, of: others)
+      self.videoStreamsKnown = true
+      self.videoStreamsSettled = true
+      self.publishTitlePageVideos()
+      self.probeTitlePageVideosIfNeeded(generation: generation)
+    }
+  }
+
+  /// How long the services' cards are waited for together; a slower one comes on its own.
+  static let quickStream: Swift.Duration = .seconds(3)
+
+  /// The other services' trailers, the ones the hero's «Трейлер ›» menu lists (Sasha,
+  /// 2026-12-26), and the clips the rail has already: `tvoe` and kino.pub's own. The
+  /// background's silent cut is no video to press Play on.
+  private func otherTrailers(besides tvoe: [TrailerRef]) async -> ([HeroTrailerRef], [TitleTrailerStreams.Clip]) {
+    guard let client = metadataService.tvoeTrailers else { return ([], []) }
+    let options = if let external {
+      await client.trailerOptions(tmdb: external.tmdbKey)
+    } else {
+      await client.trailerOptions(kinopub: mediaItemId)
+    }
+    // `play` is empty when the title's trailers were turned off by hand.
+    let others = (options?.play ?? []).filter { $0.hasSound && ($0.source != "tvoe" || tvoe.isEmpty) }
+    guard !others.isEmpty else { return ([], []) }
+    var taken = tvoe.compactMap { video in
+      video.seconds.map { TitleTrailerStreams.Clip(source: "tvoe", seconds: $0) }
+    }
+    if let own = mediaItem.trailerURL,
+       let seconds = await TrailerStreamProbe.seconds(of: own, patience: Self.quickStream) {
+      taken.append(TitleTrailerStreams.Clip(source: "kinopub", seconds: seconds))
+    }
+    return (others, taken)
+  }
+
+  /// Rail cards for `trailers`: a file number is no name, and one service's namesakes are
+  /// counted («Трейлер», «Трейлер 2»). `all`: the title's whole list, for keys that stay.
+  static func railVideos(_ trailers: [HeroTrailerRef], of all: [HeroTrailerRef]) -> [TrailerRef] {
+    var seen: [String: Int] = [:]
+    return trailers.map { trailer in
+      let given = trailer.name?.trimmingCharacters(in: .whitespaces) ?? ""
+      let name = given.contains(where: \.isLetter) ? given : "Trailer".localized
+      let count = seen["\(trailer.source)/\(name)", default: 0] + 1
+      seen["\(trailer.source)/\(name)"] = count
+      let index = all.filter { $0.source == trailer.source }.firstIndex(of: trailer) ?? 0
+      // Not the link: a signed one is new on every ask, and the card would go and come back.
+      return TrailerRef(site: TitleImageSource.name(trailer.source), key: "\(trailer.source)-\(index)",
+                        type: "Trailer", official: true, language: trailer.language,
+                        name: count > 1 ? "\(name) \(count)" : name,
+                        streamURL: trailer.url, stillURL: trailer.stillURL, isHLS: trailer.isHLS)
+    }
+  }
+
+  /// How long YouTube's cards wait for the other services', which stand before them.
+  static let streamsWaitLimit: Swift.Duration = .seconds(4)
+
+  private func limitStreamsWait(generation: Int) {
+    guard !videoStreamsKnown else { return }
+    trackPageTask(.load) { [weak self] in
+      try? await Task.sleep(for: Self.streamsWaitLimit)
+      guard !Task.isCancelled, let self, generation == self.metadataLoadGeneration,
+            !self.videoStreamsKnown else { return }
+      self.videoStreamsKnown = true
       self.probeTitlePageVideosIfNeeded(generation: generation)
     }
   }
@@ -3662,6 +3763,10 @@ final class MediaItemModel: PlaybackTitle {
     videoChecked = copy.videoChecked
     videoAvailable = copy.videoAvailable
     videoTVOE = copy.videoTVOE
+    videoStreams = copy.videoStreams
+    videoStreamsAt = copy.videoStreamsAt
+    videoLateStreams = copy.videoLateStreams
+    videoLateAt = copy.videoLateAt
     videosPlace = copy.videosPlace
     publishTitlePageVideos()
   }
@@ -3673,6 +3778,14 @@ final class MediaItemModel: PlaybackTitle {
   private var videoCandidatesKnown = false
   @ObservationIgnored
   private var videoTVOEKnown = false
+  /// The other services' trailers are in, or have had `streamsWaitLimit`.
+  @ObservationIgnored
+  private var videoStreamsKnown = false
+  /// Every one of them has answered or run out of time: only then can the page have no
+  /// videos. On a slow network the row closed after `streamsWaitLimit` and stayed closed
+  /// when they came (2026-12-26).
+  @ObservationIgnored
+  private var videoStreamsSettled = false
   /// Nothing is left that could answer: the load failed, or the page was let go.
   @ObservationIgnored
   private var videosAskOver = false
@@ -3692,9 +3805,10 @@ final class MediaItemModel: PlaybackTitle {
     // A title kino.pub does not have was never to bring its trailer.
     let detailsKnown = isExternal || itemLoaded || kinopubDetailsMissing || loadFailed
     let place = TitleVideosPlace.resolve(
-      hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoAvailable.isEmpty
+      hasVideos: mediaItem.trailerURL != nil || !videoTVOE.isEmpty || !videoStreams.isEmpty || !videoLateStreams.isEmpty
+        || !videoAvailable.isEmpty
         || videoChecked < videoCandidates.count,
-      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown),
+      allAnswered: videosAskOver || (detailsKnown && videoCandidatesKnown && videoTVOEKnown && videoStreamsSettled),
       waitOver: videosWaitOver, from: videosPlace)
     if place != videosPlace { videosPlace = place }
     if place != .unknown { videosWait?.cancel() }
@@ -3760,6 +3874,17 @@ final class MediaItemModel: PlaybackTitle {
   private var videoAvailable: [TrailerRef] = []
   @ObservationIgnored
   private var videoTVOE: [TrailerRef] = []
+  /// ivi's, START's, Kinopoisk's, Film.ru's… (`otherTrailers`), and how many YouTube cards
+  /// stand before them: none, unless those were already up.
+  @ObservationIgnored
+  private var videoStreams: [TrailerRef] = []
+  @ObservationIgnored
+  private var videoStreamsAt = 0
+  /// The ones whose server was slow: behind the YouTube cards already up by then.
+  @ObservationIgnored
+  private var videoLateStreams: [TrailerRef] = []
+  @ObservationIgnored
+  private var videoLateAt = 0
   /// How many cards the rail wants ready: grows as it scrolls.
   @ObservationIgnored
   private var videoWanted = 1 + MediaItemModel.titlePageVideosAhead
@@ -3776,14 +3901,16 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidates.dropFirst(videoChecked).filter { !titlePageVideos.contains($0) }
   }
 
+  private var videosReady: Int { videoTVOE.count + videoStreams.count + videoLateStreams.count + videoAvailable.count }
+
   /// The rail still wants cards and there are unchecked videos to find them among.
   private var videosNeedCheck: Bool {
-    videoTVOE.count + videoAvailable.count < videoWanted && videoChecked < videoCandidates.count
+    videosReady < videoWanted && videoChecked < videoCandidates.count
   }
 
   private func probeTitlePageVideosIfNeeded(generation: Int) {
-    guard videoProbe == nil, videosNeedCheck else { return }
-    let ready = videoTVOE.count + videoAvailable.count
+    guard videoStreamsKnown, videoProbe == nil, videosNeedCheck else { return }
+    let ready = videosReady
     let end = min(videoCandidates.count, videoChecked + (videoWanted - ready))
     let batch = Array(videoCandidates[videoChecked..<end])
     let candidates = videoCandidates
@@ -3800,7 +3927,10 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   private func publishTitlePageVideos() {
-    let available = videoTVOE + videoAvailable
+    var available = videoAvailable
+    available.insert(contentsOf: videoLateStreams, at: min(videoLateAt, available.count))
+    available.insert(contentsOf: videoStreams, at: min(videoStreamsAt, available.count))
+    available.insert(contentsOf: videoTVOE, at: 0)
     let total = available.count + videoCandidates.count - videoChecked
     if titlePageVideosTotal != total { titlePageVideosTotal = total }
     defer { updateVideosPlace() }
@@ -4872,7 +5002,10 @@ final class MediaItemModel: PlaybackTitle {
       video: target.video,
       season: target.season
     ) {
-    case .none: return isPreparingDownload ? .preparing : .idle
+    case .none:
+      // A title Кинопаб lacks, and no source of it known: nothing to offer.
+      if isExternal, downloadSources.isEmpty, downloadSeasons.isEmpty { return nil }
+      return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
     }
@@ -4928,14 +5061,119 @@ final class MediaItemModel: PlaybackTitle {
     return nil
   }
 
+  // MARK: Downloads from another source
+
+  /// The sources a download can come from besides Кинопаб, as far as the page knows them.
+  var downloadSources: [String] { FeatureFlags.downloadsEnabled ? resolver.downloadSources : [] }
+
+  /// Where Download takes from without a pick: the source the viewer watches the title in, as
+  /// Play does; on a page without Кинопаб, else the first there is. Nil is Кинопаб.
+  private var defaultDownloadSource: String? {
+    let sources = downloadSources
+    if let last = VersionSourceMemory.last(for: mediaItemId), sources.contains(last) { return last }
+    return isExternal ? sources.first : nil
+  }
+
+  /// What a press on Download takes from when `picked` came from a menu or not.
+  private func otherSource(_ picked: String?) -> String? {
+    let source = picked ?? defaultDownloadSource
+    return source == VersionSourceMemory.kinoPub ? nil : source
+  }
+
+  /// The seasons the download sheet lists: Кинопаб's; for a series it does not have, the
+  /// episodes the other sources hold.
+  var downloadSeasons: [Season] {
+    guard isExternal else { return mediaItem.seasons ?? [] }
+    guard external?.isSeries == true else { return [] }
+    let connected = resolver.connectedEpisodes
+    let keys = Set(connected.servers.keys).union(connected.soap4me.filter { !$0.value.isEmpty }.keys)
+    // What is on the device or on its way stays listed when its source is off.
+      .union(downloadedMetas.compactMap { meta in
+        meta.metadata.season.flatMap { season in
+          meta.metadata.video.map { Soap4meSource.episodeKey(season: season, episode: $0) }
+        }
+      })
+    let numbers = Dictionary(grouping: keys.compactMap(Soap4meSource.numbers(ofKey:)).filter { $0.season > 0 }, by: \.season)
+    let schedule = Dictionary(officialEpisodes.map { ("\($0.seasonNumber)|\($0.episodeNumber)", $0) },
+                              uniquingKeysWith: { first, _ in first })
+    return numbers.keys.sorted().compactMap { season in
+      ExternalTitle.season(season, episodes: (numbers[season] ?? []).map(\.episode).sorted().map { number in
+        let known = schedule["\(season)|\(number)"]
+        return Episode(id: -(season * 10_000 + number), title: known?.name ?? "", thumbnail: known?.still?.absoluteString ?? "",
+                       duration: (known?.runtime ?? 0) * 60, tracks: 0, number: number, ac3: 0, audios: [], watched: -1,
+                       watching: EpisodeWatching(status: -1, time: 0), subtitles: [], files: [])
+      })
+    }
+  }
+
+  private var downloadedMetas: [DownloadMeta] {
+    let center = AppContext.shared.downloadsCenter
+    return (center.downloaded.map(\.meta) + center.activities.map(\.meta)).filter { $0.id == mediaItemId }
+  }
+
+  /// On a page without Кинопаб: what of the title is on the device, as the player opens it.
+  var downloadedVideos: [ExternalVideo] {
+    guard isExternal else { return [] }
+    return AppContext.shared.downloadsCenter.downloaded.filter { $0.meta.id == mediaItemId }
+      .compactMap { $0.meta.asExternalVideo(at: $0.localURL) }
+  }
+
+  private func sourceMeta(from sourceID: String, _ episode: Episode? = nil, in season: Season? = nil) -> DownloadMeta {
+    let name = episode.map { "S\(season?.number ?? 0)E\($0.number)" } ?? mediaItem.localizedTitle
+    var meta = DownloadMeta.make(from: DownloadableMediaItem(
+      name: name, files: [], mediaItem: mediaItem,
+      watchingMetadata: WatchingMetadata(id: mediaItemId, video: episode?.number ?? mediaItem.primaryVideo?.number,
+                                         season: season?.number)), subtitles: [])
+    // Кинопаб's own dubs say nothing of this file.
+    meta = meta.with(episodeAudios: nil, videoAudios: nil)
+    if let episode {
+      meta.episode = name
+      meta.episodeTitle = episode.fixedTitle
+      meta.stillUrl = episode.thumbnail
+      if episode.duration > 0 { meta.durationSeconds = episode.duration }
+    }
+    meta.source = DownloadSource(id: sourceID, season: isExternal ? season?.number : nil,
+                                 episode: isExternal ? episode?.number : nil)
+    return meta
+  }
+
+  /// Lines `metas` up from their source; cellular is asked about first, by a usual bitrate:
+  /// the real size is known only once the source has opened the file.
+  @discardableResult
+  private func startFromSource(_ metas: [DownloadMeta], wholeSeasons: Set<Int> = []) async -> Bool {
+    let context = AppContext.shared
+    let metas = metas.filter { !context.downloadsCenter.isDownloadedOrActive($0) }
+    guard !metas.isEmpty else { return false }
+    NotificationPermission.shared.requestInContext()
+    let bytes = metas.reduce(Int64(0)) { $0 + Int64($1.durationSeconds ?? 2_700) * 1_000_000 }
+    if await CellularDownloadPolicy.decision(bytes: bytes) == .ask {
+      guard await ask(.cellular(bytes: bytes)) != nil else { return false }
+      CellularDownloadPolicy.confirm(metas.map(HLSDownloadKey.make(for:)))
+    }
+    if metas.count > 1 { context.seasonDownloadManager.track(metas, wholeSeasons: wholeSeasons) }
+    context.downloadsCenter.start(fromSource: metas)
+    return true
+  }
+
   /// Start the current title / episode at the best available file. The circle spins
   /// from the press until the transfer is running, and a toast says it has started.
-  func startCurrentDownload() {
-    guard external == nil else { return }  // nothing of kino.pub's on that page
+  func startCurrentDownload(from picked: String? = nil) {
 #if os(tvOS)
     return
 #else
     guard FeatureFlags.downloadsEnabled, !isPreparingDownload else { return }
+    if let source = otherSource(picked) {
+      let target = mediaItem.primaryEpisode
+      guard target != nil || !mediaItem.isSeriesTitle else { return }
+      let meta = sourceMeta(from: source, target?.episode, in: target?.season)
+      runUserAction { model in
+        if await model.startFromSource([meta]) {
+          model.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
+        }
+      }
+      return
+    }
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     isPreparingDownload = true
     let primaryEpisode = mediaItem.primaryEpisode
     let primaryVideo = mediaItem.primaryVideo
@@ -4982,8 +5220,13 @@ final class MediaItemModel: PlaybackTitle {
 
   /// The download sheet's per-episode button: this one episode, at the best file. Its
   /// button spins until the transfer is running.
-  func downloadEpisode(_ episode: Episode, in season: Season) {
+  func downloadEpisode(_ episode: Episode, in season: Season, from picked: String? = nil) {
 #if !os(tvOS)
+    if let source = otherSource(picked) {
+      let meta = sourceMeta(from: source, episode, in: season)
+      runUserAction { await $0.startFromSource([meta]) }
+      return
+    }
     guard external == nil, FeatureFlags.downloadsEnabled else { return }
     let key = Self.episodeDownloadKey(season: season.number, episode: episode.number)
     guard !preparingEpisodeDownloads.contains(key) else { return }
@@ -5046,7 +5289,8 @@ final class MediaItemModel: PlaybackTitle {
   }
 #endif
 
-  func downloadSeason(_ season: Season) {
+  func downloadSeason(_ season: Season, from picked: String? = nil) {
+    if let source = otherSource(picked) { return downloadSeasons([season], from: source) }
     guard !isExternal else { return }
     startSeasonDownload(
       mediaId: mediaItemId,
@@ -5054,6 +5298,14 @@ final class MediaItemModel: PlaybackTitle {
       season: season,
       quality: nil
     )
+  }
+
+  private func downloadSeasons(_ seasons: [Season], from source: String) {
+    let metas = seasons.flatMap { season in season.episodes.map { sourceMeta(from: source, $0, in: season) } }
+    let whole = Set(seasons.filter { season in
+      season.episodes.count == downloadSeasons.first { $0.number == season.number }?.episodes.count
+    }.map(\.number))
+    runUserAction { await $0.startFromSource(metas, wholeSeasons: whole) }
   }
 
   func downloadUnwatchedInSeason(_ season: Season) {
@@ -5071,7 +5323,9 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   func downloadAllEpisodes() {
-    guard let seasons = mediaItem.seasons, !seasons.isEmpty else { return }
+    let seasons = downloadSeasons
+    guard !seasons.isEmpty else { return }
+    if let source = otherSource(nil) { return downloadSeasons(seasons, from: source) }
     startSeasonsDownload(mediaId: mediaItemId, seriesTitle: mediaItem.localizedTitle,
                          seasons: seasons, quality: nil)
   }
@@ -5278,6 +5532,10 @@ struct ExternalTitle: Hashable, Sendable {
     return numbered.map {
       Season(id: $0.seasonNumber, title: "", number: $0.seasonNumber, watching: watching, episodes: [])
     }
+  }
+
+  static func season(_ number: Int, episodes: [Episode]) -> Season? {
+    unwatchedSeason.map { Season(id: number, title: "", number: number, watching: $0, episodes: episodes) }
   }
 
   /// Stands over TMDB's specials in the episode list. Its id is outside kino.pub's, TMDB's
@@ -5712,6 +5970,10 @@ struct TitlePageCopy {
   var videoChecked = 0
   var videoAvailable: [TrailerRef] = []
   var videoTVOE: [TrailerRef] = []
+  var videoStreams: [TrailerRef] = []
+  var videoStreamsAt = 0
+  var videoLateStreams: [TrailerRef] = []
+  var videoLateAt = 0
   var characters: [TitleCharacter] = []
   var titleLists: [CatalogTitlesClient.ListEntry] = []
   var concertMusic: ConcertMusic?

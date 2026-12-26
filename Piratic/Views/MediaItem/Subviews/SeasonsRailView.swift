@@ -359,6 +359,9 @@ struct SeasonsRailView: View {
   var onRate: ((RatingTarget) -> Void)? = nil
   /// Downloads one episode (its best file), from the episode's menu, right under Play.
   var onDownloadEpisode: ((Episode, Season) -> Void)? = nil
+  /// Sources besides Кинопаб an episode can be downloaded from, and a pick of one.
+  var downloadSources: [String] = []
+  var onDownloadEpisodeFrom: ((Episode, Season, String) -> Void)? = nil
   /// Every TMDB poster of a season (its number on TMDB), for «Изменить изображение».
   var seasonPosters: ((_ seasonNumber: Int) async -> [URL])? = nil
   /// MyShows' score and comments for an episode (TMDB / TVmaze numbering), for its Info.
@@ -3323,8 +3326,9 @@ struct SeasonsRailView: View {
     }
   }
 
-  /// The menu of an episode with nothing to play: its Info, following the series, and
-  /// «Где смотреть» once it has aired (Sasha, 2026-11-29: these had no menu at all).
+  /// The menu of an episode with nothing to play: its Info, and «Где смотреть» once it has
+  /// aired (Sasha, 2026-11-29: these had no menu at all). Following is the series', offered by
+  /// its page and by cards that stand for it elsewhere, never here (Sasha, 2026-12-26).
   func waitingContextEntries(for entry: RailEntry) -> [MediaCardContextEntry] {
     switch entry {
     case .playable, .unavailable: break
@@ -3366,13 +3370,6 @@ struct SeasonsRailView: View {
     }()
     if let goTo {
       items.append(goTo)
-    }
-    if let onToggleFollow {
-      items.append(.divider(id: "divider-follow"))
-      items.append(.action(MediaCardContextAction(id: "toggle-watchlist",
-                                                  title: MediaActionCopy.followMenuTitle(isFollowing: isFollowing),
-                                                  systemImage: isFollowing ? "bell.slash" : "bell",
-                                                  handler: onToggleFollow)))
     }
     return items
   }
@@ -3830,6 +3827,17 @@ struct SeasonsRailView: View {
                                                     systemImage: "arrow.down") {
         onDownloadEpisode(episode, season)
       }), at: play + 1)
+      if let onDownloadEpisodeFrom, !downloadSources.isEmpty {
+        entries.insert(.submenu(id: "download-from", title: "Downloads_FromMenu".localized, systemImage: "arrow.down.circle",
+                                children: ([VersionSourceMemory.kinoPub] + downloadSources).map { id in
+                                  MediaCardContextAction(id: "download-\(id)", title: VersionSourceMemory.name(of: id),
+                                                         systemImage: "arrow.down") {
+                                    onDownloadEpisodeFrom(episode, season, id)
+                                  }
+                                },
+                                footer: []),
+                       at: play + 2)
+      }
     }
 #endif
 #if !os(tvOS)
@@ -6068,7 +6076,7 @@ struct TrailersRailView: View {
       }
     }
 #if os(tvOS)
-    // One line on tvOS: kino.pub and TVOE both play here, so the source is what
+    // One line on tvOS: kino.pub's and the services' all play here, so the source is what
     // tells two trailer cards apart.
     if let source = tvCaptionSource(of: entry) {
       return "\(name) \(source)"
@@ -6078,15 +6086,13 @@ struct TrailersRailView: View {
   }
 
 #if os(tvOS)
-  /// «Кинопаб» / «TVOE» on the rail caption. YouTube keeps the video's own name.
+  /// «Кинопаб» / «TVOE» / «Иви» on the rail caption. YouTube keeps the video's own name.
   private func tvCaptionSource(of entry: Entry) -> String? {
     switch entry {
     case .kinopub:
       return "MediaItem_VideoSourceKinopub".localized
-    case .external(let video) where video.site.caseInsensitiveCompare(TrailerRef.tvoeSite) == .orderedSame:
-      return video.site
-    case .external:
-      return nil
+    case .external(let video):
+      return video.streamURL != nil ? video.site : nil
     }
   }
 #endif
@@ -6099,21 +6105,38 @@ struct TrailersRailView: View {
   private func source(of entry: Entry) -> String {
     switch entry {
     case .kinopub: return "MediaItem_VideoSourceKinopub".localized
+    case .external(let video) where video.streamURL != nil:
+      // Whose it is, now that several services' trailers stand side by side (Sasha, 2026-12-26).
+      let date = video.publishedAt.map { SeasonsRailView.airDateLabel($0, context: .middleOfSentence) }
+      return [video.site, date].compactMap { $0 }.joined(separator: " · ")
     case .external(let video):
       // Played here, the card reads like the kino.pub one: when it came out, not where
       // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
       if playsInApp(video), let date = video.publishedAt {
         return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
       }
-      return video.streamURL != nil ? video.site : "YouTube"
+      return "YouTube"
     }
   }
 
   private func imageURL(for entry: Entry) -> URL? {
     switch entry {
     case .kinopub: return stillURLs.first
-    case .external(let video): return video.thumbnailURL
+    case .external(let video):
+      // A service without a still of its own: the title's picture, as kino.pub's trailer.
+#if os(tvOS)
+      // One address there, with nothing after it: a frame of the film's is sure to load.
+      return video.thumbnailURL ?? borrowedStill ?? stillURLs.first
+#else
+      return video.thumbnailURL ?? stillURLs.first ?? borrowedStill
+#endif
     }
+  }
+
+  /// Another video's still, for a trailer without one on a title that has no wide picture:
+  /// «Живая книга» showed Kinopoisk's and Film.ru's as grey tiles beside ivi's frame.
+  private var borrowedStill: URL? {
+    videos.lazy.compactMap(\.stillURL).first ?? videos.lazy.compactMap(\.thumbnailURL).first
   }
 
   /// YouTube: on tvOS its app (there is no browser), elsewhere the web link, which iOS
@@ -6133,7 +6156,7 @@ struct TrailersRailView: View {
       resolvingKey = nil
       return play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle, name: video.name,
                                 streamURL: stream, userAgent: nil, sourceKey: video.key,
-                                pageURL: video.webURL))
+                                isHLS: video.isHLS, pageURL: video.webURL))
     }
     guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
     guard resolvingKey != video.key else { return }
@@ -6360,8 +6383,13 @@ struct TrailersRailView: View {
                          // The line under the title: where the video plays.
                          overlayLabel: source(of: entry),
                          primaryAction: .play)
-    if case .kinopub = entry, stillURLs.count > 1 {
-      card.fallbackLandscapeURL = stillURLs[1].absoluteString
+    switch entry {
+    case .kinopub:
+      card.fallbackLandscapeURL = (stillURLs.count > 1 ? stillURLs[1] : borrowedStill)?.absoluteString
+    case .external(let video) where video.thumbnailURL == nil:
+      card.fallbackLandscapeURL = borrowedStill?.absoluteString
+    case .external:
+      break
     }
     return card
   }

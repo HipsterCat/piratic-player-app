@@ -95,6 +95,9 @@ public enum TVPageLayout {
   ///
   /// `hostedHeight` is what the hosted item with that id last measured, nil before it has.
   ///
+  /// `trailingBleed` is how far the collection runs past the page's own trailing edge; a
+  /// row still ends at that edge.
+  ///
   /// `screenContentWidth`, when it returns a width, is what a grid or a rail resolves
   /// its column count against — the window minus the side insets, not the collection's
   /// current bounds. The grid keyboard narrows the results; fitting that pane wraps
@@ -104,6 +107,7 @@ public enum TVPageLayout {
   @MainActor
   public static func makeLayout(sideInset: @escaping () -> CGFloat = { TVHIGGrid.sideInset },
                                 adjustedLeading: @escaping () -> CGFloat = { 0 },
+                                trailingBleed: @escaping () -> CGFloat = { 0 },
                                 stripScrolled: (@MainActor (Int, [Int: CGFloat]) -> Void)? = nil,
                                 heroHeight: @escaping () -> CGFloat = { 0 },
                                 hostedHeight: @escaping (String) -> CGFloat? = { _ in nil },
@@ -122,14 +126,16 @@ public enum TVPageLayout {
         guard all.indices.contains(index) else { return fallback }
         let inset = max(sideInset() - adjustedLeading(), 0)
         let next = all.indices.contains(index + 1) ? all[index + 1] : nil
+        let previous = index > 0 ? all[index - 1] : nil
         let scrolled: (@MainActor ([Int: CGFloat]) -> Void)? = stripScrolled.map { report in
           { @MainActor shifts in report(index, shifts) }
         }
         let containerWidth = environment.container.effectiveContentSize.width
         let contentWidth = screenContentWidth() ?? max(containerWidth - inset * 2, 1)
-        let built = section(for: all[index], environment: environment, sideInset: inset, next: next,
+        let built = section(for: all[index], environment: environment, sideInset: inset, next: next, previous: previous,
                             contentWidth: contentWidth, stripScrolled: scrolled, heroHeight: heroHeight(),
                             hostedHeight: hostedHeight)
+        built.contentInsets.trailing += trailingBleed()
         if DebugLaunch.layoutDebug {
           built.decorationItems = [NSCollectionLayoutDecorationItem.background(elementKind: debugBackgroundKind)]
         }
@@ -148,6 +154,7 @@ public enum TVPageLayout {
                              environment: NSCollectionLayoutEnvironment,
                              sideInset: CGFloat,
                              next: TVPageSection? = nil,
+                             previous: TVPageSection? = nil,
                              contentWidth fixedContentWidth: CGFloat? = nil,
                              stripScrolled: (@MainActor ([Int: CGFloat]) -> Void)? = nil,
                              heroHeight: CGFloat = 0,
@@ -162,8 +169,10 @@ public enum TVPageLayout {
     case (.chip, _):
       let centered = section.items.contains(where: Self.isCenterChip)
       let pinned = section.items.contains(where: Self.isTrailingChip)
+      // Under a header the row is as far from the next title as from the header (Sasha, 2026-12-26).
+      let close = pinned || centered || previous?.kind == .masthead
       let bottom = chipRowBottom(before: next, contentWidth: contentWidth,
-                                 otherwise: pinned || centered ? TVHIGGrid.titledRowGap / 2 : TVHIGGrid.titledRowGap)
+                                 otherwise: close ? TVHIGGrid.titledRowGap / 2 : TVHIGGrid.titledRowGap)
       if centered {
         layoutSection = centeredChipRow(section, sideInset: sideInset, bottom: bottom)
       } else if pinned {
@@ -251,7 +260,20 @@ public enum TVPageLayout {
     layoutSection.interGroupSpacing = TVHIGGrid.gutter - recipe.artInsets.leading - recipe.artInsets.trailing
     layoutSection.contentInsets = insets(for: recipe, sideInset: sideInset, titled: section.title != nil,
                                          captioned: hasStandingCaption(section))
+    if section.kind.isLockup, section.caption == .onFocus {
+      layoutSection.contentInsets.bottom += rowGapUnderCovers(focusDrop: recipe.focusDrop) - TVHIGGrid.titledRowGap
+    }
     return layoutSection
+  }
+
+  /// The gap under a row of covers named on focus. The name fits in `titledRowGap` under a
+  /// grown cover, so the rows stand where they would without it; only a larger text size
+  /// asks for more, and then always, not when focus comes.
+  @MainActor
+  static func rowGapUnderCovers(focusDrop: CGFloat) -> CGFloat {
+    max(TVHIGGrid.titledRowGap,
+        focusDrop + TVPageLockupPosterCell.footerGap
+          + TVPageCaptionView.height(category: TVPageCellMetrics.contentSizeCategory, lines: 1))
   }
 
   /// The still rail a `TVPage` builds for a `.stills` row, for a rail that lives outside
@@ -388,6 +410,8 @@ public enum TVPageLayout {
       // block used to be counted twice on top of `gridRowSpacing`: 160 pt from one row of
       // art to the next, 112 of them empty (the Library's Continue, Sasha 2026-10-17).
       rowGap = recipe.belowItem + captionedRowGap
+    } else if section.kind == .card {
+      rowGap = cardRowSpacing - recipe.artInsets.top - recipe.artInsets.bottom
     } else {
       rowGap = gridRowSpacing + recipe.belowItem - recipe.artInsets.top - recipe.artInsets.bottom
     }
@@ -471,7 +495,7 @@ public enum TVPageLayout {
     case .person:
       return TVPageMastheadCell.photoSize.height
     case .collection:
-      return (header.companyLogoURL == nil ? 110 : 220) + (TVPageMastheadCell.hasActionsUnderText(header) ? 94 : 0)
+      return header.companyLogoURL == nil ? 115 : 215
     }
   }
 
@@ -674,6 +698,9 @@ public struct TVPageCellRecipe: Equatable {
     captionHeight > 0 ? itemSize.height - TVPageLockupPosterCell.footerGap - captionHeight : itemSize.height
   }
 
+  /// How far a cover's bottom edge moves out when it grows for focus.
+  var focusDrop: CGFloat { ((posterContentSize.height - artSize.height) / 2).rounded() }
+
   public static func == (lhs: TVPageCellRecipe, rhs: TVPageCellRecipe) -> Bool {
     lhs.itemSize == rhs.itemSize
       && lhs.artInsets.top == rhs.artInsets.top && lhs.artInsets.leading == rhs.artInsets.leading
@@ -750,12 +777,15 @@ public enum TVPageCellMetrics {
   }
 
   /// The captions that change a cell's room: a cover's, and the second line under a wide card.
+  /// A cover named on focus is measured as a bare one: the name hangs in the gap under the row.
   private static func captionKey(_ kind: TVPageCellKind, _ caption: TVPageCaption) -> TVPageCaption {
-    kind.isLockup || (kind == .still && caption == .alwaysWithPart) ? caption : .always
+    if kind.isLockup, caption == .onFocus { return .never }
+    return kind.isLockup || (kind == .still && caption == .alwaysWithPart) ? caption : .always
   }
 
   public static func recipe(kind: TVPageCellKind, artWidth: CGFloat, caption: TVPageCaption) -> TVPageCellRecipe {
-    let key = Key(kind: kind, width: artWidth.rounded(), caption: captionKey(kind, caption),
+    let caption = captionKey(kind, caption)
+    let key = Key(kind: kind, width: artWidth.rounded(), caption: caption,
                   category: contentSizeCategory)
     // Only a lockup or a card builds a real UIKit view. Chips and stills are arithmetic.
     let expensive = kind == .poster || kind == .square || kind == .card || kind == .infoCard

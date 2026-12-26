@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import PiraticMetadata
 import XCTest
 @testable import Piratic
 
@@ -128,5 +129,60 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertTrue(details.adoptLiveIfPossible(itemID: 2))
     XCTAssertEqual(details.pendingStart, start)
     XCTAssertNil(home.pendingStart)
+  }
+
+  /// A server that does not deliver gives way to the title's next trailer on another one,
+  /// and is not asked again (ivi dropped every request, Sasha, 2026-12-26).
+  func testDeadSourceGivesWayToTheNext() async throws {
+    home.stop()
+    let dead = URL(string: "http://127.0.0.1:9/dead.mp4")!
+    let sameServer = HeroTrailerStream(url: URL(string: "http://127.0.0.1:9/other.mp4")!)
+    let next = HeroTrailerStream(url: series, hasSound: false)
+    home.start(url: dead, itemID: 3, hasSound: true, alternatives: [sameServer, next])
+    XCTAssertEqual(home.currentURL, dead)
+    for _ in 0..<250 where home.currentURL == dead { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(home.currentURL, series)
+    XCTAssertFalse(home.hasSound)
+    home.stop()
+    home.start(url: dead, itemID: 3, alternatives: [])
+    XCTAssertNil(home.player, "Given up on a moment ago")
+  }
+
+  /// The bar's spinner is for a trailer that stopped while watched, not for the first loading.
+  func testFirstLoadingHasNoSpinner() {
+    XCTAssertTrue(home.isPreparing)
+    XCTAssertFalse(home.isReloading)
+    home.stop()
+    XCTAssertFalse(home.isPreparing)
+  }
+
+  /// ivi's silent background cut leads, as the worker lists it; the others are its fallback.
+  func testWorkersOrderIsKept() throws {
+    let silent = HeroTrailerRef(source: "ivi", url: film, hasSound: false, startSeconds: 0, expires: nil, language: "ru")
+    let sounded = HeroTrailerRef(source: "start", url: series, hasSound: true, startSeconds: 3, expires: nil, language: "ru")
+    func pick(_ play: [HeroTrailerRef]) -> HeroTrailerStream? {
+      HeroTrailerSource.pick(TrailerOptions(play: play, all: play, choice: .automatic))
+    }
+    XCTAssertEqual(pick([silent, sounded])?.url, film)
+    XCTAssertEqual(pick([silent, sounded])?.alternatives.map(\.url), [series])
+    XCTAssertEqual(pick([silent])?.url, film)
+    XCTAssertNil(pick([]))
+  }
+
+  /// The rail's cards of the services' trailers: whose each is, no file numbers, no namesakes.
+  func testRailNamesTheServicesTrailers() throws {
+    func trailer(_ source: String, _ file: String, _ name: String?) throws -> HeroTrailerRef {
+      HeroTrailerRef(source: source, url: try XCTUnwrap(URL(string: "https://example.com/\(file)")), hasSound: true,
+                     startSeconds: 0, expires: nil, language: "ru", name: name)
+    }
+    let list = [try trailer("start", "a.m3u8", nil), try trailer("start", "b.m3u8", nil),
+                try trailer("filmru", "c", "19487757109862"), try trailer("ivi", "d.mp4", "Тизер")]
+    let cards = MediaItemModel.railVideos(list, of: list)
+    let word = "Trailer".localized
+    XCTAssertEqual(cards.map(\.name), [word, "\(word) 2", word, "Тизер"])
+    XCTAssertEqual(cards.map(\.site), ["START", "START", "Film.ru", "Иви"])
+    XCTAssertEqual(cards.map(\.isHLS), [true, true, false, false])
+    XCTAssertEqual(Set(cards.map(\.key)).count, 4)
+    XCTAssertEqual(MediaItemModel.railVideos([list[1]], of: list).first?.key, cards[1].key, "A key is the same on every ask")
   }
 }

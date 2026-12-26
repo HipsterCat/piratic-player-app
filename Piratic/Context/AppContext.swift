@@ -1,4 +1,6 @@
 import Foundation
+import OSLog
+import PiraticLogging
 import SwiftUI
 import KinoPubBackend
 import PiraticKit
@@ -167,15 +169,20 @@ struct AppContext: AppContextProtocol {
       // A new episode in: older ones past «хранить» go, once the list holds it.
       DownloadsCleanup.trimNewEpisodes(after: 2)
     }
+    hlsDownloadManager.onNeedsFreshLink = { meta in
+      _ = AppContext.shared.downloadsCenter.restartSource(meta)
+    }
     hlsDownloadManager.onDownloadFailed = { meta, error in
       let reason = DownloadFailureReason(error)
+      Logger.app.notice("[DOWNLOADS] stream of \(meta.source?.id ?? "kinopub", privacy: .public) failed: \(DownloadFailureReason.codes(of: error), privacy: .public)")
+      if AppContext.shared.downloadsCenter.restartSource(meta, reason: reason) { return }
       // Before the automation forgets it: it stays on the Downloads page, with why.
       AppContext.shared.downloadsCenter.noteFailure(of: meta, reason: reason)
       AutoContinueDownloads.failed(meta)
       seasonDownloadManager.handleFailed(meta: meta)
       // Once per download, not at every attempt (`DownloadFailureNotices`).
       if DownloadFailureNotices.shouldNotify(meta) {
-        downloadNotificationManager.notifyFailed(title: "\(meta.notificationTitle)\n\(reason.message)",
+        downloadNotificationManager.notifyFailed(title: "\(meta.notificationTitle)\n\(reason.message(source: meta.sourceName))",
                                                  identifier: "\(meta.id)")
       }
     }
@@ -201,12 +208,13 @@ struct AppContext: AppContextProtocol {
     }
     downloadManager.onDownloadFailed = { _, meta, error in
       let reason = DownloadFailureReason(error as NSError)
+      Logger.app.notice("[DOWNLOADS] file of \(meta.source?.id ?? "kinopub", privacy: .public) failed: \(DownloadFailureReason.codes(of: error as NSError), privacy: .public)")
       AppContext.shared.downloadsCenter.noteFailure(of: meta, reason: reason)
       AutoContinueDownloads.failed(meta)
       seasonDownloadManager.handleFailed(meta: meta)
       // Once per download, not at every attempt (`DownloadFailureNotices`).
       if DownloadFailureNotices.shouldNotify(meta) {
-        downloadNotificationManager.notifyFailed(title: "\(meta.notificationTitle)\n\(reason.message)",
+        downloadNotificationManager.notifyFailed(title: "\(meta.notificationTitle)\n\(reason.message(source: meta.sourceName))",
                                                  identifier: "\(meta.id)")
       }
     }
@@ -409,9 +417,14 @@ struct AppContext: AppContextProtocol {
     // The shared context's service, not this one's: a DEBUG fixture swaps it below, and a
     // refused fixture download asked the real API for a made-up title.
     downloadManager.refreshLink = { old, meta in
-      await MediaLinksResolver.shared.freshFileURL(for: meta, replacing: old,
+      if meta.source != nil {
+        guard case .success(let link) = await SourceDownloads.shared.link(for: meta), !link.isHLS else { return nil }
+        return link.url
+      }
+      return await MediaLinksResolver.shared.freshFileURL(for: meta, replacing: old,
                                                    using: AppContext.shared.contentService)
     }
+    downloadManager.requestHeaders = { url, meta in SourceDownloads.headers(for: url, meta) }
 #if os(macOS)
     if !isFixtureRun, !isUnitTestRun {
       moveFileDownloadsToStreams(center: downloadsCenter, contentService: context.contentService)

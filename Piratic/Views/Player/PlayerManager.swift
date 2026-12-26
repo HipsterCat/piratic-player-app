@@ -510,7 +510,11 @@ class PlayerManager: ObservableObject {
       }
     }
     let downloadedFiles = downloadedFilesDatabase.readData() ?? []
-    let sameItem = downloadedFiles.filter { contentIds.contains($0.metadata.id) }
+    // This very episode: any file of the series used to do (found 2026-12-25).
+    let sameItem = downloadedFiles.filter {
+      contentIds.contains($0.metadata.id) && $0.metadata.metadata.season == playItem.metadata.season
+        && (playItem.metadata.season == nil || $0.metadata.metadata.video == playItem.metadata.video)
+    }
     let playURLs = Set(playItem.files.map(\.url.http))
     let chosen = sameItem.first(where: { playURLs.contains($0.originalURL.absoluteString) })
       ?? sameItem.first
