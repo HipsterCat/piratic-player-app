@@ -128,15 +128,16 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertNil(focusedID(in: page), "\(style) \(name): the second Menu stayed on \(focused)")
     XCTAssertEqual(app.state, .runningForeground)
     if style == "sidebar" {
-      press(.right, 1.5)
-      XCTAssertEqual(focusedID(in: page), left, "\(name): Right out of the menu went to \(focused)")
+      enter(page)
+      XCTAssertEqual(focusedID(in: page), left, "\(name): out of the menu to \(focused)")
     }
   }
 
-  /// Out of the open sidebar or the top bar, into the page.
+  /// Out of the open sidebar or the top bar, into the page. Select, not Right: the system
+  /// hands the page its focus and then moves it by the same Right (focus log, tvOS 26.5).
   private func enter(_ page: XCUIElement) {
     for _ in 0..<4 where focusedID(in: page) == nil {
-      press(app.launchArguments.contains("sidebar") ? .right : .down, 1.5)
+      press(app.launchArguments.contains("sidebar") ? .select : .down, 1.5)
     }
   }
 
