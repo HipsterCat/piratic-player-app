@@ -306,11 +306,12 @@ final class TVChannelsUITests: XCTestCase {
     tap(.right)
     try shoot("tabs-5-channels")
     tap(.down)
-    XCTAssertEqual(focusedTileID, playing, "Down did not land on the channel playing: \(focusedDescription)")
-    tap(.right)
     let channel = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true",
                                                  "piratic.tile.")).firstMatch
-    XCTAssertTrue(channel.exists, "Down did not reach the channels: \(focusedDescription)")
+    XCTAssertEqual(channel.exists ? channel.identifier : nil, playing,
+                   "Down did not land on the channel playing: \(focusedDescription)")
+    tap(.right)
+    XCTAssertTrue(channel.exists, "Right did not reach the next channel: \(focusedDescription)")
     try shoot("tabs-6-channels-focused")
     tap(.up)
     XCTAssertFalse(channel.exists, "Up did not leave the channels: \(focusedDescription)")
