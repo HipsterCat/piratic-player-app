@@ -3,11 +3,11 @@
   "kind": "improved",
   "platforms": ["tv"],
   "ru": [
-    "В разделе «ТВ» на карточках каналов кадр передачи, а на выбранной видно, сколько осталось",
+    "В разделе «ТВ» на карточках каналов кадр передачи, а на выбранной видно, сколько уже прошло",
     "Программа канала в плеере разделена по дням, у каждой передачи есть название и время"
   ],
   "en": [
-    "Channel cards in TV show the programme's picture, and the selected one shows the time left",
+    "Channel cards in TV show the programme's picture, and the selected one shows how far it is",
     "A channel's schedule in the player is split by day, with a name and time on every programme"
   ]
 }

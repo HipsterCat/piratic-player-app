@@ -395,7 +395,7 @@ public extension TVUIKitMediaItem {
     if tile.logo != nil { overPictureURL = tile.picture }
     broadcast = tile.broadcast
     facts = tile.facts
-    let said = [tile.badge, tile.broadcast?.liveText, tile.subtitle, tile.broadcast?.remaining].compactMap { $0 }
+    let said = [tile.badge, tile.broadcast?.liveText, tile.subtitle].compactMap { $0 }
     if !said.isEmpty { spokenDetail = said.joined(separator: ", ") }
     if !tile.facts.isEmpty { spokenDetail = tile.facts.spoken }
   }

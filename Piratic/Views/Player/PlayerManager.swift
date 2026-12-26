@@ -4700,9 +4700,7 @@ extension PlayerManager {
           bundledImageName: channelTile.bundledImageName,
           focusBackgroundName: channelTile.focusBackgroundName)
         item.overPictureURL = programme.image(alias: "960x540")
-        // The hours stay on the chip here, so the time left is not said.
-        var look = TVChannelsView.look(of: programme, at: date)
-        look.remaining = nil
+        let look = TVChannelsView.look(of: programme, at: date)
         item.broadcast = look
         item.spokenDetail = look.liveText
         item.groupHeading = heading

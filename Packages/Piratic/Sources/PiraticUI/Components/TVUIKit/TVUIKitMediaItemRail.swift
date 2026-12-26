@@ -203,17 +203,15 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
 
   /// What a programme's tile says over its picture, as the Mac's channel tile does.
   public struct Broadcast: Hashable, Sendable {
-    /// The red «Прямой эфир», in focus and at rest: the system's live badge shows in focus only.
+    /// Set, the tile wears LIVE, in focus and at rest: the system's live badge shows in focus
+    /// only. The text itself is what VoiceOver says.
     public var liveText: String?
     /// How much of it has gone, 0…1; nil when it is not on air.
     public var elapsed: Double?
-    /// «Ещё 21м», beside the bar.
-    public var remaining: String?
 
-    public init(liveText: String? = nil, elapsed: Double? = nil, remaining: String? = nil) {
+    public init(liveText: String? = nil, elapsed: Double? = nil) {
       self.liveText = liveText
       self.elapsed = elapsed
-      self.remaining = remaining
     }
   }
 
@@ -2111,6 +2109,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private let runtimeBadge = TVUIKitMediaItemOverlayView.makePill()
   private let runtimeLabel = UILabel()
   private let badge = TVUIKitMediaItemOverlayView.makePill()
+  /// Under the word LIVE.
+  private let liveGround = LiveBadgeGround()
   private let badgeIcon = UIImageView()
   private let badgeLabel = UILabel()
   private var badgeIconWidth: NSLayoutConstraint!
@@ -2160,6 +2160,8 @@ final class TVUIKitMediaItemOverlayView: UIView {
   private static let badgeHeight: CGFloat = 28
   /// Both pills stand this far in from their corner.
   private static let badgeInset: CGFloat = 8
+  /// LIVE is nearer: its half-circle follows the still's 20 pt corner.
+  private static let liveInset: CGFloat = 6
   /// The bar's height and its distance from the bottom edge, under a pill that shares the corner.
   private static let barRoom: CGFloat = 18
   /// Over the blur, so white type still reads on a bright still.
@@ -2173,6 +2175,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     return UIFontMetrics(forTextStyle: .caption2)
       .scaledFont(for: caption2.withSize(size))
   }()
+
+  private static let liveFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(
+    for: .systemFont(ofSize: UIFont.preferredFont(forTextStyle: .caption2).pointSize, weight: .heavy))
 
   /// The runtime / Watched pill: blurred like the centre Play's glass, so it reads over
   /// any still without a flat dark slab (Sasha, 2026-12-01: «блюрчик на плашку»).
@@ -2253,6 +2258,10 @@ final class TVUIKitMediaItemOverlayView: UIView {
     badge.layer.cornerCurve = .continuous
     badge.isHidden = true
     addSubview(badge)
+    liveGround.isHidden = true
+    liveGround.frame = badge.contentView.bounds
+    liveGround.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    badge.contentView.addSubview(liveGround)
 
     badgeIcon.translatesAutoresizingMaskIntoConstraints = false
 //    badgeIcon.tintColor = .white
@@ -2366,8 +2375,9 @@ final class TVUIKitMediaItemOverlayView: UIView {
     runtimeBadgeTrailing.constant = -(Self.badgeInset + bounds.maxX - visible.maxX)
     let bar = progressTrack.isHidden ? 0 : Self.barRoom
     runtimeBadgeBottom.constant = -(Self.badgeInset + bar + bounds.maxY - visible.maxY)
-    badgeLeading.constant = Self.badgeInset + visible.minX - bounds.minX
-    badgeTop.constant = Self.badgeInset + visible.minY - bounds.minY
+    let inset = liveGround.isHidden ? Self.badgeInset : Self.liveInset
+    badgeLeading.constant = inset + visible.minX - bounds.minX
+    badgeTop.constant = inset + visible.minY - bounds.minY
   }
 
   override func layoutSubviews() {
@@ -2475,15 +2485,17 @@ final class TVUIKitMediaItemOverlayView: UIView {
 
     // At rest too (Sasha, 2026-10-11, replacing "only while focused" of 2026-09-21).
     // The episode on screen trades its bar for the runtime, like a tile with none.
-    let time = broadcast?.remaining ?? timeLabel
-    let showsRuntime = showsTime && (status.showsRuntime || isNowPlaying) && time?.isEmpty == false
-    runtimeLabel.text = time
+    let showsRuntime = showsTime && (status.showsRuntime || isNowPlaying) && timeLabel?.isEmpty == false
+    runtimeLabel.text = timeLabel
     runtimeBadge.isHidden = !showsRuntime
 
-    let live = showsPlayingBadge ? nil : broadcast?.liveText
-    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : live ?? status.overlayBadgeText
-    let symbol = showsPlayingBadge || live != nil ? nil : status.badgeSymbol
-    badge.contentView.backgroundColor = showsPlayingBadge ? .white : live != nil ? .systemRed : Self.badgeFill
+    let isLive = !showsPlayingBadge && broadcast?.liveText != nil
+    let text = showsPlayingBadge ? String(localized: "TVMediaItem_Playing")
+      : isLive ? LiveBadge.text : status.overlayBadgeText
+    let symbol = showsPlayingBadge || isLive ? nil : status.badgeSymbol
+    badge.contentView.backgroundColor = showsPlayingBadge ? .white : Self.badgeFill
+    liveGround.isHidden = !isLive
+    badgeLabel.font = isLive ? Self.liveFont : Self.pillFont
     badgeLabel.textColor = showsPlayingBadge ? .black : .white
     if text != nil || symbol != nil {
       badge.isHidden = false
@@ -2504,5 +2516,17 @@ final class TVUIKitMediaItemOverlayView: UIView {
     gradientLayer.isHidden = true
   }
 
+}
+
+/// `LiveBadge`'s gradient behind the overlay's word.
+private final class LiveBadgeGround: UIView {
+  override class var layerClass: AnyClass { CAGradientLayer.self }
+
+  init() {
+    super.init(frame: .zero)
+    (layer as? CAGradientLayer)?.colors = LiveBadge.colors.map { UIColor($0).cgColor }
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 }
 #endif

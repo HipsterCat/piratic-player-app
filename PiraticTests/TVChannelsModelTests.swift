@@ -161,7 +161,6 @@ final class TVChannelsModelTests: XCTestCase {
     XCTAssertEqual(withProgram.title, "COLLEGE BASKETBALL")
     XCTAssertNotNil(withProgram.broadcast?.liveText)
     XCTAssertEqual(withProgram.broadcast?.elapsed ?? 0, 0.5, accuracy: 0.01)
-    XCTAssertNotNil(withProgram.broadcast?.remaining)
     XCTAssertTrue(withProgram.plays)
     XCTAssertNil(withProgram.focusedTitle)
     XCTAssertNil(withProgram.subtitle)
