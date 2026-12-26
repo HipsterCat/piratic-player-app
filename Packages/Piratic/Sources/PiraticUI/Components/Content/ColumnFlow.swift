@@ -20,10 +20,14 @@ public struct ColumnFlow: Layout {
 
   public let maximumColumns: Int
   public let spacing: CGFloat
+  /// The one height of every card where cards stand side by side, so their rows line up. One
+  /// column has no rows: there each card is as tall as it needs. Nil: always as tall as it needs.
+  public let rowHeight: CGFloat?
 
-  public init(maximumColumns: Int = 3, spacing: CGFloat = BlockMetrics.spacing) {
+  public init(maximumColumns: Int = 3, spacing: CGFloat = BlockMetrics.spacing, rowHeight: CGFloat? = nil) {
     self.maximumColumns = maximumColumns
     self.spacing = spacing
+    self.rowHeight = rowHeight
   }
 
   public enum Place: Sendable {
@@ -87,8 +91,10 @@ public struct ColumnFlow: Layout {
   }
 
   private func frames(_ subviews: Subviews, width: CGFloat) -> (frames: [CGRect], height: CGFloat) {
-    Self.frames(subviews.map { $0[PlacementKey.self] }, width: width, spacing: spacing, maximum: maximumColumns) {
-      subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height
+    let isRow = Self.columnCount(width: width, spacing: spacing, maximum: maximumColumns) > 1
+    return Self.frames(subviews.map { $0[PlacementKey.self] }, width: width, spacing: spacing, maximum: maximumColumns) {
+      if isRow, let rowHeight { return rowHeight }
+      return subviews[$0].sizeThatFits(ProposedViewSize(width: $1, height: nil)).height
     }
   }
 

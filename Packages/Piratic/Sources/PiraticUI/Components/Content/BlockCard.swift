@@ -377,7 +377,7 @@ public enum BlockMetrics {
   public static let spacing: CGFloat = 12
   public static let textCardWidth: CGFloat = 340
   public static let textCardHeight: CGFloat = 190
-  /// A review on the ratings page: a title, four lines of text and the footer. Most reviews
+  /// A review beside another on the ratings page: a title, four lines of text and the footer. Most reviews
   /// are short, and a taller card stood half empty (Sasha, 2026-12-26).
   public static let reviewCardHeight: CGFloat = 152
 #else

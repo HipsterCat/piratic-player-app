@@ -545,13 +545,16 @@ private struct ReviewColumns: View {
   let action: (Review) -> Void
 
   private static let run = 6
+  /// In one column a card is as tall as its text, up to this many lines (Sasha, 2026-12-26).
+  private static let maximumLines = 8
+  @ScaledMetric(relativeTo: .callout) private var rowHeight = BlockMetrics.reviewCardHeight
 
   var body: some View {
     LazyVStack(alignment: .leading, spacing: BlockMetrics.spacing) {
       ForEach(Array(stride(from: 0, to: reviews.count, by: Self.run)), id: \.self) { start in
-        ColumnFlow(maximumColumns: maximumColumns) {
+        ColumnFlow(maximumColumns: maximumColumns, rowHeight: rowHeight) {
           ForEach(reviews[start..<min(start + Self.run, reviews.count)]) { review in
-            ReviewCard(review: review, width: nil, height: BlockMetrics.reviewCardHeight) { action(review) }
+            ReviewCard(review: review, width: nil, maximumLines: Self.maximumLines) { action(review) }
           }
         }
       }
