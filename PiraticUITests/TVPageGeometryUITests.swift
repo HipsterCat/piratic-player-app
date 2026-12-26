@@ -20,7 +20,8 @@ final class TVPageGeometryUITests: XCTestCase {
     continueAfterFailure = false
     // The Library and shelf walks use stand-in data — no session. Everything else in
     // this class paints live pages and skips on CI without ~/.kinopub-dev-session.json.
-    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection") { return }
+    if name.contains("testFocusEntry") || name.contains("testShelfTitles") || name.contains("testLibrarySidebarSelection")
+      || name.contains("testLibraryHistory") { return }
     guard FileManager.default.fileExists(atPath: UITestDevSession.filePath) else {
       throw XCTSkip("no ~/.kinopub-dev-session.json — local page geometry only")
     }
@@ -772,6 +773,57 @@ final class TVPageGeometryUITests: XCTestCase {
     try pick(["All"])
     try shoot(app, name: "lib-type-3-all-again")
     XCTAssertEqual(posterCount(), 4)
+    app.terminate()
+  }
+
+  /// History has no Sort. «Объединять сериалы» in its View Options makes every series one
+  /// card; Select opens it out into its episodes with focus staying put, and again closes it.
+  func testLibraryHistoryCombinesShows() throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                            "-PIRATICLibraryFixture", "YES", "-AppleLanguages", "(ru)"]
+    app.launch()
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    let history = app.descendants(matching: .any)["piratic.library.section.history"]
+    for _ in 0..<4 where !sidebarRowHasFocus(in: app) { press(.left, wait: 0.6) }
+    for _ in 0..<10 where !history.hasFocus { press(.down, wait: 0.8) }
+    XCTAssertTrue(history.hasFocus, "never reached History: \(focusDescription(app))")
+    press(.right, wait: 2)
+    XCTAssertFalse(sidebarRowHasFocus(in: app), "Right left focus in the sidebar: \(focusDescription(app))")
+    try shoot(app, name: "lib-history-0-plays")
+    XCTAssertFalse(app.descendants(matching: .any)["piratic.chip.sort"].exists, "Sort is still over History")
+
+    let options = app.descendants(matching: .any)["piratic.chip.viewOptions"]
+    func switchCombining(_ name: String) throws {
+      press(.up, wait: 1)
+      for _ in 0..<3 where !options.hasFocus { press(.left, wait: 0.6) }
+      XCTAssertTrue(options.hasFocus, "never reached View Options: \(focusDescription(app))")
+      press(.select, wait: 1.5)
+      try shoot(app, name: name)
+      press(.select, wait: 2)
+      press(.down, wait: 1)
+      XCTAssertFalse(options.hasFocus, "Down never entered the cards")
+    }
+    // A series' «3 сезона, 27 серий»; an episode's own line says «серия».
+    let totals = app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\d+ (серий|серии).*"))
+    XCTAssertEqual(totals.count, 0)
+    try switchCombining("lib-history-1-menu")
+    for _ in 0..<6 { press(.left, wait: 0.4); if sidebarRowHasFocus(in: app) { press(.right, wait: 1); break } }
+    try shoot(app, name: "lib-history-2-combined")
+    let combined = totals.count
+    XCTAssertGreaterThan(combined, 0, "no card says how big its series is")
+
+    press(.select, wait: 2)
+    try shoot(app, name: "lib-history-3-opened")
+    XCTAssertTrue(app.collectionViews["piratic.page.library"].exists, "Select left History")
+    XCTAssertFalse(sidebarRowHasFocus(in: app), "opening out lost focus: \(focusDescription(app))")
+    press(.select, wait: 2)
+    try shoot(app, name: "lib-history-4-closed")
+    XCTAssertEqual(totals.count, combined)
+
+    try switchCombining("lib-history-5-menu-on")
+    XCTAssertEqual(totals.count, 0, "off, every play is its own card again")
     app.terminate()
   }
 

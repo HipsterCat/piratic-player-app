@@ -6,6 +6,7 @@
 import XCTest
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
@@ -399,6 +400,125 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertTrue(card.title.contains(EpisodeText(season: 2, number: 6).text(for: .historyRow)))
     XCTAssertEqual(card.subtitle, HistoryEventText(entry.lastSeenDate)?.formatted())
     XCTAssertNil(card.overlayLabel)
+  }
+
+  /// «Объединять сериалы»: a series is one card that says how big it is, not what was played
+  /// last; a film's plays are the newest one.
+  func testCombinedShowsAreTheSeriesNotAnEpisode() throws {
+    func play(_ id: Int, _ item: Int, episode: Int?, daysAgo: Double) -> MediaCard {
+      MediaCard(id: id, posterURL: "", title: episode.map { "A \(item) · \($0)" } ?? "A \(item)",
+                watchedAt: Date(timeIntervalSince1970: 1_700_000_000 - daysAgo * 86_400),
+                progress: 0.5, landscapeImageURL: "https://example.com/\(item).jpg", itemID: item,
+                video: episode, season: episode.map { _ in 5 }, isSeries: episode != nil,
+                durationSeconds: 3_000, primaryAction: .play,
+                originalTitle: episode.map { "B \(item) · \($0)" })
+    }
+    let plays = [play(1, 10, episode: 4, daysAgo: 0), play(2, 20, episode: nil, daysAgo: 1),
+                 play(3, 10, episode: 3, daysAgo: 2), play(4, 20, episode: nil, daysAgo: 40),
+                 play(5, 10, episode: 2, daysAgo: 41), play(6, 30, episode: 1, daysAgo: 42)]
+    let joined = HistoryView.joiningShows(plays) { $0 == 10 ? .init(seasons: 5, episodes: 42) : nil }
+    XCTAssertEqual(joined.map(\.id), [10, 2, 30])
+
+    let show = joined[0]
+    XCTAssertEqual(show.catalogTitle, "A 10")
+    XCTAssertEqual(show.originalTitle, "B 10")
+    XCTAssertEqual(show.watchedAt, plays[0].watchedAt)
+    XCTAssertEqual(show.playGroup?.caption, [SeasonCountText(5)?.formatted(), UnwatchedEpisodesCountText(42).formatted()]
+      .compactMap { $0 }.joined(separator: ", "))
+    XCTAssertNil(show.season)
+    XCTAssertNil(show.video)
+    XCTAssertNil(show.progress)
+    XCTAssertNil(show.durationSeconds)
+    XCTAssertFalse(show.opensPlayerOnSelect)
+    XCTAssertNil(joined[2].playGroup?.caption, "nothing is made up before the totals are known")
+    XCTAssertTrue(joined[1].opensPlayerOnSelect, "a film still plays")
+
+    // Opened out: its episodes follow it, whatever day each was watched, and still play.
+    let opened = HistoryView.joiningShows(plays, expanded: [10])
+    XCTAssertEqual(opened.map(\.id), [10, 1, 3, 5, 2, 30])
+    XCTAssertEqual(opened[0].playGroup?.isExpanded, true)
+    XCTAssertTrue(opened[1...3].allSatisfy(\.opensPlayerOnSelect))
+    let sections = HistorySectioning.byDate.sections(for: opened, now: Date(timeIntervalSince1970: 1_700_000_000))
+    XCTAssertEqual(sections.first?.cards.map(\.id), [10, 1, 3, 5])
+    XCTAssertEqual(sections.flatMap(\.cards).count, opened.count)
+  }
+
+#if os(tvOS)
+  @MainActor
+  func testHistoryHeaderHasTheOptionAndNoSort() {
+    let catalog = LibrarySectionCatalog(contentService: VideoContentServiceMock(), authState: Self.authorized(),
+                                        errorHandler: ErrorHandler())
+    let chips = TVSearchFilters.libraryHeaderChips(catalog: catalog, section: .history)
+    XCTAssertEqual(chips.map(\.id), [TVSearchFilters.viewOptions, TVSearchFilters.type])
+  }
+#endif
+
+#if os(tvOS) || os(macOS)
+  /// A series watched over five pages is one card, and the title after it is still reached:
+  /// the grid asks for a page once per length, so pages that add no card must not stop it.
+  /// Switching the option off and on lays out what is loaded, with no request.
+  @MainActor
+  func testHistoryCombinesAShowAcrossPages() async throws {
+    let defaults = UserDefaults.standard
+    let stored = defaults.string(forKey: HistoryGrouping.storageKey)
+    defer { defaults.set(stored, forKey: HistoryGrouping.storageKey) }
+    defaults.set(HistoryGrouping.byShow.rawValue, forKey: HistoryGrouping.storageKey)
+
+    let service = VideoContentServiceMock(history: { page in
+      let entries = (0..<2).map { offset -> HistoryEntry in
+        let index = (page - 1) * 2 + offset
+        // A film between two halves of the series, and another series on the last page.
+        let isFilm = index == 1, isLast = page == 6
+        return HistoryEntry(item: .init(id: isFilm ? 3 : isLast ? 2 : 1, type: isFilm ? "movie" : "serial", title: "A"),
+                            media: .init(id: 100 + index, number: isFilm ? 1 : 20 - index, snumber: isFilm ? nil : 1),
+                            time: 60, lastSeen: 1_700_000_000 - index * 3_600)
+      }
+      return HistoryData.mock(data: entries, pagination: Pagination(total: 6, current: page, perpage: 2))
+    })
+    let store = ContentStore(disk: RowSnapshotStore(directory: FileManager.default.temporaryDirectory
+                               .appendingPathComponent(UUID().uuidString, isDirectory: true)),
+                             viewer: ViewerStateReaderMock())
+    let totals = SeriesTotalsStore(directory: nil) { _ in [1: .init(seasons: 1, episodes: 20)] }
+    let catalog = LibrarySectionCatalog(contentService: service, authState: Self.authorized(),
+                                        errorHandler: ErrorHandler(), store: store, seriesTotals: totals)
+    await catalog.activate(.history)
+    XCTAssertEqual(catalog.cards.map(\.itemID), [1, 3])
+
+    catalog.loadMoreContent(after: try XCTUnwrap(catalog.cards.last))
+    for _ in 0..<100 where catalog.cards.count < 3 { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertEqual(catalog.cards.map(\.itemID), [1, 3, 2])
+    XCTAssertFalse(catalog.hasMorePages)
+    XCTAssertEqual(catalog.cards.first?.playGroup?.episodes, 20)
+
+    let show = try XCTUnwrap(catalog.cards.first)
+    catalog.toggleGroup(show)
+    XCTAssertEqual(catalog.cards.map(\.itemID), Array(repeating: 1, count: 10) + [3, 2])
+    XCTAssertEqual(catalog.cards.first?.id, show.id)
+    catalog.toggleGroup(show)
+    XCTAssertEqual(catalog.cards.count, 3)
+
+    defaults.set(HistoryGrouping.none.rawValue, forKey: HistoryGrouping.storageKey)
+    catalog.groupingChanged()
+    XCTAssertEqual(catalog.cards.count, 12)
+  }
+#endif
+
+  @MainActor
+  func testSeriesTotalsAreAskedOnceAndKept() async {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    @MainActor final class Log { var asked: [[Int]] = [] }
+    let log = Log()
+    let store = SeriesTotalsStore(directory: directory) { ids in
+      log.asked.append(ids.sorted())
+      return [7: .init(seasons: 5, episodes: 42)]
+    }
+    let first = await store.refresh(for: [7, 7, 8, -3])
+    let second = await store.refresh(for: [7, 8])
+    XCTAssertTrue(first)
+    XCTAssertFalse(second)
+    XCTAssertEqual(log.asked, [[7, 8]])
+    XCTAssertEqual(SeriesTotalsStore(directory: directory) { _ in nil }.totals(of: 7)?.episodes, 42)
   }
 
   /// Notes-style headings: today, yesterday, the week, the month, this year's months,
