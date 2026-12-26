@@ -27848,6 +27848,24 @@
         }
       }
     },
+    "Person_Featured" : {
+      "comment" : "Person page: the titles the person is best known for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Known For"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Известные работы"
+          }
+        }
+      }
+    },
     "Person_Job_Stunts" : {
       "comment" : "Person page filmography row: TMDB crew job Stunts.",
       "extractionState" : "manual",

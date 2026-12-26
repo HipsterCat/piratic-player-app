@@ -82,8 +82,10 @@ struct PersonItemsView: View {
   /// Each card's parts, for the department filter.
   @State private var cardRoles: [Int: Set<PersonCreditRole>] = [:]
   /// Filmography filters: where it can be watched, which part they had (Sasha, 2026-11-30),
-  /// films or series.
-  @State private var narrowing = PersonFilmography.Narrowing()
+  /// films or series. The page opens on what they are known for (Sasha, 2026-12-26).
+  @State private var narrowing = PersonFilmography.Narrowing(department: .featured)
+  /// Those titles; empty where there are too few to pick from.
+  @State private var featured: Set<Int> = []
   /// The person's Info: biography whole, facts, portraits (on the TV: the biography in the header).
   @State private var showingInfo = false
 #if os(tvOS)
@@ -107,7 +109,14 @@ struct PersonItemsView: View {
   /// body, below the view that reads it, so the segment switched nothing.
   private var gridLayout: MediaGridLayout { MediaGridLayout.resolved(from: layoutRaw) }
   @State private var containerWidth: CGFloat = 1920
-  @ScaledMetric(relativeTo: .body) private var compactLabelHeight: CGFloat = 22
+  @AppStorage(HiddenTitles.storageKey) private var hides: HiddenTitles = []
+  @State private var hiddenIDs: Set<Int> = []
+  /// One height for the chips: a symbol and a word are not equally tall, and each made its own.
+#if os(macOS)
+  private let chipLabelHeight: CGFloat = 16
+#else
+  @ScaledMetric(relativeTo: .body) private var chipLabelHeight: CGFloat = 22
+#endif
 #endif
 
   init(person: MediaPerson,
@@ -127,6 +136,9 @@ struct PersonItemsView: View {
     barChrome(catalogBody.background(Color.Piratic.background))
 #if !os(tvOS)
     .catalogGridChrome()
+    .onAppear { updateHidden() }
+    .onChange(of: hides) { _, _ in updateHidden() }
+    .onChange(of: allCards.map(\.id)) { _, _ in updateHidden() }
 #endif
     // No page-wide loading overlay: the spinner under «Фильмография» names what the page
     // waits for, and the overlay drew a second one under it (Sasha, 2026-12-13).
@@ -201,7 +213,7 @@ struct PersonItemsView: View {
   /// resolved, so the first cards drawn are the ones that stay.
   private var timelineCards: [MediaCard] {
     guard creditsResolved else { return [] }
-    return narrowing.cards(allCards, roles: cardRoles)
+    return shown(allCards, by: picks)
   }
 
   /// Everything the person has a part in, what is still to come included.
@@ -223,6 +235,9 @@ struct PersonItemsView: View {
     cardRoles = PersonFilmography.rolesByCardID(
       cards: cards, credits: personMetadata.credits, byKinopubID: byKinopub,
       fallback: resolvedPerson.role == .actor ? .acting : .directing)
+    featured = PersonFilmography.featured(cards: allCards, credits: personMetadata.credits,
+                                          byKinopubID: byKinopub,
+                                          knownFor: personMetadata.knownForDepartment)
   }
 
   /// The bar's title and «…». A pane keeps the bar's title for the title whose cast it
@@ -311,7 +326,9 @@ struct PersonItemsView: View {
             timelineGrid
           }
         }
-        PaginationFooter(state: catalog.paginationState, onRetry: { catalog.retryPagination() })
+        if !showsFeaturedWhole {
+          PaginationFooter(state: catalog.paginationState, onRetry: { catalog.retryPagination() })
+        }
       }
       .coordinateSpace(.named(ScrolledTitleBar.contentSpace))
     }
@@ -371,7 +388,8 @@ struct PersonItemsView: View {
   @ViewBuilder
   private var releasedHeader: some View {
     if !shownComing.isEmpty {
-      SectionHeader("Person_Released", count: timelineCards.count.formatted())
+      SectionHeader(picks.department == .featured ? "Person_Featured" : "Person_Released",
+                    count: timelineCards.count.formatted())
         .contentTransition(.numericText())
         .cardGridMargins(pageInset)
     }
@@ -405,7 +423,9 @@ struct PersonItemsView: View {
     if let kinopubItem {
       NavigationLink(value: linkProvider.link(for: kinopubItem)) {
         timelineLabel(card, listRow: listRow, zoomID: kinopubItem.id)
-          .onAppear { catalog.loadMoreContent(after: kinopubItem) }
+          .onAppear {
+            if !showsFeaturedWhole { catalog.loadMoreContent(after: kinopubItem) }
+          }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
       .modifier(timelineMenu(card))
@@ -444,7 +464,7 @@ struct PersonItemsView: View {
 
   /// A card that is not a listing row still pages the listing on when it nears the end.
   private func loadMoreNearEnd(_ card: MediaCard) {
-    guard let last = catalog.items.last,
+    guard !showsFeaturedWhole, let last = catalog.items.last,
           timelineCards.suffix(6).contains(where: { $0.id == card.id }) else { return }
     catalog.loadMoreContent(after: last)
   }
@@ -531,7 +551,8 @@ struct PersonItemsView: View {
         TVSearchFilters.applySelection(chip: chip, selection: selection, to: catalog)
       },
       onNearEnd: { section in
-        guard section.id == "credits", let last = catalog.items.last else { return }
+        guard section.id == "credits", !showsFeaturedWhole,
+              let last = catalog.items.last else { return }
         catalog.loadMoreContent(after: last)
       },
       contextMenuProvider: { card in timelineMenuEntries(card) },
@@ -568,11 +589,14 @@ struct PersonItemsView: View {
       sections.append(.posters(id: "coming", title: "Coming soon".localized, count: coming.count.formatted(),
                                caption: .alwaysWithPart, cards: coming))
     }
+    let isFeatured = picks.department == .featured
     if !cards.isEmpty {
-      sections.append(.posters(id: "credits", title: coming.isEmpty ? nil : "Person_Released".localized,
+      sections.append(.posters(id: "credits",
+                               title: coming.isEmpty ? nil
+                                 : (isFeatured ? "Person_Featured" : "Person_Released").localized,
                                count: coming.isEmpty ? nil : cards.count.formatted(),
                                flow: .grid, caption: .alwaysWithPart,
-                               loadsMore: catalog.hasMorePages, cards: cards))
+                               loadsMore: catalog.hasMorePages && !showsFeaturedWhole, cards: cards))
     }
     return sections
   }
@@ -620,16 +644,15 @@ struct PersonItemsView: View {
   // MARK: Filters
 
   private static let partChip = "part", kindChip = "type", sourceChip = "source"
-  private static let everything = "all"
+  private static let everything = PersonFilmography.Department.all.id
 
   /// `narrowingMenus` as the page's pull-downs.
   private var narrowingChips: [TVPageChip] {
     guard creditsResolved else { return [] }
     var chips: [TVPageChip] = []
     if departments.count > 1 {
-      chips.append(narrowingChip(Self.partChip, part: \.department,
-                                 choices: [nil] + departments.map(Optional.some),
-                                 optionID: { $0?.rawValue ?? Self.everything }, name: partTitle))
+      chips.append(narrowingChip(Self.partChip, part: \.department, choices: departments,
+                                 optionID: \.id, name: partTitle))
     }
     if hasBothKinds {
       // Not «Все» beside «Все роли», and their number is the same one (Sasha, 2026-12-26).
@@ -651,19 +674,19 @@ struct PersonItemsView: View {
     _ id: String, part: WritableKeyPath<PersonFilmography.Narrowing, Value>, countsAll: Bool = true,
     choices: [Value], optionID: (Value) -> String, name: (Value) -> String
   ) -> TVPageChip {
-    let picked = narrowing[keyPath: part]
+    let picked = picks[keyPath: part]
     var labels = narrowingLabels(part, choices: choices, name: name)
     if !countsAll, let all = choices.first { labels[all] = name(all) }
     return TVPageChip(id: id, title: labels[picked] ?? "",
                       menu: .init(options: choices.map { .init(id: optionID($0), title: labels[$0] ?? "") },
                                   selectedID: optionID(picked)),
-                      isActive: picked != choices.first)
+                      isActive: narrows(part))
   }
 
   /// False for a chip that is not one of these.
   private func narrow(chip: String, option: String) -> Bool {
     switch chip {
-    case Self.partChip: narrowing.department = PersonCreditRole(rawValue: option)
+    case Self.partChip: narrowing.department = .init(id: option)
     case Self.kindChip: narrowing.kind = PersonFilmography.Kind(rawValue: option)
     case Self.sourceChip: narrowing.source = PersonFilmography.Source(rawValue: option) ?? .all
     default: return false
@@ -672,7 +695,7 @@ struct PersonItemsView: View {
   }
 
   private func loadRestWhileNarrowed() {
-    guard narrowing != .init(), catalog.hasMorePages, let last = catalog.items.last else { return }
+    guard !showsFeaturedWhole, picks != .init(), catalog.hasMorePages, let last = catalog.items.last else { return }
     catalog.loadMoreContent(after: last)
   }
 
@@ -844,117 +867,145 @@ struct PersonItemsView: View {
 
   // MARK: - Credits row
 
-  /// Sort and the pull-downs in a row that scrolls, posters / list at its end. No heading over
-  /// them: the pull-downs carry the numbers (Sasha, 2026-12-25).
+  /// The filters, then the pull-downs with their numbers and the sort, in a row that scrolls
+  /// (Sasha, 2026-12-26), as over a studio's titles. Posters / list is the second button on a
+  /// phone, and stands at the end of the row where there is room. No heading over them: the
+  /// pull-downs carry the numbers (Sasha, 2026-12-25).
+  @ViewBuilder
   private var creditsHeader: some View {
-    HStack(spacing: LibraryFilterMetrics.spacing) {
-      ScrollView(.horizontal, showsIndicators: false) {
+    Group {
+      if isCompact {
+        ScrollView(.horizontal, showsIndicators: false) {
+          chipRow.cardGridMargins(pageInset)
+        }
+        .accessibilityIdentifier("piratic.person-filters")
+      } else {
         HStack(spacing: LibraryFilterMetrics.spacing) {
-          // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
-          LibrarySortMenu(catalog: catalog, showsTitle: !isCompact, inPage: true, labelHeight: chipLabelHeight)
-          narrowingMenus
+          ScrollView(.horizontal, showsIndicators: false) { chipRow }
+            .scrollClipDisabled()
+            // Out to the page's leading edge, but gone before the switch in a narrow window.
+            .mask {
+              HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                  .frame(width: LibraryFilterMetrics.spacing)
+              }
+              .padding(.leading, -pageInset)
+              // In the gap before the switch, so a chip that fits is whole.
+              .padding(.trailing, -LibraryFilterMetrics.spacing)
+              .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
+            }
+            .accessibilityIdentifier("piratic.person-filters")
+          layoutPicker
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+        .cardGridMargins(pageInset)
       }
-      .scrollClipDisabled()
-      // Out to the page's leading edge, but gone before the switch on a narrow screen.
-      .mask {
-        HStack(spacing: 0) {
-          Rectangle()
-          LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-            .frame(width: LibraryFilterMetrics.spacing)
-        }
-        .padding(.leading, -pageInset)
-        // In the gap before the switch, so a chip that fits is whole.
-        .padding(.trailing, -LibraryFilterMetrics.spacing)
-        .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
-      }
-      .accessibilityIdentifier("piratic.person-filters")
-
-      layoutSwitch
     }
-    .cardGridMargins(pageInset)
     .padding(.vertical, Self.verticalPadding)
   }
 
-  /// A phone's width: there the row says its number once and drops what it can, so that sort,
-  /// part and type are all on screen beside the switch.
+  private var chipRow: some View {
+    HStack(spacing: LibraryFilterMetrics.spacing) {
+      filtersMenu
+      if isCompact { layoutButton }
+      // Together with the pull-downs before it: alone at first, it moved aside for them.
+      if creditsResolved {
+        narrowingMenus
+        // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
+        LibrarySortMenu(catalog: catalog, inPage: true, labelHeight: chipLabelHeight)
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+  }
+
+  /// A phone's width.
   private var isCompact: Bool { containerWidth < 520 }
 
-  /// One height for the phone's chips: a symbol and a word are not equally tall, and each made
-  /// its own.
-  private var chipLabelHeight: CGFloat? { isCompact ? compactLabelHeight : nil }
-
-  @ViewBuilder
-  private var layoutSwitch: some View {
-    if isCompact {
-      // One button to the other layout, by its picture.
-      let other: MediaGridLayout = gridLayout == .list ? .posters : .list
-      Button { layoutRaw = other.rawValue } label: {
-        Label(LocalizedStringKey(other.titleKey), systemImage: other.systemImage)
-          .labelStyle(.iconOnly)
-          .frame(height: chipLabelHeight)
-      }
-      .fixedSize()
-      .modifier(LibraryFilterGlassStyle(isProminent: false))
-    } else {
-      Picker("Layout", selection: $layoutRaw) {
-        ForEach(MediaGridLayout.allCases) { layout in
-          Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
-            .labelStyle(.iconOnly)
-            .tag(layout.rawValue)
-        }
-      }
-      .pickerStyle(.segmented)
-      .labelsHidden()
-      .fixedSize()
+  /// One button to the other layout, by its picture.
+  private var layoutButton: some View {
+    let other: MediaGridLayout = gridLayout == .list ? .posters : .list
+    return Button { layoutRaw = other.rawValue } label: {
+      Label(LocalizedStringKey(other.titleKey), systemImage: other.systemImage)
+        .labelStyle(.iconOnly)
+        .frame(height: chipLabelHeight)
     }
+    .fixedSize()
+    .modifier(LibraryFilterGlassStyle(isProminent: false))
   }
 
-  /// Where to watch, which part and films or series, a pull-down each, with how many titles
-  /// every choice leaves (Sasha, 2026-12-23). A pull-down with nothing to split is not there:
-  /// without kino.pub «На Кинопабе» / «В других местах» say nothing.
+  private var layoutPicker: some View {
+    Picker("Layout", selection: $layoutRaw) {
+      ForEach(MediaGridLayout.allCases) { layout in
+        Label(LocalizedStringKey(layout.titleKey), systemImage: layout.systemImage)
+          .labelStyle(.iconOnly)
+          .tag(layout.rawValue)
+      }
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+    .fixedSize()
+  }
+
+  /// Where to watch and what to hide. Without Кинопаб «На Кинопабе» / «Нет на Кинопабе» say
+  /// nothing, and only the hiding is there.
+  private var filtersMenu: some View {
+    let isOn = !hides.isEmpty || picks.source != .all
+    return Menu {
+      if kinopubConnected {
+        let choices = PersonFilmography.Source.allCases
+        let labels = narrowingLabels(\.source, choices: choices) { $0.titleKey.localized }
+        Picker("Person_Source", selection: $narrowing.source) {
+          ForEach(choices) { source in
+            Text(verbatim: labels[source] ?? "").tag(source)
+          }
+        }
+        .pickerStyle(.inline)
+      }
+      Section("Filter_Hide") {
+        ForEach(HiddenTitles.choices, id: \.id) { choice in
+          Toggle(LocalizedStringKey(choice.titleKey), isOn: Binding(
+            get: { hides.contains(choice.hides) },
+            set: { on in if on { hides.insert(choice.hides) } else { hides.remove(choice.hides) } }
+          ))
+        }
+      }
+    } label: {
+      Label("Filters", systemImage: "line.3.horizontal.decrease")
+        .labelStyle(.iconOnly)
+        .frame(height: chipLabelHeight)
+    }
+    .fixedSize()
+    .help(Text("Filters"))
+    .modifier(LibraryFilterGlassStyle(isProminent: isOn))
+  }
+
+  /// Which part, and films or series, a pull-down each, with how many titles every choice
+  /// leaves (Sasha, 2026-12-23). One with nothing to split is not there.
   @ViewBuilder
   private var narrowingMenus: some View {
-    if creditsResolved {
-      if departments.count > 1 {
-        narrowingMenu("Person_Department", symbol: "person", part: \.department,
-                      compact: .init(showsCount: true),
-                      choices: [nil] + departments.map(Optional.some), name: partTitle)
-      }
-      if hasBothKinds {
-        narrowingMenu("Type", symbol: "movieclapper", part: \.kind,
-                      compact: .init(symbolUntilPicked: departments.count > 1, showsCount: departments.count <= 1),
-                      choices: [nil, .movies, .series]) { kind in
-          (kind?.titleKey ?? "All").localized
-        }
-      }
-      if kinopubConnected {
-        narrowingMenu("Person_Source", symbol: "play.rectangle", part: \.source,
-                      choices: PersonFilmography.Source.allCases) { $0.titleKey.localized }
+    if departments.count > 1 {
+      narrowingMenu("Person_Department", symbol: "person", part: \.department,
+                    choices: departments, name: partTitle)
+    }
+    if hasBothKinds {
+      // Not «Все» beside «Все роли», and their number is the same one (Sasha, 2026-12-26).
+      narrowingMenu("Type", symbol: "movieclapper", part: \.kind, countsAll: false,
+                    choices: [nil, .movies, .series]) { kind in
+        (kind?.titleKey ?? "Search_Titles").localized
       }
     }
   }
 
-  /// How a pull-down shortens on a phone. Every one of them has the same number, what is left
-  /// under all the picks, so one says it.
-  private struct CompactChip {
-    /// «Все» beside «Все роли» says nothing without its picture, and the picture is enough.
-    var symbolUntilPicked = false
-    var showsCount = false
-  }
-
-  /// `choices`: the first narrows nothing.
+  /// `choices`: the first narrows nothing; without `countsAll` it has no number.
   private func narrowingMenu<Value: Hashable>(
     _ title: LocalizedStringKey, symbol: String,
-    part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
-    compact: CompactChip = .init(),
+    part: WritableKeyPath<PersonFilmography.Narrowing, Value>, countsAll: Bool = true,
     choices: [Value], name: (Value) -> String
   ) -> some View {
-    let picked = narrowing[keyPath: part]
-    let labels = narrowingLabels(part, choices: choices, name: name)
-    let short = compact.showsCount ? labels[picked] ?? "" : name(picked)
+    let picked = picks[keyPath: part]
+    var labels = narrowingLabels(part, choices: choices, name: name)
+    if !countsAll, let all = choices.first { labels[all] = name(all) }
     return Menu {
       Picker(title, selection: Binding(get: { picked }, set: { narrowing[keyPath: part] = $0 })) {
         ForEach(choices, id: \.self) { choice in
@@ -963,26 +1014,17 @@ struct PersonItemsView: View {
       }
       .pickerStyle(.inline)
     } label: {
-      Group {
-        if !isCompact {
-          Label(labels[picked] ?? "", systemImage: symbol)
-            .labelStyle(.titleAndIcon)
-            .lineLimit(1)
-        } else if compact.symbolUntilPicked, picked == choices.first {
-          Label(title, systemImage: symbol)
-            .labelStyle(.iconOnly)
-        } else {
-          Text(verbatim: short)
-            .lineLimit(1)
-        }
-      }
-      .frame(height: chipLabelHeight)
+      Label(labels[picked] ?? "", systemImage: symbol)
+        .labelStyle(.titleAndIcon)
+        .lineLimit(1)
+        .modifier(PageMenuChevron())
+        .frame(height: chipLabelHeight)
     }
     .fixedSize()
     .accessibilityLabel(Text(title))
     .accessibilityValue(Text(verbatim: labels[picked] ?? ""))
     // The Sort beside it is glass; this one was a grey bordered capsule.
-    .modifier(LibraryFilterGlassStyle(isProminent: picked != choices.first))
+    .modifier(LibraryFilterGlassStyle(isProminent: narrows(part)))
   }
 
   /// This person on Kinopoisk / TMDB.
@@ -1029,18 +1071,60 @@ struct PersonItemsView: View {
 #endif
 
   /// What is to come under the filters picked.
-  private var shownComing: [MediaCard] { narrowing.cards(comingCards, roles: cardRoles) }
-
-  /// The parts this person has, most titles first.
-  private var departments: [PersonCreditRole] {
-    var counts: [PersonCreditRole: Int] = [:]
-    for roles in cardRoles.values { for role in roles { counts[role, default: 0] += 1 } }
-    return counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
-      .map(\.key)
+  /// Nothing of it is known yet: under «Известные работы» it stays whole.
+  private var shownComing: [MediaCard] {
+    shown(comingCards, by: picks.department == .featured ? picks.with(\.department, .all) : picks)
   }
 
-  private func partTitle(_ role: PersonCreditRole?) -> String {
-    role.map { PersonRoleLine.title($0, gender: personMetadata.gender) } ?? "Person_Dept_All".localized
+  /// `narrowing` as it works on this page: what they are known for is all where none was picked out.
+  private var picks: PersonFilmography.Narrowing {
+    narrowing.department == .featured && featured.isEmpty ? narrowing.with(\.department, .all) : narrowing
+  }
+
+  /// Once the worker has placed every credit, what they are known for is on the page whole, and
+  /// further pages of the listing add nothing to it.
+  private var showsFeaturedWhole: Bool { picks.department == .featured && catalogChecked }
+
+  private func shown(_ cards: [MediaCard], by narrowing: PersonFilmography.Narrowing) -> [MediaCard] {
+#if os(tvOS)
+    narrowing.cards(cards, roles: cardRoles, featured: featured)
+#else
+    narrowing.cards(cards, roles: cardRoles, featured: featured, hidden: hiddenIDs)
+#endif
+  }
+
+#if !os(tvOS)
+  private func updateHidden() {
+    let hidden = hides.isEmpty ? [] : hides.ids(in: allCards)
+    if hidden != hiddenIDs { hiddenIDs = hidden }
+  }
+#endif
+
+  /// A pick the viewer made, for the chip's tint: neither «Известные работы», where the page
+  /// opens, nor «Все роли» is one.
+  private func narrows<Value: Hashable>(_ part: WritableKeyPath<PersonFilmography.Narrowing, Value>) -> Bool {
+    let plain = PersonFilmography.Narrowing(department: picks.department == .featured ? .featured : .all)
+    return picks[keyPath: part] != plain[keyPath: part]
+  }
+
+  /// What the part's pull-down offers: known for, all, then the parts this person has, most
+  /// titles first.
+  private var departments: [PersonFilmography.Department] {
+    var counts: [PersonCreditRole: Int] = [:]
+    for roles in cardRoles.values { for role in roles { counts[role, default: 0] += 1 } }
+    let roles: [PersonFilmography.Department] = counts
+      .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key.rawValue < $1.key.rawValue }
+      .map { .role($0.key) }
+    // One part alone is «Все роли» over again.
+    return (featured.isEmpty ? [.all] : [.featured, .all]) + (roles.count > 1 ? roles : [])
+  }
+
+  private func partTitle(_ department: PersonFilmography.Department) -> String {
+    switch department {
+    case .featured: "Person_Featured".localized
+    case .all: "Person_Dept_All".localized
+    case .role(let role): PersonRoleLine.title(role, gender: personMetadata.gender)
+    }
   }
 
   /// There are both films and series to tell apart.
@@ -1051,7 +1135,7 @@ struct PersonItemsView: View {
     _ part: WritableKeyPath<PersonFilmography.Narrowing, Value>, choices: [Value], name: (Value) -> String
   ) -> [Value: String] {
     choices.reduce(into: [:]) { labels, choice in
-      let count = narrowing.with(part, choice).cards(allWorks, roles: cardRoles).count
+      let count = shown(allWorks, by: picks.with(part, choice)).count
       labels[choice] = "\(name(choice)) (\(count.formatted()))"
     }
   }

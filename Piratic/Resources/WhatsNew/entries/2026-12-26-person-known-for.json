@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-26",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "tv"
+  ],
+  "ru": [
+    "Страница человека открывается на его известных работах, все остальные в том же меню"
+  ],
+  "en": [
+    "A person's page opens on what they are known for; everything else is in the same menu"
+  ]
+}
