@@ -972,6 +972,19 @@ public final class TVPageCollectionViewController: UIViewController {
       }
     }
 
+    let titleRow = UICollectionView.CellRegistration<TVPageTitleRowCell, TVPageItemID> {
+      [weak self] cell, indexPath, id in
+      guard let self else { return }
+      let width = self.collectionView.layoutAttributesForItem(at: indexPath)?.size.width
+        ?? cell.bounds.width
+      cell.apply(recipe: TVPageCellMetrics.recipe(kind: .titleRow, itemWidth: width, caption: .always))
+      if case .card(let card)? = self.itemsByID[id] {
+        cell.configure(card: card)
+      } else {
+        cell.configurePlaceholder()
+      }
+    }
+
     let banner = UICollectionView.CellRegistration<TVPageBannerCell, TVPageItemID> {
       [weak self] cell, indexPath, id in
       guard let self else { return }
@@ -1114,6 +1127,8 @@ public final class TVPageCollectionViewController: UIViewController {
         return collectionView.dequeueConfiguredReusableCell(using: chip, for: indexPath, item: id)
       case .card:
         return collectionView.dequeueConfiguredReusableCell(using: card, for: indexPath, item: id)
+      case .titleRow:
+        return collectionView.dequeueConfiguredReusableCell(using: titleRow, for: indexPath, item: id)
       case .banner:
         return collectionView.dequeueConfiguredReusableCell(using: banner, for: indexPath, item: id)
       case .hero:
