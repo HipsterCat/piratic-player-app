@@ -2128,7 +2128,10 @@ struct FilterCatalogTabView: View {
                                       pushRoute: { navigationState.push($0) },
                                       openURL: { openURL($0) })
       },
-      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } }
+      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
+      // The place opens on its first title, the filters one Up away (Sasha, 2026-12-26). Under
+      // a header the first filter has the focus (Sasha, 2026-12-25).
+      prefersFirstPosterFocus: !isPushed
     )
     .ignoresSafeArea(edges: isPushed ? [.horizontal, .bottom] : .all)
     .onChange(of: authState.isKinopubOut) { _, isOut in

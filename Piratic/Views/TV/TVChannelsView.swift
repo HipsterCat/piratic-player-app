@@ -27,6 +27,7 @@ struct TVChannelsView: View {
   /// The kind of source whose add sheet is open.
   @State private var adding: TVSource.Kind?
   @AppStorage(TVChannelSort.storageKey) private var sort = TVChannelSort.standard
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
   /// Read when the page appears and when the order changes: a play from this page is
   /// counted once the player opens, and the grid must not reshuffle under the viewer.
   @State private var history = TVChannelHistory.ledger()
@@ -55,22 +56,48 @@ struct TVChannelsView: View {
       .tvFullScreenForm(item: $adding) { TVSourceSheet(kind: $0) }
       // The page's buttons in the top bar, as the Mac's toolbar has them (Sasha 2026-12-17):
       // the order left of the tabs, add right of them (Sasha 2026-12-25). Order only once
-      // there are channels to order.
+      // there are channels to order. The sidebar has no such bar: there they lead the page.
       .background {
-        ZStack {
-          TVTabBarAccessory(edge: .leading, items: isEmptyPage ? [] : [sortItem])
-          TVTabBarAccessory(edge: .trailing, items: [addItem])
+        if !hasSidebar {
+          ZStack {
+            TVTabBarAccessory(edge: .leading, items: isEmptyPage ? [] : [sortItem])
+            TVTabBarAccessory(edge: .trailing, items: [addItem])
+          }
+          .frame(width: 0, height: 0)
         }
-        .frame(width: 0, height: 0)
       }
     }
+  }
+
+  private var hasSidebar: Bool { TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar }
+
+  private static let sortID = "piratic.tv.sort"
+  private static let addID = "piratic.tv.add"
+
+  /// The same two buttons over the channels, where the sidebar takes the tab bar's place.
+  /// The empty page has none: its own button adds.
+  private var controls: [TVPageSection] {
+    guard hasSidebar, !isEmptyPage else { return [] }
+    let current = sort
+    return [.chips(id: "piratic.tv.controls", title: nil, chips: [
+      TVPageChip(id: Self.sortID, title: "Sort_By".localized, systemImage: "arrow.up.arrow.down",
+                 menu: .init(nodes: [.section(title: "Sort_By".localized, children: TVChannelSort.allCases.map {
+                   .option(.init(id: $0.rawValue, title: $0.title(hasKinoPub: hasKinoPub)), isSelected: $0 == current)
+                 })]),
+                 showsTitle: false),
+      TVPageChip(id: Self.addID, title: "TVSource_AddMenu".localized, systemImage: "plus",
+                 menu: .init(nodes: [.section(title: "TVSource_AddMenu".localized, children: TVSource.Kind.allCases.map {
+                   .option(.init(id: $0.rawValue, title: $0.title, systemImage: $0.systemImage), isSelected: false)
+                 })]),
+                 showsTitle: false)
+    ])]
   }
 
   private var isEmptyPage: Bool { !hasKinoPub && sources.channelSources.isEmpty }
 
   private var sortItem: TVTabBarAccessory.Item {
     let current = sort
-    return .init(id: "piratic.tv.sort", systemImage: "arrow.up.arrow.down",
+    return .init(id: Self.sortID, systemImage: "arrow.up.arrow.down",
                  accessibilityLabel: "Sort_By".localized, menuSignature: "\(current.rawValue)-\(hasKinoPub)") {
       UIMenu(title: "Sort_By".localized, options: .singleSelection, children: TVChannelSort.allCases.map { option in
         UIAction(title: option.title(hasKinoPub: hasKinoPub), state: option == current ? .on : .off) { _ in
@@ -81,7 +108,7 @@ struct TVChannelsView: View {
   }
 
   private var addItem: TVTabBarAccessory.Item {
-    .init(id: "piratic.tv.add", systemImage: "plus",
+    .init(id: Self.addID, systemImage: "plus",
           accessibilityLabel: "TVSource_AddMenu".localized, menuSignature: "") {
       UIMenu(title: "TVSource_AddMenu".localized, children: TVSource.Kind.allCases.map { kind in
         UIAction(title: kind.title, image: UIImage(systemName: kind.systemImage)) { _ in
@@ -93,7 +120,7 @@ struct TVChannelsView: View {
 
   private func page(at date: Date) -> some View {
     TVPage(
-      sections: sections(at: date),
+      sections: controls + sections(at: date),
       status: status,
       accessibilityID: "piratic.page.tv",
       onSelect: { _, item in
@@ -115,10 +142,16 @@ struct TVChannelsView: View {
       // The empty page's button is a pull-down of the kinds of source (the bar's «+» is
       // out of the remote's reach there: Right from «ТВ» selects Settings).
       onChipOption: { chip, option in
-        guard chip == TVPageStatus.actionChipID, let kind = TVSource.Kind(rawValue: option) else { return }
+        if chip == Self.sortID {
+          if let picked = TVChannelSort(rawValue: option) { sort = picked }
+          return
+        }
+        guard chip == TVPageStatus.actionChipID || chip == Self.addID,
+              let kind = TVSource.Kind(rawValue: option) else { return }
         adding = kind
       },
       onRetry: { Task { await model.fetch() } },
+      prefersFirstPosterFocus: true,
       // Stable across the minute TimelineView tick (EPG subtitles change; the list does not),
       // so focus memory survives the player pop.
       contentID: contentID

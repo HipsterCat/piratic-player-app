@@ -1228,7 +1228,9 @@ struct LibraryFixtureRoot: View {
   @ViewBuilder
   var body: some View {
 #if os(tvOS)
-    if let page = LibraryFixture.page {
+    if let page = LibraryFixture.page, DebugLaunch.fixtureInTabs {
+      placeInTabs(page)
+    } else if let page = LibraryFixture.page {
       RouteStack(tab: .home) {
         TVPage(sections: Self.homeShelves, accessibilityID: "piratic.page.home", onSelect: { _, _ in })
           .ignoresSafeArea(.container, edges: .horizontal)
@@ -1258,6 +1260,33 @@ struct LibraryFixtureRoot: View {
     library
 #endif
   }
+
+#if os(tvOS)
+  /// With `-PIRATICFixtureInTabs YES` the catalogue or the collections are a place of the
+  /// sidebar or the top bar, as `TabsNavigationView` has them, not a page pushed over Home.
+  private func placeInTabs(_ page: Route) -> some View {
+    @Bindable var navigationState = navigationState
+    let place = page == .collections ? NavigationTabs.collections : .catalog
+    return TabView(selection: $navigationState.selectedTab) {
+      Tab("Home", systemImage: "house", value: NavigationTabs.home) { Color.clear }
+      Tab(place == .collections ? "Collections" : "Catalog", systemImage: "square.grid.2x2", value: place) {
+        if place == .collections {
+          RouteStack(tab: .collections, zoom: true) {
+            CollectionsView.make(context: appContext, authState: Self.authState,
+                                 errorHandler: errorHandler, offersSources: true)
+          }
+        } else {
+          FilterCatalogTabView(catalog: LibraryCatalog(itemsService: appContext.contentService,
+                                                       authState: Self.authState, errorHandler: errorHandler))
+        }
+      }
+    }
+    .modifier(FixtureTabStyle())
+    .environmentObject(Self.authState)
+    .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
+    .onAppear { navigationState.selectedTab = place }
+  }
+#endif
 
   private var library: some View {
     content
@@ -1458,7 +1487,7 @@ enum DetailFixtureArt {
 #if DEBUG && os(tvOS)
 /// The fixture's tabs in the style Settings › Navigation picks (`TVNavigationStyle`): the
 /// sidebar the shipped app shows (`TabsNavigationView.tvSidebar`) or the top bar.
-private struct FixtureTabStyle: ViewModifier {
+struct FixtureTabStyle: ViewModifier {
   static var isSidebar: Bool {
     UserDefaults.standard.string(forKey: TVNavigationStyle.storageKey) == TVNavigationStyle.sidebar.rawValue
   }

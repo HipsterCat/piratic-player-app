@@ -1258,9 +1258,17 @@ public final class TVPageCollectionViewController: UIViewController {
     didSet {
       guard contentIdentity != oldValue, oldValue != nil else { return }
       startsAtTop = true
+      guard !standsOnFilters else { return }
       didPlacePosterFocus = false
       didRequestPosterFocus = false
     }
+  }
+
+  /// The remote is on a filter over the cards, or in that filter's menu: another order picked
+  /// there keeps it there, on a page that otherwise starts on its first card.
+  private var standsOnFilters: Bool {
+    guard prefersFirstPosterFocus, let id = lastFocusedItemID, case .chip? = itemsByID[id] else { return false }
+    return true
   }
 
   private var startsAtTop = false
@@ -1287,6 +1295,10 @@ public final class TVPageCollectionViewController: UIViewController {
   private func resetToTop() {
     guard isViewLoaded else { return }
     nearEndReported = [:]
+    if standsOnFilters {
+      (collectionView as? TVPageCollectionView)?.jumpToTop()
+      return
+    }
     // Another list: nothing of the last one is coming back.
     handoffPath = nil
     lastFocusedPath = nil
@@ -2316,8 +2328,11 @@ public final class TVPageCollectionViewController: UIViewController {
     return item === collectionView || collectionView.contains(item)
   }
 
+  /// Where the page starts for the remote: the first card on a page that opens on it, with the
+  /// filters above it one Up away; the first thing that takes focus everywhere else.
   private var topSectionIndex: Int? {
-    sections.firstIndex { $0.items.contains(where: \.takesFocus) }
+    if prefersFirstPosterFocus, !startsWithHeader, let first = firstPosterIndexPath { return first.section }
+    return sections.firstIndex { $0.items.contains(where: \.takesFocus) }
   }
 
   /// The page stands at its top while focus is here: the hero, or the header and the row right

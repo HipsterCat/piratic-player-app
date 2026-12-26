@@ -412,7 +412,7 @@ public enum TVPageLayout {
     let itemH = recipe.itemSize.height
     let rowGap: CGFloat
     if hasStandingCaption(section) {
-      rowGap = captionedRowGap
+      rowGap = captionedGridRowGap(recipe)
     } else if section.kind == .still {
       // A still draws its line under the art (`TVMediaItemContentConfiguration`), outside
       // the item — `belowItem` — and then gets the air a captioned cover row has. The text
@@ -677,6 +677,15 @@ public enum TVPageLayout {
   /// Air under a row whose captions always show, from the bottom of its envelopes
   /// (caption and focus drop included) to the next row's title or cards.
   public static let captionedRowGap: CGFloat = 48
+
+  /// Between a captioned grid's envelopes, so that at rest `captionedRowGap` is what the eye
+  /// sees from the caption to the next row's art, as between rows of stills. The envelope's
+  /// own room for a grown cover, over the art and under the caption, is part of that air: on
+  /// top of it the rows of posters stood 88 pt apart (Sasha, 2026-12-26).
+  static func captionedGridRowGap(_ recipe: TVPageCellRecipe) -> CGFloat {
+    let block = TVPageLockupPosterCell.footerGap + recipe.captionHeight
+    return max(captionedRowGap - recipe.artInsets.top - (recipe.artInsets.bottom - block), 0)
+  }
 
   private static func hasStandingCaption(_ section: TVPageSection) -> Bool {
     section.kind.isLockup && (section.caption == .always || section.caption == .alwaysWithPart)
