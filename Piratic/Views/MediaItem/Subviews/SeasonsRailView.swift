@@ -6114,9 +6114,21 @@ struct TrailersRailView: View {
   private func imageURL(for entry: Entry) -> URL? {
     switch entry {
     case .kinopub: return stillURLs.first
-    // A service without a still of its own: the title's picture, as kino.pub's trailer.
-    case .external(let video): return video.thumbnailURL ?? stillURLs.first
+    case .external(let video):
+      // A service without a still of its own: the title's picture, as kino.pub's trailer.
+#if os(tvOS)
+      // One address there, with nothing after it: a frame of the film's is sure to load.
+      return video.thumbnailURL ?? borrowedStill ?? stillURLs.first
+#else
+      return video.thumbnailURL ?? stillURLs.first ?? borrowedStill
+#endif
     }
+  }
+
+  /// Another video's still, for a trailer without one on a title that has no wide picture:
+  /// «Живая книга» showed Kinopoisk's and Film.ru's as grey tiles beside ivi's frame.
+  private var borrowedStill: URL? {
+    videos.lazy.compactMap(\.stillURL).first ?? videos.lazy.compactMap(\.thumbnailURL).first
   }
 
   /// YouTube: on tvOS its app (there is no browser), elsewhere the web link, which iOS
@@ -6363,8 +6375,13 @@ struct TrailersRailView: View {
                          // The line under the title: where the video plays.
                          overlayLabel: source(of: entry),
                          primaryAction: .play)
-    if case .kinopub = entry, stillURLs.count > 1 {
-      card.fallbackLandscapeURL = stillURLs[1].absoluteString
+    switch entry {
+    case .kinopub:
+      card.fallbackLandscapeURL = (stillURLs.count > 1 ? stillURLs[1] : borrowedStill)?.absoluteString
+    case .external(let video) where video.thumbnailURL == nil:
+      card.fallbackLandscapeURL = borrowedStill?.absoluteString
+    case .external:
+      break
     }
     return card
   }
