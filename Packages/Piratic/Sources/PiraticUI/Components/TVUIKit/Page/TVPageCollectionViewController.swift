@@ -1931,6 +1931,10 @@ public final class TVPageCollectionViewController: UIViewController {
         return card.itemID == titleID
       }
     guard !ids.isEmpty else { return }
+    for id in ids {
+      guard let path = dataSource.indexPath(for: id) else { continue }
+      (collectionView.cellForItem(at: path) as? TVPageLockupPosterCell)?.coverMayHaveChanged()
+    }
     pendingReconfigure = ids
     applySnapshot(animated: false)
   }

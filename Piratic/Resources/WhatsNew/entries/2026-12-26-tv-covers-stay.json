@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Обложки больше не пропадают на миг при переходе в «Моё»"
+  ],
+  "en": [
+    "Covers no longer vanish for a moment when you open Library"
+  ]
+}

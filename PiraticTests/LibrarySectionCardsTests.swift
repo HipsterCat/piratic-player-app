@@ -351,6 +351,28 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(catalog.cards.first?.isLandscape, true)
   }
 
+  /// The page a list left behind is on screen while the filters' genres are still on their way.
+  @MainActor
+  func testStoredCardsDoNotWaitForTheFiltersLists() async throws {
+    let (answers, answer) = AsyncStream<Void>.makeStream()
+    let service = VideoContentServiceMock(genres: {
+      for await _ in answers { break }
+      return [MediaGenre(id: 1, title: "Комедия")]
+    })
+    let store = ContentStore(disk: RowSnapshotStore(directory: FileManager.default.temporaryDirectory
+                               .appendingPathComponent(UUID().uuidString, isDirectory: true)),
+                             viewer: ViewerStateReaderMock())
+    store.setItems([.card(MediaCard(id: 7, posterURL: "", title: "A"))], for: .folder(1))
+    let catalog = LibrarySectionCatalog(contentService: service, authState: Self.authorized(),
+                                        errorHandler: ErrorHandler(), store: store)
+    let activation = Task { await catalog.activate(.folder(1)) }
+    try await Task.sleep(for: .milliseconds(200))
+    XCTAssertEqual(catalog.cards.map(\.id), [7])
+    answer.yield()
+    await activation.value
+    XCTAssertEqual(catalog.genres.map(\.id), [1])
+  }
+
   @MainActor
   private static func authorized() -> AuthState {
     let state = AuthState(authService: AuthorizationServiceMock(), accessTokenService: AccessTokenServiceMock())
