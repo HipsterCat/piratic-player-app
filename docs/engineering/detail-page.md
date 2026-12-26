@@ -117,3 +117,14 @@ How the title page is built and why. The short rules are in [AGENTS.md](../../AG
   an `if type == …` in a view** — written into one view it lands on the detail page and is missed on
   the poster, the card and the label beside it. *What* each kind shows is product, not architecture:
   [docs/product/media-presentation.md](../product/media-presentation.md).
+
+## The first frame of a page opened by its id
+
+`RouteDestination.openingCopy(for:)` is the one place every entrance goes through. Views that
+draw a title's card note it in `ShownCards` (PiraticUI), and the page starts from that card: its
+names, year, scores and the poster it drew. A new row, list or service page needs nothing of its
+own as long as it draws `MediaCardView`, `CatalogMediaRow`, the banner or the tvOS cells; a new
+kind of card view calls `ShownCards.shared.note(card)`. Do not add a stand-in per entrance: the
+one for search alone left Иви's rows black (2026-12-25).
+
+The name does not wait for the logo longer than `TitleLogoSession.nameGrace`.

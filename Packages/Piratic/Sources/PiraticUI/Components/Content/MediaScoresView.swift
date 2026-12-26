@@ -286,7 +286,17 @@ public struct MediaScoreLogo: View {
   /// on the hero's scrim (Sasha, 2026-11-28).
   private var drawsAsTemplate: Bool {
     // Roger Ebert's and Shikimori's marks are one black shape: the same treatment (Sasha, 2026-11-29).
-    style == .template || assetName == "kinopub_small" || assetName == "rogerebert" || assetName == "shikimori"
+    if drawsInkTMDB { return true }
+    return style == .template || assetName == "kinopub_small" || assetName == "rogerebert" || assetName == "shikimori"
+  }
+
+  /// TMDB's teal line mark lost its letters on a light title page the colour of a sky.
+  private var drawsInkTMDB: Bool {
+#if os(tvOS)
+    source == .tmdb && style == .line && colorScheme == .light
+#else
+    false
+#endif
   }
 
   private var assetName: String {
@@ -524,7 +534,7 @@ public struct MediaScoresView: View {
       return scores.detailLine(deduplicateAgainstAggregate: deduplicateAgainstAggregate)
     }
     let ranked = scores.heroScores(deduplicateAgainstAggregate: deduplicateAgainstAggregate)
-    guard sortByVotes else {
+    guard sortByVotes || scores.service != nil else {
       // Stable source order (IMDb → Kinopoisk → TMDB → kino.pub), still skipping empties.
       let order = ranked.map(\.source)
       return scores.allItems.filter { order.contains($0.source) }

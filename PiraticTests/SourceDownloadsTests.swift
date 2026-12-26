@@ -1,0 +1,65 @@
+import Foundation
+import KinoPubBackend
+import PiraticMetadata
+import Testing
+@testable import Piratic
+
+@MainActor
+struct SourceDownloadsTests {
+  private func meta(quality: String? = nil, source: DownloadSource? = nil, files: [FileInfo] = []) -> DownloadMeta {
+    var meta = DownloadMeta(id: 42, files: files, originalTitle: "Title", localizedTitle: "Title", imageUrl: "",
+                            metadata: WatchingMetadata(id: 42, video: 3, season: 1), quality: quality, episode: "S1E3")
+    meta.source = source
+    return meta
+  }
+
+  @Test("A wide 4K picture is 4K, not its height", arguments: [
+    ("1740p", "4K"), ("2160p", "4K"), ("1080p", "HD"), ("816p", "HD"), ("720p", "HD"), ("480p", "SD"),
+  ])
+  func qualityMark(label: String, mark: String) {
+    #expect(meta(quality: label).qualityMark == mark)
+  }
+
+  @Test("The source survives the record, and an older record has none")
+  func coding() throws {
+    let source = DownloadSource(id: "soap4me", season: 2, episode: 7)
+    let kept = try JSONDecoder().decode(DownloadMeta.self, from: JSONEncoder().encode(meta(source: source)))
+    #expect(kept.source == source)
+    let old = try JSONDecoder().decode(DownloadMeta.self, from: JSONEncoder().encode(meta()))
+    #expect(old.source == nil)
+  }
+
+  @Test("The address of the viewer's own server is not recorded")
+  func recordURL() {
+    #expect(meta(source: DownloadSource(id: "plex")).downloadRecordURL?.scheme == DownloadMeta.sourceScheme)
+    #expect(meta(source: DownloadSource(id: "soap4me")).downloadRecordURL == nil)
+    #expect(meta().downloadRecordURL == nil)
+  }
+
+  @Test("A server's key is taken out of the address and nothing else is")
+  func withoutKey() throws {
+    let plex = try #require(URL(string: "http://server:32400/library/parts/1/file.mp4?X-Plex-Token=secret"))
+    #expect(SourceDownloads.withoutKey(plex).absoluteString == "http://server:32400/library/parts/1/file.mp4")
+    let jellyfin = try #require(URL(string: "http://server:8096/Videos/1/stream.mp4?static=true&ApiKey=secret"))
+    #expect(SourceDownloads.withoutKey(jellyfin).absoluteString == "http://server:8096/Videos/1/stream.mp4?static=true")
+  }
+
+  @Test("A copy on the device belongs to the source it came from")
+  func downloadKey() {
+    #expect(VersionSourceMemory.id(forSourceKey: VersionSourceMemory.downloadKey("plex")) == "plex")
+    #expect(VersionSourceMemory.id(forSourceKey: VersionSourceMemory.downloadKey("vkvideo")) == "vkvideo")
+  }
+
+  @Test("soap4.me's quality stays within the limit", arguments: [(480, 1), (720, 2), (1080, 3), (2160, 4)])
+  func soapQuality(lines: Int, quality: Int) {
+    #expect(PlaybackResolver.soap4meQuality(lines) == quality)
+  }
+
+  @Test("A failure names its own source")
+  func failureText() {
+    let own = DownloadFailureReason.refused.message(source: nil)
+    let plex = DownloadFailureReason.refused.message(source: "Plex")
+    #expect(own != plex)
+    #expect(plex.contains("Plex"))
+  }
+}

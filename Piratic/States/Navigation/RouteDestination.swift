@@ -100,12 +100,12 @@ struct RouteDestination: View {
                              authState: authState,
                              errorHandler: errorHandler)
 #if !os(tvOS)
-    case .tmdbList(HomeCatalog.trailersPath, let title, _, _):
+    case .tmdbList(HomeCatalog.trailersPath, let title, _, _, _):
       TrailersListView(title: title, seed: HomeCatalog.guestListSeeds[HomeCatalog.trailersPath])
 #endif
-    case .tmdbList(let path, let title, let coming, let fromRow):
-      GuestListView(path: path, title: title, coming: coming, fromRow: fromRow,
-                    seed: fromRow ? HomeCatalog.guestListSeeds[path] : nil)
+    case .tmdbList(let path, let title, let coming, let fromRow, let scoredBy):
+      GuestListView(path: path, title: title, coming: coming, fromRow: fromRow, scoredBy: scoredBy,
+                    seed: fromRow ? HomeCatalog.guestListSeeds[HomeCatalog.seedKey(path, scoredBy: scoredBy)] : nil)
     case .hub(let hub):
       CatalogHubView(hub: hub, isGuest: authState.userState != .authorized)
     case .serviceGenre(let genre):
@@ -264,9 +264,9 @@ struct RouteDestination: View {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from, else what
-      // «Календарь» knows of a followed series, or what search found.
-      let known = knownItem ?? SubscriptionCalendar.shared.standIn(for: id)
-        ?? SearchTabs.shared.standIn(for: id, images: appContext.metadataService.images)
+      // «Календарь» knows of a followed series or search found, with the card it was opened
+      // from, wherever that was (`ShownCards`).
+      let known = knownItem ?? openingCopy(for: id)
       let model = MediaItemModel(mediaItemId: id,
                                  knownItem: known.map(WatchingListCache.shared.reconciled),
                                  itemsService: appContext.contentService,
@@ -277,6 +277,16 @@ struct RouteDestination: View {
       model.reopenFromMemory()
       return model
     }
+  }
+
+  /// The first frame of a page nobody has a full copy for. **The one place every entrance
+  /// goes through**: a row, a list or a page that opens a title by its id needs nothing of
+  /// its own, its card was noted when it was drawn.
+  private func openingCopy(for id: Int) -> MediaItem? {
+    let row = SubscriptionCalendar.shared.standIn(for: id)
+      ?? SearchTabs.shared.standIn(for: id, images: appContext.metadataService.images)
+    guard let card = MediaItemModel.cardStandIn(for: id, contentStore: appContext.contentStore) else { return row }
+    return row.map { MediaItemModel.laid($0, over: card) } ?? card
   }
 
   /// Someone is signed in to Кинопаб — or the detail fixture's stand-in Кинопаб answers
@@ -497,7 +507,7 @@ struct SignedOutTitleRedirect<Content: View>: View {
       if answered {
         content(resolved)
       } else {
-        LoadingIndicatorView(delay: .milliseconds(700))
+        waiting
       }
     }
     .task(id: kinopubID) {
@@ -505,6 +515,29 @@ struct SignedOutTitleRedirect<Content: View>: View {
       resolved = await Self.resolve(kinopubID)
       answered = true
     }
+  }
+
+  /// The pressed card's name on its poster's colours, not an empty page.
+  @ViewBuilder
+  private var waiting: some View {
+#if os(tvOS)
+    LoadingIndicatorView(delay: .milliseconds(700))
+#else
+    if let card = ShownCards.shared.card(for: kinopubID), TitlePageBackdropPreference.isBlurred {
+      let poster = URL(string: card.coverURL)
+      ZStack {
+        MediaItemBlurredBackdrop(urls: [poster].compactMap(\.self), placeholder: poster)
+          .ignoresSafeArea()
+        Text(card.title)
+          .font(TypeScale.heroTitle)
+          .foregroundStyle(.white)
+          .multilineTextAlignment(.center)
+          .padding()
+      }
+    } else {
+      LoadingIndicatorView(delay: .milliseconds(700))
+    }
+#endif
   }
 
   @MainActor

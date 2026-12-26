@@ -17,7 +17,7 @@ final class MediaServers {
   static let shared = MediaServers()
 
   /// «Где смотреть», «Выберите версию» and the remembered source know a server by its kind.
-  static let sourceIDs: Set<String> = Set([TVSource.Kind.plex, .jellyfin, .emby].map(\.rawValue))
+  nonisolated static let sourceIDs: Set<String> = Set([TVSource.Kind.plex, .jellyfin, .emby].map(\.rawValue))
 
   private struct IndexKey: Hashable {
     let sourceID: UUID
@@ -311,6 +311,37 @@ final class MediaServers {
         Logger.app.info("media server \(title.source.kind.rawValue, privacy: .public): no stream (\(Self.reason(error), privacy: .public))")
       }
       return .failed(ServerPlayFailure(source: title.source.kind.title, reason: Self.failure(error), file: file))
+    }
+  }
+
+  /// The film or the episode as a file or a stream to keep on the device: the same file and
+  /// voice Play would take, within `maxLines`. Nothing of it is reported to the server.
+  func download(of title: MediaServerTitle, item: MediaItem, season: Int?, episode: Int?, maxLines: Int?,
+                withSubtitles: Bool) async -> Result<SourceDownloads.Stream, SourceDownloads.Failure> {
+    let source = title.source
+    func failed(_ reason: ServerPlayFailure.Reason) -> Result<SourceDownloads.Stream, SourceDownloads.Failure> {
+      .failure(.init(text: ServerPlayFailure(source: source.kind.title, reason: reason).text))
+    }
+    // A whole film does not fit through Plex's relay.
+    if (TVSourceStore.shared.source(id: source.id) ?? source).place == .relay {
+      return .failure(.init(text: "Downloads_Source_Relay".localized))
+    }
+    do {
+      let copies = try await copies(of: title, season: season, episode: episode)
+      guard let (copy, quality) = Self.opening(of: copies, titleID: item.id, maxLines: maxLines) else { return failed(.noFile) }
+      let voice = copy.voice(picked: VersionSourceMemory.voice(for: item.id), languages: PlaybackLanguageList.languages(.audio))
+      let subtitles = withSubtitles ? PlaybackLanguageList.languages(.subtitles) : []
+      let stream = try await ask(source) {
+        try await $0.open(copy, voice: voice, quality: quality, subtitles: subtitles)
+      }
+      Logger.app.info("media server \(source.kind.rawValue, privacy: .public): download as \(stream.isHLS ? "HLS" : "file", privacy: .public) of \(copy.container ?? "?", privacy: .public) \(copy.videoCodec ?? "?", privacy: .public)/\(voice?.codec ?? "?", privacy: .public) \(copy.qualityMark ?? "?", privacy: .public) quality=\(quality?.id ?? MediaServerQuality.originalID, privacy: .public)")
+      let bytes = quality.map { Int64(Double($0.bitrate) / 8 * (copy.duration ?? 0)) } ?? copy.size ?? 0
+      return .success(.init(url: stream.url, isHLS: stream.isHLS, bytes: bytes,
+                            lines: quality?.lines ?? copy.lines, duration: copy.duration,
+                            subtitles: Self.files(copy.subtitles)))
+    } catch {
+      Logger.app.info("media server \(source.kind.rawValue, privacy: .public): no download (\(Self.reason(error), privacy: .public))")
+      return failed(Self.failure(error))
     }
   }
 

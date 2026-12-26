@@ -595,7 +595,11 @@ final class MediaItemModel: PlaybackTitle {
   /// Nil while asked, when it is off, or when the worker could not be reached.
   var watchOffers: [WatchOffer]? {
     get { playback.watchOffers }
-    set { playback.watchOffers = newValue }
+    set {
+      let known = resolver.soap4meID
+      playback.watchOffers = newValue
+      if didFinishInit, resolver.soap4meID != known { resolver.loadSoap4meFiles() }
+    }
   }
   /// The kino.pub card of a page opened without kino.pub (a TMDB list, a guest), when the
   /// worker's catalogue has the title there: «Где смотреть» then offers kino.pub too, to sign
@@ -1528,7 +1532,7 @@ final class MediaItemModel: PlaybackTitle {
     // a row already holds names the title, its poster, picture and Kinopoisk id — enough
     // for our worker to find the logo, the cover and the rest by the Кинопаб id
     // (Sasha, 2026-12-13: «не обмениваться данными между методами — грех»).
-    if !hasPaintedItem, let standIn = cardStandIn() {
+    if !hasPaintedItem, let standIn = Self.cardStandIn(for: mediaItemId, contentStore: contentStore) {
       withTransaction(\.disablesAnimations, true) { mediaItem = standIn }
     }
     // No card either: the worker names the title by its Кинопаб id (name, year, ids, scores).
@@ -1616,9 +1620,10 @@ final class MediaItemModel: PlaybackTitle {
   /// title beside `/v1/items`. Asked only once that call had failed, it left the page plain
   /// black for as long as Кинопаб took: a title opened from search (Sasha, 2026-12-25).
   private func paintFromWorkerAheadOfKinopub() async {
-    let standIn = await workerStandIn()
+    let row = await workerStandIn()
     guard !Task.isCancelled, lacksOpeningCopy, !loadFailed else { return }
-    if let standIn {
+    if let row {
+      let standIn = hasPaintedItem ? Self.laid(row, over: mediaItem) : row
       withTransaction(\.disablesAnimations, true) {
         mediaItem = standIn
         isWatched = viewerState(of: standIn).isWatched
@@ -1744,25 +1749,75 @@ final class MediaItemModel: PlaybackTitle {
       bookmarks: nil, seasons: nil, videos: nil)
   }
 
-  /// The title as a card some row already shows it (`ContentStore`): Continue Watching,
-  /// history, a shelf. Nil when no row has it.
-  private func cardStandIn() -> MediaItem? {
-    guard let card = contentStore.allCards.first(where: { $0.itemID == mediaItemId && !$0.opensCollection })
-    else { return nil }
-    let poster = card.posterURL
-    let seconds = TimeInterval(card.durationSeconds ?? 0)
+  /// The title as the card it was opened from showed it, or as a card some row holds
+  /// (`ContentStore`: Continue Watching, history, a shelf). Nil when no card has it.
+  static func cardStandIn(for itemID: Int, contentStore: ContentStore) -> MediaItem? {
+    (ShownCards.shared.card(for: itemID)
+      ?? contentStore.allCards.first { $0.itemID == itemID && !$0.opensCollection })
+      .map { standIn(for: itemID, card: $0) }
+  }
+
+  /// A card as the item its page opens on, whichever row, page or list drew it: every fact
+  /// it has, and the very poster it drew, which is in the image cache with its colours.
+  static func standIn(for itemID: Int, card: MediaCard) -> MediaItem {
+    var name = card.catalogTitle
+    var original = card.originalTitle ?? ""
+    if card.isInHistory, card.season != nil {
+      // History names the episode after the title: «Купертино · S1 E8».
+      name = name.withoutEpisodeReference
+      original = original.withoutEpisodeReference
+    }
+    let isSeries = ExternalTitle(itemID: itemID)?.isSeries ?? card.isSeries
+    let poster = card.coverURL
+    // An episode's length is not its series'.
+    let seconds = isSeries ? 0 : TimeInterval(card.durationSeconds ?? 0)
     return MediaItem(
-      id: mediaItemId, type: card.isSeries ? "serial" : "movie", subtype: "", title: card.title,
-      year: card.year ?? 0, cast: "", director: "", genres: [], countries: [], voice: nil,
-      duration: Duration(average: card.isSeries ? 0 : seconds, total: card.isSeries ? 0 : seconds),
-      langs: 0, quality: 0, plot: card.overview ?? "",
-      imdb: nil, imdbRating: card.imdbRating, imdbVotes: nil,
-      kinopoisk: card.kinopoiskID, kinopoiskRating: card.kinopoiskRating, kinopoiskVotes: nil,
+      id: itemID, type: isSeries ? "serial" : "movie", subtype: "",
+      title: original.isEmpty || original == name ? name : "\(name) / \(original)",
+      year: card.year ?? 0, cast: "", director: "",
+      genres: card.genres.compactMap { genre in
+        GenreVocabulary.kinopubIDs(ofGenre: genre.id).first.map { TypeClass(id: $0, title: genre.name.ru) }
+      },
+      countries: card.country.map { [Country(id: -1, title: $0)] } ?? [], voice: nil,
+      duration: Duration(average: seconds, total: seconds), langs: 0, quality: 0, plot: card.overview ?? "",
+      imdb: card.imdbID, imdbRating: card.scores.imdb, imdbVotes: card.scores.imdbVotes,
+      kinopoisk: card.kinopoiskID, kinopoiskRating: card.scores.kinopoisk,
+      kinopoiskVotes: card.scores.kinopoiskVotes,
       rating: 0, ratingVotes: 0, ratingPercentage: 0, views: 0, comments: 0,
       posters: Posters(small: poster, medium: poster, big: poster, wide: card.backdropURL),
       trailer: nil, finished: false, advert: false, poorQuality: false,
       createdAt: 0, updatedAt: 0, inWatchlist: nil, subscribed: nil, ac3: nil,
       bookmarks: nil, seasons: nil, videos: nil)
+  }
+
+  /// A row that names the title's ids over the card the page is drawn from: the row's facts,
+  /// and the card's wherever the row is silent. The card's poster stays, so the page does
+  /// not change its picture for the same one at another address.
+  static func laid(_ row: MediaItem, over card: MediaItem) -> MediaItem {
+    let keepsPoster = !card.posters.medium.isEmpty
+    return MediaItem(
+      id: row.id, type: row.type, subtype: row.subtype, title: row.title,
+      year: row.year > 0 ? row.year : card.year, cast: row.cast, director: row.director,
+      genres: row.genres.isEmpty ? card.genres : row.genres,
+      countries: row.countries.isEmpty ? card.countries : row.countries, voice: row.voice,
+      duration: row.duration.total > 0 ? row.duration : card.duration,
+      langs: row.langs, quality: row.quality, plot: row.plot.isEmpty ? card.plot : row.plot,
+      imdb: row.imdb ?? card.imdb,
+      imdbRating: row.imdbRating ?? card.imdbRating,
+      imdbVotes: row.imdbRating == nil ? card.imdbVotes : row.imdbVotes,
+      kinopoisk: row.kinopoisk ?? card.kinopoisk,
+      kinopoiskRating: row.kinopoiskRating ?? card.kinopoiskRating,
+      kinopoiskVotes: row.kinopoiskRating == nil ? card.kinopoiskVotes : row.kinopoiskVotes,
+      rating: row.rating, ratingVotes: row.ratingVotes, ratingPercentage: row.ratingPercentage,
+      views: row.views, comments: row.comments,
+      posters: keepsPoster
+        ? Posters(small: card.posters.small, medium: card.posters.medium, big: card.posters.big,
+                  wide: card.posters.wide ?? row.posters.wide)
+        : row.posters,
+      trailer: row.trailer, finished: row.finished, advert: row.advert, poorQuality: row.poorQuality,
+      createdAt: row.createdAt, updatedAt: row.updatedAt, inWatchlist: row.inWatchlist,
+      subscribed: row.subscribed, ac3: row.ac3, bookmarks: row.bookmarks,
+      seasons: row.seasons, videos: row.videos)
   }
 
   /// The details were not had from Кинопаб this visit; the page runs on the card and the
@@ -1953,7 +2008,7 @@ final class MediaItemModel: PlaybackTitle {
 
   /// soap4.me's score for one episode, numbered as TMDB / TVmaze number it.
   func soap4meEpisode(season: Int, episode: Int) async -> Soap4meEpisodeInfo? {
-    guard let sid = externalMetadata.soap4meID else { return nil }
+    guard let sid = resolver.soap4meID else { return nil }
     return await metadataService.soap4meEpisode(sid: sid, season: season, episode: episode)
   }
 
@@ -2466,6 +2521,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.watchCountry = watchCountry
     copy.kinoPubCatalogID = kinoPubCatalogID
     copy.soap4meFiles = resolver.soap4meFiles
+    copy.soap4meFilesSeries = resolver.soap4meFilesSeries
     copy.likeCount = likeCount
     copy.dislikeCount = dislikeCount
     // Whole only: a shelf that failed or was still out is asked again on the next visit.
@@ -2641,6 +2697,7 @@ final class MediaItemModel: PlaybackTitle {
     appliedAlbumRating = copy.albumRating
     skipPreview = copy.skipPreview
     kinoPubCatalogID = copy.kinoPubCatalogID
+    resolver.soap4meFilesSeries = copy.soap4meFilesSeries
     resolver.soap4meFiles = copy.soap4meFiles
     if copy.watchCountry == requestedWatchCountry, WhereToWatchPreferences.isEnabled || external != nil {
       watchOffersAsked = copy.watchOffersAsked
@@ -4815,7 +4872,10 @@ final class MediaItemModel: PlaybackTitle {
       video: target.video,
       season: target.season
     ) {
-    case .none: return isPreparingDownload ? .preparing : .idle
+    case .none:
+      // A title Кинопаб lacks, and no source of it known: nothing to offer.
+      if isExternal, downloadSources.isEmpty, downloadSeasons.isEmpty { return nil }
+      return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
     }
@@ -4871,14 +4931,119 @@ final class MediaItemModel: PlaybackTitle {
     return nil
   }
 
+  // MARK: Downloads from another source
+
+  /// The sources a download can come from besides Кинопаб, as far as the page knows them.
+  var downloadSources: [String] { FeatureFlags.downloadsEnabled ? resolver.downloadSources : [] }
+
+  /// Where Download takes from without a pick: the source the viewer watches the title in, as
+  /// Play does; on a page without Кинопаб, else the first there is. Nil is Кинопаб.
+  private var defaultDownloadSource: String? {
+    let sources = downloadSources
+    if let last = VersionSourceMemory.last(for: mediaItemId), sources.contains(last) { return last }
+    return isExternal ? sources.first : nil
+  }
+
+  /// What a press on Download takes from when `picked` came from a menu or not.
+  private func otherSource(_ picked: String?) -> String? {
+    let source = picked ?? defaultDownloadSource
+    return source == VersionSourceMemory.kinoPub ? nil : source
+  }
+
+  /// The seasons the download sheet lists: Кинопаб's; for a series it does not have, the
+  /// episodes the other sources hold.
+  var downloadSeasons: [Season] {
+    guard isExternal else { return mediaItem.seasons ?? [] }
+    guard external?.isSeries == true else { return [] }
+    let connected = resolver.connectedEpisodes
+    let keys = Set(connected.servers.keys).union(connected.soap4me.filter { !$0.value.isEmpty }.keys)
+    // What is on the device or on its way stays listed when its source is off.
+      .union(downloadedMetas.compactMap { meta in
+        meta.metadata.season.flatMap { season in
+          meta.metadata.video.map { Soap4meSource.episodeKey(season: season, episode: $0) }
+        }
+      })
+    let numbers = Dictionary(grouping: keys.compactMap(Soap4meSource.numbers(ofKey:)).filter { $0.season > 0 }, by: \.season)
+    let schedule = Dictionary(officialEpisodes.map { ("\($0.seasonNumber)|\($0.episodeNumber)", $0) },
+                              uniquingKeysWith: { first, _ in first })
+    return numbers.keys.sorted().compactMap { season in
+      ExternalTitle.season(season, episodes: (numbers[season] ?? []).map(\.episode).sorted().map { number in
+        let known = schedule["\(season)|\(number)"]
+        return Episode(id: -(season * 10_000 + number), title: known?.name ?? "", thumbnail: known?.still?.absoluteString ?? "",
+                       duration: (known?.runtime ?? 0) * 60, tracks: 0, number: number, ac3: 0, audios: [], watched: -1,
+                       watching: EpisodeWatching(status: -1, time: 0), subtitles: [], files: [])
+      })
+    }
+  }
+
+  private var downloadedMetas: [DownloadMeta] {
+    let center = AppContext.shared.downloadsCenter
+    return (center.downloaded.map(\.meta) + center.activities.map(\.meta)).filter { $0.id == mediaItemId }
+  }
+
+  /// On a page without Кинопаб: what of the title is on the device, as the player opens it.
+  var downloadedVideos: [ExternalVideo] {
+    guard isExternal else { return [] }
+    return AppContext.shared.downloadsCenter.downloaded.filter { $0.meta.id == mediaItemId }
+      .compactMap { $0.meta.asExternalVideo(at: $0.localURL) }
+  }
+
+  private func sourceMeta(from sourceID: String, _ episode: Episode? = nil, in season: Season? = nil) -> DownloadMeta {
+    let name = episode.map { "S\(season?.number ?? 0)E\($0.number)" } ?? mediaItem.localizedTitle
+    var meta = DownloadMeta.make(from: DownloadableMediaItem(
+      name: name, files: [], mediaItem: mediaItem,
+      watchingMetadata: WatchingMetadata(id: mediaItemId, video: episode?.number ?? mediaItem.primaryVideo?.number,
+                                         season: season?.number)), subtitles: [])
+    // Кинопаб's own dubs say nothing of this file.
+    meta = meta.with(episodeAudios: nil, videoAudios: nil)
+    if let episode {
+      meta.episode = name
+      meta.episodeTitle = episode.fixedTitle
+      meta.stillUrl = episode.thumbnail
+      if episode.duration > 0 { meta.durationSeconds = episode.duration }
+    }
+    meta.source = DownloadSource(id: sourceID, season: isExternal ? season?.number : nil,
+                                 episode: isExternal ? episode?.number : nil)
+    return meta
+  }
+
+  /// Lines `metas` up from their source; cellular is asked about first, by a usual bitrate:
+  /// the real size is known only once the source has opened the file.
+  @discardableResult
+  private func startFromSource(_ metas: [DownloadMeta], wholeSeasons: Set<Int> = []) async -> Bool {
+    let context = AppContext.shared
+    let metas = metas.filter { !context.downloadsCenter.isDownloadedOrActive($0) }
+    guard !metas.isEmpty else { return false }
+    NotificationPermission.shared.requestInContext()
+    let bytes = metas.reduce(Int64(0)) { $0 + Int64($1.durationSeconds ?? 2_700) * 1_000_000 }
+    if await CellularDownloadPolicy.decision(bytes: bytes) == .ask {
+      guard await ask(.cellular(bytes: bytes)) != nil else { return false }
+      CellularDownloadPolicy.confirm(metas.map(HLSDownloadKey.make(for:)))
+    }
+    if metas.count > 1 { context.seasonDownloadManager.track(metas, wholeSeasons: wholeSeasons) }
+    context.downloadsCenter.start(fromSource: metas)
+    return true
+  }
+
   /// Start the current title / episode at the best available file. The circle spins
   /// from the press until the transfer is running, and a toast says it has started.
-  func startCurrentDownload() {
-    guard external == nil else { return }  // nothing of kino.pub's on that page
+  func startCurrentDownload(from picked: String? = nil) {
 #if os(tvOS)
     return
 #else
     guard FeatureFlags.downloadsEnabled, !isPreparingDownload else { return }
+    if let source = otherSource(picked) {
+      let target = mediaItem.primaryEpisode
+      guard target != nil || !mediaItem.isSeriesTitle else { return }
+      let meta = sourceMeta(from: source, target?.episode, in: target?.season)
+      runUserAction { model in
+        if await model.startFromSource([meta]) {
+          model.presentHud(systemImage: "arrow.down.circle", title: "Downloading")
+        }
+      }
+      return
+    }
+    guard external == nil else { return }  // nothing of kino.pub's on that page
     isPreparingDownload = true
     let primaryEpisode = mediaItem.primaryEpisode
     let primaryVideo = mediaItem.primaryVideo
@@ -4925,8 +5090,13 @@ final class MediaItemModel: PlaybackTitle {
 
   /// The download sheet's per-episode button: this one episode, at the best file. Its
   /// button spins until the transfer is running.
-  func downloadEpisode(_ episode: Episode, in season: Season) {
+  func downloadEpisode(_ episode: Episode, in season: Season, from picked: String? = nil) {
 #if !os(tvOS)
+    if let source = otherSource(picked) {
+      let meta = sourceMeta(from: source, episode, in: season)
+      runUserAction { await $0.startFromSource([meta]) }
+      return
+    }
     guard external == nil, FeatureFlags.downloadsEnabled else { return }
     let key = Self.episodeDownloadKey(season: season.number, episode: episode.number)
     guard !preparingEpisodeDownloads.contains(key) else { return }
@@ -4989,7 +5159,8 @@ final class MediaItemModel: PlaybackTitle {
   }
 #endif
 
-  func downloadSeason(_ season: Season) {
+  func downloadSeason(_ season: Season, from picked: String? = nil) {
+    if let source = otherSource(picked) { return downloadSeasons([season], from: source) }
     guard !isExternal else { return }
     startSeasonDownload(
       mediaId: mediaItemId,
@@ -4997,6 +5168,14 @@ final class MediaItemModel: PlaybackTitle {
       season: season,
       quality: nil
     )
+  }
+
+  private func downloadSeasons(_ seasons: [Season], from source: String) {
+    let metas = seasons.flatMap { season in season.episodes.map { sourceMeta(from: source, $0, in: season) } }
+    let whole = Set(seasons.filter { season in
+      season.episodes.count == downloadSeasons.first { $0.number == season.number }?.episodes.count
+    }.map(\.number))
+    runUserAction { await $0.startFromSource(metas, wholeSeasons: whole) }
   }
 
   func downloadUnwatchedInSeason(_ season: Season) {
@@ -5014,7 +5193,9 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   func downloadAllEpisodes() {
-    guard let seasons = mediaItem.seasons, !seasons.isEmpty else { return }
+    let seasons = downloadSeasons
+    guard !seasons.isEmpty else { return }
+    if let source = otherSource(nil) { return downloadSeasons(seasons, from: source) }
     startSeasonsDownload(mediaId: mediaItemId, seriesTitle: mediaItem.localizedTitle,
                          seasons: seasons, quality: nil)
   }
@@ -5130,6 +5311,13 @@ extension MediaItem {
   var isSeriesTitle: Bool { ExternalTitle(itemID: id)?.isSeries ?? isSeries }
 }
 
+private extension String {
+  /// «Купертино · S1 E8» as «Купертино»: History's card names the episode after the title.
+  var withoutEpisodeReference: String {
+    range(of: " · ", options: .backwards).map { String(self[..<$0.lowerBound]) } ?? self
+  }
+}
+
 /// A title opened from its TMDB id alone: not on kino.pub, in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
 /// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».
@@ -5214,6 +5402,10 @@ struct ExternalTitle: Hashable, Sendable {
     return numbered.map {
       Season(id: $0.seasonNumber, title: "", number: $0.seasonNumber, watching: watching, episodes: [])
     }
+  }
+
+  static func season(_ number: Int, episodes: [Episode]) -> Season? {
+    unwatchedSeason.map { Season(id: number, title: "", number: number, watching: $0, episodes: episodes) }
   }
 
   /// Stands over TMDB's specials in the episode list. Its id is outside kino.pub's, TMDB's
@@ -5659,6 +5851,7 @@ struct TitlePageCopy {
   var watchCountry = ""
   var kinoPubCatalogID: Int?
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  var soap4meFilesSeries: Int?
   var likeCount = 0
   var dislikeCount = 0
   var shelves: Shelves?

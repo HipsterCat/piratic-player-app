@@ -138,14 +138,28 @@ extension NavigationState {
 /// Watches the window's place and writes each move into the history. A view of its own,
 /// so only it — not the shell — re-runs on every push and switch.
 struct MacNavigationHistoryRecorder: View {
-  @Environment(NavigationState.self) private var navigationState
+  /// The system puts the sidebar back on its last row within the window's first update. A
+  /// view already watching misses that change and goes on watching Home's path: a title
+  /// opened first thing had no Back (macOS 26.7 and 27.0). So it starts after that update.
+  @State private var isWatching = false
 
   var body: some View {
     Color.clear
       .accessibilityHidden(true)
-      .onChange(of: navigationState.currentLocation) { old, new in
-        navigationState.macHistory.didMove(from: old, to: new)
-      }
+      .background { if isWatching { Watcher() } }
+      .task { isWatching = true }
+  }
+
+  private struct Watcher: View {
+    @Environment(NavigationState.self) private var navigationState
+
+    var body: some View {
+      Color.clear
+        .accessibilityHidden(true)
+        .onChange(of: navigationState.currentLocation) { old, new in
+          navigationState.macHistory.didMove(from: old, to: new)
+        }
+    }
   }
 }
 
@@ -262,7 +276,7 @@ struct MacNavigationHistoryButtons: View {
     case .collection(let collection) where !collection.title.isEmpty:
       return (collection.title, "rectangle.stack")
     case .shortcutItems(_, _, let title), .filteredShelf(_, let title),
-         .shortcutShelf(_, _, let title), .tmdbList(_, let title, _, _):
+         .shortcutShelf(_, _, let title), .tmdbList(_, let title, _, _, _):
       return (title, "square.grid.2x2")
     case .hub(let hub):
       return (hub.name, hub.isCompany ? "building.2" : "tag")

@@ -25,6 +25,8 @@ public struct TitleLogoSlot<Title: View>: View {
   /// slot first draws it, a cached one included (Sasha, 2026-11-30: the cached logo
   /// that paints on the first frame never showed the arrival at all).
   private let revealsWithBlur: Bool
+  /// The name does not wait long for the logo (`TitleLogoSession.nameGrace`): the title page.
+  private let namesSoon: Bool
   private let onMarkChange: ((TitleLogoMark) -> Void)?
   private let onDeliveredLanguageChange: ((WorkerArtworkLanguageTag?) -> Void)?
   /// The slot is on the Home banner or on the page it opens into (`HeroFlight`).
@@ -42,6 +44,7 @@ public struct TitleLogoSlot<Title: View>: View {
     alignment: HorizontalAlignment = .leading,
     policy: TitleLogoPresentationPolicy = .whenResolved,
     revealsWithBlur: Bool = false,
+    namesSoon: Bool = false,
     flight: HeroFlightSpot? = nil,
     onMarkChange: ((TitleLogoMark) -> Void)? = nil,
     onDeliveredLanguageChange: ((WorkerArtworkLanguageTag?) -> Void)? = nil,
@@ -49,6 +52,7 @@ public struct TitleLogoSlot<Title: View>: View {
   ) {
     self.resolution = resolution
     self.revealsWithBlur = revealsWithBlur
+    self.namesSoon = namesSoon
     self.flight = flight
     self.maxWidth = maxWidth
     self.maxHeight = maxHeight
@@ -130,6 +134,7 @@ public struct TitleLogoSlot<Title: View>: View {
     }
     .onAppear {
       session.setResolution(resolution)
+      if namesSoon { session.showName(after: TitleLogoSession.nameGrace) }
       onMarkChange?(mark)
       publishDeliveredLanguage()
     }

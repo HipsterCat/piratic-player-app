@@ -30,6 +30,9 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   /// soap4.me's own id of a film (`movieId` on its card), what the viewer's own soap4.me
   /// account plays it by (`Soap4meAccountClient.moviePlayback`).
   public var soap4meMovieID: Int? = nil
+  /// The same of a series (`sid`): the card plays by it while soap4.me's own answer about the
+  /// title is older than the series there (`TitleMetadata.soap4meID`).
+  public var soap4meSeriesID: Int? = nil
   /// The url is a search for the title, on the service or in a search engine (no page known):
   /// not a copy to play.
   public var isSearchLink = false
@@ -51,7 +54,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     self.tvos = tvos
   }
 
-  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, search }
+  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, sid, search }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,6 +69,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     url = (try? c.decodeIfPresent(String.self, forKey: .url)).flatMap { $0 }.flatMap(URL.init(string:))
     tvos = (try? c.decodeIfPresent(String.self, forKey: .tvos)).flatMap { $0 }.flatMap(URL.init(string:))
     soap4meMovieID = (try? c.decodeIfPresent(Int.self, forKey: .movieId)).flatMap { $0 }
+    soap4meSeriesID = (try? c.decodeIfPresent(Int.self, forKey: .sid)).flatMap { $0 }
     isSearchLink = (try? c.decodeIfPresent(Bool.self, forKey: .search)).flatMap { $0 } ?? false
   }
 }
@@ -152,8 +156,8 @@ public final class WhereToWatchClient: Sendable {
   /// nor the worker's edge cache serves the old one (2: Russian services first, own logos;
   /// 3: Sasha's marks for every Russian service, Rutube and VK Видео in the list;
   /// 4: TVOE by name and year for titles newer than our cards; 5: pages set by hand on Kinogo
-  /// and the like, searches told from pages).
-  private static let version = URLQueryItem(name: "v", value: "5")
+  /// and the like, searches told from pages; 6: soap4.me's own ids).
+  private static let version = URLQueryItem(name: "v", value: "6")
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -202,6 +206,7 @@ public final class WhereToWatchClient: Sendable {
     var copy = WatchOffer(provider: offer.provider, kinds: offer.kinds, countries: offer.countries,
                           price: offer.price, url: url, tvos: offer.tvos)
     copy.soap4meMovieID = offer.soap4meMovieID
+    copy.soap4meSeriesID = offer.soap4meSeriesID
     copy.isSearchLink = isSearch
     return copy
   }

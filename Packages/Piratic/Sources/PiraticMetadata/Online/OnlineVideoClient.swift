@@ -56,6 +56,9 @@ public struct OnlineStream: Sendable, Equatable {
   public let lines: Int?
   /// Headers every request of the stream needs (VK's files answer 400 without its Referer).
   public let headers: [String: String]
+  /// VK's best MP4, for a download: the system fetches a stream in the background without
+  /// the headers above.
+  public var file: URL?
 }
 
 /// A film uploaded whole to VK Видео and Rutube, as the worker found it (`GET /v1/online/film`,
@@ -131,7 +134,7 @@ public enum OnlineVideo: Sendable, Equatable {
 public enum OnlineVideoClient {
   static let vkAPI = URL(string: "https://api.vkvideo.ru/method")!
   static let vkVersion = "5.264"
-  static let vkHeaders = ["Origin": "https://vkvideo.ru", "Referer": "https://vkvideo.ru/"]
+  public static let vkHeaders = ["Origin": "https://vkvideo.ru", "Referer": "https://vkvideo.ru/"]
 
   /// The series' episodes on VK Видео and Rutube; nil when the worker didn't answer.
   public static func episodes(base: URL, title: String, original: String?, year: Int?,
@@ -263,10 +266,10 @@ public enum OnlineVideoClient {
       return (lines, url)
     }.sorted { $0.lines > $1.lines }
     if let hls = (files["hls"] as? String).flatMap(URL.init(string:)) {
-      return OnlineStream(url: hls, isHLS: true, lines: mp4.first?.lines, headers: vkHeaders)
+      return OnlineStream(url: hls, isHLS: true, lines: mp4.first?.lines, headers: vkHeaders, file: mp4.first?.url)
     }
     guard let best = mp4.first else { return nil }
-    return OnlineStream(url: best.url, isHLS: false, lines: best.lines, headers: vkHeaders)
+    return OnlineStream(url: best.url, isHLS: false, lines: best.lines, headers: vkHeaders, file: best.url)
   }
 
   private static func form(_ fields: [String: String]) -> Data {

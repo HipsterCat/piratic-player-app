@@ -58,7 +58,7 @@ extension PlaybackResolver {
   var currentServerIDs: MediaServerIDs? {
     guard let identity else { return nil }
     let ids = externalMetadata.catalogIDs
-    return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? ids["imdb"],
+    return MediaServerIDs(imdb: identity.imdb ?? externalMetadata.linkedIMDb ?? externalMetadata.tmdbIMDb ?? ids["imdb"],
                           linkedTMDB: identity.linkedTMDB, tmdb: externalMetadata.tmdbId,
                           tvdb: ids["tvdb"].flatMap(Int.init), plex: externalMetadata.plexID, isSeries: identity.isSeries)
   }
@@ -207,6 +207,8 @@ extension PlaybackResolver {
   func serverPlay(_ sourceID: String, season: Int? = nil, episode: Int? = nil,
                   file: MediaServerCopy? = nil) async -> ServerPlayOutcome {
     if let file { MediaServerPicks.shared.record(file, for: titleID) }
+    // A file picked by hand is that file; without a pick the copy on the device is it.
+    if file == nil, let kept = downloadedCopy(from: sourceID, season: season, episode: episode) { return .play(kept) }
     let first = await openOnServer(sourceID, season: season, episode: episode)
     guard case .failed(let failure) = first, failure.reason == .noFile else { return first }
     // Opened by what was known of the server: the file was added anew, or the episode is new.

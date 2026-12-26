@@ -1699,6 +1699,7 @@ private struct HeroTitleMark: View {
   }
 
   var body: some View {
+    let _ = ShownCards.shared.note(card)
     let alignment: HorizontalAlignment = isCompact ? .center : .leading
     // Carrying the country, the caption keeps its own width, as the title page's does:
     // capped to the logo it wrapped at « · США».

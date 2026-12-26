@@ -12,8 +12,12 @@ public struct LoadingIndicatorView: View {
 
   private let delay: Duration
   private let takesFocus: Bool
+  private let isOverDark: Bool
 
   @State private var isVisible: Bool = false
+#if !os(tvOS)
+  @Environment(\.colorScheme) private var colorScheme
+#endif
 #if os(tvOS)
   @FocusState private var holdsRemoteFocus: Bool
 #endif
@@ -21,8 +25,10 @@ public struct LoadingIndicatorView: View {
   /// - Parameter delay: how long the screen stays empty before the spinner appears.
   /// - Parameter takesFocus: tvOS: hold the remote's focus while loading, which a pushed page
   ///   needs for Menu to go back. False on a tab's root, where the focus is in the tab bar.
-  public init(delay: Duration = .milliseconds(300), takesFocus: Bool = true) {
+  /// - Parameter isOverDark: a dark page in any theme: white, not the theme's text colour.
+  public init(delay: Duration = .milliseconds(300), takesFocus: Bool = true, isOverDark: Bool = false) {
     self.delay = delay
+    self.isOverDark = isOverDark
     self.takesFocus = takesFocus
   }
 
@@ -37,7 +43,8 @@ public struct LoadingIndicatorView: View {
 #endif
       ProgressView()
 #if !os(tvOS)
-        .tint(Color.Piratic.text)
+        .tint(isOverDark ? .white : Color.Piratic.text)
+        .environment(\.colorScheme, isOverDark ? .dark : colorScheme)
 #endif
         .controlSize(.large)
         .opacity(isVisible ? 1 : 0)

@@ -649,6 +649,13 @@ public struct ScoreSummaryCardContent: View {
 #endif
   }
 
+  /// On the TV the card lies on the picture's own colours, where tertiary fell to 1.8:1.
+#if os(tvOS)
+  private static let scaleStyle = HierarchicalShapeStyle.secondary
+#else
+  private static let scaleStyle = HierarchicalShapeStyle.tertiary
+#endif
+
   private func sourceRow(_ row: ScoreSummary.Row) -> some View {
     let hovered = hoveredRow == row.id
     return GridRow {
@@ -659,7 +666,7 @@ public struct ScoreSummaryCardContent: View {
           .foregroundStyle(hovered || !row.faint ? Color.primary : Color.secondary)
         if let scale = row.scale {
           Text(verbatim: " \(scale)")
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Self.scaleStyle)
         }
       }
       .frame(width: M.valueColumn, height: M.line, alignment: .leading)

@@ -6531,6 +6531,57 @@
         }
       }
     },
+    "Downloads_FromFormat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download from %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать из %@"
+          }
+        }
+      }
+    },
+    "Downloads_FromKinopub" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download from Kinopub"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать с Кинопаба"
+          }
+        }
+      }
+    },
+    "Downloads_FromMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download From"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать из"
+          }
+        }
+      }
+    },
     "Downloads_GroupBySeries" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6816,6 +6867,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дата выхода"
+          }
+        }
+      }
+    },
+    "Downloads_Source_Relay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Plex is only reachable through its slow relay. Download on the same network as the server."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш Plex сейчас доступен только через медленный канал. Скачайте в одной сети с сервером."
           }
         }
       }
@@ -24387,23 +24455,6 @@
           "stringUnit" : {
             "state" : "needs_review",
             "value" : "Нет результатов"
-          }
-        }
-      }
-    },
-    "No skip timings" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No skip timings"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет меток пропуска"
           }
         }
       }

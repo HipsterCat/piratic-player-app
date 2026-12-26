@@ -95,6 +95,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   public let id: String
   public let title: String
   public let systemImage: String?
+  /// A colour picture in the app's assets instead of the symbol; it keeps its colours under focus.
+  public let picture: String?
   /// When set, the chip is a pull-down: Select opens the system menu (`UIButton.menu`
   /// shown as the primary action) and a pick reports the option's id.
   public let menu: Menu?
@@ -224,6 +226,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   public init(id: String,
               title: String,
               systemImage: String? = nil,
+              picture: String? = nil,
               menu: Menu? = nil,
               isActive: Bool = false,
               isEnabled: Bool = true,
@@ -234,6 +237,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     self.id = id
     self.title = title
     self.systemImage = systemImage
+    self.picture = picture
     self.menu = menu
     self.isActive = isActive
     self.isEnabled = isEnabled
