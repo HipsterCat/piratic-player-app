@@ -631,6 +631,11 @@ struct ChannelTile: View {
 
   private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
 
+  private static let aspect: CGFloat = 16 / 9
+
+  /// The picture's height on a card this wide, for a rail's arrows (`BlockRail`).
+  static func artworkHeight(width: CGFloat) -> CGFloat { width / aspect }
+
   /// The episode cards' corner (`MediaCardView.artworkShape`).
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
 
@@ -666,7 +671,7 @@ struct ChannelTile: View {
   private var artwork: some View {
     Self.shape
       .fill(plate)
-      .aspectRatio(16 / 9, contentMode: .fit)
+      .aspectRatio(Self.aspect, contentMode: .fit)
       .overlay { picture }
       .overlay(alignment: .topLeading) {
         if onAir?.isLiveBroadcast == true {

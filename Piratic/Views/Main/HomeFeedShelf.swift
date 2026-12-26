@@ -131,16 +131,19 @@ struct HomeFeedShelf: View {
         .pageMarginPadding(fallback: metrics.inset)
       switch feed?.places[row.id] {
       case .services(let services):
-        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                  artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(service: $0).frame(width: cardWidth) }
         }
       case .streaming(let services):
-        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+        BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                  artworkHeight: CollectionTileArt.height(width: cardWidth)) {
           ForEach(services) { HomePlaceCard(streaming: $0).frame(width: cardWidth) }
         }
       case .channels(let channels):
         TimelineView(.everyMinute) { context in
-          BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never) {
+          BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
+                    artworkHeight: ChannelTile.artworkHeight(width: cardWidth)) {
             ForEach(channels) { channel in
               Button {
                 navigationState.push(.livePlayer(channel, token: UUID()))
@@ -156,7 +159,8 @@ struct HomeFeedShelf: View {
           }
         }
       case .studios(let hubs):
-        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never) {
+        BlockRail(inset: metrics.inset, spacing: MediaItemCastSection.spacing, snapLimit: .never,
+                  artworkHeight: CompanyTile.artworkHeight(width: studioWidth)) {
           ForEach(hubs, id: \.key) { HomeStudioCard(hub: $0).frame(width: studioWidth) }
         }
       case .people(let people):

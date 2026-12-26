@@ -266,11 +266,15 @@ public struct CollectionTileArt: View {
 
   /// The episode cards' corner, so the page reads as one family with «Продолжить» and TV.
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
+  private static let aspect: CGFloat = 16 / 9
+
+  /// The picture's height on a card this wide, for a rail's arrows (`BlockRail`).
+  public static func height(width: CGFloat) -> CGFloat { width / aspect }
 
   public var body: some View {
     Self.shape
       .fill(.fill.quaternary)
-      .aspectRatio(16 / 9, contentMode: .fit)
+      .aspectRatio(Self.aspect, contentMode: .fit)
       .overlay {
         if let cover {
           coverView(cover)

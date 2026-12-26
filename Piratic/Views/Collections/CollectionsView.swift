@@ -24,6 +24,8 @@ import PiraticMetadata
 struct CollectionsView: View {
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.mediaNavigation) private var mediaNavigation
+  /// A shelf card as laid out: its picture's height comes from it, for the paging arrows.
+  @State private var railCardWidth: CGFloat?
   @StateObject private var model: CollectionsModel
   @AppStorage(CollectionsLayout.storageKey) private var layout = CollectionsLayout.cards
   @AppStorage(CollectionsGrouping.storageKey) private var groupsByCategory = false
@@ -221,11 +223,13 @@ struct CollectionsView: View {
                 SectionHeader(title: title, count: section.collections.count.formatted())
                   .pageMarginPadding(fallback: Self.horizontalInset)
               }
-              BlockRail(inset: Self.horizontalInset, spacing: Self.cardSpacing) {
+              BlockRail(inset: Self.horizontalInset, spacing: Self.cardSpacing,
+                        artworkHeight: railCardWidth.map(CollectionTileArt.height(width:))) {
                 ForEach(section.collections) { collection in
                   card(for: collection)
                     .containerRelativeFrame(.horizontal, count: Self.railCount,
                                             span: Self.railSpan, spacing: Self.cardSpacing)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { railCardWidth = $0 }
                 }
               }
             }
