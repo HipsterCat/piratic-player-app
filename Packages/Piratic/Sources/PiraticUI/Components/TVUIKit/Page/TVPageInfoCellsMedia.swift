@@ -175,6 +175,10 @@ final class TVPageCompanyCell: UICollectionViewCell {
   private var mark: CompanyMark?
   private var task: Task<Void, Never>?
   private var drawnSize: CGSize = .zero
+  /// From the moment focus comes until the logo is back at rest.
+  private var isLifted = false
+  /// A logo that came while its name was lifted.
+  private var awaitsRest = false
 
   static func insets(artHeight: CGFloat = artHeight) -> NSDirectionalEdgeInsets {
     let room = TVHIGGrid.focusRoom(cardHeight: artHeight)
@@ -190,7 +194,9 @@ final class TVPageCompanyCell: UICollectionViewCell {
     logoView.masksFocusEffectToContents = true
     captionView.alpha = 0
     contentView.addSubview(logoView)
-    contentView.addSubview(captionView)
+    // Over the logo's focus shadow, which greys the words (as in `TVUIKitMediaItemCell`).
+    addSubview(captionView)
+    captionView.layer.zPosition = 1
     isAccessibilityElement = true
     accessibilityTraits = .button
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: Self, _) in cell.draw() }
@@ -203,10 +209,15 @@ final class TVPageCompanyCell: UICollectionViewCell {
   func configure(_ company: TVPageInfoCard.Company) {
     accessibilityIdentifier = "piratic.company.\(company.id)"
     accessibilityLabel = [company.name, company.kind].compactMap { $0 }.joined(separator: ", ")
-    guard company != self.company else { return }
+    guard company != self.company else {
+      // A logo that did not come is asked for again.
+      if mark == nil, task == nil, let logo = company.logo { load(logo) }
+      return
+    }
     task?.cancel()
     task = nil
     self.company = company
+    awaitsRest = false
     mark = company.logo.flatMap { Artwork.cachedCompanyMark(for: $0) }
     captionView.configure(title: company.name, detail: nil, lines: 1,
                           category: TVPageCellMetrics.contentSizeCategory)
@@ -223,9 +234,14 @@ final class TVPageCompanyCell: UICollectionViewCell {
       self.task = nil
       guard let mark else { return }
       self.mark = mark
-      UIView.transition(with: self.logoView, duration: 0.25,
-                        options: [.transitionCrossDissolve, .allowUserInteraction]) { self.draw() }
+      // Not under focus: the name stays until it is back at rest (`show`).
+      if self.isLifted { self.awaitsRest = true } else { self.fadeIn() }
     }
+  }
+
+  private func fadeIn() {
+    UIView.transition(with: logoView, duration: 0.25,
+                      options: [.transitionCrossDissolve, .allowUserInteraction]) { self.draw() }
   }
 
   /// The logo, or the name in its place, in the page's ink.
@@ -237,10 +253,11 @@ final class TVPageCompanyCell: UICollectionViewCell {
     if let mark {
       let image = mark.uiImage
       let fitted = CompanyMarkProcessor.balancedSize(
-        aspectRatio: image.size.width / max(image.size.height, 1), coverage: mark.coverage, in: box.size)
+        aspectRatio: image.size.width / max(image.size.height, 1),
+        coverage: mark.isStencil ? mark.coverage : CompanyMarkProcessor.evenCoverage, in: box.size)
       let frame = CGRect(x: (size.width - fitted.width) / 2, y: (size.height - fitted.height) / 2,
                          width: fitted.width, height: fitted.height)
-      logoView.image = TVUIKitTileArtwork.render(size: size) { context in
+      show(TVUIKitTileArtwork.render(size: size) { context in
         context.interpolationQuality = .high
         if mark.isStencil {
           image.withTintColor(ink, renderingMode: .alwaysOriginal).draw(in: frame)
@@ -248,15 +265,25 @@ final class TVPageCompanyCell: UICollectionViewCell {
           UIBezierPath(roundedRect: frame, cornerRadius: Self.pictureCornerRadius).addClip()
           image.draw(in: frame)
         }
-      }
+      })
       captionView.isHidden = false
     } else {
       let (text, frame, isWhole) = Self.name(company.name, in: box, ink: ink)
-      logoView.image = TVUIKitTileArtwork.render(size: size) { _ in
+      show(TVUIKitTileArtwork.render(size: size) { _ in
         text.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
-      }
+      })
       captionView.isHidden = isWhole
     }
+  }
+
+  /// The system keeps the focus shadow of the first picture it lifted: a logo that came after its
+  /// name had focus stood on the shadow of the words. Asked for the mask anew, it makes another;
+  /// asked while the picture is lifted, it leaves a grey card round it.
+  private func show(_ picture: UIImage) {
+    guard !isLifted else { return logoView.image = picture }
+    logoView.masksFocusEffectToContents = false
+    logoView.image = picture
+    logoView.masksFocusEffectToContents = true
   }
 
   /// The name on two lines at most, smaller when a word or the whole does not fit.
@@ -309,7 +336,17 @@ final class TVPageCompanyCell: UICollectionViewCell {
 
   override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
     super.didUpdateFocus(in: context, with: coordinator)
-    captionView.setFocused(context.nextFocusedView === self, drop: focusDrop, reveals: true, in: coordinator)
+    let isNext = context.nextFocusedView === self
+    if isNext { isLifted = true }
+    captionView.setFocused(isNext, drop: focusDrop, reveals: true, in: coordinator)
+    coordinator.addCoordinatedAnimations(nil) { [weak self] in
+      guard let self, !self.isFocused else { return }
+      self.isLifted = false
+      if self.awaitsRest {
+        self.awaitsRest = false
+        self.fadeIn()
+      }
+    }
   }
 
   override func prepareForReuse() {
