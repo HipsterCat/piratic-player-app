@@ -10,6 +10,7 @@
 import XCTest
 import SwiftData
 import KinoPubBackend
+import PiraticMetadata
 @testable import Piratic
 
 final class LocalWatchProgressStoreTests: XCTestCase {
@@ -233,6 +234,32 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertEqual(item.seasons?[0].episodes.map(\.isWatched), [true, false, false])
     XCTAssertEqual(item.seasons?[0].episodes.map(\.watching.time), [2_400, 0, 0], "the unfinished point stays out")
     XCTAssertFalse(store.layFinishedEpisodes(over: &item), "nothing left to change")
+  }
+
+  /// Watched from another source on TMDB's page: the place comes along to Кинопаб's page of
+  /// the title, and neither goes back nor undoes what was done here since.
+  @MainActor
+  func testPlacesFromTMDBsPageGoOnHere() throws {
+    let store = LocalWatchProgressStore(container: container)
+    let official = (1...3).map {
+      EpisodeSchedule(episodeNumber: $0, seasonNumber: 1, name: nil, runtime: 40, still: nil)
+    }
+    func place(_ episode: Int, _ position: Double, of duration: Double = 2_400, ago: TimeInterval) -> ExternalTitleProgress.Place {
+      .init(season: 1, episode: episode, watch: WatchProgress(position: position, duration: duration),
+            date: Date(timeIntervalSinceNow: -ago))
+    }
+    let item = try series()
+    let places = [place(1, 1, of: 1, ago: 200), place(2, 600, ago: 100)]
+    let carried = try XCTUnwrap(MediaItemModel.carrying(places, into: item, official: official, store: store))
+    XCTAssertEqual(carried.seasons?[0].episodes.map(\.isWatched), [true, false, false])
+    XCTAssertEqual(carried.seasons?[0].episodes[1].watching.time, 600)
+    XCTAssertEqual(store.record(itemID: seriesID, season: 1, episode: 2)?.position, 600)
+    XCTAssertNil(MediaItemModel.carrying(places, into: carried, official: official, store: store), "already here")
+    XCTAssertNil(MediaItemModel.carrying([place(2, 12, ago: 0)], into: carried, official: official, store: store),
+                 "Кинопаб is further on")
+
+    store.recordUnwatched(mediaId: seriesID, duration: 2_400, season: 1, episode: 2)
+    XCTAssertNil(MediaItemModel.carrying([places[1]], into: item, official: official, store: store), "marked as new since")
   }
 
   /// A mark kino.pub refused is taken back: the copy no longer opens past the episode, and

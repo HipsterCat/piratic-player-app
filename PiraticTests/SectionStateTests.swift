@@ -235,6 +235,7 @@ final class SectionStateTests: XCTestCase {
     TitlePageTwins.shared.note(route: external, page: 128098)
     defer { TitlePageTwins.shared.note(route: external, page: nil) }
     XCTAssertEqual(Route.detailsById(external).detailsItemID, 128098)
+    XCTAssertEqual(TitlePageTwins.shared.externalID(showing: 128098), external)
     XCTAssertEqual(Route.detailsById(external).backdrop, Route.detailsById(128098).backdrop)
 
     let cache = MediaItemModelCache()

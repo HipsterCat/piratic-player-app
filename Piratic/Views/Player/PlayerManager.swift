@@ -5184,10 +5184,24 @@ enum ExternalTitleProgress {
     return WatchProgress(position: row[0], duration: row[1])
   }
 
-  /// Whether anything of the title was played on this device.
-  static func hasPlace(titleID: Int, defaults: UserDefaults = .standard) -> Bool {
+  /// A place kept here: the episode in the official numbering (0 and 0 for a film).
+  struct Place: Equatable {
+    let season: Int
+    let episode: Int
+    let watch: WatchProgress
+    let date: Date
+  }
+
+  /// Everything of the title played on this device.
+  static func places(titleID: Int, defaults: UserDefaults = .standard) -> [Place] {
     let prefix = "\(titleID)-"
-    return (defaults.dictionary(forKey: key) ?? [:]).keys.contains { $0.hasPrefix(prefix) }
+    return (defaults.dictionary(forKey: key) as? [String: [Double]] ?? [:]).compactMap { name, row in
+      guard name.hasPrefix(prefix), row.count >= 3 else { return nil }
+      let numbers = name.dropFirst(prefix.count).split(separator: "-").compactMap { Int($0) }
+      guard numbers.count == 2 else { return nil }
+      return Place(season: numbers[0], episode: numbers[1], watch: WatchProgress(position: row[0], duration: row[1]),
+                   date: Date(timeIntervalSince1970: row[2]))
+    }
   }
 
   struct Last: Equatable {
