@@ -220,7 +220,7 @@ final class SettingsCloudSync {
   /// iCloud sent something, or was given `firstAnswerWait` to.
   @ObservationIgnored private var cloudAnswered = false
   @ObservationIgnored private var firstAnswer: Task<Void, Never>?
-  private static let firstAnswerWait: Duration = .seconds(60)
+  private static let firstAnswerWait: Swift.Duration = .seconds(60)
   @ObservationIgnored private var started = false
 
   init(defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier,
