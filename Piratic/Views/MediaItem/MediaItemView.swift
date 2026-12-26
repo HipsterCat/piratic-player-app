@@ -1541,6 +1541,7 @@ struct MediaItemView: View {
         guard let probe = whereToWatchRowProbe else { return }
         let season = probe.episode?.season, episode = probe.episode?.episode
         itemModel.resolver.probeServers(season: season, episode: episode)
+        itemModel.loadKinoPubCopy()
         // A film's are asked as they come in (`probeLampacFilm`).
         if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
       }
@@ -3285,11 +3286,23 @@ struct MediaItemView: View {
   }
 
   private var whereToWatchRowKinoPubFacts: TitlePlaybackFacts? {
-    guard !itemModel.isExternal else { return nil }
+    if itemModel.isExternal { return kinoPubCopyFacts }
     if let (_, episode) = itemModel.hero.mediaItem.primaryEpisode { return kinoPubFacts(of: episode) }
     guard !itemModel.hero.mediaItem.isSeriesTitle else { return nil }
     return TitlePlaybackFacts(mediaItem: itemModel.hero.mediaItem, metadata: itemModel.hero.externalMetadata,
                               runtime: nil, ratings: [])
+  }
+
+  /// The same on a page opened without Кинопаб, from its own card of the title. Nil until it
+  /// has answered (`loadKinoPubCopy`).
+  private var kinoPubCopyFacts: TitlePlaybackFacts? {
+    if itemModel.hero.mediaItem.isSeriesTitle {
+      guard let next = whereToWatchRowEpisode,
+            case .found(let episode)? = itemModel.kinoPubCopyEpisode(season: next.season, episode: next.episode) else { return nil }
+      return kinoPubFacts(of: episode)
+    }
+    guard case .found(let film)? = itemModel.playback.kinoPubCopy else { return nil }
+    return TitlePlaybackFacts(mediaItem: film, metadata: itemModel.hero.externalMetadata, runtime: nil, ratings: [])
   }
 
   /// Whom to ask for those cards; again as another source or episode comes in. Not before the
@@ -3298,12 +3311,14 @@ struct MediaItemView: View {
     guard itemModel.playback.watchOffers != nil || !itemModel.resolver.serverTitles.isEmpty else { return nil }
     let episode = whereToWatchRowEpisode
     if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
-    return WhereToWatchRowProbe(episode: episode, servers: itemModel.resolver.serverTitles,
+    return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
+                                servers: itemModel.resolver.serverTitles,
                                 modules: itemModel.resolver.lampacBalancers.map(\.id))
   }
 
   private struct WhereToWatchRowProbe: Hashable {
     let episode: EpisodeNumbers?
+    let kinoPubID: Int?
     let servers: [MediaServerTitle]
     let modules: [String]
   }

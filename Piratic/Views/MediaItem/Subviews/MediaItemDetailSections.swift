@@ -8548,7 +8548,7 @@ struct MediaItemWhereToWatchSection: View {
     case .kinoPub(let entry):
       KinoPubWatchCard(entry: entry, facts: facts)
     case .kinoPubCatalog(let id):
-      KinoPubConnectCard(kinopubID: id)
+      KinoPubConnectCard(kinopubID: id, facts: facts)
     case .server(let offer):
       WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
     case .offer(let offer):
@@ -9984,6 +9984,7 @@ private struct KinoPubWatchCard: View {
 /// page of the title, where Play plays it.
 private struct KinoPubConnectCard: View {
   let kinopubID: Int
+  var facts: TitlePlaybackFacts? = nil
   @EnvironmentObject private var authState: AuthState
   @Environment(NavigationState.self) private var navigationState
   @State private var isHovered = false
@@ -9999,7 +10000,7 @@ private struct KinoPubConnectCard: View {
       }
     } label: {
       KinoPubWatchLabel(line: connected ? WatchOfferText.kind(.flatrate) : "WatchOffer_SignInNeeded".localized,
-                        glyph: "chevron.forward", isHovered: isHovered)
+                        facts: connected ? facts : nil, glyph: "chevron.forward", isHovered: isHovered)
     }
     .buttonStyle(CardPressStyle())
     .onHover { inside in
