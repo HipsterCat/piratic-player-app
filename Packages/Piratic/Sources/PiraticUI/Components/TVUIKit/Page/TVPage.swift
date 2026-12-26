@@ -30,6 +30,8 @@ public struct TVPage: View {
   /// before the remote gets there.
   public let onNearBottom: (() -> Void)?
   public let contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
+  /// The menu of a `.media` still, by its id.
+  public let mediaMenuProvider: ((Int) -> [MediaCardContextEntry])?
   /// The hero's Play (`TVPageSection.hero`). Its Details is `onSelect` with a `.feature`.
   public let onPlay: ((MediaCard) -> Void)?
   /// The hero's Bookmark menu for a title; nil hides the button.
@@ -79,6 +81,7 @@ public struct TVPage: View {
               onNearEnd: ((TVPageSection) -> Void)? = nil,
               onNearBottom: (() -> Void)? = nil,
               contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])? = nil,
+              mediaMenuProvider: ((Int) -> [MediaCardContextEntry])? = nil,
               onPlay: ((MediaCard) -> Void)? = nil,
               heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])? = nil,
               onRetry: (() -> Void)? = nil,
@@ -102,6 +105,7 @@ public struct TVPage: View {
     self.onNearEnd = onNearEnd
     self.onNearBottom = onNearBottom
     self.contextMenuProvider = contextMenuProvider
+    self.mediaMenuProvider = mediaMenuProvider
     self.onPlay = onPlay
     self.heroBookmarkEntries = heroBookmarkEntries
     self.onRetry = onRetry
@@ -133,6 +137,7 @@ public struct TVPage: View {
       onNearEnd: onNearEnd,
       onNearBottom: onNearBottom,
       contextMenuProvider: contextMenuProvider,
+      mediaMenuProvider: mediaMenuProvider,
       onPlay: onPlay,
       heroBookmarkEntries: heroBookmarkEntries,
       onRetry: onRetry,
@@ -194,6 +199,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   let onNearEnd: ((TVPageSection) -> Void)?
   let onNearBottom: (() -> Void)?
   let contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
+  let mediaMenuProvider: ((Int) -> [MediaCardContextEntry])?
   let onPlay: ((MediaCard) -> Void)?
   let heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
   let onRetry: (() -> Void)?
@@ -257,6 +263,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.onNearEnd = onNearEnd
     controller.onNearBottom = onNearBottom
     controller.contextMenuProvider = contextMenuProvider
+    controller.mediaMenuProvider = mediaMenuProvider
     controller.titleImageRoute = titleImageRoute
     controller.heroVideo = heroVideo
     controller.railVideo = railVideo

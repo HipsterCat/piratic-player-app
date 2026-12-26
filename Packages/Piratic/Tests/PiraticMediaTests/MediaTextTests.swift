@@ -305,6 +305,9 @@ final class MediaTextTests: XCTestCase {
     XCTAssertEqual(HistoryPeriod.previous30Days.title(language: .en, calendar: calendar), "Previous 30 Days")
     XCTAssertEqual(HistoryPeriod.month(11).title(language: .ru, calendar: calendar), "Ноябрь")
     XCTAssertEqual(HistoryPeriod.month(11).title(language: .en, calendar: calendar), "November")
+    var hebrew = Calendar(identifier: .hebrew)
+    hebrew.timeZone = calendar.timeZone
+    XCTAssertEqual(HistoryPeriod.month(1).title(language: .en, calendar: hebrew), "Tishri")
     XCTAssertEqual(HistoryPeriod.year(2025).title(language: .ru, calendar: calendar), "2025")
     XCTAssertEqual(HistoryPeriod.today.eventStyle, .time)
     XCTAssertEqual(HistoryPeriod.previous7Days.eventStyle, .weekdayAndTime)
