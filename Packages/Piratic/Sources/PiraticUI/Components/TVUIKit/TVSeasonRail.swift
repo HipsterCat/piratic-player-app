@@ -455,6 +455,12 @@ public final class TVSeasonRailController: UIViewController {
     } else {
       newZone = .outside
     }
+    if !showsTabs, let title = tabsView.cellForItem(at: IndexPath(item: 0, section: 0)) {
+      let cell = newZone == .rail ? context.nextFocusedView as? TVUIKitMediaItemCell : nil
+      coordinator.addCoordinatedAnimations {
+        title.contentView.transform = cell.map { TVShelfTitle.transform(title: title, cell: $0) } ?? .identity
+      }
+    }
     guard newZone != zone else { return }
     zone = newZone
     // The engine's first search can pass through a cell on the way to the hero.
@@ -590,6 +596,7 @@ final class TVSeasonTitleCell: UICollectionViewCell {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   func configure(title: String, font: UIFont) {
+    contentView.transform = .identity
     label.text = title
     label.font = font
     isAccessibilityElement = true

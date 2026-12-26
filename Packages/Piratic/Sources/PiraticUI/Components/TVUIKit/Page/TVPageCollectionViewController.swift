@@ -23,6 +23,27 @@ import UIKit
 import PiraticLogging
 import PiraticMetadata
 
+/// TVUIKit gives wide cells a focused frame and poster lockups a focused
+/// envelope. Only the title above that horizontal span follows the lift.
+@MainActor
+enum TVShelfTitle {
+  static func transform(title: UIView, cell: UICollectionViewCell, topInset: CGFloat = 0) -> CGAffineTransform {
+    guard !title.bounds.isEmpty, !UIAccessibility.isReduceMotionEnabled else { return .identity }
+    let guide = (cell.contentView as? TVMediaItemContentView)?.focusedFrameGuide.layoutFrame
+    let frame: CGRect
+    let lift: CGFloat
+    if let guide, !guide.isEmpty {
+      frame = cell.contentView.convert(guide, to: title)
+      lift = max(0, -guide.minY)
+    } else {
+      frame = cell.convert(cell.bounds, to: title)
+      lift = topInset > 0 ? topInset : TVHIGGrid.focusRoom(cardHeight: cell.bounds.height)
+    }
+    guard frame.maxX > title.bounds.minX, frame.minX < title.bounds.maxX else { return .identity }
+    return CGAffineTransform(translationX: 0, y: -lift)
+  }
+}
+
 /// What the page says about itself while it has nothing (or nothing yet) to show.
 public enum TVPageStatus: Equatable {
   case content
@@ -612,8 +633,8 @@ public final class TVPageCollectionViewController: UIViewController {
        first.frame.minY == top, sections.indices.contains(path.section), sections[path.section].title != nil,
        let header = collectionView.layoutAttributesForSupplementaryElement(
          ofKind: TVPageLayout.headerKind, at: IndexPath(item: 0, section: path.section)) {
-      // Raised over the lifted card while the row has focus.
-      top = min(top, header.frame.minY + headerDodge(for: path.section).ty)
+      // Include the lift only for a card under the title.
+      top = min(top, header.frame.minY + headerDodge(for: path).ty)
     }
     let inset = collectionView.adjustedContentInset.top
     return max(min(target, top - inset), -inset)
@@ -714,8 +735,7 @@ public final class TVPageCollectionViewController: UIViewController {
 
   // MARK: - Row title dodge
 
-  /// Which section holds focus, so a header dequeued while scrolling back starts in
-  /// the right place.
+  /// Section holding focus while the first real posters arrive.
   private var focusedSectionIndex: Int?
 
   /// Live overscan inset. Hosts that already sit inside the safe area report 0 here
@@ -751,23 +771,21 @@ public final class TVPageCollectionViewController: UIViewController {
                                      at: IndexPath(item: 0, section: section))
   }
 
-  /// The focused card grows upward by its lift; a *rail* title moves up by the same
-  /// amount so the two never touch — the small nudge the system rows have. A grid
-  /// header stays put: it is the page's title (and, on Library, the filter pills),
-  /// not a row label dodging a lockup.
-  private func headerDodge(for section: Int) -> CGAffineTransform {
-    guard sections.indices.contains(section) else { return .identity }
-    let target = sections[section]
-    guard target.flow != .grid else { return .identity }
-    guard target.kind != .chip, target.kind != .masthead, target.kind != .banner,
-          target.kind != .hero, target.kind != .strip, target.kind != .infoCard else { return .identity }
-    let contentWidth = max(collectionView.bounds.width - resolvedSideInset * 2, 1)
-    let art = TVHIGGrid.resolve(columns: target.columns, contentWidth: contentWidth).cardWidth
-    let recipe = TVPageCellMetrics.recipe(kind: target.kind, artWidth: art, caption: target.caption)
-    let lift = recipe.artInsets.top > 0
-      ? recipe.artInsets.top
-      : TVHIGGrid.focusRoom(cardHeight: recipe.itemSize.height)
-    return CGAffineTransform(translationX: 0, y: -lift)
+  /// Compare in the title's coordinates: orthogonal scrolling changes which card
+  /// sits under the text. The trailing controls stay in their original focus frames.
+  private func headerDodge(for path: IndexPath) -> CGAffineTransform {
+    guard sections.indices.contains(path.section),
+          let header = header(at: path.section) as? TVPageHeaderView,
+          let cell = collectionView.cellForItem(at: path) else { return .identity }
+    let target = sections[path.section]
+    guard target.flow == .rail, path.item % max(target.rows, 1) == 0 else { return .identity }
+    switch target.kind {
+    case .poster, .square, .still, .person, .card: break
+    default: return .identity
+    }
+    let inset = (cell as? TVPageLockupPosterCell)?.focusLift
+      ?? (target.kind == .card ? TVPageCellMetrics.cardRecipe(itemSize: cell.bounds.size).artInsets.top : 0)
+    return TVShelfTitle.transform(title: header.titles, cell: cell, topInset: inset)
   }
 
   /// Where each strip's group titles stand, by section index and item: a row that has
@@ -1105,9 +1123,7 @@ public final class TVPageCollectionViewController: UIViewController {
       view.onChipOption = { [weak self] chip, option in self?.onChipOption?(chip, option) }
       view.onChipSelection = { [weak self] chip, selection in self?.onChipSelection?(chip, selection) }
       if DebugLaunch.layoutDebug { view.backgroundColor = UIColor.systemGreen.withAlphaComponent(0.3) }
-      view.transform = indexPath.section == self.focusedSectionIndex
-        ? self.headerDodge(for: indexPath.section)
-        : .identity
+      view.titles.transform = .identity
       self.updateFocusGuides(of: view, section: indexPath.section)
     }
 
@@ -1468,6 +1484,10 @@ public final class TVPageCollectionViewController: UIViewController {
   public func collectionView(_ collectionView: UICollectionView, willDisplaySupplementaryView view: UICollectionReusableView,
                              forElementKind elementKind: String, at indexPath: IndexPath) {
     guard let header = view as? TVPageHeaderView else { return }
+    if let path = focusedPath, path.section == indexPath.section {
+      header.layoutIfNeeded()
+      header.titles.transform = headerDodge(for: path)
+    }
     setOverPicture(header, foot: heroBackdrop.opaqueFoot(in: collectionView), animated: false)
   }
 
@@ -2556,10 +2576,10 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     coordinator.addCoordinatedAnimations({ [weak self] in
       guard let self, !menuOverRow else { return }
       if let previousSection, previousSection != nextSection {
-        self.header(at: previousSection)?.transform = .identity
+        (self.header(at: previousSection) as? TVPageHeaderView)?.titles.transform = .identity
       }
-      if let nextSection {
-        self.header(at: nextSection)?.transform = self.headerDodge(for: nextSection)
+      if let nextSection, let header = self.header(at: nextSection) as? TVPageHeaderView {
+        header.titles.transform = resolved.map { self.headerDodge(for: $0) } ?? .identity
       }
       // A strip's titles are cells, one per group: the group holding focus lifts its own.
       if let previous = context.previouslyFocusedIndexPath, previous.section != resolved?.section {
