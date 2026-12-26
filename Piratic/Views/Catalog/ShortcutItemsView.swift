@@ -659,7 +659,7 @@ struct ContinueWatchingListView: View {
   private var tvSections: [TVPageSection] {
     let header = TVPageSection.masthead(id: "continue-header",
                                         TVPageMasthead(style: .collection, title: "Continue Watching".localized))
-    let columns = MainView.continueWatchingColumns
+    let columns = MainView.stillColumns
     guard !cards.isEmpty else {
       return isLoading
         ? [header, .placeholder(id: "continue", title: nil, kind: .still, columns: columns, flow: .grid)]

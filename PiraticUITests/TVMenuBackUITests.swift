@@ -81,11 +81,16 @@ final class TVMenuBackUITests: XCTestCase {
       let grid = app.collectionViews[page.id]
       XCTAssertTrue(grid.waitForExistence(timeout: 30), "\(page.name) never opened")
       Thread.sleep(forTimeInterval: 2)
+      let focused = grid.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+      let start = grid.cells[focused.identifier].firstMatch
       for _ in 0..<3 {
         XCUIRemote.shared.press(.down)
         Thread.sleep(forTimeInterval: 0.8)
       }
       try shoot(app, name: "pushed-\(page.name)-deep")
+      // On the top row Menu always went back: the test says nothing from there.
+      XCTAssertTrue(focused.exists && (!start.exists || start.frame.maxY <= focused.frame.minY),
+                    "\(page.name): focus is not below the first row\n\(focusDescription(app))")
       XCUIRemote.shared.press(.menu)
       XCTAssertTrue(grid.waitForNonExistence(timeout: 4),
                     "\(page.name): one Menu did not go back\n\(focusDescription(app))")
