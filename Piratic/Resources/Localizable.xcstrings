@@ -37,6 +37,76 @@
         }
       }
     },
+    "Download Pulse" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать Pulse"
+          }
+        }
+      }
+    },
+    "Open in Pulse" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в Pulse"
+          }
+        }
+      }
+    },
+    "Prepare log" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовить журнал"
+          }
+        }
+      }
+    },
+    "Requests are read in the Pulse app on a Mac." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросы читают в приложении Pulse на Mac."
+          }
+        }
+      }
+    },
+    "Requests are read in the Pulse app." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросы читают в приложении Pulse."
+          }
+        }
+      }
+    },
+    "Requests are read in the Pulse app. It is not on this Mac yet." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запросы читают в приложении Pulse. На этом Mac его пока нет."
+          }
+        }
+      }
+    },
+    "Show in Finder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать в Finder"
+          }
+        }
+      }
+    },
     "TVPoster.badge" : {
       "extractionState" : "manual",
       "localizations" : {
