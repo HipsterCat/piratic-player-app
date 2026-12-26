@@ -235,7 +235,7 @@ struct CatalogHubView: View {
 
   private var titlesHeader: some View {
     VStack(alignment: .leading, spacing: 10) {
-      SectionHeader(hub.kind == .network ? "Series" : "Search_Titles", count: titlesCount)
+      SectionHeader(hub.showsSeriesAlone ? "Series" : "Search_Titles", count: titlesCount)
         .contentTransition(.numericText())
         .cardGridMargins(inset)
       ScrollView(.horizontal, showsIndicators: false) {
@@ -590,7 +590,7 @@ struct CatalogHubView: View {
     let about = [hub.kindTitleKey.localized, model.place].compactMap { $0 }.map { TVPageFact(value: $0) }
     return TVPageMasthead(style: .collection,
                           title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "),
-                          actions: topic.map { [.follow(isFollowed: follows.contains($0.id))] } ?? [],
+                          actions: topic.map { [.follow(isFollowed: follows.contains($0))] } ?? [],
                           companyLogoURL: logo,
                           facts: about + CollectionCounts.facts(total: model.total))
   }

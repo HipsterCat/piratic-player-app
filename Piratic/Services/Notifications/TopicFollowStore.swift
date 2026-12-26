@@ -24,6 +24,8 @@ struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
 
   var kind: Kind
   var tmdbID: Int
+  /// The company id of a network that is a studio too (`CatalogHub.studioKey`).
+  var studioID: Int?
   var name: String
   /// A face or a logo.
   var pictureURL: URL?
@@ -34,9 +36,17 @@ struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
   /// `person/31`, `company/11461`.
   var id: String { "\(kind.rawValue)/\(tmdbID)" }
 
-  init(kind: Kind, tmdbID: Int, name: String, pictureURL: URL? = nil) {
+  /// Its own and the studio's it is as well: a follow made on either page is this company's.
+  var ids: Set<String> {
+    var ids: Set = [id]
+    if let studioID { ids.insert("\(Kind.company.rawValue)/\(studioID)") }
+    return ids
+  }
+
+  init(kind: Kind, tmdbID: Int, name: String, studioID: Int? = nil, pictureURL: URL? = nil) {
     self.kind = kind
     self.tmdbID = tmdbID
+    self.studioID = studioID
     self.name = name
     self.pictureURL = pictureURL
   }
@@ -45,7 +55,7 @@ struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
   init?(hub: CatalogHub, logoURL: URL? = nil) {
     guard let id = hub.tmdbID else { return nil }
     self.init(kind: hub.kind == .network ? .network : .company, tmdbID: id, name: hub.name,
-              pictureURL: logoURL ?? hub.logoURL)
+              studioID: hub.studioKey.flatMap(Int.init), pictureURL: logoURL ?? hub.logoURL)
   }
 
   /// Nil for a person TMDB does not know: nothing would tell what they are in next.
@@ -58,7 +68,8 @@ struct TopicFollow: Codable, Equatable, Identifiable, Sendable {
     switch kind {
     case .person: nil
     case .company: CatalogHub(kind: .company, key: String(tmdbID), name: name, logoURL: pictureURL)
-    case .network: CatalogHub(kind: .network, key: String(tmdbID), name: name, logoURL: pictureURL)
+    case .network: CatalogHub(kind: .network, key: String(tmdbID), name: name,
+                              studioKey: studioID.map(String.init), logoURL: pictureURL)
     }
   }
 
@@ -101,20 +112,25 @@ final class TopicFollowStore: ObservableObject {
     records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }
   }
 
-  func contains(_ id: String) -> Bool {
-    records[id].map { !$0.removed } ?? false
+  func contains(_ topic: TopicFollow) -> Bool { !current(topic).isEmpty }
+
+  /// What it is followed as: one record, or two where a company was followed as a studio and
+  /// as a network before the two were one here.
+  func current(_ topic: TopicFollow) -> [TopicFollow] {
+    follows.filter { !$0.ids.isDisjoint(with: topic.ids) }
   }
 
   /// Followed if it was not, unfollowed if it was. Returns whether it is followed now.
   @discardableResult
   func toggle(_ topic: TopicFollow, now: Date = Date()) -> Bool {
-    let follows = !contains(topic.id)
-    var next = topic
-    next.changedAt = now
-    next.removed = !follows
-    records[topic.id] = next
+    let followed = current(topic)
+    for var next in followed.isEmpty ? [topic] : followed {
+      next.changedAt = now
+      next.removed = !followed.isEmpty
+      records[next.id] = next
+    }
     persist()
-    return follows
+    return followed.isEmpty
   }
 
   /// The Settings switch (`SettingsCloudSync.setEnabled`).
@@ -246,11 +262,13 @@ enum TopicFollowCheck {
     }
     guard let client = metadata.catalogTitles else { return nil }
     var out: [Release] = []
+    // A series a network both made and showed is in two lists.
+    var seen = Set<String>()
     for list in hub.recent(days: window) {
       guard let page = await client.tmdbListPage(list.path) else { return nil }
       out += page.titles.filter(\.hasPoster).compactMap { title in
         title.releaseDate.map { Release(key: title.key, title: title.title, day: $0) }
-      }
+      }.filter { seen.insert($0.key).inserted }
     }
     return out
   }

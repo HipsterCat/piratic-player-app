@@ -21,21 +21,27 @@ struct CatalogHub: Hashable, Sendable {
   /// a theme (`TitleTagWord.id`), a country's ISO 3166 code.
   let key: String
   let name: String
+  /// TMDB's company id of a network that is a studio too: its page has both lists.
+  var studioKey: String?
   var emoji: String?
   var logoURL: URL?
 
-  static func == (a: CatalogHub, b: CatalogHub) -> Bool { a.kind == b.kind && a.key == b.key }
+  static func == (a: CatalogHub, b: CatalogHub) -> Bool { 
+    a.kind == b.kind && a.key == b.key && a.studioKey == b.studioKey
+  }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine(kind)
     hasher.combine(key)
+    hasher.combine(studioKey)
   }
 
   // MARK: Making one
 
-  init(kind: Kind, key: String, name: String, emoji: String? = nil, logoURL: URL? = nil) {
+  init(kind: Kind, key: String, name: String, studioKey: String? = nil, emoji: String? = nil, logoURL: URL? = nil) {
     self.kind = kind
     self.key = key
+    self.studioKey = studioKey
     self.name = name
     self.emoji = emoji
     self.logoURL = logoURL
@@ -43,8 +49,14 @@ struct CatalogHub: Hashable, Sendable {
 
   /// Nil for a company TMDB gave no id for: there is no list to open.
   init?(company: ProductionCompany, isNetwork: Bool) {
-    guard let id = company.tmdbID else { return nil }
-    self.init(kind: isNetwork ? .network : .company, key: String(id), name: company.name, logoURL: company.logoURL)
+    if let id = company.tmdbID {
+      self.init(kind: isNetwork ? .network : .company, key: String(id), name: company.name,
+                studioKey: company.studioID.map(String.init), logoURL: company.logoURL)
+    } else if let id = company.studioID {
+      self.init(kind: .company, key: String(id), name: company.name, logoURL: company.logoURL)
+    } else {
+      return nil
+    }
   }
 
   /// Nil for a genre TMDB files nothing under: there is no list to open.
@@ -87,7 +99,7 @@ struct CatalogHub: Hashable, Sendable {
   var kindTitleKey: String {
     switch kind {
     case .company: "InfoSheet_Studio"
-    case .network: "SeasonInfo_Network"
+    case .network: showsSeriesAlone ? "SeasonInfo_Network" : "Hub_NetworkAndStudio"
     case .genre: "Genre"
     case .theme: "Hub_Theme"
     case .country: "Country"
@@ -96,6 +108,9 @@ struct CatalogHub: Hashable, Sendable {
 
   /// It has a logo and can be followed; the others open with a picture.
   var isCompany: Bool { kind == .company || kind == .network }
+
+  /// A network shows no films; one that is a studio too has made some.
+  var showsSeriesAlone: Bool { kind == .network && studioKey == nil }
 
   var tmdbID: Int? { isCompany ? Int(key) : nil }
 
@@ -199,16 +214,17 @@ struct CatalogHub: Hashable, Sendable {
     var seen = Set<String>()
     let genres = wanted.filter { seen.insert($0).inserted }.compactMap { Self.genreQuery($0, isSeries: isSeries) }
     if !picked.isEmpty, genres.isEmpty { return [] }
-    var own: [(String, String)] = []
+    var owns: [[(String, String)]] = []
     switch kind {
-    case .company: own = [("with_companies", key)]
+    case .company: owns = [[("with_companies", key)]]
     case .network:
-      guard isSeries else { return [] }
-      own = [("with_networks", key)]
-    case .country: own = [("with_origin_country", key)]
+      // TMDB joins the two by «and», so what it showed and what it made are lists apart.
+      if isSeries { owns.append([("with_networks", key)]) }
+      if let studioKey { owns.append([("with_companies", studioKey)]) }
+    case .country: owns = [[("with_origin_country", key)]]
     case .theme:
       let ids = Int(key).flatMap(TitleTagVocabulary.word(id:))?.keywordIDs.map(String.init) ?? [key]
-      own = [("with_keywords", ids.joined(separator: "%7C"))]
+      owns = [[("with_keywords", ids.joined(separator: "%7C"))]]
     case .genre:
       guard let genre = Self.genreQuery(key, isSeries: isSeries) else { return [] }
       if genres.isEmpty { return [genre.parameters] }
@@ -218,12 +234,14 @@ struct CatalogHub: Hashable, Sendable {
         return GenreQuery(id: ids.joined(separator: ","), language: language).parameters
       })
     }
-    if genres.isEmpty { return [own] }
+    if genres.isEmpty { return owns }
     // Anime is animation in Japanese, so it cannot stand in an «or» with the rest.
     let plain = genres.filter { $0.language == nil }
-    var out = genres.filter { $0.language != nil }.map { own + $0.parameters }
-    if !plain.isEmpty { out.append(own + [("with_genres", plain.map(\.id).joined(separator: "%7C"))]) }
-    return Self.unique(out)
+    return Self.unique(owns.flatMap { own in
+      var out = genres.filter { $0.language != nil }.map { own + $0.parameters }
+      if !plain.isEmpty { out.append(own + [("with_genres", plain.map(\.id).joined(separator: "%7C"))]) }
+      return out
+    })
   }
 
   private static func unique(_ sets: [[(String, String)]]) -> [[(String, String)]] {

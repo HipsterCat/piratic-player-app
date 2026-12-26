@@ -67,7 +67,7 @@ that scrolls as one**:
 | --- | --- | --- |
 | 1 | Ratings | one card per rating source, and a card that counts the reviews |
 | 2 | Cast & Crew | one row of person cards, the ones search draws, the role under each name |
-| 3 | Companies | networks, then studios: logos alone, borderless, balanced by eye, the name in one line under the focused one (Sasha, 2026-12-26); one without a logo is its name; Select opens the company's page |
+| 3 | Companies | networks, then studios: logos alone, borderless, balanced by eye, the name in one line under the focused one (Sasha, 2026-12-26); one without a logo is its name; Select opens the company's page; one that is both network and studio stands once, on every device (Sasha, 2026-12-26) |
 | 4 | Similar: same actors \| this director \| by genre | one heading over up to three groups of ten Home posters, under subheadings |
 | 5 | Stills \| Facts | a mosaic that opens the gallery · trivia cards |
 | 6 | Collections | one Home poster row per collection this title is in |

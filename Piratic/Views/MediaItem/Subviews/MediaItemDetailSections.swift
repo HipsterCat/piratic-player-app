@@ -7857,7 +7857,8 @@ struct MediaItemSynopsisPopupContent: View {
     }
     // Who it is on (a series' networks: Netflix, HBO) or who made it (a film's studios),
     // as TMDB names them (Sasha, 2026-12-06: the sheet should carry what we know).
-    let companies = metadata.productionCompanies
+    let all = TitleCompany.companies(metadata, isSeries: item.isEpisodic)
+    let companies = item.isEpisodic ? all.filter(\.isNetwork).map(\.company) : metadata.productionCompanies
     if !companies.isEmpty {
       let key = item.isEpisodic
         ? (companies.count == 1 ? "SeasonInfo_Network" : "SeasonInfo_Networks")
@@ -7868,8 +7869,7 @@ struct MediaItemSynopsisPopupContent: View {
     // Central, MTV Entertainment Studios, South Park Studios…; Sasha, 2026-12-07). A film's
     // are the row above already.
     if item.isEpisodic {
-      let networkNames = Set(companies.map(\.name))
-      let studios = metadata.studios.filter { !networkNames.contains($0.name) }
+      let studios = all.filter { !$0.isNetwork }.map(\.company)
       if !studios.isEmpty {
         rows.append(Fact(studios.count == 1 ? "InfoSheet_Studio" : "Studios",
                          studios.map(\.name).joined(separator: ", "), companies: studios))

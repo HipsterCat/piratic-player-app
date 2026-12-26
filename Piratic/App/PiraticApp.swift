@@ -452,14 +452,16 @@ struct PiraticApp: App {
           tmdbPersonId: tmdbID))]
       }
       // `-PIRATICOpenHub "company|11461|Bad Robot"`: a studio's, a network's, a genre's, a
-      // theme's or a country's page (`CatalogHub`), as a tag of a title page opens it.
+      // theme's or a country's page (`CatalogHub`), as a tag of a title page opens it. A network
+      // that is a studio too: `"network|49|HBO|3268"`.
       .task(id: authState.userState) {
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICOpenHub") else { return }
         let parts = raw.split(separator: "|").map(String.init)
         guard parts.count >= 3, let kind = CatalogHub.Kind(rawValue: parts[0]) else { return }
         navigation.selectBrowseTab(.home)
         navigation.mainRoutes = [.hub(CatalogHub(kind: kind, key: parts[1], name: parts[2],
-                                                 emoji: parts.count > 3 ? parts[3] : nil))]
+                                                 studioKey: kind == .network && parts.count > 3 ? parts[3] : nil,
+                                                 emoji: kind != .network && parts.count > 3 ? parts[3] : nil))]
       }
       // `-PIRATICPerfWalk auto|<id>,<id>…|movie/<tmdb>,tv/<tmdb>…` (the last signed out too,
       // for a simulator): opens title pages one after another and logs

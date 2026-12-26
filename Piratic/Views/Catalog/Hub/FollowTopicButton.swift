@@ -17,13 +17,14 @@ struct FollowTopicButton: View {
   @ObservedObject private var store = TopicFollowStore.shared
 
   var body: some View {
-    let isFollowed = store.contains(topic.id)
+    let isFollowed = store.contains(topic)
     Button {
+      let current = store.current(topic)
       if store.toggle(topic) {
         NotificationPermission.shared.requestInContext()
         Task { await TopicFollowCheck.seed(topic) }
       } else {
-        TopicFollowCheck.forget(topic)
+        for record in current { TopicFollowCheck.forget(record) }
       }
     } label: {
       Label(isFollowed ? "Tracking" : "Track", systemImage: isFollowed ? "checkmark" : "plus")
@@ -96,7 +97,8 @@ struct FollowedTopicsRails: View {
           ForEach(companies) { topic in
             if let hub = topic.hub {
               NavigationLink(value: Route.hub(hub)) {
-                CompanyTile(company: ProductionCompany(name: topic.name, logoURL: topic.pictureURL),
+                CompanyTile(company: ProductionCompany(name: topic.name, logoURL: topic.pictureURL,
+                                                       studioID: topic.studioID),
                             isNetwork: topic.kind == .network)
               }
               .buttonStyle(CardPressStyle())

@@ -434,7 +434,7 @@ enum MediaItemTVSections {
       .info(.company(TVPageInfoCard.Company(
         id: ID.companyPrefix + item.id,
         name: item.company.name,
-        kind: (item.isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio").localized,
+        kind: TitleCompany.kindKey(item.company, isNetwork: item.isNetwork).localized,
         logo: item.company.logoURL)))
     }
     return [.strip(id: "companies", title: "MediaItem_Companies".localized,

@@ -609,7 +609,7 @@ struct PersonItemsView: View {
   private var topic: TopicFollow? { TopicFollow(person: resolvedPerson, photoURL: personMetadata.photo) }
 
   private var followButton: TVPageChip? {
-    topic.map { .follow(isFollowed: follows.contains($0.id)) }
+    topic.map { .follow(isFollowed: follows.contains($0)) }
   }
 
   private func toggleFollow() {
