@@ -37,8 +37,14 @@ enum VersionSourceMemory {
     VersionSourceStore.shared.recordVoice(voice, for: titleID)
   }
 
+  private static let downloadPrefix = "download-"
+
+  /// The `sourceKey` of a copy of this source's video kept on the device.
+  static func downloadKey(_ sourceID: String) -> String { downloadPrefix + sourceID }
+
   /// The «Выберите версию» row id of another source's video, from its `sourceKey`.
   static func id(forSourceKey key: String) -> String? {
+    if key.hasPrefix(downloadPrefix) { return String(key.dropFirst(downloadPrefix.count)) }
     if key.hasPrefix("filmix") { return "filmix" }
     if key.hasPrefix("soap4me") { return "soap4me" }
     if key.hasPrefix("plex-") { return "plex" }

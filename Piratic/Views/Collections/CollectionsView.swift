@@ -569,7 +569,7 @@ enum CollectionCounts {
     var facts: [TVPageFact] = []
     func add(_ count: Int?, _ symbol: String, _ value: (Int) -> String, _ spoken: (Int) -> String) {
       guard let count, count > 0 else { return }
-      facts.append(TVPageFact(symbol: .system(symbol), value: value(count), spoken: spoken(count)))
+      facts.append(TVPageFact(symbol: symbol, value: value(count), spoken: spoken(count)))
     }
     add(total, "film.stack", { $0.formatted() }, titles)
     add(views, "eyes", { CompactCountFormat.views($0) }) { "\($0.formatted()) \("MediaItem_CatalogViews".localized)" }
@@ -578,16 +578,9 @@ enum CollectionCounts {
     return facts
   }
 
-  /// A list's numbers and who made it: Trakt's mark before a Trakt author's name. The service is
-  /// not named otherwise (Sasha, 2026-12-25).
+  /// A list's numbers. Neither its source nor its author (Sasha, 2026-12-26).
   static func facts(_ list: CatalogTitlesClient.ListEntry, total: Int? = nil) -> [TVPageFact] {
-    var facts = facts(total: list.count ?? total, watchers: list.watchers, views: list.views, likes: list.likes)
-    if let author = list.subtitle, !author.isEmpty {
-      let isTrakt = list.source == "trakt"
-      facts.append(TVPageFact(symbol: isTrakt ? .mark("trakt_line") : .system("person.fill"), value: author,
-                              spoken: isTrakt && author != "Trakt" ? "\(author), Trakt" : author))
-    }
-    return facts
+    facts(total: list.count ?? total, watchers: list.watchers, views: list.views, likes: list.likes)
   }
 #endif
 

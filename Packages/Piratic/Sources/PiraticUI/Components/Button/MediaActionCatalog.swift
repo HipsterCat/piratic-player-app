@@ -253,6 +253,8 @@ public enum MediaActionCatalog {
       // Follow is known at once too (the device's own list), so it stands before Trailer.
       if context.showsFollow { row.append(follow(for: context)) }
       if context.showsTrailer { row.append(trailer(for: context)) }
+      // Last, for the same reason: a source to download from is found later still.
+      if let download = download(for: context) { row.append(download) }
 #endif
       return row
     }

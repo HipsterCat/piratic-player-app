@@ -643,6 +643,10 @@ struct MediaItemView: View {
               bellToolbarButton
             }
           }
+          // Once a source is known to have the title: a bar item that starts empty stays empty.
+          if barCarriesDownload, itemModel.downloadPhase != nil {
+            HeroDownloadToolbarItem(phase: itemModel.heroPhase) { downloadToolbarButton }
+          }
           ToolbarItem(placement: .primaryAction) {
             externalOverflowMenu
           }
@@ -1052,7 +1056,7 @@ struct MediaItemView: View {
   @ViewBuilder
   private var downloadToolbarButton: some View {
     if let phase = itemModel.downloadPhase {
-      let isSeries = itemModel.hero.mediaItem.isSeries && !(itemModel.hero.mediaItem.seasons ?? []).isEmpty
+      let isSeries = opensDownloadSheet
       if phase == .downloaded, !isSeries {
         Menu {
           Button(role: .destructive) {
@@ -1075,6 +1079,11 @@ struct MediaItemView: View {
           }
         } label: {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
+        }
+        .contextMenu {
+          if !isSeries, phase == .idle {
+            DownloadFromMenu(model: itemModel) { itemModel.startCurrentDownload(from: $0) }
+          }
         }
       }
     }
@@ -1429,7 +1438,7 @@ struct MediaItemView: View {
                             // starts at once.
                             onDownload: { downloadPressed() },
                             onPauseDownload: {
-                              if itemModel.hero.mediaItem.isSeries { showsDownloadSheet = true }
+                              if opensDownloadSheet { showsDownloadSheet = true }
                               else { itemModel.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
@@ -1437,6 +1446,8 @@ struct MediaItemView: View {
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
                             onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
+                            downloadSources: itemModel.downloadSources,
+                            onDownloadFrom: { itemModel.startCurrentDownload(from: $0) },
                             onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
                             onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
@@ -1647,9 +1658,13 @@ struct MediaItemView: View {
 #endif
   }
 
+  private var opensDownloadSheet: Bool {
+    itemModel.hero.mediaItem.isSeriesTitle && !itemModel.downloadSeasons.isEmpty
+  }
+
   /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
   private func downloadPressed() {
-    if itemModel.hero.mediaItem.isSeries, !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
+    if opensDownloadSheet {
       showsDownloadSheet = true
     } else {
       itemModel.startCurrentDownload()
@@ -1975,6 +1990,8 @@ struct MediaItemView: View {
                     onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
                       itemModel.downloadEpisode(episode, in: season)
                     },
+                    downloadSources: itemModel.downloadSources,
+                    onDownloadEpisodeFrom: { itemModel.downloadEpisode($0, in: $1, from: $2) },
                     seasonPosters: { [itemModel] number in
                       await itemModel.seasonPosters(number)
                     },
@@ -3132,6 +3149,11 @@ struct MediaItemView: View {
     _ = ExternalPlaybackChanges.shared.revision
     var sources: [ConnectedSource] = []
     let isSeries = itemModel.hero.mediaItem.isSeriesTitle
+    let kept = itemModel.downloadedVideos
+    // A film on the device plays from it, whether its source answers or not.
+    if !isSeries, let film = kept.first, let id = VersionSourceMemory.id(forSourceKey: film.sourceKey) {
+      return ConnectedSource(id: id, play: { showExternalPlayer(film) })
+    }
     for title in itemModel.resolver.serverTitles {
       let offer = WatchOffer.server(title.source.kind)
       let id = offer.provider.id
@@ -3154,6 +3176,19 @@ struct MediaItemView: View {
     } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
               itemModel.resolver.playsSoap4meInApp(offer) {
       sources.append(ConnectedSource(id: "soap4me", play: { playResolved(await resolveServiceInApp(offer)) }))
+    }
+    // No source answers: what of the series is on the device.
+    if isSeries, sources.isEmpty {
+      let videos = Dictionary(kept.compactMap { video in
+        video.officialEpisode.map { (Soap4meSource.episodeKey(season: $0.season, episode: $0.episode), video) }
+      }, uniquingKeysWith: { first, _ in first })
+      let last = ExternalTitleProgress.last(titleID: itemModel.hero.mediaItem.id)
+      if let next = PlaybackResolver.episodeToPlay(in: Array(videos.keys), last: last),
+         let video = videos[Soap4meSource.episodeKey(season: next.season, episode: next.episode)],
+         let id = VersionSourceMemory.id(forSourceKey: video.sourceKey) {
+        return ConnectedSource(id: id, episode: EpisodeNumbers(season: next.season, episode: next.episode),
+                               play: { showExternalPlayer(video) })
+      }
     }
     let last = VersionSourceMemory.last(for: itemModel.hero.mediaItem.id)
     return sources.first { $0.id == last } ?? sources.first

@@ -118,6 +118,28 @@ extension PlaybackResolver {
     return nil
   }
 
+  /// VK's own MP4 of the film or the episode, for a download.
+  func vkFile(season: Int?, episode: Int?) async -> SourceDownloads.Stream? {
+    guard let base = Self.workerBase, let appKey = Self.piraticAppKey else { return nil }
+    var video: OnlineVideo?
+    if let season, let episode {
+      video = onlineEpisodes?.vk.first { $0.season == season && $0.episode == episode }.map { .vk(owner: $0.owner, id: $0.id) }
+    } else {
+      video = (watchOffers ?? []).first { $0.provider.id == "vkvideo" }?.url.flatMap(OnlineVideo.init(page:))
+      if video == nil, let identity {
+        video = await OnlineVideoClient.film(
+          base: base, title: identity.title,
+          original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
+          year: identity.year > 0 ? identity.year : nil, runtime: identity.runtimeMinutes)?
+          .vk.map { .vk(owner: $0.owner, id: $0.id) }
+      }
+    }
+    guard case .vk(let owner, let id)? = video,
+          let stream = await OnlineVideoClient.vkStream(owner: owner, id: id, base: base, appKey: appKey),
+          let file = stream.file else { return nil }
+    return .init(url: file, isHLS: false, lines: stream.lines, headers: stream.headers)
+  }
+
   private func onlinePlay(_ video: OnlineVideo, season: Int? = nil, episode: Int? = nil,
                           checksStream: Bool = false) async -> ExternalVideo? {
     let stream: OnlineStream?

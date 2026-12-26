@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Кнопка «Назад» есть и у фильма, открытого сразу после запуска"],
+  "en": ["Back is there for a title opened right after launch, too"]
+}

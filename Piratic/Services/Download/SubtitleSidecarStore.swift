@@ -40,7 +40,7 @@ enum SubtitleSidecarStore {
           let (data, _) = try await URLSession.shared.data(from: remote)
           try data.write(to: local, options: .atomic)
         } catch {
-          Logger.app.error("[SUBS] failed \(remote.absoluteString): \(error)")
+          Logger.app.error("[SUBS] failed \(meta.source == nil ? "\(remote.absoluteString): \(error)" : "code \((error as NSError).code)")")
           updated.append(sub)
           continue
         }

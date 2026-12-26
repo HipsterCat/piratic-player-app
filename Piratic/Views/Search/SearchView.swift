@@ -1100,6 +1100,39 @@ struct SearchView: View {
 }
 
 #if os(tvOS)
+/// How a page of titles looks on Apple TV: the other devices' «Постеры» and «Список»
+/// (`MediaGridLayout`), and the horizontal cards Sasha asked for here (2026-12-25).
+enum TVTitlesLayout: String, CaseIterable {
+  case posters, wide, list
+
+  static let storageKey = "tv.titles.layout"
+
+  var titleKey: String {
+    switch self {
+    case .posters: MediaGridLayout.posters.titleKey
+    case .wide: MediaCardRailStyle.wide.titleKey
+    case .list: MediaGridLayout.list.titleKey
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .posters: MediaGridLayout.posters.systemImage
+    case .wide: MediaCardRailStyle.wide.systemImage
+    case .list: MediaGridLayout.list.systemImage
+    }
+  }
+
+  /// A row of the list is the search's wide card, two across.
+  var columns: Int {
+    switch self {
+    case .posters: 6
+    case .wide: 4
+    case .list: 2
+    }
+  }
+}
+
 /// The pull-downs above tvOS search results: type, genre, country, years, the other
 /// filters, and the sort at the trailing end. System `UIButton` menus
 /// (`TVPageChip.menu`); every pick is a `LibraryFilter` change. What the server applies
@@ -1150,59 +1183,72 @@ enum TVSearchFilters {
 
   // MARK: A list's page
 
-  static let works = "works", cardStyle = "cardStyle", hideWatched = "hideWatched"
+  static let works = "works", layout = "layout", hideWatched = "hideWatched"
   /// Shared by the pages of collections and studios.
-  static let cardStyleKey = "tv.titles.cardStyle", hidesWatchedKey = "tv.titles.hidesWatched"
+  static let hidesWatchedKey = "tv.titles.hidesWatched"
 
   /// The row over a collection's or a studio's titles, from the left (Sasha, 2026-12-25): the order
-  /// with its direction, films or series, the cards' shape, and hiding the watched.
+  /// with its direction, films or series, the look, and hiding the watched.
   /// `works`: nil where all are of one kind. `hidesWatched`: nil where nothing is watched.
   @MainActor
   static func titleControls<Catalog: FilterBarDriver>(catalog: Catalog, works: TVPageChip?,
-                                                      style: MediaCardRailStyle,
+                                                      layout: TVTitlesLayout,
                                                       hidesWatched: Bool?) -> TVPageSection {
     let order = TVPageChip(id: sort, title: catalog.sortLine(catalog.filter, separator: " ∙ "),
                            systemImage: "arrow.up.arrow.down", menu: sortMenu(catalog))
-    let shape = TVPageChip(
-      id: cardStyle, title: style.titleKey.localized, systemImage: style.systemImage,
-      menu: .init(options: MediaCardRailStyle.allCases.map {
+    // The picked look's icon without its name, as `LibraryViewOptionsMenu` on the Mac.
+    let look = TVPageChip(
+      id: Self.layout, title: "\("View Options".localized), \(layout.titleKey.localized)",
+      systemImage: layout.systemImage,
+      menu: .init(options: TVTitlesLayout.allCases.map {
         .init(id: $0.rawValue, title: $0.titleKey.localized, systemImage: $0.systemImage)
-      }, selectedID: style.rawValue))
+      }, selectedID: layout.rawValue),
+      showsTitle: false, showsChevron: true)
     // Last: it comes once something is watched, and moves none of the others.
     let watched = hidesWatched.map {
       // A checkmark while on, never filled: white without focus looked like a second focus.
       TVPageChip(id: hideWatched, title: "Downloads_HideWatched".localized, systemImage: $0 ? "checkmark" : "eye.slash")
     }
-    return .chips(id: "filters", title: nil, chips: [order, works, shape, watched].compactMap { $0 })
+    return .chips(id: "filters", title: nil, chips: [order, works, look, watched].compactMap { $0 })
   }
 
   /// Films, series or both, with how many of each where that is known.
   static func worksChip(_ picked: PersonFilmography.Kind?,
-                        count: ((PersonFilmography.Kind?) -> Int)? = nil) -> TVPageChip {
+                        count: (PersonFilmography.Kind?) -> Int?) -> TVPageChip {
     func title(_ kind: PersonFilmography.Kind?) -> String {
       let name = (kind?.titleKey ?? "All").localized
-      return count.map { "\(name) (\($0(kind).formatted()))" } ?? name
+      return count(kind).map { "\(name) (\($0.formatted()))" } ?? name
     }
     let kinds: [PersonFilmography.Kind?] = [nil, .movies, .series]
-    return TVPageChip(id: works, title: title(picked), systemImage: "movieclapper",
+    return TVPageChip(id: works, title: title(picked),
                       menu: .init(options: kinds.map { .init(id: $0?.rawValue ?? any, title: title($0)) },
                                   selectedID: picked?.rawValue ?? any),
                       isActive: picked != nil)
   }
 
-  /// The titles in the picked shape.
-  static func titleGrid(id: String, style: MediaCardRailStyle, loadsMore: Bool = false,
+  /// The titles in the picked look.
+  static func titleGrid(id: String, layout: TVTitlesLayout, loadsMore: Bool = false,
                         cards: [MediaCard]) -> TVPageSection {
-    guard style == .wide else {
-      return .posters(id: id, title: nil, flow: .grid, caption: .always, loadsMore: loadsMore, cards: cards)
+    switch layout {
+    case .posters:
+      .posters(id: id, title: nil, flow: .grid, caption: .always, loadsMore: loadsMore, cards: cards)
+    case .wide:
+      .stills(id: id, title: nil, columns: layout.columns, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
+              cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
+    case .list:
+      .cards(id: id, title: nil, columns: layout.columns, flow: .grid, loadsMore: loadsMore,
+             items: cards.map(TVPageItem.card))
     }
-    return .stills(id: id, title: nil, columns: 4, flow: .grid, caption: .alwaysWithPart, loadsMore: loadsMore,
-                   cards: cards.map { $0.asWideTitleCard(tmdbKey: ExternalTitle(itemID: $0.itemID)?.tmdbKey) })
   }
 
-  /// The grid's skeleton, in the picked shape too.
-  static func titlePlaceholder(id: String, style: MediaCardRailStyle) -> TVPageSection {
-    .placeholder(id: id, title: nil, kind: style == .wide ? .still : .poster, columns: style == .wide ? 4 : 6, flow: .grid)
+  /// The grid's skeleton, in the picked look too.
+  static func titlePlaceholder(id: String, layout: TVTitlesLayout) -> TVPageSection {
+    let kind: TVPageCellKind = switch layout {
+    case .posters: .poster
+    case .wide: .still
+    case .list: .card
+    }
+    return .placeholder(id: id, title: nil, kind: kind, columns: layout.columns, flow: .grid)
   }
 
   /// The watched among `cards`, as this device and the account's other devices know them.
