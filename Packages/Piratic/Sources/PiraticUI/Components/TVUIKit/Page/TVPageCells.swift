@@ -868,14 +868,6 @@ final class TVPageChipCell: UICollectionViewCell {
 
 // MARK: - Wide card
 
-/// What search's wide cards and the detail page's info cards both wear on the system's
-/// platter: a quiet tint at rest on the card view's floating content view (so it moves
-/// with it), and nothing under focus, so the system's white shows through.
-enum TVPagePlatter {
-  static let restingFill = UIColor.label.withAlphaComponent(0.1) // REPLACE WITH SYSTEM BACKGROUND COLORS
-  static let cornerRadius: CGFloat = 12
-}
-
 /// A `TVCardView` — the system's floating platter, the UIKit side of SwiftUI's `.card`
 /// button style — holding a thumbnail and up to three lines of text. The platter, its
 /// focus lift, tilt and white fill are the card view's; the cell fills the
@@ -887,6 +879,7 @@ enum TVPagePlatter {
 @MainActor
 final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource {
   private let cardView = TVCardView()
+  private let platterShadow = TVPagePlatterShadow()
   private let thumbnail = UIImageView()
   /// A person's photo or initials in a circle — a still image, like the poster
   /// thumbnail. Not a monogram content view: that lockup is focusable and lifts
@@ -924,15 +917,14 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
     // Focus stays on the cell. On the card itself a long press opened no menu: the collection
     // view was never asked for one.
     cardView.isUserInteractionEnabled = false
+    contentView.addSubview(platterShadow)
     contentView.addSubview(cardView)
 
     let host = cardView.contentView
     // The system platter (default `cardBackgroundColor`) is clear at rest in dark mode
-    // and white under focus. The rest tint is ours, on the floating content view so it
-    // moves with it, and it steps aside on focus to let the system's white through.
+    // and white under focus. The look at rest is ours (`TVPagePlatter`).
     // The content view clips to the platter's corners, which is what rounds the poster's
     // leading edge.
-    host.backgroundColor = TVPagePlatter.restingFill
     host.layer.cornerRadius = TVPagePlatter.cornerRadius
     host.layer.cornerCurve = .continuous
     host.clipsToBounds = true
@@ -994,10 +986,15 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    platterShadow.surround(cardView, in: bounds)
+  }
+
   /// Under an open menu the system lifts a picture of the focused card: the menu takes focus,
   /// and the live card's text would turn white on the still white platter.
   var contextMenuPreviewView: UIView? { cardView }
-  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius }
+  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius(of: cardView) }
 
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
     if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
@@ -1032,7 +1029,8 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
       let traits = focused ? UITraitCollection(userInterfaceStyle: .light) : traitCollection
       avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: Self.avatarDiameter, traits: traits)
     }
-    cardView.contentView.backgroundColor = focused ? .clear : TVPagePlatter.restingFill
+    TVPagePlatter.dress(cardView.contentView, focused: focused)
+    platterShadow.alpha = focused ? 0 : 1
     titleLabel.textColor = focused ? .black : .label
     let secondary = focused ? UIColor.black.withAlphaComponent(0.6) : .secondaryLabel
     originalLabel.textColor = secondary
@@ -1047,6 +1045,7 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
   /// ~500 wide whatever the frame). `TVPageCellMetrics` measured which content size
   /// puts the resting platter on the HIG column; the cell's frame is the envelope.
   func apply(recipe: TVPageCellRecipe) {
+    setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize
     }

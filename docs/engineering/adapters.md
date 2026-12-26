@@ -229,6 +229,19 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   adapter and the ladder still ends at the App Store's page. `TVServiceApp` holds the ids,
   schemes and which apps take links; `SKStoreProductViewController` does not exist on tvOS.
   Re-probe with each SDK.
+- **`TVFlatLookCorners`** (tvOS, with `DevicePower.drawsFlatLook`) — tvOS 26 keeps the look
+  without Liquid Glass on Apple TV HD (`AppleTV5,3`) and the first Apple TV 4K (`AppleTV6,2`).
+  There `TVPosterView` rounds a poster by 6 pt instead of 20, and a wide still can lose its
+  corners when focus leaves it; no API sets the radius or tells which look is drawn. So on
+  those two models the corners are cut into the picture itself, and the system's shadow follows
+  them. To see that look in the simulator, build with `UIDesignRequiresCompatibility` = YES in
+  Info.plist (never commit it) and run the first Apple TV 4K model; a plain build draws glass.
+  A picture with clear corners makes the system mask the focus highlight by it, and it builds
+  that mask before the art has its final size: `TVUIKitDeferredPosterView` turns
+  `adjustsImageWhenAncestorFocused` off and on once it has, or the highlight's edge shows
+  inside the card. Setting the layer's `cornerRadius` does nothing; with `masksToBounds` the
+  card no longer lifts.
+  Measured on tvOS 26.5, 2026-12-26. Drop it with the last tvOS those models run.
 - **`MacSearchDropDown`** (macOS, the sidebar's search field) — `.searchSuggestions` puts its
   list in the sidebar's column, and `NavigationSplitView` takes each row highlighted there, by
   the mouse too, for a new choice in the sidebar and pops the page's stack

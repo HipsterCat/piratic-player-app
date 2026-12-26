@@ -580,12 +580,32 @@ struct PersonItemsView: View {
   private var personMasthead: TVPageMasthead {
     TVPageMasthead(style: .person,
                    title: resolvedPerson.name,
+                   note: personMetadata.birthday.flatMap {
+                     PersonRoleLine.age(from: $0, to: personMetadata.deathday ?? Date())
+                   },
+                   originalTitle: originalName,
                    subtitle: roleTitle,
-                   details: lifeLines,
+                   details: [birthLine].compactMap { $0 },
                    biography: biography,
                    biographyMore: "Synopsis_More".localized,
                    portraits: photoCandidates.map { .init(url: $0, largeURL: Self.largePortraitURL($0)) },
                    actions: followButton.map { [$0] } ?? [])
+  }
+
+  /// «🇺🇸 New York City, NY · 6 июля 1946».
+  private var birthLine: String? {
+    let parts = [Birthplace.short(personMetadata.placeOfBirth),
+                 PersonRoleLine.dates(birthday: personMetadata.birthday, deathday: personMetadata.deathday)]
+      .compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+
+  /// Nil where the page's name is the original already: in English, and for a Russian.
+  private var originalName: String? {
+    guard let name = personMetadata.latinName,
+          name.localizedCaseInsensitiveCompare(resolvedPerson.name) != .orderedSame,
+          personMetadata.placeOfBirth?.localizedCaseInsensitiveContains("Russia") != true else { return nil }
+    return name
   }
 
   private var topic: TopicFollow? { TopicFollow(person: resolvedPerson, photoURL: personMetadata.photo) }
@@ -1073,8 +1093,8 @@ struct PersonItemsView: View {
   }
 
   /// What the person does, from TMDB's whole filmography: the department they are known
-  /// for first, then the others by how many titles, up to three («Актриса, Продюсер,
-  /// Режиссёр»). The acting word follows TMDB's gender. Without TMDB, the credit the
+  /// for first, then the others by how many titles, up to three («Актриса, продюсер,
+  /// режиссёр»). The acting word follows TMDB's gender. Without TMDB, the credit the
   /// page was opened from (Sasha, 2026-11-30).
   private var roleTitle: String {
     let roles = PersonRoleLine.roles(counts: personMetadata.roleCounts,
@@ -1088,8 +1108,7 @@ struct PersonItemsView: View {
       }
       return resolvedPerson.role.titleKey.localized
     }
-    return roles.map { PersonRoleLine.title($0, gender: personMetadata.gender) }
-      .joined(separator: ", ")
+    return PersonRoleLine.line(roles, gender: personMetadata.gender)
   }
 
   /// Born (with age), died, birthplace: «6 авг. 1962 · 64 года», «Ипох, Малайзия».

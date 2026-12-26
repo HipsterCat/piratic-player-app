@@ -265,7 +265,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
     // except that the tile stops going blank.
     if let hit = TVUIKitRemoteImage.cached(url: url, size: posterSize, mode: .fit),
        Self.isPortraitPoster(hit) {
-      posterView.image = hit
+      posterView.image = TVFlatLookCorners.poster(hit)
       placeholderPanel.isHidden = true
       ArtworkLog.servedFromMemory(url, by: "poster")
       return
@@ -284,7 +284,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
       await MainActor.run {
         guard let self, self.currentURL == url else { return }
         let usable = image.flatMap { Self.isPortraitPoster($0) ? $0 : nil }
-        self.posterView.image = usable
+        self.posterView.image = usable.map { TVFlatLookCorners.poster($0) }
         self.placeholderPanel.isHidden = usable != nil
       }
     }

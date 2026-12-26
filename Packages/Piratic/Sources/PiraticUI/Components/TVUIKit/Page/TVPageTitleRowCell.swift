@@ -17,6 +17,7 @@ import UIKit
 @MainActor
 final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource {
   private let cardView = TVCardView()
+  private let platterShadow = TVPagePlatterShadow()
   private let thumbnail = UIImageView()
   private let namesLabel = UILabel()
   private let factsLabel = UILabel()
@@ -45,6 +46,7 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
     // Focus stays on the cell, as in `TVPageWideCardCell`: on the card a long press opened
     // no menu.
     cardView.isUserInteractionEnabled = false
+    contentView.addSubview(platterShadow)
     contentView.addSubview(cardView)
 
     let host = cardView.contentView
@@ -92,8 +94,13 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    platterShadow.surround(cardView, in: bounds)
+  }
+
   var contextMenuPreviewView: UIView? { cardView }
-  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius }
+  var contextMenuPreviewCornerRadius: CGFloat { TVPagePlatter.cornerRadius(of: cardView) }
 
   override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
     if presses.contains(where: { $0.type == .playPause || $0.type == .select }) {
@@ -114,7 +121,8 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
 
   /// The focused platter is white in both appearances, so its text is black there.
   private func applyFocusColors(_ focused: Bool) {
-    cardView.contentView.backgroundColor = focused ? .clear : TVPagePlatter.restingFill
+    TVPagePlatter.dress(cardView.contentView, focused: focused)
+    platterShadow.alpha = focused ? 0 : 1
     let primary: UIColor = focused ? .black : .label
     let secondary: UIColor = focused ? UIColor.black.withAlphaComponent(0.6) : .secondaryLabel
     let font = UIFont.preferredFont(forTextStyle: .caption2)
@@ -137,6 +145,7 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
   }
 
   func apply(recipe: TVPageCellRecipe) {
+    setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize
     }

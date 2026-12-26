@@ -982,7 +982,7 @@ public final class TVPageCollectionViewController: UIViewController {
       case .tile(let tile)?:
         cell.configure(TVUIKitMediaItem(tile: tile), captionOnFocus: captionOnFocus)
       default:
-        cell.configure(TVUIKitMediaItem(id: id.hashValue, tint: UIColor(white: 0.16, alpha: 1)))
+        cell.configureSkeleton()
       }
     }
 
