@@ -2,6 +2,6 @@
   "date": "2026-12-26",
   "kind": "fixed",
   "platforms": ["tv"],
-  "ru": ["Портреты людей в поиске всегда круглые и стоят вровень с постерами"],
-  "en": ["Portraits of people in search are always round and line up with the posters"]
+  "ru": ["Портреты людей всегда круглые, а не квадратные"],
+  "en": ["Portraits of people are always round, never square"]
 }
