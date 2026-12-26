@@ -741,7 +741,7 @@ struct SidebarSettingsPane: View {
         Text(verbatim: title)
       } icon: {
         // Grey with its name and tick, not the tint of a row that can be switched.
-        Image(glyph: systemImage).foregroundStyle(.tertiary)
+        Image(glyph: systemImage).foregroundStyle(.primary)
           .frame(width: SettingsLeadingIcon.width, alignment: .center)
       }
     }
