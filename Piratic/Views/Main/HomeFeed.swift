@@ -303,6 +303,7 @@ final class HomeFeed {
   func whole(_ section: HomeSection, isGuest: Bool) async -> (places: Places, isWhole: Bool)? {
     guard let lookup = metadata.catalogTitles else { return nil }
     self.isGuest = isGuest
+    isSignedIn = !isGuest // Here a guest is who has no account, whether Кинопаб answers or not.
     switch section {
     case .services:
       return (.services(await services(lookup: lookup)), true)
