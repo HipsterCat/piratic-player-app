@@ -622,7 +622,8 @@ struct MainView: View {
       if let capsuleSection, row.id == HomeCatalog.continueWatchingRowID { result.append(capsuleSection) }
     }
 
-    if catalog.includesWatchNowExtras,
+    // Home has the channels in its feed, with what is on, and nothing under the feed.
+    if catalog.feed == nil, catalog.includesWatchNowExtras,
        catalog.activeHomeSections.contains(where: { $0.id == HomeCatalog.liveTVRowID }),
        !catalog.liveChannels.isEmpty {
       result.append(
