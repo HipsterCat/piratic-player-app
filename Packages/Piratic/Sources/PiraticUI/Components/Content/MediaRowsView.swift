@@ -218,6 +218,8 @@ public struct MediaCapsuleLink: View {
         .accessibilityHidden(true)
       Text(verbatim: capsule.title)
     }
+    // As tall with an emoji as with a picture, which is taller than the line of text.
+    .frame(minHeight: pictureHeight)
     // Its own width in a rail; wrapped where a page's line is narrower (large text).
     .fixedSize(horizontal: false, vertical: true)
     .font(.body.weight(.semibold))
