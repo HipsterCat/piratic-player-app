@@ -2,11 +2,13 @@
 //  AppIconBadgePreferences.swift
 //  Piratic
 //
-//  Settings › Notifications › App Icon Badge. The Watchlist tab badge is separate.
+//  Settings › Notifications › App Icon Badge, and the number of new episodes it shares
+//  with the menus and tabs.
 //
 
 import Foundation
 import KinoPubBackend
+import Observation
 #if os(macOS)
 import AppKit
 #endif
@@ -49,46 +51,54 @@ enum AppIconBadgePreferences {
   }
 }
 
-/// Pushes the Home Screen / Dock badge from the watching-serials list.
+/// New episodes of the followed series, as one number: on the app icon, beside «Подписки» in
+/// the menus and on the tab that leads there. It counts what Settings › Notifications says the
+/// icon counts, so whoever saw 20 on the icon finds the same 20 inside (Sasha, 2026-12-26).
 @MainActor
-enum AppIconBadgeController {
-  private static var lastSerials: [WatchingItem]?
+@Observable
+final class NewEpisodesCount {
+  static let shared = NewEpisodesCount()
 
-  /// Another number of episodes left on the followed series Кинопаб lacks.
-  static func localFollowsChanged() {
-    // Signed out since, or not fetched yet: no list to add them to.
-    guard let lastSerials, WatchingListCache.shared.followedEpisodeTotal != nil else { return }
-    apply(serials: lastSerials)
+  /// A copy of the setting, observed: `UserDefaults` alone would not repaint the menus.
+  private var mode = AppIconBadgePreferences.mode
+
+  /// nil until the followed list has been fetched, and after a sign-out.
+  var known: Int? {
+    let lists = WatchingListCache.shared
+    let local = SubscriptionCalendar.shared
+    switch mode {
+    case .unwatchedEpisodes:
+      return lists.followedEpisodeTotal.map { $0 + local.localUnwatchedTotal }
+    case .showsWithNewEpisodes:
+      return lists.followedShowsWithNew.map { $0 + local.localUnwatched.count }
+    }
   }
 
-  static func apply(serials: [WatchingItem]) {
-    lastSerials = serials
+  func readSetting() {
+    let current = AppIconBadgePreferences.mode
+    if mode != current { mode = current }
+  }
+}
+
+/// Pushes `NewEpisodesCount` to the Home Screen / Dock icon.
+@MainActor
+enum AppIconBadgeController {
+  /// After a fetched followed list, a watched episode of a series Кинопаб lacks, or a change
+  /// in Settings. With no list fetched yet the icon keeps the number it has.
+  static func refresh() {
+    NewEpisodesCount.shared.readSetting()
     guard AppIconBadgePreferences.isEnabled else {
       clear()
       return
     }
-    let count: Int
-    switch AppIconBadgePreferences.mode {
-    case .unwatchedEpisodes:
-      // Same total as the Watchlist tab / New Episodes subtitle (`unwatchedCount`).
-      count = serials.unwatchedEpisodeTotal + SubscriptionCalendar.shared.localUnwatchedTotal
-    case .showsWithNewEpisodes:
-      count = serials.filter { ($0.unwatchedCount ?? 0) > 0 }.count
-        + SubscriptionCalendar.shared.localUnwatched.count
-    }
     // Never asks here: this runs at launch. Without permission the system just shows no
     // badge; the ask comes from following a series or the Settings toggle
     // (`NotificationPermission`, Sasha 2026-12-03).
+    guard let count = NewEpisodesCount.shared.known else { return }
     setBadge(count)
   }
 
-  static func refreshFromPreferences() {
-    // Preferences changed in Settings — clear immediately when Off; On waits for
-    // the next followed-list fetch (`AppContext`) which carries the count.
-    if !AppIconBadgePreferences.isEnabled {
-      clear()
-    }
-  }
+  static func signedOut() { clear() }
 
   private static func clear() {
     setBadge(0)

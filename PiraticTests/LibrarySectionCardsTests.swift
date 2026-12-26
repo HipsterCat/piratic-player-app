@@ -153,6 +153,7 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(model.headerTitle(for: .unwatched, cards: cards),
                    UnfinishedCountText(2).formatted(),
                    "Continue is «2 недосмотрено», never the bare number")
+    XCTAssertEqual(model.headerTitle(for: .history, cards: cards), model.title(for: .history))
     XCTAssertEqual(model.headerTitle(for: .history, cards: []),
                    model.title(for: .history),
                    "with no count the section name is the one label")
@@ -332,6 +333,8 @@ final class LibrarySectionCardsTests: XCTestCase {
   /// followed ones — Subscriptions shows those.
   @MainActor
   func testContinueLeavesOutSubscriptions() async throws {
+    // The app under test may still be asking for the same lists: its answer is not this service's.
+    WatchingListCache.shared.clear()
     let service = VideoContentServiceMock(watchingSerials: { subscribedOnly in
       let posters = Posters(small: "", medium: "", big: "", wide: "https://x/item/wide/1.jpg")
       let followed = WatchingItem(id: 1, type: "serial", title: "A", posters: posters, total: 5, watched: 1)
@@ -448,6 +451,8 @@ final class LibrarySectionCardsTests: XCTestCase {
                                         errorHandler: ErrorHandler())
     let chips = TVSearchFilters.libraryHeaderChips(catalog: catalog, section: .history)
     XCTAssertEqual(chips.map(\.id), [TVSearchFilters.viewOptions, TVSearchFilters.type])
+    let dates = Set(HistorySectioning.choices.map(\.rawValue))
+    XCTAssertEqual(chips[0].menu?.selectedIDs.intersection(dates), [HistorySectioning.current.rawValue])
   }
 #endif
 
@@ -544,6 +549,23 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(sections.map(\.watchedStyle),
                    [.time, .time, .weekdayAndTime, .dayAndTime, .dayAndTime, .dayAndTime])
     XCTAssertEqual(sections[5].title, "2025")
+  }
+
+  /// By month: a name alone this year, with its year before that; and no headings at all.
+  func testHistoryGroupsByMonthOrNotAtAll() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+    func at(_ y: Int, _ m: Int, _ d: Int) -> Date {
+      calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))!
+    }
+    let cards = [at(2026, 12, 6), at(2026, 12, 1), at(2026, 11, 20), at(2025, 12, 30), at(2025, 11, 3)]
+      .enumerated().map { historyCard(id: $0.offset, lastSeen: $0.element.timeIntervalSince1970) }
+    let sections = HistorySectioning.month.sections(for: cards, now: at(2026, 12, 6), calendar: calendar)
+    let december = HistoryPeriod.month(12).title(calendar: calendar)
+    let november = HistoryPeriod.month(11).title(calendar: calendar)
+    XCTAssertEqual(sections.map(\.title), [december, november, "\(december) 2025", "\(november) 2025"])
+    XCTAssertEqual(sections.map { $0.cards.map(\.id) }, [[0, 1], [2], [3], [4]])
+    XCTAssertTrue(HistorySectioning.none.sections(for: cards).isEmpty)
   }
 
   /// A stored «day» (the old per-day headings) reads as the new dated headings.

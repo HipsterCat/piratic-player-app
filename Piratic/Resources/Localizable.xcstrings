@@ -10913,13 +10913,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Sections"
+            "value" : "Don't Group"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Без разделов"
+            "value" : "Не группировать"
           }
         }
       }
@@ -27844,6 +27844,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Все роли"
+          }
+        }
+      }
+    },
+    "Person_Featured" : {
+      "comment" : "Person page: the titles the person is best known for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Known For"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Известные работы"
           }
         }
       }

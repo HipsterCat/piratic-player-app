@@ -50,6 +50,59 @@ final class WatchingListCacheTests: XCTestCase {
     XCTAssertEqual(box.movieFetches, 1)
   }
 
+  /// The menu's «Недосмотрено» counts what its page lists: films and unfollowed series, once each.
+  func testUnfinishedTotalLeavesFollowedSeriesOut() async throws {
+    func item(_ id: Int, _ type: String, watched: Int = 0) -> WatchingItem {
+      WatchingItem(id: id, type: type, title: "T\(id)", posters: WatchingFetchBox.emptyPosters,
+                   total: 10, watched: watched, new: 10 - watched)
+    }
+    let box = WatchingFetchBox()
+    box.movies = [item(1, "movie"), item(2, "movie")]
+    box.serialsSubscribed = [item(3, "serial", watched: 4), item(4, "serial", watched: 10)]
+    box.serialsUnsubscribed = [item(3, "serial"), item(5, "serial"), item(5, "serial")]
+    let service = box.service()
+    let cache = WatchingListCache.shared
+
+    _ = try await cache.movies(using: service)
+    XCTAssertNil(cache.unfinishedTotal, "not counted from half of the lists")
+    await cache.refreshCounts(using: service)
+    XCTAssertEqual(cache.unfinishedTotal, 3)
+    XCTAssertEqual(box.movieFetches, 1, "a warm list is not asked for again")
+    XCTAssertEqual(cache.followedEpisodeTotal, 6)
+    XCTAssertEqual(cache.followedShowsWithNew, 1)
+
+    cache.invalidate()
+    XCTAssertEqual(cache.unfinishedTotal, 3, "the number stays while the lists are fetched again")
+    cache.clear()
+    XCTAssertNil(cache.unfinishedTotal)
+  }
+
+  /// One number on the app icon and inside, whichever of the two the setting picks.
+  func testNewEpisodesCountFollowsTheIconSetting() async throws {
+    let key = AppIconBadgePreferences.modeKey
+    let saved = UserDefaults.standard.string(forKey: key)
+    defer {
+      UserDefaults.standard.set(saved, forKey: key)
+      NewEpisodesCount.shared.readSetting()
+    }
+    let box = WatchingFetchBox()
+    box.serialsSubscribed = [3, 4].map {
+      WatchingItem(id: $0, type: "serial", title: "T", posters: WatchingFetchBox.emptyPosters,
+                   total: 12, watched: 2, new: 10)
+    }
+    XCTAssertNil(NewEpisodesCount.shared.known)
+    _ = try await WatchingListCache.shared.serials(subscribedOnly: true, using: box.service())
+    let calendar = SubscriptionCalendar.shared
+
+    UserDefaults.standard.set(AppIconBadgePreferences.Mode.unwatchedEpisodes.rawValue, forKey: key)
+    NewEpisodesCount.shared.readSetting()
+    XCTAssertEqual(NewEpisodesCount.shared.known, 20 + calendar.localUnwatchedTotal)
+
+    UserDefaults.standard.set(AppIconBadgePreferences.Mode.showsWithNewEpisodes.rawValue, forKey: key)
+    NewEpisodesCount.shared.readSetting()
+    XCTAssertEqual(NewEpisodesCount.shared.known, 2 + calendar.localUnwatched.count)
+  }
+
   func testInFlightCallsCoalesce() async throws {
     let box = WatchingFetchBox(delayNanoseconds: 120_000_000)
     let service = box.service()
