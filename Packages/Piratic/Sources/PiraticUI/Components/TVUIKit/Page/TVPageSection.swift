@@ -300,7 +300,7 @@ public struct TVPageTile: Identifiable, Hashable {
   /// by the collection's id, instead of the tint and glyph.
   public let fanID: Int?
   /// A service's card: its mark on its colour and a grid of covers, instead of the tint and glyph.
-  public let brand: TVUIKitMediaItem.Brand?
+  public let brand: BrandPlate?
   /// The line under a collection's name: its size, views, saves.
   public let facts: [TVPageFact]
 
@@ -308,7 +308,7 @@ public struct TVPageTile: Identifiable, Hashable {
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
               focusedTitle: String? = nil, subtitle: String? = nil,
               subtitleOnFocus: Bool = false, liveBadge: String? = nil, fanID: Int? = nil,
-              brand: TVUIKitMediaItem.Brand? = nil, facts: [TVPageFact] = []) {
+              brand: BrandPlate? = nil, facts: [TVPageFact] = []) {
     self.id = id
     self.brand = brand
     self.facts = facts

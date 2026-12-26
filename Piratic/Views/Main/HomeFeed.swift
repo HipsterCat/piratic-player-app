@@ -39,10 +39,9 @@ final class HomeFeed {
     }
   }
 
-  /// A service to look into: its page and the first of what is there.
+  /// A service to look into.
   struct Service: Identifiable {
     let page: ServicePage
-    let cards: [MediaCard]
     /// Кинопаб without an account: its card connects it.
     let needsConnecting: Bool
     var id: String { page.rawValue }
@@ -293,7 +292,7 @@ final class HomeFeed {
     case .calendar:
       return await calendarRow(id: entry.id, lookup: lookup).map { PlacesRow(kind: entry.kind, row: $0) }
     case .services:
-      return row(.services(await services(lookup: lookup)), of: .services)
+      return row(.services(services), of: .services)
     case .streaming:
       return row(.streaming(StreamingService.all), of: .streaming)
     case .studios(let ids):
@@ -337,7 +336,7 @@ final class HomeFeed {
     case .onAir, .comingUp:
       return (.broadcasts(section == .onAir ? .onAir : .comingUp, await broadcasts()), true)
     case .services:
-      return (.services(await services(lookup: lookup)), true)
+      return (.services(services), true)
     case .streaming:
       return (.streaming(StreamingService.all), true)
     case .studios:
@@ -367,18 +366,8 @@ final class HomeFeed {
   }
 
   /// Every service there is, ticked in the menu or not: the row is for looking into them.
-  private func services(lookup: CatalogTitlesClient) async -> [Service] {
-    let pages = ServicePage.allCases
-    let asked = pages.enumerated().compactMap { index, page in
-      page.lists.first.map { (index: index, list: $0) }
-    }
-    let answers = await HomeCatalog.openings(of: asked, hasRows: true, digitalOnly: false, lookup: lookup)
-    return pages.enumerated().map { index, page in
-      let cards = page == .kinopub
-        ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
-        : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
-      return Service(page: page, cards: Array(cards.prefix(BrandPlate.coverCount)), needsConnecting: page == .kinopub && !isSignedIn)
-    }
+  private var services: [Service] {
+    ServicePage.allCases.map { Service(page: $0, needsConnecting: $0 == .kinopub && !isSignedIn) }
   }
 
   private func studios(_ ids: [Int], lookup: CatalogTitlesClient) async -> [CatalogHub] {

@@ -193,18 +193,7 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   /// covers (`TVUIKitCollectionFan`), at rest and hopped apart while focused.
   public var fanID: Int?
   /// Set, the tile is a service's card (`BrandPlate`).
-  public var brand: Brand?
-
-  public struct Brand: Hashable, Sendable {
-    public let plate: BrandPlate
-    /// Each cover's ladder.
-    public let covers: [[URL]]
-
-    public init(plate: BrandPlate, covers: [[URL]]) {
-      self.plate = plate
-      self.covers = Array(covers.prefix(BrandPlate.coverCount))
-    }
-  }
+  public var brand: BrandPlate?
   /// The two lines under the card are ours (`TVPageCaptionView`), not the system's, which cut a
   /// long name and take plain text only: the name, which runs under focus, then `facts` or
   /// `captionDetail`. The section's caption is `.alwaysWithPart`, which keeps their room.
@@ -1272,7 +1261,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var fanComplete = true
   /// The appearance the service's card was drawn for, and whether every cover is on it.
   private var brandStyle: UIUserInterfaceStyle?
-  private var brandComplete = false
   private let overlay = TVUIKitMediaItemOverlayView()
   /// `TVUIKitMediaItem.drawsOwnCaption`. On the cell, not in the content view, which every
   /// configuration can replace.
@@ -1336,7 +1324,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && self.item?.focusBackgroundName == item.focusBackgroundName
       && self.item?.fanID == item.fanID
       && self.item?.brand == item.brand
-      && (item.brand == nil || (brandStyle == traitCollection.userInterfaceStyle && (brandComplete || imageTask != nil)))
+      && (item.brand == nil || brandStyle == traitCollection.userInterfaceStyle)
       && (item.fanID != nil ? (artwork != nil || imageTask != nil)
             && fanLanguage == TVUIKitCollectionFan.coverLanguage
           : item.bundledImageName == nil
@@ -1599,7 +1587,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       return
     }
     if let brand = item.brand {
-      loadBrand(brand, for: item)
+      showBrand(brand)
       return
     }
     // Bundled channel logos from `Media.xcassets/tv` — sync, no Nuke.
@@ -1798,47 +1786,15 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
   }
 
-  /// The mark and the empty places at once, the covers when they are in.
-  private func loadBrand(_ brand: TVUIKitMediaItem.Brand, for item: TVUIKitMediaItem) {
-    let traits = traitCollection
-    brandStyle = traits.userInterfaceStyle
-    brandComplete = brand.covers.isEmpty
+  private func showBrand(_ plate: BrandPlate) {
+    brandStyle = traitCollection.userInterfaceStyle
     markImage = nil
     focusBackgroundImage = nil
-    artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: brand.covers.map { _ in nil }, traits: traits)
-    guard !brand.covers.isEmpty else { return }
-    let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].frame.size
-    imageTask = Task { [weak self] in
-      var shown = 0
-      for attempt in 1...Self.brandAttempts {
-        // The covers go up as they come: on a first launch the last of them takes half a minute.
-        let started = ContinuousClock.now
-        let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size, patience: Self.brandStep)
-        guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.brand == brand else { return }
-        self.brandComplete = !covers.contains { $0 == nil }
-        let loaded = covers.count { $0 != nil }
-        if loaded > shown {
-          shown = loaded
-          self.artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: covers, traits: traits)
-          UIView.transition(with: self.contentView, duration: 0.3,
-                            options: [.transitionCrossDissolve, .allowUserInteraction]) {
-            self.updateConfiguration(using: self.configurationState)
-          }
-        }
-        guard !self.brandComplete, attempt < Self.brandAttempts else { break }
-        // Answered before its time and still short: a cover failed, not late.
-        if started.duration(to: .now) < Self.brandStep { try? await Task.sleep(for: .seconds(4)) }
-        guard !Task.isCancelled else { return }
-      }
-      self?.imageTask = nil
-    }
+    artwork = TVUIKitTileArtwork.brandPlate(plate, traits: traitCollection)
   }
 
   /// Draws of one fan while its covers come in, each up to `TVUIKitCollectionFan.patience`.
   private static let fanAttempts = 6
-  /// A minute of them, for a service's card.
-  private static let brandAttempts = 30
-  private static let brandStep: Swift.Duration = .seconds(2)
 
   /// Focus = hover: the episode still the Mac card shows under the pointer. Loaded the
   /// first time the tile is focused (a cache hit swaps in with the focus itself), then
@@ -1919,7 +1875,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     fanLanguage = nil
     fanComplete = true
     brandStyle = nil
-    brandComplete = false
     ownCaption?.isHidden = true
     ownCaption?.resetToRest()
     isSkeleton = false

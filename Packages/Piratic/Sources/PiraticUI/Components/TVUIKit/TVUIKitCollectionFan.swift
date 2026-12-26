@@ -167,8 +167,7 @@ public enum TVUIKitCollectionFan {
   /// Each ladder's first picture that loads, in order; nil where every rung failed or the
   /// wait ran out. Late covers keep loading into the image cache for the next visit.
   @MainActor
-  static func loadCovers(_ ladders: [[URL]], size: CGSize,
-                         patience: Duration = TVUIKitCollectionFan.patience) async -> [UIImage?] {
+  static func loadCovers(_ ladders: [[URL]], size: CGSize) async -> [UIImage?] {
     // Each cover reports its index when it settles; the wait ends at the last one or at
     // `patience`, whichever is first. Unstructured, on the main actor like
     // `TVUIKitRemoteImage`: a cover that misses the wait is not cancelled, it finishes

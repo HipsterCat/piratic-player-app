@@ -16,7 +16,7 @@ public enum CollectionCover: Equatable {
   case logo(Image)
   /// A picture that fills the plate edge to edge.
   case art(Image)
-  /// A service's mark on its own colour, the covers in a small grid beside it.
+  /// A service's mark on its own colour.
   case brand(BrandPlate)
 
   public static func == (lhs: CollectionCover, rhs: CollectionCover) -> Bool {
@@ -139,7 +139,7 @@ public struct CollectionTile: View {
     self.title = title
     self.total = total
     self.stats = stats
-    self.posters = Array(posters.prefix(BrandPlate.coverCount))
+    self.posters = posters
     self.cover = cover
   }
 
@@ -261,8 +261,7 @@ public struct CollectionTileArt: View {
 
   public init(posters: [MediaCard], cover: CollectionCover?, isEngaged: Bool,
               style: CollectionFanStyle = .fan) {
-    let count = if case .brand = cover { BrandPlate.coverCount } else { style.coverCount }
-    self.posters = Array(posters.prefix(count))
+    self.posters = Array(posters.prefix(style.coverCount))
     self.cover = cover
     self.isEngaged = isEngaged
     self.style = style
@@ -303,7 +302,7 @@ public struct CollectionTileArt: View {
         .overlay { CardHoverShade(isEngaged: isEngaged) }
         .animation(.easeOut(duration: 0.15), value: isEngaged)
     case .brand(let plate):
-      BrandPlateView(plate: plate, posters: posters)
+      BrandPlateView(plate: plate)
         .overlay { CardHoverShade(isEngaged: isEngaged) }
         .animation(.easeOut(duration: 0.15), value: isEngaged)
     case .logo(let image):
