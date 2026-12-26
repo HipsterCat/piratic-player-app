@@ -282,18 +282,26 @@ struct SearchView: View {
       return search.loadFailed
         ? [] : [.placeholder(id: "source", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
-    let people = tvSourcePeople.map { person in
-      TVUIKitPerson(id: person.id, name: person.name,
-                    nameComponents: TVUIKitPerson.nameComponents(from: person.name),
-                    caption: search.people.first { $0.mediaPerson.id == person.id }?.caption,
-                    photoURL: person.photoURL)
-    }
     let cards = search.tabCards(signedIn: !isGuest, images: appContext.metadataService.images)
     return [
-      people.isEmpty ? nil : TVPageSection.people(id: "source.people", title: "Search_People".localized, people: people),
+      peopleCards(id: "source.people", title: "Search_People", people: tvSourcePeople, found: search.people),
       cards.isEmpty ? nil : TVPageSection.posters(id: "source", title: nil, flow: .grid, caption: .always,
                                                   loadsMore: search.canLoadMore && !search.loadFailed, cards: cards)
     ].compactMap { $0 }
+  }
+
+  /// A row of people as the wide cards they are among the top results (`topCards`). One row:
+  /// the titles under it stay on screen.
+  private func peopleCards(id: String, title: String, people: [MediaPerson],
+                           found: [TitleSearch.Person]) -> TVPageSection? {
+    guard !people.isEmpty else { return nil }
+    return .cards(id: id, title: title.localized, items: people.map { person in
+      .person(TVUIKitPerson(id: person.id,
+                            name: person.name,
+                            nameComponents: TVUIKitPerson.nameComponents(from: person.name),
+                            caption: found.first { $0.mediaPerson.id == person.id }?.caption,
+                            photoURL: person.photoURL))
+    })
   }
 
   /// kino.pub's genre / country / sort chips: signed in only.
@@ -335,24 +343,13 @@ struct SearchView: View {
   /// The empty field: people and titles that are current (TMDB, Trakt, IMDb by the worker).
   private var tvGuestBrowseSections: [TVPageSection] {
     let search = TitleSearch.shared
-    let people = tvGuestTrendingPeople.map { person in
-      TVPageItem.person(TVUIKitPerson(
-        id: person.id,
-        name: person.name,
-        nameComponents: TVUIKitPerson.nameComponents(from: person.name),
-        caption: search.trendingPeople.first { $0.mediaPerson.id == person.id }?.caption,
-        photoURL: person.photoURL
-      ))
-    }
+    let people = tvGuestTrendingPeople
     let cards = search.trendingCards
     if people.isEmpty && cards.isEmpty {
       return search.trendingFailed ? [] : [.placeholder(id: "results", title: nil, kind: .poster, columns: 6, flow: .grid)]
     }
     return [
-      // The wide card a person has among the top results (`topCards`), one row of them:
-      // the titles under it stay on screen.
-      people.isEmpty ? nil : TVPageSection.cards(id: "trending.people",
-                                                 title: "Search_TrendingPeople".localized, items: people),
+      peopleCards(id: "trending.people", title: "Search_TrendingPeople", people: people, found: search.trendingPeople),
       cards.isEmpty ? nil : TVPageSection.posters(id: "trending.titles", title: "Search_TrendingTitles".localized,
                                                   flow: .grid, caption: .always, cards: cards)
     ].compactMap { $0 }
