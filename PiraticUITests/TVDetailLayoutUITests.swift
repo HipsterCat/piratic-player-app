@@ -325,14 +325,14 @@ final class TVDetailLayoutUITests: XCTestCase {
     try shoot("playglyph-02-focused")
   }
 
-  /// One season is not a choice: the line still stands above the rail and reads «Сезон 1», with
+  /// One season is not a choice: the line still stands above the rail and reads «Все серии», with
   /// no tab to press — so Down from the hero lands on an episode, never on an empty stop.
   func testSeasonLineOfAOneSeasonShowIsJustTheWord() throws {
     launch("rewatch")
     try waitForHeroFocus()
     try move(.down, "seasons-one-season")
-    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Сезон 1")).firstMatch.exists,
-                  "the one-season line does not read «Сезон 1»")
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Все серии")).firstMatch.exists,
+                  "the one-season line does not read «Все серии»")
     XCTAssertFalse(app.descendants(matching: .any)
                      .matching(NSPredicate(format: "identifier BEGINSWITH %@", "piratic.season.tab.")).firstMatch.exists,
                    "a one-season show has a season tab to press")

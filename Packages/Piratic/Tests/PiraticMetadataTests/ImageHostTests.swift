@@ -1,0 +1,22 @@
+import XCTest
+@testable import PiraticMetadata
+
+final class ImageHostTests: XCTestCase {
+  private let base = URL(string: "https://img.example.test")
+  private let worker = URL(string: "https://api.example.test")
+
+  func testDirectKeepsThePathAndQuery() throws {
+    let url = try XCTUnwrap(URL(string: "https://img.example.test/img/poster/a%20b.jpg?w=500&v=2"))
+    XCTAssertEqual(ImageHost.direct(url, base: base, worker: worker)?.absoluteString,
+                   "https://api.example.test/img/poster/a%20b.jpg?w=500&v=2")
+  }
+
+  func testOtherAddressesHaveNoDirectOne() throws {
+    let other = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w500/a.jpg"))
+    XCTAssertNil(ImageHost.direct(other, base: base, worker: worker))
+    let own = try XCTUnwrap(URL(string: "https://api.example.test/img/a.jpg"))
+    XCTAssertNil(ImageHost.direct(own, base: base, worker: worker))
+    XCTAssertNil(ImageHost.direct(own, base: worker, worker: worker))
+    XCTAssertNil(ImageHost.direct(own, base: nil, worker: worker))
+  }
+}

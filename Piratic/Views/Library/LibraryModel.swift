@@ -160,7 +160,8 @@ final class LibraryModel: ObservableObject {
     switch section {
     case .watchlist:
       let left = cards.compactMap(\.unwatchedEpisodes).reduce(0, +)
-      return UnwatchedEpisodesCountText(left).formatted()
+      // No cards yet, or all of it watched: «0 серий» said neither (Sasha, 2026-12-26).
+      return left > 0 ? UnwatchedEpisodesCountText(left).formatted() : nil
     case .folder:
       let value = count(for: section)
       return (value?.isEmpty == false) ? value : (cards.isEmpty ? nil : "\(cards.count)")

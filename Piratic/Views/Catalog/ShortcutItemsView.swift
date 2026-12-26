@@ -971,7 +971,7 @@ struct GuestListView: View {
 
   /// The opened list holds what its shelf does.
   private var digitalOnly: Bool {
-    ServiceListStore.shared.digitalOnly && authState.userState != .authorized
+    ServiceListStore.shared.digitalOnly && !authState.usesKinopub
   }
 
   private func loadNext() async {
@@ -1121,7 +1121,7 @@ struct TrailersListView: View {
   private func load() async {
     loadFailed = false
     let entries = await HomeCatalog.trailersList(metadata: AppContext.shared.metadataService,
-                                                 isGuest: authState.userState != .authorized)
+                                                 isGuest: !authState.usesKinopub)
     guard !Task.isCancelled else { return }
     guard let entries else {
       loadFailed = true

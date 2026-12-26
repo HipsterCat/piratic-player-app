@@ -192,6 +192,7 @@ struct RootView: View {
   private var signInView: some View {
     // Every window presents the sheet; one shared model, one code, one poll loop.
     AuthView(model: AuthModel.shared(authService: appContext.authService, authState: authState),
+             sessionExpired: authState.sessionExpired,
              onClose: { sourceConnection.dismissKinoPubSignIn() })
   }
 

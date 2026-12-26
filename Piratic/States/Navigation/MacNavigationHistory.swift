@@ -173,8 +173,9 @@ extension View {
 }
 
 /// The toolbar's glass is dark over this page (a title page: `MediaItemHeroPhase
-/// .isToolbarGlassDark`): Back / Forward draw their glyphs for it. Set by the page, read by
-/// the window's history items.
+/// .isToolbarGlassDark`; a page with the hero banner: `HomeHeroPhase`'s): the window's own
+/// items draw their glyphs for it. Set by the page, read by Back / Forward and the
+/// Settings gear.
 struct MacToolbarOverDarkPageKey: PreferenceKey {
   static let defaultValue = false
   static func reduce(value: inout Bool, nextValue: () -> Bool) {

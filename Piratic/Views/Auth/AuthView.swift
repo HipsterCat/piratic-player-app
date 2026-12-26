@@ -11,10 +11,14 @@ struct AuthView: View {
 
   @StateObject var model: AuthModel
   @Environment(\.scenePhase) private var scenePhase
+  /// Кинопаб ended the session by itself: said above how to sign in again.
+  private let sessionExpired: Bool
   private let onClose: (() -> Void)?
 
-  init(model: @autoclosure @escaping () -> AuthModel, onClose: (() -> Void)? = nil) {
+  init(model: @autoclosure @escaping () -> AuthModel, sessionExpired: Bool = false,
+       onClose: (() -> Void)? = nil) {
     _model = StateObject(wrappedValue: model())
+    self.sessionExpired = sessionExpired
     self.onClose = onClose
   }
 
@@ -33,7 +37,8 @@ struct AuthView: View {
 
       DeviceCodeSignInView(
         title: "Auth_CodeActivationTitle".localized,
-        message: "Auth_CodeActivationText".localized,
+        message: (sessionExpired ? "Your session has expired. Sign in again.".localized + "\n" : "")
+          + "Auth_CodeActivationText".localized,
         activateTitle: "Auth_Activate".localized,
         state: DeviceCodeSignInState(
           code: model.deviceCode,

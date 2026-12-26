@@ -640,9 +640,9 @@ struct EpisodeCardStylePreview: View {
                          landscapeImageURL: picture, overlayLabel: date, isSeries: true)
     if style == .large {
       card.episodeCaption = EpisodeCardCaption(
-        season: 1, number: index + 1, name: name,
+        number: index + 1, name: name,
         summary: .text(String(localized: "EpisodeCardStyle.sampleSummary")),
-        durationSeconds: 45 * 60, dateLabel: date, score: [8.4, 7.9, 8.8, 8.1][index])
+        score: [8.4, 7.9, 8.8, 8.1][index], durationSeconds: 45 * 60, date: date)
     }
     return card
   }

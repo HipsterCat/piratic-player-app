@@ -58,9 +58,19 @@ final class SeasonTabStripTests: XCTestCase {
   func testTheBestPillSaysNoSeason() {
     XCTAssertEqual(SeasonTab.best.label, "EpisodeList_BestTab".localized)
     XCTAssertEqual(SeasonTab.best.selectedLabel, SeasonTab.best.label)
-    XCTAssertNil(SeasonTab.best.selectedWord)
+    XCTAssertEqual(SeasonTab.best.selectedWord?.prefix, "")
+    XCTAssertEqual(SeasonTab.best.selectedWord?.suffix, "\u{00A0}" + SeasonTab.best.label)
     XCTAssertNil(SeasonTab.best.status.symbol)
     XCTAssertEqual(SeasonTab.best.spokenLabel, "EpisodeList_Best".localized)
+  }
+
+  /// The star's menu: as they aired, best first, or as last shuffled, with nothing lost when
+  /// the best have changed since.
+  func testTheBestStandAsTheMenuSays() {
+    let (best, listed) = ([30, 10, 20], [1, 10, 11, 20, 30])
+    XCTAssertEqual(BestEpisodesOrder.episodes.arranged(best: best, shuffled: [], listed: listed), [10, 20, 30])
+    XCTAssertEqual(BestEpisodesOrder.rating.arranged(best: best, shuffled: [], listed: listed), best)
+    XCTAssertEqual(BestEpisodesOrder.shuffled.arranged(best: best, shuffled: [20, 5, 30], listed: listed), [20, 30, 10])
   }
 
   func testOnlySeasonsNotOnKinoPubCarryAGlyph() {

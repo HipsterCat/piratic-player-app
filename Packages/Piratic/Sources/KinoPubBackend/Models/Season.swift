@@ -62,10 +62,10 @@ public struct Season: Codable, Hashable, Identifiable, Sendable {
   }
 
   public var fixedTitle: String {
-    if title.isEmpty {
-      return "Сезон \(number)"
-    }
-    return title
+    // «Сезон 3» is Кинопаб's own way to say it: the number goes first (Sasha, 2026-12-26).
+    let words = title.split(separator: " ")
+    if words.count == 2, words[0].lowercased() == "сезон", let named = Int(words[1]) { return "\(named) сезон" }
+    return title.isEmpty ? "\(number) сезон" : title
   }
 }
 

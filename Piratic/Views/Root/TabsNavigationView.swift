@@ -462,7 +462,7 @@ struct TabsNavigationView: View {
     // Without kino.pub: TMDB's franchises, Trakt's and ivi's lists and kino.pub's own, by the
     // worker.
     case .collections:
-      if hasSource { collectionsContent } else { GuestCollectionsView() }
+      if authState.usesKinopub { collectionsContent } else { GuestCollectionsView() }
     // The page where the viewer's own channels are added, so it is there without kino.pub.
     case .tv: tvContent
     // Anime, cartoons, documentaries and TV shows list TMDB by genre without kino.pub.
@@ -1078,7 +1078,7 @@ struct TabsNavigationView: View {
       genresContent
     // kino.pub's own page signed in; a subcategory row (and the page without kino.pub)
     // is the worker's lists (`GuestCollectionsView`).
-    case .collections where hasSource:
+    case .collections where authState.usesKinopub:
       collectionsContent
     case .collections:
       GuestCollectionsView(subcategory: nil)
@@ -2025,6 +2025,9 @@ struct FilterCatalogTabView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.openURL) private var openURL
+#if os(tvOS)
+  @EnvironmentObject private var authState: AuthState
+#endif
 
   @StateObject private var catalog: LibraryCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
@@ -2125,10 +2128,13 @@ struct FilterCatalogTabView: View {
                                       pushRoute: { navigationState.push($0) },
                                       openURL: { openURL($0) })
       },
-      onRetry: { Task { await catalog.refresh() } },
+      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
       returnsToTopOnMenu: true
     )
     .ignoresSafeArea()
+    .onChange(of: authState.isKinopubOut) { _, isOut in
+      if !isOut, catalog.items.isEmpty { Task { await catalog.refresh() } }
+    }
 #else
     if catalog.loadFailed && catalog.items.isEmpty {
       UnavailableView(title: "Couldn't Load",
@@ -2175,7 +2181,8 @@ struct FilterCatalogTabView: View {
     let filters = TVSearchFilters.row(catalog: catalog, searching: false)
     let cards = catalog.items.map { MediaCard($0) }
     if cards.isEmpty {
-      return catalog.isLoading
+      // Empty cards on the page would hide `tvStatus`: a hung first page loads for minutes.
+      return catalog.isLoading && !authState.isKinopubOut
         ? [filters, .placeholder(id: "browse", title: nil, kind: .poster, columns: 6, flow: .grid)]
         : [filters]
     }
@@ -2189,10 +2196,8 @@ struct FilterCatalogTabView: View {
 
   private var tvStatus: TVPageStatus {
     let empty = catalog.items.isEmpty
-    if catalog.loadFailed && empty {
-      return .failed(message: catalog.loadError?.userFacingMessage
-                       ?? "Check your connection and try again.".localized,
-                     retryTitle: "Try Again".localized)
+    if empty, catalog.loadFailed || authState.isKinopubOut {
+      return authState.kinopubFailure(catalog.loadError)
     }
     if empty && !catalog.isLoading, catalog.filter.hasActiveFilters {
       return .message("Nothing Matches These Filters".localized)

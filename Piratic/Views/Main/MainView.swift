@@ -120,7 +120,8 @@ struct MainView: View {
   /// Home without any source connected (Sasha, 2026-12-03): the page shows TMDB's lists
   /// and offers kino.pub above them until it is connected or put away.
   private var showsSourceConnect: Bool {
-    tab == .home && !isPushed && catalog.isGuest && !sourceConnectDismissed && !heroOffersConnect
+    tab == .home && !isPushed && catalog.isGuest && authState.userState != .authorized
+      && !sourceConnectDismissed && !heroOffersConnect
   }
 
   /// The hero is up as the carousel, whose second button is the connect offer. The
@@ -262,7 +263,7 @@ struct MainView: View {
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
-      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, showsSound: !isPhoneWidth))
+      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
@@ -1238,6 +1239,13 @@ private struct HeroNavigationChrome: ViewModifier {
 @Observable
 final class HomeHeroPhase {
   var isUnderBar = true
+#if os(macOS)
+  /// As on the title page (`MediaItemHeroPhase.toolbarGlassStaysSystem`).
+  var toolbarGlassStaysSystem = false
+  /// Over the hero, the toolbar's buttons stand on dark glass (`MacDarkToolbarGlass`). Its
+  /// skeleton counts: it is black too, so the glass does not turn when the picture lands.
+  var isToolbarGlassDark: Bool { isUnderBar && !toolbarGlassStaysSystem }
+#endif
 }
 
 /// The page's title, not shown over the iOS hero (Sasha, 2026-10-30). Never an empty
@@ -1268,8 +1276,16 @@ private struct PageTitle: ViewModifier {
     // The TV app's large page title; none over the hero.
     // No toolbar title or backing while the hero's picture is under the toolbar, as the
     // Apple TV app's Home; «Главная» comes in once it has scrolled away (Sasha, 2026-11-29).
+    let isGlassDark = isBlank && heroPhase.isToolbarGlassDark
     content.macPageTitle(Text(title), isBlank: isBlank, overPicture: isBlank && heroPhase.isUnderBar,
                          hardEdge: isBlank, windowTitle: windowTitle)
+      // Dark glass over the picture, as on the title page (Sasha, 2026-12-26); Back /
+      // Forward and the Settings gear draw for it by the key.
+      .preference(key: MacToolbarOverDarkPageKey.self, value: isGlassDark)
+      .background {
+        MacDarkToolbarGlass(isOn: isGlassDark) { heroPhase.toolbarGlassStaysSystem = true }
+          .accessibilityHidden(true)
+      }
 #else
     // The title is always set and only taken off the bar over the hero: a blank title
     // left an empty row for Home in the Back button's long-press menu (Sasha, 2026-11-30).

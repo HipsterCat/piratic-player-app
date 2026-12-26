@@ -1976,8 +1976,7 @@ final class MediaItemModel: PlaybackTitle {
 
   /// The other services' scores of every episode of the series.
   func seriesServiceScores() async -> [EpisodeServiceScores.Key: [EpisodeServiceScore]] {
-    guard !isExternal else { return [:] }
-    return await metadataService.seriesServiceScores(kinopub: mediaItemId)
+    await metadataService.seriesServiceScores(kinopub: mediaItemId)
   }
 
   /// TMDB's season 0, a row per language, for the episode list. Never among
