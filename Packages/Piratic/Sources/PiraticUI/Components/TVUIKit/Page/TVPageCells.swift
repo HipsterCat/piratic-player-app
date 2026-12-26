@@ -1349,7 +1349,7 @@ final class TVPageTitleButton: UIButton {
 @MainActor
 final class TVPageHeaderView: UICollectionReusableView {
   private let titleLabel = UILabel()
-  private let countLabel = UILabel()
+  private let countLabel = TVPageCountLabel()
   private(set) lazy var titles = UIStackView(arrangedSubviews: [titleLabel, countLabel])
   private let actionsStack = UIStackView()
   private var actionCells: [TVPageChipView] = []
@@ -1389,13 +1389,11 @@ final class TVPageHeaderView: UICollectionReusableView {
     titleLabel.textColor = .secondaryLabel
     titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     titleLabel.lineBreakMode = .byTruncatingTail
-    countLabel.font = Self.font(.subheadline, weight: .medium)
-    countLabel.adjustsFontForContentSizeCategory = true
-    countLabel.textColor = .tertiaryLabel
+    countLabel.setContentHuggingPriority(.required, for: .horizontal)
     countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
     titles.axis = .horizontal
-    titles.alignment = .firstBaseline
+    titles.alignment = .center
     titles.spacing = 12
     let spacer = UIView()
     titleLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)

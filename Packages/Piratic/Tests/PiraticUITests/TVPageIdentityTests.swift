@@ -9,6 +9,12 @@ final class TVPageIdentityTests: XCTestCase {
     MediaCard(id: id, posterURL: "", title: title)
   }
 
+  /// Every page's sections pass through `uniquedItems`: a strip's number got lost there.
+  func testAStripKeepsItsCount() {
+    let strip = TVPageSection.strip(id: "companies", title: "Companies", count: "3", groups: [])
+    XCTAssertEqual(strip.uniquedItems().count, "3")
+  }
+
   /// Following and Continue share title ids. The cell class must travel with the
   /// item id, or reconfigure dequeues a still into a poster cell.
   func testAPosterAndAStillOfTheSameTitleAreDifferentIdentities() {

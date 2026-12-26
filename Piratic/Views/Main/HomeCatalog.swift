@@ -1244,6 +1244,8 @@ class HomeCatalog {
         // Not waited for, as `fetch` does: it may hang on for as long as its slowest request
         // (40 s, 2026-12-26), and what it still brings is dropped by its generation.
         self.fetchTask = nil
+        // Nor may the shelves being added: they held our lists' endless feed back meanwhile.
+        self.cancelReveal()
         self.spawn { await self.fetch() }
       }
       .store(in: &bag)
@@ -1383,14 +1385,19 @@ class HomeCatalog {
     fetchTask?.cancel()
   }
 
-  /// Reload and teardown. Card actions (`hide` / `toggleWatched`) finish unless
-  /// the catalog itself is going away (`cancelOutstandingWork`).
-  private func cancelReloadableWork() {
-    supersedeFetch()
+  /// The shelves being added wait for a fetch that is given up: the next ask starts anew.
+  private func cancelReveal() {
     revealGeneration += 1
     revealTask?.cancel()
     revealTask = nil
     isRevealingSections = false
+  }
+
+  /// Reload and teardown. Card actions (`hide` / `toggleWatched`) finish unless
+  /// the catalog itself is going away (`cancelOutstandingWork`).
+  private func cancelReloadableWork() {
+    supersedeFetch()
+    cancelReveal()
     continueWatchingTask?.cancel()
     continueWatchingTask = nil
     for task in pageTasks.values { task.cancel() }
