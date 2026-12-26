@@ -137,8 +137,8 @@ final class HomeHeroTrailer: HeroVideoSource {
   private(set) var playing: HeroVideoPlayback?
   /// `playing` has a frame on screen: the bar's buttons are for a trailer someone sees.
   private(set) var isShowing = false
-  /// The wanted title's trailer is loading (`TrailerPreviewModel.isPreparing`).
-  private(set) var isPreparing = false
+  /// The wanted title's trailer stopped while it was watched (`TrailerPreviewModel.isReloading`).
+  private(set) var isReloading = false
   private(set) var holdingID: Int?
   private(set) var isWanted = false
 
@@ -196,8 +196,8 @@ final class HomeHeroTrailer: HeroVideoSource {
       letGoIfLate(loadedID)
     }
     if playing != shown { playing = shown }
-    let isPreparing = loadedID != nil && loadedID == wantedID && model.isPreparing
-    if self.isPreparing != isPreparing { self.isPreparing = isPreparing }
+    let isReloading = loadedID != nil && loadedID == wantedID && model.isReloading
+    if self.isReloading != isReloading { self.isReloading = isReloading }
     let isShowing = shown != nil && model.isShowing
     if self.isShowing != isShowing { self.isShowing = isShowing }
     // A trailer that came in after the patience ran out still keeps the banner on it
@@ -351,7 +351,7 @@ struct HomeHeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if let source, source.isShowing || source.isPreparing {
+      if let source, source.isShowing || source.isReloading {
         HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement)
       }
     }
