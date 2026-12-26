@@ -381,6 +381,10 @@ struct VersionPickerSheet: View {
   var kinoPubDownloaded = false
   /// More sources may still turn up (Lampac's check of its sources runs ~10 s).
   var searching = false
+#if os(tvOS)
+  /// «Где смотреть» for one episode is the same list under its own name.
+  var heading = Text("Choose a Version")
+#endif
 
   /// The list of sources (Sasha 2026-12-14, kept after the trial: «да оставь»): mark, name,
   /// a loader with its status where its facts will be, rows flying in one by one as they are
@@ -581,15 +585,50 @@ struct VersionPickerSheet: View {
   /// кнопки»): a centred title, then the system's own rows, bare until focused and white
   /// in focus. No navigation bar — that bar was the green truncated header.
   private var tvSheet: some View {
-    TVMenuSheet(title: Text("Choose a Version"), rowCount: entries.count) {
-      rowButtons
+    TVMenuSheet(title: heading, rowCount: focusableIDs.count) {
+      if entries.isEmpty { emptyRows } else { rowButtons }
     }
-    .defaultFocus($focusedID, TVListFocus.anchored(focusedID, in: entries.map(\.id)))
-    .onAppear { if focusedID == nil { focusedID = entries.first?.id } }
-    .onChange(of: entries.map(\.id)) { _, ids in
+    .defaultFocus($focusedID, TVListFocus.anchored(focusedID, in: focusableIDs))
+    .onAppear { if focusedID == nil { focusedID = focusableIDs.first } }
+    .onChange(of: focusableIDs) { _, ids in
       focusedID = TVListFocus.anchored(focusedID, in: ids)
     }
     .onExitCommand { dismiss() }
+  }
+
+  private static let closeID = "close"
+
+  /// With nothing listed, Close: focus has to stand somewhere in the sheet.
+  private var focusableIDs: [String] {
+    entries.isEmpty ? [Self.closeID] : entries.map(\.id)
+  }
+
+  /// No source has it, or none has answered yet.
+  @ViewBuilder
+  private var emptyRows: some View {
+    Group {
+      if searching {
+        HStack(spacing: 16) {
+          ProgressView()
+          Text("MediaItem_WhereToWatchLooking")
+        }
+      } else {
+        Text(verbatim: String(format: "MediaItem_WhereToWatchNone".localized,
+                              WhereToWatchPreferences.countryName(WhereToWatchPreferences.country)))
+          .multilineTextAlignment(.center)
+      }
+    }
+    .font(TVMenuMetrics.lineFont)
+    .foregroundStyle(.secondary)
+    .frame(maxWidth: .infinity, minHeight: TVMenuRowMark.side)
+    Button {
+      dismiss()
+    } label: {
+      Text("Close")
+        .font(TVMenuMetrics.nameFont)
+        .frame(maxWidth: .infinity)
+    }
+    .focused($focusedID, equals: Self.closeID)
   }
 
   private var rowButtons: some View {

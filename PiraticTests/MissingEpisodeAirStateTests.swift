@@ -60,9 +60,8 @@ final class MissingEpisodeAirStateTests: XCTestCase {
 
   // MARK: - Badge
 
-  /// Once it has aired the corner is the lock, not a date — however recent (Sasha,
-  /// 2026-10-04: the two are mutually exclusive).
-  func testAiredEpisodeHasNoDateInTheCornerOnlyTheLock() {
+  /// Once it has aired the corner has no date, however recent (Sasha, 2026-10-04).
+  func testAiredEpisodeHasNoDateInTheCorner() {
     for offset in [0, -1, -2, -3, -4, -514] {
       XCTAssertNil(state(offset).badge(now: now, locale: russian), "day \(offset)")
     }
@@ -119,11 +118,13 @@ final class MissingEpisodeAirStateTests: XCTestCase {
 
   // MARK: - Select
 
-  func testSelectSaysClockForWhatIsComingAndLockForWhatKinoPubLacks() {
-    XCTAssertEqual(state(2).message.systemImage, "clock")
-    XCTAssertEqual(state(nil).message.systemImage, "clock")
-    XCTAssertEqual(state(0).message.systemImage, "lock")
-    XCTAssertEqual(state(-514).message.systemImage, "lock")
+  /// An aired episode has no words of its own: the press plays it elsewhere or opens
+  /// «Где смотреть» (Sasha, 2026-12-26).
+  func testSelectSpeaksOnlyOfWhatIsComing() {
+    XCTAssertEqual(state(2).message?.systemImage, "clock")
+    XCTAssertEqual(state(nil).message?.systemImage, "clock")
+    XCTAssertNil(state(0).message)
+    XCTAssertNil(state(-514).message)
   }
 
   // MARK: - What Follow waits for
