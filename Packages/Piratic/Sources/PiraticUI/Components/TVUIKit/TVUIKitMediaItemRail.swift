@@ -1694,6 +1694,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     let caption = ownCaption ?? TVPageCaptionView()
     if caption.superview == nil {
       addSubview(caption)
+      // Over the card's focus shadow: a content view a configuration replaces is added on top.
+      caption.layer.zPosition = 1
       ownCaption = caption
     }
     caption.isHidden = false
