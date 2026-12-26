@@ -689,6 +689,9 @@ final class MediaItemModel: PlaybackTitle {
   /// How many times a season that brought nothing was asked again.
   @ObservationIgnored
   private var seasonRetries: [SeasonAsk: Int] = [:]
+  /// Seasons whose next ask is already waiting out its pause.
+  @ObservationIgnored
+  private var seasonsWaitingForRetry = Set<SeasonAsk>()
 
   private enum SeasonAsk: Hashable {
     /// By the number of a season block on the page.
@@ -2249,12 +2252,14 @@ final class MediaItemModel: PlaybackTitle {
   /// else would, and its cards stood as bare numbers for the whole visit (Sasha, 2026-12-26).
   private func askAgain(_ season: SeasonAsk) {
     let attempt = seasonRetries[season, default: 0]
-    guard OfficialSeasons.retryPauses.indices.contains(attempt) else { return }
+    guard OfficialSeasons.retryPauses.indices.contains(attempt),
+          seasonsWaitingForRetry.insert(season).inserted else { return }
     seasonRetries[season] = attempt + 1
     let pause = OfficialSeasons.retryPauses[attempt]
     Logger.metadata.info("TMDB episode grid empty kinopub=\(self.mediaItemId) \(String(describing: season)): again in \(String(describing: pause))")
     trackPageTask(.load) { page in
       try? await Task.sleep(for: pause)
+      page.seasonsWaitingForRetry.remove(season)
       guard !Task.isCancelled else { return }
       await page.ask(season)
     }

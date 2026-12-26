@@ -2346,6 +2346,12 @@ struct SeasonsRailView: View {
         .map { !MissingEpisodeAirState(airDate: $0).isAired } == true
   }
 
+  /// The day of a pending episode as its card and Info say it: «Позже» only when it is known to be
+  /// ahead, since an aired one has a day that has not come yet.
+  func pendingState(_ schedule: EpisodeSchedule) -> MissingEpisodeAirState? {
+    schedule.airDate != nil || isPendingAhead(schedule) ? MissingEpisodeAirState(airDate: schedule.airDate) : nil
+  }
+
   /// Dense episode Info: still + synopsis + air date + rating + audio/subs/quality.
   /// Title+«2 серия» alone was rejected (Sasha, 2026-11-14).
   func presentEpisodeInfo(entryID: Int) {
@@ -2363,6 +2369,7 @@ struct SeasonsRailView: View {
       }
       presentEpisodeInfo(missing: schedule, season: season, entryID: entryID)
       episodeInfoContent?.isPending = true
+      if pendingState(schedule) == nil { episodeInfoContent?.dateLabel = nil }
     default:
 #if os(tvOS)
       select(entryID: entryID)
@@ -3695,7 +3702,7 @@ struct SeasonsRailView: View {
       // Info under the caption and on right-click, the day when the season's start gives it
       // (Sasha, 2026-12-26: «даже название серии не тыкнуть», «пкм не работает»).
       let pending = pendingSchedule(for: entry)
-      let state = pending.flatMap(\.airDate).map { MissingEpisodeAirState(airDate: $0) }
+      let state = pending.flatMap { pendingState($0) }
       let day = state?.caption(withTime: false)
       let card = MediaCard(unavailableEpisodeID: episode.id,
                            number: episode.number,

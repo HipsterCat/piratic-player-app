@@ -348,7 +348,7 @@ extension SeasonsRailView {
       // and the day its season starts.
       guard episode.id > 0 else {
         if let pending = pendingSchedule(for: entry) {
-          date = pending.airDate.flatMap { MissingEpisodeAirState(airDate: $0).caption(withTime: false) }
+          date = pendingState(pending)?.caption(withTime: false)
           if isPendingAhead(pending) { mark = .upcoming }
         }
         break
