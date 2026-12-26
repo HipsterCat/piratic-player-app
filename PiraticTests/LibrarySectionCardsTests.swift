@@ -6,6 +6,7 @@
 import XCTest
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 @testable import Piratic
 
