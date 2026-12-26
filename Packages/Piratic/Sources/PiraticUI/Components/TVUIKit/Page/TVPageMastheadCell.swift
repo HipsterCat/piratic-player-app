@@ -211,7 +211,16 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Without animation: the page applies TMDB's answer inside one, and the stack slid the lines
+  /// it brings out from under the name, all of them over each other.
   func configure(_ header: TVPageMasthead) {
+    UIView.performWithoutAnimation {
+      fill(header)
+      if window != nil { contentView.layoutIfNeeded() }
+    }
+  }
+
+  private func fill(_ header: TVPageMasthead) {
     let isPerson = header.style == .person
     if besidePhoto[0].isActive != isPerson || fromMargin[0].isActive == isPerson {
       NSLayoutConstraint.deactivate(isPerson ? fromMargin : besidePhoto)
