@@ -1370,8 +1370,8 @@ final class TVPageHeaderView: UICollectionReusableView {
     titles.axis = .horizontal
     titles.alignment = .center
     titles.spacing = 12
-    // The focused title's plate stands out by its inset, and must not reach the mark.
-    titles.setCustomSpacing(TVPageTitleButton.inset + 4, after: markView)
+    // The focused title's plate stands out by its inset and grows a few points more; the mark stays clear of it.
+    titles.setCustomSpacing(TVPageTitleButton.inset + 12, after: markView)
     markView.isHidden = true
     markView.setContentHuggingPriority(.required, for: .horizontal)
     markView.setContentCompressionResistancePriority(.required, for: .horizontal)
