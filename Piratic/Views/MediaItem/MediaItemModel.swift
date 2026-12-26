@@ -32,16 +32,8 @@ final class WhereToWatchFeed {
   var online: [String: OnlineSearchState] = [:]
   /// Offer ids Lampac found the film on (`PlaybackResolver.lampacOffers`).
   var lampacFound: Set<String> = []
-  /// Filmix and the viewer's Lampac server have this title: «В Пиратике» lists them as the
-  /// page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
+  /// Filmix has this title: «В Пиратике» lists it as the page's row does (Sasha 2026-12-22: «почему тут разные списки?»).
   var filmixVoices: [FilmixVoice] = []
-  /// The sources the viewer's Lampac server found the film on, each by its own name (Sasha
-  /// 2026-12-23: not one «Lampac · Бесплатно» that may hold nothing); `lampacChecking` while
-  /// some are still asked and none has it yet.
-  var lampacSources: [LampacSourceRow] = []
-  var lampacChecking = false
-  /// The source picked on the popup's or the row's card, read once by the play that follows.
-  var lampacPick: String?
   /// The viewer's Plex and Jellyfin servers that have the title, as their offers.
   var servers: [WatchOffer] = []
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
@@ -62,15 +54,6 @@ final class WhereToWatchFeed {
     }
     return states
   }
-}
-
-/// One source the viewer's Lampac server found a film on: the service's name and mark, and
-/// what it has (its voices, quality).
-struct LampacSourceRow: Hashable, Identifiable {
-  /// Lampac's module id (`hdvb`, `rezka`).
-  let id: String
-  let provider: WatchProvider
-  let line: String?
 }
 
 /// One of Filmix's voices of a film: its name as shown, and Filmix's own label it plays by.
@@ -152,8 +135,6 @@ final class MediaItemModel: PlaybackTitle {
     case .lampacOffers:
       let found = Set(resolver.lampacOffers.keys)
       if whereToWatchFeed.lampacFound != found { whereToWatchFeed.lampacFound = found }
-    case .lampac:
-      syncLampacFeed()
     }
   }
 
@@ -2080,42 +2061,6 @@ final class MediaItemModel: PlaybackTitle {
   }
 
   // MARK: Lampac
-
-  /// «В Пиратике»'s Lampac rows: the film's sources that found it, by name, with their voices.
-  private func syncLampacFeed() {
-    let id = mediaItem.id
-    var rows: [LampacSourceRow] = []
-    var checking = resolver.lampacSearching
-    var seen = Set<String>()
-    for balancer in resolver.lampacFilmBalancers where PlaybackResolver.lampacOfferIDs[balancer.id] == nil {
-      let facts = resolver.lampacFacts[balancer.playbackKey(id)]
-      guard let facts, facts.state == .found else {
-        if facts == nil || facts?.state == .checking { checking = true }
-        continue
-      }
-      let name = MediaItemView.lampacRowName(balancer)
-      guard seen.insert(name).inserted else { continue }
-      rows.append(LampacSourceRow(id: balancer.id,
-                                  provider: WatchProvider(id: VersionSourceMemory.lampacServiceID(balancer.id), name: name),
-                                  line: Self.lampacLine(facts)))
-    }
-    checking = checking && rows.isEmpty && !resolver.lampacFilmBalancers.isEmpty
-    if whereToWatchFeed.lampacSources != rows { whereToWatchFeed.lampacSources = rows }
-    if whereToWatchFeed.lampacChecking != checking { whereToWatchFeed.lampacChecking = checking }
-  }
-
-  /// «Многоголосый закадровый · 1080p», «LostFilm и ещё 3 · 4K».
-  private static func lampacLine(_ facts: LampacSourceFacts) -> String? {
-    var parts: [String] = []
-    // «По умолчанию» names no voice (Sasha 2026-12-23: «можно и не писать раз сказать нечего»).
-    let voices = facts.voiceNames.filter { !LampacVoiceLabel.isPlaceholder($0) }
-    if let first = voices.first {
-      parts.append(voices.count > 1
-        ? String(format: String(localized: "WhereToWatch_VoiceAndMore"), first, voices.count - 1) : first)
-    }
-    if let quality = facts.quality { parts.append(quality == "2160p" ? "4K" : quality) }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
-  }
 
   /// «Где смотреть» with the services Lampac found turned from a search into a free card.
   var watchOffersWithLampac: [WatchOffer]? {

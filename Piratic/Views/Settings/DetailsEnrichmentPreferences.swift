@@ -384,12 +384,12 @@ enum WhereToWatchPreferences {
 #endif
   }
 
-  /// Without the services the viewer's Lampac server already plays here under the same name (a
-  /// Kinogo page set by hand beside Lampac's Kinogo).
-  static func besides(_ sources: [LampacSourceRow], _ offers: [WatchOffer]) -> [WatchOffer] {
+  /// Without the services that already play here under the same id or name (a Kinogo page set
+  /// by hand beside Lampac's Kinogo).
+  static func besides(_ sources: [VersionSource], _ offers: [WatchOffer]) -> [WatchOffer] {
     guard !sources.isEmpty else { return offers }
-    let names = Set(sources.map { ServiceCatalog.nameKey($0.provider.name) })
-    return offers.filter { !names.contains(ServiceCatalog.nameKey($0.provider.name)) }
+    let ids = Set(sources.map(\.id)), names = Set(sources.map { ServiceCatalog.nameKey($0.name) })
+    return offers.filter { !ids.contains($0.provider.id) && !names.contains(ServiceCatalog.nameKey($0.provider.name)) }
   }
 
   static var country: String {
