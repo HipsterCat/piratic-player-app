@@ -351,7 +351,8 @@ final class TVDetailLayoutUITests: XCTestCase {
   }
 
   func testTrailersTitleOpensEveryVideo() throws {
-    launch("film", extra: ["-PIRATICFixtureInTabs", "YES"])
+    launch("film", extra: ["-PIRATICFixtureInTabs", "YES",
+                           "-PIRATICFixtureTrailer", "https://example.invalid/trailer.m3u8"])
     try waitForHeroFocus()
     try assertTitleOpens("trailers", cards: "piratic.rail.item.", page: "piratic.page.titleVideos")
   }
@@ -397,7 +398,6 @@ final class TVDetailLayoutUITests: XCTestCase {
   func testSeasonDigitsStayAfterWalks() throws {
     launch("seasonStrip")
     try waitForHeroFocus()
-    let tab = seasonTab("2")
     try move(.down, "digits-start")
     let tab = seasonTab("2")
     for round in 0..<6 {

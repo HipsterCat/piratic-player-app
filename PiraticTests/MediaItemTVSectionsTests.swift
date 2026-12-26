@@ -385,7 +385,8 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertTrue(credits.opensWhole)
     let uncounted = try XCTUnwrap(MediaItemTVSections.make(input()).first { $0.id == "credits" })
     XCTAssertEqual(uncounted.count, "\(uncounted.items.count)")
-    XCTAssertTrue(try XCTUnwrap(MediaItemTVSections.make(input()).first { $0.id == "ratings" }).opensWhole)
+    let ratings = MediaItemTVSections.make(input { $0.ratingsSummaryCards = true }).first { $0.id == "ratings" }
+    XCTAssertTrue(try XCTUnwrap(ratings).opensWhole)
   }
 
   /// A film's director opens the row, then the cast: search's person cards, three across, with

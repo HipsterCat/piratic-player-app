@@ -314,16 +314,18 @@ final class TVDetailPageUITests: XCTestCase {
     }
     XCTAssertGreaterThan(stops, 2, "Down stopped after \(stops) moves: \(focusedDescription)")
 
-    for step in 1...(stops + 2) {
+    let hero = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier CONTAINS 'hero.' AND hasFocus == true"))
+      .firstMatch
+    // Up also stops on the titles that open their row, at most one a row; Down passes them.
+    for step in 1...(stops * 2 + 2) {
       XCUIRemote.shared.press(.up)
       Thread.sleep(forTimeInterval: 1.0)
       _ = try requireOnScreenFocus("\(fixture) up \(step)")
+      if hero.exists { break }
     }
     try shoot("\(fixture)-back-up")
-    let onHero = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "identifier CONTAINS 'hero.' AND hasFocus == true"))
-      .firstMatch.exists
-    XCTAssertTrue(onHero, "Up never got back to the hero: \(focusedDescription)")
+    XCTAssertTrue(hero.exists, "Up never got back to the hero: \(focusedDescription)")
   }
 
   /// Focus must be a view the screen actually shows. An off-screen platter still

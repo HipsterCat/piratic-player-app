@@ -1,6 +1,9 @@
 import Foundation
 import KinoPubBackend
 import PiraticMetadata
+#if os(tvOS)
+import SwiftUI
+#endif
 
 /// Single destination vocabulary for every tab stack. Stacks stay per-tab; the
 /// cases and `Equatable`/`Hashable` rules are shared so deep links and Back titles
