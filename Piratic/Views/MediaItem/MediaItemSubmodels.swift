@@ -95,6 +95,14 @@ final class MediaItemExtrasState {
   var moreInGenreTitle: String?
   var characters: [TitleCharacter] = []
   var titleLists: [CatalogTitlesClient.ListEntry] = []
+  /// What the critics wrote, for the first cards beside the scores and the ratings page.
+  var criticReviews = TitleCriticReviews()
   var concertMusic: ConcertMusic?
   var concertMusicSettled = false
+}
+
+/// The critics' reviews of a title and the IMDb id they were asked by: a relink asks again.
+struct TitleCriticReviews: Equatable {
+  var imdb: String?
+  var reviews: [Review] = []
 }

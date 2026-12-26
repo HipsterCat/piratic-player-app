@@ -317,6 +317,11 @@ struct PublicationLogo: Equatable {
   ]
 }
 
+public extension Review {
+  /// The card carries its publication's logo, not just the name.
+  var hasPublicationLogo: Bool { publication.flatMap(PublicationLogo.init) != nil }
+}
+
 // MARK: - Card
 
 #if !os(tvOS)

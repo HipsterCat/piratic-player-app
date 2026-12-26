@@ -70,7 +70,7 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 
 - First every part of the app once, each a way into its own page: the week's loudest, tags of ideas,
   the calendar of what is followed, series of the week, services to look into (all of them, ticked or
-  not; Кинопаб's card offers to connect it), channels with what is on, critics' and all-time lists,
+  not; Кинопаб's card offers to connect it), what is on TV now and what is coming, critics' and all-time lists,
   streaming services, anime, reality, people, stand-up, cartoons, studios, documentaries, genres…
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
   a genre by decade, a theme, a country and a studio, and now and then a line of tags. The order is
@@ -83,13 +83,24 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 - «Новые серии» and «Новинки» go on along the row as the others do. The «Показать все» card at a row's
   end is switched off (`HomeFeedTV.showsAllAtRowEnd`; Sasha, 2026-12-26).
 - Apple TV: a row's title is a button (`TVPageSection.opensWhole`; Sasha, 2026-12-26). Down passes it by.
-  Once focus is in the row a faint chevron in a circle shows by the title, and Up leads there, with the
+  Once focus is in the row a chevron on a soft filled disc (no outline, as Apple's) shows by the title, and Up leads there, with the
   system's round plate; Down goes back to the same card. The row's height never changes. The calendar has
   no page on Apple TV, so its title stays text.
+- TV is events, not channels (Sasha, 2026-12-26: the list of channel logos was dull). «Спорт в эфире» is what
+  is on: live first, then by how notable it is; «Скоро в эфире» is live broadcasts of the next day by their
+  start. Each has a picture: the guide's, or the two teams' crests on their colours. News, studio talk,
+  reviews and round-the-clock repeats stay out, and a match on several channels is one card. The worker
+  picks (`events` of `/v1/epg/kinopub`), `TVBroadcasts` sorts by the clock. A coming one opens what it is
+  and when, not the player. The channels themselves are on «ТВ».
 - Every row's header has «›» (Sasha, 2026-12-26). Tags, genres, countries, decades, services, streaming
-  services, studios and people open whole on a page of their own (`HomeSectionView`): the tags by genre,
+  services, studios, people and broadcasts open whole on a page of their own (`HomeSectionView`): the tags by genre,
   the others with more than the row holds. A row of studios alone does
   not say «Студия» under each.
-- The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`). On Apple TV a service's
-  card is its mark on a deep wash of its colour (`ServicePage.plate`), as a channel's is, never white.
+- The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`).
+- A service's card is its large mark on its own colour, as the streaming services' cards are, with a
+  small grid of six covers beside it (`BrandPlate`, one layout for all platforms; Sasha, 2026-12-26).
+  Muted in dark. Without covers (Кинопаб with no account) the mark stands in the middle. Under the
+  pointer both kinds of card darken as posters and stills do (`CardHoverShade`).
+- No year in a row's name unless the row filters by it: Rotten Tomatoes' «Best of 2026» goes by US
+  releases, so a fifth of it is dated 2025 on our cards. That row is «Критики в восторге».
 - iOS 26 draws all rows of a page at once, so there the feed stops at 60.

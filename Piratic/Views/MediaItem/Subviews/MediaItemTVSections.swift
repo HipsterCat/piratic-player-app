@@ -38,6 +38,8 @@ enum MediaItemTVSections {
   struct Input {
     var mediaItem: MediaItem
     var metadata: TitleMetadata = TitleMetadata()
+    /// What the critics wrote (`MediaItemModel.loadCriticReviews`).
+    var criticReviews: [Review] = []
     var likeCount: Int = 0
     var dislikeCount: Int = 0
     /// The viewer's own thumb, so the kino.pub card can fill the one they cast.
@@ -266,8 +268,10 @@ enum MediaItemTVSections {
     var items: [TVPageItem] = [summaries.viewers, summaries.critics]
       .compactMap { $0 }
       .map { .info(.scoreSummary($0)) }
-    items += input.metadata.reviews.prefix(reviewLimit).enumerated().map {
-      .info(.review(review($1, index: $0)))
+    // Named by the review, not its place: the critics come in ahead of cards already there,
+    // and the focus stays on its card.
+    items += TitleReviewRail.reviews(critics: input.criticReviews, viewers: input.metadata.reviews).map {
+      .info(.review(review($0, id: "review.\($0.id)")))
     }
     guard !items.isEmpty else { return [] }
     return [.strip(id: "ratings",
@@ -275,9 +279,6 @@ enum MediaItemTVSections {
                    count: summaries.total > 0 ? summaries.total.formatted(.number.grouping(.automatic)) : nil,
                    groups: [TVPageGroup(id: "ratings-and-reviews", title: nil, columns: 3, items: items)])]
   }
-
-  /// As many reviews as the rail on the pointer platforms carries.
-  static let reviewLimit = 10
 
   /// The row of score tiles ending in the reviews' count — the variant behind Diagnostics'
   /// «Viewers and Critics cards» switch.
@@ -366,7 +367,11 @@ enum MediaItemTVSections {
   }
 
   static func review(_ review: Review, index: Int) -> TVPageInfoCard.Review {
-    TVPageInfoCard.Review(id: "\(index)", presentation: ReviewPresentation(review, locale: AppLanguage.lookupLocale))
+    self.review(review, id: "\(index)")
+  }
+
+  static func review(_ review: Review, id: String) -> TVPageInfoCard.Review {
+    TVPageInfoCard.Review(id: id, presentation: ReviewPresentation(review, locale: AppLanguage.lookupLocale))
   }
 
   // MARK: - Cast & Crew

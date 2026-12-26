@@ -194,6 +194,16 @@ struct TVChannelsView: View {
                       liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
   }
 
+  /// A broadcast's picture, with a badge that says it is live, or when it begins.
+  static func tile(for broadcast: TVBroadcast, at now: Date) -> TVPageTile {
+    var tile = TVPageTile(id: broadcast.id, title: broadcast.title, tint: Self.plate(for: broadcast.channel.id),
+                          style: .flat, subtitle: broadcast.place)
+    tile.badge = broadcast.startText(at: now)
+      ?? (broadcast.program.isLiveBroadcast ? "Live Broadcast".localized : nil)
+    tile.picture = broadcast.program.image(alias: "960x540")
+    return tile
+  }
+
   /// Bundled asset when the catalog has one; otherwise the CDN / payload URL.
   static func logo(for channel: TVChannel) -> TVPageLogo? {
     switch TVChannelCatalog.bundledLogo(for: channel.id) {
@@ -625,11 +635,18 @@ struct ChannelTile: View {
   /// The minute the grid was drawn for: how far into the programme it is.
   let now: Date
   let playable: Bool
+  /// The second line, where it says more than the channel's name (Home's broadcasts).
+  var detail: String?
 
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
   @State private var isHovered = false
 
   private var isEngaged: Bool { playable && (isHovered || keyboardCardFocused) }
+
+  private static let aspect: CGFloat = 16 / 9
+
+  /// The picture's height on a card this wide, for a rail's arrows (`BlockRail`).
+  static func artworkHeight(width: CGFloat) -> CGFloat { width / aspect }
 
   /// The episode cards' corner (`MediaCardView.artworkShape`).
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
@@ -639,18 +656,10 @@ struct ChannelTile: View {
       artwork
       // The episode card's caption (Continue Watching, History): centred, its title and
       // the line under it in the same type (Sasha, 2026-12-02).
-      VStack(spacing: 4) {
-        Text(onAir?.displayTitle ?? channel.title)
-          .font(TypeScale.episodeCardTitle)
-          .lineLimit(1)
-          .contentTransition(.opacity)
-          .help(onAir?.displayTitle ?? channel.title)
-        Text(channel.title)
-          .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
-          .lineLimit(1)
-          .opacity(onAir == nil ? 0 : 1)
-          .accessibilityHidden(onAir == nil)
+      ZStack(alignment: .top) {
+        // A match is named in up to two lines; the cards beside it keep the same height.
+        if detail != nil { caption(title: "\n", line: " ").hidden() }
+        caption(title: onAir?.displayTitle ?? channel.title, line: detail ?? channel.title)
       }
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity)
@@ -663,21 +672,33 @@ struct ChannelTile: View {
     .accessibilityElement(children: .combine)
   }
 
+  private func caption(title: String, line: String) -> some View {
+    VStack(spacing: 4) {
+      Text(title)
+        .font(TypeScale.episodeCardTitle)
+        .lineLimit(detail == nil ? 1 : 2)
+        .contentTransition(.opacity)
+        .help(title)
+      Text(line)
+        .font(TypeScale.cardMeta)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .lineLimit(1)
+        .opacity(onAir == nil ? 0 : 1)
+        .accessibilityHidden(onAir == nil)
+    }
+  }
+
   private var artwork: some View {
     Self.shape
       .fill(plate)
-      .aspectRatio(16 / 9, contentMode: .fit)
+      .aspectRatio(Self.aspect, contentMode: .fit)
       .overlay { picture }
       .overlay(alignment: .topLeading) {
-        if onAir?.isLiveBroadcast == true {
+        if let onAir, onAir.isLiveBroadcast, onAir.start <= now {
           TVLiveBadge().padding(8).transition(.opacity)
         }
       }
-      .overlay {
-        // The horizontal cards' pointer affordance (`MediaCardView.artworkBox`).
-        Color.black.opacity(isEngaged ? 0.1 : 0)
-          .allowsHitTesting(false)
-      }
+      .overlay { CardHoverShade(isEngaged: isEngaged) }
 #if os(macOS)
       .overlay(alignment: .bottomLeading) {
         // Hover / focus: how far the programme is, as «Продолжить» shows how far a film is

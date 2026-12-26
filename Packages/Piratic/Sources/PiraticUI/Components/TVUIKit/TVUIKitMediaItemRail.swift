@@ -192,6 +192,19 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   /// Set, the tile is a collection's card: its picture is the fan of the collection's
   /// covers (`TVUIKitCollectionFan`), at rest and hopped apart while focused.
   public var fanID: Int?
+  /// Set, the tile is a service's card (`BrandPlate`).
+  public var brand: Brand?
+
+  public struct Brand: Hashable, Sendable {
+    public let plate: BrandPlate
+    /// Each cover's ladder.
+    public let covers: [[URL]]
+
+    public init(plate: BrandPlate, covers: [[URL]]) {
+      self.plate = plate
+      self.covers = Array(covers.prefix(BrandPlate.coverCount))
+    }
+  }
   /// The two lines under the card are ours (`TVPageCaptionView`), not the system's, which cut a
   /// long name and take plain text only: the name, which runs under focus, then `facts` or
   /// `captionDetail`. The section's caption is `.alwaysWithPart`, which keeps their room.
@@ -1257,6 +1270,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   private var fanLanguage: String?
   /// The fan on show has every cover (`TVUIKitCollectionFan.Pair.complete`).
   private var fanComplete = true
+  /// The appearance the service's card was drawn for, and whether every cover is on it.
+  private var brandStyle: UIUserInterfaceStyle?
+  private var brandComplete = false
   private let overlay = TVUIKitMediaItemOverlayView()
   /// `TVUIKitMediaItem.drawsOwnCaption`. On the cell, not in the content view, which every
   /// configuration can replace.
@@ -1280,6 +1296,20 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// The pressed tile's Play becomes the spinner (`PlayLaunchingState`). Kept so reuse
   /// can drop it; the handler only swaps the overlay glyph, never the cell.
   private var launchingObserver: NSObjectProtocol?
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    // A service's card is drawn for one appearance, and a cell on screen is not configured again.
+    registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (cell: TVUIKitMediaItemCell, _) in
+      guard let item = cell.item, item.brand != nil,
+            cell.brandStyle != cell.traitCollection.userInterfaceStyle else { return }
+      cell.loadArtwork(for: item)
+      cell.setNeedsUpdateConfiguration()
+    }
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// A tile of a list still loading: the bare plate and no still configuration. The system's
   /// still lifts with any focused ancestor, and a grid of skeletons can only hold focus as a
@@ -1305,6 +1335,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       && self.item?.bundledImageName == item.bundledImageName
       && self.item?.focusBackgroundName == item.focusBackgroundName
       && self.item?.fanID == item.fanID
+      && self.item?.brand == item.brand
+      && (item.brand == nil || (brandStyle == traitCollection.userInterfaceStyle && (brandComplete || imageTask != nil)))
       && (item.fanID != nil ? (artwork != nil || imageTask != nil)
             && fanLanguage == TVUIKitCollectionFan.coverLanguage
           : item.bundledImageName == nil
@@ -1566,6 +1598,10 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       loadFan(fanID, for: item)
       return
     }
+    if let brand = item.brand {
+      loadBrand(brand, for: item)
+      return
+    }
     // Bundled channel logos from `Media.xcassets/tv` — sync, no Nuke.
     if let name = item.bundledImageName {
       let mark = UIImage(named: name, in: .module, compatibleWith: traitCollection)
@@ -1575,11 +1611,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
         focusBackgroundImage = UIImage(named: focusName, in: .module, compatibleWith: traitCollection)
         artwork = nil
       } else if let mark {
-        if item.tileStyle == .gradient, let tint = item.tint {
-          artwork = TVUIKitTileArtwork.mark(mark, onWash: tint)
-        } else {
-          artwork = Self.present(mark, fit: item.artworkFit)
-        }
+        artwork = Self.present(mark, fit: item.artworkFit)
         focusBackgroundImage = nil
       }
       if mark == nil {
@@ -1766,6 +1798,34 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
   }
 
+  /// The mark and the empty places at once, the covers when they are in.
+  private func loadBrand(_ brand: TVUIKitMediaItem.Brand, for item: TVUIKitMediaItem) {
+    let traits = traitCollection
+    brandStyle = traits.userInterfaceStyle
+    brandComplete = brand.covers.isEmpty
+    markImage = nil
+    focusBackgroundImage = nil
+    artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: brand.covers.map { _ in nil }, traits: traits)
+    guard !brand.covers.isEmpty else { return }
+    let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].size
+    imageTask = Task { [weak self] in
+      for attempt in 1...Self.fanAttempts {
+        let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size)
+        guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.brand == brand else { return }
+        self.brandComplete = !covers.contains { $0 == nil }
+        self.artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: covers, traits: traits)
+        UIView.transition(with: self.contentView, duration: 0.3,
+                          options: [.transitionCrossDissolve, .allowUserInteraction]) {
+          self.updateConfiguration(using: self.configurationState)
+        }
+        guard !self.brandComplete, attempt < Self.fanAttempts else { break }
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled else { return }
+      }
+      self?.imageTask = nil
+    }
+  }
+
   /// Draws of one fan while its covers come in, each up to `TVUIKitCollectionFan.patience`.
   private static let fanAttempts = 6
 
@@ -1847,6 +1907,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusLoadedFor = nil
     fanLanguage = nil
     fanComplete = true
+    brandStyle = nil
+    brandComplete = false
     ownCaption?.isHidden = true
     ownCaption?.resetToRest()
     isSkeleton = false

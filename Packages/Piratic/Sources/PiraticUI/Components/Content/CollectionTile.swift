@@ -16,10 +16,13 @@ public enum CollectionCover: Equatable {
   case logo(Image)
   /// A picture that fills the plate edge to edge.
   case art(Image)
+  /// A service's mark on its own colour, the covers in a small grid beside it.
+  case brand(BrandPlate)
 
   public static func == (lhs: CollectionCover, rhs: CollectionCover) -> Bool {
     switch (lhs, rhs) {
     case (.logo, .logo), (.art, .art): return true
+    case (.brand(let lhs), .brand(let rhs)): return lhs == rhs
     default: return false
     }
   }
@@ -136,7 +139,7 @@ public struct CollectionTile: View {
     self.title = title
     self.total = total
     self.stats = stats
-    self.posters = Array(posters.prefix(4))
+    self.posters = Array(posters.prefix(BrandPlate.coverCount))
     self.cover = cover
   }
 
@@ -258,7 +261,8 @@ public struct CollectionTileArt: View {
 
   public init(posters: [MediaCard], cover: CollectionCover?, isEngaged: Bool,
               style: CollectionFanStyle = .fan) {
-    self.posters = Array(posters.prefix(style.coverCount))
+    let count = if case .brand = cover { BrandPlate.coverCount } else { style.coverCount }
+    self.posters = Array(posters.prefix(count))
     self.cover = cover
     self.isEngaged = isEngaged
     self.style = style
@@ -266,11 +270,15 @@ public struct CollectionTileArt: View {
 
   /// The episode cards' corner, so the page reads as one family with «Продолжить» and TV.
   private static let shape = RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
+  private static let aspect: CGFloat = 16 / 9
+
+  /// The picture's height on a card this wide, for a rail's arrows (`BlockRail`).
+  public static func height(width: CGFloat) -> CGFloat { width / aspect }
 
   public var body: some View {
     Self.shape
       .fill(.fill.quaternary)
-      .aspectRatio(16 / 9, contentMode: .fit)
+      .aspectRatio(Self.aspect, contentMode: .fit)
       .overlay {
         if let cover {
           coverView(cover)
@@ -291,8 +299,13 @@ public struct CollectionTileArt: View {
       image
         .resizable()
         .aspectRatio(contentMode: .fill)
-        .scaleEffect(isEngaged ? 1.04 : 1)
-        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: isEngaged)
+        // Darker under the pointer, as posters and stills are (Sasha, 2026-12-26).
+        .overlay { CardHoverShade(isEngaged: isEngaged) }
+        .animation(.easeOut(duration: 0.15), value: isEngaged)
+    case .brand(let plate):
+      BrandPlateView(plate: plate, posters: posters)
+        .overlay { CardHoverShade(isEngaged: isEngaged) }
+        .animation(.easeOut(duration: 0.15), value: isEngaged)
     case .logo(let image):
       image
         .resizable()
@@ -420,7 +433,7 @@ private struct CollectionFan: View {
 /// poster card uses, decoded at the drawn size. A cover already in memory is there at
 /// once; a fetched one fades in inside the card. A title with no cover at all gets the
 /// poster card's film / TV glyph.
-private struct CollectionFanCover: View {
+struct CollectionFanCover: View {
   /// Nil: a placeholder slot, the titles are not known yet.
   let card: MediaCard?
   let size: CGSize

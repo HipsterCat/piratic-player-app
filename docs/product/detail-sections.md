@@ -130,6 +130,9 @@ the first reviews. On Apple TV kino.pub has no card of its own there (Sasha, 202
 a row of the viewers' card and a tile on the ratings page. Select on that tile casts the thumb, the way
 described above (Sasha, 2026-12-25: the vote is inside the viewers' ratings, not in «…»).
 The score tiles above are the variant behind Diagnostics' «Viewers and Critics cards» switch.
+The critics' card here lists three sources at most; Roger Ebert and film.ru's reviewers appear only to
+make up the three, and the ratings page lists them all. The reviews open with critics whose
+publication has a logo, then the viewers' (Sasha, 2026-12-26).
 
 **prd — Review count (Sasha, 2026-10-11).** In the score-tile layout, the last card of the row
 matches the height and style of a score card. It shows speech bubbles beside the total and
