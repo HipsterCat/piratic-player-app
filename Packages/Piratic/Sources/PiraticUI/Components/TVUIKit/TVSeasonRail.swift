@@ -725,10 +725,6 @@ final class TVSeasonTabCell: UICollectionViewListCell {
     content.textProperties.alignment = .center
     content.textProperties.numberOfLines = 1
     content.textProperties.adjustsFontForContentSizeCategory = true
-    // Our margins alone. The default adds the superview's, and those grow by the screen's safe
-    // area as the pill nears an edge (the tabs scroll across the page, the page up and down):
-    // the digit was left with no room and went out of its circle (Sasha, 2026-12-26).
-    content.axesPreservingSuperviewLayoutMargins = []
     content.directionalLayoutMargins = NSDirectionalEdgeInsets(
       top: TVSeasonRailController.tabVerticalPadding, leading: 0,
       bottom: TVSeasonRailController.tabVerticalPadding, trailing: 0)

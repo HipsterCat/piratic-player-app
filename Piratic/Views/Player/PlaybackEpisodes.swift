@@ -119,7 +119,7 @@ extension PlaybackEpisodes {
   /// in — so it is read once per episode, with nothing recounted while one plays.
   ///
   /// `schedule` is TMDB's holes: the episodes it has that kino.pub has not uploaded stand
-  /// in their place, with their date or a lock, as on the title page — shown, not playable
+  /// in their place, with their date while ahead, as on the title page — shown, not playable
   /// (Sasha, 2026-10-21: the row looked empty without them). `matched` is the official
   /// row for each kino.pub episode number, so names, stills and finale match the page.
   @MainActor
@@ -150,12 +150,13 @@ extension PlaybackEpisodes {
   static func announcedID(season: Int, number: Int) -> Int { -(season * 1_000_000 + number) }
 
   /// An episode TMDB lists and kino.pub does not have, as `SeasonsRailView` draws it: its
-  /// date in the corner while it is ahead, the lock once it has aired.
+  /// date in the corner while it is ahead. The player's tab can't play one that has aired:
+  /// no Play under focus, and no lock either (Sasha, 2026-12-26).
   @MainActor
   private static func announcedItem(_ schedule: EpisodeSchedule, season: Int,
                                     stills: StillSource?) -> TVUIKitMediaItem {
     let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
-      .badgeText.map { .upcoming($0) } ?? .locked
+      .badgeText.map { .upcoming($0) } ?? .unavailable
     return .episodeRail(
       id: announcedID(season: season, number: schedule.episodeNumber),
       uniqueStill: schedule.still,
@@ -213,7 +214,7 @@ extension PlaybackEpisodes {
     }
     let statusOwnsBadge: Bool = {
       switch status {
-      case .premiere, .upcoming, .locked, .unavailable: true
+      case .premiere, .upcoming, .unavailable: true
       case .ready, .inProgress, .watched: false
       }
     }()

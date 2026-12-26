@@ -10770,6 +10770,23 @@
         }
       }
     },
+    "Hides the episodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides the episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрывает серии"
+          }
+        }
+      }
+    },
     "History" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -36076,6 +36093,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показывает возрастной рейтинг рядом с годом в шапке фильма. В таблице с информацией он есть всегда."
+          }
+        }
+      }
+    },
+    "Shows the episodes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the episodes"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывает серии"
           }
         }
       }

@@ -75,6 +75,10 @@ the title, the title is a button that opens the row whole, and it steps out of t
 Characters, a concert's line-up, companies and «Где смотреть» are whole in their row: their titles have
 a count and stay plain text.
 
+- **An aired episode Кинопаб lacks looks like any other** (Sasha, 2026-12-26): no lock, no «Ещё нет на
+  Кинопабе». Кинопаб is one source of several: Select plays it from a connected source that has it, else
+  opens «Где смотреть» for that episode. One still ahead keeps its date.
+
 ## Order
 
 **prd — Sasha, 2026-10-06.** Top to bottom. A `|` is two titled groups side by side in **one row

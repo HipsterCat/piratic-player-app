@@ -393,8 +393,8 @@ final class TVDetailLayoutUITests: XCTestCase {
     XCTAssertEqual(focusedID(), card, "Down did not go back to the card")
   }
 
-  /// The digits left their circles after a few turns about the page (Sasha, 2026-12-26). The
-  /// shots are the check: a pill's label is in the tree either way.
+  /// Digits left their circles after a few turns about the page (Sasha, 2026-12-26); not
+  /// reproduced here. The shots are the check: a pill's label is in the tree either way.
   func testSeasonDigitsStayAfterWalks() throws {
     launch("seasonStrip")
     try waitForHeroFocus()

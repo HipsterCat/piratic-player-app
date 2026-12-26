@@ -60,18 +60,13 @@ public enum TVUIKitMediaItemStatus: Equatable {
   /// or "Mar 13, 2026" — computed by the caller, since only the caller knows today's
   /// date and the app's date-formatting rules (see `SeasonsRailView.airDateLabel`).
   case upcoming(String)
-  /// An episode that has aired and kino.pub does not have: a lock in the badge corner,
-  /// where an upcoming one shows its date. The two never show together — a date says
-  /// "not out yet", the lock "out, but not here" (Sasha, 2026-10-04). One still ahead
-  /// of its air date is `.upcoming`, not this.
-  case locked
   /// On kino.pub well before the published premiere. Still a playable tile: the string
   /// is the badge («Премьера»), and the runtime stays in the corner.
   case premiere(String)
 
   var glyph: String? {
     switch self {
-    case .ready, .inProgress, .watched, .unavailable, .upcoming, .locked, .premiere: nil
+    case .ready, .inProgress, .watched, .unavailable, .upcoming, .premiere: nil
     }
   }
 
@@ -86,8 +81,8 @@ public enum TVUIKitMediaItemStatus: Equatable {
   var showsRuntime: Bool {
     switch self {
     case .ready, .watched, .unavailable, .upcoming, .premiere: true
-    // The bar says it; a locked one has nothing to play and no runtime on the item.
-    case .inProgress, .locked: false
+    // The bar says it.
+    case .inProgress: false
     }
   }
 
@@ -101,17 +96,15 @@ public enum TVUIKitMediaItemStatus: Equatable {
     case .watched: String(localized: "TVMediaItem_Watched")
     case .upcoming(let dateText): dateText
     case .premiere(let text): text
-    case .ready, .inProgress, .unavailable, .locked: nil
+    case .ready, .inProgress, .unavailable: nil
     }
   }
 
-  /// The symbol the badge leads with: a checkmark beside "Watched", the lock alone in
-  /// place of a date. `badgeText` is a `String` with no room for a glyph, which is
+  /// The symbol the badge leads with: a checkmark beside "Watched". `badgeText` is a `String` with no room for a glyph, which is
   /// part of why this badge is ours and not the system's.
   var badgeSymbol: String? {
     switch self {
     case .watched: "checkmark"
-    case .locked: "lock.fill"
     case .ready, .inProgress, .unavailable, .upcoming, .premiere: nil
     }
   }
@@ -321,11 +314,13 @@ public extension TVUIKitMediaItem {
     let focusGlyph: LandscapePlayGlyph? = {
       // «Календарь»: nothing out yet to play, Select opens the title.
       if card.release != nil { return nil }
+      // A series joined into one card: Select opens its episodes out.
+      if card.playGroup != nil { return nil }
       // A title's wide cover in a grid: Select opens its page.
       if stackedCaption, card.isWideTitleCard { return nil }
       switch status {
       case .ready, .inProgress, .watched, .premiere: return .play
-      case .unavailable, .upcoming, .locked: return nil
+      case .unavailable, .upcoming: return nil
       }
     }()
     // Continue Watching: a film by its title; under focus an episode or a version is said
@@ -335,6 +330,8 @@ public extension TVUIKitMediaItem {
         // Rows saved before a played film carried its hint still have the date.
         || card.continueWatchingActivityDate != nil)
     let caption: String? = {
+      // How big the series is; its name is on the cover (Sasha, 2026-12-26).
+      if let group = card.playGroup { return group.caption ?? card.title }
       // «Трейлеры и тизеры»: the name; the day it comes out is on the picture.
       if stackedCaption || card.trailer != nil { return card.title }
       // «Календарь»: the day and the episode, never the series' name, as on the iPhone

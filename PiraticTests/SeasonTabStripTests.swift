@@ -73,10 +73,15 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertEqual(BestEpisodesOrder.shuffled.arranged(best: best, shuffled: [20, 5, 30], listed: listed), [20, 30, 10])
   }
 
+  /// On Apple TV a season Кинопаб lacks looks like any other (Sasha, 2026-12-26).
   func testOnlySeasonsNotOnKinoPubCarryAGlyph() {
     XCTAssertNil(SeasonTab.Status.available.symbol)
     XCTAssertEqual(SeasonTab.Status.soon.symbol, "calendar")
+#if os(tvOS)
+    XCTAssertNil(SeasonTab.Status.unavailable.symbol)
+#else
     XCTAssertEqual(SeasonTab.Status.unavailable.symbol, "lock.fill")
+#endif
   }
 
   /// The glyph alone means nothing spoken, so the pill's label says the status in words.
