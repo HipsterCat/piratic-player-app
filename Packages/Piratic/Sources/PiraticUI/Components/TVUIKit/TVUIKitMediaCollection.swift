@@ -217,7 +217,8 @@ public final class TVUIKitMediaCollectionController: UIViewController {
     let card = cards[path.item]
     if let titleID, card.itemID != titleID { return }
     if let cell = visibleCell as? TVUIKitMediaItemCell {
-      cell.configure(TVUIKitMediaItem(card: card).focusingStill(of: card, images: titleImageRoute))
+      cell.configure(TVUIKitMediaItem(card: card).focusingStill(of: card, images: titleImageRoute),
+                     overlayOnFocus: card.watchedAt != nil)
       return
     }
     guard let cell = visibleCell as? TVUIKitPosterCell else { return }
@@ -581,7 +582,8 @@ extension TVUIKitMediaCollectionController: UICollectionViewDataSource, UICollec
         withReuseIdentifier: TVUIKitMediaItemCell.reuseID,
         for: indexPath
       ) as! TVUIKitMediaItemCell
-      cell.configure(TVUIKitMediaItem(card: card).focusingStill(of: card, images: titleImageRoute))
+      cell.configure(TVUIKitMediaItem(card: card).focusingStill(of: card, images: titleImageRoute),
+                     overlayOnFocus: card.watchedAt != nil)
       return cell
     }
 
