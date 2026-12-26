@@ -3,8 +3,8 @@
 //  PiraticUI
 //
 //  Apple Music / system HUD confirmation: centered Glyph + Title in a plain
-//  squircle. Overlay on every platform — only macOS can host a real
-//  `.windowStyle(.plain)` floating window, and tvOS has no secondary windows.
+//  squircle. An overlay: only macOS can host a real `.windowStyle(.plain)` floating
+//  window. On tvOS the same toast is the corner card of the Apple TV app (`TVCornerToast`).
 //
 
 import SwiftUI
@@ -23,6 +23,7 @@ public struct HudToast: Identifiable, Equatable {
   }
 }
 
+#if !os(tvOS)
 /// Visual atom: SF Symbol over a short title, matching Apple's Alerts / Light /
 /// Glyph + Title composition.
 public struct HudToastView: View {
@@ -56,15 +57,29 @@ public struct HudToastView: View {
     .accessibilityAddTraits(.isStaticText)
   }
 }
+#endif
 
 public extension View {
   /// Centers a non-interactive Glyph + Title HUD over the receiver and auto-hides
-  /// it. Hit-testing is off so tvOS focus stays on the control that fired it.
+  /// it. tvOS: the card in the top right corner of the screen (`TVCornerToast`).
   func hudToast(_ item: Binding<HudToast?>) -> some View {
     modifier(HudToastModifier(item: item))
   }
 }
 
+#if os(tvOS)
+private struct HudToastModifier: ViewModifier {
+  @Binding var item: HudToast?
+
+  func body(content: Content) -> some View {
+    content.onChange(of: item?.id) { _, _ in
+      guard let toast = item else { return }
+      item = nil
+      TVCornerToast.shared.show(systemImage: toast.systemImage, message: toast.title)
+    }
+  }
+}
+#else
 private struct HudToastModifier: ViewModifier {
   @Binding var item: HudToast?
   @State private var visible: HudToast?
@@ -117,3 +132,4 @@ private struct HudToastModifier: ViewModifier {
     HudToastView(systemImage: "checkmark", title: "Removed")
   }
 }
+#endif
