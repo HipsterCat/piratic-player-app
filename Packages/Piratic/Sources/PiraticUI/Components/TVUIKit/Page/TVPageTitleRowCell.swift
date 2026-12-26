@@ -8,6 +8,7 @@
 //
 
 import KinoPubBackend
+import TVUIKit
 import UIKit
 
 /// `TVPageWideCardCell`'s platter, taller, with everything the list said of the title
@@ -21,7 +22,7 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
   private let factsLabel = UILabel()
   private let scoresLabel = UILabel()
   private let qualityLabel = UILabel()
-  private let overviewLabel = UILabel()
+  private let overviewLabel = TopAlignedLabel()
 
   private var imageTask: Task<Void, Never>?
   private var currentURL: URL?
@@ -84,7 +85,8 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
       stack.leadingAnchor.constraint(equalTo: thumbnail.trailingAnchor, constant: Self.padding),
       stack.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -Self.padding),
       stack.topAnchor.constraint(equalTo: host.topAnchor, constant: Self.padding),
-      stack.bottomAnchor.constraint(lessThanOrEqualTo: host.bottomAnchor, constant: -Self.padding),
+      // Less than at the top: under two lines of names there is room for two of the plot.
+      stack.bottomAnchor.constraint(lessThanOrEqualTo: host.bottomAnchor, constant: 6 - Self.padding),
     ])
   }
 
@@ -227,6 +229,18 @@ final class TVPageTitleRowCell: UICollectionViewCell, TVContextMenuPreviewSource
     accessibilityIdentifier = nil
     cardView.accessibilityIdentifier = nil
     applyFocusColors(false)
+  }
+}
+
+/// A cut plot keeps its first line under the scores: a plain label centres what fits in the
+/// height left to it, and the gap over it changed from row to row.
+private final class TopAlignedLabel: UILabel {
+  override func drawText(in rect: CGRect) {
+    let lines = Int((rect.height + 1) / font.lineHeight)
+    var text = textRect(forBounds: rect, limitedToNumberOfLines: max(lines, 1))
+    text.origin.y = rect.minY
+    text.size.width = rect.width
+    super.drawText(in: text)
   }
 }
 #endif

@@ -122,9 +122,10 @@ public struct MediaCardListText: Sendable {
     ])
   }
 
+  /// The dot is held to the part before it: a new line never begins with «· 18+».
   private static func line(_ parts: [String?]) -> String? {
     let parts = parts.compactMap { $0 }.filter { !$0.isEmpty }
-    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    return parts.isEmpty ? nil : parts.joined(separator: "\u{00A0}· ")
   }
 
   private static func date(_ card: MediaCard, _ list: MediaCardListFacts.Values, language: MediaLanguage) -> String? {
@@ -159,11 +160,11 @@ public struct MediaCardListText: Sendable {
                              language: MediaLanguage) -> String? {
     guard card.isSeries else {
       let seconds = list.runtimeMinutes.map { $0 * 60 } ?? card.durationSeconds ?? 0
-      return RuntimeText(seconds: seconds).formatted(.short, language: language)
+      return RuntimeText(seconds: seconds).formatted(.short, language: language)?.unbroken
     }
     let counts = [SeasonCountText(list.seasons ?? card.seasonCount)?.formatted(language: language),
                   EpisodesLeftText(list.episodes ?? card.episodeCount)?.formatted(language: language)]
-    return counts.compactMap { $0 }.joined(separator: ", ").listTrimmed
+    return counts.compactMap { $0?.unbroken }.joined(separator: ", ").listTrimmed
   }
 
   private static func age(_ list: MediaCardListFacts.Values, language: MediaLanguage) -> String? {
@@ -212,6 +213,9 @@ public extension MediaCard {
 }
 
 private extension String {
+  /// «2 сезона» stays on one line: the number does not end a line without its word.
+  var unbroken: String { replacingOccurrences(of: " ", with: "\u{00A0}") }
+
   /// Without the spaces around it; nil when nothing is left.
   var listTrimmed: String? {
     let text = trimmingCharacters(in: .whitespacesAndNewlines)

@@ -32,8 +32,8 @@ final class MediaCardListTextTests: XCTestCase {
       $0.russianAge = 18
     }
     let facts = try XCTUnwrap(MediaCardListText(card, language: .ru).facts)
-    XCTAssertTrue(facts.hasPrefix("3 марта 2013 – 2020 · Канада, Ирландия · "), facts)
-    XCTAssertTrue(facts.hasSuffix("6 сезонов, 89 серий · 18+"), facts)
+    XCTAssertTrue(facts.hasPrefix("3 марта 2013 – 2020\u{00A0}· Канада, Ирландия\u{00A0}· "), facts)
+    XCTAssertTrue(facts.hasSuffix("6\u{00A0}сезонов, 89\u{00A0}серий\u{00A0}· 18+"), facts)
     for genre in card.genres {
       XCTAssertTrue(facts.contains(card.genreWord(genre, language: .ru)), facts)
     }
@@ -60,10 +60,10 @@ final class MediaCardListTextTests: XCTestCase {
       $0.cast = "А Б, В Г,, Д Е"
     }
     let text = MediaCardListText(card, language: .ru)
-    XCTAssertEqual(text.quality, "4K · AC3 · 5 аудиодорожек · Многоголосый")
+    XCTAssertEqual(text.quality, "4K\u{00A0}· AC3\u{00A0}· 5 аудиодорожек\u{00A0}· Многоголосый")
     XCTAssertEqual(text.overview?.contains("\n"), false)
     XCTAssertEqual(text.people?.hasSuffix(": А Б, В Г, Д Е"), true)
-    XCTAssertEqual(text.facts?.hasPrefix("1994 · "), true)
+    XCTAssertEqual(text.facts?.hasPrefix("1994\u{00A0}· "), true)
   }
 
   func testATitleKnownByNameAloneHasNoEmptyLines() {

@@ -42,7 +42,7 @@ public struct CatalogMediaRow: View {
           .fixedSize(horizontal: false, vertical: true)
 
         if let facts = text.facts {
-          line(facts, limit: 2)
+          line(facts, limit: isCompact ? 3 : 2)
         }
         scoresAndQuality(text)
         if let overview = text.overview {
