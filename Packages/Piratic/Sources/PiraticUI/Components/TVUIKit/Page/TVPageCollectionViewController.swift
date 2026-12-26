@@ -1001,7 +1001,9 @@ public final class TVPageCollectionViewController: UIViewController {
                        captionOnFocus: captionOnFocus,
                        overlayOnFocus: section?.overlayOnFocus ?? false)
       case .tile(let tile)?:
-        cell.configure(TVUIKitMediaItem(tile: tile), captionOnFocus: captionOnFocus)
+        // A programme's bar and time left come with focus, as they do under the Mac's pointer.
+        cell.configure(TVUIKitMediaItem(tile: tile), captionOnFocus: captionOnFocus,
+                       overlayOnFocus: tile.broadcast != nil)
       default:
         cell.configureSkeleton()
       }
