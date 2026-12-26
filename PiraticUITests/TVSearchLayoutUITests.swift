@@ -116,6 +116,9 @@ final class TVSearchLayoutUITests: XCTestCase {
     try shoot(app, name: "grid-always-1-four-rows-down")
     let deep = try XCTUnwrap(focusedPoster(in: app), "focus left the posters\n\(focusDescription(app))")
     XCTAssertNotEqual(deep, first, "Down did not move through the grid")
+    // Clear of the fade at the top of the results: the focused card stops where they start.
+    let deepFrame = app.collectionViews["piratic.page.search"].cells[deep].frame
+    XCTAssertGreaterThanOrEqual(deepFrame.minY, app.frame.height * 396 / 1080, "the focused card is under the fade \(deepFrame)")
     XCTAssertTrue(keyboard.exists, "the keyboard went away with focus in the results")
     XCTAssertEqual(keyboard.frame.minX, keyboardFrame.minX, accuracy: 2, "keyboard moved \(keyboard.frame)")
     XCTAssertEqual(keyboard.frame.minY, keyboardFrame.minY, accuracy: 2, "keyboard moved \(keyboard.frame)")
@@ -125,17 +128,65 @@ final class TVSearchLayoutUITests: XCTestCase {
     XCTAssertEqual(field.frame.minY, fieldFrame.minY, accuracy: 2, "field moved \(field.frame)")
 
     // Left along the row to its first column, then once more into the keyboard.
+    var left = deep
     for _ in 0..<8 where !keyboardFocused(in: app) {
+      left = focusedPoster(in: app) ?? left
       press(.left, wait: 0.8)
     }
     try shoot(app, name: "grid-always-2-left-to-keyboard")
     XCTAssertTrue(keyboardFocused(in: app), "Left from the first column did not reach the keyboard\n\(focusDescription(app))")
     XCTAssertEqual(tab.frame.minY, tabFrame.minY, accuracy: 2, "tab bar moved \(tab.frame)")
     XCTAssertEqual(field.frame.minY, fieldFrame.minY, accuracy: 2, "field moved \(field.frame)")
+    // Right across the top letters goes back to the card it left, not to the suggestions.
+    for _ in 0..<7 where focusedPoster(in: app) == nil {
+      press(.right, wait: 0.8)
+    }
+    let returned = try XCTUnwrap(focusedPoster(in: app), "Right from the letters missed the results\n\(focusDescription(app))")
+    XCTAssertEqual(returned, left, "Right from the letters did not go back to the card it left")
+    press(.left, wait: 0.8)
+    XCTAssertTrue(keyboardFocused(in: app), "Left did not reach the keyboard again\n\(focusDescription(app))")
     for _ in 0..<8 where !tabBarFocused(in: app) {
       press(.up, wait: 0.8)
     }
     XCTAssertTrue(tabBarFocused(in: app), "Up from the keyboard never reached the tab bar\n\(focusDescription(app))")
+  }
+
+  /// «Grid keyboard always visible» on: whole columns beside the keys. The last one ends
+  /// inside the screen's side inset, and going to it moves nothing sideways (2026-12-26).
+  func testGridKeyboardShowsFourWholeColumns() throws {
+    let app = launch(gridKeyboard: true)
+    let width = app.frame.width
+    for _ in 0..<8 where focusedPoster(in: app) == nil { press(.down, wait: 1) }
+    let posters = app.collectionViews["piratic.page.search"].cells.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "piratic.poster."))
+    let first = posters.firstMatch
+    let row = posters.allElementsBoundByIndex.filter { abs($0.frame.midY - first.frame.midY) < 2 }
+    XCTAssertEqual(row.count, 4, "columns \(row.map { $0.frame })")
+    let leading = row.map { $0.frame.minX }.min() ?? 0
+    press(.right, 5, wait: 0.8)
+    try shoot(app, name: "grid-always-4-last-column")
+    XCTAssertNotNil(focusedPoster(in: app), "focus left the posters\n\(focusDescription(app))")
+    let after = row.map { $0.frame }
+    XCTAssertEqual(after.map(\.minX).min() ?? 0, leading, accuracy: width * 15 / 1920, "the row slid sideways")
+    XCTAssertLessThanOrEqual(after.map(\.maxX).max() ?? .infinity, width * 1870 / 1920, "last column \(after)")
+  }
+
+  /// Letters typed beside the grid keyboard move nothing: the suggestion row and the first
+  /// row under it stand where they stood. The fixture's scopes come with the third letter.
+  func testTypingBesideTheGridKeyboardMovesNothing() throws {
+    let app = launch(gridKeyboard: true, query: "")
+    let chips = app.buttons["piratic.chip.sort"]
+    XCTAssertTrue(chips.waitForExistence(timeout: 5))
+    let resting = chips.frame.minY
+    let field = app.searchFields.firstMatch
+    if tabBarFocused(in: app) { press(.down, wait: 1) }
+    for letter in ["м", "а", "т", "р"] {
+      field.typeText(letter)
+      Thread.sleep(forTimeInterval: 1)
+      try shoot(app, name: "grid-typing-\(letter)")
+      XCTAssertEqual(chips.frame.minY, resting, accuracy: 2, "the page moved on «\(letter)»")
+    }
+    XCTAssertTrue(app.buttons["piratic.chip.search.scope"].exists, "no source pull-down in the filter row")
   }
 
   /// «Grid keyboard always visible» on: Up from the first row of posters climbs the filter
@@ -314,7 +365,7 @@ final class TVSearchLayoutUITests: XCTestCase {
   /// `alwaysVisible`: «Grid keyboard always visible», passed every time so a switch left in
   /// the simulator's Settings cannot decide the run.
   private func launch(gridKeyboard: Bool, topCards: Bool = false, alwaysVisible: Bool = true,
-                      startOnWatchNow: Bool = false) -> XCUIApplication {
+                      startOnWatchNow: Bool = false, query: String? = nil) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICSearchFixture", "-PIRATICForceColorScheme", "dark",
                             "-ForceGridKeyboard", gridKeyboard ? "YES" : "NO",
@@ -324,6 +375,7 @@ final class TVSearchLayoutUITests: XCTestCase {
                             // grid keyboard (2026-11-20).
                             "-UserPreferredKeyboardStyle", gridKeyboard ? "2" : "1",
                             "-featureFlag.gridKeyboardAlwaysVisible", alwaysVisible ? "<true/>" : "<false/>"]
+    if let query { app.launchArguments += ["-PIRATICSearchQuery", query] }
     if topCards { app.launchArguments.append("-PIRATICSearchFixtureTopCards") }
     if startOnWatchNow { app.launchArguments.append("-PIRATICSearchFixtureStartOnWatchNow") }
     app.launch()

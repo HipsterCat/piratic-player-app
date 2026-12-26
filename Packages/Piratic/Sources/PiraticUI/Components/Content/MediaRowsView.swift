@@ -116,14 +116,14 @@ public struct MediaCapsuleRow {
 }
 
 #if !os(tvOS)
-/// `MediaCapsuleRow` as the App Store's row of categories: glass capsules, each with a
+/// `MediaCapsuleRow` as the App Store's row of categories: white capsules, each with a
 /// colour picture and as wide as its name (Sasha, 2026-12-26).
 private struct MediaCapsuleShelf: View {
   let row: MediaCapsuleRow
   let inset: CGFloat
 
   var body: some View {
-    BlockRail(inset: inset, spacing: 10, snapLimit: .never, compactArrows: true) {
+    BlockRail(inset: inset, spacing: 10, snapLimit: .never, isCapsules: true) {
       ForEach(row.capsules) { capsule in
         NavigationLink(value: capsule.destination) {
           HStack(spacing: 8) {
@@ -131,6 +131,7 @@ private struct MediaCapsuleShelf: View {
               .resizable()
               .scaledToFit()
               .frame(height: pictureHeight)
+              .accessibilityHidden(true)
             Text(verbatim: capsule.title)
           }
           .fixedSize()
@@ -147,23 +148,29 @@ private struct MediaCapsuleShelf: View {
 #endif
 }
 
-/// One capsule of the row. The glass surface itself: on the Mac `.buttonStyle(.glass)` over
-/// a page is a flat grey slab. The padding is inside, so the whole capsule takes the click.
+/// One capsule of the row. A plain raised surface, not glass: glass capsules read as filter
+/// toggles, these are links (Sasha, 2026-12-26). The rail throws one shadow for all of them.
+/// The padding is inside, so the whole capsule takes the click.
 private struct MediaCapsuleStyle: ButtonStyle {
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
-#if os(macOS)
       .font(.body.weight(.semibold))
+#if os(macOS)
       .padding(.horizontal, 13)
       .padding(.vertical, 8)
 #else
-      .font(.body.weight(.medium))
       .padding(.horizontal, 14)
       .padding(.vertical, 9)
 #endif
       .foregroundStyle(.primary)
       .contentShape(.capsule)
-      .piraticGlass(in: .capsule, interactive: true)
+      .background(Color.Piratic.raisedCapsule(colorScheme), in: .capsule)
+      .overlay {
+        if contrast == .increased { Capsule().strokeBorder(.secondary) }
+      }
       .opacity(configuration.isPressed ? 0.7 : 1)
   }
 }

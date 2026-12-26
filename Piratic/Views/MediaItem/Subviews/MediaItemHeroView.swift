@@ -33,6 +33,20 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isFrameShown: Bool = false
   /// The trailer is what the hero shows now, not the still.
   var isShowing: Bool { player != nil && isReady && isFrameShown }
+  /// On its way — loading its reserve, or loading again after a stall — with the still up:
+  /// the bar's buttons say so with a spinner (Sasha, 2026-12-26).
+  var isPreparing: Bool { player != nil && !isShowing && !isExpanded && !isFrameOverdue }
+  /// Ready, but no frame came (`AmbientTrailerReserve.framePatience`).
+  @Published private(set) var isFrameOverdue = false
+  /// Loads the reserve, then watches that the picture keeps moving.
+  private var reserveTask: Task<Void, Never>?
+  /// The title's other trailers, best first: tried when this one's server does not deliver.
+  private var alternatives: [HeroTrailerStream] = []
+  /// Streams given up on lately, and when.
+  private static var failures: [URL: Date] = [:]
+  /// When the current reserve started loading.
+  private var loadingSince = ContinuousClock.now
+  private var stalls = 0
   /// Loaded and playing hidden while the frame reader looks past an opening logo.
   private var isLoaded = false
 #if !os(macOS)
@@ -41,8 +55,8 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
   /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
   @Published private(set) var isMuted: Bool = true
-  /// False for a cut without a sound track (ivi's background loop): no speaker, no full
-  /// screen for it (Sasha, 2026-12-10).
+  /// False for a cut without a sound track (ivi's background loop): no speaker for it
+  /// (Sasha, 2026-12-10).
   @Published private(set) var hasSound: Bool = true
   /// Shown full screen (iOS) or in the player window (Mac) — `setFullScreen`.
   @Published private(set) var isExpanded: Bool = false
@@ -267,6 +281,11 @@ final class TrailerPreviewModel: ObservableObject {
     itemID = other.itemID ?? itemID
     isReady = other.isReady
     isLoaded = other.isLoaded
+    reserveTask?.cancel()
+    isFrameOverdue = false
+    alternatives = other.alternatives
+    loadingSince = other.loadingSince
+    stalls = other.stalls
     isMuted = other.isMuted
     hasSound = other.hasSound
     // Not yet past the logo: this model does the seek, before anything shows.
@@ -288,6 +307,8 @@ final class TrailerPreviewModel: ObservableObject {
     }
     attachItemObservers()
     applyPlayback()
+    guard let player else { return }
+    if isReady || isLoaded { watchForStalls(player) } else { fillReserve(player) }
   }
 
   /// Back on screen after another model took the player: adopt it live when it is still
@@ -310,8 +331,23 @@ final class TrailerPreviewModel: ObservableObject {
   /// running is ignored, so a re-rendered hero doesn't restart it from the top.
   /// `resumeAt`: the frame it shows first (a trailer taken back from another model).
   /// `hasSound`: nil keeps what the trailer had (a held or reclaimed one coming back).
+  /// `alternatives`: the title's other trailers, nil keeps them (`giveUp`).
   /// `isResume`: `resumeAt` is where it was left, kept as is and read for no logo.
-  func start(url: URL, itemID: Int? = nil, hasSound: Bool? = nil, resumeAt: CMTime? = nil, isResume: Bool = false) {
+  func start(url: URL, itemID: Int? = nil, hasSound: Bool? = nil, resumeAt: CMTime? = nil, isResume: Bool = false,
+             alternatives: [HeroTrailerStream]? = nil) {
+    if let alternatives { self.alternatives = alternatives }
+    // Failed a moment ago, or its server did for another title: the next one first. A
+    // server that failed is still tried when the title has nothing else.
+    if Self.failedRecently(url) || (Self.serverFailedRecently(url) && nextAlternative(after: url) != nil) {
+      if let itemID { self.itemID = itemID }
+      if let next = nextAlternative(after: url) {
+        start(url: next.url, itemID: itemID, hasSound: next.hasSound, resumeAt: next.startAt)
+      } else {
+        teardown()
+        startedURL = nil
+      }
+      return
+    }
     if let itemID { self.itemID = itemID }
     if AmbientTrailerURL.isExpired(url) {
       teardown()
@@ -377,6 +413,8 @@ final class TrailerPreviewModel: ObservableObject {
     // A ladder whose 1080p rung declares less than its 720p one (TVOE) settles on 720p
     // for good: the cap leaves the sharpest rung on top.
     HLSLadderCap.apply(to: item, url: url)
+    item.preferredForwardBufferDuration = AmbientTrailerReserve.forwardBuffer
+    loadingSince = .now
     // No subtitles in a preview: muted, the system's «Show when muted» captions (27's
     // generated ones among them) assume English speech and run over the artwork (Sasha,
     // 2026-12-10). Criteria off before the item is handed over, as the film player does;
@@ -415,6 +453,7 @@ final class TrailerPreviewModel: ObservableObject {
     player.actionAtItemEnd = .pause
     self.player = player
     attachItemObservers()
+    fillReserve(player)
   }
 
   /// Observed on the item: `\.currentItem?.status` through the player is a key path
@@ -504,11 +543,11 @@ final class TrailerPreviewModel: ObservableObject {
         seekThenReveal(player, to: time)
         return
       }
-      guard !isReady, !isLoaded, let player else { return }
-      revealPastIntro(player)
+      // `fillReserve` is already waiting for it.
+      break
     case .failed:
-      // A trailer that won't load just leaves the artwork in place.
-      finishPlayback()
+      // The title's next source, or the artwork stays in place.
+      giveUp()
     default:
       break
     }
@@ -525,12 +564,12 @@ final class TrailerPreviewModel: ObservableObject {
               let player = self.player, ObjectIdentifier(player) == seeking else { return }
         if finished {
           self.pendingSeek = nil
+          // `fillReserve` goes on from here.
           self.seekingPlayer = nil
-          self.revealPastIntro(player)
         } else if !isRetry {
           self.seekThenReveal(player, to: time, isRetry: true)
         } else {
-          self.finishPlayback()
+          self.giveUp()
         }
       }
     }
@@ -632,6 +671,135 @@ final class TrailerPreviewModel: ObservableObject {
   /// The second a trailer not shown yet will open on.
   var pendingStart: CMTime? { pendingSeek }
 
+  /// From the start of loading: paused behind the still until enough is loaded to play on
+  /// without stopping (`AmbientTrailerReserve`). A source that cannot get there gives way
+  /// to the title's next one.
+  private func fillReserve(_ player: AVPlayer) {
+    reserveTask?.cancel()
+    reserveTask = Task { [weak self, weak player] in
+      let step = 0.25
+      var waited = 0.0
+      var idle = 0.0
+      var most = 0.0
+      while !Task.isCancelled {
+        guard let self, let player, self.player === player, let item = player.currentItem else { return }
+        // Another surface owns it meanwhile: that one fills it. A paused page only loads.
+        if Self.holder === self {
+          let isOpen = item.status == .readyToPlay && self.pendingSeek == nil
+          let ahead = isOpen ? Self.secondsAhead(item) : 0
+          // Opened full screen: someone asked to watch it, AVKit shows its own waiting.
+          if isOpen, self.isFullScreen || Self.hasReserve(item, ahead: ahead, since: self.loadingSince) {
+            self.revealPastIntro(player)
+            self.watchForStalls(player)
+            return
+          }
+          if self.canPlay {
+            waited += step
+            idle = ahead > most + 0.1 ? 0 : idle + step
+            most = max(most, ahead)
+          }
+          let idleLimit = isOpen ? AmbientTrailerReserve.idlePatience : AmbientTrailerReserve.openPatience
+          if waited >= AmbientTrailerReserve.patience || idle >= idleLimit {
+            self.giveUp()
+            return
+          }
+        }
+        try? await Task.sleep(for: .seconds(step))
+      }
+    }
+  }
+
+  private static func secondsAhead(_ item: AVPlayerItem) -> Double {
+    let now = item.currentTime().seconds
+    // Half a second of slack: after a seek the loaded range can begin just past the playhead.
+    let loaded = item.loadedTimeRanges.map(\.timeRangeValue)
+      .first { $0.start.seconds <= now + 0.5 && $0.end.seconds > now }
+    return loaded.map { $0.end.seconds - now } ?? 0
+  }
+
+  private static func hasReserve(_ item: AVPlayerItem, ahead: Double, since start: ContinuousClock.Instant) -> Bool {
+    if ahead > 0, item.isPlaybackBufferFull { return true }
+    return AmbientTrailerReserve.isEnough(ahead: ahead,
+                                          remaining: item.duration.seconds - item.currentTime().seconds,
+                                          loadingFor: start.duration(to: .now) / .seconds(1))
+  }
+
+  /// This source does not play: the title's next one, from another server, or the still.
+  private func giveUp() {
+    if let startedURL { Self.failures[startedURL] = Date() }
+    guard !isFullScreen, let next = nextAlternative(after: startedURL) else {
+      finishPlayback()
+      return
+    }
+    // The surface it was opened from lets the dead player go, as at a trailer's end.
+    if let passenger = Self.passenger, passenger !== self, passenger.player === player {
+      passenger.teardown()
+    }
+    start(url: next.url, hasSound: next.hasSound, resumeAt: next.startAt, alternatives: alternatives)
+  }
+
+  private func nextAlternative(after url: URL?) -> HeroTrailerStream? {
+    alternatives.first {
+      $0.url.host() != url?.host() && !Self.serverFailedRecently($0.url) && !AmbientTrailerURL.isExpired($0.url)
+    }
+  }
+
+  private static func serverFailedRecently(_ url: URL) -> Bool {
+    failures.keys.contains { $0.host() == url.host() && failedRecently($0) }
+  }
+
+  static func failedRecently(_ url: URL) -> Bool {
+    failures[url].map { Date().timeIntervalSince($0) < AmbientTrailerReserve.failureMemory } ?? false
+  }
+
+  /// A trailer that should be moving and is not — out of data, or paused by someone else —
+  /// gives the picture back to the still, loads a new reserve and only then returns.
+  private func watchForStalls(_ player: AVPlayer) {
+    reserveTask?.cancel()
+    reserveTask = Task { [weak self, weak player] in
+      let step = 0.5
+      var last: Double?
+      var still = 0.0
+      var frameless = 0.0
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(step))
+        guard !Task.isCancelled, let self, let player, self.player === player,
+              let item = player.currentItem else { return }
+        guard Self.holder === self, self.canPlay, !self.isFullScreen else {
+          last = nil
+          still = 0
+          continue
+        }
+        frameless = self.isReady && !self.isFrameShown ? frameless + step : 0
+        let overdue = frameless >= AmbientTrailerReserve.framePatience
+        if self.isFrameOverdue != overdue { self.isFrameOverdue = overdue }
+        let now = player.currentTime().seconds
+        let left = item.duration.seconds - now
+        // On its last frame it is over, not stalled.
+        if now != last || (left.isFinite && left < step) {
+          last = now
+          still = 0
+          continue
+        }
+        if player.rate == 0 { player.play() }
+        still += step
+        guard still >= AmbientTrailerReserve.stallAfter else { continue }
+        self.stalls += 1
+        guard self.stalls <= AmbientTrailerReserve.maxStalls else {
+          self.giveUp()
+          return
+        }
+        player.pause()
+        self.isLoaded = false
+        self.isReady = false
+        self.isFrameShown = false
+        self.loadingSince = .now
+        self.fillReserve(player)
+        return
+      }
+    }
+  }
+
   /// Plays it hidden while the frame reader looks past an opening logo (Sasha, 2026-12-10),
   /// then shows it: everything that follows `isReady` (the still giving way, the shades,
   /// the banner's dots) waits for the film's own picture.
@@ -643,7 +811,9 @@ final class TrailerPreviewModel: ObservableObject {
     applyPlayback()
     let playerID = ObjectIdentifier(player)
     TrailerIntroReport.whenPastIntro(of: player) { [weak self] in
-      guard let self, let current = self.player, ObjectIdentifier(current) == playerID, !self.isReady else { return }
+      guard let self, let current = self.player, ObjectIdentifier(current) == playerID,
+            // Not while a stall is being refilled.
+            self.isLoaded, !self.isReady else { return }
       self.isReady = true
       self.applyPlayback()
     }
@@ -683,6 +853,10 @@ final class TrailerPreviewModel: ObservableObject {
     standInLayer = nil
 #endif
     if !shared { player?.pause() }
+    reserveTask?.cancel()
+    reserveTask = nil
+    stalls = 0
+    if isFrameOverdue { isFrameOverdue = false }
     isReady = false
     isFrameShown = false
     isLoaded = false
@@ -902,7 +1076,7 @@ struct HeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if trailer.isShowing, phase.isHeroOnScreen {
+      if trailer.isShowing || trailer.isPreparing, phase.isHeroOnScreen {
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
       }
     }
@@ -918,10 +1092,10 @@ struct HeroTrailerButtons: ToolbarContent {
   var placement: ToolbarItemPlacement = .primaryAction
 
   var body: some ToolbarContent {
-    // A cut with no sound track has nothing to turn on or to watch full screen.
-    if trailer.hasSound {
+    // A cut with no sound track has nothing to turn on; full screen stays, a bar losing both
+    // buttons read as broken (Sasha, 2026-12-26).
     ToolbarItemGroup(placement: placement) {
-      if showsSound {
+      if showsSound, trailer.hasSound {
         Button {
           trailer.setMuted(!trailer.isMuted)
         } label: {
@@ -929,18 +1103,34 @@ struct HeroTrailerButtons: ToolbarContent {
                 systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
         }
         .help(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off")
+        .disabled(trailer.isPreparing)
       }
       Button {
         TrailerFullScreenPresenter.present(trailer)
       } label: {
+#if os(macOS)
+        // The glyph keeps its place under the spinner, so neither button moves.
         Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+          .opacity(trailer.isPreparing ? 0 : 1)
+          .overlay {
+            if trailer.isPreparing { ProgressView().controlSize(.small) }
+          }
+#else
+        // iOS's bar takes only the image out of a label and drops what is drawn over it, so
+        // there the spinner is the label; the bar keeps its button one size.
+        if trailer.isPreparing {
+          ProgressView().accessibilityLabel("Full Screen")
+        } else {
+          Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+        }
+#endif
       }
       .help("Full Screen")
+      .disabled(trailer.isPreparing)
     }
 #if !os(visionOS)
     ToolbarSpacer(.fixed, placement: placement)
 #endif
-    }
   }
 }
 #endif

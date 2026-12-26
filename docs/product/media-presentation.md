@@ -87,14 +87,25 @@ views: a rating is only as good as the crowd behind it and kino.pub does not gua
 word: the hero's credit line, the Credits row and the shelf header. The hero read "Director" over a
 page whose shelf said "More by This Creator".
 
-**prd — Captions follow the shape (Sasha, 2026-10-06).** On tvOS a **rail** of covers — Watch Now,
-Movies, Series (the same sections, whichever tab), the shelves under a title — has **no title and no
-year under a cover, not even on focus**: the covers are what a rail is for. A **grid** — a catalog, a
+**prd — Captions follow the shape (Sasha, 2026-10-06; rails 2026-12-26).** On tvOS a **rail** of
+covers — Watch Now, Movies, Series (the same sections, whichever tab), the shelves under a title —
+names **the focused cover only**: its title, one line, no year, like the trailers' row. The line
+stands in the gap the row already has, so nothing on the page moves. A **grid** — a catalog, a
 collection, a profile's credits, the Library — names every cover, a title and a second line. The
 second line is **year then genre** («2024 Драма», «2019–2024 Драма» once a series has ended,
 «2026 Драма» while it is ongoing), except in the Library's *Following*, where it is **how many
 episodes of the series are still unwatched** («3 серии», «3 episodes»). Search keeps its captions
 on its shelves: a result has to be told apart by its name.
+
+That is the default. **Settings › Appearance › Posters** (Sasha, 2026-12-26, after the Mac's card
+settings) puts something else in the same line: the services' scores with their marks, one overall
+score behind a star, or nothing; and a badge with either in the poster's top corner. Each shows on
+the focused poster only or on every one. A title without scores says its name, a collection always
+does, and a grid keeps its names: scores take the year's place there, never the episode count's.
+Two scores at most, IMDb and Kinopoisk, TMDB where one is missing; on a service's own page
+(MyAnimeList, Shikimori) that service's. Only what the card already carries: a poster never asks
+for a score. Nothing here changes a poster's size or a row's height, and the badge lives in the
+image's `overlayContentView`, so the system's focus motion carries it. The choice is `TVPosterLook`.
 
 The two lines are the app's own (`TVPageCaptionView`), not the system lockup's footer: every captioned
 cover has both, the second one empty when there is neither a year nor an episode count, and the cover's

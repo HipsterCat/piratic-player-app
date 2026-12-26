@@ -47,6 +47,8 @@ public final class MediaCardDisplaySettings {
     public var progressVisibilityRaw: String
     public var watchedStyleRaw: String
     public var coverLanguage: String
+    /// The Apple TV's poster (`TVPosterLook.current`).
+    public var tvPoster: TVPosterLook
 
     public var episodeStyle: EpisodeCardStyle {
 #if os(tvOS)
@@ -78,7 +80,10 @@ public final class MediaCardDisplaySettings {
 
   private func refresh() {
     let fresh = Self.read()
-    if fresh != snapshot { snapshot = fresh }
+    guard fresh != snapshot else { return }
+    let changesTVPoster = fresh.tvPoster != snapshot.tvPoster
+    snapshot = fresh
+    if changesTVPoster { NotificationCenter.default.post(name: TVPosterLook.didChange, object: nil) }
   }
 
   private static func read() -> Snapshot {
@@ -110,7 +115,8 @@ public final class MediaCardDisplaySettings {
       showBookmarkSymbol: d.bool(MediaCardDisplayPreferences.showBookmarkSymbolKey, MediaCardDisplayPreferences.defaultShowBookmarkSymbol),
       progressVisibilityRaw: d.string(MediaCardDisplayPreferences.progressVisibilityKey, MediaCardDisplayPreferences.defaultProgressVisibility.rawValue),
       watchedStyleRaw: d.string(MediaCardDisplayPreferences.watchedStyleKey, MediaCardDisplayPreferences.defaultWatchedStyle.rawValue),
-      coverLanguage: d.string(CoverArtworkPreferences.languageKey, "")
+      coverLanguage: d.string(CoverArtworkPreferences.languageKey, ""),
+      tvPoster: TVPosterLook.stored(in: d)
     )
   }
 }
