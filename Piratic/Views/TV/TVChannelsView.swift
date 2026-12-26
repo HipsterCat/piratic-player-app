@@ -7,15 +7,17 @@
 import SwiftUI
 import UIKit
 import PiraticUI
+import PiraticMedia
 import KinoPubBackend
 
-/// The TV tab: kino.pub's live channels as a grid of their logos, each named under its
-/// tile. Select plays the channel's stream in the app's one player, in live mode
-/// (`Route.livePlayer`).
+/// The TV tab: kino.pub's live channels as a grid, each with what it has on air now
+/// (`EPGService`), as the Mac's grid shows them. Select plays the channel's stream in the
+/// app's one player, in live mode (`Route.livePlayer`).
 ///
 /// A channel is a drawn tile in the 16:9 still cell — the same section every genre grid
-/// is — with its logo letterboxed onto it (`TVPageTile.logoURL`), and under its name what
-/// is on air now (`EPGService`). Rows by schedule are a later stage (Asana › TV).
+/// is — with its logo letterboxed onto it (`TVPageTile.logoURL`) and the programme's picture
+/// over the logo; the programme and the channel are named under it. Rows by schedule are a
+/// later stage (Asana › TV).
 struct TVChannelsView: View {
   @Environment(NavigationState.self) private var navigationState
   @Environment(ErrorHandler.self) private var errorHandler
@@ -146,7 +148,7 @@ struct TVChannelsView: View {
       guard !list.isEmpty else { return nil }
       return .tiles(id: "source-\(source.id.uuidString)", title: source.name, columns: Self.columns, flow: .grid,
                     tiles: list.map { channel in
-                      Self.tile(for: channel, onAir: sources.schedules[channel.id]?.live(at: date))
+                      Self.gridTile(for: channel, onAir: sources.schedules[channel.id]?.live(at: date), at: date)
                     })
     }
   }
@@ -166,7 +168,7 @@ struct TVChannelsView: View {
     guard !model.channels.isEmpty else { return own }
     return [.tiles(id: "channels", title: title, columns: Self.columns, flow: .grid,
                    tiles: sort.sorted(model.channels, history: history).map { channel in
-                     Self.tile(for: channel, onAir: model.nowPlaying(channelID: channel.id, at: date))
+                     Self.gridTile(for: channel, onAir: model.nowPlaying(channelID: channel.id, at: date), at: date)
                    })] + own
   }
 
@@ -181,25 +183,53 @@ struct TVChannelsView: View {
                    alpha: 1)
   }
 
-  /// The line under the tile is what's on air (falling back to the channel name),
-  /// focused and at rest — no channel-name swap. Long programmes marquee while
-  /// focused (`TVMediaItemContentConfiguration` / system focus marquee).
-  static func tile(for channel: TVChannel, onAir: EPGProgram? = nil) -> TVPageTile {
-    let program = onAir?.displayTitle
-    return TVPageTile(id: String(channel.id),
-                      title: program ?? channel.title,
-                      tint: Self.plate(for: channel.id),
-                      style: .flat,
-                      logo: Self.logo(for: channel),
-                      liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
+  /// The channel's logo, named by what is on air (falling back to the channel's name),
+  /// focused and at rest — no channel-name swap.
+  static func tile(for channel: TVChannel, onAir: EPGProgram? = nil, at now: Date = Date()) -> TVPageTile {
+    var tile = TVPageTile(id: String(channel.id),
+                          title: onAir?.displayTitle ?? channel.title,
+                          tint: Self.plate(for: channel.id),
+                          style: .flat,
+                          logo: Self.logo(for: channel))
+    tile.broadcast = onAir.map { look(of: $0, at: now) }
+    // A Plex or Jellyfin channel has no stream until it is tuned.
+    tile.plays = !channel.stream.isEmpty || TVSourceStore.isOwn(channel)
+    return tile
   }
 
-  /// A broadcast's picture, with a badge that says it is live, or when it begins.
+  /// The page's tile, as the Mac's: the programme's own picture over the logo where the guide
+  /// has one, the programme and the channel under it (Sasha, 2026-12-26).
+  static func gridTile(for channel: TVChannel, onAir: EPGProgram?, at now: Date) -> TVPageTile {
+    let channelTile = tile(for: channel, onAir: onAir, at: now)
+    var tile = onAir == nil ? channelTile : TVPageTile(
+      id: channelTile.id, title: channelTile.title, tint: channelTile.tint, style: .flat,
+      logo: channelTile.logo, subtitle: channel.title)
+    tile.broadcast = channelTile.broadcast
+    tile.plays = channelTile.plays
+    tile.picture = onAir?.image(alias: "960x540")
+    tile.hasTwoLines = true
+    return tile
+  }
+
+  /// What a programme's tile says over its picture: live, how far it is, how long is left.
+  static func look(of program: EPGProgram, at now: Date) -> TVUIKitMediaItem.Broadcast {
+    let elapsed = program.elapsed(at: now)
+    return .init(liveText: program.isLiveBroadcast && program.start <= now ? "Live Broadcast".localized : nil,
+                 elapsed: elapsed?.fraction,
+                 remaining: elapsed.map {
+                   RemainingText(progress: $0.fraction, durationSeconds: $0.duration)
+                     .formatted(MediaSurface.timeBadge.runtimeLength)
+                 })
+  }
+
+  /// A broadcast's picture, with a badge that says it is live, or when it begins. No bar:
+  /// Home does not draw its rows again every minute.
   static func tile(for broadcast: TVBroadcast, at now: Date) -> TVPageTile {
     var tile = TVPageTile(id: broadcast.id, title: broadcast.title, tint: Self.plate(for: broadcast.channel.id),
                           style: .flat, subtitle: broadcast.place)
     tile.badge = broadcast.startText(at: now)
-      ?? (broadcast.program.isLiveBroadcast ? "Live Broadcast".localized : nil)
+    tile.broadcast = .init(liveText: look(of: broadcast.program, at: now).liveText)
+    tile.plays = broadcast.isOnAir(at: now)
     tile.picture = broadcast.program.image(alias: "960x540")
     return tile
   }
@@ -731,14 +761,7 @@ struct ChannelTile: View {
   }
 
   /// The programme's length and how much of it has gone, when the guide knows it.
-  private var elapsed: (duration: Int, fraction: Double)? {
-    guard let onAir else { return nil }
-    let length = onAir.stop.timeIntervalSince(onAir.start)
-    guard length >= 60 else { return nil }
-    let fraction = now.timeIntervalSince(onAir.start) / length
-    guard fraction > 0, fraction < 1 else { return nil }
-    return (Int(length), fraction)
-  }
+  private var elapsed: (duration: Int, fraction: Double)? { onAir?.elapsed(at: now) }
 
   /// The programme's own picture when the guide has one (Yandex TV), over the logo, which
   /// stays while it loads and if it fails (Sasha, 2026-12-02).

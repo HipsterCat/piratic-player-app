@@ -260,6 +260,50 @@ final class TVChannelsUITests: XCTestCase {
                    "focus after the player: \(focusedDescription)")
   }
 
+  /// The live player's Schedule and Channels on the real guide, for the eye: the days over
+  /// the tiles, the names under them, Play on a channel in focus. The remote reaches a tile
+  /// in each.
+  func testLivePlayerTabsShots() throws {
+    launch(realArt: true, extra: ["-PIRATICFixtureRealPlayer", "YES",
+                                  "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"])
+    try enterGrid()
+    XCUIRemote.shared.press(.select)
+    Thread.sleep(forTimeInterval: 12)
+    let tap: (XCUIRemote.Button) -> Void = { button in
+      XCUIRemote.shared.press(button)
+      Thread.sleep(forTimeInterval: 1.5)
+    }
+    tap(.down)
+    tap(.down)
+    try shoot("tabs-0-info")
+    tap(.right)
+    Thread.sleep(forTimeInterval: 3)
+    try shoot("tabs-1-schedule")
+    tap(.down)
+    try shoot("tabs-2-schedule-focused")
+    let tile = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true",
+                                              "piratic.rail.item.")).firstMatch
+    XCTAssertTrue(tile.exists, "Down did not reach the schedule: \(focusedDescription)")
+    for _ in 0..<4 { tap(.right) }
+    try shoot("tabs-3-schedule-scrolled")
+    // The day in sight stays named: a heading at the margin through its whole day.
+    for step in 1...4 {
+      for _ in 0..<5 {
+        XCUIRemote.shared.press(.right)
+        Thread.sleep(forTimeInterval: 0.4)
+      }
+      Thread.sleep(forTimeInterval: 1.5)
+      try shoot("tabs-4-schedule-later-\(step)")
+    }
+    tap(.up)
+    tap(.right)
+    try shoot("tabs-5-channels")
+    tap(.down)
+    tap(.right)
+    try shoot("tabs-6-channels-focused")
+    XCTAssertEqual(app.state, .runningForeground)
+  }
+
   // MARK: - Helpers
 
   private func launch(realArt: Bool = false, scheme: String = "dark", extra: [String] = []) {
