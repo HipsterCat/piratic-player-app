@@ -1357,6 +1357,10 @@ final class TVPageHeaderView: UICollectionReusableView {
   /// The pills stand at the trailing edge, so nothing is straight above the cards of the
   /// other columns: Up from them had nowhere to go. This covers the header beside the pills.
   private let pillsGuide = UIFocusGuide()
+  /// Up to the pills. Without any, the empty stack still takes the room after the title, so
+  /// the guide to the title goes to the row's end instead.
+  private lazy var guideToPills = pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor)
+  private lazy var guideToRowEnd = pillsGuide.trailingAnchor.constraint(equalTo: trailingAnchor)
   /// The way back, under the pills: a short first row has no card there.
   private let cardsGuide = UIFocusGuide()
   private let titleButton = TVPageTitleButton()
@@ -1429,7 +1433,7 @@ final class TVPageHeaderView: UICollectionReusableView {
     addLayoutGuide(cardsGuide)
     NSLayoutConstraint.activate([
       pillsGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
-      pillsGuide.trailingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
+      guideToPills,
       pillsGuide.topAnchor.constraint(equalTo: topAnchor),
       pillsGuide.bottomAnchor.constraint(equalTo: bottomAnchor),
       cardsGuide.leadingAnchor.constraint(equalTo: actionsStack.leadingAnchor),
@@ -1498,6 +1502,9 @@ final class TVPageHeaderView: UICollectionReusableView {
   ///   - headerFocused: focus is in this header, on a pill or on the title.
   ///   - returnCard: the card Down from a pill goes to; nil unless a pill has focus.
   func updateFocusGuides(cardsFocused: Bool, headerFocused: Bool, returnCard: UIView?) {
+    let spansRow = opensWhole && actionCells.isEmpty
+    (spansRow ? guideToPills : guideToRowEnd).isActive = false
+    (spansRow ? guideToRowEnd : guideToPills).isActive = true
     pillsGuide.preferredFocusEnvironments = opensWhole ? [titleButton] : actionCells
     pillsGuide.isEnabled = cardsFocused && (opensWhole || !actionCells.isEmpty)
     for guide in [cardsGuide, rowGuide] {
