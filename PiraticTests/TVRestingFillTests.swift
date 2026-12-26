@@ -27,16 +27,16 @@ final class TVRestingFillTests: XCTestCase {
   func testPillIsDarkOnALightPageFromTheFirstFrame() throws {
     let pill = TVPageChipView()
     pill.configure(chip: TVPageChip(id: "sort", title: "Type"))
-    XCTAssertEqual(try fill(of: pill, .light), 0.75, accuracy: 0.03)
+    XCTAssertEqual(try fill(of: pill, .light), 0.9, accuracy: 0.03)
     // A new configuration (another sort picked) keeps it.
     pill.configure(chip: TVPageChip(id: "sort", title: "Year"))
-    XCTAssertEqual(try fill(of: pill, .light), 0.75, accuracy: 0.03)
+    XCTAssertEqual(try fill(of: pill, .light), 0.9, accuracy: 0.03)
   }
 
   func testPillIsDenserUnderIncreaseContrast() throws {
     let pill = TVPageChipView()
     pill.configure(chip: TVPageChip(id: "sort", title: "Type"))
-    XCTAssertEqual(try fill(of: pill, .light, contrast: .high), 0.55, accuracy: 0.03)
+    XCTAssertEqual(try fill(of: pill, .light, contrast: .high), 0.75, accuracy: 0.03)
   }
 
   func testDarkIsTheSystemsAlsoAfterLight() throws {
@@ -55,7 +55,7 @@ final class TVRestingFillTests: XCTestCase {
   func testActiveFilterKeepsTheSystemsCapsule() throws {
     let pill = TVPageChipView()
     pill.configure(chip: TVPageChip(id: "sort", title: "Type", isActive: true))
-    XCTAssertGreaterThan(try fill(of: pill, .light), 0.9)
+    XCTAssertGreaterThan(try fill(of: pill, .light), 0.96)
   }
 
   func testGlassIsDarkInLightAndTheSystemsInDark() throws {
@@ -66,7 +66,7 @@ final class TVRestingFillTests: XCTestCase {
     let button = UIButton(configuration: .glass())
     button.configuration?.title = "Play"
     let resting = TVRestingFill(button)
-    XCTAssertEqual(try fill(of: button, .light), 0.75, accuracy: 0.05)
+    XCTAssertEqual(try fill(of: button, .light), 0.9, accuracy: 0.05)
     XCTAssertEqual(try fill(of: button, .dark), wanted, accuracy: 0.03)
     withExtendedLifetime(resting) {}
   }

@@ -6,16 +6,17 @@
 //  What a button wears without focus on a light page. In the light appearance UIKit's
 //  bordered, gray and glass buttons are white at rest, 255 on a white page (measured on
 //  tvOS 26.5 and 27.3, 2026-12-26), and on an Apple TV on 26.6 the title was white too: only
-//  focus showed that there was a button. Sasha, 2026-12-26: dark and a little see-through,
-//  as tvOS 26's own buttons were, denser under Increase Contrast, no outline. Neither the
-//  styles nor a tint give that on both systems. Dark appearance and focus stay the system's.
+//  focus showed that there was a button. Sasha, 2026-12-26: as dense as the chosen row of
+//  the Library list (10 %; 25 % was too dark), denser under Increase Contrast, no outline.
+//  Neither the styles nor a tint give that on both systems. Dark appearance and focus stay
+//  the system's.
 //
 
 import SwiftUI
 import UIKit
 
 enum TVRestingButtonFill {
-  static func opacity(highContrast: Bool) -> CGFloat { highContrast ? 0.45 : 0.25 }
+  static func opacity(highContrast: Bool) -> CGFloat { highContrast ? 0.25 : 0.1 }
 }
 
 /// Lays the fill on one button and gives the system's background back. That one has to be
