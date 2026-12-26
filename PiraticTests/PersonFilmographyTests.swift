@@ -51,6 +51,20 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [-3])
   }
 
+  /// Without the worker's answer a listed title still finds its credit by name, kind and year.
+  func testListedTitleFindsItsCreditWithoutTheWorker() {
+    let item = sampleItem(title: "Оппенгеймер / Oppenheimer", year: 2023)
+    func credit(_ id: Int, type: String, year: Int) -> PersonCredit {
+      PersonCredit(tmdbId: id, mediaType: type, title: item.originalTitle, releaseDate: date(year))
+    }
+    let kind = item.isEpisodic ? "tv" : "movie", other = item.isEpisodic ? "movie" : "tv"
+    let found = PersonFilmography.creditsByKinopubID(
+      credits: [credit(1, type: other, year: item.year), credit(2, type: kind, year: item.year - 20),
+                credit(3, type: kind, year: item.year)],
+      catalog: [:], listed: [item])
+    XCTAssertEqual(found[item.id]?.tmdbId, 3)
+  }
+
   /// What a person is known for: seen by many, and with them noticed in it.
   func testFeaturedTakesTheSeenAndTheBilled() {
     func credit(_ id: Int, _ votes: Int, _ type: String = "movie", billing: Int? = 0, episodes: Int? = nil,
