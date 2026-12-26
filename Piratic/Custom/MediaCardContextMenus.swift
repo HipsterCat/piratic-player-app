@@ -563,6 +563,11 @@ enum MediaCardContextMenus {
     /// An episode card's watched marks outside Continue Watching (Downloads rows).
     marksEpisodes: Bool = false
   ) -> [MediaCardContextEntry] {
+    // A film marked from a list a moment ago: the listing still says it is not watched, and
+    // the menu would mark it again.
+    let card = card.isSeries || card.video != nil || isContinueWatchingStyle || marksEpisodes
+      ? card
+      : card.withWatched(AppContext.shared.viewerState.state(for: card.ref, reported: card.reportedState).isWatched)
     let hint = (card.reportedState.bookmarkFolderIDs ?? [])
       .union(listedInFolders)
     let containing = menu.containingFolders(itemID: card.itemID, serverHint: hint)
@@ -838,5 +843,25 @@ struct ExternalPlayer: Identifiable {
     guard let link = link(for: stream) else { return }
     UIApplication.shared.open(link)
 #endif
+  }
+}
+
+extension CatalogRowMarkReader {
+  /// What the buttons of a «Список» row show: the same stores its menu reads, and only the
+  /// actions that menu has (`MediaCardContextMenus.entries`, `externalEntries`).
+  static let app = CatalogRowMarkReader { card in
+    if ExternalTitle(itemID: card.itemID) != nil {
+      return CatalogRowMarks(
+        isBookmarked: LocalBookmarkStore.shared.contains(card.itemID),
+        isWatched: AppContext.shared.localProgressStore
+          .savedWatch(forId: card.itemID, season: nil, episode: nil)?.isFinished == true,
+        canMarkWatched: true,
+        canFindWhereToWatch: true)
+    }
+    return CatalogRowMarks(
+      isBookmarked: !BookmarkMembershipStore.shared
+        .folderIDs(for: card.itemID, serverHint: card.reportedState.bookmarkFolderIDs ?? []).isEmpty,
+      isWatched: AppContext.shared.viewerState.state(for: card.ref, reported: card.reportedState).isWatched,
+      canMarkWatched: !card.isSeries)
   }
 }

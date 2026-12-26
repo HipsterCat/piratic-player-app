@@ -321,6 +321,8 @@ of a download, «Загружено» as a list.
 - **The circle on the right is always the watched mark**, also on an episode Кинопаб does not have
   (`EpisodeMarkStore`, on the device and in iCloud). With unwatched episodes before it, it asks: «Только эту
   серию» or «И предыдущие тоже». «Где смотреть» is the still's press and in the menu.
+- **A season's menu, over the rail too, has «Отметить просмотр» / «Убрать просмотр»** as soon as an
+  episode of it is out, on a page without Кинопаб as well (Sasha, 2026-12-26).
 - **«Лучшие»** is not in the list: it is a star before the seasons over the episode rail (Sasha,
   2026-12-26). Picked, it reads «★ Лучшие ⇅» and the rail shows the ten best of a show with thirty
   rated episodes or more, each with its season, in the order they aired; pressed again, it opens a

@@ -1989,8 +1989,8 @@ struct MediaItemView: View {
                                           season: season, episode: episode,
                                           pixelWidth: pixels, kinopubThumb: thumb, tmdbStill: tmdbStill)
                     },
-                    // Kinopub's own season actions: nothing to mark or download on a page
-                    // built from TMDB.
+                    // Kinopub's own season actions. A page built from TMDB marks a season by
+                    // its episodes (`onMarkMissing`) and has nothing of Kinopub's to download.
                     onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
                       itemModel.toggleWatched(season: season)
                     },

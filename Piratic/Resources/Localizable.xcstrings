@@ -60,13 +60,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A score in the poster’s top corner."
+            "value" : "Scores one under another in the poster’s top corner, the most voted on top. The line under the poster then has no scores."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оценка в верхнем углу постера."
+            "value" : "Оценки друг под другом в верхнем углу, сверху та, где больше голосов. Под постером оценок тогда нет."
           }
         }
       }
@@ -162,13 +162,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "With scores or one overall score, a title nobody has rated yet shows its name. Grids always keep the name."
+            "value" : "With scores or one overall score, a title nobody has rated yet shows its name, and the corner badge turns off. Grids always keep the name."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Если оценок ещё нет, под постером будет название. В сетках название видно всегда."
+            "value" : "С оценками плашка в углу выключится. Если оценок ещё нет, под постером будет название. В сетках название видно всегда."
           }
         }
       }

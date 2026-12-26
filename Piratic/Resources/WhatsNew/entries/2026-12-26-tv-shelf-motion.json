@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": ["Заголовки полок теперь ближе к карточкам и плавно возвращаются при смене фокуса"],
+  "en": ["Shelf titles sit closer to cards and settle back smoothly as focus moves away"]
+}

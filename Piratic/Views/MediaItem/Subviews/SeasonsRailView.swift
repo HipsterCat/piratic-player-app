@@ -1527,6 +1527,17 @@ struct SeasonsRailView: View {
       Button { presentSeasonInfo(standInInfo(for: tab)) } label: {
         Label("Season Details", systemImage: "info.circle")
       }
+      if let season = seasons.first(where: { $0.id == tab.id }), let mark = pageSeasonMark(season) {
+        seasonMarkButton(mark)
+      }
+    }
+  }
+
+  private func seasonMarkButton(_ mark: (isWatched: Bool, toggle: () -> Void)) -> some View {
+    Button(action: mark.toggle) {
+      mark.isWatched
+        ? Label("Menu_MarkUnwatched", systemImage: MediaCardContextMenus.unwatchedGlyph)
+        : Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark")
     }
   }
 
@@ -1554,11 +1565,7 @@ struct SeasonsRailView: View {
       }
     }
     if let mark = mark ?? (inList ? nil : pageSeasonMark(season)) {
-      Button(action: mark.toggle) {
-        mark.isWatched
-          ? Label("Mark Season Unwatched", systemImage: MediaCardContextMenus.unwatchedGlyph)
-          : Label("Mark Season Watched", systemImage: "checkmark")
-      }
+      seasonMarkButton(mark)
     }
     if let onRate, let target = seasonRatingTarget(info()) {
       Button { leaveEpisodeList { onRate(target) } } label: { RateLabel(score: ownScore(target)) }
@@ -1586,9 +1593,31 @@ struct SeasonsRailView: View {
   }
 
 #endif
+  /// The season's watched mark: Кинопаб's own for a season it has. A season it lacks (every
+  /// one of a page built from TMDB) is marked by its episodes that are out, as each of them
+  /// is from its own menu; nil while none is known to be out.
   private func pageSeasonMark(_ season: Season) -> (isWatched: Bool, toggle: () -> Void)? {
-    guard let onToggleSeasonWatched, !Self.isGapSeason(season.id) else { return nil }
-    return (!season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched), { onToggleSeasonWatched(season) })
+    if let onToggleSeasonWatched, !Self.isGapSeason(season.id) {
+      return (!season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched), { onToggleSeasonWatched(season) })
+    }
+    guard let onMarkMissing else { return nil }
+    let out = entries.compactMap { entry -> EpisodeNumber? in
+      guard case .unavailable(let own, let schedule) = entry, own.id == season.id,
+            isOut(schedule) || playsElsewhere(schedule) else { return nil }
+      return Self.number(schedule)
+    }
+    guard let change = Self.missingSeasonMark(out: out, marked: EpisodeMarkStore.shared.watched(itemID: itemID))
+    else { return nil }
+    return (change.isWatched, { onMarkMissing(change.numbers, !change.isWatched) })
+  }
+
+  /// Whether all the episodes that are out are marked, and the ones a press changes: those
+  /// not marked yet, or all of them once every one is.
+  static func missingSeasonMark(out: [EpisodeNumber],
+                                marked: Set<EpisodeNumber>) -> (isWatched: Bool, numbers: [EpisodeNumber])? {
+    guard !out.isEmpty else { return nil }
+    let unmarked = out.filter { !marked.contains($0) }
+    return unmarked.isEmpty ? (true, out) : (false, unmarked)
   }
 
   /// Folds a season down to its card, or opens it again, keeping the card where it stands.
@@ -2630,13 +2659,11 @@ struct SeasonsRailView: View {
                                   : "rectangle.compress.vertical") { [self] in
       toggleCollapsed(season.id)
     }))
-    if let onToggleSeasonWatched, !Self.isGapSeason(season.id) {
-      let allWatched = !season.episodes.isEmpty && season.episodes.allSatisfy(\.isWatched)
+    if let mark = pageSeasonMark(season) {
       result.append(.action(.init(id: "season.watched",
-                                  title: (allWatched ? "Mark Season Unwatched" : "Mark Season Watched").localized,
-                                  systemImage: allWatched ? MediaCardContextMenus.unwatchedGlyph : "checkmark") {
-        onToggleSeasonWatched(season)
-      }))
+                                  title: (mark.isWatched ? "Menu_MarkUnwatched" : "MediaAction_MarkWatchedMenu").localized,
+                                  systemImage: mark.isWatched ? MediaCardContextMenus.unwatchedGlyph : "checkmark",
+                                  handler: mark.toggle)))
     }
     if let rate = rateEntry(seasonRatingTarget(info)) { result.append(rate) }
     if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {

@@ -337,6 +337,7 @@ struct CatalogHubView: View {
         ForEach(model.cards) { card in
           link(card) { CatalogMediaRow(card: card) }
             .buttonStyle(.plain)
+            .catalogRowActions(card, entries: { menuEntries(for: card) })
           Divider().opacity(0.35)
         }
       }
