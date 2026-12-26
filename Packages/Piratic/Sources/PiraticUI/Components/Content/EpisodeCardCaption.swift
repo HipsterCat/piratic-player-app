@@ -195,12 +195,13 @@ struct EpisodeCardCaptionView: View {
       case .none:
         EmptyView()
       }
-      // A short line loses a whole fact, never the end of one: the comments first where the
-      // date stands, the date where it waits for the pointer.
+      // A short line loses a whole fact, never the end of one: where the date stands,
+      // the comments and then the length; where it waits for the pointer, the date.
       ViewThatFits(in: .horizontal) {
         factsLine(caption, showsComments: true, holdsDate: true)
         if showsDate(caption) {
           factsLine(caption, showsComments: false, holdsDate: true)
+          factsLine(caption, showsComments: false, showsRuntime: false, holdsDate: true)
           factsLine(caption, showsComments: true, holdsDate: false)
         } else {
           factsLine(caption, showsComments: true, holdsDate: false)
@@ -211,7 +212,8 @@ struct EpisodeCardCaptionView: View {
     .font(TypeScale.cardMeta)
   }
 
-  private func factsLine(_ caption: EpisodeCardCaption, showsComments: Bool, holdsDate: Bool) -> some View {
+  private func factsLine(_ caption: EpisodeCardCaption, showsComments: Bool, showsRuntime: Bool = true,
+                         holdsDate: Bool) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       if let score = caption.score {
         EpisodeScoreLabel(score)
@@ -225,7 +227,7 @@ struct EpisodeCardCaptionView: View {
         }
       }
       if let season = caption.season { Text(verbatim: season) }
-      if let runtime = caption.runtime { Text(verbatim: runtime) }
+      if showsRuntime, let runtime = caption.runtime { Text(verbatim: runtime) }
       if holdsDate, let date = caption.date {
         Spacer(minLength: 0)
         Text(verbatim: date)
