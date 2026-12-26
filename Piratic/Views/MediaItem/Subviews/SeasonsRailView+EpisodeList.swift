@@ -487,13 +487,7 @@ extension SeasonsRailView {
     default:
       return []
     }
-    return withoutFollow(entries).map(leavingList)
-  }
-
-  /// Following is the series', on its own page: an episode's row in the list does not offer it
-  /// (Sasha, 2026-12-25). The line over it goes too.
-  private func withoutFollow(_ entries: [MediaCardContextEntry]) -> [MediaCardContextEntry] {
-    entries.filter { $0.id != "toggle-watchlist" && $0.id != "divider-follow" }
+    return entries.map(leavingList)
   }
 
   /// Entries that work with the list up; anything else (Play, «Где смотреть», a sheet) is

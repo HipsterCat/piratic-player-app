@@ -304,6 +304,19 @@ final class CatalogKindParameterTests: XCTestCase {
     XCTAssertEqual(params["genre"] as? String, "23,25")
   }
 
+  func testGenreFamiliesHoldEveryKnownGenreOnce() {
+    for (kind, ids) in GenrePopularity.order {
+      let listed = GenreFamilies.order[kind, default: []].flatMap { $0 }
+      XCTAssertEqual(listed.sorted(), ids.sorted(), kind.rawValue)
+    }
+  }
+
+  func testGenreFamiliesKeepKindredGenresTogether() {
+    let names = [90: "Авиация", 62: "Аномалии", 87: "Автомобили", 66: "Катастрофы", 53: "Техника", 999: "А"]
+    let sorted = GenreFamilies.sorted(Array(names.keys), kind: .docu, id: { $0 }, title: { names[$0] ?? "" })
+    XCTAssertEqual(sorted, [62, 66, 53, 90, 87, 999])
+  }
+
   func testGenrePopularityPutsTheLargestFirst() {
     let sorted = GenrePopularity.sorted([MediaGenre(id: 116, title: "Водевиль", kind: .movie),
                                          MediaGenre(id: 9, title: "Драма", kind: .movie)])

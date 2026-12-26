@@ -346,7 +346,6 @@ struct CollectionsView: View {
         .submenu(title: "Sort_By".localized, subtitle: sort.titleKey.localized,
                  children: model.sortOrders.map { order in
           .option(.init(id: Self.sortOption + order.rawValue, title: order.titleKey.localized,
-                        systemImage: SortMenuIcon.symbol(for: order.titleKey),
                         subtitle: order == sort ? orderTitle(model.filter.sortDescending) : nil),
                   isSelected: order == sort)
         })

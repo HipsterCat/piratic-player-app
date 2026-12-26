@@ -63,12 +63,19 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   Since 2026-11-20 only with «Grid keyboard always visible» off (`TVSearchChrome.keepsGridKeyboardVisible`);
   on, the private switch is not touched at all — the keyboard stays and the container keeps the
   tab bar, field and suggestions in place by itself. The results then scroll beneath that
-  chrome, so the page masks itself above the line its content starts at
-  (`clipsAboveContentBesideGridKeyboard`, a top-only mask; no API is needed for the bar).
+  chrome, so the page fades out at that line and at its two sides (`staysBesideGridKeyboard`,
+  `PaneEdgeFade`, one mask layer), and is laid out in whole columns beside the keys (four
+  posters, 2026-12-26). UIKit's suggestion row gets the same fade at its ends: its clipping
+  parent is found by shape (`fadeSuggestionRowEnds`), and not found, nothing changes. The
+  scopes are a pull-down in the filter row there, because the scope bar moved the page.
+  Focus going Left to the keys keeps the results' place (`TVPageCollectionView.keepsPlace`).
+  A focus scroll ends with the focused card, and its row's title, below that fade
+  (`clearOfTopFade`). Right from the letters goes back to the card focus left (`returnGuide`,
+  on only while the keys have focus).
   Widening the results used to hang the main thread (the collection growing to the window
   fought the search container; losing focus on the rebuild showed the keyboard again).
   The page extends vertically only, and remembers the focused poster while results have it.
-  The column count stays the full screen's: the keyboard shifts the collection and the
+  With the switch off, the column count stays the full screen's: the keyboard shifts the collection and the
   last column clips, instead of the pane's width wrapping posters onto the next row.
   While the keyboard narrows the host below a full row, the collection stays that
   wide so the column past the edge remains a cell; the screen clips it. A mask on
