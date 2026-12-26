@@ -106,7 +106,7 @@ public extension MediaCardDisplaySettings.Snapshot {
   /// (`MediaCardView.reservedCaptionLines`), so the skeleton's rows sit where the cards'
   /// will and nothing moves as they come. None with title, year, genre, country and
   /// scores all off.
-  func gridCaptionLines(_ aspect: CardAspect) -> Int {
+  @MainActor func gridCaptionLines(_ aspect: CardAspect) -> Int {
     let showsMetaLine = showYear || showGenre || showCountry
 #if os(tvOS)
     // Its cells measure themselves; one line is enough to count rows by.
@@ -117,10 +117,15 @@ public extension MediaCardDisplaySettings.Snapshot {
       ?? MediaCardDisplayPreferences.defaultRatingPlacement
     let visibility = MediaCardRatingVisibility(rawValue: ratingVisibilityRaw)
       ?? MediaCardDisplayPreferences.defaultRatingVisibility
+#if os(macOS)
+    let scoresStay = visibility == .always
+#else
+    let scoresStay = visibility != .hotOnly
+#endif
     return MediaCardView.posterReservedCaptionLines(
       showTitle: showTitle,
       showsMetaLine: showsMetaLine,
-      reservesScoresLine: (showIMDbRating || showKinopoiskRating) && visibility == .always
+      reservesScoresLine: (showIMDbRating || showKinopoiskRating) && scoresStay
         && (placement == .inCaption || !RatingFeature.combinedEnabled)
     )
 #endif

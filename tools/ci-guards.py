@@ -55,6 +55,7 @@ PAGE_SIZES = {
     "Piratic/Services/VideoContent/VideoContentServiceMock.swift": {20},
     "Piratic/Views/Root/DetailFixture.swift": {20, 24},  # fixtures, no server
     "Piratic/Services/SystemIntegration/TitleEntity.swift": {10},  # Siri's list
+    "Piratic/Views/Settings/Panes/NetworkLogPane.swift": {300},  # the log on disk, no server
     # The viewer's own server, walked whole:
     "Piratic/Views/TV/JellyfinLiveTV.swift": {200},
     "Piratic/Views/TV/PlexLiveTV.swift": {500},
