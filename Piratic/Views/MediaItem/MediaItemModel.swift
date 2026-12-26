@@ -2280,6 +2280,8 @@ final class MediaItemModel: PlaybackTitle {
     KinoEpisodeGrid.rememberNames(seasons: mediaItem.seasons ?? [], official: episodes, alignment: alignment)
     seasonLabels = labels
     seasonSchedules = byBlock
+    // Matched by these numbers.
+    carryExternalPlaces()
     Logger.metadata.info(
       "TMDB episode grid result episodes=\(episodes.count) labels=\(labels.count) loaded=\(self.loadedOfficialSeasonNumbers.sorted())"
     )
@@ -4039,6 +4041,7 @@ final class MediaItemModel: PlaybackTitle {
   /// every ~10s player tick. Costs no request.
   func repaintFromLocalProgress() {
     guard itemLoaded else { return }
+    carryExternalPlaces()
     let store = AppContext.shared.localProgressStore
     // On a copy: `&mediaItem` writes the published value back even when nothing changed, and
     // every tab switch and closed player rebuilt the page for it (iPad hang, 2026-12-22).
@@ -4049,6 +4052,70 @@ final class MediaItemModel: PlaybackTitle {
       store.layPositions(over: &$0, writtenAfter: payloadRequestedAt)
     }
     isWatched = viewerState(of: mediaItem).isWatched
+  }
+
+  /// What was watched of the title on TMDB's page, from a source beside Кинопаб, goes on here:
+  /// that place was kept under TMDB's id, and twelve seconds of soap4.me would otherwise have to
+  /// hold the title on the page without Кинопаб for good (2026-12-26). It becomes this device's
+  /// own place, with its own date: what Кинопаб or this device knows further on, or changed
+  /// since, stands, and so does a removal from «Продолжить». TMDB's page keeps its copy.
+  func carryExternalPlaces() {
+    guard external == nil, itemLoaded, mediaItem.id == mediaItemId else { return }
+    let externalID = TitlePageTwins.shared.externalID(showing: mediaItemId)
+      ?? externalMetadata.tmdbId.map { ExternalTitle(tmdbID: $0, isSeries: mediaItem.isSeriesTitle).itemID }
+    guard let externalID else { return }
+    let places = ExternalTitleProgress.places(titleID: externalID)
+    guard !places.isEmpty else { return }
+    let store = AppContext.shared.localProgressStore
+    guard let carried = Self.carrying(places, into: mediaItem, official: officialEpisodes, store: store) else { return }
+    mediaItem = carried
+    store.cacheItem(carried)
+    isWatched = viewerState(of: carried).isWatched
+  }
+
+  /// Kept in `store` and laid over `item`; nil when nothing of `places` is news to it.
+  static func carrying(_ places: [ExternalTitleProgress.Place], into item: MediaItem, official: [EpisodeSchedule],
+                       store: LocalWatchProgressStore) -> MediaItem? {
+    var carried = item
+    var changed = false
+    for place in places where place.watch.hasStarted || place.watch.isFinished {
+      let own: Episode? = place.episode > 0
+        ? PlaybackResolver.kinoPubEpisode(season: place.season, episode: place.episode, in: item, official: official)
+        : nil
+      let film = place.episode == 0 && !item.isSeriesTitle ? item.videos?.first : nil
+      let known: (watched: Bool, time: Int, duration: Int)
+      if let own {
+        known = (own.isWatched, own.watching.time, own.duration)
+      } else if let film {
+        known = (film.isWatched, film.watching.time, film.duration)
+      } else {
+        continue
+      }
+      // A finished one is kept as 1 of 1 second: Кинопаб's own length says it here.
+      let isFinished = place.watch.isFinished
+      let length = known.duration > 0 ? Double(known.duration) : place.watch.duration
+      let position = isFinished ? length : place.watch.position
+      guard !known.watched, Int(position) > known.time else { continue }
+      let value = WatchRecordValue(itemID: own?.metadata.id ?? item.id, season: own?.metadata.season,
+                                   episode: own?.number ?? film?.number, position: position, duration: length,
+                                   updatedAt: place.date)
+      store.mergeFromCloud(records: [value], cleared: [:])
+      guard let kept = store.record(itemID: value.itemID, season: value.season, episode: value.episode),
+            abs(kept.updatedAt.timeIntervalSince(place.date)) < 1 else { continue }
+      let watching = { (status: Int) in EpisodeWatching(status: status, time: Int(position)) }
+      if let own {
+        carried.updateEpisode(id: own.id) {
+          $0.watching = watching($0.watching.status)
+          if $0.watched < 0 { $0.watched = 0 }
+        }
+      } else if var videos = carried.videos, !videos.isEmpty {
+        videos[0].watching = watching(videos[0].watching.status)
+        if videos[0].watched < 0 { videos[0].watched = 0 }
+        carried.videos = videos
+      }
+      changed = true
+    }
+    return changed ? carried : nil
   }
 
   /// What the viewer has done with this title: the payload's word, this device's on top.
