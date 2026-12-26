@@ -29,7 +29,7 @@ final class PersonFilmographyTests: XCTestCase {
       MediaCard(id: $0, posterURL: "", title: "", isSeries: false, year: 2026, primaryAction: .openDetail)
     }
     let roles: [Int: Set<PersonCreditRole>] = [1: [.asSelf], 2: [.acting], 3: [.asSelf, .acting]]
-    let narrowing = PersonFilmography.Narrowing(department: .asSelf)
+    let narrowing = PersonFilmography.Narrowing(department: .role(.asSelf))
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [1, 3])
   }
 
@@ -45,10 +45,48 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [1, 2, -3])
     narrowing.kind = .movies
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [1, -3])
-    XCTAssertEqual(narrowing.with(\.department, .acting).cards(cards, roles: roles).map(\.id), [1])
+    XCTAssertEqual(narrowing.with(\.department, .role(.acting)).cards(cards, roles: roles).map(\.id), [1])
     XCTAssertEqual(narrowing.with(\.kind, .series).cards(cards, roles: roles).map(\.id), [2])
     narrowing.source = .elsewhere
     XCTAssertEqual(narrowing.cards(cards, roles: roles).map(\.id), [-3])
+  }
+
+  /// What a person is known for: seen by many, and with them noticed in it.
+  func testFeaturedTakesTheSeenAndTheBilled() {
+    func credit(_ id: Int, _ votes: Int, _ type: String = "movie", billing: Int? = 0, episodes: Int? = nil,
+                roles: Set<PersonCreditRole> = [.acting], genres: [Int] = []) -> PersonCredit {
+      var credit = PersonCredit(tmdbId: id, mediaType: type, title: "\(id)", voteCount: votes)
+      credit.billing = billing
+      credit.episodeCount = episodes
+      credit.roles = roles
+      credit.tmdbGenreIDs = genres
+      return credit
+    }
+    let credits = [
+      credit(1, 8_000),
+      credit(2, 20_000, billing: 30),
+      credit(3, 5_000, "tv", billing: nil, episodes: 60),
+      credit(4, 6_000, "tv", billing: nil, episodes: 1),
+      credit(5, 4_000),
+      credit(6, 9_000, roles: [.asSelf]),
+      credit(7, 9_000, "tv", billing: nil, episodes: 40, genres: [10767]),
+      credit(8, 3_000, billing: 2),
+      credit(9, 0),
+      credit(10, 9_000, roles: [.producing])
+    ]
+    let cards = credits.map {
+      MediaCard(id: PersonFilmography.external($0).itemID, posterURL: "", title: $0.title, primaryAction: .openDetail)
+    }
+    let ids = PersonFilmography.featured(cards: cards, credits: credits, byKinopubID: [:], knownFor: "Acting")
+    XCTAssertEqual(Set(cards.filter { ids.contains($0.id) }.map(\.title)), ["1", "3", "5", "8", "2"])
+
+    // Too few to pick from: no such choice.
+    XCTAssertTrue(PersonFilmography.featured(cards: Array(cards.prefix(6)), credits: credits,
+                                             byKinopubID: [:], knownFor: "Acting").isEmpty)
+    var narrowing = PersonFilmography.Narrowing(department: .featured)
+    narrowing.kind = .movies
+    XCTAssertEqual(narrowing.cards(cards, roles: [:], featured: [cards[0].id], hidden: []).map(\.title), ["1"])
+    XCTAssertTrue(narrowing.cards(cards, roles: [:], featured: [cards[0].id], hidden: [cards[0].id]).isEmpty)
   }
 
   /// «Скоро» takes what has a later day or none, soonest first; the filmography keeps the rest.

@@ -21,6 +21,8 @@ public struct PersonCredit: Sendable, Hashable, Identifiable {
   public let popularity: Double?
   /// Episodes they are in (a series' cast row), as TMDB counts them.
   public var episodeCount: Int? = nil
+  /// Their place in a film's cast list, the lead first at 0. TMDB gives none for a series.
+  public var billing: Int? = nil
   /// Every part they had in the title — the row keeps one (cast first), this keeps all, for
   /// the department filter.
   public var roles: Set<PersonCreditRole> = []

@@ -21,10 +21,18 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   there until the logo comes, or instead of it.
 - **prd** — A bar menu that only leads elsewhere («Перейти в») is an arrow; with anything to do in it,
   it is «…».
-- **prd** — A person's titles have no common heading: the filters over them carry the numbers, and the grid
-  and list switch stands in the filters' row (Sasha, 2026-12-25). They narrow by part and by films or
-  series, each choice with its number: what is left once it is picked. On an iPhone sort, part and
-  type all fit beside the switch: the switch is one button, and only the part says its number.
+- **prd** — A person's titles have no common heading: the filters over them carry the numbers (Sasha,
+  2026-12-25). They narrow by part and by films or series, each choice with its number: what is left
+  once it is picked. The row, from the left: the filter menu («Где» with Кинопаб connected, «Скрыть»),
+  on an iPhone the button to the other layout, the part, films or series, the order. All but the first
+  two have their words and a ⌄, and the row scrolls on; with more room the layout is a switch at its end
+  (Sasha, 2026-12-26).
+- **prd** — The page opens on «Известные работы», the first of the parts, to see at once who it is; «Все
+  роли» is the next one. It only picks titles out: their order is the order button's, newest first
+  (Sasha, 2026-12-26).
+- **idea** — Which ones: at most 20 and no more than half, by TMDB's votes, small parts, single episodes
+  and work outside their trade counting for less, talk shows and appearances as themselves not at all.
+  The rule and the numbers are Claude's (`PersonFilmography.featured`).
 - **prd** — What a person has still to come stands under the filters and over the grid, open from the
   start; it is counted with the rest and follows the filters. A wide gap, folded or not, parts it from
   the released titles, which then stand under «Вышедшие» with their own number; with nothing to come
@@ -51,7 +59,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   the search's filter icon with «Скрыть»: «Просмотренные», «Мои закладки», neither checked at first
   (Sasha, 2026-12-26). The last two are one choice for all these pages.
 - **prd** — The filters of a person's page there have no icons but the order's. Only «Все роли» has the
-  total: the source reads «Везде» alone (Sasha, 2026-12-26), films and series «Фильмы и сериалы».
+  total, or «Известные работы» theirs: the source reads «Везде» alone (Sasha, 2026-12-26), films and series «Фильмы и сериалы».
 - **prd** — A row of «Список» never says less than a captioned poster, on any page of titles and whatever
   Settings › Cards hides there: both names, the day, countries, genres, length, age, scores and the plot,
   and for Кинопаб the quality, sound and cast: all the source's list sends, with no request per row
