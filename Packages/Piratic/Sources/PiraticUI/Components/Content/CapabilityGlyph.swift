@@ -133,9 +133,10 @@ public enum WatchServiceMark {
 
   /// The asset's name, when the catalogue has one for this service.
   public static func assetName(id: String, name: String) -> String? {
+    // The name first: `ctc` is also the channel's white logo in `tv/`, lost on a light card.
+    if let own = services[key(name)], hasAsset(own) { return own }
     // TMDB's ids are numbers, and so are the age badges' names: Crackle (12) is not «12+».
     if Int(id) == nil, hasAsset(id) { return id }
-    if let own = services[key(name)], hasAsset(own) { return own }
     let lowered = name.lowercased()
     guard let family = families.first(where: { family in family.words.contains { lowered.contains($0) } })
     else { return nil }
@@ -158,6 +159,16 @@ public enum WatchServiceMark {
     "смотрим": "smotrim", "смотрешка": "smotreshka",
     "rutube": "rutube", "vkвидео": "vkvideo", "vkvideo": "vkvideo",
     "crunchyroll": "crunchyroll",
+    // Not TMDB's network either: image.tmdb.org is blocked in places, and TvIgle kept its letter.
+    "tvigle": "tvigle", "первыйканал": "watch-1tv", "нтв": "watch-ntv", "стс": "watch-ctc", "yummyanime": "yummyanime",
+    "appletv": "appletv", "appletvplus": "appletv", "appletvstore": "appletv",
+    "amazonprimevideo": "primevideo", "primevideo": "primevideo", "amazonvideo": "primevideo",
+    "disney": "disneyplus", "disneyplus": "disneyplus", "hbomax": "hbomax", "max": "hbomax",
+    "hulu": "hulu", "paramount": "paramountplus", "paramountplus": "paramountplus",
+    "peacock": "peacock", "peacockpremium": "peacock", "tubi": "tubi", "tubitv": "tubi",
+    "starz": "starz", "plutotv": "plutotv", "rakutentv": "rakutentv", "osn": "osnplus",
+    "shahidvip": "shahid", "rakutenviki": "viki", "bilibili": "bilibili", "bilibiliкитай": "bilibili",
+    "laftel": "laftel", "aniplus": "aniplus",
   ]
 
   /// «PREMIER» and «Premier», «More.tv» and «More TV» are one key: letters and digits only.

@@ -17,6 +17,13 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
       ("116", "Amediateka", "amediateka"), ("117", "Кинопоиск", "kinopoisk_big_colorful"),
       ("kp:Смотрёшка", "Смотрёшка", "smotreshka"), ("283", "Crunchyroll", "crunchyroll"),
       ("8", "Netflix", "netflix"), ("kinoflex", "Flex", "kinoflex"),
+      ("577", "TvIgle", "tvigle"), ("kp:Первый канал", "Первый канал", "watch-1tv"), ("ntv", "НТВ", "watch-ntv"),
+      ("ctc", "СТС", "watch-ctc"), ("yummyanime", "YummyAnime", "yummyanime"), ("350", "Apple TV", "appletv"),
+      ("9", "Amazon Prime Video", "primevideo"), ("337", "Disney Plus", "disneyplus"),
+      ("337", "Disney+", "disneyplus"), ("1899", "HBO Max", "hbomax"), ("15", "Hulu", "hulu"),
+      ("531", "Paramount+", "paramountplus"), ("386", "Peacock Premium", "peacock"), ("73", "Tubi TV", "tubi"),
+      ("43", "Starz", "starz"), ("300", "Pluto TV", "plutotv"), ("629", "OSN+", "osnplus"),
+      ("bilibili_cn", "Bilibili (Китай)", "bilibili"),
     ]
     for service in expected {
       XCTAssertEqual(WatchServiceMark.assetName(id: service.id, name: service.name), service.asset, service.name)
@@ -24,7 +31,7 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
   }
 
   func testAnotherServiceKeepsItsOwnLogo() {
-    for name in ["Premiere Max", "Starz", "Кино Старт", "HBO Max", "Официальный сайт"] {
+    for name in ["Premiere Max", "Starzplay", "Кино Старт", "DisneyNOW", "Официальный сайт"] {
       XCTAssertNil(WatchServiceMark.assetName(id: "1", name: name), name)
     }
     XCTAssertNil(WatchServiceMark.assetName(id: "12", name: "Crackle"), "12 is an age badge's asset")
