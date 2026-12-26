@@ -1836,11 +1836,11 @@ struct MediaItemHeroView: View {
     return (padPortraitPictureHeight * Self.padPortraitWordsAt).rounded()
   }
 
-  /// Portrait: the picture failed only for now (a timeout, no network), so its place is
+  /// The picture failed only for now (a timeout, no network), so its place is
   /// kept and it fades in there if it comes. The words went up to the top on every such
   /// failure (156 pt, 2026-12-25). The poster stays out meanwhile: its column narrows them.
   private var holdsPicturePlace: Bool {
-    padPortraitHero && phase.heldBackdropKey == backdropKey
+    phase.heldBackdropKey == backdropKey
   }
 
   /// The logo's top in portrait, as a share of the picture: its lower part only.
@@ -2222,7 +2222,8 @@ struct MediaItemHeroView: View {
                            showsSharp: !isTrailerShowing,
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) },
-                           onMissing: { noteBackdropMissing() })
+                           onMissing: { noteBackdropMissing() },
+                           onGaveUp: { noteBackdropGivenUp() })
           .id(localCacheEpoch)
           .onChange(of: CGSize(width: size.width,
                                height: CompactHeroPicture.fromTopPictureHeight(
@@ -2494,34 +2495,47 @@ struct MediaItemHeroView: View {
     return HeroStill.shared.isUnfit(wide)
   }
 
+  /// Nearly every title has a wide picture, so the page lays out for one until it is known
+  /// that there is none: it opened with the poster on the right, which left again as the
+  /// picture came (Sasha, 2026-12-26: «конечно обложка будет надо на лучшее надеяться»).
+  /// Known: the candidates answered 404 a moment ago, or kino.pub's `wide` is unfit and
+  /// asked for only after the worker had none.
+  static func expectsPicture(candidates: [URL], item: MediaItem, lookupComplete: Bool) -> Bool {
+    // No address yet: the title card names it once its metadata is in.
+    guard !candidates.isEmpty else { return !lookupComplete }
+    return !hasUnfitWide(item) && !FallbackRemoteImage.allMissing(candidates)
+  }
+
+  private var expectsPicture: Bool {
+#if os(tvOS)
+    let candidates = Self.backdropCandidates(for: mediaItem, preferredBackdropURL: preferredBackdropURL)
+#else
+    let candidates = backdropCandidates
+#endif
+    return Self.expectsPicture(candidates: candidates, item: mediaItem, lookupComplete: externalMetadataLoaded)
+  }
+
 #if os(tvOS)
   /// The corner poster only while there is no picture — from the backdrop's own load, as
   /// on the Mac and the iPad: it stayed beside a wide picture that had come in when kino.pub
   /// sent no `wide` (Sasha, 2026-12-04: «постер не пропадал после загрузки широкого»).
-  /// Until the backdrop answers, a `wide` or a TMDB-only title (its route by TMDB id) says
-  /// to expect one.
+  /// Until the backdrop answers, one is expected (`expectsPicture`).
   private var needsPosterAccent: Bool {
     let key = Route.backdropKey(itemID: mediaItem.id)
-    let expectsPicture = Self.hasHeroWide(mediaItem) || isExternalTitle
     return !(backdropStage?.hasPicture(for: key) ?? expectsPicture)
   }
 #else
   /// A picture behind the chrome — from the load, not a guess: loaded is a picture,
-  /// failed is a poster. Until it answers, a `wide` from kino.pub says to expect one.
+  /// failed is a poster. Until it answers, one is expected (`expectsPicture`).
   private var showsPicture: Bool {
     if let backdropOutcome, backdropOutcome.key == backdropKey {
       return backdropOutcome.loaded
     }
-#if os(iOS) || os(visionOS)
-    if !phoneHeroGrows { return !backdropCandidates.isEmpty && !Self.hasUnfitWide(mediaItem) }
-#else
+#if os(macOS)
     // The banner's picture is in hand: it is a picture hero from the first frame.
     if localCacheEpoch == 0, !openingBackdropURLs.isEmpty { return true }
 #endif
-    // A title kino.pub does not have asks the route by its TMDB id, which nearly always has
-    // a backdrop: the hero lays out for it from the start, not as a poster that then grows
-    // (Sasha, 2026-11-30). The route's 404 turns it into a poster hero.
-    return (Self.hasHeroWide(mediaItem) || isExternalTitle) && !backdropCandidates.isEmpty
+    return expectsPicture
   }
 
   private var needsPosterAccent: Bool { !showsPicture }
@@ -2548,6 +2562,12 @@ struct MediaItemHeroView: View {
     if phase.heldBackdropKey == backdropKey { phase.heldBackdropKey = nil }
   }
 
+  /// No picture on this visit (no network, say): the poster stands in. Not on a portrait
+  /// iPad, whose words would go up to the top (156 pt, 2026-12-25).
+  private func noteBackdropGivenUp() {
+    if !padPortraitHero { noteBackdropMissing() }
+  }
+
   /// One crossfade for every change of what the hero is: wash → picture, poster →
   /// picture, the chrome going dark over it.
   static let heroStateChange = Animation.easeInOut(duration: 0.5)
@@ -2567,7 +2587,7 @@ struct MediaItemHeroView: View {
   /// `detailChangeAnimation`, so the card's row and the title's are not drawn together.
   static let textArrival = Animation.smooth
 
-  /// Portrait accent whenever the catalogue sent no `wide` still.
+  /// Portrait accent for a title known to have no picture.
   private var showsCornerPoster: Bool {
 #if !os(tvOS)
     if holdsPicturePlace { return false }
@@ -2691,11 +2711,21 @@ struct MediaItemHeroView: View {
   }
 
 #if os(iOS) || os(visionOS)
+  /// The picture itself is in, not only expected.
+  private func drawsWidePicture(width: CGFloat) -> Bool {
+    if let backdropOutcome, backdropOutcome.key == backdropKey { return backdropOutcome.loaded }
+    return FallbackRemoteImage.hasCachedImage(urls: backdropCandidates,
+                                              size: WideHeroPicture.decodeSize(width: width),
+                                              resizeMode: .fillTop)
+  }
+
   private func wideScrollingBackdrop(size: CGSize) -> some View {
-    ZStack(alignment: .top) {
-      if !showsPicture {
+    // `WideHeroPicture` is black until its picture is in: the wash stands there meanwhile.
+    let isDrawn = drawsWidePicture(width: size.width)
+    return ZStack(alignment: .top) {
+      if !isDrawn {
         MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
-        Color.black.opacity(showsWash ? Self.posterWashDim : 0)
+        Color.black.opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
         Color.Piratic.posterHeroPlate.opacity(usesAdaptivePosterHero ? 1 : 0)
       }
       if !backdropCandidates.isEmpty {
@@ -2703,9 +2733,10 @@ struct MediaItemHeroView: View {
                         coveredLeading: pageMargins?.coveredLeading ?? 0,
                         onLoaded: { noteBackdrop(loaded: true) },
                         onFailed: { noteBackdrop(loaded: false) },
-                        onMissing: { noteBackdropMissing() })
+                        onMissing: { noteBackdropMissing() },
+                        onGaveUp: { noteBackdropGivenUp() })
           .id(localCacheEpoch)
-          .opacity(showsPicture ? 1 : 0)
+          .opacity(isDrawn ? 1 : 0)
           .onChange(of: WideHeroPicture.decodeSize(width: size.width), initial: true) { _, decode in
             TitleHeroDecode.size = decode
           }
@@ -2718,6 +2749,7 @@ struct MediaItemHeroView: View {
       }
     }
     .animation(.easeInOut(duration: 0.6), value: trailer.isReady)
+    .animation(Self.heroStateChange, value: isDrawn)
   }
 #else
   /// The candidates always load, whatever the hero currently is, so a backdrop the
@@ -2747,6 +2779,8 @@ struct MediaItemHeroView: View {
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
                             onLoaded: { noteBackdrop(loaded: true) },
                             onFailed: { noteBackdrop(loaded: false) },
+                            onMissing: { noteBackdropMissing() },
+                            onGaveUp: { noteBackdropGivenUp() },
                             onImage: { bitmap in
                               heroArtBitmap = bitmap
                               measureCaptionArt()
@@ -3395,16 +3429,20 @@ struct MediaItemHeroView: View {
 
   @ViewBuilder
   private var heroTitleRow: some View {
-    if showsCornerPoster, !centersColumn {
+    if centersColumn {
+      titleBlock
+    } else {
+      // One row with the poster or without: the title made anew as the poster came looked
+      // for its logo from the start, and its name came later still (2026-12-26).
       HStack(alignment: .top, spacing: Self.columnGutter) {
         titleBlock
           .frame(maxWidth: .infinity, alignment: .leading)
-        Color.clear
-          .frame(width: posterColumnWidth)
-          .accessibilityHidden(true)
+        if showsCornerPoster {
+          Color.clear
+            .frame(width: posterColumnWidth)
+            .accessibilityHidden(true)
+        }
       }
-    } else {
-      titleBlock
     }
   }
 
