@@ -34,6 +34,20 @@ final class HomeFeedEntryTests: XCTestCase {
     XCTAssertNotEqual(ids, HomeFeedEntry.feed(collections: [], now: now.addingTimeInterval(86_400)).map(\.id))
   }
 
+  /// Collections that came late: what was shown stays, a row put off comes again, nothing twice.
+  func testLateCollectionsJoinWhatIsStillToCome() throws {
+    var entries = HomeFeedEntry.feed(collections: [], now: now)
+    entries.insert(entries[2], at: 12)
+    let json = Data(#"{"id":"1","title":"Лучшее","count":40,"path":"v1/lists/kinopub/1"}"#.utf8)
+    let late = [try JSONDecoder().decode(CatalogTitlesClient.ListEntry.self, from: json)]
+    let feed = HomeFeedEntry.feed(collections: late, now: now, isRussian: true)
+    let ids = HomeFeedEntry.rejoined(entries, at: 8, with: feed).map(\.id)
+    XCTAssertEqual(Array(ids.prefix(8)), Array(entries.prefix(8).map(\.id)))
+    XCTAssertEqual(ids[8], entries[2].id)
+    XCTAssertEqual(ids.filter { $0 == "feed-collection-v1/lists/kinopub/1" }.count, 1)
+    XCTAssertEqual(ids.count, Set(ids).count + 1)
+  }
+
   func testLeavesOutTheListsAlreadyOnThePage() {
     let taken: Set<String> = ["trending/all/week", "movie/top_rated"]
     for case .list(let list) in HomeFeedEntry.feed(collections: [], taken: taken, now: now).map(\.kind) {

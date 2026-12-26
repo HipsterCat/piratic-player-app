@@ -109,6 +109,15 @@ struct HomeFeedEntry: Identifiable {
     }
   }
 
+  /// `entries` as far as the page has gone, then `feed` without what was asked for already.
+  /// A row put off for being late is in both parts of `entries`, and stays ahead.
+  static func rejoined(_ entries: [HomeFeedEntry], at position: Int, with feed: [HomeFeedEntry]) -> [HomeFeedEntry] {
+    let gone = entries.prefix(position)
+    let asked = Set(gone.map(\.id))
+    let putOff = entries.dropFirst(position).filter { asked.contains($0.id) }
+    return Array(gone) + putOff + feed.filter { !asked.contains($0.id) }
+  }
+
   /// The parts of the app, each once.
   private static func sections(themes: [TitleTagWord], now: Date) -> [HomeFeedEntry] {
     let today = HomeCatalog.guestDay(now)
