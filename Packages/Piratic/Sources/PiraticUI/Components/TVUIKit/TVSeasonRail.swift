@@ -522,7 +522,7 @@ public final class TVSeasonRailController: UIViewController {
     super.didUpdateFocus(in: context, with: coordinator)
     let next = context.nextFocusedItem
     let newZone: Zone
-    if Self.environment(next, isInside: tabsView) || Self.environment(next, isInside: header) {
+    if Self.environment(next, isInside: tabsView, header) {
       newZone = .tabs
     } else if Self.environment(next, isInside: rail.view) {
       newZone = .rail
@@ -562,10 +562,10 @@ public final class TVSeasonRailController: UIViewController {
 
 
   /// Walks the focus-environment chain: SwiftUI's items are not always views.
-  private static func environment(_ item: UIFocusEnvironment?, isInside container: UIView) -> Bool {
+  private static func environment(_ item: UIFocusEnvironment?, isInside containers: UIView...) -> Bool {
     var current = item
     while let environment = current {
-      if let view = environment as? UIView { return view.isDescendant(of: container) }
+      if let view = environment as? UIView { return containers.contains { view.isDescendant(of: $0) } }
       current = environment.parentFocusEnvironment
     }
     return false
