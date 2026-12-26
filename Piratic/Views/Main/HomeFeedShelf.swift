@@ -40,10 +40,11 @@ enum HomeFeedTV {
         }),
       ])
     case .people(let people):
-      return .people(id: row.id, title: row.title, people: people.map {
-        TVUIKitPerson(id: String($0.id), name: $0.name,
-                      nameComponents: TVUIKitPerson.nameComponents(from: $0.name),
-                      caption: $0.caption, photoURL: $0.photoURL)
+      // The wide cards people have on the title page and in Search (Sasha, 2026-12-26).
+      return .cards(id: row.id, title: row.title, items: people.map {
+        .person(TVUIKitPerson(id: String($0.id), name: $0.name,
+                              nameComponents: TVUIKitPerson.nameComponents(from: $0.name),
+                              caption: $0.caption, photoURL: $0.photoURL))
       })
     case .channels(let channels):
       let now = Date()

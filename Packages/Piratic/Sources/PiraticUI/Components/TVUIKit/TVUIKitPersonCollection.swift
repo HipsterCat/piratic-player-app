@@ -311,8 +311,7 @@ final class TVUIKitPersonCell: UICollectionViewCell {
     NSLayoutConstraint.activate([
       avatar.topAnchor.constraint(equalTo: contentView.topAnchor),
       avatar.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-      // The whole column, so the first face starts at the page margin as every row's art does.
-      avatar.widthAnchor.constraint(equalTo: contentView.widthAnchor),
+      avatar.widthAnchor.constraint(equalTo: contentView.widthAnchor, constant: -32),
       avatar.heightAnchor.constraint(equalTo: avatar.widthAnchor),
       text.topAnchor.constraint(equalTo: avatar.bottomAnchor, constant: 10),
       text.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
