@@ -777,6 +777,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         voteCount: credit.voteCount,
         popularity: credit.popularity
       )
+      row.billing = asCast ? credit.order : nil
       row.overview = credit.overview
       row.tmdbGenreIDs = credit.genreIds ?? []
       row.countries = credit.originCountry ?? []

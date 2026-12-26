@@ -146,7 +146,7 @@ final class SubscriptionCalendar {
     // Playback reports every few seconds; the badge and the pages repaint for a new number only.
     guard next != localUnwatched else { return }
     localUnwatched = next
-    AppIconBadgeController.localFollowsChanged()
+    AppIconBadgeController.refresh()
   }
 
   private func followMarks() {

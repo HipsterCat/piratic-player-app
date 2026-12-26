@@ -104,7 +104,18 @@ struct MediaItemTVPage: View {
           collectionAwards: model.extras.collectionAwards,
           characters: model.extras.characters,
           concertMusic: model.extras.concertMusic,
+          creditsCount: castAndCrew.cast.count + castAndCrew.crew.count,
           listCount: model.extras.titleLists.count)
+  }
+
+  /// Without a crew list of its own the page has whoever the row says made the title.
+  private var castAndCrew: CastAndCrew {
+    let item = model.hero.mediaItem
+    let cast = model.castSection
+    let crew = cast.crew.isEmpty
+      ? TitleMetadata.enrich(names: item.directorNames, roleDepartment: "Directing", from: model.hero.externalMetadata)
+      : cast.crew
+    return CastAndCrew(item: item, cast: cast.members, crew: crew)
   }
 
   var body: some View {
@@ -112,6 +123,7 @@ struct MediaItemTVPage: View {
       sections: pageSections,
       accessibilityID: "piratic.page.detail",
       onSelect: { _, item in select(item) },
+      onTitleSelect: open,
       contextMenuProvider: { card in
         MediaCardContextMenus.entries(for: card,
                                       surface: .shelf,
@@ -232,6 +244,17 @@ struct MediaItemTVPage: View {
 
   // MARK: - Select
 
+  /// A row's title: the row whole.
+  private func open(_ section: TVPageSection) {
+    switch section.id {
+    case "credits": mediaNavigation?(model.linkProvider.castAndCrew(castAndCrew))
+    case "ratings": openRatingsAndReviews(.all)
+    default:
+      guard let destination = model.relatedRows.first(where: { $0.id == section.id })?.destination else { return }
+      mediaNavigation?(destination)
+    }
+  }
+
   private func select(_ item: TVPageItem) {
     switch item {
     case .card(let card):
@@ -262,7 +285,7 @@ struct MediaItemTVPage: View {
 
     // The pills of type, year, country and genre that opened a narrowed search are gone: the
     // table under the page says what they said.
-    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile, .hosted:
+    case .chip, .feature, .hero, .masthead, .groupTitle, .placeholder, .tile, .media, .hosted:
       break
     }
   }

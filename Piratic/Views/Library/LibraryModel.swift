@@ -166,9 +166,9 @@ final class LibraryModel: ObservableObject {
   }
 
   /// Item count beside a sidebar row. A folder's number comes with the folder list.
-  /// All Bookmarks is the sum of those — the same list, no second request. The other
-  /// fixed sections stay blank: Subscriptions, Continue and History would each need
-  /// their own fetch, and a first-page length would be a lie.
+  /// All Bookmarks is the sum of those — the same list, no second request. Подписки and
+  /// Недосмотрено have the menus' own numbers (`WatchingListCache`, no fetch of their own).
+  /// History stays blank: a first-page length would be a lie.
   func count(for section: LibrarySection) -> String? {
     switch section {
     case .localBookmarks:
@@ -179,7 +179,11 @@ final class LibraryModel: ObservableObject {
     case .allBookmarks:
       guard !folders.isEmpty else { return localBookmarkCount > 0 ? "\(localBookmarkCount)" : nil }
       return "\(folders.compactMap { Int($0.count) }.reduce(localBookmarkCount, +))"
-    case .watchlist, .unwatched, .history, .downloads:
+    case .watchlist:
+      return NewEpisodesCount.shared.known.flatMap { $0 > 0 ? "\($0)" : nil }
+    case .unwatched:
+      return WatchingListCache.shared.unfinishedTotal.flatMap { $0 > 0 ? "\($0)" : nil }
+    case .history, .downloads:
       return nil
     }
   }
@@ -218,6 +222,9 @@ final class LibraryModel: ObservableObject {
         return title(for: section)
       }
       return TotalCountText(count).formatted()
+    // Ungrouped it is one list, and only the pages loaded so far could be counted.
+    case .history:
+      return title(for: section)
     default:
       return headerCount(for: section, cards: cards) ?? title(for: section)
     }
