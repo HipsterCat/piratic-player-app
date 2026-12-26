@@ -280,6 +280,8 @@ public struct TVPageTile: Identifiable, Hashable {
   /// A channel logo (bundled and/or remote). Whole, never cropped: full cards are
   /// letterboxed (`TVUIKitTileArtwork.letterboxed`); mark+BG pairs composite instead.
   public let logo: TVPageLogo?
+  /// A photograph that fills the tile, over the tint: a broadcast's.
+  public var picture: URL?
   /// Replaces `title` under the tile while focused when a surface needs a different
   /// focused line. TV channels keep the programme in `title` for both states (marquee
   /// while focused) and leave this nil.
@@ -362,7 +364,7 @@ public extension TVUIKitMediaItem {
       focusBackgroundName = nil
     }
     self.init(id: Int(tile.id) ?? tile.id.hashValue,
-              imageURL: imageURL,
+              imageURL: tile.picture ?? imageURL,
               tint: tile.resolvedTint,
               symbol: tile.symbol,
               tileStyle: tile.style,
@@ -372,7 +374,7 @@ public extension TVUIKitMediaItem {
               status: .unavailable,
               badgeText: tile.liveBadge,
               badgeIsLive: tile.liveBadge != nil,
-              artworkFit: .letterbox,
+              artworkFit: tile.picture == nil ? .letterbox : .fill,
               isNowPlaying: isNowPlaying,
               bundledImageName: bundledImageName,
               focusBackgroundName: focusBackgroundName,

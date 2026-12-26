@@ -47,6 +47,54 @@ final class EPGServiceTests: XCTestCase {
     XCTAssertNil(programs.live(at: iso.date(from: "2026-10-17T12:10:00Z")!), "the untitled slot shows nothing")
   }
 
+  private static func event(_ id: String, from: TimeInterval, to: TimeInterval, live: Bool = true, score: Int = 1,
+                            channels: [String] = ["1"], image: String = "https://api.piratic.app/v1/epg/match/nba-1-2.png",
+                            now: Date) -> [String: Any] {
+    let iso = ISO8601DateFormatter()
+    return ["id": id, "title": id, "title_en": "\(id)-en", "channels": channels, "live": live, "image": image, "score": score,
+            "start_date": iso.string(from: now.addingTimeInterval(from)), "stop_date": iso.string(from: now.addingTimeInterval(to))]
+  }
+
+  /// The worker's pick: a picture from a stranger's host or a broken event costs that event alone.
+  func testEventsDecode() throws {
+    let now = Date()
+    let events: [Any] = [
+      Self.event("drawn", from: -60, to: 3600, now: now),
+      Self.event("yandex", from: -60, to: 3600, image: "https://avatars.mds.yandex.net/get-tv-shows/1/2", now: now),
+      Self.event("stranger", from: -60, to: 3600, image: "https://example.com/a.png", now: now), ["id": "broken"],
+    ]
+    let data = try JSONSerialization.data(withJSONObject: ["channels": [:], "guides": [:], "events": events])
+    let decoded = EPGServiceImpl.decodeEvents(data)
+    XCTAssertEqual(decoded.map(\.id), ["drawn", "yandex"])
+    XCTAssertEqual(decoded.last?.program.image(alias: "960x540")?.lastPathComponent, "960x540")
+    XCTAssertEqual(decoded.first?.program.image(alias: "960x540")?.pathExtension, "png")
+  }
+
+  /// On air: live first; coming: live ones of the day, by their start. A channel without a
+  /// stream passes the event on to the next one.
+  func testBroadcastsByTheClock() throws {
+    let now = Date()
+    let hour: TimeInterval = 3600
+    let events: [Any] = [
+      Self.event("replay", from: -hour, to: hour, live: false, score: 30, now: now),
+      Self.event("live", from: -hour, to: hour, score: 70, channels: ["9", "2"], now: now),
+      Self.event("ending", from: -hour, to: 60, score: 90, now: now),
+      Self.event("late", from: 5 * hour, to: 6 * hour, score: 80, now: now),
+      Self.event("soon", from: hour, to: 2 * hour, score: 50, now: now),
+      Self.event("soon-replay", from: hour, to: 2 * hour, live: false, now: now),
+      Self.event("far", from: 30 * hour, to: 31 * hour, now: now),
+      Self.event("nowhere", from: -hour, to: hour, channels: ["9"], now: now),
+    ]
+    let data = try JSONSerialization.data(withJSONObject: ["events": events])
+    let silent = TVChannel(id: 9, title: "9", stream: "")
+    let all = TVBroadcasts.resolve(EPGServiceImpl.decodeEvents(data), channels: [Self.channel(1), Self.channel(2), silent],
+                                   isRussian: false)
+    XCTAssertEqual(TVBroadcasts.at(.onAir, of: all, now: now).map(\.id), ["live", "replay"])
+    XCTAssertEqual(TVBroadcasts.at(.comingUp, of: all, now: now).map(\.id), ["soon", "late"])
+    XCTAssertEqual(all.first { $0.id == "live" }?.channel.id, 2)
+    XCTAssertEqual(all.first?.title, "replay-en")
+  }
+
   /// Every channel's schedule costs one request, also when two screens ask at once; a 4K copy
   /// gets its HD channel's; a channel the guide does not carry is left out.
   func testAllChannelsCostOneRequest() async {

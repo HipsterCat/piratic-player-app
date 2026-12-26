@@ -11066,6 +11066,23 @@
         }
       }
     },
+    "HomeFeed_ComingUp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coming Up on Air"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скоро в эфире"
+          }
+        }
+      }
+    },
     "HomeFeed_Concerts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11746,19 +11763,19 @@
         }
       }
     },
-    "HomeFeed_OnTV" : {
+    "HomeFeed_OnAir" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On TV Now"
+            "value" : "Sports on Now"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сейчас на ТВ"
+            "value" : "Спорт в эфире"
           }
         }
       }
@@ -40254,6 +40271,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Добавить: %@"
+          }
+        }
+      }
+    },
+    "TVBroadcast_OpenChannel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch the Channel"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включить канал"
           }
         }
       }

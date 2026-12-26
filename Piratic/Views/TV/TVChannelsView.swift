@@ -194,6 +194,16 @@ struct TVChannelsView: View {
                       liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
   }
 
+  /// A broadcast's picture, with the live badge while it is on.
+  static func tile(for broadcast: TVBroadcast, at now: Date) -> TVPageTile {
+    var tile = TVPageTile(id: broadcast.id, title: broadcast.title, tint: Self.plate(for: broadcast.channel.id),
+                          style: .flat, subtitle: broadcast.caption(at: now),
+                          liveBadge: broadcast.isOnAir(at: now) && broadcast.program.isLiveBroadcast
+                            ? String(localized: "LIVE") : nil)
+    tile.picture = broadcast.program.image(alias: "960x540")
+    return tile
+  }
+
   /// Bundled asset when the catalog has one; otherwise the CDN / payload URL.
   static func logo(for channel: TVChannel) -> TVPageLogo? {
     switch TVChannelCatalog.bundledLogo(for: channel.id) {
@@ -625,6 +635,8 @@ struct ChannelTile: View {
   /// The minute the grid was drawn for: how far into the programme it is.
   let now: Date
   let playable: Bool
+  /// The second line, where it says more than the channel's name (Home's broadcasts).
+  var detail: String?
 
   @Environment(\.keyboardCardFocused) private var keyboardCardFocused
   @State private var isHovered = false
@@ -645,7 +657,7 @@ struct ChannelTile: View {
           .lineLimit(1)
           .contentTransition(.opacity)
           .help(onAir?.displayTitle ?? channel.title)
-        Text(channel.title)
+        Text(detail ?? channel.title)
           .font(TypeScale.cardMeta)
           .foregroundStyle(Color.Piratic.subtitle)
           .lineLimit(1)
@@ -669,7 +681,7 @@ struct ChannelTile: View {
       .aspectRatio(16 / 9, contentMode: .fit)
       .overlay { picture }
       .overlay(alignment: .topLeading) {
-        if onAir?.isLiveBroadcast == true {
+        if let onAir, onAir.isLiveBroadcast, onAir.start <= now {
           TVLiveBadge().padding(8).transition(.opacity)
         }
       }
