@@ -172,6 +172,25 @@ struct VersionSource: Identifiable {
     var seen = Set<String>()
     return sources.filter { seen.insert($0.id).inserted }
   }
+
+  /// **«Где смотреть»'s sources that play here**, the page's cards and the popup's rows alike:
+  /// each that has it, under its own name, besides the ones `listed` by a card or row of their
+  /// own (VK Видео and Rutube always have one).
+  @MainActor
+  static func playingHere(_ sources: [VersionSource], besides listed: Set<String>) -> [VersionSource] {
+    sources.filter {
+      $0.status == .ready && $0.resolve != nil && !$0.opensOutside && !listed.contains($0.id)
+        && !WhereToWatchPreferences.onlineProviders.contains($0.id)
+    }
+  }
+
+  /// What a press opens in the source `id`, without the length: it is the same everywhere
+  /// (Sasha, 2026-12-25: «время там не надо»).
+  static func openingFacts(of id: String, in sources: [VersionSource]) -> TitlePlaybackFacts? {
+    var facts = sources.first { $0.id == id && $0.status == .ready }.flatMap { $0.opening ?? $0.facts }
+    facts?.runtime = nil
+    return facts?.isEmpty == false ? facts : nil
+  }
 }
 
 /// One file of a source that has several, told apart by its marks (4K, HDR10, CC).

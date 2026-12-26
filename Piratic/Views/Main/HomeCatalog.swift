@@ -44,7 +44,7 @@ class HomeCatalog {
   /// (`kindSections`), its hero the kind's most watched of the month.
   let kind: CatalogKind?
   /// A genre's page: that genre's lists of every service, no hero (`ServiceGenre`).
-  let genre: ServiceGenre?
+  let listPage: ListPage?
   /// A service's own page: Кинопаб's catalogue, or the service's lists (`ServicePage`).
   let service: ServicePage?
 
@@ -532,7 +532,15 @@ class HomeCatalog {
     return HomeSectionSpec(id: spec.id, title: title, source: spec.source)
   }
 
-  var hasMoreSections: Bool {
+  /// Home's rows after its own (`HomeFeed`); nil on every other page.
+  let feed: HomeFeed?
+
+  /// The page whole: its own rows, then the feed's.
+  var pageRows: [MediaRow] { rows + (feed?.rows ?? []) }
+
+  var hasMoreSections: Bool { hasMoreOwnSections || (hasFetched && feed?.hasMore == true) }
+
+  private var hasMoreOwnSections: Bool {
     if showsServiceLists { return visibleSectionLimit < serviceLists.count }
     if let kind { return visibleSectionLimit < Self.kindSections(kind).count }
     return visibleSectionLimit < allVisibleSections.count
@@ -562,7 +570,11 @@ class HomeCatalog {
   /// The next few shelves, and more while the foot stays in view: a batch whose
   /// shelves are empty or off the iPhone (live TV) adds nothing that would push it away.
   func loadMoreSections() {
-    guard !isRevealingSections, hasMoreSections else { return }
+    guard hasMoreSections else { return }
+    guard !isRevealingSections else {
+      wantsMoreSections = true
+      return
+    }
     isRevealingSections = true
     revealTask?.cancel()
     revealGeneration += 1
@@ -576,31 +588,61 @@ class HomeCatalog {
         }
       }
       var before: Int
+      var pause = Self.shortestPause
       repeat {
-        before = rows.count
-        visibleSectionLimit += Self.sectionBatch.next
-        Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
-        await fetch()
+        before = pageRows.count
+        if hasMoreOwnSections {
+          visibleSectionLimit += Self.sectionBatch.next
+          Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
+          await fetch()
+        } else if let feed {
+          guard await feed.loadNext(under: rows, besides: serviceListPaths, isGuest: isGuest,
+                                    isSignedIn: authState.userState == .authorized,
+                                    digitalOnly: digitalOnly) else {
+            // Nothing answered. While the foot is looked at it asks again, more and more seldom.
+            guard sectionsFootVisible, hasMoreSections else { break }
+            try? await Task.sleep(for: pause)
+            pause = min(pause * 2, Self.longestPause)
+            continue
+          }
+          pause = Self.shortestPause
+        }
+        // Asks made before these rows came are answered by them.
+        wantsMoreSections = false
         guard hasMoreSections, !Task.isCancelled else { break }
         // Let the new rows lay out, so the foot has moved off screen if they push it.
         try? await Task.sleep(for: .milliseconds(250))
-      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || rows.count == before)
+      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || wantsMoreSections || pageRows.count == before)
     }
+  }
+
+  /// Rows near the page's end came on screen while the ones before them were being added.
+  @ObservationIgnored private var wantsMoreSections = false
+  private static let shortestPause: Swift.Duration = .seconds(3)
+  private static let longestPause: Swift.Duration = .seconds(30)
+
+  /// How many rows from the page's end the next ones are asked for.
+  private static let rowsAhead = 3
+
+  /// A row came near the screen: the next ones are asked for before the foot is seen.
+  func rowAppeared(_ id: String) {
+    guard pageRows.suffix(Self.rowsAhead).contains(where: { $0.id == id }) else { return }
+    loadMoreSections()
   }
 
   /// Typed Movies / Series catalogs have their own section lists and hero banner,
   /// while Continue Watching and Collections live on Watch Now (`contentType == nil`).
-  var includesWatchNowExtras: Bool { contentType == nil && kind == nil && service?.showsLists != true }
+  var includesWatchNowExtras: Bool { contentType == nil && kind == nil && listPage == nil && service?.showsLists != true }
   /// Every catalog shows Continue Watching under its hero; the Movies and Series tabs
   /// only their own kind (Sasha, 2026-11-10: instead of the shortcut buttons there).
   /// Not on a kind's page: Continue Watching's cards don't say which kind they are.
   /// A service's page of lists has nothing to go on with either.
-  var includesContinueWatching: Bool { kind == nil && genre == nil && service?.showsLists != true }
+  var includesContinueWatching: Bool { kind == nil && listPage == nil && service?.showsLists != true }
   /// Without kino.pub the hero fronts the page's TMDB trending row (`guestBannerCards`),
   /// with «Инфо» for Play and the connect offer beside it (Sasha, 2026-12-03: the banner
   /// was missed on guest Home). A kind page has one only where TMDB lists the kind.
   var supportsHeroBanner: Bool {
-    if genre != nil { return false }
+    if listPage != nil { return false }
     if showsServiceLists { return kind.map(Self.guestKinds.contains) ?? true }
     return kind != nil || contentType == nil || contentType == .movie || contentType == .serial
   }
@@ -979,6 +1021,7 @@ class HomeCatalog {
 
   /// What the shelf for `rowID` should be showing at its trailing edge.
   func paginationState(rowID: String, loadedCount: Int) -> PaginationState {
+    if let feed, feed.owns(rowID) { return feed.paginationState(rowID: rowID, loadedCount: loadedCount) }
     guard rowID != Self.continueWatchingRowID, let cursor = cursors[rowID] else {
       // Continue Watching is not paginated, so it is never mid-load and never "all of
       // it" — it is simply a list.
@@ -992,6 +1035,7 @@ class HomeCatalog {
 
   /// The tail tile's retry. Clears the failure so `loadMore` stops declining.
   func retryPagination(rowID: String) {
+    if let feed, feed.owns(rowID) { return feed.retry(rowID: rowID) }
     cursors[rowID]?.didFail = false
     loadMore(rowID: rowID)
   }
@@ -1024,7 +1068,7 @@ class HomeCatalog {
   /// or the viewer chose them for Movies, Series and the kinds (`ServiceListStore`). Home of
   /// a signed-in viewer is always kino.pub's.
   var showsServiceLists: Bool {
-    isGuest || genre != nil || service?.showsLists == true || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
+    isGuest || listPage != nil || service?.showsLists == true || (ServiceListStore.shared.replacesKinopub && !includesWatchNowExtras
                 && (kind.map(Self.guestKinds.contains) ?? true))
   }
   /// The first fetch has come back from the network, not just the cache. Until then an
@@ -1151,7 +1195,7 @@ class HomeCatalog {
        metadataService: MetadataService = AppContext.shared.metadataService,
        contentType: MediaType? = nil,
        kind: CatalogKind? = nil,
-       genre: ServiceGenre? = nil,
+       listPage: ListPage? = nil,
        service: ServicePage? = nil,
        watchesHome: Bool = true) {
     self.itemsService = itemsService
@@ -1164,8 +1208,10 @@ class HomeCatalog {
     self.metadataService = metadataService
     self.contentType = contentType
     self.kind = kind
-    self.genre = genre
+    self.listPage = listPage
     self.service = service
+    feed = contentType == nil && kind == nil && listPage == nil && service == nil && watchesHome
+      ? HomeFeed(metadata: metadataService, contentService: itemsService, store: store) : nil
     self.isGuest = authState.userState != .authorized
     // Signed out under a mounted page (the shell stays now): the guest page replaces
     // kino.pub's rows, so the last account's shelves are not left showing.
@@ -1452,7 +1498,11 @@ class HomeCatalog {
 
   private func runFetch() async {
     let guest = wantsGuestPage
-    if isGuest != guest { isGuest = guest }
+    if isGuest != guest {
+      isGuest = guest
+      // Its cards open another kind of page now.
+      feed?.reset()
+    }
     let isSignedIn = authState.userState == .authorized
     ServerContinue.shared.usesKinoPub = isSignedIn
     if includesContinueWatching { refreshOtherSources() }
@@ -1578,6 +1628,7 @@ class HomeCatalog {
   /// merge of `watching/movies`, `watching/serials` (twice) and `history`, ordered by
   /// what the user touched last. "Page 2" of that has no meaning on the server.
   func loadMore(rowID: String) {
+    if let feed, feed.owns(rowID) { return feed.loadMore(rowID: rowID) }
     guard rowID != Self.continueWatchingRowID,
           rowID != Self.topBookmarksRowID,
           rowID != Self.liveTVRowID else { return }
@@ -1730,6 +1781,7 @@ class HomeCatalog {
       store.invalidate(family: .watch)
     }
     store.invalidate(family: .catalog)
+    feed?.reset()
     // A refresh returns every shelf to page 1, so the cursors have to go back with it —
     // otherwise a row that had reached page 5 would ask for page 6 of a one-page row.
     cursors.removeAll()
@@ -3231,7 +3283,9 @@ class HomeCatalog {
   @ObservationIgnored private var guestItems: [Int: MediaItem] = [:]
 
   /// The title page for a card on the TMDB rows, nil for any other card.
-  func guestItem(for cardID: Int) -> MediaItem? { guestItems[cardID] ?? ServerContinue.shared.item(for: cardID) }
+  func guestItem(for cardID: Int) -> MediaItem? {
+    guestItems[cardID] ?? feed?.item(for: cardID) ?? ServerContinue.shared.item(for: cardID)
+  }
 
   /// Tomorrow as TMDB's `yyyy-MM-dd`: what comes out today is already out.
   static func guestTomorrow(now: Date = Date()) -> String {
@@ -3294,6 +3348,9 @@ class HomeCatalog {
   /// The guest rows on screen by `seedKey`.
   private(set) static var guestListSeeds: [String: GuestListSeed] = [:]
 
+  /// A row of the feed hands its page what it holds (`HomeFeed.seedPage`).
+  static func seedListPage(_ path: String, _ seed: GuestListSeed?) { guestListSeeds[path] = seed }
+
   /// A list on its service's page and the same list on a common one hold different scores.
   static func seedKey(_ path: String, scoredBy: ServicePage?) -> String {
     scoredBy.map { "\(path)#\($0.rawValue)" } ?? path
@@ -3332,11 +3389,14 @@ class HomeCatalog {
   /// The lists this page shows, as the viewer arranged them.
   private var serviceLists: [GuestList] {
     if let service, service.showsLists { return service.lists }
-    if let genre { return genre.lists().filter { !digitalOnly || !$0.isInCinemas } }
+    if let listPage { return listPage.lists.filter { !digitalOnly || !$0.isInCinemas } }
     return ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)
       .filter { !digitalOnly || !($0.coming || $0.isInCinemas || $0.isTrailers) }
   }
+
+  /// The lists a guest's Home shows itself, which the feed leaves out.
+  private var serviceListPaths: Set<String> { showsServiceLists ? Set(serviceLists.map(\.path)) : [] }
 
   private var digitalOnly: Bool { isGuest && ServiceListStore.shared.digitalOnly }
 
@@ -3349,7 +3409,7 @@ class HomeCatalog {
 #else
     let isAtFoot = !hasMoreSections
 #endif
-    guard showsServiceLists, kind == nil, genre == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
+    guard showsServiceLists, kind == nil, listPage == nil, contentType != nil, isAtFoot, !rows.isEmpty || hasFetched else { return [] }
     _ = serviceListsEpoch
     return ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
       .filter { $0.path(for: contentType) != nil }
@@ -3361,6 +3421,7 @@ class HomeCatalog {
     guard showsServiceLists || guestRows != nil else { return }
     // The streaming cards are read off the store, not held here.
     serviceListsEpoch += 1
+    feed?.reset()
     // The banner is the first list's, which may be another one now.
     heroIsServiceList = false
     supersedeFetch()
@@ -3489,7 +3550,7 @@ class HomeCatalog {
   }
 
   /// A list's titles for its shelf's first sight.
-  private struct ListOpening: Sendable {
+  struct ListOpening: Sendable {
     var shown: [CatalogTitlesClient.ListTitle]
     var pages: Int
     /// The list ended on the last page asked.
@@ -3500,8 +3561,8 @@ class HomeCatalog {
   /// through Russia) must not hold the others: a worker's list with no answer in 8 s is left
   /// out. Only once there is something to show, though: while every list is late the page
   /// goes on waiting for the first of them instead of offering Retry.
-  nonisolated private static func openings(of lists: [(index: Int, list: GuestList)], hasRows: Bool,
-                                           digitalOnly: Bool,
+  nonisolated static func openings(of lists: [(index: Int, list: GuestList)], hasRows: Bool,
+                                           digitalOnly: Bool, limitsAll: Bool = false,
                                            lookup: CatalogTitlesClient) async -> [Int: ListOpening] {
     enum Event: Sendable {
       case answer(Int, ListOpening?)
@@ -3521,7 +3582,7 @@ class HomeCatalog {
     defer { clock.cancel() }
 
     var waiting = Set(lists.map(\.index))
-    let limited = Set(lists.filter { $0.list.path.hasPrefix("v1/lists/") }.map(\.index))
+    let limited = Set(lists.filter { limitsAll || $0.list.path.hasPrefix("v1/lists/") }.map(\.index))
     var hasRows = hasRows
     var isTimeUp = false
     var out: [Int: ListOpening] = [:]
@@ -3665,7 +3726,7 @@ class HomeCatalog {
   }
 
   /// As far as a guest rail pages on; the opened list goes to its end (`GuestListView`).
-  private static let guestLastPage = 20
+  static let guestLastPage = 20
 
   /// The next TMDB page of a guest rail, appended after what it shows. A page whose
   /// titles are all unreleased or already on the rail asks for the one after it, so the
@@ -3714,7 +3775,7 @@ class HomeCatalog {
   // MARK: Home's common rows
 
   /// The page common to every service (Sasha, 2026-12-25: «да главная общая»).
-  var isHome: Bool { contentType == nil && kind == nil && genre == nil && service == nil }
+  var isHome: Bool { contentType == nil && kind == nil && listPage == nil && service == nil }
 
   static let mixedSections = HomeMix.allCases.map {
     HomeSectionSpec(id: $0.rowID, title: $0.titleKey, source: .mixed($0))
@@ -3724,6 +3785,43 @@ class HomeCatalog {
   /// from the store, which its page fills too.
   @ObservationIgnored private var mixLists: [HomeMix: [ServicePage: [MediaCard]]] = [:]
   @ObservationIgnored private var mixHasFailed: Set<HomeMix> = []
+
+  /// What a common row holds, for its «›» page to open on.
+  struct MixSeed {
+    let cards: [MediaCard]
+    let items: [Int: MediaItem]
+  }
+
+  private(set) static var mixSeeds: [HomeMix: MixSeed] = [:]
+
+  /// Page `number` of every ticked service's part, mixed as the row is; for the row's «›»
+  /// page. `isLast` once no service has more, nil when none answered.
+  func mixPage(_ mix: HomeMix, number: Int) async -> (cards: [MediaCard], items: [Int: MediaItem], isLast: Bool)? {
+    var lists: [[MediaCard]] = []
+    var items: [Int: MediaItem] = [:]
+    var hasMore = false
+    var hasAnswer = false
+    for service in mixedServices {
+      if service == .kinopub, let spec = Self.homeSectionSpecsByID[mix.kinopubSection],
+         let filter = spec.resolvedFilter(excludeConcerts: SectionVisibilityStore.shared.excludeConcertsOnHome),
+         let page = try? await fetchSpecPage(spec, filter: filter, page: number) {
+        hasAnswer = true
+        hasMore = hasMore || number < page.pagination.total
+        lists.append(page.items.map { MediaCard($0) })
+      }
+      for path in mix.paths(of: service) {
+        guard let page = await metadataService.catalogTitles?.tmdbListPage(path, page: number) else { continue }
+        hasAnswer = true
+        hasMore = hasMore || !page.isLast
+        let entries = listEntries(Self.guestShown(page.titles, coming: false, digitalOnly: digitalOnly),
+                                  images: metadataService.images)
+        for entry in entries { items[entry.card.id] = entry.item }
+        lists.append(entries.map(\.card))
+      }
+    }
+    guard hasAnswer else { return nil }
+    return (Self.mixed(lists.map { $0.filter(mix.admits) }), items, !hasMore)
+  }
 
   private var mixedServices: [ServicePage] {
     let store = SectionVisibilityStore.shared
@@ -3785,7 +3883,9 @@ class HomeCatalog {
     }
     let cards = Self.mixed(lists)
     guard !cards.isEmpty else { return nil }
-    let row = MediaRow(id: mix.rowID, title: mix.titleKey.localized, cards: cards)
+    let row = MediaRow(id: mix.rowID, title: mix.titleKey.localized, cards: cards,
+                       destination: Route.homePlace(.mix(mix)))
+    Self.mixSeeds[mix] = MixSeed(cards: cards, items: cards.reduce(into: [:]) { $0[$1.id] = guestItems[$1.id] })
     let mixes = above.filter { row in HomeMix.allCases.contains { $0.rowID == row.id } }
     return Self.withoutRepeats(mixes + [row]).last
   }
@@ -3928,10 +4028,14 @@ class HomeCatalog {
       scores: card.scores,
       isSeries: card.isSeries,
       year: card.year,
+      yearEnd: card.yearEnd,
+      genres: card.genres,
+      country: card.country,
       primaryAction: .openDetail,
       originalTitle: card.originalTitle
     )
     linked.releaseDate = card.releaseDate
+    linked.listFacts = card.listFacts
     return linked
   }
 
@@ -3982,6 +4086,7 @@ class HomeCatalog {
                              kinopoiskVotes: title.row?.ratings["kinopoisk"]?.votes,
                              tmdb: title.voteAverage, tmdbVotes: title.voteCount)
     scores.service = scoredBy?.score(of: title)
+    let facts = MediaCardListFacts(title)
     var card = MediaCard(
       id: external.itemID,
       posterURL: poster,
@@ -3989,9 +4094,13 @@ class HomeCatalog {
       scores: scores,
       isSeries: title.isSeries,
       year: title.year,
+      yearEnd: facts.values.endYear,
+      genres: title.genres,
+      country: facts.values.countries.first,
       primaryAction: .openDetail,
       originalTitle: title.originalTitle
     )
+    card.listFacts = facts
     // A recent or coming one shows its day in place of the year (`releaseDayLabel`).
     card.releaseDate = title.releaseDate
     // The list sent the pictures' colours: the plate waits in the poster's (`MediaCardView`).
@@ -4022,4 +4131,36 @@ private enum ContinueWatchingFetchError: Error {
   /// outage, not "nothing to continue watching". Signals `ContentStore` to keep the
   /// cached row instead of overwriting it with an empty one.
   case allSourcesFailed
+}
+
+extension CatalogTitlesClient.ListTitle {
+  /// Our genres, the primary first: the row's, or TMDB's numbers from a list of TMDB's own.
+  var genres: [Genre] {
+    if let row, !row.genres.isEmpty { return row.genres.compactMap { GenreVocabulary.genre(id: $0) } }
+    return GenreVocabulary.genres(tmdbIDs: tmdbGenreIDs)
+  }
+}
+
+extension MediaCardListFacts {
+  /// What our lists and TMDB's say of a title, for its «Список» row.
+  convenience init(_ title: CatalogTitlesClient.ListTitle) {
+    self.init { facts in
+      facts.overview = title.overview
+      facts.releaseDate = title.releaseDate
+      guard let row = title.row else { return }
+      facts.countries = row.countries.map { CountryName.name(forCode: $0) }
+      facts.russianAge = row.age?.ru
+      facts.americanAge = row.age?.mpaa
+      facts.seasons = row.series?.seasons
+      facts.episodes = row.series?.episodes
+      if title.isSeries {
+        // «Ended» and «canceled» only: a series between seasons has a last day too.
+        if let series = row.series, ["ended", "canceled"].contains(series.status) {
+          facts.endYear = series.lastAir.flatMap { Int($0.prefix(4)) }
+        }
+      } else {
+        facts.runtimeMinutes = row.runtime
+      }
+    }
+  }
 }

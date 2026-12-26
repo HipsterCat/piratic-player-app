@@ -110,6 +110,8 @@ struct RouteDestination: View {
       CatalogHubView(hub: hub, isGuest: !authState.usesKinopub)
     case .serviceGenre(let genre):
       ServiceGenreView(genre: genre)
+    case .homePlace(let place):
+      HomePlaceView(place: place)
     case .guestCollections(let id):
       GuestCollectionsSubcategoryView(id: id)
     case .kinopubCatalog:

@@ -391,6 +391,7 @@ struct PersonItemsView: View {
     LazyVStack(alignment: .leading, spacing: 0) {
       ForEach(timelineCards) { card in
         timelineCell(card, listRow: true)
+          .catalogRowActions(card, entries: { timelineMenuEntries(card) })
         Divider().opacity(0.35)
       }
     }
@@ -608,32 +609,34 @@ struct PersonItemsView: View {
     guard creditsResolved else { return [] }
     var chips: [TVPageChip] = []
     if departments.count > 1 {
-      chips.append(narrowingChip(Self.partChip, symbol: "person", part: \.department,
+      chips.append(narrowingChip(Self.partChip, part: \.department,
                                  choices: [nil] + departments.map(Optional.some),
                                  optionID: { $0?.rawValue ?? Self.everything }, name: partTitle))
     }
     if hasBothKinds {
-      chips.append(narrowingChip(Self.kindChip, symbol: nil, part: \.kind,
+      // Not «Все» beside «Все роли», and their number is the same one (Sasha, 2026-12-26).
+      chips.append(narrowingChip(Self.kindChip, part: \.kind, countsAll: false,
                                  choices: [nil, .movies, .series],
                                  optionID: { $0?.rawValue ?? Self.everything },
-                                 name: { ($0?.titleKey ?? "All").localized }))
+                                 name: { ($0?.titleKey ?? "Search_Titles").localized }))
     }
     if kinopubConnected {
-      chips.append(narrowingChip(Self.sourceChip, symbol: "play.rectangle", part: \.source,
+      chips.append(narrowingChip(Self.sourceChip, part: \.source, countsAll: false,
                                  choices: PersonFilmography.Source.allCases,
                                  optionID: \.rawValue, name: { $0.titleKey.localized }))
     }
     return chips
   }
 
-  /// `choices`: the first narrows nothing.
+  /// `choices`: the first narrows nothing; without `countsAll` it has no number.
   private func narrowingChip<Value: Hashable>(
-    _ id: String, symbol: String?, part: WritableKeyPath<PersonFilmography.Narrowing, Value>,
+    _ id: String, part: WritableKeyPath<PersonFilmography.Narrowing, Value>, countsAll: Bool = true,
     choices: [Value], optionID: (Value) -> String, name: (Value) -> String
   ) -> TVPageChip {
     let picked = narrowing[keyPath: part]
-    let labels = narrowingLabels(part, choices: choices, name: name)
-    return TVPageChip(id: id, title: labels[picked] ?? "", systemImage: symbol,
+    var labels = narrowingLabels(part, choices: choices, name: name)
+    if !countsAll, let all = choices.first { labels[all] = name(all) }
+    return TVPageChip(id: id, title: labels[picked] ?? "",
                       menu: .init(options: choices.map { .init(id: optionID($0), title: labels[$0] ?? "") },
                                   selectedID: optionID(picked)),
                       isActive: picked != choices.first)

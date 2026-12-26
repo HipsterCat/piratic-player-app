@@ -124,8 +124,12 @@ struct PiraticApp: App {
       MediaCardLaunchSpinner.install()
       // Align AppleLanguages with selectedLanguage before any string lookup.
       _ = AppLanguage.shared
-      // Before the first screen reads a setting another device changed meanwhile.
-      SettingsCloudSync.shared.start()
+      // Before the first screen reads a setting another device changed meanwhile. Not in a
+      // test run: on the Mac the test host has the viewer's own preferences and iCloud, and a
+      // setting a test tries («covers in English») would go to all their devices.
+      if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+        SettingsCloudSync.shared.start()
+      }
       // This device's languages, for the others' unchanged audio lists.
       DeviceLanguages.shared.publish(PlaybackLanguageList.systemLanguages)
       // Sign-ins from the viewer's other devices: iCloud Keychain does not reach an Apple TV.
@@ -370,6 +374,7 @@ struct PiraticApp: App {
 #endif
       // Hover pictures on cards come from the worker the title page uses.
       .environment(\.titleImageRoute, AppContext.shared.metadataService.images)
+      .environment(\.catalogRowMarkReader, .app)
       .environment(navigation)
       .environmentObject(authState)
       .environment(errorHandler)

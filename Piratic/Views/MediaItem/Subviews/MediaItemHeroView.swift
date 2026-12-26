@@ -1327,6 +1327,10 @@ struct MediaItemHeroView: View {
   var whereToWatchSignIn: ((WatchOffer) -> WatchSignIn?)? = nil
   /// The video such a row of the popup plays, or why not: the row loads it in place.
   var whereToWatchResolveInApp: @MainActor (WatchOffer) async -> PlaybackAlternatives.Outcome = { _ in .failed("") }
+  /// The sources that play here, as the page's row lists them, and whether more may come: read
+  /// only inside the popup.
+  var whereToWatchSources: () -> [VersionSource] = { [] }
+  var whereToWatchSourcesSearching: () -> Bool = { false }
   /// Plays such a title from a connected source that has it (soap4.me, the viewer's own
   /// server). Nil: Play is the magnifying glass and opens «Где смотреть».
   var playFromConnectedSource: (() async -> Void)? = nil
@@ -2579,8 +2583,12 @@ struct MediaItemHeroView: View {
   /// The blurred poster drew. Kept in the phase, so a page rebuilt on coming back
   /// starts from what it already knew.
   private var showsWash: Bool {
-    guard let heroWashURL, let outcome = phase.washOutcome else { return false }
-    return outcome.key == heroWashURL.absoluteString && outcome.loaded
+    guard let heroWashURL else { return false }
+    // The wash paints at once from the poster its card drew: no plate over it meanwhile.
+    guard let outcome = phase.washOutcome, outcome.key == heroWashURL.absoluteString else {
+      return Artwork.anyCachedImage(for: heroWashURL) != nil
+    }
+    return outcome.loaded
   }
 
   private func noteWash(loaded: Bool) {
@@ -5391,6 +5399,7 @@ struct MediaItemHeroView: View {
                                 kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                 openKinoPub: openKinoPub,
                                 playsInApp: whereToWatchPlaysInApp, resolveInApp: whereToWatchResolveInApp,
+                                sources: whereToWatchSources, sourcesSearching: whereToWatchSourcesSearching,
                                 willOpen: prepareWhereToWatch))
   }
 #endif

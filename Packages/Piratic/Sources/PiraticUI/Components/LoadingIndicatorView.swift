@@ -15,7 +15,7 @@ public struct LoadingIndicatorView: View {
   private let isOverDark: Bool
 
   @State private var isVisible: Bool = false
-#if !os(tvOS)
+#if os(iOS) || os(visionOS)
   @Environment(\.colorScheme) private var colorScheme
 #endif
 #if os(tvOS)
@@ -32,6 +32,29 @@ public struct LoadingIndicatorView: View {
     self.takesFocus = takesFocus
   }
 
+  @ViewBuilder
+  private var indicator: some View {
+#if os(macOS)
+    if isOverDark {
+      // AppKit's own spinner takes no tint and is a faint grey on black.
+      Image(systemName: "progress.indicator")
+        .font(.system(size: 30, weight: .regular))
+        .symbolEffect(.variableColor.iterative.hideInactiveLayers.nonReversing)
+        .foregroundStyle(.white)
+        .accessibilityLabel(Text("Loading"))
+    } else {
+      ProgressView().tint(Color.Piratic.text).controlSize(.large)
+    }
+#elseif os(tvOS)
+    ProgressView().controlSize(.large)
+#else
+    ProgressView()
+      .tint(isOverDark ? .white : Color.Piratic.text)
+      .environment(\.colorScheme, isOverDark ? .dark : colorScheme)
+      .controlSize(.large)
+#endif
+  }
+
   public var body: some View {
     ZStack {
 #if os(tvOS)
@@ -41,12 +64,7 @@ public struct LoadingIndicatorView: View {
         .focusable(takesFocus)
         .focused($holdsRemoteFocus)
 #endif
-      ProgressView()
-#if !os(tvOS)
-        .tint(isOverDark ? .white : Color.Piratic.text)
-        .environment(\.colorScheme, isOverDark ? .dark : colorScheme)
-#endif
-        .controlSize(.large)
+      indicator
         .opacity(isVisible ? 1 : 0)
         .animation(.easeIn(duration: 0.2), value: isVisible)
     }

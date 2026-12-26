@@ -131,7 +131,8 @@ public enum Artwork {
   private static let workerLanguageByRequestURL = ArtworkStampMemo<WorkerArtworkLanguageTag>(
     file: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
       .appendingPathComponent("com.soda.piratic.artwork-languages.json"),
-    queueLabel: "com.soda.piratic.artwork-languages"
+    queueLabel: "com.soda.piratic.artwork-languages",
+    key: { WorkerArtwork.languageID(for: $0) }
   )
 
   /// Worker poster / backdrop / cover → its four quadrant colours (`X-Piratic-Colors`, see
@@ -158,14 +159,15 @@ public enum Artwork {
     return support.appendingPathComponent("com.soda.piratic.artwork-colors.json")
   }
 
-  /// The picture a request URL names, for its colours: without the size (`w`) and the
-  /// daily refresh stamp (`d`, ``WorkerArtwork/daily(_:now:)``). Everything else (the
-  /// title, kind, language, the `edit` pin) still tells pictures apart.
+  /// The picture a request URL names, for its colours: without the size (`w`), the daily
+  /// refresh stamp (`d`, ``WorkerArtwork/daily(_:now:)``) and the ids the asking screen knew.
+  /// Everything else (the title, kind, language, the `edit` pin) still tells pictures apart.
   static func colorsKey(for url: URL) -> String {
+    let colorsKeyDrops: Set<String> = ["w", "d", "art", "imdb", "kinopoisk"]
     guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
       return url.absoluteString
     }
-    let kept = components.queryItems?.filter { $0.name != "w" && $0.name != "d" } ?? []
+    let kept = components.queryItems?.filter { !colorsKeyDrops.contains($0.name) } ?? []
     components.queryItems = kept.isEmpty ? nil : kept
     return components.string ?? url.absoluteString
   }
@@ -293,9 +295,11 @@ public enum Artwork {
 
   /// Disk entries not accessed for this long are deleted even if the cache is
   /// under ``diskByteLimit``. One named floor — not a magic number at the sweep.
-  public static let diskEntryMaxAge: TimeInterval = 7 * 24 * 60 * 60
+  /// A month: a cover is one file now, and a shelf not opened for a week is not a reason to
+  /// download it again (Sasha, 2026-12-26).
+  public static let diskEntryMaxAge: TimeInterval = 30 * 24 * 60 * 60
 
-  private static let diskCache: DataCache? = {
+  static let diskCache: DataCache? = {
     guard let cache = try? DataCache(name: "com.soda.piratic.artwork") else { return nil }
     cache.sizeLimit = diskByteLimit
     return cache
@@ -368,7 +372,17 @@ public enum Artwork {
   ///   title logos (see `ResizeMode`).
   public static func request(_ url: URL, size: CGSize = .zero, mode: ResizeMode = .fill) -> ImageRequest {
     noteSeen(url, size: size, mode: mode)
-    return makeRequest(url, size: size, mode: mode)
+    let request = makeRequest(url, size: size, mode: mode)
+    if let asked = request.url { ArtworkFreshness.checkIfDue(asked) }
+    return request
+  }
+
+  /// The original file of `url`, under the same disk key as every sized request for it.
+  static func originalRequest(_ url: URL) -> ImageRequest {
+    let url = WorkerArtwork.daily(url)
+    var request = ImageRequest(url: url)
+    if let id = WorkerArtwork.cacheID(for: url) { request.imageID = id }
+    return request
   }
 
   private static func makeRequest(_ url: URL, size: CGSize, mode: ResizeMode) -> ImageRequest {
@@ -385,7 +399,9 @@ public enum Artwork {
     let srgb: [any ImageProcessing] = [ArtworkSRGBProcessor()]
     guard size != .zero else {
       let check: [any ImageProcessing] = isHero ? [HeroStillProcessor(wide: plain)] : []
-      return ImageRequest(url: url, processors: check + srgb + blur)
+      var request = ImageRequest(url: url, processors: check + srgb + blur)
+      if let id = WorkerArtwork.cacheID(for: url) { request.imageID = id }
+      return request
     }
     // Nuke's `unit: .points` multiplies by `Screen.scale`. On iOS/tvOS that is the
     // display scale; on **macOS Nuke hardcodes scale to 1** (see Nuke `Graphics.swift`
@@ -420,6 +436,8 @@ public enum Artwork {
       >= HeroStill.minimumPixelWidth
     let check: [any ImageProcessing] = isHero && showsFileSize ? [HeroStillProcessor(wide: plain)] : []
     var request = ImageRequest(url: url, processors: check + processors + srgb + blur)
+    // One picture, one entry, whatever day and with whatever ids it is asked (`ArtworkKeptCopy`).
+    if let id = WorkerArtwork.cacheID(for: url) { request.imageID = id }
     // A company's mark is cut out of the whole file and only then made small.
     if maxPixel > 0, mode != .companyMark {
       request.thumbnail = ImageRequest.ThumbnailOptions(maxPixelSize: Float(maxPixel))
@@ -680,7 +698,7 @@ public enum Artwork {
   /// File size of the original bytes. Reading the data would pull the whole
   /// picture cache into memory just to count it.
   private static func storedBytes(for url: URL) -> Int64 {
-    let key = pipeline.cache.makeDataCacheKey(for: ImageRequest(url: url))
+    let key = pipeline.cache.makeDataCacheKey(for: originalRequest(url))
     guard let file = diskCache?.url(for: key) else { return 0 }
     let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize
     return Int64(size ?? 0)
@@ -693,6 +711,7 @@ public enum Artwork {
     workerLanguageByRequestURL.removeAll()
     colorsByRequestURL.removeAll()
     colorProbeMisses.removeAll()
+    keptCopies.removeAll()
 #if os(tvOS)
     TVUIKitCollectionFan.clearCache()
 #endif
@@ -720,13 +739,42 @@ public enum Artwork {
       )
     }
     for url in unique {
-      let bare = ImageRequest(url: url)
+      let bare = originalRequest(url)
       pipeline.cache.removeCachedData(for: bare)
       pipeline.cache[bare] = nil
+      // Only when the copy remembered is this one, not the one of a later edit.
+      if let asked = bare.url, keptCopies.value(for: asked)?.edit == WorkerArtwork.editToken(of: asked) {
+        keptCopies.remove([asked])
+      }
     }
     workerLanguageByRequestURL.remove(unique)
     colorsByRequestURL.remove(unique)
     colorProbeMisses.remove(unique)
+  }
+
+  /// Drops the decoded sizes of one title picture (``WorkerArtwork/cacheID(for:)``) after its
+  /// file was replaced on disk.
+  static func dropDecoded(_ id: String) {
+    let variants = seen.withLock { table in
+      table.filter { WorkerArtwork.cacheID(for: WorkerArtwork.daily($0.key)) == id }
+    }
+    for (url, sizes) in variants {
+      for variant in sizes {
+        pipeline.cache.removeCachedImage(for: makeRequest(url, size: variant.size, mode: variant.mode),
+                                         caches: .memory)
+      }
+    }
+  }
+
+  /// Keeps what the worker says about a picture in its headers: colours and language.
+  static func noteStamps(of response: HTTPURLResponse, for url: URL) {
+    if let colors = response.value(forHTTPHeaderField: ArtworkColors.header).flatMap(ArtworkColors.init(rawValue:)) {
+      colorsByRequestURL.set(colors, for: url)
+    }
+    if WorkerArtwork.isTitleRoute(url) {
+      rememberWorkerLanguage(requestURL: url, language: WorkerArtworkLanguageTag.resolved(
+        answeredURL: response.url, contentLanguageHeader: response.value(forHTTPHeaderField: "Content-Language")))
+    }
   }
 
   private struct SeenVariant: Hashable, Sendable {
@@ -923,7 +971,7 @@ public enum Artwork {
     memoryCache.trim(toCount: max(memoryCountLimit / 10, 1))
   }
 
-  /// Size LRU (`DataCache.sweep`) and the 7-day age floor. Never on the hot path:
+  /// Size LRU (`DataCache.sweep`) and the age floor. Never on the hot path:
   /// `DataCache.queue` is utility I/O; `sweep()` hops there via `sync`, so we
   /// bounce off a detached task instead of the main thread.
   public static func scheduleDiskSweep() {
@@ -1082,6 +1130,17 @@ final class ArtworkDataLoader: DataLoading, Sendable {
       }
       original(error)
     }
+    if let url = request.url, let cache = Artwork.diskCache, let kept = Artwork.adoptKeptCopy(for: url, in: cache),
+       let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
+      if DebugTrace.artwork { Artwork.networkLog.debug("kept \(url.absoluteString, privacy: .public)") }
+      return MirrorLoad(task: Task {
+        didReceiveData(kept, response)
+        completion(nil)
+        // Nuke files it under its new key first.
+        try? await Task.sleep(for: .seconds(1))
+        ArtworkFreshness.checkIfDue(url)
+      })
+    }
     if DebugTrace.artwork { Artwork.networkLog.debug("image \(request.url?.absoluteString ?? "", privacy: .public)") }
     if let url = request.url, let candidates = KinoPubArtworkCDN.origins(for: url) {
       return MirrorLoad(task: Task {
@@ -1109,15 +1168,15 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         if !Task.isCancelled { completion(lastError) }
       })
     }
-    let didReceiveData = Self.notingColors(of: request, didReceiveData)
+    let (didReceiveData, finished) = Self.notingStamps(of: request, didReceiveData, completion)
     guard let url = request.url, NetworkActivity.reportsArtworkRequest(url) else {
-      return load(request, didReceiveData: didReceiveData, completion: completion)
+      return load(request, didReceiveData: didReceiveData, completion: finished)
     }
     let token = NetworkActivity.begin(request)
     let box = ActivityReportCancellable(token: token)
     box.hold(load(request, didReceiveData: didReceiveData) { error in
       box.complete()
-      completion(error)
+      finished(error)
     })
     return box
   }
@@ -1185,31 +1244,41 @@ final class ArtworkDataLoader: DataLoading, Sendable {
             .secureConnectionFailed].contains(code)
   }
 
-  /// Keeps `X-Piratic-Colors` from the first response of a download, under the URL the
-  /// picture was asked for (the key every later lookup uses).
-  private static func notingColors(
+  /// Keeps what the worker says about a picture (its colours, its language, which file it
+  /// is) from the first response of a download, under the URL the picture was asked for (the
+  /// key every later lookup uses). The copy counts as kept only once all of it has come.
+  private static func notingStamps(
     of request: URLRequest,
-    _ didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void
-  ) -> @Sendable (Data, URLResponse) -> Void {
-    guard let requestURL = request.url else { return didReceiveData }
-    let once = FirstResponse()
-    return { data, response in
-      if once.claim(),
-         let header = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: ArtworkColors.header),
-         let colors = ArtworkColors(rawValue: header) {
-        Artwork.colorsByRequestURL.set(colors, for: requestURL)
+    _ didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
+    _ completion: @escaping @Sendable (Error?) -> Void
+  ) -> (@Sendable (Data, URLResponse) -> Void, @Sendable (Error?) -> Void) {
+    guard let requestURL = request.url else { return (didReceiveData, completion) }
+    let first = FirstResponse()
+    return ({ data, response in
+      if let http = response as? HTTPURLResponse, first.claim(http) {
+        Artwork.noteStamps(of: http, for: requestURL)
       }
       didReceiveData(data, response)
-    }
+    }, { error in
+      if error == nil, let http = first.response, WorkerArtwork.isTitleRoute(requestURL) {
+        Artwork.keptCopies.set(
+          ArtworkKeptCopy(edit: WorkerArtwork.editToken(of: requestURL), day: WorkerArtwork.day(),
+                          file: http.value(forHTTPHeaderField: ArtworkKeptCopy.fileHeader) ?? ""),
+          for: requestURL)
+      }
+      completion(error)
+    })
   }
 
   private final class FirstResponse: Sendable {
-    private let taken = Mutex(false)
+    private let taken = Mutex<HTTPURLResponse?>(nil)
+    var response: HTTPURLResponse? { taken.withLock { $0 } }
     /// True exactly once.
-    func claim() -> Bool {
+    func claim(_ response: HTTPURLResponse) -> Bool {
       taken.withLock { taken in
-        defer { taken = true }
-        return !taken
+        guard taken == nil else { return false }
+        taken = response
+        return true
       }
     }
   }
@@ -1384,15 +1453,14 @@ extension Image {
 /// already sized and served through wsrv by the worker (KP-68).
 ///
 /// The worker's image route answers with whatever it picks today: a Russian cover that
-/// appeared on TMDB, a pin from the picture sheet. The disk cache keeps a file as long as
-/// it is looked at, so a title on Home kept its first answer for good (Sasha,
-/// 2026-11-26). A discovery URL (`/img/{kind}/by/kinopub/{id}`) carries the day, so each
-/// title is asked again once a day; the worker ignores `d`, and its stamped files stay
-/// edge-cached, so a re-ask with no change is one redirect and a cached file.
+/// appeared on TMDB, a pin from the picture sheet. A discovery URL
+/// (`/img/{kind}/by/kinopub/{id}`) carries the day, so the CDN in front of the worker asks
+/// it anew each day (the worker itself ignores `d`). The day is not part of the cache key:
+/// the copy on disk is drawn at once and checked behind, once a day (``ArtworkKeptCopy``).
 ///
 /// A title whose pictures an admin changed also carries `edit=` (``CoverArtwork``'s
-/// revision, from the worker's `/v1/artwork/edits`): a key no cache has, on every device,
-/// the moment the device learns of the pick — not a day later (Sasha 2026-11-29: the hero
+/// revision, from the worker's `/v1/artwork/edits`): a new key, on every device, the moment
+/// the device learns of the pick, so the copy is checked then — not a day later (Sasha 2026-11-29: the hero
 /// kept the old logo while the picture sheet showed the pinned one).
 enum WorkerArtwork {
   static let refreshInterval: TimeInterval = 24 * 60 * 60
@@ -1587,16 +1655,22 @@ final class ArtworkStampMemo<Value: RawRepresentable & Sendable & Equatable>: Se
     scheduleWrite()
   }
 
+  private static var addressItems: [String] { ["?w=", "&w=", "imdb=", "kinopoisk=", "art=2"] }
+
   private func load(_ state: inout State) {
     guard !state.loaded else { return }
     state.loaded = true
     guard let file, let data = try? Data(contentsOf: file),
           let pairs = try? JSONDecoder().decode([[String]].self, from: data) else { return }
     for pair in pairs.suffix(limit) where pair.count == 2 {
+      // An entry of a build that keyed by the whole address: its size, the asking screen's ids.
+      let isWholeAddress = pair[0].hasPrefix("http") && Self.addressItems.contains { pair[0].contains($0) }
+      let name = isWholeAddress
+        ? URL(string: pair[0]).map(key) ?? pair[0] : pair[0]
       guard let value = Value(rawValue: pair[1]),
-            state.table[pair[0]] == nil else { continue }
-      state.table[pair[0]] = value
-      state.order.append(pair[0])
+            state.table[name] == nil else { continue }
+      state.table[name] = value
+      state.order.append(name)
     }
   }
 

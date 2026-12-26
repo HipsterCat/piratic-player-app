@@ -54,6 +54,8 @@ enum Route: Hashable {
   case hub(CatalogHub)
   /// A genre's shelves from every service.
   case serviceGenre(ServiceGenre)
+  /// What a card or a row's «›» of Home leads to (`HomePlace`).
+  case homePlace(HomePlace)
   /// A guest «Подборки» subcategory (TMDB › Франшизы, Trakt › Популярные…) on iPad, by its id.
   case guestCollections(String)
   /// This device's own bookmarks, pushed from the guest Library.
@@ -198,6 +200,9 @@ enum Route: Hashable {
     case .serviceGenre(let genre):
       hasher.combine(29)
       hasher.combine(genre)
+    case .homePlace(let place):
+      hasher.combine(35)
+      hasher.combine(place)
     case .guestCollections(let id):
       hasher.combine(27)
       hasher.combine(id)
@@ -273,6 +278,8 @@ enum Route: Hashable {
     case (.hub(let a), .hub(let b)):
       return a == b
     case (.serviceGenre(let a), .serviceGenre(let b)):
+      return a == b
+    case (.homePlace(let a), .homePlace(let b)):
       return a == b
     case (.guestCollections(let a), .guestCollections(let b)):
       return a == b

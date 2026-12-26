@@ -18,7 +18,7 @@ public struct TVPageFact: Hashable, Sendable {
   /// An SF Symbol; nil where the value speaks for itself.
   public let symbol: String?
   /// A rating service's mark in the symbol's place, in its colours or grey.
-  private(set) var mark: Mark?
+  fileprivate(set) var mark: Mark?
   public let value: String
   /// What VoiceOver says: the symbol's word with the value.
   public let spoken: String
@@ -33,18 +33,43 @@ public struct TVPageFact: Hashable, Sendable {
 extension [TVPageFact] {
   var spoken: String { map(\.spoken).joined(separator: ", ") }
 
+  /// The same facts with the services' marks in another style.
+  func marked(_ style: MediaScoreStyle) -> [TVPageFact] {
+    map { fact in
+      guard let mark = fact.mark else { return fact }
+      var fact = fact
+      fact.mark = .init(source: mark.source, style: style)
+      return fact
+    }
+  }
+
   /// The facts in one line. The symbols are templates and take the text's colour; a rating
   /// service's mark keeps its own.
   @MainActor
   func line(font: UIFont, color: UIColor) -> NSAttributedString {
+    joined(by: "\u{2003}", markWidth: 0, font: font, color: color)
+  }
+
+  /// The facts one under another: the marks centred in one column, the numbers in the next.
+  @MainActor
+  func stack(font: UIFont, color: UIColor) -> NSAttributedString {
+    let height = TVScoreMarks.height(for: font)
+    let widest = compactMap { fact in
+      fact.mark.flatMap { TVScoreMarks.image($0.source, height: height, style: $0.style)?.size.width }
+    }.max() ?? 0
+    return joined(by: "\n", markWidth: widest, font: font, color: color)
+  }
+
+  @MainActor
+  private func joined(by separator: String, markWidth: CGFloat, font: UIFont, color: UIColor) -> NSAttributedString {
     let line = NSMutableAttributedString()
     let configuration = UIImage.SymbolConfiguration(font: font, scale: .small)
     for fact in self {
-      if line.length > 0 { line.append(NSAttributedString(string: "\u{2003}")) }
+      if line.length > 0 { line.append(NSAttributedString(string: separator)) }
       let symbol = fact.symbol.flatMap { UIImage(systemName: $0, withConfiguration: configuration) }?
         .withRenderingMode(.alwaysTemplate)
       let mark = fact.mark.flatMap {
-        TVScoreMarks.image($0.source, height: font.capHeight.rounded() + 2, style: $0.style)
+        TVScoreMarks.image($0.source, height: TVScoreMarks.height(for: font), style: $0.style, width: markWidth)
       }
       if let image = mark ?? symbol {
         let attachment = NSTextAttachment(image: image)
@@ -101,13 +126,13 @@ extension TVPosterLook {
   func badgeFacts(for card: MediaCard) -> [TVPageFact] {
     switch badge {
     case .none: []
-    case .scores: scoreFacts(for: card)
+    case .scores: scoreFacts(for: card, mostVotedFirst: true)
     case .star: starFacts(for: card)
     }
   }
 
-  private func scoreFacts(for card: MediaCard) -> [TVPageFact] {
-    scores(of: card.scores).map { TVPageFact(score: $0, style: markStyle) }
+  private func scoreFacts(for card: MediaCard, mostVotedFirst: Bool? = nil) -> [TVPageFact] {
+    scores(of: card.scores, mostVotedFirst: mostVotedFirst).map { TVPageFact(score: $0, style: marks.style(focused: false)) }
   }
 
   private func starFacts(for card: MediaCard) -> [TVPageFact] {
@@ -122,15 +147,22 @@ private enum TVScoreMarks {
     let source: MediaScoreLogo.Source
     let height: CGFloat
     let style: MediaScoreStyle
+    let width: CGFloat
   }
   private static var drawn: [Key: UIImage] = [:]
 
-  static func image(_ source: MediaScoreLogo.Source, height: CGFloat, style: MediaScoreStyle) -> UIImage? {
-    let key = Key(source: source, height: height, style: style)
+  static func height(for font: UIFont) -> CGFloat { font.capHeight.rounded() + 2 }
+
+  /// `width`: the column the mark is centred in, when it is wider than the mark.
+  static func image(_ source: MediaScoreLogo.Source, height: CGFloat, style: MediaScoreStyle,
+                    width: CGFloat = 0) -> UIImage? {
+    let key = Key(source: source, height: height, style: style, width: width)
     if let hit = drawn[key] { return hit }
     guard let mark = source.uiImage(style: .line), mark.size.height > 0 else { return nil }
     let size = CGSize(width: (height * mark.size.width / mark.size.height).rounded(), height: height)
-    let sized = UIGraphicsImageRenderer(size: size).image { _ in mark.draw(in: CGRect(origin: .zero, size: size)) }
+    let column = CGSize(width: max(width, size.width), height: height)
+    let place = CGRect(origin: CGPoint(x: (column.width - size.width) / 2, y: 0), size: size)
+    let sized = UIGraphicsImageRenderer(size: column).image { _ in mark.draw(in: place) }
     let image = (style == .monochrome ? sized.greyScoreMark() : sized).withRenderingMode(.alwaysOriginal)
     drawn[key] = image
     return image

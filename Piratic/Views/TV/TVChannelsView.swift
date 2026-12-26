@@ -619,7 +619,7 @@ struct TVChannelsView: View {
 /// the programme fades in over the channel's name, which then moves to the second line —
 /// held empty until then (Sasha, 2026-12-02). Hover and keyboard focus wear the horizontal
 /// cards' look: the plate dims and the glass Play comes up (focus = hover).
-private struct ChannelTile: View {
+struct ChannelTile: View {
   let channel: TVChannel
   let onAir: EPGProgram?
   /// The minute the grid was drawn for: how far into the programme it is.

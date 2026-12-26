@@ -1260,6 +1260,8 @@ final class TVSettingsCatalog {
                    kind: .choice(key: "tvPosterSources",
                                  values: MediaCardCoverScores.allCases.filter { $0 != .none }.map { $0.rawValue as NSString },
                                  label: { ($0 as? String).flatMap(MediaCardCoverScores.init(rawValue:))?.titleKey.localized })),
+            choice("TVPoster.marks", "TVPoster.marks.footer", key: "tvPosterMarks",
+                   TVPosterLook.Marks.self) { "TVPoster.marks.\($0.rawValue)" },
             TSKRow(title: "Sort by vote count".localized,
                    description: "Larger audience first under the poster.".localized,
                    kind: .toggle(key: "cardSortRatingsByVotes")),
@@ -2963,9 +2965,27 @@ final class TVSettingsCatalog {
                  get: { value(.stored()) as NSString },
                  set: { defaults.set($0 as? String, forKey: key) })
     }
-    bindLook("tvPosterCaption", TVPosterLook.captionKey) { $0.caption.rawValue }
+    // Ratings stand in one place: chosen for one, they leave the other, and its row says so.
+    store.bind("tvPosterCaption",
+               get: { TVPosterLook.stored().caption.rawValue as NSString },
+               set: { [unowned store] value in
+                 guard let choice = (value as? String).flatMap(TVPosterLook.Caption.init(rawValue:)) else { return }
+                 if choice.isRating { defaults.set(TVPosterLook.Badge.none.rawValue, forKey: TVPosterLook.badgeKey) }
+                 defaults.set(choice.rawValue, forKey: TVPosterLook.captionKey)
+                 store.refresh("tvPosterBadge")
+               })
+    store.bind("tvPosterBadge",
+               get: { TVPosterLook.stored().badge.rawValue as NSString },
+               set: { [unowned store] value in
+                 guard let choice = (value as? String).flatMap(TVPosterLook.Badge.init(rawValue:)) else { return }
+                 if choice != .none, TVPosterLook.stored().caption.isRating {
+                   defaults.set(TVPosterLook.Caption.title.rawValue, forKey: TVPosterLook.captionKey)
+                 }
+                 defaults.set(choice.rawValue, forKey: TVPosterLook.badgeKey)
+                 store.refresh("tvPosterCaption")
+               })
     bindLook("tvPosterCaptionMoment", TVPosterLook.captionMomentKey) { $0.captionMoment.rawValue }
-    bindLook("tvPosterBadge", TVPosterLook.badgeKey) { $0.badge.rawValue }
+    bindLook("tvPosterMarks", TVPosterLook.marksKey) { $0.marks.rawValue }
     bindLook("tvPosterBadgeMoment", TVPosterLook.badgeMomentKey) { $0.badgeMoment.rawValue }
     store.bind("tvPosterSources",
                get: { TVPosterLook.stored().sources.rawValue as NSString },

@@ -1,0 +1,275 @@
+//
+//  HomeFeedEntry.swift
+//  Piratic
+//
+//  What Home's feed holds and in what order (`HomeFeed`): the parts of the app first, each a
+//  way into its own page, then ready collections in turns with rows made of a genre, a theme,
+//  a country, a studio and a decade. The second part is dealt anew every day.
+//
+
+import Foundation
+import PiraticMedia
+import PiraticMetadata
+
+struct HomeFeedEntry: Identifiable {
+  struct Capsule {
+    let id: String
+    let title: String
+    /// Its colour picture in Assets › GenreColors.
+    var picture: String?
+    let route: Route
+  }
+
+  enum Kind {
+    case list(HomeCatalog.GuestList)
+    case capsules(titleKey: String, [Capsule])
+    /// TMDB's ids of the studios.
+    case studios([Int])
+    case calendar, services, streaming, people, channels
+  }
+
+  static let idPrefix = "feed-"
+
+  let id: String
+  let kind: Kind
+
+  private init(_ id: String, _ kind: Kind) {
+    self.id = Self.idPrefix + id
+    self.kind = kind
+  }
+
+  private static func list(_ id: String, _ path: String, _ title: String) -> HomeFeedEntry {
+    HomeFeedEntry(id, .list(.init(id: idPrefix + id, path: path, titleKey: title)))
+  }
+
+  // MARK: - The feed
+
+  /// `taken`: the lists already on the page. `collections`: the worker's index of ready ones.
+  static func feed(collections: [CatalogTitlesClient.ListEntry], taken: Set<String> = [],
+                   now: Date = Date(), isRussian: Bool = AppLanguage.lookupLocale.language.languageCode?.identifier == "ru") -> [HomeFeedEntry] {
+    var dice = DayDice(day: Int(now.timeIntervalSince1970 / 86_400))
+    let themes = TitleTagVocabulary.all.shuffled(using: &dice)
+    let sections = sections(themes: themes, now: now)
+    var paths = taken
+    for case .list(let list) in sections.map(\.kind) { paths.insert(list.path) }
+
+    let ready = self.collections(collections, isRussian: isRussian)
+      .filter { !paths.contains($0.path) }
+      .shuffled(using: &dice)
+      .map { list("collection-\($0.path)", $0.path, $0.title) }
+    let ideas = ideas(now: now).shuffled(using: &dice)
+    var tail: [HomeFeedEntry] = []
+    // A collection, then two ideas: there are more of those.
+    for index in 0..<max(ready.count, (ideas.count + 1) / 2) {
+      if index < ready.count { tail.append(ready[index]) }
+      tail += ideas.dropFirst(index * 2).prefix(2)
+      // Now and then a line of tags between the shelves.
+      if index % 4 == 3, let more = themeCapsules(themes, line: index / 4 + 1) { tail.append(more) }
+    }
+    return (sections + tail).filter {
+      if case .list(let list) = $0.kind { return !taken.contains(list.path) }
+      return true
+    }
+  }
+
+  /// The parts of the app, each once.
+  private static func sections(themes: [TitleTagWord], now: Date) -> [HomeFeedEntry] {
+    let today = HomeCatalog.guestDay(now)
+    func ago(_ days: Double) -> String { HomeCatalog.guestDay(now.addingTimeInterval(-days * 86_400)) }
+    let popular = "sort_by=popularity.desc"
+    // Daily news, soaps and talk top every popularity list.
+    let scripted = "without_genres=10762%7C10763%7C10764%7C10766%7C10767"
+    let week = "air_date.gte=\(today)&air_date.lte=\(HomeCatalog.guestDay(now.addingTimeInterval(7 * 86_400)))"
+    return [
+      list("trending", "trending/all/week", "HomeFeed_Trending"),
+      themeCapsules(themes, line: 0),
+      HomeFeedEntry("calendar", .calendar),
+      list("airing", "discover/tv?\(week)&\(scripted)&vote_count.gte=50&\(popular)", "HomeFeed_ThisWeek"),
+      HomeFeedEntry("services", .services),
+      HomeFeedEntry("channels", .channels),
+      list("critics-year", "v1/lists/trakt/33527137", "HomeFeed_CriticsYear"),
+      list("alltime-films", "discover/movie?sort_by=vote_count.desc", "HomeFeed_AllTimeFilms"),
+      list("alltime-series", "discover/tv?sort_by=vote_count.desc", "HomeFeed_AllTimeSeries"),
+      HomeFeedEntry("streaming", .streaming),
+      list("anime", "v1/lists/mal/season", "HomeFeed_Anime"),
+      list("reality", "discover/tv?with_genres=10764&with_original_language=ru%7Cen&air_date.gte=\(ago(730))"
+             + "&vote_count.gte=20&\(popular)", "HomeFeed_Reality"),
+      HomeFeedEntry("people", .people),
+      list("standup", "discover/movie?with_keywords=9716&vote_count.gte=20&primary_release_date.lte=\(today)"
+             + "&sort_by=primary_release_date.desc", "HomeFeed_Standup"),
+      list("cartoons", "discover/movie?with_genres=16&without_keywords=210024&primary_release_date.gte=\(ago(730))"
+             + "&primary_release_date.lte=\(today)&\(popular)", "HomeFeed_Cartoons"),
+      HomeFeedEntry("studios", .studios([41077, 3, 420, 10342, 174, 33, 2, 4, 5, 923, 11461, 3172, 521, 1, 6704, 10163, 12, 1632])),
+      list("documentaries", "discover/tv?with_genres=99&first_air_date.gte=\(ago(1095))&vote_count.gte=5&\(popular)",
+           "HomeFeed_Documentaries"),
+      genreCapsules(),
+      list("critics-century", "v1/lists/kinopub/280", "HomeFeed_CriticsCentury"),
+      list("top-series", "tv/top_rated", "Service_TopRatedSeries"),
+      list("shows", "discover/tv?with_genres=10767&with_original_language=ru%7Cen&air_date.gte=\(ago(730))"
+             + "&vote_count.gte=10&\(popular)", "HomeFeed_Shows"),
+      list("concerts", "discover/movie?with_keywords=156205&\(popular)", "HomeFeed_Concerts"),
+      list("mini", "discover/tv?with_type=2&\(scripted)&vote_count.gte=100&\(popular)", "Service_MiniSeries"),
+      countryCapsules(),
+      list("korean", "discover/tv?with_original_language=ko&\(scripted)&vote_count.gte=50&\(popular)", "Service_KoreanDramas"),
+      list("russian", "discover/movie?with_original_language=ru&primary_release_date.gte=\(ago(1095))"
+             + "&primary_release_date.lte=\(today)&\(popular)", "Service_RussianFilms"),
+      decadeCapsules(now: now),
+      list("top-films", "movie/top_rated", "Home_Guest_TopRatedMovies"),
+    ].compactMap { $0 }
+  }
+
+  // MARK: Capsules
+
+  private static let capsulesInLine = 14
+
+  /// Tags of what a title is about, a line of them at a time; nil once all have been shown.
+  private static func themeCapsules(_ themes: [TitleTagWord], line: Int) -> HomeFeedEntry? {
+    let words = themes.dropFirst(line * capsulesInLine).prefix(capsulesInLine)
+    guard !words.isEmpty else { return nil }
+    return HomeFeedEntry("themes-\(line)", .capsules(titleKey: "HomeFeed_Ideas", words.map {
+      capsule(CatalogHub(theme: $0))
+    }))
+  }
+
+  private static func genreCapsules() -> HomeFeedEntry? {
+    let genres = GenreVocabulary.tmdbGenres.filter { drawnGenres.contains($0.id) }.compactMap { genre in
+      CatalogHub(genre: genre).map {
+        Capsule(id: idPrefix + "genre-\(genre.id)", title: $0.name,
+                picture: "genre_color_" + genre.id.replacingOccurrences(of: "-", with: ""), route: .hub($0))
+      }
+    }
+    return genres.isEmpty ? nil : HomeFeedEntry("genres", .capsules(titleKey: "SidebarGenres", genres))
+  }
+
+  /// The genres with a colour picture, by our ids.
+  private static let drawnGenres: Set<String> = [
+    "action", "adventure", "biography", "comedy", "crime", "drama", "family", "fantasy", "history",
+    "horror", "mystery", "romance", "sci-fi", "sport", "supernatural", "thriller", "war", "western",
+  ]
+
+  private static func countryCapsules() -> HomeFeedEntry? {
+    HomeFeedEntry("countries", .capsules(titleKey: "HomeFeed_Countries", (["US", "RU"] + countries).map {
+      capsule(CatalogHub(countryCode: $0, name: WhereToWatchPreferences.countryName($0),
+                         emoji: WhereToWatchPreferences.flag($0)))
+    }))
+  }
+
+  private static func decadeCapsules(now: Date) -> HomeFeedEntry? {
+    HomeFeedEntry("decades", .capsules(titleKey: "HomeFeed_Decades", decades.reversed().map { decade in
+      let title = "HomeFeed_Decade_\(decade)".localized
+      return Capsule(id: idPrefix + "decade-\(decade)", title: title,
+                     route: .tmdbList(path: "discover/movie?\(years(decade, isSeries: false))&sort_by=vote_count.desc",
+                                      title: title, coming: false))
+    }))
+  }
+
+  private static func capsule(_ hub: CatalogHub) -> Capsule {
+    Capsule(id: idPrefix + "\(hub.kind.rawValue)-\(hub.key)",
+            title: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "), route: .hub(hub))
+  }
+
+  // MARK: Ready collections
+
+  /// Not for a front page: they are lists of sex scenes and scandals.
+  private static let leftOut: Set<String> = ["v1/lists/kinopub/85", "v1/lists/kinopub/92",
+                                             "v1/lists/kinopub/805", "v1/lists/trakt/24146149"]
+
+  /// The collections named in the viewer's language: TMDB's and Trakt's keep the name they
+  /// were given, and some of those are in Turkish or Thai.
+  static func collections(_ all: [CatalogTitlesClient.ListEntry],
+                          isRussian: Bool) -> [CatalogTitlesClient.ListEntry] {
+    var titles = Set<String>()
+    return all.filter { entry in
+      guard !leftOut.contains(entry.path), (entry.count ?? .max) >= 5 else { return false }
+      let cyrillic = entry.title.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+      let isReadable = isRussian ? cyrillic : entry.title.unicodeScalars.allSatisfy { $0.value < 0x0250 || (0x2010...0x2026).contains($0.value) }
+      return isReadable && titles.insert(entry.title.lowercased()).inserted
+    }
+  }
+
+  // MARK: Ideas
+
+  private static let decades = [1960, 1970, 1980, 1990, 2000, 2010]
+  private static let countries = ["GB", "FR", "IT", "ES", "DE", "JP", "KR", "CN", "IN", "TR", "SE", "DK", "PL", "BR"]
+  /// TMDB's genres of films by the shelf's name.
+  private static let filmGenres: [(key: String, genres: String)] = [
+    ("Service_Comedies", "35&without_genres=18"), ("Service_Horror", "27"), ("Service_Dramas", "18"),
+    ("Service_SciFiFantasy", "878%7C14"), ("Service_ActionAdventure", "28%7C12"),
+    ("Service_ThrillersCrime", "53%7C80"), ("HomeFeed_Westerns", "37"), ("HomeFeed_Melodramas", "10749"),
+    ("HomeFeed_WarFilms", "10752"), ("HomeFeed_HistoryFilms", "36"), ("HomeFeed_CartoonFilms", "16"),
+  ]
+  private static let seriesGenres: [(key: String, genres: String)] = [
+    ("HomeFeed_ComedySeries", "35"), ("HomeFeed_CrimeSeries", "80"), ("HomeFeed_SciFiSeries", "10765"),
+    ("HomeFeed_DramaSeries", "18"), ("HomeFeed_ActionSeries", "10759"), ("HomeFeed_MysterySeries", "9648"),
+  ]
+  private static let studioShelves: [(id: Int, name: String)] = [
+    (41077, "A24"), (3, "Pixar"), (420, "Marvel"), (10342, "Studio Ghibli"), (923, "Legendary"),
+    (3172, "Blumhouse"), (521, "DreamWorks"), (6704, "Illumination"), (10163, "Working Title"), (11461, "Bad Robot"),
+  ]
+
+  /// Some hundreds of shelves, the best known of each first.
+  private static func ideas(now: Date) -> [HomeFeedEntry] {
+    let known = "sort_by=vote_count.desc"
+    func dated(_ title: String, _ decade: Int) -> String {
+      String(format: "HomeFeed_OfDecade".localized, title.localized, "HomeFeed_Decade_\(decade)".localized)
+    }
+    var out: [HomeFeedEntry] = []
+    for genre in filmGenres {
+      for decade in decades {
+        out.append(list("film-\(genre.key)-\(decade)",
+                        "discover/movie?with_genres=\(genre.genres)&\(years(decade, isSeries: false))&\(known)",
+                        dated(genre.key, decade)))
+      }
+    }
+    for genre in seriesGenres {
+      for decade in decades.suffix(3) {
+        out.append(list("tv-\(genre.key)-\(decade)",
+                        "discover/tv?with_genres=\(genre.genres)&\(years(decade, isSeries: true))&\(known)",
+                        dated(genre.key, decade)))
+      }
+    }
+    for word in TitleTagVocabulary.all {
+      let name = CatalogHub(theme: word).name
+      let keywords = word.keywordIDs.map(String.init).joined(separator: "%7C")
+      for isSeries in [false, true] {
+        out.append(list("theme-\(word.id)-\(isSeries ? "tv" : "film")",
+                        "discover/\(isSeries ? "tv" : "movie")?with_keywords=\(keywords)&\(known)",
+                        String(format: (isSeries ? "HomeFeed_ThemeSeries" : "HomeFeed_ThemeFilms").localized, name)))
+      }
+    }
+    for code in countries {
+      let nation = "HomeFeed_Nation_\(code)".localized
+      let films = String(format: "HomeFeed_NationFilms".localized, nation)
+      out.append(list("country-\(code)-film", "discover/movie?with_origin_country=\(code)&without_genres=16&\(known)", films))
+      out.append(list("country-\(code)-tv",
+                      "discover/tv?with_origin_country=\(code)&without_genres=16%7C10763%7C10764%7C10767&\(known)",
+                      String(format: "HomeFeed_NationSeries".localized, nation)))
+    }
+    for studio in studioShelves {
+      out.append(list("studio-\(studio.id)", "discover/movie?with_companies=\(studio.id)&\(known)",
+                      String(format: "HomeFeed_FromStudio".localized, studio.name)))
+    }
+    return out
+  }
+
+  private static func years(_ decade: Int, isSeries: Bool) -> String {
+    let day = isSeries ? "first_air_date" : "primary_release_date"
+    return "\(day).gte=\(decade)-01-01&\(day).lte=\(decade + 9)-12-31"
+  }
+}
+
+/// The same throws all day long: the feed does not change under a viewer who comes back to it,
+/// and is another one tomorrow. SplitMix64.
+struct DayDice: RandomNumberGenerator {
+  private var state: UInt64
+
+  init(day: Int) { state = UInt64(bitPattern: Int64(day)) }
+
+  mutating func next() -> UInt64 {
+    state &+= 0x9E37_79B9_7F4A_7C15
+    var mixed = state
+    mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+    mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+    return mixed ^ (mixed >> 31)
+  }
+}

@@ -241,7 +241,7 @@ final class WhereToWatchPopupGroupsTests: XCTestCase {
   }
 
   func testLampacsOwnSourceStandsForItsSite() {
-    let sources = [LampacSourceRow(id: "kinogo", provider: WatchProvider(id: "kinogo", name: "Kinogo"), line: nil)]
+    let sources = [VersionSource(id: "kinogo", name: "Kinogo", play: {})]
     let offers = [offer("Kinogo", [.free], []), offer("Wink", [.flatrate], ["RU"])]
     XCTAssertEqual(WhereToWatchPreferences.besides(sources, offers).map(\.id), ["Wink"])
     XCTAssertEqual(WhereToWatchPreferences.besides([], offers).count, 2)

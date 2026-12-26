@@ -26,6 +26,38 @@ final class TVPosterLookTests: XCTestCase {
     XCTAssertEqual(sources(TVPosterLook(sources: .kinopoisk), scores), [.myAnimeList])
   }
 
+  func testMarksFollowTheAppUntilChosenHere() throws {
+    let name = "TVPosterLookTests.marks"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defaults.removePersistentDomain(forName: name)
+    defer { defaults.removePersistentDomain(forName: name) }
+    XCTAssertEqual(TVPosterLook.stored(in: defaults).marks, .color)
+    defaults.set("monochrome", forKey: MediaScoreStyle.storageKey)
+    XCTAssertEqual(TVPosterLook.stored(in: defaults).marks, .monochrome)
+    defaults.set("colorOnFocus", forKey: TVPosterLook.marksKey)
+    let marks = TVPosterLook.stored(in: defaults).marks
+    XCTAssertEqual(marks, .colorOnFocus)
+    XCTAssertEqual(marks.style(focused: false), .monochrome)
+    XCTAssertEqual(marks.style(focused: true), .color)
+  }
+
+  func testRatingsStandInOnePlace() {
+    for caption in [TVPosterLook.Caption.scores, .star] {
+      for badge in [TVPosterLook.Badge.scores, .star] {
+        let look = TVPosterLook(caption: caption, badge: badge)
+        XCTAssertEqual(look.caption, .title)
+        XCTAssertEqual(look.badge, badge)
+      }
+      XCTAssertEqual(TVPosterLook(caption: caption).caption, caption)
+    }
+    XCTAssertEqual(TVPosterLook(caption: .none, badge: .scores).caption, .none)
+  }
+
+  func testTheBadgeHasTheMostVotedOnTopWhateverTheLineDoes() {
+    let look = TVPosterLook(sortsByVotes: false)
+    XCTAssertEqual(look.scores(of: all, mostVotedFirst: true).map(\.source), [.kinopoisk, .imdb])
+  }
+
   func testStoredChoices() throws {
     let name = "TVPosterLookTests"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
@@ -41,7 +73,7 @@ final class TVPosterLookTests: XCTestCase {
     defaults.set(false, forKey: MediaCardDisplayPreferences.showIMDbRatingKey)
     defaults.set(false, forKey: MediaCardDisplayPreferences.showKinopoiskRatingKey)
     XCTAssertEqual(TVPosterLook.stored(in: defaults),
-                   TVPosterLook(caption: .star, captionMoment: .always, badge: .scores, badgeMoment: .onFocus,
+                   TVPosterLook(caption: .title, captionMoment: .always, badge: .scores, badgeMoment: .onFocus,
                                 sources: .both))
   }
 }

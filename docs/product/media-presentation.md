@@ -99,8 +99,10 @@ on its shelves: a result has to be told apart by its name.
 
 That is the default. **Settings › Appearance › Posters** (Sasha, 2026-12-26, after the Mac's card
 settings) puts something else in the same line: the services' scores with their marks, one overall
-score behind a star, or nothing; and a badge with either in the poster's top corner. Each shows on
-the focused poster only or on every one. A title without scores says its name, a collection always
+score behind a star, or nothing; or a badge with either in the poster's top corner, its scores one
+under another with the most voted on top. Ratings stand in one place, never in both: choosing one
+turns the other off. Each shows on the focused poster only or on every one. The services' marks are in colour, grey, or grey until the
+poster is focused; the numbers keep the line's ink. A title without scores says its name, a collection always
 does, and a grid keeps its names: scores take the year's place there, never the episode count's.
 Two scores at most, IMDb and Kinopoisk, TMDB where one is missing; on a service's own page
 (MyAnimeList, Shikimori) that service's. Only what the card already carries: a poster never asks

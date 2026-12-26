@@ -58,6 +58,13 @@ public enum TVPageLayout {
   }
   public static let cardPadding: CGFloat = 16
 
+  /// A title of a list with all its lines (`TVPageTitleRowCell`): three rows on a screen.
+  @MainActor
+  public static var titleRowHeight: CGFloat {
+    let traits = UITraitCollection(preferredContentSizeCategory: TVPageCellMetrics.contentSizeCategory)
+    return UIFontMetrics(forTextStyle: .body).scaledValue(for: 300, compatibleWith: traits).rounded()
+  }
+
   /// Width over height of a banner platter: the backdrop's own 16:9; the scrims carry the words.
   public static let bannerAspect: CGFloat = 16 / 9
 
@@ -126,12 +133,13 @@ public enum TVPageLayout {
         guard all.indices.contains(index) else { return fallback }
         let inset = max(sideInset() - adjustedLeading(), 0)
         let next = all.indices.contains(index + 1) ? all[index + 1] : nil
+        let previous = index > 0 ? all[index - 1] : nil
         let scrolled: (@MainActor ([Int: CGFloat]) -> Void)? = stripScrolled.map { report in
           { @MainActor shifts in report(index, shifts) }
         }
         let containerWidth = environment.container.effectiveContentSize.width
         let contentWidth = screenContentWidth() ?? max(containerWidth - inset * 2, 1)
-        let built = section(for: all[index], environment: environment, sideInset: inset, next: next,
+        let built = section(for: all[index], environment: environment, sideInset: inset, next: next, previous: previous,
                             contentWidth: contentWidth, stripScrolled: scrolled, heroHeight: heroHeight(),
                             hostedHeight: hostedHeight)
         built.contentInsets.trailing += trailingBleed()
@@ -153,6 +161,7 @@ public enum TVPageLayout {
                              environment: NSCollectionLayoutEnvironment,
                              sideInset: CGFloat,
                              next: TVPageSection? = nil,
+                             previous: TVPageSection? = nil,
                              contentWidth fixedContentWidth: CGFloat? = nil,
                              stripScrolled: (@MainActor ([Int: CGFloat]) -> Void)? = nil,
                              heroHeight: CGFloat = 0,
@@ -167,8 +176,10 @@ public enum TVPageLayout {
     case (.chip, _):
       let centered = section.items.contains(where: Self.isCenterChip)
       let pinned = section.items.contains(where: Self.isTrailingChip)
+      // Under a header the row is as far from the next title as from the header (Sasha, 2026-12-26).
+      let close = pinned || centered || previous?.kind == .masthead
       let bottom = chipRowBottom(before: next, contentWidth: contentWidth,
-                                 otherwise: pinned || centered ? TVHIGGrid.titledRowGap / 2 : TVHIGGrid.titledRowGap)
+                                 otherwise: close ? TVHIGGrid.titledRowGap / 2 : TVHIGGrid.titledRowGap)
       if centered {
         layoutSection = centeredChipRow(section, sideInset: sideInset, bottom: bottom)
       } else if pinned {
@@ -239,7 +250,7 @@ public enum TVPageLayout {
     if section.rows > 1 {
       // A column of `rows` envelopes, scrolled sideways as one — the art stacks
       // `gridRowSpacing` apart, like a grid's rows.
-      let between = section.kind == .card ? cardRowSpacing : gridRowSpacing
+      let between = section.kind == .card || section.kind == .titleRow ? cardRowSpacing : gridRowSpacing
       let spacing = between - recipe.artInsets.top - recipe.artInsets.bottom
       let rows = CGFloat(section.rows)
       let column = NSCollectionLayoutSize(
@@ -406,7 +417,7 @@ public enum TVPageLayout {
       // block used to be counted twice on top of `gridRowSpacing`: 160 pt from one row of
       // art to the next, 112 of them empty (the Library's Continue, Sasha 2026-10-17).
       rowGap = recipe.belowItem + captionedRowGap
-    } else if section.kind == .card {
+    } else if section.kind == .card || section.kind == .titleRow {
       rowGap = cardRowSpacing - recipe.artInsets.top - recipe.artInsets.bottom
     } else {
       rowGap = gridRowSpacing + recipe.belowItem - recipe.artInsets.top - recipe.artInsets.bottom
@@ -784,7 +795,8 @@ public enum TVPageCellMetrics {
     let key = Key(kind: kind, width: artWidth.rounded(), caption: caption,
                   category: contentSizeCategory)
     // Only a lockup or a card builds a real UIKit view. Chips and stills are arithmetic.
-    let expensive = kind == .poster || kind == .square || kind == .card || kind == .infoCard
+    let expensive = kind == .poster || kind == .square || kind == .card || kind == .titleRow
+      || kind == .infoCard
     if let cached = cache[key] {
       if expensive, !probing, !measuredKeys.contains(key) {
         scheduleSettle(key, caption: caption)
@@ -863,6 +875,7 @@ public enum TVPageCellMetrics {
       return TVPageCellRecipe(itemSize: size, artInsets: .zero, belowItem: 0,
                               artSize: size, posterContentSize: size)
     case .card: return measureCard(artWidth: key.width, height: TVPageLayout.cardHeight)
+    case .titleRow: return measureCard(artWidth: key.width, height: TVPageLayout.titleRowHeight)
     case .infoCard: return measureCard(artWidth: key.width, height: TVPageLayout.infoCardHeight)
     case .strip:
       // A strip is sized item by item (`TVPageStripPlan`); there is no one recipe for it.
@@ -907,6 +920,8 @@ public enum TVPageCellMetrics {
       return recipe
     case .card:
       return box(key, height: TVPageLayout.cardHeight)
+    case .titleRow:
+      return box(key, height: TVPageLayout.titleRowHeight)
     case .infoCard:
       return box(key, height: TVPageLayout.infoCardHeight)
     case .chip:
