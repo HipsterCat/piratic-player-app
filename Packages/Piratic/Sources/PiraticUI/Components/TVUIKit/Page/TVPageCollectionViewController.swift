@@ -550,8 +550,9 @@ public final class TVPageCollectionViewController: UIViewController {
 
   /// `staysBesideGridKeyboard`: a mask on the page's own view (it does not scroll). The left
   /// edge fades in the gap before the keys, the right one at the screen's edge, both clear of
-  /// the grid. The top edge is the line where the content starts at rest: at rest the fade
-  /// stands above it and touches nothing, and it comes down over the first points of scroll.
+  /// the grid. The top edge fades above the line where the content starts at rest, right under
+  /// the suggestion row, so it touches neither a page at its top nor the focused card, which
+  /// stops at that line (`clearOfTopFade`).
   private func updateEdgeFade() {
     guard isBesideGridKeyboard else {
       if edgeFade != nil {
@@ -566,8 +567,7 @@ public final class TVPageCollectionViewController: UIViewController {
       view.layer.mask = fade
     }
     let inset = collectionView.adjustedContentInset.top
-    let scrolled = min(max(collectionView.contentOffset.y + inset, 0), PaneEdgeFade.top)
-    let top = collectionView.frame.minY + inset - PaneEdgeFade.top + scrolled
+    let top = collectionView.frame.minY + inset - PaneEdgeFade.top
     let leading = -PaneEdgeFade.leadingReach
     let frame = CGRect(x: leading, y: top, width: paneWidth + trailingBleed - leading,
                        height: max(view.bounds.height - top, 0) + 200)
@@ -576,6 +576,24 @@ public final class TVPageCollectionViewController: UIViewController {
     CATransaction.setDisableActions(true)
     fade.frame = frame
     CATransaction.commit()
+  }
+
+  /// Where a focus scroll to `target` ends beside the grid keyboard. The engine puts a poster
+  /// 28 pt above the line where the content starts, into the fade (measured, 27.3): the scroll
+  /// ends with the focused card, and the title of its row, at that line instead.
+  private func clearOfTopFade(_ target: CGFloat) -> CGFloat {
+    guard isBesideGridKeyboard, let path = focusedPath,
+          let card = collectionView.layoutAttributesForItem(at: path)?.frame else { return target }
+    var top = card.minY
+    if let first = collectionView.layoutAttributesForItem(at: IndexPath(item: 0, section: path.section)),
+       first.frame.minY == top, sections.indices.contains(path.section), sections[path.section].title != nil,
+       let header = collectionView.layoutAttributesForSupplementaryElement(
+         ofKind: TVPageLayout.headerKind, at: IndexPath(item: 0, section: path.section)) {
+      // Raised over the lifted card while the row has focus.
+      top = min(top, header.frame.minY + headerDodge(for: path.section).ty)
+    }
+    let inset = collectionView.adjustedContentInset.top
+    return max(min(target, top - inset), -inset)
   }
 
   /// Keeps the collection as wide as the full row while the host is narrower than
@@ -1173,6 +1191,12 @@ public final class TVPageCollectionViewController: UIViewController {
     let top = -collectionView.adjustedContentInset.top
     guard abs(collectionView.contentOffset.y - top) > 0.5 else { return }
     collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: top), animated: animated)
+  }
+
+  /// The card focus left for the keys, while it is still on screen.
+  var cardToReturnTo: UIView? {
+    guard isViewLoaded, let id = lastFocusedItemID, let path = dataSource?.indexPath(for: id) else { return nil }
+    return collectionView.cellForItem(at: path)
   }
 
   /// Another list from its own top: a letter typed beside results that kept their place.
@@ -2219,7 +2243,6 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     // each remote press is its own interval. No-op unless a recording is on.
     PerfSignpost.noteHomeScroll("scroll")
     updateHeroStageFromScroll()
-    if edgeFade != nil { updateEdgeFade() }
   }
 
   public func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
@@ -2238,6 +2261,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       targetContentOffset.pointee.y = -scrollView.adjustedContentInset.top
       logHeroScroll("target set to the top")
     }
+    targetContentOffset.pointee.y = clearOfTopFade(targetContentOffset.pointee.y)
     focusScrollEnd = focusedCard().map { ($0.id, $0.minY - targetContentOffset.pointee.y) }
   }
 
@@ -2878,7 +2902,8 @@ final class TVPageCollectionView: UICollectionView {
 enum PaneEdgeFade {
   static let leading: CGFloat = 44
   static let trailing: CGFloat = 60
-  static let top: CGFloat = 44
+  /// From the line under the suggestion row (368) to the first row (398.5).
+  static let top: CGFloat = 30
   /// The fade starts this far before the pane, short of the keys (78 pt away).
   static let leadingReach: CGFloat = 56
 

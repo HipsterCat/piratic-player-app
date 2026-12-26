@@ -64,6 +64,9 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   parent is found by shape (`fadeSuggestionRowEnds`), and not found, nothing changes. The
   scopes are a pull-down in the filter row there, because the scope bar moved the page.
   Focus going Left to the keys keeps the results' place (`TVPageCollectionView.keepsPlace`).
+  A focus scroll ends with the focused card, and its row's title, below that fade
+  (`clearOfTopFade`). Right from the letters goes back to the card focus left (`returnGuide`,
+  on only while the keys have focus).
   Widening the results used to hang the main thread (the collection growing to the window
   fought the search container; losing focus on the rebuild showed the keyboard again).
   The page extends vertically only, and remembers the focused poster while results have it.

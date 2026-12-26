@@ -34,6 +34,12 @@ final class TVSearchPageHostViewController: UIViewController {
   private let tabEntryGuide = UIFocusGuide()
   private var tabEntryGuideHeight: NSLayoutConstraint?
 
+  /// Between the grid keyboard and the results that stay beside it. Going Left lands on the
+  /// first letter, and Right from the top letters met the suggestion row, never the row the
+  /// viewer had left. On only while the keys have focus and that card is on screen.
+  private let returnGuide = UIFocusGuide()
+  private var returnGuideEdges: [NSLayoutConstraint] = []
+
   private enum Half { case keyboard, results }
   private var preferredHalf: Half = .keyboard
 
@@ -70,6 +76,39 @@ final class TVSearchPageHostViewController: UIViewController {
       tabEntryGuide.trailingAnchor.constraint(equalTo: view.trailingAnchor),
       height
     ])
+
+    view.addLayoutGuide(returnGuide)
+    returnGuide.isEnabled = false
+    returnGuideEdges = [
+      returnGuide.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      returnGuide.topAnchor.constraint(equalTo: view.topAnchor)
+    ]
+    NSLayoutConstraint.activate(returnGuideEdges + [
+      returnGuide.widthAnchor.constraint(equalToConstant: Self.returnGuideWidth),
+      returnGuide.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+    ])
+  }
+
+  /// Inside the 78 pt between the keys and the results.
+  private static let returnGuideWidth: CGFloat = 40
+  /// Up from the results' top to just under the suggestion row (398.5 and 327.5), so the
+  /// first row of letters meets the guide and the abc / 123 row still meets the suggestions.
+  private static let returnGuideRise: CGFloat = 60
+
+  private func placeReturnGuide() {
+    guard let results, results.isBesideGridKeyboard else { return }
+    let frame = results.view.convert(results.view.bounds, to: view)
+    for (edge, constant) in zip(returnGuideEdges, [frame.minX - Self.returnGuideWidth, frame.minY - Self.returnGuideRise])
+    where abs(edge.constant - constant) > 0.5 {
+      edge.constant = constant
+    }
+  }
+
+  private func syncReturnGuide(focused: UIView?) {
+    let card = results?.isBesideGridKeyboard == true ? results?.cardToReturnTo : nil
+    let onKeys = focused.map { isSearchChrome($0) && suggestionClip.map($0.isDescendant(of:)) != true } ?? false
+    returnGuide.preferredFocusEnvironments = card.map { [$0] } ?? []
+    returnGuide.isEnabled = onKeys && card != nil
   }
 
   override func viewDidLayoutSubviews() {
@@ -80,6 +119,7 @@ final class TVSearchPageHostViewController: UIViewController {
     }
     noteOnScreenIfNeeded()
     fadeSuggestionRowEnds()
+    placeReturnGuide()
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -186,6 +226,7 @@ final class TVSearchPageHostViewController: UIViewController {
     if let next = context.nextFocusedView {
       tabEntryGuide.isEnabled = !isInsidePage(next)
     }
+    syncReturnGuide(focused: context.nextFocusedView)
     if focusIsInResults {
       preferredHalf = .results
       // Keep the focused poster through the keyboard-hide relayout. Off while the
