@@ -3626,9 +3626,11 @@ struct MediaItemPosterWash: View {
   private var blurredPoster: some View {
     Color.clear
       .overlay {
-        // Paints from the memory cache on the first frame, as `CachedRemoteImage` did.
+        // On the first frame from memory, at whatever size the card decoded it: a grey band
+        // stood over the page's colours until its own decode came (Mac, 2026-12-26).
         FallbackRemoteImage(urls: url.map { [$0] } ?? [], contentMode: .fill,
-                            size: Self.buffer,
+                            size: Self.buffer, paintsFromMemory: true, paintsAnySize: true,
+                            fadesInFetched: true,
                             onLoaded: { onOutcome?(true) },
                             onFailed: { onOutcome?(false) })
           .frame(width: Self.buffer.width, height: Self.buffer.height)
