@@ -2,8 +2,8 @@ import Foundation
 
 /// «Где смотреть»: where a title streams, rents and sells, by country (Sasha, 2026-11-29).
 /// One call to our worker's `GET /v1/watch`, which merges TMDB's watch providers (JustWatch's
-/// data), JustWatch's own links and prices, Kinopoisk's Russian services (poiskkino) and our
-/// catalog's Кинопоиск HD and TVOE ids. `GET /v1/watch/providers` lists the services a viewer
+/// data), JustWatch's own links and prices, Watchmode, Kinopoisk's Russian services (poiskkino)
+/// and our catalog's Кинопоиск HD and TVOE ids. `GET /v1/watch/providers` lists the services a viewer
 /// can tick in Settings, under the same ids.
 public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   public enum Kind: String, Hashable, Sendable, Decodable {
@@ -41,6 +41,12 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
   /// The picture's lines our player will open it in for this viewer (Filmix: 480 without an
   /// account), where that is known before playing.
   public var quality: Int? = nil
+  /// Whose data the row holds, where its terms ask for the name on screen (`watchmode`).
+  public var credit: String? = nil
+
+  /// Watchmode's page, linked beside its data (its free plan's terms, api.watchmode.com/tc).
+  public static let watchmodeURL = URL(string: "https://www.watchmode.com/")!
+  public var isFromWatchmode: Bool { credit == "watchmode" }
 
   public var id: String { provider.id }
 
@@ -54,7 +60,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     self.tvos = tvos
   }
 
-  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, sid, search }
+  enum CodingKeys: String, CodingKey { case provider, kinds, countries, price, url, tvos, movieId, sid, search, credit }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -71,6 +77,7 @@ public struct WatchOffer: Hashable, Sendable, Identifiable, Decodable {
     soap4meMovieID = (try? c.decodeIfPresent(Int.self, forKey: .movieId)).flatMap { $0 }
     soap4meSeriesID = (try? c.decodeIfPresent(Int.self, forKey: .sid)).flatMap { $0 }
     isSearchLink = (try? c.decodeIfPresent(Bool.self, forKey: .search)).flatMap { $0 } ?? false
+    credit = (try? c.decodeIfPresent(String.self, forKey: .credit)).flatMap { $0 }
   }
 }
 
@@ -208,6 +215,7 @@ public final class WhereToWatchClient: Sendable {
     copy.soap4meMovieID = offer.soap4meMovieID
     copy.soap4meSeriesID = offer.soap4meSeriesID
     copy.isSearchLink = isSearch
+    copy.credit = offer.credit
     return copy
   }
 

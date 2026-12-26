@@ -35649,13 +35649,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Where the title streams, rents and sells, with links to the services. From TMDB and JustWatch, Kinopoisk for Russia, and our own catalog."
+            "value" : "Where the title streams, rents and sells, with links to the services. From TMDB, JustWatch and Watchmode, Kinopoisk for Russia, and our own catalog."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Где фильм или сериал есть по подписке, в аренде и на покупку, со ссылками на сервисы. Данные TMDB и JustWatch, для России ещё Кинопоиска и нашего каталога."
+            "value" : "Где фильм или сериал есть по подписке, в аренде и на покупку, со ссылками на сервисы. Данные TMDB, JustWatch и Watchmode, для России ещё Кинопоиска и нашего каталога."
           }
         }
       }
@@ -43135,6 +43135,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Другие страны"
+          }
+        }
+      }
+    },
+    "WhereToWatch_WatchmodeCredit" : {
+      "comment" : "Under «Где смотреть»'s services: the source's name, a link (Watchmode's terms).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Streaming data by Watchmode"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Данные о сервисах: Watchmode"
           }
         }
       }
