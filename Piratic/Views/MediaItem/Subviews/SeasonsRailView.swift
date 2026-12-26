@@ -4970,11 +4970,16 @@ struct EpisodeInfoActions: View {
                       action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: 6) {
+        // The label says it; the checkmark's own trait called an unwatched episode «selected».
         Image(systemName: symbol)
+          .accessibilityHidden(true)
         if showsTitle {
           Text(verbatim: title)
             .lineLimit(1)
-            .transition(.opacity)
+            .fixedSize()
+            // Gone before the button is a circle, there once it has the room.
+            .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.12)),
+                                    removal: .opacity.animation(.easeOut(duration: 0.12))))
         }
       }
       .font(.body.weight(.medium))
@@ -4982,6 +4987,10 @@ struct EpisodeInfoActions: View {
       .padding(.horizontal, showsTitle ? 14 : 0)
       .frame(maxWidth: showsTitle ? .infinity : height)
       .frame(height: height)
+      // The words travel with their button and end at its edge: on their own they stayed
+      // where they were and lay over the other button's.
+      .geometryGroup()
+      .clipShape(.capsule)
       .contentShape(.capsule)
       .piraticGlass(in: .capsule, interactive: true)
     }
