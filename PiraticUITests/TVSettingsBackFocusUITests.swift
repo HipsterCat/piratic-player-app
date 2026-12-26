@@ -46,7 +46,7 @@ final class TVSettingsBackFocusUITests: XCTestCase {
     press(.menu)
     XCTAssertTrue(focused(app).contains(entry), "after Back: \(focused(app))")
     press(.menu)
-    XCTAssertTrue(focused(app).contains("Оформление"), "after the second Back: \(focused(app))")
+    XCTAssertTrue(focused(app).contains("Внешний вид"), "after the second Back: \(focused(app))")
   }
 
   private func move(to label: String, in app: XCUIApplication) throws {
