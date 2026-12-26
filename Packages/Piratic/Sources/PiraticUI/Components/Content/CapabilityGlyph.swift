@@ -198,3 +198,62 @@ public enum WatchServiceMark {
 #endif
   }
 }
+
+/// A service's icon in a list of ids or pages, by the worker's key for it (`/v1/services`): a
+/// watch service's own mark, a ratings or anime site's, else a globe.
+public struct ServiceMark: View {
+  public static let side: CGFloat = 24
+
+  private let asset: String?
+
+  public init(key: String, name: String) {
+    asset = Self.assetName(key: key, name: name)
+  }
+
+  public var body: some View {
+    Group {
+      if let asset, let mark = platformImage(named: asset, in: .module) {
+        if Self.templates.contains(asset) {
+          mark.renderingMode(.template).resizable().foregroundStyle(.primary)
+        } else {
+          mark.resizable()
+        }
+      } else {
+        Image(systemName: "globe")
+          .resizable()
+          .foregroundStyle(.secondary)
+          .padding(2)
+      }
+    }
+    .scaledToFit()
+    .frame(width: Self.side, height: Self.side)
+    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+    .accessibilityHidden(true)
+  }
+
+  /// One black shape each: ink on light, white on dark.
+  private static let templates: Set<String> = ["shikimori", "rogerebert"]
+
+  public static func assetName(key: String, name: String) -> String? {
+    if let own = marks[key] { return own }
+    return WatchServiceMark.assetName(id: key, name: name)
+  }
+
+  /// Whether the catalogue holds it (tests).
+  public static func hasAsset(_ name: String) -> Bool { platformImage(named: name, in: .module) != nil }
+
+  /// Keys whose mark goes by another name in the catalogue.
+  private static let marks: [String: String] = [
+    "kinopub": "kinopub_big_color", "imdb": "imdb_big_color", "tmdb": "tmdb_line",
+    "kinopoisk": "kinopoisk_big_colorful", "kinopoisk_hd": "kinopoisk_big_colorful",
+    "tvdb": "tvdb", "tvdb_slug": "tvdb", "tvmaze": "tvmaze", "wikidata": "wikidata",
+    "trakt": "trakt", "trakt_slug": "trakt", "plex": "plex", "plex_slug": "plex",
+    "rottentomatoes": "rotten_tomatoes_critics_big_color", "metacritic": "metascore", "letterboxd": "letterboxd",
+    "myshows": "myshows_tv", "must": "must", "simkl": "simkl", "douban": "douban", "kinomail": "kinomail",
+    "wetrakr": "wetrakr", "rogerebert": "rogerebert", "commonsense": "checkmark_csm", "filmru": "filmru",
+    "yandex": "yandex", "mal": "myanimelist", "shikimori": "shikimori", "anilist": "anilist", "anidb": "anidb",
+    "kitsu": "kitsu", "crunchyroll": "crunchyroll", "vkvideo_page": "vkvideo", "youtube": "youtube-play",
+    "youtube_video": "youtube-play", "tvoe_alias": "tvoe", "tvoe": "tvoe", "apple": "appletv", "max": "hbomax",
+    "hulu_jp": "hulu", "bilibili_cn": "bilibili", "1tv": "watch-1tv", "ntv": "watch-ntv", "ctc": "watch-ctc",
+  ]
+}

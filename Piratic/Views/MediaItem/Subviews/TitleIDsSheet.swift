@@ -5,9 +5,10 @@
 //  "Title IDs": the external ids the worker stores for a title, as a form: the KV card's
 //  and our own title table's (D1 title_key). A link pasted on top goes to its service, any of
 //  the worker's table (`/v1/services`, `ServiceCatalog`), and only the services that have an id
-//  get a row (Sasha 2026-12-25: «не надо сразу все поля… просто через ссылку норм будет»), each
-//  with how it was found. On open it looks again at every page the page's sources point at (the scores'
-//  pages, «Где смотреть», Trakt) and lists them as «Найдено сейчас», each with the title its page
+//  get a row (Sasha 2026-12-25: «не надо сразу все поля… просто через ссылку норм будет»), after
+//  Кинопаб's own, which is always there; how each was found is behind its ⓘ. On open it looks
+//  again at every page the page's sources point at (the scores' pages, «Где смотреть», Trakt)
+//  and lists them as «Найдено сейчас», each with the title its page
 //  gives itself; a press opens the page, the row menu (long press, right click) confirms or rejects
 //  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
 //  идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
@@ -58,6 +59,8 @@ struct TitleIDsSheet: View {
   /// What became of the pasted link: the row it went to, or what is wrong with it.
   @State private var pasteNote: PasteNote?
   @FocusState private var focusedKey: String?
+  /// The row whose ⓘ is open.
+  @State private var openInfo: String?
 #if !os(tvOS)
   @Environment(\.openURL) private var openURL
   @State private var pageTitles = PageTitles()
@@ -131,8 +134,8 @@ struct TitleIDsSheet: View {
       "youtube": "PL…", "youtube_video": "dQw4w9WgXcQ", "netflix": "80057281", "crunchyroll": "GXXXXXXX", "animeplanet": "slug",
     ], uniquingKeysWith: { first, _ in first })
 
-  /// Kept by the worker, never a row: kino.pub's own id heads the form, Shikimori's is MAL's,
-  /// Apple's is its own row's (`apple`).
+  /// Not taken from the worker's table as they are: Кинопаб's row is always there and first
+  /// (`kinopubRow`), Shikimori's id is MAL's.
   private static let hidden: Set<String> = ["kinopub", "shikimori"]
 
   private struct Group: Hashable {
@@ -147,10 +150,19 @@ struct TitleIDsSheet: View {
     let prompt: String
   }
 
-  /// The rows on screen: services that have an id.
+  /// Кинопаб's own page of the title, there even when empty: tying a TMDB page to it is the most
+  /// basic id of all (Sasha 2026-12-26: «не хватает базового… привязки кинопаба»).
+  private static let kinopubRow = Namespace(key: "kinopub", title: "Collection_SourceName".localized,
+                                            prompt: "kino.watch/item/view/…")
+
+  /// The page is TMDB's: Кинопаб's card of it is a person's to set. On Кинопаб's own page the
+  /// number is what the page is.
+  private var isExternal: Bool { target.kinopubID <= 0 }
+
+  /// The rows on screen: Кинопаб, and services that have an id.
   private var sections: [Group] {
     allGroups.compactMap { group in
-      let rows = group.rows.filter { shown.contains($0.key) }
+      let rows = group.rows.filter { shown.contains($0.key) || $0.key == Self.kinopubRow.key }
       return rows.isEmpty ? nil : Group(id: group.id, title: group.title, rows: rows)
     }
   }
@@ -175,6 +187,11 @@ struct TitleIDsSheet: View {
         return rows.isEmpty ? nil : Group(id: id, title: title, rows: rows)
       }
     }
+    if let base = groups.firstIndex(where: { $0.id == "base" }) {
+      groups[base] = Group(id: "base", title: nil, rows: [Self.kinopubRow] + groups[base].rows)
+    } else {
+      groups.insert(Group(id: "base", title: nil, rows: [Self.kinopubRow]), at: 0)
+    }
     let fixed = Set(groups.flatMap(\.rows).map(\.key))
     let others = loaded.ids.keys.filter { !fixed.contains($0) && !Self.hidden.contains($0) }.sorted()
     guard !others.isEmpty else { return groups }
@@ -188,7 +205,7 @@ struct TitleIDsSheet: View {
 
   private var changes: [String: String] {
     var result: [String: String] = [:]
-    for key in allGroups.flatMap(\.rows).map(\.key) {
+    for key in allGroups.flatMap(\.rows).map(\.key) where key != Self.kinopubRow.key || isExternal {
       let value = TitleIDInput.normalized(key, fields[key] ?? "")
       let pair = "\(key):\(value)"
       // A value rejected before goes again only when a person took it back here.
@@ -217,12 +234,6 @@ struct TitleIDsSheet: View {
               Text("Series Kind").tag("show")
               Text("Movie Kind").tag("movie")
             }
-          } header: {
-            // A TMDB-only page's id is its stand-in: name the TMDB title instead.
-            Text(verbatim: ExternalTitle(itemID: target.kinopubID).map { "TMDB \($0.tmdbKey)" }
-                 ?? "\("Collection_SourceName".localized) \(target.kinopubID)")
-          } footer: {
-            Text("A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id.")
           }
           pasteSection
           if findCandidates != nil, newCandidates?.isEmpty != true { foundSection }
@@ -263,23 +274,11 @@ struct TitleIDsSheet: View {
   /// Any service's page pasted here goes to its own row (the worker's table reads it).
   private var pasteSection: some View {
     Section {
-      TextField(text: $pasted, prompt: Text(verbatim: "https://…")) {
-        Text("TitleIDs_PasteLink")
-      }
-      // The section's header already says it; on the Mac the label would repeat it.
-      .labelsHidden()
-      .autocorrectionDisabled()
-#if os(iOS) || os(visionOS)
-      .textInputAutocapitalization(.never)
-      .keyboardType(.URL)
-#endif
-      .onSubmit { Task { await placePasted() } }
-      // A pasted address (many characters at once) is read right away: its row, or what is
-      // wrong with it. A typed one waits for Return or Save.
-      .onChange(of: pasted) { old, new in
-        guard !new.isEmpty else { return }
-        pasteNote = nil
-        if new.count > old.count + 1 { Task { await placePasted() } }
+      HStack(spacing: 8) {
+        pasteField
+        infoButton("paste") {
+          Text("TitleIDs_PasteFooter")
+        }
       }
       if let pasteNote {
         Text(verbatim: pasteNote.text)
@@ -288,8 +287,27 @@ struct TitleIDsSheet: View {
       }
     } header: {
       Text("TitleIDs_PasteLink")
-    } footer: {
-      Text("TitleIDs_PasteFooter")
+    }
+  }
+
+  private var pasteField: some View {
+    TextField(text: $pasted, prompt: Text(verbatim: "https://…")) {
+      Text("TitleIDs_PasteLink")
+    }
+    // The section's header already says it; on the Mac the label would repeat it.
+    .labelsHidden()
+    .autocorrectionDisabled()
+#if os(iOS) || os(visionOS)
+    .textInputAutocapitalization(.never)
+    .keyboardType(.URL)
+#endif
+    .onSubmit { Task { await placePasted() } }
+    // A pasted address (many characters at once) is read right away: its row, or what is
+    // wrong with it. A typed one waits for Return or Save.
+    .onChange(of: pasted) { old, new in
+      guard !new.isEmpty else { return }
+      pasteNote = nil
+      if new.count > old.count + 1 { Task { await placePasted() } }
     }
   }
 
@@ -312,9 +330,14 @@ struct TitleIDsSheet: View {
       return false
     }
     let key = found.source == "shikimori" ? "mal" : found.source
+    // Кинопаб's page is its number: another card's link has nothing to change on it.
+    if key == "kinopub", !isExternal, found.value != String(target.kinopubID) {
+      pasteNote = PasteNote(text: String(localized: "TitleIDs_PasteOtherKinopub \(String(target.kinopubID))"), isError: true)
+      return false
+    }
     take(found.value, for: key, pair: "\(key):\(found.value)")
     pasted = ""
-    let name = catalog.service(found.source)?.name ?? found.source
+    let name = key == Self.kinopubRow.key ? Self.kinopubRow.title : catalog.service(found.source)?.name ?? found.source
     pasteNote = PasteNote(text: TitleIDInput.same(key, found.value, loaded.ids[key]?.value)
                           ? String(localized: "TitleIDs_PasteHeld \(name)")
                           : String(localized: "TitleIDs_PastePlaced \(name)"), isError: false)
@@ -383,7 +406,8 @@ struct TitleIDsSheet: View {
     let rejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
     let chosen = isCurrent && !rejected
     let content = VStack(alignment: .leading, spacing: 3) {
-      HStack(alignment: .firstTextBaseline, spacing: 8) {
+      HStack(spacing: 8) {
+        ServiceMark(key: candidate.source, name: name)
         Text(verbatim: name)
         Spacer(minLength: 8)
         Text(verbatim: candidate.value)
@@ -402,20 +426,26 @@ struct TitleIDsSheet: View {
             .accessibilityLabel(Text("TitleIDs_NotThis"))
         }
       }
+      // Under the name, past the icon.
       pageTitleLine(candidate.url, rejected: rejected)
-      Text(verbatim: originText(candidate))
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .padding(.leading, ServiceMark.side + 8)
     }
 #if os(tvOS)
     content
 #else
-    Button {
-      openURL(candidate.url)
-    } label: {
-      content.contentShape(Rectangle())
+    HStack(spacing: 8) {
+      Button {
+        openURL(candidate.url)
+      } label: {
+        content.contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      infoButton("found:" + candidate.id) {
+        Text(verbatim: name)
+          .font(.headline)
+        Text(verbatim: originText(candidate))
+      }
     }
-    .buttonStyle(.plain)
     .contextMenu {
       Button {
         take(candidate.value, for: key, pair: pair)
@@ -453,17 +483,17 @@ struct TitleIDsSheet: View {
   /// The title the page gives itself, once read; a placeholder while it is being read, nothing
   /// when the page would not say (a captcha, a timeout).
   @ViewBuilder
-  private func pageTitleLine(_ url: URL, rejected: Bool = false, compact: Bool = false) -> some View {
+  private func pageTitleLine(_ url: URL, rejected: Bool = false) -> some View {
 #if !os(tvOS)
     if let title = pageTitles.titles[url] {
       Text(verbatim: title)
-        .font(compact ? .caption : .subheadline)
+        .font(.subheadline)
         .strikethrough(rejected)
         .foregroundStyle(rejected ? Color.secondary : Color.primary)
         .lineLimit(2)
     } else if !pageTitles.failed.contains(url) {
       Text(verbatim: "Spider-Man: Brand New Day")
-        .font(compact ? .caption : .subheadline)
+        .font(.subheadline)
         .redacted(reason: .placeholder)
         .task { pageTitles.request(url) }
     }
@@ -493,44 +523,56 @@ struct TitleIDsSheet: View {
 
   // MARK: - Rows
 
+  /// A service's icon, its name, the id. How the id was found and what its page is about sit
+  /// behind ⓘ (Sasha 2026-12-26: «ту мач (инфу я не читаю, можно i буковку справа сделать) а
+  /// слева иконку»); only an id about to be forgotten says so in the row.
   @ViewBuilder
   private func idRow(_ namespace: Namespace) -> some View {
     let stored = loaded.ids[namespace.key]
     let forgotten = stored.map { rejections.contains("\(namespace.key):\($0.value)") } ?? false
+    let isOwnNumber = namespace.key == Self.kinopubRow.key && !isExternal
     LabeledContent {
-      HStack(spacing: 6) {
-        TextField(text: Binding(
-          get: { fields[namespace.key] ?? "" },
-          set: { fields[namespace.key] = $0 }
-        ), prompt: Text(verbatim: namespace.prompt)) {
-          Text(verbatim: namespace.title)
-        }
-        .labelsHidden()
-        .multilineTextAlignment(.trailing)
-        .autocorrectionDisabled()
+      HStack(spacing: 8) {
+        if isOwnNumber {
+          Text(verbatim: String(target.kinopubID))
+            .monospacedDigit()
+            .textSelection(.enabled)
+        } else {
+          TextField(text: Binding(
+            get: { fields[namespace.key] ?? "" },
+            set: { fields[namespace.key] = $0 }
+          ), prompt: Text(verbatim: namespace.prompt)) {
+            Text(verbatim: namespace.title)
+          }
+          .labelsHidden()
+          .multilineTextAlignment(.trailing)
+          .autocorrectionDisabled()
 #if os(iOS) || os(visionOS)
-        .textInputAutocapitalization(.never)
+          .textInputAutocapitalization(.never)
 #endif
-        .monospacedDigit()
-        // A pasted link shows as the id that will be saved once the field is left.
-        .onSubmit { tidy(namespace.key) }
-        .onChange(of: focusedKey) { old, _ in
-          if old == namespace.key { tidy(namespace.key) }
+          .monospacedDigit()
+          // A pasted link shows as the id that will be saved once the field is left.
+          .onSubmit { tidy(namespace.key) }
+          .onChange(of: focusedKey) { old, _ in
+            if old == namespace.key { tidy(namespace.key) }
+          }
+          .focused($focusedKey, equals: namespace.key)
         }
-        .focused($focusedKey, equals: namespace.key)
+        infoButton(namespace.key, warns: stored.map(Self.isDoubtful) ?? false,
+                   isEmpty: !hasInfo(namespace, stored: stored)) {
+          rowInfo(namespace, stored: stored)
+        }
       }
     } label: {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: namespace.title)
-        if let page = rowPage(namespace.key) { pageTitleLine(page, rejected: forgotten, compact: true) }
-        if forgotten, let stored {
-          Text(verbatim: String(localized: "TitleIDs_Rejected") + " " + stored.value)
-            .font(.caption)
-            .foregroundStyle(.red)
-        } else if let stored, let method = Self.methodText(stored) {
-          Text(verbatim: method)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+      HStack(spacing: 8) {
+        ServiceMark(key: namespace.key, name: namespace.title)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(verbatim: namespace.title)
+          if forgotten, let stored {
+            Text(verbatim: String(localized: "TitleIDs_Rejected") + " " + stored.value)
+              .font(.caption)
+              .foregroundStyle(.red)
+          }
         }
       }
     }
@@ -538,7 +580,7 @@ struct TitleIDsSheet: View {
     // «Не то» and the page live in the row's menu (long press, right click), not beside every
     // field (Sasha 2026-12-21).
     .contextMenu {
-      if let stored {
+      if let stored, !isOwnNumber {
         if forgotten {
           Button {
             rejections.remove("\(namespace.key):\(stored.value)")
@@ -557,7 +599,7 @@ struct TitleIDsSheet: View {
         }
       }
       if let page = rowPage(namespace.key) {
-        if stored != nil { Divider() }
+        if stored != nil, !isOwnNumber { Divider() }
         Button {
           openURL(page)
         } label: {
@@ -568,6 +610,64 @@ struct TitleIDsSheet: View {
 #endif
   }
 
+  private func hasInfo(_ namespace: Namespace, stored: WorkerTitleIDs.Entry?) -> Bool {
+    note(for: namespace.key) != nil || stored.flatMap(Self.methodText) != nil || rowPage(namespace.key) != nil
+  }
+
+  /// What ⓘ says: the title the id's page gives itself, how the id was found, what a change does.
+  @ViewBuilder
+  private func rowInfo(_ namespace: Namespace, stored: WorkerTitleIDs.Entry?) -> some View {
+    Text(verbatim: namespace.title)
+      .font(.headline)
+    // Кинопаб's page wants a sign-in: it would say nothing about the title.
+    if namespace.key != Self.kinopubRow.key, let page = rowPage(namespace.key) { pageTitleLine(page) }
+    if namespace.key != Self.kinopubRow.key || isExternal, let method = stored.flatMap(Self.methodText) {
+      Text("TitleIDs_Source \(method)")
+        .foregroundStyle(.secondary)
+    }
+    if let note = note(for: namespace.key) {
+      Text(note)
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private func note(for key: String) -> LocalizedStringKey? {
+    switch key {
+    case "kinopub": isExternal ? "TitleIDs_KinopubNote" : "TitleIDs_KinopubOwnNote"
+    case "imdb", "tmdb":
+      "A changed IMDb or TMDB id downloads the title again; its logo pins are dropped. An empty field keeps the stored id."
+    default: nil
+    }
+  }
+
+  /// ⓘ at the row's trailing edge. `warns`: the id was matched by name alone, worth a look.
+  /// `isEmpty` keeps its place, so the ids of all rows end on one line.
+  @ViewBuilder
+  private func infoButton<Info: View>(_ id: String, warns: Bool = false, isEmpty: Bool = false,
+                                      @ViewBuilder info: @escaping () -> Info) -> some View {
+#if !os(tvOS)
+    Button {
+      openInfo = id
+    } label: {
+      Image(systemName: "info.circle")
+        .foregroundStyle(warns ? AnyShapeStyle(.orange) : AnyShapeStyle(.tint))
+    }
+    .buttonStyle(.borderless)
+    .accessibilityLabel(Text("Info"))
+    .popover(isPresented: Binding(get: { openInfo == id }, set: { if !$0, openInfo == id { openInfo = nil } })) {
+      VStack(alignment: .leading, spacing: 8) { info() }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding()
+        .frame(idealWidth: 280, maxWidth: 320, alignment: .leading)
+        .presentationCompactAdaptation(.popover)
+    }
+    .opacity(isEmpty ? 0 : 1)
+    .disabled(isEmpty)
+    .accessibilityHidden(isEmpty)
+#endif
+  }
+
   /// The page the row's id opens (the worker's table builds it), once the field is left: a
   /// half-typed id is not asked for.
   private func rowPage(_ key: String) -> URL? {
@@ -575,10 +675,18 @@ struct TitleIDsSheet: View {
     return nil
 #else
     guard focusedKey != key else { return nil }
+    if key == Self.kinopubRow.key {
+      return Int(TitleIDInput.normalized(key, fields[key] ?? "")).flatMap(kinopubWebURL(itemID:))
+    }
     let value = TitleIDInput.normalized(key, fields[key] ?? "")
     guard !value.isEmpty else { return nil }
     return ServiceCatalog.shared.page(key, value: value, series: kind == "show")
 #endif
+  }
+
+  /// Found by name, not by another id of the title.
+  static func isDoubtful(_ entry: WorkerTitleIDs.Entry) -> Bool {
+    entry.method == "title" || entry.method == "search" || (entry.confidence ?? 1) < 0.9
   }
 
   /// Where a stored id came from, in a few words: «Set by hand», «Fribb», «Wikidata»…, and a
@@ -588,11 +696,14 @@ struct TitleIDsSheet: View {
     let names: [String: String] = [
       "manual": String(localized: "Set by hand"), "fribb": "Fribb", "wikidata": "Wikidata", "justwatch": "JustWatch",
       "poiskkino": "Кинопоиск", "kinopoisk": "Кинопоиск", "kp": "Кинопоиск", "tmdb": "TMDB", "imdb": "IMDb",
-      "card": "kino.pub", "kinopub": "kino.pub", "trakt": "Trakt", "simkl": "Simkl", "anilist": "AniList",
+      "card": "Collection_SourceName".localized, "kinopub": "Collection_SourceName".localized,
+      "client": "Piratic", "catalog": "Piratic", "trakt": "Trakt", "simkl": "Simkl", "anilist": "AniList",
       "mal": "MyAnimeList", "app": "Piratic", "watch": String(localized: "MediaItem_WhereToWatch"),
       "title": String(localized: "TitleIDs_ByName"), "search": String(localized: "TitleIDs_ByName"),
     ]
-    var text = names[method] ?? method
+    // «tmdb:external_ids», «find:imdb»: whose answer it was.
+    let known = names[method] ?? method.split(separator: ":").compactMap { names[String($0)] }.first
+    var text = known ?? method
     if method != "manual", method != "title", method != "search", let confidence = entry.confidence, confidence < 1 {
       text += " · " + String(localized: "TitleIDs_ByName")
     }
@@ -640,6 +751,7 @@ struct TitleIDsSheet: View {
       let ids = try await client.titleIDs(kinopubID: target.kinopubID)
       loaded = ids
       var values = ids.ids.mapValues(\.value)
+      if !isExternal { values["kinopub"] = String(target.kinopubID) }
       // Ids the page knows fill empty rows, but never with a value rejected for this title.
       for (key, value) in knownIDs where (values[key] ?? "").isEmpty && !value.isEmpty
         && !ids.rejected.contains("\(key):\(value)") {
@@ -704,6 +816,12 @@ struct TitleIDsSheet: View {
       return
     }
     isSaving = false
+    // The next opening goes to Кинопаб's page of the title, or no longer does.
+    if let card = changes["kinopub"].flatMap(Int.init) {
+      ExternalTitle.kinoPubHints[kinopubID] = card
+    } else if reject.contains(where: { $0.source == "kinopub" }) {
+      ExternalTitle.kinoPubHints[kinopubID] = 0
+    }
     dismiss()
     Task {
       if resolvesAgain {
@@ -727,7 +845,7 @@ struct TitleIDsSheet: View {
 enum TitleIDInput {
   /// Rows that hold a bare number: a link gives its first all-digit path segment.
   private static let numeric: Set<String> = [
-    "kinopoisk", "tvmaze", "trakt", "myshows", "must", "simkl", "douban", "mal", "anilist", "anidb",
+    "kinopub", "kinopoisk", "tvmaze", "trakt", "myshows", "must", "simkl", "douban", "mal", "anilist", "anidb",
   ]
   /// Rows that keep `kind/slug`, and how many path segments that is.
   private static let kindPaths: [String: Int] = [

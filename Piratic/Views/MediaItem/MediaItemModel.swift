@@ -3480,6 +3480,8 @@ final class MediaItemModel: PlaybackTitle {
     let found = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
     guard generation == metadataLoadGeneration, found != kinoPubCatalogID else { return }
     kinoPubCatalogID = found
+    // Untied in Title IDs: its episodes and Play go with it.
+    if found == nil { playback.kinoPubCopy = nil }
     // Play, the episodes' cards and «Где смотреть» all go by what it has.
     loadKinoPubCopy()
   }

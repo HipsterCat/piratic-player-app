@@ -30,6 +30,22 @@ final class MediaItemHeroActionAvailabilityTests: XCTestCase {
     }
   }
 
+  /// Title IDs: every service the worker's table names by a common key has its icon in the app.
+  func testTitleIDsServicesHaveTheirIcons() {
+    let keys = ["kinopub", "imdb", "tmdb", "kinopoisk", "tvdb", "tvmaze", "wikidata", "trakt_slug", "plex_slug", "okko", "ivi",
+                "wink", "start", "premier", "kion", "amediateka", "tvoe_alias", "sakhtv", "soap4me", "smotrim", "vkvideo",
+                "vkvideo_page", "rutube", "youtube", "yandex", "smotreshka", "deep", "kinoflex", "anilibria", "yummyanime",
+                "crunchyroll", "apple", "netflix", "primevideo", "disneyplus", "max", "hulu", "hulu_jp", "paramountplus",
+                "peacock", "mubi", "tubi", "bilibili", "laftel", "aniplus", "kinogo", "hdrezka", "filmix", "seasonvar", "1tv",
+                "ntv", "ctc", "rottentomatoes", "metacritic", "letterboxd", "myshows", "must", "simkl", "douban", "kinomail",
+                "wetrakr", "rogerebert", "commonsense", "filmru", "mal", "shikimori", "anilist", "anidb", "kitsu"]
+    for key in keys {
+      let asset = ServiceMark.assetName(key: key, name: key)
+      XCTAssertNotNil(asset, key)
+      XCTAssertTrue(ServiceMark.hasAsset(asset ?? ""), "\(key): \(asset ?? "")")
+    }
+  }
+
   func testAnotherServiceKeepsItsOwnLogo() {
     for name in ["Premiere Max", "Starzplay", "Кино Старт", "DisneyNOW", "Официальный сайт"] {
       XCTAssertNil(WatchServiceMark.assetName(id: "1", name: name), name)
@@ -122,6 +138,8 @@ final class TitleIDInputTests: XCTestCase {
       ("apple", "umc.cmc.1srk2goyh2q2zdxcx605w8vtx", "umc.cmc.1srk2goyh2q2zdxcx605w8vtx"),
       ("sakhtv", "https://sakh.tv/show/slug/", "show/slug"),
       ("kinopoisk", "13889733", "13889733"),
+      ("kinopub", "https://kino.pub/item/view/128098/s1e2", "128098"),
+      ("kinopub", "128098", "128098"),
       ("yandex", " kin013889733 ", "kin013889733"),
       ("tvdb", "https://thetvdb.com/series/some-show", "https://thetvdb.com/series/some-show"),
     ]
