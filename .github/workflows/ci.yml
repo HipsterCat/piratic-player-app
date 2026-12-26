@@ -55,6 +55,10 @@ on:
         description: Platforms to compile and test (ios tvos mac vision)
         type: string
         default: ios tvos mac vision
+      tests:
+        description: Only these tests, space separated (PiraticUITests/SomeUITests), instead of the suite. Their screenshots go to refs/ci-shots
+        type: string
+        default: ""
       runner:
         description: auto and hosted-intel (macos-26-intel, Xcode 26.6, as TestFlight) or hosted (macos-26 arm64, often no machine)
         type: choice
@@ -359,8 +363,15 @@ jobs:
       # Smoke: unit tests, SmokeUITests and PlaybackHLSUITests only; full: everything.
       - name: Test selection
         if: ${{ !cancelled() && env.TEST_APP == 'true' }}
+        env:
+          NAMED: ${{ inputs.tests }}
         run: |
-          if [ "$SUITE" = "full" ]; then
+          if [ -n "$NAMED" ]; then
+            [[ "$NAMED" =~ ^[A-Za-z0-9_/\ ]+$ ]] || { echo "::error::tests: names only"; exit 1; }
+            only=""
+            for name in $NAMED; do only="$only -only-testing:$name"; done
+            echo "ONLY_TESTING=$only" >> "$GITHUB_ENV"
+          elif [ "$SUITE" = "full" ]; then
             echo "ONLY_TESTING=" >> "$GITHUB_ENV"
           else
             echo "ONLY_TESTING=-only-testing:PiraticTests -only-testing:PiraticUITests/SmokeUITests -only-testing:PiraticUITests/PlaybackHLSUITests" >> "$GITHUB_ENV"

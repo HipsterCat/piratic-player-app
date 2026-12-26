@@ -192,8 +192,8 @@ extension CatalogHubModel: FilterBarDriver {
     Self.allGenres.filter { hub.kind != .genre || $0.genre != hub.key }.map(\.media)
   }
 
-  /// TMDB tells films from series and nothing finer; a network has series alone.
-  var filterTypes: [MediaType] { hub.kind == .network ? [.serial] : [.movie, .serial] }
+  /// TMDB tells films from series and nothing finer; a mere network has series alone.
+  var filterTypes: [MediaType] { hub.showsSeriesAlone ? [.serial] : [.movie, .serial] }
   var offersCountryFilter: Bool { hub.kind != .country }
   var offersQualityFilter: Bool { false }
   var ratingFilter: LibraryRatingFilter { .tmdb }

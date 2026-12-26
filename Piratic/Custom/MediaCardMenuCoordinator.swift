@@ -552,7 +552,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
   func toggleLocalBookmark(_ entry: LocalBookmark) {
     if LocalBookmarkStore.shared.toggle(entry) {
       bookmarkBanner = BookmarkAddedBanner(itemID: entry.itemID, folderID: LocalBookmarkStore.folderID,
-                                           folderTitle: BookmarkQuickAdd.defaultFolderTitle,
+                                           folderTitle: LocalBookmarkHome.title,
                                            isLocal: true, subject: BookmarkSubject(local: entry))
     } else {
       bookmarkBanner = BookmarkQuickAdd.removedBanner(itemID: entry.itemID, from: [LocalBookmarkStore.folderID])

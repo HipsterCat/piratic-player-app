@@ -282,18 +282,19 @@ final class SmokeUITests: XCTestCase {
 
   /// Rows come by themselves while Down is pressed, on Home and on a page of shelves: no
   /// button under them, and what comes in moves neither the focus nor the page (Sasha,
-  /// 2026-12-26).
-  func testShelvesGoOnWithoutAButton() throws {
+  /// 2026-12-26). A test for each page: together they ran out of a test's ten minutes on CI.
+  func testHomeShelvesGoOnWithoutAButton() throws {
     app.launch()
     XCTAssertTrue(app.tabBars.buttons.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
     settle(4)
     try walkDown("Home", rows: 30)
-    app.terminate()
+  }
 
+  func testSeriesShelvesGoOnWithoutAButton() throws {
     app.launch()
     XCTAssertTrue(app.tabBars.buttons.firstMatch.waitForExistence(timeout: 30), "no tab bar after launch")
     settle(2)
-    climbToTabBar("second launch")
+    climbToTabBar("launch")
     for _ in 0..<app.tabBars.buttons.count { press(.left, 0.3) }
     for _ in 0..<app.tabBars.buttons.count where focusedTab.label != "Сериалы" { press(.right, 0.6) }
     XCTAssertEqual(focusedTab.label, "Сериалы")
@@ -310,9 +311,15 @@ final class SmokeUITests: XCTestCase {
       press(.down, 0.7)
       XCTAssertTrue(focused.waitForExistence(timeout: 5), "\(page): focus left the page at row \(row)")
       // The remote got to the last row before the next ones did: they come without a press.
-      for _ in 0..<10 where focused.identifier == last { press(.down, 1.5) }
-      XCTAssertNotEqual(focused.identifier, last, "\(page): Down stopped at row \(row)")
-      last = focused.identifier
+      // Read once per press: on CI each reading takes most of a second.
+      var current = focused.identifier
+      for _ in 0..<10 {
+        guard current == last else { break }
+        press(.down, 1.5)
+        current = focused.identifier
+      }
+      XCTAssertNotEqual(current, last, "\(page): Down stopped at row \(row)")
+      last = current
       XCTAssertFalse(app.descendants(matching: .any)
         .matching(NSPredicate(format: "label CONTAINS %@", "Показать ещё")).firstMatch.exists, "\(page): a button for more rows")
       guard row % 5 == 4 else { continue }

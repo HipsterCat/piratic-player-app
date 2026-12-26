@@ -57,11 +57,16 @@ struct TabsNavigationView: View {
 
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
-  /// Signed in, TMDB pages' bookmarks still live on the device: their row shows once there
-  /// is one (`.bookmark(LocalBookmarkStore.folderID)`, beside kino.pub's folders).
+  /// Signed in, TMDB pages' bookmarks still live on the device, listed in one of kino.pub's
+  /// folders (`LocalBookmarkHome`). Only without a folder for them has the Mac a «Закладки»
+  /// row of their own (`.bookmark(LocalBookmarkStore.folderID)`).
   /// Only whether there is one: the shell is not redrawn for every change to the list.
   @State private var hasLocalBookmarks = LocalBookmarkStore.shared.hasBookmarks
-  private var showsLocalBookmarksRow: Bool { hasSource && hasLocalBookmarks }
+  private var showsLocalBookmarksRow: Bool { hasSource && hasLocalBookmarks && localBookmarksFolder == nil }
+  /// The folders of the last run stand in until the sidebar has its own.
+  private var localBookmarksFolder: Bookmark? {
+    LocalBookmarkHome.folder(in: sidebarFolders.isEmpty ? BookmarkFoldersStore.shared.folders : sidebarFolders)
+  }
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
   @State private var sidebarFolders: [Bookmark] = []
@@ -178,10 +183,12 @@ struct TabsNavigationView: View {
       .onChange(of: navigationState.selectedTab, initial: true) { _, tab in
         storedTab = Self.storageKey(for: tab) ?? storedTab
         showOnlyFolderAsBookmarks()
+        showLocalBookmarksInTheirFolder()
       }
       // A remembered folder that is gone falls back to Home once the folders are known.
       .onChange(of: sidebarFolders) { _, folders in
         showOnlyFolderAsBookmarks()
+        showLocalBookmarksInTheirFolder()
         if case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
            !folders.isEmpty, !folders.contains(where: { $0.id == id }) {
           navigationState.selectBrowseTab(.home)
@@ -307,6 +314,18 @@ struct TabsNavigationView: View {
 #if os(iOS) || os(visionOS)
     guard usesPadShell, let folder = padOnlyFolder,
           navigationState.selectedTab == .bookmark(folder.id) else { return }
+    navigationState.selectBrowseTab(.bookmarks)
+#endif
+  }
+
+  /// The device's bookmarks were a place of their own («Не на Кинопабе»): a launch that
+  /// remembers it, or the folder just made for them, opens the folder they are in.
+  private func showLocalBookmarksInTheirFolder() {
+    guard hasSource, navigationState.selectedTab == .bookmark(LocalBookmarkStore.folderID) else { return }
+#if os(macOS)
+    guard let folder = localBookmarksFolder else { return }
+    navigationState.selectBrowseTab(.bookmark(folder.id))
+#else
     navigationState.selectBrowseTab(.bookmarks)
 #endif
   }
@@ -793,7 +812,7 @@ struct TabsNavigationView: View {
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
         }
         if showsLocalBookmarksRow {
-          Label("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark")
+          Label("Bookmarks".localized, systemImage: "bookmark")
             .tag(NavigationTabs.bookmark(LocalBookmarkStore.folderID))
             .sidebarReselect(.bookmark(LocalBookmarkStore.folderID), using: sidebarReselect)
         }
@@ -1026,7 +1045,7 @@ struct TabsNavigationView: View {
       }
     case .bookmark(LocalBookmarkStore.folderID):
       RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
-        LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
+        LocalBookmarksView()
       }
     case .bookmark(let id):
       if let folder = sidebarFolders.first(where: { $0.id == id }) {
@@ -1392,15 +1411,6 @@ struct TabsNavigationView: View {
         // customization and outrank every later choice in the menu.
         .customizationBehavior(.disabled, for: .sidebar, .tabBar)
       }
-      Tab("LocalBookmarks_NotOnKinopub".localized, systemImage: "bookmark",
-          value: NavigationTabs.bookmark(LocalBookmarkStore.folderID)) {
-        RouteStack(tab: .bookmark(LocalBookmarkStore.folderID)) {
-          LocalBookmarksView(title: "LocalBookmarks_NotOnKinopub".localized)
-        }
-      }
-      .customizationID("folder.local")
-      .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-      .hidden(!showsLocalBookmarksRow)
     }
     .customizationID("section.folders")
     .defaultVisibility(.hidden, for: .tabBar)

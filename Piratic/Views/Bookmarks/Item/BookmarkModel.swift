@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import KinoPubBackend
 import PiraticUI
 import OSLog
@@ -12,7 +13,14 @@ class BookmarkModel: ObservableObject {
   private var isFetching = false
 
   public var bookmark: Bookmark
+  /// The folder's titles: the device's own bookmarks first, when this is the folder that
+  /// lists them (`LocalBookmarkHome`), then kino.pub's, then the earlier accounts' ones.
   @Published public var items: [MediaItem] = []
+  /// kino.pub's titles, the pages loaded so far.
+  private var serverItems: [MediaItem] = [] {
+    didSet { assembleItems() }
+  }
+  private var bag = Set<AnyCancellable>()
   @Published public private(set) var isLoading: Bool = false
   @Published public private(set) var paginationFailed: Bool = false
   /// A page past the first is in flight — the first page has its own loading state.
@@ -31,15 +39,32 @@ class BookmarkModel: ObservableObject {
     self.contentService = itemsService
     self.bookmark = bookmark
     self.errorHandler = errorHandler
+    assembleItems()
+    LocalBookmarkStore.shared.$records.dropFirst().map { _ in }
+      .merge(with: BookmarkFoldersStore.shared.$folders.dropFirst().map { _ in })
+      .receive(on: RunLoop.main)
+      .sink { [weak self] in self?.assembleItems() }
+      .store(in: &bag)
+  }
+
+  private func assembleItems() {
+    guard LocalBookmarkHome.holds(bookmark.id) else {
+      items = serverItems
+      return
+    }
+    let hasEveryPage = pagination.map { $0.current >= $0.total } ?? false
+    items = LocalBookmarkHome.items + serverItems + (hasEveryPage ? LocalBookmarkHome.importedItems : [])
   }
 
   /// A title taken out of this folder leaves the grid now; one put back (kino.pub
   /// refused the removal) brings a refetch.
   func membershipChanged(itemID: Int, folderIDs: Set<Int>) {
+    // The device's own bookmark comes with `LocalBookmarkStore.records`.
+    guard ExternalTitle(itemID: itemID) == nil else { return }
     let inFolder = folderIDs.contains(bookmark.id)
-    let listed = items.contains { $0.id == itemID }
+    let listed = serverItems.contains { $0.id == itemID }
     if !inFolder, listed {
-      items.removeAll { $0.id == itemID }
+      serverItems.removeAll { $0.id == itemID }
     } else if inFolder, !listed {
       Task { await reload() }
     }
@@ -80,12 +105,12 @@ class BookmarkModel: ObservableObject {
     do {
       let page = isFirstPage ? nil : pagination.map { $0.current + 1 }
       let data = try await contentService.fetchBookmarkItems(id: "\(bookmark.id)", page: page)
-      if isFirstPage {
-        items = data.items
-      } else {
-        items.append(contentsOf: data.items)
-      }
       pagination = data.pagination
+      if isFirstPage {
+        serverItems = data.items
+      } else {
+        serverItems.append(contentsOf: data.items)
+      }
       paginationFailed = false
     } catch {
       Logger.app.debug("fetch bookmark items error: \(error)")
@@ -106,7 +131,7 @@ class BookmarkModel: ObservableObject {
 
   @MainActor
   func refresh() {
-    items = []
+    serverItems = []
     pagination = nil
     paginationFailed = false
     Task {

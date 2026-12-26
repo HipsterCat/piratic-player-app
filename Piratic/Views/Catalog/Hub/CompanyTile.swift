@@ -13,7 +13,7 @@ import PiraticMetadata
 // MARK: - Companies
 
 /// Who shows it and who made it: a series' networks first, then the studios, each with its
-/// own page.
+/// own page. A company that did both stands once, as a network with a `studioID`.
 struct TitleCompany: Identifiable, Hashable {
   let company: ProductionCompany
   let isNetwork: Bool
@@ -21,17 +21,40 @@ struct TitleCompany: Identifiable, Hashable {
   /// Its own page; nil where TMDB gave no id.
   var hub: CatalogHub? { CatalogHub(company: company, isNetwork: isNetwork) }
 
+  /// «Телесеть», «Студия» or both.
+  static func kindKey(_ company: ProductionCompany, isNetwork: Bool) -> String {
+    guard isNetwork else { return "InfoSheet_Studio" }
+    return company.studioID == nil ? "SeasonInfo_Network" : "Hub_NetworkAndStudio"
+  }
+
   var id: String { "\(isNetwork ? "network" : "studio")-\(company.name)" }
 
   static func companies(_ metadata: TitleMetadata, isSeries: Bool) -> [TitleCompany] {
     let networks = isSeries ? metadata.productionCompanies : []
     let studios = isSeries || !metadata.studios.isEmpty ? metadata.studios : metadata.productionCompanies
-    let names = Set(networks.map(\.name))
+    let shown = networks.map { network -> TitleCompany in
+      let own = studios.first { isSame($0, network) }
+      return TitleCompany(company: own.map { both(network, studio: $0) } ?? network, isNetwork: true)
+    }
+    let made = studios.filter { studio in !networks.contains { isSame(studio, $0) } }
+      .map { TitleCompany(company: $0, isNetwork: false) }
     var seen = Set<String>()
-    return (networks.map { TitleCompany(company: $0, isNetwork: true) }
-      + studios.filter { !names.contains($0.name) }
-        .map { TitleCompany(company: $0, isNetwork: false) })
-      .filter { seen.insert($0.id).inserted }
+    return (shown + made).filter { seen.insert($0.id).inserted }
+  }
+
+  /// TMDB numbers networks and studios apart, so a name is all that ties them: the same but
+  /// for the case («iQiyi» the network, «iQIYI» the studio). Namesakes of two countries (CBC of
+  /// Canada and of Japan) stay two, unless they share the logo.
+  private static func isSame(_ studio: ProductionCompany, _ network: ProductionCompany) -> Bool {
+    guard studio.name.compare(network.name, options: .caseInsensitive) == .orderedSame else { return false }
+    if let logo = studio.logoURL, logo == network.logoURL { return true }
+    guard let a = studio.originCountry, let b = network.originCountry, !a.isEmpty, !b.isEmpty else { return true }
+    return a == b
+  }
+
+  private static func both(_ network: ProductionCompany, studio: ProductionCompany) -> ProductionCompany {
+    ProductionCompany(name: network.name, logoURL: network.logoURL ?? studio.logoURL,
+                      originCountry: network.originCountry, tmdbID: network.tmdbID, studioID: studio.tmdbID)
   }
 }
 
@@ -98,7 +121,7 @@ struct CompanyTile: View {
           .font(TypeScale.episodeCardTitle)
           .foregroundStyle(Color.Piratic.text)
         if showsKind {
-          Text(isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio")
+          Text(LocalizedStringKey(TitleCompany.kindKey(company, isNetwork: isNetwork)))
             .font(TypeScale.cardMeta)
             .foregroundStyle(Color.Piratic.subtitle)
         }

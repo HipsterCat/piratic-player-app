@@ -58,6 +58,10 @@ struct PersonItemsView: View {
   @State private var personLoaded = false
   /// The worker has answered for every TMDB credit (`catalogTitles` is the whole truth).
   @State private var catalogChecked = false
+  /// The worker's request is over, answered or not.
+  @State private var catalogueAnswered = false
+  /// TMDB's credits are on the page's cards, and the header has settled over them.
+  @State private var creditsApplied = false
   /// Both the listing's first page and the TMDB credits (with the worker's answer) are in:
   /// the grid is drawn from then on, so cards do not drop in between the ones on screen.
   @State private var creditsResolved = false
@@ -65,7 +69,7 @@ struct PersonItemsView: View {
   @State private var namesToRetry = false
   /// kino.pub's first page is in, or failed.
   @State private var kinopubAnswered = false
-  /// Draws the grid from TMDB and the worker when kino.pub is slow to answer.
+  /// Draws the grid from TMDB when the worker or kino.pub is slow to answer.
   @State private var graceTask: Task<Void, Never>?
   /// What the page still waits for, named under the spinner: TMDB, the worker's
   /// catalogue, kino.pub (Sasha, 2026-11-30: «непонятно чего ждёт»).
@@ -148,12 +152,16 @@ struct PersonItemsView: View {
       cardMenu.bind(errorHandler: errorHandler)
       guard !didLoad else { return }
       didLoad = true
-      // TMDB and the worker are asked while kino.pub's first page loads, and their answer
-      // is drawn as soon as it is in: the header and the filmography from TMDB and the
-      // worker never wait for kino.pub, which can hang on a 502 for long (Sasha,
-      // 2026-12-13). kino.pub's listing then joins the grid it already matches.
+      // TMDB is asked while kino.pub's first page loads, and its answer is drawn as soon as
+      // it is in: the header at once, the filmography a moment later (`creditsGrace`). It
+      // never waits for kino.pub, which can hang on a 502 for long (Sasha, 2026-12-13), nor
+      // for the worker's catalogue, which held the page for 45 s (2026-12-26). Both then
+      // join the grid.
       async let listing: Void = loadListing()
-      await applyPersonMetadata(await fetchPersonMetadata())
+      let meta = await fetchPersonMetadata()
+      async let placing: Void = placeCredits(meta?.credits ?? [])
+      await applyPersonMetadata(meta)
+      await placing
       await listing
       await retryListingWithNewNames()
       resolveCreditsIfReady()
@@ -184,22 +192,27 @@ struct PersonItemsView: View {
     resolveCreditsIfReady()
   }
 
-  /// The grid is drawn once TMDB is in and either kino.pub has answered (or failed) or the
-  /// worker has placed every TMDB credit: kino.pub's own rows then land on cards already
-  /// matched by id, so nothing reshuffles. A short grace still lets a healthy kino.pub
-  /// answer first, so its extra rows do not drop in between cards on screen.
+  /// The grid is drawn once TMDB, the worker and kino.pub are in, or a short grace after TMDB:
+  /// healthy ones answer within it, and their rows do not drop in between cards on screen; a
+  /// hung one adds its marks and rows when it comes.
   private func resolveCreditsIfReady() {
-    guard !creditsResolved, personLoaded else { return }
-    if kinopubAnswered || resolvedPerson.tmdbPersonId == nil {
-      creditsResolved = true
+    guard !creditsResolved, creditsApplied else { return }
+    if resolvedPerson.tmdbPersonId == nil || (kinopubAnswered && catalogueAnswered) {
+      showCredits()
       return
     }
-    guard catalogChecked, graceTask == nil else { return }
+    // Without TMDB's credits there is nothing to draw before kino.pub.
+    guard !personMetadata.credits.isEmpty, graceTask == nil else { return }
     graceTask = Task { @MainActor in
-      try? await Task.sleep(for: Self.kinopubGrace)
+      try? await Task.sleep(for: Self.creditsGrace)
       guard !Task.isCancelled else { return }
-      creditsResolved = true
+      showCredits()
     }
+  }
+
+  private func showCredits() {
+    creditsResolved = true
+    rebuildExternalCards()
   }
 
 #if !os(tvOS)
@@ -222,7 +235,8 @@ struct PersonItemsView: View {
   private func rebuildTimeline() {
     let descending = catalog.filter.sort != .year || catalog.filter.sortDescending
     let byKinopub = PersonFilmography.creditsByKinopubID(credits: personMetadata.credits,
-                                                         catalog: catalogTitles)
+                                                         catalog: catalogTitles,
+                                                         listed: catalog.items)
     let cards = PersonFilmography.mergedTimeline(
       kinopubItems: catalog.items,
       externalCards: externalCards,
@@ -388,8 +402,7 @@ struct PersonItemsView: View {
   @ViewBuilder
   private var releasedHeader: some View {
     if !shownComing.isEmpty {
-      SectionHeader(picks.department == .featured ? "Person_Featured" : "Person_Released",
-                    count: timelineCards.count.formatted())
+      SectionHeader("Person_Released", count: timelineCards.count.formatted())
         .contentTransition(.numericText())
         .cardGridMargins(pageInset)
     }
@@ -589,11 +602,9 @@ struct PersonItemsView: View {
       sections.append(.posters(id: "coming", title: "Coming soon".localized, count: coming.count.formatted(),
                                caption: .alwaysWithPart, cards: coming))
     }
-    let isFeatured = picks.department == .featured
     if !cards.isEmpty {
       sections.append(.posters(id: "credits",
-                               title: coming.isEmpty ? nil
-                                 : (isFeatured ? "Person_Featured" : "Person_Released").localized,
+                               title: coming.isEmpty ? nil : "Person_Released".localized,
                                count: coming.isEmpty ? nil : cards.count.formatted(),
                                flow: .grid, caption: .alwaysWithPart,
                                loadsMore: catalog.hasMorePages && !showsFeaturedWhole, cards: cards))
@@ -633,7 +644,7 @@ struct PersonItemsView: View {
   private var topic: TopicFollow? { TopicFollow(person: resolvedPerson, photoURL: personMetadata.photo) }
 
   private var followButton: TVPageChip? {
-    topic.map { .follow(isFollowed: follows.contains($0.id)) }
+    topic.map { .follow(isFollowed: follows.contains($0)) }
   }
 
   private func toggleFollow() {
@@ -1071,19 +1082,17 @@ struct PersonItemsView: View {
 #endif
 
   /// What is to come under the filters picked.
-  /// Nothing of it is known yet: under «Известные работы» it stays whole.
-  private var shownComing: [MediaCard] {
-    shown(comingCards, by: picks.department == .featured ? picks.with(\.department, .all) : picks)
-  }
+  /// None under «Известные работы»: what is not out yet cannot be known (Sasha, 2026-12-26).
+  private var shownComing: [MediaCard] { shown(comingCards, by: picks) }
 
   /// `narrowing` as it works on this page: what they are known for is all where none was picked out.
   private var picks: PersonFilmography.Narrowing {
     narrowing.department == .featured && featured.isEmpty ? narrowing.with(\.department, .all) : narrowing
   }
 
-  /// Once the worker has placed every credit, what they are known for is on the page whole, and
+  /// Every credit is on the page from the start, so what they are known for is there whole, and
   /// further pages of the listing add nothing to it.
-  private var showsFeaturedWhole: Bool { picks.department == .featured && catalogChecked }
+  private var showsFeaturedWhole: Bool { picks.department == .featured }
 
   private func shown(_ cards: [MediaCard], by narrowing: PersonFilmography.Narrowing) -> [MediaCard] {
 #if os(tvOS)
@@ -1208,27 +1217,31 @@ struct PersonItemsView: View {
     catalog.ensureSeedItem(item)
   }
 
-  /// What TMDB knows about the person and the worker's answer for their credits — asked
-  /// alongside kino.pub's first page. Nil without a TMDB id.
-  private struct FetchedPerson: Sendable {
-    var metadata: PersonMetadata
-    /// Nil when the worker did not answer (not configured or failed).
-    var catalog: [String: CatalogTitle]?
-  }
-
-  private func fetchPersonMetadata() async -> FetchedPerson? {
+  /// What TMDB knows about the person, asked alongside kino.pub's first page. Nil without a
+  /// TMDB id.
+  private func fetchPersonMetadata() async -> PersonMetadata? {
     guard let tmdbId = resolvedPerson.tmdbPersonId else { return nil }
     waitingTMDB = true
-    let meta = await metadataService.person(id: tmdbId)
-    waitingTMDB = false
-    // One round for every credit: kino.pub ids where the worker holds them.
-    var found: [String: CatalogTitle]?
-    if let lookup = metadataService.catalogTitles {
+    defer { waitingTMDB = false }
+    return await metadataService.person(id: tmdbId)
+  }
+
+  /// Asks the worker which credits are on kino.pub, one round for them all, and puts the answer
+  /// on the cards.
+  private func placeCredits(_ credits: [PersonCredit]) async {
+    if !credits.isEmpty, let lookup = metadataService.catalogTitles {
       waitingCatalogue = true
-      found = await lookup.byTMDB(PersonFilmography.tmdbKeys(meta.credits))
+      let found = await lookup.byTMDB(PersonFilmography.tmdbKeys(credits))
       waitingCatalogue = false
+      // Nil when the worker did not answer (not configured or failed).
+      if let found {
+        catalogTitles = found
+        catalogChecked = true
+        rebuildExternalCards()
+      }
     }
-    return FetchedPerson(metadata: meta, catalog: found)
+    catalogueAnswered = true
+    resolveCreditsIfReady()
   }
 
   private var waitingLabel: String? {
@@ -1240,9 +1253,9 @@ struct PersonItemsView: View {
   }
 
   /// TMDB bio + also_known_as (retry Kinopub queries) + combined_credits (external cards).
-  private func applyPersonMetadata(_ fetched: FetchedPerson?) async {
+  private func applyPersonMetadata(_ meta: PersonMetadata?) async {
     defer { resolveCreditsIfReady() }
-    guard let fetched else {
+    guard let meta else {
       // Still demote a Hangul/CJK-only display name when catalog spellings have RU/EN.
       if let preferred = LocalePreferredText.preferRuEn(
         [resolvedPerson.name] + resolvedPerson.catalogNames
@@ -1251,9 +1264,9 @@ struct PersonItemsView: View {
       }
       rebuildExternalCards()
       personLoaded = true
+      creditsApplied = true
       return
     }
-    let meta = fetched.metadata
     let beforeNames = resolvedPerson.queryNames
     // No page-wide animation: the header's text fades on its own (`heroText`), and the
     // grid under it moving in one transaction with an animated header ran the sort bar
@@ -1272,10 +1285,6 @@ struct PersonItemsView: View {
       personMetadata = meta
       personLoaded = true
     }
-    if let found = fetched.catalog {
-      catalogTitles = found
-      catalogChecked = true
-    }
     var extras = meta.alsoKnownAs
     if let canonical = meta.name { extras.insert(canonical, at: 0) }
     var enriched = resolvedPerson.appendingCatalogNames(extras)
@@ -1286,6 +1295,8 @@ struct PersonItemsView: View {
       enriched = enriched.withDisplayName(preferred)
     }
     resolvedPerson = enriched
+    rebuildExternalCards()
+    creditsApplied = true
     // Empty or thin Kinopub result with new spellings — try again with also_known_as. Only
     // once kino.pub has answered: while its first page is still out, asking again would
     // throw that request away and start over.
@@ -1294,7 +1305,6 @@ struct PersonItemsView: View {
       namesToRetry = true
       if kinopubAnswered { await retryListingWithNewNames() }
     }
-    rebuildExternalCards()
   }
 
   /// kino.pub found nothing (or one title) under the names the page opened with, and TMDB
@@ -1306,8 +1316,11 @@ struct PersonItemsView: View {
     var next = catalog.filter
     next.person = resolvedPerson
     catalog.filter = next
+    kinopubAnswered = false
+    resolveCreditsIfReady()
     await catalog.refresh()
     seedSourceTitle()
+    kinopubAnswered = true
   }
 
   /// Kinopub listing has nowhere further to go — safe to treat remaining TMDB credits
@@ -1332,15 +1345,16 @@ struct PersonItemsView: View {
       role: resolvedPerson.role,
       window: window,
       catalog: catalogTitles,
-      catalogChecked: catalogChecked,
+      // Drawn without the worker's answer, every credit is there all the same.
+      catalogChecked: catalogChecked || creditsResolved,
       kinopubConnected: kinopubConnected,
       images: metadataService.images
     )
     rebuildTimeline()
   }
 
-  /// How long the grid drawn from TMDB and the worker waits for kino.pub's first page.
-  static let kinopubGrace: Swift.Duration = .milliseconds(1500)
+  /// How long TMDB's grid waits for the worker's answer and kino.pub's first page.
+  static let creditsGrace: Swift.Duration = .milliseconds(1500)
 
   /// Built the same way from every navigation stack; only the routes differ.
   static func make(person: MediaPerson,
