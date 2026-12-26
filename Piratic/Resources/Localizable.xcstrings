@@ -30212,6 +30212,23 @@
         }
       }
     },
+    "Search_SourceMenu" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where to Search"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где искать"
+          }
+        }
+      }
+    },
     "Search_Tab_Ivi" : {
       "comment" : "Search tab: the ivi.ru service",
       "extractionState" : "manual",
