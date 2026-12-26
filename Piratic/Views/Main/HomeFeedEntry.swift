@@ -77,8 +77,8 @@ struct HomeFeedEntry: Identifiable {
     self.kind = kind
   }
 
-  private static func list(_ id: String, _ path: String, _ title: String) -> HomeFeedEntry {
-    HomeFeedEntry(id, .list(.init(id: idPrefix + id, path: path, titleKey: title)))
+  static func list(_ id: String, _ path: String, _ title: String, coming: Bool = false) -> HomeFeedEntry {
+    HomeFeedEntry(id, .list(.init(id: idPrefix + id, path: path, titleKey: title, coming: coming)))
   }
 
   /// A row of what is popular on the service now.
@@ -102,7 +102,10 @@ struct HomeFeedEntry: Identifiable {
       .filter { !paths.contains($0.path) }
       .shuffled(using: &dice)
       .map { list("collection-\($0.path)", $0.path, $0.title) }
-    let ideas = ideas(now: now).shuffled(using: &dice)
+    let shown = Set(sections.map(\.id))
+    let ideas = (ideas(now: now) + streamingIdeas(now: now) + yearIdeas(now: now) + actorIdeas(isRussian: isRussian))
+      .filter { !shown.contains($0.id) }
+      .shuffled(using: &dice)
     var tail: [HomeFeedEntry] = []
     // A collection, then two ideas: there are more of those.
     for index in 0..<max(ready.count, (ideas.count + 1) / 2) {
@@ -126,6 +129,8 @@ struct HomeFeedEntry: Identifiable {
     return Array(gone) + putOff + feed.filter { !asked.contains($0.id) }
   }
 
+  static var streamingServices: HomeFeedEntry { HomeFeedEntry("streaming", .streaming) }
+
   /// The parts of the app, each once.
   private static func sections(themes: [TitleTagWord], now: Date) -> [HomeFeedEntry] {
     let today = HomeCatalog.guestDay(now)
@@ -134,49 +139,74 @@ struct HomeFeedEntry: Identifiable {
     // Daily news, soaps and talk top every popularity list.
     let scripted = "without_genres=10762%7C10763%7C10764%7C10766%7C10767"
     let week = "air_date.gte=\(today)&air_date.lte=\(HomeCatalog.guestDay(now.addingTimeInterval(7 * 86_400)))"
-    return [
+    let front = front(now: now)
+    let rows: [HomeFeedEntry?] = [
       list("trending", "trending/all/week", "HomeFeed_Trending"),
       themeCapsules(themes, line: 0),
       HomeFeedEntry("calendar", .calendar),
       list("airing", "discover/tv?\(week)&\(scripted)&vote_count.gte=50&\(popular)", "HomeFeed_ThisWeek"),
+      front["in-cinemas"],
       HomeFeedEntry("services", .services),
       HomeFeedEntry("on-air", .broadcasts(.onAir)),
       HomeFeedEntry("coming-up", .broadcasts(.comingUp)),
       list("critics-year", "v1/lists/trakt/33527137", "HomeFeed_CriticsYear"),
+      front["netflix-new-series"],
       HomeFeedEntry("service-kinopub", .kinopub),
       list("alltime-films", "discover/movie?sort_by=vote_count.desc", "HomeFeed_AllTimeFilms"),
+      front["digital"],
+      front["returning"],
       list("alltime-series", "discover/tv?sort_by=vote_count.desc", "HomeFeed_AllTimeSeries"),
       service(.soap4me, "soap4me/series-popular"),
-      HomeFeedEntry("streaming", .streaming),
+      front["popular-films"],
+      streamingServices,
       list("anime", "v1/lists/mal/season", "HomeFeed_Anime"),
+      front["today"],
+      front["hbomax-series"],
       service(.ivi, "ivi/films-popular"),
       list("reality", "discover/tv?with_genres=10764&with_original_language=ru%7Cen&air_date.gte=\(ago(730))"
              + "&vote_count.gte=20&\(popular)", "HomeFeed_Reality"),
+      front["streaming-films"],
       HomeFeedEntry("people", .people),
       service(.trakt, "trakt/series-trending"),
+      front["premieres"],
+      front["gems-films"],
       list("standup", "discover/movie?with_keywords=9716&vote_count.gte=20&primary_release_date.lte=\(today)"
              + "&sort_by=primary_release_date.desc", "HomeFeed_Standup"),
+      front["disneyplus-new-series"],
       list("cartoons", "discover/movie?with_genres=16&without_keywords=210024&primary_release_date.gte=\(ago(730))"
              + "&primary_release_date.lte=\(today)&\(popular)", "HomeFeed_Cartoons"),
       HomeFeedEntry("studios", .studios(studios)),
+      front["coming-films"],
       service(.shikimori, "shikimori/anime-popular"),
       list("documentaries", "discover/tv?with_genres=99&first_air_date.gte=\(ago(1095))&vote_count.gte=5&\(popular)",
            "HomeFeed_Documentaries"),
+      front["appletv-series"],
       genreCapsules(),
       list("critics-century", "v1/lists/kinopub/280", "HomeFeed_CriticsCentury"),
+      front["oscars"],
+      front["streaming-series"],
       service(.myAnimeList, "mal/airing"),
       list("top-series", "tv/top_rated", "Service_TopRatedSeries"),
+      front["popular-series"],
+      front["netflix-films"],
       list("shows", "discover/tv?with_genres=10767&with_original_language=ru%7Cen&air_date.gte=\(ago(730))"
              + "&vote_count.gte=10&\(popular)", "HomeFeed_Shows"),
       list("concerts", "discover/movie?with_keywords=156205&\(popular)", "HomeFeed_Concerts"),
+      front["coming-series"],
       list("mini", "discover/tv?with_type=2&\(scripted)&vote_count.gte=100&\(popular)", "Service_MiniSeries"),
+      front["primevideo-series"],
+      front["gems-series"],
       countryCapsules(),
       list("korean", "discover/tv?with_original_language=ko&\(scripted)&vote_count.gte=50&\(popular)", "Service_KoreanDramas"),
+      front["kinopoisk-series"],
+      front["short"],
       list("russian", "discover/movie?with_original_language=ru&primary_release_date.gte=\(ago(1095))"
              + "&primary_release_date.lte=\(today)&\(popular)", "Service_RussianFilms"),
+      front["long"],
       decadeCapsules(now: now),
       list("top-films", "movie/top_rated", "Home_Guest_TopRatedMovies"),
-    ].compactMap { $0 }
+    ]
+    return rows.compactMap { $0 }
   }
 
   // MARK: Capsules
