@@ -3513,7 +3513,7 @@ enum MacGenreSymbol {
     "music.house": "genre_music_house",
     "music.indie": "genre_music_indie",
     "music.industrial": "genre_music_industrial",
-    "music.instrumental": "pianokeys",
+    "music.instrumental": "genre_music_instrumental",
     "music.jazz": "genre_music_jazz",
     "music.k-pop": "genre_music_kpop",
     "music.latin": "genre_music_latin",
