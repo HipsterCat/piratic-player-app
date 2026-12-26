@@ -7908,6 +7908,23 @@
         }
       }
     },
+    "EpisodeCard_Finale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finale"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Финал"
+          }
+        }
+      }
+    },
     "EpisodeCard_SpokenScore" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8057,6 +8074,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Лучшие серии"
+          }
+        }
+      }
+    },
+    "EpisodeList_BestByRating" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Rating"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По рейтингу"
+          }
+        }
+      }
+    },
+    "EpisodeList_BestInOrder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Order"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По порядку"
+          }
+        }
+      }
+    },
+    "EpisodeList_BestShuffled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shuffled"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вперемешку"
           }
         }
       }
@@ -22292,7 +22360,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сезон %d"
+            "value" : "%d сезон"
           }
         }
       }

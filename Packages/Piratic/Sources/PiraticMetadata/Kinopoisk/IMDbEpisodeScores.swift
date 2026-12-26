@@ -19,6 +19,11 @@ public enum IMDbEpisodeScores {
   public struct Key: Sendable, Hashable {
     public let season: Int
     public let episode: Int
+
+    public init(season: Int, episode: Int) {
+      self.season = season
+      self.episode = episode
+    }
   }
 
   struct DTO: Decodable, Sendable {
