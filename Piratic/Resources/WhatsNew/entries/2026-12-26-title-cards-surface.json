@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": [
+    "Карточки на детальной странице больше не сливаются с фоном"
+  ],
+  "en": [
+    "Cards on a title's page no longer blend into the background"
+  ]
+}
