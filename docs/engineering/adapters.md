@@ -236,8 +236,11 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   those two models the corners are cut into the picture itself, and the system's shadow follows
   them. To see that look in the simulator, build with `UIDesignRequiresCompatibility` = YES in
   Info.plist (never commit it) and run the first Apple TV 4K model; a plain build draws glass.
-  Known leftover: a ~2 pt strip along one side of a focused poster, since the system's
-  highlight mask sits 1 pt off the picture; `masksFocusEffectToContents` does not change it.
+  A picture with clear corners makes the system mask the focus highlight by it, and it builds
+  that mask before the art has its final size: `TVUIKitDeferredPosterView` turns
+  `adjustsImageWhenAncestorFocused` off and on once it has, or the highlight's edge shows
+  inside the card. Setting the layer's `cornerRadius` does nothing; with `masksToBounds` the
+  card no longer lifts.
   Measured on tvOS 26.5, 2026-12-26. Drop it with the last tvOS those models run.
 - **`MacSearchDropDown`** (macOS, the sidebar's search field) — `.searchSuggestions` puts its
   list in the sidebar's column, and `NavigationSplitView` takes each row highlighted there, by
