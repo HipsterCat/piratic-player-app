@@ -3692,7 +3692,7 @@ class HomeCatalog {
   }
 
   /// As far as a guest rail pages on; the opened list goes to its end (`GuestListView`).
-  static let guestLastPage = 20
+  nonisolated static let guestLastPage = 20
 
   /// The next TMDB page of a guest rail, appended after what it shows. A page whose
   /// titles are all unreleased or already on the rail asks for the one after it, so the
