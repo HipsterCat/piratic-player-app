@@ -122,7 +122,9 @@ enum TVBroadcasts {
     var tournaments: [String: Int] = [:]
     return broadcasts.filter { broadcast in
       guard titles.insert(broadcast.title).inserted else { return false }
-      guard let tournament = broadcast.subtitle else { return true }
+      // Guides name one with or without the sport: «Хоккей · Чемпионат КХЛ», «Чемпионат КХЛ».
+      guard let tournament = broadcast.subtitle?.components(separatedBy: " · ").max(by: { $0.count < $1.count })
+      else { return true }
       tournaments[tournament, default: 0] += 1
       return tournaments[tournament, default: 0] <= mostOfOneTournament
     }

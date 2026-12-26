@@ -293,7 +293,8 @@ public struct TVPageTile: Identifiable, Hashable {
   /// The system's red live badge on the art (`badgeProperties = .liveContent()`), with
   /// this text — a channel whose programme is broadcast live.
   public let liveBadge: String?
-  /// The system's plain badge in the same place: when a broadcast begins.
+  /// Our badge, in focus and at rest, where the system's shows in focus only: when a
+  /// broadcast begins, or that it is live.
   public var badge: String?
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
@@ -373,8 +374,8 @@ public extension TVUIKitMediaItem {
               caption: tile.title,
               focusedCaption: tile.focusedTitle,
               detail: tile.subtitle,
-              status: .unavailable,
-              badgeText: tile.liveBadge ?? tile.badge,
+              status: tile.badge.map { .upcoming($0) } ?? .unavailable,
+              badgeText: tile.liveBadge,
               badgeIsLive: tile.liveBadge != nil,
               artworkFit: tile.picture == nil ? .letterbox : .fill,
               isNowPlaying: isNowPlaying,
@@ -385,6 +386,7 @@ public extension TVUIKitMediaItem {
     fanID = tile.fanID
     drawsOwnCaption = tile.fanID != nil
     facts = tile.facts
+    if let badge = tile.badge { spokenDetail = [badge, tile.subtitle].compactMap { $0 }.joined(separator: ", ") }
     if !tile.facts.isEmpty { spokenDetail = tile.facts.spoken }
   }
 }

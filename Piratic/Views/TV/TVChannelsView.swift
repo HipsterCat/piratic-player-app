@@ -194,14 +194,12 @@ struct TVChannelsView: View {
                       liveBadge: onAir?.isLiveBroadcast == true ? String(localized: "LIVE") : nil)
   }
 
-  /// A broadcast's picture, with the live badge while it is on and its start before that: the
-  /// line under the name shows only in focus.
+  /// A broadcast's picture, with a badge that says it is live, or when it begins.
   static func tile(for broadcast: TVBroadcast, at now: Date) -> TVPageTile {
     var tile = TVPageTile(id: broadcast.id, title: broadcast.title, tint: Self.plate(for: broadcast.channel.id),
-                          style: .flat, subtitle: broadcast.place,
-                          liveBadge: broadcast.isOnAir(at: now) && broadcast.program.isLiveBroadcast
-                            ? String(localized: "LIVE") : nil)
+                          style: .flat, subtitle: broadcast.place)
     tile.badge = broadcast.startText(at: now)
+      ?? (broadcast.program.isLiveBroadcast ? "Live Broadcast".localized : nil)
     tile.picture = broadcast.program.image(alias: "960x540")
     return tile
   }
@@ -653,20 +651,10 @@ struct ChannelTile: View {
       artwork
       // The episode card's caption (Continue Watching, History): centred, its title and
       // the line under it in the same type (Sasha, 2026-12-02).
-      VStack(spacing: 4) {
-        Text(onAir?.displayTitle ?? channel.title)
-          .font(TypeScale.episodeCardTitle)
-          .lineLimit(1)
-          // Both teams of a match, not one and a half.
-          .minimumScaleFactor(detail == nil ? 1 : 0.8)
-          .contentTransition(.opacity)
-          .help(onAir?.displayTitle ?? channel.title)
-        Text(detail ?? channel.title)
-          .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
-          .lineLimit(1)
-          .opacity(onAir == nil ? 0 : 1)
-          .accessibilityHidden(onAir == nil)
+      ZStack(alignment: .top) {
+        // A match is named in up to two lines; the cards beside it keep the same height.
+        if detail != nil { caption(title: "\n", line: " ").hidden() }
+        caption(title: onAir?.displayTitle ?? channel.title, line: detail ?? channel.title)
       }
       .multilineTextAlignment(.center)
       .frame(maxWidth: .infinity)
@@ -677,6 +665,22 @@ struct ChannelTile: View {
     // as well (Sasha, 2026-12-02) — the whole card is one hover target.
     .onHover { isHovered = $0 }
     .accessibilityElement(children: .combine)
+  }
+
+  private func caption(title: String, line: String) -> some View {
+    VStack(spacing: 4) {
+      Text(title)
+        .font(TypeScale.episodeCardTitle)
+        .lineLimit(detail == nil ? 1 : 2)
+        .contentTransition(.opacity)
+        .help(title)
+      Text(line)
+        .font(TypeScale.cardMeta)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .lineLimit(1)
+        .opacity(onAir == nil ? 0 : 1)
+        .accessibilityHidden(onAir == nil)
+    }
   }
 
   private var artwork: some View {
