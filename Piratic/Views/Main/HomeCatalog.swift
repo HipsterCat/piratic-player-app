@@ -2446,7 +2446,8 @@ class HomeCatalog {
     let followedIDs = Set((followed ?? []).map(\.id))
     // Followed series live in «Подписки»; here only the rest (Sasha, 2026-11-29).
     let (serials, movies) = WatchingListCache.unfinished(movies: moviesResult ?? [], serials: serialsResult ?? [],
-                                                         followed: followed ?? [])
+                                                         followed: followed ?? [],
+                                                         older: ImportedLibrary.currentUnfinished)
     let listed = Set((serials + movies).map(\.id))
     // First entry per id wins, as `uniquingKeysWith: { first, _ in first }` did.
     var localByID: [Int: LocalWatchEntry] = [:]
