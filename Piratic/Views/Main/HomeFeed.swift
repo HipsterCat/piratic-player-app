@@ -62,6 +62,8 @@ final class HomeFeed {
   /// What is still to be shown, in order; nil until the first ask.
   @ObservationIgnored private var entries: [HomeFeedEntry]?
   @ObservationIgnored private var position = 0
+  /// Ready collections that came after the feed had begun without them.
+  @ObservationIgnored private var lateCollections: [CatalogTitlesClient.ListEntry]?
   /// How many times a late row was moved further down.
   @ObservationIgnored private var putOff: [String: Int] = [:]
   @ObservationIgnored private var isGuest = false
@@ -130,6 +132,7 @@ final class HomeFeed {
     calendarIDs = []
     entries = nil
     position = 0
+    lateCollections = nil
   }
 
   func owns(_ rowID: String) -> Bool { rowID.hasPrefix(HomeFeedEntry.idPrefix) }
@@ -152,10 +155,22 @@ final class HomeFeed {
     self.digitalOnly = digitalOnly
     let current = generation
     if entries == nil {
-      // The ready collections come last in the feed: without them it is still a feed.
-      let sections = await lookup.listSections() ?? []
+      // The ready collections come last in the feed, so nothing waits long for them: late
+      // ones join what is still to be shown.
+      let asking = Task { await lookup.listSections()?.flatMap(\.lists) ?? [] }
+      let collections = await Self.inTime { await asking.value }
       guard current == generation, !Task.isCancelled else { return false }
-      entries = HomeFeedEntry.feed(collections: sections.flatMap(\.lists), taken: taken)
+      entries = HomeFeedEntry.feed(collections: collections ?? [], taken: taken)
+      if collections == nil {
+        tasks["collections"] = Task { [weak self] in
+          let late = await asking.value
+          guard let self, current == self.generation, !Task.isCancelled, !late.isEmpty else { return }
+          self.lateCollections = late
+        }
+      }
+    } else if let late = lateCollections, let shown = entries {
+      lateCollections = nil
+      entries = HomeFeedEntry.rejoined(shown, at: position, with: HomeFeedEntry.feed(collections: late, taken: taken))
     }
     guard let entries else { return false }
     let next = Array(entries.dropFirst(position).prefix(Self.batch))

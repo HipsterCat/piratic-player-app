@@ -1807,10 +1807,13 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     focusBackgroundImage = nil
     artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: brand.covers.map { _ in nil }, traits: traits)
     guard !brand.covers.isEmpty else { return }
-    let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].size
+    let size = brand.plate.layout(in: TVUIKitTileArtwork.wideSize, covers: brand.covers.count).covers[0].frame.size
     imageTask = Task { [weak self] in
       for attempt in 1...Self.fanAttempts {
-        let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size)
+        // What has come in three seconds is shown; the rest gets longer, or on a first launch
+        // the attempts run out before the covers are in and the places stay empty.
+        let covers = await TVUIKitCollectionFan.loadCovers(brand.covers, size: size,
+                                                           patience: attempt == 1 ? TVUIKitCollectionFan.patience : .seconds(10))
         guard let self, !Task.isCancelled, self.item?.id == item.id, self.item?.brand == brand else { return }
         self.brandComplete = !covers.contains { $0 == nil }
         self.artwork = TVUIKitTileArtwork.brandPlate(brand.plate, covers: covers, traits: traits)
@@ -1819,7 +1822,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
           self.updateConfiguration(using: self.configurationState)
         }
         guard !self.brandComplete, attempt < Self.fanAttempts else { break }
-        try? await Task.sleep(for: .seconds(2))
+        // A cover late at first is on its way already; after that, one that failed gets time.
+        if attempt > 1 { try? await Task.sleep(for: .seconds(2 * attempt)) }
         guard !Task.isCancelled else { return }
       }
       self?.imageTask = nil
