@@ -353,12 +353,12 @@ final class HomeCatalogListsTests: XCTestCase {
   }
 
   func testAMixAsksAgainForThePageThatDidNotCome() {
-    var progress = HomeCatalog.MixProgress(first: 2)
+    var progress = HomeCatalog.MixProgress()
     progress.read("a", page: 2, isLast: false)
     progress.read("b", page: 2, isLast: true)
     XCTAssertEqual(progress.next(of: "a"), 3)
     XCTAssertNil(progress.next(of: "b"))
-    XCTAssertEqual(progress.next(of: "late"), 2)
+    XCTAssertEqual(progress.next(of: "late"), 1)
   }
 
   func testServicePlacesAreAGroupOfTheirOwn() {
