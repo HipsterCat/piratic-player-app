@@ -1253,13 +1253,13 @@ final class TVPageDebugSectionBackground: UICollectionReusableView {
 
 /// A row's title that opens the row whole: a system button drawn as the title is. It takes
 /// focus only while its own row or itself has it, so Down goes from row to row past the titles.
-/// Within the row a faint chevron in a circle says that Up leads here; its place is always
+/// Within the row a chevron on a soft filled disc, as Apple's section titles have, says that Up leads here; its place is always
 /// kept, so nothing moves when it shows.
 @MainActor
 final class TVPageTitleButton: UIButton {
   static let inset: CGFloat = 20
   /// From the title's end to a count beside it.
-  static let chevronRoom: CGFloat = 64
+  static let chevronRoom: CGFloat = 72
 
   var title = "" {
     didSet { if title != oldValue { configuration?.title = title } }
@@ -1289,10 +1289,9 @@ final class TVPageTitleButton: UIButton {
       outgoing.font = TVPageHeaderView.titleFont
       return outgoing
     }
-    configuration.image = UIImage(systemName: "chevron.forward.circle")
+    configuration.image = UIImage(systemName: "chevron.forward.circle.fill")
     configuration.imagePlacement = .trailing
     configuration.imagePadding = 12
-    configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(textStyle: .subheadline)
     self.configuration = configuration
     configurationUpdateHandler = { button in
       guard let button = button as? TVPageTitleButton else { return }
@@ -1300,10 +1299,17 @@ final class TVPageTitleButton: UIButton {
       let isReachable = button.isReachable
       // On the focused plate the ink is the system's.
       button.configuration?.baseForegroundColor = isFocused ? nil : .secondaryLabel
-      button.configuration?.imageColorTransformer = UIConfigurationColorTransformer { color in
-        isFocused ? color : isReachable ? .tertiaryLabel : .clear
-      }
+      button.configuration?.preferredSymbolConfigurationForImage = Self.chevron(isFocused: isFocused, isShown: isReachable)
     }
+  }
+
+  /// The chevron, then its disc. The focused plate is white in either appearance.
+  private static func chevron(isFocused: Bool, isShown: Bool) -> UIImage.SymbolConfiguration {
+    let disc = UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 1 : 0, alpha: $0.userInterfaceStyle == .dark ? 0.16 : 0.1) }
+    let colors: [UIColor] = isFocused ? [.black.withAlphaComponent(0.7), .black.withAlphaComponent(0.12)]
+      : isShown ? [.secondaryLabel, disc] : [.clear, .clear]
+    return UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .large)
+      .applying(UIImage.SymbolConfiguration(paletteColors: colors))
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
