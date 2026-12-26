@@ -1225,14 +1225,14 @@ final class TVSettingsCatalog {
     let sample = TVPosterLookPreview(cards: Self.posterSamples(),
                                      focused: "TVPoster.sample.focused".localized,
                                      atRest: "TVPoster.sample.atRest".localized)
-    @MainActor func choice<T: RawRepresentable & CaseIterable>(
-      _ title: String, _ tip: String, key: String, _ type: T.Type, name: @escaping (T) -> String
+    @MainActor func choice<T: RawRepresentable & CaseIterable & Sendable>(
+      _ title: String, _ tip: String, key: String, _ type: T.Type, name: @escaping @Sendable (T) -> String
     ) -> TSKRow where T.RawValue == String {
       TSKRow(title: title.localized, description: tip.localized,
              kind: .choice(key: key, values: T.allCases.map { $0.rawValue as NSString },
                            label: { ($0 as? String).flatMap(T.init(rawValue:)).map { name($0).localized } }))
     }
-    let moment: (TVPosterLook.Moment) -> String = { $0 == .onFocus ? "TVPoster.moment.onFocus" : "Always" }
+    let moment: @Sendable (TVPosterLook.Moment) -> String = { $0 == .onFocus ? "TVPoster.moment.onFocus" : "Always" }
     return TSKPage(
       title: "TVPoster.entry".localized,
       focusedPreview: { _, description in

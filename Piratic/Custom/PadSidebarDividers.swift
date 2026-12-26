@@ -60,7 +60,9 @@ struct PadSidebarDividers: UIViewRepresentable {
 
   final class Delegate: NSObject, UITabBarController.Sidebar.Delegate {
     private let named: Set<String>
-    private weak var original: (any UITabBarController.Sidebar.Delegate)?
+    /// `responds(to:)` and `forwardingTarget(for:)` are nonisolated in NSObject and read this.
+    /// UIKit asks its delegate on the main thread, where `install(in:)` sets it too.
+    nonisolated(unsafe) private weak var original: (any UITabBarController.Sidebar.Delegate)?
 
     init(named: Set<String>) { self.named = named }
 

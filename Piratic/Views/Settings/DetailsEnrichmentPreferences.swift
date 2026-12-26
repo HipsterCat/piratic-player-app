@@ -430,9 +430,7 @@ enum WhereToWatchPreferences {
   /// 🇷🇺 from RU (regional indicator letters); 🌍 for the whole world.
   static func flag(_ code: String) -> String {
     guard code != allCountries, code.count == 2 else { return "🌍" }
-    return String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap {
-      UnicodeScalar(127397 + $0.value)
-    }))
+    return CountryName.flag(code)
   }
 
   // MARK: Header and its menu (Sasha, 2026-11-29: «Где смотреть в России ⌄ … Россия… США…

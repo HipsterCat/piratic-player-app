@@ -37,6 +37,10 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   the first of the filters; the portrait is as far from the top as from the side and as tall as the
   text; «Подписаться» is in the top right corner; two lines of the biography fade into «ЕЩЁ», and
   Select on them opens the whole (Sasha, 2026-12-25).
+- **prd** — On Apple TV a person's age stands beside the name, plain; under it the name in the original,
+  small; then the roles, one capital for the line, a little brighter than the rest; then one line with
+  the flag, the city and the short state, and the birthday: «🇺🇸 New York City, NY · 6 июля 1946»
+  (Sasha, 2026-12-26; `Birthplace`).
 - **prd** — On Apple TV a company's page and a collection's have the same header: everything from the
   left margin, nothing centred, no focus on it. A company's logo stands over its name. The name is one
   size on all of them and on a person's, the lines under it one style; «Подписаться» is in the top right

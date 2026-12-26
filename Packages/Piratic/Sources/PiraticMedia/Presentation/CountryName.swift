@@ -42,6 +42,13 @@ public enum CountryName {
     codes[normalized(name)]
   }
 
+  /// 🇷🇺 from RU (regional indicator letters).
+  public static func flag(_ code: String) -> String {
+    String(String.UnicodeScalarView(code.uppercased().unicodeScalars.compactMap {
+      UnicodeScalar(127397 + $0.value)
+    }))
+  }
+
   private static func shortNames(_ language: MediaLanguage) -> [String: String] {
     language == .ru ? russianShortNames : englishShortNames
   }
