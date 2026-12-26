@@ -66,7 +66,7 @@ public struct ContentItemsListView<Header: View>: View {
   private var screenful: GridScreenful? {
 #if os(tvOS)
     .posters(in: CGSize(width: containerWidth, height: 1080), typeSize: dynamicTypeSize,
-             showsCaption: Self.placeholderReservesCaption)
+             captionLines: Self.captionLines)
 #else
     measured
 #endif
@@ -242,11 +242,11 @@ public struct ContentItemsListView<Header: View>: View {
 #else
     // A vertical scroll view is as wide as its content: with none yet it would measure 0.
     .frame(maxWidth: .infinity)
-    .onGeometryChange(for: GridScreenful?.self) { [dynamicTypeSize, showsCaption = Self.placeholderReservesCaption] proxy in
+    .onGeometryChange(for: GridScreenful?.self) { [dynamicTypeSize, captionLines = Self.captionLines] proxy in
       guard proxy.size.width > 0 else { return nil }
       let insets = proxy.safeAreaInsets
       return .posters(in: CGSize(width: proxy.size.width, height: proxy.size.height + insets.top + insets.bottom),
-                      typeSize: dynamicTypeSize, showsCaption: showsCaption)
+                      typeSize: dynamicTypeSize, captionLines: captionLines)
     } action: { screenful in
       if let screenful { measured = screenful }
     }
@@ -359,8 +359,8 @@ public struct ContentItemsListView<Header: View>: View {
 
   private var placeholderCard: some View { GridSkeletonCard(aspect: .poster) }
 
-  private static var placeholderReservesCaption: Bool {
-    MediaCardDisplaySettings.shared.snapshot.showsCaptionLine
+  private static var captionLines: Int {
+    MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster)
   }
 }
 
@@ -393,6 +393,7 @@ struct GridSkeletonCard: View {
   let aspect: CardAspect
 
   var body: some View {
+    let lines = MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(aspect)
     VStack(alignment: .leading, spacing: Metrics.cardCaptionSpacing) {
       ArtworkPlate()
         .aspectRatio(aspect.ratio, contentMode: .fit)
@@ -400,11 +401,14 @@ struct GridSkeletonCard: View {
         .clipShape(MediaCardView.artworkShape)
         .piraticGlassRim(in: MediaCardView.artworkShape)
 
-      if MediaCardDisplaySettings.shared.snapshot.showsCaptionLine {
-        Text(" ")
-          .font(TypeScale.cardTitle)
-          .opacity(0)
-          .frame(maxWidth: .infinity, alignment: .leading)
+      // The caption's own lines, blank: the card that comes is exactly as tall.
+      if lines > 0 {
+        VStack(spacing: 4) {
+          ForEach(0..<lines, id: \.self) { line in
+            Text(verbatim: " ")
+              .font(line == 0 ? TypeScale.cardTitle : TypeScale.cardMeta)
+          }
+        }
       }
     }
     .accessibilityHidden(true)

@@ -15,11 +15,11 @@ struct GridScreenfulTests {
     CGSize(width: 1500, height: 950), CGSize(width: 2300, height: 1300)
   ]
 
-  @Test(arguments: windows, [true, false])
-  func skeletonsReachTheBottomInWholeRows(_ size: CGSize, _ showsCaption: Bool) {
-    let screenful = GridScreenful.posters(in: size, typeSize: .large, showsCaption: showsCaption)
+  @Test(arguments: windows, [0, 1, 3])
+  func skeletonsReachTheBottomInWholeRows(_ size: CGSize, _ captionLines: Int) {
+    let screenful = GridScreenful.posters(in: size, typeSize: .large, captionLines: captionLines)
     let metrics = screenful.metrics
-    let row = metrics.cardWidth(in: size.width) * 1.5 + metrics.gutter + (showsCaption ? 22 : 0)
+    let row = metrics.cardWidth(in: size.width) * 1.5 + metrics.gutter + (captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * 16 : 0)
     #expect(screenful.skeletonCount % metrics.columns == 0)
     #expect(CGFloat(screenful.rows) * row >= size.height)
     #expect(CGFloat(screenful.rows - 1) * row < size.height)

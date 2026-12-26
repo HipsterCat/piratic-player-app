@@ -24,14 +24,14 @@ public struct GridScreenful: Equatable, Sendable {
   public static let unmeasuredPage = 20
 
   public static func posters(in size: CGSize, typeSize: DynamicTypeSize,
-                             showsCaption: Bool = true) -> GridScreenful {
+                             captionLines: Int = 1) -> GridScreenful {
     filling(size, metrics: .posters(width: size.width, typeSize: typeSize),
-            aspect: .poster, showsCaption: showsCaption)
+            aspect: .poster, captionLines: captionLines)
   }
 
   static func filling(_ size: CGSize, metrics: ShelfMetrics, aspect: CardAspect,
-                      showsCaption: Bool) -> GridScreenful {
-    let caption = showsCaption ? Metrics.cardCaptionSpacing + captionLine : 0
+                      captionLines: Int) -> GridScreenful {
+    let caption = captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * captionLine : 0
     let row = metrics.cardWidth(in: size.width) / aspect.ratio + caption + metrics.gutter
     let listRow = CatalogMediaRow.rowHeight
     return GridScreenful(metrics: metrics,
@@ -96,15 +96,35 @@ public final class GridViewport {
     }
     guard let size else { return GridScreenful.unmeasuredPage }
     let screenful = GridScreenful.posters(in: size, typeSize: typeSize,
-                                          showsCaption: MediaCardDisplaySettings.shared.snapshot.showsCaptionLine)
+                                          captionLines: MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster))
     return layout == .list ? screenful.listPageSize : screenful.pageSize
   }
 }
 
 public extension MediaCardDisplaySettings.Snapshot {
-  /// A caption line only while the cards will have one: with title, year, genre and
-  /// country off the grid's rows sit a gutter apart, so must the skeleton's.
-  var showsCaptionLine: Bool { showTitle || showYear || showGenre || showCountry }
+  /// How many caption lines every card of a grid keeps under its cover
+  /// (`MediaCardView.reservedCaptionLines`), so the skeleton's rows sit where the cards'
+  /// will and nothing moves as they come. None with title, year, genre, country and
+  /// scores all off.
+  func gridCaptionLines(_ aspect: CardAspect) -> Int {
+    let showsMetaLine = showYear || showGenre || showCountry
+#if os(tvOS)
+    // Its cells measure themselves; one line is enough to count rows by.
+    return showTitle || showsMetaLine ? 1 : 0
+#else
+    if aspect == .landscape { return MediaCardView.landscapeReservedCaptionLines }
+    let placement = MediaCardChromePlacement(rawValue: ratingPlacementRaw)
+      ?? MediaCardDisplayPreferences.defaultRatingPlacement
+    let visibility = MediaCardRatingVisibility(rawValue: ratingVisibilityRaw)
+      ?? MediaCardDisplayPreferences.defaultRatingVisibility
+    return MediaCardView.posterReservedCaptionLines(
+      showTitle: showTitle,
+      showsMetaLine: showsMetaLine,
+      reservesScoresLine: (showIMDbRating || showKinopoiskRating) && visibility == .always
+        && (placement == .inCaption || !RatingFeature.combinedEnabled)
+    )
+#endif
+  }
 }
 
 public extension View {

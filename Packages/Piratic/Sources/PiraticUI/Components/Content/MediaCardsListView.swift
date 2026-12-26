@@ -399,7 +399,7 @@ public struct MediaCardsListView: View {
 
   private var screenful: GridScreenful {
     .filling(CGSize(width: containerWidth, height: skeletonHeight), metrics: metrics, aspect: skeletonAspect,
-             showsCaption: MediaCardDisplaySettings.shared.snapshot.showsCaptionLine)
+             captionLines: MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(skeletonAspect))
   }
 
   private var skeletonGrid: some View {
