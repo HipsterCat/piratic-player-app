@@ -474,7 +474,7 @@ struct LibraryShellView: View {
       return group.cards.first?.isLandscape == true
         ? .stills(id: id, title: headerTitle, columns: 4, flow: .grid,
                   caption: .always, loadsMore: loadsMore, headerActions: headerActions,
-                  cards: group.cards)
+                  overlayOnFocus: model.selection == .history, cards: group.cards)
         : .posters(id: id, title: headerTitle, flow: .grid,
                    caption: .always, loadsMore: loadsMore, headerActions: headerActions,
                    cards: group.cards)
