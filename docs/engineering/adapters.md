@@ -268,15 +268,18 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   Forward and the Settings gear draw their glyphs. AppKit writes one view higher
   (`NSToolbarPlatterView`), so the two do not meet. With no such view the look is the system's.
   Probed on macOS 27.4, SDK 27.3. Re-probe with each SDK.
-- **`MacToolbarBacking`** (macOS, every page with a title in the window toolbar) — **a trial, not
-  settled** (2026-12-27, asked by Sasha: why not glass buttons over the page with no strip, as on
-  iPhone). It breaks the ban on a material of our own over content in AGENTS.md, so it stays only on
-  Sasha's word. The toolbar's background is always hidden, and an `NSVisualEffectView` cut by its
-  public `maskImage` stands under the toolbar: whole behind the title, gone 14 pt below
-  (more veiled the first row of a page at rest). Not over a hero's picture. `.headerView`, and
+- **`MacToolbarBacking`** (macOS, every page with a title in the window toolbar) — glass buttons
+  over the page on a blur that thins out, as on iPhone, in place of the system's strip with a line
+  under it. Sasha's choice (2026-12-27), and the one exception to the ban on a material of our own
+  over content in AGENTS.md. The toolbar's background is always hidden, and an `NSVisualEffectView`
+  cut by its public `maskImage` stands under the toolbar: whole behind the title, gone 14 pt below.
+  Only once the page has scrolled: at its top nothing is under the toolbar, and the fade paled the
+  first row of posters, 4 pt below it. Not over a hero's picture. `.headerView`, and
   `.hudWindow` over a title page's blurred picture, where the first took the desktop's tint. A page
-  that sets its title itself calls `macToolbarBacking()`, as does a list column beside the page:
-  without it that page keeps the system's strip, or the column runs through the title. Probed on macOS 27.4, SDK 27.3, in a sample app:
+  that sets its title itself calls `macToolbarBacking()`: without it that page keeps the system's
+  strip. A page of two columns has it on each (`InnerSidebarSplit` puts it on the list) and `hasColumns` on its title:
+  one for both followed the list's scroll alone. With Reduce Transparency the material is a solid
+  fill. Probed on macOS 27.4, SDK 27.3, in a sample app:
 
   | Variant | Line below | Title over a row's header |
   | --- | --- | --- |

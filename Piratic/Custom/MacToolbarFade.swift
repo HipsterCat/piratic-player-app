@@ -7,12 +7,10 @@
 import AppKit
 import SwiftUI
 
-/// **TRIAL, not settled (2026-12-27): the iPhone's top edge on the Mac.** The toolbar's glass
-/// floats over the page on a blur that thins out to nothing, instead of the system's strip
-/// with its lower border and hairline. AGENTS.md bans a material of our own over content, so this
-/// waits for Sasha's word. Turned down, this file and `macToolbarBacking()` go, and the page
-/// title, the title page and `HeroUnderChrome` go back to
-/// `toolbarBackgroundVisibility(… ? .hidden : .automatic)`.
+/// The iPhone's top edge on the Mac: the toolbar's glass floats over the page on a blur that
+/// thins out to nothing, instead of the system's strip with its lower border and hairline.
+/// Sasha's choice (2026-12-27), and the one exception to AGENTS.md's ban on a material of our
+/// own over content.
 ///
 /// The limitation (macOS 27.4, SDK 27.3; 34 variants in a sample app, table in
 /// `docs/engineering/adapters.md`). With the toolbar's background `.automatic` the scroll
@@ -28,16 +26,27 @@ struct MacToolbarBacking: ViewModifier {
   let isBare: Bool
   var forcesDark = false
   @Environment(\.colorScheme) private var colorScheme
+  /// At its top nothing is under the toolbar: the fade only veiled the first row of posters,
+  /// 4 pt below it. False until a scroll view says so: a page of another kind keeps the fade.
+  @State private var isAtTop = false
 
   func body(content: Content) -> some View {
     content
       .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+      .onScrollGeometryChange(for: Bool.self) { geometry in
+        geometry.contentOffset.y + geometry.contentInsets.top <= 1
+      } action: { _, now in
+        if now != isAtTop { isAtTop = now }
+      }
       .overlay(alignment: .top) {
         if !isBare {
           MacToolbarFade(isDark: forcesDark || colorScheme == .dark, isOverColor: forcesDark)
             // The toolbar's own height, whatever it is, and the tail below it.
             .ignoresSafeArea(edges: .top)
             .frame(height: MacToolbarFade.tail)
+            .opacity(isAtTop ? 0 : 1)
+            // In softly under the first scroll; out at once, so an opening page shows none.
+            .animation(isAtTop ? nil : .easeOut(duration: 0.15), value: isAtTop)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -51,8 +60,7 @@ private struct MacToolbarFade: NSViewRepresentable {
   let isDark: Bool
   let isOverColor: Bool
 
-  /// How far below the toolbar the last of it reaches. Short: at rest a page's first row
-  /// starts a few points below the toolbar (Genres), and 28 pt veiled its top.
+  /// How far below the toolbar the last of it reaches.
   static let tail: CGFloat = 14
   /// The distance it takes to thin out: from just under the title's second line.
   private static let fade: CGFloat = 26
