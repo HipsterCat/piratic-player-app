@@ -41,8 +41,8 @@ struct BrowseTabSpec: Identifiable, Hashable {
   func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// A place the Mac, iPad and (optional) Apple TV sidebars can show, ticked on or off in the sidebar's own Edit
-/// mode — the TV app's «Library › Edit» (Sasha, 2026-11-30). Home is not one: it is
+/// A place the Mac, iPad and (optional) Apple TV sidebars can show, ticked on or off in Settings
+/// (Finder's Settings › Sidebar) and, on iPad, in the system sidebar's own Edit. Home is not one: it is
 /// always there, above the sections.
 enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   // «Сервисы»: each service's own page (`ServicePage`).
@@ -152,12 +152,12 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     }
   }
 
-  /// On until the viewer unticks it; the rest wait in Edit.
+  /// On until the viewer unticks it; the rest wait unticked.
   var defaultVisible: Bool {
     switch self {
     case .series, .movies, .genres, .subscriptions, .unfinished, .history, .downloads: true
 #if os(macOS)
-    // Кинопаб's page opens the whole catalogue («Все»); the row waits in Edit (Sasha, 2026-12-26).
+    // Кинопаб's page opens the whole catalogue («Все»); the row waits unticked (Sasha, 2026-12-26).
     case .catalog: false
     case .tv: true
 #else
