@@ -83,7 +83,7 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 - «Новые серии» and «Новинки» go on along the row as the others do. The «Показать все» card at a row's
   end is switched off (`HomeFeedTV.showsAllAtRowEnd`; Sasha, 2026-12-26).
 - Apple TV: a row's title is a button (`TVPageSection.opensWhole`; Sasha, 2026-12-26). Down passes it by.
-  Once focus is in the row a faint chevron in a circle shows by the title, and Up leads there, with the
+  Once focus is in the row a chevron on a soft filled disc (no outline, as Apple's) shows by the title, and Up leads there, with the
   system's round plate; Down goes back to the same card. The row's height never changes. The calendar has
   no page on Apple TV, so its title stays text.
 - TV is events, not channels (Sasha, 2026-12-26: the list of channel logos was dull). «Спорт в эфире» is what
