@@ -356,6 +356,12 @@ public final class TVPageCollectionViewController: UIViewController {
       guard let id = notice.object as? Int else { return }
       MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
     }
+    pictureObserver = NotificationCenter.default.addObserver(
+      forName: Artwork.pictureDidChange, object: nil, queue: .main
+    ) { [weak self] notice in
+      guard let id = notice.userInfo?["titleID"] as? Int else { return }
+      MainActor.assumeIsolated { self?.reloadVisibleCovers(titleID: id) }
+    }
 
     configureDataSource()
     applySnapshot(animated: false)
@@ -428,6 +434,8 @@ public final class TVPageCollectionViewController: UIViewController {
   private var coverObserver: NSObjectProtocol?
   private var posterLookObserver: NSObjectProtocol?
   private var titleArtworkObserver: NSObjectProtocol?
+  /// A title picture on disk gave way to a newer one (`ArtworkKeptCopy`).
+  private var pictureObserver: NSObjectProtocol?
 
   deinit {
     // A view controller is destroyed on the main thread. `deinit` itself is
@@ -444,6 +452,9 @@ public final class TVPageCollectionViewController: UIViewController {
       }
       if let titleArtworkObserver {
         NotificationCenter.default.removeObserver(titleArtworkObserver)
+      }
+      if let pictureObserver {
+        NotificationCenter.default.removeObserver(pictureObserver)
       }
     }
   }
