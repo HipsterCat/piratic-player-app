@@ -45,6 +45,8 @@ final class TVPageChromeTests: XCTestCase {
     let pane = TVHIGGrid.resolve(columns: 6, contentWidth: 1920 - 590 - 80)
     XCTAssertEqual(full.columns, 6)
     XCTAssertLessThan(pane.columns, full.columns)
+    // A keyboard that stays gives its pane, 20 pt in on each side: four whole posters.
+    XCTAssertEqual(TVHIGGrid.resolve(columns: 6, contentWidth: 1840 - 590 - 40).columns, 4)
     XCTAssertEqual(full.cardWidth, TVHIGGrid.cardWidth(columns: 6, contentWidth: screen))
   }
 
