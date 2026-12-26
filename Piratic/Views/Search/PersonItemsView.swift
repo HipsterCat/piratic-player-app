@@ -111,7 +111,12 @@ struct PersonItemsView: View {
   @State private var containerWidth: CGFloat = 1920
   @AppStorage(HiddenTitles.storageKey) private var hides: HiddenTitles = []
   @State private var hiddenIDs: Set<Int> = []
-  @ScaledMetric(relativeTo: .body) private var compactLabelHeight: CGFloat = 22
+  /// One height for the chips: a symbol and a word are not equally tall, and each made its own.
+#if os(macOS)
+  private let chipLabelHeight: CGFloat = 16
+#else
+  @ScaledMetric(relativeTo: .body) private var chipLabelHeight: CGFloat = 22
+#endif
 #endif
 
   init(person: MediaPerson,
@@ -866,36 +871,56 @@ struct PersonItemsView: View {
   /// (Sasha, 2026-12-26), as over a studio's titles. Posters / list is the second button on a
   /// phone, and stands at the end of the row where there is room. No heading over them: the
   /// pull-downs carry the numbers (Sasha, 2026-12-25).
+  @ViewBuilder
   private var creditsHeader: some View {
-    HStack(spacing: LibraryFilterMetrics.spacing) {
-      ScrollView(.horizontal, showsIndicators: false) {
-        HStack(spacing: LibraryFilterMetrics.spacing) {
-          filtersMenu
-          if isCompact { layoutButton }
-          narrowingMenus
-          // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
-          LibrarySortMenu(catalog: catalog, inPage: true, labelHeight: chipLabelHeight)
+    Group {
+      if isCompact {
+        ScrollView(.horizontal, showsIndicators: false) {
+          chipRow.cardGridMargins(pageInset)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+        .accessibilityIdentifier("piratic.person-filters")
+      } else {
+        HStack(spacing: LibraryFilterMetrics.spacing) {
+          ScrollView(.horizontal, showsIndicators: false) { chipRow }
+            .scrollClipDisabled()
+            // Out to the page's leading edge, but gone before the switch in a narrow window.
+            .mask {
+              HStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                  .frame(width: LibraryFilterMetrics.spacing)
+              }
+              .padding(.leading, -pageInset)
+              // In the gap before the switch, so a chip that fits is whole.
+              .padding(.trailing, -LibraryFilterMetrics.spacing)
+              .padding(.vertical, -LibraryFilterMetrics.verticalPadding)
+            }
+            .accessibilityIdentifier("piratic.person-filters")
+          layoutPicker
+        }
         .cardGridMargins(pageInset)
-      }
-      .accessibilityIdentifier("piratic.person-filters")
-
-      if !isCompact {
-        layoutPicker
-          .padding(.trailing, pageInset)
       }
     }
     .padding(.vertical, Self.verticalPadding)
   }
 
+  private var chipRow: some View {
+    HStack(spacing: LibraryFilterMetrics.spacing) {
+      filtersMenu
+      if isCompact { layoutButton }
+      // Together with the pull-downs before it: alone at first, it moved aside for them.
+      if creditsResolved {
+        narrowingMenus
+        // The catalog toolbar's Sort, the same items and glass (Sasha, 2026-12-02).
+        LibrarySortMenu(catalog: catalog, inPage: true, labelHeight: chipLabelHeight)
+      }
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.vertical, LibraryFilterMetrics.verticalPadding)
+  }
+
   /// A phone's width.
   private var isCompact: Bool { containerWidth < 520 }
-
-  /// One height for the phone's chips: a symbol and a word are not equally tall, and each made
-  /// its own.
-  private var chipLabelHeight: CGFloat? { isCompact ? compactLabelHeight : nil }
 
   /// One button to the other layout, by its picture.
   private var layoutButton: some View {
@@ -947,40 +972,27 @@ struct PersonItemsView: View {
       }
     } label: {
       Label("Filters", systemImage: "line.3.horizontal.decrease")
-        .modifier(IconOnlyLabel(isOn: isCompact))
-        .lineLimit(1)
+        .labelStyle(.iconOnly)
         .frame(height: chipLabelHeight)
     }
     .fixedSize()
+    .help(Text("Filters"))
     .modifier(LibraryFilterGlassStyle(isProminent: isOn))
-  }
-
-  private struct IconOnlyLabel: ViewModifier {
-    let isOn: Bool
-    func body(content: Content) -> some View {
-      if isOn {
-        content.labelStyle(.iconOnly)
-      } else {
-        content.labelStyle(.titleAndIcon).modifier(PageMenuChevron())
-      }
-    }
   }
 
   /// Which part, and films or series, a pull-down each, with how many titles every choice
   /// leaves (Sasha, 2026-12-23). One with nothing to split is not there.
   @ViewBuilder
   private var narrowingMenus: some View {
-    if creditsResolved {
-      if departments.count > 1 {
-        narrowingMenu("Person_Department", symbol: "person", part: \.department,
-                      choices: departments, name: partTitle)
-      }
-      if hasBothKinds {
-        // Not «Все» beside «Все роли», and their number is the same one (Sasha, 2026-12-26).
-        narrowingMenu("Type", symbol: "movieclapper", part: \.kind, countsAll: false,
-                      choices: [nil, .movies, .series]) { kind in
-          (kind?.titleKey ?? "Search_Titles").localized
-        }
+    if departments.count > 1 {
+      narrowingMenu("Person_Department", symbol: "person", part: \.department,
+                    choices: departments, name: partTitle)
+    }
+    if hasBothKinds {
+      // Not «Все» beside «Все роли», and their number is the same one (Sasha, 2026-12-26).
+      narrowingMenu("Type", symbol: "movieclapper", part: \.kind, countsAll: false,
+                    choices: [nil, .movies, .series]) { kind in
+        (kind?.titleKey ?? "Search_Titles").localized
       }
     }
   }
