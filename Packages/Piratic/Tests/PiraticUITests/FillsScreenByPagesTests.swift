@@ -39,7 +39,7 @@ struct PageFillTests {
 @MainActor
 @Suite(.serialized)
 struct FillsScreenByPagesWindowTests {
-  @Observable final class Pages {
+  @MainActor @Observable final class Pages {
     var count = 5
     var phase = PaginationState.Phase.idle
     var asked = 0
