@@ -198,8 +198,6 @@ public struct TVUIKitMediaItem: Identifiable, Equatable {
   public var overPictureURL: URL?
   /// Set, the tile is a programme on a channel.
   public var broadcast: Broadcast?
-  /// The tile opens a group in a rail, under this heading: the day of a channel's guide.
-  public var groupHeading: String?
 
   /// What a programme's tile says over its picture, as the Mac's channel tile does.
   public struct Broadcast: Hashable, Sendable {
@@ -472,22 +470,40 @@ public struct TVUIKitMediaItemRail: UIViewControllerRepresentable {
     public var height: CGFloat
     public var spacing: CGFloat
     public var inset: CGFloat
+    /// Room for words on the card itself, under its picture: the tiles are programme cards
+    /// (`TVProgrammeCardCell`), and `height` is the whole card's.
+    public var textHeight: CGFloat
 
-    public init(height: CGFloat, spacing: CGFloat, inset: CGFloat) {
+    public init(height: CGFloat, spacing: CGFloat, inset: CGFloat, textHeight: CGFloat = 0) {
       self.height = height
       self.spacing = spacing
       self.inset = inset
+      self.textHeight = textHeight
+    }
+
+    /// A card is laid out with the room it grows into around it.
+    @MainActor
+    private var recipe: TVPageCellRecipe {
+      TVPageCellMetrics.cardRecipe(artWidth: ((height - textHeight) * 16 / 9).rounded(), height: height)
+    }
+
+    /// The row's height, and how much of it stands above the resting tiles.
+    @MainActor
+    public var room: (height: CGFloat, top: CGFloat) {
+      textHeight > 0 ? (recipe.itemSize.height, recipe.artInsets.top) : (height, 0)
     }
 
     @MainActor
     func section() -> NSCollectionLayoutSection {
-      let size = NSCollectionLayoutSize(widthDimension: .absolute((height * 16 / 9).rounded()),
-                                        heightDimension: .absolute(height))
+      let card = textHeight > 0 ? recipe : nil
+      let side = card?.artInsets.leading ?? 0
+      let size = NSCollectionLayoutSize(widthDimension: .absolute(card?.itemSize.width ?? (height * 16 / 9).rounded()),
+                                        heightDimension: .absolute(card?.itemSize.height ?? height))
       let group = NSCollectionLayoutGroup.horizontal(layoutSize: size,
                                                      subitems: [NSCollectionLayoutItem(layoutSize: size)])
       let section = NSCollectionLayoutSection(group: group)
-      section.interGroupSpacing = spacing
-      section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: inset, bottom: 0, trailing: inset)
+      section.interGroupSpacing = spacing - side * 2
+      section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: inset - side, bottom: 0, trailing: inset - side)
       return section
     }
   }
@@ -789,6 +805,7 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     view.delegate = self
     view.prefetchDataSource = self
     view.register(TVUIKitMediaItemCell.self, forCellWithReuseIdentifier: TVUIKitMediaItemCell.reuseID)
+    view.register(TVProgrammeCardCell.self, forCellWithReuseIdentifier: TVProgrammeCardCell.reuseID)
     view.register(TVUIKitSeasonCardCell.self, forCellWithReuseIdentifier: TVUIKitSeasonCardCell.reuseID)
     return view
   }()
@@ -841,60 +858,12 @@ public final class TVUIKitMediaItemRailController: UIViewController {
   /// loads on focus" question has measurements behind it rather than screenshots.
   public override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
-    syncHeadings()
     FocusLog.railGeometry(collectionView, section: "wide-rail")
     // `apply` comes before the view has a width, where the scroll to the entry is a no-op;
     // the first pass with one is where the rail can first stand on it.
     if !hasParkedOnEntry, entryItemID != nil, collectionView.bounds.width > 1 {
       hasParkedOnEntry = true
       scrollToEntry(animated: false)
-    }
-  }
-
-  /// `TVUIKitMediaItem.groupHeading`s, and the item each stands over.
-  private var headings: [(label: UILabel, index: Int)] = []
-
-  private func syncHeadings() {
-    let named = items.indices.filter { items[$0].groupHeading != nil }
-    guard !named.isEmpty || !headings.isEmpty else { return }
-    while headings.count > named.count { headings.removeLast().label.removeFromSuperview() }
-    while headings.count < named.count {
-      let label = UILabel()
-      label.adjustsFontForContentSizeCategory = true
-      label.font = .preferredFont(forTextStyle: .caption2)
-      label.textColor = .label
-      collectionView.addSubview(label)
-      headings.append((label, 0))
-    }
-    for (slot, index) in named.enumerated() {
-      headings[slot].index = index
-      headings[slot].label.text = items[index].groupHeading
-    }
-    // The frames of the items as they are now.
-    collectionView.layoutIfNeeded()
-    placeHeadings()
-  }
-
-  /// Each over the first tile of its group, clear of the room a focused picture grows into.
-  /// A group scrolled past the margin keeps its heading there until the next one pushes it out.
-  private func placeHeadings() {
-    guard !headings.isEmpty else { return }
-    let layout = collectionView.collectionViewLayout
-    let frames = headings.map { layout.layoutAttributesForItem(at: IndexPath(item: $0.index, section: 0))?.frame }
-    for (slot, heading) in headings.enumerated() {
-      guard let frame = frames[slot] else {
-        heading.label.isHidden = true
-        continue
-      }
-      let size = heading.label.intrinsicContentSize
-      var x = max(frame.minX, collectionView.contentOffset.x + contentInset)
-      if slot + 1 < frames.count, let next = frames[slot + 1] {
-        x = min(x, next.minX - TVHIGGrid.gutter - size.width)
-      }
-      heading.label.isHidden = false
-      heading.label.frame = CGRect(x: x, y: frame.minY - TVHIGGrid.focusRoom(cardHeight: frame.height)
-                                     - TVPageCellMetrics.stillTextGap - size.height,
-                                   width: size.width, height: size.height)
     }
   }
 
@@ -1026,7 +995,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     guard prefixMatches, collectionView.window != nil else {
       items = next
       reloadKeepingFocus()
-      syncHeadings()
       return
     }
     let changed = (0..<previous.count).compactMap { index -> IndexPath? in
@@ -1047,7 +1015,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
       guard let cell = collectionView.cellForItem(at: path) else { continue }
       configure(cell, at: path)
     }
-    syncHeadings()
   }
 
   private func reloadKeepingFocus() {
@@ -1154,7 +1121,6 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSourcePrefetching 
 
 extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollectionViewDelegate {
   public func scrollViewDidScroll(_ scrollView: UIScrollView) {
-    placeHeadings()
     guard reportsSeasonScroll, scrollView === collectionView else { return }
     PerfSignpost.noteSeasonScroll("rail")
   }
@@ -1187,10 +1153,10 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
       configure(cell, at: indexPath)
       return cell
     }
+    let drawsCards = (tileRun?.textHeight ?? 0) > 0
     let cell = collectionView.dequeueReusableCell(
-      withReuseIdentifier: TVUIKitMediaItemCell.reuseID,
-      for: indexPath
-    ) as! TVUIKitMediaItemCell
+      withReuseIdentifier: drawsCards ? TVProgrammeCardCell.reuseID : TVUIKitMediaItemCell.reuseID,
+      for: indexPath)
     configure(cell, at: indexPath)
     return cell
   }
@@ -1199,6 +1165,10 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
     guard items.indices.contains(indexPath.item) else { return }
     if let card = items[indexPath.item].seasonCard, let cell = cell as? TVUIKitSeasonCardCell {
       cell.configure(card, id: items[indexPath.item].id)
+      return
+    }
+    if let cell = cell as? TVProgrammeCardCell {
+      cell.configure(items[indexPath.item])
       return
     }
     guard let cell = cell as? TVUIKitMediaItemCell else { return }

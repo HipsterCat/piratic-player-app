@@ -260,8 +260,8 @@ final class TVChannelsUITests: XCTestCase {
                    "focus after the player: \(focusedDescription)")
   }
 
-  /// The live player's Schedule and Channels on the real guide, for the eye: the days over
-  /// the tiles, the names under them, Play on a channel in focus. The remote reaches a tile
+  /// The live player's Schedule and Channels on the real guide, for the eye: the names,
+  /// hours and days on the cards, Play on a channel in focus. The remote reaches a tile
   /// in each.
   func testLivePlayerTabsShots() throws {
     launch(realArt: true, extra: ["-PIRATICFixtureRealPlayer", "YES",
@@ -286,7 +286,7 @@ final class TVChannelsUITests: XCTestCase {
     XCTAssertTrue(tile.exists, "Down did not reach the schedule: \(focusedDescription)")
     for _ in 0..<4 { tap(.right) }
     try shoot("tabs-3-schedule-scrolled")
-    // The day in sight stays named: a heading at the margin through its whole day.
+    // Past midnight every card names its day.
     for step in 1...4 {
       for _ in 0..<5 {
         XCUIRemote.shared.press(.right)
