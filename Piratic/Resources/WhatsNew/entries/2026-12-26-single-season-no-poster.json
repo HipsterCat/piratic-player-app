@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-26",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "tv"
+  ],
+  "ru": [
+    "У сериала с одним вышедшим сезоном ряд серий начинается сразу с первой серии, без постера сезона"
+  ],
+  "en": [
+    "A series with one season out starts its episodes with the first one, without the season’s poster"
+  ]
+}
