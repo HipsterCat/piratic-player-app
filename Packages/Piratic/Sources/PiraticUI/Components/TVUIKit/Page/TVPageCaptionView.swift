@@ -139,6 +139,13 @@ final class TVPageCaptionView: UIView {
     resetToRest()
   }
 
+  /// The same scores with their marks in other colours: both styles are one size, so nothing
+  /// is laid out anew. Each line keeps the ink it has now.
+  func remark(titleFacts: [TVPageFact], facts: [TVPageFact]) {
+    if !titleFacts.isEmpty { title.attributedText = titleFacts.line(font: title.font, color: title.textColor) }
+    if !facts.isEmpty { detail.attributedText = facts.line(font: detail.font, color: detail.textColor) }
+  }
+
   /// Puts the caption in the state a focus update asks for, inside its animation coordinator:
   /// the title changes colour, the caption follows the cover down by `drop` (the room the
   /// cover grows into) or back up, and with `reveals` it fades in and out with the focus. A

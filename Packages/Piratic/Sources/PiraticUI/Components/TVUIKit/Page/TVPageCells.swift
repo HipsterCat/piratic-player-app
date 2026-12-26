@@ -52,6 +52,12 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   private var captionReveals = false
   /// The same for the badge in the corner.
   private var badgeReveals = false
+  /// The scores on the poster now, to draw again when their marks change colour with the focus.
+  private var shownTitleFacts: [TVPageFact] = []
+  private var shownDetailFacts: [TVPageFact] = []
+  private var shownBadgeFacts: [TVPageFact] = []
+  private var marks: TVPosterLook.Marks = .color
+  private var marksLookFocused = false
   /// The settings' sample is drawn as if focused, without the lockup's own growth.
   private var showsFocusedSample = false
   private var looksFocused: Bool { isFocused || showsFocusedSample }
@@ -139,6 +145,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
     watchedGlyph.isHidden = !card.isWatched
     applyBadge(for: card, look: look, always: showsRating)
+    marks = look.marks
+    marksLookFocused = false
+    setMarks(focused: looksFocused)
 
     drawnTile = nil
     plateTitle = card.title
@@ -173,11 +182,35 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     var look = look
     if always, look.badge == .none { (look.badge, look.badgeMoment) = (.star, .always) }
     let facts = look.badgeFacts(for: card)
+    shownBadgeFacts = facts
     ratingChip.show(facts)
     ratingChip.isHidden = facts.isEmpty
     badgeReveals = look.badgeMoment == .onFocus
     ratingChip.alpha = badgeReveals && !looksFocused ? 0 : 1
     if accessibilityValue == nil, !facts.isEmpty { accessibilityValue = facts.spoken }
+  }
+
+  /// `.colorOnFocus`: grey marks take their colours with the focus and give them back.
+  private func setMarks(focused: Bool) {
+    guard marks == .colorOnFocus, focused != marksLookFocused else { return }
+    marksLookFocused = focused
+    let style = marks.style(focused: focused)
+    captionView.remark(titleFacts: shownTitleFacts.marked(style), facts: shownDetailFacts.marked(style))
+    if !shownBadgeFacts.isEmpty { ratingChip.show(shownBadgeFacts.marked(style)) }
+  }
+
+  /// The change as a cross-fade beside the system's focus motion. Two posters at most take
+  /// part in a focus move, and one with no service's mark on it does nothing.
+  private func fadeMarks(focused: Bool) {
+    guard marks == .colorOnFocus, focused != marksLookFocused,
+          (shownTitleFacts + shownDetailFacts + shownBadgeFacts).contains(where: { $0.mark != nil }) else { return }
+    for view in [captionView, ratingChip] where !view.isHidden {
+      let fade = CATransition()
+      fade.type = .fade
+      fade.duration = 0.2
+      view.layer.add(fade, forKey: "marks")
+    }
+    setMarks(focused: focused)
   }
 
   /// Settings' sample: this poster as it looks with focus or without.
@@ -344,6 +377,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
                             titleFacts: [TVPageFact] = [], facts: [TVPageFact] = [], reveals: Bool = true) {
     self.caption = caption
     captionReveals = caption == .onFocus && reveals
+    shownTitleFacts = titleFacts
+    shownDetailFacts = facts
     placeCaption()
     switch caption {
     case .never:
@@ -391,6 +426,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
         "poster cell focus title=\(accessibilityLabel ?? "?") id=\(accessibilityIdentifier ?? "?") leafIsCell=\(leafIsSelf) posterUserInteraction=\(posterView.isUserInteractionEnabled) chain=\(PosterContextMenuLog.focusedChainDescription(startingFrom: context.nextFocusedView))"
       )
     }
+    fadeMarks(focused: focused)
     if !captionView.isHidden {
       captionView.setFocused(focused, drop: focusDrop, reveals: captionReveals, in: coordinator)
     }
@@ -431,6 +467,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     clear(posterView)
     captionView.resetToRest(reveals: captionReveals)
     if badgeReveals { ratingChip.alpha = 0 }
+    setMarks(focused: false)
   }
 
   override func prepareForReuse() {
@@ -442,6 +479,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     caption = .never
     captionReveals = false
     badgeReveals = false
+    marks = .color
+    marksLookFocused = false
+    (shownTitleFacts, shownDetailFacts, shownBadgeFacts) = ([], [], [])
     captionView.configure(title: nil, detail: nil, category: TVPageCellMetrics.contentSizeCategory)
     captionView.isHidden = true
     watchedGlyph.isHidden = true

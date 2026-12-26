@@ -1260,6 +1260,8 @@ final class TVSettingsCatalog {
                    kind: .choice(key: "tvPosterSources",
                                  values: MediaCardCoverScores.allCases.filter { $0 != .none }.map { $0.rawValue as NSString },
                                  label: { ($0 as? String).flatMap(MediaCardCoverScores.init(rawValue:))?.titleKey.localized })),
+            choice("TVPoster.marks", "TVPoster.marks.footer", key: "tvPosterMarks",
+                   TVPosterLook.Marks.self) { "TVPoster.marks.\($0.rawValue)" },
             TSKRow(title: "Sort by vote count".localized,
                    description: "Larger audience first under the poster.".localized,
                    kind: .toggle(key: "cardSortRatingsByVotes")),
@@ -2965,6 +2967,7 @@ final class TVSettingsCatalog {
     }
     bindLook("tvPosterCaption", TVPosterLook.captionKey) { $0.caption.rawValue }
     bindLook("tvPosterCaptionMoment", TVPosterLook.captionMomentKey) { $0.captionMoment.rawValue }
+    bindLook("tvPosterMarks", TVPosterLook.marksKey) { $0.marks.rawValue }
     bindLook("tvPosterBadge", TVPosterLook.badgeKey) { $0.badge.rawValue }
     bindLook("tvPosterBadgeMoment", TVPosterLook.badgeMomentKey) { $0.badgeMoment.rawValue }
     store.bind("tvPosterSources",

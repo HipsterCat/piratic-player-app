@@ -26,6 +26,21 @@ final class TVPosterLookTests: XCTestCase {
     XCTAssertEqual(sources(TVPosterLook(sources: .kinopoisk), scores), [.myAnimeList])
   }
 
+  func testMarksFollowTheAppUntilChosenHere() throws {
+    let name = "TVPosterLookTests.marks"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    defaults.removePersistentDomain(forName: name)
+    defer { defaults.removePersistentDomain(forName: name) }
+    XCTAssertEqual(TVPosterLook.stored(in: defaults).marks, .color)
+    defaults.set("monochrome", forKey: MediaScoreStyle.storageKey)
+    XCTAssertEqual(TVPosterLook.stored(in: defaults).marks, .monochrome)
+    defaults.set("colorOnFocus", forKey: TVPosterLook.marksKey)
+    let marks = TVPosterLook.stored(in: defaults).marks
+    XCTAssertEqual(marks, .colorOnFocus)
+    XCTAssertEqual(marks.style(focused: false), .monochrome)
+    XCTAssertEqual(marks.style(focused: true), .color)
+  }
+
   func testStoredChoices() throws {
     let name = "TVPosterLookTests"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

@@ -30,11 +30,29 @@ public struct TVPosterLook: Equatable, Sendable {
     public var id: String { rawValue }
   }
 
+  /// The services' marks beside the scores.
+  public enum Marks: String, CaseIterable, Identifiable, Sendable {
+    case color
+    /// Grey at rest, in their colours on the focused poster (Sasha, 2026-12-26).
+    case colorOnFocus
+    case monochrome
+    public var id: String { rawValue }
+
+    func style(focused: Bool) -> MediaScoreStyle {
+      switch self {
+      case .color: .color
+      case .colorOnFocus: focused ? .color : .monochrome
+      case .monochrome: .monochrome
+      }
+    }
+  }
+
   // Under `card.`, so they follow the viewer through iCloud to their other Apple TV.
   public static let captionKey = "card.tvCaption"
   public static let captionMomentKey = "card.tvCaptionMoment"
   public static let badgeKey = "card.tvBadge"
   public static let badgeMomentKey = "card.tvBadgeMoment"
+  public static let marksKey = "card.tvMarks"
 
   /// Posted on the main thread after any part of the look changed.
   public static let didChange = Notification.Name("piratic.tvPosterLook")
@@ -48,19 +66,20 @@ public struct TVPosterLook: Equatable, Sendable {
   public var sources: MediaCardCoverScores
   /// The most voted first, else IMDb before Kinopoisk.
   public var sortsByVotes: Bool
-  public var markStyle: MediaScoreStyle
+  /// Until it is chosen here, the app's own choice for the marks (`MediaScoreStyle`).
+  public var marks: Marks
 
   public init(caption: Caption = .title, captionMoment: Moment = .onFocus,
               badge: Badge = .none, badgeMoment: Moment = .onFocus,
               sources: MediaCardCoverScores = .both, sortsByVotes: Bool = true,
-              markStyle: MediaScoreStyle = .color) {
+              marks: Marks = .color) {
     self.caption = caption
     self.captionMoment = captionMoment
     self.badge = badge
     self.badgeMoment = badgeMoment
     self.sources = sources == .none ? .both : sources
     self.sortsByVotes = sortsByVotes
-    self.markStyle = markStyle
+    self.marks = marks
   }
 
   @MainActor
@@ -81,7 +100,7 @@ public struct TVPosterLook: Equatable, Sendable {
       sources: MediaCardCoverScores(imdb: bool(Card.showIMDbRatingKey, Card.defaultShowIMDbRating),
                                     kinopoisk: bool(Card.showKinopoiskRatingKey, Card.defaultShowKinopoiskRating)),
       sortsByVotes: bool(Card.sortRatingsByVotesKey, Card.defaultSortRatingsByVotes),
-      markStyle: value(MediaScoreStyle.storageKey, .color))
+      marks: value(marksKey, value(MediaScoreStyle.storageKey, MediaScoreStyle.color) == .color ? .color : .monochrome))
   }
 
   /// The scores a poster shows, two at most: the chosen services', and TMDB's where one of
