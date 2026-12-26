@@ -13,6 +13,7 @@
 //
 
 import Foundation
+import Combine
 import PiraticMetadata
 import OSLog
 import KinoPubBackend
@@ -31,8 +32,8 @@ struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
   var removed = false
   /// The device (`CloudDevice.id`) that kept it from a Кинопаб account it left
   /// (`KinoPubKeptLibrary`); nil for a bookmark made here. Another device still signed in
-  /// to that account has the title in its folders: it neither shows it among «Не на
-  /// Кинопабе» nor moves it back into kino.pub, which would take it off this one's list.
+  /// to that account has the title in its folders: it neither lists it a second time nor
+  /// moves it back into kino.pub, which would take it off this one's list.
   var keptBy: String?
 
   var id: Int { itemID }
@@ -81,11 +82,16 @@ struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
 @MainActor
 final class LocalBookmarkStore: ObservableObject {
 
-  static let shared = LocalBookmarkStore()
+  static let shared: LocalBookmarkStore = {
+#if DEBUG && (os(tvOS) || os(iOS))
+    if LibraryFixture.isActive { return LibraryFixture.makeLocalBookmarks() }
+#endif
+    return LocalBookmarkStore()
+  }()
 
   /// What membership calls the local list, so `isBookmarked` and the hero's filled glyph
   /// work the same as for a kino.pub folder. kino.pub's folder ids start at 1.
-  static let folderID = 0
+  nonisolated static let folderID = 0
 
   /// Every title ever touched here, removed ones as tombstones.
   @Published private(set) var records: [Int: LocalBookmark] = [:] {
@@ -103,7 +109,7 @@ final class LocalBookmarkStore: ObservableObject {
     records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }
   }
 
-  /// The list as a device signed in to kino.pub shows it («Не на Кинопабе») and moves into
+  /// The list as a device signed in to kino.pub shows it (`LocalBookmarkHome`) and moves into
   /// kino.pub: without the titles another device kept from an account it left.
   var bookmarksWhileSignedIn: [LocalBookmark] {
     let me = deviceID
@@ -250,9 +256,63 @@ final class LocalBookmarkStore: ObservableObject {
   }
 }
 
+/// Where the device's own bookmarks are listed while kino.pub is connected: in the viewer's
+/// «Закладки», ahead of kino.pub's titles. To the viewer it is one folder, whichever base a
+/// title is from; «Не на Кинопабе» was a place of its own (Sasha, 2026-12-26: «это одна
+/// папка», the films there wait for their release).
+@MainActor
+enum LocalBookmarkHome {
+  /// The folder a press of Bookmarks files into, or the account's only one. Nil when there is
+  /// neither: the device's list is then a «Закладки» of its own (`LocalBookmarkStore.folderID`).
+  static func folder(in folders: [Bookmark]) -> Bookmark? {
+    BookmarkQuickAdd.defaultFolder(in: folders) ?? (folders.count == 1 ? folders.first : nil)
+  }
+
+  static func holds(_ folderID: Int) -> Bool {
+    folder(in: BookmarkFoldersStore.shared.folders)?.id == folderID
+  }
+
+  /// What the folder with the device's bookmarks is called.
+  static var title: String {
+    folder(in: BookmarkFoldersStore.shared.folders)?.title ?? BookmarkQuickAdd.defaultFolderTitle
+  }
+
+  /// The device's bookmarks as the items their pages open with.
+  static var items: [MediaItem] {
+    LocalBookmarkStore.shared.bookmarksWhileSignedIn.compactMap { LocalBookmarksView.item(for: $0) }
+  }
+
+  /// The TMDB page of a device's bookmark; nil for a title of kino.pub's.
+  static func route(for itemID: Int) -> Route? {
+    guard ExternalTitle(itemID: itemID) != nil,
+          let bookmark = LocalBookmarkStore.shared.records[itemID],
+          let item = LocalBookmarksView.item(for: bookmark) else { return nil }
+    return .details(item)
+  }
+
+  /// The card menu of a device's bookmark; nil for a title of kino.pub's.
+  static func menuEntries(for card: MediaCard, menu: MediaCardMenuCoordinator,
+                          pushRoute: @escaping (Route) -> Void,
+                          openURL: @escaping (URL) -> Void) -> [MediaCardContextEntry]? {
+    guard let route = route(for: card.itemID) else { return nil }
+    return MediaCardContextMenus.externalEntries(for: card, menu: menu, onGoToTitle: { pushRoute(route) },
+                                                 openURL: openURL, pushRoute: pushRoute)
+  }
+
+  /// Whether the folder has anything to list, kino.pub's or the device's.
+  static func isFilled(_ folder: Bookmark) -> Bool {
+    folder.count != "0" || count(of: folder) > 0
+  }
+
+  /// How many titles the folder lists: kino.pub's own number and the device's bookmarks in it.
+  static func count(of folder: Bookmark) -> Int {
+    (Int(folder.count) ?? 0) + (holds(folder.id) ? LocalBookmarkStore.shared.bookmarksWhileSignedIn.count : 0)
+  }
+}
+
 /// The local bookmarks kino.pub has after all, moved into its «Закладки». A TMDB title
-/// bookmarked before kino.pub carried it (or before the worker matched it) stayed in
-/// «Не на Кинопабе» for good, and its card opened the TMDB page with «Где смотреть»
+/// bookmarked before kino.pub carried it (or before the worker matched it) stayed on the
+/// device for good, and its card opened the TMDB page with «Где смотреть»
 /// instead of kino.pub's (Sasha, 2026-12-09: «Купертино», «Trust Me, I'm a Doctor»).
 /// The worker's catalogue (`/v1/title?tmdb=`) says which; a title kino.pub already keeps
 /// in any folder just leaves the local list, the rest go into the default folder first.
@@ -260,6 +320,9 @@ final class LocalBookmarkStore: ObservableObject {
 enum LocalBookmarkPromotion {
   private static var running = false
   private static var lastRun: Date?
+  /// Titles went over to kino.pub: a list on screen fetches them, or they would be missing
+  /// from it until it is opened again.
+  static let didMove = PassthroughSubject<Void, Never>()
   /// A sidebar sync can come every two minutes; the worker's answers are kept six hours.
   static let interval: TimeInterval = 10 * 60
 
@@ -280,11 +343,15 @@ enum LocalBookmarkPromotion {
   static func run(force: Bool = false, store: LocalBookmarkStore = .shared,
                   services: BookmarkQuickAdd.Services = .app) async {
     guard !running else { return }
+#if DEBUG && (os(tvOS) || os(iOS))
+    if LibraryFixture.isActive { return }
+#endif
     if !force, let lastRun, Date().timeIntervalSince(lastRun) < interval { return }
     let bookmarks = store.bookmarksWhileSignedIn
     guard !bookmarks.isEmpty else { return }
     running = true
     defer { running = false; lastRun = Date() }
+    var moved = false
     let matched = await kinoPubIDs(for: bookmarks)
     for bookmark in bookmarks {
       guard let kinopubID = matched[bookmark.itemID], store.contains(bookmark.itemID) else { continue }
@@ -303,11 +370,13 @@ enum LocalBookmarkPromotion {
           services.contentStore.invalidateBookmarkMembership()
         }
         store.promote(bookmark.itemID)
+        moved = true
         log.info("local bookmark \(bookmark.itemID, privacy: .public) → kino.pub \(kinopubID, privacy: .public) held=\(held.count, privacy: .public)")
       } catch {
         log.error("local bookmark \(bookmark.itemID, privacy: .public) → kino.pub \(kinopubID, privacy: .public) failed: \(String(describing: error), privacy: .public)")
       }
     }
+    if moved { didMove.send() }
   }
 
   /// The viewer's «Закладки», made in the system language when the account has none

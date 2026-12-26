@@ -6,7 +6,7 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 ## Menu
 
-- Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, «Не на Кинопабе», Загружено,
+- Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, Загружено,
   История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» waits in Edit), Сервисы. No «Коллекции»
   section: «New Folder» is in Библиотека's header (Sasha, 2026-12-26). Rows carry the service's own mark.
 - iPad with one bookmark folder: «Закладки» is that folder under its name, and «Коллекции» does not repeat it.
@@ -23,10 +23,12 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   menu keeps it and its page offers to connect); the others need no account.
 - Apple TV's sidebar is one list without section headers: Поиск, Главная, Моё, Сериалы, Фильмы, ТВ,
   Весь каталог and Подборки when ticked, Настройки, a divider, the services, a divider, the genres (Аниме first). Подписки, История,
-  Закладки, the folders and «Не на Кинопабе» are sections inside Моё (Sasha, 2026-12-25).
+  Закладки and the folders are sections inside Моё (Sasha, 2026-12-25).
 - Inside Моё on Apple TV there are as many rows of bookmarks as folders, each with the bookmark symbol
   and the folder's name, and no «Все закладки» beside them; without a folder the one row is «Закладки»
-  (Sasha, 2026-12-26). «Не на Кинопабе» stays its own row while it has anything.
+  (Sasha, 2026-12-26). A bookmarked title Кинопаб lacks is in
+  «Закладки» with the rest, first in the list; «Не на Кинопабе» is no place of its own
+  (Sasha, 2026-12-26: «это одна папка»).
   The list lines up with the collapsed menu above it: symbols centred on the screen's side inset, titles
   under the menu's title, as in the TV app's Library (Sasha, 2026-12-26).
 - Catalogue order: Сериалы, Фильмы, ТВ, then the rest. Library: Загружено stands above История.

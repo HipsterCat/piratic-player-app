@@ -505,12 +505,15 @@ struct LibraryShellView: View {
       MediaCardsListView(
         cards: catalog.cards,
         onLoadMoreContent: { card in catalog.loadMoreContent(after: card) },
-        navigationLinkProvider: { card in Route.detailsById(card.itemID) },
+        navigationLinkProvider: { card in LocalBookmarkHome.route(for: card.itemID) ?? Route.detailsById(card.itemID) },
         onPlay: { card in
           cardMenu.play(card, navigation: navigationState)
         },
         contextMenuProvider: { card in
-          MediaCardContextMenus.entries(
+          LocalBookmarkHome.menuEntries(for: card, menu: cardMenu,
+                                        pushRoute: { navigationState.push($0) },
+                                        openURL: { openURL($0) })
+          ?? MediaCardContextMenus.entries(
             for: card,
             surface: .shelf,
             menu: cardMenu,
@@ -920,7 +923,9 @@ private final class LibrarySidebarController: UITableViewController {
                           contextMenuConfigurationForRowAt indexPath: IndexPath,
                           point: CGPoint) -> UIContextMenuConfiguration? {
     guard rows.indices.contains(indexPath.row),
-          case .folder(let id) = rows[indexPath.row].section else { return nil }
+          case .folder(let id) = rows[indexPath.row].section,
+          // The device's own row is not a folder to rename.
+          rows[indexPath.row].section != .localBookmarks else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       UIMenu(children: [
         UIAction(title: "Rename".localized, image: UIImage(systemName: "pencil")) { _ in

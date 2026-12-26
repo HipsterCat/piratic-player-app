@@ -1338,7 +1338,7 @@ enum TVSearchFilters {
     switch section {
     case .watchlist:
       return controlChips(catalog: catalog, includeType: false, showsTitle: false)
-    case .folder:
+    case .folder where section != .localBookmarks:
       return folderActionChips() + controlChips(catalog: catalog, includeType: true, showsTitle: false)
     default:
       return controlChips(catalog: catalog, includeType: true, showsTitle: false)

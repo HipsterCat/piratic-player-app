@@ -24,9 +24,10 @@ enum LibrarySection: Hashable, Codable {
   case history
   case downloads
   case folder(Int)
-  /// What is bookmarked while Кинопаб is connected but Кинопаб lacks: the device's own list
-  /// (Apple TV, under the folders; there only while it has something).
-  case notOnKinopub
+
+  /// The device's own bookmarks as a «Закладки» row beside the account's folders: only when
+  /// none of those is the one that lists them (`LocalBookmarkHome.folder`).
+  static let localBookmarks = LibrarySection.folder(LocalBookmarkStore.folderID)
 
   /// Fixed rows above the folders, in sidebar order. History is not here — it sits
   /// under the folders. Downloads stays behind `FeatureFlags.downloadsEnabled`.
@@ -50,7 +51,7 @@ enum LibrarySection: Hashable, Codable {
     case .allBookmarks: return "bookmark.fill"
     case .history: return "clock.fill"
     case .downloads: return "arrow.down.to.line"
-    case .folder, .notOnKinopub: return nil
+    case .folder: return nil
     }
   }
 
@@ -63,7 +64,6 @@ enum LibrarySection: Hashable, Codable {
     case .allBookmarks: return "Library_AllBookmarks".localized
     case .history: return "History".localized
     case .downloads: return "Downloaded".localized
-    case .notOnKinopub: return "LocalBookmarks_NotOnKinopub".localized
     case .folder: return nil
     }
   }
@@ -72,7 +72,7 @@ enum LibrarySection: Hashable, Codable {
   /// would be noise. Continue / History / Downloads keep the normal bookmark glyph.
   var hidesCardBookmarkSymbol: Bool {
     switch self {
-    case .watchlist, .allBookmarks, .folder, .notOnKinopub: return true
+    case .watchlist, .allBookmarks, .folder: return true
     case .unwatched, .history, .downloads: return false
     }
   }
@@ -81,7 +81,7 @@ enum LibrarySection: Hashable, Codable {
   var listsStills: Bool {
     switch self {
     case .unwatched, .history: return true
-    case .watchlist, .allBookmarks, .folder, .notOnKinopub, .downloads: return false
+    case .watchlist, .allBookmarks, .folder, .downloads: return false
     }
   }
 
@@ -93,7 +93,7 @@ enum LibrarySection: Hashable, Codable {
     case .unwatched: return .unfinishedSerials
     case .allBookmarks: return .allBookmarks
     case .history: return .history
-    case .downloads, .notOnKinopub: return nil
+    case .downloads, .localBookmarks: return nil
     case .folder(let id): return .folder(id)
     }
   }
@@ -102,8 +102,9 @@ enum LibrarySection: Hashable, Codable {
   /// answer in one shot.
   var isPaginated: Bool {
     switch self {
+    case .localBookmarks: return false
     case .history, .folder, .allBookmarks: return true
-    case .watchlist, .unwatched, .downloads, .notOnKinopub: return false
+    case .watchlist, .unwatched, .downloads: return false
     }
   }
 
@@ -122,7 +123,6 @@ enum LibrarySection: Hashable, Codable {
     case .allBookmarks: return "allBookmarks"
     case .history: return "history"
     case .downloads: return "downloads"
-    case .notOnKinopub: return "notOnKinopub"
     case .folder(let id): return "folder:\(id)"
     }
   }
@@ -134,7 +134,8 @@ enum LibrarySection: Hashable, Codable {
     case "allBookmarks": self = .allBookmarks
     case "history": self = .history
     case "downloads": self = .downloads
-    case "notOnKinopub": self = .notOnKinopub
+    // The row «Не на Кинопабе» was until 2026-12-26.
+    case "notOnKinopub": self = .localBookmarks
     default:
       guard persistenceID.hasPrefix("folder:"),
             let id = Int(persistenceID.dropFirst("folder:".count)) else { return nil }
@@ -175,7 +176,7 @@ struct LibraryPaneEmpty: Equatable {
       return LibraryPaneEmpty(titleKey: "No History",
                               systemImage: symbol,
                               messageKey: "Library_EmptyHistoryMessage")
-    case .allBookmarks, .notOnKinopub:
+    case .allBookmarks, .localBookmarks:
       return LibraryPaneEmpty(titleKey: "No Bookmarks",
                               systemImage: symbol,
                               messageKey: "Library_EmptyBookmarksMessage")

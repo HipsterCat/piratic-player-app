@@ -53,10 +53,13 @@ struct BookmarksView: View {
     MediaRowsView(
       rows: catalog.rows,
       navigationLinkProvider: { card in
-        BookmarksRoutes.detailsById(card.id)
+        LocalBookmarkHome.route(for: card.itemID) ?? BookmarksRoutes.detailsById(card.id)
       },
       contextMenuProvider: { card, surface in
-        MediaCardContextMenus.entries(
+        LocalBookmarkHome.menuEntries(for: card, menu: cardMenu,
+                                      pushRoute: { navigationState.push($0) },
+                                      openURL: { openURL($0) })
+        ?? MediaCardContextMenus.entries(
           for: card,
           surface: surface,
           menu: cardMenu,

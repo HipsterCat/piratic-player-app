@@ -33,6 +33,24 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(LibraryModel.bookmarkRows([folder(2), folder(1)]), [.folder(2), .folder(1)])
   }
 
+  /// What Кинопаб lacks is in «Закладки», not in a row of its own.
+  @MainActor
+  func testTheDevicesBookmarksAreInAFolder() {
+    func folder(_ id: Int, _ title: String) -> Bookmark {
+      Bookmark(id: id, title: title, views: 0, count: "1", created: id, updated: id)
+    }
+    let later = folder(1, "Потом"), main = folder(2, "Закладки"), kids = folder(3, "Детям")
+    XCTAssertEqual(LocalBookmarkHome.folder(in: [later, main])?.id, 2)
+    XCTAssertEqual(LocalBookmarkHome.folder(in: [later])?.id, 1, "the only folder is the bookmarks")
+    XCTAssertNil(LocalBookmarkHome.folder(in: [later, kids]))
+    XCTAssertEqual(LibraryModel.bookmarkRows([], hasLocalBookmarks: true), [.allBookmarks])
+    XCTAssertEqual(LibraryModel.bookmarkRows([later, main], hasLocalBookmarks: true), [.folder(1), .folder(2)])
+    XCTAssertEqual(LibraryModel.bookmarkRows([later, kids], hasLocalBookmarks: true),
+                   [.localBookmarks, .folder(1), .folder(3)])
+    XCTAssertEqual(LibrarySection(persistenceID: "notOnKinopub"), .localBookmarks,
+                   "a launch that remembers the old row opens the list")
+  }
+
 #if os(tvOS)
   /// A folder made, a second one, then both deleted: the selection stays on the row of
   /// bookmarks, never on a row that is gone.

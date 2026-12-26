@@ -195,7 +195,7 @@ class PersonalLibraryCatalog: ObservableObject {
   private func fetchFolders() async -> [Bookmark] {
     let all = await BookmarkFoldersStore.shared.refreshIfStale(using: contentService)
     let fetched = all
-      .filter { $0.count != "0" }
+      .filter { LocalBookmarkHome.isFilled($0) }
       .recentlyUpdatedFirst()
     // Failure inside reload keeps the previous store list — still something to paint.
     foldersFetchFailed = false

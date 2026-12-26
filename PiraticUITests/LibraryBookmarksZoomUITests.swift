@@ -16,6 +16,26 @@ final class LibraryBookmarksZoomUITests: XCTestCase {
     continueAfterFailure = false
   }
 
+  /// Titles Кинопаб lacks are among the bookmarks, not in a place of their own: iPhone's
+  /// «Моё», iPad's «Закладки».
+  @MainActor func testTitlesKinopubLacksAreAmongTheBookmarks() {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES",
+                            "-PIRATICLibraryFixtureFolders", "1", "-PIRATICLibraryFixtureLocalBookmarks", "3",
+                            "-PIRATICInitialTab", UIDevice.current.userInterfaceIdiom == .pad ? "bookmarks" : "library",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let waiting = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Мстители'")).firstMatch
+    XCTAssertTrue(waiting.waitForExistence(timeout: 20), "the device's bookmark is not in the grid")
+    let listed = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Guardians' OR label CONTAINS 'Стражи'")).firstMatch
+    XCTAssertTrue(listed.waitForExistence(timeout: 10), "Кинопаб's own titles are not after it")
+    XCTAssertFalse(app.staticTexts["Не на Кинопабе"].exists)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "bookmarks"
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
   @MainActor func testBookmarkPosterOpensTitleAndBackReturns() {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES",

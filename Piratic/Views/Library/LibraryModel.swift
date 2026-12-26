@@ -21,8 +21,8 @@ final class LibraryModel: ObservableObject {
   /// Library always has a selection; `.watchlist` is the product default when there
   /// is nothing remembered or the remembered folder is gone.
   @Published var selection: LibrarySection = .watchlist
-  /// Whether «Не на Кинопабе» has anything to list (`LibrarySection.notOnKinopub`).
-  @Published private(set) var showsNotOnKinopub = false
+  /// How many bookmarks the device itself keeps: part of «Закладки» and of its number.
+  @Published private(set) var localBookmarkCount = 0
   @Published private(set) var foldersFailed = false
   @Published private(set) var foldersError: Error?
 
@@ -77,6 +77,7 @@ final class LibraryModel: ObservableObject {
     if isGuest, !Self.guestSections.contains(selection) {
       selection = .allBookmarks
     }
+    localBookmarkCount = currentLocalBookmarkCount
 #if os(tvOS)
     if !isGuest {
       // The folders of the last visit, so the row of bookmarks opens under its own name
@@ -90,32 +91,62 @@ final class LibraryModel: ObservableObject {
         .sink { [weak self] in self?.showFolders($0.recentlyUpdatedFirst()) }
         .store(in: &bag)
     }
-    LocalBookmarkStore.shared.$hasBookmarks
+#endif
+    LocalBookmarkStore.shared.$records
+      .dropFirst()
       .receive(on: RunLoop.main)
-      .sink { [weak self] any in
-        guard let self, !self.isGuest else { return }
-        self.showsNotOnKinopub = any
-        if !any, self.selection == .notOnKinopub { self.selection = .watchlist }
-      }
+      .sink { [weak self] _ in self?.localBookmarksChanged() }
       .store(in: &bag)
+  }
+
+  private var currentLocalBookmarkCount: Int {
+    let store = LocalBookmarkStore.shared
+    return isGuest ? store.bookmarks.count : store.bookmarksWhileSignedIn.count
+  }
+
+  private func localBookmarksChanged() {
+    let count = currentLocalBookmarkCount
+    guard count != localBookmarkCount else { return }
+#if os(tvOS)
+    let before = bookmarkRows
+    localBookmarkCount = count
+    if !isGuest { keepSelectionOnBookmarkRows(was: before) }
+#else
+    localBookmarkCount = count
 #endif
   }
 
   // MARK: - Sidebar contents
 
   /// Every row the Apple TV sidebar draws: Подписки, Продолжить, the bookmark folders,
-  /// «Не на Кинопабе» while there is any, История at the bottom.
+  /// История at the bottom.
   var sections: [LibrarySection] {
     if isGuest { return Self.guestSections }
-    return LibrarySection.leadingFixed.filter { $0 != .allBookmarks } + Self.bookmarkRows(folders)
-      + (showsNotOnKinopub ? [.notOnKinopub] : []) + LibrarySection.trailingFixed
+    return LibrarySection.leadingFixed.filter { $0 != .allBookmarks } + bookmarkRows
+      + LibrarySection.trailingFixed
+  }
+
+  private var bookmarkRows: [LibrarySection] {
+    Self.bookmarkRows(folders, hasLocalBookmarks: localBookmarkCount > 0)
   }
 
   /// As many rows of bookmarks as there are folders: «Все закладки» above a single folder
   /// was the same list twice (Sasha, 2026-12-26: «когда две папки то две»). Without a folder
-  /// the one row is the empty «Закладки».
-  static func bookmarkRows(_ folders: [Bookmark]) -> [LibrarySection] {
-    folders.isEmpty ? [.allBookmarks] : folders.map { .folder($0.id) }
+  /// the one row is «Закладки». The device's own bookmarks are in one of the folders; only
+  /// among several, none of them «Закладки», do they need that row beside them.
+  static func bookmarkRows(_ folders: [Bookmark], hasLocalBookmarks: Bool = false) -> [LibrarySection] {
+    guard !folders.isEmpty else { return [.allBookmarks] }
+    let needsOwnRow = hasLocalBookmarks && LocalBookmarkHome.folder(in: folders) == nil
+    return (needsOwnRow ? [.localBookmarks] : []) + folders.map { .folder($0.id) }
+  }
+
+  /// The device's bookmarks among this section's titles.
+  private func localCount(in section: LibrarySection) -> Int {
+    switch section {
+    case .allBookmarks, .localBookmarks: return localBookmarkCount
+    case .folder(let id): return LocalBookmarkHome.folder(in: folders)?.id == id ? localBookmarkCount : 0
+    case .watchlist, .unwatched, .history, .downloads: return 0
+    }
   }
 
   /// The row's symbol on Apple TV, where every folder has the bookmark.
@@ -140,15 +171,14 @@ final class LibraryModel: ObservableObject {
   /// their own fetch, and a first-page length would be a lie.
   func count(for section: LibrarySection) -> String? {
     switch section {
+    case .localBookmarks:
+      return localBookmarkCount > 0 ? "\(localBookmarkCount)" : nil
     case .folder(let id):
       guard let value = folders.first(where: { $0.id == id })?.count, !value.isEmpty else { return nil }
-      return value
-    case .allBookmarks where isGuest, .notOnKinopub:
-      let total = LocalBookmarkStore.shared.bookmarks.count
-      return total > 0 ? "\(total)" : nil
+      return Int(value).map { "\($0 + localCount(in: section))" } ?? value
     case .allBookmarks:
-      guard !folders.isEmpty else { return nil }
-      return "\(folders.compactMap { Int($0.count) }.reduce(0, +))"
+      guard !folders.isEmpty else { return localBookmarkCount > 0 ? "\(localBookmarkCount)" : nil }
+      return "\(folders.compactMap { Int($0.count) }.reduce(localBookmarkCount, +))"
     case .watchlist, .unwatched, .history, .downloads:
       return nil
     }
@@ -166,9 +196,9 @@ final class LibraryModel: ObservableObject {
       let value = count(for: section)
       return (value?.isEmpty == false) ? value : (cards.isEmpty ? nil : "\(cards.count)")
     case .allBookmarks:
-      let total = folders.compactMap { Int($0.count) }.reduce(0, +)
+      let total = folders.compactMap { Int($0.count) }.reduce(localBookmarkCount, +)
       return total > 0 ? "\(total)" : (cards.isEmpty ? nil : "\(cards.count)")
-    case .unwatched, .history, .downloads, .notOnKinopub:
+    case .unwatched, .history, .downloads:
       return cards.isEmpty ? nil : "\(cards.count)"
     }
   }
@@ -179,11 +209,11 @@ final class LibraryModel: ObservableObject {
   /// keep their own day name. A narrowed grid counts what it shows, not the folder.
   func headerTitle(for section: LibrarySection, cards: [MediaCard], isFiltered: Bool = false) -> String {
     switch section {
-    case .folder where isFiltered, .allBookmarks where isFiltered, .notOnKinopub where isFiltered:
+    case .folder where isFiltered, .allBookmarks where isFiltered:
       return cards.isEmpty ? title(for: section) : TotalCountText(cards.count).formatted()
     case .unwatched:
       return cards.isEmpty ? title(for: section) : UnfinishedCountText(cards.count).formatted()
-    case .folder, .allBookmarks, .notOnKinopub:
+    case .folder, .allBookmarks:
       guard let raw = headerCount(for: section, cards: cards), let count = Int(raw) else {
         return title(for: section)
       }
@@ -230,7 +260,7 @@ final class LibraryModel: ObservableObject {
 
   private func showFolders(_ latest: [Bookmark]) {
 #if os(tvOS)
-    let before = Self.bookmarkRows(folders)
+    let before = bookmarkRows
     folders = latest
     keepSelectionOnBookmarkRows(was: before)
 #else
@@ -243,10 +273,15 @@ final class LibraryModel: ObservableObject {
   /// remote stays where it was: a deleted folder to its neighbour, the last one to
   /// «Закладки», «Закладки» to the first folder made.
   private func keepSelectionOnBookmarkRows(was before: [LibrarySection]) {
-    let rows = Self.bookmarkRows(folders)
+    let rows = bookmarkRows
     switch selection {
     case .allBookmarks, .folder:
       guard !rows.contains(selection) else { return }
+      // The device's own row is gone because its titles are in a folder now: go with them.
+      if selection == .localBookmarks {
+        selection = LocalBookmarkHome.folder(in: folders).map { .folder($0.id) } ?? rows[0]
+        return
+      }
       // A folder remembered from the last launch, before any list is known: it may be there.
       if case .folder = selection, folders.isEmpty, !before.contains(selection) { return }
       selection = rows[min(before.firstIndex(of: selection) ?? 0, rows.count - 1)]
@@ -258,7 +293,7 @@ final class LibraryModel: ObservableObject {
   /// A remembered folder can be deleted from another device between launches; fall
   /// back to the default rather than showing a section that no longer exists.
   private func validateSelection() {
-    guard case .folder(let id) = selection else { return }
+    guard case .folder(let id) = selection, selection != .localBookmarks else { return }
     guard !folders.isEmpty || !foldersFailed else { return }
     if folders.contains(where: { $0.id == id }) == false {
       selection = .watchlist
