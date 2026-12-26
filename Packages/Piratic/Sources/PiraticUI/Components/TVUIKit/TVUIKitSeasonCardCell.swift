@@ -33,10 +33,6 @@ final class TVUIKitSeasonCardCell: UICollectionViewCell {
   private var loadingFor: TVUIKitMediaItem.SeasonCard?
   private var drawnSize: CGSize = .zero
 
-  var tileAlpha: CGFloat = 1 {
-    didSet { contentView.alpha = tileAlpha }
-  }
-
   override init(frame: CGRect) {
     super.init(frame: frame)
     clipsToBounds = false
@@ -169,7 +165,6 @@ final class TVUIKitSeasonCardCell: UICollectionViewCell {
       $0.removeFromSuperview()
     }
     plateStack.isHidden = true
-    tileAlpha = 1
   }
 }
 #endif
