@@ -48,6 +48,12 @@ extension Color {
 #endif
     }
 
+    /// A capsule raised off the page by its shadow: white, dark grey in the dark. Opaque, or
+    /// the shadow would show through it.
+    public static func raisedCapsule(_ colorScheme: ColorScheme) -> Color {
+      colorScheme == .dark ? Color(white: 0.2) : .white
+    }
+
     /// Chrome that sits on the page: chips, pickers, info panels.
     public static let selectionBackground = Color.primary.opacity(0.14)
 

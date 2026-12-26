@@ -650,7 +650,7 @@ final class TVPageChipView: UIView {
     let height = ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight)
     let key = "\(name)@\(height)"
     if let drawn = pictures[key] { return drawn }
-    guard let source = UIImage(named: name), source.size.height > 0 else { return nil }
+    guard let source = UIImage(named: name) ?? ProviderMark.uiImage(named: name), source.size.height > 0 else { return nil }
     let size = CGSize(width: ceil(source.size.width * height / source.size.height), height: height)
     let drawn = UIGraphicsImageRenderer(size: size).image { _ in source.draw(in: CGRect(origin: .zero, size: size)) }
       .withRenderingMode(.alwaysOriginal)
