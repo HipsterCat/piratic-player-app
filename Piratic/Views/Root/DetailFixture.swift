@@ -1136,17 +1136,22 @@ enum LibraryFixture {
                                    pagination: Pagination(total: pages, current: current, perpage: perPage))
   }
 
-  /// History: episodes of the followed series, a few hours apart, twenty to a page over
-  /// three pages — a grid of wide cards under day headings that keeps paging.
+  /// How big the followed series are, for History's «Объединять сериалы»: no network.
+  @MainActor static let seriesTotals = SeriesTotalsStore(directory: nil) { ids in
+    Dictionary(uniqueKeysWithValues: ids.map { ($0, .init(seasons: $0 % 6 + 1, episodes: ($0 % 6 + 1) * 9)) })
+  }
+
+  /// History: episodes of the followed series, six of one in a row, a few hours apart, twenty
+  /// to a page over three pages: seasons that go on past the end of a page.
   static func history(page: Int) -> HistoryData {
     let perPage = 20, pages = 3
     let now = Int(Date().timeIntervalSince1970)
     let series = subscriptions
     let entries = (0..<perPage).map { offset -> HistoryEntry in
       let index = (page - 1) * perPage + offset
-      let show = series[index % series.count]
+      let show = series[index / 6 % series.count]
       return HistoryEntry(item: .init(id: show.id, type: show.type, title: show.title, posters: show.posters),
-                          media: .init(id: 9_905_000 + index, number: index / series.count + 1, snumber: 1,
+                          media: .init(id: 9_905_000 + index, number: perPage * pages - index, snumber: 1,
                                        duration: 50 * 60),
                           time: Double((10 + offset * 2) * 60),
                           lastSeen: now - index * 4 * 3_600)
@@ -1224,7 +1229,8 @@ struct LibraryFixtureRoot: View {
   @StateObject private var catalog = LibrarySectionCatalog(contentService: AppContext.shared.contentService,
                                                            authState: LibraryFixtureRoot.authState,
                                                            errorHandler: ErrorHandler(),
-                                                           store: LibraryFixtureRoot.store)
+                                                           store: LibraryFixtureRoot.store,
+                                                           seriesTotals: LibraryFixture.seriesTotals)
 
 #if os(tvOS)
   /// Home's TVPage with deterministic artwork and no account or network.

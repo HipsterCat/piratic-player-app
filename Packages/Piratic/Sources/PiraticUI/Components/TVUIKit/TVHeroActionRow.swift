@@ -130,12 +130,21 @@ public final class TVHeroActionRowView: UIView {
   /// A button with focus removed in SwiftUI's update moves focus in that same call, and the
   /// hero's state may not be written in it: what it is told waits for the next turn.
   var isUpdatedBySwiftUI = false
-  /// Over plain white the dark-styled glass turns white too, under its white labels: the
-  /// buttons get a dark capsule beneath the glass there.
+  /// On a light page with no picture behind them the buttons are the Home banner's there:
+  /// black on a light see-through fill (`TVRestingFill`). A dark capsule under white labels
+  /// looked foreign on it (Sasha, 2026-12-26).
   var onLightPage = false {
     didSet {
       guard onLightPage != oldValue else { return }
-      buttons.forEach { $0.showBacking(onLightPage, animated: window != nil) }
+      let change = {
+        self.overrideUserInterfaceStyle = self.onLightPage ? .light : .dark
+        // Now, inside the cross-fade: the next pass would swap the looks in one frame.
+        self.updateTraitsIfNeeded()
+      }
+      guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return change() }
+      UIView.transition(with: stack, duration: 0.45,
+                        options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState],
+                        animations: change)
     }
   }
 
@@ -147,8 +156,7 @@ public final class TVHeroActionRowView: UIView {
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    // Always dark, the way the Apple TV app keeps them: light circles on the light details
-    // were the brightest thing on screen (Sasha, 2026-10-25).
+    // Dark over a picture in the light theme too; `onLightPage` is the one exception.
     overrideUserInterfaceStyle = .dark
     clipsToBounds = false
     stack.axis = .horizontal
@@ -211,7 +219,6 @@ public final class TVHeroActionRowView: UIView {
   private func makeButton(_ action: TVHeroAction) -> TVHeroActionButton {
     let button = TVHeroActionButton(action)
     button.row = self
-    button.showBacking(onLightPage, animated: false)
     button.onMenuWillShow = { [weak self, weak button] in self?.menuButton = button }
     button.onMenuDidEnd = { [weak self] in self?.menuDidEnd() }
     return button
@@ -439,8 +446,8 @@ final class TVHeroActionButton: TVPageMenuButton {
   /// button keeps its width.
   private var spinner: UIImageView?
   private var showsSpinner = false
-  /// The dark capsule beneath the glass on a light page (`TVHeroActionRowView.onLightPage`).
-  private(set) var backing: UIView?
+  /// Its look without focus on a light page (`TVHeroActionRowView.onLightPage`).
+  private lazy var restingFill = TVRestingFill(self)
 
   init(_ action: TVHeroAction) {
     self.action = action
@@ -520,6 +527,7 @@ final class TVHeroActionButton: TVPageMenuButton {
     // The square lets go before a label comes back, and is set after it has gone.
     if !isCircle { NSLayoutConstraint.deactivate(circle) }
     configuration = Self.configuration(for: look, waitsAsPlay: waitsAsPlay, waitsAlone: waitsAlone)
+    restingFill.update()
     if isCircle { NSLayoutConstraint.activate(circle) }
 
     showSpinner(waitsAsPlay && !look.systemImage.isEmpty)
@@ -552,31 +560,6 @@ final class TVHeroActionButton: TVPageMenuButton {
     return glass
   }
 
-  func showBacking(_ shows: Bool, animated: Bool) {
-    if shows, backing == nil {
-      let view = UIView(frame: bounds)
-      view.backgroundColor = .black
-      view.alpha = 0
-      view.isUserInteractionEnabled = false
-      view.cornerConfiguration = .capsule()
-      insertSubview(view, at: 0)
-      backing = view
-    }
-    guard backing != nil else { return }
-    wantsBacking = shows
-    guard animated else { return dimBacking() }
-    UIView.animate(withDuration: 0.45, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
-      self.dimBacking()
-    }
-  }
-
-  private var wantsBacking = false
-
-  /// The focused button is solid white: nothing dark may show round its edge.
-  private func dimBacking() {
-    backing?.alpha = wantsBacking && !isFocused ? 0.6 : 0
-  }
-
   private func showSpinner(_ shows: Bool) {
     showsSpinner = shows
     guard shows else {
@@ -600,19 +583,14 @@ final class TVHeroActionButton: TVPageMenuButton {
     // The resume bar is part of the image: it dims with the label.
     titleLabel?.alpha = showsSpinner ? 0.6 : 1
     imageView?.alpha = showsSpinner ? 0.6 : 1
-    if let backing {
-      backing.frame = bounds
-      // A new configuration may put its own background lower.
-      if subviews.first !== backing { sendSubviewToBack(backing) }
-    }
     guard let spinner, let imageView, let look = UIImage(
       systemName: action.appearance.systemImage, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
     else { return }
     // The glyph is the image's leading part; the resume bar follows it.
     let glyph = imageView.convert(imageView.bounds, to: self)
     spinner.center = CGPoint(x: glyph.minX + look.size.width / 2, y: glyph.midY)
-    // The button's own ink: white on glass, dark on the white the focused one becomes.
-    spinner.tintColor = isFocused ? .black : .white
+    // The button's own ink: white on dark glass, black on a light page and under focus.
+    spinner.tintColor = isFocused || traitCollection.userInterfaceStyle == .light ? .black : .white
     bringSubviewToFront(spinner)
   }
 
@@ -620,7 +598,6 @@ final class TVHeroActionButton: TVPageMenuButton {
                                with coordinator: UIFocusAnimationCoordinator) {
     super.didUpdateFocus(in: context, with: coordinator)
     if spinner != nil { setNeedsLayout() }
-    if backing != nil { coordinator.addCoordinatedAnimations { self.dimBacking() } }
   }
 
   // MARK: Menu
