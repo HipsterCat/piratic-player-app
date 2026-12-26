@@ -2168,7 +2168,11 @@ struct MediaItemView: View {
                                           dislikeCount: itemModel.hero.dislikeCount,
                                           destination: ratingsAndReviewsDestination,
                                           tabDestination: { ratingsAndReviewsDestination(tab: $0) },
-                                          episodeScores: itemModel.episodeScores)
+                                          episodeScores: itemModel.episodeScores,
+                                          criticReviews: itemModel.extras.criticReviews.reviews,
+                                          loadCriticReviews: { [itemModel, pager = appContext.reviewPager] in
+                                            await itemModel.loadCriticReviews(from: pager)
+                                          })
 #endif
       }
 #if !os(tvOS)

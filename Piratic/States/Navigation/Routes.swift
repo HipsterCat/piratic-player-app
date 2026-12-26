@@ -311,6 +311,8 @@ struct RatingsAndReviews: Hashable {
   /// A series' «Оценки серий», for the card that leads there.
   var episodeScores: EpisodeScores? = nil
   let reviews: [Review]
+  /// What the critics wrote, when the title page has it already: the page does not ask again.
+  var criticReviews: [Review] = []
   let summary: ReviewsSummary?
   let tmdbRating: Double?
   let tmdbVotes: Int?
