@@ -580,23 +580,21 @@ struct PersonItemsView: View {
   private var personMasthead: TVPageMasthead {
     TVPageMasthead(style: .person,
                    title: resolvedPerson.name,
-                   note: personMetadata.birthday.flatMap {
-                     PersonRoleLine.age(from: $0, to: personMetadata.deathday ?? Date())
-                   },
-                   originalTitle: originalName,
+                   nameLine: nameLine,
                    subtitle: roleTitle,
-                   details: [birthLine].compactMap { $0 },
                    biography: biography,
                    biographyMore: "Synopsis_More".localized,
                    portraits: photoCandidates.map { .init(url: $0, largeURL: Self.largePortraitURL($0)) },
                    actions: followButton.map { [$0] } ?? [])
   }
 
-  /// «🇺🇸 New York City, NY · 6 июля 1946».
-  private var birthLine: String? {
-    let parts = [Birthplace.short(personMetadata.placeOfBirth),
-                 PersonRoleLine.dates(birthday: personMetadata.birthday, deathday: personMetadata.deathday)]
-      .compactMap { $0 }
+  /// «Sylvester Stallone · 80 лет · 🇺🇸 New York City, NY»; the full dates are with the whole
+  /// biography. Of someone who has died, the years too: an age alone reads as of the living.
+  private var nameLine: String? {
+    let died = personMetadata.deathday
+    let age = personMetadata.birthday.flatMap { PersonRoleLine.age(from: $0, to: died ?? Date()) }
+    let years = died == nil ? nil : PersonRoleLine.years(birthday: personMetadata.birthday, deathday: died)
+    let parts = [originalName, years, age, Birthplace.short(personMetadata.placeOfBirth)].compactMap { $0 }
     return parts.isEmpty ? nil : parts.joined(separator: " · ")
   }
 

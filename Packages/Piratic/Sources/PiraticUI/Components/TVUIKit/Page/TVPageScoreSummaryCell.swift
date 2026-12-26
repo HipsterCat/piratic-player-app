@@ -70,6 +70,7 @@ final class TVPageScoreSummaryCell: UICollectionViewCell {
     super.layoutSubviews()
     for view in [highlight, imageView] where view.frame != cardFrame { view.frame = cardFrame }
     platterShadow.surround(cardFrame)
+    TVPagePlatter.resolveEdge(of: highlight)
     if renderKey != renderedKey { scheduleRender() }
   }
 
