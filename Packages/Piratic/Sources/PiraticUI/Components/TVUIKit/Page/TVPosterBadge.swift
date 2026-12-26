@@ -22,8 +22,9 @@ final class TVPageRatingChip: UIView {
 
   /// A focused picture grows more than the frame that crops it: about 1.16 times to the frame's
   /// 1.11 (measured, tvOS 27.3, 2026-12-26), so the frame eats this share of the poster at each
-  /// edge, and with it nearly all of `inset`. The badge steps in by as much.
-  private static let focusCrop: CGFloat = 0.0215
+  /// edge, and with it nearly all of `inset`. The badge steps in by as much. The Apple TVs
+  /// without glass crop less (measured on tvOS 26.5).
+  private static let focusCrop: CGFloat = DevicePower.drawsFlatLook ? 0.014 : 0.0215
 
   static func focusShift(in poster: CGSize) -> CGAffineTransform {
     CGAffineTransform(translationX: -poster.width * focusCrop, y: poster.height * focusCrop)
