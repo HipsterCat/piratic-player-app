@@ -72,6 +72,8 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   the calendar of what is followed, series of the week, services to look into (all of them, ticked or
   not; Кинопаб's card offers to connect it), what is on TV now and what is coming, critics' and all-time lists,
   streaming services, anime, reality, people, stand-up, cartoons, studios, documentaries, genres…
+- Each service has a row of its own among them (Sasha, 2026-12-26): its mark as a disc, its name, «›» to its
+  page (`MediaRow.mark`, `ServiceMark`). What is popular there now; Кинопаб's is its novelties, and only with an account.
 - Then ready collections (`/v1/lists`, only those named in the viewer's language) in turns with rows of
   a genre by decade, a theme, a country and a studio, and now and then a line of tags. The order is
   dealt once a day, so it does not change under someone who comes back to it.
@@ -97,9 +99,9 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
   the others with more than the row holds. A row of studios alone does
   not say «Студия» under each.
 - The capsules' shadow is one for the whole line, wide and faint (`capsuleShadow`).
-- A service's card is its large mark on its own colour, as the streaming services' cards are, with a
-  leaning wall of ten covers behind it that sinks into that colour (`BrandPlate`, one layout for all platforms; Sasha, 2026-12-26).
-  Muted in dark. Without covers (Кинопаб with no account) the mark stands in the middle. Under the
+- A service's card is its large mark in the middle of its own colour, as the streaming services'
+  cards are, and nothing else (`BrandPlate`; Sasha, 2026-12-26: covers or one main film would look
+  the same on all of them). Muted in dark. Under the
   pointer both kinds of card darken as posters and stills do (`CardHoverShade`).
 - No year in a row's name unless the row filters by it: Rotten Tomatoes' «Best of 2026» goes by US
   releases, so a fifth of it is dated 2025 on our cards. That row is «Критики в восторге».

@@ -62,6 +62,8 @@ struct HomeFeedEntry: Identifiable {
     /// TMDB's ids of the studios.
     case studios([Int])
     case calendar, services, streaming, people
+    /// Кинопаб's own row, out of the account's catalogue.
+    case kinopub
     case broadcasts(TVBroadcasts.Moment)
   }
 
@@ -77,6 +79,12 @@ struct HomeFeedEntry: Identifiable {
 
   private static func list(_ id: String, _ path: String, _ title: String) -> HomeFeedEntry {
     HomeFeedEntry(id, .list(.init(id: idPrefix + id, path: path, titleKey: title)))
+  }
+
+  /// A row of what is popular on the service now.
+  private static func service(_ page: ServicePage, _ path: String) -> HomeFeedEntry {
+    let id = "service-\(page.rawValue)"
+    return HomeFeedEntry(id, .list(.init(id: idPrefix + id, path: "v1/lists/\(path)", titleKey: page.title, service: page)))
   }
 
   // MARK: - The feed
@@ -135,22 +143,28 @@ struct HomeFeedEntry: Identifiable {
       HomeFeedEntry("on-air", .broadcasts(.onAir)),
       HomeFeedEntry("coming-up", .broadcasts(.comingUp)),
       list("critics-year", "v1/lists/trakt/33527137", "HomeFeed_CriticsYear"),
+      HomeFeedEntry("service-kinopub", .kinopub),
       list("alltime-films", "discover/movie?sort_by=vote_count.desc", "HomeFeed_AllTimeFilms"),
       list("alltime-series", "discover/tv?sort_by=vote_count.desc", "HomeFeed_AllTimeSeries"),
+      service(.soap4me, "soap4me/series-popular"),
       HomeFeedEntry("streaming", .streaming),
       list("anime", "v1/lists/mal/season", "HomeFeed_Anime"),
+      service(.ivi, "ivi/films-popular"),
       list("reality", "discover/tv?with_genres=10764&with_original_language=ru%7Cen&air_date.gte=\(ago(730))"
              + "&vote_count.gte=20&\(popular)", "HomeFeed_Reality"),
       HomeFeedEntry("people", .people),
+      service(.trakt, "trakt/series-trending"),
       list("standup", "discover/movie?with_keywords=9716&vote_count.gte=20&primary_release_date.lte=\(today)"
              + "&sort_by=primary_release_date.desc", "HomeFeed_Standup"),
       list("cartoons", "discover/movie?with_genres=16&without_keywords=210024&primary_release_date.gte=\(ago(730))"
              + "&primary_release_date.lte=\(today)&\(popular)", "HomeFeed_Cartoons"),
       HomeFeedEntry("studios", .studios(studios)),
+      service(.shikimori, "shikimori/anime-popular"),
       list("documentaries", "discover/tv?with_genres=99&first_air_date.gte=\(ago(1095))&vote_count.gte=5&\(popular)",
            "HomeFeed_Documentaries"),
       genreCapsules(),
       list("critics-century", "v1/lists/kinopub/280", "HomeFeed_CriticsCentury"),
+      service(.myAnimeList, "mal/airing"),
       list("top-series", "tv/top_rated", "Service_TopRatedSeries"),
       list("shows", "discover/tv?with_genres=10767&with_original_language=ru%7Cen&air_date.gte=\(ago(730))"
              + "&vote_count.gte=10&\(popular)", "HomeFeed_Shows"),

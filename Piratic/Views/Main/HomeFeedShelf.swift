@@ -69,8 +69,7 @@ enum HomeFeedTV {
     switch places {
     case .services(let services):
       return tiles(services.map {
-        TVPageTile(id: $0.id, title: $0.page.title,
-                   brand: .init(plate: $0.page.plate, covers: $0.cards.map(\.coverLadder)))
+        TVPageTile(id: $0.id, title: $0.page.title, brand: $0.page.plate)
       })
     case .streaming(let services):
       return tiles(services.map {
@@ -215,7 +214,7 @@ struct HomePlaceCard: View {
   init(service: HomeFeed.Service) {
     id = service.id
     route = service.needsConnecting ? nil : .homePlace(.service(service.page))
-    tile = CollectionTile(title: service.page.title, total: nil, posters: service.cards,
+    tile = CollectionTile(title: service.page.title, total: nil, posters: [],
                           cover: .brand(service.page.plate))
   }
 

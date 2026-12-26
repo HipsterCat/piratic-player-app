@@ -39,10 +39,9 @@ final class HomeFeed {
     }
   }
 
-  /// A service to look into: its page and the first of what is there.
+  /// A service to look into.
   struct Service: Identifiable {
     let page: ServicePage
-    let cards: [MediaCard]
     /// Кинопаб without an account: its card connects it.
     let needsConnecting: Bool
     var id: String { page.rawValue }
@@ -216,6 +215,10 @@ final class HomeFeed {
       if !list.coming {
         cursors[list.id] = Cursor(loaded: opening.pages, isWhole: opening.isWhole)
       }
+      if let service = list.service {
+        made[index] = Self.row(of: service, id: list.id, cards: found.map(\.card))
+        continue
+      }
       let title = list.titleKey.localized
       made[index] = MediaRow(id: list.id, title: title, cards: found.map(\.card),
                              destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true))
@@ -282,10 +285,14 @@ final class HomeFeed {
       let row = MediaRow(id: entry.id, title: section.titleKey.localized, cards: [],
                          destination: Route.homePlace(.section(section)), places: .capsules(capsules.map(\.link)))
       return PlacesRow(kind: entry.kind, row: row, capsules: capsules)
+    case .kinopub:
+      let cards = isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection))
+      guard cards.count >= Self.fewestCards else { return nil }
+      return PlacesRow(kind: entry.kind, row: Self.row(of: .kinopub, id: entry.id, cards: cards))
     case .calendar:
       return await calendarRow(id: entry.id, lookup: lookup).map { PlacesRow(kind: entry.kind, row: $0) }
     case .services:
-      return row(.services(await services(lookup: lookup)), of: .services)
+      return row(.services(services), of: .services)
     case .streaming:
       return row(.streaming(StreamingService.all), of: .streaming)
     case .studios(let ids):
@@ -299,6 +306,12 @@ final class HomeFeed {
       guard content.count >= Self.fewestBroadcasts else { return nil }
       return row(content, of: moment == .onAir ? .onAir : .comingUp)
     }
+  }
+
+  /// A service's row: its mark and name, and its page behind them (Sasha, 2026-12-26).
+  private static func row(of service: ServicePage, id: String, cards: [MediaCard]) -> MediaRow {
+    MediaRow(id: id, title: service.title, mark: service.rowMark, cards: cards,
+             destination: Route.homePlace(.service(service)))
   }
 
   /// What the rows on Home hold: a section's page opens on it.
@@ -323,7 +336,7 @@ final class HomeFeed {
     case .onAir, .comingUp:
       return (.broadcasts(section == .onAir ? .onAir : .comingUp, await broadcasts()), true)
     case .services:
-      return (.services(await services(lookup: lookup)), true)
+      return (.services(services), true)
     case .streaming:
       return (.streaming(StreamingService.all), true)
     case .studios:
@@ -353,18 +366,8 @@ final class HomeFeed {
   }
 
   /// Every service there is, ticked in the menu or not: the row is for looking into them.
-  private func services(lookup: CatalogTitlesClient) async -> [Service] {
-    let pages = ServicePage.allCases
-    let asked = pages.enumerated().compactMap { index, page in
-      page.lists.first.map { (index: index, list: $0) }
-    }
-    let answers = await HomeCatalog.openings(of: asked, hasRows: true, digitalOnly: false, lookup: lookup)
-    return pages.enumerated().map { index, page in
-      let cards = page == .kinopub
-        ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
-        : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
-      return Service(page: page, cards: Array(cards.prefix(BrandPlate.coverCount)), needsConnecting: page == .kinopub && !isSignedIn)
-    }
+  private var services: [Service] {
+    ServicePage.allCases.map { Service(page: $0, needsConnecting: $0 == .kinopub && !isSignedIn) }
   }
 
   private func studios(_ ids: [Int], lookup: CatalogTitlesClient) async -> [CatalogHub] {
@@ -445,9 +448,8 @@ final class HomeFeed {
         .filter { !seen.contains($0.card.id) }
       guard !fresh.isEmpty else { continue }
       for entry in fresh { if let item = entry.item { items[entry.card.id] = item } }
-      rows[index] = MediaRow(id: row.id, title: row.title, count: row.count, cards: row.cards + fresh.map(\.card),
-                             destination: row.destination)
-      seedPage(of: list, cards: rows[index].cards)
+      rows[index] = row.holding(row.cards + fresh.map(\.card))
+      if list.service == nil { seedPage(of: list, cards: rows[index].cards) }
       return
     }
   }
