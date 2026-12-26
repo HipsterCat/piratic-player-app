@@ -230,6 +230,22 @@ public enum TVUIKitTileArtwork {
     }
   }
 
+  /// A service's mark on a deep wash of its own colour: the plate a channel's card has, given
+  /// by the page instead of read off the mark, whose own plate for a colourful one is near
+  /// white and glared on the dark page (Sasha, 2026-12-26). A one-colour mark is drawn white.
+  public static func mark(_ image: UIImage, onWash tint: UIColor) -> UIImage {
+    let mark = image.renderingMode == .alwaysTemplate
+      ? image.withTintColor(.white, renderingMode: .alwaysOriginal) : image
+    let plate = wide(tint: tint, symbol: nil, style: .gradient)
+    let frame = ChannelLogoPlate.markFrame(for: mark.size, in: wideSize)
+    return render(size: wideSize) { _ in
+      UIColor.black.setFill()
+      UIRectFill(CGRect(origin: .zero, size: wideSize))
+      plate.draw(in: CGRect(origin: .zero, size: wideSize))
+      mark.draw(in: frame)
+    }
+  }
+
   /// Quiet plate for empty episode stills — approximates SwiftUI `.fill.tertiary`, not the
   /// bright label-tier wash that reads as a white card on dark tvOS (Sasha, 2026-11-14).
   /// Light: the grey at the foot of `ArtworkPlate`, so stills and posters wait on the same

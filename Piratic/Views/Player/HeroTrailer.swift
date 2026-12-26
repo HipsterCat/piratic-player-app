@@ -341,6 +341,7 @@ struct HomeHeroTrailerToolbar: ViewModifier {
   static var placement: ToolbarItemPlacement { .primaryAction }
 #endif
   let source: HomeHeroTrailer?
+  let phase: HomeHeroPhase
   var showsSound: Bool
 #if os(iOS) || os(visionOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -352,7 +353,12 @@ struct HomeHeroTrailerToolbar: ViewModifier {
 #endif
     return content.toolbar {
       if let source, source.isShowing || source.isReloading {
+#if os(macOS)
+        HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement,
+                           isOverDarkGlass: phase.isToolbarGlassDark)
+#else
         HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement)
+#endif
       }
     }
   }

@@ -7,7 +7,8 @@
 import AppKit
 import SwiftUI
 
-/// **Dark glass under the toolbar's buttons while a title page's dark picture is behind them.**
+/// **Dark glass under the toolbar's buttons while a page's hero picture is behind them**: a
+/// title page's, and the banner of Home, Movies, Series and the other pages that have it.
 ///
 /// The limitation (macOS 27.4, SDK 27.3, 2026-12-26). AppKit gives each capsule of toolbar
 /// glass a light or dark appearance from the page under it only while the toolbar has its
@@ -63,8 +64,8 @@ struct MacDarkToolbarGlass: NSViewRepresentable {
   }
 }
 
-/// One window's toolbar glass, shared by the title pages in it: on a push from one title to
-/// another the new page asks for dark before the old one lets go.
+/// One window's toolbar glass, shared by the pages in it: on a push from Home to a title, or
+/// from one title to another, the new page asks for dark before the old one lets go.
 @MainActor
 private final class MacToolbarGlass {
   private static let byWindow = NSMapTable<NSWindow, MacToolbarGlass>.weakToStrongObjects()

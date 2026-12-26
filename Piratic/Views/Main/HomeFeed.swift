@@ -26,6 +26,16 @@ final class HomeFeed {
     case studios([CatalogHub])
     case people([TitleSearch.Person])
     case channels([TVChannel])
+
+    var count: Int {
+      switch self {
+      case .services(let services): services.count
+      case .streaming(let services): services.count
+      case .studios(let hubs): hubs.count
+      case .people(let people): people.count
+      case .channels(let channels): channels.count
+      }
+    }
   }
 
   /// A service to look into: its page and the first of what is there.
@@ -56,6 +66,8 @@ final class HomeFeed {
   /// How many times a late row was moved further down.
   @ObservationIgnored private var putOff: [String: Int] = [:]
   @ObservationIgnored private var isGuest = false
+  /// A guest page is also shown to an account whose Кинопаб is silent: nothing to connect then.
+  @ObservationIgnored private var isSignedIn = false
   @ObservationIgnored private var digitalOnly = false
   /// Answers asked for before a `reset` belong to a feed that is gone.
   @ObservationIgnored private var generation = 0
@@ -110,6 +122,7 @@ final class HomeFeed {
     cursors = [:]
     schedules = [:]
     places = [:]
+    Self.sectionSeeds = [:]
     capsules = [:]
     putOff = [:]
     didFail = false
@@ -132,9 +145,11 @@ final class HomeFeed {
   /// The next few rows. `head`: the rows above the feed, which the first ones do not repeat;
   /// `taken`: the lists those are made of. False when nothing answered, and the same rows are
   /// asked for next time.
-  func loadNext(under head: [MediaRow], besides taken: Set<String>, isGuest: Bool, digitalOnly: Bool) async -> Bool {
+  func loadNext(under head: [MediaRow], besides taken: Set<String>, isGuest: Bool, isSignedIn: Bool,
+                digitalOnly: Bool) async -> Bool {
     guard hasMore, let lookup = metadata.catalogTitles else { return false }
     self.isGuest = isGuest
+    self.isSignedIn = isSignedIn
     self.digitalOnly = digitalOnly
     let current = generation
     if entries == nil {
@@ -235,37 +250,79 @@ final class HomeFeed {
   }
 
   private func placesRow(for entry: HomeFeedEntry, lookup: CatalogTitlesClient) async -> PlacesRow? {
-    func row(_ content: Places, title: String, destination: Route? = nil) -> PlacesRow {
+    func row(_ content: Places, title: String, destination: Route) -> PlacesRow {
       PlacesRow(kind: entry.kind,
                 row: MediaRow(id: entry.id, title: title.localized, cards: [], destination: destination,
                               places: .drawnByPage),
                 places: content)
     }
+    let current = generation
+    func row(_ content: Places, of section: HomeSection) -> PlacesRow {
+      // An answer from before a reset is nobody's any more.
+      if current == generation { Self.sectionSeeds[section] = content }
+      return row(content, title: section.titleKey, destination: .homePlace(.section(section)))
+    }
     switch entry.kind {
     case .list:
       return nil
-    case .capsules(let titleKey, let capsules):
-      let row = MediaRow(id: entry.id, title: titleKey.localized, cards: [], places: .capsules(capsules.map {
-        .init(id: $0.id, title: $0.title, image: $0.picture.map { Image(decorative: $0) }, destination: $0.route)
-      }))
+    case .capsules(let section, let capsules):
+      let row = MediaRow(id: entry.id, title: section.titleKey.localized, cards: [],
+                         destination: Route.homePlace(.section(section)), places: .capsules(capsules.map(\.link)))
       return PlacesRow(kind: entry.kind, row: row, capsules: capsules)
     case .calendar:
       return await calendarRow(id: entry.id, lookup: lookup).map { PlacesRow(kind: entry.kind, row: $0) }
     case .services:
-      return row(.services(await services(lookup: lookup)), title: "HomeFeed_Services")
+      return row(.services(await services(lookup: lookup)), of: .services)
     case .streaming:
-      return row(.streaming(StreamingService.all), title: "Service_Streaming")
+      return row(.streaming(StreamingService.all), of: .streaming)
     case .studios(let ids):
       let hubs = await studios(ids, lookup: lookup)
-      return hubs.isEmpty ? nil : row(.studios(hubs), title: "HomeFeed_Studios")
+      return hubs.isEmpty ? nil : row(.studios(hubs), of: .studios)
     case .people:
-      let people = await lookup.searchTrending()?.people ?? []
-      guard !people.isEmpty else { return nil }
-      return row(.people(people.map { TitleSearch.person($0, images: metadata.images) }), title: "HomeFeed_People")
+      let people = await people(lookup: lookup)
+      return people.isEmpty ? nil : row(.people(people), of: .people)
     case .channels:
       let channels = await channels()
       return channels.isEmpty ? nil : row(.channels(channels), title: "HomeFeed_OnTV", destination: .homePlace(.tv))
     }
+  }
+
+  /// What the rows on Home hold: a section's page opens on it.
+  private static var sectionSeeds: [HomeSection: Places] = [:]
+
+  /// What a section's page opens on, and whether that is all of it.
+  static func seed(of section: HomeSection, isGuest: Bool) -> (places: Places, isWhole: Bool)? {
+    guard let places = sectionSeeds[section] else { return nil }
+    // Кинопаб's card is another one with an account: the row may still be from before.
+    if case .services(let services) = places,
+       services.contains(where: { $0.page == .kinopub && $0.needsConnecting != isGuest }) { return nil }
+    return (places, section != .studios)
+  }
+
+  /// A section of cards for its own page, and whether all of it came; nil when nothing answered.
+  func whole(_ section: HomeSection, isGuest: Bool) async -> (places: Places, isWhole: Bool)? {
+    guard let lookup = metadata.catalogTitles else { return nil }
+    self.isGuest = isGuest
+    isSignedIn = !isGuest // Here a guest is who has no account, whether Кинопаб answers or not.
+    switch section {
+    case .services:
+      return (.services(await services(lookup: lookup)), true)
+    case .streaming:
+      return (.streaming(StreamingService.all), true)
+    case .studios:
+      let wanted = HomeFeedEntry.studios + HomeFeedEntry.moreStudios
+      let hubs = await studios(wanted, lookup: lookup)
+      return hubs.isEmpty ? nil : (.studios(hubs), hubs.count == wanted.count)
+    case .people:
+      let people = await people(lookup: lookup)
+      return people.isEmpty ? nil : (.people(people), true)
+    case .themes, .genres, .countries, .decades:
+      return nil // `HomeFeedEntry.whole`: nothing to ask for.
+    }
+  }
+
+  private func people(lookup: CatalogTitlesClient) async -> [TitleSearch.Person] {
+    (await lookup.searchTrending()?.people ?? []).map { TitleSearch.person($0, images: metadata.images) }
   }
 
   /// The coming episodes of what is followed; no row for a viewer who follows nothing.
@@ -289,7 +346,7 @@ final class HomeFeed {
       let cards = page == .kinopub
         ? (isGuest ? [] : store.cards(.homeSection(HomeMix.novelties.kinopubSection)))
         : HomeCatalog.listEntries(answers[index]?.shown ?? [], images: metadata.images, isGuest: isGuest).map(\.card)
-      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && isGuest)
+      return Service(page: page, cards: Array(cards.prefix(4)), needsConnecting: page == .kinopub && !isSignedIn)
     }
   }
 

@@ -11151,6 +11151,57 @@
         }
       }
     },
+    "HomeFeed_Decade_1930" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30s"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30-х"
+          }
+        }
+      }
+    },
+    "HomeFeed_Decade_1940" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "40s"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "40-х"
+          }
+        }
+      }
+    },
+    "HomeFeed_Decade_1950" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "50s"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "50-х"
+          }
+        }
+      }
+    },
     "HomeFeed_Decade_1960" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11249,6 +11300,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "2010-х"
+          }
+        }
+      }
+    },
+    "HomeFeed_Decade_2020" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2020s"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2020-х"
           }
         }
       }
@@ -11691,6 +11759,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сейчас на ТВ"
+          }
+        }
+      }
+    },
+    "HomeFeed_OtherIdeas" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More Ideas"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другие идеи"
           }
         }
       }
@@ -16552,6 +16637,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Кинопаб сейчас не отвечает (%lld). Попробуй чуть позже."
+          }
+        }
+      }
+    },
+    "Kinopub isn't answering right now. Try again a little later." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub isn't answering right now. Try again a little later."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб сейчас не отвечает. Попробуй чуть позже."
           }
         }
       }

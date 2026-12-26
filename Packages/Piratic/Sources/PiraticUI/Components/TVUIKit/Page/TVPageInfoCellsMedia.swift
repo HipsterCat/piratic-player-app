@@ -167,7 +167,7 @@ final class TVPageCompanyCell: TVPageInfoCardCell {
   func configure(_ company: TVPageInfoCard.Company) {
     body.configure(company)
     accessibilityIdentifier = "piratic.company.\(company.id)"
-    accessibilityLabel = "\(company.name), \(company.kind)"
+    accessibilityLabel = [company.name, company.kind].compactMap { $0 }.joined(separator: ", ")
     accessibilityTraits = .button
   }
 }
@@ -227,7 +227,7 @@ final class TVPageCompanyContent: TVPageCardContent {
     super.layoutSubviews()
     let pad = Self.padding
     let width = max(bounds.width - pad * 2, 1)
-    let kindHeight = ceil(Self.kindFont.lineHeight)
+    let kindHeight = kindLabel.text == nil ? 0 : ceil(Self.kindFont.lineHeight)
     let nameRoom = Self.nameFont.linePitch * CGFloat(Self.nameLines)
     let nameTop = bounds.height - pad - kindHeight - nameRoom
     let nameHeight = min(ceil(nameLabel.sizeThatFits(CGSize(width: width, height: nameRoom)).height), nameRoom)

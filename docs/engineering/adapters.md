@@ -250,15 +250,17 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   on macOS 26), `.searchable` on the page's column (no field at all). So the list is the app's
   own child panel, a hosting view outside the split view. `usesSystemList = true` brings the
   system's back. Re-probe with each SDK.
-- **`MacDarkToolbarGlass`** (macOS, the title page) — AppKit picks light or dark for each capsule
-  of toolbar glass from the page under it only while the toolbar has its background. The hero hides
-  that background so its picture runs to the top edge, and the glass falls back to the window's:
-  white capsules over a black picture in Light until the rows scrolled under them (Sasha,
-  2026-12-26). Tried first: the background left `.automatic` (dark glass, but a band with a hairline
-  across the picture, scroll edge hidden or not), that with `toolbarColorScheme(.dark)` (an opaque
-  white strip), a clear `toolbarBackground` (light glass, with or without the scheme). So the
-  `NSGlassEffectView` round each of the page's own toolbar items gets the appearance AppKit gives
-  it past the hero (`.vibrantDark`), when the item is put in it (`NSToolbarItem.isVisible`, KVO),
-  and loses it when the page leaves the window. AppKit writes one view higher
+- **`MacDarkToolbarGlass`** (macOS, the title page and every page with the hero banner) — AppKit
+  picks light or dark for each capsule of toolbar glass from the page under it only while the
+  toolbar has its background. The hero hides that background so its picture runs to the top edge,
+  and the glass falls back to the window's: white capsules over a black picture in Light until the
+  rows scrolled under them (Sasha, 2026-12-26). Tried first: the background left `.automatic` (dark
+  glass, but a band with a hairline across the picture, scroll edge hidden or not), that with
+  `toolbarColorScheme(.dark)` (an opaque white strip), a clear `toolbarBackground` (light glass,
+  with or without the scheme). So the `NSGlassEffectView` round each of the page's own toolbar
+  items gets the appearance AppKit gives it past the hero (`.vibrantDark`), when the item is put in
+  it (`NSToolbarItem.isVisible`, KVO), and loses it when the page leaves the window or its hero
+  goes under the toolbar. The page says so with `MacToolbarOverDarkPageKey`, by which Back /
+  Forward and the Settings gear draw their glyphs. AppKit writes one view higher
   (`NSToolbarPlatterView`), so the two do not meet. With no such view the look is the system's.
   Probed on macOS 27.4, SDK 27.3. Re-probe with each SDK.

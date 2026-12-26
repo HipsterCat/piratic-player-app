@@ -92,6 +92,9 @@ final class LibrarySectionCardsTests: XCTestCase {
                    "the count is the title — Подписки stays in the sidebar")
     XCTAssertNotEqual(model.headerTitle(for: .watchlist, cards: cards),
                       model.title(for: .watchlist))
+    // Not loaded, or all watched: the section's name, never «0 серий».
+    XCTAssertNil(model.headerCount(for: .watchlist, cards: []))
+    XCTAssertEqual(model.headerTitle(for: .watchlist, cards: []), model.title(for: .watchlist))
   }
 
   func testAnEmptyPaneSaysWhatBelongsThere() {

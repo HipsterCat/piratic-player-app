@@ -169,11 +169,14 @@ struct SearchView: View {
             TitleSearch.shared.retry()
             TitleSearch.shared.loadTrending()
           } else {
-            Task { await catalog.refresh() }
+            authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() }
           }
         }
       )
       .onAppear { chromeReady = true }
+      .onChange(of: authState.isKinopubOut) { _, isOut in
+        if !isOut, catalog.items.isEmpty { Task { await catalog.refresh() } }
+      }
       .focusSection()
       // Horizontal and bottom only, never the top: the search container lays its
       // keyboard out below the tab bar from the top safe area — ignoring that put the
@@ -262,7 +265,8 @@ struct SearchView: View {
   /// кинопаба а схуяли»): TMDB's films, series and people for what is typed, through the
   /// worker (`TitleSearch`), and what is current while the field is empty. kino.pub's
   /// filter chips, listing and type-ahead stay out — there is nothing behind them.
-  private var isGuest: Bool { authState.phase != .signedIn }
+  /// The same while Кинопаб has a session but does not answer.
+  private var isGuest: Bool { !authState.usesKinopub }
 
   private var tvTabs: [SearchTab] { SearchTabs.available(signedIn: !isGuest) }
 
@@ -623,11 +627,7 @@ struct SearchView: View {
     }
     if isGuest { return tvGuestStatus }
     let empty = tvResults.isEmpty
-    if catalog.loadFailed && empty {
-      return .failed(message: catalog.loadError?.userFacingMessage
-                       ?? "Check your connection and try again.".localized,
-                     retryTitle: "Try Again".localized)
-    }
+    if catalog.loadFailed && empty { return authState.kinopubFailure(catalog.loadError) }
     if empty && !catalog.isLoading {
       if !catalog.isSearching, letterFilter == nil, catalog.filter.hasActiveFilters {
         return .message("Nothing Matches These Filters".localized)

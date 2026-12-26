@@ -69,6 +69,8 @@ struct MediaItemCompaniesSection: View {
 struct CompanyTile: View {
   let company: ProductionCompany
   let isNetwork: Bool
+  /// «Студия» under the name; off in a row of studios alone.
+  var showsKind = true
   @State private var isHovered = false
 
   var body: some View {
@@ -89,9 +91,11 @@ struct CompanyTile: View {
         Text(verbatim: company.name)
           .font(TypeScale.episodeCardTitle)
           .foregroundStyle(Color.Piratic.text)
-        Text(isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio")
-          .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.Piratic.subtitle)
+        if showsKind {
+          Text(isNetwork ? "SeasonInfo_Network" : "InfoSheet_Studio")
+            .font(TypeScale.cardMeta)
+            .foregroundStyle(Color.Piratic.subtitle)
+        }
       }
       .lineLimit(1)
     }

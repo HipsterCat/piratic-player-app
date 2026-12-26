@@ -5,6 +5,7 @@
 import Foundation
 import KinoPubBackend
 import PiraticMedia
+import PiraticUI
  
 extension APIClientError: @retroactive CustomStringConvertible {
   public var description: String {
@@ -383,3 +384,31 @@ enum KinopubOutageText {
     return date.formattedForDisplay(Date.FormatStyle(locale: locale).day().month(.abbreviated).hour().minute())
   }
 }
+
+#if os(tvOS)
+extension AuthState {
+  /// What a Кинопаб page with nothing on it says: that Кинопаб is silent, that the session is
+  /// over (with the way back in), or what the error itself is.
+  func kinopubFailure(_ error: Error?) -> TVPageStatus {
+    if isKinopubOut {
+      return .failed(message: String(localized: "Kinopub isn't answering right now. Try again a little later."),
+                     retryTitle: "Try Again".localized)
+    }
+    return .failed(message: error?.userFacingMessage ?? "Check your connection and try again.".localized,
+                   retryTitle: needsSignIn(after: error) ? "TVSource_SignIn".localized : "Try Again".localized)
+  }
+
+  /// The button under `kinopubFailure`.
+  func retryKinopub(after error: Error?, reload: @escaping @MainActor () async -> Void) {
+    if !isKinopubOut, needsSignIn(after: error) {
+      requestReauthentication(reason: "asked for on a failed page")
+    } else {
+      Task { await reload() }
+    }
+  }
+
+  private func needsSignIn(after error: Error?) -> Bool {
+    (error as? APIClientError)?.requiresInteractiveReauthentication == true
+  }
+}
+#endif
