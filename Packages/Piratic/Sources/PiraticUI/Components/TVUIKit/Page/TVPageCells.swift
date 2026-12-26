@@ -121,12 +121,13 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     ratingChip.isUserInteractionEnabled = false
     ratingChip.isHidden = true
     host.addSubview(ratingChip)
+    posterView.didShow = { [weak self] in self?.ratingChip.picture = $0 }
 
     NSLayoutConstraint.activate([
       watchedGlyph.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 16),
       watchedGlyph.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -14),
-      ratingChip.topAnchor.constraint(equalTo: host.topAnchor, constant: 16),
-      ratingChip.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -16)
+      ratingChip.topAnchor.constraint(equalTo: host.topAnchor, constant: TVPageRatingChip.inset),
+      ratingChip.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -TVPageRatingChip.inset)
     ])
   }
 
@@ -184,6 +185,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     if always, look.badge == .none { (look.badge, look.badgeMoment) = (.star, .always) }
     let facts = look.badgeFacts(for: card)
     shownBadgeFacts = facts
+    ratingChip.marksTrail = look.badgeSide == .trailing
     ratingChip.show(facts)
     ratingChip.isHidden = facts.isEmpty
     badgeReveals = look.badgeMoment == .onFocus
@@ -420,6 +422,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     if !captionView.isHidden {
       captionView.setFocused(focused, drop: focusDrop, reveals: captionReveals, in: coordinator)
     }
+    let badgeShift = focused ? TVPageRatingChip.focusShift(in: posterView.imageView.bounds.size) : .identity
+    coordinator.addCoordinatedAnimations({ [weak self] in self?.ratingChip.transform = badgeShift })
     if badgeReveals, !ratingChip.isHidden {
       coordinator.addCoordinatedAnimations({ [weak self] in self?.ratingChip.alpha = focused ? 1 : 0 })
     }
@@ -466,6 +470,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     currentURL = nil
     plateTitle = ""
     posterView.image = nil
+    ratingChip.picture = nil
     caption = .never
     captionReveals = false
     badgeReveals = false
@@ -482,49 +487,6 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     accessibilityValue = nil
     posterView.accessibilityIdentifier = nil
     posterView.accessibilityLabel = nil
-  }
-}
-
-// MARK: - Rating chip
-
-/// The score in a poster's corner: a dark rounded plate with the number on it. Lives in
-/// the image's `overlayContentView`, so it rides the system focus motion with the art. No
-/// shadow (tvOS cards and badges carry none); the plate is what keeps it legible on
-/// light artwork.
-@MainActor
-final class TVPageRatingChip: UIView {
-  private let label = UILabel()
-
-  /// The numbers with their marks, one under another, as one string.
-  func show(_ facts: [TVPageFact], fades: Bool = false) {
-    if fades { label.fadeNextContents() }
-    label.attributedText = facts.isEmpty ? nil : facts.stack(font: label.font, color: .white)
-  }
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    backgroundColor = UIColor.black.withAlphaComponent(0.6)
-    layer.cornerCurve = .continuous
-    label.translatesAutoresizingMaskIntoConstraints = false
-    label.font = UIFont.preferredFont(forTextStyle: .caption1)
-    label.adjustsFontForContentSizeCategory = true
-    label.textColor = .white
-    label.numberOfLines = 0
-    addSubview(label)
-    NSLayoutConstraint.activate([
-      label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-      label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
-      label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-      label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10)
-    ])
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    // One score is a capsule; two keep its corners.
-    layer.cornerRadius = min(bounds.height, label.font.lineHeight + 8) / 2
   }
 }
 
@@ -1068,6 +1030,7 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
       avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: Self.avatarDiameter, traits: traits)
     }
     TVPagePlatter.dress(cardView.contentView, focused: focused)
+    setNeedsLayout()
     platterShadow.alpha = focused ? 0 : 1
     titleLabel.textColor = focused ? .black : .label
     let secondary = focused ? UIColor.black.withAlphaComponent(0.6) : .secondaryLabel

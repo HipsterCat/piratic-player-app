@@ -907,6 +907,10 @@ private final class LibrarySidebarController: UITableViewController {
     let row = rows[indexPath.row]
     let content = Self.content(for: row, in: cell)
     cell.contentConfiguration = content
+    // `reconfigureRows` hands back the cell on screen, and a new content does not run its
+    // `updateConfiguration` by itself: once the folders came, the symbols lost their colour
+    // and stood white on the light page until focused.
+    cell.setNeedsUpdateConfiguration()
     cell.accessoryView = Self.countAccessory(for: row, font: content.textProperties.font)
     cell.accessibilityIdentifier = "piratic.library.section.\(row.section.persistenceID)"
     return cell

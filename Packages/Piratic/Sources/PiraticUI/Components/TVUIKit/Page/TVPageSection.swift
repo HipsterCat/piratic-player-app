@@ -415,13 +415,11 @@ public struct TVPageMasthead: Hashable, Sendable {
   public let title: String
   /// Beside the name, in the sections' capsule.
   public let count: String?
-  /// Beside the name, plain: a person's age.
-  public let note: String?
-  /// Right under the name, small: the name in the original.
-  public let originalTitle: String?
+  /// Right under the name, lighter: a person's name in the original, age and birthplace.
+  public let nameLine: String?
   /// A second line under the name: a person's roles, a company's place.
   public let subtitle: String?
-  /// A person's birthplace and dates.
+  /// More lines under it.
   public let details: [String]
   /// A person's biography; the header shows its first lines, a control that sends the masthead to `onSelect`.
   public let biography: String?
@@ -440,8 +438,7 @@ public struct TVPageMasthead: Hashable, Sendable {
               eyebrow: String? = nil,
               title: String,
               count: String? = nil,
-              note: String? = nil,
-              originalTitle: String? = nil,
+              nameLine: String? = nil,
               subtitle: String? = nil,
               details: [String] = [],
               biography: String? = nil,
@@ -454,8 +451,7 @@ public struct TVPageMasthead: Hashable, Sendable {
     self.eyebrow = eyebrow
     self.title = title
     self.count = count
-    self.note = note
-    self.originalTitle = originalTitle
+    self.nameLine = nameLine
     self.subtitle = subtitle
     self.details = details
     self.biography = biography

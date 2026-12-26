@@ -399,6 +399,26 @@ public extension MediaScoreLogo.Source {
     }
     return UIImage(named: name, in: .module, compatibleWith: nil)
   }
+
+  /// The mark drawn for one colour, a shape for the text's ink; nil where there is none yet.
+  /// On the same canvas as its `.line` mark, so one takes the other's place without a shift.
+  /// TMDB's line mark is cut out already: its shape alone is the one-colour mark.
+  var inkImage: UIImage? {
+    let name: String
+    switch self {
+    case .imdb: name = "imdb_small_black"
+    case .kinopoisk, .kinopoiskCritics, .kinopoiskCriticsRussia: name = "kp_small_black"
+    case .tmdb: name = "tmdb_line"
+    case .kinopub: name = "kinopub_small"
+    case .shikimori: name = "shikimori"
+    case .rogerEbert: name = "rogerebert"
+    default: return nil
+    }
+    return UIImage(named: name, in: .module, compatibleWith: nil)
+  }
+
+  /// The brand's own mark is one black shape: it takes the text's ink in colour too.
+  var isInkOnly: Bool { self == .shikimori || self == .rogerEbert || self == .kinopub }
 }
 #endif
 

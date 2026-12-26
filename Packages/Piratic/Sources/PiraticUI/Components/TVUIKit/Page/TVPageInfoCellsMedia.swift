@@ -335,7 +335,7 @@ final class TVPageSpecCell: UICollectionViewCell {
     clipsToBounds = false
     contentView.clipsToBounds = false
     highlight.backgroundColor = UIColor.white.withAlphaComponent(0.16)
-    highlight.layer.cornerRadius = TVPagePlatter.cornerRadius
+    highlight.layer.cornerRadius = 12
     highlight.layer.cornerCurve = .continuous
     highlight.alpha = 0
     for view in [highlight, body] {

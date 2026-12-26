@@ -559,7 +559,7 @@ enum CollectionCounts {
                          help: "Scores.viewsTooltip".localized))
     }
     if let likes, likes > 0 {
-      stats.append(.init(systemImage: "heart", value: CompactCountFormat.views(likes),
+      stats.append(.init(systemImage: "heart.fill", value: CompactCountFormat.views(likes),
                          help: "Collections_Likes".localized))
     }
     return stats
@@ -574,10 +574,10 @@ enum CollectionCounts {
       guard let count, count > 0 else { return }
       facts.append(TVPageFact(symbol: symbol, value: value(count), spoken: spoken(count)))
     }
-    add(total, "film.stack", { $0.formatted() }, titles)
+    add(total, "film.stack.fill", { $0.formatted() }, titles)
     add(views, "eyes", { CompactCountFormat.views($0) }) { "\($0.formatted()) \("MediaItem_CatalogViews".localized)" }
     add(watchers, "bookmark.fill", { $0.formatted() }, subscribers)
-    add(likes, "heart", { CompactCountFormat.views($0) }) { "\("Collections_Likes".localized) \($0.formatted())" }
+    add(likes, "heart.fill", { CompactCountFormat.views($0) }) { "\("Collections_Likes".localized) \($0.formatted())" }
     return facts
   }
 

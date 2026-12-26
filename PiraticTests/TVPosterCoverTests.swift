@@ -235,6 +235,36 @@ final class TVPosterCoverTests: XCTestCase {
     XCTAssertEqual(cell.posterView.frame, lockup)
   }
 
+  /// The badge's piece of the picture that fills the poster.
+  func testTheBadgeShowsThePieceItCovers() throws {
+    let host = CGSize(width: 260, height: 390)
+    let frame = CGRect(x: 130, y: 0, width: 130, height: 39)
+    XCTAssertEqual(TVPageRatingChip.piece(of: CGSize(width: 520, height: 780), filling: host, under: frame),
+                   CGRect(x: 0.5, y: 0, width: 0.5, height: 0.1))
+    // Twice as wide as the poster: a quarter is cut off on each side.
+    XCTAssertEqual(TVPageRatingChip.piece(of: CGSize(width: 520, height: 390), filling: host, under: frame),
+                   CGRect(x: 0.5, y: 0, width: 0.25, height: 0.1))
+    XCTAssertNil(TVPageRatingChip.piece(of: .zero, filling: host, under: frame))
+  }
+
+  func testTheBlurIsSmallOpaqueAndDark() throws {
+    let white = UIGraphicsImageRenderer(size: CGSize(width: 260, height: 390)).image { context in
+      UIColor.white.setFill()
+      context.fill(CGRect(x: 0, y: 0, width: 260, height: 390))
+    }
+    let blur = try XCTUnwrap(TVPosterFrost.blurred(white)?.cgImage)
+    XCTAssertEqual(blur.width, 40)
+    XCTAssertEqual(blur.height, 60)
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    context?.draw(blur, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    XCTAssertEqual(pixel[3], 255)
+    XCTAssertLessThan(pixel[0], 140, "white digits over a white poster")
+    XCTAssertGreaterThan(pixel[0], 110)
+  }
+
   /// A grid keeps its names; the scores take the year's line, not the episode count's.
   func testScoresInAGridTakeTheYearsLine() async throws {
     let recipe = try await measuredRecipe(caption: .always)
