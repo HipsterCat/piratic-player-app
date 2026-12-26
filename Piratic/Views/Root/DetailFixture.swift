@@ -904,12 +904,14 @@ enum LibraryFixture {
   /// The app's context with the API swapped for one that lists `subscriptions`.
   static func context(replacingServicesOf base: AppContext) -> AppContext {
     var context = base
-    context.contentService = VideoContentServiceMock(watchingSerials: { subscribedOnly in
+    context.contentService = VideoContentServiceMock(catalogItems: page == nil ? nil : { shelf(page: $1 ?? 1, perPage: $2 ?? 24) },
+                                                     watchingSerials: { subscribedOnly in
       // As kino.pub answers: a followed series with nothing left to watch is not listed.
       subscribedOnly ? subscriptions.filter { ($0.unwatchedCount ?? 0) > 0 } : unfinished
     }, watchingMovies: { films }, bookmarks: { shownFolders }, bookmarkItems: { folderItems(id: $0, page: $1) },
        history: { history(page: $0) })
     context.actionsService = UserActionsServiceMock()
+    if page != nil { context.collectionsService = CollectionsServiceMock() }
 #if os(iOS)
     // iPhone / iPad have no fixture root: the real app runs, signed in on a stand-in token
     // that never expires, so «Моё» is the shipped one and a poster opens the real title page.
@@ -917,6 +919,29 @@ enum LibraryFixture {
     context.authService = AuthorizationServiceMock()
 #endif
     return context
+  }
+
+  /// `-PIRATICFixturePage shelf|genre|continue|catalog|collections` (Apple TV): a page the titles
+  /// of Кинопаб's rows open, over a stand-in Home, instead of the Library.
+  static var page: Route? {
+    switch UserDefaults.standard.string(forKey: "PIRATICFixturePage") {
+    case "shelf": .filteredShelf(LibraryFilter(), title: "Новинки Кинопаба")
+    case "genre": .filteredShelf(LibraryFilter(genreID: 9), title: "Genre_9".localized)
+    case "continue": .continueWatching
+    case "catalog": .kinopubCatalog
+    case "collections": .collections
+    default: nil
+    }
+  }
+
+  /// The catalogue as those pages ask for it: 120 drawn posters, page after page.
+  private static func shelf(page: Int, perPage: Int) -> PaginatedData<MediaItem> {
+    let total = 120, start = min((page - 1) * perPage, total)
+    let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]
+    return PaginatedData(items: (start..<min(start + perPage, total)).map {
+      DetailFixture.posterItem(id: 9_909_000 + $0, title: "\(names[$0 % names.count]) \($0 + 1)",
+                               year: 2026 - $0 % 9, seed: $0 % 40 + 1)
+    }, pagination: Pagination(total: (total + perPage - 1) / perPage, current: page, perpage: perPage))
   }
 
   /// Series watched to the end while the fixture runs (`-PIRATICFixtureWatchOutAfter`).
@@ -1095,6 +1120,7 @@ struct FixtureAccessTokenService: AccessTokenService {
 struct LibraryFixtureRoot: View {
   @Environment(ErrorHandler.self) private var errorHandler
   @Environment(\.appContext) private var appContext
+  @Environment(NavigationState.self) private var navigationState
 
   @MainActor private static let authState: AuthState = {
     let state = AuthState(authService: AuthorizationServiceMock(), accessTokenService: AccessTokenServiceMock())
@@ -1143,7 +1169,20 @@ struct LibraryFixtureRoot: View {
   @ViewBuilder
   var body: some View {
 #if os(tvOS)
-    if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
+    if let page = LibraryFixture.page {
+      RouteStack(tab: .home) {
+        TVPage(sections: Self.homeShelves, accessibilityID: "piratic.page.home", onSelect: { _, _ in })
+          .ignoresSafeArea(.container, edges: .horizontal)
+      }
+      .environmentObject(Self.authState)
+      .environment(\.usesTVUIKitPosters, FeatureFlags.tvUIKitPosters)
+      .environment(\.mediaNavigation) { if let route = $0 as? Route { navigationState.push(route) } }
+      .task {
+        guard navigationState.path(for: .home).wrappedValue.isEmpty else { return }
+        try? await Task.sleep(for: .seconds(2))
+        navigationState.push(page)
+      }
+    } else if UserDefaults.standard.bool(forKey: "PIRATICHomeShelves") {
       TVPage(sections: Self.homeShelves, accessibilityID: "piratic.page.home", onSelect: { _, _ in })
         .ignoresSafeArea(.container, edges: .horizontal)
     } else {
