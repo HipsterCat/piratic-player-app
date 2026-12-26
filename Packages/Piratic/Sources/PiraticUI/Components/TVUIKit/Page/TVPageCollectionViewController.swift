@@ -122,10 +122,11 @@ public final class TVPageCollectionViewController: UIViewController {
   /// What the hero's Bookmark button lists for a title — the app's bookmark entries.
   public var heroBookmarkEntries: ((MediaCard) -> [MediaCardContextEntry])?
   public var onRetry: (() -> Void)?
-  /// Menu below the top row returns there; at the top it passes through. On for
-  /// every `TVPage` list, Search's results collection and the title page, whose top
-  /// row is its hero. See `StagedMenuBack`.
-  public var returnsToTopOnMenu = true
+  /// Menu below the top row returns there; at the top it passes through. `nil`: a stack's
+  /// root does so (the tab bar is above it), a pushed page goes straight back (Sasha,
+  /// 2026-12-26). Set for Search's results and the title page, whose top row is its hero.
+  /// See `StagedMenuBack`.
+  public var returnsToTopOnMenu: Bool?
   /// While set, Menu below the top row does this instead (`TVPage.onMenu`).
   public var onMenu: (() -> Void)?
   /// Focus landed on the last card it can reach, and the page goes on under it in words
@@ -2215,7 +2216,7 @@ public final class TVPageCollectionViewController: UIViewController {
   /// True when this collection currently owns focus and that focus is below
   /// the first row. Used to arm `.onExitCommand` only then.
   public var isBelowTopRow: Bool {
-    guard returnsToTopOnMenu, ownsFocus else { return false }
+    guard returnsToTopOnMenu ?? !isPushed, ownsFocus else { return false }
     guard let top = topSectionIndex else { return false }
     return StagedMenuBack.shouldReturnToTop(
       // A title deep in the page is below the top as its row is.
@@ -2224,6 +2225,14 @@ public final class TVPageCollectionViewController: UIViewController {
       topSection: top,
       firstRowItemCount: topSectionFirstRowItemCount
     )
+  }
+
+  /// This page stands on another one of its navigation stack.
+  private var isPushed: Bool {
+    guard let stack = navigationController else { return false }
+    var page: UIViewController = self
+    while let parent = page.parent, parent !== stack { page = parent }
+    return stack.viewControllers.first !== page
   }
 
   /// Scrolls and focuses the top row. Returns `true` when the press should be

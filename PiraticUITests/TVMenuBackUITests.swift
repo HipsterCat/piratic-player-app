@@ -69,6 +69,32 @@ final class TVMenuBackUITests: XCTestCase {
                   "second Menu did not pass through to the tab bar\n\(focusDescription(app))")
   }
 
+  /// A page opened from a row's title: Menu deep in its grid goes back at once, not to the
+  /// grid's first card first (Sasha, 2026-12-26).
+  func testMenuDeepInAPushedGridGoesStraightBack() throws {
+    for page in [(name: "shelf", id: "piratic.page.shelf"), (name: "continue", id: "piratic.page.continueWatching"),
+                 (name: "catalog", id: "piratic.page.catalog")] {
+      let app = XCUIApplication()
+      app.launchArguments += ["-ui-testing", "-PIRATICForceColorScheme", "dark",
+                              "-PIRATICLibraryFixture", "YES", "-PIRATICFixturePage", page.name]
+      app.launch()
+      let grid = app.collectionViews[page.id]
+      XCTAssertTrue(grid.waitForExistence(timeout: 30), "\(page.name) never opened")
+      Thread.sleep(forTimeInterval: 2)
+      for _ in 0..<3 {
+        XCUIRemote.shared.press(.down)
+        Thread.sleep(forTimeInterval: 0.8)
+      }
+      try shoot(app, name: "pushed-\(page.name)-deep")
+      XCUIRemote.shared.press(.menu)
+      XCTAssertTrue(grid.waitForNonExistence(timeout: 4),
+                    "\(page.name): one Menu did not go back\n\(focusDescription(app))")
+      XCTAssertTrue(app.collectionViews["piratic.page.home"].exists)
+      try shoot(app, name: "pushed-\(page.name)-back")
+      app.terminate()
+    }
+  }
+
   private func bannerFocused(in app: XCUIApplication) -> Bool {
     app.descendants(matching: .any).matching(
       NSPredicate(format: "identifier BEGINSWITH %@ AND hasFocus == true", "piratic.banner.")

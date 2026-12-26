@@ -539,8 +539,7 @@ struct MainView: View {
       onRetry: {
         Task { await catalog.refresh() }
       },
-      prefersFirstPosterFocus: DebugLaunch.focusFirstPoster || catalog.listPage != nil,
-      returnsToTopOnMenu: true
+      prefersFirstPosterFocus: DebugLaunch.focusFirstPoster || catalog.listPage != nil
     )
     .modifier(TVComingBroadcastAlert(broadcast: $comingBroadcast))
     // Tab bar: the page spans the screen under the bar, the way a UIKit tab's content

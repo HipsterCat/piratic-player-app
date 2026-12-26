@@ -2128,8 +2128,7 @@ struct FilterCatalogTabView: View {
                                       pushRoute: { navigationState.push($0) },
                                       openURL: { openURL($0) })
       },
-      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } },
-      returnsToTopOnMenu: true
+      onRetry: { authState.retryKinopub(after: catalog.loadError) { await catalog.refresh() } }
     )
     .ignoresSafeArea(edges: isPushed ? [.horizontal, .bottom] : .all)
     .onChange(of: authState.isKinopubOut) { _, isOut in
