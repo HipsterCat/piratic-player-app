@@ -24,9 +24,7 @@ import AppKit
 /// scrolled to the first unfinished episode.
 ///
 /// The tabs are «Сезон» and a stop per season, numbers only. Past kino.pub's last season
-/// the tabs carry what the rail's trailing cards carry — a clock for the announced season,
-/// a lock for the run of seasons kino.pub lacks («4–7») — and selecting one scrolls the
-/// rail to its card, as selecting a season scrolls to its first episode.
+/// the strip shows a calendar for the announced season and a lock for missing seasons.
 ///
 /// tvOS: tabs and rail are one TVUIKit controller, `TVSeasonRail` — the tabs are system
 /// list cells, and where the remote lands between hero, tabs and episodes is decided
@@ -329,7 +327,7 @@ struct SeasonsRailView: View {
   var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
   /// Official episodes for the whole show (configured language and English).
   var officialEpisodes: [EpisodeSchedule] = []
-  /// Title-level metadata: drives the trailing missing/upcoming-season cards.
+  /// Title metadata for missing seasons and premiere dates.
   var externalMetadata: TitleMetadata = TitleMetadata()
   /// The series' own backdrop: the picture of an episode that has no still of its own
   /// yet (announced, or not on kino.pub) instead of an empty plate (Sasha, 2026-10-30).
@@ -528,10 +526,6 @@ struct SeasonsRailView: View {
     /// Whole seasons between kino.pub's last and the next announced one — one dark
     /// info card instead of a row of untappable tabs.
     case missingSeasons(from: Int, to: Int, episodes: Int?, firstAir: Date?, lastAir: Date?)
-    /// The next season ahead of everything kino.pub has: with its premiere date, or
-    /// announced with none yet (TVmaze lists South Park 30 undated, Sasha 2026-12-07).
-    /// `year` stands in for an unknown day: TVmaze's season page says «Premieres: 2027».
-    case upcomingSeason(number: Int, date: Date?, year: Int?, poster: URL?)
 
     var id: Int {
       switch self {
@@ -544,8 +538,6 @@ struct SeasonsRailView: View {
         return -(schedule.seasonNumber * 1_000_000 + season.number * 1_000 + schedule.episodeNumber)
       case .missingSeasons(let from, let to, _, _, _):
         return -(2_000_000_000 + from * 1_000 + to)
-      case .upcomingSeason(let number, _, _, _):
-        return -(2_100_000_000 + number)
       }
     }
 
@@ -553,7 +545,7 @@ struct SeasonsRailView: View {
       switch self {
       case .playable(let season, _, _), .unavailable(let season, _), .placeholder(let season, _):
         return season
-      case .missingSeasons, .upcomingSeason:
+      case .missingSeasons:
         return nil
       }
     }
@@ -566,7 +558,7 @@ struct SeasonsRailView: View {
       switch self {
       case .playable(_, let episode, _), .placeholder(_, let episode): return episode.number
       case .unavailable(_, let schedule): return schedule.episodeNumber
-      case .missingSeasons, .upcomingSeason: return .max
+      case .missingSeasons: return .max
       }
     }
 
@@ -574,7 +566,7 @@ struct SeasonsRailView: View {
       switch self {
       case .playable(_, _, let schedule): return schedule
       case .unavailable(_, let schedule): return schedule
-      case .placeholder, .missingSeasons, .upcomingSeason: return nil
+      case .placeholder, .missingSeasons: return nil
       }
     }
 
@@ -896,8 +888,7 @@ struct SeasonsRailView: View {
     hydrate(around: season.id)
   }
 
-  /// What sits past kino.pub's last season: skipped seasons as one dark card, then
-  /// the announced season with its premiere date — never as dead season tabs.
+  /// Only skipped seasons get a trailing card. Announcements live in the strip.
   private var trailingCards: [RailEntry] {
     let kino = kinoSeasons
     guard let lastKino = kino.last,
@@ -920,7 +911,6 @@ struct SeasonsRailView: View {
                                    lastAir: last.airDate))
     }
 
-    cards.append(.upcomingSeason(number: next.number, date: next.date, year: next.year, poster: next.poster))
     return cards
   }
 
@@ -928,12 +918,11 @@ struct SeasonsRailView: View {
   /// dated ahead; else one TMDB lists with no episodes or a premiere ahead; else one
   /// TVmaze announces (often undated). Nil when nothing is announced.
   static func announcedSeason(after lastNumber: Int, metadata: TitleMetadata,
-                              now: Date = Date()) -> (number: Int, date: Date?, year: Int?, poster: URL?)? {
+                              now: Date = Date()) -> (number: Int, date: Date?, year: Int?)? {
     let both = metadata.seasonSummaries + metadata.announcedSeasons
     if let next = metadata.nextEpisode, let date = next.airDate, date > now,
        next.seasonNumber > lastNumber {
-      return (next.seasonNumber, date, Calendar.current.component(.year, from: date),
-              both.first { $0.seasonNumber == next.seasonNumber && $0.poster != nil }?.poster)
+      return (next.seasonNumber, date, Calendar.current.component(.year, from: date))
     }
     // An ended or cancelled show announces nothing, whatever empty season a list keeps.
     if let status = metadata.status?.lowercased(), ["ended", "canceled", "cancelled"].contains(status) {
@@ -958,10 +947,9 @@ struct SeasonsRailView: View {
     guard let number = (tmdb + tvmaze).map(\.seasonNumber).min() else { return nil }
     let rows = both.filter { $0.seasonNumber == number }
     let date = rows.compactMap(\.airDate).first { $0 > now }
-    let poster = rows.compactMap(\.poster).first
     let year = date.map { Calendar.current.component(.year, from: $0) }
       ?? rows.compactMap(\.premiereYear).first { $0 >= Calendar(identifier: .gregorian).component(.year, from: now) }
-    return (number, date, year, poster)
+    return (number, date, year)
   }
 
   /// The day (or year) of season `number`, when none of it is out yet. Nil for one on the air:
@@ -978,9 +966,7 @@ struct SeasonsRailView: View {
     return (soon.date, soon.year)
   }
 
-  /// Every season kino.pub has, then what the rail's trailing cards stand for: the run of
-  /// seasons it lacks («4–7», one tab however many) and the announced one. The strip and
-  /// the rail read the same `trailingCards`, so a tab always has a card to scroll to.
+  /// The announced season has a calendar tab without a corresponding rail item.
   var tabs: [SeasonTab] {
     // The number, never the name: kino.pub's titles («Сезон 14», or none) are not drawn here,
     // and its re-numbering from 1 must not sit beside TMDB's numbers on the trailing tabs.
@@ -1008,14 +994,17 @@ struct SeasonsRailView: View {
       switch entry {
       case .missingSeasons(let from, let to, _, _, _):
         return SeasonTab(id: entry.id, first: from, last: to, status: .unavailable)
-      case .upcomingSeason(let number, let date, let year, _):
-        return SeasonTab(id: entry.id, first: number, last: number, status: .soon,
-                         premiereDate: date, premiereYear: year)
       case .playable, .unavailable, .placeholder:
         return nil
       }
     }
-    return kino + (gapTab.map { [$0] } ?? []) + beyond
+    var result = kino + (gapTab.map { [$0] } ?? []) + beyond
+    if let last = kinoSeasons.last,
+       let next = Self.announcedSeason(after: last.titleSeasonNumber ?? last.number, metadata: externalMetadata) {
+      result.append(SeasonTab(id: -(2_100_000_000 + next.number), first: next.number, last: next.number,
+                              status: .soon, premiereDate: next.date, premiereYear: next.year))
+    }
+    return result
   }
 
   /// Display chip for one kino.pub block. Never a calendar year; never a duplicate of
@@ -1710,10 +1699,8 @@ struct SeasonsRailView: View {
     return words.allSatisfy(numbering.contains) ? fallback : name
   }
 
-  /// The season card's corners: as round as an episode still's would be at the card's
-  /// width — the still's radius was too much on the narrow poster (Sasha, 2026-11-09).
   static func seasonCardCornerRadius(stillRadius: CGFloat) -> CGFloat {
-    stillRadius * CardAspect.poster.ratio / CardAspect.landscape.ratio
+    stillRadius * CardAspect.poster.ratio / CardAspect.landscape.ratio * (showsLargeCards ? 2 : 1)
   }
 
   // MARK: - Episode Info sheet
@@ -2780,16 +2767,6 @@ struct SeasonsRailView: View {
                               caption: caption,
                               status: .unavailable)
 
-    case .upcomingSeason(let number, let date, let year, let poster):
-      return TVUIKitMediaItem(id: entry.id,
-                              imageURL: poster,
-                              tint: TVUIKitTileArtwork.tint(for: "season-\(number)"),
-                              symbol: "calendar",
-                              caption: String(format: "MediaItem_SeasonSingle".localized, number),
-                              status: .upcoming(date.map { Self.airDateLabel($0, context: .beginningOfSentence) }
-                                                ?? year.map(String.init)
-                                                ?? "MediaItem_PremiereDateUnknown".localized))
-
     case .placeholder(_, let episode):
       // Exact-geometry skeleton: focusable so L/R never dead-ends while the season loads.
       // tvOS has no system fills — quiet plate is the empty-still recipe (KP-23).
@@ -2817,8 +2794,6 @@ struct SeasonsRailView: View {
     case .unavailable(_, let schedule):
       let message = MissingEpisodeAirState(airDate: schedule.airDate).message(withTime: schedule.hasAirTime)
       pressWaiting(entry, message: message.text, systemImage: message.systemImage)
-    case .upcomingSeason(_, let date, _, _):
-      onUnavailableSelected?(Self.unavailableMessage(date: date), "clock")
     case .placeholder(let season, _):
       hydrate(around: season.id)
     case .missingSeasons:
@@ -2864,15 +2839,6 @@ struct SeasonsRailView: View {
     return cells
   }
 
-  /// The season whose tab is selected, when there are seasons to tell apart: the others,
-  /// cards and episodes, stand at half opacity (Sasha, 2026-11-09).
-  private var activeTabID: Int? {
-    seasons.count > 1 ? selectedTab?.id : nil
-  }
-
-  /// 0.5 hid them (Sasha, 2026-11-10).
-  static let inactiveSeasonOpacity: Double = 0.7
-
   /// An episode card with nothing in it, only to take an episode card's height: the caption
   /// always reserves the same lines (`MediaCardView.reservedCaptionLines`).
   private static var captionTemplate: MediaCard {
@@ -2897,7 +2863,6 @@ struct SeasonsRailView: View {
         ForEach(cells) { cell in
           switch cell {
           case .season(let info):
-            let isActive = Self.stripTabID(info.seasonID) == activeTabID
             ZStack(alignment: .topLeading) {
               // As tall as an episode card, caption and all, though the card itself has
               // no words: the lazy row takes its height from the first card it lays out,
@@ -2910,10 +2875,6 @@ struct SeasonsRailView: View {
                 .accessibilityHidden(true)
               SeasonRailCard(info: info, posterHeight: stillHeight,
                              cornerRadius: Self.seasonCardCornerRadius(stillRadius: Metrics.cardCornerRadius),
-                             isActive: isActive,
-                             // A season kino.pub lacks has no plate to tell it by: its
-                             // poster at once (Sasha, 2026-12-08).
-                             showsPoster: isActive || Self.isGapSeason(info.seasonID),
                              isCollapsed: rail.collapsedSeasonIDs.contains(info.seasonID),
                              onToggle: { toggleCollapsed(info.seasonID) })
                 .keyboardFocusCard(Self.seasonAnchor(info.seasonID),
@@ -2930,16 +2891,11 @@ struct SeasonsRailView: View {
                 }}
             }
               .frame(width: seasonCardWidth)
-              .opacity(isActive ? 1 : Self.inactiveSeasonOpacity)
-              .animation(.easeOut(duration: 0.2), value: isActive)
               .id(cell.anchor)
           case .entry(let entry):
-            let isActive = activeTabID == nil || entry.tabID == activeTabID
             railCard(for: entry)
               .frame(width: cardWidth)
               .buttonStyle(MediaCardButtonStyle())
-              .opacity(isActive ? 1 : Self.inactiveSeasonOpacity)
-              .animation(.easeOut(duration: 0.2), value: isActive)
               .id(cell.anchor)
           }
         }
@@ -3502,9 +3458,6 @@ struct SeasonsRailView: View {
                          lastAir: lastAir,
                          stillHeight: stillHeight)
 
-    case .upcomingSeason(let number, let date, let year, let poster):
-      UpcomingSeasonCard(number: number, date: date, year: year, poster: poster, stillHeight: stillHeight)
-
     case .placeholder(let season, let episode):
       // While the season window expands, or TMDB counts an episode its schedule has not
       // brought yet: an episode card with its number and nothing else, the size of the
@@ -3558,7 +3511,7 @@ struct SeasonsRailView: View {
   }
 
   /// Selects a tab and scrolls the rail to its first item: a season's first episode, or
-  /// the trailing card of an announced / missing season. Used by tab focus, tab
+  /// the trailing card of a missing season. Used by tab focus, tab
   /// activation, and the initial jump to the first unfinished episode. Not tvOS: there
   /// `TVSeasonRail` owns tabs, rail and where focus lands.
   /// - Parameter entryEpisodeID: the specific episode to land the rail on. Defaults to
@@ -4435,7 +4388,7 @@ enum MissingEpisodeAirState: Equatable {
   }
 }
 
-// MARK: - Trailing cards (missing / upcoming seasons)
+// MARK: - Missing seasons
 
 /// One dark slot for whole seasons between kino.pub's last and the next announced
 /// one — "Сезоны 6–13 · 2013–2021 · 120 эп." — instead of a strip of dead tabs.
@@ -4480,76 +4433,6 @@ private struct MissingSeasonsCard: View {
       RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
         .fill(.tertiary)
     )
-  }
-}
-
-/// The announced season ahead of everything kino.pub has: poster, "Сезон 19",
-/// premiere date and countdown. Inert — there is nothing to play yet.
-private struct UpcomingSeasonCard: View {
-  let number: Int
-  /// Nil while the season is announced with no day yet.
-  let date: Date?
-  /// The announced year when there is no day (TVmaze: «Premieres: 2027»).
-  let year: Int?
-  let poster: URL?
-  /// Artwork height of the neighbouring episode cards, so the poster lines up with them.
-  let stillHeight: CGFloat
-
-  /// «Премьера · 12 марта», or «… 12 марта 2027» when it is not this year (Sasha,
-  /// 2026-10-04); «Премьера · 2027» with a year only; «Дата пока не объявлена» with
-  /// neither — never a bare «Анонсирован» (Sasha, 2026-12-07).
-  private var premiereLine: String {
-    guard let date else {
-      return year.map { String(format: "MediaItem_PremiereOn".localized, String($0)) }
-        ?? "MediaItem_PremiereDateUnknown".localized
-    }
-    let calendar = Calendar.current
-    let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: Date())
-    let style = Date.FormatStyle(locale: AppLanguage.lookupLocale).day().month(.wide)
-    return String(format: "MediaItem_PremiereOn".localized,
-                  date.formattedForDisplay(sameYear ? style : style.year()))
-  }
-
-  /// «через 3 месяца»; nothing without a day.
-  private var countdown: String? {
-    guard let date else { return nil }
-    let formatter = RelativeDateTimeFormatter()
-    formatter.unitsStyle = .full
-    return formatter.localizedString(for: date, relativeTo: Date())
-  }
-
-  var body: some View {
-    VStack(alignment: .center, spacing: 6) {
-      CachedRemoteImage(
-        url: poster,
-        contentMode: .fill,
-        placeholder: { ArtworkPlate() },
-        failure: { ArtworkPlate() }
-      )
-      .frame(maxWidth: .infinity)
-      .frame(height: stillHeight)
-      .clipped()
-      .clipShape(RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous))
-
-      Text(String(format: "MediaItem_SeasonSingle".localized, number))
-        .font(TypeScale.cardTitle)
-        .foregroundStyle(Color.Piratic.text)
-        .lineLimit(1)
-
-      Text(premiereLine)
-        .font(TypeScale.cardMeta)
-        .foregroundStyle(Color.secondary)
-        .lineLimit(2)
-        .multilineTextAlignment(.center)
-
-      if let countdown {
-        Text(countdown)
-          .font(TypeScale.cardMeta)
-          .foregroundStyle(Color.secondary.opacity(0.7))
-          .lineLimit(1)
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .top)
   }
 }
 
@@ -5540,17 +5423,11 @@ private extension String {
 /// The card in front of a season's episodes: its poster as tall as an episode's still, and
 /// no words on it (Sasha, 2026-11-09). A click folds the season's episodes down to the card
 /// or opens them again; its menu is the season's (`SeasonsRailView.seasonMenu`).
-///
-/// A season whose tab is not the selected one is a plate instead — «2 сезон», «14 серий»,
-/// «2021» at its foot — and its poster is not asked for until the season comes up.
 private struct SeasonRailCard: View {
   let info: SeasonsRailView.SeasonCardInfo
   /// Artwork height of the neighbouring episode cards, so the poster lines up with them.
   let posterHeight: CGFloat
   let cornerRadius: CGFloat
-  let isActive: Bool
-  /// The poster even while the season is not the selected one.
-  var showsPoster: Bool? = nil
   let isCollapsed: Bool
   let onToggle: () -> Void
 
@@ -5560,18 +5437,12 @@ private struct SeasonRailCard: View {
 
   var body: some View {
     Button(action: onToggle) {
-      ZStack {
-        if showsPoster ?? isActive {
-          poster
-        } else {
-          plate
-        }
-      }
-      .frame(maxWidth: .infinity)
-      .frame(height: posterHeight)
-      .clipShape(shape)
-      .piraticGlassRim(in: shape)
-      .contentShape(shape)
+      poster
+        .frame(maxWidth: .infinity)
+        .frame(height: posterHeight)
+        .clipShape(shape)
+        .piraticGlassRim(in: shape)
+        .contentShape(shape)
     }
     // The cell around it is the keyboard stop (`keyboardFocusCard`).
     .railCardInnerControl()
@@ -5579,12 +5450,6 @@ private struct SeasonRailCard: View {
     .accessibilityLabel(Text(verbatim: [info.title, info.episodes, info.years]
       .compactMap { $0 }.joined(separator: ", ")))
     .accessibilityHint(isCollapsed ? Text("Expand Episodes") : Text("Collapse Episodes"))
-  }
-
-  /// A season not in view: what it is, in the card's own place.
-  private var plate: some View {
-    ArtworkPlate()
-      .overlay(alignment: .bottomLeading) { plateContent }
   }
 
   private var plateContent: some View {
@@ -6645,7 +6510,7 @@ private struct RailPreviewHost<Content: View>: View {
   }
 }
 
-#Preview("Seasons rail · upcoming season card") {
+#Preview("Seasons rail · upcoming season tab") {
   RailPreviewHost {
     SeasonsRailView(seasons: RailPreviewFixtures.threeSeasons,
                     linkProvider: AppRoutesLinkProvider(),
@@ -6685,18 +6550,6 @@ private struct RailPreviewHost<Content: View>: View {
     MissingSeasonsCard(from: 4, to: 5, episodes: 20, firstAir: nil, lastAir: nil, stillHeight: 120)
     // Nothing but the range.
     MissingSeasonsCard(from: 4, to: 5, episodes: nil, firstAir: nil, lastAir: nil, stillHeight: 120)
-  }
-  .padding()
-}
-
-#Preview("Upcoming season card · every shape") {
-  HStack(alignment: .top, spacing: 16) {
-    // This year, no poster (placeholder).
-    UpcomingSeasonCard(number: 4, date: RailPreviewFixtures.day(14), year: nil, poster: nil, stillHeight: 120)
-    // Far enough out to carry the year.
-    UpcomingSeasonCard(number: 5, date: RailPreviewFixtures.day(500), year: nil, poster: nil, stillHeight: 120)
-    // Tomorrow.
-    UpcomingSeasonCard(number: 6, date: RailPreviewFixtures.day(1), year: nil, poster: nil, stillHeight: 120)
   }
   .padding()
 }

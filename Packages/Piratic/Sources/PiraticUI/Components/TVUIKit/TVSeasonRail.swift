@@ -19,9 +19,6 @@
 //  * **Up from the tabs** leaves for the hero, whose action row takes it to its main
 //    button (`defaultFocus` there).
 //
-//  The seasons that are not the selected one stand back (`otherSeasonAlpha`): the one
-//  you are in is the bright run on a rail with no gaps between seasons.
-//
 //  The tabs are the system's list cell in a row, like the Library's sidebar rows: focus,
 //  selection and their colours are the cell's own, not a button style of ours. One tab is
 //  not a choice, so a single season is the title alone («Сезон 1»), with nothing focusable.
@@ -153,9 +150,6 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
 @MainActor
 public final class TVSeasonRailController: UIViewController {
 
-  /// The tiles of the seasons that are not the selected one (Sasha, 2026-10-11).
-  static let otherSeasonAlpha: CGFloat = 0.7
-
   /// Between the tab row and the rail. The rail's own top inset (room for the focus lift)
   /// adds 9; together they are the 22 pt Sasha asked for (2026-10-11).
   public static let tabsToRail: CGFloat = 16
@@ -259,7 +253,6 @@ public final class TVSeasonRailController: UIViewController {
     view.addSubview(rail.view)
     rail.didMove(toParent: self)
     rail.canFocusItem = { [weak self] id in self?.canFocusRailItem(id) ?? true }
-    rail.itemAlpha = { [weak self] id in self?.alpha(ofItem: id) ?? 1 }
 
     view.addLayoutGuide(tabsGuide)
     view.addLayoutGuide(railGuide)
@@ -358,10 +351,9 @@ public final class TVSeasonRailController: UIViewController {
     selectedTabID.flatMap { id in tabs.firstIndex { $0.id == id } }
   }
 
-  /// Paints the selected tab, and the selected season's tiles bright.
+  /// Paints the selected tab.
   private func applyTabSelection() {
     guard isViewLoaded else { return }
-    rail.refreshItemAlpha(animated: hasHadFocus)
     paintSelectedTab()
   }
 
@@ -418,11 +410,6 @@ public final class TVSeasonRailController: UIViewController {
     let before = items[index - 1]
     guard before.seasonCard != nil, tabOfItem[before.id] == tabOfItem[id] else { return id }
     return before.id
-  }
-
-  private func alpha(ofItem id: Int) -> CGFloat {
-    guard showsTabs, let selectedTabID, let tab = tabOfItem[id] else { return 1 }
-    return tab == selectedTabID ? 1 : Self.otherSeasonAlpha
   }
 
   // MARK: - Focus
