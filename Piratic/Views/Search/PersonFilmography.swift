@@ -500,20 +500,29 @@ enum PersonRoleLine {
   static func lifeLines(birthday: Date?, deathday: Date?, place: String?,
                         now: Date = Date()) -> [String] {
     var lines: [String] = []
-    // In full: «6 августа 1962», not «6 авг.» (Sasha, 2026-11-30).
-    let style = Date.FormatStyle(date: .long, time: .omitted, locale: AppLanguage.lookupLocale)
-    if let birthday {
-      var dates = birthday.formattedForDisplay(style)
-      if let deathday { dates += " – " + deathday.formattedForDisplay(style) }
-      if let age = age(from: birthday, to: deathday ?? now) { dates += " · " + age }
-      lines.append(dates)
-    } else if let deathday {
-      lines.append("† " + deathday.formattedForDisplay(style))
+    if let life = dates(birthday: birthday, deathday: deathday) {
+      let years = birthday.flatMap { age(from: $0, to: deathday ?? now) }
+      lines.append([life, years].compactMap { $0 }.joined(separator: " · "))
     }
     if let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
       lines.append(place)
     }
     return lines
+  }
+
+  /// «6 августа 1962», «6 августа 1962 – 3 марта 2020», in full (Sasha, 2026-11-30).
+  static func dates(birthday: Date?, deathday: Date?) -> String? {
+    let style = Date.FormatStyle(date: .long, time: .omitted, locale: AppLanguage.lookupLocale)
+    guard let birthday else { return deathday.map { "† " + $0.formattedForDisplay(style) } }
+    return birthday.formattedForDisplay(style) + (deathday.map { " – " + $0.formattedForDisplay(style) } ?? "")
+  }
+
+  /// «Актёр, продюсер, сценарист»: one capital, the line's own (Sasha, 2026-12-26).
+  static func line(_ roles: [PersonCreditRole], gender: PersonGender?) -> String {
+    roles.enumerated().map { index, role in
+      let word = title(role, gender: gender)
+      return index == 0 ? word : word.prefix(1).lowercased() + word.dropFirst()
+    }.joined(separator: ", ")
   }
 
   /// «64 года», the system's own plural.

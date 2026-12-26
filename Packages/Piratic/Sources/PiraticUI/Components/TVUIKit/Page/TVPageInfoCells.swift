@@ -214,6 +214,7 @@ final class TVPageCornerMark: UIView {
 @MainActor
 class TVPageInfoCardCell: UICollectionViewCell {
   let cardView = TVCardView()
+  private let platterShadow = TVPagePlatterShadow()
   private(set) var content: TVPageCardContent?
 
   /// What this card wears at rest — search's cards' tint (`TVPagePlatter`). A column of
@@ -227,6 +228,7 @@ class TVPageInfoCardCell: UICollectionViewCell {
     contentView.clipsToBounds = false
 
     cardView.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(platterShadow)
     contentView.addSubview(cardView)
     NSLayoutConstraint.activate([
       cardView.topAnchor.constraint(equalTo: contentView.topAnchor),
@@ -241,6 +243,11 @@ class TVPageInfoCardCell: UICollectionViewCell {
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    platterShadow.surround(cardView, in: bounds)
+  }
 
   func install(_ view: TVPageCardContent) {
     content = view
@@ -260,6 +267,7 @@ class TVPageInfoCardCell: UICollectionViewCell {
   /// wide whatever the frame). `TVPageCellMetrics.cardRecipe` measured which content size
   /// puts the resting platter on the HIG column; the cell's frame is the envelope.
   func apply(recipe: TVPageCellRecipe) {
+    setNeedsLayout()
     if cardView.contentSize != recipe.posterContentSize {
       cardView.contentSize = recipe.posterContentSize
     }
@@ -285,7 +293,8 @@ class TVPageInfoCardCell: UICollectionViewCell {
   }
 
   private func applyFocusLook(_ focused: Bool) {
-    cardView.contentView.backgroundColor = focused ? .clear : restingFill
+    TVPagePlatter.dress(cardView.contentView, focused: focused, fill: restingFill)
+    platterShadow.alpha = focused ? 0 : 1
     content?.applyFocusLook(focused)
   }
 

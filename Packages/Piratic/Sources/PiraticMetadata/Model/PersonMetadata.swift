@@ -151,6 +151,8 @@ public struct PersonMetadata: Sendable, Hashable {
   public var photos: [StillImage] = []
   /// TMDB's canonical name for this person (usually English / original script).
   public var name: String?
+  /// The name in Latin letters, TMDB's English one.
+  public var latinName: String?
   /// Alternate spellings (`also_known_as`) — tried as Kinopub `cast=` / `director=` queries.
   public var alsoKnownAs: [String] = []
   /// Combined cast+crew filmography from TMDB, newest / most popular first.
@@ -194,6 +196,7 @@ public struct PersonMetadata: Sendable, Hashable {
     if roleCounts.isEmpty { roleCounts = other.roleCounts }
     if photos.isEmpty { photos = other.photos }
     if name == nil || name?.isEmpty == true { name = other.name }
+    if latinName == nil { latinName = other.latinName }
     if alsoKnownAs.isEmpty { alsoKnownAs = other.alsoKnownAs }
     else if !other.alsoKnownAs.isEmpty {
       var seen = Set(alsoKnownAs.map { $0.lowercased() })

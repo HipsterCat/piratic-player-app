@@ -75,6 +75,8 @@ row of two with one side empty is a row of one. Nothing is drawn as an empty box
 **prd — Cards, not tiles.** Ratings, reviews, facts, stills and the specification columns are
 content of the HIG's *Card* — "a header, footer, and content view to present ratings and reviews for
 media items" — so they lift, tilt and turn white under focus like every other platter on the page.
+At rest they are Apple's see-through card in both appearances: a veil of white, a hairline and a soft
+shadow around the card, never a dark wash (Sasha, 2026-12-26; `TVPagePlatter`).
 People are search's cards; shelves are Home's posters.
 
 **prd — Close together (Sasha, 2026-10-06).** The air between cards of a row — scores, reviews,
