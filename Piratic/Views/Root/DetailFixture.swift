@@ -1179,6 +1179,11 @@ struct LibraryFixtureRoot: View {
       .environment(\.mediaNavigation) { if let route = $0 as? Route { navigationState.push(route) } }
       .task {
         guard navigationState.path(for: .home).wrappedValue.isEmpty else { return }
+        // Films and series left in the middle, so «Продолжить» has bars and runtimes to draw.
+        for (index, film) in LibraryFixture.films.enumerated() {
+          appContext.localProgressStore.recordProgress(mediaId: film.id, position: Double(index + 1) * 1_800,
+                                                       duration: 6_600, season: nil, episode: nil)
+        }
         try? await Task.sleep(for: .seconds(2))
         navigationState.push(page)
       }
