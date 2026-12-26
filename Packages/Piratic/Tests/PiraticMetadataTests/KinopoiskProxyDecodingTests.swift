@@ -23,6 +23,13 @@ final class KinopoiskProxyDecodingTests: XCTestCase {
     XCTAssertEqual(decoded.items[1].type, "BLOOPER")
   }
 
+  /// Kinopoisk sends some facts twice; the text is the card's id.
+  func testARepeatedFactIsOneFact() {
+    let facts = Fact.unique([Fact(text: "A"), Fact(text: "B"), Fact(text: "A", isSpoiler: true), Fact(text: "C")])
+    XCTAssertEqual(facts.map(\.text), ["A", "B", "C"])
+    XCTAssertEqual(facts.map(\.isSpoiler), [true, false, false])
+  }
+
   func testProxyReviewsEnvelopeMatchesLiveShape() throws {
     let json = """
     {"total":1,"totalPages":1,"totalPositiveReviews":1,"totalNegativeReviews":0,"totalNeutralReviews":0,
