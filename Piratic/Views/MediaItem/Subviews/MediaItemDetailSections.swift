@@ -9074,8 +9074,8 @@ struct WhereToWatchSheet: View {
   }
 
   /// A row our player plays: the service, how it has the title — «Проверяем…» while its video
-  /// loads, or why it did not start — and Play, under the pointer where there is one, that
-  /// gives way to the spinner. An arrow is only for what leads elsewhere: a site, another app,
+  /// loads, or why it did not start — and Play, on the Mac only under the pointer or the
+  /// keyboard, that gives way to the spinner. An arrow is only for what leads elsewhere: a site, another app,
   /// a sign-in (`plays` false). On rows that play it read as «уйти наружу» (2026-12-26).
   private func playerRow(_ id: RowID, key: String, provider: WatchProvider, line: String,
                          facts: TitlePlaybackFacts? = nil, plays: Bool = true,
@@ -9118,7 +9118,7 @@ struct WhereToWatchSheet: View {
           Image(systemName: plays ? "play.fill" : "chevron.forward")
             .font(Self.chevronFont)
             .foregroundStyle(.tertiary)
-            .opacity(!plays || !Self.litOnHover || isLit(id) ? 1 : 0)
+            .opacity(!plays || !Self.playMarkOnHover || hovered == id || isLit(id) ? 1 : 0)
             .transition(.opacity)
         }
       }
@@ -9343,6 +9343,8 @@ struct WhereToWatchSheet: View {
   static let logoSize: CGFloat = 26
   static let logoSpacing: CGFloat = 12
   static let litOnHover = false
+  /// Play shows under the pointer only: no plate lights the row here.
+  static let playMarkOnHover = true
   /// The settings row's chevron: the body's size and weight, not the page rows' bold one.
   static let chevronFont = Font.body
   // The lit plate stands 4 pt inside the box on every side, its corners concentric.
@@ -9353,6 +9355,8 @@ struct WhereToWatchSheet: View {
   static let logoSize: CGFloat = 40
   static let logoSpacing: CGFloat = 12
   static let litOnHover = true
+  /// A finger does not hover: Play is always there.
+  static let playMarkOnHover = false
   static let chevronFont = TypeScale.rowChevron
   static let rowPlateInset: CGFloat = 0
   static let rowOutset: CGFloat = 10
