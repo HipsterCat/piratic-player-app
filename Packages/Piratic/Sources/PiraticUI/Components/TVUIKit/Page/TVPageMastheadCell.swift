@@ -25,6 +25,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private static let logoSize = CGSize(width: 400, height: 84)
   private static let photoCornerRadius: CGFloat = 20
   private static let photoGap: CGFloat = 48
+  private static let countGap: CGFloat = 16
   private static let actionSpacing: CGFloat = 20
   private static let actionsGap: CGFloat = 40
   /// Every line under the name.
@@ -44,6 +45,10 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private let logoRow = UIView()
   private let eyebrowLabel = UILabel()
   private let nameLabel = UILabel()
+  /// The sections' own counter, after the name.
+  private let countView = TVPageCountLabel()
+  private let countSpacer = UIView()
+  private lazy var nameRow = UIStackView(arrangedSubviews: [nameLabel, countView, countSpacer])
   private let rolesLabel = UILabel()
   private let detailsLabel = UILabel()
   private let factsLabel = UILabel()
@@ -107,11 +112,17 @@ final class TVPageMastheadCell: UICollectionViewCell {
     text.spacing = 4
     text.addArrangedSubview(logoRow)
     text.setCustomSpacing(16, after: logoRow)
+    nameRow.alignment = .center
+    nameRow.spacing = Self.countGap
+    nameLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+    countView.setContentHuggingPriority(.required, for: .horizontal)
+    countView.setContentCompressionResistancePriority(.required, for: .horizontal)
+    countView.isAccessibilityElement = false
     for label in [eyebrowLabel, nameLabel, rolesLabel, detailsLabel, factsLabel] {
       label.adjustsFontForContentSizeCategory = true
       // A long name gives way to the button in the corner.
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-      text.addArrangedSubview(label)
+      text.addArrangedSubview(label === nameLabel ? nameRow : label)
     }
     text.addArrangedSubview(biography)
     text.setCustomSpacing(14, after: detailsLabel)
@@ -202,11 +213,10 @@ final class TVPageMastheadCell: UICollectionViewCell {
     factsLabel.isHidden = header.facts.isEmpty
     set(eyebrowLabel, header.eyebrow)
     set(nameLabel, header.title)
-    if let count = header.count {
-      let name = NSMutableAttributedString(string: header.title)
-      name.append(NSAttributedString(string: "\u{2002}\(count)", attributes: [.foregroundColor: UIColor.tertiaryLabel]))
-      nameLabel.attributedText = name
-    }
+    nameLabel.accessibilityLabel = header.count.map { "\(header.title), \($0)" }
+    countView.text = header.count
+    countView.isHidden = header.count == nil
+    countSpacer.isHidden = header.count == nil
     set(rolesLabel, header.subtitle)
     set(detailsLabel, header.details.joined(separator: "\n"))
     biography.configure(text: header.biography, more: header.biographyMore)
@@ -369,6 +379,44 @@ final class TVPageMastheadCell: UICollectionViewCell {
     onBiography = nil
     controlBelow = nil
     lastControl = nil
+  }
+}
+
+/// `SectionCountCapsule` for a UIKit page: a live hosted view in a page's cell crashed at launch
+/// (`TVPageScoreSummaryCell`).
+@MainActor
+final class TVPageCountLabel: UILabel {
+  /// Twice the capsule's own: read from the sofa.
+  private static let padding = UIEdgeInsets(top: 2, left: 14, bottom: 2, right: 14)
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    let style = UIFont.preferredFont(forTextStyle: .subheadline).fontDescriptor
+      .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
+    font = UIFont(descriptor: style, size: 0)
+    adjustsFontForContentSizeCategory = true
+    textColor = .secondaryLabel
+    textAlignment = .center
+    backgroundColor = TVPagePlatter.restingFill
+    clipsToBounds = true
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  /// Never narrower than it is tall: one digit stands in a circle.
+  override var intrinsicContentSize: CGSize {
+    let size = super.intrinsicContentSize
+    let height = size.height + Self.padding.top + Self.padding.bottom
+    return CGSize(width: max(size.width + Self.padding.left + Self.padding.right, height), height: height)
+  }
+
+  override func drawText(in rect: CGRect) {
+    super.drawText(in: rect.inset(by: Self.padding))
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    layer.cornerRadius = bounds.height / 2
   }
 }
 #endif
