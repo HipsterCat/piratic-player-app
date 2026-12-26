@@ -127,12 +127,14 @@ struct TVPageStripPlan {
   static let stackGap: CGFloat = 12
 
   /// Art to art between two cards of a group: half the HIG gutter. A pill row keeps its own
-  /// spacing.
+  /// spacing, company logos the whole gutter.
   static let cardGap: CGFloat = TVHIGGrid.gutter / 2
 
   private static func gap(after item: TVPageItem, in group: TVPageGroup) -> CGFloat {
     if group.cell == .poster { return TVHIGGrid.gutter }
     if case .chip = item { return TVPageLayout.chipSpacing }
+    // Nothing is drawn round a logo, so a wide one and a name beside it need more air.
+    if case .info(.company) = item { return TVHIGGrid.gutter }
     return cardGap
   }
 
