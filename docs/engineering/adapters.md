@@ -28,6 +28,11 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   the pre-Pulse `resume` for those classes and does not enter the swizzle. Re-probe on the
   next Pulse version.
 
+- **`PadSidebarDividers`** (iPad sidebar) — a `TabSection` without a title loses the drag handles in
+  Edit, and its title is also what the closed top bar prints, so SwiftUI has no way to draw a line in
+  the sidebar only. The adapter stands in front of SwiftUI's `UITabBarController.Sidebar.Delegate`
+  (public API), forwards every call, and gives section rows a `Divider`. If SwiftUI takes the
+  delegate back, the names are drawn. iPadOS 27.3; re-probe on the next SDK.
 - **`SidebarEditCheckmarkContrast`** (iPad sidebar Edit) — UIKit draws a shown row's circle
   as `checkmark.circle.fill` with the palette `[accessoryTintColor ?? white, accessoryBackgroundColor ?? tint]`
   (`UITableConstants_IOS defaultMultiSelectSelectedImage…`, iOS 27.3). Under our monochrome

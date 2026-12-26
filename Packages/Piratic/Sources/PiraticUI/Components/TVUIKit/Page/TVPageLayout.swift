@@ -451,9 +451,8 @@ public enum TVPageLayout {
   /// `MediaItemLayout.pageSpacing` on tvOS.
   private static let hostedHeroGap: CGFloat = 44
 
-  /// One full-width focusable header that scrolls with the page. Estimated height is
-  /// Rest height is estimated; the cell measures for Dynamic Type so a long title
-  /// or larger content size does not overflow into the sort row.
+  /// One full-width header that scrolls with the page. Its height is estimated; the cell
+  /// measures for Dynamic Type so a long title or larger content size does not overflow into the sort row.
   @MainActor
   private static func masthead(_ section: TVPageSection, sideInset: CGFloat) -> NSCollectionLayoutSection {
     let height = mastheadRestHeight(section)
@@ -462,23 +461,22 @@ public enum TVPageLayout {
     let item = NSCollectionLayoutItem(layoutSize: size)
     let group = NSCollectionLayoutGroup.horizontal(layoutSize: size, subitems: [item])
     let layoutSection = NSCollectionLayoutSection(group: group)
-    // A person's page starts at the screen's own top, so the portrait is as far from it as from the
-    // side (Sasha, 2026-12-25).
-    let isPerson = section.startsWithPersonHeader
-    layoutSection.contentInsets = NSDirectionalEdgeInsets(top: isPerson ? TVHIGGrid.sideInset : 12, leading: sideInset,
-                                                          bottom: isPerson ? 28 : 8, trailing: sideInset)
+    // The page starts at the screen's own top, so the header is as far from it as from the side
+    // (Sasha, 2026-12-25).
+    layoutSection.contentInsets = NSDirectionalEdgeInsets(top: TVHIGGrid.sideInset, leading: sideInset,
+                                                          bottom: 28, trailing: sideInset)
     return layoutSection
   }
 
   /// Starting estimate only. The cell's `preferredLayoutAttributesFitting` is the
-  /// measured height (avatar + Dynamic Type labels, or title + stats).
+  /// measured height (portrait or logo + Dynamic Type labels).
   static func mastheadRestHeight(_ section: TVPageSection) -> CGFloat {
     guard case .masthead(let header) = section.items.first else { return 180 }
     switch header.style {
     case .person:
-      return TVPagePersonHeaderCell.photoSize.height
+      return TVPageMastheadCell.photoSize.height
     case .collection:
-      return header.stats.isEmpty ? 120 : 200
+      return (header.companyLogoURL == nil ? 110 : 220) + (TVPageMastheadCell.hasActionsUnderText(header) ? 94 : 0)
     }
   }
 
@@ -751,13 +749,18 @@ public enum TVPageCellMetrics {
   /// waiting — each call resets `pendingProbe.requestedAt` and `drainSettle`
   /// postpones the probe forever.
   static func isMeasured(kind: TVPageCellKind, artWidth: CGFloat, caption: TVPageCaption) -> Bool {
-    let key = Key(kind: kind, width: artWidth.rounded(), caption: kind.isLockup ? caption : .always,
+    let key = Key(kind: kind, width: artWidth.rounded(), caption: captionKey(kind, caption),
                   category: contentSizeCategory)
     return measuredKeys.contains(key)
   }
 
+  /// The captions that change a cell's room: a cover's, and the second line under a wide card.
+  private static func captionKey(_ kind: TVPageCellKind, _ caption: TVPageCaption) -> TVPageCaption {
+    kind.isLockup || (kind == .still && caption == .alwaysWithPart) ? caption : .always
+  }
+
   public static func recipe(kind: TVPageCellKind, artWidth: CGFloat, caption: TVPageCaption) -> TVPageCellRecipe {
-    let key = Key(kind: kind, width: artWidth.rounded(), caption: kind.isLockup ? caption : .always,
+    let key = Key(kind: kind, width: artWidth.rounded(), caption: captionKey(kind, caption),
                   category: contentSizeCategory)
     // Only a lockup or a card builds a real UIKit view. Chips and stills are arithmetic.
     let expensive = kind == .poster || kind == .square || kind == .card || kind == .infoCard
@@ -828,7 +831,7 @@ public enum TVPageCellMetrics {
     switch key.kind {
     case .poster: return measurePoster(artWidth: key.width, caption: caption, aspect: .poster)
     case .square: return measurePoster(artWidth: key.width, caption: caption, aspect: .square)
-    case .still: return still(artWidth: key.width)
+    case .still: return still(artWidth: key.width, caption: caption, category: key.category)
     case .person: return person(artWidth: key.width)
     case .chip:
       let size = CGSize(width: key.width, height: TVPageLayout.chipHeight)
@@ -1044,14 +1047,19 @@ public enum TVPageCellMetrics {
   /// *below* the bounds. Apple's own `orthogonalLayoutSectionForMediaItems()` at 1920
   /// measures 320 × 180 items — the HIG 5-column still — with 130 pt of section
   /// padding around them for the text and the focus lift.
-  private static func still(artWidth: CGFloat) -> TVPageCellRecipe {
+  private static func still(artWidth: CGFloat, caption: TVPageCaption,
+                            category: UIContentSizeCategory) -> TVPageCellRecipe {
     let art = CGSize(width: artWidth, height: (artWidth / CardAspect.landscape.ratio).rounded())
-    return TVPageCellRecipe(itemSize: art, artInsets: .zero, belowItem: stillTextBlock,
+    // Two lines of ours there: a list's name and numbers, a title and its year.
+    let text = caption == .alwaysWithPart
+      ? stillTextGap + TVPageCaptionView.height(category: category) : stillTextBlock
+    return TVPageCellRecipe(itemSize: art, artInsets: .zero, belowItem: text,
                             artSize: art, posterContentSize: art)
   }
 
   /// One caption line under a still: measured 9 pt gap + 39 pt label on tvOS 27.2.
   static let stillTextBlock: CGFloat = 48
+  static let stillTextGap: CGFloat = 9
 
   /// Circle the width of the art, two text lines under it inside the item.
   private static func person(artWidth: CGFloat) -> TVPageCellRecipe {
@@ -1067,7 +1075,7 @@ public enum TVPageCellMetrics {
   /// envelope the layout gave it), so look the recipe up by that. Every recipe the
   /// layout hands out is cached first, so this is a hit for any cell on screen.
   public static func recipe(kind: TVPageCellKind, itemWidth: CGFloat, caption: TVPageCaption) -> TVPageCellRecipe {
-    let captionKey: TVPageCaption = kind.isLockup ? caption : .always
+    let captionKey = captionKey(kind, caption)
     let category = contentSizeCategory
     if let hit = cache.first(where: { $0.key.kind == kind && $0.key.caption == captionKey
                                         && $0.key.category == category

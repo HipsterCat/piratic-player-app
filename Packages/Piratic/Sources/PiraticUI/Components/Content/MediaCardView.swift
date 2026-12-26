@@ -52,7 +52,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// folded in: a refresh that only updates those would tear the focused tile down.
   public let id: Int
   public let posterURL: String
-  let catalogTitle: String
+  public let catalogTitle: String
   public let originalTitle: String?
   public var title: String {
     guard let originalTitle else { return catalogTitle }
@@ -244,9 +244,13 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// worker turns into the cover in the cover language › textless backdrop › kino.pub
   /// wide (`CoverArtwork.workerWideURL`). Cards already wide, collections and cards
   /// without a kino.pub picture to derive from come back unchanged.
-  public func asWideTitleCard() -> MediaCard {
-    guard !isLandscape, !opensCollection, itemID > 0 else { return self }
+  /// `tmdbKey` (`movie/603`): of a title Кинопаб lacks, whose cover the worker finds by it.
+  public func asWideTitleCard(tmdbKey: String? = nil) -> MediaCard {
+    guard !isLandscape, !opensCollection, itemID > 0 || tmdbKey != nil else { return self }
     let wide: String? = {
+      if itemID <= 0, let tmdbKey, let worker = CoverArtwork.workerWideURL(tmdb: tmdbKey, titleID: itemID) {
+        return worker
+      }
       for size in ["/item/big/", "/item/medium/", "/item/small/"] where posterURL.contains(size) {
         return posterURL.replacingOccurrences(of: size, with: "/item/wide/")
       }
@@ -1362,6 +1366,7 @@ public struct MediaCardView: View {
   }
 
   public var body: some View {
+      let _ = ShownCards.shared.note(card)
       VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
       if showsArtwork {
         artwork

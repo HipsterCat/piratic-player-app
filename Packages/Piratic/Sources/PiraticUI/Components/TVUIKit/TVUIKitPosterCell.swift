@@ -159,6 +159,7 @@ public final class TVUIKitPosterCell: UICollectionViewCell, TVContextMenuPreview
   }
 
   public func configure(card: MediaCard, size: CGSize) {
+    ShownCards.shared.note(card)
     captionLabel.text = card.title
     // XCUITest waits on this id. Focus lands on the cell.
     let posterID = "piratic.poster.\(card.id)"

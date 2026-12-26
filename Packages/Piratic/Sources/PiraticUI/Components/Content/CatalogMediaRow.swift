@@ -26,6 +26,7 @@ public struct CatalogMediaRow: View {
 
   public var body: some View {
     let _ = coverLanguage
+    let _ = ShownCards.shared.note(card)
     HStack(alignment: hasDetailLines ? .top : .center, spacing: Metrics.spacing) {
       poster
         .frame(width: Metrics.posterWidth, height: Metrics.posterHeight)

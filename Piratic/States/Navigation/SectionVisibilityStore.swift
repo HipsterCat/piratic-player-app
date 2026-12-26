@@ -155,7 +155,14 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   /// On until the viewer unticks it; the rest wait in Edit.
   var defaultVisible: Bool {
     switch self {
-    case .series, .movies, .catalog, .genres, .subscriptions, .unfinished, .history, .downloads: true
+    case .series, .movies, .genres, .subscriptions, .unfinished, .history, .downloads: true
+#if os(macOS)
+    // Кинопаб's page opens the whole catalogue («Все»); the row waits in Edit (Sasha, 2026-12-26).
+    case .catalog: false
+    case .tv: true
+#else
+    case .catalog: true
+#endif
     case .kinopub, .soap4me, .myAnimeList, .shikimori, .ivi: true
 #if os(tvOS)
     // A tab of the TV's top bar from the start, so a row of its sidebar too.

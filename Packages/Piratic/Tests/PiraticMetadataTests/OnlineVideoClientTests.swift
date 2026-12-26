@@ -33,6 +33,7 @@ final class OnlineVideoClientTests: XCTestCase {
     XCTAssertEqual(both?.isHLS, true)
     XCTAssertEqual(both?.lines, 1080)
     XCTAssertEqual(both?.headers["Referer"], "https://vkvideo.ru/")
+    XCTAssertEqual(both?.file?.absoluteString, "https://v/1080.mp4")
     let mp4 = OnlineVideoClient.vkStream(files: ["mp4_480": "https://v/480.mp4"])
     XCTAssertEqual(mp4?.isHLS, false)
     XCTAssertNil(OnlineVideoClient.vkStream(files: ["failover_host": "x"]))

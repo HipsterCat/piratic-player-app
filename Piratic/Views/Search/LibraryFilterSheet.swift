@@ -454,17 +454,7 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
   /// «Любые» beside a plural row name (Жанры, Годы, Страны).
   private var anyPlural: String { String(localized: "Any_Plural") }
 
-  private var sortSummary: String {
-    let field = String(localized: String.LocalizationValue(catalog.sortTitleKey(draft.sort)))
-    guard catalog.sortHasDirection(draft.sort) else { return field }
-    // «Дата добавления, сначала новые» — the same direction words as the Sort page
-    // (Sasha 2026-12-17), not «убыв.».
-    let key = draft.sortDescending ? draft.sort.descendingTitleKey : draft.sort.ascendingTitleKey
-    let direction = String(localized: String.LocalizationValue(key))
-    // Lower-case a word («сначала новые»), keep a letter pair as is («А → Я»).
-    let isWord = direction.dropFirst().first?.isLowercase == true
-    return "\(field), \(isWord ? direction.prefix(1).lowercased() + direction.dropFirst() : direction)"
-  }
+  private var sortSummary: String { catalog.sortLine(draft, separator: ", ") }
 
   private var formsValue: String {
     let types = draft.contentTypes.union(draft.contentType.map { [$0] } ?? [])

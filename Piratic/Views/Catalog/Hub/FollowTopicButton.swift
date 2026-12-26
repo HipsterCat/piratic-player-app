@@ -122,4 +122,16 @@ struct FollowedTopicsRails: View {
     }
   }
 }
+#else
+extension TVPageChip {
+  static let followID = "follow"
+
+  /// «Подписаться» in a page's header: a plus, then a checkmark, as `FollowTopicButton` has it. Not
+  /// filled as there: a filled button on Apple TV is as white as the one under focus, and two
+  /// looked focused at once.
+  static func follow(isFollowed: Bool) -> TVPageChip {
+    TVPageChip(id: followID, title: (isFollowed ? "Tracking" : "Track").localized,
+               systemImage: isFollowed ? "checkmark" : "plus")
+  }
+}
 #endif

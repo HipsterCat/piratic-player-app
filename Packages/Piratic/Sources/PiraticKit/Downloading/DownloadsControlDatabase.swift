@@ -35,7 +35,7 @@ public final class DownloadsControlDatabase<Meta: Codable & Equatable>: Download
     currentData.removeAll(where: { $0.originalURL == controlInfo.originalURL })
     currentData.append(controlInfo)
     writeData(currentData)
-    Logger.kit.debug("[DOWNLOAD] save control info for: \(controlInfo.originalURL)")
+    Logger.kit.debug("[DOWNLOAD] save control info for: \(loggedDownloadURL(controlInfo.originalURL, controlInfo.metadata))")
   }
 
   public func readData() -> [DownloadControlInfo<Meta>]? {
@@ -57,6 +57,6 @@ public final class DownloadsControlDatabase<Meta: Codable & Equatable>: Download
     var currentData = readData() ?? []
     currentData.removeAll(where: { $0.originalURL == url })
     writeData(currentData)
-    Logger.kit.debug("[DOWNLOAD] control info removed: \(url)")
+    Logger.kit.debug("[DOWNLOAD] control info removed: \(url.lastPathComponent)")
   }
 }
