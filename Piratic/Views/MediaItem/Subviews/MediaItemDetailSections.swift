@@ -8675,6 +8675,7 @@ struct WhereToWatchSheet: View {
       ForEach(sections) { section in
         sectionView(section)
       }
+      if shownOffers.contains(where: \.isFromWatchmode) { WatchmodeCredit() }
     }
     // A row the search did not find moves down in place, not in a jump.
     .animation(.snappy, value: online)
@@ -9463,6 +9464,18 @@ struct WhereToWatchPopup: ViewModifier {
                               },
                               navigation: navigationState)
       }
+  }
+}
+
+/// The source's name, linked, under the services it listed: its terms.
+private struct WatchmodeCredit: View {
+  var body: some View {
+    Link(destination: WatchOffer.watchmodeURL) {
+      Text("WhereToWatch_WatchmodeCredit")
+    }
+    .font(FormSectionMetrics.footerFont)
+    .foregroundStyle(.secondary)
+    .padding(.horizontal, FormSectionMetrics.rowInset)
   }
 }
 
