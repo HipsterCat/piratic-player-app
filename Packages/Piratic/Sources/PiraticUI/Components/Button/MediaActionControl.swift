@@ -118,7 +118,11 @@ public struct MediaActionLabel: View {
       HStack(spacing: MediaActionMetrics.contentSpacing) {
         // A text-only pill («+ ещё 2») names no symbol.
         if !appearance.systemImage.isEmpty {
-          actionGlyph
+          if appearance.glyphKeepsSlot {
+            MediaActionGlyphSlot { actionGlyph }
+          } else {
+            actionGlyph
+          }
         }
         if let progress = appearance.progress {
           MediaActionProgressTrack(progress: progress)
@@ -233,7 +237,8 @@ private struct PlayPillLabelColor: ViewModifier {
 }
 
 /// One box for every circle's glyph, so `bell` → `bell.and.waves…` (or a spinner)
-/// cannot widen the button and look like the row's spacing grew.
+/// cannot widen the button and look like the row's spacing grew. Play's glyph stands in it
+/// too (`glyphKeepsSlot`).
 ///
 /// tvOS: the measured slot. iOS / macOS: a square as tall as a line of the label's own
 /// type at the current Dynamic Type size, with the glyph centred over it, so a circle is
