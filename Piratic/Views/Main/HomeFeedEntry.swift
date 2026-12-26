@@ -41,7 +41,7 @@ enum HomeSection: String, Hashable, CaseIterable {
 }
 
 struct HomeFeedEntry: Identifiable {
-  struct Capsule {
+  struct Capsule: Identifiable {
     let id: String
     let title: String
     /// Its colour picture in Assets › GenreColors.
