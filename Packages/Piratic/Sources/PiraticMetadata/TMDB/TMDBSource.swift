@@ -691,6 +691,7 @@ public final class TMDBSource: MetadataSource, Sendable {
       credits: credits,
       attribution: [.tmdb]
     )
+    meta.latinName = english?.name.flatMap { $0.isLatinScript ? $0 : nil }
     meta.roleCounts = Self.roleCounts(details.combinedCredits ?? english?.combinedCredits)
     let profiles = (details.images ?? english?.images)?.profiles ?? []
     meta.photos = profiles.compactMap { entry -> StillImage? in

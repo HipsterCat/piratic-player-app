@@ -4,8 +4,9 @@
 //  PiraticUI
 //
 //  The top of a person's, a studio's, a collection's and a list's page, one header for all of
-//  them, from the left margin (Sasha, 2026-12-25). A person: a portrait, and beside it the name,
-//  the roles, the dates, the first lines of the biography. The others: a studio's logo, the name,
+//  them, from the left margin (Sasha, 2026-12-25). A person: a portrait, and beside it the name
+//  with the age, the name in the original, the roles, the birthplace and dates, the first lines of
+//  the biography. The others: a studio's logo, the name,
 //  a line under it, the list's numbers. «Подписаться» in the top trailing corner. One size for
 //  every name and one style for every line under it (Sasha, 2026-12-26).
 //  The band itself never takes focus, its controls do: focus on the whole of it was a grey slab
@@ -47,8 +48,11 @@ final class TVPageMastheadCell: UICollectionViewCell {
   private let nameLabel = UILabel()
   /// The sections' own counter, after the name.
   private let countView = TVPageCountLabel()
+  /// The same place without the capsule.
+  private let noteLabel = UILabel()
   private let countSpacer = UIView()
-  private lazy var nameRow = UIStackView(arrangedSubviews: [nameLabel, countView, countSpacer])
+  private lazy var nameRow = UIStackView(arrangedSubviews: [nameLabel, countView, noteLabel, countSpacer])
+  private let originalLabel = UILabel()
   private let rolesLabel = UILabel()
   private let detailsLabel = UILabel()
   private let factsLabel = UILabel()
@@ -79,7 +83,7 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
     photo.contentMode = .scaleAspectFill
     photo.clipsToBounds = true
-    photo.backgroundColor = TVPagePlatter.restingFill
+    photo.backgroundColor = TVPagePlatter.quietFill
     photo.layer.cornerRadius = Self.photoCornerRadius
     photo.layer.cornerCurve = .continuous
 
@@ -102,6 +106,15 @@ final class TVPageMastheadCell: UICollectionViewCell {
       label.font = Self.lineFont
       label.textColor = .secondaryLabel
     }
+    // Between the name and the lines under it (Sasha, 2026-12-26).
+    rolesLabel.textColor = UIColor.label.withAlphaComponent(0.8)
+    // The posters' own second line.
+    originalLabel.font = TVPageCaptionView.detailFont(category: traitCollection.preferredContentSizeCategory)
+    originalLabel.textColor = .secondaryLabel
+    noteLabel.font = TVPageCountLabel.countFont
+    noteLabel.textColor = .secondaryLabel
+    noteLabel.adjustsFontForContentSizeCategory = true
+    noteLabel.isAccessibilityElement = false
     detailsLabel.numberOfLines = 0
     biography.onSelect = { [weak self] in self?.onBiography?() }
 
@@ -116,16 +129,19 @@ final class TVPageMastheadCell: UICollectionViewCell {
     nameRow.spacing = Self.countGap
     // Below `fill`: a short name must not narrow the lines under it to its own width.
     nameLabel.setContentHuggingPriority(.defaultLow + 1, for: .horizontal)
-    countView.setContentHuggingPriority(.required, for: .horizontal)
-    countView.setContentCompressionResistancePriority(.required, for: .horizontal)
+    for view in [countView, noteLabel] {
+      view.setContentHuggingPriority(.required, for: .horizontal)
+      view.setContentCompressionResistancePriority(.required, for: .horizontal)
+    }
     countView.isAccessibilityElement = false
-    for label in [eyebrowLabel, nameLabel, rolesLabel, detailsLabel, factsLabel] {
+    for label in [eyebrowLabel, nameLabel, originalLabel, rolesLabel, detailsLabel, factsLabel] {
       label.adjustsFontForContentSizeCategory = true
       // A long name gives way to the button in the corner.
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
       text.addArrangedSubview(label === nameLabel ? nameRow : label)
     }
     text.addArrangedSubview(biography)
+    text.setCustomSpacing(10, after: originalLabel)
     text.setCustomSpacing(14, after: detailsLabel)
 
     actions.axis = .horizontal
@@ -195,7 +211,16 @@ final class TVPageMastheadCell: UICollectionViewCell {
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+  /// Without animation: the page applies TMDB's answer inside one, and the stack slid the lines
+  /// it brings out from under the name, all of them over each other.
   func configure(_ header: TVPageMasthead) {
+    UIView.performWithoutAnimation {
+      fill(header)
+      if window != nil { contentView.layoutIfNeeded() }
+    }
+  }
+
+  private func fill(_ header: TVPageMasthead) {
     let isPerson = header.style == .person
     if besidePhoto[0].isActive != isPerson || fromMargin[0].isActive == isPerson {
       NSLayoutConstraint.deactivate(isPerson ? fromMargin : besidePhoto)
@@ -214,10 +239,12 @@ final class TVPageMastheadCell: UICollectionViewCell {
     factsLabel.isHidden = header.facts.isEmpty
     set(eyebrowLabel, header.eyebrow)
     set(nameLabel, header.title)
-    nameLabel.accessibilityLabel = header.count.map { "\(header.title), \($0)" }
+    nameLabel.accessibilityLabel = (header.count ?? header.note).map { "\(header.title), \($0)" }
     countView.text = header.count
     countView.isHidden = header.count == nil
-    countSpacer.isHidden = header.count == nil
+    set(noteLabel, header.note)
+    countSpacer.isHidden = header.count == nil && header.note == nil
+    set(originalLabel, header.originalTitle)
     set(rolesLabel, header.subtitle)
     set(detailsLabel, header.details.joined(separator: "\n"))
     biography.configure(text: header.biography, more: header.biographyMore)
@@ -388,17 +415,21 @@ final class TVPageMastheadCell: UICollectionViewCell {
 @MainActor
 final class TVPageCountLabel: UILabel {
   /// Twice the capsule's own: read from the sofa.
+  static var countFont: UIFont {
+    let style = UIFont.preferredFont(forTextStyle: .subheadline).fontDescriptor
+      .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
+    return UIFont(descriptor: style, size: 0)
+  }
+
   private static let padding = UIEdgeInsets(top: 2, left: 14, bottom: 2, right: 14)
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    let style = UIFont.preferredFont(forTextStyle: .subheadline).fontDescriptor
-      .addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: UIFont.Weight.semibold]])
-    font = UIFont(descriptor: style, size: 0)
+    font = Self.countFont
     adjustsFontForContentSizeCategory = true
     textColor = .secondaryLabel
     textAlignment = .center
-    backgroundColor = TVPagePlatter.restingFill
+    backgroundColor = TVPagePlatter.quietFill
     clipsToBounds = true
   }
 
