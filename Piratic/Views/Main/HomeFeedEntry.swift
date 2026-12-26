@@ -16,11 +16,14 @@ import SwiftUI
 /// A row of the feed that stands for a part of the app, and that part whole on a page of its
 /// own (`HomeSectionView`): every row's header leads somewhere (Sasha, 2026-12-26).
 enum HomeSection: String, Hashable, CaseIterable {
+  case onAir, comingUp
   case services, streaming, studios, people
   case themes, genres, countries, decades
 
   var titleKey: String {
     switch self {
+    case .onAir: "HomeFeed_OnAir"
+    case .comingUp: "HomeFeed_ComingUp"
     case .services: "HomeFeed_Services"
     case .streaming: "Service_Streaming"
     case .studios: "HomeFeed_Studios"
@@ -35,7 +38,7 @@ enum HomeSection: String, Hashable, CaseIterable {
   var isCapsules: Bool {
     switch self {
     case .themes, .genres, .countries, .decades: true
-    case .services, .streaming, .studios, .people: false
+    case .onAir, .comingUp, .services, .streaming, .studios, .people: false
     }
   }
 }
@@ -58,7 +61,8 @@ struct HomeFeedEntry: Identifiable {
     case capsules(HomeSection, [Capsule])
     /// TMDB's ids of the studios.
     case studios([Int])
-    case calendar, services, streaming, people, channels
+    case calendar, services, streaming, people
+    case broadcasts(TVBroadcasts.Moment)
   }
 
   static let idPrefix = "feed-"
@@ -119,7 +123,8 @@ struct HomeFeedEntry: Identifiable {
       HomeFeedEntry("calendar", .calendar),
       list("airing", "discover/tv?\(week)&\(scripted)&vote_count.gte=50&\(popular)", "HomeFeed_ThisWeek"),
       HomeFeedEntry("services", .services),
-      HomeFeedEntry("channels", .channels),
+      HomeFeedEntry("on-air", .broadcasts(.onAir)),
+      HomeFeedEntry("coming-up", .broadcasts(.comingUp)),
       list("critics-year", "v1/lists/trakt/33527137", "HomeFeed_CriticsYear"),
       list("alltime-films", "discover/movie?sort_by=vote_count.desc", "HomeFeed_AllTimeFilms"),
       list("alltime-series", "discover/tv?sort_by=vote_count.desc", "HomeFeed_AllTimeSeries"),
@@ -239,7 +244,7 @@ struct HomeFeedEntry: Identifiable {
       return [CapsuleGroup(id: section.rawValue, capsules: (["US", "RU"] + countries).map(countryCapsule) + rest)]
     case .decades:
       return [CapsuleGroup(id: section.rawValue, capsules: ([1930, 1940, 1950] + decades + [2020]).reversed().map(decadeCapsule))]
-    case .services, .streaming, .studios, .people:
+    case .onAir, .comingUp, .services, .streaming, .studios, .people:
       return []
     }
   }

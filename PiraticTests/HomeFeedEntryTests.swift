@@ -16,7 +16,7 @@ final class HomeFeedEntryTests: XCTestCase {
 
   func testHoldsEveryPartOfTheAppNearTheTop() {
     let top = HomeFeedEntry.feed(collections: [], now: now).prefix(20).map(\.id)
-    for part in ["themes-0", "calendar", "services", "channels", "critics-year", "alltime-films",
+    for part in ["themes-0", "calendar", "services", "on-air", "coming-up", "critics-year", "alltime-films",
                  "alltime-series", "streaming", "anime", "reality", "people", "standup", "studios"] {
       XCTAssertTrue(top.contains("feed-\(part)"), part)
     }

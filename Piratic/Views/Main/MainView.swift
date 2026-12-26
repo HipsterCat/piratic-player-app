@@ -179,6 +179,10 @@ struct MainView: View {
   }
   /// The hero's title on screen, kept here so back from a pushed page it is the same one.
   @State private var heroIndex = 0
+#if os(tvOS)
+  /// A broadcast picked in the feed before it has begun.
+  @State private var comingBroadcast: TVBroadcast?
+#endif
   @State private var heroPendingPlayID: Int?
   @State private var heldHero: HomeHero?
   /// Whether the hero's picture is under the bar, for the Mac's toolbar title.
@@ -432,7 +436,9 @@ struct MainView: View {
       accessibilityID: "piratic.page.\(tab)",
       onSelect: { section, item in
         if let feed = catalog.feed, feed.owns(section.id), item.card == nil {
-          if let route = HomeFeedTV.route(for: item, in: section.id, feed: feed) {
+          if let broadcast = HomeFeedTV.coming(item, in: section.id, feed: feed) {
+            comingBroadcast = broadcast
+          } else if let route = HomeFeedTV.route(for: item, in: section.id, feed: feed) {
             navigationState.push(route)
           } else {
             SourceConnection.shared.connectKinoPub()
@@ -532,6 +538,7 @@ struct MainView: View {
       prefersFirstPosterFocus: DebugLaunch.focusFirstPoster || catalog.listPage != nil,
       returnsToTopOnMenu: true
     )
+    .modifier(TVComingBroadcastAlert(broadcast: $comingBroadcast))
     // Tab bar: the page spans the screen under the bar, the way a UIKit tab's content
     // does: the bar's region comes back to the collection as its top inset, rows scroll
     // beneath the bar, and the bar can hide and reveal from that scroll. Sections apply
