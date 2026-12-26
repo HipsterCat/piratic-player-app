@@ -2528,11 +2528,8 @@ private struct MacGenresView: View {
       var seen = Set<String>()
       let rows = all.filter { ($0.kind ?? .movie) == kind }
         .filter { seen.insert($0.genreID ?? $0.title.lowercased()).inserted }
-        .sorted {
-          GenrePluralName.title(of: $0).localizedCaseInsensitiveCompare(GenrePluralName.title(of: $1))
-            == .orderedAscending
-        }
-      return rows.isEmpty ? nil : GenreSection(kind: kind, genres: rows)
+      let ordered = GenreFamilies.sorted(rows, kind: kind, id: { $0.id }, title: { GenrePluralName.title(of: $0) })
+      return rows.isEmpty ? nil : GenreSection(kind: kind, genres: ordered)
     }
     // A remembered genre that is gone falls back to the first.
     if selection == nil || !genres.contains(where: { $0.id == selection }) {
@@ -2673,12 +2670,19 @@ private enum GuestGenres {
   private static let tvGenres = [10759, 35, 80, 18, 10751, 10762, 9648, 10765, 10768, 37]
 
   static let sections: [GuestSectionsView.Section] = [
-    .init(title: "Movies".localized, rows: sorted(movieGenres.map { row(tmdb: $0, type: "movie") })),
-    .init(title: "Series".localized, rows: sorted(tvGenres.map { row(tmdb: $0, type: "tv") })),
+    .init(title: "Movies".localized, rows: rows(movieGenres, type: "movie")),
+    .init(title: "Series".localized, rows: rows(tvGenres, type: "tv")),
   ]
 
-  private static func sorted(_ rows: [GuestSectionsView.Row]) -> [GuestSectionsView.Row] {
-    rows.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+  /// In the order kino.pub's own list has (`GenreFamilies`), by each genre's film id there.
+  private static func rows(_ ids: [Int], type: String) -> [GuestSectionsView.Row] {
+    let films = Set(GenreFamilies.order[.movie, default: []].joined())
+    let known = ids.map { id in
+      (row: row(tmdb: id, type: type),
+       kinopub: GenreVocabulary.tmdb(id: id, name: nil).first
+         .flatMap { GenreVocabulary.kinopubIDs(ofGenre: $0.id).first(where: films.contains) })
+    }
+    return GenreFamilies.sorted(known, kind: .movie, id: { $0.kinopub }, title: { $0.row.title }).map { $0.row }
   }
 
   private static func row(tmdb id: Int, type: String) -> GuestSectionsView.Row {
@@ -3429,24 +3433,24 @@ enum MacGenreSymbol {
     "documentary": SidebarShelf.documentaries.systemImage,
     "dorama": "heart.text.square",
     "drama": "genre_drama",
-    "erotic": "18.circle.fill",
+    "erotic": "genre_erotic",
     "family": "genre_family",
     "fantasy": "genre_fantasy",
     "history": "genre_history",
     "horror": "genre_horror",
     "kids": "teddybear",
     "music": "music.note",
-    "musical": "music.mic",
+    "musical": "genre_musical",
     "mystery": "genre_mystery",
     "news": "newspaper",
-    "noir": "cloud.moon.rain",
+    "noir": "genre_noir",
     "romance": "heart",
     "sci-fi": "genre_scifi",
     "short": SidebarShelf.shorts.systemImage,
     "soap": "bubble.left.and.text.bubble.right",
-    "sport": "sportscourt",
+    "sport": "soccerball",
     "stand-up": SidebarShelf.standup.systemImage,
-    "supernatural": "moon.haze",
+    "supernatural": "genre_supernatural",
     "theater": "ticket",
     "thriller": "genre_thriller",
     "tv-movie": "tv",
@@ -3456,43 +3460,43 @@ enum MacGenreSymbol {
     // Documentaries.
     "technology": "laptopcomputer",
     "aviation": "airplane",
-    "cars": "car.side",
-    "paranormal": "questionmark.diamond",
+    "cars": "car",
+    "paranormal": "genre_paranormal",
     "business": "briefcase",
     "general-interest": "books.vertical",
-    "space": "moon.stars",
-    "universe": "sun.max",
+    "space": "genre_space",
+    "universe": "genre_universe",
     "survival": "tent",
     "health": "cross.case",
     "celebrities": "star",
-    "gold": "crown",
+    "gold": "genre_gold",
     "art": "paintpalette",
-    "disasters": "exclamationmark.triangle",
+    "disasters": "tornado",
     "cinema": "movieclapper",
-    "pseudoscience": "questionmark.circle",
+    "pseudoscience": "genre_pseudoscience",
     "literature": "book",
     "people": "person.2",
     "animals": "pawprint",
-    "fashion": "tshirt",
+    "fashion": "genre_fashion",
     "science": "atom",
-    "education": "graduationcap",
+    "education": "genre_education",
     "ocean": "water.waves",
-    "relationships": "heart.circle",
-    "discoveries": "lightbulb",
-    "politics": "flag",
-    "nature": "leaf",
-    "aliens": "person.fill.questionmark",
+    "relationships": "genre_relationships",
+    "discoveries": "genre_discoveries",
+    "politics": "genre_politics",
+    "nature": "tree",
+    "aliens": "genre_aliens",
     "psychology": "brain.head.profile",
     "travel": "genre_travel",
     "investigation": "doc.text.magnifyingglass",
-    "religion": "hands.sparkles",
+    "religion": "genre_religion",
     "construction": "hammer",
     "engineering": "gearshape.2",
     "physiology": "lungs",
     "navy": "ferry",
     "photography": "camera",
     "hobbies": "puzzlepiece",
-    "ecology": "leaf.arrow.triangle.circlepath",
+    "ecology": "leaf",
     // TV shows.
     "quiz": "brain",
     "cooking": "fork.knife",
@@ -3541,9 +3545,9 @@ enum MacGenreSymbol {
     ("аниме", SidebarShelf.anime.systemImage), ("документ", SidebarShelf.documentaries.systemImage),
     ("криминал", "genre_crime"), ("боевик", "genre_action"), ("приключ", "genre_adventure"), ("семейн", "genre_family"),
     ("воен", "genre_war"), ("вестерн", "genre_western"), ("истор", "genre_history"), ("музык", "music.note"),
-    ("спорт", "sportscourt"), ("биограф", "genre_biography"), ("детск", "teddybear"),
+    ("спорт", "soccerball"), ("биограф", "genre_biography"), ("детск", "teddybear"),
     ("реалити", "genre_reality"), ("ток-шоу", "bubble.left.and.bubble.right"), ("новост", "newspaper"),
-    ("кулинар", "fork.knife"), ("путешеств", "genre_travel"), ("природ", "leaf"),
+    ("кулинар", "fork.knife"), ("путешеств", "genre_travel"), ("природ", "tree"),
     ("наук", "atom"), ("концерт", SidebarShelf.concerts.systemImage), ("короткометраж", "genre_short"),
   ]
 }

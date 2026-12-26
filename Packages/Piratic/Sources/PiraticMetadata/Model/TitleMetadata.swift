@@ -1112,12 +1112,17 @@ public struct TrailerRef: Sendable, Hashable {
   public let streamURL: URL?
   /// The video's own still, where it is not YouTube's.
   public let stillURL: URL?
+  /// False for a plain file (ivi's and film.ru's MP4): the player opens it as it is.
+  public let isHLS: Bool
+  /// How long it runs, where the source says.
+  public let seconds: Double?
 
   public static let tvoeSite = "TVOE"
 
   public init(site: String, key: String, type: String, official: Bool, language: String?,
               name: String? = nil, publishedAt: Date? = nil,
-              streamURL: URL? = nil, stillURL: URL? = nil) {
+              streamURL: URL? = nil, stillURL: URL? = nil,
+              isHLS: Bool = true, seconds: Double? = nil) {
     self.site = site
     self.key = key
     self.type = type
@@ -1127,6 +1132,8 @@ public struct TrailerRef: Sendable, Hashable {
     self.publishedAt = publishedAt
     self.streamURL = streamURL
     self.stillURL = stillURL
+    self.isHLS = isHLS
+    self.seconds = seconds
   }
 
   public var isYouTube: Bool { site.caseInsensitiveCompare("YouTube") == .orderedSame }

@@ -28,13 +28,14 @@ enum HeroTrailerSource {
   /// The worker's best (`/v1/trailers`: TVOE → ivi → START → Kinopoisk HD → Apple TV), else
   /// kino.pub's own trailer (Sasha, 2026-12-10: Apple ≈ kino.pub, both often not Russian).
   static func stream(kinopubID: Int, kinopubTrailer: URL?, metadata: MetadataService) async -> HeroTrailerStream? {
+    let own = kinopubTrailer.map { HeroTrailerStream(url: $0) }
     if kinopubID > 0, let client = metadata.tvoeTrailers,
        let options = await client.trailerOptions(kinopub: kinopubID) {
       // Turned off by hand (the hero's «…» › Trailer): not kino.pub's either.
       if options.choice == .off { return nil }
-      if let best = options.play.first { return HeroTrailerStream(best) }
+      if let best = pick(options, last: own) { return best }
     }
-    return kinopubTrailer.map { HeroTrailerStream(url: $0) }
+    return own
   }
 
   /// Where a muted preview of `url` starts: TVOE's trailers all open on the TVOE logo, so
@@ -62,17 +63,30 @@ enum HeroTrailerSource {
   /// ivi's «ПРЕМЬЕРА» card (~3 s) plus one.
   static let iviIntro: Double = 4
 
+  /// The worker's order, ivi's silent background cut first where there is one: it is made
+  /// for a background (Sasha, 2026-12-26: «немой ок для фона, оптимизирован»). The rest
+  /// follow as `alternatives`, `last` after them all, for a server that does not deliver.
+  static func pick(_ options: TrailerOptions, last: HeroTrailerStream? = nil) -> HeroTrailerStream? {
+    let streams = options.play.map(HeroTrailerStream.init)
+    guard var best = streams.first else { return nil }
+    best.alternatives = Array(streams.dropFirst()) + [last].compactMap { $0 }
+    return best
+  }
+
   /// A guest's TMDB title: TVOE's trailer through the worker, no account needed.
   /// `season`: that season's trailer, never an older one.
   static func stream(tmdbKey: String, season: Int? = nil, metadata: MetadataService) async -> HeroTrailerStream? {
     guard let client = metadata.tvoeTrailers else { return nil }
+    if season == nil {
+      return await client.trailerOptions(tmdb: tmdbKey).flatMap { pick($0) }
+    }
     return await client.heroTrailers(tmdb: tmdbKey, season: season).first.map(HeroTrailerStream.init)
   }
 }
 
 /// What a hero plays, and whether it has sound: a source says so with its URL (ivi's
-/// background cut has no sound track), and a silent one gets no speaker and no full
-/// screen (Sasha, 2026-12-10).
+/// background cut has no sound track), and a silent one gets no speaker
+/// (Sasha, 2026-12-10); full screen stays (2026-12-26).
 struct HeroTrailerStream: Hashable, Sendable {
   let url: URL
   var hasSound = true
@@ -80,6 +94,8 @@ struct HeroTrailerStream: Hashable, Sendable {
   var startSeconds: Double?
   /// Its link stops working within hours (ivi's): not kept for the whole launch.
   var expires = false
+  /// The title's other trailers, tried in turn when this one's server does not deliver.
+  var alternatives: [HeroTrailerStream] = []
 
   init(url: URL, hasSound: Bool = true, startSeconds: Double? = nil, expires: Bool = false) {
     self.url = url
@@ -121,6 +137,8 @@ final class HomeHeroTrailer: HeroVideoSource {
   private(set) var playing: HeroVideoPlayback?
   /// `playing` has a frame on screen: the bar's buttons are for a trailer someone sees.
   private(set) var isShowing = false
+  /// The wanted title's trailer stopped while it was watched (`TrailerPreviewModel.isReloading`).
+  private(set) var isReloading = false
   private(set) var holdingID: Int?
   private(set) var isWanted = false
 
@@ -150,7 +168,7 @@ final class HomeHeroTrailer: HeroVideoSource {
   init(leadIn: Swift.Duration = HomeHeroTrailer.leadInDelay) {
     leadInDelay = leadIn
     model.surface = .home
-    model.$player.combineLatest(model.$isReady, model.$isExpanded, model.$isFrameShown)
+    model.objectWillChange
       .sink { [weak self] _ in
         // `@Published` sends before it sets: read the model on the next turn.
         Task { @MainActor in self?.refresh() }
@@ -173,7 +191,13 @@ final class HomeHeroTrailer: HeroVideoSource {
       // stays up; `wantedID` only gates starting a different title.
       return HeroVideoPlayback(cardID: id, player: player)
     }()
+    // Stopped mid-way: the banner waits for it no longer than for a new one.
+    if playing != nil, shown == nil, let loadedID, loadedID == wantedID, model.isPreparing {
+      letGoIfLate(loadedID)
+    }
     if playing != shown { playing = shown }
+    let isReloading = loadedID != nil && loadedID == wantedID && model.isReloading
+    if self.isReloading != isReloading { self.isReloading = isReloading }
     let isShowing = shown != nil && model.isShowing
     if self.isShowing != isShowing { self.isShowing = isShowing }
     // A trailer that came in after the patience ran out still keeps the banner on it
@@ -274,7 +298,8 @@ final class HomeHeroTrailer: HeroVideoSource {
       self.loadedID = cardID
       self.model.displayTitle = self.titleFor(cardID)
       self.model.setActive(true)
-      self.model.start(url: url.url, itemID: cardID, hasSound: url.hasSound, resumeAt: url.startAt)
+      self.model.start(url: url.url, itemID: cardID, hasSound: url.hasSound, resumeAt: url.startAt,
+                       alternatives: url.alternatives)
       self.refresh()
     }
   }
@@ -326,7 +351,7 @@ struct HomeHeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if let source, source.isShowing {
+      if let source, source.isShowing || source.isReloading {
         HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement)
       }
     }
