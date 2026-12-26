@@ -145,7 +145,7 @@ struct CollectionDetailView: View {
 
   /// The name and its numbers, the buttons, then the titles. Default sort is year descending.
   private var tvSections: [TVPageSection] {
-    let all = model.items.map { MediaCard($0) }
+    let all = model.items.map { MediaCard.listRow($0) }
     let unhidden = all.filter { !hiddenIDs.contains($0.id) }
     func cards(_ kind: PersonFilmography.Kind?) -> [MediaCard] {
       kind.map { kind in unhidden.filter(kind.admits) } ?? unhidden
