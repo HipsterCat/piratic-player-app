@@ -47,13 +47,36 @@ final class NetworkLogReaderTests: XCTestCase {
 
     let loaded = await reader.detail(entry.id)
     let detail = try XCTUnwrap(loaded)
-    XCTAssertEqual(detail.responseBody?.text, "{\n  \"a\" : \"x/y\",\n  \"b\" : 1\n}")
+    XCTAssertEqual(detail.responseBody?.text, "{\n  \"b\": 1,\n  \"a\": \"x/y\"\n}")
     XCTAssertTrue(detail.requestHeaders.contains { $0.name == "Accept" && $0.value == "text/plain" })
     XCTAssertTrue(detail.curl.hasPrefix("curl -X GET 'https://example.com/v1/items"))
+    // A list scrolled away from its top asks for nothing newer than its first row.
+    let oldest = try XCTUnwrap(all.map(\.date).min())
+    let kept = await reader.entries(search: "", failuresOnly: false, limit: 10, upTo: oldest)
+    XCTAssertTrue(kept.allSatisfy { $0.date <= oldest })
+    XCTAssertFalse(kept.isEmpty)
     let missing = await reader.detail(UUID())
     XCTAssertNil(missing)
 
     try store.close()
+  }
+
+  /// Numbers keep the server's digits, keys their order; Cyrillic escapes become letters.
+  func testJSONKeepsTheServersValues() {
+    let json = #"{"rating":7.3,"url":"https:\/\/a.b","name":"\u042f\u0441 \ud83d\ude00","quote":"a\"b\u0022, {c}","none":{ },"list":[1.10,[]]}"#
+    XCTAssertEqual(NetworkLogReader.body(Data(json.utf8))?.text, #"""
+      {
+        "rating": 7.3,
+        "url": "https://a.b",
+        "name": "Яс 😀",
+        "quote": "a\"b\u0022, {c}",
+        "none": {},
+        "list": [
+          1.10,
+          []
+        ]
+      }
+      """#)
   }
 
   func testBinaryBodyHasNoText() {

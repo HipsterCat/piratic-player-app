@@ -108,35 +108,39 @@ public struct NetworkLogReader: Sendable {
       .eraseToAnyPublisher()
   }
 
-  /// The newest requests first. `search` looks in the address.
-  public func entries(search: String, failuresOnly: Bool, limit: Int) async -> [NetworkLogEntry] {
-    var conditions: [NSPredicate] = []
+  /// The newest requests first. `search` looks in the address. `upTo` leaves out what came
+  /// after that moment, so a list scrolled away from its top keeps its rows in place.
+  public func entries(search: String, failuresOnly: Bool, limit: Int, upTo: Date? = nil) async -> [NetworkLogEntry] {
     let search = search.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !search.isEmpty {
-      conditions.append(NSPredicate(format: "url CONTAINS[cd] %@", search))
-    }
-    if failuresOnly {
-      // A request the app itself called off is not a failure.
-      conditions.append(NSPredicate(format: "statusCode >= 400 OR (errorCode != 0 AND errorCode != %d)",
-                                    NSURLErrorCancelled))
-    }
-    let request = NSFetchRequest<NetworkTaskEntity>(entityName: "NetworkTaskEntity")
-    request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: conditions)
-    request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
-    request.fetchLimit = limit
     let context = store.newBackgroundContext()
     return await context.perform {
-      ((try? context.fetch(request)) ?? []).map(Self.entry)
+      var conditions: [NSPredicate] = []
+      if !search.isEmpty {
+        conditions.append(NSPredicate(format: "url CONTAINS[cd] %@", search))
+      }
+      if failuresOnly {
+        // A request the app itself called off is not a failure.
+        conditions.append(NSPredicate(format: "statusCode >= 400 OR (errorCode != 0 AND errorCode != %d)",
+                                      NSURLErrorCancelled))
+      }
+      if let upTo {
+        conditions.append(NSPredicate(format: "createdAt <= %@", upTo as NSDate))
+      }
+      let request = NSFetchRequest<NetworkTaskEntity>(entityName: "NetworkTaskEntity")
+      request.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: conditions)
+      request.sortDescriptors = [NSSortDescriptor(key: "createdAt", ascending: false)]
+      request.fetchLimit = limit
+      return ((try? context.fetch(request)) ?? []).map(Self.entry)
     }
   }
 
   /// nil when the log has dropped it since.
   public func detail(_ id: UUID) async -> NetworkLogDetail? {
-    let request = NSFetchRequest<NetworkTaskEntity>(entityName: "NetworkTaskEntity")
-    request.predicate = NSPredicate(format: "taskId == %@", id as NSUUID)
-    request.fetchLimit = 1
     let context = store.newBackgroundContext()
     return await context.perform {
+      let request = NSFetchRequest<NetworkTaskEntity>(entityName: "NetworkTaskEntity")
+      request.predicate = NSPredicate(format: "taskId == %@", id as NSUUID)
+      request.fetchLimit = 1
       guard let task = try? context.fetch(request).first else { return nil }
       return Self.detail(task)
     }
@@ -203,11 +207,102 @@ public struct NetworkLogReader: Sendable {
 
   static func body(_ data: Data?) -> NetworkLogDetail.Body? {
     guard let data, !data.isEmpty else { return nil }
-    if let object = try? JSONSerialization.jsonObject(with: data),
-       let pretty = try? JSONSerialization.data(withJSONObject: object,
-                                                options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) {
-      return .init(text: String(decoding: pretty, as: UTF8.self), bytes: data.count)
+    guard let text = String(data: data, encoding: .utf8) else { return .init(text: nil, bytes: data.count) }
+    let isJSON = (try? JSONSerialization.jsonObject(with: data)) != nil
+    return .init(text: isJSON ? indented(text) : text, bytes: data.count)
+  }
+
+  /// Valid JSON with line breaks and indents. The values stay as the server wrote them:
+  /// parsing and writing it again turned 7.3 into 7.2999999999999998. Only escapes that
+  /// hide readable text (`\/`, `\u0441`) are opened up.
+  private static func indented(_ json: String) -> String {
+    let input = Array(json.utf8)
+    var output: [UInt8] = []
+    output.reserveCapacity(input.count * 2)
+    var depth = 0
+    var inString = false
+    var index = 0
+
+    func newLine() {
+      output.append(UInt8(ascii: "\n"))
+      output.append(contentsOf: repeatElement(UInt8(ascii: " "), count: depth * 2))
     }
-    return .init(text: String(data: data, encoding: .utf8), bytes: data.count)
+    /// The code unit of `\uXXXX` at `position`.
+    func escapedUnit(at position: Int) -> UInt32? {
+      guard position + 6 <= input.count, input[position] == UInt8(ascii: "\\"),
+            input[position + 1] == UInt8(ascii: "u") else { return nil }
+      return UInt32(String(decoding: input[(position + 2)..<(position + 6)], as: UTF8.self), radix: 16)
+    }
+
+    while index < input.count {
+      let byte = input[index]
+      if inString {
+        if byte == UInt8(ascii: "\\"), index + 1 < input.count {
+          if input[index + 1] == UInt8(ascii: "/") {
+            output.append(UInt8(ascii: "/"))
+            index += 2
+            continue
+          }
+          if let unit = escapedUnit(at: index) {
+            var scalar = Unicode.Scalar(unit)
+            var length = 6
+            if (0xD800..<0xDC00).contains(unit), let low = escapedUnit(at: index + 6),
+               (0xDC00..<0xE000).contains(low) {
+              scalar = Unicode.Scalar(0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00))
+              length = 12
+            }
+            // Quotes and control characters stay escaped.
+            if let scalar, scalar.value >= 0xA0 {
+              output.append(contentsOf: Array(String(Character(scalar)).utf8))
+              index += length
+              continue
+            }
+          }
+          output.append(byte)
+          output.append(input[index + 1])
+          index += 2
+          continue
+        }
+        if byte == UInt8(ascii: "\"") { inString = false }
+        output.append(byte)
+        index += 1
+        continue
+      }
+      switch byte {
+      case UInt8(ascii: "\""):
+        inString = true
+        output.append(byte)
+      case UInt8(ascii: "{"), UInt8(ascii: "["):
+        output.append(byte)
+        var next = index + 1
+        while next < input.count, isSpace(input[next]) { next += 1 }
+        if next < input.count, input[next] == UInt8(ascii: "}") || input[next] == UInt8(ascii: "]") {
+          output.append(input[next])
+          index = next
+        } else {
+          depth += 1
+          newLine()
+        }
+      case UInt8(ascii: "}"), UInt8(ascii: "]"):
+        depth = max(0, depth - 1)
+        newLine()
+        output.append(byte)
+      case UInt8(ascii: ","):
+        output.append(byte)
+        newLine()
+      case UInt8(ascii: ":"):
+        output.append(contentsOf: [byte, UInt8(ascii: " ")])
+      case _ where isSpace(byte):
+        break
+      default:
+        output.append(byte)
+      }
+      index += 1
+    }
+    return String(decoding: output, as: UTF8.self)
+  }
+
+  private static func isSpace(_ byte: UInt8) -> Bool {
+    byte == 0x20 || byte == 0x0A || byte == 0x0D || byte == 0x09
   }
 }

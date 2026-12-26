@@ -19,6 +19,8 @@ struct NetworkLogPane: View {
   @State private var failuresOnly = false
   @State private var limit = Self.pageSize
   @State private var revision = 0
+  /// At the top new requests come in; scrolled down, the rows on screen stay put.
+  @State private var isAtTop = true
   @State private var isExporting = false
   @State private var exportFailure: String?
 
@@ -56,13 +58,19 @@ struct NetworkLogPane: View {
       // Typing: only the last letter's query runs.
       if entries != nil { try? await Task.sleep(for: .milliseconds(150)) }
       guard !Task.isCancelled else { return }
-      let loaded = await Self.reader.entries(search: search, failuresOnly: failuresOnly, limit: limit)
+      let loaded = await Self.reader.entries(search: search, failuresOnly: failuresOnly, limit: limit,
+                                                     upTo: isAtTop ? nil : entries?.first?.date)
       guard !Task.isCancelled else { return }
       entries = loaded
     }
-    .onChange(of: search) { limit = Self.pageSize }
-    .onChange(of: failuresOnly) { limit = Self.pageSize }
+    .onChange(of: search) { startOver() }
+    .onChange(of: failuresOnly) { startOver() }
     .onReceive(changes) { revision += 1 }
+  }
+
+  private func startOver() {
+    limit = Self.pageSize
+    isAtTop = true
   }
 
   private var controls: some View {
@@ -120,6 +128,13 @@ struct NetworkLogPane: View {
       }
     }
     .listStyle(.inset)
+    .onScrollGeometryChange(for: Bool.self) { geometry in
+      geometry.contentOffset.y + geometry.contentInsets.top <= 8
+    } action: { _, atTop in
+      isAtTop = atTop
+      // What came in meanwhile.
+      if atTop { revision += 1 }
+    }
   }
 
   private struct Day {
