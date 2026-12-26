@@ -228,7 +228,7 @@ final class VersionSourceMemoryTests: XCTestCase {
   func testSourcesPlayingHere() {
     let row = { (id: String, status: VersionSourceStatus, outside: Bool) in
       VersionSource(id: id, name: id, status: status, opensOutside: outside, play: {},
-                    resolve: outside ? nil : { .failed("") })
+                    resolve: outside ? nil : { @MainActor @Sendable in .failed("") })
     }
     let sources = [row("soap4me", .ready, false), row("vibix", .ready, false), row("rezka", .checking, false),
                    row("collaps", .missing, false), row("vkvideo", .ready, false), row("start", .ready, true)]
