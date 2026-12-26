@@ -228,6 +228,30 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(made, 2)
   }
 
+  /// A TMDB card that shows Кинопаб's page of the title: the route is the card's, the page's
+  /// model and backdrop are Кинопаб's.
+  func testAPageShownForAnotherIdLivesWithItsRoute() {
+    let external = ExternalTitle(tmdbID: 303630, isSeries: true).itemID
+    TitlePageTwins.shared.note(route: external, page: 128098)
+    defer { TitlePageTwins.shared.note(route: external, page: nil) }
+    XCTAssertEqual(Route.detailsById(external).detailsItemID, 128098)
+    XCTAssertEqual(Route.detailsById(external).backdrop, Route.detailsById(128098).backdrop)
+
+    let cache = MediaItemModelCache()
+    var made = 0
+    let make: () -> MediaItemModel = {
+      made += 1
+      return MediaItemModel(mediaItemId: 128098, itemsService: VideoContentServiceMock(),
+                            downloadManager: AppContext.shared.downloadManager,
+                            linkProvider: AppRoutesLinkProvider(),
+                            errorHandler: ErrorHandler())
+    }
+    _ = cache.model(tab: .search, itemID: 128098, make: make)
+    cache.keep(only: [external], on: .search)
+    _ = cache.model(tab: .search, itemID: 128098, make: make)
+    XCTAssertEqual(made, 1)
+  }
+
   /// Watched pressed just before Back: the page's loads stop, the action goes on to its end.
   func testAnActionOutlivesThePageAndItsLoads() async {
     let cache = MediaItemModelCache()

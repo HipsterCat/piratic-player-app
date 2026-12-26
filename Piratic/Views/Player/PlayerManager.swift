@@ -5167,6 +5167,12 @@ enum ExternalTitleProgress {
     return WatchProgress(position: row[0], duration: row[1])
   }
 
+  /// Whether anything of the title was played on this device.
+  static func hasPlace(titleID: Int, defaults: UserDefaults = .standard) -> Bool {
+    let prefix = "\(titleID)-"
+    return (defaults.dictionary(forKey: key) ?? [:]).keys.contains { $0.hasPrefix(prefix) }
+  }
+
   struct Last: Equatable {
     let season: Int
     let episode: Int

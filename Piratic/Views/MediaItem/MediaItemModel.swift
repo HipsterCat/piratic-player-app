@@ -1249,6 +1249,7 @@ final class MediaItemModel: PlaybackTitle {
         MainActor.assumeIsolated {
           guard let self else { return }
           self.repaintFromLocalProgress()
+          self.loadKinoPubCopy(again: true)
           // The copy's progress lives on its own card; ask it again after a play.
           if !self.mediaItem.otherCopies.isEmpty {
             self.trackPageTask(.load) { await $0.loadOtherCopies() }
@@ -2040,23 +2041,77 @@ final class MediaItemModel: PlaybackTitle {
 
   /// Asks Кинопаб for its card once per page; one that did not answer is asked again with
   /// the next opening.
-  func loadKinoPubCopy() {
+  ///
+  /// `again`: a player closed, so its marks and places are read anew; the copy held stays until
+  /// the new one is here.
+  func loadKinoPubCopy(again: Bool = false) {
     guard isExternal, isKinopubSignedIn(), let id = kinoPubCatalogID else { return }
     switch playback.kinoPubCopy {
     case .checking: return
-    case .found(let item) where item.id == id: return
-    default: break
+    case .found(let item) where item.id == id:
+      guard again else { return }
+    default:
+      if again { return }
+      playback.kinoPubCopy = .checking
     }
-    playback.kinoPubCopy = .checking
-    trackPageTask { [weak self, itemsService] in
+    let isSeries = external?.isSeries == true
+    kinoPubCopyLoad = trackPageTask { [weak self, itemsService] in
       // The list of episodes only; a played one gets its links as on Кинопаб's own page.
-      var item = try? await itemsService.fetchDetails(for: "\(id)", excludeLinks: FeatureFlags.seriesDetailsWithoutLinks).item
+      var item = try? await itemsService
+        .fetchDetails(for: "\(id)", excludeLinks: isSeries && FeatureFlags.seriesDetailsWithoutLinks).item
       item?.stampSeasons()
+      if var fresh = item {
+        AppContext.shared.localProgressStore.takeUp(&fresh)
+        item = fresh
+      }
       guard let self else { return }
+      if again, item == nil { return }
       self.playback.kinoPubCopy = item.map { .found($0) } ?? .noAnswer
       // Another card was matched meanwhile.
       if self.kinoPubCatalogID != id { self.loadKinoPubCopy() }
     }
+  }
+
+  @ObservationIgnored
+  private var kinoPubCopyLoad: Task<Void, Never>?
+
+  /// Кинопаб's copy, waited for; nil when it did not answer.
+  func readKinoPubCopy() async -> MediaItem? {
+    loadKinoPubCopy()
+    if case .checking? = playback.kinoPubCopy { await kinoPubCopyLoad?.value }
+    guard case .found(let item)? = playback.kinoPubCopy else { return nil }
+    return item
+  }
+
+  /// The episode Play goes on with in Кинопаб's copy, and its official number: after what was
+  /// last watched here from another source, else where the viewer stopped on Кинопаб. Nil for a
+  /// film, before the copy came, and when Кинопаб lacks that episode.
+  var kinoPubCopyNext: (season: Int, episode: Int, item: Episode)? {
+    guard kinoPubCatalogID != nil, case .found(let copy)? = playback.kinoPubCopy else { return nil }
+    if let last = ExternalTitleProgress.last(titleID: mediaItemId) {
+      guard let next = PlaybackResolver.episodeToPlay(
+        in: officialEpisodes.map { "\($0.seasonNumber)x\($0.episodeNumber)" }, last: last),
+        case .found(let found)? = kinoPubCopyEpisode(season: next.season, episode: next.episode) else { return nil }
+      return (next.season, next.episode, found)
+    }
+    guard let (season, episode) = copy.primaryEpisode,
+          EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration) else { return nil }
+    let official = KinoEpisodeGrid.alignment(seasons: copy.seasons ?? [], official: officialEpisodes).hits
+      .first { $0.kino.blockID == season.id && $0.kino.number == episode.number }?.official
+    return (official?.season ?? season.number, official?.number ?? episode.number,
+            episode.stamped(season: season.number, mediaId: season.mediaId ?? copy.id, seriesTitle: copy.displayTitle))
+  }
+
+  /// The episodes Кинопаб's copy has, by `Soap4meSource.episodeKey`: their cards play.
+  var kinoPubCopyEpisodeKeys: Set<String> {
+    guard kinoPubCatalogID != nil, case .found(let copy)? = playback.kinoPubCopy else { return [] }
+    let seasons = copy.seasons ?? []
+    return Set(KinoEpisodeGrid.alignment(seasons: seasons, official: officialEpisodes).hits.compactMap { hit in
+      guard let episode = seasons.first(where: { $0.id == hit.kino.blockID })?.episodes
+        .first(where: { $0.number == hit.kino.number }),
+        EpisodePlayability.onService(fileCount: episode.files.count, durationSeconds: episode.duration) else { return nil }
+      return Soap4meSource.episodeKey(season: hit.official.season, episode: hit.official.number)
+    })
   }
 
   /// Nil while Кинопаб has not been asked: signed out, or not in its catalogue.
@@ -3425,6 +3480,8 @@ final class MediaItemModel: PlaybackTitle {
     let found = await lookup.byTMDB([external.tmdbKey])?[external.tmdbKey]?.kinopubIDs.first
     guard generation == metadataLoadGeneration, found != kinoPubCatalogID else { return }
     kinoPubCatalogID = found
+    // Play, the episodes' cards and «Где смотреть» all go by what it has.
+    loadKinoPubCopy()
   }
 
   /// The stand-in item takes what TMDB (and after it Kinopoisk) say: the overview, in English
@@ -5470,6 +5527,10 @@ struct ExternalTitle: Hashable, Sendable {
   /// only announced: Fortune, Counting Miracles): not out, «Скоро», from the first frame —
   /// TMDB's details may still say otherwise, unlike a dated hint (Sasha, 2026-12-05).
   @MainActor static var undatedHints: Set<Int> = []
+
+  /// Кинопаб's card of the title, as a list or the worker's catalogue named it, by stand-in item
+  /// id; 0 when Кинопаб lacks it. Absent: not known yet.
+  @MainActor static var kinoPubHints: [Int: Int] = [:]
 
   /// Records how the opener dated the title: by its day when it had one, else as undated.
   @MainActor static func noteRelease(itemID: Int, day: Date?, now: Date = Date()) {

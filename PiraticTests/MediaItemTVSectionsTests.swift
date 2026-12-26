@@ -1338,6 +1338,18 @@ final class MediaItemTVSectionsTests: XCTestCase {
       if case .info(.track(let track)) = item { return track.corner } else { return nil }
     }
     XCTAssertEqual(corners, [.init(.plays), .init(.plays, isLoading: true), .init(.leaves), .init()])
+
+    // On a page opened without it Кинопаб plays too; signed out its card opens the sign-in.
+    let kinoPubCorner = { (connected: Bool) throws -> TVPageInfoCard.Corner? in
+      let section = try XCTUnwrap(MediaItemTVSections.whereToWatch(self.input {
+        $0.kinoPubCatalogID = 1
+        $0.kinoPubConnected = connected
+      }).first)
+      guard case .info(.track(let track))? = section.groups.flatMap(\.items).first else { return nil }
+      return track.corner
+    }
+    XCTAssertEqual(try kinoPubCorner(true), .init(.plays))
+    XCTAssertEqual(try kinoPubCorner(false), .init(.opensPage))
   }
 
   private func kinopubOnlyItem() throws -> MediaItem {
