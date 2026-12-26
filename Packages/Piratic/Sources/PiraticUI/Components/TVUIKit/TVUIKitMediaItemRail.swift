@@ -722,10 +722,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
   /// rail uses it to keep the remote off the episodes it should not land on.
   public var canFocusItem: ((Int) -> Bool)?
 
-  /// How opaque an item's tile is, by id. Nil: all of them fully. The season rail steps
-  /// back the seasons that are not the selected one.
-  var itemAlpha: ((Int) -> CGFloat)?
-
   private lazy var collectionView: UICollectionView = {
     let inset = contentInset
     let caption = caption
@@ -1000,27 +996,6 @@ public final class TVUIKitMediaItemRailController: UIViewController {
     }
   }
 
-  /// Re-reads `itemAlpha` for the tiles on screen; the rest read it as they are dequeued.
-  func refreshItemAlpha(animated: Bool) {
-    let apply = { [self] in
-      for path in collectionView.indexPathsForVisibleItems where items.indices.contains(path.item) {
-        let cell = collectionView.cellForItem(at: path)
-        (cell as? TVUIKitMediaItemCell)?.tileAlpha = alpha(at: path.item)
-        (cell as? TVUIKitSeasonCardCell)?.tileAlpha = alpha(at: path.item)
-      }
-    }
-    if animated {
-      UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
-                     animations: apply)
-    } else {
-      apply()
-    }
-  }
-
-  private func alpha(at index: Int) -> CGFloat {
-    itemAlpha?(items[index].id) ?? 1
-  }
-
   /// Where focus lands when the engine enters the rail (`indexPathForPreferredFocusedView`).
   /// Setting it moves nothing.
   var preferredItemID: Int? {
@@ -1144,7 +1119,6 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
     guard items.indices.contains(indexPath.item) else { return }
     if let card = items[indexPath.item].seasonCard, let cell = cell as? TVUIKitSeasonCardCell {
       cell.configure(card, id: items[indexPath.item].id)
-      cell.tileAlpha = alpha(at: indexPath.item)
       return
     }
     guard let cell = cell as? TVUIKitMediaItemCell else { return }
@@ -1152,7 +1126,6 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
                    captionOnFocus: columns != nil && caption == .onFocus,
                    hidesCaption: tileRun != nil || (columns != nil && caption == .never),
                    overlayOnFocus: overlayOnFocus)
-    cell.tileAlpha = alpha(at: indexPath.item)
   }
 
   public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -1308,13 +1281,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// can drop it; the handler only swaps the overlay glyph, never the cell.
   private var launchingObserver: NSObjectProtocol?
 
-  /// How opaque the tile is. On the content view, not the cell — the layout writes the
-  /// cell's own alpha back to 1 whenever it applies attributes — and again after every
-  /// configuration, which can put a new content view in place.
-  var tileAlpha: CGFloat = 1 {
-    didSet { contentView.alpha = tileAlpha }
-  }
-
   func configure(_ item: TVUIKitMediaItem, allowsFocus: Bool = true, captionOnFocus: Bool = false,
                  hidesCaption: Bool = false, overlayOnFocus: Bool = false) {
     cellAllowsFocus = allowsFocus
@@ -1453,7 +1419,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       UIView.performWithoutAnimation { contentConfiguration = config }
       drawnBadge = badge
     }
-    contentView.alpha = tileAlpha
     backgroundConfiguration = TVUIKitNowPlayingChrome.drawsRing(
       isNowPlaying: item.isNowPlaying, isFocused: state.isFocused, showsBadge: item.showsPlayingBadge)
       ? nowPlayingRing() : nil
@@ -1869,7 +1834,6 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     captionOnFocus = false
     hidesCaption = false
     overlayOnFocus = false
-    tileAlpha = 1
     backgroundConfiguration = nil
   }
 

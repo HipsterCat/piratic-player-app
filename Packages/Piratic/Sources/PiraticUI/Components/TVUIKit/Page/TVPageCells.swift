@@ -494,10 +494,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 final class TVPageRatingChip: UIView {
   private let label = UILabel()
 
-  /// The numbers with their marks, as one string.
+  /// The numbers with their marks, one under another, as one string.
   func show(_ facts: [TVPageFact], fades: Bool = false) {
     if fades { label.fadeNextContents() }
-    label.attributedText = facts.isEmpty ? nil : facts.line(font: label.font, color: .white)
+    label.attributedText = facts.isEmpty ? nil : facts.stack(font: label.font, color: .white)
   }
 
   override init(frame: CGRect) {
@@ -508,6 +508,7 @@ final class TVPageRatingChip: UIView {
     label.font = UIFont.preferredFont(forTextStyle: .caption1)
     label.adjustsFontForContentSizeCategory = true
     label.textColor = .white
+    label.numberOfLines = 0
     addSubview(label)
     NSLayoutConstraint.activate([
       label.topAnchor.constraint(equalTo: topAnchor, constant: 4),
@@ -521,7 +522,8 @@ final class TVPageRatingChip: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    layer.cornerRadius = bounds.height / 2
+    // One score is a capsule; two keep its corners.
+    layer.cornerRadius = min(bounds.height, label.font.lineHeight + 8) / 2
   }
 }
 

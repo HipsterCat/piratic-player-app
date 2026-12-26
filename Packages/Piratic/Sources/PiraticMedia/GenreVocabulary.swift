@@ -110,6 +110,17 @@ public enum GenreVocabulary {
                           domain: domain)
   }
 
+  /// A TMDB list's genres by their numbers alone, the primary first. A number the table does
+  /// not know has no name to show and is left out.
+  public static func genres(tmdbIDs: [Int]) -> [Genre] {
+    var genres: [Genre] = []
+    for genre in tmdbIDs.flatMap({ tmdb(id: $0, name: nil) })
+    where byID[genre.id] != nil && !genres.contains(genre) {
+      genres.append(genre)
+    }
+    return primaryFirst(genres)
+  }
+
   /// A TMDB genre. Its TV list folds pairs into one id, so the answer is a list — in the
   /// order TMDB's own name gives them.
   public static func tmdb(id: Int, name: String?) -> [Genre] {

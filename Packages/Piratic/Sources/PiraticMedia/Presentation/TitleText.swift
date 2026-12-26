@@ -144,6 +144,37 @@ public struct TotalCountText: Hashable, Sendable {
   }
 }
 
+/// «5 аудиодорожек» — how many a copy has. One says nothing: every copy has it.
+public struct AudioTrackCountText: Hashable, Sendable {
+  public let count: Int
+
+  public init?(_ count: Int?) {
+    guard let count, count > 1 else { return nil }
+    self.count = count
+  }
+
+  public func formatted(language: MediaLanguage = .current) -> String {
+    switch language {
+    case .en:
+      return "\(count) audio tracks"
+    case .ru:
+      let lastTwo = count % 100
+      let last = count % 10
+      let word: String
+      if (11...14).contains(lastTwo) {
+        word = "аудиодорожек"
+      } else if last == 1 {
+        word = "аудиодорожка"
+      } else if (2...4).contains(last) {
+        word = "аудиодорожки"
+      } else {
+        word = "аудиодорожек"
+      }
+      return "\(count) \(word)"
+    }
+  }
+}
+
 /// **How many episodes are still unwatched** — «3 серии», «3 episodes». The line a
 /// followed series wears under its cover in the Library; plural-correct in both languages.
 public struct EpisodesLeftText: Hashable, Sendable {

@@ -103,6 +103,7 @@ public extension MediaCard {
                      primaryAction: primaryAction, opensCollection: opensCollection,
                      captionStats: captionStats, imdbID: imdbID, kinopoiskID: kinopoiskID,
                      originalTitle: originalTitle)
+    card.listFacts = listFacts
     card.continuePeekHint = continuePeekHint
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
