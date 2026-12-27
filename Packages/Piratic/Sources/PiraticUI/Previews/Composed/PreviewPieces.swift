@@ -57,7 +57,9 @@ struct PreviewPosterCard: View {
 
 struct PreviewWideCard: View {
   var card = PreviewSample.episodes[2]
-  var body: some View { MediaCardView(card: card, caption: .always) }
+  /// Play and the progress bar, which a Mac draws only under the pointer.
+  var showsPlay = false
+  var body: some View { MediaCardView(card: card, caption: .always, forcePlayChrome: showsPlay) }
 }
 
 // MARK: - Made of atoms
@@ -105,12 +107,15 @@ struct PreviewEpisodeRail: View {
 
 struct PreviewRatings: View {
   let inset: CGFloat
+  private let summaries = [PreviewSample.viewers, PreviewSample.critics]
+  /// The tallest card's, as on the title page.
+  private var height: CGFloat { summaries.map { ScoreSummaryMetrics.cardHeight(for: $0) }.max() ?? 0 }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       SectionHeader(title: "Оценки и рецензии", count: "2 224", showsChevron: true, leadingInset: inset)
-      BlockRail(height: ScoreSummaryMetrics.cardHeight(for: PreviewSample.critics), inset: inset) {
-        ForEach([PreviewSample.viewers, PreviewSample.critics], id: \.kind) { ScoreSummaryCard(summary: $0) }
+      BlockRail(height: height, inset: inset) {
+        ForEach(summaries, id: \.kind) { ScoreSummaryCard(summary: $0) }
       }
     }
   }

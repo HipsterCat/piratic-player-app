@@ -18,6 +18,11 @@ struct PreviewHomePage: View {
 #else
     MediaRowsView(rows: PreviewSample.homeRows, hero: PreviewSample.hero, onHeroPlay: { _ in },
                   onHeroDetails: { _ in }, navigationLinkProvider: { $0.id })
+#if os(macOS)
+      // The window's toolbar: without its inset the page takes itself for not placed yet
+      // and keeps the hero back.
+      .safeAreaPadding(.top, 52)
+#endif
 #endif
   }
 }
@@ -74,12 +79,12 @@ enum PreviewCatalog {
       Entry("badges", 420, 80) { PreviewBadges().previewStage() },
       Entry("actions", 720, 100) { PreviewActions().previewStage() },
       Entry("poster-states", 1060, 400) { PreviewPosterStates().previewStage() },
-      Entry("wide-card", 360, 280) { PreviewWideCard().frame(width: 300).previewStage() },
+      Entry("wide-card", 360, 280) { PreviewWideCard(showsPlay: true).frame(width: 300).previewStage() },
       Entry("title-head", 900, 500) { PreviewTitleHead(size: CGSize(width: 900, height: 500), inset: 40) },
-      Entry("episode-rail", 900, 280) { PreviewEpisodeRail(inset: 40) },
-      Entry("ratings", 900, 380) { PreviewRatings(inset: 40) },
-      Entry("poster-shelf", 1000, 360) { NavigationStack { PreviewPosterShelf() } },
-      Entry("catalog-list", 600, 900) { PreviewCatalogList().previewStage() },
+      Entry("episode-rail", 900, 330) { PreviewEpisodeRail(inset: 40).padding(.vertical, 24) },
+      Entry("ratings", 900, 480) { PreviewRatings(inset: 40).padding(.vertical, 24) },
+      Entry("poster-shelf", 1000, 410) { NavigationStack { PreviewPosterShelf().padding(.vertical, 24) } },
+      Entry("catalog-list", 600, 1400) { PreviewCatalogList().previewStage() },
       Entry("collections", 900, 500) { PreviewCollections().previewStage() }
     ]
     let pages = [

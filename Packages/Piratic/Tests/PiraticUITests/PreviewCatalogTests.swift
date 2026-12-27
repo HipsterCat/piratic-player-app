@@ -52,7 +52,7 @@ final class PreviewCatalogTests: XCTestCase {
     window.isReleasedWhenClosed = false
     window.appearance = NSAppearance(named: look)
     let host = NSHostingView(rootView: entry.view
-      .frame(width: entry.size.width, height: entry.size.height)
+      .frame(width: entry.size.width, height: entry.size.height, alignment: .top)
       .background(Color.Piratic.background))
     host.sizingOptions = []
     host.frame = frame
