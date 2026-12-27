@@ -2903,6 +2903,9 @@ class HomeCatalog {
                            cached: MediaCard?,
                            reason: ContinueWatchingOrder.Reason? = nil,
                            versionInTitle: Bool = false) -> MediaCard? {
+    // Both can be kept from before our server named the title.
+    let item = WorkerTitles.known(item)
+    let detail = detail.map(WorkerTitles.known)
     let isSeries = item.isEpisodicType
     let video: Int?
     let season: Int?
