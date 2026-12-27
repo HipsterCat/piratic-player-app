@@ -89,7 +89,7 @@ final class EpisodeRailContextMenuTests: XCTestCase {
 }
 
 /// Safari's one-press bookmark (Sasha, 2026-12-06): which folder it goes to, and the
-/// card menu's «Add to Bookmarks» / «Add Bookmark to…» pair.
+/// card menu's «Add to Bookmarks» / «Save to Folder…» pair.
 @MainActor
 final class BookmarkQuickAddTests: XCTestCase {
 

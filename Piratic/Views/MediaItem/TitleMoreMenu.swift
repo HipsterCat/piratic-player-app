@@ -45,7 +45,7 @@ struct TitleMenuState: Equatable {
   var isWatched = false
   var isBookmarked = false
   var isInHistory = false
-  /// Nil hides «Add Bookmark to…».
+  /// Nil hides «Save to Folder…».
   var folders: [Folder]?
   var shareURL: URL?
   var title = ""
@@ -158,28 +158,20 @@ struct TitleMenuItems: View {
     }
   }
 
-  /// Safari's «Add Bookmark to…»: the folders the hero's Bookmarks no longer opens on a
-  /// press (it adds to «Закладки» at once), checkmarked, then «Новая папка».
+  /// «Сохранить в папку…»: the folders the hero's Bookmarks no longer opens on a press (it
+  /// adds to «Закладки» at once), checkmarked, then «Новая папка».
   private func bookmarkMenu(_ folders: [TitleMenuState.Folder]) -> some View {
     Menu {
-      Section {
-        if folders.isEmpty {
-          Text("No bookmark folders yet")
-        } else {
-          ForEach(folders) { folder in
-            Toggle(isOn: Binding(get: { folder.isOn }, set: { _ in actions.toggleFolder(folder.id) })) {
-              Text(folder.title)
-            }
+      BookmarkFolderMenuRows(
+        folders: folders.map { folder in
+          BookmarkFolderMenu.folder(id: folder.id, title: folder.title, isOn: folder.isOn) {
+            actions.toggleFolder(folder.id)
           }
-        }
-      } header: {
-        Text("Bookmarks")
-      }
-      Button(action: actions.newFolder) {
-        Label("New Folder", systemImage: "folder.badge.plus")
-      }
+        },
+        footer: [BookmarkFolderMenu.newFolder(title: "New Folder".localized, create: actions.newFolder)],
+        emptyText: "No bookmark folders yet".localized)
     } label: {
-      Label("Add Bookmark to…", systemImage: "folder.badge.plus")
+      Label("Save to Folder…", systemImage: BookmarkFolderMenu.saveGlyph)
     }
   }
 }

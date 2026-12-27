@@ -207,7 +207,7 @@ struct LibraryShellView: View {
       Button {
         model.promptNewFolder()
       } label: {
-        Label("Create Bookmark", systemImage: "plus")
+        Label("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph)
       }
       .buttonStyle(.plain)
 
@@ -716,7 +716,8 @@ final class LibrarySidebarController: UITableViewController {
     }
     tableView.reloadData()
     applySelection()
-    publishWidth()
+    // SwiftUI may be updating here, as in `setRows`: the first layout hands the width over.
+    needsWidth = true
   }
 
   func setRows(_ rows: [LibrarySidebarRow], selection: String) {
@@ -748,6 +749,8 @@ final class LibrarySidebarController: UITableViewController {
   /// A folder made or deleted. Inserted and removed as rows, never `reloadData`: that gives
   /// focus back by position, so a folder coming above took it from the one the remote was on.
   private func replaceRows(with rows: [LibrarySidebarRow]) {
+    isReplacingRows = true
+    defer { isReplacingRows = false }
     let held = tableView.visibleCells.contains(where: \.isFocused)
     // A focused row that goes hands focus to the selected one.
     hasFocusedOnce = false
@@ -798,6 +801,7 @@ final class LibrarySidebarController: UITableViewController {
   private var onScreenShortfall: CGFloat = 0
 
   private var needsWidth = false
+  private var isReplacingRows = false
 
   /// The widest a row grows for its title, the margins included.
   private var titleCap: CGFloat {
@@ -815,6 +819,9 @@ final class LibrarySidebarController: UITableViewController {
       symbolCentre = centre
       needsWidth = true
     }
+    // Laid out from inside SwiftUI's update (`replaceRows`): a width handed over now is
+    // state changed during that update. The pass `setRows` asks for hands it over.
+    guard !isReplacingRows else { return }
     if needsWidth { publishWidth() }
     guard publishedWidth > 0, abs(view.bounds.width - publishedWidth) < 0.5 else { return }
     var shortfall: CGFloat = 0
@@ -836,7 +843,8 @@ final class LibrarySidebarController: UITableViewController {
 
   override func viewSafeAreaInsetsDidChange() {
     super.viewSafeAreaInsetsDidChange()
-    publishWidth()
+    needsWidth = true
+    view.setNeedsLayout()
   }
 
   /// The table's margins and the widest row as a cell of this table lays it out — the

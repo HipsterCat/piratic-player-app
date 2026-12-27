@@ -894,7 +894,7 @@ struct TabsNavigationView: View {
       Text("Library".localized)
       Spacer()
       if hasSource {
-        Button("New Folder", systemImage: "folder.badge.plus") {
+        Button("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph) {
           newFolderName = ""
           newFolderPrompt = true
         }
@@ -1439,7 +1439,7 @@ struct TabsNavigationView: View {
       .pickerStyle(.inline)
     }
     .sectionActions {
-      Button("New Folder", systemImage: "folder.badge.plus") {
+      Button("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph) {
         newFolderName = ""
         newFolderPrompt = true
       }

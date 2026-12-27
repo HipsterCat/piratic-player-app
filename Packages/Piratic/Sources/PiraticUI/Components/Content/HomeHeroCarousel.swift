@@ -899,7 +899,7 @@ public struct HomeHeroCarousel: View {
 
   /// The detail page's Bookmarks: a press adds or removes at once (the app's one-press
   /// entry, Safari's button — Sasha, 2026-12-06); the long press is the folders
-  /// checkmarked under a heading, the empty line when there are none, then New Folder.
+  /// checkmarked, the empty line when there are none, then New Folder.
   @ViewBuilder
   private func bookmarkMenu(_ feature: HomeHeroFeature) -> some View {
     let appearance = MediaActionCatalog.bookmark(for: MediaActionContext(
@@ -933,26 +933,9 @@ public struct HomeHeroCarousel: View {
   @ViewBuilder
   private func bookmarkMenuItems(_ feature: HomeHeroFeature) -> some View {
     let menu = bookmarkFolders(for: feature.card)
-    Section {
-      if menu.folders.isEmpty {
-        Text(hero.labels.noBookmarkFolders)
-      } else {
-        ForEach(menu.folders) { folder in
-          Toggle(isOn: Binding(get: { folder.isOn }, set: { _ in folder.handler() })) {
-            Text(folder.title)
-          }
-        }
-      }
-    } header: {
-      Text(hero.labels.bookmark)
-    }
-    .onAppear { isMenuOpen = true }
-    .onDisappear { isMenuOpen = false }
-    ForEach(menu.footer) { item in
-      Button(action: item.handler) {
-        Label(item.title, systemImage: item.systemImage)
-      }
-    }
+    BookmarkFolderMenuRows(folders: menu.folders, footer: menu.footer, emptyText: hero.labels.noBookmarkFolders)
+      .onAppear { isMenuOpen = true }
+      .onDisappear { isMenuOpen = false }
   }
 
   private func bookmarkFolders(for card: MediaCard)

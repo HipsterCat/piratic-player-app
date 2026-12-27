@@ -5553,7 +5553,7 @@ struct MediaItemHeroView: View {
       .accessibilityLabel(Text(appearance.accessibilityLabel))
     } else if let onBookmarkTap {
       // The same circle as the Home banner's (`MediaBookmarkControl`): a Mac `Button`
-      // with the folders on a right-click (and in «…» › «Add Bookmark to…»), a `Menu`
+      // with the folders on a right-click (and in «…» › «Сохранить в папку…»), a `Menu`
       // with a primary action elsewhere.
       MediaBookmarkControl(appearance, action: onBookmarkTap) {
         bookmarkMenuContent
@@ -5569,41 +5569,34 @@ struct MediaItemHeroView: View {
   }
 #endif
 
+  /// The rows of «Сохранить в папку…», the same in every menu (`BookmarkFolderMenu`).
+  private var bookmarkFolderRows: [MediaCardContextAction] {
+    folders.map { folder in
+      BookmarkFolderMenu.folder(id: folder.id, title: folder.title,
+                                isOn: folderIDsContainingItem.contains(folder.id)) {
+        onFolderToggle(folder)
+      }
+    }
+  }
+
+  private var newFolderRow: [MediaCardContextAction] {
+    guard onCreateFolder != nil else { return [] }
+    return [BookmarkFolderMenu.newFolder(title: "New Folder".localized) {
+      newFolderName = ""
+      showNewFolderAlert = true
+    }]
+  }
+
   private var newFolderAlert: NewFolderAlert {
     NewFolderAlert(isPresented: $showNewFolderAlert, name: $newFolderName,
                    onCreate: { onCreateFolder?($0) })
   }
 
 #if !os(tvOS)
-  @ViewBuilder
   private var bookmarkMenuContent: some View {
     DeferredMenuContent {
-      Section {
-        if folders.isEmpty {
-          Text("No bookmark folders yet")
-            .foregroundStyle(.secondary)
-        } else {
-          ForEach(folders, id: \.id) { folder in
-            Toggle(isOn: Binding(
-              get: { folderIDsContainingItem.contains(folder.id) },
-              set: { _ in onFolderToggle(folder) }
-            )) {
-              Text(folder.title)
-            }
-          }
-        }
-      } header: {
-        Text("Bookmarks")
-      }
-
-      if onCreateFolder != nil {
-        Button {
-          newFolderName = ""
-          showNewFolderAlert = true
-        } label: {
-          Label("New Folder", systemImage: "plus.circle")
-        }
-      }
+      BookmarkFolderMenuRows(folders: bookmarkFolderRows, footer: newFolderRow,
+                             emptyText: "No bookmark folders yet".localized)
     }
   }
 
@@ -5770,12 +5763,11 @@ struct MediaItemHeroView: View {
                             onBrowseWatchlist: onBrowseWatchlist,
                             showsRemoveFromHistory: isInWatchHistory)
       if onBookmarkTap != nil, !isExternalTitle {
-        // The folders the Bookmarks circle no longer opens on a press (Safari's «Add
-        // Bookmark to…»).
+        // The folders the Bookmarks circle no longer opens on a press («Сохранить в папку…»).
         Menu {
           bookmarkMenuContent
         } label: {
-          Label("Add Bookmark to…", systemImage: "folder.badge.plus")
+          Label("Save to Folder…", systemImage: BookmarkFolderMenu.saveGlyph)
         }
       }
       if downloadPhase == .downloaded, let onDeleteDownload {
@@ -5892,7 +5884,8 @@ struct MediaItemHeroView: View {
       // device's own «Закладки» is one list, no folders to pick.
       if let onBookmarkTap { button.press = { _ in onBookmarkTap() } }
       if !isExternalTitle || onBookmarkTap == nil {
-        button.menu = { flipCheck in tvBookmarkRows(flipCheck) }
+        button.menu = { flipCheck in tvBookmarkRows(opensUpward: true, flipCheck) }
+        button.menuOpensUpward = true
         button.opensMenuOnPress = onBookmarkTap == nil
       }
     case .follow:
@@ -5983,14 +5976,10 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func tvBookmarkRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
-    MediaItemTVHeroMenus.bookmarkFolders(
-      folders, containing: folderIDsContainingItem, toggle: onFolderToggle,
-      newFolder: onCreateFolder == nil ? nil : {
-        newFolderName = ""
-        showNewFolderAlert = true
-      },
-      flipCheck: flipCheck)
+  private func tvBookmarkRows(opensUpward: Bool = false, _ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
+    BookmarkFolderMenu.elements(folders: bookmarkFolderRows, footer: newFolderRow,
+                                emptyText: "No bookmark folders yet".localized, opensUpward: opensUpward,
+                                flipCheck: flipCheck)
   }
 
   /// Long press on the checkmark of a series: a question over short answers, no glyphs
@@ -6025,9 +6014,9 @@ struct MediaItemHeroView: View {
       })
     }
     if onBookmarkTap != nil, !isExternalTitle {
-      // The folders the Bookmarks circle does not open on a press (Safari's «Add Bookmark to…»).
-      rows.append(UIMenu(title: "Add Bookmark to…".localized,
-                         image: UIImage(systemName: "folder.badge.plus"),
+      // The folders the Bookmarks circle does not open on a press («Сохранить в папку…»).
+      rows.append(UIMenu(title: "Save to Folder…".localized,
+                         image: UIImage(systemName: BookmarkFolderMenu.saveGlyph),
                          children: tvBookmarkRows(flipCheck)))
     }
     guard let imageAdmin else { return rows }

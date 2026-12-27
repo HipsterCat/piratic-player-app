@@ -991,23 +991,6 @@
         }
       }
     },
-    "Add Bookmark to…" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Bookmark to…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавить в папку…"
-          }
-        }
-      }
-    },
     "Add Image" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -32184,6 +32167,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Временные файлы от переименования аудиодорожек в старых сборках. Они и так стираются при каждом запуске."
+          }
+        }
+      }
+    },
+    "Save to Folder…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save to Folder…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить в папку…"
           }
         }
       }

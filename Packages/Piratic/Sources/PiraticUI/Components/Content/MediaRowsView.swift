@@ -1179,11 +1179,8 @@ public struct MediaCardContextMenuItems: View {
         ForEach(children) { child in
           contextControl(child)
         }
-        if !footer.isEmpty {
-          Divider()
-          ForEach(footer) { item in
-            contextControl(item)
-          }
+        ForEach(footer) { item in
+          contextControl(item)
         }
       } label: {
         Label(title, systemImage: systemImage)
@@ -1240,8 +1237,9 @@ public struct MediaCardContextMenuItems: View {
         get: { action.isOn },
         set: { _ in action.handler() }
       )) {
-        Text(action.title)
+        Label(action.title, systemImage: action.systemImage)
       }
+      .labelStyle(.titleAndIcon)
     } else {
       Button(role: action.role, action: action.handler) {
 #if os(macOS)

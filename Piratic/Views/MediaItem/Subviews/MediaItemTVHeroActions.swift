@@ -11,6 +11,7 @@ struct MediaItemTVHeroButton {
   var appearance: MediaActionAppearance
   var hint: String? = nil
   var opensMenuOnPress = false
+  var menuOpensUpward = false
   var menu: TVHeroAction.Menu? = nil
   /// Gets the button's own mark for `PlaybackLauncher.nextSource`, so that only it spins.
   var press: (_ source: UUID) -> Void = { _ in }
@@ -40,6 +41,7 @@ struct MediaItemTVHeroActions: View {
                         isLaunching: launcher.pendingItemID != nil && launcher.pendingSource == source,
                         hint: button.hint,
                         opensMenuOnPress: button.opensMenuOnPress,
+                        menuOpensUpward: button.menuOpensUpward,
                         menu: button.menu,
                         press: { button.press(source) })
   }
@@ -62,31 +64,6 @@ enum MediaItemTVHeroMenus {
 
   static func group(_ title: String, _ children: [UIMenuElement]) -> UIMenu {
     UIMenu(title: title, options: .displayInline, children: children)
-  }
-
-  /// The folders, checked where the title is. The menu stays open while they are toggled;
-  /// a toggle runs at once.
-  static func bookmarkFolders(_ folders: [Bookmark], containing ids: Set<Int>,
-                              toggle: @escaping (Bookmark) -> Void,
-                              newFolder: (() -> Void)?,
-                              flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
-    var rows: [UIMenuElement] = folders.map { folder in
-      let id = "folder.\(folder.id)"
-      return UIAction(title: folder.title, identifier: UIAction.Identifier(id),
-                      attributes: .keepsMenuPresented,
-                      state: ids.contains(folder.id) ? .on : .off) { _ in
-        toggle(folder)
-        flipCheck(id)
-      }
-    }
-    if rows.isEmpty {
-      rows = [UIAction(title: "No bookmark folders yet".localized, attributes: .disabled) { _ in }]
-    }
-    var elements: [UIMenuElement] = [group("Bookmarks".localized, rows)]
-    if let newFolder {
-      elements.append(group("", [row("New Folder".localized, symbol: "plus.circle", newFolder)]))
-    }
-    return elements
   }
 }
 #endif

@@ -1103,15 +1103,37 @@ final class TVPageHeroCell: UICollectionViewCell {
     bookmarkButton.setHiddenOnce(bookmarkEntries == nil)
     // A press adds or removes at once when the app offers it (Safari's button, Sasha
     // 2026-12-06); the folders are then the long press.
-    let hasQuick = bookmarkEntries.map { MediaCardContextEntry.quickBookmark(in: $0(feature)) != nil } ?? false
+    let entries = bookmarkEntries?(feature) ?? []
+    let hasQuick = MediaCardContextEntry.quickBookmark(in: entries) != nil
     if bookmarkButton.showsMenuAsPrimaryAction == hasQuick {
       bookmarkButton.showsMenuAsPrimaryAction = !hasQuick
+    }
+    // One folder leaves nothing to pick: the press is the whole control (Sasha, 2026-12-27).
+    let hasMenu = !hasQuick || Self.folderMenu(in: entries).folders.count > 1
+    if (bookmarkButton.menu != nil) != hasMenu {
+      bookmarkButton.menu = hasMenu ? bookmarkMenu : nil
     }
     applyPlay(feature.play)
     let bookmarkGlyph = feature.isBookmarked ? "bookmark.fill" : "bookmark"
     if bookmarkGlyph != paintedBookmarkGlyph {
       paintedBookmarkGlyph = bookmarkGlyph
-      bookmarkButton.configuration?.image = UIImage(systemName: bookmarkGlyph)
+      // The row first takes its new widths at once: laid out together with the glyph, inside
+      // a page turn's animation, the bookmark slid in from the side instead of filling where
+      // it stands (Sasha, 2026-12-27).
+      UIView.performWithoutAnimation { buttons.layoutIfNeeded() }
+      // A press swaps the glyph with the system's symbol transition. A page turn only fades
+      // it, with the words: that transition first shrinks the old glyph away, so the circle
+      // stood empty for a fifth of a second and the new one grew in (Sasha, 2026-12-27).
+      var configuration = bookmarkButton.configuration
+      configuration?.symbolContentTransition = newTitle ? nil : UISymbolContentTransition(.replace)
+      configuration?.image = UIImage(systemName: bookmarkGlyph)
+      if newTitle, window != nil, !UIAccessibility.isReduceMotionEnabled {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.45
+        bookmarkButton.imageView?.layer.add(fade, forKey: "glyph")
+      }
+      bookmarkButton.configuration = configuration
       // Apply it now, while animations are on: left to the cell's next layout pass, the
       // new configuration landed with animations off and the glyph swapped in one frame,
       // `symbolContentTransition` or not (60 fps recording, tvOS 27.3 simulator,
@@ -1316,12 +1338,9 @@ final class TVPageHeroCell: UICollectionViewCell {
       else { return }
       quick.handler()
     }, for: .primaryActionTriggered)
-    bookmarkButton.menu = UIMenu(children: [
-      UIDeferredMenuElement.uncached { [weak self] completion in
-        guard let self, let feature = self.shownFeature else { return completion([]) }
-        completion(self.bookmarkMenuElements(for: feature))
-      }
-    ])
+    bookmarkButton.preferredMenuElementOrder = .fixed
+    bookmarkButton.menuOpensUpward = true
+    bookmarkButton.menu = bookmarkMenu
 
     var details = UIButton.Configuration.glass()
     details.cornerStyle = .capsule
@@ -1344,65 +1363,51 @@ final class TVPageHeroCell: UICollectionViewCell {
     }, for: .primaryActionTriggered)
   }
 
-  /// The detail page's Bookmark menu, in UIKit: the folders under a "Bookmarks"
-  /// heading, checkmarked, the menu staying open while they are toggled
-  /// (`keepsMenuPresented`, SwiftUI's `menuActionDismissBehavior(.disabled)` there), the
-  /// empty line when there are none, then New Folder, whose alert waits for the menu to
-  /// close. A toggle runs at once — the app's toggle shows the same HUD as the page's.
-  private func bookmarkMenuElements(for feature: TVPageFeature) -> [UIMenuElement] {
-    guard let entries = bookmarkEntries?(feature) else { return [] }
-    var folders: [MediaCardContextAction] = []
-    var footer: [MediaCardContextAction] = []
+  /// Built when it opens (`bookmarkMenuElements`).
+  private lazy var bookmarkMenu = UIMenu(children: [
+    UIDeferredMenuElement.uncached { [weak self] completion in
+      guard let self, let feature = self.shownFeature else { return completion([]) }
+      completion(self.bookmarkMenuElements(for: feature))
+    }
+  ])
+
+  /// The bookmark folders among a title's entries, and what goes with them (New Folder).
+  private static func folderMenu(in entries: [MediaCardContextEntry])
+    -> (folders: [MediaCardContextAction], footer: [MediaCardContextAction]) {
     for entry in entries {
-      if case .submenu(_, _, _, let children, let foot) = entry {
-        folders = children
-        footer = foot
-        break
-      }
+      if case .submenu(_, _, _, let children, let footer) = entry { return (children, footer) }
     }
-    var toggles: [UIMenuElement] = folders.map { folder in
-      UIAction(title: folder.title, identifier: UIAction.Identifier(folder.id),
-               attributes: .keepsMenuPresented,
-               state: folder.isOn ? .on : .off) { [weak self] _ in
-        folder.handler()
-        self?.bookmarkButton.flipCheck(folder.id)
-      }
+    return ([], [])
+  }
+
+  /// The title's folders, for the viewer who has several. The menu opens over the button, so
+  /// New Folder is on top and the folders are next to the button (Sasha, 2026-12-27).
+  private func bookmarkMenuElements(for feature: TVPageFeature) -> [UIMenuElement] {
+    let (folders, footer) = Self.folderMenu(in: bookmarkEntries?(feature) ?? [])
+    return BookmarkFolderMenu.elements(folders: folders, footer: footer,
+                                       emptyText: appliedLabels?.noBookmarkFolders,
+                                       opensUpward: true) { [weak self] id in
+      self?.bookmarkButton.flipCheck(id)
     }
-    if toggles.isEmpty, let empty = appliedLabels?.noBookmarkFolders, !empty.isEmpty {
-      toggles = [UIAction(title: empty, attributes: .disabled) { _ in }]
-    }
-    var elements: [UIMenuElement] = [
-      UIMenu(title: appliedLabels?.bookmark ?? "", options: .displayInline, children: toggles)
-    ]
-    if !footer.isEmpty {
-      elements.append(UIMenu(title: "", options: .displayInline, children: footer.map { foot in
-        UIAction(title: foot.title, image: UIImage(systemName: foot.systemImage)) { _ in
-          TVContextMenuHandoff.afterMenuCloses(foot.handler)
-        }
-      }))
-    }
-    return elements
   }
 
   // MARK: Play
 
   private var playGlyph = "play.fill"
-  private var playProgress: Double?
   private var paintedPlayFont: UIFont?
   /// Play's own inset, before its glyph is centred in the slot.
   private var playLeadingInset: CGFloat = 0
 
-  /// Play says what the detail page's Play says (`MediaActionCatalog.play`): «Смотреть»,
-  /// «Ещё 12 мин» with its bar, «S2E3», Replay's glyph. Plain Play until the title's
-  /// details are in.
+  /// The same word on every title: «Продолжить» on a started one is wider, and the buttons
+  /// after it jumped as the titles turned (Sasha, 2026-12-27). No resume bar for the same
+  /// reason. VoiceOver still says it.
   private func applyPlay(_ play: MediaActionAppearance?) {
-    let title = play?.title ?? appliedLabels?.play
+    let title = appliedLabels?.play
     if playButton.configuration?.title != title { playButton.configuration?.title = title }
     playButton.accessibilityLabel = play?.accessibilityLabel ?? appliedLabels?.play
     let glyph = play?.systemImage ?? "play.fill"
-    if glyph != playGlyph || play?.progress != playProgress || paintedPlayFont == nil {
+    if glyph != playGlyph || paintedPlayFont == nil {
       playGlyph = glyph
-      playProgress = play?.progress
       paintPlayImage()
     }
     applyPlayLaunching()
@@ -1439,7 +1444,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     let symbol = UIImage(systemName: playGlyph, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
     guard var config = playButton.configuration else { return }
     let look = MediaActionAppearance(id: .play, chrome: .playPill, systemImage: playGlyph,
-                                     progress: playProgress, accessibilityLabel: "")
+                                     accessibilityLabel: "")
     TVHeroButtonStyle.setGlyph(symbol, of: look, leading: playLeadingInset, in: &config)
     playButton.configuration = config
   }
@@ -1543,7 +1548,12 @@ extension TVPageHeroCell: @MainActor UIPageControlTimerProgressDelegate {
   /// The carousel commits the dot when the new artwork is ready.
   func pageControlTimerProgress(_ progress: UIPageControlTimerProgress, shouldAdvanceToPage page: Int) -> Bool {
     guard let carousel, carousel.advances else { return false }
-    carousel.move(to: page, direction: 1)
+    // Once this callback is over: a turn made inside it restarts and pauses the timer that is
+    // calling, and the banner could stop turning by itself (tvOS 27.3, 2026-12-27).
+    DispatchQueue.main.async { [weak carousel] in
+      guard let carousel, carousel.advances else { return }
+      carousel.move(to: page, direction: 1)
+    }
     return false
   }
 }
