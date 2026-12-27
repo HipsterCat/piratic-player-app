@@ -43,6 +43,15 @@ final class SmokeUITests: XCTestCase {
     Thread.sleep(forTimeInterval: seconds)
   }
 
+  /// Two unfinished downloads from last time are sorted while the app's context is still
+  /// being built: reading that context there crashed every such launch (2026-12-27).
+  func testLaunchWithUnfinishedDownloads() {
+    app.launchArguments += ["-PIRATICUnfinishedDownloads", "YES"]
+    app.launch()
+    XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 30), "nothing on screen after launch")
+    assertAlive("a launch with two unfinished downloads")
+  }
+
 #if os(iOS)
   func testTabsScrollAndATitlePage() throws {
     app.launch()

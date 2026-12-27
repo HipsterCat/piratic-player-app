@@ -23,6 +23,15 @@ enum SavedTitles {
   /// The most titles one look asks for, the latest saved first.
   static let limit = 200
 
+  /// The records and the downloads, handed over by `AppContext` while it is being built.
+  /// Never read off `AppContext.shared` here: the downloads list sorts by name inside that
+  /// initializer, and asking for it again there stops the launch (2026-12-27).
+  private static var store: ContentStore?
+  private static var center: DownloadsCenter?
+
+  static func use(_ store: ContentStore?) { self.store = store }
+  static func use(_ center: DownloadsCenter) { self.center = center }
+
   /// Whose records stay although no row shows them (`ContentStore`).
   static func refs() -> Set<MediaRef> {
     Set((external + downloads + FollowedSeriesStore.shared.series.keys).map(MediaRef.title))
@@ -30,7 +39,7 @@ enum SavedTitles {
 
   /// What the record says of a saved title, for the stores that list them.
   static func facts(for itemID: Int) -> TitleFacts? {
-    AppContext.shared.contentStore.records.facts(for: .title(itemID))
+    store?.records.facts(for: .title(itemID))
   }
 
   /// The saved titles without a Кинопаб id, the latest first.
@@ -42,7 +51,7 @@ enum SavedTitles {
   }
 
   private static var downloads: [Int] {
-    let center = AppContext.shared.downloadsCenter
+    guard let center else { return [] }
     return center.downloaded.map(\.meta.id) + center.activities.map(\.meta.id)
   }
 
@@ -57,7 +66,7 @@ enum SavedTitles {
     if LibraryFixture.isActive { return }
 #endif
     let language = MediaLanguage.current
-    let store = AppContext.shared.contentStore
+    guard let store else { return }
     let due = (external + Set(downloads).subtracting(external)).filter { itemID in
       guard ExternalTitle(itemID: itemID) != nil,
             isDue(store.records.record(for: .title(itemID)), language: language, now: now) else { return false }
