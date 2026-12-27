@@ -151,8 +151,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// it was asked at), or nil for the sharpest rung.
   private let maxResolutionProvider: @MainActor (DownloadMeta) -> CGSize?
   /// Downloads (`HLSDownloadKey`) that wait for Wi‑Fi rather than use cellular
-  /// (Settings › Downloads › Cellular), for their retries too.
-  private var wifiOnlyKeys: Set<String> = []
+  /// (Settings › Downloads › Cellular), for their retries too, after a relaunch as well.
+  private lazy var wifiOnlyKeys = Set(readPending().filter { $0.isWiFiOnly != false }.map(\.key))
 
   /// Notification hooks (mirrors the mp4 path). Optional so macOS / tests can omit.
   public var onDownloadFinished: (@MainActor (DownloadMeta) -> Void)?
@@ -212,6 +212,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     var partialRelativePath: String?
     /// The viewer paused it. Optional so older entries decode.
     var isPaused: Bool?
+    /// Must not use cellular. Nil in entries from before it was kept: treated as Wi‑Fi only.
+    var isWiFiOnly: Bool?
   }
 
   private let pendingFileURL: URL = {
@@ -440,7 +442,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     let kept = meta.source.map { "\(DownloadMeta.sourceScheme)://\($0.id)" } ?? hlsURL.absoluteString
     savePending(PendingHLSDownload(key: key, meta: meta, hlsURLString: kept,
                                    retryCount: retryCount, partialRelativePath: nil,
-                                   isPaused: startPaused))
+                                   isPaused: startPaused, isWiFiOnly: wifiOnlyKeys.contains(key)))
     interrupted.removeAll { $0.id == key }
     if let idx = activeDownloads.firstIndex(where: { $0.id == key }) {
       activeDownloads[idx].progress = 0   // keep the row visible across retries
@@ -492,7 +494,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       onNeedsFreshLink?(meta)
       return
     }
-    if let index = activeDownloads.firstIndex(where: { $0.id == key }) {
+    // Only a wait after 429 counts as one: it halves how many downloads run at once.
+    if delay > 0, let index = activeDownloads.firstIndex(where: { $0.id == key }) {
       activeDownloads[index].isWaitingToRetry = true
     }
     replacements[key] = Task { @MainActor [weak self] in
@@ -763,7 +766,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
         replace(ctx.meta, key: key, url: ctx.hlsURL, retryCount: ctx.retryCount + 1, delay: seconds)
         return
       }
-      if HLSDownloadRecovery.restartsAfterLostFile(error, attempt: ctx.retryCount) {
+      // Another source's download is restarted by `DownloadsCenter`, with a limit of its own.
+      if ctx.meta.source == nil, HLSDownloadRecovery.restartsAfterLostFile(error, attempt: ctx.retryCount) {
         Logger.kit.notice("[HLS] the package of key \(key) lost a file, starting it over")
         replace(ctx.meta, key: key, url: ctx.hlsURL, retryCount: ctx.retryCount + 1)
         return
