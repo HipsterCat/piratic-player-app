@@ -1155,7 +1155,8 @@ struct MainView: View {
       onQuickToggleBookmark: {
         cardMenu.quickToggleBookmark(itemID: card.itemID,
                                      serverHint: card.viewerState.bookmarkFolderIDs ?? [],
-                                     subject: BookmarkSubject(card: card))
+                                     subject: BookmarkSubject(card: card),
+                                     isFromButton: surface == .banner)
       },
       isBookmarked: !containing.isEmpty,
       onToggleWatched: onToggleWatched,

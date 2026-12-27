@@ -32,6 +32,32 @@ final class TVCornerToastUITests: XCTestCase {
       .allElementsBoundByIndex.map { "'\($0.identifier)' '\($0.label)'" }.joined(separator: ", ")
   }
 
+  /// With several folders the card says how to pick another; the hold then opens them.
+  @MainActor
+  func testCardOffersAnotherFolderWhenThereAreSeveral() throws {
+    app = XCUIApplication()
+    app.launchArguments = ["-ui-testing", "-PIRATICDetailFixture", "film", "-PIRATICFixtureFolders", "YES",
+                           "-PIRATICStatusToastSeconds", "6", "-PIRATICForceColorScheme", "dark",
+                           "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    app.launch()
+    let remote = XCUIRemote.shared
+    XCTAssertTrue(app.descendants(matching: .any)["piratic.hero.play"].waitForExistence(timeout: 20))
+    for _ in 0..<5 where !hasFocus("bookmark") {
+      remote.press(.right)
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+    XCTAssertTrue(hasFocus("bookmark"), "focused: \(focusedDescription)")
+    remote.press(.select)
+    XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 3), "no card after the press")
+    XCTAssertTrue(cards.firstMatch.label.contains("Удерживайте кнопку"), cards.firstMatch.label)
+    XCTAssertTrue(hasFocus("bookmark"), "focused: \(focusedDescription)")
+    add(XCTAttachment(screenshot: app.screenshot()))
+    // Taking it out says nothing about folders.
+    remote.press(.select)
+    Thread.sleep(forTimeInterval: 0.6)
+    XCTAssertFalse(cards.firstMatch.label.contains("Удерживайте"), cards.firstMatch.label)
+  }
+
   @MainActor
   func testBookmarksPutsOneCardInTheCorner() throws {
     app = XCUIApplication()

@@ -31,6 +31,8 @@ struct BookmarkAddedBanner: Identifiable, Equatable {
   /// the banner (the page or the card menu); a banner the folder calls make carries over the
   /// one already on screen for the same title.
   var subject: BookmarkSubject?
+  /// The press was on a Bookmarks button, whose long press has the folders, not in a card's menu.
+  var isFromButton = false
 }
 
 /// What «Изменить закладку» shows of the title: Safari's site card, a poster here.
@@ -85,6 +87,13 @@ extension BookmarkAddedBanner {
 
   /// Without the folder: removal in a language that does not name it.
   var omitsFolder: Bool { removed && !Self.removalNamesFolder }
+
+  /// Apple TV, whose card takes no focus: where another folder is picked. Only with several of
+  /// them, one leaves nothing to pick (Sasha, 2026-12-27).
+  func folderHint(folderCount: Int) -> String? {
+    guard isFromButton, !removed, !isLocal, folderCount > 1 else { return nil }
+    return "Bookmark_HoldForFolders".localized
+  }
 
   /// What VoiceOver announces: the banner's words in reading order.
   var spokenText: String { omitsFolder ? verb : "\(verb) \(folderTitle)" }
@@ -403,7 +412,7 @@ extension View {
   /// chevron opening «Изменить закладку» (`EditBookmarkSheet`) to move it, make a folder or
   /// take it out. tvOS says the same words in the corner card (`TVCornerToast`), without the
   /// sheet (focus would have to leave the button the viewer pressed); folders there are the
-  /// long press.
+  /// button's long press, and the card says so when there are several (`folderHint`).
   func bookmarkAddedBanner(_ banner: Binding<BookmarkAddedBanner?>,
                            onError: @escaping @MainActor (Error) -> Void) -> some View {
     modifier(BookmarkAddedBannerModifier(item: banner, onError: onError))
@@ -420,7 +429,8 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       guard let banner = item else { return }
       item = nil
       TVCornerToast.shared.show(systemImage: banner.removed ? "bookmark" : "bookmark.fill",
-                                message: banner.spokenText)
+                                message: banner.spokenText,
+                                hint: banner.folderHint(folderCount: BookmarkFoldersStore.shared.folders.count))
     }
   }
 }

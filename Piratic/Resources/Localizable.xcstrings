@@ -3010,6 +3010,24 @@
         }
       }
     },
+    "Bookmark_HoldForFolders" : {
+      "comment" : "Apple TV, second line of «Добавлено в Закладки» when there are several folders. The button is Bookmarks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the button to change folder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживайте кнопку, чтобы сменить папку"
+          }
+        }
+      }
+    },
     "Bookmark_MovedTo" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -107,6 +107,18 @@ final class BookmarkQuickAddTests: XCTestCase {
     XCTAssertNil(BookmarkQuickAdd.defaultFolder(in: []))
   }
 
+  /// Another folder is offered only when there is one (Sasha, 2026-12-27), and only where the
+  /// button to hold is.
+  func testFolderHintNeedsSeveralFoldersAndTheButton() {
+    var banner = BookmarkAddedBanner(itemID: 5, folderID: 1, folderTitle: "Закладки")
+    XCTAssertNil(banner.folderHint(folderCount: 3), "a card's menu has no button to hold")
+    banner.isFromButton = true
+    XCTAssertNil(banner.folderHint(folderCount: 1))
+    XCTAssertEqual(banner.folderHint(folderCount: 2), "Bookmark_HoldForFolders".localized)
+    banner.removed = true
+    XCTAssertNil(banner.folderHint(folderCount: 2))
+  }
+
   func testCardMenuOffersOnePressAddBeforeTheFolderSubmenu() {
     let card = MediaCard(id: 5, posterURL: "", title: "Film")
     var pressed = false
