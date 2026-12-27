@@ -118,6 +118,11 @@ public struct HistoryData: Codable, Sendable {
   public let history: [HistoryEntry]
   public let pagination: Pagination?
 
+  public init(history: [HistoryEntry], pagination: Pagination? = nil) {
+    self.history = history
+    self.pagination = pagination
+  }
+
   public static func mock(data: [HistoryEntry], pagination: Pagination? = nil) -> HistoryData {
     HistoryData(history: data, pagination: pagination)
   }
