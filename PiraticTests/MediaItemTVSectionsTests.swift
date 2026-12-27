@@ -1261,7 +1261,7 @@ final class MediaItemTVSectionsTests: XCTestCase {
     let offers = [offer("yandex", [.free]), offer("vkvideo", [.free]), offer("rutube", [.free]), offer("soap4me", [.flatrate])]
     func row(playsVK: Bool) -> [String] {
       WhereToWatchPreferences.row(offers, online: online,
-                                  onlineProviders: WhereToWatchPreferences.onlineProviders(playsVK: playsVK)).map(\.id)
+                                  onlineProviders: WhereToWatchPreferences.onlineProviders { playsVK || $0.id != "vkvideo" }).map(\.id)
     }
     XCTAssertEqual(row(playsVK: false), ["soap4me", "rutube", "vkvideo", "yandex"])
     XCTAssertEqual(row(playsVK: true), ["soap4me", "vkvideo", "rutube", "yandex"])

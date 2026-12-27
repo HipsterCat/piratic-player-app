@@ -175,6 +175,10 @@ struct OnlinePlaybackSource: PlaybackSource {
   }
 
   let isAskedAfterFailedDownload = false
+  let isFoundByName = true
+  /// VK Видео's web client keys come only to a build with the app key.
+  var playsInThisBuild: Bool { service != .vk || PlaybackResolver.playsVKVideo }
+  var playFailedText: String { String(localized: "MediaItem_OnlinePlayFailed") }
 
   /// It needs no account.
   @MainActor var isConnected: Bool { true }
@@ -186,6 +190,26 @@ struct OnlinePlaybackSource: PlaybackSource {
       await resolver.findLampacCopy(on: id, identity: identity)
       if let server = LampacAccount.storedServer { await resolver.checkLampacOffers(server: server, key: identity.lampacKey) }
     }
+  }
+
+  /// A film: only when Lampac turned up a video named as it. A series: from its playlists
+  /// (Sasha 2026-12-14); the streams are asked for by this device on play, and both services
+  /// answer Russian addresses.
+  @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
+    guard let season = query.season, let episode = query.episode else {
+      guard let offer = resolver.lampacOffers[id] else { return nil }
+      return VersionSource(id: id, name: offer.balancer.name, resolve: resolver.press {
+        .init(await $0.lampacPlay(offer: offer), orFailed: String(localized: "MediaItem_LampacPlayFailed"))
+      })
+    }
+    guard playsInThisBuild, let videos = resolver.onlineEpisodes?.videos(on: service), !videos.isEmpty else { return nil }
+    let has = videos.contains { $0.season == season && $0.episode == episode }
+    let extent = SourceExtent((seasons: Array(Set(videos.map(\.season))).sorted(),
+                               episodes: videos.filter { $0.season == season }.count))
+    return VersionSource(
+      id: id, name: name, detail: has ? nil : String(localized: "VersionPicker_NoEpisode"),
+      status: has ? .ready : .missing, extent: query.countsSeries ? extent.text : nil,
+      resolve: resolver.press { await open(season: season, episode: episode, in: $0) })
   }
 
   @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {

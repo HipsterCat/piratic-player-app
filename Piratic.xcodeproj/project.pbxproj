@@ -335,6 +335,7 @@
 		E5D3A7C11C1A1C1A1C1A0103 /* PlaybackResolver+Filmix.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0003 /* PlaybackResolver+Filmix.swift */; };
 		ADD0A5202612270000000007 /* PlaybackResolver+Addons.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD0A5202612270000000008 /* PlaybackResolver+Addons.swift */; };
 		50BCE0202612270000000001 /* PlaybackSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BCE0202612270000000002 /* PlaybackSource.swift */; };
+		50BCE0202612270000000101 /* SourceRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BCE0202612270000000102 /* SourceRows.swift */; };
 		E5D3A7C11C1A1C1A1C1A0104 /* PlaybackResolver+Servers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0004 /* PlaybackResolver+Servers.swift */; };
 		D0A5C2E7B100000000000002 /* PlaybackResolver+Downloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A5C2E7B100000000000001 /* PlaybackResolver+Downloads.swift */; };
 		E5D3A7C11C1A1C1A1C1A0105 /* PlaybackResolver+Online.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0005 /* PlaybackResolver+Online.swift */; };
@@ -603,6 +604,7 @@
 		E5D3A7C11C1A1C1A1C1A0003 /* PlaybackResolver+Filmix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Filmix.swift"; sourceTree = "<group>"; };
 		ADD0A5202612270000000008 /* PlaybackResolver+Addons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Addons.swift"; sourceTree = "<group>"; };
 		50BCE0202612270000000002 /* PlaybackSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSource.swift; sourceTree = "<group>"; };
+		50BCE0202612270000000102 /* SourceRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceRows.swift; sourceTree = "<group>"; };
 		E5D3A7C11C1A1C1A1C1A0004 /* PlaybackResolver+Servers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Servers.swift"; sourceTree = "<group>"; };
 		D0A5C2E7B100000000000001 /* PlaybackResolver+Downloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Downloads.swift"; sourceTree = "<group>"; };
 		E5D3A7C11C1A1C1A1C1A0005 /* PlaybackResolver+Online.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Online.swift"; sourceTree = "<group>"; };
@@ -1456,6 +1458,7 @@
 				E5D3A7C11C1A1C1A1C1A0003 /* PlaybackResolver+Filmix.swift */,
 				ADD0A5202612270000000008 /* PlaybackResolver+Addons.swift */,
 				50BCE0202612270000000002 /* PlaybackSource.swift */,
+				50BCE0202612270000000102 /* SourceRows.swift */,
 				E5D3A7C11C1A1C1A1C1A0004 /* PlaybackResolver+Servers.swift */,
 				D0A5C2E7B100000000000001 /* PlaybackResolver+Downloads.swift */,
 				E5D3A7C11C1A1C1A1C1A0005 /* PlaybackResolver+Online.swift */,
@@ -2560,6 +2563,7 @@
 				E5D3A7C11C1A1C1A1C1A0103 /* PlaybackResolver+Filmix.swift in Sources */,
 				ADD0A5202612270000000007 /* PlaybackResolver+Addons.swift in Sources */,
 				50BCE0202612270000000001 /* PlaybackSource.swift in Sources */,
+				50BCE0202612270000000101 /* SourceRows.swift in Sources */,
 				E5D3A7C11C1A1C1A1C1A0104 /* PlaybackResolver+Servers.swift in Sources */,
 				D0A5C2E7B100000000000002 /* PlaybackResolver+Downloads.swift in Sources */,
 				E5D3A7C11C1A1C1A1C1A0105 /* PlaybackResolver+Online.swift in Sources */,

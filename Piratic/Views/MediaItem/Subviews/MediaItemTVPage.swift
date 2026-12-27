@@ -295,7 +295,7 @@ struct MediaItemTVPage: View {
   /// Whether a service's card plays here, for its corner.
   private func playsHere(_ offer: WatchOffer) -> Bool {
     if WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) {
-      return offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo
+      return PlaybackSources.of(offer.provider.id).playsInThisBuild
     }
     return model.resolver.playsInPiratic(offer)
   }

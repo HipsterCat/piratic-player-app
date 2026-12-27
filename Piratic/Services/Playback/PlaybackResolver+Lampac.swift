@@ -437,6 +437,103 @@ struct LampacPlaybackSource: PlaybackSource {
     await resolver.findLampacCopy(on: id, identity: identity)
   }
 
+  var playFailedText: String { String(localized: "MediaItem_LampacPlayFailed") }
+
+  /// A row for each source behind the server that may have the film or the episode, in the
+  /// server's order, two of one service included.
+  @MainActor static func rows(_ query: SourceQuery, in resolver: PlaybackResolver) -> [VersionSource] {
+    let (season, episode) = (query.season, query.episode)
+    let facts = { (balancer: LampacBalancer) in
+      resolver.lampacFacts[balancer.playbackKey(resolver.titleID, season: season, episode: episode)]
+    }
+    let modules = episode == nil ? resolver.lampacFilmBalancers : resolver.lampacBalancers
+    return oneAllohaRow(modules, facts: facts).compactMap { balancer in
+      let service = PlaybackSources.of(id(ofModule: balancer.id))
+      // Rutube and VK search by name: a row only when a video named as the film turned up.
+      if service.isFoundByName { return episode == nil ? service.row(query, in: resolver) : nil }
+      return row(of: balancer, facts(balancer), query, in: resolver)
+    }
+  }
+
+  /// The row's name is always the service, a dub's studio is in its line (Sasha 2026-12-23:
+  /// «колдфилм это студия озвучки как раз а vibix видимо сервис»).
+  @MainActor private static func row(of balancer: LampacBalancer, _ found: LampacSourceFacts?, _ query: SourceQuery,
+                                     in resolver: PlaybackResolver) -> VersionSource {
+    let failure = String(localized: "MediaItem_LampacPlayFailed")
+    var row = VersionSource(id: id(ofModule: balancer.id), name: rowName(balancer), voices: found?.voices ?? 0)
+    let play = { @MainActor (resolver: PlaybackResolver, announces: Bool) async -> PlaybackAlternatives.Outcome in
+      .init(await resolver.lampacPlay(balancer: balancer, season: query.season, episode: query.episode,
+                                      announces: announces), orFailed: failure)
+    }
+    // The list's row spins and says what went wrong: no toast under it.
+    row.resolve = resolver.press { await play($0, false) }
+    row.resolveAloud = resolver.press { await play($0, true) }
+    guard let found else {
+      row.status = .checking
+      return row
+    }
+    if query.countsSeries, found.state == .found || !found.seasons.isEmpty {
+      row.extent = SourceExtent((seasons: found.seasons, episodes: found.episodes)).text
+    }
+    switch found.state {
+    case .checking:
+      row.status = .checking
+      row.detail = String(localized: "VersionPicker_Checking")
+    case .missing:
+      row.status = .missing
+      row.detail = String(localized: query.episode == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+    case .noAnswer:
+      row.status = .missing
+      row.detail = String(localized: "VersionPicker_NoAnswer")
+    case .found:
+      // Quality (Lampac's check, else the source's files), the voice it opens with, CC.
+      var facts = TitlePlaybackFacts(sourceQuality: found.quality.map(TitlePlaybackFacts.mark(label:)), captions: found.subtitles)
+      facts.say(resolver.lampacOpeningVoice(found).flatMap {
+        openingVoice($0, balancer: balancer, originalLanguage: resolver.externalMetadata.titleLanguages.originalKey)
+      })
+      row.facts = facts.isEmpty ? nil : facts
+    }
+    return row
+  }
+
+  /// The voice as Кинопаб's row says it. The source's own name is no studio.
+  @MainActor static func openingVoice(_ label: String, balancer: LampacBalancer, originalLanguage: String? = nil) -> OpeningVoice? {
+    OpeningVoice(label: label, titleOriginal: originalLanguage, besides: [balancer.name, rowName(balancer)])
+  }
+
+  /// Phantom, Aladin, Spectre and Mirage are four ways into one catalogue, Alloha's
+  /// (api.apbugall.org in Lampac's modules): one row «Alloha» with the best of them.
+  private static func isAlloha(_ balancer: LampacBalancer) -> Bool { id(ofModule: balancer.id) == "alloha" }
+
+  static func rowName(_ balancer: LampacBalancer) -> String { isAlloha(balancer) ? "Alloha" : balancer.name }
+
+  /// Keeps one Alloha module, at the first one's place: the one that found the most (found,
+  /// then its quality), else one still checking, else the first.
+  @MainActor private static func oneAllohaRow(_ balancers: [LampacBalancer],
+                                              facts: (LampacBalancer) -> LampacSourceFacts?) -> [LampacBalancer] {
+    let family = balancers.filter(isAlloha)
+    guard family.count > 1 else { return balancers }
+    func score(_ balancer: LampacBalancer) -> Int {
+      let found = facts(balancer)
+      switch found?.state {
+      case .found:
+        let quality = found?.quality.map(TitlePlaybackFacts.mark(label:))
+        return 100 + TitlePlaybackFacts.rank(TitlePlaybackFacts(sourceQuality: quality, captions: false))
+      case .checking, nil: return 50
+      case .missing, .noAnswer: return 0
+      }
+    }
+    var best = family[0]
+    for candidate in family.dropFirst() where score(candidate) > score(best) { best = candidate }
+    var placed = false
+    return balancers.compactMap { balancer in
+      guard isAlloha(balancer) else { return balancer }
+      guard !placed else { return nil }
+      placed = true
+      return best
+    }
+  }
+
   @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
     // A page lists every source behind the server: only this one's.
     for balancer in resolver.lampacBalancers.filter({ Self.id(ofModule: $0.id) == id }).prefix(3) {

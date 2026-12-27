@@ -145,6 +145,70 @@ struct AddonPlaybackSource: PlaybackSource {
   /// A plugin only answers what it plays, at play.
   @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {}
 
+  /// One with several streams has a row for every one, in the plugin's own words.
+  @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
+    guard let provider = resolver.addonProviders.first(where: { $0.id.rawValue == id }) else { return nil }
+    let (season, episode) = (query.season, query.episode)
+    let answer = resolver.addonAnswer(id, season: season, episode: episode)
+    let streams = answer?.streams ?? []
+    var row = VersionSource(
+      id: id, name: provider.displayName,
+      facts: streams.max { ($0.quality ?? .sd) < ($1.quality ?? .sd) }.flatMap(Self.facts),
+      opening: opening(season: season, episode: episode, in: resolver),
+      logo: provider.addon.manifest.logo,
+      resolve: resolver.press { await open(season: season, episode: episode, in: $0) })
+    switch answer {
+    case .checking, nil:
+      row.detail = String(localized: "VersionPicker_Checking")
+      row.status = .checking
+    case .missing:
+      row.detail = String(localized: episode == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+      row.status = .missing
+    case .noAnswer:
+      row.detail = String(localized: "VersionPicker_NoAnswer")
+      row.status = .missing
+    case .found:
+      row.detail = streams.first.flatMap(provider.words)
+    }
+    guard streams.count > 1 else { return row }
+    row.files = streams.map { stream in
+      VersionSourceFile(id: stream.key, edition: provider.words(for: stream),
+                        facts: Self.facts(stream) ?? TitlePlaybackFacts(sourceQuality: nil, captions: false),
+                        resolve: resolver.press {
+        let video = await $0.addonPlay(id, season: season, episode: episode, stream: stream)
+        let isSilent = $0.addonAnswer(id, season: season, episode: episode) == .noAnswer
+        return .init(video, orFailed: isSilent ? noAnswerText : playFailedText)
+      })
+    }
+    return row
+  }
+
+  @MainActor func opening(season: Int?, episode: Int?, in resolver: PlaybackResolver) -> TitlePlaybackFacts? {
+    AddonProvider.choice(from: resolver.addonAnswer(id, season: season, episode: episode)?.streams ?? [],
+                         remembered: VersionSourceMemory.voice(for: resolver.titleID)).flatMap(Self.facts)
+  }
+
+  @MainActor func lead(next: EpisodeNumbers?, in resolver: PlaybackResolver) -> SourceLead? {
+    guard next != nil || !resolver.isSeriesTitle,
+          case .found? = resolver.addonAnswer(id, season: next?.season, episode: next?.episode) else { return nil }
+    return SourceLead(episode: next, resolve: resolver.press {
+      await open(season: next?.season, episode: next?.episode, in: $0)
+    })
+  }
+
+  /// What a stream says of itself as marks; nil when it says nothing.
+  private static func facts(_ stream: PlaybackStream) -> TitlePlaybackFacts? {
+    let quality: String? = switch stream.quality {
+    case .uhd: "4K"
+    case .fullHD, .hd: "HD"
+    case .sd: "SD"
+    case nil: nil
+    }
+    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: !stream.subtitles.isEmpty)
+    if let size = stream.size, size > 0 { facts.note = ByteCountFormatter.string(fromByteCount: size, countStyle: .file) }
+    return facts.isEmpty ? nil : facts
+  }
+
   @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
     if let video = await resolver.addonPlay(id, season: season, episode: episode) { return .play(video) }
     return resolver.addonAnswer(id, season: season, episode: episode) == .noAnswer ? .noAnswer : .failed(nil)
