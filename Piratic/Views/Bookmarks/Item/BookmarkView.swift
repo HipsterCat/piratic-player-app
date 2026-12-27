@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
 
 struct BookmarkView: View {
   @Environment(NavigationState.self) var navigationState

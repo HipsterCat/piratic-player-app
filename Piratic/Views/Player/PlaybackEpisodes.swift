@@ -8,6 +8,7 @@
 
 import Foundation
 import KinoPubBackend
+import KinoPubCards
 import PiraticMetadata
 #if os(tvOS)
 import SwiftUI

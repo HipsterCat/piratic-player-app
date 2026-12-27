@@ -8,6 +8,7 @@
 import XCTest
 @testable import Piratic
 @testable import KinoPubBackend
+import KinoPubCards
 import PiraticUI
 import PiraticMetadata
 

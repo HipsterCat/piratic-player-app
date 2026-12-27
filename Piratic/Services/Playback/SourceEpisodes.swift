@@ -5,6 +5,7 @@
 
 import Foundation
 import KinoPubBackend
+import KinoPubCards
 import Observation
 import PiraticMedia
 import PiraticMetadata

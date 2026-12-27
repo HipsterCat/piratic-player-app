@@ -14,6 +14,7 @@ import PackageDescription
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
 ///   UI         PiraticUI (design system; today also feature views)
+///   Cards      KinoPubCards (one source's payload as the UI's cards)
 ///   AppShell   AppShell
 ///
 /// Each module keeps its old name: moving the six packages here changed no import.
@@ -29,7 +30,8 @@ let package = Package(
     .library(name: "CoreModels", targets: ["CoreModels"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
-    .library(name: "PiraticUI", targets: ["PiraticUI"])
+    .library(name: "PiraticUI", targets: ["PiraticUI"]),
+    .library(name: "KinoPubCards", targets: ["KinoPubCards"])
   ],
   dependencies: [
     // Artwork pipeline. Everything Nuke-shaped stays behind `Artwork` /
@@ -87,8 +89,6 @@ let package = Package(
     .target(
       name: "PiraticUI",
       dependencies: [
-        // Legacy edge (arch-guard allow-list): UI still reads kino.pub types directly.
-        "KinoPubBackend",
         "PiraticLogging",
         "PiraticMedia",
         "PiraticMetadata",
@@ -109,8 +109,16 @@ let package = Package(
       resources: [.process("Media.xcassets")]),
     .testTarget(
       name: "PiraticUITests",
-      dependencies: ["PiraticUI", "KinoPubBackend", "PiraticMedia", "PiraticMetadata",
-                     .product(name: "Pulse", package: "Pulse")])
+      dependencies: ["PiraticUI", "PiraticMedia", "PiraticMetadata",
+                     .product(name: "Pulse", package: "Pulse")]),
+
+    // MARK: Sources drawn as cards
+
+    /// kino.pub's titles, episodes and versions as `PiraticUI`'s cards. The components know
+    /// no source; each source's payload is turned into their values in a target like this.
+    .target(name: "KinoPubCards", dependencies: ["KinoPubBackend", "PiraticMedia", "PiraticUI"]),
+    .testTarget(name: "KinoPubCardsTests",
+                dependencies: ["KinoPubBackend", "KinoPubCards", "PiraticMedia", "PiraticUI"])
   ],
   // Tools 6.2 is required for `.v26` platforms. Language mode 6: shared mutable
   // state is an actor, the main actor, or a `Mutex` — not a global `var`.
@@ -122,7 +130,7 @@ let package = Package(
 // those that need Apple's frameworks, so they are checked without a Mac or a simulator. A new
 // module without UI joins by itself. `Linux/` holds stand-ins for the few Apple modules
 // these import.
-let needsApple = ["PiraticUI", "PiraticKit"]
+let needsApple = ["PiraticUI", "PiraticKit", "KinoPubCards"]
 let stubs = ["FoundationGaps", "OSLog", "Combine", "CryptoKit", "Compression"]
 package.products = []
 package.dependencies = [.package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0")]

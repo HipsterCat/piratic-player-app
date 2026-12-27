@@ -1,6 +1,6 @@
 //
 //  MediaCard+LandscapeArtwork.swift
-//  PiraticUI
+//  KinoPubCards
 //
 //  One rule for what goes in a 16:9 card that stands for a title: its wide cover.
 //
@@ -15,6 +15,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticUI
 
 public extension MediaCard {
 

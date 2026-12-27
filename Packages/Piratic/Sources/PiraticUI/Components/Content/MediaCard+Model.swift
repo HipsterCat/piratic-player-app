@@ -7,7 +7,6 @@
 //
 
 import Foundation
-import KinoPubBackend
 import PiraticMedia
 
 public extension MediaCard {

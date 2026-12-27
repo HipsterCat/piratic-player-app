@@ -6,6 +6,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 
 /// The grid behind one collection shelf's title / "+N more" — every item the

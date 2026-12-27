@@ -8,6 +8,7 @@
 
 import Foundation
 import KinoPubBackend
+import KinoPubCards
 import PiraticMetadata
 import PiraticUI
 

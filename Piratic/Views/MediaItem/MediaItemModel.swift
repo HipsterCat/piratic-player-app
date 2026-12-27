@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import SwiftUI
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 import OSLog
 import PiraticLogging

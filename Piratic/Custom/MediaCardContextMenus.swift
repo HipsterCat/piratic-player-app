@@ -12,6 +12,7 @@ import Synchronization
 import UIKit
 #endif
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI

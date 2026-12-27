@@ -10,7 +10,8 @@ Every target of the package sits in a layer, lowest first:
   4 CoreUI    CoreUI, UI… (shared components: buttons, viewers, cells); Core only below
   5 Feature   Feature…Core (logic) and Feature… (views); no Feature → another Feature
   6 UI        PiraticUI (legacy: design system + feature views until steps 8–9)
-  7 AppShell  AppShell
+  7 Cards     KinoPubCards, …Cards (one source's payload as the UI's cards)
+  8 AppShell  AppShell
   TestSupport and test targets may depend on anything.
 
 Rules:
@@ -35,11 +36,9 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "Packages" / "Piratic"
 
 # Edges that break the layers today. Each one names the step that removes it.
-ALLOWED = {
-    ("PiraticUI", "KinoPubBackend"): "UI still reads kino.pub types; goes with steps 8–9 (features own their views)",
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 
-LAYER_NAMES = ["Core", "Catalog", "Provider", "Service", "CoreUI", "Feature", "UI", "AppShell"]
+LAYER_NAMES = ["Core", "Catalog", "Provider", "Service", "CoreUI", "Feature", "UI", "Cards", "AppShell"]
 
 
 def layer_of(name: str) -> int | None:
@@ -58,8 +57,10 @@ def layer_of(name: str) -> int | None:
         return 5
     if name == "PiraticUI":
         return 6
-    if name == "AppShell":
+    if name.endswith("Cards"):
         return 7
+    if name == "AppShell":
+        return 8
     return None
 
 

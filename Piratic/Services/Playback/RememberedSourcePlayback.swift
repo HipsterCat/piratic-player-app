@@ -5,6 +5,7 @@
 
 import Foundation
 import KinoPubBackend
+import KinoPubCards
 import OSLog
 import PiraticLogging
 import PiraticUI
