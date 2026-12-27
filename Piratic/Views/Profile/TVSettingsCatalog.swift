@@ -13,6 +13,7 @@
 
 #if os(tvOS)
 import Integrations
+import ProviderAddon
 import SwiftUI
 import UIKit
 import KinoPubBackend
@@ -1351,7 +1352,92 @@ final class TVSettingsCatalog {
       TSKSection(rows: [tracking, watch, topics]),
       TSKSection(title: "Available".localized, rows: Integration.available.map(row)),
       TSKSection(title: "Integrations_Section_Additional".localized, rows: Integration.additional.map(row)),
-    ]
+    ] + (FeatureFlags.addonsByLink ? [addonsSection()] : [])
+  }
+
+  // MARK: Plugins added by a link (`AddonStore`)
+
+  private func addonsSection() -> TSKSection {
+    let rows = AddonStore.shared.addons.map { addon in
+      TSKRow(title: addon.manifest.name,
+             description: addon.about.isEmpty ? addon.disclosure : addon.about,
+             kind: .action(pushes: true) { [unowned self] in self.open(addon) },
+             previewSymbol: "puzzlepiece.extension")
+    }
+    let add = TSKRow(title: "Addons.add".localized,
+                     description: "Addons.footer".localized,
+                     kind: .action(pushes: false) { [unowned self] in self.presentAddonAlert() },
+                     previewSymbol: "puzzlepiece.extension")
+    return TSKSection(title: "Addons.title".localized, rows: rows + [add])
+  }
+
+  private func open(_ addon: Addon) {
+    host.push(TSKPage(title: addon.manifest.name, previewSymbol: "puzzlepiece.extension") { [unowned self] in
+      let uses = addon.uses.map { use in
+        TSKRow(title: use.titleKey.localized, description: addon.disclosure, kind: .info(value: ""))
+      }
+      let server = TSKRow(title: "Addons.server".localized, description: addon.disclosure,
+                          kind: .info(value: addon.address.host))
+      let disconnect = TSKRow(title: "Disconnect…".localized,
+                              description: "Addons.disconnect.message".localized,
+                              kind: .action(pushes: false) { [unowned self] in self.confirmRemoval(of: addon) })
+      return [TSKSection(rows: uses + [server]), TSKSection(rows: [disconnect])]
+    })
+  }
+
+  /// The link: typed here or from the iPhone's keyboard. A plugin added on an iPhone or a Mac
+  /// comes by itself (`AccountRelay`). What answers is shown before it is connected.
+  private func presentAddonAlert(draft: String = "", failure: String? = nil) {
+    let alert = UIAlertController(title: "Addons.add.title".localized,
+                                  message: failure ?? "Addons.link.footer".localized, preferredStyle: .alert)
+    alert.addTextField { field in
+      field.placeholder = "https://…/manifest.json"
+      field.text = draft
+      field.keyboardType = .URL
+      field.autocorrectionType = .no
+      field.autocapitalizationType = .none
+    }
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    let verify = UIAlertAction(title: "Verify".localized, style: .default) { [weak self, weak alert] _ in
+      let link = alert?.textFields?.first?.text ?? ""
+      Task { @MainActor in
+        guard let self, !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        switch await AddonStore.check(link) {
+        case .found(let addon): self.confirmConnection(of: addon, link: link)
+        case .refused(let reason): self.presentAddonAlert(draft: link, failure: reason)
+        }
+      }
+    }
+    alert.addAction(verify)
+    alert.preferredAction = verify
+    host.presentPopup(alert)
+  }
+
+  private func confirmConnection(of addon: Addon, link: String) {
+    let uses = addon.uses.map(\.titleKey.localized).joined(separator: "\n")
+    let alert = UIAlertController(title: String(format: "Connect %@".localized, addon.manifest.name),
+                                  message: uses + "\n\n" + addon.disclosure, preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    let connect = UIAlertAction(title: "Addons.connect".localized, style: .default) { [weak self] _ in
+      let failure = AddonStore.shared.add(addon)
+      self?.host.reloadPages()
+      if let failure { self?.presentAddonAlert(draft: link, failure: failure) }
+    }
+    alert.addAction(connect)
+    alert.preferredAction = connect
+    host.presentPopup(alert)
+  }
+
+  private func confirmRemoval(of addon: Addon) {
+    let alert = UIAlertController(title: String(format: "Disconnect %@?".localized, addon.manifest.name),
+                                  message: "Addons.disconnect.message".localized, preferredStyle: .alert)
+    alert.addAction(UIAlertAction(title: "Disconnect".localized, style: .destructive) { [weak self] _ in
+      AddonStore.shared.remove(addon)
+      self?.host.pop()
+      self?.host.reloadPages()
+    })
+    alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
+    host.presentPopup(alert)
   }
 
   /// The accounts told what the viewer watches: what goes where now, the services signed in

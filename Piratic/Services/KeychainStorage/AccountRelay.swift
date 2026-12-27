@@ -330,7 +330,7 @@ final class AccountRelay {
 
 extension AccountRelay {
   static let shared = AccountRelay(
-    items: keychainItems.map { item(service: $0.service, key: $0.key) } + [serversItem],
+    items: keychainItems.map { item(service: $0.service, key: $0.key) } + [addonsItem, serversItem],
     cloud: NSUbiquitousKeyValueStore.default, defaults: .standard, loadKey: storedKey, onApplied: reloadAccounts)
 
   nonisolated private static let keychainItems: [(service: String, key: String)] = [
@@ -347,7 +347,7 @@ extension AccountRelay {
 
   /// `KeychainStorageImpl` wrote or removed an item that follows the viewer.
   nonisolated static func noteWrite(service: String, key: String, removed: Bool) {
-    guard keychainItems.contains(where: { $0.service == service && $0.key == key }) else { return }
+    guard (keychainItems + [AddonStore.place]).contains(where: { $0.service == service && $0.key == key }) else { return }
     Task { @MainActor in
       guard shared.started else { return }
       if removed { shared.signedOut(name(service, key)) } else { shared.scheduleSync() }
@@ -370,6 +370,13 @@ extension AccountRelay {
     return Item(name: name(service, key),
                 read: { try storage.rawData(key) },
                 write: { storage.setRawData($0, key) })
+  }
+
+  /// The plugins added by a link.
+  private static var addonsItem: Item {
+    var list = item(service: AddonStore.place.service, key: AddonStore.place.key)
+    list.merge = { AddonStore.merged($0, $1) }
+    return list
   }
 
   private static var serversItem: Item {
@@ -395,6 +402,7 @@ extension AccountRelay {
   private static func reloadAccounts() {
     SourceAccounts.reload()
     MyShowsAccount.shared.syncWithKeychain()
+    AddonStore.shared.reload()
     WorkerImageAdminTokenStore.reload()
     Task { await PlexAccount.shared.reload() }
   }

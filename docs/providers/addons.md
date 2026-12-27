@@ -9,7 +9,12 @@ pages, and the files of Stremio's
 [static example](https://github.com/Stremio/stremio-static-addon-example).
 
 Code: `ProviderAddon`; tests without a Mac: `tools/linux-tests.sh --filter ProviderAddon`.
-**Nothing in the app uses it yet**, and it has not been tried on a live plugin.
+In the app: `AddonStore` (the list, in the Keychain), Settings › Integrations › «Плагины по ссылке»
+behind `FeatureFlags.addonsByLink` (off in release builds). A tracker is told what is watched;
+**streams are not asked for yet**. Not tried on a live plugin.
+
+A link may hold a key, so it is shown nowhere but by its host, and requests to it are kept out of the
+network log (`NetworkDiagnostics.keepOutOfLog`).
 
 ## What is taken
 

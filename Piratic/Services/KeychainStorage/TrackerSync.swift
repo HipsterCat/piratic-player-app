@@ -29,19 +29,31 @@ typealias WatchedMoment = CoreModels.WatchedMoment
 /// `WatchMarkOutbox`, not this queue, so a tracker outage never holds it up.
 @MainActor
 enum TrackerSync {
-  /// A tracker with its place in Settings. A new one is a line in `trackers`.
+  /// A tracker with its place in Settings. A new one is a line in `services`.
   struct Connected {
     let tracker: any Tracker
-    let integration: Integration
+    /// Nil: a plugin added by its link (`AddonStore`), told what it can take while it is there.
+    let integration: Integration?
     let isSignedIn: @MainActor () -> Bool
 
     /// Signed in to, and told what is watched.
     @MainActor var takesWatched: Bool {
-      isSignedIn() && integration.trackingSwitch(.watched)?.isOn == true
+      guard isSignedIn() else { return false }
+      return integration.map { $0.trackingSwitch(.watched)?.isOn == true } ?? true
+    }
+
+    @MainActor func isTracking(_ tracked: Integration.Tracked) -> Bool {
+      integration?.isTracking(tracked) ?? isSignedIn()
     }
   }
 
-  static let trackers: [Connected] = {
+  static var trackers: [Connected] {
+    services + AddonStore.shared.active.compactMap { addon in
+      addon.tracker.map { Connected(tracker: $0, integration: nil, isSignedIn: { true }) }
+    }
+  }
+
+  static let services: [Connected] = {
     let seasons = AnimeSeasonIDs()
     let (simkl, shikimori, anilist) = (SimklAccount.shared, ShikimoriAccount.shared, AniListAccount.shared)
     let (trakt, wetrakr, myShows) = (TraktAccount.shared, WetrakrAccount.shared, MyShowsAccount.shared)
@@ -77,9 +89,10 @@ enum TrackerSync {
   /// The services told what plays as it happens.
   static var scrobbling: [Connected] { trackers.filter { $0.tracker.scrobbles && $0.takesWatched } }
 
-  static func markWatched(kinopubID: Int, season: Int?, episode: Int?, isSeries: Bool) async {
+  /// `duration`: the stream's, in seconds, when it has just been played.
+  static func markWatched(kinopubID: Int, season: Int?, episode: Int?, isSeries: Bool, duration: TimeInterval?) async {
     let item = TrackerScrobbler.Item(kinopubID: kinopubID, season: isSeries ? (season ?? 1) : nil,
-                                     episode: isSeries ? episode : nil)
+                                     episode: isSeries ? episode : nil, duration: duration)
     TrackerScrobbler.shared.finished(item: item)
     let services = trackers.filter { !$0.tracker.scrobbles && $0.takesWatched }.map(\.tracker.id)
     TrackerOutbox.shared.enqueue(services, item: item, watchedAt: Date())
@@ -88,9 +101,12 @@ enum TrackerSync {
   /// One job of the outbox.
   static func send(_ job: TrackerJob) async -> TrackerOutcome {
     guard let ids = await titleIDs(kinopubID: job.kinopubID) else { return .retry }
-    guard let to = trackers.first(where: { $0.tracker.id == job.service }) else { return .drop }
+    guard let to = trackers.first(where: { $0.tracker.id == job.service }) else {
+      // A plugin's list that can't be read now (a locked device) is not a plugin removed.
+      return AddonStore.shared.isUnreadable ? .retry : .drop
+    }
     // The switch may have been turned off while the rating waited.
-    if job.score != nil, !to.integration.isTracking(.ratings) { return .drop }
+    if job.score != nil, !to.isTracking(.ratings) { return .drop }
     return await to.tracker.send(job, ids: ids)
   }
 
@@ -141,8 +157,9 @@ final class TrackerScrobbler {
     let trackers = TrackerSync.scrobbling
     guard !trackers.isEmpty, progress.isFinite else { return }
     // A pause or stop of what was never started, or the same call twice, says nothing new.
-    if let last, last.item == item, last.action == action { return }
-    if action != .start, last?.item != item || last?.action == .stop { return }
+    let isSame = last?.item.isSame(as: item) == true
+    if isSame, last?.action == action { return }
+    if action != .start, !isSame || last?.action == .stop { return }
     last = (action, item)
     let progress = min(max(progress, 0), 100)
     enqueue { _ = await Self.send(action, item: item, progress: progress, to: trackers) }

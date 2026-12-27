@@ -8,6 +8,8 @@
 //
 
 import Integrations
+@testable import PiraticUI
+import ProviderAddon
 import XCTest
 @testable import Piratic
 
@@ -15,9 +17,58 @@ import XCTest
 final class TrackerSyncTests: XCTestCase {
   /// Queued marks name the service by this id, and go out in this order.
   func testEveryTrackerIsInTheListOnce() {
-    XCTAssertEqual(TrackerSync.trackers.map(\.tracker.id.rawValue),
+    XCTAssertEqual(TrackerSync.services.map(\.tracker.id.rawValue),
                    ["simkl", "shikimori", "anilist", "trakt", "wetrakr", "myshows"])
-    XCTAssertEqual(Set(TrackerSync.trackers.map(\.integration)), Set(Integration.trackers))
+    XCTAssertEqual(Set(TrackerSync.services.compactMap(\.integration)), Set(Integration.trackers))
+  }
+
+  // MARK: Plugins by link
+
+  private final class Keychain: KeychainDataStore, @unchecked Sendable {
+    var items: [String: Data] = [:]
+    var isLocked = false
+    func getData(_ key: String) throws -> Data? {
+      if isLocked { throw CocoaError(.fileReadNoPermission) }
+      return items[key]
+    }
+    func set(_ value: Data, key: String) throws { items[key] = value }
+    func remove(_ key: String) throws { items[key] = nil }
+    func removeAll() throws { items = [:] }
+  }
+
+  private func plugin(_ id: String, host: String = "shelf.example") async throws -> Addon {
+    let manifest = #"{"id": "\#(id)", "name": "\#(id)", "types": ["movie"], "resources": ["player"]}"#
+    return try await Addon.connect(to: "https://\(host)/key/manifest.json") { _ in (Data(manifest.utf8), 200) }
+  }
+
+  func testPluginsAreKeptInTheKeychainAlone() async throws {
+    let keychain = Keychain()
+    let storage = KeychainStorageImpl(synchronizableStore: keychain, localStore: Keychain())
+    let store = AddonStore(storage: storage)
+    let (one, two) = (try await plugin("one"), try await plugin("two"))
+    XCTAssertNil(store.add(one))
+    XCTAssertNil(store.add(two))
+    XCTAssertEqual(AddonStore(storage: storage).addons.map(\.id), [one.id, two.id])
+    XCTAssertTrue(NetworkDiagnostics.isPrivate(one.address.manifestURL), "its link may hold a key")
+
+    // A device that can't read its Keychain now has not lost its plugins, nor may add over them.
+    keychain.isLocked = true
+    store.reload()
+    XCTAssertEqual(store.addons.count, 2)
+    XCTAssertTrue(store.isUnreadable)
+    let three = try await plugin("three")
+    XCTAssertNotNil(store.add(three))
+    keychain.isLocked = false
+
+    store.remove(one)
+    XCTAssertEqual(store.addons.map(\.id), [two.id])
+    store.remove(two)
+    XCTAssertTrue(keychain.items.isEmpty, "a removed link is forgotten")
+  }
+
+  func testAPluginIsNamedApartFromTheServices() async throws {
+    let shelf = try await plugin("trakt")
+    XCTAssertFalse(TrackerSync.services.contains { $0.tracker.id == shelf.id })
   }
 
   func testMyShowsTokenAsPasted() {

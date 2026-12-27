@@ -22,6 +22,7 @@
 //    WatchNowHigShotsUITests — XCUIRemote .down until a poster hasFocus.
 //
 
+import Network
 import XCTest
 
 /// UI tests run *inside* the simulator. `NSHomeDirectory()` is the sandbox, not
@@ -50,7 +51,7 @@ final class LaunchUITests: XCTestCase {
     app.launchArguments = ["-PIRATICDetailFixture", "integrations", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
     #if os(tvOS)
     app.launchArguments[1] = "developer"
-    app.launchArguments += ["-PIRATICSettingsPage", "dataSources"]
+    app.launchArguments += ["-PIRATICSettingsPage", "dataSources", "-featureFlag.addonsByLink", "YES"]
     #endif
     app.launch()
     #if os(tvOS)
@@ -85,6 +86,13 @@ final class LaunchUITests: XCTestCase {
     XCTAssertTrue(turnedOff, "the switch did not turn Yandex off")
     remote.press(.select)
     XCTAssertTrue(off.waitForNonExistence(timeout: 5))
+    remote.press(.menu)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertTrue(walkDown(to: "Добавить по ссылке", limit: 45), "no way to add a plugin")
+    try shoot(app, "plugins-tv-1-list")
+    remote.press(.select)
+    Thread.sleep(forTimeInterval: 2)
+    try shoot(app, "plugins-tv-2-link")
     #else
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Яндекс'")).firstMatch
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trakt'")).firstMatch
@@ -105,6 +113,88 @@ final class LaunchUITests: XCTestCase {
     XCTAssertEqual(toggle.value as? String, "1")
     #endif
   }
+
+  #if os(iOS)
+  /// Settings › Integrations › «Добавить по ссылке»: the whole way, from a link to a plugin
+  /// connected and disconnected, against a plugin this test serves itself.
+  @MainActor
+  func testPluginByLink() throws {
+    let server = try PluginServer(manifest: """
+      {"id": "org.example.shelf", "version": "1.0.0", "name": "Моя полка",
+       "description": "Фильмы и сериалы с домашнего сервера", "types": ["movie", "series"],
+       "idPrefixes": ["tt"], "resources": ["stream", "player"], "catalogs": []}
+      """)
+    defer { withExtendedLifetime(server) {} }
+    let app = XCUIApplication()
+    app.launchArguments = ["-PIRATICDetailFixture", "integrations", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
+                           "-featureFlag.addonsByLink", "YES"]
+    app.launch()
+    let add = app.buttons["Добавить по ссылке…"].firstMatch
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trakt'")).firstMatch
+      .waitForExistence(timeout: 20))
+    for _ in 0..<12 where !(add.exists && add.isHittable) { app.swipeUp() }
+    XCTAssertTrue(add.isHittable, "no way to add a plugin")
+    try shoot(app, "plugins-1-list")
+    add.tap()
+
+    let field = app.textFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap()
+    field.typeText("http://localhost:\(server.port)/nothing")
+    app.buttons["Проверить"].firstMatch.tap()
+    let refusal = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'не ссылка на плагин'")).firstMatch
+    XCTAssertTrue(refusal.waitForExistence(timeout: 5))
+    try shoot(app, "plugins-2-refused")
+    // At the end of the link, not in its middle.
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "nothing".count) + "manifest.json")
+    app.buttons["Проверить"].firstMatch.tap()
+    let connect = app.buttons["Подключить"].firstMatch
+    XCTAssertTrue(connect.waitForExistence(timeout: 10))
+    try shoot(app, "plugins-3-found")
+    connect.tap()
+    let unsaved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'не смогло сохранить'")).firstMatch
+    if unsaved.waitForExistence(timeout: 2) {
+      throw XCTSkip("an unsigned build (CI) has no Keychain to keep the link in")
+    }
+
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Моя полка'")).firstMatch
+    XCTAssertTrue(row.waitForExistence(timeout: 5), "the plugin is not in the list")
+    try shoot(app, "plugins-4-connected")
+    row.tap()
+    let disconnect = app.buttons["Отключить…"].firstMatch
+    XCTAssertTrue(disconnect.waitForExistence(timeout: 5))
+    try shoot(app, "plugins-5-page")
+    disconnect.tap()
+    app.buttons["Отключить"].firstMatch.tap()
+    XCTAssertTrue(row.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(add.waitForExistence(timeout: 5), "the page of a plugin that left is still there")
+  }
+
+  /// Answers every request with one plugin's `manifest.json`.
+  private final class PluginServer {
+    private let listener: NWListener
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+
+    init(manifest: String) throws {
+      listener = try NWListener(using: .tcp, on: .any)
+      let body = Data(manifest.utf8)
+      let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+      listener.newConnectionHandler = { connection in
+        connection.start(queue: .global())
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in
+          connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+        }
+      }
+      let ready = DispatchSemaphore(value: 0)
+      listener.stateUpdateHandler = { if case .ready = $0 { ready.signal() } }
+      listener.start(queue: .global())
+      _ = ready.wait(timeout: .now() + 5)
+    }
+
+    deinit { listener.cancel() }
+  }
+  #endif
 
   /// To the result, and to the folder CI publishes on `refs/ci-shots`.
   @MainActor
