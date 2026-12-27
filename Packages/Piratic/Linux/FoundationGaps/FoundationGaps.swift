@@ -12,8 +12,23 @@ public extension URL {
   }
 }
 
+public extension Bundle {
+  /// This bundle's strings in one language. A String Catalog that Xcode has not compiled has no
+  /// `<language>.lproj` to open, so one is made in the temporary folder, holding the catalog.
+  func strings(in language: String) -> Bundle? {
+    let folder = FileManager.default.temporaryDirectory
+      .appending(path: "\(ProcessInfo.processInfo.processIdentifier)-\(bundleURL.lastPathComponent)/\(language).lproj")
+    let copy = folder.appending(path: "Localizable.xcstrings")
+    if !FileManager.default.fileExists(atPath: copy.path) {
+      try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try? Data(contentsOf: bundleURL.appending(path: "Localizable.xcstrings")).write(to: copy, options: .atomic)
+    }
+    return Bundle(path: folder.path)
+  }
+}
+
 /// Text from a String Catalog. Xcode compiles the catalog; here it is read as it is, in the
-/// language of the `<language>.lproj` bundle asked for, else in English.
+/// language of the `<language>.lproj` it lies in, else in English.
 public extension String {
   struct LocalizationValue: ExpressibleByStringInterpolation {
     let key: String
@@ -53,12 +68,11 @@ private struct StringCatalog: Decodable {
   let strings: [String: Entry]
 
   static func text(_ key: String, bundle: Bundle) -> String {
-    let folder = bundle.bundleURL
-    let isLanguage = folder.pathExtension == "lproj"
-    let file = (isLanguage ? folder.deletingLastPathComponent() : folder).appending(path: "Localizable.xcstrings")
+    let file = bundle.bundleURL.appending(path: "Localizable.xcstrings")
     guard let data = try? Data(contentsOf: file),
           let catalog = try? JSONDecoder().decode(StringCatalog.self, from: data) else { return key }
-    let language = isLanguage ? folder.deletingPathExtension().lastPathComponent : "en"
+    let language = bundle.bundleURL.pathExtension == "lproj"
+      ? bundle.bundleURL.deletingPathExtension().lastPathComponent : "en"
     return catalog.strings[key]?.localizations?[language]?.stringUnit?.value ?? key
   }
 }
@@ -78,7 +92,8 @@ public final class DateComponentsFormatter {
 }
 
 public extension URLSession {
-  /// The body's bytes as they come. Here the body is read whole first.
+  /// The body's bytes as they come. Here the body is read whole first: only
+  /// tests run on this, and none of them asks a real server.
   struct AsyncBytes: Sendable {
     public struct Task: Sendable { public func cancel() {} }
     public let task = Task()

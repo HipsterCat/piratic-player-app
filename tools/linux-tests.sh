@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 image="${SWIFT_IMAGE:-swift:6.3-noble}"
 build="${PIRATIC_LINUX_BUILD:-$HOME/.cache/piratic-linux-build}"
 mkdir -p "$build"
+build="$(cd "$build" && pwd)"  # Docker takes a relative path for a volume's name.
 if [ "$(uname)" = Linux ] && command -v swift >/dev/null; then
   exec swift test --package-path Packages/Piratic --scratch-path "$build" "$@"
 fi

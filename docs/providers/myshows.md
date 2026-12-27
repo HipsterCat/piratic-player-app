@@ -35,4 +35,4 @@ it the viewer confirms the entry in «История просмотров» on t
 needs an app `client_id` / secret issued by MyShows. We have none; the `apidoc` pair other plugins
 use is the documentation's own and works only by collecting the viewer's password.
 
-App: `MyShowsAccount`, `TrackerScrobbler`, `TrackerOutbox`.
+App: `MyShowsTracker` (module `Trackers`), `MyShowsAccount`, `TrackerScrobbler`, `TrackerOutbox`.
