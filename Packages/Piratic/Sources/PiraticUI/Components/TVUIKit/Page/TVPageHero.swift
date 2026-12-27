@@ -1367,30 +1367,15 @@ final class TVPageHeroCell: UICollectionViewCell {
     return ([], [])
   }
 
-  /// The title's folders, checkmarked, for the viewer who has several. The menu opens above
-  /// the button, so it reads from the bottom: the first folder next to the button, New Folder
-  /// on top, no heading and no divider (Sasha, 2026-12-27). It stays open while folders are
-  /// toggled (`keepsMenuPresented`); New Folder's alert waits for it to close. A toggle runs
-  /// at once — the app's toggle shows the same HUD as the page's.
+  /// The title's folders, for the viewer who has several. The menu opens over the button, so
+  /// New Folder is on top and the folders are next to the button (Sasha, 2026-12-27).
   private func bookmarkMenuElements(for feature: TVPageFeature) -> [UIMenuElement] {
     let (folders, footer) = Self.folderMenu(in: bookmarkEntries?(feature) ?? [])
-    var elements: [UIMenuElement] = footer.map { foot in
-      UIAction(title: foot.title, image: UIImage(systemName: foot.systemImage)) { _ in
-        TVContextMenuHandoff.afterMenuCloses(foot.handler)
-      }
+    return BookmarkFolderMenu.elements(folders: folders, footer: footer,
+                                       emptyText: appliedLabels?.noBookmarkFolders,
+                                       opensUpward: true) { [weak self] id in
+      self?.bookmarkButton.flipCheck(id)
     }
-    elements += folders.reversed().map { folder in
-      UIAction(title: folder.title, identifier: UIAction.Identifier(folder.id),
-               attributes: .keepsMenuPresented,
-               state: folder.isOn ? .on : .off) { [weak self] _ in
-        folder.handler()
-        self?.bookmarkButton.flipCheck(folder.id)
-      }
-    }
-    if folders.isEmpty, let empty = appliedLabels?.noBookmarkFolders, !empty.isEmpty {
-      elements.append(UIAction(title: empty, attributes: .disabled) { _ in })
-    }
-    return elements
   }
 
   // MARK: Play

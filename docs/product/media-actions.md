@@ -118,7 +118,10 @@ Tap idle download = start current title/episode.
 ## Interactions (prd)
 
 - **Mark Watched:** tap = mark current episode/film. **Long-press** (series): current episode · whole season · all unwatched in season · all episodes.
-- **Bookmark:** multi-select folders, section **Bookmarks / Закладки**, New Folder; menu stays open.
+- **Bookmark:** multi-select folders, each with a folder symbol and a checkmark, then **New Folder** (plus in a
+  circle); no heading, no divider; on Apple TV the menu stays open. In «…» and card menus the row is
+  **Save to Folder… / Сохранить в папку…** with the bookmark symbol. One list everywhere: `BookmarkFolderMenu`
+  (Sasha, 2026-12-27).
   On the Apple TV Home banner (Sasha, 2026-12-27) the press adds or removes; the long-press menu is there
   only with several folders: no heading, New Folder on top, the folders under it, next to the button.
 - **Home banner's Play on Apple TV** says «Смотреть» on every title, a started one too: «Продолжить» is wider

@@ -1191,34 +1191,24 @@ struct MediaItemView: View {
 #endif
 
 #if os(iOS) || os(visionOS) || os(macOS)
-  /// Safari's «Add Bookmark to…»: the folders the hero's Bookmarks no longer opens on a
-  /// press (it adds to «Закладки» at once), checkmarked, then «Новая папка».
+  /// «Сохранить в папку…»: the folders the hero's Bookmarks no longer opens on a press (it
+  /// adds to «Закладки» at once), checkmarked, then «Новая папка».
   private var addBookmarkToMenu: some View {
     Menu {
-      Section {
-        if itemModel.hero.folders.isEmpty {
-          Text("No bookmark folders yet")
-        } else {
-          ForEach(itemModel.hero.folders, id: \.id) { folder in
-            Toggle(isOn: Binding(
-              get: { itemModel.hero.folderIDsContainingItem.contains(folder.id) },
-              set: { _ in itemModel.toggleFolder(folder) }
-            )) {
-              Text(folder.title)
-            }
+      BookmarkFolderMenuRows(
+        folders: itemModel.hero.folders.map { folder in
+          BookmarkFolderMenu.folder(id: folder.id, title: folder.title,
+                                    isOn: itemModel.hero.folderIDsContainingItem.contains(folder.id)) {
+            itemModel.toggleFolder(folder)
           }
-        }
-      } header: {
-        Text("Bookmarks")
-      }
-      Button {
-        newFolderName = ""
-        showsNewFolderPrompt = true
-      } label: {
-        Label("New Folder", systemImage: "folder.badge.plus")
-      }
+        },
+        footer: [BookmarkFolderMenu.newFolder(title: "New Folder".localized) {
+          newFolderName = ""
+          showsNewFolderPrompt = true
+        }],
+        emptyText: "No bookmark folders yet".localized)
     } label: {
-      Label("Add Bookmark to…", systemImage: "folder.badge.plus")
+      Label("Save to Folder…", systemImage: BookmarkFolderMenu.saveGlyph)
     }
   }
 #endif

@@ -140,7 +140,7 @@ struct EditBookmarkSheet: View {
       if isCreating {
         ProgressView().controlSize(.small)
       } else {
-        Label("New Folder", systemImage: "folder.badge.plus")
+        Label("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph)
       }
     }
     .disabled(isCreating)

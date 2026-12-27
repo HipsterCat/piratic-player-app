@@ -315,29 +315,10 @@ public enum TVUIKitContextMenuBuilder {
       case .action(let action):
         groups[groups.count - 1].append(row(action))
       case .submenu(_, let title, let systemImage, let submenuChildren, let footer):
-        var nested: [UIMenuElement] = submenuChildren.map { child in
-          UIAction(
-            title: child.title,
-            image: UIImage(systemName: child.systemImage),
-            state: child.isSelection ? (child.isOn ? .on : .off) : .off
-          ) { _ in TVContextMenuHandoff.afterMenuCloses(child.handler) }
-        }
-        if !footer.isEmpty {
-          nested.append(UIMenu(
-            title: "",
-            options: .displayInline,
-            children: footer.map { foot in
-              UIAction(
-                title: foot.title,
-                image: UIImage(systemName: foot.systemImage)
-              ) { _ in TVContextMenuHandoff.afterMenuCloses(foot.handler) }
-            }
-          ))
-        }
         groups[groups.count - 1].append(UIMenu(
           title: title,
           image: UIImage(systemName: systemImage),
-          children: nested
+          children: (submenuChildren + footer).map(row)
         ))
       }
     }

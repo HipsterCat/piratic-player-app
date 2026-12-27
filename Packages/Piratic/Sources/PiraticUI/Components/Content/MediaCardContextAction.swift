@@ -69,7 +69,7 @@ public struct MediaCardContextAction: Identifiable {
 /// Flat list with dividers and one-level submenus — enough for Apple-style card menus.
 public enum MediaCardContextEntry: Identifiable {
   case action(MediaCardContextAction)
-  /// `footer` sits below a divider (e.g. New Folder).
+  /// `footer` sits below the children (e.g. New Folder).
   case submenu(id: String,
                title: String,
                systemImage: String,

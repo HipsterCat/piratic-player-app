@@ -207,7 +207,7 @@ struct LibraryShellView: View {
       Button {
         model.promptNewFolder()
       } label: {
-        Label("Create Bookmark", systemImage: "plus")
+        Label("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph)
       }
       .buttonStyle(.plain)
 

@@ -66,8 +66,8 @@ enum MediaCardContextMenus {
     /// Shown only while some folder holds the title: says plainly how to take it out.
     onRemoveFromBookmarks: (() -> Void)? = nil,
     /// Safari's one press: «Add to Bookmarks» into «Закладки», or «Remove from Bookmarks»
-    /// out of every folder (`BookmarkQuickAdd`). With it the folder submenu reads «Add
-    /// Bookmark to…», and it replaces `onRemoveFromBookmarks`.
+    /// out of every folder (`BookmarkQuickAdd`). With it the folder submenu reads «Save
+    /// to Folder…», and it replaces `onRemoveFromBookmarks`.
     onQuickToggleBookmark: (() -> Void)? = nil,
     /// Whether any folder holds the title, from membership itself: the folder options can
     /// lag a folder just made. Nil reads it from `bookmarkFolders`.
@@ -119,7 +119,7 @@ enum MediaCardContextMenus {
     let onDownload = quick.count >= 2 && inQuickRow.contains("download") ? nil : onDownload
     let onQuickToggleBookmark = quick.count >= 2 && inQuickRow.contains(MediaCardContextEntry.quickBookmarkID)
       ? nil : onQuickToggleBookmark
-    // The bookmark folders submenu keeps its «Add Bookmark to…» name beside the row's Save.
+    // The bookmark folders submenu keeps its «Save to Folder…» name beside the row's Save.
     let savesInQuickRow = quick.count >= 2 && inQuickRow.contains(MediaCardContextEntry.quickBookmarkID)
 
     // MARK: Playback
@@ -158,28 +158,16 @@ enum MediaCardContextMenus {
       let children: [MediaCardContextAction]
       if let onToggleBookmarkFolder {
         children = bookmarkFolders.map { folder in
-          MediaCardContextAction(
-            id: "bookmark-folder-\(folder.id)",
-            title: folder.title,
-            systemImage: "folder",
-            isSelection: true,
-            isOn: folder.isContaining,
-            handler: { onToggleBookmarkFolder(folder.id) }
-          )
+          BookmarkFolderMenu.folder(id: folder.id, title: folder.title, isOn: folder.isContaining) {
+            onToggleBookmarkFolder(folder.id)
+          }
         }
       } else {
         children = []
       }
       let footer: [MediaCardContextAction]
       if let onCreateBookmarkFolder {
-        footer = [
-          MediaCardContextAction(
-            id: "new-bookmark-folder",
-            title: "New Folder".localized,
-            systemImage: "folder.badge.plus",
-            handler: onCreateBookmarkFolder
-          )
-        ]
+        footer = [BookmarkFolderMenu.newFolder(title: "New Folder".localized, create: onCreateBookmarkFolder)]
       } else {
         footer = []
       }
@@ -196,8 +184,8 @@ enum MediaCardContextMenus {
       if showsFolderMenu {
         entries.append(.submenu(
           id: bookmarksMenuID,
-          title: (onQuickToggleBookmark != nil || savesInQuickRow ? "Add Bookmark to…" : "Add to Bookmarks").localized,
-          systemImage: onQuickToggleBookmark != nil || savesInQuickRow ? "folder.badge.plus" : "bookmark",
+          title: (onQuickToggleBookmark != nil || savesInQuickRow ? "Save to Folder…" : "Add to Bookmarks").localized,
+          systemImage: BookmarkFolderMenu.saveGlyph,
           children: children,
           footer: footer
         ))
