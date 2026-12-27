@@ -1183,10 +1183,14 @@ struct TabsNavigationView: View {
   /// unavailable, `UITabBarController.tabs` is empty under `TabView`, a
   /// `UITabBarItem.badgeValue` is drawn and then reset by SwiftUI, and the sidebar has no
   /// `UITabBarController` at all.
+  ///
+  /// The dot is a character: both the bar and the sidebar draw a title's text only, so an
+  /// inline `circle.fill` left a gap and was read out as «Моё Круг» (27.3).
+  /// The label keeps the dot out of VoiceOver, except in the sidebar on 26.5, which ignores
+  /// it here and on the `Tab`.
   private func tvTabTitle(_ title: LocalizedStringKey, hasNew: Bool) -> Text {
     guard hasNew else { return Text(title) }
-    let dot = Text(Image(systemName: "circle.fill")).font(.caption2)
-    return Text("\(Text(title)) \(dot)")
+    return Text("\(Text(title)) \(Text(verbatim: "•"))").accessibilityLabel(Text(title))
   }
 
   /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a
