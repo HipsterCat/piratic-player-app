@@ -149,6 +149,7 @@ enum DownloadsLibrary {
   }
 
   /// One cell per series or film, ordered by its newest download or its year.
+  @MainActor
   static func groups(_ entries: [DownloadEntry], by sort: DownloadsSort, descending: Bool) -> [DownloadGroup] {
     var order: [Int] = []
     var byID: [Int: [DownloadEntry]] = [:]
@@ -160,7 +161,7 @@ enum DownloadsLibrary {
       guard let entries = byID[id], let first = entries.first else { return nil }
       // A series' episodes in the order they came out, whatever orders the series: the
       // 8th was listed before the 7th and played first (Sasha, 2026-12-17).
-      return DownloadGroup(id: id, title: first.meta.localizedTitle, entries: inEpisodeOrder(entries))
+      return DownloadGroup(id: id, title: first.meta.recordedTitle, entries: inEpisodeOrder(entries))
     }
     return groups.sorted { lhs, rhs in
       switch sort {
@@ -323,12 +324,15 @@ enum DownloadWatched {
   static func freshItems(for metas: [DownloadMeta], context: AppContext = .shared) async -> [Int: MediaItem] {
     var items: [Int: MediaItem] = [:]
     var seen = Set<Int>()
+    // What our server calls them goes into their records with the payloads.
+    await WorkerTitles.ask(metas.map(\.id), client: context.metadataService.catalogTitles)
     // One after another: a handful of titles, each answered from the shared cache once
     // the title page or Home has asked.
     for id in metas.map(\.id) where seen.insert(id).inserted && seen.count <= 24 {
       guard !Task.isCancelled else { break }
       if let item = try? await context.contentService.fetchDetails(for: String(id), excludeLinks: true).item {
         items[id] = item
+        context.contentStore.refreshRecord(with: item)
       }
     }
     return items

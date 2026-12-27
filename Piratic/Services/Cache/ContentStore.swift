@@ -56,12 +56,16 @@ final class ContentStore {
   let records: MediaRecordStore
   /// Nil in tests and previews: the cards come out with what their payload reported.
   private let viewer: ViewerStateReading?
+  /// The titles the viewer keeps: their records stay with no row showing them.
+  private let savedRefs: @MainActor () -> Set<MediaRef>
 
   private static let kinopubWideArtworkMigrationKey = "ContentStore.kinopubWideArtwork.v1"
 
   init(disk: RowSnapshotStore = RowSnapshotStore(),
        records: MediaRecordStore = MediaRecordStore(),
-       viewer: ViewerStateReading? = nil) {
+       viewer: ViewerStateReading? = nil,
+       savedRefs: @escaping @MainActor () -> Set<MediaRef> = { [] }) {
+    self.savedRefs = savedRefs
     self.disk = disk
     self.records = records
     self.viewer = viewer
@@ -282,13 +286,29 @@ final class ContentStore {
 
   // MARK: - Records
 
-  /// A fuller payload for a title a row already shows — the detail page's, once it has
-  /// loaded. The rows paint it the next time they are read. A title no row shows is not
-  /// kept: the store holds what the rows refer to.
+  /// A fuller payload for a title a row already shows, or the viewer keeps — the detail
+  /// page's, once it has loaded. The rows paint it the next time they are read. Any other
+  /// title is not kept: the store holds what the rows and the viewer's lists refer to.
   func refreshRecord(with item: MediaItem) {
-    guard records.record(for: item.titleRef) != nil else { return }
+    guard records.record(for: item.titleRef) != nil || savedRefs().contains(item.titleRef) else { return }
+    let before = records.facts(for: item.titleRef)?.title
     records.ingest(item)
+    if records.facts(for: item.titleRef)?.title != before { SavedTitles.renamed() }
     save()
+  }
+
+  /// What a source says of titles the viewer keeps (`SavedTitles`). True when one of them is
+  /// called something else now.
+  func learn(_ fragments: [MediaRef: MediaFragment], at date: Date = Date()) -> Bool {
+    guard !fragments.isEmpty else { return false }
+    var renamed = false
+    for (ref, fragment) in fragments {
+      let before = records.facts(for: ref)
+      records.ingest(fragment, for: ref, at: date)
+      if records.facts(for: ref) != before { renamed = true }
+    }
+    save()
+    return renamed
   }
 
   /// Titles go into the record store, rows keep their refs.
@@ -327,15 +347,15 @@ final class ContentStore {
     saveNow()
   }
 
-  /// Rows and the records they refer to are written together, and a record no row
-  /// refers to any more goes with them.
+  /// Rows and the records they refer to are written together, and a record neither a row
+  /// nor the viewer's lists refer to any more goes with them.
   private func saveNow() {
     disk.saveAll(rows)
     let refs = rows.values.flatMap(\.entries).compactMap { entry -> MediaRef? in
       if case .title(let ref) = entry { return ref }
       return nil
     }
-    records.keepOnly(Set(refs))
+    records.keepOnly(Set(refs).union(savedRefs()))
     ListedItemCache.shared.persist(keeping: Set(refs))
     // Spotlight indexes the personal rows; it coalesces and skips an unchanged set.
     TitleSpotlightIndex.shared.scheduleRefresh()

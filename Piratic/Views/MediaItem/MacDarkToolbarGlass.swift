@@ -93,11 +93,11 @@ private final class MacToolbarGlass {
     NotificationCenter.default.addObserver(self, selector: #selector(willAddItem),
                                            name: NSToolbar.willAddItemNotification, object: nil)
     // The title comes in as the hero goes under the toolbar, on a page that stays dark.
-    let retitled: (NSWindow, Any) -> Void = { [weak self] _, _ in
+    let retitled: @Sendable () -> Void = { [weak self] in
       MainActor.assumeIsolated { self?.update(); self?.settle() }
     }
-    titles = [window.observe(\.title) { window, _ in retitled(window, ()) },
-              window.observe(\.subtitle) { window, _ in retitled(window, ()) }]
+    titles = [window.observe(\.title) { _, _ in retitled() },
+              window.observe(\.subtitle) { _, _ in retitled() }]
   }
 
   func set(_ isOn: Bool, for page: MacDarkToolbarGlass.Probe) {

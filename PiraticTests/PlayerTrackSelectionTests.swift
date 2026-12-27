@@ -1260,7 +1260,7 @@ final class DownloadsOfflineTests: XCTestCase {
   }
 
   /// The 8th downloaded first still comes after the 7th, under its series.
-  func testASeriesListsItsEpisodesInOrderWhateverTheDownloadOrder() {
+  @MainActor func testASeriesListsItsEpisodesInOrderWhateverTheDownloadOrder() {
     let eighth = entry(meta(1, season: 2, video: 8), downloaded: 100)
     let seventh = entry(meta(1, season: 2, video: 7), downloaded: 200)
     let film = entry(meta(2, season: nil, video: 1), downloaded: 150)
@@ -1270,7 +1270,7 @@ final class DownloadsOfflineTests: XCTestCase {
   }
 
   /// The list: a series is a block of its own, films side by side share one.
-  func testFilmsSideBySideAreOneBlockOfTheList() {
+  @MainActor func testFilmsSideBySideAreOneBlockOfTheList() {
     let series = entry(meta(1, season: 1, video: 1), downloaded: 100)
     let films = [entry(meta(2, season: nil, video: 1), downloaded: 300),
                  entry(meta(3, season: nil, video: 1), downloaded: 200),

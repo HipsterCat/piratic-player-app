@@ -144,7 +144,12 @@ struct AppContext: AppContextProtocol {
     // Downloads (mp4 + resume control + iOS HLS). Non-TV only in the UI; Kit stays available.
     let fileSaver = FileSaver()
     let downloadedFilesDatabase = DownloadedFilesDatabase<DownloadMeta>(fileSaver: fileSaver)
+#if DEBUG
+    let downloadsControlDatabase = MainActor.assumeIsolated { UnfinishedDownloadsFixture.database }
+      ?? DownloadsControlDatabase<DownloadMeta>(fileSaver: fileSaver)
+#else
     let downloadsControlDatabase = DownloadsControlDatabase<DownloadMeta>(fileSaver: fileSaver)
+#endif
     let downloadManager = DownloadManager<DownloadMeta>(
       fileSaver: fileSaver,
       database: downloadedFilesDatabase,
@@ -350,6 +355,13 @@ struct AppContext: AppContextProtocol {
       hlsStore: hlsDownloadsStore,
       downloadedFilesDatabase: downloadedFilesDatabase
     )
+    // Rows read the viewer's state at paint time, not from the cached cards.
+    let viewerState = ViewerStateReader(library: libraryState, progress: localProgressStore)
+    let contentStore = MainActor.assumeIsolated {
+      ContentStore(viewer: viewerState, savedRefs: { SavedTitles.refs() })
+    }
+    // Before the downloads list, which sorts by the records' names.
+    MainActor.assumeIsolated { SavedTitles.use(contentStore) }
     let downloadsCenter = DownloadsCenter(
       downloadManager: downloadManager,
       hlsManager: hlsDownloadManager,
@@ -358,9 +370,7 @@ struct AppContext: AppContextProtocol {
       library: libraryState
     )
     seasonDownloadManager.center = downloadsCenter
-    // Rows read the viewer's state at paint time, not from the cached cards.
-    let viewerState = ViewerStateReader(library: libraryState, progress: localProgressStore)
-    let contentStore = MainActor.assumeIsolated { ContentStore(viewer: viewerState) }
+    MainActor.assumeIsolated { SavedTitles.use(downloadsCenter) }
     // Every title on the server's followed list is followed: a local mark saying otherwise
     // is stale unless toggled since the request left. Not for fixtures (stand-in ids must
     // not land in the real store) nor unit tests (they own the shared cache).
@@ -408,7 +418,7 @@ struct AppContext: AppContextProtocol {
                                shikimori: ShikimoriReviewsSource(configuration: metadataConfig)),
       kinopoiskKeyProvider: kinopoiskKeyProvider,
       contentStore: contentStore,
-      collectionsService: CollectionsServiceImpl(apiClient: apiClient),
+      collectionsService: CollectionsServiceImpl(apiClient: apiClient, catalogTitles: metadataService.catalogTitles),
       deviceService: DeviceServiceImpl(apiClient: apiClient),
       localProgressStore: localProgressStore,
       libraryState: libraryState

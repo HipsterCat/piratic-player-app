@@ -1124,8 +1124,8 @@ final class DownloadsCenter: ObservableObject {
     let order = Dictionary(queued.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     // Episodes by number, not by text: «S1E10» sorted before «S1E2» (Sasha 2026-12-07).
     rows.sort { lhs, rhs in
-      let l = (order[lhs.id] ?? -1, lhs.meta.localizedTitle, lhs.meta.metadata.season ?? 0, lhs.meta.metadata.video ?? 0)
-      let r = (order[rhs.id] ?? -1, rhs.meta.localizedTitle, rhs.meta.metadata.season ?? 0, rhs.meta.metadata.video ?? 0)
+      let l = (order[lhs.id] ?? -1, lhs.meta.recordedTitle, lhs.meta.metadata.season ?? 0, lhs.meta.metadata.video ?? 0)
+      let r = (order[rhs.id] ?? -1, rhs.meta.recordedTitle, rhs.meta.metadata.season ?? 0, rhs.meta.metadata.video ?? 0)
       return l < r
     }
     // Each download newly waiting out a 429 narrows how many run at once.
@@ -1209,6 +1209,40 @@ final class DownloadsCenter: ObservableObject {
 }
 
 #if DEBUG
+/// `-PIRATICUnfinishedDownloads YES`: a launch that finds two paused downloads from last
+/// time, in a file of its own. Simulators only: the list also tidies the kept queue, which
+/// on a Mac or a phone is the viewer's own. They are listed while `AppContext.shared` is being built,
+/// which `DownloadsFixture` (after launch) never exercises.
+@MainActor
+enum UnfinishedDownloadsFixture {
+  static var database: DownloadsControlDatabase<DownloadMeta>? {
+#if targetEnvironment(simulator)
+    guard UserDefaults.standard.bool(forKey: "PIRATICUnfinishedDownloads") else { return nil }
+    let database = DownloadsControlDatabase<DownloadMeta>(fileSaver: TemporaryFiles())
+    database.writeData([(128098, "Купертино"), (129352, "Раскопки")].compactMap { id, title in
+      URL(string: "https://example.invalid/\(id).mp4").map {
+        DownloadControlInfo(originalURL: $0, resumeData: nil, progress: 0.4,
+                            metadata: DownloadMeta(id: id, files: [], originalTitle: title, localizedTitle: title,
+                                                   imageUrl: "",
+                                                   metadata: WatchingMetadata(id: id, video: 1, season: 1)),
+                            isPaused: true)
+      }
+    })
+    return database
+#else
+    return nil
+#endif
+  }
+
+  private struct TemporaryFiles: FileSaving {
+    func saveFile(from sourceURL: URL, to destinationURL: URL) throws {}
+    func removeFile(at sourceURL: URL) throws {}
+    func getDocumentsDirectoryURL(forFilename filename: String) -> URL {
+      FileManager.default.temporaryDirectory.appendingPathComponent("unfinished-" + filename)
+    }
+  }
+}
+
 /// Fake downloads made of real titles from Home's cache, so their pictures load.
 @MainActor
 enum DownloadsFixture {

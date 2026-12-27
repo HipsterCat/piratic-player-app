@@ -159,6 +159,12 @@ public struct DownloadMeta: PlayableItem, Codable, Equatable, Sendable {
   }
 }
 
+extension DownloadMeta {
+  /// As the title's one record calls it (`SavedTitles`); as it was downloaded until there is
+  /// one. The file, its key and the player keep the name written at download time.
+  @MainActor var recordedTitle: String { SavedTitles.facts(for: id)?.title ?? localizedTitle }
+}
+
 extension DownloadMeta: DownloadFileNaming {
   /// Stands in for an address that is not written down.
   static let sourceScheme = "piratic-source"
