@@ -118,7 +118,8 @@ final class TitleEditorModel {
     self.onSaved = onSaved
     let first = target.section ?? .image(.logo)
     section = first
-    selection = first
+    // Without one the list shows on an iPhone; beside the content the sheet marks the row.
+    selection = target.section
   }
 
   var hasChanges: Bool { pictures.hasChanges || ids.hasChanges || details.hasChanges }
@@ -230,6 +231,14 @@ struct TitleEditorSheet: View {
     _compactColumn = State(initialValue: model.target.section == nil ? .sidebar : .detail)
   }
 
+  private var isCompact: Bool {
+#if os(iOS) || os(visionOS)
+    sizeClass == .compact
+#else
+    false
+#endif
+  }
+
   var body: some View {
     NavigationSplitView(columnVisibility: $columns, preferredCompactColumn: $compactColumn) {
       sidebar
@@ -241,6 +250,11 @@ struct TitleEditorSheet: View {
       }
     }
     .navigationSplitViewStyle(.balanced)
+    // Beside the content the open section's row is marked, also after an iPhone's list or a
+    // narrow Split View has let it go.
+    .onChange(of: isCompact, initial: true) {
+      if !isCompact, model.selection == nil { model.selection = model.section }
+    }
     // Not the white the tabs take over a title's picture: ⓘ and the close mark vanished on the
     // light sheet (iPhone).
     .tint(.primary)
@@ -282,7 +296,7 @@ struct TitleEditorSheet: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { closeButton }
       // Beside the list on an iPad the button is over the section's content.
-      if sizeClass == .compact {
+      if isCompact {
         ToolbarItem(placement: .sheetTrailing) { saveButton.buttonStyle(.glassProminent) }
       }
     }

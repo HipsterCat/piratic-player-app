@@ -58,6 +58,17 @@ final class TitleEditorTests: XCTestCase {
     XCTAssertEqual(Set(TitleEditorSection.all.map(\.id)).count, TitleEditorSection.all.count)
   }
 
+  func testWithoutASectionTheListComesFirst() {
+    let model = TitleImagePickerPreviewData.editor(nil)
+    XCTAssertNil(model.selection)
+    XCTAssertEqual(model.section, .image(.logo))
+    model.selection = .details
+    // An iPhone back at the list keeps what was open.
+    model.selection = nil
+    XCTAssertEqual(model.section, .details)
+    XCTAssertEqual(TitleImagePickerPreviewData.editor(.ids).selection, .ids)
+  }
+
   func testIDsOpenWithNothingToSave() {
     let target = TitleImagePickerTarget(kinopubID: 7, imdb: nil, title: "Имя")
     let model = TitleIDsModel(target: target, ids: WorkerTitleIDs(

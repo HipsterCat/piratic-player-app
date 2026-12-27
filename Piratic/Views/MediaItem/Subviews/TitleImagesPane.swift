@@ -466,6 +466,8 @@ private struct TitleImageTile<Caption: View>: View {
               .overlay {
                 picture(contentMode: .fit)
                   .padding(TitleImagePickerMetrics.logoInset)
+                  // «Couldn't Load» was dark on the dark plate in light mode.
+                  .environment(\.colorScheme, .dark)
               }
           } else {
             picture(contentMode: .fill)
@@ -499,7 +501,8 @@ private struct TitleImageTile<Caption: View>: View {
               Image(systemName: "checkmark.circle.fill")
                 .font(.title3.weight(.semibold))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Color.accentColor)
+                // The accent is white in dark mode, where a white checkmark vanished.
+                .foregroundStyle(.background, Color.accentColor)
                 .background(Circle().fill(.background).padding(-1.5))
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .accessibilityHidden(true)
@@ -1875,7 +1878,7 @@ enum TitleImagePickerPreviewData {
     )
     let covers = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "cover", tmdb: "movie/438631",
-      ru: [candidate("/ru-cover.jpg", lang: "ru", w: 1920, h: 1080, vote: 4.8)],
+      ru: [candidate("/iopYFB1b6Bh7FWZh3onQhph1sih.jpg", lang: "ru", w: 1920, h: 1080, vote: 4.8)],
       en: [candidate("/jYEW5xZkZk2WTrdbMGAPFuBqbDc.jpg", lang: "en", w: 3840, h: 2160, vote: 5.4)],
       und: [],
       stored: nil
