@@ -48,6 +48,9 @@ public struct TVPage: View {
   /// While set, Menu below the top row does this instead of returning there: it cancels
   /// what a card is loading.
   public let onMenu: (() -> Void)?
+  /// Menu at the top row, for a page that no tab bar or stack stands behind: in a full-screen
+  /// cover the pass-through closes the cover.
+  public let onMenuAtTop: (() -> Void)?
   /// What the page shows; a new value starts the page at its top
   /// (`TVPageCollectionViewController.contentIdentity`).
   public let contentID: String?
@@ -88,6 +91,7 @@ public struct TVPage: View {
               prefersFirstPosterFocus: Bool = false,
               returnsToTopOnMenu: Bool? = nil,
               onMenu: (() -> Void)? = nil,
+              onMenuAtTop: (() -> Void)? = nil,
               contentID: String? = nil,
               hosted: [String: AnyView] = [:],
               claimsInitialFocus: Bool = true,
@@ -112,6 +116,7 @@ public struct TVPage: View {
     self.prefersFirstPosterFocus = prefersFirstPosterFocus
     self.returnsToTopOnMenu = returnsToTopOnMenu
     self.onMenu = onMenu
+    self.onMenuAtTop = onMenuAtTop
     self.contentID = contentID
     self.hosted = hosted
     self.claimsInitialFocus = claimsInitialFocus
@@ -154,7 +159,7 @@ public struct TVPage: View {
       belowTop: $belowTop,
       bridge: bridge
     )
-    .stagedMenuBack(enabled: returnsToTopOnMenu ?? true, belowTop: belowTop, bridge: bridge)
+    .stagedMenuBack(enabled: returnsToTopOnMenu ?? true, belowTop: belowTop, bridge: bridge, atTop: onMenuAtTop)
   }
 }
 
@@ -179,11 +184,13 @@ final class TVPageMenuBackBridge: ObservableObject {
 
 extension View {
   /// Arms `.onExitCommand` only while focus is below the top row. `nil` is
-  /// Apple's documented pass-through (tab bar, stack pop, search field).
-  func stagedMenuBack(enabled: Bool, belowTop: Bool, bridge: TVPageMenuBackBridge) -> some View {
+  /// Apple's documented pass-through (tab bar, stack pop, search field), unless the page
+  /// names what Menu does `atTop`.
+  func stagedMenuBack(enabled: Bool, belowTop: Bool, bridge: TVPageMenuBackBridge,
+                      atTop: (() -> Void)? = nil) -> some View {
     onExitCommand(perform: enabled && belowTop ? { [bridge] in
       _ = bridge.controller?.returnToTopRow()
-    } : nil)
+    } : atTop)
   }
 }
 

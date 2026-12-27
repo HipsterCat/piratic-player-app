@@ -32,7 +32,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
   @Published var hudToast: HudToast?
   /// «Добавлено в Закладки ⌄» after a one-press add (`BookmarkQuickAdd`).
   @Published var bookmarkBanner: BookmarkAddedBanner?
-  /// The Change Images sheet a card's menu asked for (admin only).
+  /// The title editor a card's menu asked for (admin only).
   @Published var imagePickerTarget: TitleImagePickerTarget?
   /// The title a card's «Скачать» is downloading: a series' episodes sheet over it, or a
   /// film's quality/cellular/no-room questions (`CardDownloadHost`).
@@ -175,12 +175,13 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func changeImages(_ card: MediaCard) {
-    // The sheet opens on what the card shows: a poster card on Poster, a wide title
+    // The editor opens on what the card shows: a poster card on Poster, a wide title
     // card on Cover (Sasha, 2026-11-26).
     imagePickerTarget = TitleImagePickerTarget(kinopubID: card.itemID, imdb: card.imdbID,
                                                title: card.title,
-                                               initialKind: card.isLandscape ? .cover : .poster,
-                                               kinopoisk: card.kinopoiskID)
+                                               section: .image(card.isLandscape ? .cover : .poster),
+                                               kinopoisk: card.kinopoiskID,
+                                               overview: card.listFacts?.values.overview)
   }
 
   func play(_ card: MediaCard, inHero: Bool = false, navigation: NavigationState) {

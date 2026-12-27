@@ -267,7 +267,7 @@ public extension EnvironmentValues {
 ///
 /// The card draws its own wash from `cardIsPressed` and hover, so the darkening sits under
 /// the content, never over the logo or text.
-public struct CardPressStyle: ButtonStyle {
+public struct CardPressStyle {
   public init() {}
 
   /// The primary wash over the card's surface: 0 at rest, 0.06 under the pointer
@@ -275,8 +275,24 @@ public struct CardPressStyle: ButtonStyle {
   public static func wash(hovered: Bool, pressed: Bool) -> Double {
     pressed ? 0.14 : (hovered ? 0.06 : 0)
   }
+}
 
+#if os(macOS)
+extension CardPressStyle: PrimitiveButtonStyle {
   public func makeBody(configuration: Configuration) -> some View {
+    ReleasesBeforeOpening(configuration: configuration, press: CardPressLook())
+  }
+}
+#else
+extension CardPressStyle: ButtonStyle {
+  public func makeBody(configuration: Configuration) -> some View {
+    CardPressLook().makeBody(configuration: configuration)
+  }
+}
+#endif
+
+private struct CardPressLook: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .environment(\.cardIsPressed, configuration.isPressed)
       .modifier(ZoomSourcePressReporter(isPressed: configuration.isPressed))

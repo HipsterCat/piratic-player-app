@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Карточка больше не застывает нажатой, пока открывается страница фильма"
+  ],
+  "en": [
+    "A card no longer freezes pressed while its title page opens"
+  ]
+}

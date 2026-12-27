@@ -578,7 +578,7 @@ struct PersonItemsView: View {
     // A pick can leave too few titles for the grid's end to ask for the next page.
     .onChange(of: narrowing) { _, _ in loadRestWhileNarrowed() }
     .onChange(of: catalog.isLoadingMore) { _, _ in loadRestWhileNarrowed() }
-    .infoPopup(Text("Information"), isPresented: $showingInfo) {
+    .infoPopup(Text("Information"), isPresented: $showingInfo, contentHasHeading: true) {
       PersonInfoPopupContent(name: resolvedPerson.name,
                              roles: roleTitle,
                              lifeLines: lifeLines,
