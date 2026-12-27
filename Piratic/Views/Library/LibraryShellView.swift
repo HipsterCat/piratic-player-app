@@ -148,6 +148,10 @@ struct LibraryShellView: View {
   }
 
 #if os(tvOS)
+  private var sidebarStyle: LibrarySidebarStyle {
+    TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? .compact : .regular
+  }
+
   private var libraryColumns: some View {
     // The grid keeps its own side inset on both edges, so from the sidebar's rows to the
     // first column is that one inset, as from the last column to the screen's edge. The
@@ -165,6 +169,8 @@ struct LibraryShellView: View {
           .onExitCommand { sidebarFocused = true }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    // Both columns, so the list's first row stays level with the grid's header.
+    .safeAreaPadding(.top, sidebarStyle.topRoom)
     .ignoresSafeArea(.container, edges: [.horizontal])
   }
 #else
@@ -243,7 +249,7 @@ struct LibraryShellView: View {
                           systemImage: model.symbol(for: section))
       },
       selection: model.selection,
-      style: TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? .compact : .regular,
+      style: sidebarStyle,
       layout: $sidebarLayout,
       onSelect: { section in
         guard model.selection != section else { return }
@@ -602,6 +608,18 @@ enum LibrarySidebarStyle: Equatable {
 
   /// Added to the top safe area, which ends 10 pt under the collapsed menu's button.
   var topRoom: CGFloat { self == .compact ? 30 : 0 }
+
+  /// The height of a button over a grid at the current text size; the table never goes under its
+  /// own 66 pt by itself, however small the font.
+  @MainActor var rowHeight: CGFloat {
+    guard let font else { return UITableView.automaticDimension }
+    var configuration = UIButton.Configuration.bordered()
+    configuration.attributedTitle = AttributedString("A", attributes: AttributeContainer([.font: font]))
+    let button = ceil(UIButton(configuration: configuration).intrinsicContentSize.height)
+    let line = ceil(font.lineHeight)
+    // An even rest: the name and the count, centred apart, otherwise round to different points.
+    return (button - line).truncatingRemainder(dividingBy: 2) == 0 ? button : button + 1
+  }
 }
 
 private struct LibrarySidebarRow: Equatable {
@@ -650,8 +668,8 @@ private final class LibrarySidebarController: UITableViewController {
   var style: LibrarySidebarStyle = .regular {
     didSet {
       guard style != oldValue else { return }
-      additionalSafeAreaInsets.top = style.topRoom
       guard isViewLoaded else { return }
+      tableView.rowHeight = style.rowHeight
       // Other fonts: nothing measured so far holds.
       publishedWidth = 0
       onScreenShortfall = 0
@@ -686,6 +704,14 @@ private final class LibrarySidebarController: UITableViewController {
     // and the symbol is on it (`LibrarySidebarCell` does the same for its own margins).
     tableView.insetsContentViewsToSafeArea = false
     tableView.register(LibrarySidebarCell.self, forCellReuseIdentifier: LibrarySidebarCell.reuseIdentifier)
+    tableView.rowHeight = style.rowHeight
+    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: LibrarySidebarController, _) in
+      controller.tableView.rowHeight = controller.style.rowHeight
+      controller.tableView.reloadData()
+      controller.applySelection()
+      controller.needsWidth = true
+      controller.view.setNeedsLayout()
+    }
     tableView.reloadData()
     applySelection()
     publishWidth()

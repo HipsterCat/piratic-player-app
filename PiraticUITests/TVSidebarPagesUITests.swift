@@ -99,6 +99,9 @@ final class TVSidebarPagesUITests: XCTestCase {
       for chip in page.buttons.allElementsBoundByIndex { print("LIBRARY-CHIP \(style) \(chip.identifier) \(chip.frame)") }
       let resting = rows.allElementsBoundByIndex.filter { !$0.hasFocus }
       heights[style] = resting.first?.frame.height
+      let type = page.buttons["piratic.chip.type"]
+      XCTAssertTrue(type.exists, "\(style): no Type button")
+      XCTAssertEqual(rows.firstMatch.frame.midY, type.frame.midY, accuracy: 6, "\(style): the list is not level with the header")
       if style == "sidebar" {
         XCTAssertGreaterThanOrEqual(rows.firstMatch.frame.minY, menuBottom + 20, "the first row touches the menu")
       }
