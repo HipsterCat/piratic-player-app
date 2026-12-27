@@ -74,6 +74,13 @@ public enum HLSDownloadStartResult: Equatable {
 /// per-quality HLS playlist carry audio in the video segments. Only switch away
 /// from the original HLS4 master once, never between fallback URLs.
 enum HLSDownloadRecovery {
+  /// A file of the package on this device was not found: CoreMedia's -17913 is POSIX `ENOENT`
+  /// (`convertPOSIXErrorToFigFileError`, read in the iOS 26.5 simulator), not the network's or
+  /// the source's. Nothing fetched can be used, so the download starts over, twice at most.
+  static func restartsAfterLostFile(_ error: NSError, attempt: Int) -> Bool {
+    error.domain == "CoreMediaErrorDomain" && error.code == -17913 && attempt < 2
+  }
+
   static func muxedURL(after error: NSError, current: URL, files: [FileInfo], quality: String?) -> URL? {
     guard error.code == -12938 || error.localizedDescription.contains("HTTP 404") else { return nil }
     let matches = files.filter { $0.url.hls4 == current.absoluteString }
@@ -754,6 +761,11 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
         let seconds = delays[min(ctx.retryCount, delays.count - 1)]
         Logger.kit.error("[HLS] rate-limited (429) for key \(key); retry in \(seconds)s")
         replace(ctx.meta, key: key, url: ctx.hlsURL, retryCount: ctx.retryCount + 1, delay: seconds)
+        return
+      }
+      if HLSDownloadRecovery.restartsAfterLostFile(error, attempt: ctx.retryCount) {
+        Logger.kit.notice("[HLS] the package of key \(key) lost a file, starting it over")
+        replace(ctx.meta, key: key, url: ctx.hlsURL, retryCount: ctx.retryCount + 1)
         return
       }
       Logger.kit.error("[HLS] download failed for key \(key): \(Self.logged(error, ctx.meta))")

@@ -194,6 +194,13 @@ final class LocalWatchProgressStoreTests: XCTestCase {
                                               current: master, files: [file], quality: nil))
   }
 
+  func testALostPackageFileStartsTheDownloadOver() {
+    let lost = NSError(domain: "CoreMediaErrorDomain", code: -17913)
+    XCTAssertTrue(HLSDownloadRecovery.restartsAfterLostFile(lost, attempt: 0))
+    XCTAssertFalse(HLSDownloadRecovery.restartsAfterLostFile(lost, attempt: 2))
+    XCTAssertFalse(HLSDownloadRecovery.restartsAfterLostFile(URLError(.timedOut) as NSError, attempt: 0))
+  }
+
   private func series() throws -> MediaItem {
     let watching = try JSONDecoder().decode(SeasonWatching.self, from: Data(#"{"status": 0}"#.utf8))
     var item = MediaItem.mock(id: seriesID, type: "serial")

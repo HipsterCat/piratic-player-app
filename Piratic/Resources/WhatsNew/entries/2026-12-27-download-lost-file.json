@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Загрузка сама начинается заново, если её файл пропал с устройства"],
+  "en": ["A download starts over by itself when its file goes missing on the device"]
+}
