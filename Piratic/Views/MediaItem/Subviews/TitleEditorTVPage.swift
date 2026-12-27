@@ -21,6 +21,7 @@ struct TitleEditorTVPage: View {
   /// Menu was pressed over changes that are not saved.
   @State private var asksToSave = false
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var colorScheme
 
   init(model: TitleEditorModel) {
     _model = State(initialValue: model)
@@ -37,6 +38,10 @@ struct TitleEditorTVPage: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .ignoresSafeArea(.container, edges: [.horizontal])
+    // A cover lets the page under it through, and tvOS has no background colour of its own.
+    .background {
+      (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
+    }
     .titleEditorErrors(model)
     .alert("TitleEditor_SaveChanges", isPresented: $asksToSave) {
       Button("Save Images") { save() }
@@ -52,6 +57,8 @@ struct TitleEditorTVPage: View {
         LibrarySidebarRow(id: $0.id, title: $0.title, systemImage: $0.systemImage)
       },
       selection: model.section.id,
+      // The size «Моё» has under the sidebar: «Описание и детали» fits whole.
+      style: .compact,
       layout: $sidebarLayout,
       onSelect: { id in
         guard id != model.section.id, let section = TitleEditorSection(id: id) else { return }
@@ -127,6 +134,7 @@ struct TitleEditorTVPage: View {
       onRetry: { Task { await model.pictures.load(kind, force: true) } },
       prefersFirstPosterFocus: true,
       returnsToTopOnMenu: true,
+      onMenuAtTop: { sidebarFocused = true },
       contentID: kind.rawValue
     )
     .ignoresSafeArea(.container, edges: [.bottom, .trailing])

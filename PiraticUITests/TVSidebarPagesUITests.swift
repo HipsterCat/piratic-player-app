@@ -70,6 +70,83 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertTrue(add.hasFocus, "Menu out of the kinds: \(focused)")
   }
 
+  /// «Моё»'s own list: under the sidebar its rows are lower and its first one stands clear of the
+  /// menu's button; under the top bar it is the system's list as before (Sasha, 2026-12-27).
+  func testLibraryListIsSmallerUnderTheSidebar() throws {
+    var heights: [String: CGFloat] = [:]
+    for style in ["tabBar", "sidebar"] {
+      launch(["-PIRATICLibraryFixture", "YES", "-PIRATICFixtureInTabs", "YES"], style: style)
+      let page = app.collectionViews["piratic.page.library"]
+      XCTAssertTrue(page.waitForExistence(timeout: 30), "\(style): no Library")
+      pause(3)
+      let rows = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "piratic.library.section."))
+      XCTAssertGreaterThan(rows.count, 2, "\(style): no list")
+      shoot("\(style)-library-0-open")
+      // The menu open at launch closes by itself (see `walk`).
+      if style == "sidebar" {
+        for _ in 0..<12 where focusedID(in: app) == nil { pause(1) }
+      }
+      for _ in 0..<4 where focusedID(in: app) == nil { press(style == "sidebar" ? .select : .down, 1.5) }
+      if focusedID(in: app)?.hasPrefix("piratic.library.section.") != true { press(.right, 1.5) }
+      shoot("\(style)-library-1-page")
+      for _ in 0..<8 where focusedID(in: app)?.hasPrefix("piratic.library.section.") != true { press(.left, 1) }
+      XCTAssertTrue(focusedID(in: app)?.hasPrefix("piratic.library.section.") == true, "\(style): focus on \(focused)")
+      shoot("\(style)-library-2-list")
+      press(.down, 1.5)
+      shoot("\(style)-library-3-second")
+      for row in rows.allElementsBoundByIndex { print("LIBRARY-ROW \(style) «\(row.label)» \(row.frame)") }
+      for text in app.staticTexts.allElementsBoundByIndex.prefix(24) { print("LIBRARY-TEXT \(style) «\(text.label)» \(text.frame)") }
+      for chip in page.buttons.allElementsBoundByIndex { print("LIBRARY-CHIP \(style) \(chip.identifier) \(chip.frame)") }
+      let resting = rows.allElementsBoundByIndex.filter { !$0.hasFocus }
+      heights[style] = resting.first?.frame.height
+      let type = page.buttons["piratic.chip.type"]
+      XCTAssertTrue(type.exists, "\(style): no Type button")
+      XCTAssertEqual(rows.firstMatch.frame.midY, type.frame.midY, accuracy: 6, "\(style): the list is not level with the header")
+      if style == "sidebar" {
+        XCTAssertGreaterThanOrEqual(rows.firstMatch.frame.minY, menuBottom + 20, "the first row touches the menu")
+      }
+      app.terminate()
+    }
+    XCTAssertLessThan(try XCTUnwrap(heights["sidebar"]), try XCTUnwrap(heights["tabBar"]))
+  }
+
+  /// The admin's title editor is a page of «Моё»'s parts in a cover: Menu goes from a grid to its
+  /// top row, from there to the list, and only from the list out of the editor.
+  func testTitleEditorMenuGoesBackToItsList() throws {
+    launch(["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", "poster"], style: "sidebar")
+    let page = app.collectionViews["piratic.page.title-editor"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30), "no editor")
+    pause(3)
+    let list = "piratic.library.section."
+    func onList() -> Bool { focusedID(in: app)?.hasPrefix(list) == true }
+    shoot("title-editor-1-open")
+    XCTAssertTrue(onList(), "the editor opened on \(focused)")
+    press(.right, 1.5)
+    XCTAssertTrue(focusedID(in: page)?.hasPrefix("piratic.tile.") == true, "Right from the list: \(focused)")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on a poster closed the editor")
+    XCTAssertTrue(onList(), "Menu on a poster: \(focused)")
+    press(.right, 1.5)
+    press(.up, 1.5)
+    XCTAssertTrue(focusedID(in: page)?.hasPrefix("piratic.chip.") == true, "Up from a poster: \(focused)")
+    shoot("title-editor-2-buttons")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on a button closed the editor")
+    XCTAssertTrue(onList(), "Menu on a button: \(focused)")
+    for id in ["details", "ids"] {
+      for _ in 0..<6 where focusedID(in: app) != list + id { press(.down, 1) }
+      XCTAssertEqual(focusedID(in: app), list + id, "the list: \(focused)")
+      press(.select, 1.5)
+      press(.right, 1.5)
+      shoot("title-editor-3-\(id)")
+      XCTAssertFalse(onList(), "\(id): Right stayed on the list")
+      press(.menu, 1.5)
+      XCTAssertEqual(focusedID(in: app), list + id, "\(id): Menu went to \(focused)")
+    }
+    press(.menu, 2)
+    XCTAssertFalse(app.cells[list + "ids"].exists, "Menu on the list left the editor open")
+  }
+
   /// Home, Series and Movies stand as far from the screen's sides under the sidebar as under
   /// the top bar: once 80 pt, not twice (Sasha, 2026-12-27). A guest on real data.
   func testHomeSeriesAndMoviesKeepOneSideMargin() throws {
