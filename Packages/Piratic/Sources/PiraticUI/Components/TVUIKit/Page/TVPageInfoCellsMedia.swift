@@ -662,10 +662,29 @@ final class TVPageSpecRowView: UIView {
   /// height they take.
   private static let probe = UILabel()
 
+  private struct Measure: Hashable {
+    let row: TVPageInfoCard.Spec.Row
+    let width: CGFloat
+    let size: UIContentSizeCategory
+  }
+
+  /// Heights already measured: every pass of a page's body asks for its cards' again, the
+  /// awards' several times over (`trimmedToInfoCardHeight`).
+  private static var measured: [Measure: CGFloat] = [:]
+
   /// How tall a row is in a card `width` wide: its style's one line, or the lines its words need.
   static func height(for row: TVPageInfoCard.Spec.Row, width: CGFloat) -> CGFloat {
     let single = height(for: row.style)
     guard wraps(row) else { return single }
+    let measure = Measure(row: row, width: width, size: UIApplication.shared.preferredContentSizeCategory)
+    if let known = measured[measure] { return known }
+    let height = measuredHeight(for: row, width: width, single: single)
+    if measured.count >= 1_000 { measured.removeAll() }
+    measured[measure] = height
+    return height
+  }
+
+  private static func measuredHeight(for row: TVPageInfoCard.Spec.Row, width: CGFloat, single: CGFloat) -> CGFloat {
     probe.font = font(for: row.style)
     probe.adjustsFontForContentSizeCategory = true
     probe.numberOfLines = row.lineLimit ?? 0

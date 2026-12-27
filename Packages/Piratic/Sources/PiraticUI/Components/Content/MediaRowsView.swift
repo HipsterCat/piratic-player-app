@@ -1038,10 +1038,26 @@ public struct RowHeaderButtonStyle: ButtonStyle {
 /// The off-tvOS card style: a press scale, no focus (there is none on iOS/macOS). On tvOS
 /// the cards use the native `.borderless` style instead, which brings the real system
 /// parallax — so nothing here is tvOS-specific any more.
-public struct MediaCardButtonStyle: ButtonStyle {
+public struct MediaCardButtonStyle {
   public init() {}
+}
 
+#if os(macOS)
+extension MediaCardButtonStyle: PrimitiveButtonStyle {
   public func makeBody(configuration: Configuration) -> some View {
+    ReleasesBeforeOpening(configuration: configuration, press: MediaCardPressLook())
+  }
+}
+#else
+extension MediaCardButtonStyle: ButtonStyle {
+  public func makeBody(configuration: Configuration) -> some View {
+    MediaCardPressLook().makeBody(configuration: configuration)
+  }
+}
+#endif
+
+private struct MediaCardPressLook: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
       .animation(.easeOut(duration: 0.12), value: configuration.isPressed)

@@ -124,6 +124,21 @@ final class TitleMetadataMergeTests: XCTestCase {
     XCTAssertEqual(enriched[2].character, "Tyler Durden")
   }
 
+  /// The last answers are kept (`enrich`): the same question gives the same people, and a
+  /// title whose cast has changed since is matched anew.
+  func testEnrichAnswersAnewOnceTheCastChanges() {
+    var meta = TitleMetadata()
+    meta.cast = [CastMember(name: "Brad Pitt", character: "Tyler Durden")]
+    let ask = { TitleMetadata.enrich(names: ["Brad Pitt"], roleDepartment: "Acting", from: $0) }
+    XCTAssertEqual(ask(meta).first?.character, "Tyler Durden")
+    XCTAssertEqual(ask(meta), ask(meta))
+    var other = meta
+    other.cast[0].character = "Rusty Ryan"
+    XCTAssertEqual(ask(other).first?.character, "Rusty Ryan")
+    XCTAssertEqual(ask(meta).first?.character, "Tyler Durden")
+    XCTAssertEqual(TitleMetadata.enrich(names: ["Brad Pitt"], roleDepartment: "Directing", from: meta).first?.character, nil)
+  }
+
   /// kino.pub and the worker transliterate Korean names differently; the match must hold,
   /// and one worker person answers one kino.pub name only.
   func testEnrichMatchesAnotherTransliterationOfTheSameName() {

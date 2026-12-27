@@ -120,6 +120,15 @@ public struct ReviewPresentation: Hashable, Sendable {
     return Text("MediaItem_ReviewTitle")
   }
 
+  /// Without `excerpt`, which is the review's own words: comparing two styled strings took
+  /// 16 ms of every pass of the Apple TV's title page (Debug, 2026-12-27).
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.review == rhs.review && lhs.date == rhs.date && lhs.toneTitle == rhs.toneTitle
+      && lhs.scoreText == rhs.scoreText && lhs.sourceName == rhs.sourceName && lhs.counters == rhs.counters
+  }
+
+  public func hash(into hasher: inout Hasher) { hasher.combine(review) }
+
   public init(_ review: Review, locale: Locale) {
     self.review = review
     let title = review.title.trimmingCharacters(in: .whitespacesAndNewlines)
