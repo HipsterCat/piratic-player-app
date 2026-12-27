@@ -131,7 +131,9 @@ final class SavedTitlesTests: XCTestCase {
     let kept = MediaItem.mock(id: id, type: "movie")
     WorkerTitles.remember([CatalogTitle(query: "kinopub:\(id)", title: .init(ru: "Новое", original: "Test"),
                                         ratings: ["imdb": .init(value: 7, votes: 10)], kinopubIDs: [id])])
-    let card = try XCTUnwrap(HomeCatalog.card(for: WatchingItem.mock(id: id, title: "Старое / Test"), detail: kept,
+    let listed = WatchingItem(id: id, type: "movie", title: "Старое / Test", posters: kept.posters,
+                              total: nil, watched: nil, new: nil)
+    let card = try XCTUnwrap(HomeCatalog.card(for: listed, detail: kept,
                                               history: nil, finishedEpisodes: [:], local: nil,
                                               isInHistory: false, isInWatchlist: false, cached: nil))
     XCTAssertTrue(card.title.hasPrefix("Новое"), card.title)
