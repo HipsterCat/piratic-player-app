@@ -7,9 +7,9 @@ import PackageDescription
 /// in the Provider or Feature layers; `tools/arch-guard.py` checks it in CI:
 ///
 ///   Core       PiraticLogging, PiraticKit, PiraticMedia (provider-neutral model),
-///              CoreModels (offers, provider and tracker protocols)
+///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
-///   Provider   KinoPubBackend (one playback source among many)
+///   Provider   KinoPubBackend (one playback source among many), ProviderPlex
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -27,6 +27,8 @@ let package = Package(
     .library(name: "PiraticKit", targets: ["PiraticKit"]),
     .library(name: "PiraticMedia", targets: ["PiraticMedia"]),
     .library(name: "CoreModels", targets: ["CoreModels"]),
+    .library(name: "CoreMediaServers", targets: ["CoreMediaServers"]),
+    .library(name: "ProviderPlex", targets: ["ProviderPlex"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "PiraticUI", targets: ["PiraticUI"])
@@ -63,6 +65,12 @@ let package = Package(
     .target(name: "CoreModels", dependencies: ["PiraticMedia"]),
     .testTarget(name: "CoreModelsTests", dependencies: ["CoreModels", "PiraticMedia"]),
 
+    /// **A viewer's own server** (Plex, Jellyfin, Emby) in one shape: what it answers, how
+    /// its file and voice are chosen, and `MediaServerPlugin`, which each kind conforms to in
+    /// its own `Provider…` target.
+    .target(name: "CoreMediaServers", dependencies: ["CoreModels"]),
+    .testTarget(name: "CoreMediaServersTests", dependencies: ["CoreMediaServers"]),
+
     // MARK: Catalog
 
     .target(name: "PiraticMetadata", dependencies: ["PiraticLogging", "PiraticMedia"]),
@@ -81,6 +89,9 @@ let package = Package(
       name: "KinoPubBackendTests",
       dependencies: ["CoreModels", "KinoPubBackend", "PiraticMedia"],
       resources: [.copy("Fixtures")]),
+
+    .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
+    .testTarget(name: "ProviderPlexTests", dependencies: ["CoreMediaServers", "ProviderPlex"]),
 
     // MARK: UI
 

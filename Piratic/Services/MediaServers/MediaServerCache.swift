@@ -6,6 +6,7 @@
 //  «The library on the device»).
 //
 
+import CoreMediaServers
 import Foundation
 
 /// **The servers' libraries on disk**: which films and series each has by our ids, the episodes
