@@ -63,6 +63,9 @@ public struct BookmarkFolderMenuRows: View {
 
 #if os(tvOS)
 public extension BookmarkFolderMenu {
+  /// The words in place of folders: never enabled, unlike the rows `elements` holds back.
+  @MainActor static let emptyRow = UIAction.Identifier("no-bookmark-folders")
+
   /// The rows, in a UIKit menu.
   /// - Parameters:
   ///   - opensUpward: the menu stands over its button, so it reads from the bottom: the first
@@ -85,7 +88,7 @@ public extension BookmarkFolderMenu {
       }
     }
     if rows.isEmpty, let emptyText, !emptyText.isEmpty {
-      rows = [UIAction(title: emptyText, attributes: .disabled) { _ in }]
+      rows = [UIAction(title: emptyText, identifier: emptyRow, attributes: .disabled) { _ in }]
     }
     // Its alert cannot come up over a menu that is still closing.
     rows += footer.map { item in

@@ -149,9 +149,10 @@ struct WhatsNewPresentation: ViewModifier {
 #else
     let forced = false
 #endif
-    // A perf run (`-PIRATICPerfScroll`) measures the page alone, and must not mark the
+    // A perf run (`-PIRATICPerf…`) measures the page alone, and must not mark the
     // person's own What's New as seen.
-    guard UserDefaults.standard.string(forKey: "PIRATICPerfScroll") == nil else { return }
+    guard !["PIRATICPerfScroll", "PIRATICPerfWalk", "PIRATICPerfPress"]
+      .contains(where: { UserDefaults.standard.string(forKey: $0) != nil }) else { return }
 #if DEBUG
     // `-PIRATICNoWhatsNew YES`: a test copy's screenshots without the popup, nothing marked seen.
     guard !UserDefaults.standard.bool(forKey: "PIRATICNoWhatsNew") else { return }

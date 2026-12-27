@@ -5,6 +5,7 @@
 //  is ready, text only after a confirmed miss — never text then logo.
 //
 
+import Combine
 import XCTest
 import PiraticMetadata
 @testable import PiraticUI
@@ -68,6 +69,21 @@ final class TitleLogoSessionTests: XCTestCase {
     let session = TitleLogoSession(images: images)
     session.setResolution(.url(url))
     XCTAssertEqual(session.mark, .logo)
+  }
+
+  /// Each announcement updates the whole page on the spot.
+  func testACachedLogoIsAnnouncedOnce() {
+    let images = MockTitleLogoImages(hang: true)
+    images.cached = MockTitleLogoImages.pixel
+    let session = TitleLogoSession(images: images)
+    var announced = 0
+    let watch = session.objectWillChange.sink { announced += 1 }
+    session.setResolution(.url(url))
+    session.setResolution(.url(url))
+    XCTAssertEqual(session.mark, .logo)
+    XCTAssertNotNil(session.image)
+    XCTAssertEqual(announced, 1)
+    watch.cancel()
   }
 
   func testImageTimeoutShowsTextThenWhenResolvedStillAdoptsLateLogo() {

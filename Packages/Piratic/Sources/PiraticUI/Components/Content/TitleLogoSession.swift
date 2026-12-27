@@ -67,9 +67,20 @@ struct ArtworkTitleLogoImages: TitleLogoImageLoading {
 @MainActor
 public final class TitleLogoSession: ObservableObject {
 
-  @Published public private(set) var mark: TitleLogoMark = .empty
-  @Published public private(set) var deliveredLanguage: WorkerArtworkLanguageTag?
-  @Published private(set) var image: TitleLogoImage?
+  public private(set) var mark: TitleLogoMark = .empty
+  public private(set) var deliveredLanguage: WorkerArtworkLanguageTag?
+  private(set) var image: TitleLogoImage?
+
+  /// What a view was last told to draw. The three above go out together, once, in
+  /// `republish`: a `@Published` write from `onAppear` makes SwiftUI update the whole page
+  /// on the spot, and a logo from the cache made three of them, unchanged values included
+  /// (~40 ms on the Mac's Home, docs/engineering/performance.md 5b).
+  private struct Shown: Equatable {
+    var mark: TitleLogoMark
+    var language: WorkerArtworkLanguageTag?
+    var image: ObjectIdentifier?
+  }
+  @Published private var shown = Shown(mark: .empty)
 
   /// UIKit call sites that are not SwiftUI views.
   var onChange: (() -> Void)?
@@ -334,8 +345,10 @@ public final class TitleLogoSession: ObservableObject {
       elapsed: timedOut ? TitleLogoPresentationPolicy.missTimeout : 0
     )
     let next = settled == .empty && nameIsDue ? .text : settled
+    mark = next
+    let now = Shown(mark: mark, language: deliveredLanguage, image: image.map(ObjectIdentifier.init))
     // `@Published` announces a write even when the value is the same.
-    if next != mark { mark = next }
+    if now != shown { shown = now }
     onChange?()
   }
 

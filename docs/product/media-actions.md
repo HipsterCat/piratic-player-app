@@ -132,6 +132,8 @@ Tap idle download = start current title/episode.
   (Sasha, 2026-12-27).
   On the Apple TV Home banner (Sasha, 2026-12-27) the press adds or removes; the long-press menu is there
   only with several folders: no heading, New Folder on top, the folders under it, next to the button.
+  On Apple TV the card after an add with that button says to hold it for another folder, only when
+  there are several (Sasha, 2026-12-27).
 - **Home banner's Play on Apple TV** says «Смотреть» on every title, a started one too: «Продолжить» is wider
   and moved the buttons after it at each turn (Sasha, 2026-12-27).
 - **Shuffle:** interim — icon circle immediately before More, only when the series has
@@ -168,6 +170,15 @@ empty group skipped (`MediaCardContextMenus.entries`):
 4. Go and share: Перейти к деталям · Открыть в новом окне (Mac) · Поделиться.
 5. Убрать из «Продолжить просмотр».
 6. Admin: Сменить изображения, picture links.
+
+**On Apple TV and the Mac a menu has only what a press on that card does not do** (Sasha,
+2026-12-27). A still that plays has no «Смотреть», a poster has no «Перейти к …». A banner, a
+trailer and a joined History card keep both: their press does neither (`MediaCardContextMenus.press`).
+
+**«Продолжить» on Apple TV is one short list without dividers** (Sasha, 2026-12-27), in this order:
+Перейти к сериалу / фильму · Отметить просмотр (episode, season, series; a bare checkmark) · Убрать из
+очереди (a minus in a circle) · Подписаться · Сохранить. No folders there; the title page has them. Other Apple TV cards
+keep the groups above and use the same words.
 
 A video's card has «Открыть в YouTube» under the video's full name when it has a YouTube page:
 on the title page with Play and the link, on Home («Трейлеры и тизеры») on top of the groups above.

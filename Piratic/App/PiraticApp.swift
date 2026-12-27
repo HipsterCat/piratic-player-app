@@ -918,6 +918,15 @@ enum PerfWalk {
     defer { ProcessInfo.processInfo.endActivity(activity) }
     let meter = MainThreadStallMeter()
     PerfCounters.turnOn()
+#if os(macOS)
+    // Rows handed to SwiftUI's menus: an open «…» blinks with each (`TitleMenuHold`).
+    let menuRows = NotificationCenter.default.addObserver(forName: NSMenu.didAddItemNotification, object: nil,
+                                                          queue: nil) { note in
+      guard let menu = note.object, "\(type(of: menu))".contains("SwiftUI") else { return }
+      PerfCounters.bump("menu.rows")
+    }
+    defer { NotificationCenter.default.removeObserver(menuRows) }
+#endif
     var totals: [Double] = []
     for (index, step) in steps.enumerated() {
       _ = PerfCounters.take()

@@ -78,7 +78,7 @@ extension PlaybackResolver {
     lampacAnswers = [:]
     lampacFactsServer = nil
     lampacPickerOpen = false
-    guard let server = LampacAccount.storedServer, let identity, identity.year > 0 else { return }
+    guard let server = LampacAccount.shared.server, let identity, identity.year > 0 else { return }
     let key = identity.lampacKey
     let pages = ServiceCatalog.shared.lampacPages(catalogIDs)
     let query = Self.lampacQuery(identity, pages: pages)
@@ -105,7 +105,7 @@ extension PlaybackResolver {
   }
 
   func reloadLampacForPages() {
-    guard LampacAccount.storedServer != nil,
+    guard LampacAccount.shared.server != nil,
           ServiceCatalog.shared.lampacPages(catalogIDs) != lampacPages else { return }
     loadLampac()
   }
@@ -152,7 +152,7 @@ extension PlaybackResolver {
       lampacPickerOpen = true
       lampacProbeEpisode = episode.map { (season ?? 0, $0) }
     }
-    guard let server = LampacAccount.storedServer else { return }
+    guard let server = LampacAccount.shared.server else { return }
     let id = titleID
     let target = lampacTarget(season: season, episode: episode)
     let pending = lampacBalancers.filter {
@@ -199,7 +199,7 @@ extension PlaybackResolver {
 
   /// `probeLampac` for the film itself, without opening the version picker's state.
   func probeLampacFilm() {
-    guard let server = LampacAccount.storedServer else { return }
+    guard let server = LampacAccount.shared.server else { return }
     let id = titleID
     let target = lampacTarget()
     let key = identity?.lampacKey
@@ -260,7 +260,7 @@ extension PlaybackResolver {
 
   /// The film a «Где смотреть» card found through Lampac, in our player.
   func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
-    guard let server = LampacAccount.storedServer,
+    guard let server = LampacAccount.shared.server,
           let playback = await LampacProvider(offer.balancer, server: server).playback(of: offer.file) else { return nil }
     let path = playback.url.path.lowercased()
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: offer.balancer.name,
@@ -307,7 +307,7 @@ extension PlaybackResolver {
   /// where the pressed row says so itself.
   func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil,
                   announces: Bool = true) async -> ExternalVideo? {
-    guard let server = LampacAccount.storedServer else { return nil }
+    guard let server = LampacAccount.shared.server else { return nil }
     let id = titleID
     let history = LampacPlaybackHistory.shared
     let now = Date()
@@ -363,7 +363,7 @@ extension PlaybackResolver {
 
   /// Lampac names its sources one by one as it checks them: no need to wait past ours.
   func findLampacCopy(on service: String, identity: MediaIdentity) async {
-    guard let server = LampacAccount.storedServer, identity.year > 0 else { return }
+    guard let server = LampacAccount.shared.server, identity.year > 0 else { return }
     let query = Self.lampacQuery(identity, pages: ServiceCatalog.shared.lampacPages(catalogIDs))
     let search = track { [weak self] in
       _ = try? await LampacClient.liveBalancers(for: query, server: server) { [weak self] found in
@@ -380,7 +380,7 @@ extension PlaybackResolver {
   /// was open: walking every source's pages for them alone would cost dozens of requests.
   /// Nothing from a server the viewer has since disconnected or replaced.
   func lampacSubtitleFiles(season: Int?, episode: Int?, excluding sourceKey: String?) -> [PooledSubtitle] {
-    guard let server = lampacFactsServer, server == LampacAccount.storedServer else { return [] }
+    guard let server = lampacFactsServer, server == LampacAccount.shared.server else { return [] }
     return lampacBalancers.flatMap { balancer -> [PooledSubtitle] in
       let key = balancer.playbackKey(titleID, season: season, episode: episode)
       guard key != sourceKey, let facts = lampacFacts[key] else { return [] }
@@ -431,7 +431,7 @@ struct LampacPlaybackSource: PlaybackSource {
     }
   }
 
-  @MainActor var isConnected: Bool { LampacAccount.storedServer != nil }
+  @MainActor var isConnected: Bool { LampacAccount.shared.server != nil }
 
   @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {
     await resolver.findLampacCopy(on: id, identity: identity)

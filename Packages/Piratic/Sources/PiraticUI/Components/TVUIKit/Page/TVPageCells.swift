@@ -646,7 +646,9 @@ class TVPageMenuButton: UIButton {
   private static func enablingRows(in menu: UIMenu) -> UIMenu {
     menu.replacingChildren(menu.children.map { element in
       if let submenu = element as? UIMenu { return enablingRows(in: submenu) }
-      if let action = element as? UIAction { action.attributes.remove(.disabled) }
+      if let action = element as? UIAction, action.identifier != BookmarkFolderMenu.emptyRow {
+        action.attributes.remove(.disabled)
+      }
       return element
     })
   }

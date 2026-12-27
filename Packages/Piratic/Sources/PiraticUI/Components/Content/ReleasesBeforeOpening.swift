@@ -21,22 +21,27 @@ struct ReleasesBeforeOpening<Press: ButtonStyle>: View {
   /// home by then.
   private static var wayBack: Duration { .milliseconds(120) }
 
-  @State private var isOpening = false
+  @State private var opening: Task<Void, Never>?
 
   var body: some View {
     Button(role: configuration.role) {
       // A double click opens it once.
-      guard !isOpening else { return }
-      isOpening = true
-      Task {
+      guard opening == nil else { return }
+      opening = Task {
         try? await Task.sleep(for: Self.wayBack)
-        isOpening = false
+        guard !Task.isCancelled else { return }
+        opening = nil
         configuration.trigger()
       }
     } label: {
       configuration.label
     }
     .buttonStyle(press)
+    // Left within the wait (another tab, a page back): nothing opens over the new place.
+    .onDisappear {
+      opening?.cancel()
+      opening = nil
+    }
   }
 }
 #endif

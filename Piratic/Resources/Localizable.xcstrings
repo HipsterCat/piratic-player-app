@@ -2993,6 +2993,24 @@
         }
       }
     },
+    "Bookmark_HoldForFolders" : {
+      "comment" : "Apple TV, second line of «Добавлено в Закладки» when there are several folders. The button is Bookmarks.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold the button to change folder"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удерживайте кнопку, чтобы сменить папку"
+          }
+        }
+      }
+    },
     "Bookmark_MovedTo" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25197,6 +25215,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлер"
+          }
+        }
+      }
+    },
+    "Menu_RemoveFromQueue" : {
+      "comment" : "Apple TV, card menu in Continue Watching: takes the card out of the row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Queue"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать из очереди"
           }
         }
       }

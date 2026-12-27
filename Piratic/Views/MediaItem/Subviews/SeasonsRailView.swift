@@ -366,9 +366,6 @@ struct SeasonsRailView: View {
   var onRate: ((RatingTarget) -> Void)? = nil
   /// Downloads one episode (its best file), from the episode's menu, right under Play.
   var onDownloadEpisode: ((Episode, Season) -> Void)? = nil
-  /// Sources besides Кинопаб an episode can be downloaded from, and a pick of one.
-  var downloadSources: [String] = []
-  var onDownloadEpisodeFrom: ((Episode, Season, String) -> Void)? = nil
   /// Every TMDB poster of a season (its number on TMDB), for «Изменить изображение».
   var seasonPosters: ((_ seasonNumber: Int) async -> [URL])? = nil
   /// MyShows' score and comments for an episode (TMDB / TVmaze numbering), for its Info.
@@ -4068,31 +4065,21 @@ struct SeasonsRailView: View {
       entries.insert(goTo, at: at)
     }
 #if !os(tvOS)
-    // «Скачать» right under Play; other sources' entries come after it, never in its place
-    // (Sasha, 2026-12-09).
-    if FeatureFlags.downloadsEnabled, let onDownloadEpisode,
-       let play = entries.firstIndex(where: { $0.id == "play" }) {
+    // «Скачать» right under Play. Not the other sources: where to download from is not a
+    // question before a download fails, and Downloads asks it then (Sasha, 2026-12-27).
+    // On the Mac, where a press on the still plays, there is no Play and these come first.
+    let afterPlay = entries.firstIndex(where: { $0.id == "play" }).map { $0 + 1 } ?? 0
+    if FeatureFlags.downloadsEnabled, let onDownloadEpisode {
       entries.insert(.action(MediaCardContextAction(id: "download", title: "Download".localized,
                                                     systemImage: "arrow.down") {
         onDownloadEpisode(episode, season)
-      }), at: play + 1)
-      if let onDownloadEpisodeFrom, !downloadSources.isEmpty {
-        entries.insert(.submenu(id: "download-from", title: "Downloads_FromMenu".localized, systemImage: "arrow.down.circle",
-                                children: ([VersionSourceMemory.kinoPub] + downloadSources).map { id in
-                                  MediaCardContextAction(id: "download-\(id)", title: VersionSourceMemory.name(of: id),
-                                                         systemImage: "arrow.down") {
-                                    onDownloadEpisodeFrom(episode, season, id)
-                                  }
-                                },
-                                footer: []),
-                       at: play + 2)
-      }
+      }), at: afterPlay)
     }
 #endif
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
     let players = ExternalPlayer.installed
-    if !players.isEmpty, let play = entries.firstIndex(where: { $0.id == "play" }) {
+    if !players.isEmpty {
       let stamped = filled(episode, in: season)
       entries.insert(.submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
                               children: players.map { player in
@@ -4105,7 +4092,7 @@ struct SeasonsRailView: View {
                                 }
                               },
                               footer: []),
-                     at: play + 1)
+                     at: afterPlay)
     }
 #endif
     return entries

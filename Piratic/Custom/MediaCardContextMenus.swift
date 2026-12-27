@@ -46,6 +46,44 @@ enum MediaCardContextMenus {
     let onMarkAllEpisodes: () -> Void
   }
 
+  /// What a press on the card itself does, where the menu leaves that row out: it is for what
+  /// a press does not do (Sasha, 2026-12-27). Apple TV and the Mac; nil keeps every row.
+  enum CardPress { case play, openTitle }
+
+  static func press(of card: MediaCard, surface: MediaCardContextSurface) -> CardPress? {
+#if os(tvOS) || os(macOS)
+    // A banner has buttons of its own; a trailer's card plays the trailer, not the title; a
+    // joined show in History opens out into its episodes.
+    guard surface != .banner, card.trailer == nil, card.playGroup == nil else { return nil }
+    return surface == .episodeRail || card.opensPlayerOnSelect ? .play : .openTitle
+#else
+    return nil
+#endif
+  }
+
+  /// A film's row and an episode's have the bare checkmark; on Apple TV a series' does too
+  /// (Sasha, 2026-12-27).
+  private static var watchedMenuGlyph: String {
+#if os(tvOS)
+    "checkmark"
+#else
+    "checkmark.circle"
+#endif
+  }
+
+#if os(tvOS)
+  /// «Продолжить» on Apple TV: one list without dividers, most likely first (Sasha,
+  /// 2026-12-27). No folders: the title page's Bookmarks button and «…» have them.
+  /// The admin's rows stay at the end.
+  private static func continueWatchingOrder(_ entries: [MediaCardContextEntry]) -> [MediaCardContextEntry] {
+    let order = [["go-to-title"], [watchedMenuID, "toggle-watched"], ["hide"], ["toggle-watchlist"],
+                 [MediaCardContextEntry.quickBookmarkID]]
+    let leading = order.compactMap { ids in entries.first { ids.contains($0.id) } }
+    let taken = Set(order.joined() + [bookmarksMenuID])
+    return leading + entries.filter { !taken.contains($0.id) }
+  }
+#endif
+
   /// Full Home / Library / banner menu driven by optional handlers.
   static func entries(
     for card: MediaCard,
@@ -122,8 +160,10 @@ enum MediaCardContextMenus {
     // The bookmark folders submenu keeps its «Save to Folder…» name beside the row's Save.
     let savesInQuickRow = quick.count >= 2 && inQuickRow.contains(MediaCardContextEntry.quickBookmarkID)
 
+    let press = Self.press(of: card, surface: surface)
+
     // MARK: Playback
-    if let onPlay {
+    if let onPlay, press != .play {
       entries.append(.action(MediaCardContextAction(
         id: "play",
         title: "Play".localized,
@@ -175,7 +215,7 @@ enum MediaCardContextMenus {
       if let onQuickToggleBookmark {
         entries.append(.action(MediaCardContextAction(
           id: MediaCardContextEntry.quickBookmarkID,
-          title: (isBookmarked ? "Remove from Bookmarks" : "Add to Bookmarks").localized,
+          title: (isBookmarked ? "Remove from Bookmarks" : addToBookmarksTitle).localized,
           systemImage: isBookmarked ? "bookmark.slash" : "bookmark",
           role: isBookmarked ? .destructive : nil,
           handler: onQuickToggleBookmark
@@ -223,7 +263,7 @@ enum MediaCardContextMenus {
       entries.append(.submenu(
         id: watchedMenuID,
         title: "MediaAction_MarkWatchedMenu".localized,
-        systemImage: "checkmark.circle",
+        systemImage: watchedMenuGlyph,
         children: [
           MediaCardContextAction(
             id: "mark-episode-watched",
@@ -267,12 +307,17 @@ enum MediaCardContextMenus {
     endGroup()
 
     // MARK: Go and share
-    if let onGoToTitle {
+    // An episode's «Инфо» is no page: its press plays or, on the Mac, its caption opens it.
+    if let onGoToTitle, press != .openTitle {
       let infoTitle: String
       if surface == .episodeRail {
         infoTitle = "Info".localized
       } else {
+#if os(tvOS)
+        infoTitle = (card.isSeries ? "Downloads_OpenSeries" : "Downloads_OpenTitle").localized
+#else
         infoTitle = (card.isSeries ? "Go to Show" : "Go to Movie").localized
+#endif
       }
       entries.append(.action(MediaCardContextAction(
         id: surface == .episodeRail ? "info" : "go-to-title",
@@ -302,10 +347,17 @@ enum MediaCardContextMenus {
 
     // MARK: Destructive / CW
     if let onHide, surface != .episodeRail {
+#if os(tvOS)
+      let title = "Menu_RemoveFromQueue".localized
+      let systemImage = "minus.circle"
+#else
+      let title = String(localized: "Remove from Continue Watching")
+      let systemImage = "trash"
+#endif
       entries.append(.action(MediaCardContextAction(
         id: "hide",
-        title: String(localized: "Remove from Continue Watching"),
-        systemImage: "trash",
+        title: title,
+        systemImage: systemImage,
         handler: onHide
       )))
     }
@@ -337,9 +389,21 @@ enum MediaCardContextMenus {
     }
     endGroup()
 
+#if os(tvOS)
+    if onHide != nil, surface == .shelf { return continueWatchingOrder(groups.flatMap { $0 }) }
+#endif
     return groups.enumerated().flatMap { index, group in
       index == 0 ? group : [.divider(id: "divider-\(index)")] + group
     }
+  }
+
+  /// Apple TV says the iPhone menu's one word (Sasha, 2026-12-27).
+  private static var addToBookmarksTitle: String {
+#if os(tvOS)
+    "Menu_Quick_Save"
+#else
+    "Add to Bookmarks"
+#endif
   }
 
   /// The top row's buttons (`MediaCardContextEntry.quickRow`), iPhone/iPad only: the Mac

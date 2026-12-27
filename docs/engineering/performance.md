@@ -254,6 +254,14 @@ building them in the same pass was worse every run (warm sum +0.8–1.3 s). Resu
 ≈1840 → ≈1160 ms, warm ≈2170 → ≈1640 ms, worst single stall 450–550 → ~400 ms. Total
 stalled time is about the same: it is split into shorter stalls, not removed.
 
+An open «…» while the page loads (2026-12-27; `menu.rows` in `counts:`, the rows handed to
+SwiftUI's menus). A change to one row, or a redraw of the page that holds the toolbar, replaces
+every row of a Mac toolbar menu, submenus included, and an open menu blinks. With a menu open
+from 0.5 s on, a title page's load replaced 77–115 rows; now 0. The toolbar is a view of its
+own (`MacTitleToolbarItems`), the menu draws from plain values (`TitleMenuState`), and
+`TitleMenuHold` keeps new ones back until the menu closes. A submenu cannot be filled as it
+opens: SwiftUI builds it with the toolbar. The page's opening stalls did not get shorter.
+
 ## 5a′. Artwork network requests per launch
 
 Every artwork request that leaves the device (picture bytes, colour `HEAD`s, language
@@ -304,6 +312,13 @@ Measured 2026-12-11 (dropped of ~300 frames per phase, 120 Hz):
   memory on their first pass instead of building the colour-mesh plate first (fewer
   stalls, not none). The banner rebuilt on scrolling back to the top adds one ~90 ms
   stall; it is torn down on purpose (its trailer stops on disappear).
+
+2026-12-27, Home: Sasha's Debug traces pointed at CPU-drawn layers
+(`CABackingStoreSynchronize`); a Release sample has next to none. Its busy time is SwiftUI's
+lazy shelves being built and measured. `sample` itself stalls the app: read frame counts only
+from a run without it. A title's logo coming from the cache wrote three `@Published` values
+from `onAppear`, and each updated the page on the spot (~40 ms); they now go out together
+(`TitleLogoSession`).
 
 ## 5c. A press on a card without Instruments (`-PIRATICPerfPress`)
 
