@@ -180,52 +180,12 @@ extension PlaybackResolver {
 #if DEBUG
     if DebugLaunch.fixtureSourceStream != nil { return nil }
 #endif
-    let (season, episode) = number
-    switch sourceID {
-    case "soap4me":
-      return soap4meFiles.isEmpty ? nil : soap4meDefaultFile(season: season, episode: episode) != nil
-    case "filmix":
-      return filmixPost == nil ? nil : !filmixFiles(season: season, episode: episode).isEmpty
-    case "vkvideo":
-      return onlineEpisodes.map { $0.vk(season: season, episode: episode) != nil }
-    case "rutube":
-      return onlineEpisodes.map { $0.rutube(season: season, episode: episode) != nil }
-    case _ where MediaServers.sourceIDs.contains(sourceID):
-      return serverTitles.isEmpty ? nil : serverHas(sourceID, season: season, episode: episode)
-    default:
-      return nil
-    }
+    return PlaybackSources.of(sourceID).has(season: number.season, episode: number.episode, in: self)
   }
 
   /// The episodes the source itself lists, where it gives numbers.
   func listed(on sourceID: String) -> [EpisodeSchedule] {
-    switch sourceID {
-    case "soap4me":
-      return soap4meFiles.filter { !$0.value.isEmpty }.keys.compactMap { key in
-        let numbers = key.split(separator: "x").compactMap { Int($0) }
-        return numbers.count == 2 ? EpisodeSchedule(episodeNumber: numbers[1], seasonNumber: numbers[0]) : nil
-      }
-    case "filmix":
-      return (filmixPost?.episodes ?? [:]).flatMap { season, episodes in
-        episodes.keys.map { EpisodeSchedule(episodeNumber: $0, seasonNumber: season) }
-      }
-    case "vkvideo":
-      return (onlineEpisodes?.vk ?? []).map {
-        EpisodeSchedule(episodeNumber: $0.episode, seasonNumber: $0.season, runtime: $0.duration.map { $0 / 60 })
-      }
-    case "rutube":
-      return (onlineEpisodes?.rutube ?? []).map {
-        EpisodeSchedule(episodeNumber: $0.episode, seasonNumber: $0.season, runtime: $0.duration.map { $0 / 60 })
-      }
-    case _ where MediaServers.sourceIDs.contains(sourceID):
-      return serverTitles.filter { $0.source.kind.rawValue == sourceID }.flatMap(\.episodes).flatMap { file in
-        (file.episode...max(file.episode, file.lastEpisode ?? file.episode)).map {
-          EpisodeSchedule(episodeNumber: $0, seasonNumber: file.season)
-        }
-      }
-    default:
-      return []
-    }
+    PlaybackSources.of(sourceID).episodes(in: self)
   }
 }
 

@@ -267,7 +267,8 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
   components, Core only below) → Feature (`Feature…Core` logic + `Feature…` views) → UI → Cards (`KinoPubCards`: one source's payload as the UI's cards;
   `PiraticUI` itself knows no source) → AppShell. A target depends only on layers below it; providers
   never on each other; no Feature → another Feature; every `import` declared. A new
-  source is a new `Provider…` target, never an `if kinopub` in a feature. Logic tests run
+  source is a new `Provider…` target, never an `if kinopub` in a feature; the app plays it through
+  its `PlaybackSource` (one type, one line in `PlaybackSources`). Logic tests run
   **without a Mac**: `tools/linux-tests.sh` (Linux or Docker, about a minute; `--filter X`), and
   as a CI job of their own. On a Mac: `swift test --package-path Packages/Piratic`. A module
   that needs UIKit, SwiftUI or AVKit goes in `needsApple` in `Package.swift`. Plan and parallel task list:
