@@ -133,6 +133,7 @@ jobs:
               - '.github/scripts/**'
             packages:
               - 'Packages/**'
+              - 'tools/linux-tests.sh'
               - '.github/workflows/ci.yml'
               - '.github/scripts/**'
 
@@ -169,6 +170,25 @@ jobs:
           echo "platforms= $platforms " >> "$GITHUB_OUTPUT"
           echo "suite=$suite" >> "$GITHUB_OUTPUT"
           echo "compile=${COMPILE:-false} tests=${TEST_APP:-false} packages=${PACKAGES:-false} platforms=[$platforms] suite=$suite"
+
+  # The modules without UI, on Linux: an answer in minutes, no Mac to wait for. The Mac job
+  # below runs the same tests again, with the UI modules.
+  logic-tests:
+    name: Logic tests (Linux)
+    needs: filter
+    if: github.event.action != 'closed' && needs.filter.outputs.packages == 'true'
+    runs-on: ubuntu-latest
+    container: swift:6.3-noble
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .linux-build
+          key: linux-logic-${{ github.sha }}
+          restore-keys: linux-logic-
+      - name: tools/linux-tests.sh
+        run: PIRATIC_LINUX_BUILD="$PWD/.linux-build" tools/linux-tests.sh
 
   build-and-test:
     name: Build and test

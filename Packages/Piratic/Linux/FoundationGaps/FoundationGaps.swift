@@ -1,0 +1,90 @@
+// What Apple's Foundation has and the Linux one lacks or keeps in another module. Imported
+// into every file of the logic modules by `Package.swift`.
+@_exported import FoundationNetworking
+import Foundation
+
+public extension URL {
+  static var applicationSupportDirectory: URL { folder(.applicationSupportDirectory) }
+  static var cachesDirectory: URL { folder(.cachesDirectory) }
+
+  private static func folder(_ directory: FileManager.SearchPathDirectory) -> URL {
+    FileManager.default.urls(for: directory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+  }
+}
+
+/// Text from a String Catalog. Xcode compiles the catalog; here it is read as it is, in the
+/// language of the `<language>.lproj` bundle asked for, else in English.
+public extension String {
+  struct LocalizationValue: ExpressibleByStringInterpolation {
+    let key: String
+    let arguments: [String]
+
+    public init(stringLiteral value: String) { (key, arguments) = (value, []) }
+    public init(stringInterpolation: StringInterpolation) {
+      (key, arguments) = (stringInterpolation.key, stringInterpolation.arguments)
+    }
+
+    public struct StringInterpolation: StringInterpolationProtocol {
+      var key = ""
+      var arguments: [String] = []
+      public init(literalCapacity: Int, interpolationCount: Int) {}
+      public mutating func appendLiteral(_ literal: String) { key += literal }
+      public mutating func appendInterpolation(_ value: String) {
+        key += "%@"
+        arguments.append(value)
+      }
+    }
+  }
+
+  init(localized value: LocalizationValue, bundle: Bundle? = nil) {
+    var text = StringCatalog.text(value.key, bundle: bundle ?? .main)
+    for argument in value.arguments {
+      guard let place = text.range(of: "%@") else { break }
+      text.replaceSubrange(place, with: argument)
+    }
+    self = text
+  }
+}
+
+private struct StringCatalog: Decodable {
+  struct Entry: Decodable { let localizations: [String: Localization]? }
+  struct Localization: Decodable { let stringUnit: Unit? }
+  struct Unit: Decodable { let value: String }
+  let strings: [String: Entry]
+
+  static func text(_ key: String, bundle: Bundle) -> String {
+    let folder = bundle.bundleURL
+    let isLanguage = folder.pathExtension == "lproj"
+    let file = (isLanguage ? folder.deletingLastPathComponent() : folder).appending(path: "Localizable.xcstrings")
+    guard let data = try? Data(contentsOf: file),
+          let catalog = try? JSONDecoder().decode(StringCatalog.self, from: data) else { return key }
+    let language = isLanguage ? folder.deletingPathExtension().lastPathComponent : "en"
+    return catalog.strings[key]?.localizations?[language]?.stringUnit?.value ?? key
+  }
+}
+
+/// Only the way it is used: `1:02:03`, `2:05`.
+public final class DateComponentsFormatter {
+  public enum UnitsStyle { case positional }
+  public var unitsStyle = UnitsStyle.positional
+  public init() {}
+  public func string(from interval: TimeInterval) -> String? {
+    let total = Int(interval)
+    let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60)
+    let tail = String(format: "%02d", seconds)
+    if hours > 0 { return "\(hours):" + String(format: "%02d", minutes) + ":" + tail }
+    return minutes > 0 ? "\(minutes):" + tail : "\(seconds)"
+  }
+}
+
+public extension URLSession {
+  /// The body's bytes as they come. Here the body is read whole first.
+  struct AsyncBytes: Sendable {
+    public struct Task: Sendable { public func cancel() {} }
+    public let task = Task()
+  }
+
+  func bytes(for request: URLRequest) async throws -> (AsyncBytes, URLResponse) {
+    (AsyncBytes(), try await data(for: request).1)
+  }
+}
