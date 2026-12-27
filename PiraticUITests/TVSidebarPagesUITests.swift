@@ -133,12 +133,61 @@ final class TVSidebarPagesUITests: XCTestCase {
     press(.menu, 1.5)
     XCTAssertTrue(page.exists, "Menu on a button closed the editor")
     XCTAssertTrue(onList(), "Menu on a button: \(focused)")
-    for id in ["details", "ids"] {
-      for _ in 0..<6 where focusedID(in: app) != list + id { press(.down, 1) }
+    // A press asks before it changes anything.
+    press(.right, 1.5)
+    press(.down, 1.5)
+    press(.right, 1)
+    shoot("title-editor-2-grid")
+    press(.select, 2)
+    shoot("title-editor-2-question")
+    XCTAssertTrue(app.alerts.firstMatch.exists, "no question after Select: \(focused)")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on the question closed the editor")
+    // The long press: what can be done to a picture.
+    XCUIRemote.shared.press(.select, forDuration: 1.5)
+    pause(2)
+    shoot("title-editor-2-menu")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on the long press's menu closed the editor")
+    // «Make main» takes, and the page stays.
+    press(.select, 2)
+    press(.select, 0.4)
+    shoot("title-editor-2-saving")
+    pause(3)
+    shoot("title-editor-2-made-main")
+    XCTAssertFalse(app.alerts.firstMatch.exists, "the question stayed after Make Main")
+    XCTAssertTrue(focusedID(in: page)?.hasPrefix("piratic.tile.") == true, "after Make Main: \(focused)")
+    for _ in 0..<4 where !onList() { press(.menu, 1.5) }
+    XCTAssertTrue(onList(), "after the question: \(focused)")
+    for id in ["overview", "logo", "cover", "ids", "info"] {
+      let order = ["info", "ids", "overview", "logo", "poster", "cover"]
+      let wanted = order.firstIndex(of: id) ?? 0
+      for _ in 0..<6 {
+        guard let now = focusedID(in: app), now != list + id else { break }
+        let at = order.firstIndex(of: String(now.dropFirst(list.count))) ?? 0
+        press(at < wanted ? .down : .up, 1)
+      }
       XCTAssertEqual(focusedID(in: app), list + id, "the list: \(focused)")
       press(.select, 1.5)
       press(.right, 1.5)
       shoot("title-editor-3-\(id)")
+      if id == "ids" {
+        // «Type» opens its choice.
+        press(.select, 1.5)
+        shoot("title-editor-3-ids-type")
+        press(.menu, 1.5)
+        XCTAssertTrue(app.cells[list + id].exists, "Menu on the choice closed the editor")
+        XCTAssertFalse(onList(), "Menu on the choice went to the list")
+      }
+      if id == "info" {
+        for _ in 0..<9 { press(.down, 0.6) }
+        shoot("title-editor-3-info-texts")
+      }
+      if id == "overview" {
+        for _ in 0..<3 { press(.down, 1.2) }
+        shoot("title-editor-3-overview-end")
+        for _ in 0..<3 { press(.up, 1) }
+      }
       XCTAssertFalse(onList(), "\(id): Right stayed on the list")
       press(.menu, 1.5)
       XCTAssertEqual(focusedID(in: app), list + id, "\(id): Menu went to \(focused)")

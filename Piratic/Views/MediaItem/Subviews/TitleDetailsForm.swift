@@ -2,8 +2,8 @@
 //  TitleDetailsForm.swift
 //  Piratic
 //
-//  The title editor's «Description and Details»: a title's name, tagline and description, in
-//  Russian and in English. What the sources say is never touched: the worker keeps the
+//  The title editor's «Information»: what the worker knows of the title (`TitleReportSections`),
+//  then what can be corrected by hand: its name, tagline and description, in Russian and in English. What the sources say is never touched: the worker keeps the
 //  hand-written text beside it (D1 `title_edit`), and taking that away brings the source's back.
 //
 
@@ -168,9 +168,11 @@ final class TitleDetailsModel {
 
 struct TitleDetailsForm: View {
   @Bindable var model: TitleDetailsModel
+  let report: TitleReportModel
 
   var body: some View {
     Form {
+      TitleReportSections(model: report)
       switch model.phase {
       case .loading:
         ProgressView()
@@ -185,9 +187,12 @@ struct TitleDetailsForm: View {
         Section {
           Picker("Language", selection: $model.language) {
             ForEach([MediaLanguage.ru, .en], id: \.self) { language in
-              Text(verbatim: TitleImagePickerSection.languageName(language.rawValue)).tag(language)
+              Text(verbatim: TitleImageStack.languageName(language.rawValue)).tag(language)
             }
           }
+          .titleEditorChoice("Language")
+        } header: {
+          Text("TitleEditor_Texts")
         }
         ForEach(TitleDetailsModel.Field.allCases) { field in
           section(field)
@@ -243,12 +248,16 @@ struct TitleDetailsForm: View {
         }
       }
       .textCase(nil)
+#if os(tvOS)
+      // The whole header's to set, not the name's inside it.
+      .listRowInsets(EdgeInsets())
+#endif
     }
   }
 }
 
 #if DEBUG
 #Preview("Description and Details") {
-  TitleDetailsForm(model: TitleImagePickerPreviewData.details)
+  TitleDetailsForm(model: TitleImagePickerPreviewData.details, report: TitleImagePickerPreviewData.report)
 }
 #endif

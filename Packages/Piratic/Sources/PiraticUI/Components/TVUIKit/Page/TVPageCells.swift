@@ -244,8 +244,11 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     accessibilityLabel = tile.title
     posterView.accessibilityIdentifier = accessibilityIdentifier
     posterView.accessibilityLabel = tile.title
-    watchedGlyph.isHidden = !tile.isMarked
+    watchedGlyph.isHidden = true
     ratingChip.isHidden = true
+    showMark(tile.isMarked)
+    TVPageTileHeading.show(tile.heading, in: contentView, held: &tileHeading)
+    placeTileMarks()
     if let picture = tile.picture {
       drawnTile = nil
       let id = tile.id.hashValue
@@ -262,6 +265,55 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   /// The tile this cell draws, to draw again at another size.
   private var drawnTile: TVPageTile?
+
+  /// `TVPageTile.isMarked`: a ring outside the picture, under the lockup, and as much larger
+  /// with focus as the lockup's picture gets.
+  private var markRing: UIView?
+  private var tileHeading: TVPageTileHeading?
+  private static let ringWidth: CGFloat = 5
+  private static let ringGap: CGFloat = 6
+
+  private func showMark(_ shown: Bool) {
+    guard shown || markRing != nil else { return }
+    let ring = markRing ?? {
+      let ring = UIView()
+      ring.isUserInteractionEnabled = false
+      ring.layer.borderWidth = Self.ringWidth
+      ring.layer.cornerRadius = TVUIKitPosterMetrics.cornerRadius + Self.ringGap + Self.ringWidth
+      ring.layer.cornerCurve = .continuous
+      ring.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (ring: UIView, _) in
+        ring.layer.borderColor = UIColor.label.resolvedColor(with: ring.traitCollection).cgColor
+      }
+      contentView.insertSubview(ring, belowSubview: posterView)
+      markRing = ring
+      return ring
+    }()
+    ring.layer.borderColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
+    ring.isHidden = !shown
+  }
+
+  /// The picture at rest, in the cell.
+  private var restingArt: CGRect {
+    guard let recipe else { return contentView.bounds }
+    return CGRect(x: lockupLeading.constant + recipe.artInsets.leading, y: recipe.artInsets.top,
+                  width: recipe.artSize.width, height: recipe.artSize.height)
+  }
+
+  private func placeTileMarks() {
+    let art = restingArt
+    tileHeading?.place(over: art)
+    guard let markRing else { return }
+    let outset = Self.ringGap + Self.ringWidth
+    markRing.bounds = CGRect(x: 0, y: 0, width: art.width + outset * 2, height: art.height + outset * 2)
+    markRing.center = CGPoint(x: art.midX, y: art.midY)
+    markRing.transform = markTransform(focused: isFocused)
+  }
+
+  private func markTransform(focused: Bool) -> CGAffineTransform {
+    guard focused, let recipe, recipe.artSize.width > 0 else { return .identity }
+    let scale = recipe.posterContentSize.width / recipe.artSize.width
+    return CGAffineTransform(scaleX: scale, y: scale)
+  }
 
   private func drawTile(_ tile: TVPageTile) {
     setImage(TVUIKitTileArtwork.image(tint: tile.resolvedTint,
@@ -414,6 +466,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     lockupTrailing.constant = usesArtWidth ? recipe.artInsets.trailing : 0
     lockupHeight.constant = recipe.lockupHeight
     placeCaption()
+    placeTileMarks()
   }
 
   /// Where the caption sits is the recipe's, not the cell's bounds: set here, at once, so it
@@ -542,6 +595,11 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     if !captionView.isHidden {
       captionView.setFocused(focused, drop: focusDrop, reveals: captionReveals, in: coordinator)
     }
+    tileHeading?.setFocused(focused, lift: focusDrop, in: coordinator)
+    if let markRing, !markRing.isHidden {
+      let transform = markTransform(focused: focused)
+      coordinator.addCoordinatedAnimations({ markRing.transform = transform })
+    }
     let badgeShift = focused ? TVPageRatingChip.focusShift(in: posterView.imageView.bounds.size) : .identity
     coordinator.addCoordinatedAnimations({ [weak self] in self?.ratingChip.transform = badgeShift })
     if badgeReveals, !ratingChip.isHidden {
@@ -580,6 +638,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     }
     clear(posterView)
     captionView.resetToRest(reveals: captionReveals)
+    markRing?.transform = .identity
+    tileHeading?.transform = .identity
     if badgeReveals { ratingChip.alpha = 0 }
     setMarks(focused: false)
   }
@@ -601,6 +661,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     captionView.isHidden = true
     watchedGlyph.isHidden = true
     ratingChip.isHidden = true
+    markRing?.isHidden = true
+    tileHeading?.isHidden = true
     resetStaleFocusAppearance()
     accessibilityIdentifier = nil
     accessibilityLabel = nil
@@ -704,7 +766,9 @@ class TVPageMenuButton: UIButton {
 @MainActor
 final class TVPageChipView: UIView {
   private let button = TVPageMenuButton(configuration: .bordered())
-  private lazy var restingFill = TVRestingFill(button) { [weak self] in self?.chip?.isActive == true }
+  private lazy var restingFill = TVRestingFill(button) { [weak self] in
+    self?.chip?.isActive == true || self?.chip?.isLabel == true
+  }
   var onSelect: (() -> Void)?
   var onOption: ((String) -> Void)?
   var onSelection: ((Set<String>) -> Void)?
@@ -747,6 +811,8 @@ final class TVPageChipView: UIView {
     self.chip = chip
     button.configuration = Self.configuration(for: chip)
     button.isEnabled = chip.isEnabled
+    // A label takes no focus: there is nothing to press.
+    button.isUserInteractionEnabled = !chip.isLabel
     restingFill.update()
     button.accessibilityLabel = chip.showsTitle ? nil : chip.title
     if let menu = chip.menu {
@@ -818,7 +884,12 @@ final class TVPageChipView: UIView {
   static func configuration(for chip: TVPageChip) -> UIButton.Configuration {
     var configuration = chip.isActive
       ? UIButton.Configuration.borderedProminent()
-      : UIButton.Configuration.bordered()
+      : chip.isLabel ? UIButton.Configuration.plain() : UIButton.Configuration.bordered()
+    if chip.isLabel {
+      configuration.contentInsets.leading = 0
+      configuration.contentInsets.trailing = 0
+      configuration.baseForegroundColor = .secondaryLabel
+    }
     configuration.cornerStyle = .capsule
     // One line: the row measures each pill at its full title (`fittingWidth`).
     configuration.titleLineBreakMode = .byTruncatingTail
@@ -919,6 +990,7 @@ final class TVPageChipView: UIView {
     let isActive: Bool
     let hasMenu: Bool
     let showsTitle: Bool
+    let isLabel: Bool
     let category: UIContentSizeCategory
   }
 
@@ -946,7 +1018,8 @@ final class TVPageChipView: UIView {
     if !chip.showsTitle, !chip.showsChevron { return rowHeight }
     let category = TVPageCellMetrics.contentSizeCategory
     let key = WidthKey(title: chip.title, systemImage: chip.systemImage, picture: chip.picture, isActive: chip.isActive,
-                       hasMenu: chip.menu != nil, showsTitle: chip.showsTitle, category: category)
+                       hasMenu: chip.menu != nil, showsTitle: chip.showsTitle, isLabel: chip.isLabel,
+                       category: category)
     if let cached = widthCache[key] { return cached }
     let width = ceil(measuredSize(for: chip).width)
     widthCache[key] = width

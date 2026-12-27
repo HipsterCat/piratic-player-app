@@ -175,11 +175,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
   }
 
   func changeImages(_ card: MediaCard) {
-    // The editor opens on what the card shows: a poster card on Poster, a wide title
-    // card on Cover (Sasha, 2026-11-26).
     imagePickerTarget = TitleImagePickerTarget(kinopubID: card.itemID, imdb: card.imdbID,
                                                title: card.title,
-                                               section: .image(card.isLandscape ? .cover : .poster),
                                                kinopoisk: card.kinopoiskID,
                                                overview: card.listFacts?.values.overview)
   }

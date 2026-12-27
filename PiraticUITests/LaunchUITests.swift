@@ -209,6 +209,43 @@ final class LaunchUITests: XCTestCase {
     try screenshot.pngRepresentation.write(to: dir.appendingPathComponent("\(name).png"))
   }
 
+  #if os(iOS)
+  /// The admin's title editor on made-up answers: the overview keeps an empty place, and a press
+  /// on a found picture asks before it changes anything. Apple TV's is in TVSidebarPagesUITests.
+  @MainActor
+  func testTitleEditorPictures() throws {
+    func open(_ section: String) -> XCUIApplication {
+      let app = XCUIApplication()
+      app.launchArguments = ["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", section,
+                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+      app.launch()
+      return app
+    }
+    var app = open("overview")
+    let place = app.buttons["piratic.title-editor.slot.logo-ru"]
+    XCTAssertTrue(place.waitForExistence(timeout: 60), "no overview")
+    XCTAssertTrue(place.label.contains("Нет картинки"), place.label)
+    XCTAssertTrue(app.buttons["piratic.title-editor.slot.poster-en"].exists)
+    sleep(8)
+    try shoot(app, "title-editor-ios-overview")
+    place.tap()
+    XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "an empty place asks for no link")
+    try shoot(app, "title-editor-ios-link")
+    app.terminate()
+    app = open("poster")
+    let english = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Английский'")).firstMatch
+    XCTAssertTrue(english.waitForExistence(timeout: 60), "no posters")
+    sleep(8)
+    try shoot(app, "title-editor-ios-poster")
+    for section in ["list", "info", "ids"] {
+      app.terminate()
+      app = open(section)
+      sleep(8)
+      try shoot(app, "title-editor-ios-\(section)")
+    }
+  }
+  #endif
+
   @MainActor
   func testDeveloperSetup() {
     let app = XCUIApplication()

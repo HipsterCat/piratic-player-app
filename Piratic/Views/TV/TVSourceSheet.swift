@@ -276,6 +276,8 @@ extension View {
 #if os(tvOS)
     foregroundStyle(Color.primary)
       .textCase(nil)
+      // Level with the field under it, which has no plate to stand inside (`tvFieldRow`).
+      .listRowInsets(EdgeInsets())
 #else
     self
 #endif

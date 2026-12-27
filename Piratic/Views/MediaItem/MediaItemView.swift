@@ -881,7 +881,7 @@ struct MediaItemView: View {
     guard paintsPage else { return nil }
     let item = itemModel.hero.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
-                                        title: item.displayTitle, section: TitleEditorSection.launch,
+                                        title: item.displayTitle, section: TitleEditorSection.launch ?? .overview,
                                         kinopoisk: item.kinopoisk,
                                         overview: item.id > 0 ? itemModel.handTexts.source(of: item).plot : nil)
     return imageAdminActions(target: target, kinopoisk: item.kinopoisk, trailers: trailerOptions)

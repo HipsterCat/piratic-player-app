@@ -571,6 +571,12 @@ public struct WorkerImageAdminClient: Sendable {
     return result
   }
 
+  /// What the worker's own title table holds for the title, for the editor's «Information».
+  /// Nil when the worker does not know it, or on any failure.
+  public func titleReport(kinopubID: Int) async -> WorkerTitleReport? {
+    await catalogTitle(kinopubID: kinopubID).map(WorkerTitleReport.init(json:))
+  }
+
   /// The first result of `GET /v1/title?kinopub=`, as JSON. Nil on any failure.
   private func catalogTitle(kinopubID: Int) async -> [String: Any]? {
     let sent = try? await send { base in

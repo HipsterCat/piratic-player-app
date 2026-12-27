@@ -37,6 +37,9 @@ public enum TVPageLayout {
 
   /// Unfocused row-to-row spacing inside a grid, art bottom to art top.
   public static let gridRowSpacing: CGFloat = 64
+  /// Room over a row of a grid whose tiles can have headings (`TVPageTile.heading`).
+  @MainActor
+  public static var tileHeadingRoom: CGFloat { ceil(TVPageTileHeading.textFont.lineHeight) + TVPageTileHeading.gap }
   /// Wide cards carry their text inside the platter, so their rows sit closer — the
   /// gutter, as in the search mock.
   public static let cardRowSpacing: CGFloat = TVHIGGrid.gutter
@@ -445,11 +448,13 @@ public enum TVPageLayout {
     )
     group.interItemSpacing = .fixed(spacing)
     let layoutSection = NSCollectionLayoutSection(group: group)
-    layoutSection.interGroupSpacing = rowGap
+    let headed = section.items.contains { if case .tile(let tile) = $0 { tile.heading != nil } else { false } }
+    layoutSection.interGroupSpacing = rowGap + (headed ? tileHeadingRoom : 0)
     var edges = insets(for: recipe, sideInset: sideInset, titled: section.title != nil,
                        captioned: hasStandingCaption(section))
     // Grid headings stay put even as the top row grows.
     edges.top = max(0, edges.top)
+    if headed { edges.top += tileHeadingRoom }
     if section.kind == .still {
       // The same air under the last row as between rows — the text line, then
       // `captionedRowGap` — before the next title. `insets` already had the line in it,

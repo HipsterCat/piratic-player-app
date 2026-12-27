@@ -5,9 +5,10 @@
 //  The admin's title editor: one window for a title's pictures, ids and texts, in place of the
 //  separate «Change Images» and «Title IDs» sheets (Sasha 2026-12-27: «с сайдбаром слева и всеми
 //  картинками справа… а в сайдбаре слева и картинки можно было бы менять и идентификаторы… и
-//  описание/детали»). Sections on the left, the section's content on the right, one Close and one
-//  Save for all of it: what is changed in one section stays while another is open. On Apple TV it
-//  is a full-screen page built from «Моё»'s own parts (`TitleEditorTVPage`).
+//  описание/детали»). Sections on the left, the section's content on the right. It opens on
+//  «Overview», every picture the title has now. Pictures change at once (`TitleImagePickerModel`);
+//  Save is for ids and texts, and what is changed in one section stays while another is open. On
+//  Apple TV it is a full-screen page built from «Моё»'s own parts (`TitleEditorTVPage`).
 //
 
 import SwiftUI
@@ -15,9 +16,13 @@ import PiraticMetadata
 import PiraticUI
 
 enum TitleEditorSection: Hashable, Identifiable {
-  case image(WorkerImageAdminKind)
+  /// What the worker knows of the title, and its texts.
+  case info
   case ids
-  case details
+  /// Every picture the title has now.
+  case overview
+  /// A kind's pictures. `.cover` holds the backdrop too (`sectionKinds`).
+  case image(WorkerImageAdminKind)
 
   struct Group: Identifiable {
     let id: String
@@ -26,49 +31,61 @@ enum TitleEditorSection: Hashable, Identifiable {
   }
 
   static var groups: [Group] {
-    [Group(id: "pictures", title: "Pictures",
-           sections: [.image(.logo), .image(.poster), .image(.cover), .image(.backdrop)]),
-     Group(id: "data", title: "TitleEditor_Data", sections: [.details, .ids])]
+    [Group(id: "data", title: "TitleEditor_Data", sections: [.info, .ids]),
+     Group(id: "pictures", title: "Pictures", sections: [.overview, .image(.logo), .image(.poster), .image(.cover)])]
   }
 
   static var all: [TitleEditorSection] { groups.flatMap(\.sections) }
 
   var id: String {
     switch self {
-    case .image(let kind): kind.rawValue
+    case .info: "info"
     case .ids: "ids"
-    case .details: "details"
+    case .overview: "overview"
+    case .image(let kind): kind.sectionKinds[0].rawValue
     }
   }
 
   init?(id: String) {
+    let id = id == WorkerImageAdminKind.backdrop.rawValue ? WorkerImageAdminKind.cover.rawValue : id
     guard let section = Self.all.first(where: { $0.id == id }) else { return nil }
     self = section
   }
 
+  /// The section of a kind's pictures.
+  static func pictures(_ kind: WorkerImageAdminKind) -> TitleEditorSection { .image(kind.sectionKinds[0]) }
+
+  /// Pictures change at once; the other sections have a Save.
+  var isPictures: Bool {
+    switch self {
+    case .overview, .image: true
+    case .info, .ids: false
+    }
+  }
+
   var title: String {
     switch self {
+    case .info: "TitleEditor_Information".localized
+    case .ids: "Title IDs".localized
+    case .overview: "TitleEditor_Overview_Pictures".localized
     case .image(.logo): "Logo".localized
     case .image(.poster): "Poster".localized
-    case .image(.cover): "Cover".localized
-    case .image(.backdrop): "Backdrop".localized
-    case .ids: "Title IDs".localized
-    case .details: "TitleEditor_Details".localized
+    case .image(.cover), .image(.backdrop): "TitleEditor_CoverAndBackdrop".localized
     }
   }
 
   var systemImage: String {
     switch self {
+    case .info: "info.circle"
+    case .ids: "number"
+    case .overview: "square.grid.2x2"
     case .image(.logo): "textformat"
     case .image(.poster): "rectangle.portrait"
-    case .image(.cover): "photo.artframe"
-    case .image(.backdrop): "photo"
-    case .ids: "number"
-    case .details: "text.alignleft"
+    case .image(.cover), .image(.backdrop): "photo"
     }
   }
 
-  /// DEBUG `-PIRATICOpenImagePicker logo|poster|cover|backdrop|ids|details`: the title page opens
+  /// DEBUG `-PIRATICOpenImagePicker overview|logo|poster|cover|ids|info`: the title page opens
   /// the editor on that section once it has loaded.
   static var launch: TitleEditorSection? {
 #if DEBUG
@@ -88,6 +105,7 @@ final class TitleEditorModel {
   let pictures: TitleImagePickerModel
   let ids: TitleIDsModel
   let details: TitleDetailsModel
+  let report: TitleReportModel
 
   /// The section on screen.
   private(set) var section: TitleEditorSection
@@ -101,11 +119,11 @@ final class TitleEditorModel {
   @ObservationIgnored private let onSaved: () async -> Void
   /// The page is behind what was saved here.
   @ObservationIgnored private var pageIsBehind = false
-  /// The title has to be resolved again from its new IMDb or TMDB id.
-  @ObservationIgnored private var resolves: TitleIDsModel.Saved?
+  /// The title is being resolved again from its new IMDb or TMDB id.
+  @ObservationIgnored private var resolving: Task<Void, Never>?
 
   init(target: TitleImagePickerTarget, images: TitleImageRoute, ids: TitleIDsModel,
-       pictures: TitleImagePickerModel? = nil, details: TitleDetailsModel? = nil,
+       pictures: TitleImagePickerModel? = nil, details: TitleDetailsModel? = nil, report: TitleReportModel? = nil,
        onSaved: @escaping () async -> Void = {}) {
     self.target = target
     self.images = images
@@ -115,43 +133,41 @@ final class TitleEditorModel {
       client: WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL),
       userLanguage: images.language == "en" ? .en : .ru)
     self.details = details ?? TitleDetailsModel(target: target, images: images)
+    self.report = report ?? TitleReportModel(target: target, images: images)
     self.onSaved = onSaved
-    let first = target.section ?? .image(.logo)
-    section = first
+    section = target.section ?? .overview
     // Without one the list shows on an iPhone; beside the content the sheet marks the row.
     selection = target.section
+    self.pictures.onChanged = { [weak self] in self?.pageIsBehind = true }
   }
 
-  var hasChanges: Bool { pictures.hasChanges || ids.hasChanges || details.hasChanges }
+  /// Ids or texts that wait for Save.
+  var hasChanges: Bool { ids.hasChanges || details.hasChanges }
 
-  var canSave: Bool {
-    !isBusy && (pictures.canSave || ids.canSave || details.hasChanges)
+  var canSave: Bool { !isBusy && (ids.canSave || details.hasChanges) }
+
+  var isBusy: Bool { isSaving || ids.isSaving || details.isSaving }
+
+  /// How many pictures the sources gave a section, once they have answered.
+  func count(for section: TitleEditorSection) -> Int? {
+    if case .image(let kind) = section { pictures.count(for: kind) } else { nil }
   }
 
-  var isBusy: Bool { isSaving || pictures.isSaving || ids.isSaving || details.isSaving }
-
-  /// Saves every section that changed. False: one of them failed, and the editor is on it.
+  /// Saves the ids and the texts that changed. False: one of them failed, and the editor is on it.
   func save() async -> Bool {
     guard !isBusy else { return false }
     isSaving = true
     defer { isSaving = false }
     if details.hasChanges {
-      guard await details.save() else { return stop(at: .details) }
+      guard await details.save() else { return stop(at: .info) }
       pageIsBehind = true
     }
     if ids.canSave {
       guard let saved = await ids.save() else { return stop(at: .ids) }
       pageIsBehind = true
-      if saved.resolvesAgain { resolves = saved }
+      if saved.resolvesAgain { resolveAgain(saved) }
     }
-    let pins = pictures.hasChanges
-    // Resolving the title again drops its pictures' pins: the ones picked here go after it.
-    if pins { await resolveAgain() }
-    if pictures.canSave {
-      guard await pictures.save() else { return stop(at: pictures.failedKind.map { .image($0) } ?? section) }
-      // Only refreshing cards: the edit token reloads them; the page's full reset is for pins.
-      if pins { pageIsBehind = true }
-    }
+    Task { await report.load(again: true) }
     return true
   }
 
@@ -160,15 +176,16 @@ final class TitleEditorModel {
     return false
   }
 
-  /// A picture was pinned at once, by an upload or a link.
-  func picturePinned() { pageIsBehind = true }
-
   /// The editor is gone: the slow part of a save runs behind it, and the page catches up.
   func finish() {
-    guard pageIsBehind || resolves != nil else { return }
-    pageIsBehind = false
+    pictures.close()
+    guard pageIsBehind || pictures.isSaving || resolving != nil else { return }
     Task {
-      await resolveAgain()
+      await resolving?.value
+      // A picture sent just before the editor closed is still on its way.
+      while pictures.isSaving { try? await Task.sleep(for: .milliseconds(200)) }
+      guard pageIsBehind else { return }
+      pageIsBehind = false
       // The worker's card answers with max-age=60; without this the reload below reads
       // the card from before the save, and the scores stay as they were.
       URLCache.shared.removeAllCachedResponses()
@@ -177,13 +194,16 @@ final class TitleEditorModel {
     }
   }
 
-  private func resolveAgain() async {
-    guard let saved = resolves else { return }
-    resolves = nil
-    _ = try? await WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)?
-      .refresh(kinopubID: target.kinopubID, kind: .logo, imdb: saved.imdb, kinopoisk: saved.kinopoisk)
-    // This title's cards ask for the new pictures; every other title keeps its own.
-    CoverArtwork.refreshTitle(target.kinopubID)
+  /// The admin's own picks stay; the pictures are listed again from the new ids.
+  private func resolveAgain(_ saved: TitleIDsModel.Saved) {
+    resolving = Task {
+      await pictures.exclusively { [target, images] in
+        _ = try? await WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)?
+          .refresh(kinopubID: target.kinopubID, kind: .logo, imdb: saved.imdb, kinopoisk: saved.kinopoisk)
+      }
+      // This title's cards ask for the new pictures; every other title keeps its own.
+      CoverArtwork.refreshTitle(target.kinopubID)
+    }
   }
 }
 
@@ -261,6 +281,11 @@ struct TitleEditorSheet: View {
     // The tiles ask for TMDB files through this title's own route, wherever the editor opens from.
     .environment(\.titleImageRoute, model.images)
     .titleEditorErrors(model)
+    .titleImageQuestions(model.pictures)
+    // From any section: the counts beside the list are filled while the overview is looked at.
+    .task { model.pictures.want(TitleImagePickerModel.allKinds) }
+    // The scores beside the ids are the report's.
+    .task { await model.report.load() }
     .interactiveDismissDisabled(model.hasChanges || model.isBusy)
     .onDisappear { model.finish() }
 #if os(iOS) || os(visionOS)
@@ -284,6 +309,7 @@ struct TitleEditorSheet: View {
         Section(group.title) {
           ForEach(group.sections) { section in
             Label(section.title, systemImage: section.systemImage)
+              .badge(model.count(for: section).map { Text(verbatim: "\($0)").monospacedDigit() })
               .tag(section)
               .accessibilityIdentifier("piratic.title-editor.section.\(section.id)")
           }
@@ -296,7 +322,7 @@ struct TitleEditorSheet: View {
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { closeButton }
       // Beside the list on an iPad the button is over the section's content.
-      if isCompact {
+      if isCompact, model.hasChanges || model.isSaving {
         ToolbarItem(placement: .sheetTrailing) { saveButton.buttonStyle(.glassProminent) }
       }
     }
@@ -340,23 +366,30 @@ struct TitleEditorSheet: View {
     .navigationTitle(model.section.title)
     .sheetInlineNavigationTitle()
     .toolbar {
-      ToolbarItem(placement: .sheetTrailing) { saveButton.buttonStyle(.glassProminent) }
+      if showsSave {
+        ToolbarItem(placement: .sheetTrailing) { saveButton.buttonStyle(.glassProminent) }
+      }
     }
 #else
-    .sheetCloseAndSave(close: { closeButton }, save: { saveButton })
+    .sheetCloseAndSave(close: { closeButton }, save: { if showsSave { saveButton } })
 #endif
   }
+
+  /// Pictures have nothing to save; ids and texts changed elsewhere still do.
+  private var showsSave: Bool { !model.section.isPictures || model.hasChanges || model.isSaving }
 
   @ViewBuilder
   private var content: some View {
     switch model.section {
-    case .image(let kind):
-      TitleImagesPane(model: model.pictures, kind: kind, onPinned: { model.picturePinned() })
-        .id(kind)
+    case .info:
+      TitleDetailsForm(model: model.details, report: model.report)
     case .ids:
-      TitleIDsForm(model: model.ids)
-    case .details:
-      TitleDetailsForm(model: model.details)
+      TitleIDsForm(model: model.ids, scores: model.report.scores)
+    case .overview:
+      TitleImageOverview(model: model.pictures) { model.selection = .pictures($0) }
+    case .image(let kind):
+      TitleImagesPane(model: model.pictures, kind: kind)
+        .id(kind)
     }
   }
 
@@ -395,7 +428,7 @@ struct TitleEditorSheet: View {
 
 extension View {
   /// A failed save shows over the section: at a form's end nobody saw it. The pictures say it
-  /// over their grid themselves.
+  /// themselves (`titleImageQuestions`).
   func titleEditorErrors(_ model: TitleEditorModel) -> some View {
     alert("TitleIDs_SaveFailed", isPresented: Binding(
       get: { model.ids.error != nil || model.details.error != nil },
@@ -416,22 +449,21 @@ extension TitleImagePickerPreviewData {
     var target = irelandTarget
     target.section = section
     return TitleEditorModel(target: target, images: AppContext.shared.metadataService.images,
-                            ids: ids, pictures: irelandModel, details: details)
+                            ids: ids, pictures: irelandModel, details: details, report: report)
   }
 }
 
-/// `-PIRATICImagePickerFixture YES` (`-PIRATICImagePickerSection poster|logo|…|ids|details|list`): the
+/// `-PIRATICImagePickerFixture YES` (`-PIRATICImagePickerSection overview|poster|logo|cover|ids|info|list`): the
 /// editor over stand-in answers for «Курс на Ирландию» (kino.pub 130027), without a token. Its
 /// posters changed after this device's cards were fetched: film.ru's Russian one served, cards
-/// still on TMDB's English one (2026-12-14). The «On Cards» tile is the card's own address, so it
-/// shows what cards draw.
+/// still on TMDB's English one (2026-12-14).
 struct TitleImagePickerFixtureHost: ViewModifier {
   @State private var target: TitleImagePickerTarget? =
     UserDefaults.standard.bool(forKey: "PIRATICImagePickerFixture") ? TitleImagePickerPreviewData.irelandTarget : nil
 
   func body(content: Content) -> some View {
     content.titleEditor(item: $target) { _ in
-      let asked = UserDefaults.standard.string(forKey: "PIRATICImagePickerSection") ?? "poster"
+      let asked = UserDefaults.standard.string(forKey: "PIRATICImagePickerSection") ?? "overview"
       return TitleImagePickerPreviewData.editor(TitleEditorSection(id: asked))
     }
   }
@@ -441,7 +473,7 @@ struct TitleImagePickerFixtureHost: ViewModifier {
 #Preview("Title Editor") {
   Color.clear
     .sheet(isPresented: .constant(true)) {
-      TitleEditorSheet(model: TitleImagePickerPreviewData.editor(.image(.poster)))
+      TitleEditorSheet(model: TitleImagePickerPreviewData.editor(.overview))
     }
 }
 #endif
