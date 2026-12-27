@@ -580,13 +580,14 @@ final class LampacAccount {
   /// viewer disconnects it in Settings. The owner's devices get it with their admin token, so
   /// a local build has it too (Sasha 2026-12-22).
   private(set) var builtInServer: LampacServer? = LampacAccount.builtInIfOn
+  /// The one everything asks, from memory: a Keychain read on the main thread took ~18 ms of
+  /// every title opened on the Mac (2026-12-27).
   var server: LampacServer? { ownServer ?? builtInServer }
   var isSignedIn: Bool { server != nil }
   /// Whether the server in use is the built-in one.
   var usesBuiltIn: Bool { ownServer == nil && builtInServer != nil }
 
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.lampac")
-  nonisolated static var storedServer: LampacServer? { storage.object(for: .lampacServer) ?? builtInIfOn }
   nonisolated private static let builtInOffKey = "lampacBuiltInOff"
   nonisolated private static var builtInIfOn: LampacServer? {
     UserDefaults.standard.bool(forKey: builtInOffKey) ? nil : storage.object(for: .lampacBuiltInServer)

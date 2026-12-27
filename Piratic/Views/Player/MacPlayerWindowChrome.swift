@@ -586,6 +586,10 @@ private struct WindowMenuListing: NSViewRepresentable {
   }
 
   func updateNSView(_ nsView: Probe, context: Context) {
+    // Every redraw of the window comes here, and listing it again makes AppKit rebuild
+    // Window › (Sasha's trace, 2026-12-27). The window's own title is observed.
+    guard nsView.disallowTabbing != disallowTabbing || nsView.fallbackTitle != fallbackTitle
+      || nsView.title != title else { return }
     nsView.disallowTabbing = disallowTabbing
     nsView.fallbackTitle = fallbackTitle
     nsView.title = title
