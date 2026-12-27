@@ -1254,7 +1254,7 @@ final class MediaItemModel: PlaybackTitle {
       .sink { [weak self] _ in
         guard let self, self.mediaItem.id > 0 else { return }
         let named = WorkerTitles.known(self.mediaItem).title
-        if named != self.mediaItem.title { self.mediaItem.title = named }
+        if named != self.mediaItem.title { self.mediaItem = self.mediaItem.titled(named) }
       }
       .store(in: &libraryCancellables)
     let pageItemID = mediaItemId

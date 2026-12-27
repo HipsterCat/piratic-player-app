@@ -17,6 +17,12 @@ public enum KinoPubTitleNaming {
 /// kino.pub's cards under our server's Russian name (`KinoPubBilingualTitle.named`). A nil
 /// name leaves the card's own.
 public extension MediaItem {
+  func titled(_ title: String) -> MediaItem {
+    var copy = self
+    copy.title = title
+    return copy
+  }
+
   func named(russian: String?) -> MediaItem {
     var copy = self
     copy.title = KinoPubBilingualTitle.named(title, russian: russian)
