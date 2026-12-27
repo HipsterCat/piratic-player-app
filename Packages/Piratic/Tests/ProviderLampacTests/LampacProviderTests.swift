@@ -146,6 +146,14 @@ final class LampacProviderTests: XCTestCase {
     XCTAssertNil(LampacProvider.preferred([other]), "only web links can leave the app")
   }
 
+  func testAListedVoiceOpensItsOwnFileEvenInDash() async throws {
+    let lampac = provider("dash")
+    let streams = try await lampac.streams(for: film, target: .title)
+    XCTAssertEqual(streams.map(\.voice?.name), ["A", "B"])
+    let request = try await lampac.playback(of: XCTUnwrap(streams.first))
+    XCTAssertEqual(request.url.lastPathComponent, "a.mpd")
+  }
+
   func testASearchModulesFilmIsKnownByItsName() async throws {
     let target = LampacTarget(titles: ["Дюна"], year: 2021)
     let found = await provider("search").namedFilm(for: target)

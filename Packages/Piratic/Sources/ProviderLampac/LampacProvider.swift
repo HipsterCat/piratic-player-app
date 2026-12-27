@@ -224,10 +224,7 @@ public struct LampacProvider: PlaybackProvider {
     guard stream.provider == id, let pick = try? JSONDecoder().decode(Pick.self, from: Data(stream.key.utf8))
     else { throw Failure.notFound }
     let part = LampacTarget(titles: [], year: 0, season: pick.season, episode: pick.episode)
-    let request = try await open(part, from: pick.page, voice: pick.voice)
-    // The page may have lost the voice since it was listed.
-    guard request.stream.voice?.id == pick.voice else { throw Failure.notFound }
-    return request
+    return try await open(part, from: pick.page, voice: pick.voice, onlyThatVoice: true)
   }
 
   /// Walks to a stream: the closest match when the source isn't sure, the season, the
@@ -236,7 +233,8 @@ public struct LampacProvider: PlaybackProvider {
     try await open(target, from: balancer.url, voice: voice)
   }
 
-  private func open(_ target: LampacTarget, from start: URL, voice wanted: String?) async throws -> PlaybackRequest {
+  private func open(_ target: LampacTarget, from start: URL, voice wanted: String?,
+                    onlyThatVoice: Bool = false) async throws -> PlaybackRequest {
     var url = start
     var switchedVoice = false
     for _ in 0..<5 {
@@ -259,13 +257,17 @@ public struct LampacProvider: PlaybackProvider {
           continue
         }
         let active = voices.first(where: \.active)?.name
-        let pool = files.filter(target.has)
+        let isFilm = target.episode == nil
+        // The page may have lost a listed voice since; another one is no answer to it.
+        let pool = files.filter {
+          target.has($0) && (!onlyThatVoice || Self.voice(of: $0, active: active, isFilm: isFilm) == wanted)
+        }
         // A voice row on a film's page names its voice in `label`.
         let isWanted = { (file: LampacFile) in wanted != nil && (file.label == wanted || file.voiceName == wanted) }
         var dash: PlaybackRequest?
         for file in (pool.filter(isWanted) + pool.filter { !isWanted($0) }).prefix(3) {
           guard !Task.isCancelled else { throw Failure.noAnswer }
-          let voice = Self.voice(of: file, active: active, isFilm: target.episode == nil)
+          let voice = Self.voice(of: file, active: active, isFilm: isFilm)
           let stream = stream(Pick(page: url, season: target.season, episode: target.episode, voice: voice),
                               quality: Self.qualityLabel(file))
           guard let request = await playback(of: file, as: stream) else { continue }
