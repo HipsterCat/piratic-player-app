@@ -93,7 +93,7 @@ final class TVSidebarPagesUITests: XCTestCase {
         // The row's first card; at rest once the remote is on the row under it.
         for _ in 0..<6 where (focusedFrame(in: page)?.minX ?? 0) > 300 { press(.left, 0.8) }
         shoot("sides-\(place)-\(style)-2-rows")
-        let card = try XCTUnwrap(poster.allElementsBoundByIndex.map(\.frame)
+        let card = try XCTUnwrap(poster.allElementsBoundByIndex.map { $0.frame }
           .filter { $0.minX >= 0 && $0.width > 100 }.min { $0.minX < $1.minX }, "\(style) \(place): no card")
         print("SIDEBAR-SIDES \(place) \(style) words=\(words) card=\(card)")
         measured[style] = (words, card)
