@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Меню галочки у сериала стало коротким: «1 серия», «Все серии», а после отметки она уходит в «…»"
+  ],
+  "en": [
+    "A series’ checkmark menu is short now, and once all is watched the checkmark moves into “…”"
+  ]
+}

@@ -18,9 +18,9 @@ unfinished serial on the account — hundreds, for a long-lived one — and past
 is a list of things abandoned years ago. A sideways scroll with no end defeats the point of the row.
 
 **prd** — On tvOS the row is four 16:9 stills across, the size of the title page's episodes
-(Sasha, 2026-12-26). Nothing stands under a card at rest. The focused one is named in one line,
-as posters are, and a long line runs: an episode card says the episode, then the series
-(`S2 E7: … ∙ …`), a film with several versions the version, then the film. A film with one
+(Sasha, 2026-12-26). Every card has one line under it: the series' or the film's title at rest.
+Under focus an episode card says its number and name instead (`S2 E7: …`), never the series
+beside them, a film with several versions the version, and a long line runs (Sasha, 2026-12-27). A film with one
 video keeps its cover on focus; only a multi-version film may swap the still.
 
 **prd** — On tvOS the row's title opens the same ranking as a page (`ContinueWatchingListView`): the

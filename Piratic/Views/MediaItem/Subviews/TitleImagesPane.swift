@@ -1,13 +1,13 @@
 //
-//  TitleImagePickerSheet.swift
+//  TitleImagesPane.swift
 //  Piratic
 //
-//  "Change Images": which logo, poster, cover and backdrop the worker serves for a
+//  The pictures of the title editor (`TitleEditorSheet`): which logo, poster, cover and backdrop the worker serves for a
 //  title. Cover is a wide picture with lettering; backdrop stays textless. Files come
 //  from TMDB, fanart.tv, TheTVDB, TVmaze, ThePosterDB, tvoe, Kinopoisk, Wikidata and the admin's own
 //  uploads (workers/tmdb-proxy/src/sources.js); chips filter the grid by source, the
 //  way Silo's Edit Metadata › Images does.
-//  The sheet, grid and toolbar policy are AniShelf's poster picker
+//  The grid is AniShelf's poster picker
 //  (`PosterSelectionView` / `PosterGridView`, github.com/samuelhe52/AniShelf); the
 //  per-language selection and the worker writes are ours.
 //
@@ -27,11 +27,14 @@ struct TitleImagePickerTarget: Identifiable, Hashable {
   let kinopubID: Int
   let imdb: Int?
   let title: String
-  /// The segment the sheet opens on: a poster card's menu opens Poster (Sasha, 2026-11-26).
-  var initialKind: WorkerImageAdminKind = .logo
+  /// The section the editor opens on: a poster card's menu opens Poster (Sasha, 2026-11-26).
+  /// Nil: the list of sections on an iPhone, the logo elsewhere.
+  var section: TitleEditorSection? = nil
   /// The card's Kinopoisk id: its picture address carries it, and «На карточках» must ask
   /// the card's own address to show the picture cards hold.
   var kinopoisk: Int? = nil
+  /// Кинопаб's own description, which its title's page shows: the editor's source text.
+  var overview: String? = nil
 
   var id: Int { kinopubID }
 }
@@ -44,116 +47,58 @@ extension WorkerImageAdminKind {
   var isOnCards: Bool { self == .poster || self == .cover }
 }
 
-/// Opens on a Logo / Cover / Backdrop segment. Logos and covers take one pick per
-/// language (ru, en, and und for logos), the way the worker stores them; a backdrop is
-/// one picture per title in the worker, so its grid takes one pick across all languages.
-/// Cover lists language-tagged TMDB backdrops only. With no pick stored, each language
-/// starts on its most-voted file. Save drops what the worker had for that kind and pins
-/// exactly what is selected, so no automatic choice is left behind next to a pick.
-struct TitleImagePickerSheet: View {
-  let target: TitleImagePickerTarget
-  let images: TitleImageRoute
-  /// After a save: drop the device's copies of this title's pictures.
-  let onSaved: () async -> Void
-
-  @Environment(\.dismiss) private var dismiss
-  @State private var model: TitleImagePickerModel
-  @State private var kind: WorkerImageAdminKind = .logo
-  @State private var showsLinkEntry = false
-  @State private var linkText = ""
+/// One kind of the title's pictures: a section of the title editor (`TitleEditorSheet`). Logos,
+/// posters and covers take one pick per language, the way the worker stores them; a backdrop is
+/// one picture per title in the worker, so its grid takes one pick across all languages. Cover
+/// lists language-tagged TMDB backdrops only. With no pick stored, each language starts on its
+/// most-voted file. Save drops what the worker had for that kind and pins exactly what is
+/// selected, so no automatic choice is left behind next to a pick.
 #if !os(tvOS)
+struct TitleImagesPane: View {
+  let model: TitleImagePickerModel
+  let kind: WorkerImageAdminKind
+  /// A picture was uploaded or pinned by its link, which does not wait for Save.
+  let onPinned: () -> Void
+
+  @State private var showsLinkEntry = false
   @State private var photoItem: PhotosPickerItem?
   @State private var showsPhotoPicker = false
   @State private var showsFileImporter = false
   /// A picture read and ready to upload, waiting for its language.
   @State private var pendingUpload: TitleImageUpload?
-#endif
-
-  init(target: TitleImagePickerTarget,
-       images: TitleImageRoute,
-       onSaved: @escaping () async -> Void,
-       initialKind: WorkerImageAdminKind = .logo,
-       model: TitleImagePickerModel? = nil) {
-    self.target = target
-    self.images = images
-    self.onSaved = onSaved
-    _kind = State(initialValue: initialKind)
-    _model = State(initialValue: model ?? TitleImagePickerModel(
-      target: target,
-      client: WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL),
-      userLanguage: images.language == "en" ? .en : .ru
-    ))
-  }
 
   var body: some View {
-    NavigationStack {
-      ScrollViewReader { scroller in
-        ScrollView {
-          VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
-#if os(tvOS)
-            tvHeader
-#endif
-            HStack(spacing: 12) {
-              Picker("Image Kind", selection: $kind) {
-                Text("Logo").tag(WorkerImageAdminKind.logo)
-                Text("Poster").tag(WorkerImageAdminKind.poster)
-                Text("Cover").tag(WorkerImageAdminKind.cover)
-                Text("Backdrop").tag(WorkerImageAdminKind.backdrop)
-              }
-              .pickerStyle(.segmented)
-              .labelsHidden()
-#if !os(tvOS)
-              .fixedSize()
-#endif
-              Spacer(minLength: 0)
-#if os(tvOS)
-              Button {
-                linkText = ""
-                showsLinkEntry = true
-              } label: {
-                Label("Image Link", systemImage: "link")
-              }
-              .disabled(model.isSaving)
-#else
-              addImageMenu
-#endif
-            }
-#if os(iOS) || os(visionOS)
-            // Four segments and a button: on a phone the button keeps only its symbol.
-            .labelStyle(TitleImagePickerToolbarLabelStyle())
-#endif
-
+    ScrollViewReader { scroller in
+      ScrollView {
+        VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
+          HStack(spacing: 12) {
             sourceChips
-
-            content
-              .frame(maxWidth: .infinity)
+            Spacer(minLength: 0)
+            addImageMenu
           }
-          .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
-#if os(macOS)
-          // iOS gets this gap from the navigation bar; the Mac sheet ends flush with it.
-          .padding(.vertical, 16)
-#endif
-          .frame(maxWidth: TitleImagePickerMetrics.maxContentWidth)
-          .frame(maxWidth: .infinity)
-        }
-        .onChange(of: model.servedChangedByLanguage) { _, changed in
-          guard changed == kind else { return }
-          withAnimation { scroller.scrollTo(Self.currentSectionID, anchor: .top) }
-        }
-      }
-      .animation(.default, value: model.phase(for: kind))
-      .navigationTitle(target.title)
-      .sheetInlineNavigationTitle()
-#if !os(tvOS)
-      .sheetCloseAndSave(close: { closeButton }, save: { saveButton })
-#endif
-    }
-    .task(id: kind) { await model.load(kind) }
-    // The tiles ask for TMDB files through this sheet's own route, wherever it opens from.
-    .environment(\.titleImageRoute, images)
-#if !os(tvOS)
 #if os(iOS) || os(visionOS)
-    // Presented from the sheet, not from inside the Menu: a PhotosPicker row in a Menu
+          // Beside the chips on a phone the button keeps only its symbol.
+          .labelStyle(TitleImagePickerToolbarLabelStyle())
+#endif
+
+          content
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
+        .padding(.bottom, TitleImagePickerMetrics.horizontalPadding)
+#if os(macOS)
+        .padding(.top, 8)
+#endif
+      }
+      .onChange(of: model.servedChangedByLanguage) { _, changed in
+        guard changed == kind else { return }
+        withAnimation { scroller.scrollTo(Self.currentSectionID, anchor: .top) }
+      }
+    }
+    .animation(.default, value: model.phase(for: kind))
+    .task { await model.load(kind) }
+#if os(iOS) || os(visionOS)
+    // Presented from the pane, not from inside the Menu: a PhotosPicker row in a Menu
     // lost its presentation when the menu closed (Sasha 2026-12-13, «кнопка не рабочая»).
     .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
 #endif
@@ -172,58 +117,7 @@ struct TitleImagePickerSheet: View {
         }
       }
     }
-#endif
-    .choiceAlert(linkAlertTitle, isPresented: $showsLinkEntry, presenting: kind,
-                 urlField: ChoiceAlertURLField(prompt: "https://image.tmdb.org/t/p/original/…", text: $linkText)) { kind in
-      let pins = kind.picksPerLanguage
-        ? model.languageOrder(for: kind).map { language in
-            ChoiceAlertAction(language.pickerTitle) { pinLink(language: language) }
-          }
-        : [ChoiceAlertAction("Pin".localized) { pinLink(language: .und) }]
-      return pins + [ChoiceAlertAction("Cancel".localized, role: .cancel)]
-    } message: { _ in linkAlertMessage }
-#if os(iOS) || os(visionOS)
-    .presentationDragIndicator(.visible)
-#endif
-    .presentationSizing(.page)
-    .macSheetFrame(width: 900, height: 680)
-  }
-
-  /// DEBUG `-PIRATICOpenImagePicker logo|cover|backdrop`: the title page opens this sheet on load.
-  static var launchKind: WorkerImageAdminKind? {
-#if DEBUG
-    UserDefaults.standard.string(forKey: "PIRATICOpenImagePicker").flatMap(WorkerImageAdminKind.init(rawValue:))
-#else
-    nil
-#endif
-  }
-
-  private var linkAlertTitle: String {
-    switch kind {
-    case .logo: "Logo by Link".localized
-    case .cover: "Cover by Link".localized
-    case .poster: "Poster by Link".localized
-    case .backdrop: "Backdrop by Link".localized
-    }
-  }
-
-  private var linkAlertMessage: String {
-    switch kind {
-    case .logo: "Replaces the logo of the language you choose.".localized
-    case .cover: "Replaces the cover of the language you choose.".localized
-    case .poster: "Replaces the poster of the language you choose.".localized
-    case .backdrop: "Replaces the title's backdrop.".localized
-    }
-  }
-
-  private func pinLink(language: WorkerArtworkLanguageTag) {
-    let link = linkText
-    let kind = kind
-    Task {
-      if await model.pinLink(link, kind: kind, language: language) {
-        await onSaved()
-      }
-    }
+    .titleImageLinkEntry(isPresented: $showsLinkEntry, kind: kind, model: model, onPinned: onPinned)
   }
 
   /// Source chips over the grid: All, then each source with its count. Source keys
@@ -245,13 +139,7 @@ struct TitleImagePickerSheet: View {
             }
           }
         }
-#if os(tvOS)
-        .padding(.vertical, 20)
-#endif
       }
-#if !os(tvOS)
-      .scrollClipDisabled()
-#endif
     }
   }
 
@@ -264,21 +152,14 @@ struct TitleImagePickerSheet: View {
           .foregroundStyle(.secondary)
           .monospacedDigit()
       }
-#if !os(tvOS)
       .font(.subheadline)
-#endif
     }
-#if os(tvOS)
-    .buttonStyle(.bordered)
-#else
     .buttonStyle(.bordered)
     .buttonBorderShape(.capsule)
     .tint(selected ? .accentColor : nil)
-#endif
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-#if !os(tvOS)
   /// One «Add» menu (Sasha 2026-12-13): Photos first on iPhone and iPad, then a file, then a
   /// link. The Mac has no Photos row (its Photo Library picker was of no use there).
   private var addImageMenu: some View {
@@ -296,7 +177,6 @@ struct TitleImagePickerSheet: View {
         Label("Choose File…", systemImage: "folder")
       }
       Button {
-        linkText = ""
         showsLinkEntry = true
       } label: {
         Label("Image Link", systemImage: "link")
@@ -340,51 +220,9 @@ struct TitleImagePickerSheet: View {
     pendingUpload = nil
     let kind = kind
     Task {
-      if await model.upload(prepared, kind: kind, language: language) {
-        await onSaved()
-      }
+      if await model.upload(prepared, kind: kind, language: language) { onPinned() }
     }
   }
-#endif
-
-  private var closeButton: some View {
-    Button {
-      dismiss()
-    } label: {
-      SheetCloseLabel()
-    }
-  }
-
-  private var saveButton: some View {
-    Button {
-      Task {
-        // Only refreshing cards: the edit token reloads them; the page's full reset
-        // (metadata, ids) is for pins.
-        let pins = model.hasChanges
-        if await model.save() {
-          if pins { await onSaved() }
-          dismiss()
-        }
-      }
-    } label: {
-      SheetConfirmLabel("Save Images")
-    }
-    .disabled(!model.canSave || model.isSaving)
-  }
-
-#if os(tvOS)
-  /// tvOS sheets have no toolbar; Menu closes, and Save sits above the grid.
-  private var tvHeader: some View {
-    HStack(spacing: 24) {
-      Text(target.title)
-        .font(.title2)
-        .lineLimit(1)
-      Spacer()
-      saveButton
-        .buttonStyle(.bordered)
-    }
-  }
-#endif
 
   @ViewBuilder
   private var content: some View {
@@ -585,11 +423,7 @@ private struct TitleImageGrid: View {
             }
           }
         }
-#if os(tvOS)
-        .buttonStyle(.card)
-#else
         .buttonStyle(.plain)
-#endif
         .accessibilityAddTraits(file.url == selectedURL ? .isSelected : [])
       }
     }
@@ -632,6 +466,8 @@ private struct TitleImageTile<Caption: View>: View {
               .overlay {
                 picture(contentMode: .fit)
                   .padding(TitleImagePickerMetrics.logoInset)
+                  // «Couldn't Load» was dark on the dark plate in light mode.
+                  .environment(\.colorScheme, .dark)
               }
           } else {
             picture(contentMode: .fill)
@@ -665,7 +501,8 @@ private struct TitleImageTile<Caption: View>: View {
               Image(systemName: "checkmark.circle.fill")
                 .font(.title3.weight(.semibold))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Color.accentColor)
+                // The accent is white in dark mode, where a white checkmark vanished.
+                .foregroundStyle(.background, Color.accentColor)
                 .background(Circle().fill(.background).padding(-1.5))
                 .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .accessibilityHidden(true)
@@ -683,7 +520,6 @@ private struct TitleImageTile<Caption: View>: View {
     }
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
-#if !os(tvOS)
     .contextMenu {
       if let originalURL {
         Button("Open Original", systemImage: "arrow.up.forward.square") { openURL(originalURL) }
@@ -692,7 +528,6 @@ private struct TitleImageTile<Caption: View>: View {
         languageMenu(languageMark)
       }
     }
-#endif
   }
 
   /// Files the picture under the language its lettering is really in (Sasha 2026-12-09:
@@ -873,17 +708,6 @@ private struct TitleImageCaptionLabelStyle: LabelStyle {
 }
 
 private enum TitleImagePickerMetrics {
-#if os(tvOS)
-  static let horizontalPadding: CGFloat = 80
-  static let maxContentWidth: CGFloat = .infinity
-  static let sectionSpacing: CGFloat = 40
-  static let headerSpacing: CGFloat = 20
-  static let gridSpacing: CGFloat = 40
-  static let cornerRadius: CGFloat = 12
-  static let logoInset: CGFloat = 24
-  static func minTileWidth(_ kind: WorkerImageAdminKind) -> CGFloat { kind == .poster ? 220 : 360 }
-  static func maxTileWidth(_ kind: WorkerImageAdminKind) -> CGFloat { kind == .poster ? 300 : 460 }
-#else
   static let horizontalPadding: CGFloat = 16
   static let maxContentWidth: CGFloat = 1_100
   static let sectionSpacing: CGFloat = 24
@@ -893,23 +717,17 @@ private enum TitleImagePickerMetrics {
   static let logoInset: CGFloat = 14
   static func minTileWidth(_ kind: WorkerImageAdminKind) -> CGFloat { kind == .logo || kind == .poster ? 150 : 200 }
   static func maxTileWidth(_ kind: WorkerImageAdminKind) -> CGFloat { kind == .logo || kind == .poster ? 220 : 320 }
-#endif
   /// A season poster's tile in `SeasonImageBrowserSheet`.
   static let minPosterWidth: CGFloat = 120
   static let maxPosterWidth: CGFloat = 180
   static let selectionRingGap: CGFloat = 3.5
   static let selectionRingWidth: CGFloat = 3
   static let badgeOffset: CGFloat = 6
-#if os(tvOS)
-  static let sourceBadgeInset: CGFloat = 12
-#else
   static let sourceBadgeInset: CGFloat = 6
-#endif
 }
 
 // MARK: - Season posters
 
-#if !os(tvOS)
 /// «Изменить изображение» on a season card: every TMDB poster of the season in the picker's
 /// grid, to look through and pick from. Nothing is saved yet — the worker keeps no season
 /// pick (Sasha, 2026-11-09: «пока что без сохранить»).
@@ -1002,6 +820,62 @@ private extension View {
 }
 #endif
 
+/// «Image Link»: pins a picture by its address, on every device.
+private struct TitleImageLinkEntry: ViewModifier {
+  @Binding var isPresented: Bool
+  let kind: WorkerImageAdminKind
+  let model: TitleImagePickerModel
+  let onPinned: () -> Void
+  @State private var linkText = ""
+
+  func body(content: Content) -> some View {
+    content
+      .onChange(of: isPresented) { _, shown in if shown { linkText = "" } }
+      .choiceAlert(linkAlertTitle, isPresented: $isPresented, presenting: kind,
+                   urlField: ChoiceAlertURLField(prompt: "https://image.tmdb.org/t/p/original/…", text: $linkText)) { kind in
+        let pins = kind.picksPerLanguage
+          ? model.languageOrder(for: kind).map { language in
+              ChoiceAlertAction(language.pickerTitle) { pinLink(language: language) }
+            }
+          : [ChoiceAlertAction("Pin".localized) { pinLink(language: .und) }]
+        return pins + [ChoiceAlertAction("Cancel".localized, role: .cancel)]
+      } message: { _ in linkAlertMessage }
+  }
+
+  private var linkAlertTitle: String {
+    switch kind {
+    case .logo: "Logo by Link".localized
+    case .cover: "Cover by Link".localized
+    case .poster: "Poster by Link".localized
+    case .backdrop: "Backdrop by Link".localized
+    }
+  }
+
+  private var linkAlertMessage: String {
+    switch kind {
+    case .logo: "Replaces the logo of the language you choose.".localized
+    case .cover: "Replaces the cover of the language you choose.".localized
+    case .poster: "Replaces the poster of the language you choose.".localized
+    case .backdrop: "Replaces the title's backdrop.".localized
+    }
+  }
+
+  private func pinLink(language: WorkerArtworkLanguageTag) {
+    let link = linkText
+    let kind = kind
+    Task {
+      if await model.pinLink(link, kind: kind, language: language) { onPinned() }
+    }
+  }
+}
+
+extension View {
+  func titleImageLinkEntry(isPresented: Binding<Bool>, kind: WorkerImageAdminKind,
+                           model: TitleImagePickerModel, onPinned: @escaping () -> Void) -> some View {
+    modifier(TitleImageLinkEntry(isPresented: isPresented, kind: kind, model: model, onPinned: onPinned))
+  }
+}
+
 // MARK: - Model
 
 /// A file the worker stores for the title and serves for one language.
@@ -1081,6 +955,8 @@ final class TitleImagePickerModel {
 
   private(set) var isSaving = false
   private(set) var saveError: String?
+  /// The kind the last Save stopped at.
+  private(set) var failedKind: WorkerImageAdminKind?
   /// The kinds this device's cards were fetched for before the worker last changed them
   /// (Sasha 2026-12-14, «Курс на Ирландию»: the sheet showed film.ru's Russian poster as
   /// current while cards kept TMDB's English one). ✓ then refreshes them. Never a logo or a
@@ -1324,9 +1200,9 @@ final class TitleImagePickerModel {
         await CoverArtwork.syncWorkerEdits()
         cardsBehind = cardsBehind.filter { catalogs[$0].map(isBehind) ?? false }
       }
-    } catch is CancellationError {
-      return
     } catch {
+      // The section was left before its list came: the next visit asks again.
+      guard !Task.isCancelled else { return }
       phases[kind] = .failed(WorkerAdminErrorText.text(error))
     }
   }
@@ -1343,7 +1219,9 @@ final class TitleImagePickerModel {
     }
     isSaving = true
     saveError = nil
+    failedKind = nil
     var changed = false
+    var savingKind = WorkerImageAdminKind.logo
     // What Save writes is fixed when it starts: a reload meanwhile resets `touched`.
     let touchedAtStart = touched
     let selectionAtStart = selection
@@ -1358,6 +1236,7 @@ final class TitleImagePickerModel {
     }
     do {
       for kind in [WorkerImageAdminKind.logo, .poster, .cover, .backdrop] {
+        savingKind = kind
         let selected = selectionAtStart[kind] ?? [:]
         guard !selected.isEmpty, selected != (pinnedAtStart[kind] ?? [:]) else { continue }
         // Untouched backdrop: the automatic file it opened on is not a pick (a cards-only ✓
@@ -1386,6 +1265,7 @@ final class TitleImagePickerModel {
       return true
     } catch {
       saveError = WorkerAdminErrorText.text(error)
+      failedKind = savingKind
       return false
     }
   }
@@ -1701,16 +1581,15 @@ struct TitleImageUpload {
 
 // MARK: - Menu items
 
-/// What the title page's More menus offer an admin: Change Images, and the worker's
+/// What the title page's More menus offer an admin: the title editor, and the worker's
 /// rarely used maintenance actions one level down, in More.
 @MainActor
 struct TitleImageAdminActions {
   let target: TitleImagePickerTarget
   let kinopoisk: Int?
   let images: TitleImageRoute
-  let onChangeImages: () -> Void
-  /// The Title IDs form.
-  let onEditIDs: () -> Void
+  /// The title editor: pictures, ids, texts.
+  let onEdit: () -> Void
   /// After the worker changed what it serves: drop the device's copies and reload.
   let onArtworkChanged: () async -> Void
   let report: (HudToast) -> Void
@@ -1723,15 +1602,14 @@ struct TitleImageAdminActions {
   static func make(target: TitleImagePickerTarget,
                    kinopoisk: Int?,
                    images: TitleImageRoute,
-                   onChangeImages: @escaping () -> Void,
-                   onEditIDs: @escaping () -> Void,
+                   onEdit: @escaping () -> Void,
                    onArtworkChanged: @escaping () async -> Void,
                    report: @escaping (HudToast) -> Void,
                    trailers: TrailerOptions? = nil,
                    onTrailerChanged: (() async -> Void)? = nil) -> TitleImageAdminActions? {
     guard WorkerImageAdminTokenStore.isConfigured, images.isConfigured else { return nil }
     return TitleImageAdminActions(target: target, kinopoisk: kinopoisk, images: images,
-                                  onChangeImages: onChangeImages, onEditIDs: onEditIDs,
+                                  onEdit: onEdit,
                                   onArtworkChanged: onArtworkChanged, report: report,
                                   trailers: trailers, onTrailerChanged: onTrailerChanged)
   }
@@ -1805,17 +1683,14 @@ struct TitleImageAdminActions {
   }
 }
 
-/// Change Images, then More › the maintenance actions. One list for the toolbar's More
+/// The title editor, then More › the maintenance actions. One list for the toolbar's More
 /// (iOS, macOS) and the hero's More (tvOS, iOS).
 struct TitleImageAdminMenuItems: View {
   let actions: TitleImageAdminActions
 
   var body: some View {
-    Button(action: actions.onChangeImages) {
-      Label("Change Images", systemImage: "photo.on.rectangle")
-    }
-    Button(action: actions.onEditIDs) {
-      Label("Title IDs", systemImage: "number")
+    Button(action: actions.onEdit) {
+      Label("TitleEditor_Menu", systemImage: "photo.on.rectangle")
     }
     TitleTrailerMenu(actions: actions)
     Menu {
@@ -1932,8 +1807,7 @@ extension TitleImageAdminActions {
     typealias Menus = MediaItemTVHeroMenus
     let refreshSymbol = "arrow.clockwise"
     var rows: [UIMenuElement] = [
-      Menus.row("Change Images".localized, symbol: "photo.on.rectangle", onChangeImages),
-      Menus.row("Title IDs".localized, symbol: "number", onEditIDs)
+      Menus.row("TitleEditor_Menu".localized, symbol: "photo.on.rectangle", onEdit)
     ]
     if let options = trailers, !options.all.isEmpty || options.choice != .automatic {
       let chosen = TitleTrailerMenu.tag(options.choice, in: options.all)
@@ -1975,8 +1849,6 @@ extension TitleImageAdminActions {
 #if DEBUG
 @MainActor
 enum TitleImagePickerPreviewData {
-  static let target = TitleImagePickerTarget(kinopubID: 1, imdb: nil, title: "Дюна")
-
   static func candidate(_ path: String, lang: String, w: Int, h: Int, vote: Double) -> WorkerImageAdminCandidate {
     let json = """
     {"url":"https://image.tmdb.org/t/p/original\(path)","lang":"\(lang)","from":"png",\
@@ -1986,12 +1858,13 @@ enum TitleImagePickerPreviewData {
     return try! JSONDecoder().decode(WorkerImageAdminCandidate.self, from: Data(json.utf8))
   }
 
-  static var model: TitleImagePickerModel {
+  /// Logos that TMDB still has, «Дюна»'s covers and backdrops.
+  private static var catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog] {
     let logos = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "logo", tmdb: "movie/438631",
-      ru: [candidate("/zEqyD0SBt6HL7W9JQoWwtd5Do1T.png", lang: "ru", w: 1200, h: 400, vote: 5.3)],
-      en: [candidate("/zEqyD0SBt6HL7W9JQoWwtd5Do1T.png", lang: "en", w: 1500, h: 500, vote: 5.6),
-           candidate("/kZvNqMS6xRDN2c4WbbspXyb1SXW.png", lang: "en", w: 800, h: 200, vote: 5.1)],
+      ru: [candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "ru", w: 1200, h: 400, vote: 5.3)],
+      en: [candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "en", w: 1500, h: 500, vote: 5.6),
+           candidate("/5Maob4o5w8oZnNeYpCDyVFD3M7X.png", lang: "en", w: 800, h: 200, vote: 5.1)],
       und: [],
       stored: nil
     )
@@ -2005,17 +1878,30 @@ enum TitleImagePickerPreviewData {
     )
     let covers = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "cover", tmdb: "movie/438631",
-      ru: [candidate("/ru-cover.jpg", lang: "ru", w: 1920, h: 1080, vote: 4.8)],
+      ru: [candidate("/iopYFB1b6Bh7FWZh3onQhph1sih.jpg", lang: "ru", w: 1920, h: 1080, vote: 4.8)],
       en: [candidate("/jYEW5xZkZk2WTrdbMGAPFuBqbDc.jpg", lang: "en", w: 3840, h: 2160, vote: 5.4)],
       und: [],
       stored: nil
     )
-    return TitleImagePickerModel(target: target, userLanguage: .ru,
-                                 catalogs: [.logo: logos, .cover: covers, .backdrop: backdrops])
+    return [.logo: logos, .cover: covers, .backdrop: backdrops]
+  }
+
+  static var details: TitleDetailsModel {
+    TitleDetailsModel(target: irelandTarget, details: WorkerTitleDetails(
+      sources: ["ru": .init(title: "Курс на Ирландию", overview: "Молодая актриса едет в Ирландию на съёмки и остаётся там дольше, чем собиралась."),
+                "en": .init(title: "Irish Course", tagline: "Stay a little longer.", overview: "An actress comes to Ireland for a shoot and stays.")],
+      edits: ["ru": .init(tagline: "Остаться чуть дольше")]))
+  }
+
+  static var ids: TitleIDsModel {
+    TitleIDsModel(target: irelandTarget, ids: WorkerTitleIDs(ids: [
+      "imdb": .init(value: "tt46269844", method: "manual"), "tmdb": .init(value: "movie/1514962", method: "imdb"),
+      "kinopoisk": .init(value: "7340125", method: "title", confidence: 0.8),
+    ], kind: "movie"))
   }
 
   static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,
-                                                    title: "Курс на Ирландию", initialKind: .poster)
+                                                    title: "Курс на Ирландию", section: .image(.poster))
 
   static func file(_ url: String, lang: String, source: String, w: Int, h: Int) -> WorkerImageAdminCandidate {
     let json = """
@@ -2045,37 +1931,9 @@ enum TitleImagePickerPreviewData {
         "en": WorkerImageAdminServedAsset(url: tmdbEn, source: "tmdb", lang: "en", pinned: false),
       ]
     )
-    return TitleImagePickerModel(target: irelandTarget, userLanguage: .ru, catalogs: [.poster: posters])
+    return TitleImagePickerModel(target: irelandTarget, userLanguage: .ru,
+                                 catalogs: catalogs.merging([.poster: posters]) { _, new in new })
   }
-}
-
-/// `-PIRATICImagePickerFixture YES`: the sheet over a stand-in poster list of «Курс на
-/// Ирландию» (kino.pub 130027) whose pictures changed after this device's cards were
-/// fetched: film.ru's Russian poster served, cards still on TMDB's English one (2026-12-14).
-/// The «На карточках» tile is the card's own address, so it shows what cards draw.
-struct TitleImagePickerFixtureHost: ViewModifier {
-  @State private var target: TitleImagePickerTarget? =
-    UserDefaults.standard.bool(forKey: "PIRATICImagePickerFixture") ? TitleImagePickerPreviewData.irelandTarget : nil
-
-  func body(content: Content) -> some View {
-    content.sheet(item: $target) { target in
-      TitleImagePickerSheet(target: target,
-                            images: AppContext.shared.metadataService.images,
-                            onSaved: {},
-                            initialKind: .poster,
-                            model: TitleImagePickerPreviewData.irelandModel)
-    }
-  }
-}
-
-#Preview("Change Images") {
-  Color.clear
-    .sheet(isPresented: .constant(true)) {
-      TitleImagePickerSheet(target: TitleImagePickerPreviewData.target,
-                            images: TitleImageRoute(baseURL: nil),
-                            onSaved: {},
-                            model: TitleImagePickerPreviewData.model)
-    }
 }
 #endif
 

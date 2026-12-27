@@ -190,6 +190,9 @@ public struct TVUIKitMediaItem: Identifiable, Hashable {
   /// long name and take plain text only: the name, which runs under focus, then `facts` or
   /// `captionDetail`. The section's caption is `.alwaysWithPart`, which keeps their room.
   public var drawsOwnCaption = false
+  /// Where a line comes with focus (`TVPageCaption.onFocus`), this one stands at rest too:
+  /// `caption`, and `focusedCaption` in its place under focus.
+  public var captionStandsAtRest = false
   public var facts: [TVPageFact] = []
   public var captionDetail: String?
   /// Drawn over the tile's own picture (a channel's logo) once it loads; the logo stays when
@@ -341,8 +344,9 @@ public extension TVUIKitMediaItem {
       case .unavailable, .upcoming: return nil
       }
     }()
-    // Continue Watching: a film by its title; under focus an episode or a version is said
-    // first, then the title. Other stills keep the packed overlay caption.
+    // Continue Watching: the title at rest; under focus the episode's number and name or the
+    // version alone, a film with one video its title still (Sasha, 2026-12-27). Other stills
+    // keep the packed overlay caption.
     let continueWatching = !stackedCaption
       && (card.continuePeekHint != nil || card.overlayNamesVideo
         // Rows saved before a played film carried its hint still have the date.
@@ -380,10 +384,8 @@ public extension TVUIKitMediaItem {
       if stackedCaption || playedEpisode != nil { return nil }
       if continueWatching {
         guard card.overlayNamesVideo else { return nil }
-        if card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
-          return TVUIKitCardText.caption(for: card)
-        }
-        return [card.offeredName, caption].compactMap { $0 }.joined(separator: " ∙ ")
+        let label = card.overlayLabel?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return label.isEmpty ? card.offeredName : label
       }
       return card.offeredName
     }()
@@ -402,6 +404,7 @@ public extension TVUIKitMediaItem {
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
+    captionStandsAtRest = continueWatching
     if !stackedCaption {
       spokenDetail = card.watchedAt == nil ? card.release?.titledEpisode
         : [playedEpisode == nil && card.playGroup == nil ? nil : card.title, subtitle].compactMap { $0 }.joined(separator: ", ")
@@ -1319,6 +1322,12 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     !hidesCaption && (captionOnFocus || item?.drawsOwnCaption == true)
   }
   private var ownCaptionLines: Int { captionOnFocus ? 1 : 2 }
+  /// The line fades in and out with the focus; else it is there at rest too.
+  private var captionReveals: Bool { captionOnFocus && item?.captionStandsAtRest != true }
+  /// What the one line says now. A line seen only under focus never changes its words.
+  private func ownCaptionTitle(for item: TVUIKitMediaItem) -> String? {
+    captionOnFocus && (isFocused || captionReveals) ? item.focusedCaption ?? item.caption : item.caption
+  }
   /// The system badge on the tile now, so a change of it is drawn without animation.
   private var drawnBadge: SystemBadge?
 
@@ -1580,7 +1589,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       view.subviews.forEach(clear)
     }
     clear(contentView)
-    ownCaption?.resetToRest(reveals: captionOnFocus)
+    ownCaption?.resetToRest(reveals: captionReveals)
+    if drawsOwnCaption, let item { ownCaption?.say(ownCaptionTitle(for: item)) }
     // The unfocus animation is also what puts `wideCell()` back to its rest look.
     // Clearing transforms alone left a neighbour still drawn focused.
     setNeedsUpdateConfiguration()
@@ -1591,7 +1601,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
                                with coordinator: UIFocusAnimationCoordinator) {
     super.didUpdateFocus(in: context, with: coordinator)
     if drawsOwnCaption {
-      ownCaption?.setFocused(isFocused, drop: focusDrop, reveals: captionOnFocus, in: coordinator)
+      if let item { ownCaption?.say(ownCaptionTitle(for: item)) }
+      ownCaption?.setFocused(isFocused, drop: focusDrop, reveals: captionReveals, in: coordinator)
     }
     if !isFocused {
       coordinator.addCoordinatedAnimations(nil) { [weak self] in
@@ -1762,6 +1773,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     guard ownCaption?.isHidden != false || previous?.caption != item.caption
             || previous?.focusedCaption != item.focusedCaption || previous?.facts != item.facts
             || previous?.captionDetail != item.captionDetail
+            || previous?.captionStandsAtRest != item.captionStandsAtRest
     else { return }
     let caption = ownCaption ?? TVPageCaptionView()
     if caption.superview == nil {
@@ -1772,9 +1784,9 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     caption.isHidden = false
     if captionOnFocus {
-      caption.configure(title: item.focusedCaption ?? item.caption, detail: nil, lines: ownCaptionLines,
+      caption.configure(title: ownCaptionTitle(for: item), detail: nil, lines: ownCaptionLines,
                         category: TVPageCellMetrics.contentSizeCategory)
-      caption.alpha = isFocused ? 1 : 0
+      caption.alpha = isFocused || !captionReveals ? 1 : 0
     } else {
       caption.configure(title: item.caption, detail: item.captionDetail, lines: ownCaptionLines, facts: item.facts,
                         category: TVPageCellMetrics.contentSizeCategory)

@@ -305,6 +305,49 @@ Measured 2026-12-11 (dropped of ~300 frames per phase, 120 Hz):
   stalls, not none). The banner rebuilt on scrolling back to the top adds one ~90 ms
   stall; it is torn down on purpose (its trailer stops on disappear).
 
+## 5c. A press on a card without Instruments (`-PIRATICPerfPress`)
+
+Mac only. Launch a **Release** build with
+
+```bash
+open -g -n <DerivedData>/Build/Products/Release/<App>.app --args \
+  -PIRATICPerfPress home -NSAppSleepDisabled YES
+log show --last 2m --predicate 'processID == <pid> AND eventMessage CONTAINS "perf press"' --style compact
+```
+
+Behind other windows and without taking focus, it presses ten posters on Home (down, held
+120 ms, up; five posters twice) and logs, for the hold and for the 1.5 s after it, frames
+dropped, the worst frame, and every wait over 40 ms as `+<ms after letting go>:<length>`. A
+press that says `opened false` hit the gap between posters: leave it out.
+
+Measured 2026-12-27 (M-series MacBook Pro, Release, 120 Hz): the press in is smooth (2–5
+frames, worst 20–35 ms). Let go, the card stood pressed at once for 150–440 ms: the link
+pushed the title page in the same turn. Now cards open 120 ms later
+(`ReleasesBeforeOpening`): no wait over 40 ms until +128…137 ms, then the page's own
+130–360 ms, as before. Delaying the write to the stack's path instead changed nothing:
+`NavigationStack` pushes a link's page before it writes the path.
+
+What the page's own part is made of (Time Profiler, eight opens): SwiftUI graph and layout
+half, type metadata 11 %, environment look-ups 11 %; ours was mostly the scores' lines
+measuring every score again for each try (`ScoresTwoLines`, now once per layout). In the
+second after it, 16 % is AppKit finding where the window may be dragged
+(`-[NSWindow _resetDragMargins]`), which walks every view on each frame that moved
+something, and has no public switch.
+
+## 5d. The Apple TV title page's body
+
+Sasha's Instruments trace (Apple TV 4K, Debug, 2026-12-27, 17 s): `MediaItemTVPage.body` ran
+over 20 times while a title filled in, about 130 ms each, 45 % of the main thread's busy
+time. Every pass worked out the same things again: whose face is whose in the cast
+(`TitleMetadata.enrich`), how tall the info cards' rows are, whether reviews had changed,
+and, once per service, a Keychain read for the Lampac server. The first two are now
+remembered, reviews compare by the review, and the server is read from memory.
+
+Measured by timing `pageSections` on the simulator (Debug, «Во все тяжкие», signed out,
+one 20 s launch each): 62–81 ms per pass once the page was full, 28–37 with the first two
+remembered, 15–31 with the server too. All passes together: 1030, 486, 236 ms, though the
+runs had 38, 36 and 24 passes. Not measured on an Apple TV or in Release.
+
 ## 6. XCTest UI performance tests
 
 `PiraticUITests/PerformanceUITests.swift`.

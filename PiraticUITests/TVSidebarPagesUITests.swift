@@ -110,6 +110,43 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertLessThan(try XCTUnwrap(heights["sidebar"]), try XCTUnwrap(heights["tabBar"]))
   }
 
+  /// The admin's title editor is a page of «Моё»'s parts in a cover: Menu goes from a grid to its
+  /// top row, from there to the list, and only from the list out of the editor.
+  func testTitleEditorMenuGoesBackToItsList() throws {
+    launch(["-PIRATICImagePickerFixture", "YES", "-PIRATICImagePickerSection", "poster"], style: "sidebar")
+    let page = app.collectionViews["piratic.page.title-editor"]
+    XCTAssertTrue(page.waitForExistence(timeout: 30), "no editor")
+    pause(3)
+    let list = "piratic.library.section."
+    func onList() -> Bool { focusedID(in: app)?.hasPrefix(list) == true }
+    shoot("title-editor-1-open")
+    XCTAssertTrue(onList(), "the editor opened on \(focused)")
+    press(.right, 1.5)
+    XCTAssertTrue(focusedID(in: page)?.hasPrefix("piratic.tile.") == true, "Right from the list: \(focused)")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on a poster closed the editor")
+    XCTAssertTrue(onList(), "Menu on a poster: \(focused)")
+    press(.right, 1.5)
+    press(.up, 1.5)
+    XCTAssertTrue(focusedID(in: page)?.hasPrefix("piratic.chip.") == true, "Up from a poster: \(focused)")
+    shoot("title-editor-2-buttons")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on a button closed the editor")
+    XCTAssertTrue(onList(), "Menu on a button: \(focused)")
+    for id in ["details", "ids"] {
+      for _ in 0..<6 where focusedID(in: app) != list + id { press(.down, 1) }
+      XCTAssertEqual(focusedID(in: app), list + id, "the list: \(focused)")
+      press(.select, 1.5)
+      press(.right, 1.5)
+      shoot("title-editor-3-\(id)")
+      XCTAssertFalse(onList(), "\(id): Right stayed on the list")
+      press(.menu, 1.5)
+      XCTAssertEqual(focusedID(in: app), list + id, "\(id): Menu went to \(focused)")
+    }
+    press(.menu, 2)
+    XCTAssertFalse(app.cells[list + "ids"].exists, "Menu on the list left the editor open")
+  }
+
   /// Home, Series and Movies stand as far from the screen's sides under the sidebar as under
   /// the top bar: once 80 pt, not twice (Sasha, 2026-12-27). A guest on real data.
   func testHomeSeriesAndMoviesKeepOneSideMargin() throws {

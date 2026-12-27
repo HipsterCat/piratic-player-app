@@ -1270,6 +1270,10 @@ struct MediaItemHeroView: View {
   var onDownloadFrom: ((String) -> Void)? = nil
   var onMarkUnwatchedInSeason: ((Season) -> Void)? = nil
   var onMarkAllEpisodesWatched: (() -> Void)? = nil
+  /// An answer of the checkmark's menu (Apple TV).
+  var onMarkWatched: ((WatchedMark) -> Void)? = nil
+  /// «Убрать просмотр» in «…» (Apple TV): off the film or the whole series.
+  var onRemoveWatched: (() -> Void)? = nil
   /// TMDB / Kinopoisk title logo when enrichment supplied one.
   var titleLogoURL: URL? = nil
   /// Which logo language the image route asked for (worker `lang` or default ru-first).
@@ -1514,7 +1518,7 @@ struct MediaItemHeroView: View {
 
   /// Films and series both get the checkmark, in progress or not started. It only
   /// disappears once there is nothing left to mark — a finished title reverses through
-  /// Mark as New in More instead.
+  /// «Убрать просмотр» in More instead.
   private var showsWatchedButton: Bool {
     !isWatched
   }
@@ -4939,7 +4943,7 @@ struct MediaItemHeroView: View {
                            isMain: mediaItem.isMainVersion($0))
       }
       : []
-    let context = MediaActionContext(
+    return MediaActionContext(
       playback: playback,
       kind: mediaItem.presentation.kind,
       isSeries: isSeries,
@@ -4967,16 +4971,6 @@ struct MediaItemHeroView: View {
       // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
       bookmarkLeads: isExternalTitle && isUnreleasedTitle && onBookmarkTap != nil
     )
-#if os(tvOS)
-    // The checkmark stays, filled once watched, and a press takes the mark off: leaving
-    // the row dropped focus onto Play (Sasha, 2026-12-16).
-    var tv = context
-    tv.showsMarkWatched = !promote
-    tv.isWatched = isWatched
-    return tv
-#else
-    return context
-#endif
   }
 
   /// iPhone: as soon as the listing names a trailer (its stream comes with the details;
@@ -5755,13 +5749,16 @@ struct MediaItemHeroView: View {
   }
 #endif
 
+#if !os(tvOS)
   private func beginMarkWatched() {
     loadingActions.insert(.markWatched)
   }
+#endif
 
   /// What `moreControl` would list, without building it: an empty «…» is not drawn.
   private var moreMenuHasItems: Bool {
-    // Mark as Unwatched alone is no reason: the row's filled checkmark takes the mark off.
+    // Watched: the checkmark has left the row, and taking the mark off is here.
+    if isWatched { return true }
     if onRate != nil { return true }
     if onBookmarkTap != nil, !isExternalTitle { return true }
     if downloadPhase == .downloaded, onDeleteDownload != nil { return true }
@@ -5850,9 +5847,6 @@ struct MediaItemHeroView: View {
                                    playInApp: whereToWatchPlayInApp, signIn: whereToWatchSignIn,
                                    kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                    openKinoPub: openKinoPub, kinoPubCopy: kinoPubCopy))
-      .onChange(of: isWatched) { _, _ in
-        loadingActions.remove(.markWatched)
-      }
       .onChange(of: isInWatchlist) { _, _ in
         loadingActions.remove(.follow)
       }
@@ -5918,9 +5912,11 @@ struct MediaItemHeroView: View {
         onToggleWatchlist?()
       }
     case .markWatched:
-      button.press = { _ in tvMarkWatched(appearance) { onWatchedToggle() } }
-      if let (season, episode) = mediaItem.primaryEpisode {
-        button.menu = { _ in tvWatchedRows(appearance, season: season, episode: episode) }
+      // No spinner: the mark is on the page at once, and what is next to mark is on the
+      // button already.
+      button.press = { _ in onWatchedToggle() }
+      if mediaItem.primaryEpisode != nil {
+        button.menu = { _ in tvWatchedRows }
       }
     case .shuffle:
       button.press = { source in
@@ -5997,12 +5993,6 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func tvMarkWatched(_ appearance: MediaActionAppearance, _ mark: () -> Void) {
-    guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-    beginMarkWatched()
-    mark()
-  }
-
   private func tvBookmarkRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
     MediaItemTVHeroMenus.bookmarkFolders(
       folders, containing: folderIDsContainingItem, toggle: onFolderToggle,
@@ -6013,34 +6003,22 @@ struct MediaItemHeroView: View {
       flipCheck: flipCheck)
   }
 
-  /// Long press on the checkmark of a series: episode, season, the rest of the season, all.
-  private func tvWatchedRows(_ appearance: MediaActionAppearance, season: Season,
-                             episode: Episode) -> [UIMenuElement] {
-    let episodeText = EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu)
-    var rows: [UIMenuElement] = [
-      MediaItemTVHeroMenus.row("\("Mark Episode Watched".localized) · \(episodeText)", symbol: "checkmark") {
-        tvMarkWatched(appearance) { onWatchedToggle() }
-      }
-    ]
-    if let onSeasonWatchedToggle {
-      let seasonText = SeasonText(season.number).formatted(MediaSurface.contextMenu.textLength)
-      rows.append(MediaItemTVHeroMenus.row("\("Mark Season Watched".localized) · \(seasonText)",
-                                           symbol: "checkmark.circle") {
-        tvMarkWatched(appearance) { onSeasonWatchedToggle(season) }
-      })
+  /// Long press on the checkmark of a series: a question over short answers, no glyphs
+  /// (Sasha, 2026-12-27).
+  private var tvWatchedRows: [UIMenuElement] {
+    let rows = mediaItem.watchedMarks.map { mark in
+      MediaItemTVHeroMenus.row(title(of: mark), symbol: nil) { onMarkWatched?(mark) }
     }
-    if let onMarkUnwatchedInSeason {
-      rows.append(MediaItemTVHeroMenus.row("Mark Unwatched in Season".localized, symbol: "checkmark.circle") {
-        tvMarkWatched(appearance) { onMarkUnwatchedInSeason(season) }
-      })
+    return [MediaItemTVHeroMenus.group("Menu_MarkWatchedQuestion".localized, rows)]
+  }
+
+  private func title(of mark: WatchedMark) -> String {
+    switch mark {
+    case .episode(let number): String(format: "MediaItem_EpisodeLeadNumber".localized, number)
+    case .episodes(let range): String(format: "Library_EpisodeRange".localized, range.lowerBound, range.upperBound)
+    case .season(let season): String(format: "Menu_WholeSeason".localized, seasonLabels[season.id] ?? season.number)
+    case .all(let count): String(format: "Menu_AllEpisodesCount".localized, count)
     }
-    if let onMarkAllEpisodesWatched {
-      rows.append(MediaItemTVHeroMenus.row("Mark All Episodes Watched".localized,
-                                           symbol: "checkmark.circle.fill") {
-        tvMarkWatched(appearance) { onMarkAllEpisodesWatched() }
-      })
-    }
-    return rows
   }
 
   /// No «Browse My Watchlist» or «Remove from Recently Watched» here: nobody does either
@@ -6052,7 +6030,9 @@ struct MediaItemHeroView: View {
     }
     if isWatched {
       rows.append(MediaItemTVHeroMenus.row("Menu_MarkUnwatched".localized,
-                                           symbol: MediaCardContextMenus.unwatchedGlyph, onWatchedToggle))
+                                           symbol: MediaCardContextMenus.unwatchedGlyph) {
+        onRemoveWatched?()
+      })
     }
     if onBookmarkTap != nil, !isExternalTitle {
       // The folders the Bookmarks circle does not open on a press (Safari's «Add Bookmark to…»).
@@ -6872,7 +6852,7 @@ private struct ScoresTwoLines: Layout {
   /// Two lines beside the people, one closing the playback line.
   var lineCount = 2
 
-  private struct Plan {
+  fileprivate struct Plan {
     var lineHeight: CGFloat = 0
     var lines: [[(index: Int, size: CGSize)]] = [[], []]
     var hidden: [Int] = []
@@ -6880,51 +6860,81 @@ private struct ScoresTwoLines: Layout {
     var parked: [Int] = []
   }
 
+  /// What the plan reads of a subview, read once: the drop loop tries line after line, and
+  /// asking the subviews each time was the largest part of our own work in the pass that
+  /// opens a title page (154 of 2570 ms over eight opens, 2026-12-27).
+  fileprivate struct Mark {
+    let size: CGSize
+    let onSecondLine: Bool
+    let dropPriority: Double?
+  }
+
+  struct Cache {
+    fileprivate var marks: [Mark]?
+    fileprivate var plans: [CGFloat: Plan] = [:]
+  }
+
+  func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+  func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+  private func plan(_ subviews: Subviews, width: CGFloat, cache: inout Cache) -> Plan {
+    if let known = cache.plans[width] { return known }
+    let marks = cache.marks ?? subviews.map {
+      Mark(size: $0.sizeThatFits(.unspecified), onSecondLine: $0[ScoreOnSecondLine.self],
+           dropPriority: $0[ScoreDropPriority.self])
+    }
+    cache.marks = marks
+    let plan = plan(marks, width: width)
+    cache.plans[width] = plan
+    return plan
+  }
+
   /// Without the «ВСЕ» first; only when something is left out does it come, and then
   /// it keeps its place (Sasha, 2026-12-02: «когда действительно не все»).
-  private func plan(_ subviews: Subviews, width: CGFloat) -> Plan {
-    let indicators = Set(subviews.indices.dropFirst().filter { subviews[$0][ScoreOnSecondLine.self] })
-    var plan = dropping(subviews, width: width, skipping: indicators)
+  private func plan(_ marks: [Mark], width: CGFloat) -> Plan {
+    let indicators = Set(marks.indices.dropFirst().filter { marks[$0].onSecondLine })
+    var plan = dropping(marks, width: width, skipping: indicators)
     if plan.hidden.isEmpty || indicators.isEmpty {
       plan.parked = Array(indicators)
       return plan
     }
-    plan = dropping(subviews, width: width, skipping: [])
+    plan = dropping(marks, width: width, skipping: [])
     return plan
   }
 
-  private func dropping(_ subviews: Subviews, width: CGFloat, skipping: Set<Int>) -> Plan {
+  private func dropping(_ marks: [Mark], width: CGFloat, skipping: Set<Int>) -> Plan {
     var dropped: [Int] = []
-    var plan = greedy(subviews, width: width, skipping: skipping)
+    var plan = greedy(marks, width: width, skipping: skipping)
     while !plan.hidden.isEmpty {
-      let candidates = subviews.indices.dropFirst().filter {
-        !skipping.contains($0) && !dropped.contains($0) && subviews[$0][ScoreDropPriority.self] != nil
+      let candidates = marks.indices.dropFirst().filter {
+        !skipping.contains($0) && !dropped.contains($0) && marks[$0].dropPriority != nil
       }
       guard let next = candidates.max(by: {
-        (subviews[$0][ScoreDropPriority.self] ?? 0, $0) < (subviews[$1][ScoreDropPriority.self] ?? 0, $1)
+        (marks[$0].dropPriority ?? 0, $0) < (marks[$1].dropPriority ?? 0, $1)
       }) else { break }
       dropped.append(next)
-      plan = greedy(subviews, width: width, skipping: skipping.union(dropped))
+      plan = greedy(marks, width: width, skipping: skipping.union(dropped))
     }
     plan.hidden += dropped
     return plan
   }
 
-  private func greedy(_ subviews: Subviews, width: CGFloat, skipping: Set<Int>) -> Plan {
+  private func greedy(_ marks: [Mark], width: CGFloat, skipping: Set<Int>) -> Plan {
     var plan = Plan()
-    guard let strut = subviews.first else { return plan }
-    plan.lineHeight = strut.sizeThatFits(.unspecified).height
+    guard let strut = marks.first else { return plan }
+    plan.lineHeight = strut.size.height
     var line = 0
     var x: CGFloat = 0
-    for index in subviews.indices.dropFirst() where !skipping.contains(index) {
-      let size = subviews[index].sizeThatFits(.unspecified)
+    for index in marks.indices.dropFirst() where !skipping.contains(index) {
+      let size = marks[index].size
       // Only what is there from the first frame (IMDb, Kinopoisk, the views): the «ВСЕ»
       // capsule and the later marks are taller, and the lines grew when they came,
       // moving the people above (Sasha, 2026-12-02: «прыгает из-за все»).
-      if !subviews[index][ScoreOnSecondLine.self], subviews[index][ScoreDropPriority.self] == nil {
+      if !marks[index].onSecondLine, marks[index].dropPriority == nil {
         plan.lineHeight = max(plan.lineHeight, size.height)
       }
-      if lineCount > 1, subviews[index][ScoreOnSecondLine.self], line == 0 {
+      if lineCount > 1, marks[index].onSecondLine, line == 0 {
         line = 1
         x = 0
       }
@@ -6947,9 +6957,9 @@ private struct ScoresTwoLines: Layout {
     line.reduce(0) { $0 + $1.size.width } + spacing * CGFloat(max(line.count - 1, 0))
   }
 
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
     let width = proposal.width ?? .infinity
-    let plan = plan(subviews, width: width)
+    let plan = plan(subviews, width: width, cache: &cache)
     let widest = plan.lines.map(lineWidth).max() ?? 0
     if reportsOverflow, !plan.hidden.isEmpty { return CGSize(width: proposal.width ?? widest, height: 0) }
     // One line closing the playback line: only as wide as what it shows.
@@ -6957,8 +6967,8 @@ private struct ScoresTwoLines: Layout {
     return CGSize(width: proposal.width ?? widest, height: plan.lineHeight * 2 + lineSpacing)
   }
 
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    let plan = plan(subviews, width: bounds.width)
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+    let plan = plan(subviews, width: bounds.width, cache: &cache)
     if let strut = subviews.first {
       strut.place(at: bounds.origin, proposal: .unspecified)
     }

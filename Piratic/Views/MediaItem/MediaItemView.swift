@@ -280,14 +280,12 @@ struct MediaItemView: View {
 #endif
   @EnvironmentObject var authState: AuthState
   @Environment(\.appContext) private var appContext
-  /// The Change Images sheet, while open.
-  @State private var imagePickerTarget: TitleImagePickerTarget?
-  /// The Title IDs form, while open.
+  /// The admin's title editor, while open.
+  @State private var editorTarget: TitleImagePickerTarget?
   /// «Оценить» was pressed: what for.
   @State private var ratingTarget: RatingTarget?
   /// The viewer's server gave no stream, and another player here can open its file.
   @State private var serverFailure: ServerPlayFailure?
-  @State private var idsTarget: TitleImagePickerTarget?
   /// The title's trailers and the hand choice, for the admin «Trailer ›» menu.
   @State private var trailerOptions: TrailerOptions?
   /// Bumped after a trailer was chosen: the hero asks the worker again.
@@ -729,11 +727,16 @@ struct MediaItemView: View {
   /// `body`'s second part: sheets, loading and the page's appear/disappear work.
   private var pageWithSheets: some View {
     pageScaffold
-      .sheet(item: $imagePickerTarget) { target in
-        TitleImagePickerSheet(target: target,
-                              images: appContext.metadataService.images,
-                              onSaved: { await itemModel.resetLocalCache() },
-                              initialKind: TitleImagePickerSheet.launchKind ?? .logo)
+      .titleEditor(item: $editorTarget) { target in
+        TitleEditorModel(target: target,
+                         images: appContext.metadataService.images,
+                         ids: TitleIDsModel(
+                          target: target,
+                          images: appContext.metadataService.images,
+                          knownIDs: knownTitleIDs,
+                          knownKind: (itemModel.external?.isSeries ?? itemModel.hero.mediaItem.isSeries) ? "show" : "movie",
+                          findCandidates: { await itemModel.titleIDCandidates() }),
+                         onSaved: { await itemModel.resetLocalCache() })
       }
 #if !os(tvOS)
       .sheet(isPresented: $showsDownloadSheet) {
@@ -742,28 +745,18 @@ struct MediaItemView: View {
       }
 #endif
       .sheet(item: $ratingTarget) { ratingSheet($0) }
-      .sheet(item: $idsTarget) { target in
-        TitleIDsSheet(target: target,
-                      images: appContext.metadataService.images,
-                      knownIDs: knownTitleIDs,
-                      knownKind: (itemModel.external?.isSeries ?? itemModel.hero.mediaItem.isSeries) ? "show" : "movie",
-                      findCandidates: { await itemModel.titleIDCandidates() },
-                      onSaved: { await itemModel.resetLocalCache() })
-      }
 #if DEBUG
-      // `-PIRATICOpenItem <id> -PIRATICOpenImagePicker logo|backdrop|ids`: screenshots of
-      // the Change Images sheet with the live worker catalog, or of the Title IDs form.
+      // `-PIRATICOpenItem <id> -PIRATICOpenImagePicker logo|backdrop|ids|details`: screenshots
+      // of the title editor's section with the live worker's answers.
       .onChange(of: itemModel.hero.itemLoaded, initial: true) { _, loaded in
-        guard loaded, imagePickerTarget == nil, idsTarget == nil, ratingTarget == nil else { return }
+        guard loaded, editorTarget == nil, ratingTarget == nil else { return }
         // `-PIRATICOpenRating title` (`season`, `episode`: the rail's own): its screenshots.
         if UserDefaults.standard.string(forKey: "PIRATICOpenRating") == "title" { rateAction?() }
         // `-PIRATICOpenDownloadSheet YES`: a series' Download sheet, for its screenshots.
         if UserDefaults.standard.bool(forKey: "PIRATICOpenDownloadSheet") {
           downloadPressed()
-        } else if UserDefaults.standard.string(forKey: "PIRATICOpenImagePicker") == "ids" {
-          imageAdminActions?.onEditIDs()
-        } else if TitleImagePickerSheet.launchKind != nil {
-          imageAdminActions?.onChangeImages()
+        } else if TitleEditorSection.launch != nil {
+          imageAdminActions?.onEdit()
         }
       }
 #endif
@@ -906,18 +899,19 @@ struct MediaItemView: View {
     return ids.merging(metadata.wikidataExternalIDs) { known, _ in known }
   }
 
-  /// Change Images and the worker's maintenance actions, for an admin with a token.
+  /// The title editor and the worker's maintenance actions, for an admin with a token.
   private var imageAdminActions: TitleImageAdminActions? {
     guard paintsPage else { return nil }
     let item = itemModel.hero.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
-                                        title: item.displayTitle, kinopoisk: item.kinopoisk)
+                                        title: item.displayTitle, section: TitleEditorSection.launch,
+                                        kinopoisk: item.kinopoisk,
+                                        overview: item.id > 0 ? itemModel.handTexts.source(of: item).plot : nil)
     return TitleImageAdminActions.make(
       target: target,
       kinopoisk: item.kinopoisk,
       images: appContext.metadataService.images,
-      onChangeImages: { imagePickerTarget = target },
-      onEditIDs: { idsTarget = target },
+      onEdit: { editorTarget = target },
       onArtworkChanged: { await itemModel.resetLocalCache() },
       report: { itemModel.hero.hudToast = $0 },
       trailers: trailerOptions,
@@ -1479,6 +1473,8 @@ struct MediaItemView: View {
                             onDownloadFrom: { itemModel.startCurrentDownload(from: $0) },
                             onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
                             onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
+                            onMarkWatched: { itemModel.markWatched($0) },
+                            onRemoveWatched: { itemModel.removeWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
                             titleLogoRequestKind: itemModel.heroLogoRequestKind,
                             titlePartnerLine: itemModel.heroTitlePartnerLine,

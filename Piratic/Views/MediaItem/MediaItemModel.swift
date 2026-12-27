@@ -174,6 +174,9 @@ final class MediaItemModel: PlaybackTitle {
     resolver.cancel()
   }
 
+  /// The whole-series mark on its way (`setAllEpisodesWatched`).
+  @ObservationIgnored private var watchedBatch: Task<Void, Never>?
+
   /// Something the viewer asked for: watched, follow, a vote, a folder, a download. Not a
   /// page load — it holds the model and runs to its end after a reload or Back, or the
   /// change shown at once would be rolled back unsent.
@@ -213,7 +216,7 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.mediaItem }
     set {
       let oldValue = hero.mediaItem
-      hero.mediaItem = newValue
+      hero.mediaItem = handTexts.over(newValue)
       noteMediaItemChanged(from: oldValue)
     }
   }
@@ -478,7 +481,7 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.externalMetadata }
     set {
       let oldValue = hero.externalMetadata
-      hero.externalMetadata = newValue
+      hero.externalMetadata = handTexts.over(newValue)
       noteExternalMetadataChanged(from: oldValue)
     }
   }
@@ -501,6 +504,22 @@ final class MediaItemModel: PlaybackTitle {
     }
   }
 
+  /// What an admin wrote by hand for the title, over what its sources say.
+  @ObservationIgnored
+  private(set) var handTexts = TitleHandTexts()
+
+  /// The title's hand-written texts came, changed or went: the page takes them, or its sources' again.
+  private func takeHandTexts(_ texts: CatalogTitle.Texts) {
+    guard texts != handTexts.edits else { return }
+    let item = handTexts.source(of: mediaItem), metadata = handTexts.source(of: externalMetadata)
+    handTexts = TitleHandTexts(edits: texts)
+    if handTexts.over(item) != mediaItem { mediaItem = item }
+    let edited = handTexts.over(metadata)
+    if edited.tagline != externalMetadata.tagline || edited.handWrittenOverview != externalMetadata.handWrittenOverview {
+      externalMetadata = metadata
+    }
+  }
+
   private func loadCatalogIDs(generation: Int) async {
     guard let lookup = metadataService.catalogTitles else { return }
     let title: CatalogTitle?
@@ -511,6 +530,12 @@ final class MediaItemModel: PlaybackTitle {
     }
     // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
     guard generation == metadataLoadGeneration, let title else { return }
+    let hadHandTitle = handTexts.edits.title != nil
+    takeHandTexts(title.edits[MediaLanguage.current.rawValue] ?? CatalogTitle.Texts())
+    // A card comes from its list already under the hand-written name: what it was is the worker's to say.
+    if hadHandTitle, handTexts.edits.title == nil, MediaLanguage.current == .ru, let name = title.title?.ru {
+      mediaItem = mediaItem.named(russian: name)
+    }
     // The table reads a rejected score's page, whatever «Где смотреть» is set to.
     await metadataService.whereToWatch?.refreshServices()
     guard generation == metadataLoadGeneration else { return }
@@ -2597,6 +2622,7 @@ final class MediaItemModel: PlaybackTitle {
     var copy = TitlePageCopy(context: memoryContext, metadata: externalMetadata)
     if let recentPartsKeptAt { copy.keptAt = recentPartsKeptAt }
     copy.catalogIDs = catalogIDs
+    copy.handTexts = handTexts
     copy.catalogRejected = catalogRejected
     copy.officialEpisodes = officialEpisodes
     copy.officialSeasons = loadedOfficialSeasonNumbers
@@ -2762,6 +2788,8 @@ final class MediaItemModel: PlaybackTitle {
       return
     }
     opensOnKnownPage = true
+    handTexts = copy.handTexts
+    mediaItem = hero.mediaItem
     catalogIDs = copy.catalogIDs
     catalogRejected = copy.catalogRejected
     if let external {
@@ -3592,7 +3620,7 @@ final class MediaItemModel: PlaybackTitle {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta),
                              scores: ExternalTitle.CardScores(mediaItem))
-    if item != mediaItem { mediaItem = item }
+    if handTexts.over(item) != mediaItem { mediaItem = item }
     if external.isSeries {
       let seasons = ExternalTitle.seasons(meta.seasonSummaries)
       if seasons != externalSeasons { externalSeasons = seasons }
@@ -5531,22 +5559,121 @@ final class MediaItemModel: PlaybackTitle {
     toggleWatched(season: season)
   }
 
-  func markAllEpisodesWatched() {
-    guard let seasons = mediaItem.seasons else { return }
-    for season in seasons where season.episodes.contains(where: { !$0.isWatched }) {
-      toggleWatched(season: season)
+  func markAllEpisodesWatched() { setAllEpisodesWatched(true) }
+
+  /// An answer of the checkmark's menu on Apple TV.
+  func markWatched(_ mark: WatchedMark) {
+    guard let (season, episode) = mediaItem.primaryEpisode else { return }
+    switch mark {
+    case .episode: toggleWatched(episode: episode, season: season)
+    case .episodes(let range): markWatched(upTo: episode, in: season, only: range)
+    case .season(let season): markUnwatchedInSeason(season)
+    case .all: markAllEpisodesWatched()
     }
+  }
+
+  /// «Убрать просмотр» of a watched title: a series loses the mark on every episode, not on
+  /// the one Play would replay.
+  func removeWatched() {
+    if !isExternal, mediaItem.isSeries { setAllEpisodesWatched(false) } else { toggleWatched() }
+  }
+
+  /// Every episode at once, with one refetch at the end: season by season, each refetch
+  /// brought back the old marks of the seasons still on their way.
+  private func setAllEpisodesWatched(_ watched: Bool) {
+    guard !isExternal, let seasons = mediaItem.seasons else { return }
+    // Episodes not out yet are no reason to touch a season: its bulk toggle flips it to the
+    // opposite of what it mostly is.
+    let changing = seasons.filter { $0.episodes.contains { $0.isOnService && $0.isWatched != watched } }
+    guard let lastSeason = changing.max(by: { $0.number < $1.number }) else { return }
+    let all = changing.flatMap(\.episodes)
+    let previous = Dictionary(all.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first })
+    setWatched(previous.mapValues { _ in watched ? 1 : 0 })
+    presentWatchedHud(nowWatched: watched)
+    var finish: LocalFinish?
+    if watched, let last = lastSeason.episodes.filter(\.isOnService).max(by: { $0.number < $1.number }) {
+      finish = recordLocalFinished(season: lastSeason.number, episode: last.number, durationSeconds: last.duration)
+    }
+    // In turn: a toggle flips what the one before it left.
+    let earlier = watchedBatch
+    watchedBatch = runUserAction { model in
+      await earlier?.value
+      var landed: Set<Int> = []
+      do {
+        for season in changing {
+          _ = try await model.actionsService.toggleWatching(id: model.mediaItemId, video: nil, season: season.number)
+          landed.insert(season.id)
+          model.seasonMarkLanded(season, watched: watched)
+          // Play heads that would bring the old state back (`toggleWatched(season:)`).
+          for episode in season.episodes
+          where watched ? episode.watchProgress.resumeFraction != nil : episode.isWatchedToEnd {
+            try await model.actionsService.markWatch(id: model.mediaItemId, time: watched ? episode.duration : 0,
+                                                     video: episode.number, season: season.number)
+          }
+        }
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
+        try await model.refreshWatchedMarks()
+      } catch {
+        // Some seasons may have landed: Кинопаб's own flags, or without them the old ones of
+        // the seasons that did not, so that the mark can be tried again.
+        if landed.count < changing.count { model.revertLocalFinish(finish) }
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
+        do { try await model.refreshWatchedMarks() } catch {
+          let missed = changing.filter { !landed.contains($0.id) }.flatMap(\.episodes)
+          model.setWatched(Dictionary(missed.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first }))
+          // The places mid-way too: the mark moved them to the end.
+          let restore: (inout MediaItem) -> Void = { item in
+            for one in missed { item.updateEpisode(id: one.id) { $0.watching = one.watching } }
+          }
+          var item = model.mediaItem
+          restore(&item)
+          model.mediaItem = item
+          AppContext.shared.localProgressStore.updateSnapshot(for: model.mediaItemId, restore)
+          model.isWatched = item.playbackAction == .playAgain
+        }
+        model.errorHandler.setError(error)
+      }
+    }
+  }
+
+  /// Кинопаб took a season's mark: the viewer's servers and what the device keeps follow,
+  /// whatever becomes of the other seasons.
+  private func seasonMarkLanded(_ season: Season, watched: Bool) {
+    markOnServers(watched: watched, episodes: season.episodes.map { (season.number, $0.number) })
+    libraryState.followBulkMark(season.episodes.map {
+      .episode(mediaItemId, season: season.number, number: $0.number)
+    }, watched)
+    guard !watched else { return }
+    for episode in season.episodes where episode.isWatched {
+      AppContext.shared.localProgressStore.recordUnwatched(
+        mediaId: mediaItemId, duration: Double(max(episode.duration, 1)),
+        season: season.number, episode: episode.number)
+    }
+  }
+
+  private func refreshWatchedMarks() async throws {
+    var refreshed = try await itemsService.fetchDetails(for: "\(mediaItemId)").item
+    refreshed.stampSeasons()
+    mediaItem = refreshed
+    AppContext.shared.localProgressStore.cacheItem(refreshed)
+    isWatched = mediaItem.playbackAction == .playAgain
   }
 
   /// «Все серии до»: every episode up to this one, earlier seasons too, marked watched
   /// (Sasha's menu glossary, 2026-12-06). Earlier seasons take the API's bulk toggle, which
   /// completes a part-watched season; this season goes episode by episode, since the bulk
   /// one would mark the episodes after this one too.
-  func markWatched(upTo episode: Episode, in season: Season) {
+  /// `range`: those of this season only, the ones that are out («1–14 серии»).
+  func markWatched(upTo episode: Episode, in season: Season, only range: ClosedRange<Int>? = nil) {
     guard !isExternal, let seasons = mediaItem.seasons else { return }
-    let earlier = seasons.filter { $0.number < season.number && $0.episodes.contains { !$0.isWatched } }
+    let earlier = range != nil ? [] : seasons.filter { $0.number < season.number && $0.episodes.contains { !$0.isWatched } }
     let current = seasons.first { $0.id == season.id }?.episodes
-      .filter { $0.number <= episode.number && !$0.showsWatched } ?? []
+      .filter { one in
+        guard one.number <= episode.number, !one.showsWatched else { return false }
+        return range.map { $0.contains(one.number) && one.isOnService } ?? true
+      } ?? []
     guard !earlier.isEmpty || !current.isEmpty else { return }
     let marked = earlier.flatMap(\.episodes) + current
     let previous = Dictionary(marked.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first })
@@ -6202,6 +6329,7 @@ struct TitlePageCopy {
   let metadata: TitleMetadata
   var keptAt = Date()
   var catalogIDs: [String: String] = [:]
+  var handTexts = TitleHandTexts()
   var catalogRejected: Set<String> = []
   var officialEpisodes: [EpisodeSchedule] = []
   var officialSeasons = Set<Int>()

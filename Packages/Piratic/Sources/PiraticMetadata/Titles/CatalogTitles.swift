@@ -14,6 +14,19 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     public let original: String?
   }
 
+  /// Texts of a title in one language; a field that is absent is not set.
+  public struct Texts: Hashable, Sendable, Codable {
+    public var title: String?
+    public var tagline: String?
+    public var overview: String?
+
+    public init(title: String? = nil, tagline: String? = nil, overview: String? = nil) {
+      self.title = title
+      self.tagline = tagline
+      self.overview = overview
+    }
+  }
+
   /// The id it was asked by, `tmdb:movie/603`.
   public let query: String
   /// `movie` / `show`.
@@ -31,6 +44,8 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
   public var ids: [String: String] = [:]
   /// Keys a person rejected for this title, `source:value`.
   public var rejected: Set<String> = []
+  /// What an admin wrote by hand, by language (`ru`, `en`): it stands over every source's text.
+  public var edits: [String: Texts] = [:]
 
   public init(query: String, kind: String? = nil, type: String? = nil, title: Name? = nil, year: Int? = nil,
               genres: [String] = [], ratings: [String: Rating] = [:], kinopubIDs: [Int]) {
@@ -44,7 +59,7 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     self.kinopubIDs = kinopubIDs
   }
 
-  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch, ids, rejected }
+  enum CodingKeys: String, CodingKey { case query, kind, type, title, year, genres, ratings, watch, ids, rejected, edits }
 
   struct Rejected: Decodable {
     let source: String
@@ -81,6 +96,7 @@ public struct CatalogTitle: Hashable, Sendable, Decodable {
     let raw = (try? c.decodeIfPresent([String: IDValue].self, forKey: .ids)) ?? [:]
     ids = raw.compactMapValues { $0.text.isEmpty ? nil : $0.text }
     rejected = Set(((try? c.decodeIfPresent([Rejected].self, forKey: .rejected)) ?? []).map { "\($0.source):\($0.value)" })
+    edits = (try? c.decodeIfPresent([String: Texts].self, forKey: .edits)) ?? [:]
   }
 }
 
@@ -278,6 +294,12 @@ public final class CatalogTitlesClient: Sendable {
   public func forget(kinopub id: Int, tmdbKey: String?) async {
     await cache.remove(key: "v1/title/any/kinopub:\(id)")
     if let tmdbKey { await cache.remove(key: "v1/title/tmdb/\(tmdbKey)") }
+  }
+
+  /// Drops every kept answer that names titles: after an admin renamed one, a page of a shelf
+  /// kept with ninety-nine others would bring the old name back for six hours.
+  public func forgetNames() async {
+    await cache.remove(prefixes: ["v1/title/", "v2/titles/"])
   }
 
   /// Which of TMDB's trending lists: everything, films only, series only.

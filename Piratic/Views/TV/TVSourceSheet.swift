@@ -268,6 +268,18 @@ extension View {
     self
 #endif
   }
+
+  /// A field's name as its section's header: on Apple TV in the colour of text. The header's own
+  /// grey is hard to read from a sofa, and `.primary` there is only a shade of that grey.
+  @ViewBuilder
+  func tvFieldName() -> some View {
+#if os(tvOS)
+    foregroundStyle(Color.primary)
+      .textCase(nil)
+#else
+    self
+#endif
+  }
 }
 
 // MARK: - Playlist

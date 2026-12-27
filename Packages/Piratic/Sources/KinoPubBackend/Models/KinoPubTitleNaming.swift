@@ -30,6 +30,15 @@ public extension MediaItem {
   }
 }
 
+public extension MediaItem {
+  /// Under a name an admin wrote by hand: taken as it is, with the original name kept.
+  func handNamed(_ name: String) -> MediaItem {
+    let original = originalTitle
+    return titled(original.isEmpty || original == name || !title.contains(KinoPubBilingualTitle.catalogSeparator)
+                  ? name : name + KinoPubBilingualTitle.catalogSeparator + original)
+  }
+}
+
 public extension WatchingItem {
   func named(russian: String?) -> WatchingItem {
     var copy = self

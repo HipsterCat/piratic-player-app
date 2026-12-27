@@ -30,7 +30,7 @@ public struct MediaItem: Codable, Hashable, Sendable {
   public let duration: Duration
   public let langs: Int
   public let quality: Int
-  public let plot: String
+  public var plot: String
   public let imdb: Int?
   public let imdbRating: Double?
   public let imdbVotes: Int?

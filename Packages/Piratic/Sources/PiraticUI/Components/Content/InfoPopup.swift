@@ -215,6 +215,14 @@ public struct InfoPopupView<Content: View>: View {
   /// grey behind the whole sheet (Sasha 2026-12-20, «Где смотреть»: «мб даже фон другой у
   /// попапа»). The Mac panel keeps the window colour, as System Settings does.
   let grouped: Bool
+  /// The content opens with its own heading (a title's name), so tvOS, whose panel has no
+  /// bar, draws no `title` over it: both came out the same size (Sasha, 2026-12-27).
+  let contentHasHeading: Bool
+  /// tvOS: the content has focus stops of its own (pictures to open, `infoPopupStop()` on the
+  /// text between them), so the text is no single stop, and it grows while it is up: the
+  /// panel hangs from the top instead of re-centring, and its scroll view stays the same one,
+  /// or a late answer would drop the focus and close an open picture.
+  let contentHasStops: Bool
   let content: () -> Content
 #if os(iOS) || os(visionOS)
   private let showsToolbarTitle: Bool
@@ -229,6 +237,7 @@ public struct InfoPopupView<Content: View>: View {
   @FocusState private var confirmFocused: Bool
   @State private var scrollPosition = ScrollPosition(edge: .top)
   @State private var scrollGeometry = ScrollPage.Geometry()
+  @State private var textHeight: CGFloat?
 #endif
 #if !os(tvOS)
   @Environment(\.colorScheme) private var colorScheme
@@ -247,9 +256,13 @@ public struct InfoPopupView<Content: View>: View {
     menu: AnyView? = nil,
     pageLink: InfoPopupPageLink? = nil,
     grouped: Bool = false,
+    contentHasHeading: Bool = false,
+    contentHasStops: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.menu = menu
+    self.contentHasHeading = contentHasHeading
+    self.contentHasStops = contentHasStops
     self.pageLink = pageLink
     self.grouped = grouped
     self.title = title
@@ -272,15 +285,8 @@ public struct InfoPopupView<Content: View>: View {
       Color.black.opacity(InfoPopupMetrics.scrimOpacity)
         .ignoresSafeArea()
       VStack(spacing: 0) {
-        if let header {
-          // Above the text, not in it: its own focus stop that stays put while the text
-          // pages under it.
-          header
-            .frame(maxWidth: .infinity)
-            .padding(.top, InfoPopupMetrics.padding)
-            .focusSection()
-        }
-        scrollingText
+        // No `header` here: Apple TV has no switches over a popup (Sasha, 2026-12-27).
+        if contentHasStops { stoppingText } else { scrollingText }
         if let confirmTitle {
           Button(action: close) { confirmTitle }
             .focused($confirmFocused)
@@ -303,15 +309,15 @@ public struct InfoPopupView<Content: View>: View {
           .allowsHitTesting(false)
       }
       .padding(60)
-      // With tabs the panel hangs from the top: re-centred at each tab's height, the
-      // segments jumped under the focused one.
-      .frame(maxHeight: .infinity, alignment: header == nil ? .center : .top)
+      .frame(maxHeight: .infinity, alignment: contentHasStops ? .top : .center)
       .defaultFocus($confirmFocused, confirmTitle != nil, priority: .userInitiated)
       // One focus stop — the button, or the text when there is none — so Up and Down
       // have nowhere to move focus and page the text instead. With the text as a second
       // stop, Down from it jumped straight back to the button and nothing ever scrolled.
+      // Text with stops of its own is scrolled by the focus engine: the command comes with
+      // every press, moved focus or not, and paging on top took the focused frame off screen.
       .onMoveCommand { direction in
-        guard let target = ScrollPage.target(of: scrollGeometry, direction: direction) else { return }
+        guard !contentHasStops, let target = ScrollPage.target(of: scrollGeometry, direction: direction) else { return }
         withAnimation(.easeInOut(duration: 0.3)) { scrollPosition.scrollTo(y: target) }
       }
     }
@@ -699,14 +705,7 @@ public struct InfoPopupView<Content: View>: View {
         }
 #endif
 #if os(tvOS)
-        // Lines fade at the edges rather than being cut by them — the padding is the fade.
-        .mask {
-          LinearGradient(stops: [.init(color: .clear, location: 0),
-                                 .init(color: .black, location: 0.05),
-                                 .init(color: .black, location: 0.92),
-                                 .init(color: .clear, location: 1)],
-                         startPoint: .top, endPoint: .bottom)
-        }
+        .mask { edgeMask }
 #endif
     }
 #if os(tvOS)
@@ -716,10 +715,33 @@ public struct InfoPopupView<Content: View>: View {
 #endif
   }
 
+#if os(tvOS)
+  /// The text with focus stops in it: the focus engine scrolls from one to the next, so a
+  /// stop has to fit the panel.
+  private var stoppingText: some View {
+    ScrollView(.vertical) {
+      text.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+    }
+    .frame(maxHeight: textHeight)
+    .mask { edgeMask }
+    // A row runs to the panel's edges: cut by its corners, not square past them.
+    .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.cornerRadius, style: .continuous))
+  }
+
+  /// Lines fade at the edges rather than being cut by them — the padding is the fade.
+  private var edgeMask: LinearGradient {
+    LinearGradient(stops: [.init(color: .clear, location: 0),
+                           .init(color: .black, location: 0.05),
+                           .init(color: .black, location: 0.92),
+                           .init(color: .clear, location: 1)],
+                   startPoint: .top, endPoint: .bottom)
+  }
+#endif
+
   private var text: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
 #if os(tvOS)
-      if header == nil {
+      if !contentHasHeading {
       VStack(alignment: .leading, spacing: 8) {
         title
           .font(InfoPopupMetrics.titleFont)
@@ -869,12 +891,24 @@ public extension View {
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
     header: AnyView? = nil,
+    contentHasHeading: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               header: header, refreshKey: 0,
+                               header: header, contentHasHeading: contentHasHeading, refreshKey: 0,
                                popupContent: content))
+  }
+
+  /// A piece of text the remote can stop on in a popup with `contentHasStops`: nothing is
+  /// drawn, it only lets the popup scroll to it. Not taller than the panel. Nothing on the other platforms.
+  @ViewBuilder
+  func infoPopupStop() -> some View {
+#if os(tvOS)
+    focusable()
+#else
+    self
+#endif
   }
 
   /// The same popup, for content that changes while it is up: `refreshKey` is what the
@@ -888,12 +922,16 @@ public extension View {
     header: AnyView? = nil,
     menu: AnyView? = nil,
     grouped: Bool = false,
+    contentHasHeading: Bool = false,
+    contentHasStops: Bool = false,
     refreshKey: Key,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               header: header, menu: menu, grouped: grouped, refreshKey: refreshKey,
+                               header: header, menu: menu, grouped: grouped,
+                               contentHasHeading: contentHasHeading, contentHasStops: contentHasStops,
+                               refreshKey: refreshKey,
                                popupContent: content))
   }
 
@@ -951,6 +989,10 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   var menu: AnyView? = nil
   /// A grouped form's background (`InfoPopupView.grouped`).
   var grouped = false
+  /// `InfoPopupView.contentHasHeading`.
+  var contentHasHeading = false
+  /// `InfoPopupView.contentHasStops`.
+  var contentHasStops = false
   /// What the content is drawn from, when it changes while the popup is up (an episode's
   /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
   /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
@@ -1027,6 +1069,8 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
                   header: header,
                   menu: menu,
                   grouped: grouped,
+                  contentHasHeading: contentHasHeading,
+                  contentHasStops: contentHasStops,
                   content: popupContent)
       .pageColorScheme()
   }
