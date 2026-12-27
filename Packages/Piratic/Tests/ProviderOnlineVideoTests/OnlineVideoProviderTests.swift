@@ -19,7 +19,7 @@ final class OnlineVideoProviderTests: XCTestCase {
       stream: { video in
         guard case .vk(_, let id) = video else { return nil }
         return OnlineStream(url: URL(string: "https://vk.example/\(id)")!, isHLS: true, lines: 1080,
-                            headers: OnlineVideoClient.vkHeaders, file: nil)
+                            headers: OnlineVideoClient.vkHeaders, files: [])
       },
       answers: { _ in answers }))
   }

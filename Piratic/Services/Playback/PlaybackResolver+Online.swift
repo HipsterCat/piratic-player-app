@@ -114,8 +114,8 @@ extension PlaybackResolver {
     return await onlinePlay(video)
   }
 
-  /// VK's own MP4 of the film or the episode, for a download.
-  func vkFile(season: Int?, episode: Int?) async -> SourceDownloads.Stream? {
+  /// VK's own MP4 of the film or the episode, for a download in the quality chosen for them.
+  func vkFile(season: Int?, episode: Int?, maxLines: Int?) async -> SourceDownloads.Stream? {
     guard let base = Self.workerBase, Self.piraticAppKey != nil else { return nil }
     var video: OnlineVideo?
     if let season, let episode {
@@ -130,8 +130,8 @@ extension PlaybackResolver {
           .video(on: .vk)
       }
     }
-    guard let video, let stream = try? await Self.onlineProvider(.vk).open(video), let file = stream.file else { return nil }
-    return .init(url: file, isHLS: false, lines: stream.lines, headers: stream.headers)
+    guard let video, let stream = try? await Self.onlineProvider(.vk).open(video), let file = stream.file(upTo: maxLines) else { return nil }
+    return .init(url: file.url, isHLS: false, lines: file.lines, headers: stream.headers)
   }
 
   private static func onlineProvider(_ service: OnlineVideoProvider.Service, checksStream: Bool = false) -> OnlineVideoProvider {
@@ -220,10 +220,10 @@ struct OnlinePlaybackSource: PlaybackSource {
                            in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
     switch service {
     case .vk:
-      guard let file = await resolver.vkFile(season: season, episode: episode) else { return .failed(nil) }
+      guard let file = await resolver.vkFile(season: season, episode: episode, maxLines: maxLines) else { return .failed(nil) }
       return .found(await PlaybackResolver.measured(file))
     case .rutube:
-      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode)
+      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode, maxLines: maxLines)
     }
   }
 

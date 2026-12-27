@@ -123,7 +123,7 @@ extension PlaybackSource {
 
   @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
                            in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
-    await resolver.downloadAsPlayed(from: id, season: season, episode: episode)
+    await resolver.downloadAsPlayed(from: id, season: season, episode: episode, maxLines: maxLines)
   }
 
   @MainActor func downloadHeaders(for url: URL) -> [String: String] { [:] }

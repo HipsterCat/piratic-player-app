@@ -303,9 +303,9 @@ extension PlaybackResolver {
   /// mode). `balancer` is the one picked in the menu; nil tries the listed ones in order, at
   /// most four, until one gives a stream. The voice last played through Lampac is kept when
   /// the source has it. `announces`: the page's toast names the source being checked; false
-  /// where the pressed row says so itself.
+  /// where the pressed row says so itself. `maxLines`: the quality chosen for downloads.
   func lampacPlay(balancer: LampacBalancer? = nil, season: Int? = nil, episode: Int? = nil,
-                  announces: Bool = true) async -> ExternalVideo? {
+                  announces: Bool = true, maxLines: Int? = nil) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer else { return nil }
     let id = titleID
     let history = LampacPlaybackHistory.shared
@@ -316,7 +316,7 @@ extension PlaybackResolver {
     }.prefix(4))
     defer { if announces { lampacStatus = nil } }
     let found = await Self.lampacVideo(candidates[...], server: server, id: id, title: titleName,
-                                       target: lampacTarget(season: season, episode: episode)) { [weak self] name in
+                                       target: lampacTarget(season: season, episode: episode), maxLines: maxLines) { [weak self] name in
       guard announces else { return }
       self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
     }
@@ -324,7 +324,7 @@ extension PlaybackResolver {
   }
 
   static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
-                          title: String, target: LampacTarget,
+                          title: String, target: LampacTarget, maxLines: Int? = nil,
                           progress: @escaping ExternalVideo.Fallback.Progress) async -> ExternalVideo? {
     for index in candidates.indices {
       guard !Task.isCancelled else { return nil }
@@ -332,7 +332,8 @@ extension PlaybackResolver {
       let key = candidate.playbackKey(id, season: target.season, episode: target.episode)
       progress(candidate.name)
       let wantedVoice = VersionSourceMemory.voice(for: id) ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
-      guard let found = try? await LampacProvider(candidate, server: server, voice: wantedVoice).playback(of: target),
+      guard let found = try? await LampacProvider(candidate, server: server, voice: wantedVoice)
+              .playback(of: target, lines: maxLines),
             !Task.isCancelled else {
         guard !Task.isCancelled else { return nil }
         LampacPlaybackHistory.shared.record(.failed, key: key)
@@ -340,7 +341,7 @@ extension PlaybackResolver {
       }
       let remaining = candidates[(index + 1)...]
       let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback { report in
-        await lampacVideo(remaining, server: server, id: id, title: title, target: target, progress: report)
+        await lampacVideo(remaining, server: server, id: id, title: title, target: target, maxLines: maxLines, progress: report)
       }
       // «Не требуется» / «По умолчанию» is no voice: not shown, and not remembered over a real one.
       let voice = found.stream.voice.flatMap { LampacVoiceLabel.isPlaceholder($0.id) ? nil : $0.id }

@@ -298,7 +298,7 @@ struct FilmixPlaybackSource: PlaybackSource {
   @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
                            in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
     guard resolver.filmixPost != nil else {
-      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode)
+      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode, maxLines: maxLines)
     }
     let outcome = await resolver.filmixPlay(season: season, episode: episode, maxLines: maxLines)
     guard let video = outcome.video else { return .failed(outcome.failure.map { .init(text: $0) }) }

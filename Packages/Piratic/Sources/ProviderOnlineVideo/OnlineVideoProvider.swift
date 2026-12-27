@@ -120,7 +120,7 @@ public struct OnlineVideoProvider: PlaybackProvider {
     return PlaybackRequest(stream: played, url: found.url, isHLS: found.isHLS, headers: found.headers)
   }
 
-  /// The device's own stream, with VK's file for a download.
+  /// The device's own stream, with VK's files for a download.
   public func open(_ video: OnlineVideo) async throws -> OnlineStream {
     guard video.service == service, let stream = await client.stream(video) else { throw Failure.refused }
     if checksStream, await !client.answers(stream) { throw Failure.refused }
