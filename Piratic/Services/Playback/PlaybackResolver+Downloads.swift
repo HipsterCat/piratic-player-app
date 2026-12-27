@@ -84,7 +84,7 @@ extension PlaybackResolver {
       return .failure(missing)
     }
     if sourceID == "filmix", filmixPost != nil {
-      let outcome = await filmixPlay(season: season, episode: episode)
+      let outcome = await filmixPlay(season: season, episode: episode, maxLines: maxLines)
       guard let video = outcome.video else {
         return .failure(outcome.failure.map { .init(text: $0) } ?? missing)
       }

@@ -130,6 +130,25 @@ final class FilmixProviderTests: XCTestCase {
     XCTAssertNil(FilmixProvider.Video(key: "7/1/2"))
   }
 
+  /// A download takes the picture chosen for downloads, in the voice that plays; a voice with
+  /// nothing so small gives its smallest, never one above the account.
+  func testADownloadTakesTheChosenQuality() async throws {
+    let files = [FilmixFile(translation: "A", qualities: [2160, 1080, 720], template: "https://h/a_{q}.mp4"),
+                 FilmixFile(translation: "B", qualities: [480], template: "https://h/b_{q}.mp4")]
+    let post = FilmixPost(id: 7, pageURL: nil, movie: files, episodes: [:], blocked: false)
+    func file(_ account: Int, _ lines: Int?) async throws -> String {
+      try await provider(account).playback(of: .init(page: 7), in: post, lines: lines).url.lastPathComponent
+    }
+    var name = try await file(2160, nil)
+    XCTAssertEqual(name, "a_2160.mp4")
+    name = try await file(2160, 1080)
+    XCTAssertEqual(name, "a_1080.mp4")
+    name = try await file(2160, 480)
+    XCTAssertEqual(name, "a_720.mp4")
+    name = try await file(720, 1080)
+    XCTAssertEqual(name, "a_720.mp4")
+  }
+
   /// The voice's best file within the account's limit, another voice where the remembered one
   /// starts higher.
   func testTheBestFileTheAccountPlays() {

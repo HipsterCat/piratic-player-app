@@ -205,8 +205,9 @@ extension PlaybackResolver {
   /// reported to kino.pub). `translation` is a voice picked in the menu, which is remembered;
   /// without one, the remembered voice, else Filmix's first Russian one. Links are asked
   /// again here: Filmix issues them per request. Quality: the best this account plays (480p
-  /// without an account, 720 with one, all with PRO).
-  func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> FilmixPlayOutcome {
+  /// without an account, 720 with one, all with PRO); `maxLines`: the one chosen for downloads.
+  func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil,
+                  maxLines: Int? = nil) async -> FilmixPlayOutcome {
     guard let id = filmixPost?.id else { return FilmixPlayOutcome() }
     let picked = translation.map(FilmixFile.voiceKey)
     if let picked {
@@ -222,7 +223,7 @@ extension PlaybackResolver {
     let request: PlaybackRequest
     do {
       let video = FilmixProvider.Video(page: id, episode: Self.filmixEpisode(season: season, episode: episode), voice: picked)
-      request = try await provider.playback(of: video, in: fresh)
+      request = try await provider.playback(of: video, in: fresh, lines: maxLines)
     } catch FilmixProvider.Failure.rateLimited(let retryAfter) {
       return FilmixPlayOutcome(failure: Self.filmixRateLimitedText(retryAfter: retryAfter))
     } catch {
