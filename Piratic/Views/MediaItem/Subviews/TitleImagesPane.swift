@@ -501,7 +501,7 @@ private struct TitleImageTile<Caption: View>: View {
       .font(.caption)
       .monospacedDigit()
       .foregroundStyle(.secondary)
-      .lineLimit(1)
+      .lineLimit(placeholder == .empty ? 2 : 1)
     }
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)

@@ -155,3 +155,22 @@ struct TitleScoreValue: View {
     .foregroundStyle(.secondary)
   }
 }
+
+extension View {
+  /// A picker's row in the editor's forms. On Apple TV the form's own style opens a page, which
+  /// the editor's cover has nowhere to open, and the menu style leaves the row's name out.
+  @ViewBuilder
+  func titleEditorChoice(_ name: LocalizedStringKey) -> some View {
+#if os(tvOS)
+    LabeledContent {
+      labelsHidden()
+        .pickerStyle(.menu)
+    } label: {
+      Text(name)
+    }
+    .tvFieldRow()
+#else
+    self
+#endif
+  }
+}

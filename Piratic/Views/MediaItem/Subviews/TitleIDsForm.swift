@@ -53,10 +53,7 @@ struct TitleIDsForm: View {
             Text("Series Kind").tag("show")
             Text("Movie Kind").tag("movie")
           }
-#if os(tvOS)
-          // The form's own style opens a page, and a cover has nothing to open it in.
-          .pickerStyle(.menu)
-#endif
+          .titleEditorChoice("Type")
         }
         pasteSection
         if model.findCandidates != nil, model.newCandidates?.isEmpty != true { foundSection }

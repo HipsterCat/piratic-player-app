@@ -157,6 +157,18 @@ final class TVSidebarPagesUITests: XCTestCase {
       press(.select, 1.5)
       press(.right, 1.5)
       shoot("title-editor-3-\(id)")
+      if id == "ids" {
+        // «Type» opens its choice.
+        press(.select, 1.5)
+        shoot("title-editor-3-ids-type")
+        press(.menu, 1.5)
+        XCTAssertTrue(app.cells[list + id].exists, "Menu on the choice closed the editor")
+        XCTAssertFalse(onList(), "Menu on the choice went to the list")
+      }
+      if id == "info" {
+        for _ in 0..<9 { press(.down, 0.6) }
+        shoot("title-editor-3-info-texts")
+      }
       if id == "overview" {
         for _ in 0..<3 { press(.down, 1.2) }
         shoot("title-editor-3-overview-end")
