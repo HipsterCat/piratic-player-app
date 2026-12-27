@@ -247,6 +247,16 @@ extension PlaybackResolver {
   }
 #endif
 
+  /// Whether a site's card plays the title through the viewer's Lampac server: on Apple TV,
+  /// which has no browser for it.
+  static func playsThroughLampac(_ offer: WatchOffer) -> Bool {
+#if os(tvOS)
+    isLampacSite(offer) && hasLampac
+#else
+    false
+#endif
+  }
+
   /// The film a «Где смотреть» card found through Lampac, in our player.
   func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer,
@@ -387,4 +397,50 @@ extension PlaybackResolver {
   }
 
   static let lampacVoiceKey = "lampacVoice"
+}
+
+/// One source behind the viewer's Lampac server: any id the others don't own.
+struct LampacPlaybackSource: PlaybackSource {
+  private static let prefix = "lampac-"
+
+  /// The service's, which several modules of Lampac may share.
+  let id: String
+  var name: String {
+    switch id {
+    case "hdrezka": "Rezka"
+    case "anilibria": "AniLibria"
+    default: id.prefix(1).uppercased() + id.dropFirst()
+    }
+  }
+  var keyPrefix: String { Self.prefix + id }
+
+  static func id(ofKey key: String) -> String? {
+    guard key.hasPrefix(prefix) else { return nil }
+    return id(ofModule: key.dropFirst(prefix.count).split(separator: "-").first.map(String.init) ?? "")
+  }
+
+  static func id(ofModule module: String) -> String {
+    switch module {
+    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
+    case "aniliberty", "anilibria": "anilibria"
+    case "rutubemovie": "rutube"
+    case "vkmovie": "vkvideo"
+    case "alloha", "phantom", "aladin", "spectre", "mirage": "alloha"
+    default: module
+    }
+  }
+
+  @MainActor var isConnected: Bool { LampacAccount.storedServer != nil }
+
+  @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {
+    await resolver.findLampacCopy(on: id, identity: identity)
+  }
+
+  @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
+    // A page lists every source behind the server: only this one's.
+    for balancer in resolver.lampacBalancers.filter({ Self.id(ofModule: $0.id) == id }).prefix(3) {
+      if let video = await resolver.lampacPlay(balancer: balancer, season: season, episode: episode) { return .play(video) }
+    }
+    return .failed(nil)
+  }
 }

@@ -113,6 +113,25 @@ final class VersionSourceMemoryTests: XCTestCase {
     XCTAssertNil(VersionSourceMemory.id(forSourceKey: "youtube-abc"))
   }
 
+  /// Each source knows its own videos and no other's, and is found by its id.
+  @MainActor
+  func testASourceDescribesItself() {
+    let sources = PlaybackSources.servers + PlaybackSources.services
+    XCTAssertEqual(sources.map(\.id), ["plex", "jellyfin", "emby", "soap4me", "filmix", "vkvideo", "rutube"])
+    XCTAssertEqual(sources.map(\.name), ["Plex", "Jellyfin", "Emby", "soap4.me", "Filmix", "VK Видео", "Rutube"])
+    for source in sources {
+      XCTAssertEqual(PlaybackSources.of(source.id).keyPrefix, source.keyPrefix)
+      XCTAssertEqual(PlaybackSources.id(ofKey: source.keyPrefix + "1"), source.id)
+    }
+    XCTAssertEqual(["jellyfin", "kinopub", "soap4me", "filmix", "hdrezka"].map { SourceOrder.tier($0, last: nil) }, [1, 2, 2, 3, 3])
+    XCTAssertEqual(SourceOrder.tier("hdrezka", last: "hdrezka"), 0)
+    XCTAssertEqual(VersionSourceMemory.name(of: "hdrezka"), "Rezka")
+    XCTAssertEqual(VersionSourceMemory.name(of: "collaps"), "Collaps")
+    XCTAssertTrue(VersionSourceMemory.isAddon("addon:org.example|a"))
+    XCTAssertEqual(VersionSourceMemory.name(of: "addon:unknown"), "unknown")
+    XCTAssertEqual(VersionSourceMemory.id(forSourceKey: "addon:org.example|a|7-film"), "addon:org.example|a")
+  }
+
   /// A Russian series' rows (Sasha 2026-12-23): «Не требуется» and «Рус. Оригинальный» had
   /// become the names of Alloha, HDVB and Lift. The service names the row; its line has the studio.
   @MainActor

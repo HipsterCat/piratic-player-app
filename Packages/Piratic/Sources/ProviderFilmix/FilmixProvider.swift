@@ -168,8 +168,8 @@ public struct FilmixProvider: PlaybackProvider {
   /// limits for this address (per file, not per host: on one host some voices answer 206,
   /// others 429 for up to 10 h), which AVPlayer only shows as a timeout. Without a picked
   /// voice the next one is tried, only on 429: a check that merely failed (no answer, another
-  /// status) doesn't veto the file.
-  public func playback(of video: Video, in post: FilmixPost) async throws -> PlaybackRequest {
+  /// status) doesn't veto the file. `lines`: the picture wanted, for a download.
+  public func playback(of video: Video, in post: FilmixPost, lines: Int? = nil) async throws -> PlaybackRequest {
     let files = post.voices(of: video.episode)
     guard let first = files.opening(upTo: qualityLimit, voice: video.voice ?? voice)?.file else { throw Failure.notFound }
     let candidates = video.voice != nil ? [first] : [first] + files.filter { $0 != first }
@@ -177,7 +177,7 @@ public struct FilmixProvider: PlaybackProvider {
     var retryAfter: TimeInterval?
     var checks = 0
     for file in candidates where checks < Self.checkLimit {
-      guard let quality = file.best(upTo: qualityLimit), let url = file.url(quality: quality) else { continue }
+      guard let quality = file.best(upTo: qualityLimit, wanted: lines), let url = file.url(quality: quality) else { continue }
       checks += 1
       guard case .rateLimited(let seconds) = await service.check(url) else {
         return PlaybackRequest(stream: stream(of: file, quality: quality, page: post.id, episode: video.episode), url: url)
