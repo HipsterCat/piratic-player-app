@@ -255,6 +255,8 @@
 		CAD2DCCC8C6A69CA55CDA23E /* MediaLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF54FB3E47527055C1D3ACF0 /* MediaLibraryStore.swift */; };
 		CAF10307ECA682BF46A649FE /* AccessTokenServiceImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = CACAD234C7B50E8AE31AD21D /* AccessTokenServiceImpl.swift */; };
 		CB0C18DBBA8AF5092C933D24 /* TitleImagesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3A73810463CECB87F98197 /* TitleImagesPane.swift */; };
+		78E136E8543E567B167C07A2 /* TitleReportSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87DB7A60C263D13A74DA6FE9 /* TitleReportSections.swift */; };
+		8C8F71A5435F7616242F4D3F /* TitleImagePickerModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD60BD097E24EEE85BE36BB2 /* TitleImagePickerModel.swift */; };
 		CB1CA7675B13A043CB96A012 /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F588ADFBF101B786E9653A /* PlayerView.swift */; };
 		CB24DA15AE0D420DA4726208 /* TitleIDsForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAFB29E062466C96D6C95318 /* TitleIDsForm.swift */; };
 		A10B483206DFC12A6DDD6D75 /* TitleEditorTVPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCF0745F9B71331497AFB36B /* TitleEditorTVPage.swift */; };
@@ -924,6 +926,8 @@
 		CF1FE4E7B88F8D2087D86481 /* DeviceCodeSignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCodeSignInView.swift; sourceTree = "<group>"; };
 		CF3057C39EAD12DE9C5799F9 /* PlaybackEpisodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackEpisodes.swift; sourceTree = "<group>"; };
 		CF3A73810463CECB87F98197 /* TitleImagesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleImagesPane.swift; sourceTree = "<group>"; };
+		87DB7A60C263D13A74DA6FE9 /* TitleReportSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleReportSections.swift; sourceTree = "<group>"; };
+		CD60BD097E24EEE85BE36BB2 /* TitleImagePickerModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleImagePickerModel.swift; sourceTree = "<group>"; };
 		CF3C2EADD5BF068D32F971FD /* TVSettingKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSettingKit.swift; sourceTree = "<group>"; };
 		CF49AB797673A7025BC119D9 /* TrackPreferenceStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackPreferenceStoreTests.swift; sourceTree = "<group>"; };
 		CF54FB3E47527055C1D3ACF0 /* MediaLibraryStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MediaLibraryStore.swift; sourceTree = "<group>"; };
@@ -1634,6 +1638,8 @@
 				E580B0FF1C1A1C1A1C1A0003 /* TVListFocus.swift */,
 				5BF75E6D7720C888B1F44337 /* PickerSheet.swift */,
 				CF3A73810463CECB87F98197 /* TitleImagesPane.swift */,
+				87DB7A60C263D13A74DA6FE9 /* TitleReportSections.swift */,
+				CD60BD097E24EEE85BE36BB2 /* TitleImagePickerModel.swift */,
 				CAFB29E062466C96D6C95318 /* TitleIDsForm.swift */,
 				BCF0745F9B71331497AFB36B /* TitleEditorTVPage.swift */,
 				9928ADEA083E6951BEC0F7C5 /* TitleEditorSheet.swift */,
@@ -2755,6 +2761,8 @@
 				C564FD30880232E33C1487C2 /* VersionPickerSheet.swift in Sources */,
 				B0A99853D507043F1039CE5C /* PickerSheet.swift in Sources */,
 				CB0C18DBBA8AF5092C933D24 /* TitleImagesPane.swift in Sources */,
+				78E136E8543E567B167C07A2 /* TitleReportSections.swift in Sources */,
+				8C8F71A5435F7616242F4D3F /* TitleImagePickerModel.swift in Sources */,
 				CB24DA15AE0D420DA4726208 /* TitleIDsForm.swift in Sources */,
 				A10B483206DFC12A6DDD6D75 /* TitleEditorTVPage.swift in Sources */,
 				6C053368D546E4E4A643427B /* TitleEditorSheet.swift in Sources */,

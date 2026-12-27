@@ -2,14 +2,11 @@
 //  TitleImagesPane.swift
 //  Piratic
 //
-//  The pictures of the title editor (`TitleEditorSheet`): which logo, poster, cover and backdrop the worker serves for a
-//  title. Cover is a wide picture with lettering; backdrop stays textless. Files come
-//  from TMDB, fanart.tv, TheTVDB, TVmaze, ThePosterDB, tvoe, Kinopoisk, Wikidata and the admin's own
-//  uploads (workers/tmdb-proxy/src/sources.js); chips filter the grid by source, the
-//  way Silo's Edit Metadata › Images does.
-//  The grid is AniShelf's poster picker
-//  (`PosterSelectionView` / `PosterGridView`, github.com/samuelhe52/AniShelf); the
-//  per-language selection and the worker writes are ours.
+//  The pictures of the title editor (`TitleEditorSheet`) on iPhone, iPad and Mac over
+//  `TitleImagePickerModel`: the overview of what is on the title, and a section per kind with
+//  everything the sources have. Chips filter a section by source, the way Silo's Edit
+//  Metadata › Images does. The tile is AniShelf's poster picker's
+//  (`PosterSelectionView` / `PosterGridView`, github.com/samuelhe52/AniShelf).
 //
 
 import SwiftUI
@@ -27,9 +24,9 @@ struct TitleImagePickerTarget: Identifiable, Hashable {
   let kinopubID: Int
   let imdb: Int?
   let title: String
-  /// The section the editor opens on: a poster card's menu opens Poster (Sasha, 2026-11-26).
-  /// Nil: the list of sections on an iPhone, the logo elsewhere.
-  var section: TitleEditorSection? = nil
+  /// The section the editor opens on: every picture the title has now, from any menu (Sasha,
+  /// 2026-12-27). Nil: the list of sections on an iPhone, the overview elsewhere.
+  var section: TitleEditorSection? = .overview
   /// The card's Kinopoisk id: its picture address carries it, and «На карточках» must ask
   /// the card's own address to show the picture cards hold.
   var kinopoisk: Int? = nil
@@ -39,85 +36,38 @@ struct TitleImagePickerTarget: Identifiable, Hashable {
   var id: Int { kinopubID }
 }
 
-extension WorkerImageAdminKind {
-  /// Logos, covers and posters are pinned one per language; a backdrop is one per title.
-  var picksPerLanguage: Bool { self != .backdrop }
-
-  /// Cards draw the poster and the cover; the logo and backdrop are on the title page.
-  var isOnCards: Bool { self == .poster || self == .cover }
-}
-
-/// One kind of the title's pictures: a section of the title editor (`TitleEditorSheet`). Logos,
-/// posters and covers take one pick per language, the way the worker stores them; a backdrop is
-/// one picture per title in the worker, so its grid takes one pick across all languages. Cover
-/// lists language-tagged TMDB backdrops only. With no pick stored, each language starts on its
-/// most-voted file. Save drops what the worker had for that kind and pins exactly what is
-/// selected, so no automatic choice is left behind next to a pick.
+/// One section of the title's pictures: the ones on the title first, then everything the sources
+/// have for them in one grid, language after language. A press makes a picture the main one, a
+/// long press changes its language or its file. Nothing waits for Save.
 #if !os(tvOS)
 struct TitleImagesPane: View {
   let model: TitleImagePickerModel
   let kind: WorkerImageAdminKind
-  /// A picture was uploaded or pinned by its link, which does not wait for Save.
-  let onPinned: () -> Void
-
-  @State private var showsLinkEntry = false
-  @State private var photoItem: PhotosPickerItem?
-  @State private var showsPhotoPicker = false
-  @State private var showsFileImporter = false
-  /// A picture read and ready to upload, waiting for its language.
-  @State private var pendingUpload: TitleImageUpload?
 
   var body: some View {
-    ScrollViewReader { scroller in
-      ScrollView {
-        VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
-          HStack(spacing: 12) {
-            sourceChips
-            Spacer(minLength: 0)
-            addImageMenu
-          }
+    ScrollView {
+      VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
+        HStack(spacing: 12) {
+          sourceChips
+          Spacer(minLength: 0)
+          TitleImageAddMenu(model: model, slots: TitleImageSlot.slots(of: kind))
+        }
 #if os(iOS) || os(visionOS)
-          // Beside the chips on a phone the button keeps only its symbol.
-          .labelStyle(TitleImagePickerToolbarLabelStyle())
+        // Beside the chips on a phone the button keeps only its symbol.
+        .labelStyle(TitleImagePickerToolbarLabelStyle())
 #endif
 
-          content
-            .frame(maxWidth: .infinity)
-        }
-        .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
-        .padding(.bottom, TitleImagePickerMetrics.horizontalPadding)
+        content
+          .frame(maxWidth: .infinity)
+      }
+      .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
+      .padding(.bottom, TitleImagePickerMetrics.horizontalPadding)
 #if os(macOS)
-        .padding(.top, 8)
+      .padding(.top, 8)
 #endif
-      }
-      .onChange(of: model.servedChangedByLanguage) { _, changed in
-        guard changed == kind else { return }
-        withAnimation { scroller.scrollTo(Self.currentSectionID, anchor: .top) }
-      }
     }
-    .animation(.default, value: model.phase(for: kind))
-    .task { await model.load(kind) }
-#if os(iOS) || os(visionOS)
-    // Presented from the pane, not from inside the Menu: a PhotosPicker row in a Menu
-    // lost its presentation when the menu closed (Sasha 2026-12-13, «кнопка не рабочая»).
-    .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
-#endif
-    .onChange(of: photoItem) { _, item in
-      guard let item else { return }
-      photoItem = nil
-      Task { await readUpload { try await item.loadTransferable(type: Data.self) } }
-    }
-    .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.image]) { result in
-      guard case .success(let url) = result else { return }
-      Task {
-        await readUpload {
-          let scoped = url.startAccessingSecurityScopedResource()
-          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-          return try Data(contentsOf: url)
-        }
-      }
-    }
-    .titleImageLinkEntry(isPresented: $showsLinkEntry, kind: kind, model: model, onPinned: onPinned)
+    .animation(.default, value: model.sectionPhase(kind))
+    .task { model.want(kind.sectionKinds) }
   }
 
   /// Source chips over the grid: All, then each source with its count. Source keys
@@ -128,7 +78,7 @@ struct TitleImagesPane: View {
     if chips.count > 1 {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
-          chip(title: String(localized: "All"), count: chips.reduce(0) { $0 + $1.count },
+          chip(title: "TitleEditor_Everywhere".localized, count: chips.reduce(0) { $0 + $1.count },
                selected: model.sourceFilter(for: kind) == nil) {
             model.setSourceFilter(nil, for: kind)
           }
@@ -160,9 +110,206 @@ struct TitleImagesPane: View {
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  /// One «Add» menu (Sasha 2026-12-13): Photos first on iPhone and iPad, then a file, then a
-  /// link. The Mac has no Photos row (its Photo Library picker was of no use there).
-  private var addImageMenu: some View {
+  @ViewBuilder
+  private var content: some View {
+    switch model.sectionPhase(kind) {
+    case .loading:
+      ProgressView()
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40)
+    case .failed(let message):
+      ContentUnavailableView {
+        Label("Couldn't Load Images", systemImage: "exclamationmark.triangle")
+      } description: {
+        Text(verbatim: message)
+      } actions: {
+        Button("Try Again") { model.want(kind.sectionKinds, again: true) }
+      }
+    case .loaded:
+      VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
+        TitleImageFlow(kind: kind) {
+          ForEach(TitleImageSlot.slots(of: kind)) { slot in
+            TitleImageSlotTile(model: model, slot: slot) { model.askLink(for: slot) }
+          }
+        }
+        let stacks = model.stacks(for: kind)
+        if stacks.isEmpty {
+          ContentUnavailableView(
+            "No Images",
+            systemImage: "photo.on.rectangle",
+            description: Text("No source has images of this kind for this title.")
+          )
+        } else {
+          TitleImageFlow(kind: kind) {
+            ForEach(stacks) { stack in
+              ForEach(stack.files) { file in
+                fileTile(file, in: stack, heading: file.id == stack.files.first?.id ? stack.title : nil)
+              }
+            }
+          }
+          .animation(.smooth, value: stacks.flatMap(\.files).map(\.id))
+        }
+      }
+    }
+  }
+
+  private func fileTile(_ file: WorkerImageAdminCandidate, in stack: TitleImageStack, heading: String?) -> some View {
+    let isChosen = model.isChosen(file, kind: kind)
+    return Button {
+      model.ask(file, in: stack)
+    } label: {
+      TitleImageTile(kind: stack.kind, previewURL: file.previewURL(kind: stack.kind),
+                     isSelected: isChosen,
+                     heading: heading,
+                     badge: TitleImageSource.badge(file.source ?? "tmdb"),
+                     originalURL: URL(string: file.url),
+                     languageMark: model.languageMark(for: file, kind: kind, language: stack.language)) {
+        TitleImageFileCaption(file: file)
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityAddTraits(isChosen ? .isSelected : [])
+  }
+}
+
+// MARK: - Overview
+
+/// «Overview»: every picture the title has now, in its place. The backdrop across the content,
+/// two logos under it, then two posters and two covers (Sasha 2026-12-27).
+struct TitleImageOverview: View {
+  let model: TitleImagePickerModel
+  let onOpen: (WorkerImageAdminKind) -> Void
+#if os(iOS) || os(visionOS)
+  @Environment(\.horizontalSizeClass) private var sizeClass
+#endif
+
+  private var isCompact: Bool {
+#if os(iOS) || os(visionOS)
+    sizeClass == .compact
+#else
+    false
+#endif
+  }
+
+  var body: some View {
+    ScrollView {
+      if let message = model.overviewFailure {
+        ContentUnavailableView {
+          Label("Couldn't Load Images", systemImage: "exclamationmark.triangle")
+        } description: {
+          Text(verbatim: message)
+        } actions: {
+          Button("Try Again") { model.want(TitleImagePickerModel.allKinds, again: true) }
+        }
+      } else {
+        VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
+          tile(.backdrop)
+          row(TitleImageSlot.pair(.logo))
+          if isCompact {
+            row(TitleImageSlot.pair(.poster))
+            row(TitleImageSlot.pair(.cover))
+          } else {
+            row(TitleImageSlot.pair(.poster) + TitleImageSlot.pair(.cover))
+          }
+        }
+        .padding(.horizontal, TitleImagePickerMetrics.horizontalPadding)
+        .padding(.bottom, TitleImagePickerMetrics.horizontalPadding)
+#if os(macOS)
+        .padding(.top, 8)
+#endif
+      }
+    }
+    .task { model.want(TitleImagePickerModel.allKinds) }
+  }
+
+  private func row(_ slots: [TitleImageSlot]) -> some View {
+    HStack(alignment: .top, spacing: TitleImagePickerMetrics.gridSpacing) {
+      ForEach(slots) { tile($0) }
+    }
+  }
+
+  private func tile(_ slot: TitleImageSlot) -> some View {
+    TitleImageSlotTile(model: model, slot: slot, large: slot == .backdrop) { onOpen(slot.kind) }
+  }
+}
+
+/// A place on the title with what hangs in it, or an empty box. `action`: a press on a picture;
+/// a press on an empty box asks for a link.
+private struct TitleImageSlotTile: View {
+  let model: TitleImagePickerModel
+  let slot: TitleImageSlot
+  var large = false
+  let action: () -> Void
+
+  var body: some View {
+    let state = model.state(of: slot)
+    Button {
+      if state.file != nil { action() } else if case .empty = state { model.askLink(for: slot) }
+    } label: {
+      TitleImageTile(kind: slot.kind, previewURL: state.file?.previewURL(kind: slot.kind, large: large),
+                     isSelected: false,
+                     heading: slot.heading,
+                     originalURL: state.file.flatMap { URL(string: $0.url) },
+                     languageMark: state.file.map {
+                       model.languageMark(for: $0, kind: slot.kind, language: slot.language.rawValue)
+                     },
+                     placeholder: placeholder(state),
+                     onLink: { model.askLink(for: slot) }) {
+        Text(verbatim: state.caption)
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("piratic.title-editor.slot.\(slot.id)")
+    .accessibilityLabel(Text(verbatim: "\(slot.name), \(state.caption)"))
+  }
+
+  private func placeholder(_ state: TitleImageSlotState) -> TitleImageTilePlaceholder? {
+    switch state {
+    case .loading: .loading
+    case .failed: .failed
+    case .empty: .empty
+    case .picture: nil
+    }
+  }
+}
+
+/// Pictures of one kind side by side, as many as fit. A tile that starts a language carries its
+/// heading, and the tiles of its row stand on one line under it.
+private struct TitleImageFlow<Tiles: View>: View {
+  let kind: WorkerImageAdminKind
+  @ViewBuilder let tiles: () -> Tiles
+
+  var body: some View {
+    LazyVGrid(
+      columns: [GridItem(
+        .adaptive(minimum: TitleImagePickerMetrics.minTileWidth(kind),
+                  maximum: TitleImagePickerMetrics.maxTileWidth(kind)),
+        spacing: TitleImagePickerMetrics.gridSpacing,
+        alignment: .bottom
+      )],
+      alignment: .leading,
+      spacing: TitleImagePickerMetrics.gridSpacing,
+      content: tiles
+    )
+  }
+}
+
+// MARK: - Add
+
+/// One «Add» menu (Sasha 2026-12-13): Photos first on iPhone and iPad, then a file, then a
+/// link. The Mac has no Photos row (its Photo Library picker was of no use there). Which place
+/// the picture goes to is asked after it is read.
+private struct TitleImageAddMenu: View {
+  let model: TitleImagePickerModel
+  let slots: [TitleImageSlot]
+
+  @State private var photoItem: PhotosPickerItem?
+  @State private var showsPhotoPicker = false
+  @State private var showsFileImporter = false
+  /// A picture read and ready to upload, waiting for its place.
+  @State private var pendingUpload: TitleImageUpload?
+
+  var body: some View {
     Menu {
 #if os(iOS) || os(visionOS)
       Button {
@@ -176,8 +323,10 @@ struct TitleImagesPane: View {
       } label: {
         Label("Choose File…", systemImage: "folder")
       }
-      Button {
-        showsLinkEntry = true
+      Menu {
+        ForEach(slots) { slot in
+          Button { model.askLink(for: slot) } label: { Text(verbatim: slot.name) }
+        }
       } label: {
         Label("Image Link", systemImage: "link")
       }
@@ -188,252 +337,90 @@ struct TitleImagesPane: View {
     .disabled(model.isSaving)
     // On the button: the iPad popover points at «Добавить», not at the sheet's edge.
     .choiceAlert("Upload For".localized, style: .confirmationDialog,
-                 isPresented: uploadLanguageBinding, presenting: kind) { kind in
-      model.languageOrder(for: kind).map { language in
-        ChoiceAlertAction(language.pickerTitle) { upload(language: language) }
-      } + [ChoiceAlertAction("Cancel".localized, role: .cancel) { pendingUpload = nil }]
+                 isPresented: Binding(get: { pendingUpload != nil }, set: { if !$0 { pendingUpload = nil } }),
+                 presenting: pendingUpload) { image in
+      slots.map { slot in
+        ChoiceAlertAction(slot.name) { Task { await model.upload(image, in: slot) } }
+      } + [ChoiceAlertAction("Cancel".localized, role: .cancel)]
+    }
+#if os(iOS) || os(visionOS)
+    // Presented from the pane, not from inside the Menu: a PhotosPicker row in a Menu
+    // lost its presentation when the menu closed (Sasha 2026-12-13, «кнопка не рабочая»).
+    .photosPicker(isPresented: $showsPhotoPicker, selection: $photoItem, matching: .images)
+#endif
+    .onChange(of: photoItem) { _, item in
+      guard let item else { return }
+      photoItem = nil
+      Task { await read { try await item.loadTransferable(type: Data.self) } }
+    }
+    .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.image]) { result in
+      guard case .success(let url) = result else { return }
+      Task {
+        await read {
+          let scoped = url.startAccessingSecurityScopedResource()
+          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+          return try Data(contentsOf: url)
+        }
+      }
     }
   }
 
-  private var uploadLanguageBinding: Binding<Bool> {
-    Binding(get: { pendingUpload != nil && kind.picksPerLanguage },
-            set: { if !$0 { pendingUpload = nil } })
-  }
-
-  /// Reads the picture, then asks for its language (a backdrop has none) and uploads.
-  private func readUpload(_ read: @escaping () async throws -> Data?) async {
+  private func read(_ load: @escaping () async throws -> Data?) async {
     do {
-      guard let data = try await read(), let prepared = TitleImageUpload(data: data) else {
-        model.reportUploadError(String(localized: "This file is not a picture."))
+      guard let data = try await load(), let prepared = TitleImageUpload(data: data) else {
+        model.fail(String(localized: "This file is not a picture."))
         return
       }
       pendingUpload = prepared
-      // A backdrop has no language: no question, straight up.
-      if !kind.picksPerLanguage { upload(language: .und) }
     } catch {
-      model.reportUploadError(WorkerAdminErrorText.text(error))
-    }
-  }
-
-  private func upload(language: WorkerArtworkLanguageTag) {
-    guard let prepared = pendingUpload else { return }
-    pendingUpload = nil
-    let kind = kind
-    Task {
-      if await model.upload(prepared, kind: kind, language: language) { onPinned() }
-    }
-  }
-
-  @ViewBuilder
-  private var content: some View {
-    switch model.phase(for: kind) {
-    case .loading:
-      ProgressView()
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 40)
-    case .failed(let message):
-      ContentUnavailableView {
-        Label("Couldn't Load Images", systemImage: "exclamationmark.triangle")
-      } description: {
-        Text(verbatim: message)
-      } actions: {
-        Button("Try Again") { Task { await model.load(kind, force: true) } }
-          // A reload mid-Save would replace the selections Save is still writing.
-          .disabled(model.isSaving)
-      }
-    case .loaded:
-      let sections = model.sections(for: kind)
-      if sections.isEmpty {
-        // What cards get stays visible even when a source filter empties the grid.
-        let current = model.currentImages(for: kind)
-        if !current.isEmpty {
-          currentSection(current)
-        }
-        ContentUnavailableView(
-          "No Images",
-          systemImage: "photo.on.rectangle",
-          description: Text("No source has images of this kind for this title.")
-        )
-        if let message = model.saveError {
-          Text(verbatim: message)
-            .font(.footnote)
-            .foregroundStyle(.red)
-        }
-      } else {
-        VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
-          if let message = model.saveError {
-            Text(verbatim: message)
-              .font(.footnote)
-              .foregroundStyle(.red)
-          }
-          let current = model.currentImages(for: kind)
-          if !current.isEmpty {
-            currentSection(current)
-          }
-          ForEach(sections) { section in
-            languageSection(section)
-          }
-        }
-      }
-    }
-  }
-
-  private static let currentSectionID = "title-image-picker-current"
-
-  /// What the worker has for this title now: a pin, or its own automatic choice.
-  private func currentSection(_ images: [TitleImagePickerCurrent]) -> some View {
-    VStack(alignment: .leading, spacing: TitleImagePickerMetrics.headerSpacing) {
-      Text("On the Title Now")
-        .font(.headline)
-        .id(Self.currentSectionID)
-      LazyVGrid(
-        columns: [GridItem(
-          .adaptive(minimum: TitleImagePickerMetrics.minTileWidth(kind),
-                    maximum: TitleImagePickerMetrics.maxTileWidth(kind)),
-          spacing: TitleImagePickerMetrics.gridSpacing
-        )],
-        alignment: .leading,
-        spacing: TitleImagePickerMetrics.gridSpacing
-      ) {
-        // Cards fetched before the last change: their own picture, as they draw it, in
-        // place of the file the worker would send now (checked in the grid below).
-        let cardURL = model.cardsBehind.contains(kind) ? model.cardImageURL(for: kind) : nil
-        if let cardURL {
-          TitleImageTile(kind: kind, previewURL: cardURL, isSelected: false) {
-            Text("On Cards")
-          }
-        }
-        ForEach(cardURL != nil && model.leadsWithServed(kind) ? Array(images.dropFirst()) : images) { image in
-          TitleImageTile(kind: image.kind, previewURL: image.previewURL, isSelected: false,
-                         badge: image.source.map(TitleImageSource.badge),
-                         originalURL: URL(string: image.url)) {
-            HStack(spacing: 6) {
-              Text(verbatim: image.title)
-              Text(verbatim: "·")
-              if image.isPinned {
-                Label("Pinned", systemImage: "pin.fill")
-                  .labelStyle(TitleImageCaptionLabelStyle())
-              } else {
-                Text("Automatic")
-              }
-            }
-          }
-        }
-      }
-      if model.cardsBehind.contains(kind) {
-        Text("Cards still show the earlier picture. Save to show the one checked below.")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-      } else if model.servedChangedByLanguage == kind {
-        Text("With the new language, cards show this picture.")
-          .font(.footnote)
-          .foregroundStyle(.secondary)
-      }
-    }
-  }
-
-  private func languageSection(_ section: TitleImagePickerSection) -> some View {
-    VStack(alignment: .leading, spacing: TitleImagePickerMetrics.headerSpacing) {
-      HStack(alignment: .firstTextBaseline) {
-        Text(verbatim: section.title)
-          .font(.headline)
-        Text(verbatim: "\(section.files.count)")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-      }
-      TitleImageGrid(
-        kind: section.kind,
-        files: section.files,
-        selectedURL: model.selectedURL(kind: section.kind, language: section.language),
-        onSelect: { model.select($0, language: section.language, kind: section.kind) },
-        languageMark: languageMark(for: section.kind)
-      )
-    }
-  }
-
-  /// Every tab: a backdrop filed under a language moves to Cover, a cover filed as
-  /// textless to Backdrop (Sasha 2026-12-09, «Уэнтуорт»).
-  private func languageMark(for kind: WorkerImageAdminKind)
-    -> ((WorkerImageAdminCandidate) -> TitleImageLanguageMark)? {
-    return { [model] file in
-      TitleImageLanguageMark(
-        current: file.lang.flatMap { $0 == "und" ? nil : $0 },
-        isCorrected: model.isLanguageCorrected(file, kind: kind),
-        original: model.originalLanguage(kind: kind),
-        set: { correction in
-          Task { await model.setLanguage(file, correction: correction, kind: kind) }
-        }
-      )
+      model.fail(WorkerAdminErrorText.text(error))
     }
   }
 }
 
-// MARK: - Grid
+// MARK: - Tile
 
-/// AniShelf's `PosterGridView`: an adaptive grid of the files at their own aspect ratio,
-/// a ring and a checkmark outside the clip for the selection, and here the votes and the
-/// size underneath.
-private struct TitleImageGrid: View {
-  let kind: WorkerImageAdminKind
-  let files: [WorkerImageAdminCandidate]
-  let selectedURL: String?
-  let onSelect: (WorkerImageAdminCandidate) -> Void
-  /// The tile's «Image Language» menu.
-  var languageMark: ((WorkerImageAdminCandidate) -> TitleImageLanguageMark)? = nil
+/// What is said under a listed file: its votes and size.
+private struct TitleImageFileCaption: View {
+  let file: WorkerImageAdminCandidate
 
   var body: some View {
-    LazyVGrid(
-      columns: [GridItem(
-        .adaptive(minimum: TitleImagePickerMetrics.minTileWidth(kind),
-                  maximum: TitleImagePickerMetrics.maxTileWidth(kind)),
-        spacing: TitleImagePickerMetrics.gridSpacing
-      )],
-      alignment: .leading,
-      spacing: TitleImagePickerMetrics.gridSpacing
-    ) {
-      ForEach(files) { file in
-        Button {
-          onSelect(file)
-        } label: {
-          TitleImageTile(kind: kind, previewURL: file.previewURL(kind: kind),
-                         isSelected: file.url == selectedURL,
-                         badge: TitleImageSource.badge(file.source ?? "tmdb"),
-                         originalURL: URL(string: file.url),
-                         languageMark: languageMark?(file)) {
-            HStack(spacing: 8) {
-              if let vote = file.vote {
-                Label {
-                  Text(vote.formatted(.number.precision(.fractionLength(1))))
-                } icon: {
-                  Image(systemName: "star.fill")
-                }
-                .labelStyle(TitleImageCaptionLabelStyle())
-              } else if let votes = file.votes, votes > 0 {
-                Label {
-                  Text(Int(votes).formatted())
-                } icon: {
-                  Image(systemName: "hand.thumbsup.fill")
-                }
-                .labelStyle(TitleImageCaptionLabelStyle())
-              }
-              Text(verbatim: file.sizeLabel)
-              if file.isVector {
-                Text(verbatim: "SVG")
-              }
-            }
-          }
+    HStack(spacing: 8) {
+      if let vote = file.vote {
+        Label {
+          Text(vote.formatted(.number.precision(.fractionLength(1))))
+        } icon: {
+          Image(systemName: "star.fill")
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(file.url == selectedURL ? .isSelected : [])
+        .labelStyle(TitleImageCaptionLabelStyle())
+      } else if let votes = file.votes, votes > 0 {
+        Label {
+          Text(Int(votes).formatted())
+        } icon: {
+          Image(systemName: "hand.thumbsup.fill")
+        }
+        .labelStyle(TitleImageCaptionLabelStyle())
+      }
+      Text(verbatim: file.sizeLabel)
+      if file.isVector {
+        Text(verbatim: "SVG")
       }
     }
   }
+}
+
+/// Why a tile has no picture.
+private enum TitleImageTilePlaceholder {
+  case loading, failed, empty
 }
 
 private struct TitleImageTile<Caption: View>: View {
   let kind: WorkerImageAdminKind
   let previewURL: URL?
+  /// One of the title's own: a ring round it, outside the picture.
   let isSelected: Bool
+  /// Over the picture: the place it hangs in, or the language that starts here.
+  var heading: String? = nil
   /// The box the picture fills or fits; posters (title and season) are 2:3.
   var boxAspectRatio: CGFloat? = nil
   /// Where the file comes from, on the picture's corner (TMDB, FANART, TVDB, …).
@@ -442,6 +429,10 @@ private struct TitleImageTile<Caption: View>: View {
   var originalURL: URL? = nil
   /// «Image Language» in the context menu: what the picture's lettering really is.
   var languageMark: TitleImageLanguageMark? = nil
+  /// In place of the picture when there is none.
+  var placeholder: TitleImageTilePlaceholder? = nil
+  /// «Image Link» in the context menu: another file for this place.
+  var onLink: (() -> Void)? = nil
   @ViewBuilder let caption: () -> Caption
   @Environment(\.openURL) private var openURL
   @Environment(\.titleImageRoute) private var images
@@ -452,6 +443,12 @@ private struct TitleImageTile<Caption: View>: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
+      if let heading {
+        Text(verbatim: heading)
+          .font(.subheadline.weight(.semibold))
+          .lineLimit(1)
+          .padding(.bottom, 2)
+      }
       Color.clear
         .aspectRatio(boxAspectRatio ?? (kind == .poster ? CardAspect.poster.ratio : 16 / 9),
                      contentMode: .fit)
@@ -495,21 +492,6 @@ private struct TitleImageTile<Caption: View>: View {
             }
           }
         }
-        .overlay(alignment: .topTrailing) {
-          ZStack {
-            if isSelected {
-              Image(systemName: "checkmark.circle.fill")
-                .font(.title3.weight(.semibold))
-                .symbolRenderingMode(.palette)
-                // The accent is white in dark mode, where a white checkmark vanished.
-                .foregroundStyle(.background, Color.accentColor)
-                .background(Circle().fill(.background).padding(-1.5))
-                .transition(.scale(scale: 0.4).combined(with: .opacity))
-                .accessibilityHidden(true)
-            }
-          }
-          .offset(x: TitleImagePickerMetrics.badgeOffset, y: -TitleImagePickerMetrics.badgeOffset)
-        }
         .animation(.snappy(duration: 0.2), value: isSelected)
 
       caption()
@@ -527,6 +509,9 @@ private struct TitleImageTile<Caption: View>: View {
       if let languageMark {
         languageMenu(languageMark)
       }
+      if let onLink {
+        Button("TitleEditor_ReplaceByLink", systemImage: "link", action: onLink)
+      }
     }
   }
 
@@ -537,9 +522,7 @@ private struct TitleImageTile<Caption: View>: View {
     Menu("Image Language", systemImage: "character.bubble") {
       Picker("Image Language", selection: Binding(
         get: { mark.current ?? TitleImageLanguageMark.textless },
-        set: { code in
-          mark.set(code == TitleImageLanguageMark.textless ? .textless : .language(code))
-        }
+        set: { mark.choose($0) }
       )) {
         ForEach(mark.choices, id: \.self) { code in
           // The original language says so under its name, as a menu subtitle.
@@ -570,7 +553,15 @@ private struct TitleImageTile<Caption: View>: View {
   /// blocked on some networks. Picks and «Open Original» keep the file's own address.
   @ViewBuilder
   private func picture(contentMode: ContentMode) -> some View {
-    if let previewURL = TMDBImageURL.proxied(previewURL?.absoluteString, proxyBase: images.baseURL) {
+    if let placeholder {
+      TitleImageTileState(kind: kind) {
+        switch placeholder {
+        case .loading: ProgressView().controlSize(.small)
+        case .failed: Label("Couldn't Load", systemImage: "exclamationmark.triangle")
+        case .empty: Label("TitleEditor_NoPicture", systemImage: "photo.badge.plus")
+        }
+      }
+    } else if let previewURL = TMDBImageURL.proxied(previewURL?.absoluteString, proxyBase: images.baseURL) {
       CachedRemoteImage(url: previewURL, contentMode: contentMode) {
         TitleImageTileState(kind: kind) { ProgressView().controlSize(.small) }
       } failure: {
@@ -617,35 +608,6 @@ private struct TitleImageTile<Caption: View>: View {
       .padding(TitleImagePickerMetrics.sourceBadgeInset)
       .accessibilityLabel(Text(verbatim: badge))
 #endif
-  }
-}
-
-/// What a tile's «Image Language» menu shows and does.
-struct TitleImageLanguageMark {
-  /// The language the picker lists the file under; nil = no lettering.
-  let current: String?
-  /// An admin already filed it there (the menu then offers the source's own tag back).
-  let isCorrected: Bool
-  /// The title's original language (Sasha 2026-12-13: a Polish one-sheet the source called
-  /// Russian goes there and leaves the ru / en ladder).
-  var original: String? = nil
-  let set: (WorkerImageAdminClient.LanguageCorrection) -> Void
-
-  /// The picker's tag for «no text».
-  static let textless = "none"
-
-  /// Russian, English, the title's original language, the file's own other language when it
-  /// has one, and no text.
-  var choices: [String] {
-    var codes = ["ru", "en"]
-    if let original, !codes.contains(original) { codes.append(original) }
-    if let current, !codes.contains(current) { codes.append(current) }
-    return codes + [Self.textless]
-  }
-
-  static func name(_ code: String) -> String {
-    if code == textless { return String(localized: "No Text") }
-    return TitleImagePickerSection.languageName(code)
   }
 }
 
@@ -711,7 +673,6 @@ private enum TitleImagePickerMetrics {
   static let horizontalPadding: CGFloat = 16
   static let maxContentWidth: CGFloat = 1_100
   static let sectionSpacing: CGFloat = 24
-  static let headerSpacing: CGFloat = 10
   static let gridSpacing: CGFloat = 14
   static let cornerRadius: CGFloat = 10
   static let logoInset: CGFloat = 14
@@ -722,7 +683,6 @@ private enum TitleImagePickerMetrics {
   static let maxPosterWidth: CGFloat = 180
   static let selectionRingGap: CGFloat = 3.5
   static let selectionRingWidth: CGFloat = 3
-  static let badgeOffset: CGFloat = 6
   static let sourceBadgeInset: CGFloat = 6
 }
 
@@ -820,679 +780,7 @@ private extension View {
 }
 #endif
 
-/// «Image Link»: pins a picture by its address, on every device.
-private struct TitleImageLinkEntry: ViewModifier {
-  @Binding var isPresented: Bool
-  let kind: WorkerImageAdminKind
-  let model: TitleImagePickerModel
-  let onPinned: () -> Void
-  @State private var linkText = ""
-
-  func body(content: Content) -> some View {
-    content
-      .onChange(of: isPresented) { _, shown in if shown { linkText = "" } }
-      .choiceAlert(linkAlertTitle, isPresented: $isPresented, presenting: kind,
-                   urlField: ChoiceAlertURLField(prompt: "https://image.tmdb.org/t/p/original/…", text: $linkText)) { kind in
-        let pins = kind.picksPerLanguage
-          ? model.languageOrder(for: kind).map { language in
-              ChoiceAlertAction(language.pickerTitle) { pinLink(language: language) }
-            }
-          : [ChoiceAlertAction("Pin".localized) { pinLink(language: .und) }]
-        return pins + [ChoiceAlertAction("Cancel".localized, role: .cancel)]
-      } message: { _ in linkAlertMessage }
-  }
-
-  private var linkAlertTitle: String {
-    switch kind {
-    case .logo: "Logo by Link".localized
-    case .cover: "Cover by Link".localized
-    case .poster: "Poster by Link".localized
-    case .backdrop: "Backdrop by Link".localized
-    }
-  }
-
-  private var linkAlertMessage: String {
-    switch kind {
-    case .logo: "Replaces the logo of the language you choose.".localized
-    case .cover: "Replaces the cover of the language you choose.".localized
-    case .poster: "Replaces the poster of the language you choose.".localized
-    case .backdrop: "Replaces the title's backdrop.".localized
-    }
-  }
-
-  private func pinLink(language: WorkerArtworkLanguageTag) {
-    let link = linkText
-    let kind = kind
-    Task {
-      if await model.pinLink(link, kind: kind, language: language) { onPinned() }
-    }
-  }
-}
-
-extension View {
-  func titleImageLinkEntry(isPresented: Binding<Bool>, kind: WorkerImageAdminKind,
-                           model: TitleImagePickerModel, onPinned: @escaping () -> Void) -> some View {
-    modifier(TitleImageLinkEntry(isPresented: isPresented, kind: kind, model: model, onPinned: onPinned))
-  }
-}
-
-// MARK: - Model
-
-/// A file the worker stores for the title and serves for one language.
-struct TitleImagePickerCurrent: Identifiable {
-  let kind: WorkerImageAdminKind
-  let language: WorkerArtworkLanguageTag
-  let url: String
-  let isPinned: Bool
-  /// The source of the matching file in the lists, when it is one of them.
-  var source: String? = nil
-  /// A language other than ru / en / none (`uk`, `ja`, …): the worker's automatic logo
-  /// when the title has no Russian or English one.
-  var otherLanguage: String? = nil
-
-  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)-\(url)" }
-
-  var title: String { otherLanguage.map(TitleImagePickerSection.languageName) ?? language.pickerTitle }
-
-  var previewURL: URL? {
-    let width = kind == .logo ? "w500" : "w780"
-    return URL(string: url.replacingOccurrences(of: "/t/p/original/", with: "/t/p/\(width)/"))
-  }
-}
-
-struct TitleImagePickerSection: Identifiable {
-  let kind: WorkerImageAdminKind
-  /// The language a pick here is pinned for. A section of another language picks for
-  /// the app's language: a Ukrainian or original-language logo stands in for the Russian.
-  let language: WorkerArtworkLanguageTag
-  let files: [WorkerImageAdminCandidate]
-  /// The files' own language when it is not ru / en / none (`uk`, `ja`, …).
-  var otherLanguage: String? = nil
-
-  var id: String { "\(kind.rawValue)-\(otherLanguage ?? language.rawValue)" }
-
-  var title: String { otherLanguage.map(Self.languageName) ?? language.pickerTitle }
-
-  /// The language's name in the app's language; TMDB's `cn` is Cantonese.
-  static func languageName(_ code: String) -> String {
-    if code == WorkerArtworkLanguageTag.und.rawValue { return WorkerArtworkLanguageTag.und.pickerTitle }
-    // The worker files Indonesian under `ind`: `id` is the answer's own field.
-    let lookup = code == "cn" ? "yue" : code == "ind" ? "id" : code
-    guard let name = Locale.current.localizedString(forLanguageCode: lookup) else { return code.uppercased() }
-    return name.prefix(1).uppercased() + name.dropFirst()
-  }
-}
-
-@Observable
-@MainActor
-final class TitleImagePickerModel {
-  enum Phase: Equatable {
-    case loading
-    case loaded
-    case failed(String)
-  }
-
-  private let target: TitleImagePickerTarget
-  private let client: WorkerImageAdminClient?
-  private let userLanguage: WorkerArtworkLanguageTag
-
-  private var phases: [WorkerImageAdminKind: Phase] = [:]
-  private var catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog] = [:]
-  /// What is selected now, per kind and language.
-  private var selection: [WorkerImageAdminKind: [WorkerArtworkLanguageTag: String]] = [:]
-  /// What the worker has pinned, as the catalog reported it.
-  private var pinned: [WorkerImageAdminKind: [WorkerArtworkLanguageTag: String]] = [:]
-  /// Languages the admin picked a file in since the list loaded. Only those are pinned
-  /// on Save: the sheet opens each language on its most-voted file, and pinning that
-  /// untouched default (kino.pub's poster on the Russian slot) beat the English file
-  /// actually picked (Sasha 2026-12-10, «Тёмная машина»).
-  private var touched: [WorkerImageAdminKind: Set<WorkerArtworkLanguageTag>] = [:]
-  /// What the worker serves now, per language: a pin, else its stored automatic file.
-  private var current: [WorkerImageAdminKind: [TitleImagePickerCurrent]] = [:]
-
-  /// The source chip picked per kind; none = All.
-  private var sourceFilters: [WorkerImageAdminKind: String] = [:]
-
-  private(set) var isSaving = false
-  private(set) var saveError: String?
-  /// The kind the last Save stopped at.
-  private(set) var failedKind: WorkerImageAdminKind?
-  /// The kinds this device's cards were fetched for before the worker last changed them
-  /// (Sasha 2026-12-14, «Курс на Ирландию»: the sheet showed film.ru's Russian poster as
-  /// current while cards kept TMDB's English one). ✓ then refreshes them. Never a logo or a
-  /// backdrop: cards draw neither, the page asks for those again by itself (Sasha
-  /// 2026-12-25, «Брачный токсин»).
-  private(set) var cardsBehind: Set<WorkerImageAdminKind> = []
-  /// The kind whose «Сейчас на странице» changed after «Язык картинки ›» (Sasha 2026-12-14,
-  /// «Самый плохой спичрайтер»: the sheet gave no sign what cards would get now). The view
-  /// scrolls up to it and says so.
-  private(set) var servedChangedByLanguage: WorkerImageAdminKind?
-
-  init(target: TitleImagePickerTarget,
-       client: WorkerImageAdminClient?,
-       userLanguage: WorkerArtworkLanguageTag) {
-    self.target = target
-    self.client = client
-    self.userLanguage = userLanguage
-  }
-
-  /// Preview / fixture: a catalog already in hand.
-  init(target: TitleImagePickerTarget,
-       userLanguage: WorkerArtworkLanguageTag,
-       catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog]) {
-    self.target = target
-    self.client = nil
-    self.userLanguage = userLanguage
-    for (kind, catalog) in catalogs { apply(catalog, kind: kind) }
-  }
-
-  func phase(for kind: WorkerImageAdminKind) -> Phase {
-    phases[kind] ?? .loading
-  }
-
-  /// Backdrops: no language first, then English, then Russian — text-free art leads.
-  /// Logos and covers: the app's language first. Cover has no textless bucket.
-  func languageOrder(for kind: WorkerImageAdminKind) -> [WorkerArtworkLanguageTag] {
-    switch kind {
-    case .logo: userLanguage == .en ? [.en, .ru, .und] : [.ru, .en, .und]
-    case .cover, .poster: userLanguage == .en ? [.en, .ru] : [.ru, .en]
-    case .backdrop: [.und, .en, .ru]
-    }
-  }
-
-  /// Files listed after the app's languages, a pick there filling the app language's slot:
-  /// TMDB's other languages, and for a poster also the ones with no language at all. TMDB
-  /// often has a lettered poster untagged — «Пираты XXI века» has only that one (Sasha
-  /// 2026-12-17: the sheet showed no TMDB poster and no way to pick it).
-  func otherLanguageFiles(_ catalog: WorkerImageAdminCatalog,
-                          kind: WorkerImageAdminKind) -> [(code: String, files: [WorkerImageAdminCandidate])] {
-    let untagged = catalog.bucket(.und)
-    guard kind == .poster, !untagged.isEmpty else { return catalog.extraLanguageSections }
-    return [(code: WorkerArtworkLanguageTag.und.rawValue, files: untagged)] + catalog.extraLanguageSections
-  }
-
-  func currentImages(for kind: WorkerImageAdminKind) -> [TitleImagePickerCurrent] {
-    current[kind] ?? []
-  }
-
-  /// «Сейчас на странице» starts with the worker's `served` file.
-  func leadsWithServed(_ kind: WorkerImageAdminKind) -> Bool {
-    kind.picksPerLanguage && catalogs[kind]?.served != nil
-  }
-
-  /// The address this device's cards draw the title's poster / wide cover from, so the
-  /// sheet shows their own (cached) picture rather than what the worker would send now.
-  func cardImageURL(for kind: WorkerImageAdminKind) -> URL? {
-    let raw: String? = switch kind {
-    case .poster: CoverArtwork.workerPosterURL(kinopubID: target.kinopubID, imdb: target.imdb,
-                                               kinopoisk: target.kinopoisk)
-    case .cover: CoverArtwork.workerWideURL(kinopubID: target.kinopubID, imdb: target.imdb,
-                                            kinopoisk: target.kinopoisk)
-    case .logo, .backdrop: nil
-    }
-    return raw.flatMap(URL.init(string:))
-  }
-
-  func sections(for kind: WorkerImageAdminKind) -> [TitleImagePickerSection] {
-    guard let catalog = catalogs[kind] else { return [] }
-    let filter = sourceFilter(for: kind)
-    let order = languageOrder(for: kind)
-    let own = order.compactMap { language -> TitleImagePickerSection? in
-      let files = Self.ranked(catalog.bucket(language))
-        .filter { filter == nil || ($0.source ?? "tmdb") == filter }
-      return files.isEmpty ? nil : TitleImagePickerSection(kind: kind, language: language, files: files)
-    }
-    // Every other language after them (Sasha 2026-12-01): a pick there is the app
-    // language's file. A backdrop is one per title and only ever textless.
-    guard kind.picksPerLanguage, let slot = order.first else { return own }
-    let others = otherLanguageFiles(catalog, kind: kind).compactMap { extra -> TitleImagePickerSection? in
-      let shown = Self.ranked(extra.files).filter { filter == nil || ($0.source ?? "tmdb") == filter }
-      return shown.isEmpty ? nil
-        : TitleImagePickerSection(kind: kind, language: slot, files: shown, otherLanguage: extra.code)
-    }
-    .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    return own + others
-  }
-
-  func sourceFilter(for kind: WorkerImageAdminKind) -> String? {
-    sourceFilters[kind]
-  }
-
-  func setSourceFilter(_ source: String?, for kind: WorkerImageAdminKind) {
-    sourceFilters[kind] = source
-  }
-
-  /// The sources with files in this kind's lists, in the worker's order, with counts.
-  func sourceChips(for kind: WorkerImageAdminKind) -> [TitleImageSourceChip] {
-    guard let catalog = catalogs[kind] else { return [] }
-    var counts: [String: Int] = [:]
-    for language in languageOrder(for: kind) {
-      for file in catalog.bucket(language) { counts[file.source ?? "tmdb", default: 0] += 1 }
-    }
-    if kind.picksPerLanguage {
-      for (_, files) in otherLanguageFiles(catalog, kind: kind) {
-        for file in files { counts[file.source ?? "tmdb", default: 0] += 1 }
-      }
-    }
-    let order = catalog.sources.map(\.id)
-    let ranked = counts.keys.sorted { lhs, rhs in
-      let l = order.firstIndex(of: lhs) ?? .max, r = order.firstIndex(of: rhs) ?? .max
-      return l != r ? l < r : lhs < rhs
-    }
-    return ranked.map { TitleImageSourceChip(source: $0, count: counts[$0] ?? 0) }
-  }
-
-  func reportUploadError(_ message: String) {
-    saveError = message
-  }
-
-  /// Uploads the picture to the worker and pins it for `language`, like a link.
-  func upload(_ image: TitleImageUpload,
-              kind: WorkerImageAdminKind,
-              language: WorkerArtworkLanguageTag) async -> Bool {
-    guard let client else { return false }
-    // One worker write at a time: a reload in the middle of Save would drop its plan.
-    guard !isSaving else {
-      saveError = String(localized: "Wait for the save to finish, then try again.")
-      return false
-    }
-    isSaving = true
-    saveError = nil
-    defer { isSaving = false }
-    do {
-      let pinLanguage: WorkerArtworkLanguageTag? = kind.picksPerLanguage ? language : nil
-      _ = try await client.upload(kinopubID: target.kinopubID, kind: kind, data: image.data,
-                                  contentType: image.contentType, language: pinLanguage,
-                                  width: image.width, height: image.height)
-      CoverArtwork.refreshTitle(target.kinopubID)
-      await load(kind, force: true)
-      return true
-    } catch {
-      saveError = WorkerAdminErrorText.text(error)
-      return false
-    }
-  }
-
-  /// The title's original language, as the worker names it.
-  func originalLanguage(kind: WorkerImageAdminKind) -> String? {
-    catalogs[kind]?.originalLanguage
-  }
-
-  func isLanguageCorrected(_ file: WorkerImageAdminCandidate, kind: WorkerImageAdminKind) -> Bool {
-    catalogs[kind]?.overridden.contains(file.url) == true
-  }
-
-  /// Files `file` under another language in the worker and lists the kind again, so the
-  /// tile moves to its section and the title's pictures follow on every device.
-  func setLanguage(_ file: WorkerImageAdminCandidate,
-                   correction: WorkerImageAdminClient.LanguageCorrection,
-                   kind: WorkerImageAdminKind) async {
-    guard let client, !isSaving else { return }
-    isSaving = true
-    saveError = nil
-    defer { isSaving = false }
-    do {
-      let before = currentImages(for: kind).map(\.url)
-      servedChangedByLanguage = nil
-      _ = try await client.setLanguage(kinopubID: target.kinopubID, url: file.url, correction: correction)
-      CoverArtwork.refreshTitle(target.kinopubID)
-      // Quietly: the grid stays where the admin is and the current section updates in place.
-      await load(kind, force: true, quiet: true)
-      if kind.picksPerLanguage, currentImages(for: kind).map(\.url) != before {
-        servedChangedByLanguage = kind
-      }
-      // A wide picture moves between Cover and Backdrop with its language.
-      let sibling: WorkerImageAdminKind? = kind == .cover ? .backdrop : kind == .backdrop ? .cover : nil
-      if let sibling, catalogs[sibling] != nil { await load(sibling, force: true) }
-    } catch {
-      saveError = WorkerAdminErrorText.text(error)
-    }
-  }
-
-  func selectedURL(kind: WorkerImageAdminKind, language: WorkerArtworkLanguageTag) -> String? {
-    selection[kind]?[language]
-  }
-
-  /// ✓: a pick to pin, or cards to bring up to what the worker serves.
-  var canSave: Bool { hasChanges || !cardsBehind.isEmpty }
-
-  var hasChanges: Bool {
-    catalogs.keys.contains { kind in
-      let selected = selection[kind] ?? [:]
-      // A backdrop opens on the worker's automatic file: only a tap makes it a pick.
-      guard kind.picksPerLanguage else {
-        return !(touched[kind] ?? []).isEmpty && !selected.isEmpty && selected != (pinned[kind] ?? [:])
-      }
-      return (touched[kind] ?? []).contains { selected[$0] != nil && selected[$0] != pinned[kind]?[$0] }
-    }
-  }
-
-  func select(_ file: WorkerImageAdminCandidate,
-              language: WorkerArtworkLanguageTag,
-              kind: WorkerImageAdminKind) {
-    // A pick made while Save runs would be acknowledged by that save without being sent.
-    guard !isSaving else { return }
-    saveError = nil
-    if kind.picksPerLanguage {
-      selection[kind, default: [:]][language] = file.url
-      touched[kind, default: []].insert(language)
-    } else {
-      // One backdrop per title in the worker: a pick anywhere replaces the last one.
-      selection[kind] = [language: file.url]
-      touched[kind] = [language]
-    }
-  }
-
-  func load(_ kind: WorkerImageAdminKind, force: Bool = false, quiet: Bool = false) async {
-    if !force, catalogs[kind] != nil { return }
-    guard let client else {
-      phases[kind] = .failed(String(localized: "Add the worker admin token in Settings › Advanced."))
-      return
-    }
-    if !(quiet && catalogs[kind] != nil) { phases[kind] = .loading }
-    do {
-      let imdb = target.imdb.map { TMDBIDFormatter.imdbString(from: $0) }
-      let catalog = try await client.catalog(kinopubID: target.kinopubID, kind: kind, imdb: imdb,
-                                             sources: true, language: languageOrder(for: kind).first)
-      apply(catalog, kind: kind)
-      // The page behind the sheet draws the logo and backdrop: it catches up without a ✓.
-      if !kind.isOnCards, isBehind(catalog) {
-        await CoverArtwork.syncWorkerEdits()
-        cardsBehind = cardsBehind.filter { catalogs[$0].map(isBehind) ?? false }
-      }
-    } catch {
-      // The section was left before its list came: the next visit asks again.
-      guard !Task.isCancelled else { return }
-      phases[kind] = .failed(WorkerAdminErrorText.text(error))
-    }
-  }
-
-  /// Pins the selection. Each pick replaces every file of its language in the worker
-  /// (a backdrop pick all backdrops), so nothing automatic stays beside a pin.
-  func save() async -> Bool {
-    guard let client else {
-      // Bringing cards up to date needs no admin token.
-      guard !cardsBehind.isEmpty, !hasChanges else { return false }
-      CoverArtwork.refreshTitle(target.kinopubID)
-      cardsBehind = []
-      return true
-    }
-    isSaving = true
-    saveError = nil
-    failedKind = nil
-    var changed = false
-    var savingKind = WorkerImageAdminKind.logo
-    // What Save writes is fixed when it starts: a reload meanwhile resets `touched`.
-    let touchedAtStart = touched
-    let selectionAtStart = selection
-    let pinnedAtStart = pinned
-    let refreshesCards = !cardsBehind.isEmpty
-    defer {
-      isSaving = false
-      if changed || refreshesCards {
-        CoverArtwork.refreshTitle(target.kinopubID)
-        cardsBehind = []
-      }
-    }
-    do {
-      for kind in [WorkerImageAdminKind.logo, .poster, .cover, .backdrop] {
-        savingKind = kind
-        let selected = selectionAtStart[kind] ?? [:]
-        guard !selected.isEmpty, selected != (pinnedAtStart[kind] ?? [:]) else { continue }
-        // Untouched backdrop: the automatic file it opened on is not a pick (a cards-only ✓
-        // would otherwise pin it).
-        if !kind.picksPerLanguage, (touchedAtStart[kind] ?? []).isEmpty { continue }
-        for language in languageOrder(for: kind) {
-          guard let url = selected[language], url != pinnedAtStart[kind]?[language] else { continue }
-          if kind.picksPerLanguage, !(touchedAtStart[kind] ?? []).contains(language) { continue }
-          let file = catalogs[kind].flatMap { catalog in
-            languageOrder(for: kind).lazy.flatMap { catalog.bucket($0) }.first { $0.url == url }
-              ?? otherLanguageFiles(catalog, kind: kind).lazy.flatMap { $0.files }.first { $0.url == url }
-          }
-          let pinLanguage: WorkerArtworkLanguageTag? = (kind.picksPerLanguage) ? language : nil
-          _ = try await client.pick(kinopubID: target.kinopubID, kind: kind, url: url,
-                                    language: pinLanguage,
-                                    width: file?.width, height: file?.height)
-          changed = true
-        }
-        if kind.picksPerLanguage {
-          for language in touchedAtStart[kind] ?? [] { pinned[kind, default: [:]][language] = selected[language] }
-        } else {
-          pinned[kind] = selected
-        }
-        touched[kind] = []
-      }
-      return true
-    } catch {
-      saveError = WorkerAdminErrorText.text(error)
-      failedKind = savingKind
-      return false
-    }
-  }
-
-  /// Pins a file by its address, for when TMDB's list has nothing usable. An
-  /// image.tmdb.org address is stored at its original size whatever size it names.
-  func pinLink(_ raw: String, kind: WorkerImageAdminKind, language: WorkerArtworkLanguageTag) async -> Bool {
-    guard let client else { return false }
-    guard !isSaving else {
-      saveError = String(localized: "Wait for the save to finish, then try again.")
-      return false
-    }
-    guard let url = Self.normalizedLink(raw) else {
-      saveError = String(localized: "Paste an https link to an image.")
-      return false
-    }
-    isSaving = true
-    saveError = nil
-    defer { isSaving = false }
-    do {
-      let pinLanguage: WorkerArtworkLanguageTag? = (kind.picksPerLanguage) ? language : nil
-      _ = try await client.pick(kinopubID: target.kinopubID, kind: kind, url: url,
-                                language: pinLanguage)
-      CoverArtwork.refreshTitle(target.kinopubID)
-      await load(kind, force: true)
-      return true
-    } catch {
-      saveError = WorkerAdminErrorText.text(error)
-      return false
-    }
-  }
-
-  static func normalizedLink(_ raw: String) -> String? {
-    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard var components = URLComponents(string: trimmed),
-          components.scheme?.lowercased() == "https",
-          let host = components.host, !host.isEmpty else { return nil }
-    if host.lowercased() == "image.tmdb.org" {
-      // /t/p/w500/abc.png → /t/p/original/abc.png
-      var parts = components.path.split(separator: "/", omittingEmptySubsequences: false)
-      if parts.count >= 5, parts[1] == "t", parts[2] == "p" {
-        parts[3] = "original"
-        components.path = parts.joined(separator: "/")
-      }
-    }
-    return components.url?.absoluteString
-  }
-
-  /// The worker changed this picture after this device last asked for it.
-  private func isBehind(_ catalog: WorkerImageAdminCatalog) -> Bool {
-    catalog.editedAt.map { CoverArtwork.cardsPredate(edit: $0, titleID: target.kinopubID) } ?? false
-  }
-
-  private func apply(_ catalog: WorkerImageAdminCatalog, kind: WorkerImageAdminKind) {
-    catalogs[kind] = catalog
-    if kind.isOnCards, isBehind(catalog) {
-      cardsBehind.insert(kind)
-    } else {
-      cardsBehind.remove(kind)
-    }
-    let order = languageOrder(for: kind)
-    // TMDB files by file name: the worker may hold a file as .png that TMDB lists as .svg.
-    var fileFor: [String: (language: WorkerArtworkLanguageTag, url: String, source: String)] = [:]
-    for language in order {
-      for file in catalog.bucket(language) {
-        fileFor[Self.fileKey(file.url)] = (language, file.url, file.source ?? "tmdb")
-      }
-    }
-    // Other languages' files pick for the app's language (see `sections`).
-    if kind.picksPerLanguage, let slot = order.first {
-      for (_, files) in otherLanguageFiles(catalog, kind: kind) {
-        for file in files where fileFor[Self.fileKey(file.url)] == nil {
-          fileFor[Self.fileKey(file.url)] = (slot, file.url, file.source ?? "tmdb")
-        }
-      }
-    }
-    // kino.pub's own file is listed only when an admin pinned it.
-    let stored = (catalog.stored ?? []).filter { $0.pinned == true || !Self.isKinopubArt($0.url) }
-    func tag(_ lang: String?) -> WorkerArtworkLanguageTag? {
-      guard let lang else { return .und }
-      return WorkerArtworkLanguageTag(rawValue: lang)
-    }
-
-    // What the worker serves: per language a pin, else the first stored file — its list
-    // keeps pins first, then its own ranking. Backdrops: the one pin, else a textless one.
-    // Covers: per-language pins in artwork.cover; automatic files still come from the
-    // catalog buckets (lang-tagged TMDB backdrops).
-    var now: [TitleImagePickerCurrent] = []
-    if kind.picksPerLanguage {
-      for language in order {
-        let mine = stored.filter { tag($0.lang) == language }
-        if let asset = mine.first(where: { $0.pinned == true }) ?? mine.first {
-          now.append(TitleImagePickerCurrent(kind: kind, language: language, url: asset.url,
-                                             isPinned: asset.pinned == true))
-        }
-      }
-      // The worker's automatic file in another language (a logo past ru / en / none). The
-      // original-language logo is the worker's pick only when there is no English one
-      // (Sasha 2026-12-20, «Дар» / Gift: English and Korean were both listed here); a list
-      // stored before that rule still carries it.
-      let hasEnglishLogo = kind == .logo && stored.contains { tag($0.lang) == .en }
-      for asset in stored where tag(asset.lang) == nil && asset.pinned != true {
-        guard !hasEnglishLogo, let code = asset.lang, let slot = order.first else { continue }
-        now.append(TitleImagePickerCurrent(kind: kind, language: slot, url: asset.url,
-                                           isPinned: false, otherLanguage: code))
-      }
-    } else if let asset = stored.first(where: { $0.pinned == true })
-                ?? stored.first(where: { $0.lang == nil }) {
-      now.append(TitleImagePickerCurrent(kind: kind, language: tag(asset.lang) ?? .und,
-                                         url: asset.url, isPinned: asset.pinned == true))
-    }
-    // The worker says what a card in the app's language is sent (Sasha 2026-12-10, «Тёмная
-    // машина»: the sheet showed the English pin as current while cards got kino.pub's
-    // poster). That file leads; other languages' pins follow, for cards in those languages.
-    if let served = catalog.served, kind.picksPerLanguage, let slot = order.first {
-      let language = served.lang.map { tag($0) ?? slot } ?? .und
-      let lead = TitleImagePickerCurrent(kind: kind, language: language, url: served.url,
-                                         isPinned: served.pinned == true, source: served.source,
-                                         otherLanguage: tag(served.lang) == nil ? served.lang : nil)
-      // What cards in the other of ru / en get (Sasha 2026-12-14: «а чего нет английского
-      // постера, что там запомнено»), when it is another file.
-      let others: [TitleImagePickerCurrent] = order.dropFirst().compactMap { other in
-        guard other != .und, let file = catalog.servedByLanguage[other.rawValue],
-              Self.fileKey(file.url) != Self.fileKey(served.url) else { return nil }
-        return TitleImagePickerCurrent(kind: kind, language: file.lang.map { tag($0) ?? other } ?? .und,
-                                       url: file.url, isPinned: file.pinned == true, source: file.source,
-                                       otherLanguage: tag(file.lang) == nil ? file.lang : nil)
-      }
-      let shown = Set(([lead] + others).map { Self.fileKey($0.url) })
-      let otherPins = now.filter { $0.isPinned && !shown.contains(Self.fileKey($0.url)) }
-      now = [lead] + others + otherPins
-    }
-    now = now.map { item in
-      var item = item
-      item.source = fileFor[Self.fileKey(item.url)]?.source ?? item.source
-      return item
-    }
-    current[kind] = now
-
-    // Pins and the served files, as TMDB files in the grid.
-    var pins: [WorkerArtworkLanguageTag: String] = [:]
-    var served: [WorkerArtworkLanguageTag: String] = [:]
-    for item in now where item.otherLanguage == nil {
-      guard let match = fileFor[Self.fileKey(item.url)] else { continue }
-      let language = (kind.picksPerLanguage) ? item.language : match.language
-      if item.isPinned { pins[language] = match.url }
-      served[language] = match.url
-    }
-    pinned[kind] = pins
-
-    // Start on what is on the title now; a language with nothing stored starts on its
-    // most-voted file.
-    var chosen = served
-    if kind.picksPerLanguage {
-      for language in order where chosen[language] == nil {
-        chosen[language] = Self.ranked(catalog.bucket(language)).first?.url
-      }
-    } else if chosen.isEmpty,
-              let language = order.first(where: { !catalog.bucket($0).isEmpty }) {
-      chosen[language] = Self.ranked(catalog.bucket(language)).first?.url
-    }
-    selection[kind] = chosen
-    touched[kind] = []
-    phases[kind] = .loaded
-  }
-
-  /// `…/t/p/original/abc.svg` and `…/abc.png` are one TMDB file. Other sources keep
-  /// the whole address: Kinopoisk's files all end in `/orig`.
-  static func fileKey(_ url: String) -> String {
-    guard let parsed = URL(string: url), parsed.host?.lowercased() == "image.tmdb.org" else { return url }
-    return (parsed.lastPathComponent as NSString).deletingPathExtension
-  }
-
-  private static func isKinopubArt(_ url: String) -> Bool {
-    guard let host = URL(string: url)?.host?.lowercased() else { return false }
-    return host.contains("kinopub") || host.contains("kino.pub") || host.contains("staticpop") || host.contains("kino.watch") || host.contains("pushbr") || host.contains("boramoraboom")
-  }
-
-  /// Most votes first (usually the right one), then likes, then the larger file.
-  static func ranked(_ files: [WorkerImageAdminCandidate]) -> [WorkerImageAdminCandidate] {
-    files.sorted { lhs, rhs in
-      let lv = lhs.vote ?? 0, rv = rhs.vote ?? 0
-      if lv != rv { return lv > rv }
-      let lc = lhs.votes ?? 0, rc = rhs.votes ?? 0
-      if lc != rc { return lc > rc }
-      return (lhs.width ?? 0) > (rhs.width ?? 0)
-    }
-  }
-}
-
 // MARK: - Presentation helpers
-
-extension WorkerArtworkLanguageTag {
-  /// "Russian" / "English" in the app's language; "No Language" for textless files.
-  var pickerTitle: String {
-    switch self {
-    case .und:
-      return String(localized: "No Language")
-    case .ru, .en:
-      let name = Locale.current.localizedString(forLanguageCode: rawValue) ?? rawValue
-      return name.prefix(1).uppercased() + name.dropFirst()
-    }
-  }
-}
-
-extension WorkerImageAdminCandidate {
-  /// TMDB serves every width for every kind; the grid asks for a small one, not `original`.
-  /// Other sources send their own small copy.
-  func previewURL(kind: WorkerImageAdminKind) -> URL? {
-    if let preview, let url = URL(string: preview) { return url }
-    let width = kind == .logo ? "w500" : "w780"
-    return URL(string: url.replacingOccurrences(of: "/t/p/original/", with: "/t/p/\(width)/"))
-  }
-
-  var voteLabel: String {
-    (vote ?? 0).formatted(.number.precision(.fractionLength(1)))
-  }
-
-  var isVector: Bool { from?.lowercased() == "svg" }
-}
-
-struct TitleImageSourceChip: Identifiable {
-  let source: String
-  let count: Int
-
-  var id: String { source }
-}
 
 /// What the picker calls each worker source.
 enum TitleImageSource {
@@ -1858,32 +1146,53 @@ enum TitleImagePickerPreviewData {
     return try! JSONDecoder().decode(WorkerImageAdminCandidate.self, from: Data(json.utf8))
   }
 
-  /// Logos that TMDB still has, «Дюна»'s covers and backdrops.
+  private static func served(_ file: WorkerImageAdminCandidate, pinned: Bool = false) -> WorkerImageAdminServedAsset {
+    WorkerImageAdminServedAsset(url: file.url, source: file.source ?? "tmdb", lang: file.lang, pinned: pinned)
+  }
+
+  /// Logos that TMDB still has, «Дюна»'s covers and backdrops. No Russian logo: its place is
+  /// empty, with the English one shown instead.
   private static var catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog] {
+    let logo = candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "en", w: 1500, h: 500, vote: 5.6)
     let logos = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "logo", tmdb: "movie/438631",
-      ru: [candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "ru", w: 1200, h: 400, vote: 5.3)],
-      en: [candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "en", w: 1500, h: 500, vote: 5.6),
-           candidate("/5Maob4o5w8oZnNeYpCDyVFD3M7X.png", lang: "en", w: 800, h: 200, vote: 5.1)],
+      ru: [],
+      en: [candidate("/5Maob4o5w8oZnNeYpCDyVFD3M7X.png", lang: "en", w: 800, h: 200, vote: 5.8), logo],
       und: [],
-      stored: nil
+      stored: nil,
+      served: served(logo),
+      servedByLanguage: ["ru": served(logo), "en": served(logo)]
     )
+    let lettered = candidate("/jYEW5xZkZk2WTrdbMGAPFuBqbDc.jpg", lang: "en", w: 3840, h: 2160, vote: 5.4)
+    let frame = "/iopYFB1b6Bh7FWZh3onQhph1sih.jpg"
     let backdrops = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "backdrop", tmdb: "movie/438631",
       ru: [],
-      en: [candidate("/jYEW5xZkZk2WTrdbMGAPFuBqbDc.jpg", lang: "en", w: 3840, h: 2160, vote: 5.4)],
-      und: [candidate("/iopYFB1b6Bh7FWZh3onQhph1sih.jpg", lang: "und", w: 3840, h: 2160, vote: 5.7),
+      en: [lettered],
+      und: [candidate(frame, lang: "und", w: 3840, h: 2160, vote: 5.7),
             candidate("/lzWHmYdfeFiMIY4JaMmtR7GEli3.jpg", lang: "und", w: 1920, h: 1080, vote: 5.2)],
-      stored: nil
+      // swiftlint:disable:next force_try
+      stored: [try! JSONDecoder().decode(WorkerImageAdminStoredAsset.self, from: Data(
+        #"{"url":"https://image.tmdb.org/t/p/original\#(frame)","pinned":true,"width":3840,"height":2160}"#.utf8))]
     )
     let covers = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "cover", tmdb: "movie/438631",
-      ru: [candidate("/iopYFB1b6Bh7FWZh3onQhph1sih.jpg", lang: "ru", w: 1920, h: 1080, vote: 4.8)],
-      en: [candidate("/jYEW5xZkZk2WTrdbMGAPFuBqbDc.jpg", lang: "en", w: 3840, h: 2160, vote: 5.4)],
+      ru: [],
+      en: [lettered],
       und: [],
-      stored: nil
+      stored: nil,
+      served: served(lettered),
+      servedByLanguage: ["ru": served(lettered), "en": served(lettered)]
     )
     return [.logo: logos, .cover: covers, .backdrop: backdrops]
+  }
+
+  static var report: TitleReportModel {
+    TitleReportModel(target: irelandTarget, report: WorkerTitleReport(
+      titleID: 48211, kind: "movie", type: "movie", russianName: "Курс на Ирландию", originalName: "Irish Wish",
+      year: 2024, genres: ["romance", "comedy"], countries: ["США", "Ирландия"],
+      ratings: ["imdb": .init(value: 5.2, votes: 41_230), "kinopoisk": .init(value: 5.9, votes: 12_804)],
+      idCount: 9, manualIDCount: 2, doubtfulIDCount: 1))
   }
 
   static var details: TitleDetailsModel {
@@ -1897,11 +1206,14 @@ enum TitleImagePickerPreviewData {
     TitleIDsModel(target: irelandTarget, ids: WorkerTitleIDs(ids: [
       "imdb": .init(value: "tt46269844", method: "manual"), "tmdb": .init(value: "movie/1514962", method: "imdb"),
       "kinopoisk": .init(value: "7340125", method: "title", confidence: 0.8),
+      "wikidata": .init(value: "Q118897254", method: "fribb"), "watchmode": .init(value: "1893412", method: "tmdb"),
+      "rottentomatoes": .init(value: "m/irish_wish", method: "wikidata"), "letterboxd": .init(value: "irish-wish", method: "tmdb"),
+      "netflix": .init(value: "81458424", method: "justwatch"),
     ], kind: "movie"))
   }
 
   static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,
-                                                    title: "Курс на Ирландию", section: .image(.poster))
+                                                    title: "Курс на Ирландию")
 
   static func file(_ url: String, lang: String, source: String, w: Int, h: Int) -> WorkerImageAdminCandidate {
     let json = """
@@ -1914,16 +1226,25 @@ enum TitleImagePickerPreviewData {
   static var irelandModel: TitleImagePickerModel {
     let filmRu = "https://www.film.ru/sites/default/files/movies/posters/51456552-12051657.jpg"
     let tmdbEn = "https://image.tmdb.org/t/p/original/fqry4uxJuyFcSR3locllFwxES3K.jpg"
+    /// A long list: the same few pictures again under other addresses.
+    func more(_ count: Int, lang: String, source: String) -> [WorkerImageAdminCandidate] {
+      (1...count).map { index in
+        file("https://www.film.ru/sites/default/files/movies/posters/51456552-1205\(index.isMultiple(of: 2) ? 1657 : 1561).jpg?\(lang)\(index)", lang: lang, source: source,
+             w: 1000 + index * 40, h: 1500 + index * 60)
+      }
+    }
     let posters = WorkerImageAdminCatalog(
       ok: true, id: "130027", kind: "poster", tmdb: nil,
       ru: [file(filmRu, lang: "ru", source: "filmru", w: 1000, h: 1500),
            file("https://www.film.ru/sites/default/files/movies/posters/51456552-12051561.jpg",
-                lang: "ru", source: "filmru", w: 1000, h: 1500)],
-      en: [file(tmdbEn, lang: "en", source: "tmdb", w: 2000, h: 3000)],
-      und: [],
+                lang: "ru", source: "filmru", w: 1200, h: 1800)],
+      en: more(3, lang: "en", source: "fanart") + [file(tmdbEn, lang: "en", source: "tmdb", w: 2000, h: 3000)],
+      und: more(2, lang: "und", source: "tvdb"),
       // swiftlint:disable:next force_try
       stored: [try! JSONDecoder().decode(WorkerImageAdminStoredAsset.self, from: Data(
         #"{"url":"\#(tmdbEn)","lang":"en","pinned":false,"width":2000,"height":3000}"#.utf8))],
+      extra: ["zh": more(2, lang: "zh", source: "tmdb"), "vi": more(1, lang: "vi", source: "tmdb"),
+              "de": more(4, lang: "de", source: "fanart")],
       served: WorkerImageAdminServedAsset(url: filmRu, source: "filmru", lang: "ru", pinned: false),
       editedAt: Int64(Date().timeIntervalSince1970 * 1000),
       servedByLanguage: [

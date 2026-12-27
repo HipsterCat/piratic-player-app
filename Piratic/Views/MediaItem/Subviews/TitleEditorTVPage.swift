@@ -5,7 +5,8 @@
 //  The title editor on Apple TV: a full-screen page, not a sheet, from «Моё»'s own parts, so
 //  focus and scrolling are the ones there (Sasha 2026-12-27: «на твос это полноэкранная страница
 //  как у подписок должна быть… буквально можно брать компоненты наших "мои"»). The list on the
-//  left is `LibrarySidebar`, the pictures are a `TVPage` grid with its buttons in the header.
+//  left is `LibrarySidebar`, the pictures are a `TVPage`: the overview's places are its tiles,
+//  as focusable as any poster, with a long press for what can be done to them.
 //
 
 #if os(tvOS)
@@ -17,7 +18,6 @@ struct TitleEditorTVPage: View {
   @State private var model: TitleEditorModel
   @State private var sidebarLayout = LibrarySidebarLayout()
   @FocusState private var sidebarFocused: Bool
-  @State private var showsLinkEntry = false
   /// Menu was pressed over changes that are not saved.
   @State private var asksToSave = false
   @Environment(\.dismiss) private var dismiss
@@ -44,33 +44,53 @@ struct TitleEditorTVPage: View {
       Color(white: colorScheme == .dark ? 0.12 : 0.82).ignoresSafeArea()
     }
     .titleEditorErrors(model)
+    .titleImageQuestions(model.pictures)
     .alert("TitleEditor_SaveChanges", isPresented: $asksToSave) {
-      Button("Save Images") { save() }
+      Button("Save Images") { save(closes: true) }
       Button("TitleEditor_DontSave", role: .destructive) { dismiss() }
       Button("Cancel", role: .cancel) {}
     }
+    // The counts in the list are filled while the overview is looked at.
+    .task { model.pictures.want(TitleImagePickerModel.allKinds) }
+    // The scores beside the ids are the report's.
+    .task { await model.report.load() }
     .onDisappear { model.finish() }
   }
 
   private var sidebar: some View {
-    LibrarySidebar(
-      rows: TitleEditorSection.all.map {
-        LibrarySidebarRow(id: $0.id, title: $0.title, systemImage: $0.systemImage)
-      },
-      selection: model.section.id,
-      // The size «Моё» has under the sidebar: «Описание и детали» fits whole.
-      style: .compact,
-      layout: $sidebarLayout,
-      onSelect: { id in
-        guard id != model.section.id, let section = TitleEditorSection(id: id) else { return }
-        model.selection = section
+    VStack(alignment: .leading, spacing: 0) {
+      LibrarySidebar(
+        rows: TitleEditorSection.all.map {
+          LibrarySidebarRow(id: $0.id, title: $0.title, count: model.count(for: $0).map(String.init),
+                            systemImage: $0.systemImage)
+        },
+        selection: model.section.id,
+        // The size «Моё» has under the sidebar: «Обложка и фон» fits whole.
+        style: .compact,
+        layout: $sidebarLayout,
+        onSelect: { id in
+          guard id != model.section.id, let section = TitleEditorSection(id: id) else { return }
+          model.selection = section
+        }
+      )
+      .focused($sidebarFocused)
+      .defaultFocus($sidebarFocused, true, priority: .userInitiated)
+      // Ids and texts wait for it, pictures do not (Sasha 2026-12-27: «сохранить кнопку хорошо
+      // бы видеть внизу под табами»).
+      if model.hasChanges {
+        Button("Save Images") { save(closes: false) }
+          .tvMainButtonStyle()
+          .disabled(!model.canSave)
+          .padding(.leading, TVHIGGrid.sideInset)
+          .padding(.vertical, 24)
+          .accessibilityIdentifier("piratic.title-editor.save")
+          .transition(.opacity)
       }
-    )
+    }
+    .animation(.default, value: model.hasChanges)
     .frame(width: sidebarLayout.width)
     .frame(maxHeight: .infinity)
     .focusSection()
-    .focused($sidebarFocused)
-    .defaultFocus($sidebarFocused, true, priority: .userInitiated)
     .onExitCommand {
       if model.hasChanges { asksToSave = true } else { dismiss() }
     }
@@ -79,18 +99,30 @@ struct TitleEditorTVPage: View {
   @ViewBuilder
   private var detail: some View {
     switch model.section {
+    case .overview:
+      page(id: "overview", sections: overviewSections, status: overviewStatus,
+           retry: { model.pictures.want(TitleImagePickerModel.allKinds, again: true) })
     case .image(let kind):
-      pictures(kind)
+      page(id: kind.rawValue, sections: sections(kind), status: status(kind),
+           retry: { model.pictures.want(kind.sectionKinds, again: true) })
+        .task(id: kind) { model.pictures.want(kind.sectionKinds) }
     case .ids:
-      form { TitleIDsForm(model: model.ids) }
-    case .details:
-      form { TitleDetailsForm(model: model.details) }
+      form { TitleIDsForm(model: model.ids, scores: model.report.scores) }
+    case .info:
+      form { TitleDetailsForm(model: model.details, report: model.report) }
     }
   }
 
-  private func save() {
+  private func save(closes: Bool) {
     Task {
-      if await model.save() { dismiss() }
+      guard await model.save() else { return }
+      if closes {
+        dismiss()
+      } else {
+        // The button leaves with the last change, and focus would leave the list with it.
+        sidebarFocused = true
+        model.pictures.notice = HudToast(systemImage: "checkmark", title: "TitleEditor_Saved".localized)
+      }
     }
   }
 
@@ -98,14 +130,8 @@ struct TitleEditorTVPage: View {
 
   private func form(@ViewBuilder _ content: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 20) {
-      HStack(spacing: 24) {
-        Text(verbatim: model.section.title)
-          .font(.title3.weight(.semibold))
-        Spacer(minLength: 0)
-        Button("Save Images") { save() }
-          .tvMainButtonStyle()
-          .disabled(!model.canSave)
-      }
+      Text(verbatim: model.section.title)
+        .font(.title3.weight(.semibold))
       content()
         .scrollClipDisabled()
     }
@@ -114,121 +140,229 @@ struct TitleEditorTVPage: View {
 
   // MARK: - Pictures
 
-  private func pictures(_ kind: WorkerImageAdminKind) -> some View {
+  private func page(id: String, sections: [TVPageSection], status: TVPageStatus,
+                    retry: @escaping () -> Void) -> some View {
     TVPage(
-      sections: sections(kind),
-      status: status(kind),
+      sections: sections,
+      status: status,
       sideInset: 0,
       accessibilityID: "piratic.page.title-editor",
       onSelect: { _, item in
         guard case .tile(let tile) = item else { return }
-        select(tile.id, kind: kind)
+        select(tile.id)
       },
       onChipOption: { chip, option in
-        switch chip {
-        case Chip.source: model.pictures.setSourceFilter(option == Chip.allSources ? nil : option, for: kind)
-        case Chip.link: showsLinkEntry = true
-        case Chip.save: save()
-        default: break
-        }
+        guard chip == Chip.source, case .image(let kind) = model.section else { return }
+        model.pictures.setSourceFilter(option == Chip.allSources ? nil : option, for: kind)
       },
-      onRetry: { Task { await model.pictures.load(kind, force: true) } },
+      onRetry: retry,
+      tileMenuProvider: { menu(for: $0) },
       prefersFirstPosterFocus: true,
       returnsToTopOnMenu: true,
       onMenuAtTop: { sidebarFocused = true },
-      contentID: kind.rawValue
+      contentID: id
     )
     .ignoresSafeArea(.container, edges: [.bottom, .trailing])
-    .task(id: kind) { await model.pictures.load(kind) }
-    .titleImageLinkEntry(isPresented: $showsLinkEntry, kind: kind, model: model.pictures,
-                         onPinned: { model.picturePinned() })
   }
 
   private enum Chip {
     static let source = "title-editor.source"
     static let allSources = "all"
-    static let link = "title-editor.link"
-    static let save = "title-editor.save"
-  }
-
-  private func headerActions(_ kind: WorkerImageAdminKind) -> [TVPageChip] {
-    var actions: [TVPageChip] = []
-    let sources = model.pictures.sourceChips(for: kind)
-    if sources.count > 1 {
-      let picked = model.pictures.sourceFilter(for: kind)
-      let options = [TVPageChip.Option(id: Chip.allSources, title: "All".localized)]
-        + sources.map { TVPageChip.Option(id: $0.source, title: "\(TitleImageSource.name($0.source)) · \($0.count)") }
-      actions.append(TVPageChip(id: Chip.source, title: picked.map(TitleImageSource.name) ?? "Source".localized,
-                                systemImage: "line.3.horizontal.decrease",
-                                menu: .init(options: options, selectedID: picked ?? Chip.allSources),
-                                isActive: picked != nil))
-    }
-    actions.append(TVPageChip(id: Chip.link, title: "Image Link".localized, systemImage: "link",
-                              isEnabled: !model.isBusy))
-    actions.append(TVPageChip(id: Chip.save, title: "Save Images".localized, systemImage: "checkmark",
-                              isActive: model.canSave, isEnabled: model.canSave))
-    return actions
+    static let gave = "title-editor.gave."
   }
 
   private func status(_ kind: WorkerImageAdminKind) -> TVPageStatus {
-    if case .failed(let message) = model.pictures.phase(for: kind) {
+    if case .failed(let message) = model.pictures.sectionPhase(kind) {
       return .failed(message: message, retryTitle: "Try Again".localized)
     }
     return .content
   }
 
+  private var overviewStatus: TVPageStatus {
+    model.pictures.overviewFailure.map { .failed(message: $0, retryTitle: "Try Again".localized) } ?? .content
+  }
+
+  /// The backdrop across the page, two logos under it, then two posters and two covers.
+  private var overviewSections: [TVPageSection] {
+    [
+      TVPageSection.tiles(id: "title-editor.backdrop", title: nil, columns: 1, flow: .grid, tiles: [slotTile(.backdrop)]),
+      TVPageSection.tiles(id: "title-editor.logos", title: nil, columns: 4, flow: .grid,
+                          tiles: TitleImageSlot.pair(.logo).map(slotTile)),
+      TVPageSection.strip(id: "title-editor.cards", groups: [
+        TVPageGroup(id: "title-editor.posters", title: nil, columns: 6, cell: .poster,
+                    items: TitleImageSlot.pair(.poster).map { .tile(slotTile($0)) }),
+        TVPageGroup(id: "title-editor.covers", title: nil, columns: 5,
+                    items: TitleImageSlot.pair(.cover).map { .tile(slotTile($0)) }),
+      ]),
+    ]
+  }
+
+  /// The filter with the sources beside it, the title's own pictures, then everything found in
+  /// one grid, language after language.
   private func sections(_ kind: WorkerImageAdminKind) -> [TVPageSection] {
-    let actions = headerActions(kind)
-    guard model.pictures.phase(for: kind) == .loaded else {
-      return [TVPageSection.placeholder(id: "title-editor.loading", title: TitleEditorSection.image(kind).title,
+    guard model.pictures.sectionPhase(kind) == .loaded else {
+      return [TVPageSection.placeholder(id: "title-editor.loading", title: nil,
                                         kind: kind == .poster ? .poster : .still, columns: kind == .poster ? 6 : 4,
                                         flow: .grid, count: 12)]
     }
-    let sections = model.pictures.sections(for: kind)
-    guard !sections.isEmpty else {
-      return [TVPageSection.tiles(id: "title-editor.empty", title: "No Images".localized, flow: .grid, tiles: [])
-        .withHeaderActions(actions)]
+    let slots = TitleImageSlot.slots(of: kind).map(slotTile)
+    let stacks = model.pictures.stacks(for: kind)
+    let tiles = stacks.enumerated().flatMap { index, stack in
+      stack.files.enumerated().map { place, file in
+        // The Russian ones come first and need no heading (Sasha 2026-12-27).
+        tile(file, in: stack, heading: place == 0 && !(index == 0 && stack.language == "ru") ? stack.title : nil)
+      }
     }
-    return sections.enumerated().map { index, section in
-      let tiles = section.files.map { tile($0, in: section) }
-      // The name of a failure stands over the grid, as in the window on the other devices.
-      let title = index == 0 ? model.pictures.saveError ?? section.title : section.title
-      let grid = kind == .poster
-        ? TVPageSection.posterTiles(id: section.id, title: title, flow: .grid, tiles: tiles)
-        : TVPageSection.tiles(id: section.id, title: title, flow: .grid, caption: .always, tiles: tiles)
-      return index == 0 ? grid.withHeaderActions(actions) : grid
-    }
+    let chips = sourceRow(kind)
+    return [
+      chips.isEmpty ? nil : TVPageSection.chips(id: "title-editor.sources", title: nil, chips: chips),
+      grid(kind, id: "title-editor.own", tiles: slots),
+      tiles.isEmpty ? TVPageSection.tiles(id: "title-editor.empty", title: "No Images".localized, flow: .grid, tiles: [])
+        : grid(kind, id: "title-editor.found", tiles: tiles),
+    ].compactMap { $0 }
   }
 
+  private func grid(_ kind: WorkerImageAdminKind, id: String, tiles: [TVPageTile]) -> TVPageSection {
+    kind == .poster ? TVPageSection.posterTiles(id: id, title: nil, flow: .grid, tiles: tiles)
+      : TVPageSection.tiles(id: id, title: nil, flow: .grid, tiles: tiles)
+  }
+
+  /// «Everywhere (23)» and, with nothing to press, who gave how many.
+  private func sourceRow(_ kind: WorkerImageAdminKind) -> [TVPageChip] {
+    let sources = model.pictures.sourceChips(for: kind)
+    guard !sources.isEmpty else { return [] }
+    let picked = model.pictures.sourceFilter(for: kind)
+    let everywhere = "\("TitleEditor_Everywhere".localized) (\(sources.reduce(0) { $0 + $1.count }))"
+    func title(_ chip: TitleImageSourceChip) -> String { "\(TitleImageSource.name(chip.source)) (\(chip.count))" }
+    let options = [TVPageChip.Option(id: Chip.allSources, title: everywhere)]
+      + sources.map { TVPageChip.Option(id: $0.source, title: title($0)) }
+    let filter = TVPageChip(id: Chip.source, title: sources.first { $0.source == picked }.map(title) ?? everywhere,
+                            menu: .init(options: options, selectedID: picked ?? Chip.allSources),
+                            isActive: picked != nil)
+    // As many as the row holds: focus does not reach them, so it would not scroll to the rest.
+    let shown = sources.prefix(7).map { source in
+      let name = TitleImageSource.name(source.source)
+      let mark = ServiceIDIcon.assetName(key: source.source, name: name)
+      return TVPageChip(id: Chip.gave + source.source, title: mark == nil ? "\(name) \(source.count)" : "\(source.count)",
+                        picture: mark, isLabel: true)
+    }
+    return [filter] + shown
+  }
+
+  // MARK: Tiles
+
+  private static let slotPrefix = "slot."
   private static let separator = "|"
 
-  private func tile(_ file: WorkerImageAdminCandidate, in section: TitleImagePickerSection) -> TVPageTile {
-    let picture = TMDBImageURL.proxied(file.previewURL(kind: section.kind)?.absoluteString, proxyBase: model.images.baseURL)
-    let isChosen = file.url == model.pictures.selectedURL(kind: section.kind, language: section.language)
-    // Under a narrow poster the size is a line of its own: in one line it was cut.
-    let isPoster = section.kind == .poster
-    let facts = [TitleImageSource.name(file.source ?? "tmdb"), file.vote.map { _ in file.voteLabel },
-                 isPoster ? nil : file.sizeLabel]
-      .compactMap { $0 }.filter { !$0.isEmpty }
-    // A logo stands whole on its plate; everything else fills its tile.
-    var tile = TVPageTile(id: section.id + Self.separator + file.url, title: facts.joined(separator: " · "),
-                          tint: section.kind == .logo ? UIColor(white: 0.16, alpha: 1) : .darkGray, style: .flat,
-                          logo: section.kind == .logo ? picture.map { .remote($0) } : nil,
-                          subtitle: isPoster ? file.sizeLabel : nil)
-    if section.kind != .logo { tile.picture = picture }
-    tile.isMarked = isChosen
-    tile.badge = isChosen ? "TitleEditor_Chosen".localized : nil
+  /// A place on the title. One without a picture is an empty box that says so.
+  private func slotTile(_ slot: TitleImageSlot) -> TVPageTile {
+    let state = model.pictures.state(of: slot)
+    let picture = state.file.flatMap { proxied($0.previewURL(kind: slot.kind, large: slot == .backdrop)) }
+    let symbol: String? = switch state {
+    case .loading, .picture: nil
+    case .failed: "exclamationmark.triangle"
+    case .empty: "photo.badge.plus"
+    }
+    var tile = self.tile(id: Self.slotPrefix + slot.id, title: state.title, detail: state.detail, kind: slot.kind,
+                         picture: picture, symbol: symbol)
+    tile.heading = slot.heading
     return tile
   }
 
-  private func select(_ tileID: String, kind: WorkerImageAdminKind) {
-    for section in model.pictures.sections(for: kind) {
-      let prefix = section.id + Self.separator
-      guard tileID.hasPrefix(prefix),
-            let file = section.files.first(where: { prefix + $0.url == tileID }) else { continue }
-      model.pictures.select(file, language: section.language, kind: kind)
-      return
+  private func tile(_ file: WorkerImageAdminCandidate, in stack: TitleImageStack, heading: String?) -> TVPageTile {
+    let title = [file.sourceName, file.vote.map { _ in file.voteLabel }].compactMap { $0 }.joined(separator: " · ")
+    var tile = self.tile(id: stack.id + Self.separator + file.url, title: title, detail: file.sizeLabel, kind: stack.kind,
+                         picture: proxied(file.previewURL(kind: stack.kind)), symbol: nil)
+    tile.isMarked = model.pictures.isChosen(file, kind: stack.kind)
+    tile.badge = tile.isMarked ? "TitleEditor_Chosen".localized : nil
+    tile.heading = heading
+    return tile
+  }
+
+  private func tile(id: String, title: String, detail: String?, kind: WorkerImageAdminKind, picture: URL?,
+                    symbol: String?) -> TVPageTile {
+    // A logo stands whole on its plate; everything else fills its tile.
+    var tile = TVPageTile(id: id, title: title, symbol: symbol,
+                          tint: kind == .logo ? UIColor(white: 0.16, alpha: 1) : .darkGray, style: .flat,
+                          logo: kind == .logo ? picture.map { .remote($0) } : nil,
+                          subtitle: detail)
+    if kind != .logo { tile.picture = picture }
+    tile.hasTwoLines = kind != .poster
+    return tile
+  }
+
+  private func proxied(_ url: URL?) -> URL? {
+    TMDBImageURL.proxied(url?.absoluteString, proxyBase: model.images.baseURL)
+  }
+
+  private func slot(_ tileID: String) -> TitleImageSlot? {
+    guard tileID.hasPrefix(Self.slotPrefix) else { return nil }
+    let id = tileID.dropFirst(Self.slotPrefix.count)
+    return ([.backdrop] + [WorkerImageAdminKind.logo, .poster, .cover].flatMap(TitleImageSlot.pair)).first { $0.id == id }
+  }
+
+  private func listed(_ tileID: String) -> (file: WorkerImageAdminCandidate, stack: TitleImageStack)? {
+    guard case .image(let kind) = model.section else { return nil }
+    for stack in model.pictures.stacks(for: kind) {
+      let prefix = stack.id + Self.separator
+      if tileID.hasPrefix(prefix), let file = stack.files.first(where: { prefix + $0.url == tileID }) { return (file, stack) }
     }
+    return nil
+  }
+
+  // MARK: Press and long press
+
+  private func select(_ tileID: String) {
+    if let slot = slot(tileID) {
+      switch model.pictures.state(of: slot) {
+      // From the overview into the section, to fix what is seen there.
+      case .picture where model.section == .overview: model.selection = .pictures(slot.kind)
+      case .picture, .empty: model.pictures.askLink(for: slot)
+      case .loading, .failed: break
+      }
+    } else if let (file, stack) = listed(tileID) {
+      model.pictures.ask(file, in: stack)
+    }
+  }
+
+  private func menu(for tileID: String) -> [MediaCardContextEntry] {
+    let pictures = model.pictures
+    if let slot = slot(tileID) {
+      var entries: [MediaCardContextEntry] = []
+      if let file = pictures.state(of: slot).file {
+        entries.append(languageMenu(pictures.languageMark(for: file, kind: slot.kind, language: slot.language.rawValue)))
+      }
+      entries.append(.action(.init(id: "link", title: "TitleEditor_ReplaceByLink".localized, systemImage: "link") {
+        pictures.askLink(for: slot)
+      }))
+      if model.section == .overview {
+        entries.append(.action(.init(id: "all", title: "TitleEditor_AllVariants".localized, systemImage: "square.grid.2x2") {
+          model.selection = .pictures(slot.kind)
+        }))
+      }
+      return entries
+    }
+    guard let (file, stack) = listed(tileID) else { return [] }
+    return [
+      .action(.init(id: "main", title: "TitleEditor_MakeMain".localized, systemImage: "checkmark.circle") {
+        pictures.ask(file, in: stack)
+      }),
+      languageMenu(pictures.languageMark(for: file, kind: stack.kind, language: stack.language)),
+    ]
+  }
+
+  private func languageMenu(_ mark: TitleImageLanguageMark) -> MediaCardContextEntry {
+    let current = mark.current ?? TitleImageLanguageMark.textless
+    return .submenu(
+      id: "language", title: "Image Language".localized, systemImage: "character.bubble",
+      children: mark.choices.map { code in
+        MediaCardContextAction(id: code, title: TitleImageLanguageMark.name(code), systemImage: "",
+                               isSelection: true, isOn: code == current) { mark.choose(code) }
+      },
+      footer: mark.isCorrected
+        ? [MediaCardContextAction(id: "source", title: "Use Source's Language".localized,
+                                  systemImage: "arrow.uturn.backward") { mark.set(.source) }]
+        : [])
   }
 }
 #endif

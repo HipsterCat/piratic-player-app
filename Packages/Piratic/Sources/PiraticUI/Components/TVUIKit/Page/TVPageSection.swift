@@ -121,6 +121,9 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
   /// Select puts more sections on the page, and the chip leaves with the last of them:
   /// focus goes on to the first one it showed.
   public let revealsSections: Bool
+  /// Says something and does nothing: no plate, and focus passes it by. The sources beside a
+  /// filter with how many pictures each gave.
+  public let isLabel: Bool
 
   public enum Alignment: Hashable, Sendable {
     case leading
@@ -240,7 +243,8 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
               alignment: Alignment = .leading,
               showsTitle: Bool = true,
               showsChevron: Bool = false,
-              revealsSections: Bool = false) {
+              revealsSections: Bool = false,
+              isLabel: Bool = false) {
     self.id = id
     self.title = title
     self.systemImage = systemImage
@@ -252,6 +256,7 @@ public struct TVPageChip: Identifiable, Hashable, Sendable {
     self.showsTitle = showsTitle
     self.showsChevron = showsChevron
     self.revealsSections = revealsSections
+    self.isLabel = isLabel
   }
 }
 
@@ -307,8 +312,12 @@ public struct TVPageTile: Identifiable, Hashable {
   public var plays = false
   /// Two lines under the tile, both at rest too: `title`, which runs in focus, and `subtitle`.
   public var hasTwoLines = false
-  /// The chosen one of its section: a poster cell shows its checkmark.
+  /// The chosen one: a ring round the picture, outside it. A checkmark on the picture read as
+  /// a part of it (Sasha, 2026-12-27).
   public var isMarked = false
+  /// A small heading over the tile, where a new run starts inside one grid: pictures of the next
+  /// language. A grid with one keeps the room over every row (`TVPageLayout.tileHeadingRoom`).
+  public var heading: String?
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
@@ -397,6 +406,8 @@ public extension TVUIKitMediaItem {
     if tile.logo != nil { overPictureURL = tile.picture }
     broadcast = tile.broadcast
     facts = tile.facts
+    isMarked = tile.isMarked
+    heading = tile.heading
     let said = [tile.badge, tile.broadcast?.liveText, tile.subtitle].compactMap { $0 }
     if !said.isEmpty { spokenDetail = said.joined(separator: ", ") }
     if !tile.facts.isEmpty { spokenDetail = tile.facts.spoken }
@@ -507,6 +518,7 @@ public enum TVPageItem: Hashable {
   var takesFocus: Bool {
     switch self {
     case .placeholder, .masthead: return false
+    case .chip(let chip): return !chip.isLabel
     default: return true
     }
   }
@@ -994,7 +1006,8 @@ public struct TVPageSection: Identifiable, Hashable {
     case .feature: return .banner
     case .hero: return .hero
     case .hosted: return .hosted
-    case .tile, .media: return .still
+    case .tile: return groupCell == .poster ? .poster : .still
+    case .media: return .still
     case .card, .placeholder:
       return groupCell == .poster ? .poster : .card
     }

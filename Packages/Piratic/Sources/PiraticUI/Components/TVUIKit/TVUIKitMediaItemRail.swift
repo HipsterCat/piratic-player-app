@@ -148,6 +148,9 @@ public struct TVUIKitMediaItem: Identifiable, Hashable {
   /// What the player has on screen — the player's Season tab marks it: the still dimmed,
   /// a ring around the tile at rest, the caption in the primary colour, no progress bar.
   public let isNowPlaying: Bool
+  /// `TVPageTile.isMarked`, `TVPageTile.heading`.
+  var isMarked = false
+  var heading: String?
   /// The episode on screen: a white «Играет» where the others say «Просмотрено», no ring.
   public var showsPlayingBadge = false
   /// Drawn in the middle of the still while the tile has focus — the hover Play of the
@@ -1316,6 +1319,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// The caption that is ours (`drawsOwnCaption`). On the cell, not in the content view, which
   /// every configuration can replace.
   private var ownCaption: TVPageCaptionView?
+  private var tileHeading: TVPageTileHeading?
   /// Ours under a list's card, which has two lines, and wherever the line comes with focus:
   /// one line that runs when it is long, the same as under a cover. The system's cuts it.
   private var drawsOwnCaption: Bool {
@@ -1368,6 +1372,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   func configureSkeleton() {
     isSkeleton = true
     item = nil
+    tileHeading?.isHidden = true
     ownCaption?.isHidden = true
     accessibilityIdentifier = nil
     accessibilityLabel = nil
@@ -1412,6 +1417,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     accessibilityLabel = [item.caption, item.showsPlayingBadge ? String(localized: "TVMediaItem_Playing") : nil,
                           item.timeLabel, item.spokenDetail ?? item.detail].compactMap { $0 }.joined(separator: ", ")
     applyOwnCaption(for: item, replacing: hadCaptionOnFocus == captionOnFocus ? previous : nil)
+    TVPageTileHeading.show(item.heading, in: self, held: &tileHeading)
     observePlayLaunching()
     if isFocused { loadFocusArtwork(for: item) }
     loadOverPicture(for: item)
@@ -1531,6 +1537,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     backgroundConfiguration = TVUIKitNowPlayingChrome.drawsRing(
       isNowPlaying: item.isNowPlaying, isFocused: state.isFocused, showsBadge: item.showsPlayingBadge)
+      || (item.isMarked && !state.isFocused)
       ? nowPlayingRing() : nil
   }
 
@@ -1590,6 +1597,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
     }
     clear(contentView)
     ownCaption?.resetToRest(reveals: captionReveals)
+    tileHeading?.transform = .identity
     if drawsOwnCaption, let item { ownCaption?.say(ownCaptionTitle(for: item)) }
     // The unfocus animation is also what puts `wideCell()` back to its rest look.
     // Clearing transforms alone left a neighbour still drawn focused.
@@ -1618,7 +1626,8 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
       self.overlay.alignCornerChromeToVisibleStill()
       self.overlay.layoutIfNeeded()
     }
-    guard item?.isNowPlaying == true else { return }
+    tileHeading?.setFocused(isFocused, lift: focusDrop, in: coordinator)
+    guard item?.isNowPlaying == true || item?.isMarked == true else { return }
     // The ring grows and shrinks with the still, in the same animation.
     coordinator.addCoordinatedAnimations { [weak self] in
       guard let self else { return }
@@ -1812,6 +1821,7 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   override func layoutSubviews() {
     super.layoutSubviews()
     placeOwnCaption()
+    tileHeading?.place(over: bounds)
     let width = contentView.bounds.width
     if abs(width - captionWidth) > 0.5 {
       captionWidth = width
