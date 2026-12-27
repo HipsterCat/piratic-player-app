@@ -150,8 +150,9 @@ final class TVDetailPageUITests: XCTestCase {
   /// Walks the open menu down to the row and presses it.
   private func press(row label: String) throws {
     XCTAssertTrue(row(label).waitForExistence(timeout: 5), "no «\(label)» in the menu")
-    let picked = app.descendants(matching: .any)
-      .matching(NSPredicate(format: "hasFocus == true AND label == %@", label)).firstMatch
+    // The menu's focus is on the cell, which has no label; the text is inside it.
+    let picked = app.cells.matching(NSPredicate(format: "hasFocus == true"))
+      .containing(NSPredicate(format: "label == %@", label)).firstMatch
     for _ in 0..<8 where !picked.exists {
       XCUIRemote.shared.press(.down)
       Thread.sleep(forTimeInterval: 0.4)
