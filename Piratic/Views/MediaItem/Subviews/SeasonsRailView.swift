@@ -4067,18 +4067,19 @@ struct SeasonsRailView: View {
 #if !os(tvOS)
     // «Скачать» right under Play. Not the other sources: where to download from is not a
     // question before a download fails, and Downloads asks it then (Sasha, 2026-12-27).
-    if FeatureFlags.downloadsEnabled, let onDownloadEpisode,
-       let play = entries.firstIndex(where: { $0.id == "play" }) {
+    // On the Mac, where a press on the still plays, there is no Play and these come first.
+    let afterPlay = entries.firstIndex(where: { $0.id == "play" }).map { $0 + 1 } ?? 0
+    if FeatureFlags.downloadsEnabled, let onDownloadEpisode {
       entries.insert(.action(MediaCardContextAction(id: "download", title: "Download".localized,
                                                     systemImage: "arrow.down") {
         onDownloadEpisode(episode, season)
-      }), at: play + 1)
+      }), at: afterPlay)
     }
 #endif
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
     let players = ExternalPlayer.installed
-    if !players.isEmpty, let play = entries.firstIndex(where: { $0.id == "play" }) {
+    if !players.isEmpty {
       let stamped = filled(episode, in: season)
       entries.insert(.submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
                               children: players.map { player in
@@ -4091,7 +4092,7 @@ struct SeasonsRailView: View {
                                 }
                               },
                               footer: []),
-                     at: play + 1)
+                     at: afterPlay)
     }
 #endif
     return entries

@@ -166,11 +166,63 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     XCTAssertEqual(groups, [["download", save, "play-trailer"], ["play"], ["toggle-watchlist", "toggle-watched"], go,
                             ["hide"], ["change-images"]])
 #else
-    XCTAssertEqual(groups, [["play"], ["download", save, "toggle-watchlist", "toggle-watched"], go,
+    // A poster's press opens the page: no row for that (Sasha, 2026-12-27).
+#if os(tvOS)
+    XCTAssertEqual(groups, [["toggle-watched", "hide", "toggle-watchlist", save,
+                             "play", "download", "open-in-new-window", "share", "change-images"]])
+#else
+    XCTAssertEqual(groups, [["play"], ["download", save, "toggle-watchlist", "toggle-watched"], Array(go.dropFirst()),
                             ["hide"], ["change-images"]])
+#endif
 #endif
     XCTAssertEqual(Set(entries.map(\.id)).count, entries.count, "duplicate ids")
   }
+
+#if os(tvOS) || os(macOS)
+  private func still(trailer: Bool = false) -> MediaCard {
+    var card = MediaCard(id: 7, posterURL: "", title: "Film", landscapeImageURL: "https://example.com/w.jpg",
+                         primaryAction: .play)
+    if trailer { card.trailer = MediaCardTrailer(tmdbKey: "movie/7") }
+    return card
+  }
+
+  /// The menu is for what a press does not do (Sasha, 2026-12-27).
+  func testMenuLeavesOutWhatThePressDoes() {
+    func ids(_ card: MediaCard, _ surface: MediaCardContextSurface = .shelf) -> [String] {
+      MediaCardContextMenus.entries(for: card, surface: surface, onPlay: {}, onGoToTitle: {}, showsImageURLs: false)
+        .filter { if case .divider = $0 { return false } else { return true } }.map(\.id)
+    }
+    XCTAssertEqual(ids(posterCard()), ["play"])
+    XCTAssertEqual(ids(still()), ["go-to-title"])
+    XCTAssertEqual(ids(still(), .episodeRail), ["info"])
+    XCTAssertEqual(ids(still(), .banner), ["play", "go-to-title"], "a banner has buttons of its own")
+    XCTAssertEqual(ids(still(trailer: true)), ["play", "go-to-title"], "its press plays the trailer")
+  }
+#endif
+
+#if os(tvOS)
+  /// «Продолжить» on Apple TV, in Sasha's order and words, with no dividers (2026-12-27).
+  func testTVContinueWatchingMenuIsOneShortList() {
+    let entries = MediaCardContextMenus.entries(
+      for: still(),
+      bookmarkFolders: [.init(id: 1, title: "Закладки", isContaining: false)],
+      onPlay: {},
+      onGoToTitle: {},
+      onToggleBookmarkFolder: { _ in },
+      onCreateBookmarkFolder: {},
+      onQuickToggleBookmark: {},
+      onToggleWatched: {},
+      onHide: {},
+      showsImageURLs: false
+    )
+    XCTAssertEqual(entries.map(\.id), ["go-to-title", "toggle-watched", "hide", MediaCardContextEntry.quickBookmarkID])
+    let titles = entries.compactMap { entry -> String? in
+      if case .action(let action) = entry { return action.title } else { return nil }
+    }
+    XCTAssertEqual(titles, ["Downloads_OpenTitle", "MediaAction_MarkWatchedMenu", "Menu_RemoveFromQueue", "Menu_Quick_Save"]
+      .map(\.localized))
+  }
+#endif
 
   func testExplicitNewWindowActionIsWired() {
     var opened = false
@@ -347,7 +399,11 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
       if case .action(let action) = entry, action.id == "hide" { return action }
       return nil
     }.first
+#if os(tvOS)
+    XCTAssertEqual(hide?.title, "Menu_RemoveFromQueue".localized)
+#else
     XCTAssertEqual(hide?.title, String(localized: "Remove from Continue Watching"))
+#endif
     XCTAssertNotEqual(hide?.title, "Hide")
   }
 

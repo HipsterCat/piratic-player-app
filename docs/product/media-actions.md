@@ -72,6 +72,14 @@ Shuffle (icon before `…`) only when seasons > 5 and not subscribed — see bel
 ### Series · watched / rewatch
 `[↻ 1 сезон, 1 серия]` · `[Трейлер]` · `(bookmark)` · `(bell)` · `(…)`
 
+### The checkmark on Apple TV (Sasha, 2026-12-27)
+- A press marks the film or the episode Play opens. A long press on a series asks «Отметить
+  просмотр?» over short rows without glyphs: «14 серия» · «1–14 серии» · «Весь 1 сезон» · «Все серии (30)».
+- One season is never named; two rows that would mark the same episodes are one
+  (`MediaItem.watchedMarks`). The range starts at the first unwatched episode of the season.
+- Nothing left to mark: the checkmark leaves the row, and «…» has «Убрать просмотр» (a series
+  loses the mark on every episode). Focus goes with it to «…», never to Play.
+
 ### Series · awaiting next episode (promote Follow)
 When the series is **ongoing**, **everything watched**, and the **next episode of the
 last season on kino.pub has a date** on TMDB — ahead (any distance) or already aired and
@@ -119,6 +127,8 @@ Tap idle download = start current title/episode.
 
 - **Mark Watched:** tap = mark current episode/film. **Long-press** (series): current episode · whole season · all unwatched in season · all episodes.
 - **Bookmark:** multi-select folders, section **Bookmarks / Закладки**, New Folder; menu stays open.
+  On Apple TV the card after an add with that button says to hold it for another folder, only when
+  there are several (Sasha, 2026-12-27).
 - **Shuffle:** interim — icon circle immediately before More, only when the series has
   **more than 5 seasons** and is **not** on the watchlist. Never a labelled pill (that
   taller focus plate lifted the whole hero). Finer unwatched-count rules deferred.
@@ -153,6 +163,15 @@ empty group skipped (`MediaCardContextMenus.entries`):
 4. Go and share: Перейти к деталям · Открыть в новом окне (Mac) · Поделиться.
 5. Убрать из «Продолжить просмотр».
 6. Admin: Сменить изображения, picture links.
+
+**On Apple TV and the Mac a menu has only what a press on that card does not do** (Sasha,
+2026-12-27). A still that plays has no «Смотреть», a poster has no «Перейти к …». A banner, a
+trailer and a joined History card keep both: their press does neither (`MediaCardContextMenus.press`).
+
+**«Продолжить» on Apple TV is one short list without dividers** (Sasha, 2026-12-27), in this order:
+Перейти к сериалу / фильму · Отметить просмотр (episode, season, series; a bare checkmark) · Убрать из
+очереди (a minus in a circle) · Подписаться · Сохранить. No folders there; the title page has them. Other Apple TV cards
+keep the groups above and use the same words.
 
 A video's card has «Открыть в YouTube» under the video's full name when it has a YouTube page:
 on the title page with Play and the link, on Home («Трейлеры и тизеры») on top of the groups above.

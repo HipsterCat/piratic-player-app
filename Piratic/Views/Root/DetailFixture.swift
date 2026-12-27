@@ -342,7 +342,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
   }
 
   private func episode(season: Int, number: Int, watched seeded: Bool) -> [String: Any] {
-    let watched = seeded || DetailFixtureServer.shared.isWatched(item: itemID, season: season, video: number)
+    let watched = DetailFixtureServer.shared.isWatched(item: itemID, season: season, video: number) ?? seeded
     // With the real player its Season and Up Next tabs draw these tiles.
     let real = DebugLaunch.fixtureRealPlayer
     let thumbnail: String = real || DebugLaunch.fixtureRealArt
@@ -378,7 +378,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
 
   private func video(number: Int, title: String, position: Int, duration: Int = 6000,
                      watched alreadyWatched: Bool = false) -> [String: Any] {
-    let watched = alreadyWatched || DetailFixtureServer.shared.isWatched(item: itemID, season: nil, video: number)
+    let watched = DetailFixtureServer.shared.isWatched(item: itemID, season: nil, video: number) ?? alreadyWatched
     return ["id": itemID * 10 + number,
             "title": title,
             "thumbnail": "",
@@ -558,7 +558,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
         }
       }
     )
-    context.actionsService = UserActionsServiceMock()
+    context.actionsService = UserActionsServiceMock { DetailFixtureServer.shared.toggle(item: $0, season: $2, video: $1) }
     context.collectionsService = CollectionsServiceMock()
     // Opened from a card, the page asks the worker for its pictures, as the real one does:
     // 404 for the fixture's own id, a wide picture for `-PIRATICFixtureItemID`.
@@ -580,14 +580,29 @@ enum DetailFixture: String, CaseIterable, Identifiable {
 final class DetailFixtureServer: Sendable {
   static let shared = DetailFixtureServer()
 
-  private let watched = Mutex<Set<String>>([])
+  private let marks = Mutex<[String: Bool]>([:])
 
-  func markWatched(item: Int, season: Int?, video: Int?) {
-    watched.withLock { _ = $0.insert(Self.key(item, season, video)) }
+  func markWatched(item: Int, season: Int?, video: Int?, _ watched: Bool = true) {
+    marks.withLock { $0[Self.key(item, season, video)] = watched }
   }
 
-  func isWatched(item: Int, season: Int?, video: Int?) -> Bool {
-    watched.withLock { $0.contains(Self.key(item, season, video)) }
+  /// Nil: nothing marked here, the fixture's own word stands.
+  func isWatched(item: Int, season: Int?, video: Int?) -> Bool? {
+    marks.withLock { $0[Self.key(item, season, video)] }
+  }
+
+  /// `/v1/watching/toggle`: one episode or film, or a whole season without `video`.
+  func toggle(item: Int, season: Int?, video: Int?) -> Int? {
+    guard let title = DetailFixture.allCases.first(where: { $0.itemID == item })?.makeItem() else { return nil }
+    let videos: [(number: Int, isWatched: Bool)] = if let season {
+      (title.seasons?.first { $0.number == season }?.episodes ?? []).map { ($0.number, $0.watched > 0) }
+    } else {
+      (title.videos ?? []).map { ($0.number, $0.watched > 0) }
+    }
+    let toggled = videos.filter { video == nil || $0.number == video }
+    let watched = toggled.contains { !$0.isWatched }
+    for one in toggled { markWatched(item: item, season: season, video: one.number, watched) }
+    return watched ? 1 : 0
   }
 
   private static func key(_ item: Int, _ season: Int?, _ video: Int?) -> String {
@@ -702,7 +717,10 @@ struct DetailFixtureRoot: View {
       TVPage(sections: LibraryFixtureRoot.homeShelves.map { $0.openingWhole() },
              accessibilityID: "piratic.page.home",
              onSelect: { _, _ in path.append(.details(DetailFixture.film.makeItem())) },
-             onTitleSelect: { _ in path.append(.details(DetailFixture.film.makeItem())) })
+             onTitleSelect: { _ in path.append(.details(DetailFixture.film.makeItem())) },
+             contextMenuProvider: { card in
+               LibraryFixtureRoot.homeMenu(for: card) { path.append(.details(DetailFixture.film.makeItem())) }
+             })
         .ignoresSafeArea(.container, edges: .horizontal)
     } else {
       fixtureList
@@ -748,6 +766,14 @@ struct DetailFixtureRoot: View {
         path.append(route)
       }
     }
+#if os(tvOS) || os(iOS)
+    .task {
+      // `-PIRATICFixtureFolders YES`: an account with several bookmark folders.
+      guard UserDefaults.standard.bool(forKey: "PIRATICFixtureFolders") else { return }
+      BookmarkFoldersStore.shared.adopt(
+        [Bookmark(id: 9_906_000, title: "Закладки", views: 0, count: "12", created: 0, updated: 0)] + LibraryFixture.folders)
+    }
+#endif
     .task {
       guard !UserDefaults.standard.bool(forKey: "PIRATICHomeShelves"),
             path.isEmpty, let start = DetailFixture.launched else { return }
@@ -1253,6 +1279,33 @@ struct LibraryFixtureRoot: View {
                                                            seriesTotals: LibraryFixture.seriesTotals)
 
 #if os(tvOS)
+  /// Home's card menu with every handler there: a still is «Продолжить», every other one of a
+  /// series (`homeShelves`), a poster is a film. Only «Перейти к …» does anything.
+  fileprivate static func homeMenu(for card: MediaCard, goToTitle: @escaping () -> Void) -> [MediaCardContextEntry] {
+    let isEpisode = card.overlayLabel != nil
+    let shown = MediaCard(id: card.id, posterURL: card.posterURL, title: card.title,
+                          landscapeImageURL: card.landscapeImageURL,
+                          video: isEpisode ? 1 : nil, season: isEpisode ? 2 : nil, isSeries: isEpisode,
+                          primaryAction: card.isLandscape ? .play : .openDetail)
+    return MediaCardContextMenus.entries(
+      for: shown,
+      bookmarkFolders: [.init(id: 1, title: "Закладки", isContaining: false)],
+      onPlay: {},
+      onGoToTitle: goToTitle,
+      onToggleWatchlist: isEpisode ? {} : nil,
+      onToggleBookmarkFolder: { _ in },
+      onCreateBookmarkFolder: {},
+      onQuickToggleBookmark: {},
+      onToggleWatched: {},
+      watchedSubmenu: isEpisode
+        ? .init(season: 2, episode: 1, seasonCount: 2, onMarkEpisode: {}, onMarkSeason: {},
+                onMarkUnwatchedInSeason: {}, onMarkAllEpisodes: {})
+        : nil,
+      onHide: card.isLandscape ? {} : nil,
+      showsImageURLs: false
+    )
+  }
+
   /// Home's TVPage with deterministic artwork and no account or network.
   fileprivate static let homeShelves: [TVPageSection] = {
     let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]

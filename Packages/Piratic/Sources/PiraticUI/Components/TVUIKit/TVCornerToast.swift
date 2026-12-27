@@ -35,14 +35,15 @@ public final class TVCornerToast {
 
   private init() {}
 
-  public func show(systemImage: String, message: String) {
+  /// `hint` is a quieter line under the words, for what the pressed button can still do.
+  public func show(systemImage: String, message: String, hint: String? = nil) {
     guard !message.isEmpty, let window = Self.activeWindow() else { return }
     dismissTask?.cancel()
     if let card, card.window === window {
       // Something may have been presented since: back on top of it.
       window.bringSubviewToFront(card)
       UIView.transition(with: card.words, duration: Timing.wordsChange, options: .transitionCrossDissolve) {
-        card.configure(systemImage: systemImage, message: message)
+        card.configure(systemImage: systemImage, message: message, hint: hint)
       }
       // From wherever a fade out had got to.
       UIView.animate(withDuration: Timing.wordsChange, delay: 0, options: .beginFromCurrentState) {
@@ -52,14 +53,14 @@ public final class TVCornerToast {
     } else {
       card?.removeFromSuperview()
       let card = TVCornerToastView()
-      card.configure(systemImage: systemImage, message: message)
+      card.configure(systemImage: systemImage, message: message, hint: hint)
       card.install(in: window)
       self.card = card
       UIView.animate(withDuration: Timing.fade, delay: 0, options: .curveEaseInOut) { card.setShown(true) }
     }
     ToastPresence.shared.show(presence)
-    AccessibilityNotification.Announcement(message).post()
-    let hold = Self.hold(for: message)
+    AccessibilityNotification.Announcement([message, hint].compactMap(\.self).joined(separator: ". ")).post()
+    let hold = Self.hold(for: message + (hint ?? ""))
     dismissTask = Task { [weak self] in
       try? await Task.sleep(for: hold)
       guard !Task.isCancelled else { return }
@@ -170,10 +171,18 @@ final class TVCornerToastView: UIView {
   @available(*, unavailable)
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-  func configure(systemImage: String, message: String) {
+  func configure(systemImage: String, message: String, hint: String? = nil) {
     glyph.image = UIImage(systemName: systemImage)
-    label.text = message
-    accessibilityLabel = message
+    let text = NSMutableAttributedString(string: message, attributes: [
+      .font: UIFont.preferredFont(forTextStyle: .caption1), .foregroundColor: UIColor.label
+    ])
+    if let hint {
+      text.append(NSAttributedString(string: "\n" + hint, attributes: [
+        .font: UIFont.preferredFont(forTextStyle: .caption2), .foregroundColor: UIColor.secondaryLabel
+      ]))
+    }
+    label.attributedText = text
+    accessibilityLabel = [message, hint].compactMap(\.self).joined(separator: ". ")
   }
 
   func install(in window: UIWindow) {

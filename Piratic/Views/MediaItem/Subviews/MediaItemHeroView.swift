@@ -1267,6 +1267,10 @@ struct MediaItemHeroView: View {
   var onDownloadAllEpisodes: (() -> Void)? = nil
   var onMarkUnwatchedInSeason: ((Season) -> Void)? = nil
   var onMarkAllEpisodesWatched: (() -> Void)? = nil
+  /// An answer of the checkmark's menu (Apple TV).
+  var onMarkWatched: ((WatchedMark) -> Void)? = nil
+  /// «Убрать просмотр» in «…» (Apple TV): off the film or the whole series.
+  var onRemoveWatched: (() -> Void)? = nil
   /// TMDB / Kinopoisk title logo when enrichment supplied one.
   var titleLogoURL: URL? = nil
   /// Which logo language the image route asked for (worker `lang` or default ru-first).
@@ -1511,7 +1515,7 @@ struct MediaItemHeroView: View {
 
   /// Films and series both get the checkmark, in progress or not started. It only
   /// disappears once there is nothing left to mark — a finished title reverses through
-  /// Mark as New in More instead.
+  /// «Убрать просмотр» in More instead.
   private var showsWatchedButton: Bool {
     !isWatched
   }
@@ -4936,7 +4940,7 @@ struct MediaItemHeroView: View {
                            isMain: mediaItem.isMainVersion($0))
       }
       : []
-    let context = MediaActionContext(
+    return MediaActionContext(
       playback: playback,
       kind: mediaItem.presentation.kind,
       isSeries: isSeries,
@@ -4964,16 +4968,6 @@ struct MediaItemHeroView: View {
       // TMDB's page is in «…» › «Перейти в» on every page, not in the row.
       bookmarkLeads: isExternalTitle && isUnreleasedTitle && onBookmarkTap != nil
     )
-#if os(tvOS)
-    // The checkmark stays, filled once watched, and a press takes the mark off: leaving
-    // the row dropped focus onto Play (Sasha, 2026-12-16).
-    var tv = context
-    tv.showsMarkWatched = !promote
-    tv.isWatched = isWatched
-    return tv
-#else
-    return context
-#endif
   }
 
   /// iPhone: as soon as the listing names a trailer (its stream comes with the details;
@@ -5745,13 +5739,16 @@ struct MediaItemHeroView: View {
   }
 #endif
 
+#if !os(tvOS)
   private func beginMarkWatched() {
     loadingActions.insert(.markWatched)
   }
+#endif
 
   /// What `moreControl` would list, without building it: an empty «…» is not drawn.
   private var moreMenuHasItems: Bool {
-    // Mark as Unwatched alone is no reason: the row's filled checkmark takes the mark off.
+    // Watched: the checkmark has left the row, and taking the mark off is here.
+    if isWatched { return true }
     if onRate != nil { return true }
     if onBookmarkTap != nil, !isExternalTitle { return true }
     if downloadPhase == .downloaded, onDeleteDownload != nil { return true }
@@ -5840,9 +5837,6 @@ struct MediaItemHeroView: View {
                                    playInApp: whereToWatchPlayInApp, signIn: whereToWatchSignIn,
                                    kinoPubCatalogID: kinoPubCatalogID, kinoPubConnected: kinoPubConnected,
                                    openKinoPub: openKinoPub, kinoPubCopy: kinoPubCopy))
-      .onChange(of: isWatched) { _, _ in
-        loadingActions.remove(.markWatched)
-      }
       .onChange(of: isInWatchlist) { _, _ in
         loadingActions.remove(.follow)
       }
@@ -5908,9 +5902,11 @@ struct MediaItemHeroView: View {
         onToggleWatchlist?()
       }
     case .markWatched:
-      button.press = { _ in tvMarkWatched(appearance) { onWatchedToggle() } }
-      if let (season, episode) = mediaItem.primaryEpisode {
-        button.menu = { _ in tvWatchedRows(appearance, season: season, episode: episode) }
+      // No spinner: the mark is on the page at once, and what is next to mark is on the
+      // button already.
+      button.press = { _ in onWatchedToggle() }
+      if mediaItem.primaryEpisode != nil {
+        button.menu = { _ in tvWatchedRows }
       }
     case .shuffle:
       button.press = { source in
@@ -5987,12 +5983,6 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func tvMarkWatched(_ appearance: MediaActionAppearance, _ mark: () -> Void) {
-    guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-    beginMarkWatched()
-    mark()
-  }
-
   private func tvBookmarkRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
     MediaItemTVHeroMenus.bookmarkFolders(
       folders, containing: folderIDsContainingItem, toggle: onFolderToggle,
@@ -6003,34 +5993,22 @@ struct MediaItemHeroView: View {
       flipCheck: flipCheck)
   }
 
-  /// Long press on the checkmark of a series: episode, season, the rest of the season, all.
-  private func tvWatchedRows(_ appearance: MediaActionAppearance, season: Season,
-                             episode: Episode) -> [UIMenuElement] {
-    let episodeText = EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu)
-    var rows: [UIMenuElement] = [
-      MediaItemTVHeroMenus.row("\("Mark Episode Watched".localized) · \(episodeText)", symbol: "checkmark") {
-        tvMarkWatched(appearance) { onWatchedToggle() }
-      }
-    ]
-    if let onSeasonWatchedToggle {
-      let seasonText = SeasonText(season.number).formatted(MediaSurface.contextMenu.textLength)
-      rows.append(MediaItemTVHeroMenus.row("\("Mark Season Watched".localized) · \(seasonText)",
-                                           symbol: "checkmark.circle") {
-        tvMarkWatched(appearance) { onSeasonWatchedToggle(season) }
-      })
+  /// Long press on the checkmark of a series: a question over short answers, no glyphs
+  /// (Sasha, 2026-12-27).
+  private var tvWatchedRows: [UIMenuElement] {
+    let rows = mediaItem.watchedMarks.map { mark in
+      MediaItemTVHeroMenus.row(title(of: mark), symbol: nil) { onMarkWatched?(mark) }
     }
-    if let onMarkUnwatchedInSeason {
-      rows.append(MediaItemTVHeroMenus.row("Mark Unwatched in Season".localized, symbol: "checkmark.circle") {
-        tvMarkWatched(appearance) { onMarkUnwatchedInSeason(season) }
-      })
+    return [MediaItemTVHeroMenus.group("Menu_MarkWatchedQuestion".localized, rows)]
+  }
+
+  private func title(of mark: WatchedMark) -> String {
+    switch mark {
+    case .episode(let number): String(format: "MediaItem_EpisodeLeadNumber".localized, number)
+    case .episodes(let range): String(format: "Library_EpisodeRange".localized, range.lowerBound, range.upperBound)
+    case .season(let season): String(format: "Menu_WholeSeason".localized, seasonLabels[season.id] ?? season.number)
+    case .all(let count): String(format: "Menu_AllEpisodesCount".localized, count)
     }
-    if let onMarkAllEpisodesWatched {
-      rows.append(MediaItemTVHeroMenus.row("Mark All Episodes Watched".localized,
-                                           symbol: "checkmark.circle.fill") {
-        tvMarkWatched(appearance) { onMarkAllEpisodesWatched() }
-      })
-    }
-    return rows
   }
 
   /// No «Browse My Watchlist» or «Remove from Recently Watched» here: nobody does either
@@ -6042,7 +6020,9 @@ struct MediaItemHeroView: View {
     }
     if isWatched {
       rows.append(MediaItemTVHeroMenus.row("Menu_MarkUnwatched".localized,
-                                           symbol: MediaCardContextMenus.unwatchedGlyph, onWatchedToggle))
+                                           symbol: MediaCardContextMenus.unwatchedGlyph) {
+        onRemoveWatched?()
+      })
     }
     if onBookmarkTap != nil, !isExternalTitle {
       // The folders the Bookmarks circle does not open on a press (Safari's «Add Bookmark to…»).
