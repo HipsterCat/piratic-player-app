@@ -168,7 +168,7 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
 #else
     // A poster's press opens the page: no row for that (Sasha, 2026-12-27).
 #if os(tvOS)
-    XCTAssertEqual(groups, [["toggle-watched", save, "toggle-watchlist", "hide",
+    XCTAssertEqual(groups, [["toggle-watched", "hide", "toggle-watchlist", save,
                              "play", "download", "open-in-new-window", "share", "change-images"]])
 #else
     XCTAssertEqual(groups, [["play"], ["download", save, "toggle-watchlist", "toggle-watched"], Array(go.dropFirst()),
@@ -215,11 +215,11 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
       onHide: {},
       showsImageURLs: false
     )
-    XCTAssertEqual(entries.map(\.id), ["go-to-title", "toggle-watched", MediaCardContextEntry.quickBookmarkID, "hide"])
+    XCTAssertEqual(entries.map(\.id), ["go-to-title", "toggle-watched", "hide", MediaCardContextEntry.quickBookmarkID])
     let titles = entries.compactMap { entry -> String? in
       if case .action(let action) = entry { return action.title } else { return nil }
     }
-    XCTAssertEqual(titles, ["Downloads_OpenTitle", "MediaAction_MarkWatchedMenu", "Menu_Quick_Save", "Menu_HideFromHere"]
+    XCTAssertEqual(titles, ["Downloads_OpenTitle", "MediaAction_MarkWatchedMenu", "Menu_RemoveFromQueue", "Menu_Quick_Save"]
       .map(\.localized))
   }
 #endif
@@ -400,7 +400,7 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
       return nil
     }.first
 #if os(tvOS)
-    XCTAssertEqual(hide?.title, "Menu_HideFromHere".localized)
+    XCTAssertEqual(hide?.title, "Menu_RemoveFromQueue".localized)
 #else
     XCTAssertEqual(hide?.title, String(localized: "Remove from Continue Watching"))
 #endif

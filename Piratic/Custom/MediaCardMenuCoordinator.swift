@@ -519,7 +519,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
 
   /// Safari's one press, from a card menu or the Home hero's Bookmarks: out of every
   /// folder, or into «Закладки» with the banner (`BookmarkQuickAdd`).
-  func quickToggleBookmark(itemID: Int, serverHint: Set<Int> = [], subject: BookmarkSubject? = nil) {
+  func quickToggleBookmark(itemID: Int, serverHint: Set<Int> = [], subject: BookmarkSubject? = nil,
+                           isFromButton: Bool = false) {
     BookmarkQuickAdd.toggle(
       itemID: itemID,
       current: membership.folderIDs(for: itemID, serverHint: serverHint),
@@ -528,6 +529,7 @@ final class MediaCardMenuCoordinator: ObservableObject {
       banner: { [weak self] in
         var banner = $0
         banner.subject = subject
+        banner.isFromButton = isFromButton
         self?.bookmarkBanner = banner
       },
       onError: { [weak self] in self?.errorHandler?.setError($0) }
