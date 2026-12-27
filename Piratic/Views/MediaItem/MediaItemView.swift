@@ -1,4 +1,5 @@
 import CoreMediaServers
+import CoreModels
 import Foundation
 import SwiftUI
 #if canImport(UIKit)
@@ -10,6 +11,7 @@ import PiraticKit
 import PiraticLogging
 import PiraticMetadata
 import PiraticMedia
+import ProviderAddon
 
 /// Focus targets owned by the hero. One case per button — SIX of them used to share
 /// `heroOther`, which is why tvOS focus froze dead on Play: with multiple sibling
@@ -1545,12 +1547,20 @@ struct MediaItemView: View {
         if !probe.modules.isEmpty {
           itemModel.resolver.probeLampac(season: season, episode: episode, only: probe.source)
         }
+        if !probe.addons.isEmpty { itemModel.resolver.probeAddons(season: season, episode: episode, only: probe.source) }
       }
-#if !os(tvOS)
+#if os(tvOS)
+      // A page without Кинопаб plays from a plugin that has it (`connectedSource`).
+      .task(id: externalAddonProbe) {
+        guard let probe = externalAddonProbe else { return }
+        itemModel.resolver.probeAddons(season: probe.episode?.season, episode: probe.episode?.episode)
+      }
+#else
       .task(id: whereToWatchRowProbe) {
         guard let probe = whereToWatchRowProbe else { return }
         let season = probe.episode?.season, episode = probe.episode?.episode
         itemModel.resolver.probeServers(season: season, episode: episode)
+        itemModel.resolver.probeAddons(season: season, episode: episode)
         itemModel.loadKinoPubCopy()
         // A film's are asked as they come in (`probeLampacFilm`).
         if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
@@ -1809,6 +1819,7 @@ struct MediaItemView: View {
   private static func askSources(of itemModel: MediaItemModel, season: Int, episode: Int) {
     itemModel.resolver.probeLampac(season: season, episode: episode)
     itemModel.resolver.probeServers(season: season, episode: episode)
+    itemModel.resolver.probeAddons(season: season, episode: episode)
     itemModel.loadKinoPubCopy()
   }
 
@@ -2760,6 +2771,9 @@ struct MediaItemView: View {
         if has { sources.append(row) } else { lampacMissing.append(row) }
       }
     }
+    let addons = addonSources(for: numbers)
+    sources += addons.filter { $0.status != .missing }
+    lampacMissing += addons.filter { $0.status == .missing }
     // Several Lampac modules are one service (three of them HDRezka): the row that has it, or
     // is still asking, stands for the ones that don't.
     sources = VersionSource.onePerService(sources + lampacMissing)
@@ -2961,6 +2975,71 @@ struct MediaItemView: View {
     }
   }
 
+  /// The plugins added by a link, a row each; one with several streams has a row for every one,
+  /// in the plugin's own words.
+  private func addonSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
+    let resolver = itemModel.resolver
+    return resolver.addonProviders.map { provider in
+      let id = provider.id.rawValue
+      let answer = resolver.addonAnswer(id, season: numbers?.season, episode: numbers?.episode)
+      let streams = answer?.streams ?? []
+      var detail: String?
+      var status = VersionSourceStatus.ready
+      switch answer {
+      case .checking, nil:
+        detail = String(localized: "VersionPicker_Checking")
+        status = .checking
+      case .missing:
+        detail = String(localized: numbers == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+        status = .missing
+      case .noAnswer:
+        detail = String(localized: "VersionPicker_NoAnswer")
+        status = .missing
+      case .found:
+        detail = streams.first.flatMap(provider.words)
+      }
+      let resolve = { @MainActor [itemModel] (stream: PlaybackStream?) async -> PlaybackAlternatives.Outcome in
+        await Self.addonOutcome(itemModel.resolver, id, season: numbers?.season, episode: numbers?.episode, stream: stream)
+      }
+      let remembered = VersionSourceMemory.voice(for: itemModel.hero.mediaItem.id)
+      return VersionSource(
+        id: id, name: provider.displayName,
+        facts: streams.max { ($0.quality ?? .sd) < ($1.quality ?? .sd) }.flatMap(Self.addonFacts),
+        opening: AddonProvider.choice(from: streams, remembered: remembered).flatMap(Self.addonFacts),
+        detail: detail, status: status,
+        files: streams.count < 2 ? [] : streams.map { stream in
+          VersionSourceFile(id: stream.key, edition: provider.words(for: stream),
+                            facts: Self.addonFacts(stream) ?? TitlePlaybackFacts(sourceQuality: nil, captions: false),
+                            resolve: { await resolve(stream) })
+        },
+        logo: provider.addon.manifest.logo,
+        play: { Task { @MainActor in playResolved(await resolve(nil)) } },
+        resolve: { await resolve(nil) })
+    }
+  }
+
+  private static func addonOutcome(_ resolver: PlaybackResolver, _ id: String, season: Int?, episode: Int?,
+                                   stream: PlaybackStream? = nil) async -> PlaybackAlternatives.Outcome {
+    if let video = await resolver.addonPlay(id, season: season, episode: episode, stream: stream) {
+      return .play(video, .trailer)
+    }
+    let isSilent = resolver.addonAnswer(id, season: season, episode: episode) == .noAnswer
+    return .failed(isSilent ? RememberedSourcePlayback.noAnswer(id) : RememberedSourcePlayback.noVideo(id))
+  }
+
+  /// What a plugin's stream says of itself as marks; nil when it says nothing.
+  private static func addonFacts(_ stream: PlaybackStream) -> TitlePlaybackFacts? {
+    let quality: String? = switch stream.quality {
+    case .uhd: "4K"
+    case .fullHD, .hd: "HD"
+    case .sd: "SD"
+    case nil: nil
+    }
+    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: !stream.subtitles.isEmpty)
+    if let size = stream.size, size > 0 { facts.note = ByteCountFormatter.string(fromByteCount: size, countStyle: .file) }
+    return facts.isEmpty ? nil : facts
+  }
+
   /// soap4.me's line: the best quality and the subtitles of `files`, the voice of the one that
   /// opens. Written like Кинопаб's (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian dub,
   /// «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг».
@@ -3007,9 +3086,11 @@ struct MediaItemView: View {
       guard let schedule = itemModel.primaryEpisodeSchedule else { return }
       itemModel.resolver.probeLampac(season: schedule.seasonNumber, episode: schedule.episodeNumber)
       itemModel.resolver.probeServers(season: schedule.seasonNumber, episode: schedule.episodeNumber)
+      itemModel.resolver.probeAddons(season: schedule.seasonNumber, episode: schedule.episodeNumber)
     } else {
       itemModel.resolver.probeLampac(season: nil, episode: nil)
       itemModel.resolver.probeServers(season: nil, episode: nil)
+      itemModel.resolver.probeAddons(season: nil, episode: nil)
     }
   }
 
@@ -3304,6 +3385,18 @@ struct MediaItemView: View {
               itemModel.resolver.playsSoap4meInApp(offer) {
       sources.append(ConnectedSource(id: "soap4me", play: { playResolved(await resolveServiceInApp(offer)) }))
     }
+    let addonNumbers = isSeries ? externalEpisodeToPlay : nil
+    if !isSeries || addonNumbers != nil {
+      for provider in itemModel.resolver.addonProviders {
+        let id = provider.id.rawValue
+        guard case .found? = itemModel.resolver.addonAnswer(id, season: addonNumbers?.season, episode: addonNumbers?.episode)
+        else { continue }
+        sources.append(ConnectedSource(id: id, episode: addonNumbers, play: { [itemModel] in
+          playResolved(await Self.addonOutcome(itemModel.resolver, id, season: addonNumbers?.season,
+                                               episode: addonNumbers?.episode))
+        }))
+      }
+    }
     // No source answers: what of the series is on the device.
     if isSeries, sources.isEmpty {
       let videos = Dictionary(kept.compactMap { video in
@@ -3335,7 +3428,8 @@ struct MediaItemView: View {
     let resolver = itemModel.resolver
     return RememberedSourceProbe(
       source: last, episode: numbers, servers: resolver.serverTitles.filter { $0.source.kind.rawValue == last },
-      modules: resolver.lampacBalancers.map(\.id).filter { VersionSourceMemory.lampacServiceID($0) == last })
+      modules: resolver.lampacBalancers.map(\.id).filter { VersionSourceMemory.lampacServiceID($0) == last },
+      addons: resolver.addonProviders.map(\.id.rawValue).filter { $0 == last })
   }
 
   private struct RememberedSourceProbe: Hashable {
@@ -3343,20 +3437,40 @@ struct MediaItemView: View {
     let episode: EpisodeNumbers?
     let servers: [MediaServerTitle]
     let modules: [String]
+    let addons: [String]
   }
 
   /// The episode the page's «Где смотреть» speaks of: the one Play opens. Nil for a film, and
   /// for a series while it is not known.
   private var whereToWatchRowEpisode: EpisodeNumbers? {
-    let resolver = itemModel.resolver
     if let next = itemModel.primaryEpisodeNumbers { return EpisodeNumbers(season: next.season, episode: next.episode) }
     guard itemModel.isExternal else { return nil }
-    if let next = connectedSource?.episode { return next }
-    guard let next = resolver.filmixEpisodeToPlay ?? PlaybackResolver.episodeToPlay(
+    return connectedSource?.episode ?? externalEpisodeToPlay
+  }
+
+  /// The episode to go on with on a page without Кинопаб, by the official list and the place
+  /// kept here, whatever source has it.
+  private var externalEpisodeToPlay: EpisodeNumbers? {
+    guard let next = itemModel.resolver.filmixEpisodeToPlay ?? PlaybackResolver.episodeToPlay(
       in: itemModel.officialEpisodes.map { "\($0.seasonNumber)x\($0.episodeNumber)" },
       last: ExternalTitleProgress.last(titleID: itemModel.hero.mediaItem.id)) else { return nil }
     return EpisodeNumbers(season: next.season, episode: next.episode)
   }
+
+#if os(tvOS)
+  private struct ExternalAddonProbe: Hashable {
+    let episode: EpisodeNumbers?
+    let addons: [String]
+  }
+
+  private var externalAddonProbe: ExternalAddonProbe? {
+    let addons = itemModel.resolver.addonProviders.map(\.id.rawValue)
+    guard itemModel.isExternal, !addons.isEmpty else { return nil }
+    let episode = itemModel.hero.mediaItem.isSeriesTitle ? externalEpisodeToPlay : nil
+    if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
+    return ExternalAddonProbe(episode: episode, addons: addons)
+  }
+#endif
 
 #if !os(tvOS)
   /// soap4.me has the series but not the episode its card would open.
@@ -3391,7 +3505,8 @@ struct MediaItemView: View {
     if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
                                 servers: itemModel.resolver.serverTitles,
-                                modules: itemModel.resolver.lampacBalancers.map(\.id))
+                                modules: itemModel.resolver.lampacBalancers.map(\.id),
+                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue))
   }
 
   private struct WhereToWatchRowProbe: Hashable {
@@ -3399,6 +3514,7 @@ struct MediaItemView: View {
     let kinoPubID: Int?
     let servers: [MediaServerTitle]
     let modules: [String]
+    let addons: [String]
   }
 #endif
 
@@ -3485,6 +3601,10 @@ struct MediaItemView: View {
       if case .found(let copy)? = itemModel.playback.kinoPubCopy, let seasons = copy.seasons, !seasons.isEmpty {
         volume = .init(seasons: seasons.count, episodes: seasons[0].episodes.count)
       }
+    } else if VersionSourceMemory.isAddon(source.id) {
+      let streams = resolver.addonAnswer(source.id, season: season, episode: episode)?.streams ?? []
+      let remembered = VersionSourceMemory.voice(for: itemModel.hero.mediaItem.id)
+      if let own = AddonProvider.choice(from: streams, remembered: remembered).flatMap(Self.addonFacts) { facts = own }
     } else if let season, let episode {
       if let file = resolver.soap4meDefaultFile(season: season, episode: episode) {
         facts = soap4meFacts([file], opening: file)

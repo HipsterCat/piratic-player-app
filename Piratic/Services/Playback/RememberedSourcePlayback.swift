@@ -196,6 +196,9 @@ final class RememberedSourcePlayback {
       }
     }
     let video = await title.playCopy(from: sourceID, season: numbers?.season, episode: numbers?.episode)
+    if video == nil, resolver.addonAnswer(sourceID, season: numbers?.season, episode: numbers?.episode) == .noAnswer {
+      return .failed(Self.noAnswer(sourceID))
+    }
     return video.map(Found.play) ?? .failed(Self.noVideo(sourceID))
   }
 
@@ -213,6 +216,9 @@ final class RememberedSourcePlayback {
     if usesFixtureStream { return true }
     if MediaServers.sourceIDs.contains(sourceID) {
       return TVSourceStore.shared.servers.contains { $0.kind.rawValue == sourceID }
+    }
+    if VersionSourceMemory.isAddon(sourceID) {
+      return AddonStore.shared.active.contains { $0.id.rawValue == sourceID && $0.provider != nil }
     }
     switch sourceID {
     case "soap4me": return PlaybackResolver.hasSoap4meAccess
