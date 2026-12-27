@@ -55,6 +55,7 @@ public struct Soap4meProvider: PlaybackProvider {
   // MARK: What it has
 
   public func offers(for title: TitleQuery, target: PlayTarget) async throws -> [Offer] {
+    guard Self.has(target, in: title.kind) else { return [] }
     guard title.kind != .movie else {
       return try await film(title).map { [Offer(provider: id, key: $0.key, access: [.inApp])] } ?? []
     }
@@ -72,6 +73,7 @@ public struct Soap4meProvider: PlaybackProvider {
   }
 
   public func streams(for title: TitleQuery, target: PlayTarget) async throws -> [PlaybackStream] {
+    guard Self.has(target, in: title.kind) else { return [] }
     guard title.kind != .movie else {
       return try await film(title).map { [PlaybackStream(provider: id, key: $0.key, target: .title)] } ?? []
     }
@@ -82,6 +84,15 @@ public struct Soap4meProvider: PlaybackProvider {
       PlaybackStream(provider: id, key: Video.episode(sid: sid, season: season, episode: number, eid: file.eid).key,
                      target: .episode(season: season, number: number), quality: Self.quality(file.quality),
                      voice: .init(id: String(file.translate)), name: file.qualityName)
+    }
+  }
+
+  /// A film has no episodes, and nothing here has versions.
+  private static func has(_ target: PlayTarget, in kind: MediaKind) -> Bool {
+    switch target {
+    case .title: true
+    case .episode: kind != .movie
+    case .version: false
     }
   }
 

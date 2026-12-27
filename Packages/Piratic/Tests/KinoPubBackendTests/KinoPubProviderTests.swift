@@ -157,6 +157,21 @@ final class KinoPubProviderTests: XCTestCase {
     XCTAssertEqual(offers, [], "another episode's season is no answer")
   }
 
+  func testATitleFoundBySearchIsReadBeforeItPlays() async throws {
+    let catalog = Catalog()
+    catalog.searchAnswers["Dune"] = [item(id: 2, imdb: 1160419)]
+    catalog.items[2] = item(id: 2, imdb: 1160419, videos: [video(id: 51, number: 1), video(id: 52, number: 2)])
+    let provider = KinoPubProvider(catalog: catalog)
+    let title = TitleQuery(kind: .movie, ids: [ExternalID(.imdb, "tt1160419")], names: ["Dune"])
+
+    let film = try await provider.streams(for: title, target: .title)
+    XCTAssertEqual(film.map(\.key), ["51"], "search lists no videos")
+    let second = try await provider.offers(for: title, target: .version(2))
+    XCTAssertEqual(second.map(\.key), ["2"])
+    let third = try await provider.offers(for: title, target: .version(3))
+    XCTAssertEqual(third, [])
+  }
+
   func testTitleOfASeriesIsItsFirstEpisodeOnService() {
     let series = item(id: 9, type: "serial", seasons: [
       season(2, [episode(id: 201, number: 1)]),

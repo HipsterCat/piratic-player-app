@@ -61,7 +61,8 @@ public struct KinoPubProvider: PlaybackProvider {
   // MARK: - Offers
 
   public func offers(for title: TitleQuery, target: PlayTarget) async throws -> [Offer] {
-    guard let item = try await find(title), target == .title || Self.mediaID(in: item, for: target) != nil else { return [] }
+    guard let item = try await find(title) else { return [] }
+    if target != .title, try await video(of: item, for: target) == nil { return [] }
     return [offer(for: item)]
   }
 
@@ -132,7 +133,7 @@ public struct KinoPubProvider: PlaybackProvider {
 
   /// One: the voices and qualities are inside kino.pub's stream.
   public func streams(for title: TitleQuery, target: PlayTarget) async throws -> [PlaybackStream] {
-    guard let item = try await find(title), let mediaID = Self.mediaID(in: item, for: target) else { return [] }
+    guard let item = try await find(title), let mediaID = try await video(of: item, for: target) else { return [] }
     return [PlaybackStream(provider: id, key: String(mediaID), target: target, quality: Self.quality(height: item.quality))]
   }
 
@@ -143,6 +144,12 @@ public struct KinoPubProvider: PlaybackProvider {
     guard let url = chain.first else { throw PlaybackError.noLinks }
     return PlaybackRequest(stream: stream, url: url, alternates: Array(chain.dropFirst()),
                            subtitles: Self.sidecarSubtitles(links.subtitles))
+  }
+
+  /// The same, of an item that may have come from search, which lists no episodes or videos.
+  private func video(of item: MediaItem, for target: PlayTarget) async throws -> Int? {
+    let isListing = item.seasons == nil && item.videos == nil
+    return Self.mediaID(in: isListing ? try await catalog.details(id: item.id) : item, for: target)
   }
 
   /// The media id of the one video `target` names. Seasons and episodes in kino.pub's own

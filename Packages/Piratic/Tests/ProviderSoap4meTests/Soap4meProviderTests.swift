@@ -60,6 +60,10 @@ final class Soap4meProviderTests: XCTestCase {
     XCTAssertEqual(offers.map(\.qualities), [[.hd, .fullHD]])
     offers = try await provider.offers(for: TitleQuery(kind: .show, names: ["House"]), target: .title)
     XCTAssertEqual(offers, [], "never found by a name")
+    offers = try await provider.offers(for: film, target: .episode(season: 1, number: 2))
+    XCTAssertEqual(offers, [], "a film has no episodes")
+    offers = try await provider.offers(for: series, target: .version(2))
+    XCTAssertEqual(offers, [])
   }
 
   func testASeriesOpensAtItsFirstEpisodeNotASpecial() async throws {
