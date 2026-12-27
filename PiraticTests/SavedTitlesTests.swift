@@ -124,6 +124,17 @@ final class SavedTitlesTests: XCTestCase {
     XCTAssertEqual(item.imdbRating, 7)
   }
 
+  /// The downloads list sorts by name while `AppContext.shared` is being built.
+  func testANameIsReadWithoutTheAppsContext() {
+    let id = 987_654_323
+    let store = AppContext.shared.contentStore
+    store.records.ingest(.mock(id: id))
+    XCTAssertNotNil(SavedTitles.facts(for: id))
+    SavedTitles.use(nil)
+    defer { SavedTitles.use(store) }
+    XCTAssertNil(SavedTitles.facts(for: id), "read from the context, not from what it handed over")
+  }
+
   func testADownloadIsListedUnderItsRecordsName() {
     let id = 987_654_322
     let meta = DownloadMeta(id: id, files: [], originalTitle: "Test", localizedTitle: "Старое", imageUrl: "",
