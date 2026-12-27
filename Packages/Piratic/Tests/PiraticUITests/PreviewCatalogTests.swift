@@ -14,14 +14,21 @@ final class PreviewCatalogTests: XCTestCase {
     let folder = ProcessInfo.processInfo.environment["PIRATIC_PREVIEW_SHOTS"].map { URL(filePath: $0) }
     if let folder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
 
+    var stages: [Stage] = []
     for entry in PreviewCatalog.entries {
       for look in [NSAppearance.Name.aqua, .darkAqua] {
-        let name = "\(entry.name)-\(look == .aqua ? "light" : "dark")"
-        let bitmap = try await draw(entry, look: look)
-        XCTAssertGreaterThan(distinctColors(in: bitmap), 8, "\(name) came out blank")
-        if let folder {
-          try bitmap.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
-        }
+        stages.append(Stage(entry, look: look))
+      }
+    }
+    defer { stages.forEach { $0.close() } }
+    // The pictures load off the main thread and fade in over a quarter of a second: one wait
+    // for all the previews.
+    try await Task.sleep(for: .seconds(2))
+    for stage in stages {
+      let bitmap = try stage.bitmap()
+      XCTAssertGreaterThan(distinctColors(in: bitmap), 8, "\(stage.name) came out blank")
+      if let folder {
+        try bitmap.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(stage.name).png"))
       }
     }
   }
@@ -46,25 +53,40 @@ final class PreviewCatalogTests: XCTestCase {
     }
   }
 
-  private func draw(_ entry: PreviewCatalog.Entry, look: NSAppearance.Name) async throws -> NSBitmapImageRep {
-    let frame = NSRect(origin: .zero, size: entry.size)
-    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.appearance = NSAppearance(named: look)
-    let host = NSHostingView(rootView: entry.view
-      .frame(width: entry.size.width, height: entry.size.height, alignment: .top)
-      .background(Color.Piratic.background))
-    host.sizingOptions = []
-    host.frame = frame
-    window.contentView = host
-    defer { window.contentView = nil; window.close() }
-    host.layoutSubtreeIfNeeded()
-    // The pictures load off the main thread and fade in over a quarter of a second.
-    try await Task.sleep(for: .seconds(1))
-    host.layoutSubtreeIfNeeded()
-    let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-    host.cacheDisplay(in: host.bounds, to: bitmap)
-    return bitmap
+  /// One preview in one look, in a window that is never put on screen.
+  @MainActor
+  private struct Stage {
+    let name: String
+    let window: NSWindow
+    let host: NSView
+
+    init(_ entry: PreviewCatalog.Entry, look: NSAppearance.Name) {
+      name = "\(entry.name)-\(look == .aqua ? "light" : "dark")"
+      let frame = NSRect(origin: .zero, size: entry.size)
+      window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false
+      window.appearance = NSAppearance(named: look)
+      let host = NSHostingView(rootView: entry.view
+        .frame(width: entry.size.width, height: entry.size.height, alignment: .top)
+        .background(Color.Piratic.background))
+      host.sizingOptions = []
+      host.frame = frame
+      window.contentView = host
+      host.layoutSubtreeIfNeeded()
+      self.host = host
+    }
+
+    func bitmap() throws -> NSBitmapImageRep {
+      host.layoutSubtreeIfNeeded()
+      let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+      host.cacheDisplay(in: host.bounds, to: bitmap)
+      return bitmap
+    }
+
+    func close() {
+      window.contentView = nil
+      window.close()
+    }
   }
 
   private func distinctColors(in bitmap: NSBitmapImageRep) -> Int {
