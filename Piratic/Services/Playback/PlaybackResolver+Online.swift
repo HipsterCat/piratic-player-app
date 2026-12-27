@@ -3,11 +3,13 @@
 //  Piratic
 //
 
+import CoreModels
 import Foundation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderOnlineVideo
 
 /// VK Видео and Rutube: a series' episodes from its playlists there, a film uploaded whole.
 extension PlaybackResolver {
@@ -50,13 +52,9 @@ extension PlaybackResolver {
   /// An episode from VK Видео (`service` "vkvideo") or Rutube ("rutube"), the stream asked for
   /// by this device. Nil when the service refuses it here (both answer Russian addresses).
   func onlinePlay(service: String, season: Int, episode: Int) async -> ExternalVideo? {
-    if service == "vkvideo", let found = onlineEpisodes?.vk(season: season, episode: episode) {
-      return await onlinePlay(.vk(owner: found.owner, id: found.id), season: season, episode: episode)
-    }
-    if service == "rutube", let found = onlineEpisodes?.rutube(season: season, episode: episode) {
-      return await onlinePlay(.rutube(id: found.id), season: season, episode: episode)
-    }
-    return nil
+    guard let service = OnlineVideoProvider.Service(rawValue: service),
+          let video = onlineEpisodes?.video(on: service, season: season, episode: episode) else { return nil }
+    return await onlinePlay(video, season: season, episode: episode)
   }
 
   /// What a «Где смотреть» card of VK Видео or Rutube plays: the film on its page, or the
@@ -79,11 +77,9 @@ extension PlaybackResolver {
     guard isSeriesTitle else {
       return offer.url.flatMap(OnlineVideo.init(page:)).map { .pick(OnlinePick(video: $0)) } ?? .pageOnly
     }
-    let videos: [String: OnlineVideo] = offer.provider.id == "vkvideo"
-      ? Dictionary((onlineEpisodes?.vk ?? []).map { ("\($0.season)x\($0.episode)", .vk(owner: $0.owner, id: $0.id)) },
-                   uniquingKeysWith: { first, _ in first })
-      : Dictionary((onlineEpisodes?.rutube ?? []).map { ("\($0.season)x\($0.episode)", .rutube(id: $0.id)) },
-                   uniquingKeysWith: { first, _ in first })
+    let service = OnlineVideoProvider.Service(rawValue: offer.provider.id) ?? .rutube
+    let videos = Dictionary((onlineEpisodes?.videos(on: service) ?? []).map { ("\($0.season)x\($0.episode)", $0.video) },
+                            uniquingKeysWith: { first, _ in first })
     guard !videos.isEmpty,
           let numbers = title?.primaryEpisodeNumbers ?? (title?.isExternal == true
             ? Self.episodeToPlay(in: Array(videos.keys), last: ExternalTitleProgress.last(titleID: titleID)) : nil)
@@ -108,22 +104,22 @@ extension PlaybackResolver {
 
   /// The film from the service it was last watched on, found again (a card's Play).
   func onlineFilmPlay(service: String) async -> ExternalVideo? {
-    guard let identity, !identity.isSeries, let base = Self.workerBase,
+    guard let service = OnlineVideoProvider.Service(rawValue: service),
+          let identity, !identity.isSeries, let base = Self.workerBase,
           let film = await OnlineVideoClient.film(
             base: base, title: identity.title,
             original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
-            year: identity.year > 0 ? identity.year : nil, runtime: identity.runtimeMinutes) else { return nil }
-    if service == "vkvideo", let found = film.vk { return await onlinePlay(.vk(owner: found.owner, id: found.id)) }
-    if service == "rutube", let found = film.rutube { return await onlinePlay(.rutube(id: found.id)) }
-    return nil
+            year: identity.year > 0 ? identity.year : nil, runtime: identity.runtimeMinutes),
+          let video = film.video(on: service) else { return nil }
+    return await onlinePlay(video)
   }
 
   /// VK's own MP4 of the film or the episode, for a download.
   func vkFile(season: Int?, episode: Int?) async -> SourceDownloads.Stream? {
-    guard let base = Self.workerBase, let appKey = Self.piraticAppKey else { return nil }
+    guard let base = Self.workerBase, Self.piraticAppKey != nil else { return nil }
     var video: OnlineVideo?
     if let season, let episode {
-      video = onlineEpisodes?.vk.first { $0.season == season && $0.episode == episode }.map { .vk(owner: $0.owner, id: $0.id) }
+      video = onlineEpisodes?.video(on: .vk, season: season, episode: episode)
     } else {
       video = (watchOffers ?? []).first { $0.provider.id == "vkvideo" }?.url.flatMap(OnlineVideo.init(page:))
       if video == nil, let identity {
@@ -131,36 +127,29 @@ extension PlaybackResolver {
           base: base, title: identity.title,
           original: identity.originalTitle == identity.title ? nil : identity.originalTitle,
           year: identity.year > 0 ? identity.year : nil, runtime: identity.runtimeMinutes)?
-          .vk.map { .vk(owner: $0.owner, id: $0.id) }
+          .video(on: .vk)
       }
     }
-    guard case .vk(let owner, let id)? = video,
-          let stream = await OnlineVideoClient.vkStream(owner: owner, id: id, base: base, appKey: appKey),
-          let file = stream.file else { return nil }
+    guard let video, let stream = try? await Self.onlineProvider(.vk).open(video), let file = stream.file else { return nil }
     return .init(url: file, isHLS: false, lines: stream.lines, headers: stream.headers)
+  }
+
+  private static func onlineProvider(_ service: OnlineVideoProvider.Service, checksStream: Bool = false) -> OnlineVideoProvider {
+    OnlineVideoProvider(service, worker: workerBase, appKey: piraticAppKey, checksStream: checksStream)
   }
 
   private func onlinePlay(_ video: OnlineVideo, season: Int? = nil, episode: Int? = nil,
                           checksStream: Bool = false) async -> ExternalVideo? {
-    let stream: OnlineStream?
-    let name: String
-    let sourceKey: String
-    switch video {
-    case .vk(let owner, let id):
-      guard let base = Self.workerBase, let appKey = Self.piraticAppKey else { return nil }
-      stream = await OnlineVideoClient.vkStream(owner: owner, id: id, base: base, appKey: appKey)
-      name = "VK Видео"
-      sourceKey = "online-vk-\(owner)_\(id)"
-    case .rutube(let id):
-      stream = await OnlineVideoClient.rutubeStream(id: id)
-      name = "Rutube"
-      sourceKey = "online-rutube-\(id)"
+    let provider = Self.onlineProvider(video.service, checksStream: checksStream)
+    let target: PlayTarget = if let season, let episode { .episode(season: season, number: episode) } else { .title }
+    guard let playback = try? await provider.playback(of: provider.stream(of: video, target: target)) else { return nil }
+    let sourceKey = switch video {
+    case .vk(let owner, let id): "online-vk-\(owner)_\(id)"
+    case .rutube(let id): "online-rutube-\(id)"
     }
-    guard let stream else { return nil }
-    if checksStream, await !OnlineVideoClient.answers(stream) { return nil }
-    return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: name,
-                                 streamURL: stream.url, userAgent: nil, sourceKey: sourceKey,
-                                 isHLS: stream.isHLS, pageURL: video.page, httpHeaders: stream.headers),
+    return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: provider.displayName,
+                                 streamURL: playback.url, userAgent: nil, sourceKey: sourceKey,
+                                 isHLS: playback.isHLS ?? true, pageURL: video.page, httpHeaders: playback.headers),
                    season: season, episode: episode)
   }
 }
