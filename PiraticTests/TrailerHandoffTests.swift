@@ -185,4 +185,16 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertEqual(Set(cards.map(\.key)).count, 4)
     XCTAssertEqual(MediaItemModel.railVideos([list[1]], of: list).first?.key, cards[1].key, "A key is the same on every ask")
   }
+
+  /// Two asks at once: the later one had ivi's clip in time, the earlier still waited for it.
+  func testALateClipIsNotShownTwice() throws {
+    func trailer(_ source: String) throws -> HeroTrailerRef {
+      HeroTrailerRef(source: source, url: try XCTUnwrap(URL(string: "https://example.com/\(source).mp4")), hasSound: true,
+                     startSeconds: 0, expires: nil, language: "ru")
+    }
+    let list = [try trailer("ivi"), try trailer("filmru")]
+    let shown = MediaItemModel.railVideos([list[0]], of: list)
+    let late = MediaItemModel.lateVideos(MediaItemModel.railVideos(list, of: list), besides: shown)
+    XCTAssertEqual((shown + late).map(\.key), ["ivi-0", "filmru-0"])
+  }
 }
