@@ -654,6 +654,9 @@ enum LabelLanguage {
 
   /// That language's strings, else the app's.
   static var bundle: Bundle {
+#if os(Linux)
+    if let localized = code.flatMap(Bundle.module.strings) { return localized }
+#endif
     guard let code, let path = Bundle.module.path(forResource: code, ofType: "lproj"),
           let localized = Bundle(path: path) else { return .module }
     return localized

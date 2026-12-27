@@ -1,7 +1,7 @@
 # The viewer's rating on the connected services
 
 What each account takes of the app's own 1–10 rating and its watched date (`TrackerRatings`,
-sent through `TrackerOutbox`). Written 2026-12-23. Bodies are covered by `UserRatingTests`; **no
+sent through `TrackerOutbox` by the `Trackers` module). Written 2026-12-23. Bodies are covered by `TrackersTests`; **no
 rating has been sent to a live account yet**, so treat the answers as unverified.
 
 | Service | Film | Series | Season | Episode | Watched date | Call |

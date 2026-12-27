@@ -9,7 +9,7 @@ import PackageDescription
 ///   Core       PiraticLogging, PiraticKit, PiraticMedia (provider-neutral model),
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
-///   Provider   KinoPubBackend (one playback source among many), ProviderPlex
+///   Provider   KinoPubBackend (one playback source among many), ProviderPlex, Trackers
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -32,6 +32,7 @@ let package = Package(
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "FeatureLiveTVCore", targets: ["FeatureLiveTVCore"]),
+    .library(name: "Trackers", targets: ["Trackers"]),
     .library(name: "PiraticUI", targets: ["PiraticUI"])
   ],
   dependencies: [
@@ -93,6 +94,11 @@ let package = Package(
 
     .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderPlexTests", dependencies: ["CoreMediaServers", "ProviderPlex"]),
+
+    /// **The trackers**: Trakt, WeTrakr, Simkl, MyShows, Shikimori, AniList, a file each.
+    /// The app hands them the account and keeps the queue.
+    .target(name: "Trackers", dependencies: ["CoreModels", "PiraticLogging", "PiraticMetadata"]),
+    .testTarget(name: "TrackersTests", dependencies: ["CoreModels", "PiraticMetadata", "Trackers"]),
 
     // MARK: Features
 
