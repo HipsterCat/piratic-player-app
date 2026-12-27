@@ -35,7 +35,7 @@ final class TVPageHostedCell: UICollectionViewCell {
     // — the same rule as `TVPageHeroCell`.
     if holdsFocus { return [] }
     guard let view = host?.view else { return super.preferredFocusEnvironments }
-    if let heroRow, heroRow.isDescendant(of: view), let entry = heroRow.entryButton { return [entry] }
+    if let heroRow, heroRow.isDescendant(of: view), let entry = heroRow.focusTarget { return [entry] }
     return [view]
   }
 

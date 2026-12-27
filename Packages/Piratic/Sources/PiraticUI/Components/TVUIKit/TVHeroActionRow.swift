@@ -127,6 +127,11 @@ public final class TVHeroActionRowView: UIView {
   private var held: (actions: [TVHeroAction], entry: MediaActionID)?
   private weak var menuButton: TVHeroActionButton?
   private var reportedFocus: MediaActionID?
+  /// Its menu has gone and focus is not back on it yet: for up to a second nothing has focus,
+  /// and the picked row's work already changes the buttons.
+  private var returning: MediaActionID?
+  /// Where focus goes when it comes back and its button has left (`handFocusOver`).
+  private weak var heir: TVHeroActionButton?
   /// A button with focus removed in SwiftUI's update moves focus in that same call, and the
   /// hero's state may not be written in it: what it is told waits for the next turn.
   var isUpdatedBySwiftUI = false
@@ -204,6 +209,7 @@ public final class TVHeroActionRowView: UIView {
     // The row itself does not animate: not as the page opens, not when the details call
     // adds a button (Sasha, 2026-11-05).
     if old != actions.map(\.id) {
+      handFocusOver(from: Array(kept.values), in: row)
       UIView.performWithoutAnimation {
         kept.values.forEach { $0.removeFromSuperview() }
         // An arranged view put at another index moves without leaving the row, so the button
@@ -216,15 +222,48 @@ public final class TVHeroActionRowView: UIView {
     refit()
   }
 
+  /// The checkmark leaves for «…» once there is nothing left to mark, and comes back when
+  /// the mark is taken off there. Focus goes where the action went, before the button is
+  /// gone: left to UIKit it fell onto Play (Sasha, 2026-12-16).
+  private func handFocusOver(from leaving: [TVHeroActionButton], in row: [TVHeroActionButton]) {
+    guard let from = leaving.first(where: { $0.isFocused || [reportedFocus, returning].contains($0.action.id) }),
+          let heirID = Self.heir(of: from.action.id),
+          let heir = row.first(where: { $0.action.id == heirID }),
+          let system = UIFocusSystem.focusSystem(for: self) else { return }
+    UIView.performWithoutAnimation {
+      if heir.superview == nil { stack.addArrangedSubview(heir) }
+      heir.isHidden = false
+      stack.layoutIfNeeded()
+    }
+    self.heir = heir
+    system.requestFocusUpdate(to: heir)
+    system.updateFocusIfNeeded()
+  }
+
+  static func heir(of id: MediaActionID) -> MediaActionID? {
+    switch id {
+    case .markWatched: .more
+    case .more: .markWatched
+    default: nil
+    }
+  }
+
+  /// What focus given to the row lands on.
+  var focusTarget: TVHeroActionButton? { heir ?? entryButton }
+
   private func makeButton(_ action: TVHeroAction) -> TVHeroActionButton {
     let button = TVHeroActionButton(action)
     button.row = self
-    button.onMenuWillShow = { [weak self, weak button] in self?.menuButton = button }
+    button.onMenuWillShow = { [weak self, weak button] in
+      self?.menuButton = button
+      self?.returning = nil
+    }
     button.onMenuDidEnd = { [weak self] in self?.menuDidEnd() }
     return button
   }
 
   private func menuDidEnd() {
+    returning = buttons.contains(where: \.isFocused) ? nil : menuButton?.action.id
     menuButton = nil
     if let held {
       self.held = nil
@@ -331,11 +370,11 @@ public final class TVHeroActionRowView: UIView {
   public override var canBecomeFocused: Bool { false }
 
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
-    entryButton.map { [$0] } ?? []
+    focusTarget.map { [$0] } ?? []
   }
 
   fileprivate func admitsFocus(_ button: TVHeroActionButton) -> Bool {
-    isOpen || button === entryButton
+    isOpen || button === focusTarget
   }
 
   public override func didMoveToWindow() {
@@ -385,6 +424,8 @@ public final class TVHeroActionRowView: UIView {
                                       with coordinator: UIFocusAnimationCoordinator) {
     super.didUpdateFocus(in: context, with: coordinator)
     if let next = context.nextFocusedItem {
+      returning = nil
+      heir = nil
       if contains(next) {
         isOpen = true
       } else if !context.focusHeading.isEmpty || page?.contains(next) == true {
