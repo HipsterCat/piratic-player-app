@@ -127,8 +127,8 @@ Tap idle download = start current title/episode.
 
 - **Mark Watched:** tap = mark current episode/film. **Long-press** (series): current episode · whole season · all unwatched in season · all episodes.
 - **Bookmark:** multi-select folders, section **Bookmarks / Закладки**, New Folder; menu stays open.
-  On Apple TV the card after an add says to hold the button for another folder, only when there are
-  several (Sasha, 2026-12-27).
+  On Apple TV the card after an add with that button says to hold it for another folder, only when
+  there are several (Sasha, 2026-12-27).
 - **Shuffle:** interim — icon circle immediately before More, only when the series has
   **more than 5 seasons** and is **not** on the watchlist. Never a labelled pill (that
   taller focus plate lifted the whole hero). Finer unwatched-count rules deferred.

@@ -151,7 +151,7 @@ struct MainView: View {
           .flatMap(\.flattened)
           .filter { $0.id == MediaCardContextEntry.quickBookmarkID }
       }
-      return menuEntries(for: card, surface: .banner, isContinueWatching: false)
+      return menuEntries(for: card, surface: .banner, isContinueWatching: false, isHeroButton: true)
         .flatMap(\.flattened)
         .filter { $0.id == MediaCardContextMenus.bookmarksMenuID || $0.id == MediaCardContextEntry.quickBookmarkID }
     }
@@ -1091,7 +1091,9 @@ struct MainView: View {
 
   private func menuEntries(for card: MediaCard,
                            surface: MediaCardContextSurface,
-                           isContinueWatching: Bool) -> [MediaCardContextEntry] {
+                           isContinueWatching: Bool,
+                           /// The hero's Bookmarks circle, not a card's menu.
+                           isHeroButton: Bool = false) -> [MediaCardContextEntry] {
     let containing = cardMenu.containingFolders(for: card)
     let folders = cardMenu.folders.map {
       MediaCardContextMenus.BookmarkFolderOption(
@@ -1156,7 +1158,7 @@ struct MainView: View {
         cardMenu.quickToggleBookmark(itemID: card.itemID,
                                      serverHint: card.viewerState.bookmarkFolderIDs ?? [],
                                      subject: BookmarkSubject(card: card),
-                                     isFromButton: surface == .banner)
+                                     isFromButton: isHeroButton)
       },
       isBookmarked: !containing.isEmpty,
       onToggleWatched: onToggleWatched,

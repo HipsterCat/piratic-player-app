@@ -89,9 +89,10 @@ extension BookmarkAddedBanner {
   var omitsFolder: Bool { removed && !Self.removalNamesFolder }
 
   /// Apple TV, whose card takes no focus: where another folder is picked. Only with several of
-  /// them, one leaves nothing to pick (Sasha, 2026-12-27).
-  func folderHint(folderCount: Int) -> String? {
-    guard isFromButton, !removed, !isLocal, folderCount > 1 else { return nil }
+  /// them, one leaves nothing to pick (Sasha, 2026-12-27). `folderIDs` are the account's as last
+  /// read: the first «Закладки» is made by the press itself and is not among them yet.
+  func folderHint(folderIDs: [Int]) -> String? {
+    guard isFromButton, !removed, !isLocal, Set(folderIDs + [folderID]).count > 1 else { return nil }
     return "Bookmark_HoldForFolders".localized
   }
 
@@ -430,7 +431,7 @@ private struct BookmarkAddedBannerModifier: ViewModifier {
       item = nil
       TVCornerToast.shared.show(systemImage: banner.removed ? "bookmark" : "bookmark.fill",
                                 message: banner.spokenText,
-                                hint: banner.folderHint(folderCount: BookmarkFoldersStore.shared.folders.count))
+                                hint: banner.folderHint(folderIDs: BookmarkFoldersStore.shared.folders.map(\.id)))
     }
   }
 }

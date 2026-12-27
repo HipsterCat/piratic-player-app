@@ -111,12 +111,13 @@ final class BookmarkQuickAddTests: XCTestCase {
   /// button to hold is.
   func testFolderHintNeedsSeveralFoldersAndTheButton() {
     var banner = BookmarkAddedBanner(itemID: 5, folderID: 1, folderTitle: "Закладки")
-    XCTAssertNil(banner.folderHint(folderCount: 3), "a card's menu has no button to hold")
+    XCTAssertNil(banner.folderHint(folderIDs: [1, 2, 3]), "a card's menu has no button to hold")
     banner.isFromButton = true
-    XCTAssertNil(banner.folderHint(folderCount: 1))
-    XCTAssertEqual(banner.folderHint(folderCount: 2), "Bookmark_HoldForFolders".localized)
+    XCTAssertNil(banner.folderHint(folderIDs: [1]))
+    XCTAssertEqual(banner.folderHint(folderIDs: [1, 2]), "Bookmark_HoldForFolders".localized)
+    XCTAssertEqual(banner.folderHint(folderIDs: [2]), "Bookmark_HoldForFolders".localized, "just made by the press")
     banner.removed = true
-    XCTAssertNil(banner.folderHint(folderCount: 2))
+    XCTAssertNil(banner.folderHint(folderIDs: [1, 2]))
   }
 
   func testCardMenuOffersOnePressAddBeforeTheFolderSubmenu() {
