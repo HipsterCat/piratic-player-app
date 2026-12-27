@@ -10,7 +10,7 @@ import PackageDescription
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many), ProviderJellyfin, ProviderPlex,
-///              Trackers
+///              ProviderAddon, Trackers
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -31,6 +31,7 @@ let package = Package(
     .library(name: "CoreMediaServers", targets: ["CoreMediaServers"]),
     .library(name: "ProviderJellyfin", targets: ["ProviderJellyfin"]),
     .library(name: "ProviderPlex", targets: ["ProviderPlex"]),
+    .library(name: "ProviderAddon", targets: ["ProviderAddon"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "Trackers", targets: ["Trackers"]),
@@ -98,6 +99,11 @@ let package = Package(
 
     .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderPlexTests", dependencies: ["CoreMediaServers", "ProviderPlex"]),
+
+    /// **A plugin added by its link**: a server that answers by the Stremio add-on protocol,
+    /// a source of playback and a tracker as its manifest says. Nothing in the app uses it yet.
+    .target(name: "ProviderAddon", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
+    .testTarget(name: "ProviderAddonTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderAddon"]),
 
     /// **The trackers**: Trakt, WeTrakr, Simkl, MyShows, Shikimori, AniList, a file each.
     /// The app hands them the account and keeps the queue.
