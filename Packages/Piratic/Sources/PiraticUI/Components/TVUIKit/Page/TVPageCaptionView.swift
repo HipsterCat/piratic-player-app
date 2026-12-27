@@ -260,9 +260,15 @@ final class TVPageMarqueeLine: UIView {
     }
   }
 
-  /// The next text comes in as a cross-fade.
+  /// The next text comes in as a cross-fade. On the line, not on the label: a line that ran is
+  /// as wide as its text, and the label's picture of it, uncut once a shorter text fits, lay
+  /// over the next card's name (Continue Watching, 2026-12-27). The line keeps its size and
+  /// place in the caption, which is what moves.
   func fadeNextText() {
-    label.fadeNextContents()
+    let fade = CATransition()
+    fade.type = .fade
+    fade.duration = 0.2
+    layer.add(fade, forKey: "contents.fade")
   }
 
   var font: UIFont {
