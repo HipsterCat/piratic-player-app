@@ -117,6 +117,7 @@ final class LaunchUITests: XCTestCase {
        "description": "Фильмы и сериалы с домашнего сервера", "types": ["movie", "series"],
        "idPrefixes": ["tt"], "resources": ["stream", "player"], "catalogs": []}
       """)
+    defer { withExtendedLifetime(server) {} }
     let app = XCUIApplication()
     app.launchArguments = ["-PIRATICDetailFixture", "integrations", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
                            "-featureFlag.addonsByLink", "YES"]
