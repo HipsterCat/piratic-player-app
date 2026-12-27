@@ -49,12 +49,15 @@ public struct ScrobbleItem: Equatable, Sendable {
   public let kinopubID: Int
   public let season: Int?
   public let episode: Int?
+  /// Seconds, for a tracker that is told the place and not the per cent. Nil: not known.
+  public let duration: TimeInterval?
   public var isSeries: Bool { season != nil }
 
-  public init(kinopubID: Int, season: Int?, episode: Int?) {
+  public init(kinopubID: Int, season: Int?, episode: Int?, duration: TimeInterval? = nil) {
     self.kinopubID = kinopubID
     self.season = season
     self.episode = episode
+    self.duration = duration
   }
 }
 
