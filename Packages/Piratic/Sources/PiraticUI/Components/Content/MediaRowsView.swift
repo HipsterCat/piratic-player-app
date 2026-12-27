@@ -668,7 +668,6 @@ public struct MediaRowsView: View {
 
   // MARK: - Hero
 
-
   /// Shelves with their cards in, not only the headers drawn ahead of them.
   private var hasLoadedRows: Bool {
     rows.contains { !$0.isPlaceholder }
@@ -1241,76 +1240,16 @@ public struct MediaCardContextMenuItems: View {
   }
 }
 
-#Preview("Home rows + banner") {
-  NavigationStack {
-    MediaRowsView(
-      rows: [
-        MediaRow(
-          id: "hot",
-          title: "Hot Films",
-          count: "12",
-          cards: [
-            MediaCard(
-              id: 1,
-              posterURL: "https://m.staticpop.net/poster/item/big/9944.jpg",
-              title: "Стражи",
-              imdbRating: 8.1,
-              kinopoiskRating: 8.3,
-              is4K: true,
-              isHDR: true
-            ),
-            MediaCard(
-              id: 2,
-              posterURL: "https://m.staticpop.net/poster/item/big/10581.jpg",
-              title: "Другой фильм",
-              imdbRating: 7.2,
-              kinopoiskRating: 7.0,
-              badge: "+3",
-              is4K: true
-            )
-          ],
-          destination: "hot"
-        )
-      ],
-      bannerCards: [
-        MediaCard(
-          id: 10,
-          posterURL: "https://m.staticpop.net/poster/item/big/15042.jpg",
-          title: "Баннер",
-          subtitle: "Featured",
-          imdbRating: 7.8,
-          kinopoiskRating: 7.5,
-          backdropURL: "https://m.staticpop.net/poster/item/wide/15042.jpg",
-          is4K: true,
-          isHDR: true
-        )
-      ],
-      navigationLinkProvider: { card in card.id }
-    )
-  }
-//  .preferredColorScheme(.dark)
-}
+#if DEBUG
+#Preview("Home page") { NavigationStack { PreviewHomePage() } }
+#endif
 
-#if os(tvOS)
+#if DEBUG && os(tvOS)
 #Preview("Poster shelves · HIG 6@260") {
-  let posters: [MediaCard] = (1...8).map { n in
-    MediaCard(
-      id: n,
-      posterURL: "https://m.staticpop.net/poster/item/big/\(10581+n).jpg",
-      title: "Title \(n)"
-    )
-  }
   NavigationStack {
-    MediaRowsView(
-      rows: [
-        MediaRow(id: "hot", title: "Hot Movies", cards: posters),
-        MediaRow(id: "fresh", title: "Fresh Movies", cards: posters)
-      ],
-      navigationLinkProvider: { card in card.id }
-    )
+    MediaRowsView(rows: Array(PreviewSample.homeRows.dropFirst()), navigationLinkProvider: { $0.id })
   }
   .environment(\.usesTVUIKitPosters, true)
-//  .frame(width: 500, height: 200)
 }
 #endif
 
