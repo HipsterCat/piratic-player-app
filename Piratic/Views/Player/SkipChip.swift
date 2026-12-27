@@ -667,7 +667,7 @@ extension PlayerManager {
 
 private extension MediaItem {
   var skipPosterURL: URL? {
-    guard let raw = posters.wideURL, !raw.isEmpty else { return nil }
+    guard let raw = wideCoverURL, !raw.isEmpty else { return nil }
     return URL(string: raw)
   }
 }

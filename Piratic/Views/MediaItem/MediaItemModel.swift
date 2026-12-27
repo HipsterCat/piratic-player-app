@@ -5627,6 +5627,39 @@ extension TitleImageRoute {
   }
 }
 
+extension CoverArtwork {
+  /// The poster the cards of title `itemID` draw, whichever kind of id it is. Nil without a worker.
+  static func titlePosterURL(itemID: Int, imdb: Int?, kinopoisk: Int?) -> String? {
+    if let external = ExternalTitle(itemID: itemID) {
+      return workerPosterURL(tmdb: external.tmdbKey, titleID: itemID)
+    }
+    return workerPosterURL(kinopubID: itemID, imdb: imdb, kinopoisk: kinopoisk)
+  }
+}
+
+extension MediaItem {
+  /// The requests this title's cards make for its poster, so a sheet or a notification about it
+  /// draws the picture the viewer pressed. Never `posters` directly: that is kino.pub's own
+  /// file, often the English one (Sasha, «Джимми» in «Изменить закладку», 2026-12-27).
+  var posterLadder: [URL] {
+    var ladder = MediaCard(self).coverLadder
+    guard ladder.isEmpty || ExternalTitle(itemID: id) != nil else { return ladder }
+    if let route = CoverArtwork.titlePosterURL(itemID: id, imdb: imdb, kinopoisk: kinopoisk)
+      .flatMap(URL.init(string:)), ladder.first != route {
+      ladder.removeAll { $0 == route }
+      ladder.insert(route, at: 0)
+    }
+    return ladder
+  }
+
+  /// The wide picture this title's cards draw, for a row that has no still of its own.
+  var wideCoverURL: String? {
+    let worker = ExternalTitle(itemID: id).map { CoverArtwork.workerWideURL(tmdb: $0.tmdbKey, titleID: id) }
+      ?? CoverArtwork.workerWideURL(kinopubID: id, imdb: imdb, kinopoisk: kinopoisk)
+    return worker ?? posters.wideURL ?? posterLadder.first?.absoluteString
+  }
+}
+
 /// A title opened from its TMDB id alone: not on kino.pub, in an actor's filmography (Sasha,
 /// 2026-11-29: «можем открывать полностью тайтлы которые недоступны на кинопабе»). The page
 /// is the usual one, drawn from TMDB and the sources after it; Play is «Где смотреть».

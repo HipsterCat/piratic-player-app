@@ -1544,8 +1544,7 @@ struct MediaItemHeroView: View {
       .fullScreenCover(isPresented: $showsVersionPicker) {
         VersionPickerSheet(
           variants: pickerVariants,
-          fallbackStillURL: mediaItem.posters.wideURL
-            ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
+          fallbackStillURL: mediaItem.wideCoverURL,
           kinoPubTarget: choosesKinoPubVersion ? nil : playTarget,
           kinoPubFacts: kinoPubRowFacts,
           stillURL: pickerStillURL,
@@ -1561,8 +1560,7 @@ struct MediaItemHeroView: View {
       .sheet(isPresented: versionSheetBinding) {
         VersionPickerSheet(
           variants: pickerVariants,
-          fallbackStillURL: mediaItem.posters.wideURL
-            ?? (mediaItem.posters.big.isEmpty ? nil : mediaItem.posters.big),
+          fallbackStillURL: mediaItem.wideCoverURL,
           facts: { [mediaItem, externalMetadata] version in
             TitlePlaybackFacts(mediaItem: mediaItem, version: version, metadata: externalMetadata)
           },
