@@ -464,6 +464,27 @@ enum WorkerTitles {
     NotificationCenter.default.post(name: .titlesNamedLate, object: nil)
   }
 
+  /// An admin gave the title another Russian name, or took a hand-written one away: this
+  /// device's lists show it without waiting for the worker's answer kept for them to age.
+  @MainActor
+  static func renamed(_ id: Int, russian: String?) {
+    guard id > 0 else { return }
+    let all = store.withLock { state in
+      // Without the hand-written name only the worker knows the title's own: asked again.
+      if let russian { state.facts[id]?.russian = russian } else { state.facts[id] = nil }
+      let own = state.renamings[id]?.own ?? state.own[id]
+      state.renamings[id] = nil
+      if let own {
+        state.own[id] = own
+        if let russian { _ = note(id, own: own, russian: russian, in: &state) }
+      }
+      return state.renamings
+    }
+    TitleRenamings.save(all)
+    SavedTitles.renamed()
+    NotificationCenter.default.post(name: .titlesNamedLate, object: nil)
+  }
+
   private static func learn(_ ids: [Int], client: CatalogTitlesClient) async {
     guard let titles = await client.byKinopub(ids) else { return }
     var found: [Int: Facts] = [:]

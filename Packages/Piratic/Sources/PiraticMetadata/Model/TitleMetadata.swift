@@ -1402,6 +1402,8 @@ public struct TitleMetadata: Sendable {
   /// Keys a person said are another title's (Title IDs › «Не то»), `source:value`: a score
   /// whose page is one of them is that other title's and is not shown (Sasha 2026-12-19).
   public var catalogRejected: Set<String> = []
+  /// The description an admin wrote by hand (`/v1/title` `edits`): the page then names no source under it.
+  public var handWrittenOverview: String?
   /// The worker found that the Rotten Tomatoes page Trakt links is another film's («Снегурочка»,
   /// 1952, had the 98 % of «Maiden», 2019): no relayed Rotten Tomatoes score is shown then,
   /// whichever source it comes from and in whatever order they answer (Sasha 2026-12-25).

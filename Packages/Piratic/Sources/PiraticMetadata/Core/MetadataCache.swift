@@ -306,6 +306,16 @@ public actor MetadataCache {
     try? FileManager.default.removeItem(at: fileURL(for: key))
   }
 
+  /// Drops the entries whose key starts with one of `prefixes`.
+  func remove(prefixes: [String]) {
+    for key in inflight.keys where prefixes.contains(where: key.hasPrefix) {
+      inflight[key]?.cancel()
+      inflight[key] = nil
+    }
+    let names = prefixes.map { $0.replacingOccurrences(of: "/", with: "_") }
+    remove { key in prefixes.contains(where: key.hasPrefix) || names.contains(where: key.hasPrefix) }
+  }
+
   private func remove(where predicate: @Sendable (String) -> Bool) {
     memory = memory.filter { !predicate($0.key) }
     removeFiles { predicate($0.deletingPathExtension().lastPathComponent) }

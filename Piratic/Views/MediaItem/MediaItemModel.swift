@@ -213,7 +213,7 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.mediaItem }
     set {
       let oldValue = hero.mediaItem
-      hero.mediaItem = newValue
+      hero.mediaItem = handTexts.over(newValue)
       noteMediaItemChanged(from: oldValue)
     }
   }
@@ -478,7 +478,7 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.externalMetadata }
     set {
       let oldValue = hero.externalMetadata
-      hero.externalMetadata = newValue
+      hero.externalMetadata = handTexts.over(newValue)
       noteExternalMetadataChanged(from: oldValue)
     }
   }
@@ -501,6 +501,22 @@ final class MediaItemModel: PlaybackTitle {
     }
   }
 
+  /// What an admin wrote by hand for the title, over what its sources say.
+  @ObservationIgnored
+  private(set) var handTexts = TitleHandTexts()
+
+  /// The title's hand-written texts came, changed or went: the page takes them, or its sources' again.
+  private func takeHandTexts(_ texts: CatalogTitle.Texts) {
+    guard texts != handTexts.edits else { return }
+    let item = handTexts.source(of: mediaItem), metadata = handTexts.source(of: externalMetadata)
+    handTexts = TitleHandTexts(edits: texts)
+    if handTexts.over(item) != mediaItem { mediaItem = item }
+    let edited = handTexts.over(metadata)
+    if edited.tagline != externalMetadata.tagline || edited.handWrittenOverview != externalMetadata.handWrittenOverview {
+      externalMetadata = metadata
+    }
+  }
+
   private func loadCatalogIDs(generation: Int) async {
     guard let lookup = metadataService.catalogTitles else { return }
     let title: CatalogTitle?
@@ -511,6 +527,12 @@ final class MediaItemModel: PlaybackTitle {
     }
     // A title the worker answered for sets the ids even when it holds none; no answer keeps them.
     guard generation == metadataLoadGeneration, let title else { return }
+    let hadHandTitle = handTexts.edits.title != nil
+    takeHandTexts(title.edits[MediaLanguage.current.rawValue] ?? CatalogTitle.Texts())
+    // A card comes from its list already under the hand-written name: what it was is the worker's to say.
+    if hadHandTitle, handTexts.edits.title == nil, MediaLanguage.current == .ru, let name = title.title?.ru {
+      mediaItem = mediaItem.named(russian: name)
+    }
     // The table reads a rejected score's page, whatever «Где смотреть» is set to.
     await metadataService.whereToWatch?.refreshServices()
     guard generation == metadataLoadGeneration else { return }
@@ -2597,6 +2619,7 @@ final class MediaItemModel: PlaybackTitle {
     var copy = TitlePageCopy(context: memoryContext, metadata: externalMetadata)
     if let recentPartsKeptAt { copy.keptAt = recentPartsKeptAt }
     copy.catalogIDs = catalogIDs
+    copy.handTexts = handTexts
     copy.catalogRejected = catalogRejected
     copy.officialEpisodes = officialEpisodes
     copy.officialSeasons = loadedOfficialSeasonNumbers
@@ -2762,6 +2785,8 @@ final class MediaItemModel: PlaybackTitle {
       return
     }
     opensOnKnownPage = true
+    handTexts = copy.handTexts
+    mediaItem = hero.mediaItem
     catalogIDs = copy.catalogIDs
     catalogRejected = copy.catalogRejected
     if let external {
@@ -3592,7 +3617,7 @@ final class MediaItemModel: PlaybackTitle {
                              countryCodes: meta.productionCountries,
                              genres: ExternalTitle.genres(meta),
                              scores: ExternalTitle.CardScores(mediaItem))
-    if item != mediaItem { mediaItem = item }
+    if handTexts.over(item) != mediaItem { mediaItem = item }
     if external.isSeries {
       let seasons = ExternalTitle.seasons(meta.seasonSummaries)
       if seasons != externalSeasons { externalSeasons = seasons }
@@ -6202,6 +6227,7 @@ struct TitlePageCopy {
   let metadata: TitleMetadata
   var keptAt = Date()
   var catalogIDs: [String: String] = [:]
+  var handTexts = TitleHandTexts()
   var catalogRejected: Set<String> = []
   var officialEpisodes: [EpisodeSchedule] = []
   var officialSeasons = Set<Int>()

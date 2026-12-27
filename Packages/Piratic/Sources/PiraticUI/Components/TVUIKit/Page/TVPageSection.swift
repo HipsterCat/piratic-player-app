@@ -307,6 +307,8 @@ public struct TVPageTile: Identifiable, Hashable {
   public var plays = false
   /// Two lines under the tile, both at rest too: `title`, which runs in focus, and `subtitle`.
   public var hasTwoLines = false
+  /// The chosen one of its section: a poster cell shows its checkmark.
+  public var isMarked = false
 
   public init(id: String, title: String, symbol: String? = nil, tint: UIColor? = nil,
               style: TVUIKitTileArtwork.Style = .gradient, logo: TVPageLogo? = nil,
@@ -730,6 +732,18 @@ public struct TVPageSection: Identifiable, Hashable {
                   loadsMore: loadsMore, showsRating: showsRating,
                   headerActions: headerActions, omittedCaptionGenreIDs: omittedCaptionGenreIDs,
                   items: cards.map(TVPageItem.card))
+  }
+
+  /// Pictures in the 2:3 poster lockup that are no titles' cards (`TVPageTile.picture`).
+  public static func posterTiles(id: String,
+                                 title: String?,
+                                 count: String? = nil,
+                                 columns: Int = 6,
+                                 flow: TVPageFlow = .rail,
+                                 caption: TVPageCaption = .always,
+                                 tiles: [TVPageTile]) -> TVPageSection {
+    TVPageSection(id: id, title: title, count: count, kind: .poster, flow: flow,
+                  columns: columns, caption: caption, items: tiles.map(TVPageItem.tile))
   }
 
   /// 1:1 art in the poster lockup, 6 across by default — collection covers, awards.
