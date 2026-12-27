@@ -208,40 +208,13 @@ public struct HomeBannerCardView: View {
 #endif
 }
 
+#if DEBUG
 #Preview("Banner with poster rating") {
-  HomeBannerCardView(
-    card: MediaCard(
-      id: 1,
-      posterURL: "https://m.staticpop.net/poster/item/big/100582.jpg",
-      title: "Паук-Нуар",
-      subtitle: "Spider-Noir",
-      imdbRating: 7.8,
-      kinopoiskRating: 7.5,
-      backdropURL: "https://m.staticpop.net/poster/item/wide/100582.jpg",
-      is4K: true,
-      isHDR: true
-    )
-  )
-  .frame(width: 860)
-  .padding()
-//  .background(Color.black)
-  // .preferredColorScheme(.dark)
+  HomeBannerCardView(card: PreviewSample.film.card()).frame(width: 860).previewStage()
 }
 
-#Preview("Banner loading art") {
-  HomeBannerCardView(
-    card: MediaCard(
-      id: 2,
-      posterURL: "",
-      title: "Без арта — loading / failure",
-      subtitle: "Empty URLs",
-      imdbRating: 6.5,
-      kinopoiskRating: 6.2,
-      backdropURL: ""
-    )
-  )
-  .frame(width: 860)
-  .padding()
-//  .background(Color.black)
-  // .preferredColorScheme(.dark)
+#Preview("Banner without a picture") {
+  HomeBannerCardView(card: PreviewSample.bareCard).frame(width: 860).previewStage()
 }
+#endif
+

@@ -965,8 +965,6 @@ public struct HomeHeroCarousel: View {
     return ([], [])
   }
 
-
-
   // MARK: Metrics
 
   enum Metrics {
@@ -2040,34 +2038,12 @@ private struct DrawnPageDots: View {
 }
 #endif
 
+#if DEBUG
 #Preview("Home hero") {
-  HomeHeroCarousel(
-    hero: HomeHero(
-      features: [
-        HomeHeroFeature(card: MediaCard(
-          id: 1,
-          posterURL: "https://m.staticpop.net/poster/item/big/100582.jpg",
-          title: "Паук-Нуар",
-          imdbRating: 7.8,
-          kinopoiskRating: 7.5,
-          backdropURL: "https://m.staticpop.net/poster/item/wide/100582.jpg"
-        )),
-        HomeHeroFeature(card: MediaCard(
-          id: 2,
-          posterURL: "https://m.staticpop.net/poster/item/big/15042.jpg",
-          title: "Баннер",
-          backdropURL: "https://m.staticpop.net/poster/item/wide/15042.jpg"
-        ))
-      ],
-      labels: .init(play: "Смотреть", details: "Подробнее", bookmark: "Закладки", next: "Дальше")
-    ),
-    size: CGSize(width: 1000, height: 560),
-    sideInset: 40,
-    isCompact: false,
-    onPlay: { _ in },
-    onDetails: { _ in }
-  )
+  HomeHeroCarousel(hero: PreviewSample.hero, size: CGSize(width: 1000, height: 560), sideInset: 40,
+                   isCompact: false, onPlay: { _ in }, onDetails: { _ in })
 }
+#endif
 #endif
 
 #if !os(tvOS)

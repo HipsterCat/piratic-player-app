@@ -448,45 +448,14 @@ private struct MediaCardPeekCaption: View {
 
 #if DEBUG
 #Preview("Sneak peek portrait") {
-  MediaCardContextPreview(
-    spec: .from(
-      card: MediaCard(
-        id: 9944,
-        posterURL: "https://m.staticpop.net/poster/item/big/9944.jpg",
-        title: "Иностранная интрига",
-        year: 2024,
-        genres: [Genre(id: "thriller", domain: .video,
-                       name: LocalizedName(en: "Thriller", ru: "Триллер"))]
-      ),
-      surface: .shelf
-    )
-  )
-  .padding(40)
-  .background(Color.gray.opacity(0.35))
+  MediaCardContextPreview(spec: .from(card: PreviewSample.film.card(), surface: .shelf))
+    .padding(40)
+    .background(Color.gray.opacity(0.35))
 }
 
 #Preview("Sneak peek landscape") {
-  MediaCardContextPreview(
-    spec: .from(
-      card: MediaCard(
-        // wide/15042.jpg 404s; MediaCardView episode fixture uses 10524.
-        id: 10524,
-        posterURL: "https://m.staticpop.net/poster/item/big/10524.jpg",
-        title: "Название эпизода",
-        progress: 0.25,
-        landscapeImageURL: "https://m.staticpop.net/poster/item/wide/10524.jpg",
-        overlayLabel: "S2, E5: Pilot",
-        video: 5,
-        season: 2,
-        isSeries: true,
-        durationSeconds: 42 * 60,
-        genres: [Genre(id: "drama", domain: .video,
-                       name: LocalizedName(en: "Drama", ru: "Драма"))]
-      ),
-      surface: .shelf
-    )
-  )
-  .padding(40)
-  .background(Color.gray.opacity(0.35))
+  MediaCardContextPreview(spec: .from(card: PreviewSample.episodes[2], surface: .shelf))
+    .padding(40)
+    .background(Color.gray.opacity(0.35))
 }
 #endif
