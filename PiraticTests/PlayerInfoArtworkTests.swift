@@ -43,6 +43,32 @@ final class PlayerInfoArtworkTests: XCTestCase {
     XCTAssertNotEqual(candidates.first, kinopubPoster)
   }
 
+  /// «Изменить закладку» draws the poster of the row it was opened from, not kino.pub's file
+  /// («Джимми»: Russian in the list, English in the sheet, 2026-12-27).
+  func testTheBookmarkSheetDrawsTheRowsPoster() {
+    let card = MediaCard(id: 124447, posterURL: kinopubPoster.absoluteString, title: "Джимми",
+                         imdbID: 903_747, kinopoiskID: 1_234_567)
+    XCTAssertEqual(BookmarkSubject(card: card).posters, card.coverLadder)
+    XCTAssertEqual(BookmarkSubject(card: card).posters.first?.path, "/img/poster/by/kinopub/124447")
+
+    let external = ExternalTitle(tmdbID: 99_999_901, isSeries: true) // no such title: no picture edits
+    let arabic = "https://image.tmdb.org/t/p/w500/x.jpg"
+    let kept = LocalBookmark(itemID: external.itemID, title: "Рассвет Воут", year: 2027, posterURL: arabic, isSeries: true)
+    let page = external.item(title: "Рассвет Воут", originalTitle: nil, year: 2027, posterURL: arabic)
+    for posters in [BookmarkSubject(local: kept).posters, BookmarkSubject(item: page).posters] {
+      // Not the host: inside the app it is Info.plist's `ImageBaseURL`, whatever worker is set.
+      XCTAssertEqual(posters.first?.path, "/img/poster/by/tmdb/tv/99999901")
+      XCTAssertEqual(posters.first?.query, "w=780")
+      XCTAssertEqual(posters.dropFirst().map(\.absoluteString), [arabic])
+    }
+  }
+
+  /// A wide card (Continue Watching) has a still: the sheet's upright frame takes the poster.
+  func testTheBookmarkSheetTakesThePosterOfAWideCard() {
+    let card = MediaCard(id: 124447, posterURL: still.absoluteString, title: "T", landscapeImageURL: still.absoluteString)
+    XCTAssertEqual(BookmarkSubject(card: card).posters.first?.path, "/img/poster/by/kinopub/124447")
+  }
+
   func testASingleVersionMovieUsesTheSamePosterRoute() {
     let film = movie(title: "Dune")
     let first = PlayerInfoArtwork.candidates(from: MediaContext(item: film)).first

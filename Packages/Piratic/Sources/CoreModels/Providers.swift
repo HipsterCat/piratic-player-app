@@ -52,13 +52,3 @@ public struct PlaybackRequest: Hashable, Sendable {
     self.subtitles = subtitles
   }
 }
-
-/// **A tracker** of what the viewer watched: Trakt, MyShows, Simkl. Marks go out to every
-/// tracker the viewer connected; the app's own store stays the truth on the device.
-public protocol Tracker: Sendable {
-  var id: ProviderID { get }
-  var displayName: String { get }
-
-  func markWatched(_ title: TitleQuery, target: PlayTarget, at date: Date) async throws
-  func markUnwatched(_ title: TitleQuery, target: PlayTarget) async throws
-}

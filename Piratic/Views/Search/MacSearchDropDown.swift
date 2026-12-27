@@ -83,7 +83,7 @@ extension MacSearchSection {
     }
     let titles = search.trendingCards.prefix(5).map { card in
       MacSearchRow(id: "card/\(card.id)", content: .title(name: card.title, caption: card.suggestionCaption,
-                                                          poster: URL(string: card.posterURL))) {
+                                                          poster: URL(string: card.coverURL))) {
         close()
         Task { navigation.openFromSearchField(await search.route(for: card, signedIn: signedIn)) }
       }

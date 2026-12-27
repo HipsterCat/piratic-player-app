@@ -196,6 +196,28 @@ final class WorkerPosterRouteTests: XCTestCase {
     XCTAssertNotNil(query.first(where: { $0.name == "edit" })?.value)
   }
 
+  /// Picking a picture gives the worker's address a new token and leaves a source's own file alone.
+  @MainActor
+  func testOnlyWorkerAddressesCarryTheEditToken() throws {
+    let id = -Int.random(in: 2_000_000_000...2_900_000_000)
+    CoverArtwork.refreshTitle(id)
+    let file = URL(string: "https://image.tmdb.org/t/p/w500/x.jpg")
+    XCTAssertEqual(CoverArtwork.editedURL(file, titleID: id), file)
+    let route = CoverArtwork.workerPosterURL(tmdb: "movie/603", titleID: id).flatMap(URL.init(string:))
+    let again = try XCTUnwrap(CoverArtwork.editedURL(route, titleID: id))
+    XCTAssertEqual(again, route)
+    XCTAssertEqual(again.query?.components(separatedBy: "edit=").count, 2)
+  }
+
+  func testAWorkerRouteIsResolvedIntoTheCoverLanguage() {
+    CoverArtworkPreferences.set(.russian)
+    let route = "https://worker.test/img/poster/by/kinopub/1?w=500"
+    XCTAssertEqual(CoverArtwork.resolve(url: route + "&lang=en", kinopoiskID: nil), route)
+    CoverArtworkPreferences.set(.english)
+    XCTAssertEqual(CoverArtwork.workerPosterURL(tmdb: "movie/603", titleID: -1_000_001_206),
+                   "https://worker.test/img/poster/by/tmdb/movie/603?w=780&lang=en")
+  }
+
   func testEnglishCoversAskTheWorkerInEnglish() throws {
     CoverArtworkPreferences.set(.english)
     let card = MediaCard(id: 1, posterURL: medium, title: "T")

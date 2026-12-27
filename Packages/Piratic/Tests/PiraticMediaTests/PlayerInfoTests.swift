@@ -8,6 +8,7 @@
 
 #if canImport(AVFoundation)
 import AVFoundation
+#endif
 import XCTest
 @testable import PiraticMedia
 
@@ -119,6 +120,7 @@ final class PlayerInfoTests: XCTestCase {
     XCTAssertEqual(info.title, "Надежда")
     XCTAssertEqual(info.subtitle, "48 fps")
     XCTAssertTrue(info.omitsSubtitleOnTVInfoPanel)
+#if canImport(AVFoundation)
     let items = info.metadataItems()
     XCTAssertEqual(value(.commonIdentifierTitle, in: items), "Надежда")
     XCTAssertNotEqual(value(.commonIdentifierTitle, in: items), "48 fps")
@@ -126,6 +128,7 @@ final class PlayerInfoTests: XCTestCase {
     XCTAssertNil(value(.iTunesMetadataTrackSubTitle, in: items))
 #else
     XCTAssertEqual(value(.iTunesMetadataTrackSubTitle, in: items), "48 fps")
+#endif
 #endif
   }
 
@@ -135,10 +138,13 @@ final class PlayerInfoTests: XCTestCase {
     let info = PlayerInfo(context: MediaContext(item: film))
     XCTAssertEqual(info.title, "Dune")
     XCTAssertNil(info.subtitle)
+#if canImport(AVFoundation)
     XCTAssertEqual(value(.commonIdentifierTitle, in: info.metadataItems()), "Dune")
     XCTAssertNil(value(.iTunesMetadataTrackSubTitle, in: info.metadataItems()))
+#endif
   }
 
+#if canImport(AVFoundation)
   // MARK: - What reaches AVFoundation
 
   private func value(_ identifier: AVMetadataIdentifier, in items: [AVMetadataItem]) -> String? {
@@ -209,5 +215,5 @@ final class PlayerInfoTests: XCTestCase {
     XCTAssertEqual(jpeg.dataType, kCMMetadataBaseDataType_JPEG as String)
     XCTAssertEqual(jpeg.identifier, .commonIdentifierArtwork)
   }
-}
 #endif
+}

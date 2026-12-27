@@ -460,7 +460,7 @@ struct TitleSearchSuggestions: View {
       Task { open(await search.route(for: card, signedIn: signedIn)) }
     } label: {
       SearchSuggestionRow(title: card.title, caption: card.suggestionCaption) {
-        SearchSuggestionPoster(url: URL(string: card.posterURL))
+        SearchSuggestionPoster(url: URL(string: card.coverURL))
       }
     }
   }

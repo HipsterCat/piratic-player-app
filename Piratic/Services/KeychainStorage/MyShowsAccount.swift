@@ -15,6 +15,7 @@
 
 import Foundation
 import Observation
+import Trackers
 
 private extension Key where Value == String {
   static var myShowsToken: Key<String> { .init(rawValue: "token") }
@@ -31,7 +32,6 @@ final class MyShowsAccount {
   /// Read by the Integrations list without touching the Keychain.
   nonisolated static var isConnected: Bool { UserDefaults.standard.bool(forKey: connectedDefaultsKey) }
 
-  nonisolated static let apiURL = URL(string: "https://myshows.me/scrobble")!
   /// Where MyShows shows the viewer their token.
   nonisolated static let tokenPageURL = URL(string: "https://myshows.me/profile/watch-history/")!
 
@@ -56,8 +56,8 @@ final class MyShowsAccount {
     guard let token = Self.normalized(raw) else { return "Integration_MyShows_TokenRejected".localized }
     latestCheck += 1
     let check = latestCheck
-    var request = URLRequest(url: Self.apiURL.appending(path: "check"), timeoutInterval: 15)
-    Self.headers(token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+    var request = URLRequest(url: MyShowsTracker.apiURL.appending(path: "check"), timeoutInterval: 15)
+    MyShowsTracker.headers(token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     let answer = try? await URLSession.shared.data(for: request)
     guard check == latestCheck else { return nil }
     guard let status = (answer?.1 as? HTTPURLResponse)?.statusCode else {
@@ -97,34 +97,5 @@ final class MyShowsAccount {
     }
     guard !token.isEmpty, token.utf8.allSatisfy({ (0x21...0x7E).contains($0) }) else { return nil }
     return token
-  }
-
-  nonisolated static func headers(token: String) -> [String: String] {
-    ["Accept": "application/json", "Content-Type": "application/json",
-     "User-Agent": "Piratic", "Authorization": "Bearer \(token)"]
-  }
-
-  /// `/start`, `/pause`, `/stop`: the film, or the show and the episode's numbers. MyShows
-  /// finds the title by its ids, Kinopoisk's among them; tmdb and tvdb go as strings.
-  nonisolated static func watchBody(ids: [String: String], season: Int?, episode: Int?,
-                                    progress: Double) -> [String: Any]? {
-    var known: [String: Any] = [:]
-    if let imdb = ids["imdb"], imdb.hasPrefix("tt") { known["imdb"] = imdb }
-    // Our tmdb keys read movie/603 or tv/1399.
-    if let number = ids["tmdb"]?.split(separator: "/").last, Int(number) != nil { known["tmdb"] = String(number) }
-    if season != nil, let tvdb = ids["tvdb"], Int(tvdb) != nil { known["tvdb"] = tvdb }
-    if let kinopoisk = ids["kinopoisk"].flatMap(Int.init) { known["kinopoisk"] = kinopoisk }
-    guard !known.isEmpty else { return nil }
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
-    var body: [String: Any] = ["source_app": "piratic", "app_version": version,
-                               "progress": (progress * 100).rounded() / 100]
-    if let season {
-      guard let episode else { return nil }
-      body["show"] = ["ids": known]
-      body["episode"] = ["season": season, "number": episode]
-    } else {
-      body["movie"] = ["ids": known]
-    }
-    return body
   }
 }
