@@ -5,6 +5,7 @@ import CoreModels
 import PiraticUI
 import ProviderAddon
 @testable import ProviderFilmix
+@testable import ProviderLampac
 @testable import ProviderOnlineVideo
 import XCTest
 @testable import Piratic
@@ -296,6 +297,44 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertTrue(resolver.hasDownload(from: "jellyfin", season: 1, episode: 3))
     XCTAssertFalse(resolver.hasDownload(from: "filmix", season: 1, episode: 3))
     XCTAssertFalse(resolver.hasDownload(from: "hdrezka", season: 1, episode: 3))
+  }
+
+  /// Each source writes its own row. The ones without the episode go last, one row stands for a
+  /// service, and Lampac's Filmix takes ours only once it shows the better picture.
+  func testEverySourceHasItsRow() throws {
+    let title = StubTitle(series())
+    let resolver = title.resolver
+    let query = SourceQuery(season: 1, episode: 2, countsSeries: true)
+    XCTAssertTrue(resolver.versionSources(query).isEmpty)
+    let voice = FilmixFile(translation: "ColdFilm", qualities: [480], template: "https://h/a_{q}.mp4")
+    resolver.filmixPost = FilmixPost(id: 1, pageURL: nil, movie: [], episodes: [1: [2: [voice]]], blocked: false)
+    resolver.setServerTitles([server("a", episode: 3)])
+    resolver.onlineEpisodes = OnlineEpisodes(rutube: [.init(season: 1, episode: 2, id: "a", duration: nil)])
+    let url = try XCTUnwrap(URL(string: "http://lampac.example/lite/x"))
+    let modules = ["filmix", "rezka", "pizdatoehd"].map { LampacBalancer(name: $0, id: $0, url: url) }
+    resolver.lampacBalancers = modules
+    func answer(_ module: Int, _ state: LampacSourceFacts.State, quality: String? = nil) {
+      var facts = LampacSourceFacts(state: state)
+      facts.quality = quality
+      resolver.lampacFacts[modules[module].playbackKey(resolver.titleID, season: 1, episode: 2)] = facts
+    }
+    answer(0, .checking, quality: "2160p")
+    answer(1, .missing)
+    answer(2, .found, quality: "720p")
+    var rows = resolver.versionSources(query)
+    XCTAssertEqual(rows.map(\.id), ["filmix", "hdrezka", "rutube", "jellyfin"])
+    XCTAssertEqual(rows.map(\.status), [.ready, .ready, .ready, .missing])
+    XCTAssertEqual(rows.first?.facts?.quality, ["480p"], "a quality Lampac hasn't shown is no reason")
+    XCTAssertNotNil(rows.first?.extent)
+    XCTAssertTrue(rows.allSatisfy { $0.resolve != nil })
+
+    answer(0, .found, quality: "2160p")
+    rows = resolver.versionSources(query)
+    XCTAssertEqual(rows.map(\.id), ["filmix", "hdrezka", "rutube", "jellyfin"])
+    XCTAssertEqual(rows.first?.facts?.quality, ["4K"])
+
+    XCTAssertEqual(resolver.versionSources(SourceQuery(season: 1, episode: 3)).map(\.id).first, "jellyfin")
+    XCTAssertNil(PlaybackSources.of("filmix").lead(next: nil, in: resolver), "Play goes to a connected account")
   }
 
   /// A saved page is opened once: names the title learns later do not ask for it again.

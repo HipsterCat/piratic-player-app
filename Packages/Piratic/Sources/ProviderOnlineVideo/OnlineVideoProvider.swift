@@ -91,7 +91,7 @@ public struct OnlineVideoProvider: PlaybackProvider {
       guard let film = await client.film(title) else { throw Failure.noAnswer }
       guard let video = film.video(on: service) else {
         // «Not asked» is no «not found».
-        if service == .vk ? film.asked.vk : film.asked.rutube { return [] }
+        if film.wasAsked(service) { return [] }
         throw Failure.noAnswer
       }
       return [(video, .title)]
@@ -120,7 +120,7 @@ public struct OnlineVideoProvider: PlaybackProvider {
     return PlaybackRequest(stream: played, url: found.url, isHLS: found.isHLS, headers: found.headers)
   }
 
-  /// The device's own stream, with VK's file for a download.
+  /// The device's own stream, with VK's files for a download.
   public func open(_ video: OnlineVideo) async throws -> OnlineStream {
     guard video.service == service, let stream = await client.stream(video) else { throw Failure.refused }
     if checksStream, await !client.answers(stream) { throw Failure.refused }
@@ -191,6 +191,22 @@ public extension OnlineEpisodes {
 }
 
 public extension OnlineFilm {
+  /// Whether the worker could ask the service at all.
+  func wasAsked(_ service: OnlineVideoProvider.Service) -> Bool {
+    switch service {
+    case .vk: asked.vk
+    case .rutube: asked.rutube
+    }
+  }
+
+  /// In seconds.
+  func duration(on service: OnlineVideoProvider.Service) -> Int? {
+    switch service {
+    case .vk: vk?.duration
+    case .rutube: rutube?.duration
+    }
+  }
+
   func video(on service: OnlineVideoProvider.Service) -> OnlineVideo? {
     switch service {
     case .vk: vk.map { .vk(owner: $0.owner, id: $0.id) }

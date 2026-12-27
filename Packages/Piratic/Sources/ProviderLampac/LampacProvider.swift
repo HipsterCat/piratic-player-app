@@ -228,13 +228,14 @@ public struct LampacProvider: PlaybackProvider {
   }
 
   /// Walks to a stream: the closest match when the source isn't sure, the season, the
-  /// remembered voice when offered, then the film's or the episode's file.
-  public func playback(of target: LampacTarget) async throws -> PlaybackRequest {
-    try await open(target, from: balancer.url, voice: voice)
+  /// remembered voice when offered, then the film's or the episode's file. `lines`: the
+  /// picture wanted, for a download.
+  public func playback(of target: LampacTarget, lines: Int? = nil) async throws -> PlaybackRequest {
+    try await open(target, from: balancer.url, voice: voice, lines: lines)
   }
 
   private func open(_ target: LampacTarget, from start: URL, voice wanted: String?,
-                    onlyThatVoice: Bool = false) async throws -> PlaybackRequest {
+                    onlyThatVoice: Bool = false, lines: Int? = nil) async throws -> PlaybackRequest {
     var url = start
     var switchedVoice = false
     for _ in 0..<5 {
@@ -270,7 +271,7 @@ public struct LampacProvider: PlaybackProvider {
           let voice = Self.voice(of: file, active: active, isFilm: isFilm)
           let stream = stream(Pick(page: url, season: target.season, episode: target.episode, voice: voice),
                               quality: Self.qualityLabel(file))
-          guard let request = await playback(of: file, as: stream) else { continue }
+          guard let request = await playback(of: file, as: stream, lines: lines) else { continue }
           if request.url.pathExtension.lowercased() != "mpd" { return request }
           dash = dash ?? request
         }
@@ -286,7 +287,7 @@ public struct LampacProvider: PlaybackProvider {
     await playback(of: file, as: stream(Pick(page: balancer.url, voice: file.label), quality: Self.qualityLabel(file)))
   }
 
-  private func playback(of file: LampacFile, as stream: PlaybackStream) async -> PlaybackRequest? {
+  private func playback(of file: LampacFile, as stream: PlaybackStream, lines: Int? = nil) async -> PlaybackRequest? {
     var options: [URL] = []
     var subtitles = file.subtitles
     var headers = file.headers
@@ -294,10 +295,10 @@ public struct LampacProvider: PlaybackProvider {
     case .link:
       return nil
     case .play:
-      options = file.qualities.map(\.url) + [file.url]
+      options = Self.ordered(file.qualities, wanted: lines) + [file.url]
     case .call:
       if let resolved = try? await service.resolve(file), resolved.method == .play {
-        options = resolved.qualities.map(\.url) + [resolved.url]
+        options = Self.ordered(resolved.qualities, wanted: lines) + [resolved.url]
         subtitles = resolved.subtitles
         headers = resolved.headers
       }
@@ -348,14 +349,27 @@ public struct LampacProvider: PlaybackProvider {
 
   /// «2160p», «4K HDR», «1080p Ultra».
   static func quality(_ label: String) -> Offer.Quality? {
-    if label.lowercased().contains("4k") { return .uhd }
-    switch LampacClient.firstNumber(in: label) ?? 0 {
+    switch lines(label) ?? 0 {
     case 2160...: return .uhd
     case 1080...: return .fullHD
     case 720...: return .hd
     case 144...: return .sd
     default: return nil
     }
+  }
+
+  private static func lines(_ label: String) -> Int? {
+    label.lowercased().contains("4k") ? 2160 : LampacClient.firstNumber(in: label).flatMap { $0 >= 144 ? $0 : nil }
+  }
+
+  /// The source's own order, the best first. With `lines`: the best not above them, then the
+  /// larger ones from the smallest; a label that says no lines («auto») goes last.
+  static func ordered(_ qualities: [(label: String, url: URL)], wanted lines: Int?) -> [URL] {
+    guard let lines else { return qualities.map(\.url) }
+    let sized = qualities.compactMap { quality in Self.lines(quality.label).map { (lines: $0, url: quality.url) } }
+    return sized.filter { $0.lines <= lines }.sorted { $0.lines > $1.lines }.map(\.url)
+      + sized.filter { $0.lines > lines }.sorted { $0.lines < $1.lines }.map(\.url)
+      + qualities.filter { Self.lines($0.label) == nil }.map(\.url)
   }
 
   /// A higher quality may be DASH-only. Prefer a native rendition, keeping the manifest for an

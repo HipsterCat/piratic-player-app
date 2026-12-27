@@ -33,10 +33,17 @@ final class OnlineVideoClientTests: XCTestCase {
     XCTAssertEqual(both?.isHLS, true)
     XCTAssertEqual(both?.lines, 1080)
     XCTAssertEqual(both?.headers["Referer"], "https://vkvideo.ru/")
-    XCTAssertEqual(both?.file?.absoluteString, "https://v/1080.mp4")
+    XCTAssertEqual(both?.files.map(\.lines), [1080, 720])
     let mp4 = OnlineVideoClient.vkStream(files: ["mp4_480": "https://v/480.mp4"])
     XCTAssertEqual(mp4?.isHLS, false)
     XCTAssertNil(OnlineVideoClient.vkStream(files: ["failover_host": "x"]))
+  }
+
+  func testADownloadTakesTheChosenQuality() {
+    let stream = OnlineVideoClient.vkStream(files: ["mp4_480": "https://v/480.mp4", "mp4_1080": "https://v/1080.mp4",
+                                                    "mp4_720": "https://v/720.mp4", "hls": "https://v/m.m3u8"])
+    XCTAssertEqual([nil, 2160, 1080, 900, 360].map { stream?.file(upTo: $0)?.lines }, [1080, 1080, 1080, 720, 480])
+    XCTAssertEqual(stream?.file(upTo: 720)?.url.absoluteString, "https://v/720.mp4")
   }
 
   func testVideoIsReadFromItsPageOnly() {

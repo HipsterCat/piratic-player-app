@@ -6588,7 +6588,7 @@ struct WhereToWatchTVSheet: View {
   /// «В Пиратике» on a row that plays here, not on VK Видео in a build that can't ask it for a
   /// stream: that one opens VK Видео's own app.
   private func saysInApp(_ offer: WatchOffer) -> Bool {
-    playsHere(offer) && (offer.provider.id != "vkvideo" || PlaybackResolver.playsVKVideo)
+    playsHere(offer) && PlaybackSources.of(offer.provider.id).playsInThisBuild
   }
 
   private func needsSignIn(_ offer: WatchOffer) -> Bool { signIn?(offer) != nil }

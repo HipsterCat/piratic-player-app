@@ -8247,7 +8247,7 @@ extension WatchOffer {
   /// Filmix on «Где смотреть»: free (480p without an account), played in our player. No
   /// logo URL: its mark is the bundled `watch/filmix` asset (`WatchServiceMark`).
   static let filmix = WatchOffer(
-    provider: WatchProvider(id: "filmix", name: "Filmix"),
+    provider: WatchProvider(id: FilmixPlaybackSource().id, name: FilmixPlaybackSource().name),
     kinds: [.free], countries: [])
 
   /// The viewer's own Lampac server on «Где смотреть» (Sasha 2026-12-11): its sources play
@@ -8365,28 +8365,17 @@ enum OnlineSearch {
       guard let found = await OnlineVideoClient.episodes(base: base, title: title, original: original, year: year) else {
         return [:]
       }
-      let vk = found.vk.min { ($0.season, $0.episode) < ($1.season, $1.episode) }
-      let rutube = found.rutube.min { ($0.season, $0.episode) < ($1.season, $1.episode) }
-      return [
-        "vkvideo": found.vk.isEmpty ? .missing
-          : .found(episodes(found.vk.count), vk.flatMap { URL(string: "https://vkvideo.ru/video\($0.owner)_\($0.id)") }),
-        "rutube": found.rutube.isEmpty ? .missing
-          : .found(episodes(found.rutube.count), rutube.flatMap { URL(string: "https://rutube.ru/video/\($0.id)/") }),
-      ]
+      return Dictionary(uniqueKeysWithValues: OnlineVideoProvider.Service.allCases.map { service in
+        let videos = found.videos(on: service)
+        let first = videos.min { ($0.season, $0.episode) < ($1.season, $1.episode) }
+        return (service.rawValue, first.map { .found(episodes(videos.count), $0.video.page) } ?? .missing)
+      })
     }
     guard let film = await OnlineVideoClient.film(base: base, title: title, original: original,
                                                   year: year, runtime: runtime) else { return [:] }
-    var states: [String: OnlineSearchState] = [:]
-    if film.asked.vk {
-      states["vkvideo"] = film.vk.map {
-        .found(duration($0.duration), URL(string: "https://vkvideo.ru/video\($0.owner)_\($0.id)"))
-      } ?? .missing
-    }
-    if film.asked.rutube {
-      states["rutube"] = film.rutube.map { .found(duration($0.duration), URL(string: "https://rutube.ru/video/\($0.id)/")) }
-        ?? .missing
-    }
-    return states
+    return Dictionary(uniqueKeysWithValues: OnlineVideoProvider.Service.allCases.filter { film.wasAsked($0) }.map { service in
+      (service.rawValue, film.video(on: service).map { .found(duration(film.duration(on: service)), $0.page) } ?? .missing)
+    })
   }
 
   private static func episodes(_ count: Int) -> String {
@@ -8807,8 +8796,11 @@ struct WhereToWatchSheet: View {
       }
       // soap4.me is asked for every title: «Ищу…» while asked, gone once the answer lacks it
       // (Sasha 2026-12-22: «зачем показывать не нашлось?»).
-      if !settled, !rows.contains(where: { sourceID($0) == "soap4me" }), !hidden.contains("soap4me") {
-        rows.append(.inAppStatus("soap4me"))
+      if !settled {
+        for source in PlaybackSources.services where source.isNamedWhileAsked && !hidden.contains(source.id)
+          && !rows.contains(where: { sourceID($0) == source.id }) {
+          rows.append(.inAppStatus(source.id))
+        }
       }
       rows = SourceOrder.arriving(rows, last: lastSource, arrived: arrived, settled: sourcesSettled,
                                   quality: { SourceOrder.quality(facts(of: $0)?.quality.first) },
@@ -9020,10 +9012,10 @@ struct WhereToWatchSheet: View {
     case .lampacStatus:
       statusRow(WatchOffer.lampac.provider, state: .checking, missing: Text("WhereToWatch_NotFound"))
     case .inAppStatus(let providerID):
-      statusRow(WatchProvider(id: providerID, name: Self.names[providerID] ?? providerID),
+      statusRow(WatchProvider(id: providerID, name: VersionSourceMemory.name(of: providerID)),
                 state: settled ? .missing : .checking, missing: Text("WhereToWatch_NotFound"))
     case .onlineStatus(let providerID):
-      statusRow(WatchProvider(id: providerID, name: Self.names[providerID] ?? providerID),
+      statusRow(WatchProvider(id: providerID, name: VersionSourceMemory.name(of: providerID)),
                 state: online[providerID] ?? .checking, missing: Text("WhereToWatch_NotFound"))
     case .waiting:
       HStack(spacing: Self.logoSpacing) {
@@ -9042,8 +9034,6 @@ struct WhereToWatchSheet: View {
         .padding(.vertical, FormSectionMetrics.rowPadding)
     }
   }
-
-  private static let names = ["soap4me": "soap4.me", "vkvideo": "VK Видео", "rutube": "Rutube", "filmix": "Filmix"]
 
   /// One row's chrome: the fill a little past the logo and the arrow, the content in place.
   private func rowShell<Label: View>(_ id: RowID, enabled: Bool, action: @escaping () -> Void,
@@ -9145,9 +9135,7 @@ struct WhereToWatchSheet: View {
   private func inAppAction(_ offer: WatchOffer) -> InAppAction? {
     guard WatchOfferCard.playsInApp(offer) else { return nil }
     if playsInApp?(offer) == true { return .play }
-    if offer.provider.id == "soap4me", !Soap4meAccount.shared.isSignedIn,
-       !WorkerImageAdminTokenStore.isConfigured { return .signIn }
-    return .site
+    return PlaybackSources.of(offer.provider.id).needsSignIn ? .signIn : .site
   }
 
   @ViewBuilder
@@ -9816,7 +9804,7 @@ private struct WatchOfferCard: View {
   /// Signing in is all it lacks to play here. Someone signed in is never sent to Settings
   /// (Sasha 2026-12-25: «ведет на интеграции... но я залогинен»).
   private var needsSignIn: Bool {
-    play == nil && offer.provider.id == "soap4me" && !PlaybackResolver.hasSoap4meAccess
+    play == nil && PlaybackSources.of(offer.provider.id).needsSignIn
   }
 
   private var inApp: Bool { Self.playsInApp(offer) && (play != nil || needsSignIn) }

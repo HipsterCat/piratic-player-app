@@ -285,6 +285,101 @@ struct ServerPlaybackSource: PlaybackSource {
     if resolver.serverTitles.isEmpty { await resolver.findServerTitles() }
   }
 
+  /// In the shape of Кинопаб's: quality, the voice, CC, once its file is known; with several
+  /// files, each is a row.
+  @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
+    let (season, episode) = (query.season, query.episode)
+    let lacksIt = String(localized: episode == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+    var row = VersionSource(
+      id: id, name: name, opening: opening(season: season, episode: episode, in: resolver),
+      extent: query.countsSeries ? season.flatMap { extent(season: $0, in: resolver)?.text } : nil,
+      resolve: resolver.press { await open(season: season, episode: episode, in: $0) })
+    guard resolver.serverHas(id, season: season, episode: episode) else {
+      row.detail = lacksIt
+      row.status = .missing
+      return row
+    }
+    switch resolver.serverFiles[.init(sourceID: id, season: season, episode: episode)] {
+    case .missing:
+      row.detail = lacksIt
+      row.status = .missing
+    case .noAnswer:
+      row.detail = String(localized: "VersionPicker_NoAnswer")
+      row.status = .missing
+    case .checking:
+      row.detail = String(localized: "VersionPicker_Checking")
+      row.status = .checking
+    case .found(let copies):
+      guard let best = MediaServerCopy.best(copies) else { break }
+      row.facts = Self.facts(best, titleID: resolver.titleID, quality: best.qualityMark)
+      guard copies.count > 1 else { break }
+      row.files = zip(copies, MediaServerCopy.notes(copies, voices: false)).map { copy, note in
+        // «HD» is said of 1080 and 720 lines alike: beside other files the smaller says its own.
+        var facts = Self.facts(copy, titleID: resolver.titleID,
+                               quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
+        facts.note = note
+        return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts, resolve: resolver.press {
+          await $0.serverPlay(id, season: season, episode: episode, file: copy).alternative
+        })
+      }
+    case nil:
+      break
+    }
+    return row
+  }
+
+  /// What the server opens without a pick: the very file and picture, with its length. Nil
+  /// until it has answered (`probeServers`).
+  @MainActor func opening(season: Int?, episode: Int?, in resolver: PlaybackResolver) -> TitlePlaybackFacts? {
+    guard let (copy, quality) = resolver.serverOpening(id, season: season, episode: episode) else { return nil }
+    var facts = Self.facts(copy, titleID: resolver.titleID,
+                           quality: quality.map { TitlePlaybackFacts.mark(lines: $0.lines) } ?? copy.qualityMark)
+    // A picture the server makes smaller loses its HDR.
+    if quality != nil { facts.range = nil }
+    facts.runtime = TitlePlaybackFacts.runtimeText(copy.duration)
+    return facts
+  }
+
+  /// A file as marks: its quality and HDR, the voice it opens with, CC.
+  @MainActor private static func facts(_ copy: MediaServerCopy, titleID: Int, quality: String?) -> TitlePlaybackFacts {
+    var line = TitlePlaybackFacts(sourceQuality: quality, captions: copy.hasSubtitles)
+    line.range = copy.range
+    // The voice `MediaServers.video` asks for.
+    let voice = copy.voice(picked: VersionSourceMemory.voice(for: titleID), languages: PlaybackLanguageList.languages(.audio))
+    line.say(copy.openingVoice(voice))
+    return line
+  }
+
+  @MainActor func extent(season: Int, in resolver: PlaybackResolver) -> SourceExtent? {
+    SourceExtent(resolver.serverExtent(id, season: season))
+  }
+
+  @MainActor func lead(next: EpisodeNumbers?, in resolver: PlaybackResolver) -> SourceLead? {
+    var episode: EpisodeNumbers?
+    if resolver.isSeriesTitle {
+      guard let own = resolver.serverEpisodeToPlay(id),
+            resolver.serverHas(id, season: own.season, episode: own.episode) else { return nil }
+      episode = EpisodeNumbers(season: own.season, episode: own.episode)
+    }
+    return SourceLead(episode: episode, resolve: resolver.press { await openCard(in: $0) })
+  }
+
+  @MainActor func openCard(in resolver: PlaybackResolver) async -> PlaybackAlternatives.Outcome {
+    guard resolver.isSeriesTitle else { return await open(season: nil, episode: nil, in: resolver) }
+    guard let numbers = resolver.serverEpisodeToPlay(id) else {
+      return .failed(String(format: String(localized: "MediaItem_ServerPlayFailed"), name))
+    }
+    guard resolver.serverHas(id, season: numbers.season, episode: numbers.episode) else {
+      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"), name, numbers.season, numbers.episode))
+    }
+    return await open(season: numbers.season, episode: numbers.episode, in: resolver)
+  }
+
+  /// With the server's own reason, and its file for another player.
+  @MainActor func open(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> PlaybackAlternatives.Outcome {
+    await resolver.serverPlay(id, season: season, episode: episode).alternative
+  }
+
   @MainActor func plays(_ offer: WatchOffer, in resolver: PlaybackResolver) -> Bool { !titles(in: resolver).isEmpty }
 
   @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {

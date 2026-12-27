@@ -268,7 +268,13 @@ struct Soap4mePlaybackSource: PlaybackSource {
   /// Its id for a series comes with its scores.
   let metadataSources: Set<MetadataSourceID> = [.soap4me]
 
+  /// Asked for every title (Sasha 2026-12-22: «зачем показывать не нашлось?»: gone once it
+  /// lacks it).
+  let isNamedWhileAsked = true
+  var playFailedText: String { String(localized: "MediaItem_Soap4mePlayFailed") }
+
   @MainActor var isConnected: Bool { PlaybackResolver.hasSoap4meAccess }
+  @MainActor var needsSignIn: Bool { !PlaybackResolver.hasSoap4meAccess }
 
 #if os(tvOS)
   @MainActor func signIn(in resolver: PlaybackResolver) -> WatchSignIn? {
@@ -292,6 +298,82 @@ struct Soap4mePlaybackSource: PlaybackSource {
 
   @MainActor func plays(_ offer: WatchOffer, in resolver: PlaybackResolver) -> Bool {
     resolver.playsSoap4meInApp(offer) || PlaybackResolver.playsThroughLampac(offer)
+  }
+
+  /// What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не пишешь»): its
+  /// best quality, voice-over and/or original, subtitles; and the seasons.
+  @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
+    guard let season = query.season, let episode = query.episode else {
+      guard playsFilm(in: resolver) else { return nil }
+      return VersionSource(id: id, name: name, resolve: resolver.press { await open(season: nil, episode: nil, in: $0) })
+    }
+    guard let file = resolver.soap4meDefaultFile(season: season, episode: episode) else { return nil }
+    let files = resolver.soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? [file]
+    return VersionSource(
+      id: id, name: name, facts: Self.facts(files, opening: file, in: resolver),
+      opening: Self.facts([file], opening: file, in: resolver),
+      extent: query.countsSeries ? extent(season: season, in: resolver)?.text : nil,
+      resolve: resolver.press { await open(season: season, episode: episode, in: $0) })
+  }
+
+  @MainActor func opening(season: Int?, episode: Int?, in resolver: PlaybackResolver) -> TitlePlaybackFacts? {
+    guard let season, let episode, let file = resolver.soap4meDefaultFile(season: season, episode: episode) else { return nil }
+    return Self.facts([file], opening: file, in: resolver)
+  }
+
+  @MainActor func extent(season: Int, in resolver: PlaybackResolver) -> SourceExtent? {
+    SourceExtent(resolver.soap4meExtent(season: season))
+  }
+
+  @MainActor func lead(next: EpisodeNumbers?, in resolver: PlaybackResolver) -> SourceLead? {
+    var episode: EpisodeNumbers?
+    if resolver.isSeriesTitle {
+      guard resolver.canPlayFromSoap4me, resolver.soap4meFiles.contains(where: { !$0.value.isEmpty }) else { return nil }
+      episode = resolver.soap4meNextEpisode.map { EpisodeNumbers(season: $0.season, episode: $0.episode) }
+    } else if !playsFilm(in: resolver) {
+      return nil
+    }
+    return SourceLead(episode: episode, resolve: resolver.press { await openCard(in: $0) })
+  }
+
+  /// A series: the episode Play opens, only when soap4.me has that episode; else its number is
+  /// named, never another episode (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick
+  /// 2x01–2x06 only).
+  @MainActor func openCard(in resolver: PlaybackResolver) async -> PlaybackAlternatives.Outcome {
+    guard resolver.isSeriesTitle else { return await open(season: nil, episode: nil, in: resolver) }
+    await resolver.soap4meFilesLoad?.value
+    // The list never came, or the viewer signed in on this page: asked now.
+    if resolver.soap4meFiles.isEmpty { await resolver.findSoap4meFiles() }
+    guard let (season, episode) = await resolver.soap4meEpisodeToPlay(), !resolver.soap4meFiles.isEmpty else {
+      return .failed(playFailedText)
+    }
+    guard resolver.soap4meDefaultFile(season: season, episode: episode) != nil else {
+      return .failed(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
+    }
+    return await open(season: season, episode: episode, in: resolver)
+  }
+
+  /// The best quality and the subtitles of `files`, the voice of the one that opens. Written
+  /// like Кинопаб's (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian dub, «Рус · DUB»;
+  /// the original sound by its own short name («Eng»), or «Ориг».
+  @MainActor private static func facts(_ files: [Soap4mePlayback.File], opening file: Soap4mePlayback.File,
+                                       in resolver: PlaybackResolver) -> TitlePlaybackFacts {
+    let quality: String? = switch files.map(\.quality).max() ?? file.quality {
+    case 4: "4K"
+    case 2, 3: "HD"
+    case 1: "SD"
+    default: nil
+    }
+    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: files.contains { $0.translate == 2 || $0.translate == 3 })
+    let voiced = file.translate == 3 || file.translate == 4
+    facts.say(voiced ? OpeningVoice(language: OpeningVoice.shortLanguage("ru"), voicing: "DUB")
+                : OpeningVoice(language: resolver.externalMetadata.titleLanguages.originalKey
+                                 .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
+    return facts
+  }
+
+  @MainActor func saysItLacks(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool {
+    resolver.canPlayFromSoap4me && has(season: season, episode: episode, in: resolver) == false
   }
 
   @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {
