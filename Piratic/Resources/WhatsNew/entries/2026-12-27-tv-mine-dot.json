@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": ["tv"],
+  "ru": [
+    "У «Моё» вместо числа маленькая точка, когда в подписках есть новые серии"
+  ],
+  "en": [
+    "Library shows a small dot instead of a number when subscriptions have new episodes"
+  ]
+}
