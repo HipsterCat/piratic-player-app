@@ -593,7 +593,7 @@ final class DetailFixtureServer: Sendable {
 
   /// `/v1/watching/toggle`: one episode or film, or a whole season without `video`.
   func toggle(item: Int, season: Int?, video: Int?) -> Int? {
-    guard let title = DetailFixture.allCases.first(where: { $0.itemID == item })?.makeItem else { return nil }
+    guard let title = DetailFixture.allCases.first(where: { $0.itemID == item })?.makeItem() else { return nil }
     let videos: [(number: Int, isWatched: Bool)] = if let season {
       (title.seasons?.first { $0.number == season }?.episodes ?? []).map { ($0.number, $0.watched > 0) }
     } else {
