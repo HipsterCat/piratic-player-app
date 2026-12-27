@@ -38,9 +38,10 @@ struct TitleEditorTVPage: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .ignoresSafeArea(.container, edges: [.horizontal])
-    // A cover lets the page under it through, and tvOS has no background colour of its own.
+    // A cover lets the page under it through, and tvOS has no background colour of its own:
+    // the greys its pages stand on. On pure white the white Save button was plain text.
     .background {
-      (colorScheme == .dark ? Color.black : Color.white).ignoresSafeArea()
+      Color(white: colorScheme == .dark ? 0.12 : 0.82).ignoresSafeArea()
     }
     .titleEditorErrors(model)
     .alert("TitleEditor_SaveChanges", isPresented: $asksToSave) {
@@ -204,12 +205,16 @@ struct TitleEditorTVPage: View {
   private func tile(_ file: WorkerImageAdminCandidate, in section: TitleImagePickerSection) -> TVPageTile {
     let picture = TMDBImageURL.proxied(file.previewURL(kind: section.kind)?.absoluteString, proxyBase: model.images.baseURL)
     let isChosen = file.url == model.pictures.selectedURL(kind: section.kind, language: section.language)
-    let facts = [TitleImageSource.name(file.source ?? "tmdb"), file.vote.map { _ in file.voteLabel }, file.sizeLabel]
+    // Under a narrow poster the size is a line of its own: in one line it was cut.
+    let isPoster = section.kind == .poster
+    let facts = [TitleImageSource.name(file.source ?? "tmdb"), file.vote.map { _ in file.voteLabel },
+                 isPoster ? nil : file.sizeLabel]
       .compactMap { $0 }.filter { !$0.isEmpty }
     // A logo stands whole on its plate; everything else fills its tile.
     var tile = TVPageTile(id: section.id + Self.separator + file.url, title: facts.joined(separator: " · "),
                           tint: section.kind == .logo ? UIColor(white: 0.16, alpha: 1) : .darkGray, style: .flat,
-                          logo: section.kind == .logo ? picture.map { .remote($0) } : nil)
+                          logo: section.kind == .logo ? picture.map { .remote($0) } : nil,
+                          subtitle: isPoster ? file.sizeLabel : nil)
     if section.kind != .logo { tile.picture = picture }
     tile.isMarked = isChosen
     tile.badge = isChosen ? "TitleEditor_Chosen".localized : nil

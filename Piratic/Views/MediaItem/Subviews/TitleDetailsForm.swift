@@ -208,9 +208,20 @@ struct TitleDetailsForm: View {
       .labelsHidden()
       .lineLimit(field == .overview ? 5...20 : 1...3)
       .tvFieldRow()
+#if os(tvOS)
+      // A field on Apple TV is one line: the whole description stands under it.
+      if field == .overview, !model.text(field).isEmpty {
+        Text(verbatim: model.text(field))
+          .foregroundStyle(.secondary)
+          .tvFieldRow()
+      }
+#endif
     } header: {
       HStack(spacing: 8) {
         Text(field.name)
+#if os(tvOS)
+          .foregroundStyle(.primary)
+#endif
 #if !os(tvOS)
         RowInfoButton {
           Text("TitleEditor_SourceSays")
