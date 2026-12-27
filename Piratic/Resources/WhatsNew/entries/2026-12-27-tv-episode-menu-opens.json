@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Меню серии и сезона на странице сериала открывается при каждом долгом нажатии"
+  ],
+  "en": [
+    "An episode's or season's menu on a show's page opens on every long press"
+  ]
+}
