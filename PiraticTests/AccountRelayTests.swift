@@ -7,6 +7,7 @@
 
 import CryptoKit
 import XCTest
+import ProviderJellyfin
 @testable import Piratic
 
 @MainActor

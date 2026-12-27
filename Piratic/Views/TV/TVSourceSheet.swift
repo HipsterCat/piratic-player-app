@@ -11,6 +11,7 @@
 //
 
 import Integrations
+import ProviderJellyfin
 import ProviderPlex
 import SwiftUI
 import PiraticUI
