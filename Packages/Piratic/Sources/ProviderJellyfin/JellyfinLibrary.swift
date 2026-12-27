@@ -1,17 +1,12 @@
-//
-//  JellyfinLibrary.swift
-//  Piratic
-//
-//  A Jellyfin server's films and series (docs/providers/media-servers.md): the ids it files
-//  them under, the files behind an item, a stream, and the reports it keeps a viewer's place by.
-//  An Emby server's too: the same requests but for what `product` tells apart.
-//
-
 import CoreMediaServers
+import CoreModels
 import Foundation
-import KinoPubBackend
-import os
+import PiraticMedia
+import Synchronization
 
+/// The server's films and series (docs/providers/media-servers.md): the ids it files them
+/// under, the files behind an item, a stream, and the reports it keeps a viewer's place by.
+/// An Emby server's too: the same requests but for what `product` tells apart.
 extension JellyfinClient: MediaServerLibrary {
   struct LibraryPage: Decodable {
     let items: [LibraryItem]
@@ -90,11 +85,11 @@ extension JellyfinClient: MediaServerLibrary {
     }
 
     /// `IntroStart` … `IntroEnd`; `CreditsStart` has no end of its own and runs to the file's.
-    var marks: [ExternalVideo.SkipMarks.Mark] {
+    var marks: [SkipMark] {
       func place(_ marker: String) -> TimeInterval? {
         chapters?.first { $0.marker == marker }?.start.map(JellyfinClient.seconds)
       }
-      var marks: [ExternalVideo.SkipMarks.Mark] = []
+      var marks: [SkipMark] = []
       if let start = place("IntroStart"), let end = place("IntroEnd"), end > start {
         marks.append(.init(kind: .intro, start: start, end: end))
       }
@@ -105,7 +100,7 @@ extension JellyfinClient: MediaServerLibrary {
     }
   }
 
-  func index(isSeries: Bool) async throws -> MediaServerIndex {
+  public func index(isSeries: Bool) async throws -> MediaServerIndex {
     var index = MediaServerIndex()
     let pageSize = 500
     var start = 0
@@ -129,7 +124,7 @@ extension JellyfinClient: MediaServerLibrary {
     return index
   }
 
-  func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode] {
+  public func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode] {
     let page: LibraryPage = try await get(["Shows", itemID, "Episodes"], query: user([
       URLQueryItem(name: "EnableImages", value: "false"),
       URLQueryItem(name: "EnableUserData", value: "false"),
@@ -141,7 +136,7 @@ extension JellyfinClient: MediaServerLibrary {
     }
   }
 
-  func copies(of itemID: String) async throws -> [MediaServerCopy] {
+  public func copies(of itemID: String) async throws -> [MediaServerCopy] {
     copies(in: try await item(itemID))
   }
 
@@ -200,7 +195,7 @@ extension JellyfinClient: MediaServerLibrary {
 
   private static func language(_ code: String?) -> String? {
     guard let code, !code.isEmpty, code.lowercased() != "und" else { return nil }
-    let key = SubtitleTracks.languageKey(code)
+    let key = LanguageCodes.canonical(code)
     return key.isEmpty ? nil : key
   }
 
@@ -259,7 +254,7 @@ extension JellyfinClient: MediaServerLibrary {
     }
   }
 
-  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
+  public func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
             subtitles _: [String]) async throws -> MediaServerStream {
     struct Body: Encodable {
       let UserId: String?
@@ -310,7 +305,7 @@ extension JellyfinClient: MediaServerLibrary {
     return stream(withToken(url), isHLS: true)
   }
 
-  func fileAddress(of copy: MediaServerCopy) -> URL? {
+  public func fileAddress(of copy: MediaServerCopy) -> URL? {
     // The name's ending tells a player what it gets.
     let ending = copy.container?.lowercased().split(separator: ",").first.map { ".\($0)" } ?? ""
     var parts = URLComponents(url: baseURL.appending(path: "Videos/\(copy.itemID)/stream\(ending)"),
@@ -321,9 +316,9 @@ extension JellyfinClient: MediaServerLibrary {
   }
 
   /// The sessions Emby was told of.
-  private static let started = OSAllocatedUnfairLock(initialState: Set<String>())
+  private static let started = Mutex<Set<String>>([])
 
-  func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
+  public func report(_ stream: MediaServerStream, state: PlaybackState, seconds: TimeInterval?,
               duration: TimeInterval?) async {
     struct Body: Encodable {
       let ItemId: String
@@ -376,9 +371,9 @@ extension JellyfinClient: MediaServerLibrary {
     private enum CodingKeys: String, CodingKey { case items = "Items" }
 
     /// `Commercial` and `Unknown` are left out: the player has no such parts.
-    var marks: [ExternalVideo.SkipMarks.Mark] {
+    var marks: [SkipMark] {
       items.compactMap { segment in
-        let kind: ExternalVideo.SkipMarks.Mark.Kind
+        let kind: SkipMark.Kind
         switch segment.type {
         case "Intro": kind = .intro
         case "Recap": kind = .recap
@@ -393,7 +388,7 @@ extension JellyfinClient: MediaServerLibrary {
   }
 
   /// Jellyfin since 10.10; an older server answers 404, and nothing is found without a plugin there.
-  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+  public func skipMarks(of itemID: String) async throws -> [SkipMark] {
     if product == .emby {
       // Of several files nothing says here which one is playing.
       let sources = try await item(itemID).mediaSources ?? []
@@ -403,7 +398,7 @@ extension JellyfinClient: MediaServerLibrary {
     return page.marks
   }
 
-  func setWatched(_ watched: Bool, itemID: String) async throws {
+  public func setWatched(_ watched: Bool, itemID: String) async throws {
     let method = watched ? "POST" : "DELETE"
     do {
       try await sendRaw(["UserPlayedItems", itemID], method: method, body: nil, query: user([]))

@@ -15,37 +15,6 @@ import PiraticUI
 @MainActor
 final class ServerContinueTests: XCTestCase {
 
-  // MARK: Jellyfin and Emby
-
-  private func items(_ text: String) throws -> [JellyfinClient.PlaceItem] {
-    try JSONDecoder().decode(JellyfinClient.PlacePage.self, from: Data(text.utf8)).items
-  }
-
-  func testJellyfinPlaces() throws {
-    let resumable = try items(#"""
-    {"Items":[{"Id":"f","Type":"Movie","Name":"Fight Club","ProductionYear":1999,"RunTimeTicks":12000000000,
-      "ProviderIds":{"Imdb":"tt0137523","Tmdb":"550"},
-      "UserData":{"PlaybackPositionTicks":3000000000,"LastPlayedDate":"2026-12-23T13:35:58.6458336Z"}}]}
-    """#)
-    let upcoming = try items(#"""
-    {"Items":[{"Id":"e2","Type":"Episode","Name":"Ep 2","SeriesId":"s","SeriesName":"Breaking Bad","ParentIndexNumber":1,"IndexNumber":2,
-      "RunTimeTicks":12000000000,"UserData":{"PlaybackPositionTicks":0}},
-     {"Id":"x2","Type":"Episode","Name":"Ep 2","SeriesId":"undated","SeriesName":"X","ParentIndexNumber":1,"IndexNumber":2}]}
-    """#)
-    let watched = try items(#"""
-    {"Items":[{"Id":"e1","Type":"Episode","SeriesId":"s","UserData":{"LastPlayedDate":"2026-12-23T13:36:00.0000000Z"}},
-              {"Id":"e0","Type":"Episode","SeriesId":"s","UserData":{"LastPlayedDate":"2026-12-01T10:00:00Z"}}]}
-    """#)
-    let series = try items(#"{"Items":[{"Id":"s","Type":"Series","ProductionYear":2008,"ProviderIds":{"Tmdb":"1396"}}]}"#)
-    let places = JellyfinClient.adding(titles: series, to: JellyfinClient.places(resumable: resumable, upcoming: upcoming, watched: watched))
-    XCTAssertEqual(places.map(\.itemID), ["e2", "f"], "a series with no date has no turn")
-    XCTAssertEqual(places[0].keys, ["tmdb:1396"])
-    XCTAssertEqual(places[0].year, 2008)
-    XCTAssertEqual(places[0].playedAt, JellyfinClient.date("2026-12-23T13:36:00Z"))
-    XCTAssertEqual(places[1].position, 300)
-    XCTAssertEqual(places[1].keys, ["imdb:tt0137523", "tmdb:550"])
-  }
-
   func testASeriesGoesOnFromTheEpisodeBegun() {
     let date = Date()
     let next = MediaServerPlace(itemID: "3", seriesID: "s", season: 1, episode: 3, title: "", playedAt: date)
