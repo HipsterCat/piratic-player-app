@@ -497,23 +497,20 @@ final class TVDetailLayoutUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Фантастика, боевик, приключения"].exists, "the genre group's subheading")
   }
 
-  /// *Go to Movie* from a cover's context menu: the menu closes and the lifted cover settles
-  /// back into its row first, then the title's page comes. The cover must never fly over the
+  /// *Go to Show* from a «Продолжить» card's menu: the menu closes and the lifted card settles
+  /// back into its row first, then the title's page comes. The card must never fly over the
   /// new page (Sasha, 2026-10-25). The shots after Select are the record.
   func testGoToTitleFromAContextMenuClosesItFirst() throws {
-    launch("film")
-    try waitForHeroFocus()
-    XCTAssertTrue(seek(.down, until: "piratic.poster.9902", limit: 6), focusedDescription)
-    Thread.sleep(forTimeInterval: 1.2)
+    launch("film", extra: ["-PIRATICHomeShelves", "YES"])
+    XCTAssertTrue(app.collectionViews["piratic.page.home"].waitForExistence(timeout: 30))
+    Thread.sleep(forTimeInterval: 2)
+    // The first card is a series', the second a film's.
     XCUIRemote.shared.press(.select, forDuration: 2.0)
-    // The menu opens on «Просмотрено»; Go to Movie is the next. Focus of the rows
-    // is not in the accessibility tree (tvOS 27.2); labels sometimes are not
-    // either (tvOS 26.6), so try every query XCTest has for the same strings.
-    let goTo = firstMenuLabel(["Перейти к деталям", "Go to Movie", "Просмотрено",
-                               "Mark as Watched"], timeout: 8)
-    XCTAssertTrue(goTo != nil, "no Go to Movie in the menu")
+    // The first row (Sasha, 2026-12-27). Labels sometimes are not in the accessibility tree
+    // (tvOS 26.6), so try every query XCTest has for the same strings.
+    let goToLabels = ["Перейти к сериалу", "Go to Show"]
+    XCTAssertNotNil(firstMenuLabel(goToLabels + ["Скрыть отсюда", "Hide from Here"], timeout: 8), "no menu")
     // The rows' focus is not in the accessibility tree (tvOS 27.2), so the shot is the check.
-    XCUIRemote.shared.press(.down)
     Thread.sleep(forTimeInterval: 0.8)
     try shoot("menu-goto-open")
     XCUIRemote.shared.press(.select)
@@ -522,10 +519,7 @@ final class TVDetailLayoutUITests: XCTestCase {
     }
     Thread.sleep(forTimeInterval: 2)
     try shoot("menu-goto-page")
-    // Not `goTo.exists`: when the menu's own labels are missing from the tree the match
-    // above falls back to «Просмотрено», and the opened page has a button with that very
-    // label. The menu is gone when its Go to labels are.
-    let goToLabels = ["Перейти к деталям", "Go to Movie"]
+    XCTAssertTrue(app.buttons["piratic.hero.play"].waitForExistence(timeout: 10), "the title's page never came")
     XCTAssertFalse(goToLabels.contains { app.descendants(matching: .any)[$0].exists },
                    "the menu is still up")
   }

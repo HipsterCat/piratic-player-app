@@ -26040,6 +26040,24 @@
         }
       }
     },
+    "Menu_HideFromHere" : {
+      "comment" : "Apple TV, card menu in Continue Watching: takes the card out of the row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide from Here"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть отсюда"
+          }
+        }
+      }
+    },
     "Menu_Quick_Find" : {
       "extractionState" : "manual",
       "localizations" : {
