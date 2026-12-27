@@ -18,6 +18,7 @@
 import Foundation
 import Observation
 import PiraticMetadata
+import Trackers
 
 /// Trakt as a metadata source (`TraktSource`): the Client ID while the viewer keeps
 /// «Оценки и отзывы» on in Settings › Integrations › Trakt. On by default.

@@ -2931,7 +2931,7 @@ class PlayerManager: ObservableObject {
   /// and keeps it on (`TrackerScrobbler`). The end goes through `markFinished` instead.
   private func scrobble(_ action: TrackerScrobbler.Action) {
     guard marksTitle, !reportedFinished,
-          !TrackerPreferences.scrobbleServices.isEmpty,
+          !TrackerSync.scrobbling.isEmpty,
           canReportWatching else { return }
     let duration = player.currentItem?.duration.seconds ?? 0
     let position = player.currentTime().seconds
