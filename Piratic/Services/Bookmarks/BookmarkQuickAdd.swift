@@ -37,23 +37,35 @@ struct BookmarkAddedBanner: Identifiable, Equatable {
 struct BookmarkSubject: Equatable {
   var title: String
   var year: Int?
-  var posterURL: String?
+  /// The row's or the page's own requests for the poster, the first one that answers drawn.
+  var posters: [URL] = []
 }
 
 extension BookmarkSubject {
   init(card: MediaCard) {
     self.init(title: card.title,
               year: card.releaseDate.map { Calendar.current.component(.year, from: $0) },
-              posterURL: card.posterURL.isEmpty ? nil : card.posterURL)
+              posters: Self.posters(of: card))
   }
 
   init(item: MediaItem) {
     self.init(title: item.localizedTitle, year: item.year > 0 ? item.year : nil,
-              posterURL: item.posters.medium.isEmpty ? nil : item.posters.medium)
+              posters: item.posterLadder)
   }
 
   init(local: LocalBookmark) {
-    self.init(title: local.title, year: local.year, posterURL: local.posterURL)
+    self.init(title: local.title, year: local.year,
+              posters: [CoverArtwork.titlePosterURL(itemID: local.itemID, imdb: nil, kinopoisk: nil),
+                        local.posterURL].compactMap { $0.flatMap(URL.init(string:)) })
+  }
+
+  /// What the pressed card draws; a wide card's title poster ahead of its still.
+  private static func posters(of card: MediaCard) -> [URL] {
+    let ladder = card.coverLadder
+    guard card.isLandscape,
+          let poster = CoverArtwork.titlePosterURL(itemID: card.itemID, imdb: card.imdbID, kinopoisk: card.kinopoiskID)
+      .flatMap(URL.init(string:)) else { return ladder }
+    return [poster] + ladder.filter { $0 != poster }
   }
 }
 

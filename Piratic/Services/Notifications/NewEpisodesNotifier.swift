@@ -316,7 +316,9 @@ final class NewEpisodesNotifier {
         link: nil)
     }
     let hidden = fresh.count - rows.count
-    let poster = follow.posterRoute(images: AppContext.shared.metadataService.images).flatMap(URL.init(string:))
+    let poster = CoverArtwork.editedURL(
+      follow.posterRoute(images: AppContext.shared.metadataService.images).flatMap(URL.init(string:)),
+      titleID: follow.itemID)
     let card = NewEpisodeCard(
       mediaId: follow.itemID,
       header: fresh.count == 1 ? "NewEpisodes_One".localized : countLine,
@@ -356,8 +358,7 @@ final class NewEpisodesNotifier {
     content.sound = .default
     content.threadIdentifier = "topic-\(topic.id)"
     content.userInfo = ["mediaId": itemID, "local": true]
-    if let poster = AppContext.shared.metadataService.images
-      .url(.poster, tmdb: latest.key, width: PersonFilmography.posterPixelWidth),
+    if let poster = CoverArtwork.workerPosterURL(tmdb: latest.key, titleID: itemID).flatMap(URL.init(string:)),
       let attachment = await Self.attachment(from: poster, id: "topic-\(itemID)") {
       content.attachments = [attachment]
     }
@@ -397,7 +398,7 @@ final class NewEpisodesNotifier {
 
   /// The title's poster as every poster card asks for it.
   private static func seriesPosterURL(_ item: MediaItem) -> URL? {
-    URL(string: MediaCard(item).posterURL)
+    item.posterLadder.first
   }
 
 #if canImport(UserNotifications) && !os(tvOS)

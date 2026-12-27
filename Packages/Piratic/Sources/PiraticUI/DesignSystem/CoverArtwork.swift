@@ -179,8 +179,11 @@ public enum CoverArtwork {
   /// a new address. For the routes built outside the card (a TMDB-only title's hero and
   /// cards, keyed by its stand-in id).
   public static func editedURL(_ url: URL?, titleID id: Int) -> URL? {
-    let url = url.map(inCoverLanguage)
-    return refreshedURL(url, id: id).flatMap(URL.init(string:)) ?? url
+    // A source's own file (TMDB's) does not change with a pick, and under a second address it
+    // would be asked for twice.
+    guard let url, url.path.hasPrefix("/img/") else { return url }
+    let route = inCoverLanguage(url)
+    return refreshedURL(route, id: id).flatMap(URL.init(string:)) ?? route
   }
 
   /// A worker poster route in the cover language. The app's shared route asks in the interface's,
@@ -201,7 +204,8 @@ public enum CoverArtwork {
           var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
       return url.absoluteString
     }
-    components.queryItems = (components.queryItems ?? []) + [
+    // An address that already carries one (a kept or passed-on route) gets the current one.
+    components.queryItems = (components.queryItems ?? []).filter { $0.name != "edit" } + [
       URLQueryItem(name: "edit", value: revision)
     ]
     return components.url?.absoluteString ?? url.absoluteString
@@ -315,6 +319,14 @@ public enum CoverArtwork {
     return refreshedURL(url, id: id)
   }
 
+  /// The same for a title no kino.pub card stands for, by its TMDB id (`movie/603`): the
+  /// address its cards draw. `titleID`: its stand-in id, which its picture edits are kept under.
+  public static func workerPosterURL(tmdb key: String, titleID: Int) -> String? {
+    guard let worker = worker.withLock({ $0 }) else { return nil }
+    let route = TitleImageRoute(baseURL: worker.route.baseURL, language: coverLanguageCode)
+    return editedURL(route.url(.poster, tmdb: key, width: worker.pixelWidth), titleID: titleID)?.absoluteString
+  }
+
   /// A title's own vertical cover: a kino.pub one, the worker's poster route, or a
   /// Kinopoisk one-sheet older builds stored (downloads). Each goes through the worker's
   /// poster route by the title id, never painted as it is.
@@ -326,14 +338,17 @@ public enum CoverArtwork {
 
   /// A kino.pub vertical cover as the worker's poster route for its title (TMDB in the
   /// cover language first, the worker's ladder after it). Anything else — wide art, no
-  /// worker, a URL without a title id — comes back unchanged.
+  /// worker, a URL without a title id — comes back unchanged, except that a worker poster
+  /// route is put in the cover language.
   ///
   /// Never the Kinopoisk file itself: for new titles and series Kinopoisk did not make,
   /// that is the English one-sheet with English labels (Sasha, «Раскопки», 2026-12-07).
   /// That is why posters come from TMDB through the worker.
   public static func resolve(url: String, kinopoiskID: Int?) -> String {
     guard tier(ofKinopubPoster: url) != nil, let id = kinopubID(ofPoster: url),
-          let worker = workerPosterURL(kinopubID: id, kinopoisk: kinopoiskID) else { return url }
+          let worker = workerPosterURL(kinopubID: id, kinopoisk: kinopoiskID) else {
+      return URL(string: url).map { inCoverLanguage($0).absoluteString } ?? url
+    }
     return worker
   }
 

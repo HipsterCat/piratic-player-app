@@ -1061,7 +1061,7 @@ private func downloadHeadline(_ meta: DownloadMeta) -> String {
 /// other page; the file stored with the download only without a worker. The stored one is
 /// the Kinopoisk one-sheet picked at download time, English for a title that was new then.
 func downloadPosterURL(_ meta: DownloadMeta) -> String? {
-  CoverArtwork.workerPosterURL(kinopubID: meta.id)
+  CoverArtwork.titlePosterURL(itemID: meta.id, imdb: nil, kinopoisk: nil)
     ?? [meta.posterUrl, meta.imageUrl].compactMap { $0 }.first { !$0.isEmpty }
 }
 

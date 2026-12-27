@@ -149,8 +149,8 @@ struct EditBookmarkSheet: View {
   private func card(_ subject: BookmarkSubject) -> some View {
     HStack(spacing: 14) {
       Group {
-        if let url = subject.posterURL.flatMap(URL.init(string:)) {
-          FallbackRemoteImage(urls: [url], contentMode: .fill, size: Self.posterSize)
+        if !subject.posters.isEmpty {
+          FallbackRemoteImage(urls: subject.posters, contentMode: .fill, size: Self.posterSize)
         } else {
           Image(systemName: "film")
             .font(.title2)

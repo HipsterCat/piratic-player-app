@@ -11,6 +11,7 @@
 import Foundation
 import KinoPubBackend
 import PiraticMetadata
+import PiraticUI
 
 /// One title of the drop-down.
 struct SearchSuggestion: Identifiable, Hashable {
@@ -171,8 +172,8 @@ final class SearchSuggestions {
         switch answer {
         case .kinopub(let entries):
           let rows = entries.map { entry in
-            SearchSuggestion(entry: entry, posterURL: images.url(.poster, kinopubID: entry.id, imdb: nil,
-                                                                 width: Self.posterPixelWidth))
+            SearchSuggestion(entry: entry, posterURL: CoverArtwork.editedURL(
+              images.url(.poster, kinopubID: entry.id, imdb: nil, width: Self.posterPixelWidth), titleID: entry.id))
           }
           fuzzy = rows
           found = SearchSuggestion.relevant(rows, for: asked)
@@ -212,7 +213,8 @@ final class SearchSuggestions {
     items[title.key] = entry.item
     return SearchSuggestion(source: .tmdb(title.key), title: title.title, originalTitle: title.originalTitle,
                             year: title.year, isSeries: title.isSeries,
-                            posterURL: images.url(.poster, tmdb: title.key, width: Self.posterPixelWidth)
+                            posterURL: CoverArtwork.editedURL(
+                              images.url(.poster, tmdb: title.key, width: Self.posterPixelWidth), titleID: entry.card.id)
                               ?? URL(string: entry.card.posterURL))
   }
 

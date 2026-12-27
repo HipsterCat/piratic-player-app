@@ -24,26 +24,8 @@ extension MediaItemModel {
     return RatingTarget(
       itemID: mediaItemId, isSeries: isSeries, name: mediaItem.displayTitle,
       detail: mediaItem.year > 0 ? String(mediaItem.year) : nil,
-      artwork: posterLadder,
+      artwork: mediaItem.posterLadder,
       isWatched: isExternal || !isSeries ? isWatched : !episodes.isEmpty && episodes.allSatisfy(\.isWatched))
-  }
-
-  /// The requests the title's cards make for its cover, so the sheet draws the file they
-  /// already brought. The hero's own address is as wide as the screen: no card has it.
-  private var posterLadder: [URL] {
-    var ladder = MediaCard(mediaItem).coverLadder
-    var route: URL?
-    if let external {
-      route = CoverArtwork.editedURL(
-        AppContext.shared.metadataService.images.url(.poster, tmdb: external.tmdbKey,
-                                                     width: PersonFilmography.posterPixelWidth),
-        titleID: external.itemID)
-    } else if ladder.isEmpty {
-      route = CoverArtwork.workerPosterURL(kinopubID: mediaItemId, imdb: mediaItem.imdb,
-                                           kinopoisk: mediaItem.kinopoisk).flatMap(URL.init(string:))
-    }
-    if let route, !ladder.contains(route) { ladder.insert(route, at: 0) }
-    return ladder
   }
 
   func submitRating(_ target: RatingTarget, score: Int, watched: WatchedMoment?) {
