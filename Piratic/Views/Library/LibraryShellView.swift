@@ -236,15 +236,17 @@ struct LibraryShellView: View {
   private var sidebar: some View {
     LibrarySidebar(
       rows: model.sections.map { section in
-        LibrarySidebarRow(section: section,
+        LibrarySidebarRow(id: section.persistenceID,
+                          folderID: section.renamableFolderID,
                           title: model.title(for: section),
                           count: model.count(for: section),
                           systemImage: model.symbol(for: section))
       },
-      selection: model.selection,
+      selection: model.selection.persistenceID,
       layout: $sidebarLayout,
-      onSelect: { section in
-        guard model.selection != section else { return }
+      onSelect: { id in
+        guard model.selection.persistenceID != id,
+              let section = model.sections.first(where: { $0.persistenceID == id }) else { return }
         model.select(section)
       },
       onRename: { model.promptRenameFolder(id: $0) },
@@ -579,21 +581,24 @@ struct LibrarySidebarLayout: Equatable {
   var focusRoom: CGFloat = 0
 }
 
-private struct LibrarySidebarRow: Equatable {
-  let section: LibrarySection
+/// A row of the list on the left of a full-screen page: «Моё», and the admin's title editor.
+struct LibrarySidebarRow: Equatable {
+  let id: String
+  /// The bookmark folder its context menu renames and deletes.
+  var folderID: Int? = nil
   let title: String
   /// Trailing value. Nil on the rows that have no honest total.
-  let count: String?
+  var count: String? = nil
   let systemImage: String?
 }
 
-private struct LibrarySidebar: UIViewControllerRepresentable {
+struct LibrarySidebar: UIViewControllerRepresentable {
   let rows: [LibrarySidebarRow]
-  let selection: LibrarySection
+  let selection: String
   @Binding var layout: LibrarySidebarLayout
-  let onSelect: (LibrarySection) -> Void
-  let onRename: (Int) -> Void
-  let onDelete: (Int) -> Void
+  let onSelect: (String) -> Void
+  var onRename: (Int) -> Void = { _ in }
+  var onDelete: (Int) -> Void = { _ in }
 
   func makeUIViewController(context: Context) -> LibrarySidebarController {
     LibrarySidebarController()
@@ -615,13 +620,13 @@ private struct LibrarySidebar: UIViewControllerRepresentable {
 /// Plain `UITableView`. `selectionFollowsFocus` is unavailable on tvOS, so focus
 /// updates call `selectRow` — the same selection Enter uses. The cell's own
 /// selection style is left alone. The first row is selected until focus moves.
-private final class LibrarySidebarController: UITableViewController {
-  var onSelect: (LibrarySection) -> Void = { _ in }
+final class LibrarySidebarController: UITableViewController {
+  var onSelect: (String) -> Void = { _ in }
   var onRename: (Int) -> Void = { _ in }
   var onDelete: (Int) -> Void = { _ in }
   var onLayoutChange: (LibrarySidebarLayout) -> Void = { _ in }
   private var rows: [LibrarySidebarRow] = []
-  private var selection: LibrarySection?
+  private var selection: String?
   /// Until the table has actually held focus, the preferred row is the selected one
   /// (the first, by default). After that, `remembersLastFocusedIndexPath` answers —
   /// returning a path on every move would pin focus to that row.
@@ -650,14 +655,14 @@ private final class LibrarySidebarController: UITableViewController {
     publishWidth()
   }
 
-  func setRows(_ rows: [LibrarySidebarRow], selection: LibrarySection) {
+  func setRows(_ rows: [LibrarySidebarRow], selection: String) {
     self.selection = selection
     guard isViewLoaded else {
       self.rows = rows
       return
     }
     let titlesChanged = rows.map(\.title) != self.rows.map(\.title)
-    if rows.map(\.section) != self.rows.map(\.section) {
+    if rows.map(\.id) != self.rows.map(\.id) {
       // The rows lay out inside this, still at the old rows' width: nothing to measure yet.
       publishedWidth = 0
       replaceRows(with: rows)
@@ -682,7 +687,7 @@ private final class LibrarySidebarController: UITableViewController {
     let held = tableView.visibleCells.contains(where: \.isFocused)
     // A focused row that goes hands focus to the selected one.
     hasFocusedOnce = false
-    let change = rows.map(\.section).difference(from: self.rows.map(\.section))
+    let change = rows.map(\.id).difference(from: self.rows.map(\.id))
     UIView.performWithoutAnimation {
       tableView.performBatchUpdates {
         self.rows = rows
@@ -711,7 +716,7 @@ private final class LibrarySidebarController: UITableViewController {
   private func applySelection() {
     guard isViewLoaded, !rows.isEmpty else { return }
     let row: Int
-    if let selection, let index = rows.firstIndex(where: { $0.section == selection }) {
+    if let selection, let index = rows.firstIndex(where: { $0.id == selection }) {
       row = index
     } else {
       row = 0
@@ -841,7 +846,7 @@ private final class LibrarySidebarController: UITableViewController {
   }
 
   private static func titleFont(in cell: UITableViewCell) -> UIFont {
-    content(for: LibrarySidebarRow(section: .history, title: " ", count: nil, systemImage: nil),
+    content(for: LibrarySidebarRow(id: "", title: " ", systemImage: nil),
             in: cell).textProperties.font
   }
 
@@ -926,7 +931,7 @@ private final class LibrarySidebarController: UITableViewController {
     // and stood white on the light page until focused.
     cell.setNeedsUpdateConfiguration()
     cell.accessoryView = Self.countAccessory(for: row, font: content.textProperties.font)
-    cell.accessibilityIdentifier = "piratic.library.section.\(row.section.persistenceID)"
+    cell.accessibilityIdentifier = "piratic.library.section.\(row.id)"
     return cell
   }
 
@@ -934,9 +939,7 @@ private final class LibrarySidebarController: UITableViewController {
                           contextMenuConfigurationForRowAt indexPath: IndexPath,
                           point: CGPoint) -> UIContextMenuConfiguration? {
     guard rows.indices.contains(indexPath.row),
-          case .folder(let id) = rows[indexPath.row].section,
-          // The device's own row is not a folder to rename.
-          rows[indexPath.row].section != .localBookmarks else { return nil }
+          let id = rows[indexPath.row].folderID else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       UIMenu(children: [
         UIAction(title: "Rename".localized, image: UIImage(systemName: "pencil")) { _ in
@@ -952,7 +955,7 @@ private final class LibrarySidebarController: UITableViewController {
 
   override func indexPathForPreferredFocusedView(in tableView: UITableView) -> IndexPath? {
     guard !hasFocusedOnce, !rows.isEmpty else { return nil }
-    let row = selection.flatMap { section in rows.firstIndex { $0.section == section } } ?? 0
+    let row = selection.flatMap { id in rows.firstIndex { $0.id == id } } ?? 0
     return IndexPath(row: row, section: 0)
   }
 
@@ -962,12 +965,12 @@ private final class LibrarySidebarController: UITableViewController {
     guard context.nextFocusedIndexPath != context.previouslyFocusedIndexPath else { return }
     guard let indexPath = context.nextFocusedIndexPath, rows.indices.contains(indexPath.row) else { return }
     hasFocusedOnce = true
-    let section = rows[indexPath.row].section
-    selection = section
+    let id = rows[indexPath.row].id
+    selection = id
     if tableView.indexPathForSelectedRow != indexPath {
       tableView.selectRow(at: indexPath, animated: false, scrollPosition: .none)
     }
-    onSelect(section)
+    onSelect(id)
   }
 }
 

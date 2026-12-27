@@ -233,19 +233,27 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// Blank on a skeleton, which has no name yet.
   private var plateTitle = ""
 
-  /// A drawn tile in the lockup: the tint and glyph are the artwork, the name is the
-  /// caption like any poster's, with no detail line.
+  /// A drawn tile in the lockup: its picture, else the tint and glyph are the artwork, the name
+  /// is the caption like any poster's, and the detail line is the tile's subtitle.
   func configure(tile: TVPageTile, recipe: TVPageCellRecipe, caption: TVPageCaption) {
     plateTitle = ""
     place(recipe: recipe)
-    applyCaption(caption, title: tile.title, detail: nil)
-    accessibilityValue = nil
+    applyCaption(caption, title: tile.title, detail: tile.subtitle)
+    accessibilityValue = tile.badge
     accessibilityIdentifier = "piratic.tile.\(tile.id)"
     accessibilityLabel = tile.title
     posterView.accessibilityIdentifier = accessibilityIdentifier
     posterView.accessibilityLabel = tile.title
-    watchedGlyph.isHidden = true
+    watchedGlyph.isHidden = !tile.isMarked
     ratingChip.isHidden = true
+    if let picture = tile.picture {
+      drawnTile = nil
+      let id = tile.id.hashValue
+      if cardID != id { forgetCover() }
+      cardID = id
+      loadImage(picture)
+      return
+    }
     forgetCover()
     TVUIKitRemoteImage.cancel(into: posterView)
     drawnTile = tile

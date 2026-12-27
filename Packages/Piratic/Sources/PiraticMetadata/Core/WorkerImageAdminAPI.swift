@@ -249,6 +249,26 @@ public struct WorkerTitleIDs: Sendable, Equatable {
   }
 }
 
+/// A title's name, tagline and description (`POST /admin/kinopub/{id}/details`): what the
+/// sources say, untouched, and what an admin wrote over them, by language (`ru`, `en`).
+public struct WorkerTitleDetails: Sendable, Equatable, Decodable {
+  public let sources: [String: CatalogTitle.Texts]
+  public let edits: [String: CatalogTitle.Texts]
+
+  enum CodingKeys: String, CodingKey { case sources, edits }
+
+  public init(sources: [String: CatalogTitle.Texts], edits: [String: CatalogTitle.Texts]) {
+    self.sources = sources
+    self.edits = edits
+  }
+
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    sources = try c.decodeIfPresent([String: CatalogTitle.Texts].self, forKey: .sources) ?? [:]
+    edits = try c.decodeIfPresent([String: CatalogTitle.Texts].self, forKey: .edits) ?? [:]
+  }
+}
+
 public struct WorkerImageAdminActionResponse: Sendable, Codable {
   public let ok: Bool?
   public let id: String?
@@ -588,6 +608,26 @@ public struct WorkerImageAdminClient: Sendable {
     if !reject.isEmpty { body["reject"] = reject.map { ["source": $0.source, "value": $0.value] } }
     let data = try JSONSerialization.data(withJSONObject: body)
     return try await post(path: "admin/kinopub/\(kinopubID)/unlink", body: data)
+  }
+
+  /// The title's texts, the sources' and the hand-written ones.
+  public func titleDetails(kinopubID: Int) async throws -> WorkerTitleDetails {
+    try await titleDetails(kinopubID: kinopubID, body: [:])
+  }
+
+  /// Writes texts over the sources' (`["ru": ["overview": "…", "tagline": nil]]`): nil takes a
+  /// hand-written one away, a field not named stays as it is.
+  public func saveTitleDetails(kinopubID: Int, edits: [String: [String: String?]]) async throws -> WorkerTitleDetails {
+    let written: [String: [String: Any]] = edits.mapValues { fields in
+      fields.mapValues { text in text.map { $0 as Any } ?? NSNull() }
+    }
+    return try await titleDetails(kinopubID: kinopubID, body: ["edits": written])
+  }
+
+  private func titleDetails(kinopubID: Int, body: [String: Any]) async throws -> WorkerTitleDetails {
+    let data = try await postData(path: "admin/kinopub/\(kinopubID)/details",
+                                  body: try JSONSerialization.data(withJSONObject: body))
+    return try JSONDecoder().decode(WorkerTitleDetails.self, from: data)
   }
 
   /// `POST /admin/kinopub/{id}/trailer`: which trailer the title's heroes play, everywhere

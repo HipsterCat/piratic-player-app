@@ -9,20 +9,17 @@ import PiraticUI
 extension View {
   /// Presents the New Folder alert driven by `MediaCardMenuCoordinator`, and the HUD
   /// its bookmark toggles show (the same one the detail page's Bookmark menu shows).
-  /// Also hosts the Change Images sheet a card's menu opens, and what its «Скачать» opens
+  /// Also hosts the title editor a card's menu opens, and what its «Скачать» opens
   /// or asks (`CardDownloadHost`), and the other sources of a card whose own gave nothing.
   func mediaCardNewFolderAlert(_ menu: MediaCardMenuCoordinator) -> some View {
     hudToast(Binding(get: { menu.hudToast }, set: { menu.hudToast = $0 }))
     .bookmarkAddedBanner(Binding(get: { menu.bookmarkBanner }, set: { menu.bookmarkBanner = $0 })) {
       menu.report($0)
     }
-    .sheet(item: Binding(get: { menu.imagePickerTarget }, set: { menu.imagePickerTarget = $0 })) { target in
-      TitleImagePickerSheet(target: target,
-                            images: AppContext.shared.metadataService.images,
-                            onSaved: {},
-                            initialKind: target.initialKind)
-      // On the dark title page (its rows' cards) the sheet would inherit forced dark.
-      .unforcingColorScheme()
+    .titleEditor(item: Binding(get: { menu.imagePickerTarget }, set: { menu.imagePickerTarget = $0 })) { target in
+      TitleEditorModel(target: target, images: AppContext.shared.metadataService.images,
+                       ids: TitleIDsModel(target: target, images: AppContext.shared.metadataService.images,
+                                          knownIDs: target.knownIDs))
     }
     .choiceAlert("Couldn't Load".localized, isPresented: Binding(
       get: { menu.unavailableSource != nil },

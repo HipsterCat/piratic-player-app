@@ -29,6 +29,12 @@ enum LibrarySection: Hashable, Codable {
   /// none of those is the one that lists them (`LocalBookmarkHome.folder`).
   static let localBookmarks = LibrarySection.folder(LocalBookmarkStore.folderID)
 
+  /// The account's folder of the row; the device's own row is not a folder to rename.
+  var renamableFolderID: Int? {
+    guard case .folder(let id) = self, self != .localBookmarks else { return nil }
+    return id
+  }
+
   /// Fixed rows above the folders, in sidebar order. History is not here — it sits
   /// under the folders. Downloads stays behind `FeatureFlags.downloadsEnabled`.
   static var leadingFixed: [LibrarySection] {

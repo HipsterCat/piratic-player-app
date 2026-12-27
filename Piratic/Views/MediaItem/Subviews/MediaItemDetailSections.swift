@@ -7606,9 +7606,10 @@ struct MediaItemSynopsisSummary {
 
   /// Who wrote `mediaItem.plot`: kino.pub for its own titles; a page kino.pub does not have
   /// (a negative stand-in id, `ExternalTitle`) carries TMDB's overview there (Sasha,
-  /// 2026-12-07: «Источник: Кинопаб» without a sign-in was wrong).
-  var plotSource: String {
-    mediaItem.id < 0 ? "TMDB" : "Collection_SourceName".localized
+  /// 2026-12-07: «Источник: Кинопаб» without a sign-in was wrong). Nil under a text an admin wrote.
+  var plotSource: String? {
+    if let written = metadata.handWrittenOverview, written == mediaItem.plot { return nil }
+    return mediaItem.id < 0 ? "TMDB" : "Collection_SourceName".localized
   }
   /// TMDB's answer: certification, air dates, s tatus. Empty until it lands.
   var metadata: TitleMetadata = TitleMetadata()
