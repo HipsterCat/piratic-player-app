@@ -28,8 +28,8 @@ import SwiftUI
 // MARK: - Sample
 
 private enum PhonePageSample {
-  static let wide = URL(string: "https://m.staticpop.net/poster/item/wide/100582.jpg")!
-  static let poster = URL(string: "https://m.staticpop.net/poster/item/big/100582.jpg")!
+  static let wide = PreviewSample.film.wide
+  static let poster = PreviewSample.film.poster
   static let titleLogo = URL(
     string: "https://api.piratic.app/t/p/w500/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png"
   )!

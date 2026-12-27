@@ -228,13 +228,15 @@ public struct WideHeroPicture: View {
   }
 }
 
+#if DEBUG
 #Preview("Wide hero framing") {
-  let urls = [URL(string: "https://m.staticpop.net/poster/item/wide/100582.jpg")].compactMap { $0 }
+  let urls = [PreviewSample.film.wide]
   VStack(spacing: 8) {
     WideHeroPicture(urls: urls, width: 600, height: 250, coveredLeading: 0)
     WideHeroPicture(urls: urls, width: 600, height: 400, coveredLeading: 0)
   }
 }
+#endif
 
 #endif
 

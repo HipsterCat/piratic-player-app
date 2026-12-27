@@ -161,7 +161,9 @@ variants *of one component* behind a switch, in one file, are fine — delete th
   defect even when it looks right.
 - 🔴 A rule that depends on a title's type or genre lives in `MediaPresentationProfile`, never as
   `if type == …` in a view ([media-presentation.md](docs/product/media-presentation.md)).
-- Ship a working `#Preview` (tvOS too when focusable). Previews do not prove focus.
+- Ship a working `#Preview` (tvOS too when focusable). Previews do not prove focus. Data comes from
+  `PreviewSample`, larger previews are put together from smaller ones (`PiraticUI/Previews/Composed/`);
+  a new piece joins `PreviewCatalog`, which `PreviewCatalogTests` draws.
 
 ## The detail page
 

@@ -230,25 +230,5 @@ public extension MediaCard {
 }
 
 #if DEBUG
-#Preview("Catalog list row") {
-  VStack(spacing: 0) {
-    CatalogMediaRow(card: MediaCard(
-      id: 1,
-      posterURL: "",
-      title: "Insidious: Out of the Further",
-      isSeries: false,
-      year: 2026
-    ))
-    Divider()
-    CatalogMediaRow(card: MediaCard(
-      id: 2,
-      posterURL: "",
-      title: "The Last Airbender",
-      isSeries: true,
-      year: 2010
-    ))
-  }
-  .padding(.horizontal)
-  .background(Color.Piratic.background)
-}
+#Preview("Catalog list row") { ScrollView { PreviewCatalogList().previewStage() } }
 #endif
