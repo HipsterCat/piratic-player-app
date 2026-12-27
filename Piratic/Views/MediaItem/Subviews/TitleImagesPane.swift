@@ -1858,13 +1858,13 @@ enum TitleImagePickerPreviewData {
     return try! JSONDecoder().decode(WorkerImageAdminCandidate.self, from: Data(json.utf8))
   }
 
-  /// «Дюна»'s logos, covers and backdrops.
+  /// Logos that TMDB still has, «Дюна»'s covers and backdrops.
   private static var catalogs: [WorkerImageAdminKind: WorkerImageAdminCatalog] {
     let logos = WorkerImageAdminCatalog(
       ok: true, id: "1", kind: "logo", tmdb: "movie/438631",
-      ru: [candidate("/zEqyD0SBt6HL7W9JQoWwtd5Do1T.png", lang: "ru", w: 1200, h: 400, vote: 5.3)],
-      en: [candidate("/zEqyD0SBt6HL7W9JQoWwtd5Do1T.png", lang: "en", w: 1500, h: 500, vote: 5.6),
-           candidate("/kZvNqMS6xRDN2c4WbbspXyb1SXW.png", lang: "en", w: 800, h: 200, vote: 5.1)],
+      ru: [candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "ru", w: 1200, h: 400, vote: 5.3)],
+      en: [candidate("/66NvmhvjxA7aWQ1TxTV5qBpOZ0k.png", lang: "en", w: 1500, h: 500, vote: 5.6),
+           candidate("/5Maob4o5w8oZnNeYpCDyVFD3M7X.png", lang: "en", w: 800, h: 200, vote: 5.1)],
       und: [],
       stored: nil
     )
