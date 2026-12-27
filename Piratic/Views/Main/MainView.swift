@@ -395,6 +395,7 @@ struct MainView: View {
   private func flushWatchMarks() {
     // Trackers' watched marks that could not go out earlier (`TrackerOutbox`).
     MyShowsAccount.shared.syncWithKeychain()
+    AddonStore.shared.reload()
     AccountRelay.shared.scheduleSync()
     TrackerOutbox.shared.flush()
     // The path callback comes on the monitor's queue; the session lives on the main actor.

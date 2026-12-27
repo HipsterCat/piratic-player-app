@@ -53,6 +53,11 @@ public struct ScrobbleItem: Equatable, Sendable {
   public let duration: TimeInterval?
   public var isSeries: Bool { season != nil }
 
+  /// The same film or episode: a stream's length settles as it loads.
+  public func isSame(as other: ScrobbleItem) -> Bool {
+    (kinopubID, season, episode) == (other.kinopubID, other.season, other.episode)
+  }
+
   public init(kinopubID: Int, season: Int?, episode: Int?, duration: TimeInterval? = nil) {
     self.kinopubID = kinopubID
     self.season = season

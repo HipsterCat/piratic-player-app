@@ -35,6 +35,14 @@ public struct AddonAddress: Hashable, Sendable, CustomStringConvertible, CustomD
   }
 
   public var host: String { base.host ?? "" }
+  /// What everything asked of this plugin starts with. It may hold a key, like the link: it is
+  /// for keeping those requests out of a log, never for showing.
+  public var requestPrefix: String {
+    var parts = base
+    parts.percentEncodedQuery = nil
+    return (parts.string ?? "") + "/"
+  }
+
   public var description: String { host }
   public var debugDescription: String { host }
 
