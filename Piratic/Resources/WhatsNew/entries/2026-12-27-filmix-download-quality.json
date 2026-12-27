@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Загрузки с Filmix теперь в том качестве, которое выбрано для загрузок"
+  ],
+  "en": [
+    "Filmix downloads now use the quality chosen for downloads"
+  ]
+}

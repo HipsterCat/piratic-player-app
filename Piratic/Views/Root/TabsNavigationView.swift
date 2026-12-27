@@ -1099,7 +1099,7 @@ struct TabsNavigationView: View {
           Tab(value: spec.tab) {
             content(for: spec.tab)
           } label: {
-            tvTabTitle(spec.title, count: tabBadge(spec.tab))
+            tvTabTitle(spec.title, hasNew: tabBadge(spec.tab) > 0)
           }
         }
 
@@ -1143,7 +1143,7 @@ struct TabsNavigationView: View {
           content(for: .library)
         } label: {
           Label {
-            tvTabTitle("TabLibrary", count: tabBadge(.library))
+            tvTabTitle("TabLibrary", hasNew: tabBadge(.library) > 0)
           } icon: {
             Image(systemName: "rectangle.stack")
           }
@@ -1177,14 +1177,20 @@ struct TabsNavigationView: View {
     }
   }
 
-  /// A tab's name with its number after it; zero is the name alone. tvOS has no tab badge to
-  /// give it to (27.3): SwiftUI's `badge` is unavailable, `UITabBarController.tabs` is empty
-  /// under `TabView`, a `UITabBarItem.badgeValue` is drawn and then reset by SwiftUI, and the
-  /// sidebar has no `UITabBarController` at all.
-  private func tvTabTitle(_ title: LocalizedStringKey, count: Int) -> Text {
-    guard count > 0 else { return Text(title) }
-    let number = Text(count, format: .number.grouping(.never)).foregroundStyle(.secondary)
-    return Text("\(Text(title))  \(number)")
+  /// A tab's name, with a small dot after it while something new waits inside. A dot and not
+  /// the number: as part of the title the number looked odd (Sasha, 2026-12-27); it is in the
+  /// page's own list. tvOS has no tab badge to give it to (27.3): SwiftUI's `badge` is
+  /// unavailable, `UITabBarController.tabs` is empty under `TabView`, a
+  /// `UITabBarItem.badgeValue` is drawn and then reset by SwiftUI, and the sidebar has no
+  /// `UITabBarController` at all.
+  ///
+  /// The dot is a character: both the bar and the sidebar draw a title's text only, so an
+  /// inline `circle.fill` left a gap and was read out as «Моё Круг» (27.3).
+  /// The label keeps the dot out of VoiceOver, except in the sidebar on 26.5, which ignores
+  /// it here and on the `Tab`.
+  private func tvTabTitle(_ title: LocalizedStringKey, hasNew: Bool) -> Text {
+    guard hasNew else { return Text(title) }
+    return Text("\(Text(title)) \(Text(verbatim: "•"))").accessibilityLabel(Text(title))
   }
 
   /// A thin line between the sidebar's groups, as text: tvOS draws only the text of a

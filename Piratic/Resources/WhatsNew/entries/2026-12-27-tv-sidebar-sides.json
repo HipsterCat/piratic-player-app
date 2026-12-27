@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "С боковым меню Главная, «Сериалы» и «Фильмы» больше не сжаты двойными полями"
+  ],
+  "en": [
+    "With the sidebar, Home, Series and Movies no longer have double margins"
+  ]
+}

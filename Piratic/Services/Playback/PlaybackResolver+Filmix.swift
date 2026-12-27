@@ -166,13 +166,7 @@ extension PlaybackResolver {
 
   /// The account a «Где смотреть» service needs before it plays here.
   func watchSignIn(for offer: WatchOffer) -> WatchSignIn? {
-    switch offer.provider.id {
-    case "soap4me": Self.hasSoap4meAccess ? nil : .soap4me
-    case WatchOffer.filmix.provider.id:
-      FilmixAccount.shared.isSignedIn || filmixRowFiles.contains { $0.best(upTo: FilmixClient.guestQuality) != nil }
-        ? nil : .filmix
-    default: nil
-    }
+    PlaybackSources.of(offer.provider.id).signIn(in: self)
   }
 #endif
 
@@ -205,8 +199,9 @@ extension PlaybackResolver {
   /// reported to kino.pub). `translation` is a voice picked in the menu, which is remembered;
   /// without one, the remembered voice, else Filmix's first Russian one. Links are asked
   /// again here: Filmix issues them per request. Quality: the best this account plays (480p
-  /// without an account, 720 with one, all with PRO).
-  func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> FilmixPlayOutcome {
+  /// without an account, 720 with one, all with PRO); `maxLines`: the one chosen for downloads.
+  func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil,
+                  maxLines: Int? = nil) async -> FilmixPlayOutcome {
     guard let id = filmixPost?.id else { return FilmixPlayOutcome() }
     let picked = translation.map(FilmixFile.voiceKey)
     if let picked {
@@ -222,7 +217,7 @@ extension PlaybackResolver {
     let request: PlaybackRequest
     do {
       let video = FilmixProvider.Video(page: id, episode: Self.filmixEpisode(season: season, episode: episode), voice: picked)
-      request = try await provider.playback(of: video, in: fresh)
+      request = try await provider.playback(of: video, in: fresh, lines: maxLines)
     } catch FilmixProvider.Failure.rateLimited(let retryAfter) {
       return FilmixPlayOutcome(failure: Self.filmixRateLimitedText(retryAfter: retryAfter))
     } catch {
@@ -248,6 +243,67 @@ extension PlaybackResolver {
 
   /// The Filmix voice last picked (any title), as `FilmixFile.voiceKey`.
   static let filmixVoiceKey = "filmixVoice"
+}
+
+struct FilmixPlaybackSource: PlaybackSource {
+  let id = "filmix"
+  let name = "Filmix"
+  let keyPrefix = "filmix"
+
+  /// It plays for a guest too.
+  @MainActor var isConnected: Bool { true }
+
+#if os(tvOS)
+  @MainActor func signIn(in resolver: PlaybackResolver) -> WatchSignIn? {
+    FilmixAccount.shared.isSignedIn || resolver.filmixRowFiles.contains { $0.best(upTo: FilmixClient.guestQuality) != nil }
+      ? nil : .filmix
+  }
+#endif
+
+  @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {
+    resolver.filmixPost = await PlaybackResolver.findFilmix(identity, page: resolver.filmixPage)
+    if resolver.filmixPost == nil, resolver.forgetFilmixPage() {
+      resolver.filmixPost = await PlaybackResolver.findFilmix(identity, page: resolver.filmixPage)
+    }
+    // Lampac has a Filmix of its own.
+    if resolver.filmixPost == nil { await resolver.findLampacCopy(on: id, identity: identity) }
+  }
+
+  @MainActor func plays(_ offer: WatchOffer, in resolver: PlaybackResolver) -> Bool { !resolver.filmixRowFiles.isEmpty }
+
+  @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {
+    resolver.filmixPost == nil ? nil : !resolver.filmixFiles(season: season, episode: episode).isEmpty
+  }
+
+  @MainActor func episodes(in resolver: PlaybackResolver) -> [EpisodeSchedule] {
+    (resolver.filmixPost?.episodes ?? [:]).flatMap { season, episodes in
+      episodes.keys.map { EpisodeSchedule(episodeNumber: $0, seasonNumber: season) }
+    }
+  }
+
+  @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
+    guard resolver.filmixPost != nil else {
+      return await LampacPlaybackSource(id: id).play(season: season, episode: episode, in: resolver)
+    }
+    let outcome = await resolver.filmixPlay(season: season, episode: episode)
+    return outcome.video.map(SourcePlayOutcome.play) ?? .failed(outcome.failure)
+  }
+
+  @MainActor func hasDownloads(in resolver: PlaybackResolver) -> Bool { !resolver.filmixRowFiles.isEmpty }
+
+  @MainActor func hasDownload(season: Int?, episode: Int?, in resolver: PlaybackResolver) -> Bool {
+    resolver.filmixFiles(season: season, episode: episode).contains { $0.best(upTo: FilmixAccount.shared.qualityLimit) != nil }
+  }
+
+  @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
+                           in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
+    guard resolver.filmixPost != nil else {
+      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode)
+    }
+    let outcome = await resolver.filmixPlay(season: season, episode: episode, maxLines: maxLines)
+    guard let video = outcome.video else { return .failed(outcome.failure.map { .init(text: $0) }) }
+    return .found(await PlaybackResolver.measured(PlaybackResolver.stream(of: video)))
+  }
 }
 
 /// The Filmix page a title was last played from, on this device: the next play opens it

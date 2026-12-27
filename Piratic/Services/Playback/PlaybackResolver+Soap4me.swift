@@ -259,3 +259,75 @@ extension PlaybackResolver {
 
   static let soap4meQualityKey = "soap4meQuality"
 }
+
+struct Soap4mePlaybackSource: PlaybackSource {
+  let id = "soap4me"
+  let name = "soap4.me"
+  let keyPrefix = "soap4me"
+  let tier = 2
+  /// Its id for a series comes with its scores.
+  let metadataSources: Set<MetadataSourceID> = [.soap4me]
+
+  @MainActor var isConnected: Bool { PlaybackResolver.hasSoap4meAccess }
+
+#if os(tvOS)
+  @MainActor func signIn(in resolver: PlaybackResolver) -> WatchSignIn? {
+    PlaybackResolver.hasSoap4meAccess ? nil : .soap4me
+  }
+#endif
+
+  /// A series is found by its id, which comes with the metadata, a film through the owner's
+  /// worker by the title's ids; the viewer's own account wants soap4.me's film id.
+  @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {
+    guard !identity.isSeries, Soap4meAccount.shared.isSignedIn else { return }
+    await loadOffers()
+  }
+
+  @MainActor func finishFinding(_ identity: MediaIdentity, in resolver: PlaybackResolver,
+                                loadOffers: @MainActor () async -> Void) async {
+    // Its answer about the series can be older than the series there: «Где смотреть» knows.
+    if identity.isSeries, resolver.soap4meID == nil { await loadOffers() }
+    await resolver.findSoap4meFiles()
+  }
+
+  @MainActor func plays(_ offer: WatchOffer, in resolver: PlaybackResolver) -> Bool {
+    resolver.playsSoap4meInApp(offer) || PlaybackResolver.playsThroughLampac(offer)
+  }
+
+  @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {
+    resolver.soap4meFiles.isEmpty ? nil : resolver.soap4meDefaultFile(season: season, episode: episode) != nil
+  }
+
+  @MainActor func episodes(in resolver: PlaybackResolver) -> [EpisodeSchedule] {
+    resolver.soap4meFiles.filter { !$0.value.isEmpty }.keys.compactMap { key in
+      let numbers = key.split(separator: "x").compactMap { Int($0) }
+      return numbers.count == 2 ? EpisodeSchedule(episodeNumber: numbers[1], seasonNumber: numbers[0]) : nil
+    }
+  }
+
+  @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
+    guard let season, let episode else { return .init(await resolver.soap4mePlayMovie()) }
+    // Only the episode soap4.me has, never another one.
+    guard resolver.soap4meDefaultFile(season: season, episode: episode) != nil else { return .failed(nil) }
+    return .init(await resolver.soap4mePlay(season: season, episode: episode))
+  }
+
+  @MainActor func hasDownloads(in resolver: PlaybackResolver) -> Bool {
+    resolver.isSeriesTitle ? resolver.canPlayFromSoap4me && !resolver.soap4meFiles.isEmpty : playsFilm(in: resolver)
+  }
+
+  @MainActor func hasDownload(season: Int?, episode: Int?, in resolver: PlaybackResolver) -> Bool {
+    guard let season, let episode else { return playsFilm(in: resolver) }
+    return resolver.soap4meDefaultFile(season: season, episode: episode) != nil
+  }
+
+  @MainActor private func playsFilm(in resolver: PlaybackResolver) -> Bool {
+    (resolver.watchOffers ?? []).contains { resolver.playsSoap4meInApp($0) }
+  }
+
+  @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
+                           in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
+    guard let stream = await resolver.soap4meDownload(season: season, episode: episode, maxLines: maxLines) else { return .failed(nil) }
+    return .found(await PlaybackResolver.measured(stream))
+  }
+}

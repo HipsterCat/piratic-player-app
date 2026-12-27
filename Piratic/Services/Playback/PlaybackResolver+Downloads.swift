@@ -7,8 +7,6 @@ import Foundation
 import KinoPubBackend
 import PiraticMetadata
 import PiraticUI
-import ProviderFilmix
-import ProviderOnlineVideo
 
 /// What of a title can be kept on the device, from which source, and the kept copy.
 extension PlaybackResolver {
@@ -31,87 +29,51 @@ extension PlaybackResolver {
   /// The sources known to have something of this title to download, in the usual order.
   var downloadSources: [String] {
     var ids = serverTitles.map(\.source.kind.rawValue)
-    if isSeriesTitle ? canPlayFromSoap4me && !soap4meFiles.isEmpty : (watchOffers ?? []).contains(where: playsSoap4meInApp) {
-      ids.append("soap4me")
-    }
-    if !filmixRowFiles.isEmpty { ids.append("filmix") }
-    if isSeriesTitle {
-      if onlineEpisodes?.vk.isEmpty == false { ids.append("vkvideo") }
-      if onlineEpisodes?.rutube.isEmpty == false { ids.append("rutube") }
-    } else {
-      ids += ["vkvideo", "rutube"].filter { id in
-        (watchOffers ?? []).contains { $0.provider.id == id && $0.url.flatMap(OnlineVideo.init(page:)) != nil }
-      }
-    }
-    ids += lampacBalancers.prefix(5).map { VersionSourceMemory.lampacServiceID($0.id) }
+    ids += PlaybackSources.services.filter { $0.hasDownloads(in: self) }.map(\.id)
+    ids += lampacBalancers.prefix(5).map { LampacPlaybackSource.id(ofModule: $0.id) }
     var seen = Set<String>()
     return SourceOrder.sorted(ids.filter { seen.insert($0).inserted }, last: VersionSourceMemory.last(for: titleID)) { $0 }
   }
 
   /// Whether a source `findCopy` looked at has this very film or episode.
   func hasDownload(from sourceID: String, season: Int?, episode: Int?) -> Bool {
-    if MediaServers.sourceIDs.contains(sourceID) { return serverHas(sourceID, season: season, episode: episode) }
-    switch sourceID {
-    case "soap4me":
-      guard let season, let episode else { return (watchOffers ?? []).contains(where: playsSoap4meInApp) }
-      return soap4meDefaultFile(season: season, episode: episode) != nil
-    case "filmix":
-      return filmixFiles(season: season, episode: episode).contains { $0.best(upTo: FilmixAccount.shared.qualityLimit) != nil }
-    default: return downloadSources.contains(sourceID)
-    }
+    PlaybackSources.of(sourceID).hasDownload(season: season, episode: episode, in: self)
   }
 
   // MARK: The address
 
   func download(from sourceID: String, season: Int?, episode: Int?, maxLines: Int?,
                 withSubtitles: Bool) async -> Result<SourceDownloads.Stream, SourceDownloads.Failure> {
-    var missing: SourceDownloads.Failure {
-      guard let season, let episode else { return .init(text: RememberedSourcePlayback.noVideo(sourceID)) }
-      return .init(text: String(format: "MediaItem_ServerNoEpisode".localized,
-                                VersionSourceMemory.name(of: sourceID), season, episode))
+    let source = PlaybackSources.of(sourceID)
+    switch await source.download(season: season, episode: episode, maxLines: maxLines, withSubtitles: withSubtitles, in: self) {
+    case .found(let stream): return .success(stream)
+    case .failed(let failure?): return .failure(failure)
+    case .failed(nil):
+      guard let season, let episode else { return .failure(.init(text: RememberedSourcePlayback.noVideo(sourceID))) }
+      return .failure(.init(text: String(format: "MediaItem_ServerNoEpisode".localized, source.name, season, episode)))
     }
-    if MediaServers.sourceIDs.contains(sourceID) {
-      if serverTitle(sourceID, season: season, episode: episode) == nil { await askEveryServer() }
-      guard let item = title?.mediaItem,
-            let holder = serverTitle(sourceID, season: season, episode: episode) else { return .failure(missing) }
-      return await MediaServers.shared.download(of: holder, item: item, season: season, episode: episode,
-                                                maxLines: maxLines, withSubtitles: withSubtitles)
-    }
-    if sourceID == "soap4me" {
-      if let stream = await soap4meDownload(season: season, episode: episode, maxLines: maxLines) {
-        return .success(await Self.measured(stream))
-      }
-      return .failure(missing)
-    }
-    if sourceID == "filmix", filmixPost != nil {
-      let outcome = await filmixPlay(season: season, episode: episode)
-      guard let video = outcome.video else {
-        return .failure(outcome.failure.map { .init(text: $0) } ?? missing)
-      }
-      return .success(await Self.measured(Self.stream(of: video)))
-    }
-    if sourceID == "vkvideo" {
-      guard let file = await vkFile(season: season, episode: episode) else { return .failure(missing) }
-      return .success(await Self.measured(file))
-    }
+  }
+
+  /// What the player would get, for a source with no file of its own for downloads.
+  func downloadAsPlayed(from sourceID: String, season: Int?, episode: Int?) async -> SourceDownloadOutcome {
     // The very source named, not the first of Lampac's that answers.
-    let balancer = lampacBalancers.first { VersionSourceMemory.lampacServiceID($0.id) == sourceID }
+    let balancer = lampacBalancers.first { LampacPlaybackSource.id(ofModule: $0.id) == sourceID }
     let found = if let balancer {
       await lampacPlay(balancer: balancer, season: season, episode: episode)
     } else {
       await playCopy(from: sourceID, season: season, episode: episode)
     }
     // The system fetches a stream in the background without our headers (checked on macOS 27).
-    guard let video = found, !video.isHLS || video.httpHeaders.isEmpty else { return .failure(missing) }
-    return .success(await Self.measured(Self.stream(of: video)))
+    guard let video = found, !video.isHLS || video.httpHeaders.isEmpty else { return .failed(nil) }
+    return .found(await Self.measured(Self.stream(of: video)))
   }
 
-  private static func stream(of video: ExternalVideo) -> SourceDownloads.Stream {
+  static func stream(of video: ExternalVideo) -> SourceDownloads.Stream {
     SourceDownloads.Stream(url: video.streamURL, isHLS: video.isHLS, subtitles: video.subtitleFiles,
                            headers: video.httpHeaders)
   }
 
-  private func soap4meDownload(season: Int?, episode: Int?, maxLines: Int?) async -> SourceDownloads.Stream? {
+  func soap4meDownload(season: Int?, episode: Int?, maxLines: Int?) async -> SourceDownloads.Stream? {
     guard isSeriesTitle else {
       guard let film = await soap4meMoviePlayback() else { return nil }
       return .init(url: film.url, isHLS: Self.isPlaylist(film.url), subtitles: Self.subtitles(film.subtitles))
@@ -137,7 +99,7 @@ extension PlaybackResolver {
   }
 
   /// The file's size, asked of the source when it did not say.
-  private static func measured(_ stream: SourceDownloads.Stream) async -> SourceDownloads.Stream {
+  static func measured(_ stream: SourceDownloads.Stream) async -> SourceDownloads.Stream {
     guard !stream.isHLS, stream.bytes == 0 else { return stream }
     var request = URLRequest(url: stream.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
     request.httpMethod = "HEAD"

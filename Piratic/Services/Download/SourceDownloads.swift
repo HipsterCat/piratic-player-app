@@ -15,7 +15,6 @@ import Observation
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
-import ProviderOnlineVideo
 
 @MainActor
 @Observable
@@ -88,7 +87,7 @@ final class SourceDownloads {
       return .failure(Failure(text: String(format: "SourceUnavailable_NotConnected".localized,
                                            VersionSourceMemory.name(of: source.id))))
     }
-    if MediaServers.sourceIDs.contains(source.id), await !MediaServers.shared.answers(source.id) {
+    guard await PlaybackSources.of(source.id).answers() else {
       return .failure(Failure(text: RememberedSourcePlayback.noAnswer(source.id)))
     }
     guard let title = await title(for: meta, from: source.id) else {
@@ -167,20 +166,9 @@ final class SourceDownloads {
     return parts.url ?? url
   }
 
-  /// What a file's request carries besides its address: the key of the server it lies on, as
-  /// the server is connected now.
+  /// What a file's request carries besides its address (`PlaybackSource.downloadHeaders`).
   static func headers(for url: URL, _ meta: DownloadMeta) -> [String: String] {
-    guard let source = meta.source else { return [:] }
-    if source.id == "vkvideo" { return OnlineVideoClient.vkHeaders }
-    guard source.isOwnServer, let server = TVSourceStore.shared.servers.first(where: {
-      $0.kind.rawValue == source.id && $0.url.host() == url.host() && $0.url.port == url.port
-    }), let token = server.token else { return [:] }
-    return switch server.kind {
-    case .plex: ["X-Plex-Token": token]
-    case .emby: ["X-Emby-Token": token]
-    // Jellyfin 12 answers 401 to the old header names (checked on 12.4).
-    default: ["Authorization": "MediaBrowser Token=\"\(token)\""]
-    }
+    meta.source.map { PlaybackSources.of($0.id).downloadHeaders(for: url) } ?? [:]
   }
 
   // MARK: - Offers after a failure
@@ -191,7 +179,7 @@ final class SourceDownloads {
 
   func offers(for meta: DownloadMeta) -> [String] { found[Self.offerKey(meta)] ?? [] }
 
-  /// Asks the viewer's own servers, soap4.me and Filmix, once a launch for each failure.
+  /// Asks them once a launch for each failure (`PlaybackSource.isAskedAfterFailedDownload`).
   func findOffers(for meta: DownloadMeta) async {
 #if DEBUG
     // `-PIRATICDownloadsFixture`: made-up downloads, nothing to ask anyone about.
@@ -205,9 +193,9 @@ final class SourceDownloads {
     defer { asking.remove(key) }
     var ids: [String] = []
     if meta.source != nil, ExternalTitle(itemID: meta.id) == nil { ids.append(VersionSourceMemory.kinoPub) }
-    let servers = MediaServers.sourceIDs.filter { id in TVSourceStore.shared.servers.contains { $0.kind.rawValue == id } }
-    for id in Array(servers).sorted() + ["soap4me", "filmix"]
-    where id != meta.source?.id && RememberedSourcePlayback.isConnected(id) {
+    var asked = PlaybackSources.servers.map(\.id).sorted()
+    asked += PlaybackSources.services.filter { $0.isAskedAfterFailedDownload }.map(\.id)
+    for id in asked where id != meta.source?.id && RememberedSourcePlayback.isConnected(id) {
       guard !Task.isCancelled else { return }
       if await has(meta, on: id) { ids.append(id) }
     }
@@ -216,7 +204,7 @@ final class SourceDownloads {
   }
 
   private func has(_ meta: DownloadMeta, on sourceID: String) async -> Bool {
-    if MediaServers.sourceIDs.contains(sourceID), await !MediaServers.shared.answers(sourceID) { return false }
+    guard await PlaybackSources.of(sourceID).answers() else { return false }
     guard let title = await title(for: meta, from: sourceID) else { return false }
     var numbers: (season: Int, episode: Int)?
     if let season = meta.metadata.season, let episode = meta.metadata.video {
