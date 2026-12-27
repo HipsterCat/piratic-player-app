@@ -661,6 +661,28 @@ final class SectionStateTests: XCTestCase {
     XCTAssertEqual(seen, [.unknown, .absent])
   }
 
+  /// The main thread was busy past the whole wait, and the answer came meanwhile: it counts
+  /// before the wait does, or the rows would jump as the held place closes.
+  func testABusyMainThreadDoesNotHoldAPlace() async throws {
+    TitlePageMemory.shared.clear()
+    let model = videosPage(990_087, videos: [], delay: 0.1)
+    let watch = VideosPlaceWatch(model)
+    watch.arm()
+    model.fetchData()
+    model.videosRowsAppeared()
+    // Both the ask and the wait are on their way.
+    try await Task.sleep(for: .milliseconds(40))
+    holdMainThread(for: 0.8)
+    try await waitUntil { watch.seen.contains(.absent) }
+    model.cancelPageLoads()
+    TitlePageMemory.shared.clear()
+    XCTAssertEqual(watch.seen, [.unknown, .absent])
+  }
+
+  private func holdMainThread(for seconds: TimeInterval) {
+    Thread.sleep(forTimeInterval: seconds)
+  }
+
   /// TMDB does not answer in time: the rows show soon, under a place held for the videos.
   func testTheWaitForVideosIsBounded() async throws {
     let began = ContinuousClock.now
