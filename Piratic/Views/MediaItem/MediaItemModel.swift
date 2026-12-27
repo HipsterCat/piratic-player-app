@@ -3818,7 +3818,7 @@ final class MediaItemModel: PlaybackTitle {
       guard !Task.isCancelled, generation == self.metadataLoadGeneration,
             !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
       if self.videoLateStreams.isEmpty { self.videoLateAt = self.videoAvailable.count }
-      self.videoLateStreams = kept + Self.railVideos(late, of: others)
+      self.videoLateStreams = Self.lateVideos(kept + Self.railVideos(late, of: others), besides: self.videoStreams)
       self.videoStreamsKnown = true
       self.videoStreamsSettled = true
       self.publishTitlePageVideos()
@@ -3868,6 +3868,14 @@ final class MediaItemModel: PlaybackTitle {
                         name: count > 1 ? "\(name) \(count)" : name,
                         streamURL: trailer.url, stillURL: trailer.stillURL, isHLS: trailer.isHLS)
     }
+  }
+
+  /// The slow servers' cards without the ones already up. The page asks again as its metadata
+  /// arrives, and a later ask may have had a clip in time that this one was still waiting for:
+  /// ivi's trailer of «Гарри Поттер» stood in the rail twice (2026-12-27).
+  static func lateVideos(_ late: [TrailerRef], besides shown: [TrailerRef]) -> [TrailerRef] {
+    let keys = Set(shown.map(\.key))
+    return late.filter { !keys.contains($0.key) }
   }
 
   /// How long YouTube's cards wait for the other services', which stand before them.
