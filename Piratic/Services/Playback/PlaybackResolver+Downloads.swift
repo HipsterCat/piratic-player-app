@@ -112,7 +112,7 @@ extension PlaybackResolver {
   private func soap4meDownload(season: Int?, episode: Int?, maxLines: Int?) async -> SourceDownloads.Stream? {
     guard isSeriesTitle else {
       guard let film = await soap4meMoviePlayback() else { return nil }
-      return .init(url: film.streamURL, isHLS: Self.isPlaylist(film.streamURL), subtitles: Self.subtitles(film.subtitles))
+      return .init(url: film.url, isHLS: Self.isPlaylist(film.url), subtitles: Self.subtitles(film.subtitles))
     }
     guard let season, let episode, let sid = soap4meID, canPlayFromSoap4me else { return nil }
     let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
@@ -120,7 +120,7 @@ extension PlaybackResolver {
       ?? UserDefaults.standard.object(forKey: Self.soap4meTranslateKey) as? Int
     guard let file = Soap4meSource.pick(files, translate: voice, quality: maxLines.map(Self.soap4meQuality)),
           let playback = await soap4mePlayback(sid: sid, season: season, episode: episode, eid: file.eid) else { return nil }
-    return .init(url: playback.streamURL, isHLS: Self.isPlaylist(playback.streamURL),
+    return .init(url: playback.url, isHLS: Self.isPlaylist(playback.url),
                  lines: [1: 480, 2: 720, 3: 1080, 4: 2160][file.quality], subtitles: Self.subtitles(playback.subtitles))
   }
 

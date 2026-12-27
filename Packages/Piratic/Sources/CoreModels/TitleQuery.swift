@@ -14,12 +14,17 @@ public struct TitleQuery: Hashable, Codable, Sendable {
   /// Names in the languages we know them in, the original first when known.
   public var names: [String]
   public var year: Int?
+  /// The title's key in a provider's own terms, where one is known already (soap4.me's
+  /// series id comes with its score).
+  public var keys: [ProviderID: String]
 
-  public init(kind: MediaKind, ids: Set<ExternalID> = [], names: [String] = [], year: Int? = nil) {
+  public init(kind: MediaKind, ids: Set<ExternalID> = [], names: [String] = [], year: Int? = nil,
+              keys: [ProviderID: String] = [:]) {
     self.kind = kind
     self.ids = ids
     self.names = names
     self.year = year
+    self.keys = keys
   }
 
   /// The title's id in one namespace, if we hold one.

@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import PiraticMetadata
 
 /// soap4.me with the viewer's OWN account, straight from the device (Sasha 2026-12-13: friends
 /// watch through their soap4.me while Кинопаб is down). The calls are the ones soap4.me's TVML
