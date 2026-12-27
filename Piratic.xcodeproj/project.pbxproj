@@ -292,6 +292,7 @@
 		CC7198A0C7559FA67D48AE54 /* SubtitlePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3D49DABA7230D605EB1D1A /* SubtitlePreferences.swift */; };
 		E5C3A7201C1A1C1A1C1A0002 /* CoreMediaServers in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */; };
 		E5C3A7201C1A1C1A1C1A0004 /* CoreModels in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0003 /* CoreModels */; };
+		E5C3A7201C1A1C1A1C1A0008 /* ProviderJellyfin in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0007 /* ProviderJellyfin */; };
 		E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */; };
 		CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7032A6DD119004AFB3F /* KinoPubBackend */; };
 		CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7052A6DD119004AFB3F /* PiraticKit */; };
@@ -318,10 +319,8 @@
 		A8F1C2D93B4E5F6071820012 /* MediaServerCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F1C2D93B4E5F6071820011 /* MediaServerCache.swift */; };
 		A8F1C2D93B4E5F6071820002 /* MediaServerChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F1C2D93B4E5F6071820001 /* MediaServerChoice.swift */; };
 		E5C3A7101C1A1C1A1C1A0004 /* MediaServerPlugins.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0003 /* MediaServerPlugins.swift */; };
-		E5C3A7101C1A1C1A1C1A0006 /* JellyfinLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */; };
 		E5C3A7101C1A1C1A1C1A0008 /* MediaServers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */; };
 		E5C3A7101C1A1C1A1C1B0004 /* ServerContinue.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */; };
-		E5C3A7101C1A1C1A1C1B0002 /* MediaServerPlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0001 /* MediaServerPlaces.swift */; };
 		E5C3A7101C1A1C1A1C1A000A /* MediaServersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0009 /* MediaServersTests.swift */; };
 		E5C3A7101C1A1C1A1C1B0006 /* ServerContinueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0005 /* ServerContinueTests.swift */; };
 		E5C9A3171C1A1C1A1C1A0002 /* PlayingDevices.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C9A3171C1A1C1A1C1A0001 /* PlayingDevices.swift */; };
@@ -585,10 +584,8 @@
 		A8F1C2D93B4E5F6071820011 /* MediaServerCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerCache.swift; sourceTree = "<group>"; };
 		A8F1C2D93B4E5F6071820001 /* MediaServerChoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerChoice.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0003 /* MediaServerPlugins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerPlugins.swift; sourceTree = "<group>"; };
-		E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinLibrary.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServers.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerContinue.swift; sourceTree = "<group>"; };
-		E5C3A7101C1A1C1A1C1B0001 /* MediaServerPlaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerPlaces.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0009 /* MediaServersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServersTests.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1B0005 /* ServerContinueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerContinueTests.swift; sourceTree = "<group>"; };
 		E5C9A3171C1A1C1A1C1A0001 /* PlayingDevices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayingDevices.swift; sourceTree = "<group>"; };
@@ -1033,6 +1030,7 @@
 			files = (
 				E5C3A7201C1A1C1A1C1A0002 /* CoreMediaServers in Frameworks */,
 				E5C3A7201C1A1C1A1C1A0004 /* CoreModels in Frameworks */,
+				E5C3A7201C1A1C1A1C1A0008 /* ProviderJellyfin in Frameworks */,
 				E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */,
 				CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */,
 				CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */,
@@ -1428,10 +1426,8 @@
 				A8F1C2D93B4E5F6071820011 /* MediaServerCache.swift */,
 				A8F1C2D93B4E5F6071820001 /* MediaServerChoice.swift */,
 				E5C3A7101C1A1C1A1C1A0003 /* MediaServerPlugins.swift */,
-				E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */,
 				E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */,
 				E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */,
-				E5C3A7101C1A1C1A1C1B0001 /* MediaServerPlaces.swift */,
 			);
 			path = MediaServers;
 			sourceTree = "<group>";
@@ -2194,6 +2190,7 @@
 			packageProductDependencies = (
 				E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */,
 				E5C3A7201C1A1C1A1C1A0003 /* CoreModels */,
+				E5C3A7201C1A1C1A1C1A0007 /* ProviderJellyfin */,
 				E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */,
 				CC71E7032A6DD119004AFB3F /* KinoPubBackend */,
 				CC71E7052A6DD119004AFB3F /* PiraticKit */,
@@ -2541,10 +2538,8 @@
 				A8F1C2D93B4E5F6071820012 /* MediaServerCache.swift in Sources */,
 				A8F1C2D93B4E5F6071820002 /* MediaServerChoice.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A0004 /* MediaServerPlugins.swift in Sources */,
-				E5C3A7101C1A1C1A1C1A0006 /* JellyfinLibrary.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A0008 /* MediaServers.swift in Sources */,
 				E5C3A7101C1A1C1A1C1B0004 /* ServerContinue.swift in Sources */,
-				E5C3A7101C1A1C1A1C1B0002 /* MediaServerPlaces.swift in Sources */,
 				E5C9A3171C1A1C1A1C1A0002 /* PlayingDevices.swift in Sources */,
 				E5B7D2F41C1A1C1A1C1A0002 /* SubtitlePool.swift in Sources */,
 				E5A1C0D21C1A1C1A1C1A0004 /* RememberedSourcePlayback.swift in Sources */,
@@ -3418,6 +3413,10 @@
 		E5C3A7201C1A1C1A1C1A0003 /* CoreModels */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CoreModels;
+		};
+		E5C3A7201C1A1C1A1C1A0007 /* ProviderJellyfin */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ProviderJellyfin;
 		};
 		E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */ = {
 			isa = XCSwiftPackageProductDependency;
