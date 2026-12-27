@@ -317,6 +317,7 @@ Deferred verification is allowed; silent "everything landed" claims are not.
 | Type scale / shelf sizing / glass | `Packages/Piratic/Sources/PiraticUI/Layout/{TypeScale,ShelfMetrics}.swift`, `DesignSystem/PiraticGlass.swift` |
 | tvOS cells, rails, pages | `Packages/Piratic/Sources/PiraticUI/Components/TVUIKit/` |
 | tvOS detail sections | `Piratic/Views/MediaItem/Subviews/MediaItemTVSections.swift` |
+| A connected service (Settings › Integrations) | one file in `Packages/Piratic/Sources/Integrations/Services/` plus its line in `AllIntegrations.swift`; sign-in goes in `Views/Settings/Integration.swift` |
 | Artwork (the only Nuke import) | `Packages/Piratic/Sources/PiraticUI/Components/Content/ArtworkPipeline.swift` |
 | Scroll / hitch / artwork signposts | `Packages/Piratic/Sources/PiraticLogging/PerfSignpost.swift`, `docs/engineering/performance.md` |
 | Rows / per-item library | `Piratic/Services/Cache/ContentStore.swift`, `Services/MediaLibrary/MediaLibraryStore.swift` |

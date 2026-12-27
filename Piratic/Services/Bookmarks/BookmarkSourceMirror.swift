@@ -15,6 +15,7 @@
 //
 
 import Foundation
+import Integrations
 import OSLog
 
 @MainActor
@@ -30,7 +31,7 @@ enum BookmarkSourceMirror {
   static func mirror(_ bookmark: LocalBookmark) {
     guard let external = ExternalTitle(itemID: bookmark.itemID) else { return }
     let adding = !bookmark.removed
-    let toTrakt = TraktAccount.shared.isSignedIn && TrackerPreferences.isOn(TrackerPreferences.traktWatchlistKey)
+    let toTrakt = TraktAccount.shared.isSignedIn && Integration.trakt.isTracking(.bookmarks)
     let plexToken = PlexAccount.storedToken
     let jellyfins = TVSourceStore.shared.sources.filter { ($0.kind == .jellyfin || $0.kind == .emby) && $0.token != nil }
       .map { JellyfinClient($0) }

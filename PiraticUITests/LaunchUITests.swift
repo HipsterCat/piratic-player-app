@@ -42,6 +42,83 @@ enum UITestDevSession {
 
 final class LaunchUITests: XCTestCase {
 
+  /// Settings › Integrations: every service is listed, and a service's own page turns it
+  /// off and on. The switch is put back, since the simulator keeps it.
+  @MainActor
+  func testIntegrationsListAndSwitch() throws {
+    let app = XCUIApplication()
+    app.launchArguments = ["-PIRATICDetailFixture", "integrations", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+    #if os(tvOS)
+    app.launchArguments[1] = "developer"
+    app.launchArguments += ["-PIRATICSettingsPage", "dataSources"]
+    #endif
+    app.launch()
+    #if os(tvOS)
+    let remote = XCUIRemote.shared
+    func isFocused(_ text: String) -> Bool {
+      app.descendants(matching: .any)
+        .matching(NSPredicate(format: "hasFocus == YES AND label CONTAINS %@", text)).firstMatch.exists
+    }
+    func walkDown(to text: String, limit: Int) -> Bool {
+      for _ in 0..<limit {
+        if isFocused(text) { return true }
+        remote.press(.down)
+      }
+      return isFocused(text)
+    }
+    let first = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS 'Trakt'")).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 20))
+    Thread.sleep(forTimeInterval: 2)
+    try shoot(app, "integrations-tv-list")
+    XCTAssertTrue(walkDown(to: "Яндекс", limit: 45), "no Yandex row in the list")
+    remote.press(.select)
+    Thread.sleep(forTimeInterval: 2)
+    XCTAssertTrue(walkDown(to: "Оценки и отзывы", limit: 8), "no switch on Yandex's page")
+    try shoot(app, "integrations-tv-yandex-on")
+    let off = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label CONTAINS 'Выкл.' OR value CONTAINS 'Выкл.'")).firstMatch
+    XCTAssertFalse(off.exists)
+    remote.press(.select)
+    let turnedOff = off.waitForExistence(timeout: 5)
+    try shoot(app, "integrations-tv-yandex-off")
+    XCTAssertTrue(turnedOff, "the switch did not turn Yandex off")
+    remote.press(.select)
+    XCTAssertTrue(off.waitForNonExistence(timeout: 5))
+    #else
+    let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Яндекс'")).firstMatch
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trakt'")).firstMatch
+      .waitForExistence(timeout: 20))
+    try shoot(app, "integrations-ios-list")
+    for _ in 0..<8 where !(row.exists && row.isHittable) { app.swipeUp() }
+    XCTAssertTrue(row.isHittable, "no Yandex row in the list")
+    try shoot(app, "integrations-ios-list-end")
+    row.tap()
+    let toggle = app.switches["Оценки и отзывы"].firstMatch
+    XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+    XCTAssertEqual(toggle.value as? String, "1")
+    let knob = toggle.switches.firstMatch
+    (knob.exists ? knob : toggle).tap()
+    try shoot(app, "integrations-ios-yandex-off")
+    XCTAssertEqual(toggle.value as? String, "0")
+    (knob.exists ? knob : toggle).tap()
+    XCTAssertEqual(toggle.value as? String, "1")
+    #endif
+  }
+
+  /// To the result, and to the folder CI publishes on `refs/ci-shots`.
+  @MainActor
+  private func shoot(_ app: XCUIApplication, _ name: String) throws {
+    let screenshot = app.screenshot()
+    let shot = XCTAttachment(screenshot: screenshot)
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+    let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try screenshot.pngRepresentation.write(to: dir.appendingPathComponent("\(name).png"))
+  }
+
   @MainActor
   func testDeveloperSetup() {
     let app = XCUIApplication()

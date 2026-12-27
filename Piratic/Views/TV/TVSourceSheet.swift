@@ -10,6 +10,7 @@
 //  password or Quick Connect, Emby with name + password.
 //
 
+import Integrations
 import ProviderPlex
 import SwiftUI
 import PiraticUI

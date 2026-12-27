@@ -5,7 +5,7 @@ Every target of the package sits in a layer, lowest first:
 
   0 Core      PiraticLogging, PiraticKit, PiraticMedia, CoreModels, Core…
   1 Catalog   PiraticMetadata, Catalog…
-  2 Provider  KinoPubBackend, Provider…, Tracker…   (plugins: never depend on each other)
+  2 Provider  KinoPubBackend, Provider…, Tracker…, Integrations (plugins: never depend on each other)
   3 Service   Service…
   4 CoreUI    CoreUI, UI… (shared components: buttons, viewers, cells); Core only below
   5 Feature   Feature…Core (logic) and Feature… (views); no Feature → another Feature
@@ -48,7 +48,7 @@ def layer_of(name: str) -> int | None:
         return 0
     if name == "PiraticMetadata" or name.startswith("Catalog"):
         return 1
-    if name == "KinoPubBackend" or name.startswith(("Provider", "Tracker")):
+    if name == "KinoPubBackend" or name.startswith(("Provider", "Tracker", "Integration")):
         return 2
     if name.startswith("Service"):
         return 3

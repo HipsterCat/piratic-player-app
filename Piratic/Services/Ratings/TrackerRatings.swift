@@ -9,14 +9,6 @@
 import CoreModels
 import Foundation
 
-extension TrackerPreferences {
-  static let traktRatingsKey = "traktRatingsEnabled"
-  static let wetrakrRatingsKey = "wetrakrRatingsEnabled"
-  static let simklRatingsKey = "simklRatingsEnabled"
-  static let shikimoriRatingsKey = "shikimoriRatingsEnabled"
-  static let anilistRatingsKey = "anilistRatingsEnabled"
-}
-
 extension TrackerSync {
   typealias Subject = TrackerSubject
 

@@ -148,6 +148,16 @@ struct RootView: View {
 #else
     if DebugLaunch.detailFixture == "developer" {
       NavigationStack { AdvancedSettingsPane().navigationTitle("Advanced") }
+    } else if DebugLaunch.detailFixture == "integrations" {
+      NavigationStack {
+        IntegrationsSettingsPane()
+          .navigationTitle("Integrations")
+          .navigationDestination(for: SettingsDetailRoute.self) { route in
+            if case .integration(let integration) = route {
+              IntegrationDetailView(integration: integration)
+            }
+          }
+      }
     } else if DetailFixture.isActive {
       DetailFixtureRoot()
     } else if FilterSheetFixture.page != nil {
