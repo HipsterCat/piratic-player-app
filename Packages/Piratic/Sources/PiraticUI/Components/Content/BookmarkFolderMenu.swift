@@ -66,7 +66,8 @@ public extension BookmarkFolderMenu {
   /// The rows, in a UIKit menu.
   /// - Parameters:
   ///   - opensUpward: the menu stands over its button, so it reads from the bottom: the first
-  ///     folder next to the button, New Folder on top.
+  ///     folder next to the button, New Folder on top. Only for a `TVPageMenuButton` with
+  ///     `menuOpensUpward`, which enables the rows this leaves disabled.
   ///   - flipCheck: the menu stays open while folders are toggled, and this turns the
   ///     checkmark of a row (`UIAction.identifier`) in it. Nil: a pick closes the menu.
   @MainActor
@@ -92,7 +93,13 @@ public extension BookmarkFolderMenu {
         TVContextMenuHandoff.afterMenuCloses(item.handler)
       }
     }
-    return opensUpward ? rows.reversed() : rows
+    guard opensUpward else { return rows }
+    // The folder next to the button takes focus; `TVPageMenuButton.menuOpensUpward` enables
+    // the rest once the menu is open.
+    if !folders.isEmpty {
+      for case let row as UIAction in rows.dropFirst() { row.attributes.insert(.disabled) }
+    }
+    return rows.reversed()
   }
 }
 #endif

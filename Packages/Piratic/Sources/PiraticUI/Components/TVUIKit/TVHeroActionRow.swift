@@ -32,6 +32,8 @@ public struct TVHeroAction: Identifiable {
   public var menu: Menu?
   /// The menu is the press («…»), not the long press.
   public var opensMenuOnPress: Bool
+  /// Its rows are built to be read from the button up (`BookmarkFolderMenu`).
+  public var menuOpensUpward: Bool
 
   public var id: MediaActionID { appearance.id }
 
@@ -39,12 +41,14 @@ public struct TVHeroAction: Identifiable {
               isLaunching: Bool = false,
               hint: String? = nil,
               opensMenuOnPress: Bool = false,
+              menuOpensUpward: Bool = false,
               menu: Menu? = nil,
               press: @escaping () -> Void = {}) {
     self.appearance = appearance
     self.isLaunching = isLaunching
     self.hint = hint
     self.opensMenuOnPress = opensMenuOnPress
+    self.menuOpensUpward = menuOpensUpward
     self.menu = menu
     self.press = press
   }
@@ -644,6 +648,7 @@ final class TVHeroActionButton: TVPageMenuButton {
   // MARK: Menu
 
   private func updateMenu() {
+    menuOpensUpward = action.menuOpensUpward
     let opensOnPress = action.menu != nil && action.opensMenuOnPress
     if showsMenuAsPrimaryAction != opensOnPress { showsMenuAsPrimaryAction = opensOnPress }
     guard (menu != nil) != (action.menu != nil) else { return }

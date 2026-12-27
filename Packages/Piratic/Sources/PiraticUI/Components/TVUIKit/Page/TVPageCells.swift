@@ -625,6 +625,30 @@ class TVPageMenuButton: UIButton {
                                        animator: (any UIContextMenuInteractionAnimating)?) {
     super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
     onMenuWillShow?()
+    guard menuOpensUpward else { return }
+    if let animator {
+      animator.addCompletion { [weak self] in self?.enableRows() }
+    } else {
+      enableRows()
+    }
+  }
+
+  /// The menu stands over the button and should open on its last row, the one next to the
+  /// button. The system focuses the first row it can, and neither `preferredMenuElementOrder`
+  /// nor `.singleSelection` changes that (tvOS 27.3 and 26.5, 2026-12-27): the rows above come
+  /// disabled (`BookmarkFolderMenu.elements(opensUpward:)`) and are enabled once it is open.
+  var menuOpensUpward = false
+
+  private func enableRows() {
+    contextMenuInteraction?.updateVisibleMenu { Self.enablingRows(in: $0) }
+  }
+
+  private static func enablingRows(in menu: UIMenu) -> UIMenu {
+    menu.replacingChildren(menu.children.map { element in
+      if let submenu = element as? UIMenu { return enablingRows(in: submenu) }
+      if let action = element as? UIAction { action.attributes.remove(.disabled) }
+      return element
+    })
   }
 
   override func contextMenuInteraction(_ interaction: UIContextMenuInteraction,

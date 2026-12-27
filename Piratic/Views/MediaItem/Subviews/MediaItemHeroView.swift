@@ -5894,7 +5894,8 @@ struct MediaItemHeroView: View {
       // device's own «Закладки» is one list, no folders to pick.
       if let onBookmarkTap { button.press = { _ in onBookmarkTap() } }
       if !isExternalTitle || onBookmarkTap == nil {
-        button.menu = { flipCheck in tvBookmarkRows(flipCheck) }
+        button.menu = { flipCheck in tvBookmarkRows(opensUpward: true, flipCheck) }
+        button.menuOpensUpward = true
         button.opensMenuOnPress = onBookmarkTap == nil
       }
     case .follow:
@@ -5985,9 +5986,10 @@ struct MediaItemHeroView: View {
     }
   }
 
-  private func tvBookmarkRows(_ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
+  private func tvBookmarkRows(opensUpward: Bool = false, _ flipCheck: @escaping (String) -> Void) -> [UIMenuElement] {
     BookmarkFolderMenu.elements(folders: bookmarkFolderRows, footer: newFolderRow,
-                                emptyText: "No bookmark folders yet".localized, flipCheck: flipCheck)
+                                emptyText: "No bookmark folders yet".localized, opensUpward: opensUpward,
+                                flipCheck: flipCheck)
   }
 
   /// Long press on the checkmark of a series: a question over short answers, no glyphs

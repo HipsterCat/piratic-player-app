@@ -1121,7 +1121,19 @@ final class TVPageHeroCell: UICollectionViewCell {
       // a page turn's animation, the bookmark slid in from the side instead of filling where
       // it stands (Sasha, 2026-12-27).
       UIView.performWithoutAnimation { buttons.layoutIfNeeded() }
-      bookmarkButton.configuration?.image = UIImage(systemName: bookmarkGlyph)
+      // A press swaps the glyph with the system's symbol transition. A page turn only fades
+      // it, with the words: that transition first shrinks the old glyph away, so the circle
+      // stood empty for a fifth of a second and the new one grew in (Sasha, 2026-12-27).
+      var configuration = bookmarkButton.configuration
+      configuration?.symbolContentTransition = newTitle ? nil : UISymbolContentTransition(.replace)
+      configuration?.image = UIImage(systemName: bookmarkGlyph)
+      if newTitle, window != nil, !UIAccessibility.isReduceMotionEnabled {
+        let fade = CATransition()
+        fade.type = .fade
+        fade.duration = 0.45
+        bookmarkButton.imageView?.layer.add(fade, forKey: "glyph")
+      }
+      bookmarkButton.configuration = configuration
       // Apply it now, while animations are on: left to the cell's next layout pass, the
       // new configuration landed with animations off and the glyph swapped in one frame,
       // `symbolContentTransition` or not (60 fps recording, tvOS 27.3 simulator,
@@ -1327,6 +1339,7 @@ final class TVPageHeroCell: UICollectionViewCell {
       quick.handler()
     }, for: .primaryActionTriggered)
     bookmarkButton.preferredMenuElementOrder = .fixed
+    bookmarkButton.menuOpensUpward = true
     bookmarkButton.menu = bookmarkMenu
 
     var details = UIButton.Configuration.glass()
@@ -1381,21 +1394,20 @@ final class TVPageHeroCell: UICollectionViewCell {
   // MARK: Play
 
   private var playGlyph = "play.fill"
-  private var playProgress: Double?
   private var paintedPlayFont: UIFont?
   /// Play's own inset, before its glyph is centred in the slot.
   private var playLeadingInset: CGFloat = 0
 
   /// The same word on every title: «Продолжить» on a started one is wider, and the buttons
-  /// after it jumped as the titles turned (Sasha, 2026-12-27). VoiceOver still says it.
+  /// after it jumped as the titles turned (Sasha, 2026-12-27). No resume bar for the same
+  /// reason. VoiceOver still says it.
   private func applyPlay(_ play: MediaActionAppearance?) {
     let title = appliedLabels?.play
     if playButton.configuration?.title != title { playButton.configuration?.title = title }
     playButton.accessibilityLabel = play?.accessibilityLabel ?? appliedLabels?.play
     let glyph = play?.systemImage ?? "play.fill"
-    if glyph != playGlyph || play?.progress != playProgress || paintedPlayFont == nil {
+    if glyph != playGlyph || paintedPlayFont == nil {
       playGlyph = glyph
-      playProgress = play?.progress
       paintPlayImage()
     }
     applyPlayLaunching()
@@ -1432,7 +1444,7 @@ final class TVPageHeroCell: UICollectionViewCell {
     let symbol = UIImage(systemName: playGlyph, withConfiguration: TVHeroButtonStyle.symbolConfiguration)
     guard var config = playButton.configuration else { return }
     let look = MediaActionAppearance(id: .play, chrome: .playPill, systemImage: playGlyph,
-                                     progress: playProgress, accessibilityLabel: "")
+                                     accessibilityLabel: "")
     TVHeroButtonStyle.setGlyph(symbol, of: look, leading: playLeadingInset, in: &config)
     playButton.configuration = config
   }
@@ -1536,7 +1548,12 @@ extension TVPageHeroCell: @MainActor UIPageControlTimerProgressDelegate {
   /// The carousel commits the dot when the new artwork is ready.
   func pageControlTimerProgress(_ progress: UIPageControlTimerProgress, shouldAdvanceToPage page: Int) -> Bool {
     guard let carousel, carousel.advances else { return false }
-    carousel.move(to: page, direction: 1)
+    // Once this callback is over: a turn made inside it restarts and pauses the timer that is
+    // calling, and the banner could stop turning by itself (tvOS 27.3, 2026-12-27).
+    DispatchQueue.main.async { [weak carousel] in
+      guard let carousel, carousel.advances else { return }
+      carousel.move(to: page, direction: 1)
+    }
     return false
   }
 }

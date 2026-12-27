@@ -11,6 +11,7 @@ struct MediaItemTVHeroButton {
   var appearance: MediaActionAppearance
   var hint: String? = nil
   var opensMenuOnPress = false
+  var menuOpensUpward = false
   var menu: TVHeroAction.Menu? = nil
   /// Gets the button's own mark for `PlaybackLauncher.nextSource`, so that only it spins.
   var press: (_ source: UUID) -> Void = { _ in }
@@ -40,6 +41,7 @@ struct MediaItemTVHeroActions: View {
                         isLaunching: launcher.pendingItemID != nil && launcher.pendingSource == source,
                         hint: button.hint,
                         opensMenuOnPress: button.opensMenuOnPress,
+                        menuOpensUpward: button.menuOpensUpward,
                         menu: button.menu,
                         press: { button.press(source) })
   }
