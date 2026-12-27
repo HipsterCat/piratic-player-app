@@ -196,6 +196,15 @@ final class WorkerPosterRouteTests: XCTestCase {
     XCTAssertNotNil(query.first(where: { $0.name == "edit" })?.value)
   }
 
+  func testAWorkerRouteIsResolvedIntoTheCoverLanguage() {
+    CoverArtworkPreferences.set(.russian)
+    let route = "https://worker.test/img/poster/by/kinopub/1?w=500"
+    XCTAssertEqual(CoverArtwork.resolve(url: route + "&lang=en", kinopoiskID: nil), route)
+    CoverArtworkPreferences.set(.english)
+    XCTAssertEqual(CoverArtwork.workerPosterURL(tmdb: "movie/603", titleID: -1_000_001_206),
+                   "https://worker.test/img/poster/by/tmdb/movie/603?w=780&lang=en")
+  }
+
   func testEnglishCoversAskTheWorkerInEnglish() throws {
     CoverArtworkPreferences.set(.english)
     let card = MediaCard(id: 1, posterURL: medium, title: "T")

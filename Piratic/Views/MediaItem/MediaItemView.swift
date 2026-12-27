@@ -1717,7 +1717,7 @@ struct MediaItemView: View {
   private var versionsRail: some View {
     VersionsRailView(variants: itemModel.hero.mediaItem.playbackVariants,
                      linkProvider: itemModel.linkProvider,
-                     stillURL: itemModel.hero.mediaItem.posters.wideURL ?? verticalCover(itemModel.hero.mediaItem.posters.medium),
+                     stillURL: itemModel.hero.mediaItem.wideCoverURL ?? verticalCover(itemModel.hero.mediaItem.posters.medium),
                      showsChrome: true,
                      titleKey: itemModel.hero.mediaItem.presentation.videosRailTitleKey,
                      entryVariantID: versionsEntry)
