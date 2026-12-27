@@ -57,7 +57,8 @@ struct PreviewPosterCard: View {
 
 struct PreviewWideCard: View {
   var card = PreviewSample.episodes[2]
-  /// Play and the progress bar, which a Mac draws only under the pointer.
+  /// Play, which a Mac draws only under the pointer. The progress bar has its own setting
+  /// (`card.progressVisibility`) and stays hidden at rest there.
   var showsPlay = false
   var body: some View { MediaCardView(card: card, caption: .always, forcePlayChrome: showsPlay) }
 }

@@ -88,7 +88,7 @@ enum PreviewCatalog {
       Entry("collections", 900, 500) { PreviewCollections().previewStage() }
     ]
     let pages = [
-      Entry("page-home", 1200, 1500) { NavigationStack { PreviewHomePage() } },
+      Entry("page-home", 1200, 1700) { NavigationStack { PreviewHomePage() } },
       Entry("page-title", 1200, 1900) { NavigationStack { PreviewTitlePage() } },
       Entry("page-title-narrow", 402, 1700) { NavigationStack { PreviewTitlePage() } },
       Entry("page-library", 1200, 800) { NavigationStack { PreviewLibraryPage() } }
