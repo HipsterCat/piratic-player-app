@@ -751,39 +751,11 @@ public struct ScoreSummaryCardContent: View {
 
 // MARK: - Preview
 
+#if DEBUG
 #Preview("Score summary") {
-  let viewers = ScoreSummary(
-    kind: .viewers, title: "Зрители", subtitle: "2 224 оценки", score: 77,
-    rows: [
-      .init(id: "kp", marks: [.kinopoisk], name: "Кинопоиск", value: "7.5", scale: "/ 10", detail: "1 024", share: 1),
-      .init(id: "imdb", marks: [.imdb], name: "IMDb", value: "8.3", scale: "/ 10", detail: "640", share: 0.6),
-      .init(id: "tmdb", marks: [.tmdb], name: "TMDB", value: "74%", detail: "846", share: 0.8),
-      .init(id: "trakt", marks: [.trakt], name: "Trakt", value: "70%", detail: "300", share: 0.3),
-      .init(id: "pop", marks: [.rottenTomatoesAudienceUpright], name: "Popcornmeter", value: "78%"),
-      .init(id: "more", marks: [.letterboxd, .myShows, .douban, .kinopub], name: nil, value: "7.4", scale: "/ 10", share: 0.1)
-    ])
-  let critics = ScoreSummary(
-    kind: .critics, title: "Критики", subtitle: "98 рецензий и отзывов", score: 45,
-    rows: [
-      .init(id: "rt", marks: [.rottenTomatoesFresh], name: "Rotten Tomatoes", value: "75%"),
-      .init(id: "mc", marks: [.metacriticFavorable], name: "Metacritic", value: "83", scale: "/ 100")
-    ],
-    tones: [
-      .init(mood: .positive, title: "Положительные", count: "467", percent: "63%", share: 1),
-      .init(mood: .neutral, title: "Нейтральные", count: "156", percent: "25%", share: 0.4),
-      .init(mood: .negative, title: "Отрицательные", count: "45", percent: "14%", share: 0.2)
-    ])
-  return ScrollView {
-    VStack(alignment: .leading) {
-      SectionHeader(title: "Оценки и рецензии", count: "2 224", showsChevron: true, leadingInset: 20)
-      BlockRail(height: ScoreSummaryMetrics.cardHeight(for: critics), inset: 20) {
-        ForEach([viewers, critics], id: \.kind) { summary in
-          ScoreSummaryCard(summary: summary)
-        }
-      }
-    }
-  }
+  ScrollView { PreviewRatings(inset: 20) }
 #if os(iOS)
-  .dynamicTypeSize(.accessibility5)
+    .dynamicTypeSize(.accessibility5)
 #endif
 }
+#endif

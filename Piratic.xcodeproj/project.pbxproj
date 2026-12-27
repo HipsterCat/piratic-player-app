@@ -291,12 +291,14 @@
 		C0WARM0CACHE000000000004 /* WarmPlaybackCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0WARM0CACHE000000000003 /* WarmPlaybackCacheTests.swift */; };
 		C0PLAYLAUNCH00000000002 /* PlayLaunchingStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0PLAYLAUNCH00000000001 /* PlayLaunchingStateTests.swift */; };
 		CC7198A0C7559FA67D48AE54 /* SubtitlePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3D49DABA7230D605EB1D1A /* SubtitlePreferences.swift */; };
+		E5C3A7201C1A1C1A1C1A0002 /* CoreMediaServers in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */; };
+		E5C3A7201C1A1C1A1C1A0004 /* CoreModels in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0003 /* CoreModels */; };
+		E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */; };
 		CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7032A6DD119004AFB3F /* KinoPubBackend */; };
 		CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7052A6DD119004AFB3F /* PiraticKit */; };
 		CC71E7082A6DD119004AFB3F /* PiraticLogging in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7072A6DD119004AFB3F /* PiraticLogging */; };
 		CC71E70A2A6DD119004AFB3F /* PiraticUI in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7092A6DD119004AFB3F /* PiraticUI */; };
 		CC8203002A8657BA0041079A /* Reachability in Frameworks */ = {isa = PBXBuildFile; productRef = CC8202FF2A8657BA0041079A /* Reachability */; };
-		CCA200012D001003 /* CoreModels in Frameworks */ = {isa = PBXBuildFile; productRef = CCA200012D001004 /* CoreModels */; };
 		CCA200012D001005 /* Trackers in Frameworks */ = {isa = PBXBuildFile; productRef = CCA200012D001006 /* Trackers */; };
 		CCA200012D001001 /* PiraticMetadata in Frameworks */ = {isa = PBXBuildFile; productRef = CCA200012D001002 /* PiraticMetadata */; };
 		CCB5ABCCB26F8372874BCE70 /* DeviceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED2210210AFF0894B827EA6 /* DeviceService.swift */; };
@@ -317,7 +319,7 @@
 		E5C3A7101C1A1C1A1C1A0002 /* MediaServerLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0001 /* MediaServerLibrary.swift */; };
 		A8F1C2D93B4E5F6071820012 /* MediaServerCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F1C2D93B4E5F6071820011 /* MediaServerCache.swift */; };
 		A8F1C2D93B4E5F6071820002 /* MediaServerChoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8F1C2D93B4E5F6071820001 /* MediaServerChoice.swift */; };
-		E5C3A7101C1A1C1A1C1A0004 /* PlexLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0003 /* PlexLibrary.swift */; };
+		E5C3A7101C1A1C1A1C1A0004 /* MediaServerPlugins.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0003 /* MediaServerPlugins.swift */; };
 		E5C3A7101C1A1C1A1C1A0006 /* JellyfinLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */; };
 		E5C3A7101C1A1C1A1C1A0008 /* MediaServers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */; };
 		E5C3A7101C1A1C1A1C1B0004 /* ServerContinue.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */; };
@@ -584,7 +586,7 @@
 		E5C3A7101C1A1C1A1C1A0001 /* MediaServerLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerLibrary.swift; sourceTree = "<group>"; };
 		A8F1C2D93B4E5F6071820011 /* MediaServerCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerCache.swift; sourceTree = "<group>"; };
 		A8F1C2D93B4E5F6071820001 /* MediaServerChoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerChoice.swift; sourceTree = "<group>"; };
-		E5C3A7101C1A1C1A1C1A0003 /* PlexLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexLibrary.swift; sourceTree = "<group>"; };
+		E5C3A7101C1A1C1A1C1A0003 /* MediaServerPlugins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServerPlugins.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinLibrary.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaServers.swift; sourceTree = "<group>"; };
 		E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerContinue.swift; sourceTree = "<group>"; };
@@ -1032,13 +1034,15 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E5C3A7201C1A1C1A1C1A0002 /* CoreMediaServers in Frameworks */,
+				E5C3A7201C1A1C1A1C1A0004 /* CoreModels in Frameworks */,
+				E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */,
 				CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */,
 				CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */,
 				CC71E7082A6DD119004AFB3F /* PiraticLogging in Frameworks */,
 				C0MEDIA00000000000000002 /* PiraticMedia in Frameworks */,
 				CCA200012D001001 /* PiraticMetadata in Frameworks */,
 				CCA200012D001005 /* Trackers in Frameworks */,
-				CCA200012D001003 /* CoreModels in Frameworks */,
 				CC71E70A2A6DD119004AFB3F /* PiraticUI in Frameworks */,
 				CCF388352A71C83500242581 /* KeychainAccess in Frameworks */,
 				CC8203002A8657BA0041079A /* Reachability in Frameworks */,
@@ -1427,7 +1431,7 @@
 				E5C3A7101C1A1C1A1C1A0001 /* MediaServerLibrary.swift */,
 				A8F1C2D93B4E5F6071820011 /* MediaServerCache.swift */,
 				A8F1C2D93B4E5F6071820001 /* MediaServerChoice.swift */,
-				E5C3A7101C1A1C1A1C1A0003 /* PlexLibrary.swift */,
+				E5C3A7101C1A1C1A1C1A0003 /* MediaServerPlugins.swift */,
 				E5C3A7101C1A1C1A1C1A0005 /* JellyfinLibrary.swift */,
 				E5C3A7101C1A1C1A1C1A0007 /* MediaServers.swift */,
 				E5C3A7101C1A1C1A1C1B0003 /* ServerContinue.swift */,
@@ -2193,13 +2197,15 @@
 			);
 			name = Piratic;
 			packageProductDependencies = (
+				E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */,
+				E5C3A7201C1A1C1A1C1A0003 /* CoreModels */,
+				E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */,
 				CC71E7032A6DD119004AFB3F /* KinoPubBackend */,
 				CC71E7052A6DD119004AFB3F /* PiraticKit */,
 				CC71E7072A6DD119004AFB3F /* PiraticLogging */,
 				C0MEDIA00000000000000001 /* PiraticMedia */,
 				CCA200012D001002 /* PiraticMetadata */,
 				CCA200012D001006 /* Trackers */,
-				CCA200012D001004 /* CoreModels */,
 				CC71E7092A6DD119004AFB3F /* PiraticUI */,
 				CCF388342A71C83500242581 /* KeychainAccess */,
 				CC8202FF2A8657BA0041079A /* Reachability */,
@@ -2541,7 +2547,7 @@
 				E5C3A7101C1A1C1A1C1A0002 /* MediaServerLibrary.swift in Sources */,
 				A8F1C2D93B4E5F6071820012 /* MediaServerCache.swift in Sources */,
 				A8F1C2D93B4E5F6071820002 /* MediaServerChoice.swift in Sources */,
-				E5C3A7101C1A1C1A1C1A0004 /* PlexLibrary.swift in Sources */,
+				E5C3A7101C1A1C1A1C1A0004 /* MediaServerPlugins.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A0006 /* JellyfinLibrary.swift in Sources */,
 				E5C3A7101C1A1C1A1C1A0008 /* MediaServers.swift in Sources */,
 				E5C3A7101C1A1C1A1C1B0004 /* ServerContinue.swift in Sources */,
@@ -3412,6 +3418,18 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = PiraticMedia;
 		};
+		E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CoreMediaServers;
+		};
+		E5C3A7201C1A1C1A1C1A0003 /* CoreModels */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CoreModels;
+		};
+		E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ProviderPlex;
+		};
 		CC71E7032A6DD119004AFB3F /* KinoPubBackend */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = KinoPubBackend;
@@ -3432,10 +3450,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = CC8202FE2A8657BA0041079A /* XCRemoteSwiftPackageReference "Reachability" */;
 			productName = Reachability;
-		};
-		CCA200012D001004 /* CoreModels */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = CoreModels;
 		};
 		CCA200012D001006 /* Trackers */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -564,19 +564,5 @@ public struct CollectionRow: View {
 #endif
 
 #if DEBUG
-#Preview("Collection tiles") {
-  let cards = [6581, 10524, 3581].map {
-    MediaCard(id: $0, posterURL: "https://m.staticpop.net/poster/item/big/\($0).jpg", title: "\($0)")
-  }
-  return LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 20)], spacing: 24) {
-    CollectionTile(title: "MARVEL", total: "Всего 48",
-                   stats: [.init(systemImage: "person.2.fill", value: "1 204", help: "Подписчики"),
-                           .init(systemImage: "eyes", value: "173K", help: "Просмотры")],
-                   posters: cards)
-    CollectionTile(title: "Две", total: "Всего 2", posters: Array(cards.prefix(2)))
-    CollectionTile(title: "Одна", total: nil, posters: Array(cards.prefix(1)))
-    CollectionTile(title: "Пусто", total: nil, posters: [])
-  }
-  .padding()
-}
+#Preview("Collection tiles") { PreviewCollections().previewStage() }
 #endif
