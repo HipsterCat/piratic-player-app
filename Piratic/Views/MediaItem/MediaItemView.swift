@@ -357,16 +357,7 @@ struct MediaItemView: View {
   @State private var pageBottomInset: CGFloat = 0
 #endif
 #if os(macOS)
-  /// The toolbar's «…» gets its links, Filmix, image and folder items once the page has
-  /// settled. AppKit builds a toolbar menu's items together with the window's toolbar
-  /// (`updateMenuFormRepresentation`), so a full menu was ~half of the longest stall of
-  /// every open (sum of longest stalls over 5 opens 1.9 s → 1.0 s without them; filled
-  /// 1.5 s later it is one 50–110 ms stall instead; `-PIRATICPerfWalk`, 2026-12-09).
-  /// The watched marks and Remove from Recently Watched are there from the start.
-  @State private var overflowMenuFilled = false
-  private var fillsOverflowMenu: Bool { overflowMenuFilled }
-#else
-  private var fillsOverflowMenu: Bool { true }
+  @State private var menuHold = TitleMenuHold()
 #endif
 #if os(tvOS)
   // Only Menu on tvOS uses it. Its value changes as a page is pushed, and reading it
@@ -634,28 +625,25 @@ struct MediaItemView: View {
                                     title: itemModel.hero.mediaItem.displayTitle,
                                     subtitle: macToolbarSubtitle))
 #endif
-#if os(iOS) || os(visionOS) || os(macOS)
-      .toolbar {
 #if os(macOS)
-        // At the trailing edge, as the TV app's title page has its actions, not beside
-        // Back where the split view puts a primary action.
-        ToolbarSpacer(.flexible)
+      .background {
+        MacTitleToolbarItems(model: itemModel, hold: menuHold, actions: menuActions).equatable()
+      }
+      .background {
+        TitleMenuFeed(hold: menuHold) { menuState }
+      }
 #endif
+#if os(iOS) || os(visionOS)
+      .toolbar {
         // A title kino.pub does not have has no library to follow it in or mark it with: its
         // «…» only goes to the title's pages elsewhere (Sasha, 2026-11-30).
         if itemModel.isExternal {
           // A series is followed on the device, no account (Sasha, 2026-12-18): the bell
           // stands where a kino.pub series has it, beside «…». A TMDB page knows from its
           // id that it is a series, so the item is there from the first frame.
-#if os(macOS)
-          ToolbarItemGroup(placement: .primaryAction) {
-            followToolbarButton
-            externalOverflowMenu
-          }
-#else
-          if showsToolbarBell {
+          if TitleBellButton.isShown(itemModel) {
             ToolbarItem(placement: .primaryAction) {
-              bellToolbarButton
+              TitleBellButton(model: itemModel)
             }
           }
           // Once a source is known to have the title: a bar item that starts empty stays empty.
@@ -663,19 +651,9 @@ struct MediaItemView: View {
             HeroDownloadToolbarItem(phase: itemModel.heroPhase) { downloadToolbarButton }
           }
           ToolbarItem(placement: .primaryAction) {
-            externalOverflowMenu
+            overflowMenu
           }
-#endif
         } else {
-#if os(macOS)
-        ToolbarItemGroup(placement: .primaryAction) {
-          // One glass group, the way Notes pairs Share with its «…»: the bell and More,
-          // as the iPhone's bar has them; Bookmarks are in the hero's row on both
-          // (Sasha, 2026-11-23: the Mac had them the other way round).
-          followToolbarButton
-          overflowMenu
-        }
-#else
         // iPhone: the bell and Download beside «…», in one glass group the way Podcasts
         // and the TV app have them (Sasha, 2026-12-06: Download was only inside «…»);
         // Bookmarks are in the hero's row as on the Home banner.
@@ -690,13 +668,13 @@ struct MediaItemView: View {
         // Xcode 26.6 builds (CI, TestFlight) add and drop the bell as before #449.
 #if compiler(>=6.4)
         ToolbarItem(placement: .primaryAction) {
-          bellToolbarButton
+          TitleBellButton(model: itemModel)
         }
-        .hidden(!showsToolbarBell)
+        .hidden(!TitleBellButton.isShown(itemModel))
 #else
-        if showsToolbarBell {
+        if TitleBellButton.isShown(itemModel) {
           ToolbarItem(placement: .primaryAction) {
-            bellToolbarButton
+            TitleBellButton(model: itemModel)
           }
         }
 #endif
@@ -706,7 +684,6 @@ struct MediaItemView: View {
         ToolbarItem(placement: .primaryAction) {
           overflowMenu
         }
-#endif
         }
       }
 #endif
@@ -907,14 +884,19 @@ struct MediaItemView: View {
                                         title: item.displayTitle, section: TitleEditorSection.launch,
                                         kinopoisk: item.kinopoisk,
                                         overview: item.id > 0 ? itemModel.handTexts.source(of: item).plot : nil)
-    return TitleImageAdminActions.make(
+    return imageAdminActions(target: target, kinopoisk: item.kinopoisk, trailers: trailerOptions)
+  }
+
+  private func imageAdminActions(target: TitleImagePickerTarget, kinopoisk: Int?,
+                                 trailers: TrailerOptions?) -> TitleImageAdminActions? {
+    TitleImageAdminActions.make(
       target: target,
-      kinopoisk: item.kinopoisk,
+      kinopoisk: kinopoisk,
       images: appContext.metadataService.images,
       onEdit: { editorTarget = target },
       onArtworkChanged: { await itemModel.resetLocalCache() },
       report: { itemModel.hero.hudToast = $0 },
-      trailers: trailerOptions,
+      trailers: trailers,
       onTrailerChanged: { await trailerChosen() }
     )
   }
@@ -957,115 +939,82 @@ struct MediaItemView: View {
   private var ownScore: Int? { UserRatingStore.shared.score(itemID: itemModel.mediaItemId) }
 
 #if !os(tvOS)
-  @ViewBuilder
-  private var rateMenuItem: some View {
-    if let rateAction {
-      Button(action: rateAction) { RateLabel(score: ownScore) }
-    }
-  }
-
-  /// Mark as Watched, as items of More: the plain mark, and for a series the hero's
-  /// per-episode and per-season choices beside it.
-  @ViewBuilder
-  private var watchedMenuItems: some View {
-    // The marks need the details (a series' episode, a film's video): until they come
-    // the rest of the menu works and this part waits.
-    if !itemModel.hero.isWatched, itemModel.hero.itemLoaded {
-      if let (season, episode) = itemModel.hero.mediaItem.primaryEpisode {
-        // One «Отметить просмотр ›» opening the episode, the season and the rest, the way
-        // Download is (Sasha, 2026-11-16); words from his menu glossary (2026-12-06): what
-        // it is about is the subtitle, not the title.
-        let episodeLabel = EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu)
-        Menu {
-          Button {
-            itemModel.toggleWatched()
-          } label: {
-            Label("Menu_ThisEpisode", systemImage: "checkmark")
-            Text(verbatim: episodeLabel)
-          }
-          Button {
-            itemModel.toggleWatched(season: season)
-          } label: {
-            Label(String(format: "Menu_WholeSeason".localized, season.number),
-                  systemImage: "checkmark.circle")
-          }
-          Button {
-            itemModel.markWatched(upTo: episode, in: season)
-          } label: {
-            Label("Menu_UpToHere", systemImage: "checkmark.circle")
-            Text(verbatim: episodeLabel)
-          }
-          Button {
-            itemModel.markAllEpisodesWatched()
-          } label: {
-            Label("Menu_EntireShow", systemImage: "checkmark.circle.fill")
-          }
-        } label: {
-          Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark.circle")
-        }
-      } else {
-        Button {
-          itemModel.toggleWatched()
-        } label: {
-          Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark.circle")
-        }
-      }
-      Divider()
-    }
-  }
-
-#endif
-
-#if os(iOS) || os(visionOS) || os(macOS)
-  /// The bell, for a series that can be followed — not while labelled Follow leads the
-  /// hero's row (nothing left to play), where it would be said twice.
-  @ViewBuilder
-  private var followToolbarButton: some View {
-    if showsToolbarBell {
-      bellToolbarButton
-    }
-  }
-
-  /// From the first frame: the listing names the type, and the library knows whether it
-  /// is followed (Sasha, 2026-12-01: the bell came with the details and pushed «…» over).
-  private var showsToolbarBell: Bool {
-    let item = itemModel.hero.mediaItem
-    return item.isEpisodic
-      && !MediaItemHeroView.promotesFollow(mediaItem: item,
-                                           awaitedEpisodeAirDate: itemModel.awaitedEpisodeAirDate,
-                                           canFollow: true)
-  }
-
-  private var bellToolbarButton: some View {
-    let _ = PerfCounters.bump("page.toolbar")
-    return Button {
-        itemModel.toggleWatchlist()
-      } label: {
-        Label(MediaActionCopy.followTitle(isFollowing: itemModel.hero.isInWatchlist),
-              systemImage: itemModel.hero.isInWatchlist ? "bell.fill" : "bell")
-      }
-      .accessibilityIdentifier("piratic.title.bell")
+  /// What «…» lists now (`TitleMenuState`).
+  private var menuState: TitleMenuState {
+    let hero = itemModel.hero
+    let item = hero.mediaItem
+    var state = TitleMenuState()
+    state.isExternal = itemModel.isExternal
+    state.canRate = rateAction != nil
+    state.ownScore = ownScore
 #if os(macOS)
-      .help(MediaActionCopy.followTitle(isFollowing: itemModel.hero.isInWatchlist))
+    let showsLinks = true
+#else
+    // iPhone: its row has no «…» of its own, so the title's pages elsewhere are here.
+    let showsLinks = barCarriesActions || itemModel.isExternal
 #endif
+    if showsLinks { state.links = menuLinks }
+    if let admin = imageAdminActions {
+      state.admin = .init(target: admin.target, kinopoisk: admin.kinopoisk, trailers: admin.trailers)
+    }
+    guard !itemModel.isExternal else { return state }
+    // The marks need the details (a series' episode, a film's video): until they come the
+    // rest of the menu works and this part waits.
+    if !hero.isWatched, hero.itemLoaded {
+      state.mark = item.primaryEpisode.map { .episode(season: $0.0.number, number: $0.1.number) } ?? .film
+    }
+#if !os(macOS)
+    if itemModel.downloadPhase != nil, item.isSeries, !(item.seasons ?? []).isEmpty {
+      state.autoDownloadID = itemModel.mediaItemId
+    }
+#endif
+    state.isSeries = item.isSeries
+    state.isWatched = hero.isWatched
+    state.isBookmarked = itemModel.isBookmarked
+    state.isInHistory = itemModel.isInWatchHistory
+    state.folders = hero.folders.map {
+      .init(id: $0.id, title: $0.title, isOn: hero.folderIDsContainingItem.contains($0.id))
+    }
+    state.shareURL = piraticWebURL(itemID: item.id)
+    state.title = item.title
+    return state
   }
 
+  /// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the sources name them.
+  private var menuLinks: [SeasonLinks.Link] {
+    let item = itemModel.hero.mediaItem
+    let metadata = itemModel.hero.externalMetadata
+    var links: [SeasonLinks.Link]
+    if let external = itemModel.external {
+      // The stand-in has no seasons: its kind is the TMDB one (Shakedown went to /movie/, 404).
+      links = TitleLinks.links(metadata: metadata, isSeries: external.isSeries, imdbID: item.imdb)
+      if !links.contains(where: { $0.name == "TMDB" }), let url = external.tmdbPageURL {
+        links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
+      }
+    } else {
+      links = TitleLinks.links(metadata: metadata, isSeries: item.isEpisodic, imdbID: item.imdb, kinopubID: item.id)
+    }
+    return links + (itemModel.extras.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
+  }
+
+  private var menuActions: TitleMenuActions {
+    TitleMenuActions(
+      rate: { rateAction?() },
+      toggleFolder: { id in
+        guard let folder = itemModel.hero.folders.first(where: { $0.id == id }) else { return }
+        itemModel.toggleFolder(folder)
+      },
+      newFolder: {
+        newFolderName = ""
+        showsNewFolderPrompt = true
+      },
+      browseWatchlist: { Self.openWatchlist(navigationState) },
+      admin: { imageAdminActions(target: $0.target, kinopoisk: $0.kinopoisk, trailers: $0.trailers) }
+    )
+  }
 #endif
 
 #if os(iOS) || os(visionOS)
-  /// A series' «Download New Episodes» switch in «…»: Download itself is the bar's own
-  /// button beside it (`downloadToolbarButton`), not said twice.
-  @ViewBuilder
-  private var downloadMenuItems: some View {
-    if itemModel.downloadPhase != nil, itemModel.hero.mediaItem.isSeries,
-       !(itemModel.hero.mediaItem.seasons ?? []).isEmpty {
-      Toggle(isOn: AutoDownloads.shared.binding(for: itemModel.mediaItemId)) {
-        Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
-      }
-      Divider()
-    }
-  }
-
   /// iPhone's Download in the bar, left of «…»: a series opens the seasons and episodes
   /// sheet, as the hero's Download does on iPad and the Mac; a film starts, pauses or
   /// continues, and once on the device offers to delete it. From the first frame, so the
@@ -1097,163 +1046,24 @@ struct MediaItemView: View {
         } label: {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
         }
-        .contextMenu {
-          if !isSeries, phase == .idle {
-            DownloadFromMenu(model: itemModel) { itemModel.startCurrentDownload(from: $0) }
-          }
-        }
       }
     }
   }
 
 #endif
 
-#if os(iOS) || os(visionOS) || os(macOS)
-  /// The page's secondary actions, in the one place a platform with a toolbar puts
-  /// them. Same list the tvOS hero shows in its overflow circle.
-  private var overflowMenu: some View {
-    Menu { DeferredMenuContent {
-      rateMenuItem
-#if os(macOS)
-      watchedMenuItems
-      // The Mac's row has no «…» of its own either: the title's pages elsewhere — Кинопаб,
-      // TMDB, IMDb and the rest — are here, as on the phone and on a title Кинопаб lacks.
-      if fillsOverflowMenu {
-        MediaItemTitleLinksMenu(model: itemModel)
-      }
-#elseif os(iOS) || os(visionOS)
-      // iPad: the Mac's «…» — Mark as Watched here, Download in the hero's row (Sasha,
-      // 2026-11-16: the menu differed). iPhone adds Download, its row has no room.
-      watchedMenuItems
-      if barCarriesDownload {
-        downloadMenuItems
-      }
-#endif
 #if os(iOS) || os(visionOS)
-      // The phone's row has no «…» of its own: the title's pages elsewhere, kino.pub's
-      // first, are here — from the first frame, the listing has the ids (Sasha, 2026-12-01).
-      if barCarriesActions {
-        MediaItemTitleLinksMenu(model: itemModel)
-      }
-#endif
-      if fillsOverflowMenu {
-        // No «Смотреть на Filmix» or «Смотреть через Lampac» in «…»: their sources are in
-        // «Где смотреть» and «Выберите версию», each by name (Sasha 2026-12-22, 2026-12-23:
-        // «а это тут нафига если кнопка смотреть и так должна искать?»).
-        if let imageAdminActions {
-          TitleImageAdminMenuItems(actions: imageAdminActions)
-          Divider()
-        }
-      }
-      MediaItemOverflowMenu(isSeries: itemModel.hero.mediaItem.isSeries,
-                            isWatched: itemModel.hero.isWatched,
-                            isBookmarked: itemModel.isBookmarked,
-                            onWatchedToggle: { itemModel.toggleWatched() },
-                            onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
-                            onBrowseWatchlist: { Self.openWatchlist(navigationState) },
-                            showsRemoveFromHistory: itemModel.isInWatchHistory)
-      if !itemModel.isExternal, fillsOverflowMenu {
-        addBookmarkToMenu
-      }
-      // The title's Piratic link (Sasha 2026-12-18: «делиться ссылками на пиратик апп»):
-      // the app opens it on this page, a browser shows piratic.app's.
-      if let link = piraticWebURL(itemID: itemModel.hero.mediaItem.id) {
-        Divider()
-        ShareLink(item: link, subject: Text(verbatim: itemModel.hero.mediaItem.title)) {
-          Label("Menu_Share".localized, systemImage: "square.and.arrow.up")
-        }
-      }
-    }} label: {
-#if os(macOS)
-      // A film has no bell beside it, so this «…» stands alone in its glass as the
-      // external one does, and stayed black over the dark page beside white Back /
-      // Forward (Sasha, 2026-12-10). Beside the bell the label is white either way.
-      LoneMenuLabel(phase: itemModel.heroPhase) {
-        Label("More", systemImage: "ellipsis")
-      }
-#else
+  /// The page's secondary actions, in the one place a platform with a toolbar puts them. Never
+  /// greyed out while the details load: what it holds works from the card's copy, and what
+  /// needs the details waits for them inside (Sasha, 2026-12-01).
+  private var overflowMenu: some View {
+    Menu {
+      DeferredMenuContent { TitleMenuItems(state: menuState, model: itemModel, actions: menuActions) }
+    } label: {
       Label("More", systemImage: "ellipsis")
         .accessibilityIdentifier("piratic.title.more")
-#endif
-    }
-#if os(macOS)
-    .menuIndicator(.hidden)
-    .help("More")
-    .task {
-      guard !overflowMenuFilled else { return }
-      try? await Task.sleep(for: .seconds(1.5))
-      overflowMenuFilled = true
-    }
-#endif
-    // Never greyed out while the details load: what it holds works from the card's copy,
-    // and what needs the details waits for them inside (Sasha, 2026-12-01).
-  }
-#endif
-
-#if os(iOS) || os(visionOS) || os(macOS)
-  /// Safari's «Add Bookmark to…»: the folders the hero's Bookmarks no longer opens on a
-  /// press (it adds to «Закладки» at once), checkmarked, then «Новая папка».
-  private var addBookmarkToMenu: some View {
-    Menu {
-      Section {
-        if itemModel.hero.folders.isEmpty {
-          Text("No bookmark folders yet")
-        } else {
-          ForEach(itemModel.hero.folders, id: \.id) { folder in
-            Toggle(isOn: Binding(
-              get: { itemModel.hero.folderIDsContainingItem.contains(folder.id) },
-              set: { _ in itemModel.toggleFolder(folder) }
-            )) {
-              Text(folder.title)
-            }
-          }
-        }
-      } header: {
-        Text("Bookmarks")
-      }
-      Button {
-        newFolderName = ""
-        showsNewFolderPrompt = true
-      } label: {
-        Label("New Folder", systemImage: "folder.badge.plus")
-      }
-    } label: {
-      Label("Add Bookmark to…", systemImage: "folder.badge.plus")
     }
   }
-#endif
-
-#if os(iOS) || os(visionOS) || os(macOS)
-  /// «…» on a title kino.pub does not have: «Перейти в» — TMDB from the start, IMDb, Trakt,
-  /// Кинопоиск and the rest as the sources name them.
-  private var externalOverflowMenu: some View {
-    Menu {
-      rateMenuItem
-      // A submenu like «Ещё», not a section: with every id of the title the list is long
-      // (Sasha 2026-12-06).
-      MediaItemExternalGoToMenu(model: itemModel)
-      // Change Images, Title IDs and the worker's actions work by the page's stand-in id: the
-      // worker keeps this title's picks by it (Sasha, 2026-12-04: «куда пропали кнопки сменить
-      // изображение»). Nothing without an admin token.
-      if let imageAdminActions {
-        Divider()
-        TitleImageAdminMenuItems(actions: imageAdminActions)
-      }
-    } label: {
-#if os(macOS)
-      LoneMenuLabel(phase: itemModel.heroPhase) {
-        Label("More", systemImage: "ellipsis")
-      }
-#else
-      Label("More", systemImage: "ellipsis")
-#endif
-    }
-#if os(macOS)
-    .menuIndicator(.hidden)
-    .help("More")
-#endif
-  }
-
 #endif
 
   /// TMDB's first trailer on the title page, for the hero's Trailer on a title kino.pub does
@@ -1469,8 +1279,6 @@ struct MediaItemView: View {
                             onDownloadSeason: { itemModel.downloadSeason($0) },
                             onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
                             onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
-                            downloadSources: itemModel.downloadSources,
-                            onDownloadFrom: { itemModel.startCurrentDownload(from: $0) },
                             onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
                             onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
@@ -2091,8 +1899,6 @@ struct MediaItemView: View {
                     onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
                       itemModel.downloadEpisode(episode, in: season)
                     },
-                    downloadSources: itemModel.downloadSources,
-                    onDownloadEpisodeFrom: { itemModel.downloadEpisode($0, in: $1, from: $2) },
                     seasonPosters: { [itemModel] number in
                       await itemModel.seasonPosters(number)
                     },
@@ -4102,12 +3908,26 @@ extension MediaItemView {
   }
 }
 
+/// Hands «…» what it lists. A view of its own, so that a change to the list redraws nothing else.
+private struct TitleMenuFeed: View {
+  let hold: TitleMenuHold
+  let state: () -> TitleMenuState
+
+  var body: some View {
+    let state = state()
+    Color.clear
+      .accessibilityHidden(true)
+      .onAppear { hold.start(state) }
+      .onChange(of: state) { hold.update(state) }
+  }
+}
+
 /// A toolbar Menu's label on the title page (both «…»: Кинопаб's and a title it lacks). A
 /// Menu's glyph does not follow the glass under it as a plain button's (or a Menu grouped
 /// with one) does: «…» stayed black on the dark glass beside the gear's white (Sasha,
 /// 2026-12-05). On the label only: on the whole Menu it went faint grey. Reads the phase
 /// itself, so the page does not re-run.
-private struct LoneMenuLabel<Content: View>: View {
+struct LoneMenuLabel<Content: View>: View {
   let phase: MediaItemHeroPhase
   @ViewBuilder let content: Content
 
@@ -4568,59 +4388,3 @@ private struct MediaItemObservationHost<Content: View>: View {
   }
 }
 
-#if os(iOS) || os(visionOS) || os(macOS)
-/// «Перейти в ›»: kino.pub, TMDB, IMDb and the rest, as the hero's own «…» has it.
-/// Reads extras in this body so a concert-music write does not rebuild the page.
-private struct MediaItemTitleLinksMenu: View {
-  let model: MediaItemModel
-  @Environment(\.openURL) private var openURL
-
-  var body: some View {
-    let item = model.hero.mediaItem
-    let links = TitleLinks.links(metadata: model.hero.externalMetadata, isSeries: item.isEpisodic,
-                                 imdbID: item.imdb, kinopubID: item.id)
-      + (model.extras.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
-    if !links.isEmpty {
-      Menu {
-        ForEach(links) { link in
-          Button(link.name) { openURL(link.url) }
-        }
-      } label: {
-        Label("Go To", systemImage: "arrow.up.forward")
-      }
-      Divider()
-    }
-  }
-}
-
-/// «Перейти в» on a title kino.pub does not have.
-private struct MediaItemExternalGoToMenu: View {
-  let model: MediaItemModel
-  @Environment(\.openURL) private var openURL
-
-  var body: some View {
-    let links = Self.links(for: model)
-    if !links.isEmpty {
-      Menu {
-        ForEach(links) { link in
-          Button(link.name) { openURL(link.url) }
-        }
-      } label: {
-        Label("Go To", systemImage: "arrow.up.forward")
-      }
-    }
-  }
-
-  private static func links(for model: MediaItemModel) -> [SeasonLinks.Link] {
-    let item = model.hero.mediaItem
-    var links = TitleLinks.links(metadata: model.hero.externalMetadata,
-                                 // The stand-in has no seasons: its kind is the TMDB one (Shakedown went to /movie/, 404).
-                                 isSeries: model.external?.isSeries ?? item.isEpisodic, imdbID: item.imdb)
-    if !links.contains(where: { $0.name == "TMDB" }), let url = model.external?.tmdbPageURL {
-      links.insert(SeasonLinks.Link(name: "TMDB", url: url), at: 0)
-    }
-    links += (model.extras.concertMusic?.links ?? []).map { SeasonLinks.Link(name: $0.name, url: $0.url) }
-    return links
-  }
-}
-#endif

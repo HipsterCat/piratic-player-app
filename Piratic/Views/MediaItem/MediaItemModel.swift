@@ -5286,18 +5286,13 @@ final class MediaItemModel: PlaybackTitle {
   /// The sources a download can come from besides Кинопаб, as far as the page knows them.
   var downloadSources: [String] { FeatureFlags.downloadsEnabled ? resolver.downloadSources : [] }
 
-  /// Where Download takes from without a pick: the source the viewer watches the title in, as
-  /// Play does; on a page without Кинопаб, else the first there is. Nil is Кинопаб.
+  /// Where Download takes from, never asked beforehand (Sasha, 2026-12-27): the source the
+  /// viewer watches the title in, as Play does; on a page without Кинопаб, else the first
+  /// there is. Nil is Кинопаб.
   private var defaultDownloadSource: String? {
     let sources = downloadSources
     if let last = VersionSourceMemory.last(for: mediaItemId), sources.contains(last) { return last }
     return isExternal ? sources.first : nil
-  }
-
-  /// What a press on Download takes from when `picked` came from a menu or not.
-  private func otherSource(_ picked: String?) -> String? {
-    let source = picked ?? defaultDownloadSource
-    return source == VersionSourceMemory.kinoPub ? nil : source
   }
 
   /// The seasons the download sheet lists: Кинопаб's; for a series it does not have, the
@@ -5377,12 +5372,12 @@ final class MediaItemModel: PlaybackTitle {
 
   /// Start the current title / episode at the best available file. The circle spins
   /// from the press until the transfer is running, and a toast says it has started.
-  func startCurrentDownload(from picked: String? = nil) {
+  func startCurrentDownload() {
 #if os(tvOS)
     return
 #else
     guard FeatureFlags.downloadsEnabled, !isPreparingDownload else { return }
-    if let source = otherSource(picked) {
+    if let source = defaultDownloadSource {
       let target = mediaItem.primaryEpisode
       guard target != nil || !mediaItem.isSeriesTitle else { return }
       let meta = sourceMeta(from: source, target?.episode, in: target?.season)
@@ -5440,9 +5435,9 @@ final class MediaItemModel: PlaybackTitle {
 
   /// The download sheet's per-episode button: this one episode, at the best file. Its
   /// button spins until the transfer is running.
-  func downloadEpisode(_ episode: Episode, in season: Season, from picked: String? = nil) {
+  func downloadEpisode(_ episode: Episode, in season: Season) {
 #if !os(tvOS)
-    if let source = otherSource(picked) {
+    if let source = defaultDownloadSource {
       let meta = sourceMeta(from: source, episode, in: season)
       runUserAction { await $0.startFromSource([meta]) }
       return
@@ -5509,8 +5504,8 @@ final class MediaItemModel: PlaybackTitle {
   }
 #endif
 
-  func downloadSeason(_ season: Season, from picked: String? = nil) {
-    if let source = otherSource(picked) { return downloadSeasons([season], from: source) }
+  func downloadSeason(_ season: Season) {
+    if let source = defaultDownloadSource { return downloadSeasons([season], from: source) }
     guard !isExternal else { return }
     startSeasonDownload(
       mediaId: mediaItemId,
@@ -5545,7 +5540,7 @@ final class MediaItemModel: PlaybackTitle {
   func downloadAllEpisodes() {
     let seasons = downloadSeasons
     guard !seasons.isEmpty else { return }
-    if let source = otherSource(nil) { return downloadSeasons(seasons, from: source) }
+    if let source = defaultDownloadSource { return downloadSeasons(seasons, from: source) }
     startSeasonsDownload(mediaId: mediaItemId, seriesTitle: mediaItem.localizedTitle,
                          seasons: seasons, quality: nil)
   }
