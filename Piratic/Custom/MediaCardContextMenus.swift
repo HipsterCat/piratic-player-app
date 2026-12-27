@@ -61,13 +61,23 @@ enum MediaCardContextMenus {
 #endif
   }
 
+  /// A film's row and an episode's have the bare checkmark; on Apple TV a series' does too
+  /// (Sasha, 2026-12-27).
+  private static var watchedMenuGlyph: String {
+#if os(tvOS)
+    "checkmark"
+#else
+    "checkmark.circle"
+#endif
+  }
+
 #if os(tvOS)
   /// «Продолжить» on Apple TV: one list without dividers, most likely first (Sasha,
   /// 2026-12-27). No folders: the title page's Bookmarks button and «…» have them.
   /// The admin's rows stay at the end.
   private static func continueWatchingOrder(_ entries: [MediaCardContextEntry]) -> [MediaCardContextEntry] {
-    let order = [["go-to-title"], [watchedMenuID, "toggle-watched"], [MediaCardContextEntry.quickBookmarkID],
-                 ["toggle-watchlist"], ["hide"]]
+    let order = [["go-to-title"], [watchedMenuID, "toggle-watched"], ["hide"], ["toggle-watchlist"],
+                 [MediaCardContextEntry.quickBookmarkID]]
     let leading = order.compactMap { ids in entries.first { ids.contains($0.id) } }
     let taken = Set(order.joined() + [bookmarksMenuID])
     return leading + entries.filter { !taken.contains($0.id) }
@@ -265,7 +275,7 @@ enum MediaCardContextMenus {
       entries.append(.submenu(
         id: watchedMenuID,
         title: "MediaAction_MarkWatchedMenu".localized,
-        systemImage: "checkmark.circle",
+        systemImage: watchedMenuGlyph,
         children: [
           MediaCardContextAction(
             id: "mark-episode-watched",
@@ -350,7 +360,7 @@ enum MediaCardContextMenus {
     // MARK: Destructive / CW
     if let onHide, surface != .episodeRail {
 #if os(tvOS)
-      let title = "Menu_HideFromHere".localized
+      let title = "Menu_RemoveFromQueue".localized
       let systemImage = "minus.circle"
 #else
       let title = String(localized: "Remove from Continue Watching")
