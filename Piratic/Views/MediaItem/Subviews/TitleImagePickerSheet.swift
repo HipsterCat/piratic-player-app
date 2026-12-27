@@ -100,9 +100,12 @@ struct TitleImagePickerSheet: View {
                 Text("Cover").tag(WorkerImageAdminKind.cover)
                 Text("Backdrop").tag(WorkerImageAdminKind.backdrop)
               }
+#if os(tvOS)
+              // No switches over a window on Apple TV (Sasha, 2026-12-27).
+              .pickerStyle(.menu)
+#else
               .pickerStyle(.segmented)
               .labelsHidden()
-#if !os(tvOS)
               .fixedSize()
 #endif
               Spacer(minLength: 0)

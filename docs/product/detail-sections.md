@@ -399,8 +399,8 @@ start of a comment's last line, the votes at its end. The header opens the whole
 
 ## A season's Info (Sasha, 2026-12-25)
 
-A season opens in the same tabbed popup as an episode («думал это будет шитом как и все»), never on
-a page of its own: the page of 2026-12-23 is gone. All platforms.
+A season opens in the same popup as an episode («думал это будет шитом как и все»), never on
+a page of its own: the page of 2026-12-23 is gone. All platforms (no tabs on tvOS, see below).
 
 - Reached by «Подробности» of a season (card, pill, «…», the episode list) and by pressing the pill
   of one season Кинопаб lacks or that is only announced.
@@ -413,6 +413,15 @@ a page of its own: the page of 2026-12-23 is gone. All platforms.
 - The season's release day is its first episode's as the card has it, not TMDB's network day.
 - An announced season lists the dated episodes TMDB has, or none.
 - `-PIRATICOpenSeason 2` with `-PIRATICOpenTMDB "tv/108545:2024:3 Body Problem"` opens it.
+
+## Info popups on Apple TV (Sasha, 2026-12-27)
+
+- **One heading**: the popup of a film or a series starts with its name, with no «Информация» over it.
+- **No switches at the top.** The popup shows what was opened. An episode's ends with the series'
+  plot, because the hero opens the episode's while it shows the episode's words; a season's Info is
+  in its card's menu. iPhone, iPad and Mac keep «Сериал | Сезон | Серия».
+- **Frames and season posters take focus** and open the page's full-screen gallery; Menu comes back
+  to the one that opened it.
 
 ## Tabbed popups on Mac
 
