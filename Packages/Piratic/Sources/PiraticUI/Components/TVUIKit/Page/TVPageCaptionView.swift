@@ -241,6 +241,9 @@ final class TVPageMarqueeLine: UIView {
   private let label = UILabel()
   /// The same string again, one gap behind `label`, so the run can loop.
   private let echo = UILabel()
+  /// Holds both and always clips, at the slack a fitting text may use. Its bounds start where
+  /// the slack does, so the two labels keep the line's own coordinates.
+  private let textWindow = UIView()
 
   var text: String? {
     get { label.text }
@@ -260,15 +263,15 @@ final class TVPageMarqueeLine: UIView {
     }
   }
 
-  /// The next text comes in as a cross-fade. On the line, not on the label: a line that ran is
-  /// as wide as its text, and the label's picture of it, uncut once a shorter text fits, lay
-  /// over the next card's name (Continue Watching, 2026-12-27). The line keeps its size and
-  /// place in the caption, which is what moves.
+  /// The next text comes in as a cross-fade. On `textWindow`, not on the label: a line that ran is
+  /// as wide as its text, and the outgoing picture of it is drawn under the clipping of the
+  /// *new* text. The line lifts its own once a text fits, so the old one lay over the next
+  /// card's name (Continue Watching, tvOS 27.3, 2026-12-27).
   func fadeNextText() {
     let fade = CATransition()
     fade.type = .fade
     fade.duration = 0.2
-    layer.add(fade, forKey: "contents.fade")
+    textWindow.layer.add(fade, forKey: "contents.fade")
   }
 
   var font: UIFont {
@@ -306,14 +309,18 @@ final class TVPageMarqueeLine: UIView {
     echo.lineBreakMode = .byClipping
     echo.adjustsFontForContentSizeCategory = true
     echo.isHidden = true
-    addSubview(label)
-    addSubview(echo)
+    textWindow.clipsToBounds = true
+    addSubview(textWindow)
+    textWindow.addSubview(label)
+    textWindow.addSubview(echo)
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    textWindow.bounds = CGRect(x: -sideBleed, y: 0, width: bounds.width + sideBleed * 2, height: bounds.height)
+    textWindow.center = CGPoint(x: bounds.midX, y: bounds.midY)
     // While it scrolls the two copies own their frames.
     if !isScrolling { layoutAtRest() }
     restFade.frame = bounds
