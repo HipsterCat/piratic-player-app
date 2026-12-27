@@ -70,6 +70,46 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertTrue(add.hasFocus, "Menu out of the kinds: \(focused)")
   }
 
+  /// «Моё»'s own list: under the sidebar its rows are lower and its first one stands clear of the
+  /// menu's button; under the top bar it is the system's list as before (Sasha, 2026-12-27).
+  func testLibraryListIsSmallerUnderTheSidebar() throws {
+    var heights: [String: CGFloat] = [:]
+    for style in ["tabBar", "sidebar"] {
+      launch(["-PIRATICLibraryFixture", "YES", "-PIRATICFixtureInTabs", "YES"], style: style)
+      let page = app.collectionViews["piratic.page.library"]
+      XCTAssertTrue(page.waitForExistence(timeout: 30), "\(style): no Library")
+      pause(3)
+      let rows = app.cells.matching(NSPredicate(format: "identifier BEGINSWITH %@", "piratic.library.section."))
+      XCTAssertGreaterThan(rows.count, 2, "\(style): no list")
+      shoot("\(style)-library-0-open")
+      // The menu open at launch closes by itself (see `walk`).
+      if style == "sidebar" {
+        for _ in 0..<12 where focusedID(in: app) == nil { pause(1) }
+      }
+      for _ in 0..<4 where focusedID(in: app) == nil { press(style == "sidebar" ? .select : .down, 1.5) }
+      if focusedID(in: app)?.hasPrefix("piratic.library.section.") != true { press(.right, 1.5) }
+      shoot("\(style)-library-1-page")
+      for _ in 0..<8 where focusedID(in: app)?.hasPrefix("piratic.library.section.") != true { press(.left, 1) }
+      XCTAssertTrue(focusedID(in: app)?.hasPrefix("piratic.library.section.") == true, "\(style): focus on \(focused)")
+      shoot("\(style)-library-2-list")
+      press(.down, 1.5)
+      shoot("\(style)-library-3-second")
+      for row in rows.allElementsBoundByIndex { print("LIBRARY-ROW \(style) «\(row.label)» \(row.frame)") }
+      for text in app.staticTexts.allElementsBoundByIndex.prefix(24) { print("LIBRARY-TEXT \(style) «\(text.label)» \(text.frame)") }
+      for chip in page.buttons.allElementsBoundByIndex { print("LIBRARY-CHIP \(style) \(chip.identifier) \(chip.frame)") }
+      let resting = rows.allElementsBoundByIndex.filter { !$0.hasFocus }
+      heights[style] = resting.first?.frame.height
+      let type = page.buttons["piratic.chip.type"]
+      XCTAssertTrue(type.exists, "\(style): no Type button")
+      XCTAssertEqual(rows.firstMatch.frame.midY, type.frame.midY, accuracy: 6, "\(style): the list is not level with the header")
+      if style == "sidebar" {
+        XCTAssertGreaterThanOrEqual(rows.firstMatch.frame.minY, menuBottom + 20, "the first row touches the menu")
+      }
+      app.terminate()
+    }
+    XCTAssertLessThan(try XCTUnwrap(heights["sidebar"]), try XCTUnwrap(heights["tabBar"]))
+  }
+
   /// Home, Series and Movies stand as far from the screen's sides under the sidebar as under
   /// the top bar: once 80 pt, not twice (Sasha, 2026-12-27). A guest on real data.
   func testHomeSeriesAndMoviesKeepOneSideMargin() throws {
