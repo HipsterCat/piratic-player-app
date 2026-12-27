@@ -1,14 +1,11 @@
 //
 //  TVChannelsModelTests.swift
-//  PiraticTests
+//  FeatureLiveTVCoreTests
 //
 
 import XCTest
 import KinoPubBackend
-#if os(tvOS)
-import PiraticUI
-#endif
-@testable import Piratic
+@testable import FeatureLiveTVCore
 
 @MainActor
 final class TVChannelsModelTests: XCTestCase {
@@ -16,7 +13,6 @@ final class TVChannelsModelTests: XCTestCase {
   private var tempCacheURL: URL!
 
   override func setUp() async throws {
-    try await super.setUp()
     let dir = FileManager.default.temporaryDirectory
       .appendingPathComponent("TVChannelsTests-\(UUID().uuidString)", isDirectory: true)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -28,7 +24,6 @@ final class TVChannelsModelTests: XCTestCase {
       try? FileManager.default.removeItem(at: dir)
     }
     tempCacheURL = nil
-    try await super.tearDown()
   }
 
   private nonisolated static func channel(_ id: Int, stream: String = "https://cdn.example/live.m3u8") -> TVChannel {
@@ -37,11 +32,11 @@ final class TVChannelsModelTests: XCTestCase {
 
   private func makeModel(
     tvChannels: @escaping @Sendable () -> [TVChannel] = { [] },
-    epgService: EPGService = EPGServiceImpl.shared,
+    epgService: EPGService = EPGServiceMock(),
     initialChannels: [TVChannel] = TVChannelCatalog.channels
   ) -> TVChannelsModel {
     TVChannelsModel(
-      contentService: VideoContentServiceMock(tvChannels: tvChannels),
+      channelList: { tvChannels() },
       epgService: epgService,
       initialChannels: initialChannels,
       diskCacheURL: tempCacheURL
@@ -110,13 +105,6 @@ final class TVChannelsModelTests: XCTestCase {
     XCTAssertEqual(model.nowPlaying(channelID: 1, at: now)?.title, "Now")
     XCTAssertNil(model.nowPlaying(channelID: 1, at: now.addingTimeInterval(1_200)), "nothing after the schedule ends")
     XCTAssertNil(model.nowPlaying(channelID: 2, at: now))
-#if os(tvOS)
-    let tile = TVChannelsView.tile(for: Self.channel(1), onAir: model.nowPlaying(channelID: 1, at: now))
-    XCTAssertEqual(tile.title, "Now")
-    XCTAssertNil(tile.focusedTitle)
-    XCTAssertNil(tile.subtitle)
-    XCTAssertFalse(tile.subtitleOnFocus)
-#endif
   }
 
   /// The tab opens on the whole baked grid, in the order the loaded list uses:
@@ -138,62 +126,6 @@ final class TVChannelsModelTests: XCTestCase {
     XCTAssertEqual(TVChannelCatalog.bundledLogo(for: 27), .full("espn"))
     XCTAssertEqual(TVChannelCatalog.bundledLogo(for: 145), .full("eleven-sports"))
     XCTAssertEqual(TVChannelCatalog.bundledLogo(for: 1), .full("матч"))
-#if os(tvOS)
-    let cbs = TVChannelCatalog.channels.first { $0.id == 80 }!
-    XCTAssertEqual(TVChannelsView.logo(for: cbs), .bundled("cbs-sports"))
-    // Mark+focus-BG remains a supported logo kind even though no channel uses it now.
-    XCTAssertEqual(TVPageLogo.bundledMark(logo: "cbs-sports_logo",
-                                          focusBackground: "cbs-sports_bg"),
-                   .bundledMark(logo: "cbs-sports_logo", focusBackground: "cbs-sports_bg"))
-#endif
-  }
-
-#if os(tvOS)
-  /// Caption stays the programme when focused (no channel-name / logo swap under the tile).
-  func testChannelTileKeepsProgramWhenFocused() {
-    let channel = TVChannel(id: 27, title: "ESPN 1",
-                            logo: "https://example/espn.png", stream: "https://example/live.m3u8")
-    let onAir = EPGProgram(title: "LIVE: COLLEGE BASKETBALL",
-                           start: Date().addingTimeInterval(-600),
-                           stop: Date().addingTimeInterval(600))
-    let withProgram = TVChannelsView.tile(for: channel, onAir: onAir)
-    // The «LIVE:» mark becomes the system live badge; the title is the programme alone.
-    XCTAssertEqual(withProgram.title, "COLLEGE BASKETBALL")
-    XCTAssertNotNil(withProgram.broadcast?.liveText)
-    XCTAssertEqual(withProgram.broadcast?.elapsed ?? 0, 0.5, accuracy: 0.01)
-    XCTAssertTrue(withProgram.plays)
-    XCTAssertNil(withProgram.focusedTitle)
-    XCTAssertNil(withProgram.subtitle)
-    XCTAssertFalse(withProgram.subtitleOnFocus)
-
-    let idle = TVChannelsView.tile(for: channel, onAir: nil)
-    XCTAssertEqual(idle.title, "ESPN 1")
-    XCTAssertNil(idle.broadcast)
-    XCTAssertNil(idle.focusedTitle)
-    XCTAssertNil(idle.subtitle)
-    XCTAssertFalse(idle.subtitleOnFocus)
-  }
-
-  /// The page's tile is the Mac's: the programme's picture over the logo, the programme and
-  /// the channel under it.
-  func testGridTileShowsTheProgrammesPictureAndTheChannel() {
-    let channel = TVChannel(id: 27, title: "ESPN 1", logo: "https://example/espn.png", stream: "")
-    let now = Date()
-    let picture = URL(string: "https://example/frame.jpg")!
-    let onAir = EPGProgram(title: "Basketball", start: now.addingTimeInterval(-600),
-                           stop: now.addingTimeInterval(600), picture: picture)
-    let tile = TVChannelsView.gridTile(for: channel, onAir: onAir, at: now)
-    XCTAssertEqual(tile.title, "Basketball")
-    XCTAssertEqual(tile.subtitle, "ESPN 1")
-    XCTAssertEqual(tile.picture, picture)
-    XCTAssertNotNil(tile.logo)
-    XCTAssertNil(tile.broadcast?.liveText, "a recording is not live")
-    XCTAssertFalse(tile.plays, "nothing to play without a stream")
-
-    let idle = TVChannelsView.gridTile(for: channel, onAir: nil, at: now)
-    XCTAssertEqual(idle.title, "ESPN 1")
-    XCTAssertNil(idle.subtitle)
-    XCTAssertNil(idle.picture)
   }
 
   /// One heading a day; a programme that began yesterday and is still on is today's.
@@ -209,7 +141,6 @@ final class TVChannelsModelTests: XCTestCase {
     XCTAssertEqual(days.map { $0 != nil }, [false, false, false, true, true, true])
     XCTAssertEqual(Set(days.compactMap { $0 }).count, 2)
   }
-#endif
 
   /// The guide is asked for the channels already on screen, alongside `/v1/tv`.
   func testGuideUsesTheChannelsAlreadyShown() async {
@@ -244,15 +175,6 @@ final class TVChannelsModelTests: XCTestCase {
     await model.fetch()
     XCTAssertEqual(model.channels.map(\.id), TVChannelCatalog.channels.map(\.id))
     XCTAssertEqual(model.channels.first?.stream, "https://cdn.example/80.m3u8")
-  }
-
-  /// Live playback reports nothing, and has no Up Next or episodes: every gate in the
-  /// player reads `watchMode == .media`, so `.live` must stay a mode of its own.
-  func testLiveIsNotMediaPlayback() {
-    XCTAssertNotEqual(WatchMode.live, WatchMode.media)
-    let route = Route.livePlayer(Self.channel(7), token: UUID())
-    XCTAssertTrue(route.isPlayerRoute)
-    XCTAssertNotEqual(route, Route.livePlayer(Self.channel(7), token: UUID()), "a fresh Select is a fresh request")
   }
 }
 

@@ -10,6 +10,7 @@
 //  password or Quick Connect, Emby with name + password.
 //
 
+import FeatureLiveTVCore
 import SwiftUI
 import PiraticUI
 

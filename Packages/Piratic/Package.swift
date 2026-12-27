@@ -29,6 +29,7 @@ let package = Package(
     .library(name: "CoreModels", targets: ["CoreModels"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
+    .library(name: "FeatureLiveTVCore", targets: ["FeatureLiveTVCore"]),
     .library(name: "PiraticUI", targets: ["PiraticUI"])
   ],
   dependencies: [
@@ -82,6 +83,13 @@ let package = Package(
       dependencies: ["CoreModels", "KinoPubBackend", "PiraticMedia"],
       resources: [.copy("Fixtures")]),
 
+    // MARK: Features
+
+    /// **Live TV without its views**: the channel list and its order, the guide (the worker's,
+    /// a playlist's XMLTV), M3U playlists, the broadcasts Home shows.
+    .target(name: "FeatureLiveTVCore", dependencies: ["KinoPubBackend", "PiraticLogging"]),
+    .testTarget(name: "FeatureLiveTVCoreTests", dependencies: ["FeatureLiveTVCore", "KinoPubBackend"]),
+
     // MARK: UI
 
     .target(
@@ -134,7 +142,8 @@ for target in package.targets {
 }
 package.targets += stubs.map { stub in
   .target(name: stub,
-          dependencies: stub == "CryptoKit" ? [.product(name: "Crypto", package: "swift-crypto")] : [],
+          dependencies: stub == "CryptoKit" ? [.product(name: "Crypto", package: "swift-crypto")]
+            : stub == "FoundationGaps" ? ["Compression"] : [],
           path: "Linux/\(stub)",
           linkerSettings: stub == "Compression" ? [.linkedLibrary("z")] : [])
 }

@@ -15,6 +15,7 @@
 //  Plex JSON is loose (numbers as strings and back), so it is read as plain dictionaries.
 //
 
+import FeatureLiveTVCore
 import Foundation
 
 struct PlexServerClient: Sendable {

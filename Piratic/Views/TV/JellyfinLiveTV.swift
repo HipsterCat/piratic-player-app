@@ -15,6 +15,7 @@
 //  the HLS `TranscodingUrl` (or a direct HLS path). The token never leaves the server's host.
 //
 
+import FeatureLiveTVCore
 import Foundation
 
 struct JellyfinClient: Sendable {

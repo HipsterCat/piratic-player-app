@@ -4,6 +4,7 @@
 //
 
 #if os(tvOS)
+import FeatureLiveTVCore
 import SwiftUI
 import UIKit
 import PiraticUI

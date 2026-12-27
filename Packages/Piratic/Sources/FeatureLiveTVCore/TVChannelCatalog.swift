@@ -1,6 +1,6 @@
 //
 //  TVChannelCatalog.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  The whole channel grid, in the order `/v1/tv` paints it: title order, Latin names
 //  first. Fifty-one channels — the list checked on 2026-10-17, which is still what the
@@ -16,7 +16,7 @@
 import Foundation
 import KinoPubBackend
 
-enum TVChannelCatalog {
+public enum TVChannelCatalog {
   struct Entry {
     let id: Int
     let title: String
@@ -26,7 +26,7 @@ enum TVChannelCatalog {
   }
 
   /// Bundled channel artwork in `Packages/Piratic/Sources/PiraticUI/.../Media.xcassets/tv`.
-  enum BundledLogo: Equatable, Sendable {
+  public enum BundledLogo: Equatable, Sendable {
     /// Single imageset — mark and plate already one picture.
     case full(String)
     /// Logo mark always; focus background only while the tile is focused.
@@ -149,7 +149,7 @@ enum TVChannelCatalog {
 
   /// Display copies: a name, a plate and a logo URL, no stream yet. Select waits for
   /// `/v1/tv`, whose link carries the playback token.
-  static var channels: [TVChannel] {
+  public static var channels: [TVChannel] {
     entries.map { entry in
       TVChannel(id: entry.id, title: entry.title, name: entry.logoName,
                 logo: logoBase + entry.logoName + ".png", stream: "")
@@ -166,12 +166,12 @@ enum TVChannelCatalog {
   }
 
   /// `RRGGBB` of the logo's plate, or nil for a channel outside this list.
-  static func plateHex(for id: Int) -> UInt32? {
+  public static func plateHex(for id: Int) -> UInt32? {
     entries.first { $0.id == id }?.plate
   }
 
   /// Bundled artwork for `id`, when the asset catalog has one.
-  static func bundledLogo(for id: Int) -> BundledLogo? {
+  public static func bundledLogo(for id: Int) -> BundledLogo? {
     bundledLogos[id]
   }
 }

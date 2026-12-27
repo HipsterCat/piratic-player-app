@@ -1,6 +1,6 @@
 //
 //  EPGServiceImpl.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  The guide of kino.pub's live channels, all of them in one answer from our worker
 //  (`/v1/epg/kinopub`, piratic-watch `src/epgguide.js`). The worker reads the guides
@@ -18,8 +18,10 @@ import KinoPubBackend
 import PiraticLogging
 import OSLog
 
-actor EPGServiceImpl: EPGService {
-  static let shared = EPGServiceImpl()
+public actor EPGServiceImpl: EPGService {
+  /// The guide of the viewer's own channels (a playlist's XMLTV, a Plex or Jellyfin guide),
+  /// by channel id. Whoever keeps those sources answers.
+  public typealias OwnSchedules = @Sendable ([Int]) async -> [Int: [EPGProgram]]
 
   /// How long the guide is served before it is asked for again.
   static let freshness: TimeInterval = 3600
@@ -32,6 +34,7 @@ actor EPGServiceImpl: EPGService {
   static let guideURL = URL(string: "https://api.piratic.app/v1/epg/kinopub")!
 
   private let session: URLSession
+  private let ownSchedules: OwnSchedules
   private let cacheURL: URL?
   private var kept: Cached?
   private var hasReadDisk = false
@@ -46,31 +49,31 @@ actor EPGServiceImpl: EPGService {
     var events: [TVEvent]?
   }
 
-  init(session: URLSession = .shared,
-       cacheDirectory: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-         .appendingPathComponent("EPG", isDirectory: true)) {
+  public init(session: URLSession = .shared,
+              cacheDirectory: URL? = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("EPG", isDirectory: true),
+              ownSchedules: @escaping OwnSchedules = { _ in [:] }) {
     self.session = session
+    self.ownSchedules = ownSchedules
     self.cacheURL = cacheDirectory?.appendingPathComponent("kinopub-guide.json")
   }
 
-  func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]] {
+  public func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]] {
     var result: [Int: [EPGProgram]] = [:]
     let ids = channels.map(\.id)
     if ids.contains(where: { $0 >= 0 }) {
       let all = await guide()?.schedules ?? [:]
       for id in ids { result[id] = all[id] }
     }
-    // The viewer's own channels (a playlist's XMLTV, a Plex or Jellyfin guide) are read by
-    // `TVSourceStore` with their sources; their ids are negative, never in the worker's guide.
+    // The viewer's own channels have negative ids, never in the worker's guide.
     let own = ids.filter { $0 < 0 }
     if !own.isEmpty {
-      let guides = await MainActor.run { TVSourceStore.shared.schedules(for: own) }
-      result.merge(guides) { _, new in new }
+      result.merge(await ownSchedules(own)) { _, new in new }
     }
     return result
   }
 
-  func events() async -> [TVEvent] {
+  public func events() async -> [TVEvent] {
     let kept = await guide()
     if let events = kept?.events { return events }
     return await startRefresh().value?.events ?? []

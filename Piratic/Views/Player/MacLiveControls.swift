@@ -16,6 +16,7 @@
 //
 
 #if os(macOS)
+import FeatureLiveTVCore
 import AppKit
 import AVKit
 import Combine

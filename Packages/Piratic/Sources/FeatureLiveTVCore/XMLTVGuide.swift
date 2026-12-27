@@ -1,6 +1,6 @@
 //
 //  XMLTVGuide.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  The schedule a viewer's own playlist comes with: an XMLTV file (`<channel>` then
 //  `<programme start stop channel>`), often gzipped and tens of megabytes. It is downloaded
@@ -14,20 +14,26 @@ import Foundation
 import PiraticLogging
 import OSLog
 
-enum XMLTVGuide {
+public enum XMLTVGuide {
   /// One playlist channel to find in the guide: its `tvg-id`, and the names it may go by.
-  struct Wanted: Sendable {
+  public struct Wanted: Sendable {
     let channelID: Int
     let guideID: String?
     let names: [String]
+
+    public init(channelID: Int, guideID: String?, names: [String]) {
+      self.channelID = channelID
+      self.guideID = guideID
+      self.names = names
+    }
   }
 
   /// How far back and ahead programmes are kept.
-  static let window: (before: TimeInterval, after: TimeInterval) = (6 * 3600, 36 * 3600)
+  public static let window: (before: TimeInterval, after: TimeInterval) = (6 * 3600, 36 * 3600)
 
   /// Downloads `url` and returns each wanted channel's programmes, by `Wanted.channelID`,
   /// in start order.
-  static func schedules(from url: URL, for wanted: [Wanted], now: Date = Date()) async throws -> [Int: [EPGProgram]] {
+  public static func schedules(from url: URL, for wanted: [Wanted], now: Date = Date()) async throws -> [Int: [EPGProgram]] {
     var request = URLRequest(url: url)
     request.timeoutInterval = 60
     let activity = NetworkActivity.begin(request)
@@ -246,7 +252,7 @@ enum XMLTVGuide {
     let out = file.deletingLastPathComponent()
       .appendingPathComponent(UUID().uuidString)
       .appendingPathExtension("xml")
-    FileManager.default.createFile(atPath: out.path, contents: nil)
+    _ = FileManager.default.createFile(atPath: out.path, contents: nil)
     let writer = try FileHandle(forWritingTo: out)
     defer { try? writer.close() }
     // Apple's `.zlib` is raw deflate: the gzip header is skipped above; the 8-byte trailer

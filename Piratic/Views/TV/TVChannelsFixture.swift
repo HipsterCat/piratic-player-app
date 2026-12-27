@@ -4,6 +4,7 @@
 //
 
 #if DEBUG && os(tvOS)
+import FeatureLiveTVCore
 import SwiftUI
 import PiraticUI
 import KinoPubBackend

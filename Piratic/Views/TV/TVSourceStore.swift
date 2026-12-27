@@ -20,6 +20,7 @@
 //  cached under Caches for the first frame.
 //
 
+import FeatureLiveTVCore
 import Foundation
 import KinoPubBackend
 import Observation

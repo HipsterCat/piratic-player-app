@@ -1,15 +1,15 @@
 //
 //  EPGService.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  The schedule of kino.pub's live channels. `/v1/tv` sends none (`current` / `playlist` are
-//  empty), so it comes from an guides our worker collects.
+//  empty), so it comes from the guides our worker collects.
 //
 
 import Foundation
 import KinoPubBackend
 
-protocol EPGService: Sendable {
+public protocol EPGService: Sendable {
   /// Each channel's schedule around now, keyed by `TVChannel.id`, in start order. A channel the
   /// guide does not carry, or could not be fetched, is simply absent: the grid shows it without.
   func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]]
@@ -18,14 +18,18 @@ protocol EPGService: Sendable {
 }
 
 extension EPGService {
-  func events() async -> [TVEvent] { [] }
+  public func events() async -> [TVEvent] { [] }
 }
 
 /// Answers with what it is given — previews, fixtures, tests.
-struct EPGServiceMock: EPGService {
-  var schedules: @Sendable ([TVChannel]) -> [Int: [EPGProgram]] = { _ in [:] }
+public struct EPGServiceMock: EPGService {
+  private let answer: @Sendable ([TVChannel]) -> [Int: [EPGProgram]]
 
-  func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]] {
-    schedules(channels)
+  public init(schedules: @escaping @Sendable ([TVChannel]) -> [Int: [EPGProgram]] = { _ in [:] }) {
+    answer = schedules
+  }
+
+  public func schedules(for channels: [TVChannel]) async -> [Int: [EPGProgram]] {
+    answer(channels)
   }
 }
