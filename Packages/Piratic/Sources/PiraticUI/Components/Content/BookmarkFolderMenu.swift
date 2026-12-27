@@ -4,8 +4,9 @@
 //
 //  «Сохранить в папку…»: the one list of bookmark folders behind the Home banner's and the
 //  title page's Bookmarks, their «…» and every card menu (Sasha, 2026-12-27: «везде одинаково
-//  писать и делать»). Each row has a symbol, so the names keep one line whether or not any
-//  folder is checked. No heading: the row or the button that opened it already says what it is.
+//  писать и делать»). The folders are names alone («закладки не папки внутри же»), and a line
+//  parts them from New Folder. No heading: the row or the button that opened it already says
+//  what it is.
 //
 
 import SwiftUI
@@ -16,12 +17,11 @@ import UIKit
 public enum BookmarkFolderMenu {
   /// The row that opens the folders.
   public static let saveGlyph = "bookmark"
-  public static let folderGlyph = "folder"
   public static let newFolderGlyph = "plus.circle"
 
   public static func folder(id: Int, title: String, isOn: Bool,
                             toggle: @escaping () -> Void) -> MediaCardContextAction {
-    MediaCardContextAction(id: "bookmark-folder-\(id)", title: title, systemImage: folderGlyph,
+    MediaCardContextAction(id: "bookmark-folder-\(id)", title: title, systemImage: nil,
                            isSelection: true, isOn: isOn, handler: toggle)
   }
 
@@ -48,13 +48,13 @@ public struct BookmarkFolderMenuRows: View {
     }
     ForEach(folders) { folder in
       Toggle(isOn: Binding(get: { folder.isOn }, set: { _ in folder.handler() })) {
-        Label(folder.title, systemImage: folder.systemImage)
+        folder.label
       }
     }
-    .labelStyle(.titleAndIcon)
+    if !footer.isEmpty { Divider() }
     ForEach(footer) { item in
       Button(action: item.handler) {
-        Label(item.title, systemImage: item.systemImage)
+        item.label
       }
     }
     .labelStyle(.titleAndIcon)
@@ -65,6 +65,30 @@ public struct BookmarkFolderMenuRows: View {
 public extension BookmarkFolderMenu {
   /// The words in place of folders: never enabled, unlike the rows `elements` holds back.
   @MainActor static let emptyRow = UIAction.Identifier("no-bookmark-folders")
+
+  /// The system makes room for its checkmark only while some row has one, so the first folder
+  /// checked in an open menu pushed every name aside. There the checkmark is the row's image,
+  /// and an unchecked row has the same one unseen. VoiceOver reads the system's state, so with
+  /// it on the rows keep that.
+  @MainActor
+  private static func setCheck(_ isOn: Bool, on row: UIAction, drawn: Bool) {
+    guard drawn else {
+      row.state = isOn ? .on : .off
+      return
+    }
+    let mark = UIImage(systemName: "checkmark")
+    row.image = isOn ? mark : mark?.withTintColor(.clear, renderingMode: .alwaysOriginal)
+  }
+
+  /// Turns the checkmark of a row in the open menu.
+  @MainActor
+  static func flipCheck(of row: UIAction) {
+    if let image = row.image {
+      setCheck(image.renderingMode == .alwaysOriginal, on: row, drawn: true)
+    } else {
+      setCheck(row.state != .on, on: row, drawn: false)
+    }
+  }
 
   /// The rows, in a UIKit menu.
   /// - Parameters:
@@ -77,32 +101,33 @@ public extension BookmarkFolderMenu {
   static func elements(folders: [MediaCardContextAction], footer: [MediaCardContextAction],
                        emptyText: String?, opensUpward: Bool = false,
                        flipCheck: ((String) -> Void)? = nil) -> [UIMenuElement] {
-    var rows: [UIMenuElement] = folders.map { folder in
-      UIAction(title: folder.title, image: UIImage(systemName: folder.systemImage),
-               identifier: UIAction.Identifier(folder.id),
-               attributes: flipCheck == nil ? [] : .keepsMenuPresented,
-               state: folder.isOn ? .on : .off) { _ in
+    let drawsCheck = flipCheck != nil && !UIAccessibility.isVoiceOverRunning
+    var rows = folders.map { folder in
+      let row = UIAction(title: folder.title, identifier: UIAction.Identifier(folder.id),
+                         attributes: flipCheck == nil ? [] : .keepsMenuPresented) { _ in
         guard let flipCheck else { return TVContextMenuHandoff.afterMenuCloses(folder.handler) }
         folder.handler()
         flipCheck(folder.id)
       }
+      setCheck(folder.isOn, on: row, drawn: drawsCheck)
+      return row
     }
     if rows.isEmpty, let emptyText, !emptyText.isEmpty {
       rows = [UIAction(title: emptyText, identifier: emptyRow, attributes: .disabled) { _ in }]
     }
     // Its alert cannot come up over a menu that is still closing.
-    rows += footer.map { item in
-      UIAction(title: item.title, image: UIImage(systemName: item.systemImage)) { _ in
+    let last = footer.map { item in
+      UIAction(title: item.title, image: item.systemImage.flatMap { UIImage(systemName: $0) }) { _ in
         TVContextMenuHandoff.afterMenuCloses(item.handler)
       }
     }
-    guard opensUpward else { return rows }
+    guard opensUpward else { return TVUIKitContextMenuBuilder.ruled([rows, last]) }
     // The folder next to the button takes focus; `TVPageMenuButton.menuOpensUpward` enables
     // the rest once the menu is open.
     if !folders.isEmpty {
-      for case let row as UIAction in rows.dropFirst() { row.attributes.insert(.disabled) }
+      for row in rows.dropFirst() + last { row.attributes.insert(.disabled) }
     }
-    return rows.reversed()
+    return TVUIKitContextMenuBuilder.ruled([last.reversed(), rows.reversed()])
   }
 }
 #endif

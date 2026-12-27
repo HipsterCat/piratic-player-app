@@ -740,7 +740,7 @@ class TVPageMenuButton: UIButton {
   private static func flippingCheck(_ id: String, in menu: UIMenu) -> UIMenu {
     menu.replacingChildren(menu.children.map { element in
       if let action = element as? UIAction, action.identifier.rawValue == id {
-        action.state = action.state == .on ? .off : .on
+        BookmarkFolderMenu.flipCheck(of: action)
         return action
       }
       if let submenu = element as? UIMenu { return flippingCheck(id, in: submenu) }

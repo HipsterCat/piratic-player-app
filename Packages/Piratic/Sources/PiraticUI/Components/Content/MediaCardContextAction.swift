@@ -22,7 +22,8 @@ public enum MediaCardContextSurface: Sendable {
 public struct MediaCardContextAction: Identifiable {
   public let id: String
   public let title: String
-  public let systemImage: String
+  /// Nil: the row is its name alone (a bookmark folder).
+  public let systemImage: String?
   public let role: ButtonRole?
   /// When true, render as a menu `Toggle` (leading checkmark when on) — bookmark folders.
   public let isSelection: Bool
@@ -42,14 +43,24 @@ public struct MediaCardContextAction: Identifiable {
         Image(nsImage: applicationIcon).renderingMode(.original)
       }
     } else {
-      Label(title, systemImage: systemImage)
+      label
     }
   }
 #endif
 
+  /// The name, after its symbol if it has one.
+  @MainActor @ViewBuilder
+  public var label: some View {
+    if let systemImage {
+      Label(title, systemImage: systemImage)
+    } else {
+      Text(verbatim: title)
+    }
+  }
+
   public init(id: String,
               title: String,
-              systemImage: String,
+              systemImage: String?,
               role: ButtonRole? = nil,
               isSelection: Bool = false,
               isOn: Bool = false,
@@ -69,7 +80,7 @@ public struct MediaCardContextAction: Identifiable {
 /// Flat list with dividers and one-level submenus — enough for Apple-style card menus.
 public enum MediaCardContextEntry: Identifiable {
   case action(MediaCardContextAction)
-  /// `footer` sits below the children (e.g. New Folder).
+  /// `footer` sits below the children, after a line (e.g. New Folder).
   case submenu(id: String,
                title: String,
                systemImage: String,

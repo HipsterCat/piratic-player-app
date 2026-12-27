@@ -1379,7 +1379,9 @@ struct LibraryFixtureRoot: View {
     @Bindable var navigationState = navigationState
     let place = page == .collections ? NavigationTabs.collections : .catalog
     return TabView(selection: $navigationState.selectedTab) {
-      Tab("Home", systemImage: "house", value: NavigationTabs.home) { Color.clear }
+      Tab(value: NavigationTabs.home) { Color.clear } label: {
+        Label("Home".localized, glyph: HomeGlyph.outline)
+      }
       Tab(place == .collections ? "Collections" : "Catalog", systemImage: "square.grid.2x2", value: place) {
         if place == .collections {
           RouteStack(tab: .collections, zoom: true) {

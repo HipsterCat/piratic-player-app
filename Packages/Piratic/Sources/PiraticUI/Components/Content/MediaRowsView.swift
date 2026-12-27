@@ -1179,6 +1179,7 @@ public struct MediaCardContextMenuItems: View {
         ForEach(children) { child in
           contextControl(child)
         }
+        if !children.isEmpty, !footer.isEmpty { Divider() }
         ForEach(footer) { item in
           contextControl(item)
         }
@@ -1219,7 +1220,7 @@ public struct MediaCardContextMenuItems: View {
 #if !os(tvOS)
     if let url = action.shareURL {
       ShareLink(item: url) {
-        Label(action.title, systemImage: action.systemImage)
+        action.label
       }
       .labelStyle(.titleAndIcon)
     } else {
@@ -1237,7 +1238,7 @@ public struct MediaCardContextMenuItems: View {
         get: { action.isOn },
         set: { _ in action.handler() }
       )) {
-        Label(action.title, systemImage: action.systemImage)
+        action.label
       }
       .labelStyle(.titleAndIcon)
     } else {
@@ -1245,7 +1246,7 @@ public struct MediaCardContextMenuItems: View {
 #if os(macOS)
         action.menuLabel
 #else
-        Label(action.title, systemImage: action.systemImage)
+        action.label
 #endif
       }
       .labelStyle(.titleAndIcon)

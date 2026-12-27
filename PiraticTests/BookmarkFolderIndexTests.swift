@@ -73,7 +73,7 @@ final class BookmarkFolderIndexTests: XCTestCase {
   }
 
   private var unsaved: (title: String, systemImage: String) {
-#if os(iOS) || os(visionOS)
+#if !os(macOS)
     ("Menu_Quick_Save".localized, "bookmark")
 #else
     ("Add to Bookmarks".localized, "bookmark")
