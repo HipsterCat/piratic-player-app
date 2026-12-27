@@ -298,6 +298,7 @@ public struct TVPageTile: Identifiable, Hashable {
   public let subtitleOnFocus: Bool
   /// Our badge, in focus and at rest, where the system's shows in focus only: when a
   /// broadcast begins.
+  /// (`isMarked` has its ring: the badge is then only said by VoiceOver.)
   public var badge: String?
   /// A collection's card: the picture is its covers' fan (`TVUIKitCollectionFan`), keyed
   /// by the collection's id, instead of the tint and glyph.
@@ -391,7 +392,7 @@ public extension TVUIKitMediaItem {
               caption: tile.title,
               focusedCaption: tile.focusedTitle,
               detail: tile.subtitle,
-              status: tile.badge.map { .upcoming($0) } ?? .unavailable,
+              status: tile.isMarked ? .unavailable : tile.badge.map { .upcoming($0) } ?? .unavailable,
               artworkFit: tile.logo == nil && tile.picture != nil ? .fill : .letterbox,
               isNowPlaying: isNowPlaying,
               focusGlyph: tile.plays && !isNowPlaying ? .play : nil,

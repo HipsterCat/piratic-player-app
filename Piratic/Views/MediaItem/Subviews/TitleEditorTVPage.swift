@@ -186,12 +186,12 @@ struct TitleEditorTVPage: View {
   private var overviewSections: [TVPageSection] {
     [
       TVPageSection.tiles(id: "title-editor.backdrop", title: nil, columns: 1, flow: .grid, tiles: [slotTile(.backdrop)]),
-      TVPageSection.tiles(id: "title-editor.logos", title: nil, columns: 4, flow: .grid,
+      TVPageSection.tiles(id: "title-editor.logos", title: TitleEditorSection.image(.logo).title, columns: 4, flow: .grid,
                           tiles: TitleImageSlot.pair(.logo).map(slotTile)),
       TVPageSection.strip(id: "title-editor.cards", groups: [
-        TVPageGroup(id: "title-editor.posters", title: nil, columns: 6, cell: .poster,
+        TVPageGroup(id: "title-editor.posters", title: TitleEditorSection.image(.poster).title, columns: 6, cell: .poster,
                     items: TitleImageSlot.pair(.poster).map { .tile(slotTile($0)) }),
-        TVPageGroup(id: "title-editor.covers", title: nil, columns: 5,
+        TVPageGroup(id: "title-editor.covers", title: "Cover".localized, columns: 5,
                     items: TitleImageSlot.pair(.cover).map { .tile(slotTile($0)) }),
       ]),
     ]
@@ -265,7 +265,7 @@ struct TitleEditorTVPage: View {
     }
     var tile = self.tile(id: Self.slotPrefix + slot.id, title: state.title, detail: state.detail, kind: slot.kind,
                          picture: picture, symbol: symbol)
-    tile.heading = model.section == .overview ? slot.name : slot.heading
+    tile.heading = slot.heading
     return tile
   }
 
@@ -283,7 +283,7 @@ struct TitleEditorTVPage: View {
                     symbol: String?) -> TVPageTile {
     // A logo stands whole on its plate; everything else fills its tile.
     var tile = TVPageTile(id: id, title: title, symbol: symbol,
-                          tint: kind == .logo ? UIColor(white: 0.16, alpha: 1) : .darkGray, style: .flat,
+                          tint: UIColor(white: 0.16, alpha: 1), style: .flat,
                           logo: kind == .logo ? picture.map { .remote($0) } : nil,
                           subtitle: detail)
     if kind != .logo { tile.picture = picture }

@@ -190,6 +190,10 @@ struct TitleDetailsForm: View {
               Text(verbatim: TitleImageStack.languageName(language.rawValue)).tag(language)
             }
           }
+#if os(tvOS)
+          // The form's own style opens a page, and a cover has nothing to open it in.
+          .pickerStyle(.menu)
+#endif
         } header: {
           Text("TitleEditor_Texts")
         }

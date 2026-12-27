@@ -110,18 +110,12 @@ struct TitleReportSections: View {
         }
       } else {
         ForEach(model.facts) { row in
-          LabeledContent {
-            Text(verbatim: row.value)
-              .multilineTextAlignment(.trailing)
-#if !os(tvOS)
-              .textSelection(.enabled)
-#endif
-          } label: {
-            Text(row.name)
-          }
 #if os(tvOS)
-          // Without focus a row could not be scrolled to.
-          .focusable()
+          // As in the system's own «About»: a row takes focus, with the system's look of it, so
+          // that the list can be scrolled. It does nothing.
+          Button {} label: { content(row) }
+#else
+          content(row)
 #endif
         }
       }
@@ -129,6 +123,18 @@ struct TitleReportSections: View {
       Text("TitleEditor_Known")
     }
     .task { await model.load() }
+  }
+
+  private func content(_ row: TitleReportModel.Row) -> some View {
+    LabeledContent {
+      Text(verbatim: row.value)
+        .multilineTextAlignment(.trailing)
+#if !os(tvOS)
+        .textSelection(.enabled)
+#endif
+    } label: {
+      Text(row.name)
+    }
   }
 }
 
