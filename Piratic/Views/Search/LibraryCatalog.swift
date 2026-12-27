@@ -183,6 +183,7 @@ class LibraryCatalog: ObservableObject {
     }
     self.query = query
     subscribe()
+    WorkerTitles.followLateNames(in: self, \.items).store(in: &bag)
   }
 
   // MARK: - Loading

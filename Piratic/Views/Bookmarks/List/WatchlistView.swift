@@ -76,6 +76,9 @@ struct WatchlistView: View {
           await load()
         }
         .task { await cardMenu.refreshFolders() }
+        .onReceive(NotificationCenter.default.publisher(for: .titlesNamedLate)) { _ in
+          if loadedCards != nil { loadedCards = appContext.contentStore.cards(.watchlist) }
+        }
         // A follow, an unfollow or a fresher list fetched anywhere (the badge, Home):
         // repaint from it. The page used to load once per appearance and keep what it had.
         .onChange(of: WatchingListCache.shared.followedListRevision) { _, _ in

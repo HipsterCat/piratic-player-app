@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import KinoPubBackend
 import os
@@ -322,7 +323,21 @@ enum WorkerTitles {
   /// The worker's answer is kept six hours on the device, so this is paid once.
   static let budget: Swift.Duration = .milliseconds(700)
 
-  private static let store = OSAllocatedUnfairLock(initialState: [Int: Facts]())
+  /// Kino.pub's name of a title and ours, where they differ.
+  struct Renaming: Codable, Equatable, Sendable {
+    var own: String
+    var ours: String
+  }
+
+  private struct State {
+    var facts: [Int: Facts] = [:]
+    /// Kino.pub's names as cards came with them, for the ones named later.
+    var own: [Int: String] = [:]
+    /// Kept on disk: a slow network does not bring kino.pub's name back at the next launch.
+    var renamings: [Int: Renaming] = TitleRenamings.load()
+  }
+
+  private static let store = OSAllocatedUnfairLock(initialState: State())
 
   static func overlay(_ items: [MediaItem], client: CatalogTitlesClient?) async -> [MediaItem] {
     await ask(items.map(\.id), client: client)
@@ -332,43 +347,122 @@ enum WorkerTitles {
   /// Learns the cards not known yet, waiting no longer than `budget`.
   static func ask(_ ids: [Int], client: CatalogTitlesClient?) async {
     guard let client, !ids.isEmpty else { return }
-    let asked = store.withLock { known in ids.filter { $0 > 0 && known[$0] == nil } }
+    let asked = store.withLock { state in ids.filter { $0 > 0 && state.facts[$0] == nil } }
     guard !asked.isEmpty else { return }
     // Whichever comes first; a late answer is still kept for the next draw.
     await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
       let resumed = OSAllocatedUnfairLock(initialState: false)
-      let finish: @Sendable () -> Void = {
-        if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume() }
+      let finish: @Sendable () -> Bool = {
+        let isFirst = resumed.withLock { was in defer { was = true }; return !was }
+        if isFirst { done.resume() }
+        return isFirst
       }
       Task(priority: .userInitiated) {
         await learn(asked, client: client)
-        finish()
+        if !finish() { await namedLate(asked) }
       }
       Task {
         try? await Task.sleep(for: budget)
-        finish()
+        _ = finish()
       }
     }
   }
 
   /// The item with the name and numbers already known for it; itself otherwise.
   static func known(_ item: MediaItem) -> MediaItem {
-    guard let facts = facts(item.id) else { return item }
-    let named = item.named(russian: facts.russian)
+    let named = item.named(russian: russian(item.id, own: item.title))
+    guard let facts = facts(item.id) else { return named }
     guard facts.imdb != nil || facts.kinopoisk != nil else { return named }
     return named.withScores(imdbRating: facts.imdb, imdbVotes: facts.imdbVotes,
                             kinopoiskRating: facts.kinopoisk, kinopoiskVotes: facts.kinopoiskVotes)
   }
 
   static func known(_ item: WatchingItem) -> WatchingItem {
-    item.named(russian: facts(item.id)?.russian)
+    item.named(russian: russian(item.id, own: item.title))
   }
 
   static func known(_ entry: HistoryEntry) -> HistoryEntry {
-    entry.named(russian: facts(entry.item.id)?.russian)
+    entry.named(russian: russian(entry.item.id, own: entry.item.title))
   }
 
-  private static func facts(_ id: Int) -> Facts? { store.withLock { $0[id] } }
+  /// A card made before our name was known, or kept from an earlier launch.
+  static func known(_ card: MediaCard) -> MediaCard {
+    guard card.itemID > 0, !card.opensCollection,
+          let name = name(of: card.itemID, shown: card.catalogTitle) else { return card }
+    return card.renamed(name)
+  }
+
+  /// Keeps a list of titles on screen named: the names that come after it was drawn are put
+  /// in, and `changed` runs. Only when one of its titles is among them.
+  @MainActor
+  static func followLateNames<Owner: AnyObject>(in owner: Owner,
+                                                _ items: ReferenceWritableKeyPath<Owner, [MediaItem]>,
+                                                changed: @escaping @MainActor (Owner) -> Void = { _ in }) -> AnyCancellable {
+    NotificationCenter.default.publisher(for: .titlesNamedLate)
+      .receive(on: RunLoop.main)
+      .sink { [weak owner] _ in
+        MainActor.assumeIsolated {
+          guard let owner else { return }
+          let held = owner[keyPath: items]
+          let named = held.map(known)
+          guard zip(held, named).contains(where: { $0.title != $1.title }) else { return }
+          owner[keyPath: items] = named
+          changed(owner)
+        }
+      }
+  }
+
+  /// Our name for a title on screen as `shown`; nil when that is not kino.pub's name for it.
+  /// What a card adds after the name («Амадей · Театральная версия») stays.
+  static func name(of id: Int, shown: String) -> String? {
+    guard let renaming = store.withLock({ $0.renamings[id] }) else { return nil }
+    if shown == renaming.own { return renaming.ours }
+    guard shown.hasPrefix(renaming.own + " · ") else { return nil }
+    return renaming.ours + shown.dropFirst(renaming.own.count)
+  }
+
+  private static func facts(_ id: Int) -> Facts? { store.withLock { $0.facts[id] } }
+
+  /// Our Russian name for a card that came named `own`, learned now or before.
+  private static func russian(_ id: Int, own: String?) -> String? {
+    let (name, changed) = store.withLock { state -> (String?, [Int: Renaming]?) in
+      guard let own else { return (state.facts[id]?.russian ?? state.renamings[id]?.ours, nil) }
+      let shown = KinoPubTitleNaming.localized(own)
+      // Named already: a card goes through here more than once.
+      if state.renamings[id]?.ours != shown { state.own[id] = shown }
+      guard let russian = state.facts[id]?.russian else { return (state.renamings[id]?.ours, nil) }
+      return (russian, note(id, own: own, russian: russian, in: &state) ? state.renamings : nil)
+    }
+    if let changed { TitleRenamings.save(changed) }
+    return name
+  }
+
+  /// Keeps the pair of names when they differ. True when that is news.
+  private static func note(_ id: Int, own: String, russian: String, in state: inout State) -> Bool {
+    let shown = KinoPubTitleNaming.localized(own)
+    let ours = KinoPubTitleNaming.localized(KinoPubTitleNaming.named(own, russian: russian))
+    let renaming = Renaming(own: shown, ours: ours)
+    guard shown != ours, state.renamings[id] != renaming else { return false }
+    if state.renamings.count > 5000 { state.renamings.removeAll() }
+    state.renamings[id] = renaming
+    return true
+  }
+
+  /// The names came after the cards were drawn: the lists on screen take them now.
+  @MainActor
+  static func namedLate(_ ids: [Int]) {
+    let (renamed, all) = store.withLock { state -> (Bool, [Int: Renaming]) in
+      for id in ids {
+        guard let own = state.own[id], let russian = state.facts[id]?.russian else { continue }
+        _ = note(id, own: own, russian: russian, in: &state)
+      }
+      return (ids.contains { state.renamings[$0] != nil }, state.renamings)
+    }
+    guard renamed else { return }
+    TitleRenamings.save(all)
+    SavedTitles.renamed()
+    NotificationCenter.default.post(name: .titlesNamedLate, object: nil)
+  }
 
   private static func learn(_ ids: [Int], client: CatalogTitlesClient) async {
     guard let titles = await client.byKinopub(ids) else { return }
@@ -404,14 +498,45 @@ enum WorkerTitles {
 
   private static func keep(_ learned: [Int: Facts]) {
     guard !learned.isEmpty else { return }
-    store.withLock { known in
-      if known.count > 5000 { known.removeAll() }
-      known.merge(learned) { _, new in new }
+    store.withLock { state in
+      if state.facts.count > 5000 {
+        state.facts.removeAll()
+        state.own.removeAll()
+      }
+      state.facts.merge(learned) { _, new in new }
     }
   }
 
   private static func valid(_ value: Double?) -> Double? {
     guard let value, value > 0, value <= 10 else { return nil }
     return value
+  }
+}
+
+extension Notification.Name {
+  /// Our server named titles after their cards were drawn (`WorkerTitles`): lists repaint
+  /// what they hold, no request.
+  static let titlesNamedLate = Notification.Name("Piratic.titlesNamedLate")
+}
+
+/// `WorkerTitles.Renaming` on disk, only the titles whose names differ.
+private enum TitleRenamings {
+  /// Unit tests keep to memory.
+  private static let usesDisk = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+  private static var fileURL: URL {
+    RowSnapshotStore.defaultDirectory.appendingPathComponent("title-names-v1.json")
+  }
+
+  static func load() -> [Int: WorkerTitles.Renaming] {
+    guard usesDisk, let data = try? Data(contentsOf: fileURL) else { return [:] }
+    return (try? JSONDecoder().decode([Int: WorkerTitles.Renaming].self, from: data)) ?? [:]
+  }
+
+  static func save(_ names: [Int: WorkerTitles.Renaming]) {
+    guard usesDisk else { return }
+    CacheFileQueue.write {
+      guard let data = try? JSONEncoder().encode(names) else { return }
+      try? data.write(to: fileURL, options: .atomic)
+    }
   }
 }

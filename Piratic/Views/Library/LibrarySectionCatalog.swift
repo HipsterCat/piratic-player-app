@@ -135,6 +135,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
         self?.noteWatchProgressChanged()
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .titlesNamedLate)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in if self?.isLoaded == true { self?.publishCards() } }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)
       .receive(on: RunLoop.main)
       .sink { [weak self] note in
@@ -344,7 +348,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     var seen = Set<Int>()
     let local = listsLocalBookmarks ? LocalBookmarkHome.items.map(MediaCard.init) : []
     let older = listsLocalBookmarks && hasEveryPage ? LocalBookmarkHome.importedItems.map(MediaCard.init) : []
-    let cards = (local + cached + pagedCards + older).filter { seen.insert($0.id).inserted }
+    let cards = (local + cached + pagedCards.map(WorkerTitles.known) + older).filter { seen.insert($0.id).inserted }
     guard section == .history else { return cards }
     return ImportedLibrary.current.joined(to: cards, isComplete: hasEveryPage,
                                           clearedAt: AppContext.shared.localProgressStore.clearedAt)

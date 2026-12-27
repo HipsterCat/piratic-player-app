@@ -48,7 +48,9 @@ enum SavedTitles {
   /// What the record says of a saved title, for the stores that list them.
   static func facts(for itemID: Int) -> TitleFacts? {
     _ = renames.count
-    return store?.records.facts(for: .title(itemID))
+    guard var facts = store?.records.facts(for: .title(itemID)) else { return nil }
+    if let name = WorkerTitles.name(of: itemID, shown: facts.title) { facts.title = name }
+    return facts
   }
 
   /// The saved titles without a Кинопаб id, the latest first.

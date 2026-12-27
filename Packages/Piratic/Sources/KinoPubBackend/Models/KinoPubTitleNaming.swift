@@ -3,6 +3,17 @@
 //  KinoPubBackend
 //
 
+public enum KinoPubTitleNaming {
+  public static func named(_ title: String, russian: String?) -> String {
+    KinoPubBilingualTitle.named(title, russian: russian)
+  }
+
+  /// The Russian half of a kino.pub name, as cards show it.
+  public static func localized(_ title: String) -> String {
+    KinoPubBilingualTitle.parts(from: title).localized
+  }
+}
+
 /// kino.pub's cards under our server's Russian name (`KinoPubBilingualTitle.named`). A nil
 /// name leaves the card's own.
 public extension MediaItem {
