@@ -1,5 +1,6 @@
 import Foundation
 import PiraticMedia
+import Synchronization
 
 public struct Artwork: Sendable, Hashable {
   public var titleLogo: URL?
@@ -1880,7 +1881,43 @@ public struct TitleMetadata: Sendable {
   /// That last step is what links «Рей Николсон» ↔ «Реймонд Николсон» and EN↔RU
   /// pairs like Lola Bond ↔ Лола Бонд inside one title's cast (~20). Each metadata
   /// person answers one kino.pub name at most. Alias dictionaries are a later stage.
+  ///
+  /// The last answers are kept: a title page asks for the same few on every pass of its
+  /// body, and each spells the whole cast out again. On an Apple TV that was 60 of the
+  /// 130 ms a pass of the page took (Debug, 2026-12-27).
   public static func enrich(
+    names: [String],
+    roleDepartment: String?,
+    from metadata: TitleMetadata
+  ) -> [CastMember] {
+    // Arrays from the same metadata share their storage, so the comparison is a pointer's.
+    let known = enriched.withLock { answers in
+      answers.first {
+        $0.roleDepartment == roleDepartment && $0.names == names
+          && $0.cast == metadata.cast && $0.crew == metadata.crew
+      }?.members
+    }
+    if let known { return known }
+    let members = matched(names: names, roleDepartment: roleDepartment, from: metadata)
+    enriched.withLock { answers in
+      answers.insert(Enriched(names: names, roleDepartment: roleDepartment, cast: metadata.cast,
+                              crew: metadata.crew, members: members), at: 0)
+      if answers.count > 16 { answers.removeLast() }
+    }
+    return members
+  }
+
+  private struct Enriched {
+    let names: [String]
+    let roleDepartment: String?
+    let cast: [CastMember]
+    let crew: [CastMember]
+    let members: [CastMember]
+  }
+
+  private static let enriched = Mutex<[Enriched]>([])
+
+  private static func matched(
     names: [String],
     roleDepartment: String?,
     from metadata: TitleMetadata

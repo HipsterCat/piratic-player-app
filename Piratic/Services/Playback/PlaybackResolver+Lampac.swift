@@ -226,7 +226,8 @@ extension PlaybackResolver {
   }
 
   private static let lampacSites: Set<String> = ["kinogo", "hdrezka", "kinobase", "seasonvar"]
-  static var hasLampac: Bool { LampacAccount.storedServer != nil }
+  /// From memory, not the Keychain: a title page's body asks once per service on every pass.
+  static var hasLampac: Bool { LampacAccount.shared.isSignedIn }
 
   /// The title as that site's press plays it: from the site's own module when Lampac's search
   /// finds it there, else from any other source that has it.

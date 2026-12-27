@@ -481,6 +481,12 @@ struct PiraticApp: App {
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICPerfScroll") else { return }
         await PerfScroll.run(raw, navigation: navigation)
       }
+      // `-PIRATICPerfPress home`: presses a poster as a pointer does and logs the frames
+      // missed while it is held, after it is let go and while its page opens (`perf press`).
+      .task {
+        guard UserDefaults.standard.string(forKey: "PIRATICPerfPress") != nil else { return }
+        await PerfPress.run(navigation: navigation)
+      }
 #endif
       // A Spotlight result or a Siri request (`OpenTitleIntent`, `ResumeTitleIntent`).
       .onChange(of: SystemRoute.shared.pending, initial: true) { _, link in
@@ -1031,7 +1037,7 @@ enum PerfScroll {
   }
 
   /// The page's vertical scroll view: the widest one whose content is taller than it.
-  private static func pageScrollView(in window: NSWindow) -> NSScrollView? {
+  static func pageScrollView(in window: NSWindow) -> NSScrollView? {
     var found: [NSScrollView] = []
     func walk(_ view: NSView) {
       if let scroll = view as? NSScrollView, !scroll.isHiddenOrHasHiddenAncestor,
@@ -1122,6 +1128,143 @@ enum PerfScroll {
       done?.resume(returning: String(format: "frames %d, dropped %d, worst %.0f ms",
                                      frames, dropped, worst))
       done = nil
+    }
+  }
+}
+#endif
+
+#if os(macOS)
+/// `-PIRATICPerfPress home`: presses posters on Home the way a pointer does (down, held
+/// 120 ms, up), and logs how the card answered while held and once let go: frames missed, and
+/// each wait over 40 ms as `<when it began>:<how long>`. One that begins right after the
+/// button is let go is the card standing still at its pressed size. Behind the person's
+/// windows, no focus taken.
+@MainActor
+enum PerfPress {
+  static func run(navigation: NavigationState) async {
+    navigation.selectBrowseTab(.home)
+    var mainWindow: NSWindow?
+    for _ in 0..<60 where mainWindow == nil {
+      mainWindow = NSApp.windows.first { $0.canBecomeMain && $0.contentView != nil }
+      if mainWindow == nil { try? await Task.sleep(for: .milliseconds(250)) }
+    }
+    guard let window = mainWindow, let screen = (window.screen ?? NSScreen.main)?.visibleFrame else {
+      Logger.app.error("perf press: no window")
+      return
+    }
+    window.setFrame(NSRect(x: screen.maxX - 1200, y: screen.minY, width: 1200, height: 760), display: true)
+    window.orderBack(nil)
+    let activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfPress")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
+    try? await Task.sleep(for: .seconds(10))
+    // Past the banner, so that a row of posters is whole in the window.
+    if let page = PerfScroll.pageScrollView(in: window) {
+      page.contentView.scroll(to: NSPoint(x: page.contentView.bounds.origin.x, y: 700))
+      page.reflectScrolledClipView(page.contentView)
+    }
+    try? await Task.sleep(for: .seconds(3))
+    for round in 1...10 {
+      // The same five posters twice: the first press of the run pays for first use.
+      guard let point = posterPoint(in: window, index: (round - 1) % 5) else {
+        Logger.app.error("perf press: no poster on screen")
+        return
+      }
+      let frames = PressFrames(window: window)
+      frames.start()
+      try? await Task.sleep(for: .milliseconds(300))
+      frames.mark()
+      send(.leftMouseDown, at: point, to: window)
+      try? await Task.sleep(for: .milliseconds(120))
+      let held = frames.mark()
+      send(.leftMouseUp, at: point, to: window)
+      try? await Task.sleep(for: .milliseconds(1500))
+      let opened = frames.mark()
+      frames.stop()
+      let didOpen = !navigation.mainRoutes.isEmpty
+      Logger.app.notice("perf press \(round, privacy: .public) opened \(didOpen, privacy: .public) · held: \(held, privacy: .public) · let go: \(opened, privacy: .public) · app active \(NSApp.isActive, privacy: .public)")
+      try? await Task.sleep(for: .seconds(1))
+      navigation.mainRoutes = []
+      try? await Task.sleep(for: .seconds(2))
+    }
+    Logger.app.notice("perf press done")
+  }
+
+  private static func send(_ type: NSEvent.EventType, at point: NSPoint, to window: NSWindow) {
+    guard let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                                         timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: window.windowNumber, context: nil,
+                                         eventNumber: 0, clickCount: 1,
+                                         pressure: type == .leftMouseDown ? 1 : 0) else { return }
+    // Through the app's own queue, with the window key inside this app: a press sent to the
+    // window directly, or posted with `CGEvent`, never reached a card of a background app.
+    window.makeKey()
+    NSApp.postEvent(event, atStart: false)
+  }
+
+  /// The middle of the picture of a poster in the first row of posters whole on screen. A
+  /// row of stills is lower: a press there would play. The rail runs under the sidebar.
+  private static func posterPoint(in window: NSWindow, index: Int) -> NSPoint? {
+    guard let root = window.contentView else { return nil }
+    let page = root.convert(root.bounds, to: nil)
+    var rails: [NSRect] = []
+    func walk(_ view: NSView) {
+      if let scroll = view as? NSScrollView, !scroll.isHiddenOrHasHiddenAncestor,
+         let document = scroll.documentView, document.frame.width > scroll.frame.width + 40,
+         scroll.frame.height > 260, scroll.frame.height < 480 {
+        let frame = scroll.convert(scroll.bounds, to: nil)
+        if frame.minY > page.minY + 20, frame.maxY < page.maxY - 60 { rails.append(frame) }
+      }
+      view.subviews.forEach(walk)
+    }
+    walk(root)
+    guard let rail = rails.max(by: { $0.maxY < $1.maxY }) else { return nil }
+    return NSPoint(x: rail.minX + 300 + CGFloat(index) * 170, y: rail.maxY - 120)
+  }
+
+  /// Frames as the window's display link sees them between two marks.
+  @MainActor
+  private final class PressFrames: NSObject {
+    private let window: NSWindow
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var marked = CACurrentMediaTime()
+    /// Waits over 40 ms: how long after the mark each began, and how long it was.
+    private var gaps: [String] = []
+    private var dropped = 0
+    private var worst: Double = 0
+
+    init(window: NSWindow) { self.window = window }
+
+    func start() {
+      link = window.contentView?.displayLink(target: self, selector: #selector(tick(_:)))
+      link?.add(to: .main, forMode: .common)
+    }
+
+    func stop() { link?.invalidate() }
+
+    /// What was seen since the last mark, and a new count from here.
+    @discardableResult
+    func mark() -> String {
+      let seen = String(format: "dropped %d, worst %.0f ms", dropped, worst)
+        + (gaps.isEmpty ? "" : ", stood still \(gaps.joined(separator: " "))")
+      marked = CACurrentMediaTime()
+      gaps = []
+      dropped = 0
+      worst = 0
+      return seen
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+      let now = CACurrentMediaTime()
+      let interval = link.targetTimestamp - link.timestamp
+      if let last, interval > 0 {
+        let gap = now - last
+        dropped += max(0, Int((gap / interval).rounded()) - 1)
+        worst = max(worst, gap * 1000)
+        if gap > 0.04 { gaps.append(String(format: "%+.0f:%.0f", (last - marked) * 1000, gap * 1000)) }
+      }
+      last = now
     }
   }
 }
