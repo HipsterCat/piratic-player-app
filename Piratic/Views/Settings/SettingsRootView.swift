@@ -467,6 +467,11 @@ struct SettingsRootView: View {
     case .integration(let integration):
       IntegrationDetailView(integration: integration)
         .navigationTitle(integration.name)
+    case .addon(let id):
+      AddonDetailView(id: id)
+#if !os(macOS)
+        .navigationTitle("Addons.page")
+#endif
     case .watchTracking:
       WatchTrackingSettingsView()
     case .detailsItem(.ratings):
@@ -528,6 +533,7 @@ struct SettingsRootView: View {
     case .diagnosticReport: return "Diagnostic report"
     case .featureFlags: return "Feature flags"
     case .integration(let integration): return LocalizedStringKey(integration.name)
+    case .addon: return "Addons.page"
     case .watchTracking: return "Tracking.title"
     case .detailsItem(let item): return LocalizedStringKey(item.titleKey)
     case .titleInfoStrip: return "Age rating badge"

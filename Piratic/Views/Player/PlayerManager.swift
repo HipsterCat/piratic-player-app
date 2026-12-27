@@ -2939,7 +2939,7 @@ class PlayerManager: ObservableObject {
     guard duration.isFinite, duration > 0, position.isFinite else { return }
     let meta = playItem.metadata
     let item = TrackerScrobbler.Item(kinopubID: meta.id, season: meta.season,
-                                     episode: meta.season == nil ? nil : meta.video)
+                                     episode: meta.season == nil ? nil : meta.video, duration: duration)
     TrackerScrobbler.shared.report(action, item: item, progress: position / duration * 100)
   }
 
@@ -2963,7 +2963,8 @@ class PlayerManager: ObservableObject {
     let season = playItem.metadata.season
     // Simkl, Shikimori, AniList (queued), Trakt, WeTrakr and MyShows (the scrobble's end).
     let isSeries = season != nil
-    Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries) }
+    Task { await TrackerSync.markWatched(kinopubID: id, season: season, episode: video, isSeries: isSeries,
+                                             duration: duration) }
     // Same outbox as the 30 s ticks: a finish the server does not take is kept and
     // sent again, and it replaces a pending earlier position for this item.
     enqueueWatchMark(id: id, time: Int(duration), video: video, season: season,

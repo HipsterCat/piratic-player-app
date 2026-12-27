@@ -2,13 +2,13 @@ import Foundation
 
 /// **What a plugin says of itself**: its name and what it can be asked. The add-on protocol's
 /// `manifest.json` (docs/providers/addons.md), only the parts the app uses.
-public struct AddonManifest: Hashable, Sendable, Decodable {
+public struct AddonManifest: Hashable, Sendable, Codable {
   public enum Resource: String, Sendable { case stream, player, library }
 
   /// Of a film or a series, in the protocol's words.
   enum Kind: String { case movie, series }
 
-  struct Entry: Hashable, Sendable {
+  struct Entry: Hashable, Sendable, Encodable {
     let name: String
     let types: [String]
     /// Nil: any id.
@@ -42,9 +42,9 @@ public struct AddonManifest: Hashable, Sendable, Decodable {
     case id, name, description, version, logo, types, idPrefixes, resources, behaviorHints
   }
 
-  private struct Hints: Decodable {
-    let adult: Bool?
-    let configurationRequired: Bool?
+  private struct Hints: Codable {
+    var adult: Bool?
+    var configurationRequired: Bool?
   }
 
   /// `"stream"`, or an object with its own types and prefixes.
@@ -88,6 +88,18 @@ public struct AddonManifest: Hashable, Sendable, Decodable {
       let own = raw.types == nil ? prefixes : raw.idPrefixes
       return Entry(name: raw.name, types: raw.types ?? types, idPrefixes: own?.isEmpty == true ? nil : own)
     }
+  }
+
+  /// As it is kept with the link (`SavedAddon`): only what is read above.
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(id, forKey: .id)
+    try container.encode(name, forKey: .name)
+    try container.encodeIfPresent(about, forKey: .description)
+    try container.encodeIfPresent(version, forKey: .version)
+    try container.encodeIfPresent(logo?.absoluteString, forKey: .logo)
+    try container.encode(Hints(adult: isAdult, configurationRequired: needsSetup), forKey: .behaviorHints)
+    try container.encode(entries, forKey: .resources)
   }
 }
 
