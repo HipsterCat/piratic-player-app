@@ -2,117 +2,12 @@
 //  MediaServerPlaces.swift
 //  Piratic
 //
-//  What a Plex, Jellyfin or Emby server would go on with (docs/providers/media-servers.md,
+//  What a Jellyfin or Emby server would go on with (docs/providers/media-servers.md,
 //  «Continue Watching»): films and episodes stopped midway, and the next episode of a series.
 //
 
+import CoreMediaServers
 import Foundation
-
-/// One title of a server's own Continue Watching.
-struct MediaServerPlace: Codable, Hashable, Sendable {
-  /// The film or the episode.
-  let itemID: String
-  /// The series the episode is of.
-  var seriesID: String?
-  /// The episode, as the server numbers it.
-  var season: Int?
-  var episode: Int?
-  var episodeTitle: String?
-  /// The film's or the series' ids (`MediaServerIDs.key`), never the episode's own.
-  var keys: [String] = []
-  /// The film or the series, as the server names it.
-  var title: String
-  var year: Int?
-  /// Where the viewer stopped; 0 for an episode not begun.
-  var position: TimeInterval = 0
-  var duration: TimeInterval?
-  /// The title's last play there: for an episode not begun, the one before it.
-  var playedAt: Date
-
-  var isSeries: Bool { seriesID != nil }
-
-  /// How far into the film or the episode; nil when it is not begun.
-  var progress: Double? {
-    guard position > 0, let duration, duration > 0 else { return nil }
-    return min(position / duration, 1)
-  }
-
-  /// One place a title: the last one played, and of two played together the one begun.
-  static func onePerTitle(_ places: [MediaServerPlace]) -> [MediaServerPlace] {
-    var kept: [String: MediaServerPlace] = [:]
-    for place in places {
-      let title = place.seriesID ?? place.itemID
-      if let other = kept[title], (other.playedAt, other.position) >= (place.playedAt, place.position) { continue }
-      kept[title] = place
-    }
-    return kept.values.sorted { ($0.playedAt, $0.itemID) > ($1.playedAt, $1.itemID) }
-  }
-
-  /// A server's list is as long as its library is old; the row shows a dozen.
-  static let limit = 50
-}
-
-extension PlexServerClient {
-  func places() async throws -> [MediaServerPlace] {
-    let query = [
-      URLQueryItem(name: "excludeElements", value: "Media,Image,Genre,Country,Director,Writer,Role"),
-      URLQueryItem(name: "excludeFields", value: "summary,tagline"),
-      URLQueryItem(name: "X-Plex-Container-Start", value: "0"),
-      URLQueryItem(name: "X-Plex-Container-Size", value: String(MediaServerPlace.limit)),
-    ]
-    let answer: [String: Any]
-    do {
-      answer = try await json("hubs/continueWatching/items", query: query)
-    } catch ClientError.http(let code) where code == 400 || code == 404 {
-      // A server from before the hub.
-      answer = try await json("library/onDeck", query: query)
-    }
-    let found = Self.places(in: answer)
-    guard !found.isEmpty else { return [] }
-    // An episode comes with its own ids; the series' are its own item's.
-    let titles = Set(found.map { $0.seriesID ?? $0.itemID }).sorted().joined(separator: ",")
-    let items = try await json("library/metadata/\(titles)", query: query.prefix(2) + [URLQueryItem(name: "includeGuids", value: "1")])
-    return Self.adding(titles: items, to: found)
-  }
-
-  static func places(in answer: [String: Any]) -> [MediaServerPlace] {
-    MediaServerPlace.onePerTitle(dictionaries(answer["Metadata"]).compactMap { item in
-      guard let id = string(item["ratingKey"]), let seen = double(item["lastViewedAt"]) else { return nil }
-      var place: MediaServerPlace
-      switch string(item["type"]) {
-      case "movie":
-        place = MediaServerPlace(itemID: id, title: string(item["title"]) ?? "", playedAt: Date(timeIntervalSince1970: seen))
-        place.year = double(item["year"]).map { Int($0) }
-      case "episode":
-        guard let series = string(item["grandparentRatingKey"]), let season = double(item["parentIndex"]),
-              let episode = double(item["index"]) else { return nil }
-        // The year here is the episode's.
-        place = MediaServerPlace(itemID: id, seriesID: series, season: Int(season), episode: Int(episode),
-                                 episodeTitle: string(item["title"]), title: string(item["grandparentTitle"]) ?? "",
-                                 playedAt: Date(timeIntervalSince1970: seen))
-      default:
-        return nil
-      }
-      place.position = (double(item["viewOffset"]) ?? 0) / 1000
-      place.duration = double(item["duration"]).map { $0 / 1000 }
-      return place
-    })
-  }
-
-  static func adding(titles answer: [String: Any], to places: [MediaServerPlace]) -> [MediaServerPlace] {
-    var titles: [String: [String: Any]] = [:]
-    for item in dictionaries(answer["Metadata"]) {
-      if let id = string(item["ratingKey"]) { titles[id] = item }
-    }
-    return places.map { place in
-      guard let item = titles[place.seriesID ?? place.itemID] else { return place }
-      var place = place
-      place.keys = catalogueKeys(item)
-      place.year = double(item["year"]).map { Int($0) } ?? place.year
-      return place
-    }
-  }
-}
 
 extension JellyfinClient {
   struct PlacePage: Decodable {

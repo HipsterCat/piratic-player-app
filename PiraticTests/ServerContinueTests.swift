@@ -5,6 +5,7 @@
 //  What a server would go on with, read from answers of Plex 1.43, Jellyfin 12.4 and Emby 4.10.
 //
 
+import CoreMediaServers
 import XCTest
 @testable import PiraticMetadata
 import PiraticMedia
@@ -13,35 +14,6 @@ import PiraticUI
 
 @MainActor
 final class ServerContinueTests: XCTestCase {
-
-  // MARK: Plex
-
-  private func json(_ text: String) throws -> [String: Any] {
-    try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
-  }
-
-  func testPlexPlacesTakeTheSeriesIDs() throws {
-    let hub = try json(#"""
-    {"Metadata":[
-      {"ratingKey":"11","grandparentRatingKey":"3","type":"episode","title":"Cat's in the Bag","grandparentTitle":"Breaking Bad",
-       "index":2,"parentIndex":1,"lastViewedAt":1798032959,"year":2008,"duration":1200000,"Guid":[{"id":"tmdb://62086"}]},
-      {"ratingKey":"9","type":"movie","title":"Fight Club","viewOffset":300000,"lastViewedAt":1798032960,"year":1999,"duration":1200000},
-      {"ratingKey":"20","type":"clip","title":"Home video","viewOffset":300000,"lastViewedAt":1798032961}]}
-    """#)
-    let titles = try json(#"""
-    {"Metadata":[{"ratingKey":"3","type":"show","year":2008,"Guid":[{"id":"imdb://tt0903747"},{"id":"tmdb://1396"},{"id":"tvdb://81189"}]},
-                 {"ratingKey":"9","type":"movie","year":1999,"Guid":[{"id":"tmdb://550"}]}]}
-    """#)
-    let places = PlexServerClient.adding(titles: titles, to: PlexServerClient.places(in: hub))
-    XCTAssertEqual(places.map(\.itemID), ["9", "11"])
-    XCTAssertEqual(places[0].progress, 0.25)
-    XCTAssertEqual(places[0].keys, ["tmdb:550"])
-    XCTAssertFalse(places[0].isSeries)
-    XCTAssertEqual(places[1].keys, ["imdb:tt0903747", "tmdb:1396", "tvdb:81189"])
-    XCTAssertEqual([places[1].season, places[1].episode], [1, 2])
-    XCTAssertNil(places[1].progress, "an episode not begun")
-    XCTAssertEqual(places[1].title, "Breaking Bad")
-  }
 
   // MARK: Jellyfin and Emby
 

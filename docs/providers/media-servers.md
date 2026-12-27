@@ -9,6 +9,15 @@ Jellyfin 12.4.0 and Emby 4.10.3, on 2026-12-23. What is said of Jellyfin holds f
 Neighbouring clients (Plozz, strimr, Swiftfin, Rivulet) are GPL / MPL / non-commercial: endpoints may
 be read there, code is not copied.
 
+
+## Adding a kind of server
+
+A kind of server is a plugin: a `Provider…` target of `Packages/Piratic` whose client conforms to
+`MediaServerLibrary` and which has one `MediaServerPlugin` (both in `CoreMediaServers`). The app lists
+the plugins in `MediaServerPlugins` and names no kind anywhere else in `MediaServers`. Plex is
+`ProviderPlex`; its tests run without a Mac: `tools/linux-tests.sh --filter ProviderPlex`. Jellyfin
+and Emby still live in the app.
+
 ## Rules
 
 - A server without Live TV connects all the same; it only has no section on the TV page.

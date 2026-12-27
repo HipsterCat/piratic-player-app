@@ -6,6 +6,7 @@
 // mark watched, hide from Continue Watching. Views only pass navigation / openURL.
 //
 
+import CoreMediaServers
 import Combine
 import Foundation
 #if os(macOS)

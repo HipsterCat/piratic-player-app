@@ -11,6 +11,7 @@
 //
 
 import FeatureLiveTVCore
+import ProviderPlex
 import SwiftUI
 import PiraticUI
 

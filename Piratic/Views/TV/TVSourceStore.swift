@@ -20,7 +20,9 @@
 //  cached under Caches for the first frame.
 //
 
+import CoreMediaServers
 import FeatureLiveTVCore
+import ProviderPlex
 import Foundation
 import KinoPubBackend
 import Observation
@@ -72,7 +74,7 @@ struct TVSource: Codable, Identifiable, Hashable, Sendable {
   var deviceID: String?
 
   /// How a server is reached: in its own network, over the internet, or through Plex's relay.
-  enum Place: String, Codable, Sendable { case home, remote, relay }
+  typealias Place = ServerReach
 
   var allowsInsecure: Bool { agreedToInsecure == true || url.scheme?.lowercased() == "http" }
 

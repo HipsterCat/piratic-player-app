@@ -6,6 +6,9 @@
 //  reading the servers' answers, and what the player is asked to open.
 //
 
+import CoreMediaServers
+import CoreModels
+import ProviderPlex
 import XCTest
 import KinoPubBackend
 import PiraticMedia
@@ -18,31 +21,6 @@ final class MediaServersTests: XCTestCase {
   private let jellyfin = JellyfinClient(baseURL: URL(string: "https://jf.example/base")!, token: "secret", userID: "user")
 
   // MARK: - Finding
-
-  func testAnIDOfTheOtherKindIsNotTheTitle() {
-    XCTAssertEqual(MediaServerIDs(imdb: nil, linkedTMDB: "movie/550", isSeries: false).keys, ["tmdb:550"])
-    XCTAssertEqual(MediaServerIDs(imdb: nil, linkedTMDB: "movie/550", isSeries: true).keys, [])
-    XCTAssertEqual(MediaServerIDs(imdb: "tt0903747", linkedTMDB: "tv/1396", tvdb: 81189, isSeries: true).keys,
-                   ["imdb:tt0903747", "tmdb:1396", "tvdb:81189"])
-  }
-
-  func testTheFirstCatalogueThatKnowsTheTitleAnswers() {
-    var index = MediaServerIndex()
-    index.add("10", keys: ["tmdb:550"])
-    index.add("11", keys: ["tmdb:550"])
-    index.add("12", keys: ["tvdb:9"])
-    let ids = MediaServerIDs(imdb: "tt0137523", linkedTMDB: "movie/550", tvdb: 9, isSeries: false)
-    XCTAssertEqual(index.items(for: ids), ["10", "11"])
-    XCTAssertEqual(index.items(for: MediaServerIDs(imdb: "tt1", linkedTMDB: nil, isSeries: false)), [])
-  }
-
-  func testPlexNamesCataloguesInBothAgentsShapes() {
-    XCTAssertEqual(PlexServerClient.catalogueKeys([
-      "guid": "plex://movie/5d776825880197001ec967c6",
-      "Guid": [["id": "imdb://tt0137523"], ["id": "tmdb://550"], ["id": "tvdb://237"]],
-    ]), ["imdb:tt0137523", "tmdb:550", "tvdb:237"])
-    XCTAssertEqual(PlexServerClient.catalogueKeys(["guid": "com.plexapp.agents.thetvdb://81189?lang=en"]), ["tvdb:81189"])
-  }
 
   func testAFileOfTwoEpisodesHoldsBoth() {
     let source = TVSource(kind: .jellyfin, name: "s", url: jellyfin.baseURL)
@@ -157,34 +135,6 @@ final class MediaServersTests: XCTestCase {
     XCTAssertNil(MediaServerCopy.release(from: "/films/Dune.mkv"))
   }
 
-  func testTheBiggestPictureWinsThenTheFileThatPlaysByItself() {
-    XCTAssertEqual(MediaServerCopy.best([copy("hd", width: 1920, container: "mp4"), copy("4k", width: 3840)])?.versionID, "4k")
-    XCTAssertEqual(MediaServerCopy.best([copy("mkv", width: 1920), copy("mp4", width: 1920, container: "mp4")])?.versionID, "mp4")
-    XCTAssertEqual(MediaServerCopy.best([copy("first", width: 1920), copy("second", width: 1920)])?.versionID, "first")
-  }
-
-  func testOnlyWhatAVPlayerDecodesPlaysAsItIs() {
-    func plays(_ copy: MediaServerCopy) -> Bool { copy.playsDirectly(voice: copy.voices.first) }
-    XCTAssertTrue(plays(copy("", width: 1920, container: "mov,mp4,m4a")))
-    XCTAssertFalse(plays(copy("", width: 1920)), "MKV")
-    XCTAssertFalse(plays(copy("", width: 1920, container: "mp4", depth: 10)), "10-bit H.264")
-    XCTAssertTrue(plays(copy("", width: 3840, container: "mp4", codec: "hevc", tag: "hvc1", depth: 10)))
-    XCTAssertFalse(plays(copy("", width: 3840, container: "mp4", codec: "hevc", tag: "hev1")))
-    XCTAssertFalse(plays(copy("", width: 1920, container: "mp4", audio: "dca")), "DTS")
-  }
-
-  func testThePickedVoiceComesBeforeTheLanguages() {
-    var copy = copy("", width: 1920)
-    copy.voices = [
-      .init(id: "1", name: "Director's commentary", language: "ru"),
-      .init(id: "2", name: "LostFilm", language: "ru"),
-      .init(id: "3", name: "Original", language: "en", isDefault: true),
-    ]
-    XCTAssertEqual(copy.voice(picked: "en|original", languages: ["ru"])?.id, "3")
-    XCTAssertEqual(copy.voice(picked: "de|x", languages: ["ru", "en"])?.id, "2", "a commentary is never the voice")
-    XCTAssertEqual(copy.voice(picked: nil, languages: ["fr"])?.id, "3")
-  }
-
   @MainActor
   func testVoicesThatReadAlikeAreToldApart() {
     let titles = MediaServers.titled([
@@ -196,42 +146,6 @@ final class MediaServersTests: XCTestCase {
 
   // MARK: - Files and quality
 
-  func testAFileIsNamedByWhatSetsItApart() {
-    var hdr = copy("0", width: 3840)
-    hdr.range = "HDR10"
-    var cut = copy("1", width: 1920)
-    cut.edition = "Director's Cut"
-    XCTAssertEqual(MediaServerCopy.titles([hdr, cut, copy("2", width: 1920), copy("3", width: 1920, container: "mov,mp4")]),
-                   ["4K · HDR10", "Director's Cut · 1080p", "1080p · MKV", "1080p · MOV"])
-    XCTAssertEqual(MediaServerCopy.titles([copy("0", width: 0), copy("1", width: 0)]), ["MKV", "MKV · 2"])
-    var lost = copy("0", width: 1920), dubbed = copy("1", width: 1920)
-    lost.voices = [.init(id: "1", name: "LostFilm", language: "ru"), .init(id: "2", name: "Original", language: "en")]
-    dubbed.voices = [.init(id: "1", name: "Дубляж", language: "ru"), .init(id: "2", name: "Original", language: "en")]
-    XCTAssertEqual(MediaServerCopy.titles([lost, dubbed]), ["1080p · LostFilm", "1080p · Дубляж"])
-  }
-
-  func testAFilesSizeIsSaidOnlyBesideAnotherOfTheSameQualityAndLast() {
-    var big = copy("0", width: 3840), small = copy("1", width: 3840), hd = copy("2", width: 1920)
-    big.size = 60_000_000_000
-    small.size = 20_000_000_000
-    hd.size = 8_000_000_000
-    let text = { (bytes: Int64) in bytes.formatted(.byteCount(style: .file)) }
-    XCTAssertEqual(MediaServerCopy.notes([big, hd]), [nil, nil])
-    XCTAssertEqual(MediaServerCopy.notes([big, small, hd]), [text(60_000_000_000), text(20_000_000_000), nil])
-    big.range = "HDR10"
-    XCTAssertEqual(MediaServerCopy.notes([big, small, hd]), [text(60_000_000_000), text(20_000_000_000), nil])
-    big.range = nil
-    big.voices = [.init(id: "1", name: "LostFilm", language: "ru")]
-    XCTAssertEqual(MediaServerCopy.titles([big, small])[0], "4K · LostFilm · " + text(60_000_000_000))
-  }
-
-  func testAVersionsNameIsAnEditionOnlyWhenItSaysMoreThanThePicture() {
-    XCTAssertNil(MediaServerCopy.edition(from: "2160p HDR", title: "Fight Club"))
-    XCTAssertNil(MediaServerCopy.edition(from: "Fight Club (1999)", title: "Fight Club"))
-    XCTAssertNil(MediaServerCopy.edition(from: "Show - S01E02 - 1080p", title: "Pilot"))
-    XCTAssertEqual(MediaServerCopy.edition(from: "Director's Cut - 1080p", title: "Fight Club"), "Director's Cut")
-  }
-
   func testThePickedFileIsKeptAndFoundAgainInTheNextEpisode() {
     let copies = [copy("4k", width: 3840), copy("hd", width: 1920)]
     XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: nil, maxLines: nil)?.versionID, "4k")
@@ -240,33 +154,6 @@ final class MediaServersTests: XCTestCase {
     XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: .init(id: "other", key: "480p"), maxLines: nil)?.versionID, "4k")
     XCTAssertEqual(MediaServerCopy.chosen(from: copies, picked: nil, maxLines: 1080)?.versionID, "hd",
                    "a file within the size set in Settings needs no converting")
-  }
-
-  func testOnlySmallerPicturesAreOffered() {
-    var film = copy("0", width: 1920)
-    film.bitrate = 18_000_000
-    XCTAssertEqual(MediaServerQuality.steps(for: film).map(\.id), ["1080-10000", "720-4000", "480-1500"])
-    film.width = 1280
-    film.bitrate = 1_500_000
-    XCTAssertEqual(MediaServerQuality.steps(for: film), [])
-    var uhd = copy("1", width: 3840)
-    uhd.bitrate = 40_000_000
-    XCTAssertEqual(MediaServerQuality.fitting(uhd, maxLines: 720)?.id, "720-4000")
-    XCTAssertNil(MediaServerQuality.fitting(uhd, maxLines: nil))
-    XCTAssertNil(MediaServerQuality.fitting(film, maxLines: 720))
-  }
-
-  func testPlexIsAskedForTheSmallerPicture() {
-    var mp4 = copy("0", width: 1920, container: "mp4")
-    mp4.partPath = "/library/parts/7/1/file.mp4"
-    let step = MediaServerQuality(lines: 720, bitrate: 4_000_000)
-    XCTAssertTrue(plex.opensAsItIs(mp4, voice: mp4.voices.first, quality: nil))
-    XCTAssertFalse(plex.opensAsItIs(mp4, voice: mp4.voices.first, quality: step), "a file AVPlayer opens itself is converted too")
-    let query = plex.streamQuery(mp4, quality: step, withSubtitles: false, session: "s")
-    func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
-    XCTAssertEqual(value("videoResolution"), "1280x720")
-    XCTAssertEqual(value("maxVideoBitrate"), "4000")
-    XCTAssertEqual(value("videoQuality"), "100")
   }
 
   func testJellyfinsProfileIsLimitedToTheSmallerPicture() throws {
@@ -354,68 +241,6 @@ final class MediaServersTests: XCTestCase {
 
   // MARK: - Plex
 
-  func testPlexFilesOfAnItem() throws {
-    let copies = plex.copies(in: [
-      "viewOffset": 90_000,
-      "Media": [
-        ["width": 3840, "height": 1600, "container": "mkv", "duration": 7_200_000, "bitrate": 40_473, "Part": [[
-          "id": 7, "size": 45_000_000_000, "key": "/library/parts/7/1/file.mkv", "container": "mkv",
-          "Stream": [
-            ["id": 1, "streamType": 1, "codec": "hevc", "bitDepth": 10, "colorTrc": "smpte2084"],
-            ["id": 2, "streamType": 2, "codec": "ac3", "languageTag": "ru", "title": "LostFilm", "default": true],
-            ["id": 3, "streamType": 2, "codec": "eac3", "languageTag": "en", "selected": true],
-            ["id": 4, "streamType": 3, "codec": "srt", "languageTag": "en", "key": "/library/streams/4"],
-            ["id": 5, "streamType": 3, "codec": "srt", "languageTag": "ru", "forced": true],
-            ["id": 6, "streamType": 3, "codec": "srt", "languageTag": "ru"],
-            ["id": 8, "streamType": 3, "codec": "pgs", "languageTag": "de"],
-          ],
-        ]]],
-        // A film in two files would end halfway.
-        ["width": 720, "Part": [["id": 8, "key": "/a"], ["id": 9, "key": "/b"]]],
-      ],
-    ], itemID: "42")
-    let copy = try XCTUnwrap(copies.first)
-    XCTAssertEqual(copies.count, 1)
-    XCTAssertEqual(copy.qualityMark, "4K")
-    XCTAssertEqual(copy.title, "4K · HDR10")
-    XCTAssertEqual(copy.bitrate, 40_473_000)
-    XCTAssertEqual(copy.size, 45_000_000_000)
-    XCTAssertEqual(copy.resumeAt, 90)
-    XCTAssertEqual(copy.duration, 7200)
-    XCTAssertEqual(copy.voices.map(\.isDefault), [false, true], "the viewer's choice on the server, over the file's")
-    XCTAssertEqual(copy.subtitles.map(\.language), ["en"])
-    XCTAssertEqual(copy.embeddedSubtitle(languages: ["ru", "en"])?.id, "6")
-    XCTAssertNil(copy.embeddedSubtitle(languages: ["en"]), "a file beside the video already covers it")
-  }
-
-  func testPlexPlaysAnMP4AsItIs() async throws {
-    var copy = copy("0", width: 1920, container: "mp4")
-    copy.partPath = "/library/parts/7/1/file.mp4"
-    let stream = try await plex.open(copy, voice: copy.voices.first, quality: nil, subtitles: [])
-    XCTAssertFalse(stream.isHLS)
-    XCTAssertEqual(stream.url.path, "/library/parts/7/1/file.mp4")
-  }
-
-  /// Plex answers the pick of a voice with 200 and no body: it used to be read as JSON, and
-  /// every title with another voice or subtitles than the server's pick failed (2026-12-25).
-  func testPlexPlaysWithAnotherVoiceThanItsOwnPick() async throws {
-    StubProtocol.reset(answer: Data())
-    URLProtocol.registerClass(StubProtocol.self)
-    defer { URLProtocol.unregisterClass(StubProtocol.self) }
-    var file = MediaServerCopy(itemID: "48", versionID: "0")
-    file.partID = "80"
-    file.partPath = "/library/parts/80/1/file.mkv"
-    file.container = "mkv"
-    file.videoCodec = "h264"
-    file.voices = [.init(id: "370", name: nil, language: "ru", codec: "ac3", isDefault: true),
-                   .init(id: "371", name: nil, language: "ru", codec: "ac3", isDefault: false)]
-    let stream = try await plex.open(file, voice: file.voices[1], quality: nil, subtitles: [])
-    XCTAssertTrue(stream.isHLS)
-    XCTAssertEqual(StubProtocol.requests.compactMap { URL(string: $0)?.path() },
-                   ["/library/parts/80", "/video/:/transcode/universal/decision"])
-    XCTAssertEqual(plex.fileAddress(of: file)?.path(), "/library/parts/80/1/file.mkv")
-  }
-
   @MainActor
   func testAFailedStreamIsNamedByItsCause() {
     typealias Reason = ServerPlayFailure.Reason
@@ -439,16 +264,6 @@ final class MediaServersTests: XCTestCase {
     XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .noAnswer, file: file).players.isEmpty)
     XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .tooSlow, file: file).players.isEmpty)
     XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .unplayable, file: file).text.contains("MKV, H.264"))
-  }
-
-  func testPlexRepacksTheRest() {
-    let copy = copy("1", width: 1920)
-    XCTAssertFalse(plex.opensAsItIs(copy, voice: copy.voices.first, quality: nil))
-    let query = PlexServerClient.transcodeQuery(copy, withSubtitles: true, session: "s")
-    func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
-    XCTAssertEqual(value("mediaIndex"), "1")
-    XCTAssertEqual(value("subtitles"), "segmented")
-    XCTAssertEqual(value("X-Plex-Platform"), "Generic")
   }
 
   // MARK: - Jellyfin
@@ -517,56 +332,6 @@ final class MediaServersTests: XCTestCase {
 
   // MARK: - Plex's addresses
 
-  private func server(_ connections: [(String, TVSource.Place)]) -> PlexServerClient.Server {
-    .init(id: "s", name: "s", token: "t",
-          connections: connections.map { .init(url: URL(string: $0.0)!, place: $0.1) }, owned: true)
-  }
-
-  func testTheNearestAddressIsTriedFirst() {
-    let server = server([("https://relay", .relay), ("http://home", .home), ("https://away", .remote), ("https://home", .home)])
-    XCTAssertEqual(server.candidates(allowsInsecure: false).map(\.url.absoluteString), ["https://home", "https://away", "https://relay"])
-    XCTAssertEqual(server.candidates(allowsInsecure: true).map(\.url.absoluteString),
-                   ["https://home", "http://home", "https://away", "https://relay"])
-  }
-
-  func testAServerInUseIsOnlyLookedForNearer() {
-    let server = server([("https://relay", .relay), ("https://away", .remote), ("https://home", .home)])
-    func nearer(than url: String) -> [String] {
-      server.candidates(nearerThan: URL(string: url)!, allowsInsecure: false).map(\.url.absoluteString)
-    }
-    XCTAssertEqual(nearer(than: "https://relay"), ["https://home", "https://away"])
-    XCTAssertEqual(nearer(than: "https://home"), [])
-    XCTAssertEqual(nearer(than: "https://old"), ["https://home", "https://away"], "an address that still answers never gives way to the relay")
-  }
-
-  func testAFasterFartherAddressWaitsForTheNearer() async {
-    let all = server([("https://home", .home), ("https://away", .remote), ("https://relay", .relay)]).candidates(allowsInsecure: false)
-    let home = await PlexServerClient.nearest(all) { address in
-      if address.place == .home { try? await Task.sleep(for: .milliseconds(50)) }
-      return true
-    }
-    XCTAssertEqual(home?.place, .home)
-    let away = await PlexServerClient.nearest(all) { $0.place != .home }
-    XCTAssertEqual(away?.place, .remote)
-    let none = await PlexServerClient.nearest(all) { _ in false }
-    XCTAssertNil(none)
-  }
-
-  func testTheRelayGetsAStreamThatFitsIt() {
-    let relay = PlexServerClient(baseURL: plex.baseURL, token: "secret", isRelay: true)
-    var film = copy("0", width: 1920, container: "mp4")
-    film.partPath = "/library/parts/7/1/file.mp4"
-    film.bitrate = 12_000_000
-    XCTAssertFalse(relay.opensAsItIs(film, voice: film.voices.first, quality: nil), "never the file itself")
-    func limit() -> String? {
-      relay.streamQuery(film, quality: MediaServerQuality.ladder.first, withSubtitles: false, session: "s")
-        .first { $0.name == "maxVideoBitrate" }?.value
-    }
-    XCTAssertEqual(limit(), "1500", "whatever the viewer picked")
-    film.bitrate = 900_000
-    XCTAssertNil(limit())
-  }
-
   func testASourceSavedBeforeItsPlaceWasKeptStillReads() throws {
     let source = TVSource(kind: .plex, name: "s", url: URL(string: "http://home")!, token: "t")
     var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(source)) as? [String: Any])
@@ -576,33 +341,14 @@ final class MediaServersTests: XCTestCase {
     XCTAssertTrue(read.allowsInsecure)
   }
 
-  // MARK: - Plex's own id
-
-  func testOnlyAPlexIDIsLookedUp() {
-    XCTAssertNil(MediaServerIDs(imdb: nil, linkedTMDB: nil, plex: "603", isSeries: false).plex)
-    XCTAssertEqual(MediaServerIDs(imdb: nil, linkedTMDB: nil, plex: "5D776825880197001ec967c6", isSeries: false).plex,
-                   "5d776825880197001ec967c6")
-  }
-
-  func testAnAnswerThatIgnoredTheFilterFindsNothingElse() {
-    let answer: [String: Any] = ["Metadata": [
-      ["ratingKey": "5", "guid": "plex://movie/5d776825880197001ec967c6"],
-      ["ratingKey": "6", "guid": "plex://movie/5d776825880197001ec967c7"],
-      ["ratingKey": "7", "guid": "local://7"],
-    ]]
-    XCTAssertEqual(PlexServerClient.items(in: answer, withPlexID: "5d776825880197001ec967c6"), ["5"])
-  }
-
   // MARK: - Skip marks
 
-  func testPlexMarks() {
-    let marks = PlexServerClient.skipMarks(in: ["Marker": [
-      ["type": "intro", "startTimeOffset": 1000, "endTimeOffset": 61_000],
-      ["type": "commercial", "startTimeOffset": 70_000, "endTimeOffset": 80_000],
-      ["type": "credits", "startTimeOffset": 7_000_000, "endTimeOffset": 7_100_000],
-      ["type": "credits", "startTimeOffset": 7_150_000, "endTimeOffset": 7_200_000, "final": true],
-    ]])
-    XCTAssertEqual(marks.map(\.kind), [.intro, .credits, .credits])
+  func testAServersMarksAreThePlayersSkips() {
+    let marks: [SkipMark] = [
+      .init(kind: .intro, start: 1, end: 61),
+      .init(kind: .credits, start: 7000, end: 7100),
+      .init(kind: .credits, start: 7150, end: 7200),
+    ]
     let segments = SkipSegments(serverMarks: marks)
     XCTAssertEqual(segments?.intro?.endMs, 61_000)
     XCTAssertEqual(segments?.credits?.startMs, 7_150_000, "the closing credits, not the ones before a last scene")
