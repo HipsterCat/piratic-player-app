@@ -124,6 +124,18 @@ final class TVDetailPageUITests: XCTestCase {
     try shoot("checkmark-1-more")
   }
 
+  /// A film's checkmark is one press, no menu; focus goes into «…» with it.
+  func testFilmCheckmarkTakesFocusIntoMore() throws {
+    launch("film")
+    try waitForFocus(on: "play", timeout: 20, "open")
+    try move(.right, to: "markWatched")
+    XCUIRemote.shared.press(.select)
+    try waitForFocus(on: "more", timeout: 5, "the film's checkmark left")
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertTrue(focused("more").exists, "focus left More: \(focusedDescription)")
+    try shoot("checkmark-3-film-more")
+  }
+
   /// Opened in the middle of a season of several: this one, up to it, the season, all.
   func testCheckmarkMenuInTheMiddleOfASeason() throws {
     launch("seasonStrip")
