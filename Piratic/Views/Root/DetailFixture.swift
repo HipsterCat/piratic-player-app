@@ -766,12 +766,14 @@ struct DetailFixtureRoot: View {
         path.append(route)
       }
     }
+#if os(tvOS) || os(iOS)
     .task {
       // `-PIRATICFixtureFolders YES`: an account with several bookmark folders.
       guard UserDefaults.standard.bool(forKey: "PIRATICFixtureFolders") else { return }
       BookmarkFoldersStore.shared.adopt(
         [Bookmark(id: 9_906_000, title: "Закладки", views: 0, count: "12", created: 0, updated: 0)] + LibraryFixture.folders)
     }
+#endif
     .task {
       guard !UserDefaults.standard.bool(forKey: "PIRATICHomeShelves"),
             path.isEmpty, let start = DetailFixture.launched else { return }
