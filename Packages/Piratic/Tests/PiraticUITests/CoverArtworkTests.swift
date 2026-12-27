@@ -52,6 +52,21 @@ final class CoverArtworkTests: XCTestCase {
     XCTAssertEqual(CoverArtworkPreferences.language, .russian)
   }
 
+  /// A TMDB-only title's card asks for its poster in the cover language, not the interface's.
+  func testATMDBOnlyPosterFollowsTheCoverLanguage() {
+    let route = "https://worker.example/img/poster/by/tmdb/tv/259878?w=454"
+    func shown(_ poster: String) -> String {
+      MediaCard(id: -1_000_519_757, posterURL: poster, title: "", primaryAction: .openDetail).coverURL
+    }
+    CoverArtworkPreferences.set(.russian)
+    XCTAssertEqual(shown(route + "&lang=en"), route)
+    XCTAssertEqual(shown(route), route)
+    CoverArtworkPreferences.set(.english)
+    XCTAssertEqual(shown(route), route + "&lang=en")
+    let backdrop = URL(string: "https://worker.example/img/backdrop/by/tmdb/tv/259878?w=1920")!
+    XCTAssertEqual(CoverArtwork.inCoverLanguage(backdrop), backdrop)
+  }
+
   func testAnExplicitChoiceOutlivesTheAppLanguage() {
     CoverArtworkPreferences.set(.english)
     UserDefaults.standard.set("ru", forKey: "selectedLanguage")

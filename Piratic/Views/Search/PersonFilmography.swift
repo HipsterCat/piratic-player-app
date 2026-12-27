@@ -113,9 +113,11 @@ enum PersonFilmography {
       // Two credits on one title (actor and producer) are one card.
       let externalID = external(credit).itemID
       guard drawnExternal.insert(externalID).inserted else { continue }
-      // TMDB's credit lacks a poster now and then; the worker may still have one by its id.
-      let poster = credit.posterURL?.absoluteString
-        ?? images.url(.poster, tmdb: tmdbKey(credit), width: posterPixelWidth)?.absoluteString
+      // The worker's, like every other card of the title (`MediaCard.coverURL` puts it in the
+      // cover language): TMDB's own file was English here and
+      // Russian in the bookmarks («Рассвет Воут», Sasha 2026-12-26).
+      let poster = images.url(.poster, tmdb: tmdbKey(credit), width: posterPixelWidth)?.absoluteString
+        ?? credit.posterURL?.absoluteString
         ?? ""
       let countries = credit.countries.map { CountryName.name(forCode: $0) }
       let card = MediaCard(
@@ -144,12 +146,12 @@ enum PersonFilmography {
   /// The page opens knowing whether the title is out, and its day (`ExternalTitle.noteRelease`):
   /// no «Где смотреть» swapped for «Открыть на TMDB» once TMDB answers (Sasha, 2026-12-05).
   @MainActor
-  static func externalItem(forCardID id: Int, credits: [PersonCredit]) -> MediaItem? {
-    guard let title = ExternalTitle(itemID: id),
+  static func externalItem(for card: MediaCard, credits: [PersonCredit]) -> MediaItem? {
+    guard let title = ExternalTitle(itemID: card.id),
           let credit = credits.first(where: { external($0) == title }) else { return nil }
     ExternalTitle.noteRelease(itemID: title.itemID, day: credit.releaseDate)
     return title.item(title: credit.title, originalTitle: credit.originalTitle, year: credit.year,
-                      posterURL: credit.posterURL?.absoluteString)
+                      posterURL: card.posterURL.isEmpty ? credit.posterURL?.absoluteString : card.posterURL)
   }
 
   /// The worker's key for a credit: `movie/603`, `tv/1399`.

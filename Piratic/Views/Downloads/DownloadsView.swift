@@ -570,8 +570,8 @@ struct DownloadedSeriesPage: View {
 #if !os(tvOS)
   /// By the same address the downloads keep for a plane: the title's poster under it.
   private func posterURL(season: Int) -> URL? {
-    AppContext.shared.metadataService.images.url(
-      .poster, kinopubID: seriesID, imdb: nil, width: Int(PickerSheetThumb.poster.size.width * 3), season: season)
+    AppContext.shared.metadataService.images.seasonPoster(
+      itemID: seriesID, imdb: nil, width: Int(PickerSheetThumb.poster.size.width * 3), season: season)
   }
 
   private var foldable: Set<String> {

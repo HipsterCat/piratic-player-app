@@ -311,8 +311,8 @@ struct DownloadFromMenu: View {
 /// The season's poster from the worker (TMDB's season poster, else the title's).
 @MainActor
 func seasonPosterURL(item: MediaItem, season: Int?) -> URL? {
-  AppContext.shared.metadataService.images.url(
-    .poster, kinopubID: item.id, imdb: item.imdb,
+  AppContext.shared.metadataService.images.seasonPoster(
+    itemID: item.id, imdb: item.imdb,
     width: Int(PickerSheetThumb.poster.size.width * 3), season: season)
 }
 

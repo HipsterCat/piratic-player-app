@@ -308,11 +308,48 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertEqual(ExternalTitle(itemID: film.id), ExternalTitle(tmdbID: 603, isSeries: false))
     XCTAssertEqual(ExternalTitle(itemID: cards[1].id), ExternalTitle(tmdbID: 603, isSeries: true))
     XCTAssertNil(film.unavailableNotice)
-    let item = try XCTUnwrap(PersonFilmography.externalItem(forCardID: film.id, credits: credits))
+    let item = try XCTUnwrap(PersonFilmography.externalItem(for: film, credits: credits))
     XCTAssertEqual(item.id, film.id)
     XCTAssertEqual(item.title, "Матрица / The Matrix")
     XCTAssertEqual(item.year, 1999)
     XCTAssertEqual(ExternalTitle(itemID: item.id)?.tmdbKey, "movie/603")
+  }
+
+  /// The worker's poster in the picture language, on the card and on the page it opens; TMDB's
+  /// own file only without a worker («Рассвет Воут» was English on Jensen Ackles' page).
+  @MainActor
+  func testUnavailableCardTakesTheWorkersPoster() throws {
+    let tmdb = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w500/en.jpg"))
+    let credits = [PersonCredit(tmdbId: 259878, mediaType: "tv", title: "Рассвет Воут",
+                                releaseDate: date(2027), posterURL: tmdb)]
+    func card(_ images: TitleImageRoute) throws -> MediaCard {
+      try XCTUnwrap(PersonFilmography.externalCards(credits: credits, kinopubItems: [], role: .actor,
+                                                    window: .completeOnly(true), images: images).first)
+    }
+    let worker = TitleImageRoute(baseURL: URL(string: "https://worker.example"), language: nil)
+    let shown = try card(worker)
+    XCTAssertEqual(URL(string: shown.posterURL)?.path, "/img/poster/by/tmdb/tv/259878")
+    let item = try XCTUnwrap(PersonFilmography.externalItem(for: shown, credits: credits))
+    XCTAssertEqual(item.posters.medium, shown.posterURL)
+    XCTAssertEqual(try card(TitleImageRoute(baseURL: nil)).posterURL, tmdb.absoluteString)
+  }
+
+  /// A season's poster is the worker's for a title of either id, in the cover language whatever
+  /// the interface's.
+  @MainActor
+  func testSeasonPosterByEitherID() throws {
+    defer { CoverLanguageForTests.set(nil) }
+    CoverLanguageForTests.set(.english)
+    let images = TitleImageRoute(baseURL: URL(string: "https://worker.example"), language: "en")
+    let external = try XCTUnwrap(images.seasonPoster(itemID: ExternalTitle(tmdbID: 259878, isSeries: true).itemID,
+                                                     imdb: nil, width: 300, season: 1))
+    XCTAssertEqual(external.path, "/img/poster/by/tmdb/tv/259878")
+    XCTAssertEqual(external.query, "w=300&s=1&lang=en")
+    let kinopub = try XCTUnwrap(images.seasonPoster(itemID: 7, imdb: nil, width: 300, season: 2))
+    XCTAssertEqual(kinopub.path, "/img/poster/by/kinopub/7")
+    XCTAssertEqual(kinopub.query, "w=300&s=2&lang=en")
+    CoverLanguageForTests.set(.russian)
+    XCTAssertEqual(images.seasonPoster(itemID: 7, imdb: nil, width: 300, season: 2)?.query, "w=300&s=2")
   }
 
   /// No «Недоступно» on any card; signed out of kino.pub, a title the worker places
@@ -343,7 +380,7 @@ final class PersonFilmographyTests: XCTestCase {
     XCTAssertTrue(cards.allSatisfy { $0.id < 0 })
     let linked = try XCTUnwrap(cards.first { ExternalTitle(itemID: $0.id)?.tmdbID == 299536 })
     XCTAssertEqual(linked.scores.imdb, 8.4)
-    XCTAssertNotNil(PersonFilmography.externalItem(forCardID: linked.id, credits: credits))
+    XCTAssertNotNil(PersonFilmography.externalItem(for: linked, credits: credits))
 
     let signedIn = PersonFilmography.externalCards(credits: credits, kinopubItems: [], role: .actor,
                                                    window: .completeOnly(true), catalog: catalog,
@@ -362,8 +399,10 @@ final class PersonFilmographyTests: XCTestCase {
     let credits = [undated, dated]
     let a = PersonFilmography.external(undated).itemID
     let b = PersonFilmography.external(dated).itemID
-    _ = PersonFilmography.externalItem(forCardID: a, credits: credits)
-    _ = PersonFilmography.externalItem(forCardID: b, credits: credits)
+    _ = PersonFilmography.externalItem(for: MediaCard(id: a, posterURL: "", title: "", primaryAction: .openDetail),
+                                       credits: credits)
+    _ = PersonFilmography.externalItem(for: MediaCard(id: b, posterURL: "", title: "", primaryAction: .openDetail),
+                                       credits: credits)
     XCTAssertTrue(ExternalTitle.undatedHints.contains(a))
     XCTAssertNil(ExternalTitle.releasedHints[a])
     XCTAssertEqual(ExternalTitle.releasedHints[b], false)

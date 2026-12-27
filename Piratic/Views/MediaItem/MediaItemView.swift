@@ -2063,8 +2063,7 @@ struct MediaItemView: View {
                     seriesBackdropURLs: episodeStandInURLs,
                     seasonPosterURL: { [images = appContext.metadataService.images,
                                         item = itemModel.hero.mediaItem] season, pixels in
-                      images.url(.poster, kinopubID: item.id, imdb: item.imdb,
-                                 width: pixels, season: season)
+                      images.seasonPoster(itemID: item.id, imdb: item.imdb, width: pixels, season: season)
                     },
                     episodeStillURL: { [images = appContext.metadataService.images,
                                         item = itemModel.hero.mediaItem] season, episode, pixels, thumb, tmdbStill in

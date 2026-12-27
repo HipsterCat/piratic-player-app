@@ -153,6 +153,7 @@ public struct TitleImageRoute: Sendable, Hashable {
   /// own images by the same rules. Nil for a malformed key or no worker.
   /// `wideChain`: as with a kino.pub id, a cover that is not there gives way to the backdrop.
   /// `season`, `episode`: with `.thumbnail`, the episode whose still is asked for.
+  /// `season` alone with `.poster`: that season's poster.
   public func url(_ kind: Kind, tmdb key: String, width: Int?, wideChain: Bool = false,
                   season: Int? = nil, episode: Int? = nil) -> URL? {
     let parts = key.split(separator: "/")
