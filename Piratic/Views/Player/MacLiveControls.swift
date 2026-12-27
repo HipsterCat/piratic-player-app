@@ -43,6 +43,8 @@ final class MacLiveChrome: NSObject, ObservableObject {
   @Published private(set) var isFullScreen = false
 
   /// The pointer is over the controls themselves: they stay.
+  /// Set through `[weak chrome]`: SwiftUI keeps the last hovered view's closure after the
+  /// window closed under the pointer, and with a captured `self` the whole player with it.
   var pointerOnControls = false {
     didSet { pointerOnControls ? show() : scheduleHide() }
   }
@@ -529,12 +531,12 @@ struct MacLiveControls: View {
                              startPoint: .top, endPoint: .bottom)
                 .allowsHitTesting(false)
             }
-            .onHover { chrome.pointerOnControls = $0 }
+            .onHover { [weak chrome] in chrome?.pointerOnControls = $0 }
         }
         // The transport in the middle of the picture, as the system player's.
         if !panelShown {
           MacLiveTransport(manager: manager)
-            .onHover { chrome.pointerOnControls = $0 }
+            .onHover { [weak chrome] in chrome?.pointerOnControls = $0 }
             .transition(.opacity)
         }
       }
@@ -658,7 +660,7 @@ struct MacLiveControls: View {
     .padding(.horizontal, 20)
     // Under the title bar's traffic lights in a window; at the top edge in full screen.
     .padding(.top, chrome.isFullScreen ? 20 : 40)
-    .onHover { chrome.pointerOnControls = $0 }
+    .onHover { [weak chrome] in chrome?.pointerOnControls = $0 }
     .opacity(panelShown ? 0 : 1)
     .animation(.smooth(duration: 0.3), value: panelShown)
   }
