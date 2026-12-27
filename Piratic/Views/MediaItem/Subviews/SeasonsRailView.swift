@@ -4920,7 +4920,7 @@ struct EpisodePlaybackBadges: Equatable {
 /// subtitles and picture (Sasha, 2026-11-29).
 struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
-  /// Its plot closes the popup on tvOS, which has no «Сериал» tab.
+  /// Its plot stands before the comments on tvOS, which has no «Сериал» tab.
   var series: SeriesInfoPopupContent.Model? = nil
   /// Opens the episode's «Где смотреть». Nil: no button.
   var onWhereToWatch: (() -> Void)? = nil
@@ -4955,9 +4955,11 @@ struct EpisodeInfoPopupContent: View {
                            .compactMap { $0 }.joined(separator: " · "))
       }
 
+#if !os(tvOS)
       if let comments = EpisodeComments(myShows: content.myShows, soap4me: content.soap4me) {
         comments
       }
+#endif
 
       if !content.audioLines.isEmpty {
         InfoPopupSection(Text("Audio")) {
@@ -4996,6 +4998,11 @@ struct EpisodeInfoPopupContent: View {
           InfoPopupDescription(text: series.plot, source: series.source)
         }
         .infoPopupStop()
+      }
+      // Last: every comment is here, a popular episode has a hundred, and nothing under them
+      // could be reached with the remote.
+      if let comments = EpisodeComments(myShows: content.myShows, soap4me: content.soap4me) {
+        comments
       }
 #endif
     }

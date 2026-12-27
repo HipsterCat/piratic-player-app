@@ -226,9 +226,19 @@ final class TVDetailPageUITests: XCTestCase {
     XCTAssertTrue(waitForInfoFrame(1), "Menu did not come back to the frame: \(focusedDescription)")
     try shoot("episode-info-3-back")
 
-    // To the end and back up: nothing in between holds the focus.
-    for _ in 0..<12 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.4) }
-    try shoot("episode-info-4-end")
+    // The series' plot is a few presses down, not under every comment.
+    let series = app.staticTexts["Сериал"].firstMatch
+    let screen = app.frame.insetBy(dx: 0, dy: 60)
+    for _ in 0..<6 where !(series.exists && screen.contains(series.frame)) {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+    XCTAssertTrue(series.exists && screen.contains(series.frame), "the series' plot is out of reach")
+    try shoot("episode-info-4-series")
+
+    // Into the comments and back up: nothing in between holds the focus.
+    for _ in 0..<6 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.4) }
+    try shoot("episode-info-4-comments")
     for _ in 0..<14 { XCUIRemote.shared.press(.up); Thread.sleep(forTimeInterval: 0.4) }
     try shoot("episode-info-5-top")
     XCUIRemote.shared.press(.menu)
