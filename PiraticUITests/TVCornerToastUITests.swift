@@ -49,6 +49,11 @@ final class TVCornerToastUITests: XCTestCase {
     XCTAssertTrue(hasFocus("bookmark"), "focused: \(focusedDescription)")
     remote.press(.select)
     XCTAssertTrue(cards.firstMatch.waitForExistence(timeout: 3), "no card after the press")
+    // The fixture keeps its bookmarks between launches: the film may have been in already.
+    if cards.firstMatch.label.contains("удалена") {
+      remote.press(.select)
+      Thread.sleep(forTimeInterval: 0.6)
+    }
     XCTAssertTrue(cards.firstMatch.label.contains("Удерживайте кнопку"), cards.firstMatch.label)
     XCTAssertTrue(hasFocus("bookmark"), "focused: \(focusedDescription)")
     add(XCTAttachment(screenshot: app.screenshot()))
