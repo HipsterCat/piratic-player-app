@@ -155,6 +155,8 @@ struct RootView: View {
           .navigationDestination(for: SettingsDetailRoute.self) { route in
             if case .integration(let integration) = route {
               IntegrationDetailView(integration: integration)
+            } else if case .addon(let id) = route {
+              AddonDetailView(id: id)
             }
           }
       }

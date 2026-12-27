@@ -56,7 +56,8 @@ final class TrackerSyncTests: XCTestCase {
     store.reload()
     XCTAssertEqual(store.addons.count, 2)
     XCTAssertTrue(store.isUnreadable)
-    XCTAssertNotNil(store.add(try await plugin("three")))
+    let three = try await plugin("three")
+    XCTAssertNotNil(store.add(three))
     keychain.isLocked = false
 
     store.remove(one)

@@ -125,7 +125,8 @@ struct AddAddonSheet: View {
         }
       }
       .formStyle(.grouped)
-      .navigationTitle("Addons.add.title")
+      // One word: the longer title is cut between the buttons on an iPhone.
+      .navigationTitle("Addons.page")
 #if os(iOS) || os(visionOS)
       .navigationBarTitleDisplayMode(.inline)
 #endif

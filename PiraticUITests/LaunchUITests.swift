@@ -51,7 +51,7 @@ final class LaunchUITests: XCTestCase {
     app.launchArguments = ["-PIRATICDetailFixture", "integrations", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
     #if os(tvOS)
     app.launchArguments[1] = "developer"
-    app.launchArguments += ["-PIRATICSettingsPage", "dataSources"]
+    app.launchArguments += ["-PIRATICSettingsPage", "dataSources", "-featureFlag.addonsByLink", "YES"]
     #endif
     app.launch()
     #if os(tvOS)
@@ -86,6 +86,13 @@ final class LaunchUITests: XCTestCase {
     XCTAssertTrue(turnedOff, "the switch did not turn Yandex off")
     remote.press(.select)
     XCTAssertTrue(off.waitForNonExistence(timeout: 5))
+    remote.press(.menu)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertTrue(walkDown(to: "Добавить по ссылке", limit: 45), "no way to add a plugin")
+    try shoot(app, "plugins-tv-1-list")
+    remote.press(.select)
+    Thread.sleep(forTimeInterval: 2)
+    try shoot(app, "plugins-tv-2-link")
     #else
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Яндекс'")).firstMatch
     XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Trakt'")).firstMatch
@@ -138,13 +145,18 @@ final class LaunchUITests: XCTestCase {
     let refusal = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'не ссылка на плагин'")).firstMatch
     XCTAssertTrue(refusal.waitForExistence(timeout: 5))
     try shoot(app, "plugins-2-refused")
-    field.tap()
+    // At the end of the link, not in its middle.
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "nothing".count) + "manifest.json")
     app.buttons["Проверить"].firstMatch.tap()
     let connect = app.buttons["Подключить"].firstMatch
     XCTAssertTrue(connect.waitForExistence(timeout: 10))
     try shoot(app, "plugins-3-found")
     connect.tap()
+    let unsaved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'не смогло сохранить'")).firstMatch
+    if unsaved.waitForExistence(timeout: 2) {
+      throw XCTSkip("an unsigned build (CI) has no Keychain to keep the link in")
+    }
 
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Моя полка'")).firstMatch
     XCTAssertTrue(row.waitForExistence(timeout: 5), "the plugin is not in the list")
