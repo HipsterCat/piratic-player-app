@@ -167,9 +167,10 @@ public struct RemoteImageLoadingCue: View {
   // .preferredColorScheme(.dark)
 }
 
+#if DEBUG
 #Preview("Cached remote image") {
   CachedRemoteImage(
-    url: URL(string: "https://m.staticpop.net/poster/item/big/100582.jpg"),
+    url: PreviewSample.film.poster,
     contentMode: .fill,
     placeholder: {
       ZStack {
@@ -185,3 +186,4 @@ public struct RemoteImageLoadingCue: View {
   .background(.tertiary)
 //  .preferredColorScheme(.dark)
 }
+#endif

@@ -43,6 +43,6 @@ public final class URLSessionMock: URLSessionProtocol {
         : state.results.removeFirst()
     }
     if let error { throw error }
-    return (data ?? Data(), response ?? URLResponse())
+    return (data ?? Data(), response ?? URLResponse(url: URL(fileURLWithPath: "/"), mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
   }
 }

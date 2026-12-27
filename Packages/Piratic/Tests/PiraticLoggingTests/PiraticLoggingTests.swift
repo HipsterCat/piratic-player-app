@@ -5,7 +5,6 @@ import XCTest
 final class PiraticLoggingTests: XCTestCase {
   override func tearDown() async throws {
     NetworkActivity.minimumVisible = 2
-    try await super.tearDown()
   }
 
   func testDescribeNamesEveryStackThePageWaitsOn() {

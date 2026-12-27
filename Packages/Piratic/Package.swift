@@ -116,3 +116,26 @@ let package = Package(
   // state is an actor, the main actor, or a `Mutex` — not a global `var`.
   swiftLanguageModes: [.v6]
 )
+
+#if os(Linux)
+// **The logic modules on Linux** (`tools/linux-tests.sh`): the same targets and tests, minus
+// those that need Apple's frameworks, so they are checked without a Mac or a simulator. A new
+// module without UI joins by itself. `Linux/` holds stand-ins for the few Apple modules
+// these import.
+let needsApple = ["PiraticUI", "PiraticKit"]
+let stubs = ["FoundationGaps", "OSLog", "Combine", "CryptoKit", "Compression"]
+package.products = []
+package.dependencies = [.package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0")]
+package.targets.removeAll { target in needsApple.contains { target.name == $0 || target.name == $0 + "Tests" } }
+for target in package.targets {
+  if target.type == .regular { target.dependencies += stubs.map { .init(stringLiteral: $0) } }
+  // `URLSession` lives in a module of its own there; `FoundationGaps` brings it to every file.
+  target.swiftSettings = [.unsafeFlags(["-Xfrontend", "-import-module", "-Xfrontend", "FoundationGaps"])]
+}
+package.targets += stubs.map { stub in
+  .target(name: stub,
+          dependencies: stub == "CryptoKit" ? [.product(name: "Crypto", package: "swift-crypto")] : [],
+          path: "Linux/\(stub)",
+          linkerSettings: stub == "Compression" ? [.linkedLibrary("z")] : [])
+}
+#endif

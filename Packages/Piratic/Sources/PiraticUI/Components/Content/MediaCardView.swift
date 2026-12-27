@@ -2486,121 +2486,25 @@ private struct LandscapePlayChromeBackground: ViewModifier {
   }
 }
 
-#Preview("Poster with 4K/HDR") {
-  MediaCardView(
-    card: MediaCard(
-      id: 1,
-      posterURL: "https://m.staticpop.net/poster/item/big/6581.jpg",
-      title: "Стражи Галактики",
-      subtitle: "Guardians of the Galaxy",
-      imdbRating: 8.1,
-      kinopoiskRating: 8.3,
-      progress: 0.4,
-//      badge: "+2",
-      is4K: true,
-      isHDR: true
-    ),
-    caption: .always
-  )
-  .frame(width: 260)
-  .padding()
-//  .background(Color.black)
-//  .preferredColorScheme(.dark)
-}
-
-#Preview("Poster watched") {
-  MediaCardView(
-    card: MediaCard(
-      id: 2,
-      posterURL: "https://m.staticpop.net/poster/item/big/6581.jpg",
-      title: "Стражи Галактики",
-      subtitle: "Test test test",
-      imdbRating: 7.2,
-      kinopoiskRating: 7.0,
-      isWatched: true,
-      is4K: true
-    ),
-    caption: .always
-  )
-  .frame(width: 260)
-  .padding()
-//  .background(Color.black)
-//  .preferredColorScheme(.dark)
-}
+#if DEBUG
+#Preview("Poster states") { PreviewPosterStates().previewStage() }
 
 #Preview("Landscape episode") {
-  MediaCardView(
-    card: MediaCard(
-      id: 3,
-      posterURL: "https://m.staticpop.net/poster/item/big/10524.jpg",
-      title: "Название эпизода подлиннее обычного",
-      subtitle: "Test test test",
-      progress: 0.55,
-      landscapeImageURL: "https://m.staticpop.net/poster/item/wide/10524.jpg",
-      overlayLabel: "S1, E3",
-      isSeries: true,
-      viewerState: ViewerState(isFollowing: true),
-      durationSeconds: 48 * 60,
-      primaryAction: .play
-    ),
-    caption: .always,
-    forcePlayChrome: true
-  )
-  .frame(width: 260)
-  .padding()
-//  .background(Color.black)
-//  .preferredColorScheme(.dark)
+  MediaCardView(card: PreviewSample.episodes[2], caption: .always, forcePlayChrome: true)
+    .frame(width: 260)
+    .previewStage()
 }
 
 #Preview("Landscape time states") {
   HStack(alignment: .top, spacing: 44) {
-    MediaCardView(
-      card: MediaCard(
-        id: 1,
-        posterURL: "https://m.staticpop.net/poster/item/wide/8581.jpg",
-        title: "Unwatched",
-        landscapeImageURL: "https://m.staticpop.net/poster/item/wide/100582.jpg",
-        durationSeconds: 62 * 60,
-        primaryAction: .play
-      ),
-      caption: .always,
-      forcePlayChrome: false
-    )
-    .frame(width: 320)
-    MediaCardView(
-      card: MediaCard(
-        id: 2,
-        posterURL: "https://m.staticpop.net/poster/item/wide/100582.jpg",
-        title: "In progress",
-        progress: 0.35,
-        landscapeImageURL: "https://m.staticpop.net/poster/item/wide/100582.jpg",
-        viewerState: ViewerState(isFollowing: true),
-        durationSeconds: 2 * 3600,
-        primaryAction: .play
-      ),
-      caption: .always,
-      forcePlayChrome: false
-    )
-    .frame(width: 360)
-    MediaCardView(
-      card: MediaCard(
-        id: 3,
-        posterURL: "https://m.staticpop.net/poster/item/wide/3581.jpg",
-        title: "Watched",
-        progress: 1,
-        landscapeImageURL: "https://m.staticpop.net/poster/item/wide/3581.jpg",
-        isWatched: true,
-        durationSeconds: 2 * 60,
-        primaryAction: .play
-      ),
-      caption: .onFocus
-    )
-    .frame(width: 260)
+    // Watched, half-way, not started.
+    ForEach([1, 2, 4], id: \.self) { index in
+      PreviewWideCard(card: PreviewSample.episodes[index]).frame(width: 320)
+    }
   }
-  .padding()
-//  .background(Color.black)
-//  .preferredColorScheme(.dark)
+  .previewStage()
 }
+#endif
 
 public extension EnvironmentValues {
   /// The caption title's style for the cards under it; nil is `TypeScale.cardTitle`.

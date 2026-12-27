@@ -1,4 +1,6 @@
+#if canImport(AVFoundation)
 import AVFoundation
+#endif
 import Foundation
 
 /// The one list of a title's trailers, for the «Трейлеры и видео» rail and the «Трейлер ›»
@@ -120,10 +122,14 @@ public enum TrailerStreamProbe {
   private static func open(_ url: URL) async -> Double? {
     await withTaskGroup(of: Double?.self) { group in
       group.addTask {
+        #if canImport(AVFoundation)
         let asset = AVURLAsset(url: url)
         guard let (isPlayable, duration) = try? await asset.load(.isPlayable, .duration),
               isPlayable, duration.isNumeric, duration.seconds > 0 else { return nil }
         return duration.seconds
+        #else
+        return nil
+        #endif
       }
       group.addTask {
         try? await Task.sleep(for: limit)

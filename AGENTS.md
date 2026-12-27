@@ -161,7 +161,9 @@ variants *of one component* behind a switch, in one file, are fine — delete th
   defect even when it looks right.
 - 🔴 A rule that depends on a title's type or genre lives in `MediaPresentationProfile`, never as
   `if type == …` in a view ([media-presentation.md](docs/product/media-presentation.md)).
-- Ship a working `#Preview` (tvOS too when focusable). Previews do not prove focus.
+- Ship a working `#Preview` (tvOS too when focusable). Previews do not prove focus. Data comes from
+  `PreviewSample`, larger previews are put together from smaller ones (`PiraticUI/Previews/Composed/`);
+  a new piece joins `PreviewCatalog`, which `PreviewCatalogTests` draws.
 
 ## The detail page
 
@@ -265,7 +267,9 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
   components, Core only below) → Feature (`Feature…Core` logic + `Feature…` views) → UI → AppShell. A target depends only on layers below it; providers
   never on each other; no Feature → another Feature; every `import` declared. A new
   source is a new `Provider…` target, never an `if kinopub` in a feature. Logic tests run
-  with `swift test --package-path Packages/Piratic`. Plan and parallel task list:
+  **without a Mac**: `tools/linux-tests.sh` (Linux or Docker, about a minute; `--filter X`), and
+  as a CI job of their own. On a Mac: `swift test --package-path Packages/Piratic`. A module
+  that needs UIKit, SwiftUI or AVKit goes in `needsApple` in `Package.swift`. Plan and parallel task list:
   https://claude.ai/artifact/7zcBWu8xCE65WwgGmXg48S
 - **CI suites:** push to main and PRs run *smoke* — compile, unit + package tests,
   `SmokeUITests` (every tab, a title page, real data as a guest) and `PlaybackHLSUITests`

@@ -157,6 +157,9 @@ final class YouTubeStreamResolverTests: XCTestCase {
     XCTAssertEqual(YouTubeStreamResolver.visitorData(fromPlayer: json), "CgtFromPlayer")
   }
 
+  // Not on Linux: the losing requests are cancelled on their way, and `URLSession` there
+  // sometimes never comes back from that.
+  #if !os(Linux)
   /// Session clients race: one answering UNPLAYABLE does not stop the other's HLS.
   func testRacedClientsTakeTheOneWithHLS() async throws {
     let configuration = YouTubeStreamResolver.defaultConfiguration
@@ -178,6 +181,7 @@ final class YouTubeStreamResolverTests: XCTestCase {
     XCTAssertEqual(stream.client, "IOS")
     XCTAssertTrue(stream.isHLS)
   }
+  #endif
 }
 
 /// Watch page with a visitorData; VISIONOS unplayable, WEB with an HLS master.

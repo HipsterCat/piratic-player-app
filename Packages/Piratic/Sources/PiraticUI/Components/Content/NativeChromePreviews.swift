@@ -11,92 +11,17 @@ import KinoPubBackend
 
 #if DEBUG
 
-enum PreviewSample {
-  static let posterURL = "https://m.staticpop.net/poster/item/big/100582.jpg"
-  static let backdropURL = "https://m.staticpop.net/poster/item/wide/100582.jpg"
-  static let landscapeURL = "https://m.staticpop.net/poster/item/wide/100582.jpg"
-
-  static func posterCard(
-    title: String = "Стражи Галактики. Часть 3",
-    subtitle: String = "Guardians of the Galaxy Vol. 3",
-    imdb: Double? = 8.1,
-    kp: Double? = 8.3,
-    progress: Double? = nil,
-    badge: String? = "+2",
-    is4K: Bool = true,
-    isHDR: Bool = true,
-    isWatched: Bool = false
-  ) -> MediaCard {
-    MediaCard(
-      id: 581,
-      posterURL: posterURL,
-      title: title,
-      subtitle: subtitle,
-      imdbRating: imdb,
-      kinopoiskRating: kp,
-      progress: progress,
-      badge: badge,
-      backdropURL: backdropURL,
-      isWatched: isWatched,
-      is4K: is4K,
-      isHDR: isHDR
-    )
-  }
-
-  static var landscapeCard: MediaCard {
-    MediaCard(
-      id: 582,
-      posterURL: posterURL,
-      title: "Очень длинное название серии которое должно бежать маркви",
-      subtitle: nil,
-      imdbRating: 7.4,
-      kinopoiskRating: 7.1,
-      progress: 0.62,
-      landscapeImageURL: landscapeURL,
-      overlayLabel: "S2, E5 · 42 min",
-      isSeries: true
-    )
-  }
-
-  static var bannerCard: MediaCard {
-    MediaCard(
-      id: 583,
-      posterURL: posterURL,
-      title: "Паук-Нуар",
-      subtitle: "Spider-Noir",
-      imdbRating: 7.8,
-      kinopoiskRating: 7.5,
-      backdropURL: backdropURL,
-      is4K: true,
-      isHDR: false
-    )
-  }
-
-  static var fullBadges: MediaCapabilityBadges {
-    MediaCapabilityBadges(
-      is4K: true,
-      isHD: false,
-      isHDR: true,
-      is3D: true,
-      ageRating: "16+",
-      hasClosedCaptions: true,
-      languages: ["RU", "EN"],
-      audioChannelHint: "DD"
-    )
-  }
-}
-
 #Preview("Badges — poster vs detail") {
   VStack(alignment: .leading, spacing: 24) {
     Text("Poster chips (4K / HDR only)")
       .font(.caption)
       .foregroundStyle(.secondary)
-    MediaCapabilityBadgesView(badges: PreviewSample.fullBadges, mode: .poster)
+    MediaCapabilityBadgesView(badges: PreviewSample.badges, mode: .poster)
 
     Text("Detail chips (full set)")
       .font(.caption)
       .foregroundStyle(.secondary)
-    MediaCapabilityBadgesView(badges: PreviewSample.fullBadges, mode: .detail)
+    MediaCapabilityBadgesView(badges: PreviewSample.badges, mode: .detail)
 
     Text("HD only")
       .font(.caption)
@@ -161,47 +86,12 @@ enum PreviewSample {
   // .preferredColorScheme(.dark)
 }
 
-#Preview("Poster lockups") {
-  HStack(alignment: .top, spacing: 24) {
-    MediaCardView(card: PreviewSample.posterCard(), caption: .always)
-      .frame(width: 200)
-
-    MediaCardView(
-      card: PreviewSample.posterCard(
-        badge: nil,
-        is4K: true,
-        isHDR: false,
-        isWatched: true
-      ),
-      caption: .always
-    )
-    .frame(width: 200)
-
-    MediaCardView(
-      card: PreviewSample.posterCard(
-        imdb: 5.2,
-        kp: 5.0,
-        progress: 0.35,
-        badge: nil,
-        is4K: false,
-        isHDR: false
-      ),
-      caption: .always
-    )
-    .frame(width: 200)
-  }
-  .padding(32)
-  .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-//  .background(Color.black)
-  // .preferredColorScheme(.dark)
-}
-
 #Preview("Landscape + banner") {
   VStack(alignment: .leading, spacing: 28) {
-    MediaCardView(card: PreviewSample.landscapeCard, caption: .always)
+    MediaCardView(card: PreviewSample.episodes[3], caption: .always)
       .frame(width: 360)
 
-    HomeBannerCardView(card: PreviewSample.bannerCard)
+    HomeBannerCardView(card: PreviewSample.film.card())
       .frame(width: 720)
   }
   .padding(32)
@@ -228,7 +118,7 @@ enum PreviewSample {
     ZStack {
       Color.black.opacity(0.45)
       RemoteImageLoadingCue(
-        title: PreviewSample.posterCard().title,
+        title: PreviewSample.film.name,
         delay: .milliseconds(100)
       )
     }
@@ -298,6 +188,5 @@ enum PreviewSample {
      //  .background(Color.black)
      //  .preferredColorScheme(.dark)
 }
-
 
 #endif
