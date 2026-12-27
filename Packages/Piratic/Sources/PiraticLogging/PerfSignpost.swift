@@ -23,7 +23,9 @@
 //    page.resize       Mac / iPad window size settled
 //
 
+#if canImport(CoreGraphics)
 import CoreGraphics
+#endif
 import Foundation
 import OSLog
 import Synchronization

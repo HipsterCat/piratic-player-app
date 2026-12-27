@@ -6,7 +6,9 @@
 //  and multi-version film (124447) payloads where one exists.
 //
 
+#if canImport(AVFoundation)
 import AVFoundation
+#endif
 import XCTest
 import PiraticMedia
 @testable import KinoPubBackend
@@ -337,9 +339,11 @@ final class KinoPubMediaMappingTests: XCTestCase {
     XCTAssertEqual(info.title, film.localizedTitle)
     XCTAssertNotEqual(info.title, "48 fps")
     XCTAssertEqual(info.subtitle, "48 fps")
+    #if canImport(AVFoundation)
     XCTAssertEqual(
       info.metadataItems().first { $0.identifier == .commonIdentifierTitle }?.stringValue,
       film.localizedTitle)
+    #endif
     XCTAssertEqual(context.primaryGenre?.id, "action")
   }
 }

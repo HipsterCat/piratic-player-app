@@ -6,6 +6,7 @@
 //  documents for it.
 //
 
+#if canImport(AVFoundation)
 import AVFoundation
 import XCTest
 @testable import PiraticMedia
@@ -209,3 +210,4 @@ final class PlayerInfoTests: XCTestCase {
     XCTAssertEqual(jpeg.identifier, .commonIdentifierArtwork)
   }
 }
+#endif

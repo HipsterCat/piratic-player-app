@@ -70,7 +70,8 @@ def strip_comments(text: str) -> str:
 
 def parse_targets(manifest: str) -> dict[str, dict]:
     """name -> {"test": bool, "deps": [internal names], "path": str | None}"""
-    text = strip_comments(manifest)
+    # What follows only re-reads the same targets for `tools/linux-tests.sh`.
+    text = strip_comments(manifest).split("#if os(Linux)")[0]
     targets: dict[str, dict] = {}
     for match in re.finditer(r"\.(target|testTarget|executableTarget)\s*\(", text):
         # The call's argument list: up to the matching parenthesis.
