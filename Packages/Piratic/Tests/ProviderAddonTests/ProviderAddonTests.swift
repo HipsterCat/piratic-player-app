@@ -188,6 +188,19 @@ final class ProviderAddonTests: XCTestCase {
     XCTAssertEqual(Set(server.asked.dropFirst()), ["/key/stream/movie/tt0133093.json"])
   }
 
+  func testTheNextEpisodeGoesOnWithTheSameKind() {
+    func stream(_ key: String, _ name: String?, details: String? = nil, group: String? = nil) -> PlaybackStream {
+      PlaybackStream(provider: "addon:a", key: key, target: .title, name: name, details: details, group: group)
+    }
+    let streams = [stream("0", "4K", group: "4k"), stream("1", "HD"), stream("2", "HD", details: "Кубик")]
+    XCTAssertEqual(AddonProvider.choice(from: streams)?.key, "0")
+    XCTAssertEqual(AddonProvider.choice(from: streams, remembered: "HD")?.key, "1")
+    XCTAssertEqual(AddonProvider.choice(from: streams, remembered: "LostFilm")?.key, "0")
+    // Asked again, the plugin put them in another order.
+    XCTAssertEqual(AddonProvider.choice(from: streams, picked: stream("0", "HD", details: "Кубик"))?.key, "2")
+    XCTAssertNil(AddonProvider.choice(from: streams, picked: stream("0", "SD")))
+  }
+
   func testAnEpisodeIsAskedByItsNumbers() async throws {
     let answer = #"{"streams": [{"url": "https://cdn.example/e.mp4"}]}"#
     let (shelf, server) = try await addon(shelfManifest, ["*": (answer, 200)])

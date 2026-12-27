@@ -42,9 +42,18 @@ enum VersionSourceMemory {
   /// The `sourceKey` of a copy of this source's video kept on the device.
   static func downloadKey(_ sourceID: String) -> String { downloadPrefix + sourceID }
 
+  private static let addonPrefix = "addon:"
+
+  /// A plugin added by a link: its id is its source's id.
+  static func isAddon(_ sourceID: String) -> Bool { sourceID.hasPrefix(addonPrefix) }
+
+  /// The `sourceKey` of a plugin's video; `video` holds no `|`, a plugin's id may.
+  static func addonKey(_ sourceID: String, video: String) -> String { "\(sourceID)|\(video)" }
+
   /// The «Выберите версию» row id of another source's video, from its `sourceKey`.
   static func id(forSourceKey key: String) -> String? {
     if key.hasPrefix(downloadPrefix) { return String(key.dropFirst(downloadPrefix.count)) }
+    if isAddon(key) { return key.lastIndex(of: "|").map { String(key[..<$0]) } ?? key }
     if key.hasPrefix("filmix") { return "filmix" }
     if key.hasPrefix("soap4me") { return "soap4me" }
     if key.hasPrefix("plex-") { return "plex" }
@@ -62,6 +71,7 @@ enum VersionSourceMemory {
   /// The source by its name, for a sentence about it.
   static func name(of sourceID: String) -> String {
     if let kind = TVSource.Kind(rawValue: sourceID) { return kind.title }
+    if isAddon(sourceID) { return AddonStore.name(of: sourceID) ?? String(sourceID.dropFirst(addonPrefix.count)) }
     return switch sourceID {
     case "soap4me": "soap4.me"
     case "filmix": "Filmix"

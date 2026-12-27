@@ -13,6 +13,7 @@ import Foundation
 import Observation
 import PiraticUI
 import ProviderAddon
+import Synchronization
 
 private extension Key where Value == AddonList {
   static var addons: Key<AddonList> { .init(rawValue: AddonStore.place.key) }
@@ -33,6 +34,10 @@ final class AddonStore {
 
   /// The ones at work: none while the feature is switched off.
   var active: [Addon] { FeatureFlags.addonsByLink ? addons : [] }
+
+  /// Their names by id, for a sentence about a source said off the main actor.
+  private nonisolated static let names = Mutex<[String: String]>([:])
+  nonisolated static func name(of id: String) -> String? { names.withLock { $0[id] } }
 
   private let storage: KeychainStorageImpl
   @ObservationIgnored private var list = AddonList()
@@ -116,6 +121,9 @@ final class AddonStore {
     let before = addons
     addons = new.items.compactMap { $0.addon() }
     addons.forEach { NetworkDiagnostics.keepOutOfLog($0.address.requestPrefix) }
+    // A removed one keeps its name while something still speaks of it.
+    let current = addons.map { ($0.id.rawValue, $0.manifest.name) }
+    Self.names.withLock { names in current.forEach { names[$0.0] = $0.1 } }
     // What still waited to be told to a plugin that left.
     for gone in before where self[gone.id] == nil { TrackerOutbox.shared.removeJobs(for: gone.id) }
   }
