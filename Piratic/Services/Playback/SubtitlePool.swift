@@ -60,7 +60,7 @@ final class SubtitlePool {
   static func canAsk(for item: any PlayableItem) -> Bool {
     if let video = item as? ExternalVideo { return video.isTitle }
     return Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured
-      || LampacAccount.storedServer != nil
+      || LampacAccount.shared.server != nil
   }
 
   /// The other sources' files for what plays, the most trusted source first.

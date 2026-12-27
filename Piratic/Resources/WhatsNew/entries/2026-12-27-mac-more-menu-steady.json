@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Меню «…» на странице фильма больше не моргает, пока страница загружается"
+  ],
+  "en": [
+    "The More menu on a title page no longer flickers while the page loads"
+  ]
+}

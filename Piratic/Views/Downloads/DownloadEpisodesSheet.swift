@@ -96,11 +96,7 @@ struct DownloadEpisodesSheet: View {
           }
         }
       },
-      menu: { block in
-        if let season = seasons.first(where: { Self.blockID($0.number) == block.id }) {
-          DownloadFromMenu(model: model) { model.downloadSeason(season, from: $0) }
-        }
-      })
+      menu: { _ in EmptyView() })
   }
 }
 
@@ -143,12 +139,6 @@ private struct EpisodeDownloadRow: View {
       .contentShape(Rectangle().inset(by: -10))
     }
     .buttonStyle(.plain)
-    .contextMenu {
-      if center.activity(itemID: item.id, season: season.number, video: episode.number) == nil,
-         center.downloadedTitle(itemID: item.id, season: season.number, video: episode.number) == nil {
-        DownloadFromMenu(model: model) { model.downloadEpisode(episode, in: season, from: $0) }
-      }
-    }
   }
 
   /// The episode's still with its watched tick, no Play: a press here downloads.
@@ -284,25 +274,6 @@ private struct SeasonDownloadAllButton: View {
       .disabled(isPreparing)
       .animation(.easeOut(duration: 0.2), value: isPreparing)
       .accessibilityIdentifier("piratic.downloadSheet.all.\(season.number)")
-    }
-  }
-}
-
-/// «Скачать из»: every source of the title a download can come from. Nothing with only one.
-struct DownloadFromMenu: View {
-  let model: MediaItemModel
-  let action: (String) -> Void
-
-  var body: some View {
-    let sources = (model.isExternal ? [] : [VersionSourceMemory.kinoPub]) + model.downloadSources
-    if sources.count > 1 {
-      Menu {
-        ForEach(sources, id: \.self) { id in
-          Button(VersionSourceMemory.name(of: id)) { action(id) }
-        }
-      } label: {
-        Label("Downloads_FromMenu", systemImage: "arrow.down.circle")
-      }
     }
   }
 }

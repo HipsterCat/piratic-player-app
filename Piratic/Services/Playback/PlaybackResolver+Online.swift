@@ -188,7 +188,7 @@ struct OnlinePlaybackSource: PlaybackSource {
       resolver.onlineEpisodes = await PlaybackResolver.findOnlineEpisodes(identity)
     } else {
       await resolver.findLampacCopy(on: id, identity: identity)
-      if let server = LampacAccount.storedServer { await resolver.checkLampacOffers(server: server, key: identity.lampacKey) }
+      if let server = LampacAccount.shared.server { await resolver.checkLampacOffers(server: server, key: identity.lampacKey) }
     }
   }
 

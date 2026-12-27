@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Из меню скачивания убран список источников: источник выбирается сам"
+  ],
+  "en": [
+    "Download menus no longer list sources: the source is picked for you"
+  ]
+}
