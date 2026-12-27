@@ -5623,6 +5623,15 @@ final class MediaItemModel: PlaybackTitle {
         do { try await model.refreshWatchedMarks() } catch {
           let missed = changing.filter { !landed.contains($0.id) }.flatMap(\.episodes)
           model.setWatched(Dictionary(missed.map { ($0.id, $0.watched) }, uniquingKeysWith: { first, _ in first }))
+          // The places mid-way too: the mark moved them to the end.
+          let restore: (inout MediaItem) -> Void = { item in
+            for one in missed { item.updateEpisode(id: one.id) { $0.watching = one.watching } }
+          }
+          var item = model.mediaItem
+          restore(&item)
+          model.mediaItem = item
+          AppContext.shared.localProgressStore.updateSnapshot(for: model.mediaItemId, restore)
+          model.isWatched = item.playbackAction == .playAgain
         }
         model.errorHandler.setError(error)
       }
