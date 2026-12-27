@@ -87,7 +87,9 @@ public actor YouTubeStreamResolver {
     let configuration = URLSessionConfiguration.default
     configuration.timeoutIntervalForRequest = 8
     configuration.timeoutIntervalForResource = 15
+    #if !os(Linux) // its initializer is private there
     configuration.httpCookieStorage = HTTPCookieStorage()
+    #endif
     return configuration
   }
 

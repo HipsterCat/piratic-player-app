@@ -35,6 +35,7 @@ xcuserdata/
 
 ## Swift Package Manager
 .build/
+.linux-build/
 # Library packages resolve their own deps; only the app's Package.resolved is shared.
 Packages/*/Package.resolved
 .swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata

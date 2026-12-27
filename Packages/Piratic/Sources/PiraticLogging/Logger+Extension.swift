@@ -15,7 +15,7 @@ enum LoggingCategory: String {
 public extension Logger {
 
   /// The application's bundle identifier, used as the subsystem for logging.
-  private static let subsystem = Bundle.main.bundleIdentifier!
+  private static let subsystem = Bundle.main.bundleIdentifier ?? "piratic"
 
   /// Logger instance specific to `viewCycle` logging.
   static let viewCycle = Logger(subsystem: subsystem, category: LoggingCategory.viewCycle.rawValue)
