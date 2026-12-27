@@ -182,10 +182,11 @@ struct TitleEditorTVPage: View {
     model.pictures.overviewFailure.map { .failed(message: $0, retryTitle: "Try Again".localized) } ?? .content
   }
 
-  /// The backdrop across the page, two logos under it, then two posters and two covers.
+  /// The backdrop over half the page, so that the logos show with it (Sasha 2026-12-27: across
+  /// the whole of it «чересчур гигантский»), two logos under it, then two posters and two covers.
   private var overviewSections: [TVPageSection] {
     [
-      TVPageSection.tiles(id: "title-editor.backdrop", title: nil, columns: 1, flow: .grid, tiles: [slotTile(.backdrop)]),
+      TVPageSection.tiles(id: "title-editor.backdrop", title: nil, columns: 3, flow: .grid, tiles: [backdropTile]),
       TVPageSection.tiles(id: "title-editor.logos", title: TitleEditorSection.image(.logo).title, columns: 4, flow: .grid,
                           tiles: TitleImageSlot.pair(.logo).map(slotTile)),
       TVPageSection.strip(id: "title-editor.cards", groups: [
@@ -266,6 +267,16 @@ struct TitleEditorTVPage: View {
     var tile = self.tile(id: Self.slotPrefix + slot.id, title: state.title, detail: state.detail, kind: slot.kind,
                          picture: picture, symbol: symbol)
     tile.heading = slot.heading
+    return tile
+  }
+
+  /// The overview's backdrop is alone in its row: its name, source and size are one line.
+  private var backdropTile: TVPageTile {
+    let place = slotTile(.backdrop)
+    var tile = self.tile(id: place.id, title: [TitleImageSlot.backdrop.heading, place.title, place.subtitle]
+                           .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
+                         detail: nil, kind: .backdrop, picture: place.picture, symbol: place.symbol)
+    tile.hasTwoLines = false
     return tile
   }
 
