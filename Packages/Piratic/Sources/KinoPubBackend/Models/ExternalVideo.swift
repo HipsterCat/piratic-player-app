@@ -10,6 +10,7 @@
 //  (`content`) plays like kino.pub's own stream: subtitles, skip times, resume and marks.
 //
 
+import CoreModels
 import Foundation
 
 public struct ExternalVideo: PlayableItem, Sendable {
@@ -95,7 +96,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// A stream its server keeps open for us and wants to hear about: every ~10 s where the
   /// viewer is, and once that they left.
   public final class Session: Hashable, Sendable {
-    public enum State: Sendable { case playing, paused, stopped }
+    public typealias State = PlaybackState
     /// `position` is nil when no picture was ever shown: the session is closed, the place
     /// the server keeps stays as it was.
     public typealias Report = @Sendable (_ state: State, _ position: TimeInterval?, _ duration: TimeInterval?) async -> Void
@@ -125,19 +126,7 @@ public struct ExternalVideo: PlayableItem, Sendable {
   /// The openings and credits the source itself found in this very file (a Plex or Jellyfin
   /// server), asked once it plays.
   public final class SkipMarks: Hashable, Sendable {
-    public enum Kind: Sendable { case intro, recap, credits, preview }
-    /// Seconds of the stream.
-    public struct Mark: Hashable, Sendable {
-      public let kind: Kind
-      public let start: TimeInterval
-      public let end: TimeInterval
-
-      public init(kind: Kind, start: TimeInterval, end: TimeInterval) {
-        self.kind = kind
-        self.start = start
-        self.end = end
-      }
-    }
+    public typealias Mark = SkipMark
 
     public let load: @Sendable () async -> [Mark]
     public init(_ load: @escaping @Sendable () async -> [Mark]) { self.load = load }

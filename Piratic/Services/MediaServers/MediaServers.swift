@@ -7,6 +7,7 @@
 //  opens. The servers themselves are `TVSourceStore`'s (one sign-in for channels and films).
 //
 
+import CoreMediaServers
 import Foundation
 import KinoPubBackend
 import OSLog
@@ -17,7 +18,7 @@ final class MediaServers {
   static let shared = MediaServers()
 
   /// «Где смотреть», «Выберите версию» and the remembered source know a server by its kind.
-  nonisolated static let sourceIDs: Set<String> = Set([TVSource.Kind.plex, .jellyfin, .emby].map(\.rawValue))
+  nonisolated static let sourceIDs: Set<String> = Set(MediaServerPlugins.all.map(\.id.rawValue))
 
   private struct IndexKey: Hashable {
     let sourceID: UUID
@@ -251,8 +252,9 @@ final class MediaServers {
 
   func answers(_ source: TVSource) async -> Bool {
     let current = TVSourceStore.shared.source(id: source.id) ?? source
+    guard let plugin = MediaServerPlugins.of(current.kind) else { return false }
     // Asked without the token, as the address may belong to another machine by now.
-    var request = URLRequest(url: current.url.appending(path: current.kind == .plex ? "identity" : "System/Info/Public"))
+    var request = URLRequest(url: current.url.appending(path: plugin.helloPath))
     request.timeoutInterval = Self.answerTime
     if let answeredAt = answeredAt[source.id], Date().timeIntervalSince(answeredAt) < Self.answerHolds { return true }
     silentUntil[source.id] = nil
@@ -262,7 +264,7 @@ final class MediaServers {
       return true
     } catch {
       guard !Self.isCancelled(error), !Task.isCancelled else { return false }
-      if current.kind == .plex, await relocate(current) != nil { return true }
+      if plugin.findsAddresses, await relocate(current) != nil { return true }
       silentUntil[source.id] = Date() + Self.silence
       return false
     }
@@ -478,12 +480,7 @@ final class MediaServers {
   // MARK: - Asking
 
   nonisolated static func library(of source: TVSource) -> (any MediaServerLibrary)? {
-    guard let token = source.token else { return nil }
-    switch source.kind {
-    case .playlist: return nil
-    case .plex: return PlexServerClient(baseURL: source.url, token: token, isRelay: source.place == .relay)
-    case .jellyfin, .emby: return JellyfinClient(source)
-    }
+    MediaServerPlugins.of(source.kind)?.library(at: source.connection)
   }
 
   /// One request to a server. A Plex server that does not answer at the address it was
@@ -497,7 +494,7 @@ final class MediaServers {
       silentUntil[source.id] = nil
       return value
     } catch let error as URLError where error.code != .cancelled {
-      guard current.kind == .plex, let moved = await relocate(current), let library = Self.library(of: moved) else {
+      guard MediaServerPlugins.of(current.kind)?.findsAddresses == true, let moved = await relocate(current), let library = Self.library(of: moved) else {
         silentUntil[source.id] = Date() + Self.silence
         throw error
       }
@@ -509,12 +506,7 @@ final class MediaServers {
     if let task = relocating[source.id] { return await task.value }
     if let until = silentUntil[source.id], until > Date() { return nil }
     let task = Task { () -> TVSource? in
-      guard let token = PlexAccount.storedToken,
-            let server = try? await PlexServerClient.servers(accountToken: token).first(where: { $0.id == source.accountID }),
-            // Plain HTTP only where the viewer already agreed to it.
-            let address = await PlexServerClient.reachable(
-              server.candidates(allowsInsecure: source.allowsInsecure), of: server),
-            address.url != source.url else { return nil }
+      guard let address = await MediaServerPlugins.of(source.kind)?.addressInstead(of: source.connection) else { return nil }
       TVSourceStore.shared.updateAddress(source.id, to: address.url, place: address.place)
       return TVSourceStore.shared.source(id: source.id)
     }
@@ -527,20 +519,18 @@ final class MediaServers {
   /// fails there and `relocate` never runs: while one of those is in use, a nearer address is
   /// looked for now and then, behind whatever was asked.
   private func returnNearer(_ source: TVSource) {
-    guard source.kind == .plex, source.place != .home, let token = PlexAccount.storedToken,
+    guard let plugin = MediaServerPlugins.of(source.kind), source.place != .home, plugin.findsAddresses,
           relocating[source.id] == nil,
           lookedNearer[source.id].map({ Date().timeIntervalSince($0) > Self.nearerInterval }) ?? true else { return }
     lookedNearer[source.id] = Date()
     Task {
-      guard let server = try? await PlexServerClient.servers(accountToken: token).first(where: { $0.id == source.accountID })
-      else { return }
-      let nearer = await PlexServerClient.reachable(
-        server.candidates(nearerThan: source.url, allowsInsecure: source.allowsInsecure), of: server)
-      guard let address = nearer ?? server.connections.first(where: { $0.url == source.url }),
+      guard let address = await plugin.addressNearer(than: source.connection),
             // Moved or signed out meanwhile.
             TVSourceStore.shared.source(id: source.id)?.url == source.url else { return }
       TVSourceStore.shared.updateAddress(source.id, to: address.url, place: address.place)
-      if nearer != nil { Logger.app.info("media server plex: nearer address (\(address.place.rawValue, privacy: .public))") }
+      if address.url != source.url {
+        Logger.app.info("media server \(source.kind.rawValue, privacy: .public): nearer address (\(address.place.rawValue, privacy: .public))")
+      }
     }
   }
 
@@ -549,23 +539,21 @@ final class MediaServers {
   }
 
   static func failure(_ error: Error) -> ServerPlayFailure.Reason {
-    switch error {
-    case is URLError: .noAnswer
-    case PlexServerClient.ClientError.http(401), JellyfinClient.ClientError.http(401): .signedOut
-    case PlexServerClient.ClientError.http(404), JellyfinClient.ClientError.http(404): .noFile
-    case PlexServerClient.ClientError.http(let code), JellyfinClient.ClientError.http(let code): .refused(code)
-    case PlexServerClient.ClientError.noStream, JellyfinClient.ClientError.noStream,
-         JellyfinClient.ClientError.playback: .notPrepared
-    default: .unreadable
+    if error is URLError { return .noAnswer }
+    return switch (error as? any MediaServerError)?.fault {
+    case .http(401): .signedOut
+    case .http(404): .noFile
+    case .http(let code): .refused(code)
+    case .noStream: .notPrepared
+    case .other, nil: .unreadable
     }
   }
 
   /// The error's kind alone: its text names the server's address.
   private static func reason(_ error: Error) -> String {
-    switch error {
+    if case .http(let code) = (error as? any MediaServerError)?.fault { return "HTTP \(code)" }
+    return switch error {
     case let error as URLError: "network \(error.code.rawValue)"
-    case PlexServerClient.ClientError.http(let code): "HTTP \(code)"
-    case JellyfinClient.ClientError.http(let code): "HTTP \(code)"
     case is DecodingError: "unreadable answer"
     default: String(describing: type(of: error))
     }
