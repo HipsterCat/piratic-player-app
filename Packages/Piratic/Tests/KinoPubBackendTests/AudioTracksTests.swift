@@ -174,8 +174,7 @@ final class AudioTracksTests: XCTestCase {
     XCTAssertEqual(AudioTracks.menuLabels(tracks, inLanguage: "en"),
                    ["Russian ∙ Multi-voice, Rezka", "English ∙ Original ∙ 5.1"])
     let russian = AudioTracks.menuLabels(tracks, inLanguage: "ru")
-    XCTAssertTrue(russian[0].hasPrefix("Русский ∙ "), russian[0])
-    XCTAssertTrue(russian[0].hasSuffix(", Rezka"), russian[0])
+    XCTAssertEqual(russian[0], "Русский ∙ Многоголосый, Rezka")
     XCTAssertTrue(russian[1].hasPrefix("Английский ∙ "), russian[1])
     XCTAssertNil(LabelLanguage.code, "the language does not leak out")
   }
