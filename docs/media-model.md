@@ -226,8 +226,9 @@ Each step is one reviewable slice with tests, merged before the next.
    every card before it is drawn or kept: shelves, collections, Continue Watching, history,
    details. Same request as the scores, nothing new on disk. The original name, a copy's mark
    («3D», «режиссёрская версия») and a Russian name the server lacks stay Кинопаб's.
+   Downloads are listed by the record too (`DownloadMeta.recordedTitle`), offline included.
    Next, in this order: (a) `ListedItemCache` and the records are two files about the same
-   titles — one; (b) downloads named by the record; (c) the
+   titles — one; (b) the player names a download by the record; (c) the
    record of a title is one whether it was opened by Кинопаб's id or TMDB's (`MediaRef` on our
    own title id); (d) the detail page opens from the record and reads the worker's document.
 5. Selection functions. **Started**: `EpisodeQueue` (KinoPubBackend) answers every "which

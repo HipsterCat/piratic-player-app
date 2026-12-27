@@ -123,4 +123,15 @@ final class SavedTitlesTests: XCTestCase {
     XCTAssertEqual(item.localizedTitle, "Новое")
     XCTAssertEqual(item.imdbRating, 7)
   }
+
+  func testADownloadIsListedUnderItsRecordsName() {
+    let id = 987_654_322
+    let meta = DownloadMeta(id: id, files: [], originalTitle: "Test", localizedTitle: "Старое", imageUrl: "",
+                            metadata: WatchingMetadata(id: id, video: 1, season: nil))
+    XCTAssertEqual(meta.recordedTitle, "Старое")
+    let records = AppContext.shared.contentStore.records
+    records.ingest(WorkerTitles.known(MediaItem.mock(id: id)))
+    XCTAssertEqual(meta.recordedTitle, MediaItem.mock(id: id).localizedTitle)
+    XCTAssertEqual(meta.localizedTitle, "Старое", "the file's own name stays")
+  }
 }
