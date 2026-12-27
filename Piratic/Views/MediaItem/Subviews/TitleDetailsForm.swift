@@ -248,6 +248,10 @@ struct TitleDetailsForm: View {
         }
       }
       .textCase(nil)
+#if os(tvOS)
+      // The whole header's to set, not the name's inside it.
+      .listRowInsets(EdgeInsets())
+#endif
     }
   }
 }

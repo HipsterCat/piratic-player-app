@@ -143,6 +143,20 @@ final class TVSidebarPagesUITests: XCTestCase {
     XCTAssertTrue(app.alerts.firstMatch.exists, "no question after Select: \(focused)")
     press(.menu, 1.5)
     XCTAssertTrue(page.exists, "Menu on the question closed the editor")
+    // The long press: what can be done to a picture.
+    XCUIRemote.shared.press(.select, forDuration: 1.5)
+    pause(2)
+    shoot("title-editor-2-menu")
+    press(.menu, 1.5)
+    XCTAssertTrue(page.exists, "Menu on the long press's menu closed the editor")
+    // «Make main» takes, and the page stays.
+    press(.select, 2)
+    press(.select, 0.4)
+    shoot("title-editor-2-saving")
+    pause(3)
+    shoot("title-editor-2-made-main")
+    XCTAssertFalse(app.alerts.firstMatch.exists, "the question stayed after Make Main")
+    XCTAssertTrue(focusedID(in: page)?.hasPrefix("piratic.tile.") == true, "after Make Main: \(focused)")
     for _ in 0..<4 where !onList() { press(.menu, 1.5) }
     XCTAssertTrue(onList(), "after the question: \(focused)")
     for id in ["overview", "logo", "cover", "ids", "info"] {
