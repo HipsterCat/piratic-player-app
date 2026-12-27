@@ -33,6 +33,7 @@ struct LibraryShellView: View {
   @EnvironmentObject private var authState: AuthState
   @FocusState private var sidebarFocused: Bool
   @State private var sidebarLayout = LibrarySidebarLayout()
+  @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
 #endif
 
   /// Library History follows «Group By Date» like the History page: Notes-style dated
@@ -147,6 +148,10 @@ struct LibraryShellView: View {
   }
 
 #if os(tvOS)
+  private var sidebarStyle: LibrarySidebarStyle {
+    TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? .compact : .regular
+  }
+
   private var libraryColumns: some View {
     // The grid keeps its own side inset on both edges, so from the sidebar's rows to the
     // first column is that one inset, as from the last column to the screen's edge. The
@@ -164,6 +169,8 @@ struct LibraryShellView: View {
           .onExitCommand { sidebarFocused = true }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    // Both columns, so the list's first row stays level with the grid's header.
+    .safeAreaPadding(.top, sidebarStyle.topRoom)
     .ignoresSafeArea(.container, edges: [.horizontal])
   }
 #else
@@ -242,6 +249,7 @@ struct LibraryShellView: View {
                           systemImage: model.symbol(for: section))
       },
       selection: model.selection,
+      style: sidebarStyle,
       layout: $sidebarLayout,
       onSelect: { section in
         guard model.selection != section else { return }
@@ -579,6 +587,38 @@ struct LibrarySidebarLayout: Equatable {
   var focusRoom: CGFloat = 0
 }
 
+/// How large the list's rows are.
+enum LibrarySidebarStyle: Equatable {
+  /// The system's own list row, under the top tab bar.
+  case regular
+  /// Under the system sidebar (Sasha, 2026-12-27): names, symbols and counts the size and
+  /// weight of the buttons over a grid (`TVPageChipView`), as the TV app's Library, and the
+  /// first row clear of the collapsed menu's button.
+  case compact
+
+  /// `nil` leaves the row the system's font.
+  var font: UIFont? {
+    self == .compact ? .preferredFont(forTextStyle: .body) : nil
+  }
+
+  var symbol: UIImage.SymbolConfiguration {
+    self == .compact ? UIImage.SymbolConfiguration(textStyle: .body)
+      : UIImage.SymbolConfiguration(textStyle: .headline, scale: .medium)
+  }
+
+  /// Added to the top safe area, which ends 10 pt under the collapsed menu's button.
+  var topRoom: CGFloat { self == .compact ? 30 : 0 }
+
+  /// The height of a button over a grid at the current text size; the table never goes under its
+  /// own 66 pt by itself, however small the font.
+  @MainActor var rowHeight: CGFloat {
+    guard let font else { return UITableView.automaticDimension }
+    var configuration = UIButton.Configuration.bordered()
+    configuration.attributedTitle = AttributedString("A", attributes: AttributeContainer([.font: font]))
+    return ceil(UIButton(configuration: configuration).intrinsicContentSize.height)
+  }
+}
+
 private struct LibrarySidebarRow: Equatable {
   let section: LibrarySection
   let title: String
@@ -590,6 +630,7 @@ private struct LibrarySidebarRow: Equatable {
 private struct LibrarySidebar: UIViewControllerRepresentable {
   let rows: [LibrarySidebarRow]
   let selection: LibrarySection
+  let style: LibrarySidebarStyle
   @Binding var layout: LibrarySidebarLayout
   let onSelect: (LibrarySection) -> Void
   let onRename: (Int) -> Void
@@ -608,6 +649,7 @@ private struct LibrarySidebar: UIViewControllerRepresentable {
         layout = newLayout
       }
     }
+    controller.style = style
     controller.setRows(rows, selection: selection)
   }
 }
@@ -620,6 +662,20 @@ private final class LibrarySidebarController: UITableViewController {
   var onRename: (Int) -> Void = { _ in }
   var onDelete: (Int) -> Void = { _ in }
   var onLayoutChange: (LibrarySidebarLayout) -> Void = { _ in }
+  var style: LibrarySidebarStyle = .regular {
+    didSet {
+      guard style != oldValue else { return }
+      guard isViewLoaded else { return }
+      tableView.rowHeight = style.rowHeight
+      // Other fonts: nothing measured so far holds.
+      publishedWidth = 0
+      onScreenShortfall = 0
+      tableView.reloadData()
+      applySelection()
+      needsWidth = true
+      view.setNeedsLayout()
+    }
+  }
   private var rows: [LibrarySidebarRow] = []
   private var selection: LibrarySection?
   /// Until the table has actually held focus, the preferred row is the selected one
@@ -645,6 +701,14 @@ private final class LibrarySidebarController: UITableViewController {
     // and the symbol is on it (`LibrarySidebarCell` does the same for its own margins).
     tableView.insetsContentViewsToSafeArea = false
     tableView.register(LibrarySidebarCell.self, forCellReuseIdentifier: LibrarySidebarCell.reuseIdentifier)
+    tableView.rowHeight = style.rowHeight
+    registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: LibrarySidebarController, _) in
+      controller.tableView.rowHeight = controller.style.rowHeight
+      controller.tableView.reloadData()
+      controller.applySelection()
+      controller.needsWidth = true
+      controller.view.setNeedsLayout()
+    }
     tableView.reloadData()
     applySelection()
     publishWidth()
@@ -782,7 +846,7 @@ private final class LibrarySidebarController: UITableViewController {
     tableView.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: leading,
                                                                  bottom: 0, trailing: room)
     let sizing = LibrarySidebarCell(style: .default, reuseIdentifier: nil)
-    let font = Self.titleFont(in: sizing)
+    let font = titleFont(in: sizing)
     // The 25% cap limits the title. A row's count comes after it, so a number never steals
     // letters from a title that already fit — «All Bookmarks» stays whole, and a long folder
     // name still marquees inside the cap.
@@ -813,7 +877,7 @@ private final class LibrarySidebarController: UITableViewController {
 
   /// The title and symbol. The count is the cell's accessory, laid out beside this.
   private func titleWidth(of row: LibrarySidebarRow, in sizing: LibrarySidebarCell) -> CGFloat {
-    sizing.contentConfiguration = Self.content(for: row, in: sizing)
+    sizing.contentConfiguration = content(for: row, in: sizing)
     let fitted = sizing.contentView.systemLayoutSizeFitting(
       CGSize(width: UIView.layoutFittingCompressedSize.width, height: UIView.layoutFittingCompressedSize.height),
       withHorizontalFittingPriority: .fittingSizeLevel,
@@ -840,7 +904,7 @@ private final class LibrarySidebarController: UITableViewController {
     return nil
   }
 
-  private static func titleFont(in cell: UITableViewCell) -> UIFont {
+  private func titleFont(in cell: UITableViewCell) -> UIFont {
     content(for: LibrarySidebarRow(section: .history, title: " ", count: nil, systemImage: nil),
             in: cell).textProperties.font
   }
@@ -875,25 +939,26 @@ private final class LibrarySidebarController: UITableViewController {
   /// (read off the screen, tvOS 27.3).
   private static let symbolGap: CGFloat = 15
 
-  private static func content(for row: LibrarySidebarRow, in cell: UITableViewCell) -> UIListContentConfiguration {
+  private func content(for row: LibrarySidebarRow, in cell: UITableViewCell) -> UIListContentConfiguration {
     var content = cell.defaultContentConfiguration()
     content.text = row.title
     // One line: the marquee runs on single-line labels only.
     content.textProperties.numberOfLines = 1
+    if let font = style.font { content.textProperties.font = font }
     // Without a symbol the slot stays, empty: the title keeps the other titles' line.
-    content.image = row.systemImage.flatMap { UIImage(systemName: $0) } ?? emptySymbol
-    // The symbol follows the row's text style at medium scale, so it grows with Dynamic Type.
+    content.image = row.systemImage.flatMap { UIImage(systemName: $0) } ?? Self.emptySymbol
+    // The symbol follows the row's text style, so it grows with Dynamic Type.
     // Its slot is the system's standard one, which lines its leading edge up with a folder
     // label's (Sasha, 2026-10-17).
-    content.imageProperties.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .headline, scale: .medium)
+    content.imageProperties.preferredSymbolConfiguration = style.symbol
     content.imageProperties.reservedLayoutSize = CGSize(width: UIListContentConfiguration.ImageProperties.standardDimension,
                                                         height: UIListContentConfiguration.ImageProperties.standardDimension)
     // The titles start where the collapsed menu's own does.
-    content.imageToTextPadding = symbolGap
+    content.imageToTextPadding = Self.symbolGap
     // Stated, not inherited: the inherited margins grow by the safe area the row covers.
     content.axesPreservingSuperviewLayoutMargins = .vertical
-    content.directionalLayoutMargins.leading = sideMargin
-    content.directionalLayoutMargins.trailing = sideMargin
+    content.directionalLayoutMargins.leading = Self.sideMargin
+    content.directionalLayoutMargins.trailing = Self.sideMargin
     return content
   }
 
@@ -919,7 +984,7 @@ private final class LibrarySidebarController: UITableViewController {
   override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
     let cell = tableView.dequeueReusableCell(withIdentifier: LibrarySidebarCell.reuseIdentifier, for: indexPath)
     let row = rows[indexPath.row]
-    let content = Self.content(for: row, in: cell)
+    let content = content(for: row, in: cell)
     cell.contentConfiguration = content
     // `reconfigureRows` hands back the cell on screen, and a new content does not run its
     // `updateConfiguration` by itself: once the folders came, the symbols lost their colour
