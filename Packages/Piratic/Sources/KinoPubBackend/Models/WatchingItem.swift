@@ -12,7 +12,7 @@ public struct WatchingItem: Codable, Hashable, Identifiable, Sendable {
   public let id: Int
   public let type: String
   public let subtype: String?
-  public let title: String
+  public internal(set) var title: String
   public let posters: Posters
 
   /// Serials only: total episodes, how many have been watched, and how many are new.

@@ -410,7 +410,7 @@ struct AppContext: AppContextProtocol {
                                shikimori: ShikimoriReviewsSource(configuration: metadataConfig)),
       kinopoiskKeyProvider: kinopoiskKeyProvider,
       contentStore: contentStore,
-      collectionsService: CollectionsServiceImpl(apiClient: apiClient),
+      collectionsService: CollectionsServiceImpl(apiClient: apiClient, catalogTitles: metadataService.catalogTitles),
       deviceService: DeviceServiceImpl(apiClient: apiClient),
       localProgressStore: localProgressStore,
       libraryState: libraryState

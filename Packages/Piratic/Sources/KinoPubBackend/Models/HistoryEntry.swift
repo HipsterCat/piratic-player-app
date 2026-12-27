@@ -15,7 +15,7 @@ public struct HistoryEntry: Codable, Hashable, Sendable {
   public struct Item: Codable, Hashable, Sendable {
     public let id: Int
     public let type: String?
-    public let title: String?
+    public internal(set) var title: String?
     public let posters: Posters?
     /// Present when this row's item still carries it. Cover language needs it.
     public let kinopoisk: Int?
@@ -62,7 +62,7 @@ public struct HistoryEntry: Codable, Hashable, Sendable {
     }
   }
 
-  public let item: Item
+  public internal(set) var item: Item
   public let media: Media?
   /// Where playback stopped, in seconds.
   public let time: Double?
@@ -117,6 +117,11 @@ public extension HistoryEntry {
 public struct HistoryData: Codable, Sendable {
   public let history: [HistoryEntry]
   public let pagination: Pagination?
+
+  public init(history: [HistoryEntry], pagination: Pagination? = nil) {
+    self.history = history
+    self.pagination = pagination
+  }
 
   public static func mock(data: [HistoryEntry], pagination: Pagination? = nil) -> HistoryData {
     HistoryData(history: data, pagination: pagination)

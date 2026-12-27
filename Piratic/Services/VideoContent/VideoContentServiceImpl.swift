@@ -7,8 +7,8 @@ import PiraticUI
 final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   private let apiClient: APIClient
-  /// Our worker's titles: the fresh IMDb / Kinopoisk numbers every listed card carries
-  /// (`WorkerScores`). Nil without a worker: kino.pub's own numbers stay.
+  /// Our worker's titles: the name and the fresh IMDb / Kinopoisk numbers every listed card
+  /// carries (`WorkerTitles`). Nil without a worker: kino.pub's own stay.
   private let catalogTitles: CatalogTitlesClient?
 
   init(apiClient: APIClient, catalogTitles: CatalogTitlesClient? = nil) {
@@ -16,10 +16,10 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     self.catalogTitles = catalogTitles
   }
 
-  /// A listing's cards with our worker's numbers on them, before anything draws or keeps
+  /// A listing's cards with our worker's name and numbers on them, before anything draws or keeps
   /// them: the shelf, the banner and the page opened from the card read the same.
   private func fresh(_ items: [MediaItem]) async -> [MediaItem] {
-    await WorkerScores.overlay(items, client: catalogTitles)
+    await WorkerTitles.overlay(items, client: catalogTitles)
   }
 
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
@@ -65,8 +65,8 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     }
     let request = ItemDetailsRequest(id: id, excludeLinks: excludeLinks)
     var response = try await apiClient.sharedRead(request, as: SingleItemData<MediaItem>.self, titleID: id)
-    // The numbers the card showed, not kino.pub's older ones: no swap as details land.
-    response.item = WorkerScores.known(response.item)
+    // The name and numbers the card showed, not kino.pub's own: no swap as details land.
+    response.item = WorkerTitles.known(response.item)
     return response
   }
 
@@ -109,21 +109,27 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
 
   func fetchWatchingMovies() async throws -> ArrayData<WatchingItem> {
     let request = WatchingMoviesRequest()
-    let response = try await apiClient.performRequest(with: request,
+    var response = try await apiClient.performRequest(with: request,
                                                       decodingType: ArrayData<WatchingItem>.self)
+    await WorkerTitles.ask(response.items.map(\.id), client: catalogTitles)
+    response.items = response.items.map(WorkerTitles.known)
     return response
   }
 
   func fetchWatchingSerials(subscribedOnly: Bool) async throws -> ArrayData<WatchingItem> {
     let request = WatchingSerialsRequest(subscribedOnly: subscribedOnly)
-    let response = try await apiClient.performRequest(with: request,
+    var response = try await apiClient.performRequest(with: request,
                                                       decodingType: ArrayData<WatchingItem>.self)
+    await WorkerTitles.ask(response.items.map(\.id), client: catalogTitles)
+    response.items = response.items.map(WorkerTitles.known)
     return response
   }
 
   func fetchHistory(page: Int?, perPage: Int = 20) async throws -> HistoryData {
     let request = HistoryRequest(page: page, perPage: perPage)
-    return try await apiClient.sharedRead(request, as: HistoryData.self)
+    let response = try await apiClient.sharedRead(request, as: HistoryData.self)
+    await WorkerTitles.ask(response.history.map(\.item.id), client: catalogTitles)
+    return HistoryData(history: response.history.map(WorkerTitles.known), pagination: response.pagination)
   }
 
   func fetchItems(filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
@@ -293,65 +299,83 @@ final class SharedContentRequests {
   }
 }
 
-/// Fresh IMDb and Kinopoisk numbers for kino.pub cards, from our worker (Asana «Карточки и
+/// The name of a kino.pub card and its fresh IMDb and Kinopoisk numbers, from our worker (Asana «Карточки и
 /// баннер: свежие IMDb и Кинопоиск из воркера пачкой»). kino.pub stamps a card with the
 /// numbers it once copied; the worker holds IMDb's own daily ones (`src/imdb.js`) and
 /// Kinopoisk's, and answers a whole page of a shelf in one request (`/v1/title?kinopub=`).
-/// Every listing passes through `overlay` before it is drawn or kept, so a shelf, the
-/// banner and the page opened from a card show the same numbers; details reuse what is
-/// known (`known`) without asking again.
-enum WorkerScores {
-  struct Scores: Sendable {
+/// Every listing passes through here before it is drawn or kept, so a shelf, the banner,
+/// Continue Watching, history and the page opened from a card show the same name and
+/// numbers; details reuse what is known (`known`) without asking again.
+/// The name is the title's own, one for every provider (Sasha, 2026-12-27), so a new
+/// provider's cards need no fitting to kino.pub's names.
+enum WorkerTitles {
+  struct Facts: Sendable {
+    /// The title's Russian name.
+    var russian: String?
     var imdb: Double?
     var imdbVotes: Int?
     var kinopoisk: Double?
     var kinopoiskVotes: Int?
   }
 
-  /// How long a listing waits for the worker before it is drawn with kino.pub's numbers.
+  /// How long a listing waits for the worker before it is drawn as kino.pub sent it.
   /// The worker's answer is kept six hours on the device, so this is paid once.
   static let budget: Swift.Duration = .milliseconds(700)
 
-  private static let store = OSAllocatedUnfairLock(initialState: [Int: Scores]())
+  private static let store = OSAllocatedUnfairLock(initialState: [Int: Facts]())
 
   static func overlay(_ items: [MediaItem], client: CatalogTitlesClient?) async -> [MediaItem] {
-    guard let client, !items.isEmpty else { return items }
-    let held = store.withLock { known in Set(items.map(\.id).filter { known[$0] != nil }) }
-    let asked = items.map(\.id).filter { $0 > 0 && !held.contains($0) }
-    if !asked.isEmpty {
-      // Whichever comes first; a late answer is still kept for the next draw.
-      await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
-        let resumed = OSAllocatedUnfairLock(initialState: false)
-        let finish: @Sendable () -> Void = {
-          if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume() }
-        }
-        Task(priority: .userInitiated) {
-          await learn(asked, client: client)
-          finish()
-        }
-        Task {
-          try? await Task.sleep(for: budget)
-          finish()
-        }
-      }
-    }
+    await ask(items.map(\.id), client: client)
     return items.map(known)
   }
 
-  /// The item with the numbers already known for it; itself otherwise.
-  static func known(_ item: MediaItem) -> MediaItem {
-    guard let scores = store.withLock({ $0[item.id] }),
-          scores.imdb != nil || scores.kinopoisk != nil else { return item }
-    return item.withScores(imdbRating: scores.imdb, imdbVotes: scores.imdbVotes,
-                           kinopoiskRating: scores.kinopoisk, kinopoiskVotes: scores.kinopoiskVotes)
+  /// Learns the cards not known yet, waiting no longer than `budget`.
+  static func ask(_ ids: [Int], client: CatalogTitlesClient?) async {
+    guard let client, !ids.isEmpty else { return }
+    let asked = store.withLock { known in ids.filter { $0 > 0 && known[$0] == nil } }
+    guard !asked.isEmpty else { return }
+    // Whichever comes first; a late answer is still kept for the next draw.
+    await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+      let resumed = OSAllocatedUnfairLock(initialState: false)
+      let finish: @Sendable () -> Void = {
+        if resumed.withLock({ was in defer { was = true }; return !was }) { done.resume() }
+      }
+      Task(priority: .userInitiated) {
+        await learn(asked, client: client)
+        finish()
+      }
+      Task {
+        try? await Task.sleep(for: budget)
+        finish()
+      }
+    }
   }
+
+  /// The item with the name and numbers already known for it; itself otherwise.
+  static func known(_ item: MediaItem) -> MediaItem {
+    guard let facts = facts(item.id) else { return item }
+    let named = item.named(russian: facts.russian)
+    guard facts.imdb != nil || facts.kinopoisk != nil else { return named }
+    return named.withScores(imdbRating: facts.imdb, imdbVotes: facts.imdbVotes,
+                            kinopoiskRating: facts.kinopoisk, kinopoiskVotes: facts.kinopoiskVotes)
+  }
+
+  static func known(_ item: WatchingItem) -> WatchingItem {
+    item.named(russian: facts(item.id)?.russian)
+  }
+
+  static func known(_ entry: HistoryEntry) -> HistoryEntry {
+    entry.named(russian: facts(entry.item.id)?.russian)
+  }
+
+  private static func facts(_ id: Int) -> Facts? { store.withLock { $0[id] } }
 
   private static func learn(_ ids: [Int], client: CatalogTitlesClient) async {
     guard let titles = await client.byKinopub(ids) else { return }
-    var found: [Int: Scores] = [:]
+    var found: [Int: Facts] = [:]
     for id in ids {
       // Held nothing is remembered too: not asked again this session.
-      found[id] = scores(titles[id])
+      found[id] = facts(titles[id])
     }
     keep(found)
   }
@@ -361,23 +385,24 @@ enum WorkerScores {
   /// details fetched for it next (`known`) wear them instead of kino.pub's copy: the banner
   /// showed «IMDb 5.8 (4.1K)» from kino.pub under a page that said 6.7K (Sasha, 2026-12-14).
   static func remember(_ titles: [CatalogTitle]) {
-    var found: [Int: Scores] = [:]
+    var found: [Int: Facts] = [:]
     for title in titles {
-      let scores = scores(title)
-      guard scores.imdb != nil || scores.kinopoisk != nil else { continue }
-      for id in title.kinopubIDs { found[id] = scores }
+      let facts = facts(title)
+      guard facts.imdb != nil || facts.kinopoisk != nil else { continue }
+      for id in title.kinopubIDs { found[id] = facts }
     }
     keep(found)
   }
 
-  private static func scores(_ title: CatalogTitle?) -> Scores {
+  private static func facts(_ title: CatalogTitle?) -> Facts {
     let ratings = title?.ratings ?? [:]
-    return Scores(imdb: valid(ratings["imdb"]?.value), imdbVotes: ratings["imdb"]?.votes,
-                  kinopoisk: valid(ratings["kinopoisk"]?.value),
-                  kinopoiskVotes: ratings["kinopoisk"]?.votes)
+    return Facts(russian: title?.title?.ru,
+                 imdb: valid(ratings["imdb"]?.value), imdbVotes: ratings["imdb"]?.votes,
+                 kinopoisk: valid(ratings["kinopoisk"]?.value),
+                 kinopoiskVotes: ratings["kinopoisk"]?.votes)
   }
 
-  private static func keep(_ learned: [Int: Scores]) {
+  private static func keep(_ learned: [Int: Facts]) {
     guard !learned.isEmpty else { return }
     store.withLock { known in
       if known.count > 5000 { known.removeAll() }

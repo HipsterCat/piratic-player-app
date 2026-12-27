@@ -929,7 +929,7 @@ class HomeCatalog {
     var seen = Set<Int>()
     let ids = titles.compactMap(\.kinopubIDs.first).filter { seen.insert($0).inserted }
     // The list already carries each title's worker numbers: the details below wear them.
-    WorkerScores.remember(titles)
+    WorkerTitles.remember(titles)
     logBanner("trending \(chart.rawValue): \(titles.count) on kino.pub")
     var current: [MediaItem] = []
     var answered = false
@@ -963,7 +963,7 @@ class HomeCatalog {
       guard let held = ListedItemCache.shared.item(id: id) else { continue }
       // A series' last episode is as old as the held card: asked again before it is dropped.
       if source.trendingKind != nil, held.isEpisodicType, !Self.isCurrent(held) { continue }
-      heldItems[index] = WorkerScores.known(held)
+      heldItems[index] = WorkerTitles.known(held)
     }
     let held = heldItems
     logBanner("\(source.rawValue): looking up \(wanted.count - held.count) of \(wanted.count)")
