@@ -1,4 +1,4 @@
-import KinoPubBackend
+@testable import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import XCTest
