@@ -34,6 +34,7 @@ time, in app code, at runtime.
 | SakhTV | **[sakhtv.md](sakhtv.md)** | no (probed 2026-11-29) | Second playback provider candidate. Own schema (not a kino.pub clone), device-code sign-in without captcha, 7.6k serials + 13k movies; real kp/imdb ids only in detail (list ids are decoys); stream URLs signed per requesting IP |
 | soap4.me | **[soap4me.md](soap4me.md)** | worker (2026-11-29) | Series service. Whole catalogue in one anonymous call with real imdb/kp/tvdb/tvmaze ids; ratings, show reviews, per-episode ratings anonymous; films, streams, comments need a token |
 | Plex, Jellyfin, Emby | **[media-servers.md](media-servers.md)** | **yes — playback source and Live TV** | The viewer's own server. Matched by IMDb/TMDB/TheTVDB id from an in-memory index; files AVPlayer can't open are repacked by the server, one voice at a time |
+| Plugins by link | **[addons.md](addons.md)** | module only (2026-12-27) | A server added by its address, Stremio add-on protocol: streams by IMDb id, and told what is watched. No screen yet |
 | tvoe | **[tvoe.md](tvoe.md)** | worker (D1 catalogue + match, 2026-11-29) | ~4.7k titles, best Russian posters/logos/textless covers; no imdb/kp ids, matched by name + year + kind + runtime; RU addresses only |
 | Apple (uts-api) | — | no | The Apple TV catalogue API Subler uses; storefronts, shelves, images, ratings, cast, seasons. Keyless, broad, best single "where to watch" source |
 | iTunes Search | — | no | Keyless, trivial, good artwork and descriptions; store coverage only |
