@@ -7,6 +7,7 @@
 //  the page on Apple TV.
 //
 
+import FeatureLiveTVCore
 import KinoPubBackend
 import PiraticMetadata
 import PiraticUI

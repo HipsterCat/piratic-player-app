@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import Integrations
 import Observation
 import PiraticMetadata
 import Trackers
@@ -23,14 +24,8 @@ import Trackers
 /// Trakt as a metadata source (`TraktSource`): the Client ID while the viewer keeps
 /// «Оценки и отзывы» on in Settings › Integrations › Trakt. On by default.
 struct TraktMetadataAccess: TraktAccessProviding {
-  static let enabledDefaultsKey = "traktMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
   func traktClientID() -> String? {
-    Self.isEnabled ? TraktAccount.clientID : nil
+    Integration.trakt.isDataOn ? TraktAccount.clientID : nil
   }
 }
 
@@ -38,161 +33,83 @@ struct TraktMetadataAccess: TraktAccessProviding {
 /// keeps «Оценки» on in Settings › Integrations › MyAnimeList. On by default.
 /// Value from `MAL_CLIENT_ID` / Info.plist placeholder — never hard-coded.
 struct MyAnimeListMetadataAccess: MyAnimeListAccessProviding {
-  static let enabledDefaultsKey = "myAnimeListMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
   func malClientID() -> String? {
-    Self.isEnabled ? MyAnimeListCredentials.clientID() : nil
+    Integration.myAnimeList.isDataOn ? MyAnimeListCredentials.clientID() : nil
   }
 
-  var isMyAnimeListEnabled: Bool { Self.isEnabled }
+  var isMyAnimeListEnabled: Bool { Integration.myAnimeList.isDataOn }
 }
 
 /// Douban's scores through our worker (`DoubanSource`), while the viewer keeps «Оценки»
 /// on in Settings › Integrations › Douban. On by default; nothing to connect.
 struct DoubanMetadataAccess: DoubanAccessProviding {
-  static let enabledDefaultsKey = "doubanMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isDoubanEnabled: Bool { Self.isEnabled }
+  var isDoubanEnabled: Bool { Integration.douban.isDataOn }
 }
 
 /// Wikidata's ids, links, box office and award counts (`WikidataSource`), while the
 /// viewer keeps it on in Settings › Integrations › Wikidata. On by default.
 struct WikidataMetadataAccess: WikidataAccessProviding {
-  static let enabledDefaultsKey = "wikidataMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isWikidataEnabled: Bool { Self.isEnabled }
+  var isWikidataEnabled: Bool { Integration.wikidata.isDataOn }
 }
 
 /// MyShows' score and audience for series (`MyShowsSource`), while the viewer keeps it on
 /// in Settings › Integrations › MyShows. On by default; its public API needs no account.
 struct MyShowsMetadataAccess: MyShowsAccessProviding {
-  static let enabledDefaultsKey = "myShowsMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isMyShowsEnabled: Bool { Self.isEnabled }
+  var isMyShowsEnabled: Bool { Integration.myShows.isDataOn }
 }
 
 /// Must's score and viewers' reviews (`MustSource`), while the viewer keeps it on in
 /// Settings › Integrations › Must. On by default; through our worker, nothing to connect.
 struct MustMetadataAccess: MustAccessProviding {
-  static let enabledDefaultsKey = "mustMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isMustEnabled: Bool { Self.isEnabled }
+  var isMustEnabled: Bool { Integration.must.isDataOn }
 }
 
 /// Yandex search's star rating and viewers' reviews (`YandexReviewsSource`), while the viewer
 /// keeps it on in Settings › Integrations › Yandex. On by default; through our worker.
 struct YandexMetadataAccess: YandexAccessProviding {
-  static let enabledDefaultsKey = "yandexMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isYandexEnabled: Bool { Self.isEnabled }
+  var isYandexEnabled: Bool { Integration.yandex.isDataOn }
 }
 
 /// soap4.me's score, reviews and episode scores (`Soap4meSource`), while the viewer keeps it on
 /// in Settings › Integrations › soap4.me. On by default; through our worker, nothing to connect.
 struct Soap4meMetadataAccess: Soap4meAccessProviding {
-  static let enabledDefaultsKey = "soap4meMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isSoap4meEnabled: Bool { Self.isEnabled }
+  var isSoap4meEnabled: Bool { Integration.soap4me.isDataOn }
 }
 
 /// Okko's viewers' average and reviews (`OkkoSource`), while the viewer keeps it on in Settings ›
 /// Integrations › Okko. On by default; through our worker, nothing to connect.
 struct OkkoMetadataAccess: OkkoAccessProviding {
-  static let enabledDefaultsKey = "okkoMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isOkkoEnabled: Bool { Self.isEnabled }
+  var isOkkoEnabled: Bool { Integration.okko.isDataOn }
 }
 
 /// KION's viewers' score (`KionSource`), while the viewer keeps it on in Settings › Integrations ›
 /// KION. On by default; through our worker, nothing to connect.
 struct KionMetadataAccess: KionAccessProviding {
-  static let enabledDefaultsKey = "kionMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isKionEnabled: Bool { Self.isEnabled }
+  var isKionEnabled: Bool { Integration.kion.isDataOn }
 }
 
 /// Wink's viewers' score (`WinkSource`), while the viewer keeps it on in Settings › Integrations ›
 /// Wink. On by default; through our worker, nothing to connect.
 struct WinkMetadataAccess: WinkAccessProviding {
-  static let enabledDefaultsKey = "winkMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isWinkEnabled: Bool { Self.isEnabled }
+  var isWinkEnabled: Bool { Integration.wink.isDataOn }
 }
 
 /// Амедиатека's viewers' score (`AmediatekaSource`), while the viewer keeps it on in Settings ›
 /// Integrations › Амедиатека. On by default; through our worker, nothing to connect.
 struct AmediatekaMetadataAccess: AmediatekaAccessProviding {
-  static let enabledDefaultsKey = "amediatekaMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isAmediatekaEnabled: Bool { Self.isEnabled }
+  var isAmediatekaEnabled: Bool { Integration.amediateka.isDataOn }
 }
 
 /// Иви's viewers' score (`IviSource`), while the viewer keeps it on in Settings › Integrations ›
 /// Иви. On by default; through our worker, nothing to connect.
 struct IviMetadataAccess: IviAccessProviding {
-  static let enabledDefaultsKey = "iviMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isIviEnabled: Bool { Self.isEnabled }
+  var isIviEnabled: Bool { Integration.ivi.isDataOn }
 }
 
 /// TVmaze's episode air times and names (`TVmazeSource`), while the viewer keeps it on in
 /// Settings › Integrations › TVmaze. On by default; keyless, through our worker.
 struct TVmazeMetadataAccess: TVmazeAccessProviding {
-  static let enabledDefaultsKey = "tvmazeMetadataEnabled"
-
-  static var isEnabled: Bool {
-    UserDefaults.standard.object(forKey: enabledDefaultsKey) as? Bool ?? true
-  }
-
-  var isTVmazeEnabled: Bool { Self.isEnabled }
+  var isTVmazeEnabled: Bool { Integration.tvmaze.isDataOn }
 }
 
 /// Skip times in the player from SkipDB, TheIntroDB, IntroDB, AniSkip and Anime Skip, each
@@ -200,35 +117,12 @@ struct TVmazeMetadataAccess: TVmazeAccessProviding {
 /// a key. Anime Skip's client id is public (sent from the device), kept in Info.plist like
 /// Trakt's.
 struct SkipTimesMetadataAccess: AnimeSkipAccessProviding {
-  static let skipDBDefaultsKey = "skipDBMetadataEnabled"
-  static let theIntroDBDefaultsKey = "theIntroDBMetadataEnabled"
-  static let introDBAppDefaultsKey = "introDBAppMetadataEnabled"
-  static let aniSkipDefaultsKey = "aniSkipMetadataEnabled"
-  static let animeSkipDefaultsKey = "animeSkipMetadataEnabled"
-  static let aniLibriaDefaultsKey = "aniLibriaMetadataEnabled"
-  static let yummyAnimeDefaultsKey = "yummyAnimeMetadataEnabled"
-  /// Every source's switch, for "is any of them on".
-  static let allDefaultsKeys = [skipDBDefaultsKey, theIntroDBDefaultsKey, introDBAppDefaultsKey,
-                                aniSkipDefaultsKey, animeSkipDefaultsKey, aniLibriaDefaultsKey,
-                                yummyAnimeDefaultsKey]
+  private static let sources = Integration.allCases.filter { $0.skipTimes != nil }
 
-  static func isEnabled(_ key: String) -> Bool {
-    UserDefaults.standard.object(forKey: key) as? Bool ?? true
-  }
-
-  static var isAnyEnabled: Bool { allDefaultsKeys.contains(where: isEnabled) }
+  static var isAnyEnabled: Bool { sources.contains(where: \.isDataOn) }
 
   func isEnabled(_ source: MetadataSourceID) -> Bool {
-    switch source {
-    case .skipDB: Self.isEnabled(Self.skipDBDefaultsKey)
-    case .introdb: Self.isEnabled(Self.theIntroDBDefaultsKey)
-    case .introDBApp: Self.isEnabled(Self.introDBAppDefaultsKey)
-    case .aniSkip: Self.isEnabled(Self.aniSkipDefaultsKey)
-    case .animeSkip: Self.isEnabled(Self.animeSkipDefaultsKey)
-    case .aniLibria: Self.isEnabled(Self.aniLibriaDefaultsKey)
-    case .yummyAnime: Self.isEnabled(Self.yummyAnimeDefaultsKey)
-    default: false
-    }
+    Self.sources.first { $0.skipTimes == source }?.isDataOn ?? false
   }
 
   func animeSkipClientID() -> String? {

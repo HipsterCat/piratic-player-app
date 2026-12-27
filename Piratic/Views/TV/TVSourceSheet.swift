@@ -10,6 +10,8 @@
 //  password or Quick Connect, Emby with name + password.
 //
 
+import FeatureLiveTVCore
+import Integrations
 import ProviderJellyfin
 import ProviderPlex
 import SwiftUI

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "Переключатель Яндекса в настройках интеграций теперь действительно включает и выключает его"
+  ],
+  "en": [
+    "Yandex's switch in the Integrations settings now really turns it on and off"
+  ]
+}

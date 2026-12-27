@@ -174,7 +174,13 @@ final class AudioTracksTests: XCTestCase {
     XCTAssertEqual(AudioTracks.menuLabels(tracks, inLanguage: "en"),
                    ["Russian ∙ Multi-voice, Rezka", "English ∙ Original ∙ 5.1"])
     let russian = AudioTracks.menuLabels(tracks, inLanguage: "ru")
-    XCTAssertEqual(russian[0], "Русский ∙ Многоголосый, Rezka")
+    // `swift test` on a Mac leaves the String Catalog as it is, with no `ru.lproj` to read:
+    // the words of ours stay English there. Linux and Xcode have them.
+    let hasRussian = LabelLanguage.$code.withValue("ru") { LabelLanguage.bundle.bundleURL } != LabelLanguage.bundle.bundleURL
+    XCTAssertEqual(russian[0], "Русский ∙ \(hasRussian ? "Многоголосый" : "Multi-voice"), Rezka")
+#if os(Linux)
+    XCTAssertTrue(hasRussian)
+#endif
     XCTAssertTrue(russian[1].hasPrefix("Английский ∙ "), russian[1])
     XCTAssertNil(LabelLanguage.code, "the language does not leak out")
   }

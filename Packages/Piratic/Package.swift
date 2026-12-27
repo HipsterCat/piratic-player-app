@@ -10,7 +10,8 @@ import PackageDescription
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many), ProviderJellyfin, ProviderPlex,
-///              ProviderSoap4me, ProviderFilmix, ProviderAddon, Trackers
+///              ProviderSoap4me, ProviderFilmix, ProviderAddon, Trackers, Integrations (the
+///              services of Settings, a file each)
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -37,7 +38,9 @@ let package = Package(
     .library(name: "ProviderFilmix", targets: ["ProviderFilmix"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
+    .library(name: "FeatureLiveTVCore", targets: ["FeatureLiveTVCore"]),
     .library(name: "Trackers", targets: ["Trackers"]),
+    .library(name: "Integrations", targets: ["Integrations"]),
     .library(name: "PiraticUI", targets: ["PiraticUI"]),
     .library(name: "KinoPubCards", targets: ["KinoPubCards"])
   ],
@@ -120,6 +123,18 @@ let package = Package(
     .target(name: "Trackers", dependencies: ["CoreModels", "PiraticLogging", "PiraticMetadata"]),
     .testTarget(name: "TrackersTests", dependencies: ["CoreModels", "PiraticMetadata", "Trackers"]),
 
+    /// **The services of Settings › Integrations**, each describing itself in a file of its own:
+    /// name, icon, what it brings, how it is connected and switched. Data only; the app draws it.
+    .target(name: "Integrations", dependencies: ["PiraticMetadata"]),
+    .testTarget(name: "IntegrationsTests", dependencies: ["Integrations", "PiraticMetadata"]),
+
+    // MARK: Features
+
+    /// **Live TV without its views**: the channel list and its order, the guide (the worker's,
+    /// a playlist's XMLTV), M3U playlists, the broadcasts Home shows.
+    .target(name: "FeatureLiveTVCore", dependencies: ["KinoPubBackend", "PiraticLogging"]),
+    .testTarget(name: "FeatureLiveTVCoreTests", dependencies: ["FeatureLiveTVCore", "KinoPubBackend"]),
+
     // MARK: UI
 
     .target(
@@ -178,7 +193,8 @@ for target in package.targets {
 }
 package.targets += stubs.map { stub in
   .target(name: stub,
-          dependencies: stub == "CryptoKit" ? [.product(name: "Crypto", package: "swift-crypto")] : [],
+          dependencies: stub == "CryptoKit" ? [.product(name: "Crypto", package: "swift-crypto")]
+            : stub == "FoundationGaps" ? ["Compression"] : [],
           path: "Linux/\(stub)",
           linkerSettings: stub == "Compression" ? [.linkedLibrary("z")] : [])
 }

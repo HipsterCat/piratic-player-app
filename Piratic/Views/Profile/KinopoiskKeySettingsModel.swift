@@ -4,12 +4,12 @@
 //
 
 import Foundation
+import Integrations
 import PiraticMetadata
 
-/// Drives the "enter your own API key" flow of Settings › Integrations (Kinopoisk
-/// Unofficial, TMDB, OMDb) on every platform. Saving and validating
-/// happen together, on the explicit "Validate" action — typing alone doesn't
-/// touch Keychain on every keystroke.
+/// Drives the "enter your own API key" flow of Settings › Integrations on every platform.
+/// Saving and validating happen together, on the explicit "Validate" action — typing alone
+/// doesn't touch Keychain on every keystroke.
 @MainActor
 final class IntegrationKeySettingsModel: ObservableObject {
   enum ValidationState: Equatable {
@@ -36,26 +36,6 @@ final class IntegrationKeySettingsModel: ObservableObject {
     self.validationState = (!existing.isEmpty && keyProvider.isValidated) ? .valid : .idle
   }
 
-  /// One cheap, content-agnostic call that only a working key answers.
-  private static func validationRequest(for integration: Integration, key: String) -> (URL, [String: String]) {
-    switch integration {
-    case .tmdb:
-      // A v4 read access token is a JWT and goes in the header; a v3 key is a query item.
-      if key.hasPrefix("eyJ") {
-        return (URL(string: "https://api.themoviedb.org/3/configuration")!, ["Authorization": "Bearer \(key)"])
-      }
-      var components = URLComponents(string: "https://api.themoviedb.org/3/configuration")!
-      components.queryItems = [URLQueryItem(name: "api_key", value: key)]
-      return (components.url!, [:])
-    case .omdb:
-      // The Shawshank Redemption again. A bad key answers 401 "Invalid API key!".
-      return (OMDbSource.requestURL(imdb: "tt0111161", key: key)!, [:])
-    default:
-      // A permanently-stable kinopoisk id (The Shawshank Redemption).
-      return (URL(string: "https://kinopoiskapiunofficial.tech/api/v2.2/films/326")!, ["X-API-KEY": key])
-    }
-  }
-
   var isValidateEnabled: Bool {
     !keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validationState != .checking
   }
@@ -69,23 +49,26 @@ final class IntegrationKeySettingsModel: ObservableObject {
   @discardableResult
   func check(key: String, username: String = "", password: String = "") async -> ValidationState {
     let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return validationState }
+    guard !trimmed.isEmpty, let entry = integration.keyEntry else { return validationState }
     keyText = trimmed
     validationState = .checking
     keyProvider.save(key: trimmed)
-    if let subtitles = integration.subtitleProvider {
-      // OpenSubtitles' account rides with its key: both are checked by one sign-in.
-      if subtitles == .openSubtitles { keyProvider.saveLogin(username: username, password: password) }
-      validationState = await Self.verify(subtitles, key: trimmed, login: keyProvider.storedLogin())
+    // OpenSubtitles' account rides with its key: both are checked by one sign-in.
+    if entry.takesLogin { keyProvider.saveLogin(username: username, password: password) }
+    let request: (url: URL, headers: [String: String])
+    switch entry.check {
+    case .subtitles(let provider):
+      validationState = await Self.verify(provider, key: trimmed, login: keyProvider.storedLogin())
       if validationState == .valid || validationState == .validButQuotaExceeded { keyProvider.markValidated() }
       return validationState
+    case .request(let make):
+      request = make(trimmed)
     }
     do {
-      let (url, headers) = Self.validationRequest(for: integration, key: trimmed)
-      _ = try await client.getData(url: url, headers: headers)
+      _ = try await client.getData(url: request.url, headers: request.headers)
       keyProvider.markValidated()
       validationState = .valid
-    } catch MetadataError.httpStatus(402) where integration == .kinopoisk {
+    } catch MetadataError.httpStatus(let code) where code == entry.quotaStatus {
       // Real key, today's free-tier quota is just used up.
       keyProvider.markValidated()
       validationState = .validButQuotaExceeded
@@ -146,10 +129,8 @@ final class IntegrationKeySettingsModel: ObservableObject {
       return "Key saved and working."
     case .validButQuotaExceeded:
       return "Key is valid, but today's quota is used up — it'll work again once it resets."
-    case .invalid where integration == .openSubtitles:
-      return "Integration_OpenSubtitles_Rejected"
     case .invalid:
-      return "That key was rejected — check it and try again."
+      return integration.keyEntry?.rejectedKey ?? ""
     case .networkError:
       return String(format: "Couldn't reach %@ right now — try again.".localized, integration.name)
     }

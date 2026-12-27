@@ -8,6 +8,7 @@
 //  over Settings on tvOS.
 //
 
+import Integrations
 import SwiftUI
 import PiraticUI
 
@@ -52,17 +53,16 @@ struct AccountSignInView: View {
   init(integration: Integration, closesWhenSignedIn: Bool = true) {
     self.closesWhenSignedIn = closesWhenSignedIn
     self.account = integration.account ?? TraktAccount.shared
-    self.title = integration == .trakt ? "Trakt_SignIn_Title".localized
-      : String(format: "Account_SignIn_Title".localized, integration.name)
+    self.title = integration.accountEntry?.titleKey?.localized
+      ?? String(format: "Account_SignIn_Title".localized, integration.name)
     self.name = integration.name
     self.host = integration.host
     self.mark = integration.markImage
     self.fallbackIcon = integration
-    // Plex PINs are four characters, our Shikimori codes six, Trakt's and Simkl's eight.
-    self.placeholderTiles = switch integration {
-    case .plex: 4
-    case .shikimori, .anilist, .wetrakr: 6
-    default: 8
+    if case .code(let length) = integration.accountEntry?.signIn {
+      self.placeholderTiles = length
+    } else {
+      self.placeholderTiles = 8
     }
   }
 

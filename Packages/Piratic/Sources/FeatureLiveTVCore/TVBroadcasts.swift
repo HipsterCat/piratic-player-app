@@ -1,6 +1,6 @@
 //
 //  TVBroadcasts.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  The broadcasts Home shows instead of a list of channels (Sasha, 2026-12-26): what is worth
 //  watching now and what is coming, each with a picture. Our worker picks them out of all the
@@ -12,45 +12,45 @@ import Foundation
 import KinoPubBackend
 
 /// A broadcast as the worker describes it.
-struct TVEvent: Codable, Hashable, Sendable {
-  let id: String
-  let title: String
+public struct TVEvent: Codable, Hashable, Sendable {
+  public let id: String
+  public let title: String
   /// The match's teams in English, when the title is in Russian and they are known.
-  var titleEnglish: String?
+  public var titleEnglish: String?
   /// What it belongs to: «Футбол · Лига чемпионов».
-  var subtitle: String?
+  public var subtitle: String?
   /// The channels that show it, the best one first.
-  let channelIDs: [Int]
-  let score: Int
-  let program: EPGProgram
+  public let channelIDs: [Int]
+  public let score: Int
+  public let program: EPGProgram
 }
 
 /// A broadcast with the channel that plays it.
-struct TVBroadcast: Identifiable, Hashable {
-  let id: String
-  let title: String
-  let subtitle: String?
-  let score: Int
-  let channel: TVChannel
-  let program: EPGProgram
+public struct TVBroadcast: Identifiable, Hashable {
+  public let id: String
+  public let title: String
+  public let subtitle: String?
+  public let score: Int
+  public let channel: TVChannel
+  public let program: EPGProgram
 
-  func isOnAir(at date: Date) -> Bool { program.isLive(at: date) }
+  public func isOnAir(at date: Date) -> Bool { program.isLive(at: date) }
 
   /// Under the title: what it belongs to and where it is; one that is coming starts with when.
-  func caption(at date: Date) -> String {
+  public func caption(at date: Date) -> String {
     [startText(at: date), place].compactMap { $0 }.joined(separator: " · ")
   }
 
   /// What it belongs to and the channel.
-  var place: String { [subtitle, channel.title].compactMap { $0 }.joined(separator: " · ") }
+  public var place: String { [subtitle, channel.title].compactMap { $0 }.joined(separator: " · ") }
 
   /// When it begins, while it has not.
-  func startText(at date: Date) -> String? {
+  public func startText(at date: Date) -> String? {
     program.start > date ? Self.startTime(program.start, now: date) : nil
   }
 
   /// «19:30», and with the day when it is another one: «Завтра, 14:00».
-  static func startTime(_ start: Date, now: Date) -> String {
+  public static func startTime(_ start: Date, now: Date) -> String {
     guard !Calendar.current.isDate(start, inSameDayAs: now) else {
       return start.formatted(date: .omitted, time: .shortened)
     }
@@ -67,8 +67,8 @@ struct TVBroadcast: Identifiable, Hashable {
   }()
 }
 
-enum TVBroadcasts {
-  enum Moment: Hashable { case onAir, comingUp }
+public enum TVBroadcasts {
+  public enum Moment: Hashable { case onAir, comingUp }
 
   /// A broadcast about to end is not worth opening.
   private static let shortestRest: TimeInterval = 5 * 60
@@ -78,7 +78,7 @@ enum TVBroadcasts {
   private static let mostOfOneTournament = 2
 
   /// The events a channel of `channels` can play, in the viewer's language where there is a choice.
-  static func resolve(_ events: [TVEvent], channels: [TVChannel], isRussian: Bool) -> [TVBroadcast] {
+  public static func resolve(_ events: [TVEvent], channels: [TVChannel], isRussian: Bool) -> [TVBroadcast] {
     let byID = Dictionary(channels.filter { !$0.stream.isEmpty }.map { ($0.id, $0) }) { first, _ in first }
     return events.compactMap { event in
       guard let channel = event.channelIDs.lazy.compactMap({ byID[$0] }).first else { return nil }
@@ -88,7 +88,7 @@ enum TVBroadcasts {
   }
 
   /// The viewer's own channels: a programme with a picture. Their guides say no more of it.
-  static func own(_ channels: [TVChannel], schedules: [Int: [EPGProgram]]) -> [TVBroadcast] {
+  public static func own(_ channels: [TVChannel], schedules: [Int: [EPGProgram]]) -> [TVBroadcast] {
     channels.filter { !$0.stream.isEmpty }.flatMap { channel in
       (schedules[channel.id] ?? []).filter { $0.picture != nil }.map { program in
         TVBroadcast(id: "\(channel.id)@\(program.start.timeIntervalSince1970)", title: program.displayTitle,
@@ -100,7 +100,7 @@ enum TVBroadcasts {
   /// On air: the live ones first, then the most notable. Coming: live ones of the next day by
   /// their start; recordings are not announced. `varied`: Home's row, where nothing repeats
   /// itself; the row's own page has them all.
-  static func at(_ moment: Moment, of all: [TVBroadcast], now: Date, varied: Bool = false) -> [TVBroadcast] {
+  public static func at(_ moment: Moment, of all: [TVBroadcast], now: Date, varied: Bool = false) -> [TVBroadcast] {
     switch moment {
     case .onAir:
       let current = all.filter { $0.isOnAir(at: now) && $0.program.stop.timeIntervalSince(now) > shortestRest }

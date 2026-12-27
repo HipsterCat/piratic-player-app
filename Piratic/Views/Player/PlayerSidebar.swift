@@ -19,6 +19,7 @@
 //
 
 #if os(macOS)
+import FeatureLiveTVCore
 import SwiftUI
 import Combine
 import KinoPubBackend

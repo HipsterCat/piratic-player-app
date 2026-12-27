@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import Integrations
 
 #if !os(tvOS)
 /// Nested Settings destinations pushed inside a category’s detail stack.

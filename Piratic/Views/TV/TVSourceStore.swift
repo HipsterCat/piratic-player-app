@@ -21,6 +21,7 @@
 //
 
 import CoreMediaServers
+import FeatureLiveTVCore
 import ProviderJellyfin
 import ProviderPlex
 import Foundation

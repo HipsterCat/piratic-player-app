@@ -38944,6 +38944,23 @@
         }
       }
     },
+    "That key was rejected — check it and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That key was rejected — check it and try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключ не подошёл. Проверьте его и попробуйте ещё раз."
+          }
+        }
+      }
+    },
     "The app couldn't read the server's answer. An update may fix it." : {
       "extractionState" : "manual",
       "localizations" : {
