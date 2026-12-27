@@ -5,8 +5,9 @@
 //  signed-in account gets, the stream hash, and the calls a play makes.
 //
 
+import PiraticMetadata
+@testable import ProviderSoap4me
 import XCTest
-@testable import PiraticMetadata
 
 final class Soap4meAccountClientTests: XCTestCase {
   private let list = #"""

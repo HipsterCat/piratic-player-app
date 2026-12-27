@@ -2,21 +2,6 @@ import CoreModels
 import Foundation
 import PiraticMedia
 
-/// One way a plugin has to play a film or an episode: a quality, a voice, as it names them.
-public struct AddonStream: Hashable, Sendable {
-  public let url: URL
-  /// The plugin's own words for it («1080p»), then the longer ones, often several lines.
-  public let name: String?
-  public let details: String?
-  public let quality: Offer.Quality?
-  /// Bytes.
-  public let size: Int64?
-  public let headers: [String: String]
-  public let subtitles: [PlaybackRequest.Subtitle]
-  /// The same in two episodes' streams: the next episode goes on with this one's kind.
-  public let group: String?
-}
-
 /// A stream as it comes. Torrents, archives, Usenet, YouTube and pages to open elsewhere have
 /// no `url` and are left out, and so is a file our player can't open.
 struct AddonStreamAnswer: Decodable {
@@ -55,18 +40,19 @@ struct AddonStreamAnswer: Decodable {
     }
   }
 
-  func playable(from address: AddonAddress) -> [AddonStream] {
-    (streams?.values ?? []).compactMap { raw in
+  func playable(from address: AddonAddress, provider: ProviderID, target: PlayTarget) -> [PlaybackStream] {
+    (streams?.values ?? []).enumerated().compactMap { place, raw in
       guard let url = raw.url.flatMap(URL.init(string:)), address.allows(url),
             !Self.isForeignFile(url.lastPathComponent),
             raw.behaviorHints?.filename.map(Self.isForeignFile) != true else { return nil }
       let details = raw.description ?? raw.title
-      return AddonStream(
-        url: url, name: raw.name, details: details,
+      // The key is the place in the answer, not the address, which may hold the viewer's token.
+      return PlaybackStream(
+        provider: provider, key: String(place), target: target, url: url, headers: raw.behaviorHints?.headers ?? [:],
         quality: [raw.name, details, raw.behaviorHints?.filename].lazy.compactMap { $0 }
           .compactMap(Self.quality(in:)).first,
-        size: raw.behaviorHints?.videoSize, headers: raw.behaviorHints?.headers ?? [:],
         subtitles: (raw.subtitles?.values ?? []).compactMap { Self.subtitle($0, from: address) },
+        size: raw.behaviorHints?.videoSize, name: raw.name, details: details,
         group: raw.behaviorHints?.bingeGroup)
     }
   }

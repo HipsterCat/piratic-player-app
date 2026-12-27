@@ -60,8 +60,9 @@ public struct KinoPubProvider: PlaybackProvider {
 
   // MARK: - Offers
 
-  public func offers(for title: TitleQuery) async throws -> [Offer] {
+  public func offers(for title: TitleQuery, target: PlayTarget) async throws -> [Offer] {
     guard let item = try await find(title) else { return [] }
+    if target != .title, try await video(of: item, for: target) == nil { return [] }
     return [offer(for: item)]
   }
 
@@ -127,22 +128,28 @@ public struct KinoPubProvider: PlaybackProvider {
 
   public enum PlaybackError: Error, Equatable {
     case notThisProvider
-    case noSuchVideo(PlayTarget)
     case noLinks
   }
 
-  public func playback(of offer: Offer, target: PlayTarget) async throws -> PlaybackRequest {
-    guard offer.provider == id, let itemID = Int(offer.key) else { throw PlaybackError.notThisProvider }
-    let item = try await catalog.details(id: itemID)
-    guard let mediaID = Self.mediaID(in: item, for: target) else {
-      throw PlaybackError.noSuchVideo(target)
-    }
+  /// One: the voices and qualities are inside kino.pub's stream.
+  public func streams(for title: TitleQuery, target: PlayTarget) async throws -> [PlaybackStream] {
+    guard let item = try await find(title), let mediaID = try await video(of: item, for: target) else { return [] }
+    return [PlaybackStream(provider: id, key: String(mediaID), target: target, quality: Self.quality(height: item.quality))]
+  }
+
+  public func playback(of stream: PlaybackStream) async throws -> PlaybackRequest {
+    guard stream.provider == id, let mediaID = Int(stream.key) else { throw PlaybackError.notThisProvider }
     let links = try await catalog.mediaLinks(mediaID: mediaID)
     let chain = await delivery(links.files)
     guard let url = chain.first else { throw PlaybackError.noLinks }
-    return PlaybackRequest(offer: offer, target: target, url: url,
-                           alternates: Array(chain.dropFirst()),
+    return PlaybackRequest(stream: stream, url: url, alternates: Array(chain.dropFirst()),
                            subtitles: Self.sidecarSubtitles(links.subtitles))
+  }
+
+  /// The same, of an item that may have come from search, which lists no episodes or videos.
+  private func video(of item: MediaItem, for target: PlayTarget) async throws -> Int? {
+    let isListing = item.seasons == nil && item.videos == nil
+    return Self.mediaID(in: isListing ? try await catalog.details(id: item.id) : item, for: target)
   }
 
   /// The media id of the one video `target` names. Seasons and episodes in kino.pub's own
