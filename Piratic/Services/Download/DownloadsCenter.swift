@@ -1124,8 +1124,8 @@ final class DownloadsCenter: ObservableObject {
     let order = Dictionary(queued.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     // Episodes by number, not by text: «S1E10» sorted before «S1E2» (Sasha 2026-12-07).
     rows.sort { lhs, rhs in
-      let l = (order[lhs.id] ?? -1, lhs.meta.localizedTitle, lhs.meta.metadata.season ?? 0, lhs.meta.metadata.video ?? 0)
-      let r = (order[rhs.id] ?? -1, rhs.meta.localizedTitle, rhs.meta.metadata.season ?? 0, rhs.meta.metadata.video ?? 0)
+      let l = (order[lhs.id] ?? -1, lhs.meta.recordedTitle, lhs.meta.metadata.season ?? 0, lhs.meta.metadata.video ?? 0)
+      let r = (order[rhs.id] ?? -1, rhs.meta.recordedTitle, rhs.meta.metadata.season ?? 0, rhs.meta.metadata.video ?? 0)
       return l < r
     }
     // Each download newly waiting out a 429 narrows how many run at once.

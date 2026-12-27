@@ -592,7 +592,7 @@ struct DownloadedSeriesPage: View {
 
   private var title: String {
     (center.downloaded.first { $0.meta.id == seriesID }?.meta
-      ?? center.activities.first { $0.meta.id == seriesID }?.meta)?.localizedTitle ?? ""
+      ?? center.activities.first { $0.meta.id == seriesID }?.meta)?.recordedTitle ?? ""
   }
 
   var body: some View {
@@ -824,7 +824,7 @@ private struct DownloadEntryRow: View {
         // Under a season header the season is said already.
         EpisodeText(season: showsSeriesTitle || showsSeason ? meta.metadata.season : nil, number: $0).formatted(.long)
       } ?? meta.episodeLabel
-      let line = [showsSeriesTitle ? meta.localizedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
+      let line = [showsSeriesTitle ? meta.recordedTitle : nil, marker].compactMap { $0 }.joined(separator: " · ")
       // An episode with no name is called by its number: once, not over itself (Sasha,
       // 2026-12-13, «2 серия» over «2 серия»).
       return line == title ? nil : line
@@ -835,9 +835,9 @@ private struct DownloadEntryRow: View {
   private var title: String {
     if entry.isEpisode {
       if let name = meta.episodeTitle, !name.isEmpty { return name }
-      return meta.originalTitle.isEmpty ? (meta.episodeLabel ?? meta.localizedTitle) : meta.originalTitle
+      return meta.originalTitle.isEmpty ? (meta.episodeLabel ?? meta.recordedTitle) : meta.originalTitle
     }
-    return meta.localizedTitle
+    return meta.recordedTitle
   }
 
   /// The quality mark (4K / HD / SD, the drawn badges of the title page and the Info
@@ -1053,8 +1053,8 @@ struct DownloadsHeldBackNote: View {
 // MARK: - Rows
 
 /// Row title: episode marker inside a series section, else the title itself.
-private func downloadHeadline(_ meta: DownloadMeta) -> String {
-  meta.episodeLabel ?? meta.localizedTitle
+@MainActor private func downloadHeadline(_ meta: DownloadMeta) -> String {
+  meta.episodeLabel ?? meta.recordedTitle
 }
 
 /// A download's poster: the worker's route for the title in the cover language, as on every
@@ -1123,7 +1123,7 @@ struct DownloadActivityRow: View {
 
   /// The list is flat, so an episode says its series first; a failure's reason follows below.
   private var status: String {
-    let title = activity.meta.episode == nil && activity.meta.metadata.season == nil ? nil : activity.meta.localizedTitle
+    let title = activity.meta.episode == nil && activity.meta.metadata.season == nil ? nil : activity.meta.recordedTitle
     let state = activity.phase == .failed ? nil : downloadStatusText(activity)
     return [title, state].compactMap { $0 }.joined(separator: " · ")
   }

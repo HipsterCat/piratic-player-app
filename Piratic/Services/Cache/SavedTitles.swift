@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  The titles the viewer keeps (the device's «Закладки» and follows, Кинопаб's followed
-//  series) and their one record. Their stores say what the viewer did; what a title is
+//  series, downloads) and their one record. Their stores say what the viewer did; what a title is
 //  called comes from `MediaRecordStore`, the record every other screen reads
 //  (docs/media-model.md, step 4). The name stored beside a bookmark is only what a device
 //  shows before it has the record.
@@ -25,7 +25,7 @@ enum SavedTitles {
 
   /// Whose records stay although no row shows them (`ContentStore`).
   static func refs() -> Set<MediaRef> {
-    Set(external.map(MediaRef.title) + FollowedSeriesStore.shared.series.keys.map(MediaRef.title))
+    Set((external + downloads + FollowedSeriesStore.shared.series.keys).map(MediaRef.title))
   }
 
   /// What the record says of a saved title, for the stores that list them.
@@ -41,6 +41,11 @@ enum SavedTitles {
     return saved.sorted { $0.1 > $1.1 }.map(\.0).filter { seen.insert($0).inserted }
   }
 
+  private static var downloads: [Int] {
+    let center = AppContext.shared.downloadsCenter
+    return center.downloaded.map(\.meta.id) + center.activities.map(\.meta.id)
+  }
+
   private static var running = false
   private static var asked: [String: Date] = [:]
 
@@ -53,7 +58,7 @@ enum SavedTitles {
 #endif
     let language = MediaLanguage.current
     let store = AppContext.shared.contentStore
-    let due = external.filter { itemID in
+    let due = (external + Set(downloads).subtracting(external)).filter { itemID in
       guard ExternalTitle(itemID: itemID) != nil,
             isDue(store.records.record(for: .title(itemID)), language: language, now: now) else { return false }
       return asked["\(language.rawValue)/\(itemID)"].map { now.timeIntervalSince($0) >= retryAfter } ?? true
