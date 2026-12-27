@@ -4932,6 +4932,7 @@ final class MediaItemModel: PlaybackTitle {
   private func showBookmarkBanner(_ banner: BookmarkAddedBanner) {
     var banner = banner
     banner.subject = BookmarkSubject(item: mediaItem)
+    banner.isFromButton = true
     bookmarkBanner = banner
   }
 
