@@ -1,6 +1,6 @@
 //
 //  EPGProgram.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  One programme on a live channel's schedule (EPG).
 //
@@ -9,33 +9,44 @@ import Foundation
 import KinoPubBackend
 
 /// A broadcast on a channel: what it is called, when it starts and when it ends.
-struct EPGProgram: Hashable, Codable, Sendable {
-  let title: String
-  let start: Date
-  let stop: Date
+public struct EPGProgram: Hashable, Codable, Sendable {
+  public let title: String
+  public let start: Date
+  public let stop: Date
   /// The programme's picture, when the guide has one (Yandex TV): a base URL that takes a
   /// size alias — `image(width:)`.
-  var image: URL? = nil
+  public var image: URL?
   /// The guide says it is broadcast live (Yandex TV's own flag).
-  var live: Bool? = nil
+  public var live: Bool?
   /// What the programme is about, when the guide says (`desc`).
-  var summary: String? = nil
+  public var summary: String?
   /// A finished picture URL, as an XMLTV `<icon src>` gives it (a viewer's own playlist's
   /// guide) — no size alias to add.
-  var picture: URL? = nil
+  public var picture: URL?
+
+  public init(title: String, start: Date, stop: Date, image: URL? = nil, live: Bool? = nil,
+              summary: String? = nil, picture: URL? = nil) {
+    self.title = title
+    self.start = start
+    self.stop = stop
+    self.image = image
+    self.live = live
+    self.summary = summary
+    self.picture = picture
+  }
 
   /// Yandex's picture at a size alias it serves («640x360», «1280x720», «orig»), or the
   /// guide's own finished picture.
-  func image(alias: String) -> URL? {
+  public func image(alias: String) -> URL? {
     image?.appendingPathComponent(alias) ?? picture
   }
 
   /// On air at `date`.
-  func isLive(at date: Date) -> Bool { start.isOnOrBefore(date) && date < stop }
+  public func isLive(at date: Date) -> Bool { start.isOnOrBefore(date) && date < stop }
 
   /// How long it is, in seconds, and how much of it has gone at `date`, 0…1. Nil when it is
   /// not on, or shorter than a minute.
-  func elapsed(at date: Date) -> (duration: Int, fraction: Double)? {
+  public func elapsed(at date: Date) -> (duration: Int, fraction: Double)? {
     let length = stop.timeIntervalSince(start)
     guard length >= 60 else { return nil }
     let fraction = date.timeIntervalSince(start) / length
@@ -45,10 +56,10 @@ struct EPGProgram: Hashable, Codable, Sendable {
 
   /// A live broadcast, as the guide marks it in the title: «Live: SportsCenter». The mark
   /// is drawn as the red LIVE badge instead (Sasha, 2026-12-02).
-  var isLiveBroadcast: Bool { live == true || Self.liveMark(in: title) != nil }
+  public var isLiveBroadcast: Bool { live == true || Self.liveMark(in: title) != nil }
 
   /// The title without the guide's «Live: » mark.
-  var displayTitle: String {
+  public var displayTitle: String {
     guard let mark = Self.liveMark(in: title) else { return title }
     let rest = title[mark.upperBound...].trimmingCharacters(in: .whitespaces)
     return rest.isEmpty ? title : rest
@@ -73,7 +84,7 @@ struct EPGProgram: Hashable, Codable, Sendable {
 extension Array where Element == EPGProgram {
   /// For each programme, the day it begins on: nil today, «Завтра», «Пн, 28 дек.». What began
   /// before midnight and is still on is today's.
-  func dayNames(at now: Date, calendar: Calendar = .current) -> [String?] {
+  public func dayNames(at now: Date, calendar: Calendar = .current) -> [String?] {
     let today = calendar.startOfDay(for: now)
     return map { program in
       let day = calendar.startOfDay(for: Swift.max(program.start, now))
@@ -97,7 +108,7 @@ extension Array where Element == EPGProgram {
   }
 
   /// What is on air at `date`, from a schedule in start order.
-  func live(at date: Date) -> EPGProgram? {
+  public func live(at date: Date) -> EPGProgram? {
     first { $0.isLive(at: date) }
   }
 }

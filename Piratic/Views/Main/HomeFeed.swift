@@ -8,6 +8,7 @@
 //  `docs/product/service-pages.md`.
 //
 
+import FeatureLiveTVCore
 import Foundation
 import KinoPubBackend
 import Observation

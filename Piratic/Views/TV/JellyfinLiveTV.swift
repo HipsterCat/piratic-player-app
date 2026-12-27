@@ -10,6 +10,7 @@
 //  direct HLS path).
 //
 
+import FeatureLiveTVCore
 import Foundation
 import ProviderJellyfin
 
