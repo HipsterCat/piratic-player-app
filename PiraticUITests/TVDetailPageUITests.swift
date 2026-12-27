@@ -134,6 +134,12 @@ final class TVDetailPageUITests: XCTestCase {
     Thread.sleep(forTimeInterval: 1.5)
     XCTAssertTrue(focused("more").exists, "focus left More: \(focusedDescription)")
     try shoot("checkmark-3-film-more")
+
+    // The device keeps the mark after the app is closed: left on, the next run would open
+    // the film with no checkmark.
+    XCUIRemote.shared.press(.select)
+    try press(row: "Убрать просмотр")
+    XCTAssertTrue(control("markWatched").waitForExistence(timeout: 5), "the checkmark did not come back")
   }
 
   /// Opened in the middle of a season of several: this one, up to it, the season, all.
