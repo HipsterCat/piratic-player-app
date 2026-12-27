@@ -2,10 +2,12 @@
 //  TrackerSyncTests.swift
 //  PiraticTests
 //
-//  The trackers in the app: their order, switches and accounts. What each service is sent
-//  is tested without the app, in TrackersTests.
+//  The trackers and the other services of Settings in the app: their order and accounts. What
+//  each is sent and what it says about itself is tested without the app, in TrackersTests and
+//  IntegrationsTests.
 //
 
+import Integrations
 import XCTest
 @testable import Piratic
 
@@ -24,23 +26,40 @@ final class TrackerSyncTests: XCTestCase {
     XCTAssertNil(MyShowsAccount.normalized("токен"), "a header takes ASCII only")
   }
 
-  // MARK: Settings › Watch Tracking
+  // MARK: Settings › Integrations
 
-  func testEveryTrackerHasItsOwnHistorySwitch() {
-    let keys = Integration.trackers.compactMap { $0.trackingKey(.watched) }
-    XCTAssertEqual(keys.count, Integration.trackers.count)
-    XCTAssertEqual(Set(keys).count, keys.count)
-    XCTAssertFalse(keys.contains { $0.contains(".") }, "TVSettingKit reads a dot as a path")
+  /// The module names where each account and key is kept; the account itself writes there.
+  func testAccountsAreKeptWhereTheirServicesSay() {
+    let accounts: [(Integration, String)] = [
+      (.trakt, TraktAccount.usernameDefaultsKey), (.plex, PlexAccount.usernameDefaultsKey),
+      (.simkl, SimklAccount.usernameDefaultsKey), (.shikimori, ShikimoriAccount.usernameDefaultsKey),
+      (.anilist, AniListAccount.usernameDefaultsKey), (.wetrakr, WetrakrAccount.usernameDefaultsKey),
+      (.myShows, MyShowsAccount.connectedDefaultsKey),
+    ]
+    for (service, key) in accounts { XCTAssertEqual(service.accountEntry?.storageKey, key, service.id) }
+    XCTAssertEqual(Set(accounts.map(\.0)), Set(Integration.allCases.filter { $0.accountEntry != nil }))
   }
 
-  func testWhatGoesWhere() {
-    XCTAssertEqual(Integration.Tracked.watchingNow.trackers, [.trakt, .wetrakr])
-    XCTAssertEqual(Integration.Tracked.watched.trackers, Integration.trackers)
-    XCTAssertEqual(Integration.Tracked.bookmarks.trackers, [.trakt])
-    XCTAssertNil(Integration.plex.trackingKey(.watched))
-    XCTAssertEqual(Integration.Tracked.ratings.trackers, Integration.trackers.filter { $0 != .myShows })
-    XCTAssertEqual(Integration.trakt.trackingSwitches.count, 3)
-    XCTAssertEqual(Integration.simkl.trackingSwitches.count, 2)
-    XCTAssertEqual(Integration.myShows.trackingSwitches.count, 1)
+  func testEveryAccountCanSignIn() {
+    for service in Integration.allCases where service.accountEntry != nil {
+      XCTAssertEqual(service.tokenAccount != nil, service.tokenEntry != nil, service.id)
+      XCTAssertEqual(service.account != nil, service.tokenEntry == nil, service.id)
+    }
+  }
+
+  /// A page that draws the state is drawn again when a switch changes.
+  func testAChangedSwitchIsCounted() {
+    let key = "doubanMetadataEnabled"
+    let before = UserDefaults.standard.object(forKey: key)
+    defer { UserDefaults.standard.set(before, forKey: key) }
+    let count = IntegrationChanges.shared.count
+    UserDefaults.standard.set(Integration.douban.isDataOn ? false : true, forKey: key)
+    XCTAssertGreaterThan(IntegrationChanges.shared.count, count)
+  }
+
+  func testEverySwitchFollowsTheViewer() {
+    for service in Integration.allCases {
+      if let key = service.dataSwitch?.key { XCTAssertTrue(SyncedSettings.includes(key), service.id) }
+    }
   }
 }

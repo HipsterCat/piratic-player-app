@@ -12,6 +12,7 @@
 //
 
 #if os(tvOS)
+import Integrations
 import SwiftUI
 import UIKit
 import KinoPubBackend
@@ -30,12 +31,8 @@ final class TVSettingsCatalog {
   private var storageCharts: [String: StorageChartController] = [:]
   private var storagePreviewControllers: [String: UIViewController] = [:]
   private var storageOpening = false
-  private let kinopoisk: IntegrationKeySettingsModel
-  private let tmdbKey = IntegrationKeySettingsModel(keyProvider: .tmdb, integration: .tmdb)
-  private let omdbKey = IntegrationKeySettingsModel(keyProvider: .omdb, integration: .omdb)
-  private let openSubtitlesKey = IntegrationKeySettingsModel(keyProvider: .openSubtitles, integration: .openSubtitles)
-  private let subDLKey = IntegrationKeySettingsModel(keyProvider: .subDL, integration: .subDL)
-  private let subSourceKey = IntegrationKeySettingsModel(keyProvider: .subSource, integration: .subSource)
+  /// The key of each source that takes one.
+  private let keyModels: [Integration: IntegrationKeySettingsModel]
   private let deviceService: DeviceService
   private let errorHandler: ErrorHandler
   private let onLogout: () -> Void
@@ -91,7 +88,8 @@ final class TVSettingsCatalog {
        isSignedIn: @escaping () -> Bool,
        hosting: @escaping (AnyView) -> UIViewController) {
     self.model = model
-    self.kinopoisk = IntegrationKeySettingsModel(keyProvider: kinopoiskKeyProvider)
+    self.keyModels = IntegrationKeyProvider.all.merging([.kinopoisk: kinopoiskKeyProvider]) { $1 }
+      .reduce(into: [:]) { $0[$1.key] = IntegrationKeySettingsModel(keyProvider: $1.value, integration: $1.key) }
     self.deviceService = deviceService
     self.errorHandler = errorHandler
     self.onLogout = onLogout
@@ -162,7 +160,7 @@ final class TVSettingsCatalog {
       return TSKPage(
         title: category.title,
         focusedPreview: { [unowned self] key, description in
-          guard let integration = key.flatMap(Integration.init(rawValue:)) else {
+          guard let integration = key.flatMap(Integration.withID) else {
             return TSKPreview.make(contentView: TSKPreview.symbolView(category.symbol),
                                    description: TSKPreview.description(description)) ?? UIViewController()
           }
@@ -1330,7 +1328,7 @@ final class TVSettingsCatalog {
              kind: .action(pushes: true) { [unowned self] in self.open(integration) },
              // «Дополнительно» rows are there, disabled: nothing to open yet.
              isEnabled: integration.isSupported,
-             previewKey: integration.rawValue,
+             previewKey: integration.id,
              trailingValue: integration.status.isShownInList ? integration.status.title : nil)
     }
     let tracking = TSKRow(title: "Tracking.title".localized,
@@ -1362,7 +1360,7 @@ final class TVSettingsCatalog {
     TSKPage(
       title: "Tracking.title".localized,
       focusedPreview: { [unowned self] key, description in
-        guard let integration = key.flatMap(Integration.init(rawValue:)) else {
+        guard let integration = key.flatMap(Integration.withID) else {
           return TSKPreview.make(contentView: TSKPreview.symbolView("checkmark.circle"),
                                  description: TSKPreview.description(description)) ?? UIViewController()
         }
@@ -1373,7 +1371,7 @@ final class TVSettingsCatalog {
           TSKRow(title: integration.name,
                  description: integration.trackingBenefitKey.localized,
                  kind: .action(pushes: true) { [unowned self] in self.open(integration) },
-                 previewKey: integration.rawValue,
+                 previewKey: integration.id,
                  trailingValue: integration.isConnected ? integration.status.title : nil)
         }
         var sections = [TSKSection(title: "Tracking.where".localized, rows: Integration.Tracked.allCases.map { tracked in
@@ -1396,7 +1394,7 @@ final class TVSettingsCatalog {
   private func trackingRows(_ integration: Integration) -> [TSKRow] {
     integration.trackingSwitches.map { item in
       TSKRow(title: item.titleKey.localized, description: item.footerKey.localized,
-             kind: .toggle(key: item.key), previewKey: integration.rawValue)
+             kind: .toggle(key: item.key), previewKey: integration.id)
     }
   }
 
@@ -1538,21 +1536,8 @@ final class TVSettingsCatalog {
     ))
   }
 
-  /// The key model of a source that takes one.
-  private func keyModel(for integration: Integration) -> IntegrationKeySettingsModel? {
-    switch integration {
-    case .kinopoisk: kinopoisk
-    case .tmdb: tmdbKey
-    case .omdb: omdbKey
-    case .openSubtitles: openSubtitlesKey
-    case .subDL: subDLKey
-    case .subSource: subSourceKey
-    default: nil
-    }
-  }
-
   private func integrationSections(_ integration: Integration) -> [TSKSection] {
-    let model = keyModel(for: integration)
+    let model = keyModels[integration]
     let hasKey = integration.keyProvider?.isConnected == true
     var statusValue = integration.status.title
     switch model?.validationState {
@@ -1565,7 +1550,7 @@ final class TVSettingsCatalog {
     var about = [TSKRow(title: "Status".localized, description: integration.about,
                         kind: .info(value: statusValue))]
     about += integration.notes.map { note in
-      TSKRow(title: note.title, description: note.text, kind: .info(value: note.value))
+      TSKRow(title: note.titleKey.localized, description: note.textKey.localized, kind: .info(value: ""))
     }
     var sections = [TSKSection(rows: about)]
     let provided = integration.provides.map { item in
@@ -1583,17 +1568,17 @@ final class TVSettingsCatalog {
                kind: .toggle(key: "tmdbProxy"),
                isEnabled: hasKey),
       ]))
-    } else if integration.hasDataSwitch {
+    } else if integration.hasDataSwitch, let data = integration.dataSwitch {
       sections.append(TSKSection(rows: [
-        TSKRow(title: integration.dataToggleTitle.localized,
-               description: integration.dataToggleFooter.localized,
-               kind: .toggle(key: "\(integration.rawValue)Data")),
+        TSKRow(title: data.titleKey.localized,
+               description: data.footerKey.localized,
+               kind: .toggle(key: data.key)),
       ]))
     } else if hasKey {
       sections.append(TSKSection(rows: [
         TSKRow(title: "Integration_Status_APIKey".localized,
                description: "Integration_KeyToggle_Footer".localized,
-               kind: .toggle(key: "\(integration.rawValue)KeyEnabled")),
+               kind: .toggle(key: "\(integration.id)KeyEnabled")),
       ]))
     }
 
@@ -1603,12 +1588,12 @@ final class TVSettingsCatalog {
     }
 
     var actions: [TSKRow] = []
-    if integration.connection == .builtIn {
+    if integration.isBuiltIn {
       // Nothing to connect: the switch above is the whole page.
-    } else if integration.connection == .account {
+    } else if let account = integration.accountEntry {
       if integration.isConnected {
         actions.append(TSKRow(title: "Sign Out…".localized,
-                              description: integration.signOutMessage,
+                              description: account.signOutKey.localized,
                               kind: .action(pushes: false) { [unowned self] in
                                 self.confirmSignOut(integration)
                               }))
@@ -1616,7 +1601,7 @@ final class TVSettingsCatalog {
         actions.append(TSKRow(title: "Sign In…".localized,
                               description: integration.connectHelp,
                               kind: .action(pushes: false) { [unowned self] in
-                                if integration.signsInWithToken {
+                                if integration.tokenEntry != nil {
                                   self.presentTokenAlert(for: integration)
                                 } else {
                                   self.presentSignIn(integration)
@@ -1636,7 +1621,7 @@ final class TVSettingsCatalog {
                               self.confirmDisconnect(integration)
                             }))
     } else {
-      actions.append(TSKRow(title: (integration.connection == .account ? "Sign In…" : "Add Key…").localized,
+      actions.append(TSKRow(title: "Add Key…".localized,
                             description: integration.connectHelp,
                             kind: .action(pushes: false) { [unowned self] in
                               self.presentKeyAlert(for: integration)
@@ -1646,8 +1631,8 @@ final class TVSettingsCatalog {
     // The "?" of the other platforms: a link cannot be opened here, so the address is
     // written out for the phone.
     var help = integration.connectHelp
-    if let keyURL = integration.keyURL {
-      help += "\n\n" + keyURL.absoluteString
+    if let page = integration.keyPage {
+      help += "\n\n" + page.absoluteString
     }
     actions.append(TSKRow(title: "Website".localized, description: help,
                           kind: .info(value: integration.host)))
@@ -1658,17 +1643,10 @@ final class TVSettingsCatalog {
   /// The key alert: a field, what the key is for, and Verify as the confirming action.
   /// A key that fails brings the alert back with the reason and the key still in it.
   private func presentKeyAlert(for integration: Integration, draft: String = "", failure: String? = nil) {
-    guard let model = keyModel(for: integration) else { return }
-    let prompt = switch integration {
-    case .tmdb: "Integration_TMDB_KeyPrompt"
-    case .omdb: "Integration_OMDb_KeyPrompt"
-    case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt"
-    case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt"
-    default: "Integration_Kinopoisk_KeyPrompt"
-    }
+    guard let model = keyModels[integration], let entry = integration.keyEntry else { return }
     let alert = UIAlertController(
       title: String(format: "Connect %@".localized, integration.name),
-      message: failure ?? prompt.localized,
+      message: failure ?? entry.promptKey.localized,
       preferredStyle: .alert
     )
     alert.addTextField { field in
@@ -1678,7 +1656,7 @@ final class TVSettingsCatalog {
       field.autocorrectionType = .no
       field.autocapitalizationType = .none
     }
-    if integration == .openSubtitles {
+    if entry.takesLogin {
       // The account is optional: it lifts the daily download quota.
       alert.addTextField { field in
         field.placeholder = "Integration_OpenSubtitles_Username".localized
@@ -1714,12 +1692,13 @@ final class TVSettingsCatalog {
     host.presentPopup(alert)
   }
 
-  /// MyShows' token: typed here, pasted from the iPhone's keyboard, or already brought by
+  /// A token (MyShows): typed here, pasted from the iPhone's keyboard, or already brought by
   /// iCloud Keychain from another device.
   private func presentTokenAlert(for integration: Integration, draft: String = "", failure: String? = nil) {
+    guard let account = integration.tokenAccount, let prompt = integration.tokenEntry?.promptKey else { return }
     let alert = UIAlertController(
       title: String(format: "Connect %@".localized, integration.name),
-      message: failure ?? "Integration_MyShows_TokenPrompt".localized,
+      message: failure ?? prompt.localized,
       preferredStyle: .alert
     )
     alert.addTextField { field in
@@ -1734,7 +1713,7 @@ final class TVSettingsCatalog {
       let token = alert?.textFields?.first?.text ?? ""
       Task { @MainActor in
         guard let self, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        let failure = await MyShowsAccount.shared.connect(token: token)
+        let failure = await account.connect(token: token)
         self.host.reloadPages()
         if let failure { self.presentTokenAlert(for: integration, draft: token, failure: failure) }
       }
@@ -1753,7 +1732,7 @@ final class TVSettingsCatalog {
   private func confirmSignOut(_ integration: Integration) {
     let alert = UIAlertController(
       title: String(format: "Sign out of %@?".localized, integration.name),
-      message: integration.signOutMessage,
+      message: integration.accountEntry?.signOutKey.localized,
       preferredStyle: .alert
     )
     alert.addAction(UIAlertAction(title: "Sign Out".localized, style: .destructive) { [weak self] _ in
@@ -1771,7 +1750,7 @@ final class TVSettingsCatalog {
       preferredStyle: .alert
     )
     alert.addAction(UIAlertAction(title: "Disconnect".localized, style: .destructive) { [weak self] _ in
-      self?.keyModel(for: integration)?.disconnect()
+      self?.keyModels[integration]?.disconnect()
       self?.host.reloadPages()
     })
     alert.addAction(UIAlertAction(title: "Cancel".localized, style: .cancel))
@@ -1783,7 +1762,7 @@ final class TVSettingsCatalog {
   private func integrationPreview(_ integration: Integration, description: String?) -> UIViewController {
     let side: CGFloat = 240
     var plate: UIView?
-    if let logo = integration.markName.flatMap(ProviderMark.uiImage(named:)) {
+    if let logo = integration.icon.mark.flatMap(ProviderMark.uiImage(named:)) {
       let image = UIImageView(image: logo)
       image.contentMode = .scaleAspectFit
       image.translatesAutoresizingMaskIntoConstraints = false
@@ -3076,159 +3055,25 @@ final class TVSettingsCatalog {
     bindDeviceChoice("deviceStreamType", \.streamingType)
     bindDeviceChoice("deviceServerLocation", \.serverLocation)
 
-    store.bindBool("kinopoiskKeyEnabled",
-                   get: { IntegrationKeyProvider.kinopoisk.isEnabled },
-                   set: { [unowned self] isOn in
-                     IntegrationKeyProvider.kinopoisk.isEnabled = isOn
-                     self.host.reloadPages()
-                   })
-    for integration in [Integration.openSubtitles, .subDL, .subSource] {
-      guard let provider = integration.keyProvider else { continue }
-      store.bindBool("\(integration.rawValue)KeyEnabled",
+    for (integration, provider) in IntegrationKeyProvider.all {
+      store.bindBool("\(integration.id)KeyEnabled",
                      get: { provider.isEnabled },
                      set: { [unowned self] isOn in
                        provider.isEnabled = isOn
                        self.host.reloadPages()
                      })
     }
-    store.bindBool("omdbKeyEnabled",
-                   get: { IntegrationKeyProvider.omdb.isEnabled },
-                   set: { [unowned self] isOn in
-                     IntegrationKeyProvider.omdb.isEnabled = isOn
-                     self.host.reloadPages()
-                   })
     for kind in KeepAfterSignOut.allCases {
       store.bindBool(kind.settingsKey, get: { kind.isOn() }, set: { kind.set($0) })
     }
-    for item in Integration.trackers.flatMap(\.trackingSwitches) {
+    for item in Integration.allCases.flatMap({ [$0.dataSwitch].compactMap(\.self) + $0.trackingSwitches }) {
       store.bindBool(item.key,
-                     get: { TrackerPreferences.isOn(item.key) },
+                     get: { item.isOn },
                      set: { [unowned self] isOn in
                        defaults.set(isOn, forKey: item.key)
                        self.host.reloadPages()
                      })
     }
-    store.bindBool("wikidataData",
-                   get: { WikidataMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: WikidataMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("skipDBData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.skipDBDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.skipDBDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("theIntroDBData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.theIntroDBDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.theIntroDBDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("introDBData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.introDBAppDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.introDBAppDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("aniSkipData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.aniSkipDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.aniSkipDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("animeSkipData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.animeSkipDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.animeSkipDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("aniLibriaData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.aniLibriaDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.aniLibriaDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("yummyAnimeData",
-                   get: { SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: SkipTimesMetadataAccess.yummyAnimeDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("myShowsData",
-                   get: { MyShowsMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: MyShowsMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("mustData",
-                   get: { MustMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: MustMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("soap4meData",
-                   get: { Soap4meMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: Soap4meMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("okkoData",
-                   get: { OkkoMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: OkkoMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("kionData",
-                   get: { KionMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: KionMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("amediatekaData",
-                   get: { AmediatekaMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: AmediatekaMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("winkData",
-                   get: { WinkMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: WinkMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("iviData",
-                   get: { IviMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: IviMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("tvmazeData",
-                   get: { TVmazeMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: TVmazeMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("myAnimeListData",
-                   get: { MyAnimeListMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: MyAnimeListMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("doubanData",
-                   get: { DoubanMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: DoubanMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    store.bindBool("traktData",
-                   get: { TraktMetadataAccess.isEnabled },
-                   set: { [unowned self] isOn in
-                     UserDefaults.standard.set(isOn, forKey: TraktMetadataAccess.enabledDefaultsKey)
-                     self.host.reloadPages()
-                   })
-    // On is the default path; off asks TMDB directly with the viewer's own key.
     store.bindBool("tmdbProxy",
                    get: { !(IntegrationKeyProvider.tmdb.isConnected && IntegrationKeyProvider.tmdb.isEnabled) },
                    set: { [unowned self] isOn in

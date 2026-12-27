@@ -9,36 +9,16 @@
 //  itself stays on the service's own page.
 //
 
+import Integrations
 import SwiftUI
 import PiraticUI
 
 #if !os(tvOS)
 struct WatchTrackingSettingsView: View {
-  // The page is drawn from storage (`Integration.isTracking`); observing the names and
-  // switches redraws it when one changes, here or on a service's page.
-  @AppStorage(TraktAccount.usernameDefaultsKey) private var trakt: String?
-  @AppStorage(SimklAccount.usernameDefaultsKey) private var simkl: String?
-  @AppStorage(MyShowsAccount.connectedDefaultsKey) private var myShows = false
-  @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakr: String?
-  @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimori: String?
-  @AppStorage(AniListAccount.usernameDefaultsKey) private var anilist: String?
-  @AppStorage(TrackerPreferences.traktScrobbleKey) private var traktHistory = true
-  @AppStorage(TrackerPreferences.traktWatchlistKey) private var traktWatchlist = true
-  @AppStorage(TrackerPreferences.simklHistoryKey) private var simklHistory = true
-  @AppStorage(TrackerPreferences.myShowsScrobbleKey) private var myShowsHistory = true
-  @AppStorage(TrackerPreferences.wetrakrScrobbleKey) private var wetrakrHistory = true
-  @AppStorage(TrackerPreferences.shikimoriHistoryKey) private var shikimoriHistory = true
-  @AppStorage(TrackerPreferences.anilistHistoryKey) private var anilistHistory = true
-  @AppStorage(TrackerPreferences.traktRatingsKey) private var traktRatings = true
-  @AppStorage(TrackerPreferences.wetrakrRatingsKey) private var wetrakrRatings = true
-  @AppStorage(TrackerPreferences.simklRatingsKey) private var simklRatings = true
-  @AppStorage(TrackerPreferences.shikimoriRatingsKey) private var shikimoriRatings = true
-  @AppStorage(TrackerPreferences.anilistRatingsKey) private var anilistRatings = true
-
   var body: some View {
-    let _ = (trakt, simkl, myShows, wetrakr, shikimori, anilist)
-    let _ = (traktHistory, traktWatchlist, simklHistory, myShowsHistory, wetrakrHistory, shikimoriHistory, anilistHistory)
-    let _ = (traktRatings, wetrakrRatings, simklRatings, shikimoriRatings, anilistRatings)
+    // Drawn from storage (`Integration.isTracking`), again when a name or a switch changes,
+    // here or on a service's page.
+    let _ = IntegrationChanges.shared.count
     let connected = Integration.trackers.filter(\.isConnected)
     let others = Integration.trackers.filter { !$0.isConnected }
     Form {
@@ -136,7 +116,7 @@ private struct TrackedRow: View {
 
   private var title: some View {
     HStack(spacing: 10) {
-      SettingsIconView(systemImage: tracked.symbol, color: tracked.color)
+      SettingsIconView(systemImage: tracked.symbol, color: tracked.color.color)
       Text(LocalizedStringKey(tracked.titleKey))
         .lineLimit(1)
     }
@@ -162,7 +142,7 @@ struct TrackingToggle: View {
   private let titleKey: String
   @AppStorage private var isOn: Bool
 
-  init(item: Integration.TrackingSwitch) {
+  init(item: Integration.Switch) {
     titleKey = item.titleKey
     _isOn = AppStorage(wrappedValue: true, item.key)
   }

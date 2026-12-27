@@ -22,6 +22,7 @@
 //
 
 import Foundation
+import Integrations
 import KinoPubBackend
 import Observation
 import OSLog
@@ -66,7 +67,7 @@ enum SyncedSettings {
   ]
 
 
-  static let keys: Set<String> = [
+  static let keys = Set([
     // Playback languages and subtitles
     PlaybackLanguagePreferences.audioLanguagesKey,
     PlaybackLanguagePreferences.subtitleLanguagesKey,
@@ -93,29 +94,9 @@ enum SyncedSettings {
     HistoryGrouping.storageKey,
     HistorySectioning.storageKey,
     CoverArtworkPreferences.languageKey,
-    // Data sources the viewer switched on or off. Keys themselves stay in the Keychain.
-    TraktMetadataAccess.enabledDefaultsKey,
-    MyAnimeListMetadataAccess.enabledDefaultsKey,
-    DoubanMetadataAccess.enabledDefaultsKey,
-    WikidataMetadataAccess.enabledDefaultsKey,
-    MyShowsMetadataAccess.enabledDefaultsKey,
-    MustMetadataAccess.enabledDefaultsKey,
-    YandexMetadataAccess.enabledDefaultsKey,
-    OkkoMetadataAccess.enabledDefaultsKey,
-    IviMetadataAccess.enabledDefaultsKey,
-    KionMetadataAccess.enabledDefaultsKey,
-    WinkMetadataAccess.enabledDefaultsKey,
-    AmediatekaMetadataAccess.enabledDefaultsKey,
-    TVmazeMetadataAccess.enabledDefaultsKey,
-    SkipTimesMetadataAccess.skipDBDefaultsKey,
-    SkipTimesMetadataAccess.theIntroDBDefaultsKey,
-    SkipTimesMetadataAccess.introDBAppDefaultsKey,
-    SkipTimesMetadataAccess.aniSkipDefaultsKey,
-    SkipTimesMetadataAccess.animeSkipDefaultsKey,
-    SkipTimesMetadataAccess.aniLibriaDefaultsKey,
-    SkipTimesMetadataAccess.yummyAnimeDefaultsKey,
     NewEpisodesNotifier.enabledKey,
-  ]
+    // Data sources the viewer switched on or off. Keys themselves stay in the Keychain.
+  ] + Integration.allCases.compactMap { $0.dataSwitch?.key })
 
   /// Whole families: every card option, every title-page and where-to-watch option.
   /// A new setting under one of these names travels without being listed.

@@ -7,6 +7,7 @@
 //  the real pane (and optional detail route). Borrowed from Plozz SettingsSearch.
 //
 
+import Integrations
 import SwiftUI
 
 #if !os(tvOS)

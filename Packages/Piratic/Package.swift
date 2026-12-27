@@ -10,7 +10,8 @@ import PackageDescription
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many), ProviderJellyfin, ProviderPlex,
-///              ProviderSoap4me, ProviderAddon, Trackers
+///              ProviderSoap4me, ProviderAddon, Trackers, Integrations (the services of
+///              Settings, a file each)
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -37,6 +38,7 @@ let package = Package(
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "Trackers", targets: ["Trackers"]),
+    .library(name: "Integrations", targets: ["Integrations"]),
     .library(name: "PiraticUI", targets: ["PiraticUI"]),
     .library(name: "KinoPubCards", targets: ["KinoPubCards"])
   ],
@@ -115,6 +117,11 @@ let package = Package(
     /// The app hands them the account and keeps the queue.
     .target(name: "Trackers", dependencies: ["CoreModels", "PiraticLogging", "PiraticMetadata"]),
     .testTarget(name: "TrackersTests", dependencies: ["CoreModels", "PiraticMetadata", "Trackers"]),
+
+    /// **The services of Settings › Integrations**, each describing itself in a file of its own:
+    /// name, icon, what it brings, how it is connected and switched. Data only; the app draws it.
+    .target(name: "Integrations", dependencies: ["PiraticMetadata"]),
+    .testTarget(name: "IntegrationsTests", dependencies: ["Integrations", "PiraticMetadata"]),
 
     // MARK: UI
 

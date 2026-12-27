@@ -1085,7 +1085,7 @@ final class SkipDBContribution: @unchecked Sendable {
 
   func offer(_ answers: [MetadataSourceID: SkipSegments], imdb: String, season: Int?, episode: Int?,
              seasonMAL: Int? = nil, durationMs: Int? = nil) {
-    let skipDBEnabled = SkipTimesMetadataAccess.isEnabled(SkipTimesMetadataAccess.skipDBDefaultsKey)
+    let skipDBEnabled = SkipTimesMetadataAccess().isEnabled(.skipDB)
     guard Self.isWorthOffering(answers, skipDBEnabled: skipDBEnabled),
           let base = BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)),
           let url = Self.url(base: base, imdb: imdb, season: season, episode: episode,
