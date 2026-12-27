@@ -20,6 +20,7 @@
 //
 
 import Foundation
+import PiraticMedia
 
 public struct PlaybackVariant: Identifiable, Hashable, Sendable {
   public let video: Video

@@ -1,14 +1,15 @@
 import Foundation
 import SwiftUI
-import KinoPubBackend
 
-public struct ContentItemsListView<Header: View>: View {
+/// The page of a listing: a poster grid or a list, with its loading, empty and paging states.
+/// Of any source's titles — `card` says how one is drawn.
+public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>: View where Item.ID == Int {
 
-  @Binding public var items: [MediaItem]
-  public var onLoadMoreContent: (MediaItem) -> Void
-  public var navigationLinkProvider: (MediaItem) -> any Hashable
+  @Binding public var items: [Item]
+  public var onLoadMoreContent: (Item) -> Void
+  public var navigationLinkProvider: (Item) -> any Hashable
   /// Long-press / secondary-click menu. Empty array leaves the poster without one.
-  public var contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])?
+  public var contextMenuProvider: ((Item) -> [MediaCardContextEntry])?
   /// The first page is still unknown: skeletons cover the window (`GridScreenful`), so the
   /// grid's shape is on screen before the response arrives.
   private let showsSkeleton: Bool
@@ -26,9 +27,10 @@ public struct ContentItemsListView<Header: View>: View {
   /// A line under the last row (a collection's count). Shown with room to spare below it,
   /// so the end of a list reads as an end, not a cut.
   private let footer: Text?
-  /// The card a list row draws, where the page holds richer cards than `MediaCard.listRow`
-  /// (a TMDB-only list: its scores live on the card, not on the stand-in item).
-  private let rowCard: ((MediaItem) -> MediaCard)?
+  /// The poster card of an item.
+  private let card: (Item) -> MediaCard
+  /// The card a list row draws: with everything the list said (`MediaCardListFacts`).
+  private let rowCard: (Item) -> MediaCard
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
@@ -102,21 +104,23 @@ public struct ContentItemsListView<Header: View>: View {
   }
 
   private var cards: [MediaCard] {
-    items.map(MediaCard.init)
+    items.map(card)
   }
 
-  public init(items: Binding<[MediaItem]>,
-              onLoadMoreContent: @escaping (MediaItem) -> Void,
-              navigationLinkProvider: @escaping (MediaItem) -> any Hashable,
-              contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])? = nil,
+  public init(items: Binding<[Item]>,
+              card: @escaping (Item) -> MediaCard,
+              rowCard: @escaping (Item) -> MediaCard,
+              onLoadMoreContent: @escaping (Item) -> Void,
+              navigationLinkProvider: @escaping (Item) -> any Hashable,
+              contextMenuProvider: ((Item) -> [MediaCardContextEntry])? = nil,
               showsSkeleton: Bool = false,
               emptyMessage: LocalizedStringKey? = nil,
               emptyAction: (title: LocalizedStringKey, action: () -> Void)? = nil,
               pagination: PaginationState = .idle,
               onRetryPagination: (() -> Void)? = nil,
               footer: Text? = nil,
-              rowCard: ((MediaItem) -> MediaCard)? = nil,
               @ViewBuilder header: () -> Header) {
+    self.card = card
     self.rowCard = rowCard
     self._items = items
     self.onLoadMoreContent = onLoadMoreContent
@@ -266,7 +270,7 @@ public struct ContentItemsListView<Header: View>: View {
         } else {
           ForEach(items, id: \.id) { item in
             NavigationLink(value: navigationLinkProvider(item)) {
-              MediaCardView(card: MediaCard.card(for: item, in: gridLayout),
+              MediaCardView(card: card(item),
                             caption: Self.cardCaption)
                 .onAppear {
                   onLoadMoreContent(item)
@@ -286,7 +290,7 @@ public struct ContentItemsListView<Header: View>: View {
             .modifier(MediaCardContextMenuModifier(
               isEnabled: contextMenuProvider != nil,
               entriesProvider: { contextMenuProvider?(item) ?? [] },
-              previewCard: MediaCard(item),
+              previewCard: card(item),
               previewSurface: .shelf
             ))
           }
@@ -314,7 +318,7 @@ public struct ContentItemsListView<Header: View>: View {
           }
         } else {
           ForEach(items, id: \.id) { item in
-            let card = rowCard?(item) ?? .listRow(item)
+            let card = rowCard(item)
             NavigationLink(value: navigationLinkProvider(item)) {
               CatalogMediaRow(card: card)
                 .onAppear { onLoadMoreContent(item) }
@@ -367,29 +371,6 @@ public struct ContentItemsListView<Header: View>: View {
   }
 }
 
-public extension ContentItemsListView where Header == EmptyView {
-  init(items: Binding<[MediaItem]>,
-       onLoadMoreContent: @escaping (MediaItem) -> Void,
-       navigationLinkProvider: @escaping (MediaItem) -> any Hashable,
-       contextMenuProvider: ((MediaItem) -> [MediaCardContextEntry])? = nil,
-       showsSkeleton: Bool = false,
-       emptyMessage: LocalizedStringKey? = nil,
-       emptyAction: (title: LocalizedStringKey, action: () -> Void)? = nil,
-       pagination: PaginationState = .idle,
-       onRetryPagination: (() -> Void)? = nil) {
-    self.init(items: items,
-              onLoadMoreContent: onLoadMoreContent,
-              navigationLinkProvider: navigationLinkProvider,
-              contextMenuProvider: contextMenuProvider,
-              showsSkeleton: showsSkeleton,
-              emptyMessage: emptyMessage,
-              emptyAction: emptyAction,
-              pagination: pagination,
-              onRetryPagination: onRetryPagination,
-              header: { EmptyView() })
-  }
-}
-
 /// Same footprint as a real card (tile + caption line), inert so focus stays on the
 /// filters / search field while the page is still loading.
 struct GridSkeletonCard: View {
@@ -418,23 +399,15 @@ struct GridSkeletonCard: View {
   }
 }
 
-struct ContentItemsListView_Previews: PreviewProvider {
-
-  struct Preview: View {
-    @State private var items: [MediaItem] = [MediaItem.mock()]
-
-    var body: some View {
-      ContentItemsListView(items: $items, onLoadMoreContent: { _ in
-
-      }, navigationLinkProvider: { _ in
-        return ""
-      })
-    }
-  }
-
-  static var previews: some View {
-    NavigationStack {
-      Preview()
-    }
+#if DEBUG
+#Preview("Listing grid") {
+  NavigationStack {
+    ContentItemsListView(items: .constant(PreviewSample.titles),
+                         card: { $0.card() },
+                         rowCard: { $0.card() },
+                         onLoadMoreContent: { _ in },
+                         navigationLinkProvider: { $0.id },
+                         header: { EmptyView() })
   }
 }
+#endif

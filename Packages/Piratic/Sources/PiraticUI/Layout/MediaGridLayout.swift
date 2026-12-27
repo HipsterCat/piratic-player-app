@@ -8,7 +8,6 @@
 //
 
 import SwiftUI
-import KinoPubBackend
 
 /// The grid / list switch of the listing pages (Catalog, Search, a person's
 /// credits, a collection). List is a table of rows — not a wide 16:9 grid.
@@ -73,11 +72,5 @@ public extension MediaCard {
               durationSeconds: durationSeconds, genres: genres, country: country,
               primaryAction: primaryAction, opensCollection: opensCollection,
               captionStats: captionStats, imdbID: imdbID, kinopoiskID: kinopoiskID)
-  }
-
-  /// A catalogue item's card for `layout`. List layout keeps the poster card; the
-  /// page draws `CatalogMediaRow` instead of a grid cell.
-  static func card(for item: MediaItem, in layout: MediaGridLayout?) -> MediaCard {
-    MediaCard(item)
   }
 }

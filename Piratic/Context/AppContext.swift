@@ -3,6 +3,7 @@ import OSLog
 import PiraticLogging
 import SwiftUI
 import KinoPubBackend
+import PiraticMedia
 import PiraticKit
 import PiraticMetadata
 import PiraticUI

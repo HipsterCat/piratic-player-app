@@ -7,6 +7,7 @@ import SwiftUI
 import Synchronization
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
 import PiraticMetadata
 import PiraticMedia
 import OSLog

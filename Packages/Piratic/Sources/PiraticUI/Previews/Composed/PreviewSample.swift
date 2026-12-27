@@ -10,7 +10,6 @@
 
 #if DEBUG
 import Foundation
-import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 

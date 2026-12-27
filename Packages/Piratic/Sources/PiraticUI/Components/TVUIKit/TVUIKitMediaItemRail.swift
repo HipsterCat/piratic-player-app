@@ -34,7 +34,6 @@
 import SwiftUI
 import UIKit
 import TVUIKit
-import KinoPubBackend
 import PiraticLogging
 import PiraticMedia
 import PiraticMetadata

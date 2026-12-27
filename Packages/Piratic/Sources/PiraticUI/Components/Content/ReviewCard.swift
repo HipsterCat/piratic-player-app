@@ -1,5 +1,4 @@
 import Foundation
-import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import SwiftUI

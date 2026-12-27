@@ -6,7 +6,6 @@
 //
 
 import Foundation
-import KinoPubBackend
 
 /// Which rating sources exist. The identity a weight, a logo and a tile all key off.
 public enum RatingSourceID: String, Hashable, Codable, Sendable, CaseIterable {
@@ -120,15 +119,6 @@ public struct MediaScores: Hashable, Codable, Sendable {
     self.tmdbVotes = tmdbVotes
     self.kinopubLikes = kinopubLikes
     self.kinopubDislikes = kinopubDislikes
-  }
-
-  public init(_ item: MediaItem) {
-    self.init(
-      imdb: item.imdbRating,
-      imdbVotes: item.imdbVotes,
-      kinopoisk: item.kinopoiskRating,
-      kinopoiskVotes: item.kinopoiskVotes
-    )
   }
 
   /// The same scores plus what only a detail page has: TMDB's audience score from

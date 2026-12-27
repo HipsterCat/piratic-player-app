@@ -7,6 +7,7 @@
 
 import XCTest
 @testable import KinoPubBackend
+import PiraticMedia
 
 final class WatchProgressTests: XCTestCase {
 

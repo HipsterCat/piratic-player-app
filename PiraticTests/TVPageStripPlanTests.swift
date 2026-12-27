@@ -11,6 +11,7 @@
 
 #if os(tvOS)
 import KinoPubBackend
+import KinoPubCards
 import TVUIKit
 import UIKit
 import XCTest

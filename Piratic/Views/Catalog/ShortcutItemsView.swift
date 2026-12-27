@@ -6,6 +6,8 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
+import PiraticMedia
 import PiraticMetadata
 
 /// One Watch Now catalog shelf ("Hot Movies", "Fresh Series", …) opened as its own full,
