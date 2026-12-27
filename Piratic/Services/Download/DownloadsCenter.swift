@@ -1210,11 +1210,13 @@ final class DownloadsCenter: ObservableObject {
 
 #if DEBUG
 /// `-PIRATICUnfinishedDownloads YES`: a launch that finds two paused downloads from last
-/// time, in a file of its own. They are listed while `AppContext.shared` is being built,
+/// time, in a file of its own. Simulators only: the list also tidies the kept queue, which
+/// on a Mac or a phone is the viewer's own. They are listed while `AppContext.shared` is being built,
 /// which `DownloadsFixture` (after launch) never exercises.
 @MainActor
 enum UnfinishedDownloadsFixture {
   static var database: DownloadsControlDatabase<DownloadMeta>? {
+#if targetEnvironment(simulator)
     guard UserDefaults.standard.bool(forKey: "PIRATICUnfinishedDownloads") else { return nil }
     let database = DownloadsControlDatabase<DownloadMeta>(fileSaver: TemporaryFiles())
     database.writeData([(128098, "Купертино"), (129352, "Раскопки")].compactMap { id, title in
@@ -1227,6 +1229,9 @@ enum UnfinishedDownloadsFixture {
       }
     })
     return database
+#else
+    return nil
+#endif
   }
 
   private struct TemporaryFiles: FileSaving {
