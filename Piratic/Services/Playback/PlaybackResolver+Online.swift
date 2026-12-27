@@ -153,3 +153,84 @@ extension PlaybackResolver {
                    season: season, episode: episode)
   }
 }
+
+/// VK Видео or Rutube.
+struct OnlinePlaybackSource: PlaybackSource {
+  private let service: OnlineVideoProvider.Service
+
+  init(_ service: OnlineVideoProvider.Service) { self.service = service }
+
+  var id: String { service.rawValue }
+  var name: String {
+    switch service {
+    case .vk: "VK Видео"
+    case .rutube: "Rutube"
+    }
+  }
+  var keyPrefix: String {
+    switch service {
+    case .vk: "online-vk"
+    case .rutube: "online-rutube"
+    }
+  }
+
+  let isAskedAfterFailedDownload = false
+
+  /// It needs no account.
+  @MainActor var isConnected: Bool { true }
+
+  @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {
+    if identity.isSeries {
+      resolver.onlineEpisodes = await PlaybackResolver.findOnlineEpisodes(identity)
+    } else {
+      await resolver.findLampacCopy(on: id, identity: identity)
+      if let server = LampacAccount.storedServer { await resolver.checkLampacOffers(server: server, key: identity.lampacKey) }
+    }
+  }
+
+  @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {
+    resolver.onlineEpisodes.map { $0.video(on: service, season: season, episode: episode) != nil }
+  }
+
+  @MainActor func episodes(in resolver: PlaybackResolver) -> [EpisodeSchedule] {
+    guard let found = resolver.onlineEpisodes else { return [] }
+    func schedule(_ season: Int, _ episode: Int, _ seconds: Int?) -> EpisodeSchedule {
+      EpisodeSchedule(episodeNumber: episode, seasonNumber: season, runtime: seconds.map { $0 / 60 })
+    }
+    return switch service {
+    case .vk: found.vk.map { schedule($0.season, $0.episode, $0.duration) }
+    case .rutube: found.rutube.map { schedule($0.season, $0.episode, $0.duration) }
+    }
+  }
+
+  @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
+    if let season, let episode {
+      return .init(await resolver.onlinePlay(service: id, season: season, episode: episode))
+    }
+    guard let offer = resolver.lampacOffers[id] else { return .init(await resolver.onlineFilmPlay(service: id)) }
+    return .init(await resolver.lampacPlay(offer: offer))
+  }
+
+  @MainActor func hasDownloads(in resolver: PlaybackResolver) -> Bool {
+    if resolver.isSeriesTitle { return resolver.onlineEpisodes?.videos(on: service).isEmpty == false }
+    return (resolver.watchOffers ?? []).contains { $0.provider.id == id && $0.url.flatMap(OnlineVideo.init(page:)) != nil }
+  }
+
+  @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
+                           in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
+    switch service {
+    case .vk:
+      guard let file = await resolver.vkFile(season: season, episode: episode) else { return .failed(nil) }
+      return .found(await PlaybackResolver.measured(file))
+    case .rutube:
+      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode)
+    }
+  }
+
+  @MainActor func downloadHeaders(for url: URL) -> [String: String] {
+    switch service {
+    case .vk: OnlineVideoClient.vkHeaders
+    case .rutube: [:]
+    }
+  }
+}
