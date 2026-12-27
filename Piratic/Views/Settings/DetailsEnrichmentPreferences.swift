@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import Integrations
 import Observation
 import PiraticMedia
 import PiraticMetadata
@@ -222,16 +223,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
 /// Integrations listed under Details › Sources — detail-oriented hints into Integrations.
 enum DetailsEnrichmentSource {
   static var rows: [Integration] {
-    Integration.available.filter { integration in
-      switch integration {
-      case .kinopoisk, .tmdb, .omdb, .trakt, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .wikidata,
-           .skipDB, .theIntroDB, .introDB, .aniSkip, .animeSkip, .aniLibria, .yummyAnime, .myAnimeList, .anilist, .wetrakr,
-           .rottenTomatoes, .metacritic, .letterboxd, .imdb, .tvdb, .tvoe, .fanart, .posterDB, .musicBrainz, .youTube:
-        return true
-      case .plex, .simkl, .shikimori, .openSubtitles, .subDL, .subSource:
-        return false
-      }
-    }
+    Integration.available.filter(\.isDetailsSource)
   }
 }
 

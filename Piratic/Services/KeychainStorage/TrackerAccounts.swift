@@ -751,24 +751,3 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }
-
-// MARK: - Preferences
-
-/// The switches on a tracker's page, shown once the viewer is signed in (Sasha, 2026-12-18:
-/// «скроббл как опцию чтобы отключить/включить можно было после подключения (как и закладки)»).
-enum TrackerPreferences {
-  /// Trakt: what plays shows as «смотрит сейчас», a film or episode watched to the end is logged.
-  static let traktScrobbleKey = "traktScrobbleEnabled"
-  /// Trakt: «Закладки» copied to its watchlist (`BookmarkSourceMirror`).
-  static let traktWatchlistKey = "traktWatchlistMirrorEnabled"
-  /// WeTrakr: the same scrobbling.
-  static let wetrakrScrobbleKey = "wetrakrScrobbleEnabled"
-  /// MyShows: the same (Sasha, 2026-12-22).
-  static let myShowsScrobbleKey = "myShowsScrobbleEnabled"
-  /// Simkl, Shikimori, AniList: what is watched to the end, marked there.
-  static let simklHistoryKey = "simklHistoryEnabled"
-  static let shikimoriHistoryKey = "shikimoriHistoryEnabled"
-  static let anilistHistoryKey = "anilistHistoryEnabled"
-
-  static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-}

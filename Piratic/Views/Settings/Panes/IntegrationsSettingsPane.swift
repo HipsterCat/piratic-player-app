@@ -11,59 +11,15 @@
 //  inside an account, and nothing here can be switched per item yet (Sasha, 2026-11-09).
 //
 
+import Integrations
 import SwiftUI
 import PiraticUI
 
 #if !os(tvOS)
 struct IntegrationsSettingsPane: View {
-  // The rows' states are read from these; observing them redraws the list when a page
-  // adds a key or switches it off.
-  @AppStorage(IntegrationKeyProvider.kinopoisk.validatedDefaultsKey) private var kinopoiskValidated = false
-  @AppStorage(IntegrationKeyProvider.kinopoisk.enabledDefaultsKey) private var kinopoiskEnabled = true
-  @AppStorage(IntegrationKeyProvider.tmdb.validatedDefaultsKey) private var tmdbValidated = false
-  @AppStorage(IntegrationKeyProvider.tmdb.enabledDefaultsKey) private var tmdbEnabled = true
-  @AppStorage(IntegrationKeyProvider.omdb.validatedDefaultsKey) private var omdbValidated = false
-  @AppStorage(IntegrationKeyProvider.omdb.enabledDefaultsKey) private var omdbEnabled = true
-  @AppStorage(IntegrationKeyProvider.openSubtitles.validatedDefaultsKey) private var openSubtitlesValidated = false
-  @AppStorage(IntegrationKeyProvider.openSubtitles.enabledDefaultsKey) private var openSubtitlesEnabled = true
-  @AppStorage(IntegrationKeyProvider.subDL.validatedDefaultsKey) private var subDLValidated = false
-  @AppStorage(IntegrationKeyProvider.subDL.enabledDefaultsKey) private var subDLEnabled = true
-  @AppStorage(IntegrationKeyProvider.subSource.validatedDefaultsKey) private var subSourceValidated = false
-  @AppStorage(IntegrationKeyProvider.subSource.enabledDefaultsKey) private var subSourceEnabled = true
-  @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
-  @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
-  @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
-  @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
-  @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
-  @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
-  @AppStorage(MyShowsAccount.connectedDefaultsKey) private var myShowsConnected = false
-  @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
-  @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
-  @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
-  @AppStorage(MyShowsMetadataAccess.enabledDefaultsKey) private var myShowsData = true
-  @AppStorage(MustMetadataAccess.enabledDefaultsKey) private var mustData = true
-  @AppStorage(YandexMetadataAccess.enabledDefaultsKey) private var yandexData = true
-  @AppStorage(Soap4meMetadataAccess.enabledDefaultsKey) private var soap4meData = true
-  @AppStorage(IviMetadataAccess.enabledDefaultsKey) private var iviData = true
-  @AppStorage(OkkoMetadataAccess.enabledDefaultsKey) private var okkoData = true
-  @AppStorage(KionMetadataAccess.enabledDefaultsKey) private var kionData = true
-  @AppStorage(WinkMetadataAccess.enabledDefaultsKey) private var winkData = true
-  @AppStorage(AmediatekaMetadataAccess.enabledDefaultsKey) private var amediatekaData = true
-  @AppStorage(TVmazeMetadataAccess.enabledDefaultsKey) private var tvmazeData = true
-  @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
-  @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
-  @AppStorage(SkipTimesMetadataAccess.theIntroDBDefaultsKey) private var theIntroDBData = true
-  @AppStorage(SkipTimesMetadataAccess.introDBAppDefaultsKey) private var introDBData = true
-  @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
-  @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
-  @AppStorage(SkipTimesMetadataAccess.aniLibriaDefaultsKey) private var aniLibriaData = true
-  @AppStorage(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) private var yummyAnimeData = true
-
   var body: some View {
-    let _ = (kinopoiskValidated, kinopoiskEnabled, tmdbValidated, tmdbEnabled, omdbValidated, omdbEnabled,
-             openSubtitlesValidated, openSubtitlesEnabled, subDLValidated, subDLEnabled, subSourceValidated, subSourceEnabled,
-             traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, myShowsConnected, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData, tvmazeData, myAnimeListData,
-         skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData, yummyAnimeData)
+    // The rows' states are read from storage: drawn again when a page changes one.
+    let _ = IntegrationChanges.shared.count
     Form {
       Section {
         NavigationLink(value: SettingsDetailRoute.watchTracking) {
@@ -134,7 +90,6 @@ struct IntegrationDetailView: View {
   let integration: Integration
 
   @StateObject private var keyModel: IntegrationKeySettingsModel
-  @AppStorage private var keyValidated: Bool
   /// Kinopoisk: use the key. TMDB: ask TMDB directly with it (the proxy switch's inverse).
   @AppStorage private var keyEnabled: Bool
   @Environment(\.openURL) private var openURL
@@ -151,76 +106,30 @@ struct IntegrationDetailView: View {
   @State private var isSigningIn = false
   /// MyShows' token is being checked.
   @State private var isCheckingToken = false
-  @AppStorage(TraktAccount.usernameDefaultsKey) private var traktUsername: String?
-  @AppStorage(PlexAccount.usernameDefaultsKey) private var plexUsername: String?
-  @AppStorage(SimklAccount.usernameDefaultsKey) private var simklUsername: String?
-  @AppStorage(ShikimoriAccount.usernameDefaultsKey) private var shikimoriUsername: String?
-  @AppStorage(AniListAccount.usernameDefaultsKey) private var anilistUsername: String?
-  @AppStorage(WetrakrAccount.usernameDefaultsKey) private var wetrakrUsername: String?
-  @AppStorage(MyShowsAccount.connectedDefaultsKey) private var myShowsConnected = false
-  /// Trakt's ratings and reviews on the title page; no sign-in needed.
-  @AppStorage(TraktMetadataAccess.enabledDefaultsKey) private var traktData = true
-  /// Douban's scores on the title page; nothing to connect.
-  @AppStorage(DoubanMetadataAccess.enabledDefaultsKey) private var doubanData = true
-  @AppStorage(WikidataMetadataAccess.enabledDefaultsKey) private var wikidataData = true
-  @AppStorage(MyShowsMetadataAccess.enabledDefaultsKey) private var myShowsData = true
-  @AppStorage(MustMetadataAccess.enabledDefaultsKey) private var mustData = true
-  @AppStorage(YandexMetadataAccess.enabledDefaultsKey) private var yandexData = true
-  @AppStorage(Soap4meMetadataAccess.enabledDefaultsKey) private var soap4meData = true
-  @AppStorage(IviMetadataAccess.enabledDefaultsKey) private var iviData = true
-  @AppStorage(OkkoMetadataAccess.enabledDefaultsKey) private var okkoData = true
-  @AppStorage(KionMetadataAccess.enabledDefaultsKey) private var kionData = true
-  @AppStorage(WinkMetadataAccess.enabledDefaultsKey) private var winkData = true
-  @AppStorage(AmediatekaMetadataAccess.enabledDefaultsKey) private var amediatekaData = true
-  @AppStorage(TVmazeMetadataAccess.enabledDefaultsKey) private var tvmazeData = true
-  @AppStorage(MyAnimeListMetadataAccess.enabledDefaultsKey) private var myAnimeListData = true
-  @AppStorage(SkipTimesMetadataAccess.skipDBDefaultsKey) private var skipDBData = true
-  @AppStorage(SkipTimesMetadataAccess.theIntroDBDefaultsKey) private var theIntroDBData = true
-  @AppStorage(SkipTimesMetadataAccess.introDBAppDefaultsKey) private var introDBData = true
-  @AppStorage(SkipTimesMetadataAccess.aniSkipDefaultsKey) private var aniSkipData = true
-  @AppStorage(SkipTimesMetadataAccess.animeSkipDefaultsKey) private var animeSkipData = true
-  @AppStorage(SkipTimesMetadataAccess.aniLibriaDefaultsKey) private var aniLibriaData = true
-  @AppStorage(SkipTimesMetadataAccess.yummyAnimeDefaultsKey) private var yummyAnimeData = true
   @ScaledMetric(relativeTo: .title) private var iconSize: CGFloat = 64
 
   init(integration: Integration) {
     self.integration = integration
     let provider = integration.keyProvider ?? .kinopoisk
     _keyModel = StateObject(wrappedValue: IntegrationKeySettingsModel(keyProvider: provider, integration: integration))
-    _keyValidated = AppStorage(wrappedValue: false, provider.validatedDefaultsKey)
     _keyEnabled = AppStorage(wrappedValue: true, provider.enabledDefaultsKey)
   }
 
-  private var hasKey: Bool { integration.keyProvider != nil && keyValidated }
-  private var isAccount: Bool { integration.connection == .account }
+  private var isAccount: Bool { integration.accountEntry != nil }
+  private var hasKey: Bool { !isAccount && isConnected }
   /// A key added, or an account signed in to.
-  private var isConnected: Bool {
-    guard isAccount else { return hasKey }
-    switch integration {
-    case .plex: return plexUsername != nil
-    case .simkl: return simklUsername != nil
-    case .shikimori: return shikimoriUsername != nil
-    case .anilist: return anilistUsername != nil
-    case .wetrakr: return wetrakrUsername != nil
-    case .myShows: return myShowsConnected
-    default: return traktUsername != nil
-    }
-  }
-
-  private var status: Integration.Status {
-    _ = (keyValidated, keyEnabled, traktUsername, plexUsername, simklUsername, shikimoriUsername, anilistUsername, wetrakrUsername, myShowsConnected, traktData, doubanData, wikidataData, myShowsData, mustData, yandexData, soap4meData, iviData, okkoData, kionData, winkData, amediatekaData,
-         tvmazeData, myAnimeListData, skipDBData, theIntroDBData, introDBData, aniSkipData, animeSkipData, aniLibriaData, yummyAnimeData)
-    return integration.status
-  }
+  private var isConnected: Bool { integration.isConnected }
 
   var body: some View {
+    // Everything here is read from storage, `Integration.status` included.
+    let _ = (IntegrationChanges.shared.count, keyEnabled)
     Form {
       // The header card of a System Settings pane: the mark large and centred, the name,
       // what the source is, Learn More (Sasha, 2026-11-09). No mark, no picture.
       Section {
         header
         ForEach(integration.notes, id: \.self) { note in
-          Text(verbatim: note.text)
+          Text(verbatim: note.textKey.localized)
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -241,18 +150,17 @@ struct IntegrationDetailView: View {
           Text("Integration_Provides")
         }
       } footer: {
-        if integration != .tmdb, !integration.hasDataSwitch, !hasKey || isAccount {
+        if integration != .tmdb, !integration.hasDataSwitch, !hasKey {
           actions
         }
       }
 
-      if integration.hasDataSwitch {
+      if integration.hasDataSwitch, let data = integration.dataSwitch {
         Section {
-          Toggle(LocalizedStringKey(integration.dataToggleTitle),
-                 isOn: dataSwitch)
+          Toggle(LocalizedStringKey(data.titleKey), isOn: binding(data))
         } footer: {
           VStack(alignment: .leading, spacing: 8) {
-            Text(LocalizedStringKey(integration.dataToggleFooter))
+            Text(LocalizedStringKey(data.footerKey))
             actions
           }
         }
@@ -266,7 +174,7 @@ struct IntegrationDetailView: View {
             actions
           }
         }
-      } else if hasKey, !isAccount {
+      } else if hasKey {
         Section {
           Toggle("Integration_Status_APIKey", isOn: $keyEnabled)
         } footer: {
@@ -289,11 +197,11 @@ struct IntegrationDetailView: View {
     }
     .formStyle(.grouped)
     .alert(String(format: "Connect %@".localized, integration.name), isPresented: $isEnteringKey) {
-      SecureField(LocalizedStringKey(integration.signsInWithToken ? "Integration_Token" : "API key"), text: $keyDraft)
+      SecureField(LocalizedStringKey(integration.tokenEntry != nil ? "Integration_Token" : "API key"), text: $keyDraft)
 #if os(iOS) || os(visionOS)
         .textContentType(.password)
 #endif
-      if integration == .openSubtitles {
+      if integration.keyEntry?.takesLogin == true {
         TextField("Integration_OpenSubtitles_Username", text: $usernameDraft)
 #if os(iOS) || os(visionOS)
           .textContentType(.username)
@@ -329,38 +237,15 @@ struct IntegrationDetailView: View {
         }
       }
     } message: {
-      Text(verbatim: isAccount ? integration.signOutMessage : "Integration_Disconnect_Message".localized)
+      Text(verbatim: (integration.accountEntry?.signOutKey ?? "Integration_Disconnect_Message").localized)
     }
     .sheet(isPresented: $isSigningIn) {
       AccountSignInView(integration: integration)
     }
   }
 
-  /// The page's own data switch: Trakt's, Douban's, Wikidata's, MyShows', or MAL's.
-  private var dataSwitch: Binding<Bool> {
-    switch integration {
-    case .douban: $doubanData
-    case .wikidata: $wikidataData
-    case .myShows: $myShowsData
-    case .must: $mustData
-    case .yandex: $yandexData
-    case .soap4me: $soap4meData
-    case .ivi: $iviData
-    case .okko: $okkoData
-    case .kion: $kionData
-    case .wink: $winkData
-    case .amediateka: $amediatekaData
-    case .tvmaze: $tvmazeData
-    case .myAnimeList: $myAnimeListData
-    case .skipDB: $skipDBData
-    case .theIntroDB: $theIntroDBData
-    case .introDB: $introDBData
-    case .aniSkip: $aniSkipData
-    case .animeSkip: $animeSkipData
-    case .aniLibria: $aniLibriaData
-    case .yummyAnime: $yummyAnimeData
-    default: $traktData
-    }
+  private func binding(_ item: Integration.Switch) -> Binding<Bool> {
+    Binding(get: { item.isOn }, set: { UserDefaults.standard.set($0, forKey: item.key) })
   }
 
   /// The TMDB proxy switch: on is the default path; off asks TMDB with the viewer's key.
@@ -416,10 +301,10 @@ struct IntegrationDetailView: View {
   }
 
   private var statusLine: String {
-    if status == .apiKey, keyModel.validationState == .validButQuotaExceeded {
+    if integration.status == .apiKey, keyModel.validationState == .validButQuotaExceeded {
       return "Integration_Status_APIKey_Quota".localized
     }
-    return status.title
+    return integration.status.title
   }
 
   // MARK: Actions
@@ -427,14 +312,14 @@ struct IntegrationDetailView: View {
   /// Under the last group, as Internet Accounts puts Delete Account… and its "?".
   private var actions: some View {
     HStack {
-      if integration.connection == .builtIn {
+      if integration.isBuiltIn {
         // Nothing to connect: the switch above is the whole page.
       } else if isAccount {
         if isConnected {
           Button("Sign Out…") { isConfirmingDisconnect = true }
         } else {
           Button("Sign In…") {
-            if integration.signsInWithToken { beginKeyEntry() } else { isSigningIn = true }
+            if integration.tokenEntry != nil { beginKeyEntry() } else { isSigningIn = true }
           }
           .disabled(!integration.isSupported || isCheckingToken)
         }
@@ -477,10 +362,10 @@ struct IntegrationDetailView: View {
         .font(.headline)
       Text(verbatim: integration.connectHelp)
         .fixedSize(horizontal: false, vertical: true)
-      if let keyURL = integration.keyURL {
-        Link(String(format: (integration.signsInWithToken ? "Integration_GetToken" : "Get a key at %@").localized,
-                    keyURL.host() ?? integration.host),
-             destination: keyURL)
+      if let page = integration.keyPage {
+        Link(String(format: (integration.tokenEntry != nil ? "Integration_GetToken" : "Get a key at %@").localized,
+                    page.host() ?? integration.host),
+             destination: page)
       }
       Link(integration.host, destination: integration.website)
     }
@@ -490,29 +375,21 @@ struct IntegrationDetailView: View {
   }
 
   private var keyPrompt: String {
-    switch integration {
-    case .kinopoisk: "Integration_Kinopoisk_KeyPrompt".localized
-    case .tmdb: "Integration_TMDB_KeyPrompt".localized
-    case .omdb: "Integration_OMDb_KeyPrompt".localized
-    case .openSubtitles: "Integration_OpenSubtitles_KeyPrompt".localized
-    case .subDL, .subSource: "Integration_SubtitleService_KeyPrompt".localized
-    case .myShows: "Integration_MyShows_TokenPrompt".localized
-    default: integration.connectHelp
-    }
+    (integration.keyEntry?.promptKey ?? integration.tokenEntry?.promptKey ?? integration.helpKey).localized
   }
 
   private func beginKeyEntry() {
     keyFailure = nil
     keyDraft = ""
-    usernameDraft = integration == .openSubtitles ? keyModel.storedUsername : ""
+    usernameDraft = integration.keyEntry?.takesLogin == true ? keyModel.storedUsername : ""
     passwordDraft = ""
     isEnteringKey = true
   }
 
   private func verify() async {
-    if integration.signsInWithToken {
+    if let account = integration.tokenAccount {
       isCheckingToken = true
-      keyFailure = await MyShowsAccount.shared.connect(token: keyDraft)
+      keyFailure = await account.connect(token: keyDraft)
       isCheckingToken = false
       if keyFailure == nil { keyDraft = "" } else { isEnteringKey = true }
       return

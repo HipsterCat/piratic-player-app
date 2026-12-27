@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Страница фильма без трейлеров не дёргается при открытии, когда приложение только запустилось"],
+  "en": ["A title page without trailers no longer jumps as it opens right after launch"]
+}

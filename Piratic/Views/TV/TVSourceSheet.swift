@@ -11,6 +11,7 @@
 //
 
 import FeatureLiveTVCore
+import Integrations
 import ProviderJellyfin
 import ProviderPlex
 import SwiftUI

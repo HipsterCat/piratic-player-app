@@ -8,6 +8,7 @@
 //  (`MediaItemModel.submitRating`).
 //
 
+import Integrations
 import PiraticMedia
 import PiraticUI
 import SwiftUI

@@ -298,6 +298,7 @@
 		CC8203002A8657BA0041079A /* Reachability in Frameworks */ = {isa = PBXBuildFile; productRef = CC8202FF2A8657BA0041079A /* Reachability */; };
 		F1A0C0DE5B10000000000003 /* FeatureLiveTVCore in Frameworks */ = {isa = PBXBuildFile; productRef = F1A0C0DE5B10000000000004 /* FeatureLiveTVCore */; };
 		CCA200012D001005 /* Trackers in Frameworks */ = {isa = PBXBuildFile; productRef = CCA200012D001006 /* Trackers */; };
+		CCA200012D001007 /* Integrations in Frameworks */ = {isa = PBXBuildFile; productRef = CCA200012D001008 /* Integrations */; };
 		CCA200012D001001 /* PiraticMetadata in Frameworks */ = {isa = PBXBuildFile; productRef = CCA200012D001002 /* PiraticMetadata */; };
 		CCB5ABCCB26F8372874BCE70 /* DeviceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FED2210210AFF0894B827EA6 /* DeviceService.swift */; };
 		CCD0A4D4BB529C36FA797562 /* DownloadsCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE32DAC41EF87541F4494FD2 /* DownloadsCenter.swift */; };
@@ -1031,6 +1032,7 @@
 				F1A0C0DE5B10000000000003 /* FeatureLiveTVCore in Frameworks */,
 				CCA200012D001001 /* PiraticMetadata in Frameworks */,
 				CCA200012D001005 /* Trackers in Frameworks */,
+				CCA200012D001007 /* Integrations in Frameworks */,
 				CC71E70A2A6DD119004AFB3F /* PiraticUI in Frameworks */,
 				CCF388352A71C83500242581 /* KeychainAccess in Frameworks */,
 				CC8203002A8657BA0041079A /* Reachability in Frameworks */,
@@ -2180,6 +2182,7 @@
 				F1A0C0DE5B10000000000004 /* FeatureLiveTVCore */,
 				CCA200012D001002 /* PiraticMetadata */,
 				CCA200012D001006 /* Trackers */,
+				CCA200012D001008 /* Integrations */,
 				CC71E7092A6DD119004AFB3F /* PiraticUI */,
 				CCF388342A71C83500242581 /* KeychainAccess */,
 				CC8202FF2A8657BA0041079A /* Reachability */,
@@ -3434,6 +3437,10 @@
 		CCA200012D001006 /* Trackers */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = Trackers;
+		};
+		CCA200012D001008 /* Integrations */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Integrations;
 		};
 		CCA200012D001002 /* PiraticMetadata */ = {
 			isa = XCSwiftPackageProductDependency;

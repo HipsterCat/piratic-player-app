@@ -32,9 +32,6 @@ final class MyShowsAccount {
   /// Read by the Integrations list without touching the Keychain.
   nonisolated static var isConnected: Bool { UserDefaults.standard.bool(forKey: connectedDefaultsKey) }
 
-  /// Where MyShows shows the viewer their token.
-  nonisolated static let tokenPageURL = URL(string: "https://myshows.me/profile/watch-history/")!
-
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.myshows")
 
   var token: String? { isSignedIn ? Self.storage.object(for: .myShowsToken) : nil }

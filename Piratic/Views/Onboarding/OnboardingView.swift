@@ -1,3 +1,4 @@
+import Integrations
 import SwiftUI
 import PiraticUI
 
@@ -61,7 +62,7 @@ struct OnboardingSheet: View {
   // Plex is already offered as a server above. Only show accounts that can sign in here: a
   // token pasted from a site (MyShows) belongs in Settings.
   private var accounts: [Integration] {
-    Integration.allCases.filter { $0 != .plex && $0.connection == .account && !$0.signsInWithToken }
+    Integration.allCases.filter { $0 != .plex && $0.accountEntry != nil && $0.tokenEntry == nil }
   }
 
   private var phase: AuthPhase {
@@ -259,14 +260,14 @@ struct OnboardingSheet: View {
       Text("Onboarding_Trackers")
       Spacer()
       HStack(spacing: -8) {
-        ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
+        ForEach(accounts.filter { $0.icon.mark != nil }.prefix(3)) { item in
           IntegrationIconView(integration: item, size: markSize)
         }
       }
       .accessibilityHidden(true)
       #else
       HStack(spacing: 4) {
-        ForEach(accounts.filter { $0.markName != nil }.prefix(3)) { item in
+        ForEach(accounts.filter { $0.icon.mark != nil }.prefix(3)) { item in
           IntegrationIconView(integration: item, size: markSize)
         }
       }

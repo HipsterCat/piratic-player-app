@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Integrations
 import PiraticMetadata
 
 extension Key where Value == String {
@@ -29,56 +30,26 @@ final class IntegrationKeyProvider: Sendable {
   let enabledDefaultsKey: String
   private let storage: KeychainStorage
 
-  init(service: String, validatedDefaultsKey: String, enabledDefaultsKey: String) {
-    self.storage = KeychainStorageImpl(service: service)
-    self.validatedDefaultsKey = validatedDefaultsKey
-    self.enabledDefaultsKey = enabledDefaultsKey
+  private init(_ entry: Integration.KeyEntry) {
+    self.storage = KeychainStorageImpl(service: entry.keychainService)
+    self.validatedDefaultsKey = entry.validatedKey
+    self.enabledDefaultsKey = entry.enabledKey
   }
 
-  /// Kinopoisk Unofficial (kinopoiskapiunofficial.tech). The defaults keys predate the
-  /// other sources and keep their names.
-  static let kinopoisk = IntegrationKeyProvider(
-    service: "com.soda.kinopub.kinopoisk",
-    validatedDefaultsKey: "kinopoiskAPIKeyValidated",
-    enabledDefaultsKey: "kinopoiskAPIKeyEnabled"
-  )
+  /// One for each service that takes a key, where that service says to keep it.
+  static let all: [Integration: IntegrationKeyProvider] = Dictionary(
+    uniqueKeysWithValues: Integration.allCases.compactMap { service in
+      service.keyEntry.map { (service, IntegrationKeyProvider($0)) }
+    })
 
-  /// The viewer's own TMDB key. Switched on, TMDB is asked directly with it instead of
-  /// through KinoPub's server (the "KinoPub proxy" switch is its inverse).
-  static let tmdb = IntegrationKeyProvider(
-    service: "com.soda.kinopub.tmdb",
-    validatedDefaultsKey: "tmdbAPIKeyValidated",
-    enabledDefaultsKey: "tmdbAPIKeyEnabled"
-  )
-
-  /// The viewer's own OMDb key: OMDb works with nothing else.
-  static let omdb = IntegrationKeyProvider(
-    service: "com.soda.kinopub.omdb",
-    validatedDefaultsKey: "omdbAPIKeyValidated",
-    enabledDefaultsKey: "omdbAPIKeyEnabled"
-  )
-
-  /// OpenSubtitles: the viewer's consumer key (opensubtitles.com/consumers), and their
-  /// account when given, for the daily download quota.
-  static let openSubtitles = IntegrationKeyProvider(
-    service: "com.soda.kinopub.opensubtitles",
-    validatedDefaultsKey: "openSubtitlesAPIKeyValidated",
-    enabledDefaultsKey: "openSubtitlesAPIKeyEnabled"
-  )
-
-  /// SubDL: the key from subdl.com/panel/api.
-  static let subDL = IntegrationKeyProvider(
-    service: "com.soda.kinopub.subdl",
-    validatedDefaultsKey: "subDLAPIKeyValidated",
-    enabledDefaultsKey: "subDLAPIKeyEnabled"
-  )
-
-  /// SubSource: the key from the account page on subsource.net.
-  static let subSource = IntegrationKeyProvider(
-    service: "com.soda.kinopub.subsource",
-    validatedDefaultsKey: "subSourceAPIKeyValidated",
-    enabledDefaultsKey: "subSourceAPIKeyEnabled"
-  )
+  static let kinopoisk = all[.kinopoisk]!
+  /// Switched on, TMDB is asked directly with the viewer's key instead of through KinoPub's
+  /// server (the "KinoPub proxy" switch is its inverse).
+  static let tmdb = all[.tmdb]!
+  static let omdb = all[.omdb]!
+  static let openSubtitles = all[.openSubtitles]!
+  static let subDL = all[.subDL]!
+  static let subSource = all[.subSource]!
 
   var isValidated: Bool {
     get { UserDefaults.standard.bool(forKey: validatedDefaultsKey) }

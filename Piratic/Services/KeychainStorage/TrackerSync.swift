@@ -8,6 +8,7 @@
 
 import CoreModels
 import Foundation
+import Integrations
 import OSLog
 import PiraticLogging
 import PiraticMetadata
@@ -36,7 +37,7 @@ enum TrackerSync {
 
     /// Signed in to, and told what is watched.
     @MainActor var takesWatched: Bool {
-      isSignedIn() && integration.trackingKey(.watched).map(TrackerPreferences.isOn) == true
+      isSignedIn() && integration.trackingSwitch(.watched)?.isOn == true
     }
   }
 
