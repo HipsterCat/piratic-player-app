@@ -204,6 +204,7 @@ public final class TVHeroActionRowView: UIView {
     // The row itself does not animate: not as the page opens, not when the details call
     // adds a button (Sasha, 2026-11-05).
     if old != actions.map(\.id) {
+      handFocusOver(from: Array(kept.values), in: row)
       UIView.performWithoutAnimation {
         kept.values.forEach { $0.removeFromSuperview() }
         // An arranged view put at another index moves without leaving the row, so the button
@@ -214,6 +215,31 @@ public final class TVHeroActionRowView: UIView {
       }
     }
     refit()
+  }
+
+  /// The checkmark leaves for «…» once there is nothing left to mark, and comes back when
+  /// the mark is taken off there. Focus goes where the action went, before the button is
+  /// gone: left to UIKit it fell onto Play (Sasha, 2026-12-16).
+  private func handFocusOver(from leaving: [TVHeroActionButton], in row: [TVHeroActionButton]) {
+    guard let from = leaving.first(where: { $0.isFocused || $0.action.id == reportedFocus }),
+          let heirID = Self.heir(of: from.action.id),
+          let heir = row.first(where: { $0.action.id == heirID }),
+          let system = UIFocusSystem.focusSystem(for: self) else { return }
+    UIView.performWithoutAnimation {
+      if heir.superview == nil { stack.addArrangedSubview(heir) }
+      heir.isHidden = false
+      stack.layoutIfNeeded()
+    }
+    system.requestFocusUpdate(to: heir)
+    system.updateFocusIfNeeded()
+  }
+
+  static func heir(of id: MediaActionID) -> MediaActionID? {
+    switch id {
+    case .markWatched: .more
+    case .more: .markWatched
+    default: nil
+    }
   }
 
   private func makeButton(_ action: TVHeroAction) -> TVHeroActionButton {

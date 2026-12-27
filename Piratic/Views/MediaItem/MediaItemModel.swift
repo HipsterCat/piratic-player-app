@@ -5556,20 +5556,88 @@ final class MediaItemModel: PlaybackTitle {
     toggleWatched(season: season)
   }
 
-  func markAllEpisodesWatched() {
-    guard let seasons = mediaItem.seasons else { return }
-    for season in seasons where season.episodes.contains(where: { !$0.isWatched }) {
-      toggleWatched(season: season)
+  func markAllEpisodesWatched() { setAllEpisodesWatched(true) }
+
+  /// An answer of the checkmark's menu on Apple TV.
+  func markWatched(_ mark: WatchedMark) {
+    guard let (season, episode) = mediaItem.primaryEpisode else { return }
+    switch mark {
+    case .episode: toggleWatched(episode: episode, season: season)
+    case .episodes: markWatched(upTo: episode, in: season, withEarlierSeasons: false)
+    case .season(let season): markUnwatchedInSeason(season)
+    case .all: markAllEpisodesWatched()
     }
+  }
+
+  /// «Убрать просмотр» of a watched title: a series loses the mark on every episode, not on
+  /// the one Play would replay.
+  func removeWatched() {
+    if !isExternal, mediaItem.isSeries { setAllEpisodesWatched(false) } else { toggleWatched() }
+  }
+
+  /// Every episode at once, with one refetch at the end: season by season, each refetch
+  /// brought back the old marks of the seasons still on their way.
+  private func setAllEpisodesWatched(_ watched: Bool) {
+    guard !isExternal, let seasons = mediaItem.seasons else { return }
+    // Episodes not out yet are no reason to touch a season: its bulk toggle flips it to the
+    // opposite of what it mostly is.
+    let changing = seasons.filter { $0.episodes.contains { $0.isOnService && $0.isWatched != watched } }
+    guard let lastSeason = changing.max(by: { $0.number < $1.number }) else { return }
+    let all = changing.flatMap { season in season.episodes.map { (season: season.number, episode: $0) } }
+    // Play heads that would bring the old state back (`toggleWatched(season:)`).
+    let rewound = all.filter { watched ? $0.episode.watchProgress.resumeFraction != nil : $0.episode.isWatchedToEnd }
+    setWatched(Dictionary(all.map { ($0.episode.id, watched ? 1 : 0) }, uniquingKeysWith: { first, _ in first }))
+    presentWatchedHud(nowWatched: watched)
+    let store = AppContext.shared.localProgressStore
+    var finish: LocalFinish?
+    if watched {
+      if let last = lastSeason.episodes.filter(\.isOnService).max(by: { $0.number < $1.number }) {
+        finish = recordLocalFinished(season: lastSeason.number, episode: last.number, durationSeconds: last.duration)
+      }
+    } else {
+      for one in all where one.episode.isWatched {
+        store.recordUnwatched(mediaId: mediaItemId, duration: Double(max(one.episode.duration, 1)),
+                              season: one.season, episode: one.episode.number)
+      }
+    }
+    runUserAction { model in
+      do {
+        for season in changing {
+          _ = try await model.actionsService.toggleWatching(id: model.mediaItemId, video: nil, season: season.number)
+        }
+        for one in rewound {
+          try await model.actionsService.markWatch(id: model.mediaItemId, time: watched ? one.episode.duration : 0,
+                                                   video: one.episode.number, season: one.season)
+        }
+        model.markOnServers(watched: watched, episodes: all.map { ($0.season, $0.episode.number) })
+        HomeCatalog.forgetTitleDetails(model.mediaItemId)
+        model.contentStore.invalidate(family: .watch)
+        try await model.refreshWatchedMarks()
+      } catch {
+        // Some seasons may have landed: Кинопаб's own flags, not the old ones.
+        model.revertLocalFinish(finish)
+        try? await model.refreshWatchedMarks()
+        model.errorHandler.setError(error)
+      }
+    }
+  }
+
+  private func refreshWatchedMarks() async throws {
+    var refreshed = try await itemsService.fetchDetails(for: "\(mediaItemId)").item
+    refreshed.stampSeasons()
+    mediaItem = refreshed
+    AppContext.shared.localProgressStore.cacheItem(refreshed)
+    isWatched = mediaItem.playbackAction == .playAgain
   }
 
   /// «Все серии до»: every episode up to this one, earlier seasons too, marked watched
   /// (Sasha's menu glossary, 2026-12-06). Earlier seasons take the API's bulk toggle, which
   /// completes a part-watched season; this season goes episode by episode, since the bulk
   /// one would mark the episodes after this one too.
-  func markWatched(upTo episode: Episode, in season: Season) {
+  /// `withEarlierSeasons` off: this season's episodes only («1–14 серии»).
+  func markWatched(upTo episode: Episode, in season: Season, withEarlierSeasons: Bool = true) {
     guard !isExternal, let seasons = mediaItem.seasons else { return }
-    let earlier = seasons.filter { $0.number < season.number && $0.episodes.contains { !$0.isWatched } }
+    let earlier = !withEarlierSeasons ? [] : seasons.filter { $0.number < season.number && $0.episodes.contains { !$0.isWatched } }
     let current = seasons.first { $0.id == season.id }?.episodes
       .filter { $0.number <= episode.number && !$0.showsWatched } ?? []
     guard !earlier.isEmpty || !current.isEmpty else { return }
