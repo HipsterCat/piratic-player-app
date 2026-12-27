@@ -12,6 +12,7 @@ import PiraticLogging
 import PiraticMetadata
 import PiraticMedia
 import ProviderAddon
+import ProviderLampac
 
 /// Focus targets owned by the hero. One case per button — SIX of them used to share
 /// `heroOther`, which is why tvOS focus froze dead on Play: with multiple sibling

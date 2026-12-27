@@ -8,6 +8,7 @@
 import XCTest
 import KinoPubBackend
 @testable import PiraticMetadata
+@testable import ProviderLampac
 @testable import Piratic
 
 final class VersionSourceMemoryTests: XCTestCase {

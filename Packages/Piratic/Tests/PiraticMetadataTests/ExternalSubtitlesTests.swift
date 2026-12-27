@@ -3,19 +3,6 @@ import XCTest
 
 final class ExternalSubtitlesTests: XCTestCase {
 
-  func testLampacLabelsNameTheirLanguage() throws {
-    let url = try XCTUnwrap(URL(string: "https://x/s.srt"))
-    func label(_ text: String) -> LampacSubtitle { LampacSubtitle(label: text, url: url) }
-    XCTAssertEqual(label("Русские (полные)").language, "ru")
-    XCTAssertEqual(label("English SDH").language, "en")
-    XCTAssertEqual(label("Українська").language, "uk")
-    XCTAssertEqual(label("rus").language, "ru")
-    XCTAssertNil(label("Субтитры 1").language)
-    XCTAssertTrue(label("Русские форсированные").isForced)
-    XCTAssertTrue(label("English SDH").isCaptions)
-    XCTAssertFalse(label("Русские (полные)").isCaptions)
-  }
-
   func testShiftMovesEveryCue() {
     let vtt = SubtitleText.webVTT(from: "1\n00:00:01,000 --> 00:00:03,000\nHi\n", shift: -2)
     XCTAssertEqual(vtt?.contains("00:00:00.000 --> 00:00:01.000\nHi"), true)

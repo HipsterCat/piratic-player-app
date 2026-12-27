@@ -21,6 +21,7 @@ import UIKit
 import PiraticKit
 import PiraticUI
 import PiraticMetadata
+import ProviderLampac
 
 /// A playback source the viewer connects with their own account or address.
 enum SourceProvider: String, CaseIterable, Identifiable {

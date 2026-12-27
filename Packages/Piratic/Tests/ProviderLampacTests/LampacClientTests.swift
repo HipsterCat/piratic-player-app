@@ -7,7 +7,7 @@
 //
 
 import XCTest
-@testable import PiraticMetadata
+@testable import ProviderLampac
 
 final class LampacClientTests: XCTestCase {
   let server = LampacServer(baseURL: URL(string: "https://lampac.example:9118")!, uid: "sasha")
@@ -218,20 +218,16 @@ final class LampacClientTests: XCTestCase {
     XCTAssertNil(pick([("Home Sweet Home", 2012)], ["Home Sweet Home"], 1981))
   }
 
-  /// Labels Lampac's sources gave a Russian series (2026-12-23), and real dubs beside them.
-  func testVoiceLabelsThatNameNoDub() {
-    for label in ["Не требуется", "не требуется ", "По умолчанию", "По умолчанию (1080p)", "1080p", "HEVC 4K", "Озвучка 2", ""] {
-      XCTAssertTrue(LampacVoiceLabel.isPlaceholder(label), label)
-    }
-    for label in ["LostFilm", "Дубляж", "Рус. Оригинальный", "Оригинал", "1+1", "HD Rezka"] {
-      XCTAssertFalse(LampacVoiceLabel.isPlaceholder(label), label)
-    }
-    XCTAssertEqual(LampacVoiceLabel.originalLanguage("Рус. Оригинальный"), "ru")
-    XCTAssertEqual(LampacVoiceLabel.originalLanguage("Не требуется", titleOriginal: "ru"), "ru")
-    XCTAssertNil(LampacVoiceLabel.originalLanguage("Не требуется"))
-    XCTAssertNil(LampacVoiceLabel.originalLanguage("По умолчанию", titleOriginal: "ru"))
-    XCTAssertNil(LampacVoiceLabel.originalLanguage("Оригинал", titleOriginal: "en"))
-    XCTAssertNil(LampacVoiceLabel.originalLanguage("Русский дубляж", titleOriginal: "en"))
-    XCTAssertNil(LampacVoiceLabel.originalLanguage("LostFilm", titleOriginal: "en"))
+  func testLampacLabelsNameTheirLanguage() throws {
+    let url = try XCTUnwrap(URL(string: "https://x/s.srt"))
+    func label(_ text: String) -> LampacSubtitle { LampacSubtitle(label: text, url: url) }
+    XCTAssertEqual(label("Русские (полные)").language, "ru")
+    XCTAssertEqual(label("English SDH").language, "en")
+    XCTAssertEqual(label("Українська").language, "uk")
+    XCTAssertEqual(label("rus").language, "ru")
+    XCTAssertNil(label("Субтитры 1").language)
+    XCTAssertTrue(label("Русские форсированные").isForced)
+    XCTAssertTrue(label("English SDH").isCaptions)
+    XCTAssertFalse(label("Русские (полные)").isCaptions)
   }
 }

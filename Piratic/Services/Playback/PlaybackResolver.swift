@@ -11,6 +11,7 @@ import PiraticMetadata
 import PiraticUI
 import ProviderAddon
 import ProviderFilmix
+import ProviderLampac
 
 /// **What `PlaybackResolver` knows a title by**: its ids, names and official episodes. The
 /// title page is one (`MediaItemModel`); a card's Play, which has no page, is the other

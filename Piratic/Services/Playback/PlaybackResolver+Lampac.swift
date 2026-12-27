@@ -3,11 +3,13 @@
 //  Piratic
 //
 
+import CoreModels
 import Foundation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderLampac
 
 /// A result belongs to one playable on this device. Lampac's online check only
 /// means that the provider found a match, and several providers share a proxy host.
@@ -56,28 +58,6 @@ extension LampacBalancer {
 extension MediaIdentity {
   /// What Lampac is asked by: the title's names and ids, the Kinopoisk one included.
   var lampacKey: String { "\(filmixKey)|\(kinopoisk ?? 0)" }
-}
-
-/// What one Lampac source has for the film or an episode, for «Выберите версию».
-struct LampacSourceFacts: Equatable {
-  enum State: Equatable { case checking, found, missing, noAnswer }
-  var state: State
-  var voices = 0
-  /// The dubs' own names («LostFilm», «ColdFilm»), in the source's order.
-  var voiceNames: [String] = []
-  /// The dub it plays unless another was picked, by the source's label.
-  var openingVoice: String?
-  var subtitles = false
-  /// The files behind `subtitles`, for another source's video (`SubtitlePool`).
-  var subtitleFiles: [Subtitle] = []
-  var quality: String?
-  /// The source's seasons (numbers), and how many episodes the asked season has.
-  var seasons: [Int] = []
-  var episodes = 0
-
-  static let checking = LampacSourceFacts(state: .checking)
-  static let missing = LampacSourceFacts(state: .missing)
-  static let noAnswer = LampacSourceFacts(state: .noAnswer)
 }
 
 /// A video Lampac found for a «Где смотреть» service, and the source that found it.
@@ -144,17 +124,12 @@ extension PlaybackResolver {
 
   func checkLampacOffers(server: LampacServer, key: String) async {
     guard let identity, !identity.isSeries else { return }
-    let titles = [identity.title, identity.originalTitle].filter { !$0.isEmpty }
-    let year = identity.year
+    let target = lampacTarget()
     await withTaskGroup(of: (String, LampacOffer)?.self) { group in
       for balancer in lampacBalancers {
         guard let offer = Self.lampacOfferIDs[balancer.id] else { continue }
         group.addTask {
-          guard case let .movie(_, files) = try? await LampacClient.page(balancer.url, server: server),
-                // `translate` is the video's own name; `title` is ours with it in brackets.
-                let file = files.first(where: { file in
-                  file.label.map { LampacTitleMatch.matches($0, titles: titles, year: year) } ?? false
-                }) else { return nil }
+          guard let file = await LampacProvider(balancer, server: server).namedFilm(for: target) else { return nil }
           return (offer, LampacOffer(balancer: balancer, file: file))
         }
       }
@@ -179,8 +154,7 @@ extension PlaybackResolver {
     }
     guard let server = LampacAccount.storedServer else { return }
     let id = titleID
-    let year = identity?.year ?? 0
-    let titles = lampacTitles
+    let target = lampacTarget(season: season, episode: episode)
     let pending = lampacBalancers.filter {
       (service == nil || VersionSourceMemory.lampacServiceID($0.id) == service)
         && lampacFacts[$0.playbackKey(id, season: season, episode: episode)] == nil
@@ -194,7 +168,7 @@ extension PlaybackResolver {
     let key = identity?.lampacKey
     for balancer in pending {
       track { [weak self] in
-        let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: season, episode: episode)
+        let facts = await LampacProvider(balancer, server: server).facts(for: target)
         guard let self, self.identity?.lampacKey == key else { return }
         self.settle([balancer.playbackKey(id, season: season, episode: episode): facts], from: server)
       }
@@ -218,79 +192,27 @@ extension PlaybackResolver {
     }
   }
 
-  /// The names a source's list is matched by.
-  var lampacTitles: [String] {
-    [identity?.title, identity?.originalTitle].compactMap { $0 }.filter { !$0.isEmpty }
+  private func lampacTarget(season: Int? = nil, episode: Int? = nil) -> LampacTarget {
+    LampacTarget(titles: [identity?.title, identity?.originalTitle].compactMap { $0 }.filter { !$0.isEmpty },
+                 year: identity?.year ?? 0, season: season, episode: episode)
   }
 
   /// `probeLampac` for the film itself, without opening the version picker's state.
   func probeLampacFilm() {
     guard let server = LampacAccount.storedServer else { return }
     let id = titleID
-    let year = identity?.year ?? 0
-    let titles = lampacTitles
+    let target = lampacTarget()
     let key = identity?.lampacKey
     for balancer in lampacFilmBalancers where Self.lampacOfferIDs[balancer.id] == nil
       && lampacFacts[balancer.playbackKey(id)] == nil {
       lampacFacts[balancer.playbackKey(id)] = .checking
       track { [weak self] in
-        let facts = await Self.lampacFacts(balancer, server: server, titles: titles, year: year, season: nil, episode: nil)
+        let facts = await LampacProvider(balancer, server: server).facts(for: target)
         guard let self, self.identity?.lampacKey == key else { return }
         self.lampacFacts[balancer.playbackKey(id)] = facts
         self.lampacFactsServer = server
       }
     }
-  }
-
-  /// Walks a source's pages to the film or the episode without resolving a stream.
-  static func lampacFacts(_ balancer: LampacBalancer, server: LampacServer, titles: [String], year: Int,
-                          season: Int?, episode: Int?) async -> LampacSourceFacts {
-    var url = balancer.url
-    var seasonNumbers: [Int] = []
-    for _ in 0..<4 {
-      guard let page = try? await LampacClient.page(url, server: server) else { return .noAnswer }
-      switch page {
-      case .empty:
-        return .missing
-      case let .similar(matches):
-        guard let match = LampacTitleMatch.pick(matches, titles: titles, year: year)
-        else { return .missing }
-        url = match.url
-      case let .seasons(_, seasons):
-        seasonNumbers = seasons.compactMap(\.number).sorted()
-        guard let season, let next = seasons.first(where: { $0.number == season }) else {
-          var missing = LampacSourceFacts.missing
-          missing.seasons = seasonNumbers
-          return missing
-        }
-        url = next.url
-      case let .movie(voices, files), let .episodes(voices, files):
-        let episodeCount = Set(files.compactMap(\.episode)).count
-        var pool = files
-        if let episode { pool = pool.filter { $0.episode == episode && ($0.season == nil || season == nil || $0.season == season) } }
-        guard !pool.isEmpty else { return .missing }
-        // A film's page lists one row per voice; an episode's page switches voices by `voice`.
-        let named = Set(pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName })
-        // Only the episode's own files: Lampac's check measures the source's best file,
-        // not this episode (Filmix «- 2160p», this episode 480p).
-        let quality = pool.lazy.compactMap { $0.maxQuality ?? $0.qualities.first?.label }.first
-        // The voice switch's names, else the files' own (a film lists one row per voice).
-        var seen = Set<String>()
-        let names = (voices.isEmpty ? pool.compactMap { episode == nil ? ($0.label ?? $0.voiceName) : $0.voiceName } : voices.map(\.name))
-          .map { $0.trimmingCharacters(in: .whitespaces) }
-          .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-        // As `lampacStream` names what it plays.
-        let active = voices.first(where: \.active)?.name
-        let opening = episode == nil ? (pool.first?.label ?? active) : (active ?? pool.first?.voiceName)
-        return LampacSourceFacts(state: .found, voices: max(voices.count, named.count), voiceNames: names,
-                                 openingVoice: opening,
-                                 subtitles: pool.contains { !$0.subtitles.isEmpty },
-                                 subtitleFiles: Self.subtitles(pool.flatMap(\.subtitles)),
-                                 quality: quality.map { $0 == "2160p" ? "4K" : $0 },
-                                 seasons: seasonNumbers, episodes: episodeCount)
-      }
-    }
-    return .missing
   }
 
 #if os(tvOS)
@@ -328,13 +250,13 @@ extension PlaybackResolver {
   /// The film a «Где смотреть» card found through Lampac, in our player.
   func lampacPlay(offer: LampacOffer) async -> ExternalVideo? {
     guard let server = LampacAccount.storedServer,
-          let (url, subtitles) = await Self.lampacPlayable(offer.file, server: server) else { return nil }
-    let path = url.path.lowercased()
+          let playback = await LampacProvider(offer.balancer, server: server).playback(of: offer.file) else { return nil }
+    let path = playback.url.path.lowercased()
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: offer.balancer.name,
-                                 streamURL: url, userAgent: nil,
+                                 streamURL: playback.url, userAgent: nil,
                                  sourceKey: offer.balancer.playbackKey(titleID),
                                  isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), pageURL: nil,
-                                 subtitleFiles: Self.subtitles(subtitles)))
+                                 subtitleFiles: Self.subtitles(playback.subtitles)))
   }
 
   /// The sources for a film's menu and «Где смотреть». A series' episode menus name no
@@ -384,7 +306,7 @@ extension PlaybackResolver {
     }.prefix(4))
     defer { if announces { lampacStatus = nil } }
     let found = await Self.lampacVideo(candidates[...], server: server, id: id, title: titleName,
-                                       titles: lampacTitles, year: identity?.year ?? 0, season: season, episode: episode) { [weak self] name in
+                                       target: lampacTarget(season: season, episode: episode)) { [weak self] name in
       guard announces else { return }
       self?.lampacStatus = String(format: String(localized: "Lampac_Checking"), name)
     }
@@ -392,25 +314,26 @@ extension PlaybackResolver {
   }
 
   static func lampacVideo(_ candidates: ArraySlice<LampacBalancer>, server: LampacServer, id: Int,
-                          title: String, titles: [String], year: Int, season: Int?, episode: Int?,
+                          title: String, target: LampacTarget,
                           progress: @escaping ExternalVideo.Fallback.Progress) async -> ExternalVideo? {
     for index in candidates.indices {
       guard !Task.isCancelled else { return nil }
       let candidate = candidates[index]
+      let key = candidate.playbackKey(id, season: target.season, episode: target.episode)
       progress(candidate.name)
-      guard let found = await lampacStream(candidate, server: server, titleID: id, titles: titles, year: year, season: season, episode: episode),
+      let wantedVoice = VersionSourceMemory.voice(for: id) ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
+      guard let found = try? await LampacProvider(candidate, server: server, voice: wantedVoice).playback(of: target),
             !Task.isCancelled else {
         guard !Task.isCancelled else { return nil }
-        LampacPlaybackHistory.shared.record(.failed, key: candidate.playbackKey(id, season: season, episode: episode))
+        LampacPlaybackHistory.shared.record(.failed, key: key)
         continue
       }
       let remaining = candidates[(index + 1)...]
       let fallback = remaining.isEmpty ? nil : ExternalVideo.Fallback { report in
-        await lampacVideo(remaining, server: server, id: id, title: title, titles: titles, year: year,
-                          season: season, episode: episode, progress: report)
+        await lampacVideo(remaining, server: server, id: id, title: title, target: target, progress: report)
       }
       // «Не требуется» / «По умолчанию» is no voice: not shown, and not remembered over a real one.
-      let voice = found.voice.flatMap { LampacVoiceLabel.isPlaceholder($0) ? nil : $0 }
+      let voice = found.stream.voice.flatMap { LampacVoiceLabel.isPlaceholder($0.id) ? nil : $0.id }
       if let voice {
         VersionSourceMemory.recordVoice(voice, for: id)
         UserDefaults.standard.set(voice, forKey: Self.lampacVoiceKey)
@@ -420,83 +343,11 @@ extension PlaybackResolver {
       let path = found.url.path.lowercased()
       return ExternalVideo(titleID: id, titleName: title, name: name,
                            streamURL: found.url, userAgent: nil,
-                           sourceKey: candidate.playbackKey(id, season: season, episode: episode),
+                           sourceKey: key,
                            isHLS: !path.hasSuffix(".mp4") && !path.hasSuffix(".mkv"), fallback: fallback,
                            subtitleFiles: subtitles(found.subtitles))
     }
     return nil
-  }
-
-  /// Walks one source's pages to a stream: the closest match when it isn't sure, the season,
-  /// the remembered voice when offered, then the film's or the episode's file.
-  static func lampacStream(_ balancer: LampacBalancer, server: LampacServer, titleID: Int, titles: [String], year: Int,
-                                   season: Int?, episode: Int?) async -> (url: URL, voice: String?, subtitles: [LampacSubtitle])? {
-    let wantedVoice = VersionSourceMemory.voice(for: titleID)
-      ?? UserDefaults.standard.string(forKey: Self.lampacVoiceKey)
-    var url = balancer.url
-    var switchedVoice = false
-    for _ in 0..<5 {
-      guard !Task.isCancelled, let page = try? await LampacClient.page(url, server: server) else { return nil }
-      switch page {
-      case .empty:
-        return nil
-      case let .similar(matches):
-        guard let match = LampacTitleMatch.pick(matches, titles: titles, year: year)
-        else { return nil }
-        url = match.url
-      case let .seasons(_, seasons):
-        guard let season, let next = seasons.first(where: { $0.number == season }) else { return nil }
-        url = next.url
-      case let .movie(voices, files), let .episodes(voices, files):
-        if !switchedVoice, let wantedVoice, let other = voices.first(where: { !$0.active && $0.name == wantedVoice }) {
-          switchedVoice = true
-          url = other.url
-          continue
-        }
-        let activeVoice = voices.first(where: \.active)?.name
-        var pool = files
-        if let episode { pool = pool.filter { $0.episode == episode && ($0.season == nil || season == nil || $0.season == season) } }
-        // A voice row on a film's page names its voice in `label`.
-        let ordered = pool.filter { wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice) }
-          + pool.filter { !(wantedVoice != nil && ($0.label == wantedVoice || $0.voiceName == wantedVoice)) }
-        var dash: (URL, String?, [LampacSubtitle])?
-        for file in ordered.prefix(3) {
-          guard !Task.isCancelled else { return nil }
-          if let (stream, subtitles) = await lampacPlayable(file, server: server) {
-            let voice = episode == nil ? (file.label ?? activeVoice) : (activeVoice ?? file.voiceName)
-            if stream.pathExtension.lowercased() != "mpd" { return (stream, voice, subtitles) }
-            if dash == nil { dash = (stream, voice, subtitles) }
-          }
-        }
-        return dash
-      }
-    }
-    return nil
-  }
-
-  /// A higher quality may be DASH-only. Prefer a native rendition, keeping
-  /// the manifest for an explicit external handoff if no alternative exists.
-  static func lampacStreamURL(_ options: [URL]) -> URL? {
-    let streams = options.filter { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil }
-    return streams.first { $0.pathExtension.lowercased() != "mpd" } ?? streams.first
-  }
-
-  static func lampacPlayable(_ file: LampacFile, server: LampacServer) async -> (URL, [LampacSubtitle])? {
-    var options: [URL] = []
-    var subtitles = file.subtitles
-    switch file.method {
-    case .link:
-      return nil
-    case .play:
-      options = file.qualities.map(\.url) + [file.url]
-    case .call:
-      if let resolved = try? await LampacClient.resolve(file, server: server), resolved.method == .play {
-        options = resolved.qualities.map(\.url) + [resolved.url]
-        subtitles = resolved.subtitles
-      }
-      if let stream = file.stream { options.append(stream) }
-    }
-    return lampacStreamURL(options).map { (server.playable($0), subtitles) }
   }
 
   /// Lampac names its sources one by one as it checks them: no need to wait past ours.
@@ -522,18 +373,7 @@ extension PlaybackResolver {
     return lampacBalancers.flatMap { balancer -> [PooledSubtitle] in
       let key = balancer.playbackKey(titleID, season: season, episode: episode)
       guard key != sourceKey, let facts = lampacFacts[key] else { return [] }
-      return facts.subtitleFiles.map { PooledSubtitle(sourceID: balancer.id, sourceName: balancer.name, file: $0) }
-    }
-  }
-
-  /// Lampac's subtitle files in kino.pub's shape. Signs-only files are left out: nothing in
-  /// the shape says so, and one would pass for the whole dialogue. Captions for the hard of
-  /// hearing go last for the same reason: a plain file of the language is met first.
-  static func subtitles(_ files: [LampacSubtitle]) -> [Subtitle] {
-    var seen = Set<URL>()
-    return (files.filter { !$0.isCaptions } + files.filter(\.isCaptions)).compactMap { file in
-      guard !file.isForced, let language = file.language, seen.insert(file.url).inserted else { return nil }
-      return Subtitle(lang: language, shift: 0, embed: false, url: file.url.absoluteString)
+      return Self.subtitles(facts.subtitleFiles).map { PooledSubtitle(sourceID: balancer.id, sourceName: balancer.name, file: $0) }
     }
   }
 
