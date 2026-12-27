@@ -416,7 +416,7 @@ a page of its own: the page of 2026-12-23 is gone. All platforms (no tabs on tvO
 
 ## Info popups on Apple TV (Sasha, 2026-12-27)
 
-- **One heading**: the popup of a film or a series starts with its name, with no «Информация» over it.
+- **One heading**: the popup of a film, a series or a person starts with the name, with no «Информация» over it.
 - **No switches at the top.** The popup shows what was opened. An episode's has the series'
   plot before the comments (every one of them, so they come last), because the hero opens the episode's while it shows the episode's words; a season's Info is
   in its card's menu. iPhone, iPad and Mac keep «Сериал | Сезон | Серия».
