@@ -542,9 +542,10 @@ struct MainView: View {
     // does: the bar's region comes back to the collection as its top inset, rows scroll
     // beneath the bar, and the bar can hide and reveal from that scroll. Sections apply
     // the 80 pt HIG side insets; a rail's trailing peek runs out to the screen edge.
-    // Sidebar: the host keeps the safe area so the hero title and the first cards
-    // sit clear of the open sidebar.
-    .ignoresSafeArea(edges: TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? [] : .all)
+    // Sidebar: the host keeps the top, which counts the menu's button in, as every other
+    // place does. Not the sides: the sections' 80 pt came on top of the screen's own 80
+    // (Sasha, 2026-12-27).
+    .ignoresSafeArea(edges: TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar ? .horizontal : .all)
   }
 
   /// Every still row, Continue Watching too (Sasha, 2026-12-26): four across (HIG 410 at
