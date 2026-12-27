@@ -81,6 +81,7 @@ struct TitleIDsForm: View {
           Text("TitleIDs_PasteFooter")
         }
       }
+      .tvFieldRow()
       if let pasteNote = model.pasteNote {
         Text(verbatim: pasteNote.text)
           .font(.callout)
@@ -88,6 +89,7 @@ struct TitleIDsForm: View {
       }
     } header: {
       Text("TitleIDs_PasteLink")
+        .tvFieldName()
     }
   }
 
@@ -313,7 +315,12 @@ struct TitleIDsForm: View {
           }
         }
       }
+#if os(tvOS)
+      // The fields start on one line: without the rows' plates their edges are what is seen.
+      .frame(width: 340, alignment: .leading)
+#endif
     }
+    .tvFieldRow()
 #if !os(tvOS)
     // «Не то» and the page live in the row's menu (long press, right click), not beside every
     // field (Sasha 2026-12-21).
