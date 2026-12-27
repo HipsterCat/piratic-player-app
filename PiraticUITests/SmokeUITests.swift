@@ -176,6 +176,10 @@ final class SmokeUITests: XCTestCase {
   private func tapSearchAgain(_ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     if #available(iOS 27, *), UIDevice.current.userInterfaceIdiom == .phone {
       XCTAssertTrue(searchTab.exists, "the Search tab is gone", file: file, line: line)
+    } else if UIDevice.current.userInterfaceIdiom == .phone {
+      // The tab turns into the field a moment after Search opens: on a slow runner it was still
+      // there when asked and gone when tapped.
+      _ = searchTab.waitForNonExistence(timeout: 10)
     }
     (searchTab.exists ? searchTab : field).tap()
   }
