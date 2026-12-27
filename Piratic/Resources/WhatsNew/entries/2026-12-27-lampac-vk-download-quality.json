@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-27",
+  "kind": "fixed",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac",
+    "vision"
+  ],
+  "ru": [
+    "Загрузки с Lampac и VK Видео теперь в том качестве, которое выбрано для загрузок"
+  ],
+  "en": [
+    "Lampac and VK Video downloads now use the quality chosen for downloads"
+  ]
+}

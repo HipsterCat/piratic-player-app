@@ -161,10 +161,13 @@ struct VersionSource: Identifiable {
   var opensOutside = false
   /// The service's logo from «Где смотреть» (else the bundled mark by `id`, else a letter).
   var logo: URL? = nil
-  let play: @MainActor () -> Void
+  /// The page's own way to open it.
+  var play: @MainActor () -> Void = {}
   /// The same video for the player itself, in place (its failure alert's other sources).
   /// Nil for a service that opens elsewhere.
   var resolve: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
+  /// The same where no row shows that it is being asked: the page's toast says so.
+  var resolveAloud: (@MainActor () async -> PlaybackAlternatives.Outcome)? = nil
 
   /// One row per service, the first of each: two rows with one id in the list (HDRezka, by
   /// two of its Lampac modules) left the last row at the bottom, «Проверяю…» for good.

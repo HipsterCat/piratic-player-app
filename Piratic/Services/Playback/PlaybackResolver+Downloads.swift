@@ -54,12 +54,13 @@ extension PlaybackResolver {
     }
   }
 
-  /// What the player would get, for a source with no file of its own for downloads.
-  func downloadAsPlayed(from sourceID: String, season: Int?, episode: Int?) async -> SourceDownloadOutcome {
+  /// What the player would get, for a source with no file of its own for downloads. `maxLines`
+  /// picks among a Lampac source's files; a stream is limited as it downloads.
+  func downloadAsPlayed(from sourceID: String, season: Int?, episode: Int?, maxLines: Int?) async -> SourceDownloadOutcome {
     // The very source named, not the first of Lampac's that answers.
     let balancer = lampacBalancers.first { LampacPlaybackSource.id(ofModule: $0.id) == sourceID }
     let found = if let balancer {
-      await lampacPlay(balancer: balancer, season: season, episode: episode)
+      await lampacPlay(balancer: balancer, season: season, episode: episode, maxLines: maxLines)
     } else {
       await playCopy(from: sourceID, season: season, episode: episode)
     }

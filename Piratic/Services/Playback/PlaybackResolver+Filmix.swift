@@ -249,6 +249,7 @@ struct FilmixPlaybackSource: PlaybackSource {
   let id = "filmix"
   let name = "Filmix"
   let keyPrefix = "filmix"
+  var playFailedText: String { String(localized: "MediaItem_FilmixPlayFailed") }
 
   /// It plays for a guest too.
   @MainActor var isConnected: Bool { true }
@@ -270,6 +271,33 @@ struct FilmixPlaybackSource: PlaybackSource {
   }
 
   @MainActor func plays(_ offer: WatchOffer, in resolver: PlaybackResolver) -> Bool { !resolver.filmixRowFiles.isEmpty }
+
+  @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
+    let opening = resolver.filmixOpening(season: query.season, episode: query.episode)
+    let files = PlaybackResolver.filmixWithinReach(resolver.filmixFiles(season: query.season, episode: query.episode))
+    guard let file = opening?.file ?? files.first else { return nil }
+    var facts = TitlePlaybackFacts(sourceQuality: opening.map { TitlePlaybackFacts.mark(lines: $0.quality) }, captions: false)
+    facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
+    return VersionSource(
+      id: id, name: name, facts: facts, detail: file.displayName, voices: files.count,
+      extent: query.countsSeries ? query.season.flatMap { SourceExtent(resolver.filmixExtent(season: $0)).text } : nil,
+      resolve: resolver.press { await open(season: query.season, episode: query.episode, in: $0) })
+  }
+
+  @MainActor func openCard(in resolver: PlaybackResolver) async -> PlaybackAlternatives.Outcome {
+    await openCard(voice: nil, in: resolver)
+  }
+
+  /// `voice`: the `translation` picked in the popup, where each voice is a row.
+  @MainActor func openCard(voice: String?, in resolver: PlaybackResolver) async -> PlaybackAlternatives.Outcome {
+    // A series: the episode Play opens, never another one.
+    let numbers = resolver.filmixEpisodeToPlay
+    if let numbers, resolver.filmixFiles(season: numbers.season, episode: numbers.episode).isEmpty {
+      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"), name, numbers.season, numbers.episode))
+    }
+    let outcome = await resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode, translation: voice)
+    return .init(outcome.video, orFailed: outcome.failure ?? playFailedText)
+  }
 
   @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {
     resolver.filmixPost == nil ? nil : !resolver.filmixFiles(season: season, episode: episode).isEmpty
@@ -298,7 +326,7 @@ struct FilmixPlaybackSource: PlaybackSource {
   @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
                            in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
     guard resolver.filmixPost != nil else {
-      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode)
+      return await resolver.downloadAsPlayed(from: id, season: season, episode: episode, maxLines: maxLines)
     }
     let outcome = await resolver.filmixPlay(season: season, episode: episode, maxLines: maxLines)
     guard let video = outcome.video else { return .failed(outcome.failure.map { .init(text: $0) }) }

@@ -297,7 +297,8 @@ enum WhereToWatchPreferences {
 
   /// Services our own player plays (soap4.me, through the worker): first on the block, their
   /// card leads to signing in here, not to their site (Sasha, 2026-11-29/30).
-  static let inAppProviders: Set<String> = ["plex", "jellyfin", "emby", "soap4me", "filmix", "lampac"]
+  static let inAppProviders = Set((PlaybackSources.servers + PlaybackSources.services.filter { !$0.isFoundByName }).map(\.id)
+    + [WatchOffer.lampac.provider.id])
 
   /// Filmix with a link is only its page, saved in Title IDs: nothing there plays here (the
   /// row that plays has none), so it stands among the sites.
@@ -535,13 +536,14 @@ enum WhereToWatchPreferences {
   }
 
   /// VK Видео and Rutube: always on the popup, searched live (Sasha 2026-12-20).
-  static let onlineProviders = onlineProviders(playsVK: PlaybackResolver.playsVKVideo)
+  static let onlineProviders = onlineProviders { $0.playsInThisBuild }
 
   /// The one our player can play goes first: a build without the app key only opens VK Видео's
   /// own app (Sasha 2026-12-25: «зачем тогда мне вк видео раньше рутуба стоит если там так
   /// нельзя»).
-  static func onlineProviders(playsVK: Bool) -> [String] {
-    playsVK ? ["vkvideo", "rutube"] : ["rutube", "vkvideo"]
+  static func onlineProviders(plays: (any PlaybackSource) -> Bool) -> [String] {
+    let found = PlaybackSources.services.filter(\.isFoundByName)
+    return (found.filter(plays) + found.filter { !plays($0) }).map(\.id)
   }
 
   /// Яндекс's offer, under whichever id the worker gave it.

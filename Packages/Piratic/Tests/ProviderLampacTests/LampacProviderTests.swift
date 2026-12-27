@@ -9,8 +9,8 @@ final class LampacProviderTests: XCTestCase {
 
   private static func file(_ name: String, label: String? = nil, voice: String? = nil, quality: String? = nil,
                            episode: Int? = nil, method: LampacFile.Method = .play,
-                           subtitles: [LampacSubtitle] = []) -> LampacFile {
-    LampacFile(method: method, url: url(name), qualities: [], subtitles: subtitles, headers: [:], label: label,
+                           subtitles: [LampacSubtitle] = [], qualities: [String] = []) -> LampacFile {
+    LampacFile(method: method, url: url(name), qualities: qualities.map { ($0, url("\($0).mp4")) }, subtitles: subtitles, headers: [:], label: label,
                voiceName: voice, maxQuality: quality, season: nil, episode: episode)
   }
 
@@ -34,6 +34,7 @@ final class LampacProviderTests: XCTestCase {
     "dash": .movie(voices: [], files: [file("a.mpd", label: "A"), file("b.mp4", label: "B")]),
     "only-dash": .movie(voices: [], files: [file("a.mpd", label: "A")]),
     "search": .movie(voices: [], files: [file("review", label: "Дюна — анализ сюжета"), file("dune", label: "Дюна (2021) 1080p")]),
+    "sizes": .movie(voices: [], files: [file("auto.m3u8", qualities: ["2160p", "1080p Ultra", "720p"])]),
     "empty": .empty,
   ]
   private let film = TitleQuery(kind: .movie, names: ["Дюна", "Dune"], year: 2021)
@@ -144,6 +145,18 @@ final class LampacProviderTests: XCTestCase {
     XCTAssertEqual(LampacProvider.preferred([dash, native]), native)
     XCTAssertEqual(LampacProvider.preferred([dash]), dash)
     XCTAssertNil(LampacProvider.preferred([other]), "only web links can leave the app")
+  }
+
+  func testADownloadTakesTheChosenQuality() async throws {
+    let target = LampacTarget(titles: [], year: 0)
+    for (lines, name) in [(nil, "2160p.mp4"), (1080, "1080p Ultra.mp4"), (900, "720p.mp4"), (480, "720p.mp4")] as [(Int?, String)] {
+      let request = try await provider("sizes").playback(of: target, lines: lines)
+      XCTAssertEqual(request.url.lastPathComponent, name)
+    }
+    let called = try await provider("film").playback(of: target, lines: 720)
+    XCTAssertEqual(called.url.lastPathComponent, "dub.m3u8", "a source with one file gives it")
+    let options = LampacProvider.ordered([("auto", Self.url("a")), ("4K", Self.url("4k")), ("720p", Self.url("720"))], wanted: 1080)
+    XCTAssertEqual(options.map(\.lastPathComponent), ["720", "4k", "a"])
   }
 
   func testAListedVoiceOpensItsOwnFileEvenInDash() async throws {

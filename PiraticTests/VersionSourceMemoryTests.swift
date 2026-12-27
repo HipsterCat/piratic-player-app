@@ -140,14 +140,14 @@ final class VersionSourceMemoryTests: XCTestCase {
     let alloha = LampacBalancer(name: "Alloha", id: "alloha", url: url)
     let vibix = LampacBalancer(name: "Vibix", id: "vibix", url: url)
     let lift = LampacBalancer(name: "Lift", id: "lift", url: url)
-    XCTAssertEqual(MediaItemView.lampacRowName(vibix), "Vibix")
-    let studio = try XCTUnwrap(MediaItemView.lampacVoice("ColdFilm", balancer: vibix))
+    XCTAssertEqual(LampacPlaybackSource.rowName(vibix), "Vibix")
+    let studio = try XCTUnwrap(LampacPlaybackSource.openingVoice("ColdFilm", balancer: vibix))
     XCTAssertEqual([studio.language, studio.studio, studio.voicing], ["Рус", "ColdFilm", nil])
-    XCTAssertEqual(MediaItemView.lampacVoice("Рус. Оригинальный", balancer: lift), OpeningVoice(language: "Рус"))
-    XCTAssertEqual(MediaItemView.lampacVoice("Не требуется", balancer: alloha, originalLanguage: "ru"), OpeningVoice(language: "Рус"))
-    XCTAssertNil(MediaItemView.lampacVoice("Не требуется", balancer: alloha))
-    XCTAssertNil(MediaItemView.lampacVoice("По умолчанию", balancer: alloha, originalLanguage: "ru"))
-    XCTAssertNil(MediaItemView.lampacVoice("Vibix", balancer: vibix)?.studio, "the source's own name is no studio")
+    XCTAssertEqual(LampacPlaybackSource.openingVoice("Рус. Оригинальный", balancer: lift), OpeningVoice(language: "Рус"))
+    XCTAssertEqual(LampacPlaybackSource.openingVoice("Не требуется", balancer: alloha, originalLanguage: "ru"), OpeningVoice(language: "Рус"))
+    XCTAssertNil(LampacPlaybackSource.openingVoice("Не требуется", balancer: alloha))
+    XCTAssertNil(LampacPlaybackSource.openingVoice("По умолчанию", balancer: alloha, originalLanguage: "ru"))
+    XCTAssertNil(LampacPlaybackSource.openingVoice("Vibix", balancer: vibix)?.studio, "the source's own name is no studio")
   }
 
   func testAVoicesLabelIsReadAsLanguageStudioAndKind() {

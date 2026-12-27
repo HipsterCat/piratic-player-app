@@ -819,7 +819,7 @@ struct MediaItemView: View {
                                            session: ExternalVideo.Session { _, _, _ in }))
         } else {
           // Its own task: the next server found restarts this one.
-          Task { playResolved(await resolveFromServer(.server(kind))) }
+          Task { playResolved(await PlaybackSources.of(kind.rawValue).openCard(in: itemModel.resolver)) }
         }
       }
 #endif
@@ -1656,10 +1656,10 @@ struct MediaItemView: View {
   private func episodeSources(_ numbers: EpisodeNumbers) -> [VersionSource] {
     var sources = versionSources(for: (numbers.season, numbers.episode), onExternalPage: true)
       .filter { !$0.opensOutside }
-    if itemModel.resolver.canPlayFromSoap4me, !itemModel.resolver.soap4meFiles.isEmpty,
-       !sources.contains(where: { $0.id == "soap4me" }) {
-      sources.append(VersionSource(id: "soap4me", name: "soap4.me",
-                                   detail: String(localized: "VersionPicker_NoEpisode"), status: .missing, play: {}))
+    for source in PlaybackSources.services where !sources.contains(where: { $0.id == source.id })
+      && source.saysItLacks(season: numbers.season, episode: numbers.episode, in: itemModel.resolver) {
+      sources.append(VersionSource(id: source.id, name: source.name,
+                                   detail: String(localized: "VersionPicker_NoEpisode"), status: .missing))
     }
     if let kinoPub = kinoPubCopySource(numbers) { sources.insert(kinoPub, at: 0) }
     return sources
@@ -1669,7 +1669,7 @@ struct MediaItemView: View {
   private func kinoPubCopySource(_ numbers: EpisodeNumbers) -> VersionSource? {
     guard authState.userState == .authorized,
           let answer = itemModel.kinoPubCopyEpisode(season: numbers.season, episode: numbers.episode) else { return nil }
-    var row = VersionSource(id: VersionSourceMemory.kinoPub, name: String(localized: "VersionPicker_KinoPub"), play: {})
+    var row = VersionSource(id: VersionSourceMemory.kinoPub, name: String(localized: "VersionPicker_KinoPub"))
     switch answer {
     case .checking:
       row.status = .checking
@@ -1917,12 +1917,7 @@ struct MediaItemView: View {
                         else { return .failed(String(localized: "VersionPicker_NoEpisode")) }
                         return .play(own, .media)
                       }
-                      if MediaServers.sourceIDs.contains(sourceID) {
-                        return await itemModel.resolver.serverPlay(sourceID, season: season, episode: episode).alternative
-                      }
-                      return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
-                        await itemModel.resolver.playCopy(from: sourceID, season: season, episode: episode)
-                      }()
+                      return await PlaybackSources.of(sourceID).open(season: season, episode: episode, in: itemModel.resolver)
                     },
                     onServerFailure: { playResolved(.serverFailed($0)) },
                     episodeStills: { [itemModel] season, episode in
@@ -2074,12 +2069,12 @@ struct MediaItemView: View {
                                    countryChanged: { itemModel.storedWatchCountryChanged() },
                                    playsInApp: { itemModel.resolver.playsSoap4meInApp($0) || itemModel.resolver.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in await playServiceInApp(offer) },
-                                   lacksEpisode: { $0.provider.id == "soap4me" && soap4meLacksRowEpisode },
+                                   lacksEpisode: { lacksRowEpisode($0) },
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                    servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
                                    filmix: itemModel.resolver.filmixRowFiles.isEmpty ? nil : {
-                                     playResolved(await resolveFilmix(translation: nil))
+                                     playResolved(await FilmixPlaybackSource().openCard(in: itemModel.resolver))
                                    },
                                    sources: { whereToWatchRowSources },
                                    sourcesSearching: { itemModel.resolver.lampacSearching },
@@ -2354,39 +2349,6 @@ struct MediaItemView: View {
   }
 
 
-  /// soap4.me's film in our player («Где смотреть»'s soap4.me card), or a toast when it gives
-  /// nothing.
-  private func playSoap4meMovie() {
-    Task { @MainActor in
-      guard let video = await itemModel.resolver.soap4mePlayMovie() else {
-        errorHandler.setMessage(String(localized: "MediaItem_Soap4mePlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindowForSoap4me(id: PlaybackWindowState.windowID)
-#else
-      navigationState.push(.trailerPlayer(video, token: UUID()))
-#endif
-    }
-  }
-
-  /// The video a «Где смотреть» card found through Lampac (Rutube, VK Видео), or a toast.
-  private func playLampacOffer(_ offer: LampacOffer) {
-    Task { @MainActor in
-      guard let video = await itemModel.resolver.lampacPlay(offer: offer) else {
-        errorHandler.setMessage(String(localized: "MediaItem_LampacPlayFailed"))
-        return
-      }
-#if os(macOS)
-      PlaybackWindowState.shared.show(item: video, mode: .trailer, from: navigationState)
-      openWindowForSoap4me(id: PlaybackWindowState.windowID)
-#else
-      navigationState.push(.trailerPlayer(video, token: UUID()))
-#endif
-    }
-  }
-
   // MARK: Other sources as versions
 
   /// The other sources of what Play opens — the film, or the episode Play would start —
@@ -2414,177 +2376,22 @@ struct MediaItemView: View {
   private func versionSources(for numbers: (season: Int, episode: Int)?,
                               countsSeries: Bool = false, onExternalPage: Bool = false) -> [VersionSource] {
     guard onExternalPage || !itemModel.isExternal else { return [] }
-    var sources: [VersionSource] = []
 #if DEBUG
     // `-PIRATICFixtureSource soap4me -PIRATICFixtureSourceStream <url>`: that source has it.
     if let id = DebugLaunch.fixtureSource, DebugLaunch.fixtureSourceStream != nil {
-      return [VersionSource(id: id, name: id, play: { [itemModel] in
-        playSource(failure: id) {
-          await itemModel.playCopy(from: id, season: numbers?.season, episode: numbers?.episode)
-        }
-      }, resolve: Self.resolver(failure: id) { [itemModel] in
-        await itemModel.playCopy(from: id, season: numbers?.season, episode: numbers?.episode)
-      })]
+      return [pressable(VersionSource(id: id, name: id, resolve: { [itemModel] in
+        .init(await itemModel.playCopy(from: id, season: numbers?.season, episode: numbers?.episode), orFailed: id)
+      }))]
     }
 #endif
-    let servers = serverSources(for: numbers, countsSeries: countsSeries)
-    sources += servers.filter { $0.status != .missing }
-    if let numbers {
-      if let file = itemModel.resolver.soap4meDefaultFile(season: numbers.season, episode: numbers.episode) {
-        // What the episode has on soap4.me (Sasha 2026-12-14: «по соап4ме озвучки не
-        // пишешь»): its best quality, voice-over and/or original, subtitles; and the seasons.
-        let files = itemModel.resolver.soap4meFiles[Soap4meSource.episodeKey(season: numbers.season, episode: numbers.episode)] ?? [file]
-        let facts = soap4meFacts(files, opening: file)
-        let extent = itemModel.resolver.soap4meExtent(season: numbers.season)
-        var counted = LampacSourceFacts(state: .found)
-        counted.seasons = extent.seasons
-        counted.episodes = extent.episodes
-        sources.append(VersionSource(
-          id: "soap4me", name: "soap4.me",
-          facts: facts, opening: soap4meFacts([file], opening: file),
-          extent: countsSeries ? Self.lampacExtent(counted) : nil,
-          play: { [itemModel] in
-            playSource(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
-              await itemModel.resolver.soap4mePlay(season: numbers.season, episode: numbers.episode)
-            }
-          },
-          resolve: Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) { [itemModel] in
-            await itemModel.resolver.soap4mePlay(season: numbers.season, episode: numbers.episode)
-          }))
-      }
-    } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
-              itemModel.resolver.playsSoap4meInApp(offer) {
-      sources.append(VersionSource(
-        id: "soap4me", name: "soap4.me", play: { playSoap4meMovie() },
-        resolve: Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) { [itemModel] in
-          await itemModel.resolver.soap4mePlayMovie()
-        }))
-    }
-    let filmixOpening = itemModel.resolver.filmixOpening(season: numbers?.season, episode: numbers?.episode)
-    let filmixFiles = PlaybackResolver.filmixWithinReach(
-      itemModel.resolver.filmixFiles(season: numbers?.season, episode: numbers?.episode))
-    if let file = filmixOpening?.file ?? filmixFiles.first {
-      var facts = TitlePlaybackFacts(sourceQuality: filmixOpening.map { TitlePlaybackFacts.mark(lines: $0.quality) },
-                                     captions: false)
-      facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
-      var extent: String?
-      if let numbers, countsSeries {
-        let found = itemModel.resolver.filmixExtent(season: numbers.season)
-        var counted = LampacSourceFacts(state: .found)
-        counted.seasons = found.seasons
-        counted.episodes = found.episodes
-        extent = Self.lampacExtent(counted)
-      }
-      sources.append(VersionSource(
-        id: "filmix", name: "Filmix",
-        facts: facts,
-        detail: file.displayName,
-        voices: filmixFiles.count,
-        extent: extent,
-        play: { [itemModel] in
-          playFilmix { await itemModel.resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode) }
-        },
-        resolve: { [itemModel] in
-          let outcome = await itemModel.resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode)
-          if let video = outcome.video { return .play(video, .trailer) }
-          return .failed(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-        }))
-    }
-    // Lampac is a server, not a source: each source it found is its own row, under that
-    // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
-    let itemID = itemModel.hero.mediaItem.id
-    let factsOf = { (balancer: LampacBalancer) in
-      itemModel.resolver.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
-    }
-    let balancers = Self.oneAllohaRow(numbers == nil ? itemModel.resolver.lampacFilmBalancers : itemModel.resolver.lampacBalancers,
-                                      facts: factsOf)
-    var lampacMissing = servers.filter { $0.status == .missing }
-    for balancer in balancers {
-      let service = Self.lampacServiceID(balancer.id)
-      // Rutube and VK search by name: a row only when a video named as the film turned up.
-      if let offerID = Self.lampacSearchServices[balancer.id] {
-        guard numbers == nil, let offer = itemModel.resolver.lampacOffers[offerID] else { continue }
-        sources.append(VersionSource(
-          id: service, name: balancer.name, play: { playLampacOffer(offer) },
-          resolve: Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) { [itemModel] in
-            await itemModel.resolver.lampacPlay(offer: offer)
-          }))
-        continue
-      }
-      // Filmix with its own row already: one «Filmix», the better of the two — Lampac's
-      // when its check says more than our account gets (its 4K beside our guest SD).
-      let found = itemModel.resolver.lampacFacts[balancer.playbackKey(itemID, season: numbers?.season, episode: numbers?.episode)]
-      if let own = sources.firstIndex(where: { $0.id == service }) {
-        // Only once Lampac's copy really has it: a quality it hasn't shown is no reason
-        // (Sasha 2026-12-14: «не нашелся же а обман получается»).
-        guard found?.state == .found,
-              Self.qualityRank(found?.quality.map(Self.qualityMark)) > Self.qualityRank(sources[own].facts?.quality.first)
-        else { continue }
-        sources.remove(at: own)
-      }
-      // The row's name is always the service, a dub's studio is in its line (Sasha 2026-12-23:
-      // «колдфилм это студия озвучки как раз а vibix видимо сервис»).
-      let row = VersionSource(
-        id: service, name: Self.lampacRowName(balancer),
-        facts: Self.lampacRowFacts(balancer, found, voice: found.flatMap { itemModel.resolver.lampacOpeningVoice($0) },
-                                   originalLanguage: itemModel.hero.externalMetadata.titleLanguages.originalKey),
-        detail: Self.lampacRowDetail(found, isEpisode: numbers != nil),
-        voices: found?.voices ?? 0,
-        status: found == nil || found?.state == .checking ? .checking
-          : (found?.state == .missing || found?.state == .noAnswer) ? .missing : .ready,
-        extent: countsSeries ? found.flatMap(Self.lampacExtent) : nil,
-        play: { [itemModel] in
-          playSource(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-            await itemModel.resolver.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode)
-          }
-        },
-        resolve: Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) { [itemModel] in
-          // The list's row spins and says what went wrong: no toast under it.
-          await itemModel.resolver.lampacPlay(balancer: balancer, season: numbers?.season, episode: numbers?.episode,
-                                     announces: false)
-        })
-      // A source without the episode, or silent, goes below the ones that have it.
-      if found?.state == .missing || found?.state == .noAnswer { lampacMissing.append(row) } else { sources.append(row) }
-    }
-    // VK Видео and Rutube, from the series' playlists (Sasha 2026-12-14). Their streams are
-    // asked for by this device on play; both answer Russian addresses.
-    if let numbers, let online = itemModel.resolver.onlineEpisodes {
-      let services: [(id: String, name: String, seasons: [(Int, Int)])?] = [
-        PlaybackResolver.playsVKVideo ? ("vkvideo", "VK Видео", online.vk.map { ($0.season, $0.episode) }) : nil,
-        ("rutube", "Rutube", online.rutube.map { ($0.season, $0.episode) }),
-      ]
-      for case let service? in services where !service.seasons.isEmpty && !sources.contains(where: { $0.id == service.id }) {
-        let has = service.seasons.contains { $0.0 == numbers.season && $0.1 == numbers.episode }
-        var counted = LampacSourceFacts(state: has ? .found : .missing)
-        counted.seasons = Array(Set(service.seasons.map(\.0))).sorted()
-        counted.episodes = service.seasons.filter { $0.0 == numbers.season }.count
-        let row = VersionSource(
-          id: service.id, name: service.name,
-          detail: has ? nil : String(localized: "VersionPicker_NoEpisode"),
-          status: has ? .ready : .missing,
-          extent: countsSeries ? Self.lampacExtent(counted) : nil,
-          play: { [itemModel] in
-            playSource(failure: String(localized: "MediaItem_OnlinePlayFailed")) {
-              await itemModel.resolver.onlinePlay(service: service.id, season: numbers.season, episode: numbers.episode)
-            }
-          },
-          resolve: Self.resolver(failure: String(localized: "MediaItem_OnlinePlayFailed")) { [itemModel] in
-            await itemModel.resolver.onlinePlay(service: service.id, season: numbers.season, episode: numbers.episode)
-          })
-        if has { sources.append(row) } else { lampacMissing.append(row) }
-      }
-    }
-    let addons = addonSources(for: numbers)
-    sources += addons.filter { $0.status != .missing }
-    lampacMissing += addons.filter { $0.status == .missing }
-    // Several Lampac modules are one service (three of them HDRezka): the row that has it, or
-    // is still asking, stands for the ones that don't.
-    sources = VersionSource.onePerService(sources + lampacMissing)
+    var sources = itemModel.resolver.versionSources(SourceQuery(
+      season: numbers?.season, episode: numbers?.episode, countsSeries: countsSeries)).map(pressable)
     if numbers == nil, itemModel.isConcert { sources += concertSources(besides: Set(sources.map(\.id))) }
     // Then the services «Где смотреть» knows (Иви, Кинопоиск, Okko…): each opens in its own
     // app or site (Sasha 2026-12-14: «наш сервер отвечает за где смотреть… в конец можно их
     // вставлять»). Searches by name (Rutube, VK) are not a copy of this episode: left out.
     let listed = Set(sources.map(\.id))
+    let playedHere = Set(PlaybackSources.services.filter { !$0.isFoundByName }.map(\.id))
     // One row per service: Paramount+ comes as seven channels and plans.
     var families = Set<String>()
     // Russian services first (Иви, Кинопоиск, Okko, Кион…), then the ones abroad; each
@@ -2595,7 +2402,7 @@ struct MediaItemView: View {
       let id = offer.provider.id
       let family = String(offer.provider.name.lowercased().prefix { $0 != " " }.filter(\.isLetter))
       guard families.insert(family.isEmpty ? id : family).inserted else { continue }
-      guard !listed.contains(id), !["kinopub", "soap4me", "filmix"].contains(id),
+      guard !listed.contains(id), id != VersionSourceMemory.kinoPub, !playedHere.contains(id),
             !offer.kinds.contains(.search) || offer.kinds.count > 1,
             !offer.isSearchLink, let url = offer.url else { continue }
       sources.append(VersionSource(
@@ -2641,246 +2448,13 @@ struct MediaItemView: View {
     return rows
   }
 
-  /// Quality (Lampac's check, else the source's files), the voice it opens with, CC.
-  private static func lampacRowFacts(_ balancer: LampacBalancer, _ found: LampacSourceFacts?, voice: String?,
-                                     originalLanguage: String?) -> TitlePlaybackFacts? {
-    // No quality before the source has shown it has the film or episode.
-    guard let found, found.state == .found else { return nil }
-    var facts = TitlePlaybackFacts(sourceQuality: found.quality.map(Self.qualityMark), captions: found.subtitles)
-    facts.say(voice.flatMap { lampacVoice($0, balancer: balancer, originalLanguage: originalLanguage) })
-    return facts.isEmpty ? nil : facts
-  }
-
-  /// The voice as Кинопаб's row says it. The source's own name is no studio.
-  static func lampacVoice(_ label: String, balancer: LampacBalancer, originalLanguage: String? = nil) -> OpeningVoice? {
-    OpeningVoice(label: label, titleOriginal: originalLanguage, besides: [balancer.name, lampacRowName(balancer)])
-  }
-
-  /// Phantom, Aladin, Spectre and Mirage are four ways into one catalogue, Alloha's
-  /// (api.apbugall.org in Lampac's modules): one row «Alloha» with the best of them.
-  private static let allohaModules: Set<String> = ["alloha", "phantom", "aladin", "spectre", "mirage"]
-
-  static func lampacRowName(_ balancer: LampacBalancer) -> String {
-    allohaModules.contains(balancer.id) ? "Alloha" : balancer.name
-  }
-
-  /// Keeps one Alloha module, at the first one's place: the one that found the most (found,
-  /// then its quality), else one still checking, else the first.
-  static func oneAllohaRow(_ balancers: [LampacBalancer], facts: (LampacBalancer) -> LampacSourceFacts?) -> [LampacBalancer] {
-    let family = balancers.filter { allohaModules.contains($0.id) }
-    guard family.count > 1 else { return balancers }
-    func score(_ balancer: LampacBalancer) -> Int {
-      let found = facts(balancer)
-      switch found?.state {
-      case .found: return 100 + qualityRank(found?.quality.map(qualityMark))
-      case .checking, nil: return 50
-      case .missing, .noAnswer: return 0
-      }
-    }
-    var best = family[0]
-    for candidate in family.dropFirst() where score(candidate) > score(best) { best = candidate }
-    var placed = false
-    return balancers.compactMap { balancer in
-      guard allohaModules.contains(balancer.id) else { return balancer }
-      guard !placed else { return nil }
-      placed = true
-      return best
-    }
-  }
-
-  /// «Сезоны 1–2» where the source has several seasons, «7 серий» for one.
-  private static func lampacExtent(_ found: LampacSourceFacts) -> String? {
-    guard found.state == .found || !found.seasons.isEmpty else { return nil }
-    if found.seasons.count > 1, let first = found.seasons.first, let last = found.seasons.last {
-      return String(format: String(localized: "VersionPicker_Seasons"), first, last)
-    }
-    guard found.episodes > 0 else { return nil }
-    return String(format: String(localized: "VersionPicker_EpisodeCount"), found.episodes)
-  }
-
-  private static func lampacRowDetail(_ found: LampacSourceFacts?, isEpisode: Bool) -> String? {
-    switch found?.state {
-    case .checking: String(localized: "VersionPicker_Checking")
-    case .missing: String(localized: isEpisode ? "VersionPicker_NoEpisode" : "VersionPicker_NoFilm")
-    case .noAnswer: String(localized: "VersionPicker_NoAnswer")
-    case .found, nil: nil
-    }
-  }
-
-  /// Lampac's module ids that search by name and answer with a «Где смотреть» offer.
-  private static let lampacSearchServices = ["rutubemovie": "rutube", "vkmovie": "vkvideo"]
-
-  /// A Lampac module as the service whose mark it shows (PiraticUI watch/{id}); any other
-  /// module's mark is watch/{module id} (phantom, collaps, veoveo…), its initial until drawn.
-  private static func lampacServiceID(_ module: String) -> String {
-    VersionSourceMemory.lampacServiceID(module)
-  }
-
-  /// The viewer's Plex and Jellyfin servers: a row each, in the shape of Кинопаб's — quality,
-  /// the voice, CC — once its file is known.
-  private func serverSources(for numbers: (season: Int, episode: Int)?, countsSeries: Bool) -> [VersionSource] {
-    itemModel.resolver.serverTitles.map { title in
-      let id = title.source.kind.rawValue
-      let key = PlaybackResolver.ServerFileKey(sourceID: id, season: numbers?.season, episode: numbers?.episode)
-      let has = itemModel.resolver.serverHas(id, season: numbers?.season, episode: numbers?.episode)
-      let file = itemModel.resolver.serverFiles[key]
-      var facts: TitlePlaybackFacts?
-      var files: [VersionSourceFile] = []
-      var detail: String?
-      var status = VersionSourceStatus.ready
-      switch file {
-      case _ where !has, .missing:
-        detail = String(localized: numbers == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
-        status = .missing
-      case .noAnswer:
-        detail = String(localized: "VersionPicker_NoAnswer")
-        status = .missing
-      case .checking:
-        detail = String(localized: "VersionPicker_Checking")
-        status = .checking
-      case .found(let copies):
-        guard let best = MediaServerCopy.best(copies) else { break }
-        facts = Self.serverFacts(best, titleID: itemModel.hero.mediaItem.id, quality: best.qualityMark)
-        guard copies.count > 1 else { break }
-        files = zip(copies, MediaServerCopy.notes(copies, voices: false)).map { copy, note in
-          // «HD» is said of 1080 and 720 lines alike: beside other files the smaller says its own.
-          var facts = Self.serverFacts(copy, titleID: itemModel.hero.mediaItem.id,
-                                       quality: copy.lines == 720 ? TitlePlaybackItems.typedQuality : copy.qualityMark)
-          facts.note = note
-          return VersionSourceFile(id: copy.id, edition: copy.edition, facts: facts,
-                            resolve: { [itemModel] in
-            await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode, file: copy).alternative
-          })
-        }
-      case nil:
-        break
-      }
-      var extent: String?
-      if let numbers, countsSeries {
-        let found = itemModel.resolver.serverExtent(id, season: numbers.season)
-        var counted = LampacSourceFacts(state: .found)
-        counted.seasons = found.seasons
-        counted.episodes = found.episodes
-        extent = Self.lampacExtent(counted)
-      }
-      return VersionSource(
-        id: id, name: title.source.kind.title, facts: facts,
-        opening: serverOpeningFacts(id, season: numbers?.season, episode: numbers?.episode), detail: detail, status: status, extent: extent,
-        files: files,
-        play: { [itemModel] in
-          Task { @MainActor in
-            playResolved(await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative)
-          }
-        },
-        resolve: { [itemModel] in
-          await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative
-        })
-    }
-  }
-
-  /// The plugins added by a link, a row each; one with several streams has a row for every one,
-  /// in the plugin's own words.
-  private func addonSources(for numbers: (season: Int, episode: Int)?) -> [VersionSource] {
-    let resolver = itemModel.resolver
-    return resolver.addonProviders.map { provider in
-      let id = provider.id.rawValue
-      let answer = resolver.addonAnswer(id, season: numbers?.season, episode: numbers?.episode)
-      let streams = answer?.streams ?? []
-      var detail: String?
-      var status = VersionSourceStatus.ready
-      switch answer {
-      case .checking, nil:
-        detail = String(localized: "VersionPicker_Checking")
-        status = .checking
-      case .missing:
-        detail = String(localized: numbers == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
-        status = .missing
-      case .noAnswer:
-        detail = String(localized: "VersionPicker_NoAnswer")
-        status = .missing
-      case .found:
-        detail = streams.first.flatMap(provider.words)
-      }
-      let resolve = { @MainActor [itemModel] (stream: PlaybackStream?) async -> PlaybackAlternatives.Outcome in
-        await Self.addonOutcome(itemModel.resolver, id, season: numbers?.season, episode: numbers?.episode, stream: stream)
-      }
-      let remembered = VersionSourceMemory.voice(for: itemModel.hero.mediaItem.id)
-      return VersionSource(
-        id: id, name: provider.displayName,
-        facts: streams.max { ($0.quality ?? .sd) < ($1.quality ?? .sd) }.flatMap(Self.addonFacts),
-        opening: AddonProvider.choice(from: streams, remembered: remembered).flatMap(Self.addonFacts),
-        detail: detail, status: status,
-        files: streams.count < 2 ? [] : streams.map { stream in
-          VersionSourceFile(id: stream.key, edition: provider.words(for: stream),
-                            facts: Self.addonFacts(stream) ?? TitlePlaybackFacts(sourceQuality: nil, captions: false),
-                            resolve: { await resolve(stream) })
-        },
-        logo: provider.addon.manifest.logo,
-        play: { Task { @MainActor in playResolved(await resolve(nil)) } },
-        resolve: { await resolve(nil) })
-    }
-  }
-
-  private static func addonOutcome(_ resolver: PlaybackResolver, _ id: String, season: Int?, episode: Int?,
-                                   stream: PlaybackStream? = nil) async -> PlaybackAlternatives.Outcome {
-    if let video = await resolver.addonPlay(id, season: season, episode: episode, stream: stream) {
-      return .play(video, .trailer)
-    }
-    let isSilent = resolver.addonAnswer(id, season: season, episode: episode) == .noAnswer
-    return .failed(isSilent ? RememberedSourcePlayback.noAnswer(id) : RememberedSourcePlayback.noVideo(id))
-  }
-
-  /// What a plugin's stream says of itself as marks; nil when it says nothing.
-  private static func addonFacts(_ stream: PlaybackStream) -> TitlePlaybackFacts? {
-    let quality: String? = switch stream.quality {
-    case .uhd: "4K"
-    case .fullHD, .hd: "HD"
-    case .sd: "SD"
-    case nil: nil
-    }
-    var facts = TitlePlaybackFacts(sourceQuality: quality, captions: !stream.subtitles.isEmpty)
-    if let size = stream.size, size > 0 { facts.note = ByteCountFormatter.string(fromByteCount: size, countStyle: .file) }
-    return facts.isEmpty ? nil : facts
-  }
-
-  /// soap4.me's line: the best quality and the subtitles of `files`, the voice of the one that
-  /// opens. Written like Кинопаб's (Sasha: «DUB Рус»): soap4.me's voice-over is a Russian dub,
-  /// «Рус · DUB»; the original sound by its own short name («Eng»), or «Ориг».
-  private func soap4meFacts(_ files: [Soap4mePlayback.File], opening file: Soap4mePlayback.File) -> TitlePlaybackFacts {
-    var facts = TitlePlaybackFacts(sourceQuality: Self.soap4meQualityMark(files.map(\.quality).max() ?? file.quality),
-                                   captions: files.contains { $0.translate == 2 || $0.translate == 3 })
-    let voiced = file.translate == 3 || file.translate == 4
-    facts.say(voiced ? OpeningVoice(language: OpeningVoice.shortLanguage("ru"), voicing: "DUB")
-                : OpeningVoice(language: itemModel.hero.externalMetadata.titleLanguages.originalKey
-                                 .flatMap(OpeningVoice.shortLanguage) ?? AudioTracks.originalLanguageShortName))
-    return facts
-  }
-
-  /// What the server opens without a pick: the very file and picture, with its length. Nil
-  /// until it has answered (`probeServers`).
-  private func serverOpeningFacts(_ id: String, season: Int?, episode: Int?) -> TitlePlaybackFacts? {
-    guard let (copy, quality) = itemModel.resolver.serverOpening(id, season: season, episode: episode) else { return nil }
-    var facts = Self.serverFacts(copy, titleID: itemModel.hero.mediaItem.id,
-                                 quality: quality.map { TitlePlaybackFacts.mark(lines: $0.lines) } ?? copy.qualityMark)
-    // A picture the server makes smaller loses its HDR.
-    if quality != nil { facts.range = nil }
-    facts.runtime = Self.runtimeText(copy.duration)
-    return facts
-  }
-
-  private static func runtimeText(_ seconds: TimeInterval?) -> String? {
-    guard let seconds, seconds > 0 else { return nil }
-    return RuntimeText(seconds: seconds).formatted(MediaItemHeroView.runtimeLength)
-  }
-
-  /// A server's file as marks: its quality and HDR, the voice it opens with, CC.
-  private static func serverFacts(_ copy: MediaServerCopy, titleID: Int, quality: String?) -> TitlePlaybackFacts {
-    var line = TitlePlaybackFacts(sourceQuality: quality, captions: copy.hasSubtitles)
-    line.range = copy.range
-    // The voice `MediaServers.video` asks for.
-    let voice = copy.voice(picked: VersionSourceMemory.voice(for: titleID), languages: PlaybackLanguageList.languages(.audio))
-    line.say(copy.openingVoice(voice))
-    return line
+  /// A source's row as the page opens it where nothing else resolves it (the hero's Play): the
+  /// player, or a toast when the source gives nothing.
+  private func pressable(_ source: VersionSource) -> VersionSource {
+    guard let resolve = source.resolveAloud ?? source.resolve else { return source }
+    var source = source
+    source.play = { Task { @MainActor in playResolved(await resolve()) } }
+    return source
   }
 
   /// «Выберите версию» opened: ask each Lampac source what it has for what Play opens.
@@ -2894,15 +2468,6 @@ struct MediaItemView: View {
       itemModel.resolver.probeLampac(season: nil, episode: nil)
       itemModel.resolver.probeServers(season: nil, episode: nil)
       itemModel.resolver.probeAddons(season: nil, episode: nil)
-    }
-  }
-
-  /// Another source's video for the player's failure alert, or the source's «не отдал».
-  private static func resolver(failure: String, _ resolve: @escaping @MainActor () async -> ExternalVideo?)
-    -> @MainActor () async -> PlaybackAlternatives.Outcome {
-    {
-      guard let video = await resolve() else { return .failed(failure) }
-      return .play(video, .trailer)
     }
   }
 
@@ -2926,8 +2491,8 @@ struct MediaItemView: View {
     let candidates = versionSources(for: numbers).enumerated()
       .filter { !$0.element.opensOutside && $0.element.status != .missing && $0.element.id != failedSource }
       .sorted { lhs, rhs in
-        let left = (lhs.element.status == .ready ? 0 : 1, -Self.qualityRank(lhs.element.facts?.quality.first), lhs.offset)
-        let right = (rhs.element.status == .ready ? 0 : 1, -Self.qualityRank(rhs.element.facts?.quality.first), rhs.offset)
+        let left = (lhs.element.status == .ready ? 0 : 1, -TitlePlaybackFacts.rank(lhs.element.facts), lhs.offset)
+        let right = (rhs.element.status == .ready ? 0 : 1, -TitlePlaybackFacts.rank(rhs.element.facts), rhs.offset)
         return left < right
       }
       .map(\.element)
@@ -2952,7 +2517,7 @@ struct MediaItemView: View {
     let key = video.sourceKey
     if key.hasPrefix("lampac-") {
       let module = itemModel.resolver.lampacBalancers.map(\.id).filter { key.hasPrefix("lampac-\($0)-") }.max { $0.count < $1.count }
-      if let module { return Self.lampacServiceID(module) }
+      if let module { return VersionSourceMemory.lampacServiceID(module) }
     }
     return VersionSourceMemory.id(forSourceKey: key)
   }
@@ -3008,50 +2573,6 @@ struct MediaItemView: View {
       return item.isSeries || (item.videos ?? []).isEmpty ? nil : item
     }
     return itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode)
-  }
-
-  /// «2160p» / «1080p» / «480p» as the badges the hero draws: 4K, HD, SD (`badges/`).
-  private static func qualityMark(_ label: String) -> String {
-    let lower = label.lowercased()
-    if lower.hasPrefix("4k") || lower.contains("2160") { return "4K" }
-    let lines = Int(lower.prefix { $0.isNumber }) ?? 0
-    return lines >= 720 ? "HD" : "SD"
-  }
-
-  private static func qualityRank(_ mark: String?) -> Int {
-    switch mark { case "4K": 3; case "HD", "720p": 2; case "SD", "480p": 1; default: 0 }
-  }
-
-  /// soap4.me's quality number as the hero's quality mark.
-  private static func soap4meQualityMark(_ quality: Int) -> String? {
-    switch quality {
-    case 4: "4K"
-    case 2, 3: "HD"
-    case 1: "SD"
-    default: nil
-    }
-  }
-
-  /// Another source's stream in our player, or a toast when it gives none.
-  private func playSource(failure: String, _ resolve: @escaping @MainActor () async -> ExternalVideo?) {
-    Task { @MainActor in
-      guard let video = await resolve() else {
-        errorHandler.setMessage(failure)
-        return
-      }
-      showExternalPlayer(video)
-    }
-  }
-
-  private func playFilmix(_ resolve: @escaping @MainActor () async -> PlaybackResolver.FilmixPlayOutcome) {
-    Task { @MainActor in
-      let outcome = await resolve()
-      guard let video = outcome.video else {
-        errorHandler.setMessage(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-        return
-      }
-      showExternalPlayer(video)
-    }
   }
 
   /// A «Где смотреть» card on the page: it spins until its video is ready, a toast when the
@@ -3156,18 +2677,13 @@ struct MediaItemView: View {
     if !isSeries, let film = kept.first, let id = VersionSourceMemory.id(forSourceKey: film.sourceKey) {
       return ConnectedSource(id: id, play: { showExternalPlayer(film) })
     }
-    for title in itemModel.resolver.serverTitles {
-      let offer = WatchOffer.server(title.source.kind)
-      let id = offer.provider.id
-      var numbers: EpisodeNumbers?
-      if isSeries {
-        guard let next = itemModel.resolver.serverEpisodeToPlay(id),
-              itemModel.resolver.serverHas(id, season: next.season, episode: next.episode) else { continue }
-        numbers = EpisodeNumbers(season: next.season, episode: next.episode)
+    let next = isSeries ? externalEpisodeToPlay : nil
+    func lead(_ source: any PlaybackSource, server: MediaServerTitle? = nil) -> ConnectedSource? {
+      source.lead(next: next, in: itemModel.resolver).map { lead in
+        ConnectedSource(id: source.id, episode: lead.episode, server: server, play: { playResolved(await lead.resolve()) })
       }
-      sources.append(ConnectedSource(id: id, episode: numbers, server: title,
-                                     play: { playResolved(await resolveFromServer(offer)) }))
     }
+    sources += itemModel.resolver.serverTitles.compactMap { lead(PlaybackSources.of($0.source.kind.rawValue), server: $0) }
     if authState.userState == .authorized {
       if !isSeries, case .found(let film)? = itemModel.playback.kinoPubCopy, film.videos?.isEmpty == false {
         sources.append(ConnectedSource(id: VersionSourceMemory.kinoPub, play: { playResolved(.play(film, .media)) }))
@@ -3177,29 +2693,8 @@ struct MediaItemView: View {
                                        play: { playResolved(.play(next.item, .media)) }))
       }
     }
-    if isSeries {
-      if itemModel.resolver.canPlayFromSoap4me, itemModel.resolver.soap4meFiles.contains(where: { !$0.value.isEmpty }) {
-        let next = itemModel.resolver.soap4meNextEpisode
-        sources.append(ConnectedSource(id: "soap4me",
-                                       episode: next.map { EpisodeNumbers(season: $0.season, episode: $0.episode) },
-                                       play: { playResolved(await resolveSoap4meSeries()) }))
-      }
-    } else if let offer = itemModel.playback.watchOffers?.first(where: { $0.provider.id == "soap4me" }),
-              itemModel.resolver.playsSoap4meInApp(offer) {
-      sources.append(ConnectedSource(id: "soap4me", play: { playResolved(await resolveServiceInApp(offer)) }))
-    }
-    let addonNumbers = isSeries ? externalEpisodeToPlay : nil
-    if !isSeries || addonNumbers != nil {
-      for provider in itemModel.resolver.addonProviders {
-        let id = provider.id.rawValue
-        guard case .found? = itemModel.resolver.addonAnswer(id, season: addonNumbers?.season, episode: addonNumbers?.episode)
-        else { continue }
-        sources.append(ConnectedSource(id: id, episode: addonNumbers, play: { [itemModel] in
-          playResolved(await Self.addonOutcome(itemModel.resolver, id, season: addonNumbers?.season,
-                                               episode: addonNumbers?.episode))
-        }))
-      }
-    }
+    sources += PlaybackSources.services.compactMap { lead($0) }
+    sources += itemModel.resolver.addonProviders.compactMap { lead(PlaybackSources.of($0.id.rawValue)) }
     // No source answers: what of the series is on the device.
     if isSeries, sources.isEmpty {
       let videos = Dictionary(kept.compactMap { video in
@@ -3276,12 +2771,11 @@ struct MediaItemView: View {
 #endif
 
 #if !os(tvOS)
-  /// soap4.me has the series but not the episode its card would open.
-  private var soap4meLacksRowEpisode: Bool {
-    let resolver = itemModel.resolver
-    guard itemModel.hero.mediaItem.isSeriesTitle, resolver.canPlayFromSoap4me, !resolver.soap4meFiles.isEmpty,
-          let next = whereToWatchRowEpisode else { return false }
-    return resolver.soap4meDefaultFile(season: next.season, episode: next.episode) == nil
+  /// The service has the series but not the episode its card would open, and says so.
+  private func lacksRowEpisode(_ offer: WatchOffer) -> Bool {
+    guard itemModel.hero.mediaItem.isSeriesTitle, let next = whereToWatchRowEpisode else { return false }
+    return PlaybackSources.of(offer.provider.id)
+      .saysItLacks(season: next.season, episode: next.episode, in: itemModel.resolver)
   }
 
   /// «Где смотреть»'s sources, the page's cards and the popup's rows alike: what each has of
@@ -3391,120 +2885,48 @@ struct MediaItemView: View {
     let season = source.episode?.season, episode = source.episode?.episode
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: false)
     var volume: TitleInfoStripFacts.Volume?
-    func count(_ extent: (Int) -> (seasons: [Int], episodes: Int)) {
-      guard let season else { return }
-      let seasons = extent(season).seasons.filter { $0 > 0 }
-      volume = .init(seasons: seasons.count, episodes: extent(seasons.first ?? season).episodes)
-    }
-    if source.server != nil {
-      if let own = serverOpeningFacts(source.id, season: season, episode: episode) { facts = own }
-      count { resolver.serverExtent(source.id, season: $0) }
-    } else if source.id == VersionSourceMemory.kinoPub {
+    if source.id == VersionSourceMemory.kinoPub {
       if let own = kinoPubCopyFacts { facts = own }
       if case .found(let copy)? = itemModel.playback.kinoPubCopy, let seasons = copy.seasons, !seasons.isEmpty {
         volume = .init(seasons: seasons.count, episodes: seasons[0].episodes.count)
       }
-    } else if VersionSourceMemory.isAddon(source.id) {
-      let streams = resolver.addonAnswer(source.id, season: season, episode: episode)?.streams ?? []
-      let remembered = VersionSourceMemory.voice(for: itemModel.hero.mediaItem.id)
-      if let own = AddonProvider.choice(from: streams, remembered: remembered).flatMap(Self.addonFacts) { facts = own }
-    } else if let season, let episode {
-      if let file = resolver.soap4meDefaultFile(season: season, episode: episode) {
-        facts = soap4meFacts([file], opening: file)
+    } else {
+      let origin = PlaybackSources.of(source.id)
+      if let own = origin.opening(season: season, episode: episode, in: resolver) { facts = own }
+      if let season, let seasons = origin.extent(season: season, in: resolver)?.seasons.filter({ $0 > 0 }),
+         let first = origin.extent(season: seasons.first ?? season, in: resolver) {
+        volume = .init(seasons: seasons.count, episodes: first.episodes)
       }
-      count { resolver.soap4meExtent(season: $0) }
     }
     if facts.runtime == nil, let season, let episode {
-      facts.runtime = Self.runtimeText(itemModel.officialEpisodes
+      facts.runtime = TitlePlaybackFacts.runtimeText(itemModel.officialEpisodes
         .first { $0.seasonNumber == season && $0.episodeNumber == episode }?
         .runtime.map { TimeInterval($0 * 60) })
     }
     return ConnectedOpening(playback: facts, volume: volume)
   }
 
-  private func resolveFilmix(translation: String?) async -> PlaybackAlternatives.Outcome {
-    // A series: the episode Play opens, never another one.
-    let numbers = itemModel.resolver.filmixEpisodeToPlay
-    if let numbers, itemModel.resolver.filmixFiles(season: numbers.season, episode: numbers.episode).isEmpty {
-      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"),
-                            WatchOffer.filmix.provider.name, numbers.season, numbers.episode))
-    }
-    let outcome = await itemModel.resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode,
-                                                      translation: translation)
-    guard let video = outcome.video else {
-      return .failed(outcome.failure ?? String(localized: "MediaItem_FilmixPlayFailed"))
-    }
-    return .play(video, .trailer)
-  }
-
-  /// What a service's card or «Где смотреть» row plays here: a Lampac source, else
-  /// soap4.me's series or film.
+  /// What a service's card or «Где смотреть» row plays here: the video Lampac found for it, else
+  /// the source's own film or episode.
   private func resolveServiceInApp(_ offer: WatchOffer) async -> PlaybackAlternatives.Outcome {
+    let resolver = itemModel.resolver
     if offer.provider.id == WatchOffer.filmix.provider.id {
       // The popup's voice row says which; the row and the card play the remembered one.
       let pick = itemModel.whereToWatchFeed.filmixPick
       itemModel.whereToWatchFeed.filmixPick = nil
-      return await resolveFilmix(translation: pick)
+      return await FilmixPlaybackSource().openCard(voice: pick, in: resolver)
     }
-    if MediaServers.sourceIDs.contains(offer.provider.id) {
-      return await resolveFromServer(offer)
-    }
-    if let found = itemModel.resolver.lampacOffers[offer.provider.id] {
-      return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-        await itemModel.resolver.lampacPlay(offer: found)
-      }()
+    if let found = resolver.lampacOffers[offer.provider.id] {
+      return .init(await resolver.lampacPlay(offer: found), orFailed: String(localized: "MediaItem_LampacPlayFailed"))
     }
 #if os(tvOS)
     if PlaybackResolver.isLampacSite(offer) {
       let next = itemModel.hero.mediaItem.isSeriesTitle ? whereToWatchRowEpisode : nil
-      return await Self.resolver(failure: String(localized: "MediaItem_LampacPlayFailed")) {
-        await itemModel.resolver.lampacSitePlay(offer, season: next?.season, episode: next?.episode)
-      }()
+      return .init(await resolver.lampacSitePlay(offer, season: next?.season, episode: next?.episode),
+                   orFailed: String(localized: "MediaItem_LampacPlayFailed"))
     }
 #endif
-    if itemModel.hero.mediaItem.isSeriesTitle {
-      return await resolveSoap4meSeries()
-    }
-    return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
-      await itemModel.resolver.soap4mePlayMovie()
-    }()
-  }
-
-  /// The viewer's Plex or Jellyfin server: the film, or the episode Play would open.
-  private func resolveFromServer(_ offer: WatchOffer) async -> PlaybackAlternatives.Outcome {
-    let id = offer.provider.id
-    let failure = String(format: String(localized: "MediaItem_ServerPlayFailed"), offer.provider.name)
-    var numbers: (season: Int, episode: Int)?
-    if itemModel.hero.mediaItem.isSeriesTitle {
-      numbers = itemModel.resolver.serverEpisodeToPlay(id)
-      guard numbers != nil else { return .failed(failure) }
-    }
-    if let numbers, !itemModel.resolver.serverHas(id, season: numbers.season, episode: numbers.episode) {
-      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"),
-                            offer.provider.name, numbers.season, numbers.episode))
-    }
-    return await itemModel.resolver.serverPlay(id, season: numbers?.season, episode: numbers?.episode).alternative
-  }
-
-  /// «Где смотреть»'s soap4.me card on a series: the episode Play opens, from soap4.me —
-  /// only when soap4.me has that episode; else its number is named, never another episode
-  /// (Sasha 2026-12-15: «посмотреть не могу»; soap4.me lists Stick 2x01–2x06 only).
-  private func resolveSoap4meSeries() async -> PlaybackAlternatives.Outcome {
-    await itemModel.resolver.soap4meFilesLoad?.value
-    // The list never came, or the viewer signed in on this page: asked now.
-    if itemModel.resolver.soap4meFiles.isEmpty { await itemModel.resolver.findSoap4meFiles() }
-    guard let (season, episode) = await itemModel.resolver.soap4meEpisodeToPlay() else {
-      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
-    }
-    guard !itemModel.resolver.soap4meFiles.isEmpty else {
-      return .failed(String(localized: "MediaItem_Soap4mePlayFailed"))
-    }
-    guard itemModel.resolver.soap4meDefaultFile(season: season, episode: episode) != nil else {
-      return .failed(String(format: String(localized: "MediaItem_Soap4meNoEpisode"), season, episode))
-    }
-    return await Self.resolver(failure: String(localized: "MediaItem_Soap4mePlayFailed")) {
-      await itemModel.resolver.soap4mePlay(season: season, episode: episode)
-    }()
+    return await PlaybackSources.of(offer.provider.id).openCard(in: resolver)
   }
 
   /// The hero's Trailer on a title kino.pub does not have, played in our own player
@@ -4296,12 +3718,6 @@ private struct VersionsScrollAnchor: ViewModifier {
 #endif
 
 /// A season and an episode, TMDB / TVmaze numbering.
-private struct EpisodeNumbers: Hashable, Identifiable {
-  let season: Int
-  let episode: Int
-  var id: Self { self }
-}
-
 #if os(tvOS)
 /// The page behind «Все серии». What the rail asks of its page is shown here: the title page's
 /// own sheets and toasts are under this one.
