@@ -717,7 +717,10 @@ struct DetailFixtureRoot: View {
       TVPage(sections: LibraryFixtureRoot.homeShelves.map { $0.openingWhole() },
              accessibilityID: "piratic.page.home",
              onSelect: { _, _ in path.append(.details(DetailFixture.film.makeItem())) },
-             onTitleSelect: { _ in path.append(.details(DetailFixture.film.makeItem())) })
+             onTitleSelect: { _ in path.append(.details(DetailFixture.film.makeItem())) },
+             contextMenuProvider: { card in
+               LibraryFixtureRoot.homeMenu(for: card) { path.append(.details(DetailFixture.film.makeItem())) }
+             })
         .ignoresSafeArea(.container, edges: .horizontal)
     } else {
       fixtureList
@@ -1268,6 +1271,33 @@ struct LibraryFixtureRoot: View {
                                                            seriesTotals: LibraryFixture.seriesTotals)
 
 #if os(tvOS)
+  /// Home's card menu with every handler there: a still is «Продолжить», every other one of a
+  /// series (`homeShelves`), a poster is a film. Only «Перейти к …» does anything.
+  fileprivate static func homeMenu(for card: MediaCard, goToTitle: @escaping () -> Void) -> [MediaCardContextEntry] {
+    let isEpisode = card.overlayLabel != nil
+    let shown = MediaCard(id: card.id, posterURL: card.posterURL, title: card.title,
+                          landscapeImageURL: card.landscapeImageURL,
+                          video: isEpisode ? 1 : nil, season: isEpisode ? 2 : nil, isSeries: isEpisode,
+                          primaryAction: card.isLandscape ? .play : .openDetail)
+    return MediaCardContextMenus.entries(
+      for: shown,
+      bookmarkFolders: [.init(id: 1, title: "Закладки", isContaining: false)],
+      onPlay: {},
+      onGoToTitle: goToTitle,
+      onToggleWatchlist: isEpisode ? {} : nil,
+      onToggleBookmarkFolder: { _ in },
+      onCreateBookmarkFolder: {},
+      onQuickToggleBookmark: {},
+      onToggleWatched: {},
+      watchedSubmenu: isEpisode
+        ? .init(season: 2, episode: 1, seasonCount: 2, onMarkEpisode: {}, onMarkSeason: {},
+                onMarkUnwatchedInSeason: {}, onMarkAllEpisodes: {})
+        : nil,
+      onHide: card.isLandscape ? {} : nil,
+      showsImageURLs: false
+    )
+  }
+
   /// Home's TVPage with deterministic artwork and no account or network.
   fileprivate static let homeShelves: [TVPageSection] = {
     let names = ["Орбита", "Волна", "Север", "Маяк", "Предел", "Течение", "Эхо", "Луна"]

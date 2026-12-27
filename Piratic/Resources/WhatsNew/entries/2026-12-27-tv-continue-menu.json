@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "kind": "improved",
+  "platforms": [
+    "tv"
+  ],
+  "ru": [
+    "В меню карточки в «Продолжить» меньше строк, первая ведёт к сериалу или фильму"
+  ],
+  "en": [
+    "A Continue Watching card's menu is shorter, and Go to Show or Go to Movie comes first"
+  ]
+}

@@ -162,6 +162,15 @@ empty group skipped (`MediaCardContextMenus.entries`):
 5. Убрать из «Продолжить просмотр».
 6. Admin: Сменить изображения, picture links.
 
+**On Apple TV and the Mac a menu has only what a press on that card does not do** (Sasha,
+2026-12-27). A still that plays has no «Смотреть», a poster has no «Перейти к …». A banner, a
+trailer and a joined History card keep both: their press does neither (`MediaCardContextMenus.press`).
+
+**«Продолжить» on Apple TV is one short list without dividers** (Sasha, 2026-12-27), in this order:
+Перейти к сериалу / фильму · Отметить просмотр (episode, season, series) · Сохранить · Отписаться ·
+Скрыть отсюда (a minus in a circle). No folders there; the title page has them. Other Apple TV cards
+keep the groups above and use the same words.
+
 A video's card has «Открыть в YouTube» under the video's full name when it has a YouTube page:
 on the title page with Play and the link, on Home («Трейлеры и тизеры») on top of the groups above.
 It works while ours is still loading and stops that (Sasha, 2026-12-24).

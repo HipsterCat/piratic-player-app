@@ -4070,12 +4070,13 @@ struct SeasonsRailView: View {
 #if !os(tvOS)
     // «Скачать» right under Play; other sources' entries come after it, never in its place
     // (Sasha, 2026-12-09).
-    if FeatureFlags.downloadsEnabled, let onDownloadEpisode,
-       let play = entries.firstIndex(where: { $0.id == "play" }) {
+    // On the Mac, where a press on the still plays, there is no Play and these come first.
+    let afterPlay = entries.firstIndex(where: { $0.id == "play" }).map { $0 + 1 } ?? 0
+    if FeatureFlags.downloadsEnabled, let onDownloadEpisode {
       entries.insert(.action(MediaCardContextAction(id: "download", title: "Download".localized,
                                                     systemImage: "arrow.down") {
         onDownloadEpisode(episode, season)
-      }), at: play + 1)
+      }), at: afterPlay)
       if let onDownloadEpisodeFrom, !downloadSources.isEmpty {
         entries.insert(.submenu(id: "download-from", title: "Downloads_FromMenu".localized, systemImage: "arrow.down.circle",
                                 children: ([VersionSourceMemory.kinoPub] + downloadSources).map { id in
@@ -4085,14 +4086,14 @@ struct SeasonsRailView: View {
                                   }
                                 },
                                 footer: []),
-                       at: play + 2)
+                       at: afterPlay + 1)
       }
     }
 #endif
 #if !os(tvOS)
     // «Открыть в» right under Play: the same episode in another player.
     let players = ExternalPlayer.installed
-    if !players.isEmpty, let play = entries.firstIndex(where: { $0.id == "play" }) {
+    if !players.isEmpty {
       let stamped = filled(episode, in: season)
       entries.insert(.submenu(id: "open-in", title: "Open In".localized, systemImage: "arrow.up.forward.app",
                               children: players.map { player in
@@ -4105,7 +4106,7 @@ struct SeasonsRailView: View {
                                 }
                               },
                               footer: []),
-                     at: play + 1)
+                     at: afterPlay)
     }
 #endif
     return entries
