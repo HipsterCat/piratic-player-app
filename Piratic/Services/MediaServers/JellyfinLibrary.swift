@@ -378,7 +378,7 @@ extension JellyfinClient: MediaServerLibrary {
     /// `Commercial` and `Unknown` are left out: the player has no such parts.
     var marks: [ExternalVideo.SkipMarks.Mark] {
       items.compactMap { segment in
-        let kind: ExternalVideo.SkipMarks.Kind
+        let kind: ExternalVideo.SkipMarks.Mark.Kind
         switch segment.type {
         case "Intro": kind = .intro
         case "Recap": kind = .recap
