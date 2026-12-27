@@ -179,11 +179,11 @@ public enum CoverArtwork {
   /// a new address. For the routes built outside the card (a TMDB-only title's hero and
   /// cards, keyed by its stand-in id).
   public static func editedURL(_ url: URL?, titleID id: Int) -> URL? {
-    let url = url.map(inCoverLanguage)
     // A source's own file (TMDB's) does not change with a pick, and under a second address it
     // would be asked for twice.
     guard let url, url.path.hasPrefix("/img/") else { return url }
-    return refreshedURL(url, id: id).flatMap(URL.init(string:)) ?? url
+    let route = inCoverLanguage(url)
+    return refreshedURL(route, id: id).flatMap(URL.init(string:)) ?? route
   }
 
   /// A worker poster route in the cover language. The app's shared route asks in the interface's,
