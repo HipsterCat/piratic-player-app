@@ -325,6 +325,36 @@ final class TVDetailLayoutUITests: XCTestCase {
     try shoot("playglyph-02-focused")
   }
 
+  /// A long press on an episode and on a season's card opens their menu, Menu gives the focus back
+  /// to the same card, and a plain press still plays. The rail is a collection inside the page's
+  /// own, and the menu did not open in 4 of 24 presses (2026-12-27): which of the two UIKit asks
+  /// is settled at launch, so one run proves little. `-test-iterations 10`.
+  func testEpisodeAndSeasonCardMenusOpen() throws {
+    launch("seasonStrip", extra: ["-PIRATICFixtureRealPlayer", "YES", "-PIRATICMuted", "YES"])
+    try waitForHeroFocus()
+    XCTAssertTrue(seek(.down, until: "piratic.rail.item.", limit: 4), "no episode took focus: \(focusedDescription)")
+    try openAndCloseMenu("episode")
+    XCTAssertTrue(seek(.left, until: "piratic.rail.season.", limit: 12), "no season card took focus: \(focusedDescription)")
+    try openAndCloseMenu("season")
+    XCTAssertTrue(seek(.right, until: "piratic.rail.item.", limit: 2), "no episode after the card: \(focusedDescription)")
+    XCUIRemote.shared.press(.select)
+    XCTAssertTrue(app.staticTexts["piratic.player.probe"].waitForExistence(timeout: 20), "a plain press did not play")
+  }
+
+  private func openAndCloseMenu(_ name: String) throws {
+    Thread.sleep(forTimeInterval: 1.2)
+    let card = focusedElement.identifier
+    XCUIRemote.shared.press(.select, forDuration: 2)
+    Thread.sleep(forTimeInterval: 1)
+    try shoot("menu-\(name)-open")
+    // The menu's rows have no identifiers or labels in the tree, but it takes the focus.
+    XCTAssertNotEqual(focusedElement.identifier, card, "\(name): the long press opened no menu")
+    XCUIRemote.shared.press(.menu)
+    Thread.sleep(forTimeInterval: 1.5)
+    try shoot("menu-\(name)-closed")
+    XCTAssertEqual(focusedElement.identifier, card, "\(name): the focus did not come back to the card")
+  }
+
   /// One season is not a choice: the line still stands above the rail and reads «Все серии», with
   /// no tab to press — so Down from the hero lands on an episode, never on an empty stop.
   func testSeasonLineOfAOneSeasonShowIsJustTheWord() throws {
