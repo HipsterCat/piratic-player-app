@@ -5,13 +5,16 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMetadata
 
 final class CollectionsServiceImpl: CollectionsService, Sendable {
 
   private let apiClient: APIClient
+  private let catalogTitles: CatalogTitlesClient?
 
-  init(apiClient: APIClient) {
+  init(apiClient: APIClient, catalogTitles: CatalogTitlesClient? = nil) {
     self.apiClient = apiClient
+    self.catalogTitles = catalogTitles
   }
 
   func fetchCollections(page: Int?, sort: String?, perpage: Int?) async throws -> CollectionsData {
@@ -34,6 +37,6 @@ final class CollectionsServiceImpl: CollectionsService, Sendable {
     let request = CollectionViewRequest(id: id)
     let response = try await apiClient.sharedRead(request, as: CollectionItemsData.self)
     let collection = response.collection ?? Collection.mock(id: id)
-    return (collection, response.items)
+    return (collection, await WorkerTitles.overlay(response.items, client: catalogTitles))
   }
 }

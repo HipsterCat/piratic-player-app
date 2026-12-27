@@ -109,4 +109,18 @@ final class SavedTitlesTests: XCTestCase {
     XCTAssertTrue(SavedTitles.isDue(record, language: .en, now: now.addingTimeInterval(60)))
     XCTAssertTrue(SavedTitles.isDue(record, language: .ru, now: now.addingTimeInterval(SavedTitles.maxAge + 1)))
   }
+
+  /// One title, one name: a shelf, Continue Watching and history all take our server's.
+  func testEveryKinopubListTakesTheServersName() {
+    let id = 987_654_321
+    WorkerTitles.remember([CatalogTitle(query: "kinopub:\(id)", title: .init(ru: "Новое", original: "Test"),
+                                        ratings: ["imdb": .init(value: 7, votes: 10)], kinopubIDs: [id])])
+    let watching = WorkerTitles.known(WatchingItem.mock(id: id, title: "Старое / Test"))
+    let history = WorkerTitles.known(HistoryEntry(item: .init(id: id, title: "Старое / Test"), lastSeen: 1))
+    let item = WorkerTitles.known(MediaItem.mock(id: id))
+    XCTAssertEqual(watching.title, "Новое / Test")
+    XCTAssertEqual(history.item.title, watching.title)
+    XCTAssertEqual(item.localizedTitle, "Новое")
+    XCTAssertEqual(item.imdbRating, 7)
+  }
 }
