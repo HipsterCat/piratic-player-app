@@ -25,11 +25,11 @@ enum TitleEditorSection: Hashable, Identifiable {
     let sections: [TitleEditorSection]
   }
 
-  static let groups = [
-    Group(id: "pictures", title: "Pictures",
-          sections: [.image(.logo), .image(.poster), .image(.cover), .image(.backdrop)]),
-    Group(id: "data", title: "TitleEditor_Data", sections: [.details, .ids]),
-  ]
+  static var groups: [Group] {
+    [Group(id: "pictures", title: "Pictures",
+           sections: [.image(.logo), .image(.poster), .image(.cover), .image(.backdrop)]),
+     Group(id: "data", title: "TitleEditor_Data", sections: [.details, .ids])]
+  }
 
   static var all: [TitleEditorSection] { groups.flatMap(\.sections) }
 
