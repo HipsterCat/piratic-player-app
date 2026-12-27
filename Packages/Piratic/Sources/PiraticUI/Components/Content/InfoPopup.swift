@@ -314,8 +314,10 @@ public struct InfoPopupView<Content: View>: View {
       // One focus stop — the button, or the text when there is none — so Up and Down
       // have nowhere to move focus and page the text instead. With the text as a second
       // stop, Down from it jumped straight back to the button and nothing ever scrolled.
+      // Text with stops of its own is scrolled by the focus engine: the command comes with
+      // every press, moved focus or not, and paging on top took the focused frame off screen.
       .onMoveCommand { direction in
-        guard let target = ScrollPage.target(of: scrollGeometry, direction: direction) else { return }
+        guard !contentHasStops, let target = ScrollPage.target(of: scrollGeometry, direction: direction) else { return }
         withAnimation(.easeInOut(duration: 0.3)) { scrollPosition.scrollTo(y: target) }
       }
     }
@@ -714,22 +716,16 @@ public struct InfoPopupView<Content: View>: View {
   }
 
 #if os(tvOS)
-  /// The text with focus stops in it: the focus engine scrolls from one to the next, and a
-  /// last stop taller than the panel is paged by `onMoveCommand`.
+  /// The text with focus stops in it: the focus engine scrolls from one to the next, so a
+  /// stop has to fit the panel.
   private var stoppingText: some View {
     ScrollView(.vertical) {
       text.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
     }
-    .scrollPosition($scrollPosition)
-    .onScrollGeometryChange(for: ScrollPage.Geometry.self) {
-      ScrollPage.Geometry(offset: $0.contentOffset.y,
-                          viewport: $0.containerSize.height,
-                          content: $0.contentSize.height)
-    } action: { _, geometry in
-      scrollGeometry = geometry
-    }
     .frame(maxHeight: textHeight)
     .mask { edgeMask }
+    // A row runs to the panel's edges: cut by its corners, not square past them.
+    .clipShape(RoundedRectangle(cornerRadius: InfoPopupMetrics.cornerRadius, style: .continuous))
   }
 
   /// Lines fade at the edges rather than being cut by them — the padding is the fade.
@@ -905,7 +901,7 @@ public extension View {
   }
 
   /// A piece of text the remote can stop on in a popup with `contentHasStops`: nothing is
-  /// drawn, it only lets the popup scroll to it. Nothing on the other platforms.
+  /// drawn, it only lets the popup scroll to it. Not taller than the panel. Nothing on the other platforms.
   @ViewBuilder
   func infoPopupStop() -> some View {
 #if os(tvOS)

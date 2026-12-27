@@ -262,10 +262,15 @@ final class TVDetailPageUITests: XCTestCase {
     app.launch()
   }
 
+  /// Focused and whole on the screen: the popup once scrolled the focused frame out of itself.
   private func waitForInfoFrame(_ index: Int) -> Bool {
-    app.descendants(matching: .any)
+    let frame = app.descendants(matching: .any)
       .matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", "piratic.info.frame.\(index)"))
-      .firstMatch.waitForExistence(timeout: 5)
+      .firstMatch
+    guard frame.waitForExistence(timeout: 5) else { return false }
+    Thread.sleep(forTimeInterval: 0.6)
+    // The panel's 60 pt margin, less what the lift adds.
+    return app.frame.insetBy(dx: 40, dy: 40).contains(frame.frame)
   }
 
   /// Unnamed multi-version film: still one Play; the sheet lists Version 1…N.

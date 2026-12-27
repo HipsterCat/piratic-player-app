@@ -5240,16 +5240,23 @@ struct SeasonInfoPopupContent: View {
       if !info.episodeLines.isEmpty {
         InfoPopupSection(Text("Episodes")) {
           VStack(alignment: .leading, spacing: 8) {
-            ForEach(info.episodeLines) { line in
-              row(line)
+            // A few rows to a stop on tvOS: a long season is taller than the popup.
+            ForEach(Array(stride(from: 0, to: info.episodeLines.count, by: Self.linesPerStop)), id: \.self) { start in
+              VStack(alignment: .leading, spacing: 8) {
+                ForEach(info.episodeLines.dropFirst(start).prefix(Self.linesPerStop)) { line in
+                  row(line)
+                }
+              }
+              .infoPopupStop()
             }
           }
         }
-        .infoPopupStop()
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
+
+  private static let linesPerStop = 6
 
   typealias Fact = (label: String, value: String)
 
@@ -5368,7 +5375,7 @@ struct EpisodeFramesRow: View {
   private static let frameSpan = 3
   private static let spacing: CGFloat = 32
   /// Room for the focused frame's lift inside the row, taken back outside it.
-  private static let liftRoom: CGFloat = 32
+  private static let liftRoom: CGFloat = 72
 #else
   /// Two and a half frames across the sheet: the half says there is more.
   private static let visibleFrames = 5
@@ -5386,6 +5393,7 @@ struct EpisodeFramesRow: View {
             galleryOpen = true
           } label: { frame(stills[index]) }
             .buttonStyle(.card)
+            .focused($focusedFrame, equals: index)
             .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
                                     spacing: Self.spacing)
             .accessibilityLabel(Text(verbatim: "\(title), \(index + 1) / \(stills.count)"))
@@ -5398,6 +5406,9 @@ struct EpisodeFramesRow: View {
     .padding(.horizontal, -InfoPopupMetrics.padding)
     .padding(.vertical, -Self.liftRoom)
     .focusSection()
+    // Down from the text goes to the first frame, not the one under the text's middle; later
+    // to the one opened last.
+    .defaultFocus($focusedFrame, galleryIndex, priority: .userInitiated)
     // The page's own gallery. UIKit gives the focus back to the frame that opened it.
     .fullScreenCover(isPresented: $galleryOpen) {
       TVImageGallery(items: stills.map { GalleryImage(url: Self.fullSize($0), previewURL: $0) },
@@ -5447,7 +5458,9 @@ struct EpisodeFramesRow: View {
 
   @State private var galleryOpen = false
   @State private var galleryIndex = 0
-#if !os(tvOS)
+#if os(tvOS)
+  @FocusState private var focusedFrame: Int?
+#else
   @Namespace private var galleryNamespace
 
   /// Portraits are narrower: three and a half across instead of two and a half.
