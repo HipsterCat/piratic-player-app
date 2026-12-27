@@ -254,7 +254,7 @@ public final class TVHeroActionRowView: UIView {
   private func makeButton(_ action: TVHeroAction) -> TVHeroActionButton {
     let button = TVHeroActionButton(action)
     button.row = self
-    button.onMenuWillShow = { [weak self, weak button] in 
+    button.onMenuWillShow = { [weak self, weak button] in
       self?.menuButton = button
       self?.returning = nil
     }

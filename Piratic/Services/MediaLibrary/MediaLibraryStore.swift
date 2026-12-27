@@ -203,6 +203,15 @@ final class MediaLibraryStore: ObservableObject {
     persist()
   }
 
+  /// A whole season or series was marked: marks of single episodes kept here follow it, or
+  /// they would win over it. Writes the file once, and nothing for episodes without one.
+  func followBulkMark(_ refs: [MediaRef], _ value: Bool) {
+    let stale = refs.map(\.watchRef).filter { ref in watchedOverride[ref].map { $0 != value } ?? false }
+    guard !stale.isEmpty else { return }
+    for ref in stale { watchedOverride[ref] = value }
+    persist()
+  }
+
   /// Drop overrides that fresh server data now confirms, so the server drives again.
   func reconcileWatched(_ reported: [MediaRef: Bool]) {
     var changed = false
