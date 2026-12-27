@@ -606,8 +606,9 @@ struct MainView: View {
       if row.places != nil {
         if let section = HomeFeedTV.section(for: row, feed: catalog.feed) { result.append(section) }
       } else if row.cards.first?.isLandscape == true {
-        // Named on focus, in one line, as the covers under them (`.onFocus`). Continue Watching: the runtime and the bar on the focused card only, as the
-        // player's small cards have them (Sasha, 2026-10-26).
+        // Named on focus, in one line, as the covers under them (`.onFocus`). Continue Watching
+        // is named at rest too (`captionStandsAtRest`), with the runtime and the bar on the
+        // focused card only, as the player's small cards have them (Sasha, 2026-10-26).
         result.append(.stills(id: row.id, title: row.title, count: row.count, columns: Self.stillColumns,
                               overlayOnFocus: row.id == HomeCatalog.continueWatchingRowID,
                               cards: row.cards))

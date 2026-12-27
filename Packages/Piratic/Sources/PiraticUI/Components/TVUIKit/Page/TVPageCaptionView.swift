@@ -150,6 +150,15 @@ final class TVPageCaptionView: UIView {
     if !facts.isEmpty { detail.attributedText = facts.line(font: detail.font, color: detail.textColor) }
   }
 
+  /// Other words in the title's place, as a cross-fade where it stands.
+  func say(_ text: String?) {
+    guard title.text != text else { return }
+    title.fadeNextText()
+    title.text = text
+    // Laid out now: inside the focus animation the new line would slide to its width.
+    UIView.performWithoutAnimation { title.layoutIfNeeded() }
+  }
+
   /// Puts the caption in the state a focus update asks for, inside its animation coordinator:
   /// the title changes colour, the caption follows the cover down by `drop` (the room the
   /// cover grows into) or back up, and with `reveals` it fades in and out with the focus. A
