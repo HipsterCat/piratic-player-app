@@ -1,0 +1,376 @@
+import CoreModels
+import Foundation
+import PiraticMedia
+
+/// What one Lampac source has for a film or an episode, without a stream asked for.
+public struct LampacSourceFacts: Equatable, Sendable {
+  public enum State: Equatable, Sendable { case checking, found, missing, noAnswer }
+  public var state: State
+  public var voices = 0
+  /// The dubs' own names («LostFilm», «ColdFilm»), in the source's order.
+  public var voiceNames: [String] = []
+  /// The dub it plays unless another was picked, by the source's label.
+  public var openingVoice: String?
+  public var subtitles = false
+  /// The files behind `subtitles`, for another source's video.
+  public var subtitleFiles: [PlaybackRequest.Subtitle] = []
+  public var quality: String?
+  /// The source's seasons (numbers), and how many episodes the asked season has.
+  public var seasons: [Int] = []
+  public var episodes = 0
+
+  public init(state: State) { self.state = state }
+
+  public static let checking = LampacSourceFacts(state: .checking)
+  public static let missing = LampacSourceFacts(state: .missing)
+  public static let noAnswer = LampacSourceFacts(state: .noAnswer)
+}
+
+/// The names and the year a source's list is matched by, and which part is looked for.
+public struct LampacTarget: Hashable, Sendable {
+  public var titles: [String]
+  /// 0 when unknown.
+  public var year: Int
+  public var season: Int?
+  /// TMDB numbering. Nil for a film.
+  public var episode: Int?
+
+  public init(titles: [String], year: Int, season: Int? = nil, episode: Int? = nil) {
+    self.titles = titles
+    self.year = year
+    self.season = season
+    self.episode = episode
+  }
+
+  func has(_ file: LampacFile) -> Bool {
+    guard let episode else { return true }
+    return file.episode == episode && (file.season == nil || season == nil || file.season == season)
+  }
+}
+
+/// **One source behind the viewer's Lampac server** (Rezka, Kodik, Collaps…): which of them
+/// have a title is `LampacClient.liveBalancers`, each is then asked on its own. Lampac's own
+/// check says only that a source found the title; the rest is on the source's pages.
+public struct LampacProvider: PlaybackProvider {
+  public enum Failure: Error, Equatable {
+    case noAnswer
+    case notFound
+  }
+
+  /// What a stream's key names: where the walk goes on, and what it looks for there.
+  struct Pick: Codable, Hashable {
+    let page: URL
+    var season: Int?
+    var episode: Int?
+    var voice: String?
+  }
+
+  struct Service: Sendable {
+    let page: @Sendable (_ url: URL) async throws -> LampacPage
+    let resolve: @Sendable (_ file: LampacFile) async throws -> LampacFile?
+  }
+
+  public let balancer: LampacBalancer
+  public var id: ProviderID { ProviderID("lampac:\(balancer.id)") }
+  public var displayName: String { balancer.name }
+
+  private let server: LampacServer
+  private let voice: String?
+  private let service: Service
+
+  /// - Parameter voice: the remembered one, by the sources' label.
+  public init(_ balancer: LampacBalancer, server: LampacServer, voice: String? = nil) {
+    self.init(balancer, server: server, voice: voice, service: Service(
+      page: { try await LampacClient.page($0, server: server) },
+      resolve: { try await LampacClient.resolve($0, server: server) }))
+  }
+
+  init(_ balancer: LampacBalancer, server: LampacServer, voice: String?, service: Service) {
+    self.balancer = balancer
+    self.server = server
+    self.voice = voice
+    self.service = service
+  }
+
+  // MARK: What it has
+
+  private enum Walk {
+    case noAnswer
+    case missing(seasons: [Int])
+    case found(page: URL, voices: [LampacLink], files: [LampacFile], seasons: [Int])
+  }
+
+  /// Walks the source's pages to the film's or the season's files.
+  private func walk(to target: LampacTarget) async -> Walk {
+    var url = balancer.url
+    var numbers: [Int] = []
+    for _ in 0..<4 {
+      guard let page = try? await service.page(url) else { return .noAnswer }
+      switch page {
+      case .empty:
+        return .missing(seasons: [])
+      case .similar(let matches):
+        guard let match = LampacTitleMatch.pick(matches, titles: target.titles, year: target.year)
+        else { return .missing(seasons: []) }
+        url = match.url
+      case .seasons(_, let seasons):
+        numbers = seasons.compactMap(\.number).sorted()
+        guard let season = target.season, let next = seasons.first(where: { $0.number == season })
+        else { return .missing(seasons: numbers) }
+        url = next.url
+      case .movie(let voices, let files), .episodes(let voices, let files):
+        return .found(page: url, voices: voices, files: files, seasons: numbers)
+      }
+    }
+    return .missing(seasons: [])
+  }
+
+  public func facts(for target: LampacTarget) async -> LampacSourceFacts {
+    let voices: [LampacLink], files: [LampacFile], seasons: [Int]
+    switch await walk(to: target) {
+    case .noAnswer: return .noAnswer
+    case .missing(let numbers):
+      var missing = LampacSourceFacts.missing
+      missing.seasons = numbers
+      return missing
+    case .found(_, let found, let all, let numbers): (voices, files, seasons) = (found, all, numbers)
+    }
+    let pool = files.filter(target.has)
+    guard !pool.isEmpty else { return .missing }
+    let isFilm = target.episode == nil
+    // A film's page lists one row per voice; an episode's page switches voices by `voice`.
+    let rows = pool.compactMap { Self.rowVoice($0, isFilm: isFilm) }
+    var seen = Set<String>()
+    var facts = LampacSourceFacts(state: .found)
+    facts.voices = max(voices.count, Set(rows).count)
+    facts.voiceNames = (voices.isEmpty ? rows : voices.map(\.name))
+      .map { $0.trimmingCharacters(in: .whitespaces) }
+      .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
+    facts.openingVoice = Self.voice(of: pool.first, active: voices.first(where: \.active)?.name, isFilm: isFilm)
+    facts.subtitles = pool.contains { !$0.subtitles.isEmpty }
+    facts.subtitleFiles = Self.subtitles(pool.flatMap(\.subtitles))
+    // Only the episode's own files: Lampac's check measures the source's best file,
+    // not this episode (Filmix «- 2160p», this episode 480p).
+    facts.quality = pool.lazy.compactMap(Self.qualityLabel).first.map { $0 == "2160p" ? "4K" : $0 }
+    facts.seasons = seasons
+    facts.episodes = Set(files.compactMap(\.episode)).count
+    return facts
+  }
+
+  /// The film by its own name among what a search module (Rutube, VK Видео) found.
+  public func namedFilm(for target: LampacTarget) async -> LampacFile? {
+    guard case .movie(_, let files) = try? await service.page(balancer.url) else { return nil }
+    // `translate` is the video's own name; `title` is ours with it in brackets.
+    return files.first { file in
+      file.label.map { LampacTitleMatch.matches($0, titles: target.titles, year: target.year) } ?? false
+    }
+  }
+
+  public func offers(for title: TitleQuery, target: PlayTarget) async throws -> [Offer] {
+    guard let part = Self.part(of: title, target) else { return [] }
+    let facts = await facts(for: part)
+    let offer = Offer(provider: id, key: balancer.id, access: [.inApp],
+                      qualities: Set([facts.quality.flatMap(Self.quality)].compactMap { $0 }))
+    switch facts.state {
+    case .found: return [offer]
+    case .noAnswer: throw Failure.noAnswer
+    case .missing, .checking: return title.kind != .movie && target == .title && !facts.seasons.isEmpty ? [offer] : []
+    }
+  }
+
+  /// A voice on another page of the source is listed without its quality: only its page says it.
+  public func streams(for title: TitleQuery, target: PlayTarget) async throws -> [PlaybackStream] {
+    guard var part = Self.part(of: title, target) else { return [] }
+    var walk = await walk(to: part)
+    let wantsFirst = title.kind != .movie && target == .title
+    if wantsFirst, case .missing(let seasons) = walk, let first = seasons.first(where: { $0 > 0 }) ?? seasons.first {
+      part.season = first
+      walk = await self.walk(to: part)
+    }
+    switch walk {
+    case .noAnswer: throw Failure.noAnswer
+    case .missing: return []
+    case .found(let page, let voices, let files, _):
+      if wantsFirst {
+        guard let first = files.filter({ $0.episode != nil })
+          .min(by: { ($0.season ?? 0, $0.episode ?? 0) < ($1.season ?? 0, $1.episode ?? 0) }) else { return [] }
+        part.season = part.season ?? first.season ?? 1
+        part.episode = first.episode
+      }
+      return streams(voices: voices, files: files.filter(part.has), page: page, part: part)
+    }
+  }
+
+  private func streams(voices: [LampacLink], files: [LampacFile], page: URL, part: LampacTarget) -> [PlaybackStream] {
+    guard !files.isEmpty else { return [] }
+    let active = voices.first(where: \.active)?.name
+    var seen = Set<String?>()
+    var found: [PlaybackStream] = []
+    for file in files {
+      let voice = Self.voice(of: file, active: active, isFilm: part.episode == nil)
+      guard seen.insert(voice).inserted else { continue }
+      found.append(stream(Pick(page: page, season: part.season, episode: part.episode, voice: voice),
+                          quality: Self.qualityLabel(file), subtitles: Self.subtitles(file.subtitles)))
+    }
+    for other in voices where !other.active && seen.insert(other.name).inserted {
+      found.append(stream(Pick(page: other.url, season: part.season, episode: part.episode, voice: other.name)))
+    }
+    return found
+  }
+
+  // MARK: Playing it
+
+  public func playback(of stream: PlaybackStream) async throws -> PlaybackRequest {
+    guard stream.provider == id, let pick = try? JSONDecoder().decode(Pick.self, from: Data(stream.key.utf8))
+    else { throw Failure.notFound }
+    let part = LampacTarget(titles: [], year: 0, season: pick.season, episode: pick.episode)
+    let request = try await open(part, from: pick.page, voice: pick.voice)
+    // The page may have lost the voice since it was listed.
+    guard request.stream.voice?.id == pick.voice else { throw Failure.notFound }
+    return request
+  }
+
+  /// Walks to a stream: the closest match when the source isn't sure, the season, the
+  /// remembered voice when offered, then the film's or the episode's file.
+  public func playback(of target: LampacTarget) async throws -> PlaybackRequest {
+    try await open(target, from: balancer.url, voice: voice)
+  }
+
+  private func open(_ target: LampacTarget, from start: URL, voice wanted: String?) async throws -> PlaybackRequest {
+    var url = start
+    var switchedVoice = false
+    for _ in 0..<5 {
+      guard !Task.isCancelled, let page = try? await service.page(url) else { throw Failure.noAnswer }
+      switch page {
+      case .empty:
+        throw Failure.notFound
+      case .similar(let matches):
+        guard let match = LampacTitleMatch.pick(matches, titles: target.titles, year: target.year)
+        else { throw Failure.notFound }
+        url = match.url
+      case .seasons(_, let seasons):
+        guard let season = target.season, let next = seasons.first(where: { $0.number == season })
+        else { throw Failure.notFound }
+        url = next.url
+      case .movie(let voices, let files), .episodes(let voices, let files):
+        if !switchedVoice, let wanted, let other = voices.first(where: { !$0.active && $0.name == wanted }) {
+          switchedVoice = true
+          url = other.url
+          continue
+        }
+        let active = voices.first(where: \.active)?.name
+        let pool = files.filter(target.has)
+        // A voice row on a film's page names its voice in `label`.
+        let isWanted = { (file: LampacFile) in wanted != nil && (file.label == wanted || file.voiceName == wanted) }
+        var dash: PlaybackRequest?
+        for file in (pool.filter(isWanted) + pool.filter { !isWanted($0) }).prefix(3) {
+          guard !Task.isCancelled else { throw Failure.noAnswer }
+          let voice = Self.voice(of: file, active: active, isFilm: target.episode == nil)
+          let stream = stream(Pick(page: url, season: target.season, episode: target.episode, voice: voice),
+                              quality: Self.qualityLabel(file))
+          guard let request = await playback(of: file, as: stream) else { continue }
+          if request.url.pathExtension.lowercased() != "mpd" { return request }
+          dash = dash ?? request
+        }
+        guard let dash else { throw Failure.notFound }
+        return dash
+      }
+    }
+    throw Failure.notFound
+  }
+
+  /// A file found before (`namedFilm`).
+  public func playback(of file: LampacFile) async -> PlaybackRequest? {
+    await playback(of: file, as: stream(Pick(page: balancer.url, voice: file.label), quality: Self.qualityLabel(file)))
+  }
+
+  private func playback(of file: LampacFile, as stream: PlaybackStream) async -> PlaybackRequest? {
+    var options: [URL] = []
+    var subtitles = file.subtitles
+    var headers = file.headers
+    switch file.method {
+    case .link:
+      return nil
+    case .play:
+      options = file.qualities.map(\.url) + [file.url]
+    case .call:
+      if let resolved = try? await service.resolve(file), resolved.method == .play {
+        options = resolved.qualities.map(\.url) + [resolved.url]
+        subtitles = resolved.subtitles
+        headers = resolved.headers
+      }
+      if let stream = file.stream { options.append(stream) }
+    }
+    return Self.preferred(options).map {
+      PlaybackRequest(stream: stream, url: server.playable($0), headers: headers, subtitles: Self.subtitles(subtitles))
+    }
+  }
+
+  private func stream(_ pick: Pick, quality: String? = nil,
+                      subtitles: [PlaybackRequest.Subtitle] = []) -> PlaybackStream {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let key = (try? encoder.encode(pick)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    let target: PlayTarget = pick.episode.map { .episode(season: pick.season ?? 1, number: $0) } ?? .title
+    return PlaybackStream(provider: id, key: key, target: target, quality: quality.flatMap(Self.quality),
+                          voice: pick.voice.map { .init(id: $0, name: $0) }, subtitles: subtitles)
+  }
+
+  // MARK: Rules
+
+  private static func part(of title: TitleQuery, _ target: PlayTarget) -> LampacTarget? {
+    var part = LampacTarget(titles: title.names, year: title.year ?? 0)
+    switch target {
+    case .title: break
+    case .version: return nil
+    case .episode(let season, let number):
+      guard title.kind != .movie else { return nil }
+      part.season = season
+      part.episode = number
+    }
+    return part
+  }
+
+  private static func rowVoice(_ file: LampacFile, isFilm: Bool) -> String? {
+    isFilm ? (file.label ?? file.voiceName) : file.voiceName
+  }
+
+  /// The voice a file is in: a film's row says it, an episode's page is in one voice.
+  private static func voice(of file: LampacFile?, active: String?, isFilm: Bool) -> String? {
+    isFilm ? (file?.label ?? active) : (active ?? file?.voiceName)
+  }
+
+  private static func qualityLabel(_ file: LampacFile) -> String? {
+    file.maxQuality ?? file.qualities.first?.label
+  }
+
+  /// «2160p», «4K HDR», «1080p Ultra».
+  static func quality(_ label: String) -> Offer.Quality? {
+    if label.lowercased().contains("4k") { return .uhd }
+    switch LampacClient.firstNumber(in: label) ?? 0 {
+    case 2160...: return .uhd
+    case 1080...: return .fullHD
+    case 720...: return .hd
+    case 144...: return .sd
+    default: return nil
+    }
+  }
+
+  /// A higher quality may be DASH-only. Prefer a native rendition, keeping the manifest for an
+  /// explicit external handoff if no alternative exists.
+  static func preferred(_ options: [URL]) -> URL? {
+    let streams = options.filter { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host != nil }
+    return streams.first { $0.pathExtension.lowercased() != "mpd" } ?? streams.first
+  }
+
+  /// Signs-only files are left out: nothing in the shape says so, and one would pass for the
+  /// whole dialogue. Captions for the hard of hearing go last for the same reason: a plain
+  /// file of the language is met first.
+  static func subtitles(_ files: [LampacSubtitle]) -> [PlaybackRequest.Subtitle] {
+    var seen = Set<URL>()
+    return (files.filter { !$0.isCaptions } + files.filter(\.isCaptions)).compactMap { file in
+      guard !file.isForced, let language = file.language, seen.insert(file.url).inserted else { return nil }
+      return .init(url: file.url, language: language, label: file.label)
+    }
+  }
+}

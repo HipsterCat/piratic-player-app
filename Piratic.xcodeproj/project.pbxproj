@@ -292,6 +292,7 @@
 		E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */; };
 		E5C3A7201C1A1C1A1C1A000A /* ProviderSoap4me in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0009 /* ProviderSoap4me */; };
 		E5C3A7201C1A1C1A1C1A000C /* ProviderFilmix in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A000B /* ProviderFilmix */; };
+		E5C3A7201C1A1C1A1C1A000E /* ProviderLampac in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A000D /* ProviderLampac */; };
 		CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7032A6DD119004AFB3F /* KinoPubBackend */; };
 		CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7052A6DD119004AFB3F /* PiraticKit */; };
 		CC71E7082A6DD119004AFB3F /* PiraticLogging in Frameworks */ = {isa = PBXBuildFile; productRef = CC71E7072A6DD119004AFB3F /* PiraticLogging */; };
@@ -1026,6 +1027,7 @@
 				E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */,
 				E5C3A7201C1A1C1A1C1A000A /* ProviderSoap4me in Frameworks */,
 				E5C3A7201C1A1C1A1C1A000C /* ProviderFilmix in Frameworks */,
+				E5C3A7201C1A1C1A1C1A000E /* ProviderLampac in Frameworks */,
 				CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */,
 				CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */,
 				CC71E7082A6DD119004AFB3F /* PiraticLogging in Frameworks */,
@@ -2177,6 +2179,7 @@
 				E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */,
 				E5C3A7201C1A1C1A1C1A0009 /* ProviderSoap4me */,
 				E5C3A7201C1A1C1A1C1A000B /* ProviderFilmix */,
+				E5C3A7201C1A1C1A1C1A000D /* ProviderLampac */,
 				CC71E7032A6DD119004AFB3F /* KinoPubBackend */,
 				CC71E7052A6DD119004AFB3F /* PiraticKit */,
 				CC71E7072A6DD119004AFB3F /* PiraticLogging */,
@@ -3415,6 +3418,10 @@
 		E5C3A7201C1A1C1A1C1A000B /* ProviderFilmix */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ProviderFilmix;
+		};
+		E5C3A7201C1A1C1A1C1A000D /* ProviderLampac */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ProviderLampac;
 		};
 		CC71E7032A6DD119004AFB3F /* KinoPubBackend */ = {
 			isa = XCSwiftPackageProductDependency;

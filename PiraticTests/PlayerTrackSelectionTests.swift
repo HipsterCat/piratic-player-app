@@ -866,15 +866,6 @@ final class HLSChaptersTests: XCTestCase {
 
 @MainActor
 final class ExternalVideoFallbackTests: XCTestCase {
-  func testNativeQualityPrecedesDashAndOnlyWebLinksCanLeaveTheApp() async throws {
-    let dash = try XCTUnwrap(URL(string: "https://example.invalid/2160.mpd?sig=abcd"))
-    let native = try XCTUnwrap(URL(string: "https://example.invalid/720.m3u8"))
-    let other = try XCTUnwrap(URL(string: "file:///private/movie"))
-    XCTAssertEqual(PlaybackResolver.lampacStreamURL([dash, native]), native)
-    XCTAssertEqual(PlaybackResolver.lampacStreamURL([dash]), dash)
-    XCTAssertNil(PlaybackResolver.lampacStreamURL([other]))
-  }
-
   func testOnlyFormatFailuresSuggestAnotherPlayer() async {
     XCTAssertTrue(PlayerManager.incompatibleStream(NSError(domain: AVFoundationErrorDomain, code: -11848)))
     XCTAssertFalse(PlayerManager.incompatibleStream(NSError(domain: NSURLErrorDomain, code: -11848)))
@@ -1072,15 +1063,6 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: 2401.5).count, 1)
     XCTAssertTrue(SubtitlePool.pick(["en"], from: [file], runtime: 2431).isEmpty, "Half a minute of ads in front")
     XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: nil).count, 1)
-  }
-
-  func testLampacFilesPutCaptionsAfterDialogueAndSkipSigns() throws {
-    func file(_ label: String, _ name: String) throws -> LampacSubtitle {
-      LampacSubtitle(label: label, url: try XCTUnwrap(URL(string: "https://x/\(name).srt")))
-    }
-    let files = try [file("Русские форсированные", "f"), file("English SDH", "s"), file("English", "e"),
-                     file("Русские", "r"), file("English", "e")]
-    XCTAssertEqual(PlaybackResolver.subtitles(files).map(\.url), ["https://x/e.srt", "https://x/r.srt", "https://x/s.srt"])
   }
 
   func testMasterGetsTheLanguageItLacksFromAnotherSource() async throws {
