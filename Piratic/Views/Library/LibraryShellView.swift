@@ -615,10 +615,7 @@ enum LibrarySidebarStyle: Equatable {
     guard let font else { return UITableView.automaticDimension }
     var configuration = UIButton.Configuration.bordered()
     configuration.attributedTitle = AttributedString("A", attributes: AttributeContainer([.font: font]))
-    let button = ceil(UIButton(configuration: configuration).intrinsicContentSize.height)
-    let line = ceil(font.lineHeight)
-    // An even rest: the name and the count, centred apart, otherwise round to different points.
-    return (button - line).truncatingRemainder(dividingBy: 2) == 0 ? button : button + 1
+    return ceil(UIButton(configuration: configuration).intrinsicContentSize.height)
   }
 }
 
