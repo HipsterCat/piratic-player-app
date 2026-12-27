@@ -8,6 +8,7 @@
 
 import SwiftUI
 import KinoPubBackend
+import PiraticMedia
 
 #if DEBUG
 

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import KinoPubBackend
+import PiraticMedia
 
 struct TraktRepliesServiceTests {
   @Test func readsReplyPagesWithTraktHeaders() async throws {

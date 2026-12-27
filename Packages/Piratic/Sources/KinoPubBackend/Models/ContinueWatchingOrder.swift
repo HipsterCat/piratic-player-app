@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import PiraticMedia
 
 /// Ordering rules for the home screen's "continue watching" row.
 ///

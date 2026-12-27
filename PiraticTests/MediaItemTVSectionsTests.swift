@@ -18,6 +18,7 @@
 
 #if os(tvOS)
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 import SwiftUI
 import UIKit

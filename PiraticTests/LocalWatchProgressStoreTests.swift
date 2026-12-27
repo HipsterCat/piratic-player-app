@@ -10,6 +10,7 @@
 import XCTest
 import SwiftData
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 @testable import Piratic
 

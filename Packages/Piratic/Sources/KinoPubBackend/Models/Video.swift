@@ -1,4 +1,5 @@
 import Foundation
+import PiraticMedia
 
 public struct Video: Codable, Hashable, Sendable {
   public let id: Int

@@ -5,6 +5,7 @@
 
 import SwiftUI
 import KinoPubBackend
+import PiraticMedia
 
 /// Renders `MediaCapabilityBadges` as compact system-looking capsules.
 public struct MediaCapabilityBadgesView: View {
