@@ -177,7 +177,8 @@ final class TVDetailPageUITests: XCTestCase {
     try shoot("versions-1-sheet")
   }
 
-  /// Select on the synopsis opens the info card: «Информация», over the hero.
+  /// Select on the synopsis opens the info card over the hero, headed by the film's name alone:
+  /// no «Информация» over it (the section of that name further down stays).
   func testFilmSynopsisOpensInfoCard() throws {
     launch("film")
     try waitForFocus(on: "play", timeout: 20, "info-open")
@@ -187,8 +188,9 @@ final class TVDetailPageUITests: XCTestCase {
       .firstMatch
     XCTAssertTrue(plot.waitForExistence(timeout: 3), "Up from Play did not land on the synopsis: \(focusedDescription)")
     XCUIRemote.shared.press(.select)
-    let information = app.staticTexts["Информация"]
-    XCTAssertTrue(information.waitForExistence(timeout: 5), "info card did not appear")
+    let information = app.staticTexts.matching(NSPredicate(format: "label == %@", "Информация"))
+    XCTAssertTrue(information.firstMatch.waitForExistence(timeout: 5), "info card did not appear")
+    XCTAssertEqual(information.count, 1, "«Информация» heads the card as well as its section")
     Thread.sleep(forTimeInterval: 0.6)
     try shoot("info-1-sheet")
   }

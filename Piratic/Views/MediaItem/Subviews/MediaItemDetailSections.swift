@@ -7041,7 +7041,8 @@ struct MediaItemPlotView: View {
         .padding(.horizontal, -Self.focusInsetH)
         .padding(.vertical, -Self.focusInsetV)
         .accessibilityIdentifier("hero.plot")
-        .infoPopup(popupTitle, subtitle: popupBarSubtitle, isPresented: $isPresented) {
+        .infoPopup(popupTitle, subtitle: popupBarSubtitle, isPresented: $isPresented,
+                   contentHasHeading: summary != nil) {
           popupContent
         }
         .onChange(of: isPresented) { _, presented in
@@ -7089,6 +7090,7 @@ struct MediaItemPlotView: View {
   }
 
   /// «Информация» in the bar and the title's name large in the body (Sasha, 2026-11-29);
+  /// tvOS has no bar and shows only the name (Sasha, 2026-12-27);
   /// the name in the bar when there is only the plot to show.
   private var popupTitle: Text {
     summary == nil ? Text(title) : Text("Information")

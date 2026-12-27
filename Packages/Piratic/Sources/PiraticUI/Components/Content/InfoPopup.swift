@@ -215,6 +215,9 @@ public struct InfoPopupView<Content: View>: View {
   /// grey behind the whole sheet (Sasha 2026-12-20, «Где смотреть»: «мб даже фон другой у
   /// попапа»). The Mac panel keeps the window colour, as System Settings does.
   let grouped: Bool
+  /// The content opens with its own heading (a title's name), so tvOS, whose panel has no
+  /// bar, draws no `title` over it: both came out the same size (Sasha, 2026-12-27).
+  let contentHasHeading: Bool
   let content: () -> Content
 #if os(iOS) || os(visionOS)
   private let showsToolbarTitle: Bool
@@ -247,9 +250,11 @@ public struct InfoPopupView<Content: View>: View {
     menu: AnyView? = nil,
     pageLink: InfoPopupPageLink? = nil,
     grouped: Bool = false,
+    contentHasHeading: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) {
     self.menu = menu
+    self.contentHasHeading = contentHasHeading
     self.pageLink = pageLink
     self.grouped = grouped
     self.title = title
@@ -719,7 +724,7 @@ public struct InfoPopupView<Content: View>: View {
   private var text: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
 #if os(tvOS)
-      if header == nil {
+      if header == nil, !contentHasHeading {
       VStack(alignment: .leading, spacing: 8) {
         title
           .font(InfoPopupMetrics.titleFont)
@@ -869,11 +874,12 @@ public extension View {
     isPresented: Binding<Bool>,
     onDismiss: (() -> Void)? = nil,
     header: AnyView? = nil,
+    contentHasHeading: Bool = false,
     @ViewBuilder content: @escaping () -> Content
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               header: header, refreshKey: 0,
+                               header: header, contentHasHeading: contentHasHeading, refreshKey: 0,
                                popupContent: content))
   }
 
@@ -951,6 +957,8 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   var menu: AnyView? = nil
   /// A grouped form's background (`InfoPopupView.grouped`).
   var grouped = false
+  /// `InfoPopupView.contentHasHeading`.
+  var contentHasHeading = false
   /// What the content is drawn from, when it changes while the popup is up (an episode's
   /// MyShows score and frames arrive late). The Mac's page-hosted panel holds a copy of
   /// the view; a new key hands it a fresh one. Sheets and covers read the content live.
@@ -1027,6 +1035,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
                   header: header,
                   menu: menu,
                   grouped: grouped,
+                  contentHasHeading: contentHasHeading,
                   content: popupContent)
       .pageColorScheme()
   }
