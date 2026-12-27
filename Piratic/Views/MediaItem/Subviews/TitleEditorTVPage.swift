@@ -155,8 +155,8 @@ struct TitleEditorTVPage: View {
         guard chip == Chip.source, case .image(let kind) = model.section else { return }
         model.pictures.setSourceFilter(option == Chip.allSources ? nil : option, for: kind)
       },
-      onRetry: retry,
       tileMenuProvider: { menu(for: $0) },
+      onRetry: retry,
       prefersFirstPosterFocus: true,
       returnsToTopOnMenu: true,
       onMenuAtTop: { sidebarFocused = true },
@@ -265,7 +265,7 @@ struct TitleEditorTVPage: View {
     }
     var tile = self.tile(id: Self.slotPrefix + slot.id, title: state.title, detail: state.detail, kind: slot.kind,
                          picture: picture, symbol: symbol)
-    tile.heading = slot.heading
+    tile.heading = model.section == .overview ? slot.name : slot.heading
     return tile
   }
 

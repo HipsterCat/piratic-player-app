@@ -142,8 +142,10 @@ struct TitleImagesPane: View {
         } else {
           TitleImageFlow(kind: kind) {
             ForEach(stacks) { stack in
+              // The Russian ones come first and need no heading (Sasha 2026-12-27).
+              let isNamed = stack.id != stacks.first?.id || stack.language != "ru"
               ForEach(stack.files) { file in
-                fileTile(file, in: stack, heading: file.id == stack.files.first?.id ? stack.title : nil)
+                fileTile(file, in: stack, heading: isNamed && file.id == stack.files.first?.id ? stack.title : nil)
               }
             }
           }
@@ -229,7 +231,7 @@ struct TitleImageOverview: View {
   }
 
   private func tile(_ slot: TitleImageSlot) -> some View {
-    TitleImageSlotTile(model: model, slot: slot, large: slot == .backdrop) { onOpen(slot.kind) }
+    TitleImageSlotTile(model: model, slot: slot, isInOverview: true) { onOpen(slot.kind) }
   }
 }
 
@@ -238,7 +240,8 @@ struct TitleImageOverview: View {
 private struct TitleImageSlotTile: View {
   let model: TitleImagePickerModel
   let slot: TitleImageSlot
-  var large = false
+  /// Among other kinds: it says what it is, and the backdrop is as wide as the content.
+  var isInOverview = false
   let action: () -> Void
 
   var body: some View {
@@ -246,9 +249,9 @@ private struct TitleImageSlotTile: View {
     Button {
       if state.file != nil { action() } else if case .empty = state { model.askLink(for: slot) }
     } label: {
-      TitleImageTile(kind: slot.kind, previewURL: state.file?.previewURL(kind: slot.kind, large: large),
+      TitleImageTile(kind: slot.kind, previewURL: state.file?.previewURL(kind: slot.kind, large: isInOverview && slot == .backdrop),
                      isSelected: false,
-                     heading: slot.heading,
+                     heading: isInOverview ? slot.name : slot.heading,
                      originalURL: state.file.flatMap { URL(string: $0.url) },
                      languageMark: state.file.map {
                        model.languageMark(for: $0, kind: slot.kind, language: slot.language.rawValue)

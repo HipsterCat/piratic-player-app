@@ -133,7 +133,7 @@ final class TitleEditorTests: XCTestCase {
   }
 
   func testIDsKeptForMatchingStandApart() throws {
-    let groups = TitleImagePickerPreviewData.ids.groups
+    let groups = TitleImagePickerPreviewData.ids.sections
     let base = try XCTUnwrap(groups.first { $0.id == "base" })
     let reference = try XCTUnwrap(groups.first { $0.id == TitleIDsModel.referenceGroup })
     XCTAssertFalse(base.rows.contains { $0.key == "wikidata" })

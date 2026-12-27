@@ -709,7 +709,10 @@ final class TitleIDsModel {
       }
     }
     if let base = groups.firstIndex(where: { $0.id == "base" }) {
-      let rows = groups[base].rows
+      // The fixed groups do not name them all: the ids say which more there are.
+      let known = Set(groups.flatMap(\.rows).map(\.key))
+      let rows = groups[base].rows + loaded.ids.keys.filter { Self.reference.contains($0) && !known.contains($0) }.sorted()
+        .map { Namespace(key: $0, title: $0.capitalized, prompt: "") }
       groups[base] = Group(id: "base", title: nil, rows: [Self.kinopubRow] + rows.filter { !Self.reference.contains($0.key) })
       let reference = rows.filter { Self.reference.contains($0.key) }
       if !reference.isEmpty {
