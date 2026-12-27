@@ -688,7 +688,8 @@ final class SectionStateTests: XCTestCase {
     let began = ContinuousClock.now
     let seen = try await videosPlaces(990_080, videos: [], delay: 20, until: .assumed)
     XCTAssertEqual(seen, [.unknown, .assumed])
-    XCTAssertLessThan(ContinuousClock.now - began, .seconds(3))
+    // Far short of the answer's 20 s, and room for a CI Mac that took 3.8 s.
+    XCTAssertLessThan(ContinuousClock.now - began, .seconds(10))
   }
 
   /// A late answer turns the held place into the rail's, or closes it. Late by far: a busy
