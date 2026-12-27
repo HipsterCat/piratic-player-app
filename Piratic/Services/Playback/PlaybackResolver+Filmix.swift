@@ -3,11 +3,13 @@
 //  Piratic
 //
 
+import CoreModels
 import Foundation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderFilmix
 
 /// Filmix: found by the worker's strict match, played with the viewer's token.
 extension PlaybackResolver {
@@ -113,8 +115,12 @@ extension PlaybackResolver {
   /// first (Filmix lists Ukrainian ones beside them).
   func filmixFiles(season: Int? = nil, episode: Int? = nil) -> [FilmixFile] {
     guard let post = filmixPost else { return [] }
-    let files = if let season, let episode { post.files(season: season, episode: episode) } else { post.movie }
-    return files.filter { !$0.isUkrainian } + files.filter(\.isUkrainian)
+    return post.voices(of: Self.filmixEpisode(season: season, episode: episode))
+  }
+
+  private static func filmixEpisode(season: Int?, episode: Int?) -> FilmixProvider.Video.Episode? {
+    guard let season, let episode else { return nil }
+    return .init(season: season, number: episode)
   }
 
   /// The episode a series' Filmix row opens: the one Кинопаб's Play would; without Кинопаб the
@@ -174,9 +180,8 @@ extension PlaybackResolver {
   /// the quality it opens in for this viewer: the file's best within what the account plays.
   /// Nil when every file starts above that.
   func filmixOpening(season: Int? = nil, episode: Int? = nil) -> (file: FilmixFile, quality: Int)? {
-    Self.filmixOpening(of: filmixFiles(season: season, episode: episode), limit: FilmixAccount.shared.qualityLimit,
-                       voice: VersionSourceMemory.voice(for: titleID)
-                         ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey))
+    filmixFiles(season: season, episode: episode)
+      .opening(upTo: FilmixAccount.shared.qualityLimit, voice: filmixVoice)
   }
 
   /// The same for «Где смотреть»'s row.
@@ -185,10 +190,9 @@ extension PlaybackResolver {
     return filmixOpening(season: next?.season, episode: next?.episode)
   }
 
-  nonisolated static func filmixOpening(of files: [FilmixFile], limit: Int,
-                                        voice: String?) -> (file: FilmixFile, quality: Int)? {
-    let playable = files.compactMap { file in file.best(upTo: limit).map { (file: file, quality: $0) } }
-    return playable.first { FilmixFile.voiceKey($0.file.translation) == voice } ?? playable.first
+  /// The voice remembered for the title, else the last one picked, as `FilmixFile.voiceKey`.
+  private var filmixVoice: String? {
+    VersionSourceMemory.voice(for: titleID) ?? UserDefaults.standard.string(forKey: Self.filmixVoiceKey)
   }
 
   /// What one `filmixPlay` call gave: the video, or why not (nil: the generic «не отдал»).
@@ -202,63 +206,37 @@ extension PlaybackResolver {
   /// without one, the remembered voice, else Filmix's first Russian one. Links are asked
   /// again here: Filmix issues them per request. Quality: the best this account plays (480p
   /// without an account, 720 with one, all with PRO).
-  ///
-  /// The file is checked before the player gets it: Filmix's CDN answers 429 for a file it
-  /// limits for this address (per file, not per host: on one host some voices answer 206,
-  /// others 429 for up to 10 h), which AVPlayer only shows as a timeout. Without a picked
-  /// voice the next voice is tried (at most four checks), only on 429: a check that merely
-  /// failed (no answer, another status) doesn't veto the file, which goes to the player as
-  /// before.
   func filmixPlay(season: Int? = nil, episode: Int? = nil, translation: String? = nil) async -> FilmixPlayOutcome {
     guard let id = filmixPost?.id else { return FilmixPlayOutcome() }
-    let defaults = UserDefaults.standard
-    if let translation {
-      let key = FilmixFile.voiceKey(translation)
-      VersionSourceMemory.recordVoice(key, for: titleID)
-      defaults.set(key, forKey: Self.filmixVoiceKey)
+    let picked = translation.map(FilmixFile.voiceKey)
+    if let picked {
+      VersionSourceMemory.recordVoice(picked, for: titleID)
+      UserDefaults.standard.set(picked, forKey: Self.filmixVoiceKey)
     }
-    // The limit that goes with the token the links are asked with (a sign-in may finish meanwhile).
-    let limit = FilmixAccount.shared.qualityLimit
-    guard let fresh = try? await FilmixClient.post(id: id, token: FilmixAccount.storedToken,
-                                                   deviceID: FilmixAccount.deviceID) else { return FilmixPlayOutcome() }
+    // The limit goes with the token the links are asked with (a sign-in may finish meanwhile).
+    let account = FilmixProvider.Account(token: FilmixAccount.storedToken, deviceID: FilmixAccount.deviceID,
+                                         qualityLimit: FilmixAccount.shared.qualityLimit)
+    let provider = FilmixProvider(account: account, voice: filmixVoice)
+    guard let fresh = try? await provider.post(page: id) else { return FilmixPlayOutcome() }
     filmixPost = fresh
-    // Only files this account may play: above the limit Filmix serves a placeholder.
-    let files = filmixFiles(season: season, episode: episode).filter { $0.best(upTo: limit) != nil }
-    let wanted = translation.map(FilmixFile.voiceKey)
-      ?? VersionSourceMemory.voice(for: titleID)
-      ?? defaults.string(forKey: Self.filmixVoiceKey)
-    guard let first = files.first(where: { FilmixFile.voiceKey($0.translation) == wanted }) ?? files.first else {
+    let request: PlaybackRequest
+    do {
+      let video = FilmixProvider.Video(page: id, episode: Self.filmixEpisode(season: season, episode: episode), voice: picked)
+      request = try await provider.playback(of: video, in: fresh)
+    } catch FilmixProvider.Failure.rateLimited(let retryAfter) {
+      return FilmixPlayOutcome(failure: Self.filmixRateLimitedText(retryAfter: retryAfter))
+    } catch {
       return FilmixPlayOutcome()
     }
-    func video(_ file: FilmixFile, _ url: URL) -> ExternalVideo {
-      FilmixPageMemory.record(id, for: titleID)
-      let name = episode == nil ? "Filmix · \(file.displayName)" : file.displayName
-      return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: name,
-                                   streamURL: url, userAgent: nil,
-                                   sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(FilmixFile.voiceKey(file.translation))",
-                                   isHLS: false, pageURL: fresh.pageURL),
-                     season: season, episode: episode)
-    }
-    // A picked voice is played or reported, never swapped for another.
-    let candidates = translation != nil ? [first] : [first] + files.filter { $0 != first }
-    var limited = false
-    var retryAfter: TimeInterval?
-    var checks = 0
-    for file in candidates where checks < 4 {
-      guard let quality = file.best(upTo: limit), let url = file.url(quality: quality) else { continue }
-      checks += 1
-      switch await FilmixClient.check(url) {
-      case .ok:
-        return FilmixPlayOutcome(video: video(file, url))
-      case let .rateLimited(seconds):
-        limited = true
-        if let seconds, seconds > 0, seconds <= 7 * 86_400 { retryAfter = min(retryAfter ?? seconds, seconds) }
-      case .failed:
-        // No verdict: the player gets the file, as before the check.
-        return FilmixPlayOutcome(video: video(file, url))
-      }
-    }
-    return FilmixPlayOutcome(failure: limited ? Self.filmixRateLimitedText(retryAfter: retryAfter) : nil)
+    FilmixPageMemory.record(id, for: titleID)
+    let voice = request.stream.voice
+    let voiceName = voice?.name ?? ""
+    return FilmixPlayOutcome(video: asTitle(
+      ExternalVideo(titleID: titleID, titleName: titleName, name: episode == nil ? "Filmix · \(voiceName)" : voiceName,
+                    streamURL: request.url, userAgent: nil,
+                    sourceKey: "filmix-\(id)-\(season ?? 0)-\(episode ?? 0)-\(voice?.id ?? "")",
+                    isHLS: false, pageURL: fresh.pageURL),
+      season: season, episode: episode))
   }
 
   static func filmixRateLimitedText(retryAfter: TimeInterval?) -> String {

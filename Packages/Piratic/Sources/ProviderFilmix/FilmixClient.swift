@@ -1,6 +1,6 @@
 //
 //  FilmixClient.swift
-//  PiraticMetadata
+//  ProviderFilmix
 //
 //  Filmix as a playback source, played with the viewer's own sign-in (Sasha 2026-12-08:
 //  «и то и другое»). Filmix's Android app API (`http://filmixapp.cyou/api/v2`, plain http:
@@ -346,9 +346,4 @@ public extension FilmixFile {
       .replacingOccurrences(of: #"\b(\d{3,4}p?|4k|uhd|sdr|hdr10?\+?|ad)\b"#, with: "", options: .regularExpression)
       .filter { $0.isLetter }
   }
-}
-
-public extension MediaIdentity {
-  /// What decides which Filmix entry a title is.
-  var filmixKey: String { "\(kinopubId)|\(imdb ?? "")|\(title)|\(originalTitle)|\(year)|\(isSeries)|\(runtimeMinutes ?? 0)" }
 }

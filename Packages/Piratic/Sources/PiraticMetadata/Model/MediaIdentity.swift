@@ -159,3 +159,8 @@ public struct MediaIdentity: Hashable, Sendable {
     )
   }
 }
+
+public extension MediaIdentity {
+  /// What decides which entry of a source without shared ids (Filmix) a title is.
+  var filmixKey: String { "\(kinopubId)|\(imdb ?? "")|\(title)|\(originalTitle)|\(year)|\(isSeries)|\(runtimeMinutes ?? 0)" }
+}

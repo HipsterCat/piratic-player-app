@@ -19,6 +19,7 @@ import Observation
 import OSLog
 import PiraticLogging
 import PiraticMetadata
+import ProviderFilmix
 import ProviderSoap4me
 
 // MARK: - Shared session

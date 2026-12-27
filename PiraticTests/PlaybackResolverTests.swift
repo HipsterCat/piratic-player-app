@@ -2,6 +2,7 @@ import CoreMediaServers
 @testable import KinoPubBackend
 @testable import PiraticMetadata
 import PiraticUI
+import ProviderFilmix
 import XCTest
 @testable import Piratic
 

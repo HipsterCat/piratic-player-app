@@ -6,7 +6,7 @@
 //
 
 import XCTest
-@testable import PiraticMetadata
+@testable import ProviderFilmix
 
 final class FilmixClientTests: XCTestCase {
   func testFilmVoicesAndQualities() throws {
