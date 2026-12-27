@@ -9,6 +9,7 @@ import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderFilmix
 
 /// **What `PlaybackResolver` knows a title by**: its ids, names and official episodes. The
 /// title page is one (`MediaItemModel`); a card's Play, which has no page, is the other

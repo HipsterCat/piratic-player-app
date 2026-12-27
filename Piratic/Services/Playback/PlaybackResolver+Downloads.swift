@@ -7,6 +7,7 @@ import Foundation
 import KinoPubBackend
 import PiraticMetadata
 import PiraticUI
+import ProviderFilmix
 
 /// What of a title can be kept on the device, from which source, and the kept copy.
 extension PlaybackResolver {

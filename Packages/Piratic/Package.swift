@@ -10,8 +10,8 @@ import PackageDescription
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many), ProviderJellyfin, ProviderPlex,
-///              ProviderSoap4me, ProviderAddon, Trackers, Integrations (the services of
-///              Settings, a file each)
+///              ProviderSoap4me, ProviderFilmix, ProviderAddon, Trackers, Integrations (the
+///              services of Settings, a file each)
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -35,6 +35,7 @@ let package = Package(
     .library(name: "ProviderPlex", targets: ["ProviderPlex"]),
     .library(name: "ProviderAddon", targets: ["ProviderAddon"]),
     .library(name: "ProviderSoap4me", targets: ["ProviderSoap4me"]),
+    .library(name: "ProviderFilmix", targets: ["ProviderFilmix"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "FeatureLiveTVCore", targets: ["FeatureLiveTVCore"]),
@@ -105,6 +106,9 @@ let package = Package(
 
     .target(name: "ProviderSoap4me", dependencies: ["CoreModels", "PiraticMedia", "PiraticMetadata"]),
     .testTarget(name: "ProviderSoap4meTests", dependencies: ["CoreModels", "PiraticMedia", "PiraticMetadata", "ProviderSoap4me"]),
+
+    .target(name: "ProviderFilmix", dependencies: ["CoreModels", "PiraticMedia"]),
+    .testTarget(name: "ProviderFilmixTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderFilmix"]),
 
     .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderPlexTests", dependencies: ["CoreMediaServers", "ProviderPlex"]),
