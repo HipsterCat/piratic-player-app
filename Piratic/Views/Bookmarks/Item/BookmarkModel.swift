@@ -41,6 +41,8 @@ class BookmarkModel: ObservableObject {
     self.bookmark = bookmark
     self.errorHandler = errorHandler
     assembleItems()
+    WorkerTitles.followLateNames(in: self, \.serverItems)
+      .store(in: &bag)
     LocalBookmarkStore.shared.$records.dropFirst().map { _ in }
       .merge(with: BookmarkFoldersStore.shared.$folders.dropFirst().map { _ in })
       .receive(on: RunLoop.main)

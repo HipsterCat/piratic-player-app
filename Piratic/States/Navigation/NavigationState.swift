@@ -210,6 +210,7 @@ final class NavigationState {
     case "search": selectedTab = .search
     case "catalog": selectedTab = .catalog
     case "series": selectedTab = .series
+    case "movies": selectedTab = .movies
     case "library": selectedTab = .library
     case "watching": selectedTab = .watchlist
     case "tv": selectedTab = .tv

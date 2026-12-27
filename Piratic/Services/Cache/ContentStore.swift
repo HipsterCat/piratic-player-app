@@ -104,17 +104,17 @@ final class ContentStore {
     switch entry {
     case .title(let ref):
       guard let record = records.record(for: ref) else { return nil }
-      let card = MediaCard(ref: ref,
-                           entity: record.entity,
-                           state: record.reported,
-                           kinopubWideSpecified: record.kinopubWideSpecified)
+      let card = WorkerTitles.known(MediaCard(ref: ref,
+                                              entity: record.entity,
+                                              state: record.reported,
+                                              kinopubWideSpecified: record.kinopubWideSpecified))
       // The same two steps a cached card took: the payload's card, then today's state
       // over it (the card's builder does not fill watched or progress).
       guard let viewer else { return Self.applyingSubscriptionChrome(card) }
       return Self.applyingSubscriptionChrome(
         card.withViewerState(viewer.state(for: ref, reported: record.reported)))
     case .card(let storedCard):
-      let card = Self.withKnownArtworkIDs(storedCard)
+      let card = WorkerTitles.known(Self.withKnownArtworkIDs(storedCard))
       guard let viewer, !card.opensCollection, card.ref.kind == .title else {
         return Self.applyingSubscriptionChrome(card)
       }
@@ -291,7 +291,9 @@ final class ContentStore {
   /// title is not kept: the store holds what the rows and the viewer's lists refer to.
   func refreshRecord(with item: MediaItem) {
     guard records.record(for: item.titleRef) != nil || savedRefs().contains(item.titleRef) else { return }
+    let before = records.facts(for: item.titleRef)?.title
     records.ingest(item)
+    if records.facts(for: item.titleRef)?.title != before { SavedTitles.renamed() }
     save()
   }
 

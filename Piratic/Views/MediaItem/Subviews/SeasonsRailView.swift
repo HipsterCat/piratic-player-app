@@ -1156,7 +1156,8 @@ struct SeasonsRailView: View {
       if isWholePage { episodesPage } else { seasonRail }
     }
     .infoPopup(Text(episodeInfoTitle),
-               isPresented: $showsEpisodeInfo, header: infoHeader, refreshKey: infoPopupKey) {
+               isPresented: $showsEpisodeInfo, contentHasHeading: true, contentHasStops: true,
+               refreshKey: infoPopupKey) {
       infoPopupBody
     }
     .task(id: rail.episodeInfoRequest) { answerEpisodeInfoRequest() }
@@ -1869,7 +1870,10 @@ struct SeasonsRailView: View {
     return tabs.contains(infoTab) ? infoTab : (tabs.last ?? .episode)
   }
 
-  /// The segmented control of Library › «Недосмотрено», centred in the bar.
+#if !os(tvOS)
+  /// The segmented control of Library › «Недосмотрено», centred in the bar. Not on tvOS: the
+  /// popup shows what was opened, an episode's with the series' plot at its end; a season is
+  /// in its card's menu (Sasha, 2026-12-27: «на твос избавляемся от этого»).
   private var infoHeader: AnyView? {
     let tabs = infoTabs
     guard tabs.count > 1 else { return nil }
@@ -1885,7 +1889,6 @@ struct SeasonsRailView: View {
     )
   }
 
-#if !os(tvOS)
   /// The bar's «…»: the shown tab's pages elsewhere — the episode on TMDB, IMDb, TVmaze,
   /// Trakt, MyShows, else its season's or the series' (Sasha 2026-12-15). Only what the page
   /// already holds: nothing is fetched for it. The «…» stays in the bar on every tab, its
@@ -2027,7 +2030,7 @@ struct SeasonsRailView: View {
       }
     case .episode:
       if let content = currentEpisodeInfo {
-        EpisodeInfoPopupContent(content: content, onWhereToWatch: whereToWatchAction(content),
+        EpisodeInfoPopupContent(content: content, series: seriesInfo, onWhereToWatch: whereToWatchAction(content),
                                 onToggleWatched: watchedAction(content))
       }
     }
@@ -4917,6 +4920,8 @@ struct EpisodePlaybackBadges: Equatable {
 /// subtitles and picture (Sasha, 2026-11-29).
 struct EpisodeInfoPopupContent: View {
   let content: EpisodeInfoContent
+  /// Its plot stands before the comments on tvOS, which has no «Сериал» tab.
+  var series: SeriesInfoPopupContent.Model? = nil
   /// Opens the episode's «Где смотреть». Nil: no button.
   var onWhereToWatch: (() -> Void)? = nil
   /// Marks the episode watched, or takes the mark off. Nil: no check.
@@ -4924,14 +4929,17 @@ struct EpisodeInfoPopupContent: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-      InfoPopupHeading(title: content.name ?? content.numberLine,
-                       subtitle: numbersLine)
+      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+        InfoPopupHeading(title: content.name ?? content.numberLine,
+                         subtitle: numbersLine)
 
-      if let synopsis = content.synopsis {
-        InfoPopupDescription(text: synopsis, source: content.synopsisSource)
+        if let synopsis = content.synopsis {
+          InfoPopupDescription(text: synopsis, source: content.synopsisSource)
+        }
+
+        scoresAndBadges
       }
-
-      scoresAndBadges
+      .infoPopupStop()
 
 #if !os(tvOS)
       if onWhereToWatch != nil || onToggleWatched != nil {
@@ -4947,9 +4955,11 @@ struct EpisodeInfoPopupContent: View {
                            .compactMap { $0 }.joined(separator: " · "))
       }
 
+#if !os(tvOS)
       if let comments = EpisodeComments(myShows: content.myShows, soap4me: content.soap4me) {
         comments
       }
+#endif
 
       if !content.audioLines.isEmpty {
         InfoPopupSection(Text("Audio")) {
@@ -4958,6 +4968,7 @@ struct EpisodeInfoPopupContent: View {
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
         }
+        .infoPopupStop()
       }
 
       if !content.subtitleNames.isEmpty {
@@ -4967,6 +4978,7 @@ struct EpisodeInfoPopupContent: View {
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
         }
+        .infoPopupStop()
       }
 
       if !content.qualityLines.isEmpty {
@@ -4976,7 +4988,23 @@ struct EpisodeInfoPopupContent: View {
             .foregroundStyle(Color.Piratic.text)
             .fixedSize(horizontal: false, vertical: true)
         }
+        .infoPopupStop()
       }
+
+#if os(tvOS)
+      // The hero opens this popup while it shows the episode's words: the series' own are here.
+      if let series, !series.plot.isEmpty {
+        InfoPopupSection(Text("MediaItem_InfoTabSeries")) {
+          InfoPopupDescription(text: series.plot, source: series.source)
+        }
+        .infoPopupStop()
+      }
+      // Last: every comment is here, a popular episode has a hundred, and nothing under them
+      // could be reached with the remote.
+      if let comments = EpisodeComments(myShows: content.myShows, soap4me: content.soap4me) {
+        comments
+      }
+#endif
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
@@ -5165,36 +5193,39 @@ struct SeasonInfoPopupContent: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
-      InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
-      if info.scores.hasDisplayableScore {
-        VStack(alignment: .leading, spacing: 4) {
-          // Four scores with their counts can be wider than the sheet, and a wider row pushed
-          // the whole tab's inset in: the counts go first, then the row is cut at the edge.
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: MediaItemHeroView.metaSpacing) {
-              OverallScoreLabel(scores: info.scores)
-              MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+      VStack(alignment: .leading, spacing: InfoPopupMetrics.contentSpacing) {
+        InfoPopupHeading(title: info.title, subtitle: SeasonsRailView.detailsSubtitle(info))
+        if info.scores.hasDisplayableScore {
+          VStack(alignment: .leading, spacing: 4) {
+            // Four scores with their counts can be wider than the sheet, and a wider row pushed
+            // the whole tab's inset in: the counts go first, then the row is cut at the edge.
+            ViewThatFits(in: .horizontal) {
+              HStack(spacing: MediaItemHeroView.metaSpacing) {
+                OverallScoreLabel(scores: info.scores)
+                MediaScoresView(info.scores, showsVotes: true, phoneLine: true, phoneLineAllCounts: true)
+              }
+              HStack(spacing: MediaItemHeroView.metaSpacing) {
+                OverallScoreLabel(scores: info.scores)
+                MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
+              }
             }
-            HStack(spacing: MediaItemHeroView.metaSpacing) {
-              OverallScoreLabel(scores: info.scores)
-              MediaScoresView(info.scores, showsVotes: false, phoneLine: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipped()
+            if info.scores.imdb != nil {
+              Text("MediaItem_SeasonIMDbByEpisodes")
+                .font(.caption)
+                .foregroundStyle(Color.Piratic.subtitle)
             }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .clipped()
-          if info.scores.imdb != nil {
-            Text("MediaItem_SeasonIMDbByEpisodes")
-              .font(.caption)
-              .foregroundStyle(Color.Piratic.subtitle)
           }
         }
-      }
 #if !os(tvOS)
-      if let onRate { InfoRateButton(score: ownScore, action: onRate) }
+        if let onRate { InfoRateButton(score: ownScore, action: onRate) }
 #endif
-      if let overview = info.overview ?? info.details?.overview {
-        InfoPopupDescription(text: overview, source: "TMDB")
+        if let overview = info.overview ?? info.details?.overview {
+          InfoPopupDescription(text: overview, source: "TMDB")
+        }
       }
+      .infoPopupStop()
       if !info.posters.isEmpty {
         EpisodeFramesRow(stills: info.posters, title: info.title, subtitle: "TMDB", aspect: .poster)
       }
@@ -5205,17 +5236,25 @@ struct SeasonInfoPopupContent: View {
             InfoPopupFact(Text(verbatim: fact.label), value: fact.value)
           }
         }
+        .infoPopupStop()
       }
       if let company {
         company
       } else if let details = info.details {
         SeasonPeopleText(details: details)
+          .infoPopupStop()
       }
       if !info.episodeLines.isEmpty {
         InfoPopupSection(Text("Episodes")) {
           VStack(alignment: .leading, spacing: 8) {
-            ForEach(info.episodeLines) { line in
-              row(line)
+            // A few rows to a stop on tvOS: a long season is taller than the popup.
+            ForEach(Array(stride(from: 0, to: info.episodeLines.count, by: Self.linesPerStop)), id: \.self) { start in
+              VStack(alignment: .leading, spacing: 8) {
+                ForEach(info.episodeLines.dropFirst(start).prefix(Self.linesPerStop)) { line in
+                  row(line)
+                }
+              }
+              .infoPopupStop()
             }
           }
         }
@@ -5223,6 +5262,8 @@ struct SeasonInfoPopupContent: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
+
+  private static let linesPerStop = 6
 
   typealias Fact = (label: String, value: String)
 
@@ -5327,7 +5368,7 @@ struct SeasonEpisodeLine: Equatable, Identifiable {
 
 /// A short row of the episode's frames — not one still across the sheet: TMDB's frames
 /// are small, and stretched they showed it (Sasha, 2026-11-29). iPhone, iPad and Mac
-/// scroll it; tvOS has room for three side by side.
+/// scroll it; tvOS shows three and a bit. Each opens the full-screen gallery.
 /// Also a person's portraits in their Info (`aspect: .poster`).
 struct EpisodeFramesRow: View {
   let stills: [URL]
@@ -5337,8 +5378,11 @@ struct EpisodeFramesRow: View {
   var aspect: CardAspect = .landscape
 
 #if os(tvOS)
-  private static let columns = 3
-  private static let spacing: CGFloat = 24
+  private static let visibleFrames = 10
+  private static let frameSpan = 3
+  private static let spacing: CGFloat = 32
+  /// Room for the focused frame's lift inside the row, taken back outside it.
+  private static let liftRoom: CGFloat = 72
 #else
   /// Two and a half frames across the sheet: the half says there is more.
   private static let visibleFrames = 5
@@ -5348,16 +5392,36 @@ struct EpisodeFramesRow: View {
 
   var body: some View {
 #if os(tvOS)
-    HStack(spacing: Self.spacing) {
-      ForEach(0..<Self.columns, id: \.self) { index in
-        if index < stills.count {
-          frame(stills[index])
-        } else {
-          Color.clear.aspectRatio(aspect.ratio, contentMode: .fit)
+    ScrollView(.horizontal, showsIndicators: false) {
+      HStack(spacing: Self.spacing) {
+        ForEach(stills.indices, id: \.self) { index in
+          Button {
+            galleryIndex = index
+            galleryOpen = true
+          } label: { frame(stills[index]) }
+            .buttonStyle(.card)
+            .focused($focusedFrame, equals: index)
+            .containerRelativeFrame(.horizontal, count: Self.visibleFrames, span: Self.frameSpan,
+                                    spacing: Self.spacing)
+            .accessibilityLabel(Text(verbatim: "\(title), \(index + 1) / \(stills.count)"))
+            .accessibilityIdentifier("piratic.info.frame.\(index)")
         }
       }
+      .padding(.vertical, Self.liftRoom)
     }
-    .accessibilityHidden(true)
+    .contentMargins(.horizontal, InfoPopupMetrics.padding, for: .scrollContent)
+    .padding(.horizontal, -InfoPopupMetrics.padding)
+    .padding(.vertical, -Self.liftRoom)
+    .focusSection()
+    // Down from the text goes to the first frame, not the one under the text's middle; later
+    // to the one opened last.
+    .defaultFocus($focusedFrame, galleryIndex, priority: .userInitiated)
+    // The page's own gallery. UIKit gives the focus back to the frame that opened it.
+    .fullScreenCover(isPresented: $galleryOpen) {
+      TVImageGallery(items: stills.map { GalleryImage(url: Self.fullSize($0), previewURL: $0) },
+                     initialIndex: galleryIndex, title: title)
+        .ignoresSafeArea()
+    }
 #else
     ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
@@ -5399,13 +5463,16 @@ struct EpisodeFramesRow: View {
 #endif
   }
 
-#if !os(tvOS)
   @State private var galleryOpen = false
   @State private var galleryIndex = 0
+#if os(tvOS)
+  @FocusState private var focusedFrame: Int?
+#else
   @Namespace private var galleryNamespace
 
   /// Portraits are narrower: three and a half across instead of two and a half.
   private var visibleFrames: Int { aspect == .poster ? 7 : Self.visibleFrames }
+#endif
 
   /// TMDB's frame at its own size (they are 1280–1920 wide; the row asks for w780).
   static func fullSize(_ url: URL) -> URL {
@@ -5413,7 +5480,6 @@ struct EpisodeFramesRow: View {
     URL(string: url.absoluteString.replacingOccurrences(
       of: #"/t/p/w\d+/"#, with: "/t/p/original/", options: .regularExpression)) ?? url
   }
-#endif
 
   private func frame(_ url: URL) -> some View {
     ArtworkPlate()
@@ -5471,6 +5537,7 @@ private struct EpisodeComments: View {
       ForEach(Array(shown.enumerated()), id: \.element.id) { index, comment in
         if index > 0 { Divider() }
         EpisodeCommentRow(comment: comment, replies: replies, page: page, showsAvatar: false)
+          .infoPopupStop()
       }
     }
   }

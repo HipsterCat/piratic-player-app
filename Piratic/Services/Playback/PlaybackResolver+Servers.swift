@@ -262,3 +262,82 @@ extension PlaybackResolver {
     return Self.episodeToPlay(in: keys, last: ExternalTitleProgress.last(titleID: titleID))
   }
 }
+
+/// The viewer's servers of one kind: Plex, Jellyfin or Emby.
+struct ServerPlaybackSource: PlaybackSource {
+  /// `TVSource.Kind`'s, and its plugin's in `MediaServerPlugins`.
+  let id: String
+  var name: String { TVSource.Kind(rawValue: id)?.title ?? id }
+  var keyPrefix: String { "\(id)-" }
+  /// They hold what the viewer downloaded themselves.
+  let tier = 1
+
+  @MainActor var isConnected: Bool { TVSourceStore.shared.servers.contains { $0.kind.rawValue == id } }
+  @MainActor func answers() async -> Bool { await MediaServers.shared.answers(id) }
+  @MainActor var noAnswerText: String { String(format: String(localized: "ServerPlay_NoAnswer"), name) }
+
+  @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {
+    await resolver.findServerTitles(on: id)
+  }
+
+  @MainActor func finishFinding(_ identity: MediaIdentity, in resolver: PlaybackResolver,
+                                loadOffers: @MainActor () async -> Void) async {
+    if resolver.serverTitles.isEmpty { await resolver.findServerTitles() }
+  }
+
+  @MainActor func plays(_ offer: WatchOffer, in resolver: PlaybackResolver) -> Bool { !titles(in: resolver).isEmpty }
+
+  @MainActor func has(season: Int, episode: Int, in resolver: PlaybackResolver) -> Bool? {
+    resolver.serverTitles.isEmpty ? nil : resolver.serverHas(id, season: season, episode: episode)
+  }
+
+  @MainActor func episodes(in resolver: PlaybackResolver) -> [EpisodeSchedule] {
+    titles(in: resolver).flatMap(\.episodes).flatMap { file in
+      (file.episode...max(file.episode, file.lastEpisode ?? file.episode)).map {
+        EpisodeSchedule(episodeNumber: $0, seasonNumber: file.season)
+      }
+    }
+  }
+
+  @MainActor private func titles(in resolver: PlaybackResolver) -> [MediaServerTitle] {
+    resolver.serverTitles.filter { $0.source.kind.rawValue == id }
+  }
+
+  @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
+    switch await resolver.serverPlay(id, season: season, episode: episode) {
+    case .play(let video): .play(video)
+    case .failed(let failure): .failed(failure.text)
+    }
+  }
+
+  @MainActor func hasDownloads(in resolver: PlaybackResolver) -> Bool { !titles(in: resolver).isEmpty }
+
+  @MainActor func hasDownload(season: Int?, episode: Int?, in resolver: PlaybackResolver) -> Bool {
+    resolver.serverHas(id, season: season, episode: episode)
+  }
+
+  @MainActor func download(season: Int?, episode: Int?, maxLines: Int?, withSubtitles: Bool,
+                           in resolver: PlaybackResolver) async -> SourceDownloadOutcome {
+    if resolver.serverTitle(id, season: season, episode: episode) == nil { await resolver.askEveryServer() }
+    guard let item = resolver.title?.mediaItem,
+          let holder = resolver.serverTitle(id, season: season, episode: episode) else { return .failed(nil) }
+    switch await MediaServers.shared.download(of: holder, item: item, season: season, episode: episode,
+                                              maxLines: maxLines, withSubtitles: withSubtitles) {
+    case .success(let stream): return .found(stream)
+    case .failure(let failure): return .failed(failure)
+    }
+  }
+
+  /// The key of the server the file lies on, as the server is connected now.
+  @MainActor func downloadHeaders(for url: URL) -> [String: String] {
+    guard let server = TVSourceStore.shared.servers.first(where: {
+      $0.kind.rawValue == id && $0.url.host() == url.host() && $0.url.port == url.port
+    }), let token = server.token else { return [:] }
+    return switch server.kind {
+    case .plex: ["X-Plex-Token": token]
+    case .emby: ["X-Emby-Token": token]
+    // Jellyfin 12 answers 401 to the old header names (checked on 12.4).
+    default: ["Authorization": "MediaBrowser Token=\"\(token)\""]
+    }
+  }
+}

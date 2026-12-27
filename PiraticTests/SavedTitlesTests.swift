@@ -6,9 +6,11 @@
 //
 
 import Combine
+import Observation
 import XCTest
 import KinoPubBackend
 import PiraticMedia
+import PiraticUI
 @testable import PiraticMetadata
 @testable import Piratic
 
@@ -122,6 +124,52 @@ final class SavedTitlesTests: XCTestCase {
     XCTAssertEqual(history.item.title, watching.title)
     XCTAssertEqual(item.localizedTitle, "Новое")
     XCTAssertEqual(item.imdbRating, 7)
+  }
+
+  /// «Продолжить» keeps its details for hours, maybe from before our server named the title.
+  func testAContinueCardFromKeptDetailsTakesTheServersName() throws {
+    let id = 987_654_324
+    let kept = MediaItem.mock(id: id, type: "movie")
+    WorkerTitles.remember([CatalogTitle(query: "kinopub:\(id)", title: .init(ru: "Новое", original: "Test"),
+                                        ratings: ["imdb": .init(value: 7, votes: 10)], kinopubIDs: [id])])
+    let listed = WatchingItem(id: id, type: "movie", title: "Старое / Test", posters: kept.posters,
+                              total: nil, watched: nil, new: nil)
+    let card = try XCTUnwrap(HomeCatalog.card(for: listed, detail: kept,
+                                              history: nil, finishedEpisodes: [:], local: nil,
+                                              isInHistory: false, isInWatchlist: false, cached: nil))
+    XCTAssertEqual(card.catalogTitle, "Новое", "an English interface draws the original name")
+  }
+
+  /// Our server was slow: the cards were drawn with kino.pub's name, then named.
+  func testACardDrawnBeforeTheServersAnswerIsNamedAfterIt() throws {
+    let id = 987_654_326
+    let store = makeStore()
+    let listed = WorkerTitles.known(WatchingItem.mock(id: id, title: "Старое / Test"))
+    XCTAssertEqual(listed.title, "Старое / Test")
+    store.setItems([.card(MediaCard(id: id, posterURL: "", title: "Старое", itemID: id, isSeries: true)),
+                    .card(MediaCard(id: 1, posterURL: "", title: "Старое · Часть", itemID: id, isSeries: true)),
+                    .card(MediaCard(id: 2, posterURL: "", title: "Другое", itemID: id, isSeries: true))],
+                   for: .continueWatching)
+    XCTAssertEqual(store.cards(.continueWatching).first?.title, "Старое")
+
+    WorkerTitles.remember([CatalogTitle(query: "kinopub:\(id)", title: .init(ru: "Новое", original: "Test"),
+                                        ratings: ["imdb": .init(value: 7, votes: 10)], kinopubIDs: [id])])
+    let repainted = expectation(forNotification: .titlesNamedLate, object: nil)
+    WorkerTitles.namedLate([id])
+    wait(for: [repainted], timeout: 1)
+    XCTAssertEqual(store.cards(.continueWatching).map(\.title), ["Новое", "Новое · Часть", "Другое"],
+                   "what is not kino.pub's name of the title stays")
+  }
+
+  func testARenamedRecordDrawsWhatReadItAgain() {
+    let id = 987_654_325
+    let store = AppContext.shared.contentStore
+    store.records.ingest(.mock(id: id))
+    let drawn = expectation(description: "drawn again")
+    withObservationTracking { _ = SavedTitles.facts(for: id) } onChange: { drawn.fulfill() }
+    store.refreshRecord(with: MediaItem.mock(id: id).named(russian: "Новое"))
+    wait(for: [drawn], timeout: 1)
+    XCTAssertEqual(SavedTitles.facts(for: id)?.title, "Новое")
   }
 
   /// The downloads list sorts by name while `AppContext.shared` is being built.

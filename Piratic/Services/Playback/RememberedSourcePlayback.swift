@@ -166,9 +166,7 @@ final class RememberedSourcePlayback {
     guard Self.isConnected(sourceID) else {
       return .failed(String(format: String(localized: "SourceUnavailable_NotConnected"), VersionSourceMemory.name(of: sourceID)))
     }
-    if MediaServers.sourceIDs.contains(sourceID), await !MediaServers.shared.answers(sourceID) {
-      return .failed(Self.noAnswer(sourceID))
-    }
+    guard await PlaybackSources.of(sourceID).answers() else { return .failed(Self.noAnswer(sourceID)) }
     switch target {
     case .film:
       await title.prepare(from: sourceID, kinoSeason: nil)
@@ -182,24 +180,11 @@ final class RememberedSourcePlayback {
   }
 
   private func play(from sourceID: String, _ numbers: Numbers?) async -> Found {
-    let resolver = title.resolver
-    if !Self.usesFixtureStream {
-      if MediaServers.sourceIDs.contains(sourceID) {
-        switch await resolver.serverPlay(sourceID, season: numbers?.season, episode: numbers?.episode) {
-        case .play(let video): return .play(video)
-        case .failed(let failure): return .failed(failure.text)
-        }
-      }
-      if sourceID == "filmix", resolver.filmixPost != nil {
-        let outcome = await resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode)
-        return outcome.video.map(Found.play) ?? .failed(outcome.failure ?? Self.noVideo(sourceID))
-      }
+    switch await title.resolver.play(from: sourceID, season: numbers?.season, episode: numbers?.episode) {
+    case .play(let video): .play(video)
+    case .failed(let text): .failed(text ?? Self.noVideo(sourceID))
+    case .noAnswer: .failed(Self.noAnswer(sourceID))
     }
-    let video = await title.playCopy(from: sourceID, season: numbers?.season, episode: numbers?.episode)
-    if video == nil, resolver.addonAnswer(sourceID, season: numbers?.season, episode: numbers?.episode) == .noAnswer {
-      return .failed(Self.noAnswer(sourceID))
-    }
-    return video.map(Found.play) ?? .failed(Self.noVideo(sourceID))
   }
 
   /// `-PIRATICFixtureSourceStream` stands in for every source.
@@ -213,26 +198,10 @@ final class RememberedSourcePlayback {
 
   /// Set up on this device: the pick may have come from another one.
   static func isConnected(_ sourceID: String) -> Bool {
-    if usesFixtureStream { return true }
-    if MediaServers.sourceIDs.contains(sourceID) {
-      return TVSourceStore.shared.servers.contains { $0.kind.rawValue == sourceID }
-    }
-    if VersionSourceMemory.isAddon(sourceID) {
-      return AddonStore.shared.active.contains { $0.id.rawValue == sourceID && $0.provider != nil }
-    }
-    switch sourceID {
-    case "soap4me": return PlaybackResolver.hasSoap4meAccess
-    // Filmix plays for a guest too; VK Видео and Rutube need no account.
-    case "filmix", "vkvideo", "rutube": return true
-    default: return LampacAccount.storedServer != nil
-    }
+    usesFixtureStream || PlaybackSources.of(sourceID).isConnected
   }
 
-  static func noAnswer(_ sourceID: String) -> String {
-    let format = MediaServers.sourceIDs.contains(sourceID) ? String(localized: "ServerPlay_NoAnswer")
-      : String(localized: "SourceUnavailable_NoAnswer")
-    return String(format: format, VersionSourceMemory.name(of: sourceID))
-  }
+  static func noAnswer(_ sourceID: String) -> String { PlaybackSources.of(sourceID).noAnswerText }
 
   static func noVideo(_ sourceID: String) -> String {
     String(format: String(localized: "SourceUnavailable_NoVideo"), VersionSourceMemory.name(of: sourceID))

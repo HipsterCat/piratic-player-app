@@ -264,31 +264,9 @@ final class PlaybackResolver {
 
   // MARK: Asking one source, as a card's Play does
 
-  /// Finds this title in one source and nothing else.
-  func findCopy(on sourceID: String, identity: MediaIdentity) async {
-    switch sourceID {
-    case "soap4me":
-      // A series is found by its id, which comes with the metadata, a film by «Где смотреть».
-      break
-    case "filmix":
-      filmixPost = await Self.findFilmix(identity, page: filmixPage)
-      if filmixPost == nil, forgetFilmixPage() { filmixPost = await Self.findFilmix(identity, page: filmixPage) }
-      if filmixPost == nil { await findLampacCopy(on: sourceID, identity: identity) }
-    case "vkvideo", "rutube":
-      if identity.isSeries {
-        onlineEpisodes = await Self.findOnlineEpisodes(identity)
-      } else {
-        await findLampacCopy(on: sourceID, identity: identity)
-        if let server = LampacAccount.storedServer { await checkLampacOffers(server: server, key: identity.lampacKey) }
-      }
-    case _ where MediaServers.sourceIDs.contains(sourceID):
-      await findServerTitles(on: sourceID)
-    case _ where VersionSourceMemory.isAddon(sourceID):
-      // A plugin only answers what it plays, at play.
-      break
-    default:
-      await findLampacCopy(on: sourceID, identity: identity)
-    }
+  /// Finds this title in one source and nothing else. `loadOffers`: `PlaybackSource.find`.
+  func findCopy(on sourceID: String, identity: MediaIdentity, loadOffers: @MainActor () async -> Void) async {
+    await PlaybackSources.of(sourceID).find(identity, in: self, loadOffers: loadOffers)
   }
 
   static func kinoPubEpisode(season: Int, episode: Int, in item: MediaItem,
@@ -304,16 +282,7 @@ final class PlaybackResolver {
   /// Whether the popup's row of a service plays the title in our player here: soap4.me where
   /// this device may, Filmix and Lampac where they have it.
   func playsInPiratic(_ offer: WatchOffer) -> Bool {
-    switch offer.provider.id {
-    case WatchOffer.filmix.provider.id: !filmixRowFiles.isEmpty
-    case let id where MediaServers.sourceIDs.contains(id): serverTitles.contains { $0.source.kind.rawValue == id }
-    default:
-#if os(tvOS)
-      playsSoap4meInApp(offer) || Self.isLampacSite(offer) && Self.hasLampac
-#else
-      playsSoap4meInApp(offer)
-#endif
-    }
+    PlaybackSources.of(offer.provider.id).plays(offer, in: self)
   }
 
   /// Another source's copy of this film (no numbers) or of an episode (official numbering)
@@ -345,38 +314,19 @@ final class PlaybackResolver {
 
   /// The film or episode (official numbering) from the source `findCopy` found it in.
   func playCopy(from sourceID: String, season: Int? = nil, episode: Int? = nil) async -> ExternalVideo? {
+    await play(from: sourceID, season: season, episode: episode).video
+  }
+
+  /// The same, with the reason when it does not play. A copy kept on the device goes first.
+  func play(from sourceID: String, season: Int?, episode: Int?) async -> SourcePlayOutcome {
 #if DEBUG
     if let stream = DebugLaunch.fixtureSourceStream {
-      return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: sourceID,
-                                   streamURL: stream, userAgent: nil, sourceKey: "\(sourceID)-fixture"),
-                     season: season, episode: episode)
+      return .play(asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: sourceID,
+                                         streamURL: stream, userAgent: nil, sourceKey: "\(sourceID)-fixture"),
+                           season: season, episode: episode))
     }
 #endif
-    if let kept = downloadedCopy(from: sourceID, season: season, episode: episode) { return kept }
-    if sourceID == "soap4me" {
-      guard let season, let episode else { return await soap4mePlayMovie() }
-      // Only the episode soap4.me has, never another one.
-      guard soap4meDefaultFile(season: season, episode: episode) != nil else { return nil }
-      return await soap4mePlay(season: season, episode: episode)
-    }
-    if MediaServers.sourceIDs.contains(sourceID) {
-      return await serverPlay(sourceID, season: season, episode: episode).video
-    }
-    if VersionSourceMemory.isAddon(sourceID) { return await addonPlay(sourceID, season: season, episode: episode) }
-    if sourceID == "filmix", filmixPost != nil {
-      return await filmixPlay(season: season, episode: episode).video
-    }
-    if let season, let episode, onlineEpisodes != nil {
-      return await onlinePlay(service: sourceID, season: season, episode: episode)
-    }
-    if sourceID == "vkvideo" || sourceID == "rutube" {
-      guard season == nil else { return nil }
-      guard let offer = lampacOffers[sourceID] else { return await onlineFilmPlay(service: sourceID) }
-      return await lampacPlay(offer: offer)
-    }
-    for balancer in lampacBalancers.prefix(3) {
-      if let video = await lampacPlay(balancer: balancer, season: season, episode: episode) { return video }
-    }
-    return nil
+    if let kept = downloadedCopy(from: sourceID, season: season, episode: episode) { return .play(kept) }
+    return await PlaybackSources.of(sourceID).play(season: season, episode: episode, in: self)
   }
 }

@@ -7,6 +7,7 @@ import CoreModels
 import Foundation
 import KinoPubBackend
 import PiraticMedia
+import PiraticMetadata
 import PiraticUI
 import ProviderAddon
 
@@ -78,7 +79,7 @@ extension PlaybackResolver {
     let place = season.flatMap { season in episode.map { "\(season)x\($0)" } } ?? "film"
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: provider.displayName,
                                  streamURL: request.url, userAgent: nil,
-                                 sourceKey: VersionSourceMemory.addonKey(sourceID, video: "\(titleID)-\(place)"),
+                                 sourceKey: "\(sourceID)|\(titleID)-\(place)",
                                  isHLS: Self.isPlaylist(request.url), resumeAt: request.resumeAt,
                                  subtitleFiles: Self.addonSubtitles(request.subtitles), httpHeaders: request.headers),
                    season: season, episode: episode)
@@ -113,5 +114,39 @@ extension PlaybackResolver {
     }
     // Called off, it has said nothing: it is asked again.
     addonAnswers[key] = Task.isCancelled ? nil : answer
+  }
+}
+
+/// A plugin added by a link.
+struct AddonPlaybackSource: PlaybackSource {
+  private static let prefix = "addon:"
+
+  /// `Addon.id`.
+  let id: String
+  var name: String { AddonStore.name(of: id) ?? String(id.dropFirst(Self.prefix.count)) }
+  var keyPrefix: String { "\(id)|" }
+
+  /// Nil for another source's id.
+  init?(id: String) {
+    guard id.hasPrefix(Self.prefix) else { return nil }
+    self.id = id
+  }
+
+  /// The video's part of a `sourceKey` holds no `|`, a plugin's id may.
+  static func id(ofKey key: String) -> String? {
+    guard key.hasPrefix(prefix) else { return nil }
+    return key.lastIndex(of: "|").map { String(key[..<$0]) } ?? key
+  }
+
+  @MainActor var isConnected: Bool {
+    AddonStore.shared.active.contains { $0.id.rawValue == id && $0.provider != nil }
+  }
+
+  /// A plugin only answers what it plays, at play.
+  @MainActor func find(_ identity: MediaIdentity, in resolver: PlaybackResolver, loadOffers: @MainActor () async -> Void) async {}
+
+  @MainActor func play(season: Int?, episode: Int?, in resolver: PlaybackResolver) async -> SourcePlayOutcome {
+    if let video = await resolver.addonPlay(id, season: season, episode: episode) { return .play(video) }
+    return resolver.addonAnswer(id, season: season, episode: episode) == .noAnswer ? .noAnswer : .failed(nil)
   }
 }

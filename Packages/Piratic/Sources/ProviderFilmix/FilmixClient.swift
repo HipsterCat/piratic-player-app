@@ -59,6 +59,12 @@ public struct FilmixFile: Sendable, Equatable, Hashable {
     qualities.first { $0 <= limit }
   }
 
+  /// The best quality not above `lines`; with none so small, the smallest within `limit`.
+  func best(upTo limit: Int, wanted lines: Int?) -> Int? {
+    guard let lines else { return best(upTo: limit) }
+    return best(upTo: min(limit, lines)) ?? qualities.last { $0 <= limit }
+  }
+
   /// The voice's name without Filmix's bracket of quality and language:
   /// «MVO [1080, ru, Синема УС, AD]» → «Синема УС (MVO)».
   public var displayName: String {

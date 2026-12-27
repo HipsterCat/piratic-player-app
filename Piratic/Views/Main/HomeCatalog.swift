@@ -1282,6 +1282,10 @@ class HomeCatalog {
         self?.spawnContinueWatchingRefresh()
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .titlesNamedLate)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.assembleRows() }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .continueWatchingReplaced)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in
@@ -2903,6 +2907,9 @@ class HomeCatalog {
                            cached: MediaCard?,
                            reason: ContinueWatchingOrder.Reason? = nil,
                            versionInTitle: Bool = false) -> MediaCard? {
+    // Both can be kept from before our server named the title.
+    let item = WorkerTitles.known(item)
+    let detail = detail.map(WorkerTitles.known)
     let isSeries = item.isEpisodicType
     let video: Int?
     let season: Int?

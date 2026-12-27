@@ -1025,8 +1025,11 @@ public final class TVPageCollectionViewController: UIViewController {
           item.drawsOwnCaption = true
           item.captionDetail = TVPageLockupPosterCell.posterSubtitle(for: card, caption: .always)
         }
+        // On that page the line is ours as in Home's row, so a long episode's name runs under
+        // focus; the system's ends in an ellipsis there. The section keeps the system's room.
+        let ownLine = section?.caption == .always && !stacked && item.captionStandsAtRest
         cell.configure(item,
-                       captionOnFocus: captionOnFocus,
+                       captionOnFocus: captionOnFocus || ownLine,
                        overlayOnFocus: section?.overlayOnFocus ?? false)
       case .tile(let tile)?:
         // A programme's bar and time left come with focus, as they do under the Mac's pointer.
