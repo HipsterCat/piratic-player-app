@@ -129,6 +129,29 @@ final class SettingsCloudSyncTests: XCTestCase {
     XCTAssertEqual(settings.resolvedAudioLanguages(system: ["ru", "en"]), ["uk"])
   }
 
+  /// Apple TV's Home froze on this: a background write waited for a main thread that was
+  /// waiting for the writer.
+  @MainActor
+  func testABackgroundWriteNeverWaitsForTheMainThread() throws {
+    let name = try XCTUnwrap(suiteName)
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+    let looked = expectation(description: "looked")
+    looked.assertForOverFulfill = false
+    let observer = SettingsCloudSync.onDefaultsChange(defaults) { looked.fulfill() }
+    defer { NotificationCenter.default.removeObserver(observer) }
+
+    let written = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) let writer = defaults
+    DispatchQueue.global().async {
+      // The notification as a write posts it, on this thread and for this object.
+      NotificationCenter.default.post(name: UserDefaults.didChangeNotification,
+                                      object: writer)
+      written.signal()
+    }
+    XCTAssertEqual(written.wait(timeout: .now() + 5), .success)
+    wait(for: [looked], timeout: 5)
+  }
+
   // MARK: - Track memory from another device
 
   private var suiteName: String!

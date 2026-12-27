@@ -137,7 +137,7 @@ final class SavedTitlesTests: XCTestCase {
     let card = try XCTUnwrap(HomeCatalog.card(for: listed, detail: kept,
                                               history: nil, finishedEpisodes: [:], local: nil,
                                               isInHistory: false, isInWatchlist: false, cached: nil))
-    XCTAssertTrue(card.title.hasPrefix("Новое"), card.title)
+    XCTAssertEqual(card.catalogTitle, "Новое", "an English interface draws the original name")
   }
 
   /// Our server was slow: the cards were drawn with kino.pub's name, then named.
