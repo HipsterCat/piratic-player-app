@@ -1,18 +1,14 @@
-//
-//  PlexLibrary.swift
-//  Piratic
-//
-//  A Plex server's films and series (docs/providers/media-servers.md): the ids it files them
-//  under, the files behind an item, a stream, and the reports Plex keeps a viewer's place by.
-//
-
+import CoreMediaServers
+import CoreModels
 import Foundation
-import KinoPubBackend
+import PiraticMedia
 
+/// A Plex server's films and series (docs/providers/media-servers.md): the ids it files them
+/// under, the files behind an item, a stream, and the reports Plex keeps a viewer's place by.
 extension PlexServerClient: MediaServerLibrary {
   /// Every film or show with its catalogue ids, read once in pages: Plex has no lookup by a
   /// TMDB or IMDb id that every version of the server answers.
-  func index(isSeries: Bool) async throws -> MediaServerIndex {
+  public func index(isSeries: Bool) async throws -> MediaServerIndex {
     let sections = try await json("library/sections")
     let kind = isSeries ? "show" : "movie"
     var index = MediaServerIndex()
@@ -44,7 +40,7 @@ extension PlexServerClient: MediaServerLibrary {
 
   /// By Plex's own id, which its present agents file every title under. A library on the old
   /// agents has none, and the catalogues' ids are not looked up here (checked on 1.43).
-  func lookup(_ ids: MediaServerIDs) async throws -> [String] {
+  public func lookup(_ ids: MediaServerIDs) async throws -> [String] {
     guard let plex = ids.plex else { return [] }
     let answer = try await json("library/all", query: [
       URLQueryItem(name: "type", value: ids.isSeries ? "2" : "1"),
@@ -71,7 +67,7 @@ extension PlexServerClient: MediaServerLibrary {
     }
   }
 
-  func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode] {
+  public func episodes(ofSeries itemID: String) async throws -> [MediaServerEpisode] {
     let leaves = try await json("library/metadata/\(itemID)/allLeaves", query: [
       URLQueryItem(name: "excludeElements", value: "Media,Image,Director,Writer,Role,Guid"),
       URLQueryItem(name: "excludeFields", value: "summary"),
@@ -83,7 +79,7 @@ extension PlexServerClient: MediaServerLibrary {
     }
   }
 
-  func copies(of itemID: String) async throws -> [MediaServerCopy] {
+  public func copies(of itemID: String) async throws -> [MediaServerCopy] {
     let answer = try await json("library/metadata/\(itemID)")
     guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
     return copies(in: item, itemID: itemID)
@@ -145,7 +141,7 @@ extension PlexServerClient: MediaServerLibrary {
   }
 
   private static func language(_ stream: [String: Any]) -> String? {
-    string(stream["languageTag"] ?? stream["languageCode"]).map(SubtitleTracks.languageKey).flatMap { $0.isEmpty ? nil : $0 }
+    string(stream["languageTag"] ?? stream["languageCode"]).map(LanguageCodes.canonical).flatMap { $0.isEmpty ? nil : $0 }
   }
 
   private static func range(_ video: [String: Any]?) -> String? {
@@ -170,7 +166,7 @@ extension PlexServerClient: MediaServerLibrary {
     return parts?.url
   }
 
-  func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
+  public func open(_ copy: MediaServerCopy, voice: MediaServerCopy.Voice?, quality: MediaServerQuality?,
             subtitles: [String]) async throws -> MediaServerStream {
     let session = UUID().uuidString
     if opensAsItIs(copy, voice: voice, quality: quality), let path = copy.partPath, let url = address(of: path) {
@@ -202,7 +198,7 @@ extension PlexServerClient: MediaServerLibrary {
   }
 
   /// Not through the relay: a whole file does not fit there.
-  func fileAddress(of copy: MediaServerCopy) -> URL? {
+  public func fileAddress(of copy: MediaServerCopy) -> URL? {
     isRelay ? nil : copy.partPath.flatMap(address(of:))
   }
 
@@ -219,7 +215,7 @@ extension PlexServerClient: MediaServerLibrary {
   /// What fits through Plex's relay, whatever the viewer picked; nil for a file that fits as
   /// it is. The limit is named only when needed: with one the server re-encodes even a file
   /// below it (1.43).
-  static func relayQuality(for copy: MediaServerCopy) -> MediaServerQuality? {
+  public static func relayQuality(for copy: MediaServerCopy) -> MediaServerQuality? {
     let limit = MediaServerQuality(lines: 480, bitrate: 1_500_000)
     return copy.bitrate.map { $0 <= limit.bitrate } == true ? nil : limit
   }
@@ -255,14 +251,14 @@ extension PlexServerClient: MediaServerLibrary {
       URLQueryItem(name: "subtitles", value: withSubtitles ? "segmented" : "none"),
       URLQueryItem(name: "session", value: session),
       URLQueryItem(name: "X-Plex-Session-Identifier", value: session),
-      URLQueryItem(name: "X-Plex-Client-Identifier", value: PlexAccount.clientIdentifier),
+      URLQueryItem(name: "X-Plex-Client-Identifier", value: clientIdentifier),
       URLQueryItem(name: "X-Plex-Product", value: "Piratic"),
       URLQueryItem(name: "X-Plex-Platform", value: "Generic"),
       URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: profile),
     ]
   }
 
-  func report(_ stream: MediaServerStream, state: ExternalVideo.Session.State, seconds: TimeInterval?,
+  public func report(_ stream: MediaServerStream, state: PlaybackState, seconds: TimeInterval?,
               duration: TimeInterval?) async {
     if let seconds, MediaServerReports.isEnabled {
       let name = switch state { case .playing: "playing"; case .paused: "paused"; case .stopped: "stopped" }
@@ -284,7 +280,7 @@ extension PlexServerClient: MediaServerLibrary {
     }
   }
 
-  func skipMarks(of itemID: String) async throws -> [ExternalVideo.SkipMarks.Mark] {
+  public func skipMarks(of itemID: String) async throws -> [SkipMark] {
     let answer = try await json("library/metadata/\(itemID)", query: [URLQueryItem(name: "includeMarkers", value: "1")])
     guard let item = Self.dictionaries(answer["Metadata"]).first else { return [] }
     return Self.skipMarks(in: item)
@@ -292,9 +288,9 @@ extension PlexServerClient: MediaServerLibrary {
 
   /// `Marker: [{type: "intro", startTimeOffset: 1000, endTimeOffset: 61000}, …]`, in
   /// milliseconds. Its `commercial` ones are left out: the player has no such part.
-  static func skipMarks(in item: [String: Any]) -> [ExternalVideo.SkipMarks.Mark] {
+  static func skipMarks(in item: [String: Any]) -> [SkipMark] {
     dictionaries(item["Marker"]).compactMap { marker in
-      let kind: ExternalVideo.SkipMarks.Kind
+      let kind: SkipMark.Kind
       switch string(marker["type"]) {
       case "intro": kind = .intro
       case "credits": kind = .credits
@@ -305,7 +301,7 @@ extension PlexServerClient: MediaServerLibrary {
     }
   }
 
-  func setWatched(_ watched: Bool, itemID: String) async throws {
+  public func setWatched(_ watched: Bool, itemID: String) async throws {
     if watched {
       // Every mark counts as one more viewing there, so a watched title is left as it is.
       let answer = try await json("library/metadata/\(itemID)")

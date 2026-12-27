@@ -7,6 +7,7 @@
 //  An Emby server's too: the same requests but for what `product` tells apart.
 //
 
+import CoreMediaServers
 import Foundation
 import KinoPubBackend
 import os
@@ -377,7 +378,7 @@ extension JellyfinClient: MediaServerLibrary {
     /// `Commercial` and `Unknown` are left out: the player has no such parts.
     var marks: [ExternalVideo.SkipMarks.Mark] {
       items.compactMap { segment in
-        let kind: ExternalVideo.SkipMarks.Kind
+        let kind: ExternalVideo.SkipMarks.Mark.Kind
         switch segment.type {
         case "Intro": kind = .intro
         case "Recap": kind = .recap

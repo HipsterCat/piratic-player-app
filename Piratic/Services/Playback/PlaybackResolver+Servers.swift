@@ -3,6 +3,8 @@
 //  Piratic
 //
 
+import CoreMediaServers
+import ProviderPlex
 import Foundation
 import KinoPubBackend
 import PiraticMedia
