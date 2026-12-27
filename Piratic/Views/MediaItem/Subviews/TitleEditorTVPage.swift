@@ -356,13 +356,13 @@ struct TitleEditorTVPage: View {
     return .submenu(
       id: "language", title: "Image Language".localized, systemImage: "character.bubble",
       children: mark.choices.map { code in
-        MediaCardContextAction(id: code, title: TitleImageLanguageMark.name(code), systemImage: "",
+        MediaCardContextAction(id: code, title: TitleImageLanguageMark.name(code), systemImage: nil,
                                isSelection: true, isOn: code == current) { mark.choose(code) }
-      },
-      footer: mark.isCorrected
+      } + (mark.isCorrected
         ? [MediaCardContextAction(id: "source", title: "Use Source's Language".localized,
                                   systemImage: "arrow.uturn.backward") { mark.set(.source) }]
-        : [])
+        : []),
+      footer: [])
   }
 }
 #endif

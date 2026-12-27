@@ -284,7 +284,7 @@ public enum TVUIKitContextMenuBuilder {
   private static func row(_ action: MediaCardContextAction) -> UIAction {
     UIAction(
       title: action.title,
-      image: UIImage(systemName: action.systemImage),
+      image: action.systemImage.flatMap { UIImage(systemName: $0) },
       attributes: action.role == .destructive ? .destructive : [],
       state: action.isSelection ? (action.isOn ? .on : .off) : .off
     ) { _ in
@@ -294,7 +294,6 @@ public enum TVUIKitContextMenuBuilder {
 
   @MainActor
   public static func menu(from entries: [MediaCardContextEntry]) -> UIMenu {
-    // One inline menu per group: the system draws the separators between them.
     var groups: [[UIMenuElement]] = [[]]
 
     // No row of small buttons on tvOS: a quick row's actions are plain rows.
@@ -318,15 +317,20 @@ public enum TVUIKitContextMenuBuilder {
         groups[groups.count - 1].append(UIMenu(
           title: title,
           image: UIImage(systemName: systemImage),
-          children: (submenuChildren + footer).map(row)
+          children: ruled([submenuChildren.map(row), footer.map(row)])
         ))
       }
     }
+    return UIMenu(title: "", children: ruled(groups))
+  }
+
+  /// The groups with a line between them: an inline menu each, which is what the system
+  /// draws the separators between. One group is its rows.
+  @MainActor
+  static func ruled(_ groups: [[UIMenuElement]]) -> [UIMenuElement] {
     let filled = groups.filter { !$0.isEmpty }
-    guard filled.count > 1 else { return UIMenu(title: "", children: filled.first ?? []) }
-    return UIMenu(title: "", children: filled.map {
-      UIMenu(title: "", options: .displayInline, children: $0)
-    })
+    guard filled.count > 1 else { return filled.first ?? [] }
+    return filled.map { UIMenu(title: "", options: .displayInline, children: $0) }
   }
 }
 #endif

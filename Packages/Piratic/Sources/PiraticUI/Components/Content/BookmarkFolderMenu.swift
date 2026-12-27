@@ -4,8 +4,9 @@
 //
 //  «Сохранить в папку…»: the one list of bookmark folders behind the Home banner's and the
 //  title page's Bookmarks, their «…» and every card menu (Sasha, 2026-12-27: «везде одинаково
-//  писать и делать»). Each row has a symbol, so the names keep one line whether or not any
-//  folder is checked. No heading: the row or the button that opened it already says what it is.
+//  писать и делать»). The folders are names alone («закладки не папки внутри же»), and a line
+//  parts them from New Folder. No heading: the row or the button that opened it already says
+//  what it is.
 //
 
 import SwiftUI
@@ -16,12 +17,11 @@ import UIKit
 public enum BookmarkFolderMenu {
   /// The row that opens the folders.
   public static let saveGlyph = "bookmark"
-  public static let folderGlyph = "folder"
   public static let newFolderGlyph = "plus.circle"
 
   public static func folder(id: Int, title: String, isOn: Bool,
                             toggle: @escaping () -> Void) -> MediaCardContextAction {
-    MediaCardContextAction(id: "bookmark-folder-\(id)", title: title, systemImage: folderGlyph,
+    MediaCardContextAction(id: "bookmark-folder-\(id)", title: title, systemImage: nil,
                            isSelection: true, isOn: isOn, handler: toggle)
   }
 
@@ -48,13 +48,13 @@ public struct BookmarkFolderMenuRows: View {
     }
     ForEach(folders) { folder in
       Toggle(isOn: Binding(get: { folder.isOn }, set: { _ in folder.handler() })) {
-        Label(folder.title, systemImage: folder.systemImage)
+        folder.label
       }
     }
-    .labelStyle(.titleAndIcon)
+    if !footer.isEmpty { Divider() }
     ForEach(footer) { item in
       Button(action: item.handler) {
-        Label(item.title, systemImage: item.systemImage)
+        item.label
       }
     }
     .labelStyle(.titleAndIcon)
@@ -77,9 +77,8 @@ public extension BookmarkFolderMenu {
   static func elements(folders: [MediaCardContextAction], footer: [MediaCardContextAction],
                        emptyText: String?, opensUpward: Bool = false,
                        flipCheck: ((String) -> Void)? = nil) -> [UIMenuElement] {
-    var rows: [UIMenuElement] = folders.map { folder in
-      UIAction(title: folder.title, image: UIImage(systemName: folder.systemImage),
-               identifier: UIAction.Identifier(folder.id),
+    var rows = folders.map { folder in
+      UIAction(title: folder.title, identifier: UIAction.Identifier(folder.id),
                attributes: flipCheck == nil ? [] : .keepsMenuPresented,
                state: folder.isOn ? .on : .off) { _ in
         guard let flipCheck else { return TVContextMenuHandoff.afterMenuCloses(folder.handler) }
@@ -91,18 +90,18 @@ public extension BookmarkFolderMenu {
       rows = [UIAction(title: emptyText, identifier: emptyRow, attributes: .disabled) { _ in }]
     }
     // Its alert cannot come up over a menu that is still closing.
-    rows += footer.map { item in
-      UIAction(title: item.title, image: UIImage(systemName: item.systemImage)) { _ in
+    let last = footer.map { item in
+      UIAction(title: item.title, image: item.systemImage.flatMap { UIImage(systemName: $0) }) { _ in
         TVContextMenuHandoff.afterMenuCloses(item.handler)
       }
     }
-    guard opensUpward else { return rows }
+    guard opensUpward else { return TVUIKitContextMenuBuilder.ruled([rows, last]) }
     // The folder next to the button takes focus; `TVPageMenuButton.menuOpensUpward` enables
     // the rest once the menu is open.
     if !folders.isEmpty {
-      for case let row as UIAction in rows.dropFirst() { row.attributes.insert(.disabled) }
+      for row in rows.dropFirst() + last { row.attributes.insert(.disabled) }
     }
-    return rows.reversed()
+    return TVUIKitContextMenuBuilder.ruled([last.reversed(), rows.reversed()])
   }
 }
 #endif

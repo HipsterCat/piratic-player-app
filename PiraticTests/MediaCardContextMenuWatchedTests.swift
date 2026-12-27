@@ -222,6 +222,32 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     XCTAssertEqual(titles, ["Downloads_OpenTitle", "MediaAction_MarkWatchedMenu", "Menu_RemoveFromQueue", "Menu_Quick_Save"]
       .map(\.localized))
   }
+
+  /// The folders are names alone, a line parts them from New Folder, and over a button they
+  /// are read from the bottom: the first folder next to it is the one row focus can take
+  /// while the menu opens (Sasha, 2026-12-27).
+  func testTVFolderMenuIsNamesALineAndNewFolder() throws {
+    func groups(opensUpward: Bool) throws -> [[UIAction]] {
+      let elements = BookmarkFolderMenu.elements(
+        folders: [BookmarkFolderMenu.folder(id: 1, title: "Закладки", isOn: true) {},
+                  BookmarkFolderMenu.folder(id: 2, title: "Вечером", isOn: false) {}],
+        footer: [BookmarkFolderMenu.newFolder(title: "Новая папка") {}],
+        emptyText: nil, opensUpward: opensUpward) { _ in }
+      return try elements.map { element in
+        let group = try XCTUnwrap(element as? UIMenu)
+        XCTAssertTrue(group.options.contains(.displayInline))
+        return try group.children.map { try XCTUnwrap($0 as? UIAction) }
+      }
+    }
+    let down = try groups(opensUpward: false)
+    XCTAssertEqual(down.map { $0.map(\.title) }, [["Закладки", "Вечером"], ["Новая папка"]])
+    XCTAssertTrue(down[0].allSatisfy { $0.image == nil })
+    XCTAssertNotNil(down[1][0].image)
+
+    let up = try groups(opensUpward: true)
+    XCTAssertEqual(up.map { $0.map(\.title) }, [["Новая папка"], ["Вечером", "Закладки"]])
+    XCTAssertEqual(up.joined().filter { !$0.attributes.contains(.disabled) }.map(\.title), ["Закладки"])
+  }
 #endif
 
   func testExplicitNewWindowActionIsWired() {

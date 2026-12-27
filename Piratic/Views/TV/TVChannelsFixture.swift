@@ -107,7 +107,7 @@ struct TVChannelsFixtureRoot: View {
   var body: some View {
     @Bindable var navigationState = navigationState
     TabView(selection: $navigationState.selectedTab) {
-      Tab(value: NavigationTabs.home) { Color.clear } label: { label("Watch Now", symbol: "house") }
+      Tab(value: NavigationTabs.home) { Color.clear } label: { label("Watch Now", symbol: HomeGlyph.outline) }
       Tab(value: NavigationTabs.tv) {
         // `diskCacheURL: nil` — UI tests must not write `fixture.invalid` streams into
         // the shared simulator Caches folder the real TV tab also reads (#123 review).
@@ -130,7 +130,11 @@ struct TVChannelsFixtureRoot: View {
   /// A name alone in the bar, a symbol beside it in the sidebar, as `TabsNavigationView` has them.
   @ViewBuilder
   private func label(_ title: LocalizedStringKey, symbol: String) -> some View {
-    if FixtureTabStyle.isSidebar { Label(title, systemImage: symbol) } else { Text(title) }
+    if FixtureTabStyle.isSidebar {
+      Label { Text(title) } icon: { Image(glyph: symbol) }
+    } else {
+      Text(title)
+    }
   }
 }
 #endif
