@@ -280,6 +280,11 @@ enum FeatureFlags {
   /// как европейские»). Off: the age badge alone, as before.
   static var advisoryPictograms: Bool { FeatureFlag.advisoryPictograms.isEnabled }
 
+  /// Settings › Integrations › plugins added by a link (`AddonStore`, docs/providers/addons.md).
+  /// Off in release builds while it is tried out: the section is not there, and a plugin
+  /// already added is told nothing.
+  static var addonsByLink: Bool { FeatureFlag.addonsByLink.isEnabled }
+
   /// **TEMPORARY DIAGNOSTIC — DELETE ME.** Synthesises a fake season of episodes onto
   /// *movies*, so the detail page's season rail renders for a title that has none.
   ///
@@ -403,6 +408,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case phoneLandscapeHeroPictureFirst
   case phoneLandscapeHeroSideColumn
   case phoneLandscapeHeroPortraitStack
+  case addonsByLink
 #if DEBUG
   case fakeSeasonsOnMovies
 #endif
@@ -453,6 +459,12 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
          .phoneLandscapeHeroActionsInBar, .phoneLandscapeHeroSmallActions,
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
          .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack: false
+    case .addonsByLink:
+#if DEBUG
+      true
+#else
+      false
+#endif
 #if DEBUG
     case .fakeSeasonsOnMovies: false
 #endif
@@ -495,6 +507,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneSectionMenu: "Section menu on Home (iPhone)"
     case .playerZoom: "Player zooms from the card (iPhone/iPad)"
     case .youTubeInAppPlayer: "YouTube trailers in our player"
+    case .addonsByLink: "Plugins by link"
     case .phoneLandscapeHeroLikePortrait: "Landscape iPhone hero: logo in the bar (A)"
     case .phoneLandscapeHeroLikePortraitCaption: "Landscape iPhone hero: logo and caption at the top (A′)"
     case .phoneLandscapeHeroActionsInBar: "Landscape iPhone hero: buttons in the bar (B)"
@@ -553,6 +566,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroSideColumn: "An iPhone on its side: one narrow column on the left over a dark edge (logo, facts, synopsis, scores, buttons); the trailer clear on the right."
     case .phoneLandscapeHeroPortraitStack: "An iPhone on its side, in the portrait hero's order: a wide logo in the top bar's place with the caption under it; at the picture's foot the year and genres, the buttons, the scores, the synopsis and the runtime line. Wins over A–F."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
+    case .addonsByLink: "Settings › Integrations takes a link to a plugin: a server that is told what is watched or gives streams. Off: no section, and plugins already added are told nothing."
 #if DEBUG
     case .fakeSeasonsOnMovies: "A fake, unplayable season rail on movies. Layout probe."
 #endif

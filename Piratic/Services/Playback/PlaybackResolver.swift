@@ -9,6 +9,7 @@ import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderAddon
 import ProviderFilmix
 import ProviderLampac
 
@@ -154,12 +155,17 @@ final class PlaybackResolver {
   var lampacFacts: [String: LampacSourceFacts] = [:]
   /// Lampac is still checking which of its sources have the title.
   var lampacSearching = false
+  /// What the viewer's plugins have of the film or an episode, asked with the lists of sources
+  /// (`probeAddons`).
+  var addonAnswers: [AddonKey: AddonAnswer] = [:]
   /// The series' episodes on VK Видео and Rutube, from its playlists (worker
   /// `/v1/online/episodes`, Sasha 2026-12-14). Nil until asked, for films and without a worker.
   var onlineEpisodes: OnlineEpisodes?
 
   // MARK: What was asked
 
+  /// The plugins at work.
+  @ObservationIgnored var addons: @MainActor () -> [Addon] = { AddonStore.shared.active }
   /// The episode list being fetched, for who can't take «not there yet» for «not there».
   @ObservationIgnored
   var soap4meFilesLoad: Task<Void, Never>?
@@ -276,6 +282,9 @@ final class PlaybackResolver {
       }
     case _ where MediaServers.sourceIDs.contains(sourceID):
       await findServerTitles(on: sourceID)
+    case _ where VersionSourceMemory.isAddon(sourceID):
+      // A plugin only answers what it plays, at play.
+      break
     default:
       await findLampacCopy(on: sourceID, identity: identity)
     }
@@ -352,6 +361,7 @@ final class PlaybackResolver {
     if MediaServers.sourceIDs.contains(sourceID) {
       return await serverPlay(sourceID, season: season, episode: episode).video
     }
+    if VersionSourceMemory.isAddon(sourceID) { return await addonPlay(sourceID, season: season, episode: episode) }
     if sourceID == "filmix", filmixPost != nil {
       return await filmixPlay(season: season, episode: episode).video
     }

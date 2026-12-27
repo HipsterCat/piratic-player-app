@@ -9,7 +9,13 @@ pages, and the files of Stremio's
 [static example](https://github.com/Stremio/stremio-static-addon-example).
 
 Code: `ProviderAddon`; tests without a Mac: `tools/linux-tests.sh --filter ProviderAddon`.
-**Nothing in the app uses it yet**, and it has not been tried on a live plugin.
+In the app: `AddonStore` (the list, in the Keychain), Settings › Integrations › «Плагины по ссылке»
+behind `FeatureFlags.addonsByLink` (off in release builds). A tracker is told what is watched
+(`TrackerSync`), a source of streams is a row of «Выберите версию» and «Где смотреть»
+(`PlaybackResolver+Addons`). Not tried on a live plugin.
+
+A link may hold a key, so it is shown nowhere but by its host, and requests to it are kept out of the
+network log (`NetworkDiagnostics.keepOutOfLog`).
 
 ## What is taken
 
@@ -26,6 +32,10 @@ Code: `ProviderAddon`; tests without a Mac: `tools/linux-tests.sh --filter Provi
 - Streams: `url` alone. `infoHash`, `nzbUrl`, archives, `ytId` and `externalUrl` are left out, and so
   are files AVPlayer does not open (`mkv`, `avi`, `webm`…, by the address or `filename`).
 - Quality is read from the stream's words; there is no field for it, nor for the voice's language.
+- A plugin with several streams has a row for each, in its own words. The one picked is remembered by
+  `bingeGroup`, else by its name, and the next episode opens the same kind; without a pick the first plays.
+- Links are asked for again at play when the answer is older than 10 minutes.
+- Subtitles without a language are left out. Its videos are not downloaded.
 - 404 to `stream` means «has nothing»: a plugin made of plain files answers so. Other errors fail.
 - No ratings and no dates in the protocol: neither is sent.
 - `player` needs the length of the video. `ScrobbleItem.duration` carries it; the player does not

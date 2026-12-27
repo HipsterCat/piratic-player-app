@@ -8758,6 +8758,8 @@ struct WhereToWatchSheet: View {
     case filmixVoice(FilmixVoice)
     /// One of `sources`, by its id.
     case source(String)
+    /// One of a plugin's streams, where it has several: the source's id and the file's.
+    case sourceFile(String, String)
     /// Lampac's sources are still being asked.
     case lampacStatus
     /// VK Видео or Rutube before the answer lists it.
@@ -8789,7 +8791,11 @@ struct WhereToWatchSheet: View {
       }
       if playsInApp != nil {
         let found = sourcesHere(besides: groups.inApp)
-        rows += found.map { .source($0.id) }
+        rows += found.flatMap { source -> [RowID] in
+          // A plugin has no other place to pick one of its streams on a page without Кинопаб.
+          VersionSourceMemory.isAddon(source.id) && source.files.count > 1
+            ? source.files.map { .sourceFile(source.id, $0.id) } : [.source(source.id)]
+        }
         // The viewer's own servers are not Lampac's search.
         if found.isEmpty, sources.contains(where: { $0.status == .checking && !MediaServers.sourceIDs.contains($0.id) }) {
           rows.append(.lampacStatus)
@@ -8833,7 +8839,7 @@ struct WhereToWatchSheet: View {
     case .kinoPub: VersionSourceMemory.kinoPub
     case .offer(let id): offer(id)?.provider.id
     case .filmixVoice: WatchOffer.filmix.provider.id
-    case .source(let id): id
+    case .source(let id), .sourceFile(let id, _): id
     case .inAppStatus(let id): id
     default: nil
     }
@@ -8968,7 +8974,7 @@ struct WhereToWatchSheet: View {
   private func focusOrder(_ sections: [Section]) -> [RowID] {
     sections.flatMap(\.rows).filter { id in
       switch id {
-      case .kinoPub, .filmixVoice, .source: return true
+      case .kinoPub, .filmixVoice, .source, .sourceFile: return true
       case .offer(let offerID):
         guard let offer = offer(offerID) else { return false }
         if let action = inAppAction(offer), action != .site { return true }
@@ -9004,6 +9010,9 @@ struct WhereToWatchSheet: View {
       filmixVoiceRow(voice)
     case .source(let sourceID):
       if let source = sources.first(where: { $0.id == sourceID }) { sourceRow(source) }
+    case .sourceFile(let sourceID, let fileID):
+      if let source = sources.first(where: { $0.id == sourceID }),
+         let file = source.files.first(where: { $0.id == fileID }) { sourceFileRow(file, of: source) }
     case .lampacStatus:
       statusRow(WatchOffer.lampac.provider, state: .checking, missing: Text("WhereToWatch_NotFound"))
     case .inAppStatus(let providerID):
@@ -9181,6 +9190,15 @@ struct WhereToWatchSheet: View {
                      provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
                      line: WatchOfferText.kind(.free), facts: facts(of: .source(source.id))) {
       if let resolve = source.resolve { load(key, resolve) }
+    }
+  }
+
+  private func sourceFileRow(_ file: VersionSourceFile, of source: VersionSource) -> some View {
+    let key = "source.\(source.id).\(file.id)"
+    return playerRow(.sourceFile(source.id, file.id), key: key,
+                     provider: WatchProvider(id: source.id, name: file.title(in: source), logo: source.logo),
+                     line: WatchOfferText.kind(.free), facts: file.facts.isEmpty ? nil : file.facts) {
+      load(key, file.resolve)
     }
   }
 

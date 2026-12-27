@@ -3,6 +3,7 @@
 //  Piratic
 //
 
+import CoreModels
 import Foundation
 import Integrations
 
@@ -28,6 +29,8 @@ enum SettingsDetailRoute: Hashable {
   case featureFlags
   /// Settings › Integrations › one source.
   case integration(Integration)
+  /// Settings › Integrations › one plugin added by its link.
+  case addon(ProviderID)
   /// Settings › Integrations › Watch Tracking.
   case watchTracking
   /// Settings › Details › Items › one enrichment surface.

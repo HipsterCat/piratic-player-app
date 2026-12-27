@@ -168,12 +168,38 @@ public enum NetworkDiagnostics {
       "*.m3u8*", "*.ts*", "*.mp4*", "*.mkv*", "*.m4s*"
     ]
     configuration.willHandleEvent = { event in
+      guard !isPrivate(event) else { return nil }
       guard case .networkTaskCompleted(var task) = event,
             task.response?.contentType?.isImage == true else { return event }
       task.responseBody = nil
       return .networkTaskCompleted(task)
     }
     return configuration
+  }
+
+  /// Addresses that hold a key in their path (a plugin added by its link), which no redaction
+  /// by name would find. Requests to them are not recorded at all.
+  private static let privatePrefixes = Mutex<Set<String>>([])
+
+  public static func keepOutOfLog(_ prefix: String) {
+    guard !prefix.isEmpty else { return }
+    privatePrefixes.withLock { _ = $0.insert(prefix) }
+  }
+
+  private static func isPrivate(_ event: LoggerStore.Event) -> Bool {
+    let url: URL? = switch event {
+    case .messageStored: nil
+    case .networkTaskCreated(let task): task.originalRequest.url
+    case .networkTaskProgressUpdated(let task): task.url
+    case .networkTaskCompleted(let task): task.originalRequest.url
+    }
+    guard let url else { return false }
+    return isPrivate(url)
+  }
+
+  static func isPrivate(_ url: URL) -> Bool {
+    let text = url.absoluteString
+    return privatePrefixes.withLock { $0.contains(where: text.hasPrefix) }
   }
 
   // MARK: - Streaming to the Pulse app on a Mac

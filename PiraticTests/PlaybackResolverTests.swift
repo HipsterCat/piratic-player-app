@@ -1,7 +1,9 @@
 import CoreMediaServers
+import CoreModels
 @testable import KinoPubBackend
 @testable import PiraticMetadata
 import PiraticUI
+import ProviderAddon
 @testable import ProviderFilmix
 import XCTest
 @testable import Piratic
@@ -29,8 +31,8 @@ final class PlaybackResolverTests: XCTestCase {
     func sourceChanged(_ source: PlaybackResolver.Source) { changes.append(source) }
   }
 
-  private func series(episodes: ClosedRange<Int> = 1...3) -> MediaItem {
-    var item = MediaItem.mock()
+  private func series(id: Int = 1, episodes: ClosedRange<Int> = 1...3) -> MediaItem {
+    var item = MediaItem.mock(id: id)
     item.seasons = [Season(id: 900, title: "", number: 1, watching: SeasonWatching(status: 0),
                            episodes: episodes.map { number in
       Episode(id: 9_000 + number, title: "", thumbnail: "", duration: 2_640, tracks: 1, number: number,
@@ -44,6 +46,49 @@ final class PlaybackResolverTests: XCTestCase {
     MediaServerTitle(source: TVSource(kind: .jellyfin, name: name, url: URL(string: "http://10.0.0.2:8096")!),
                      itemIDs: [name],
                      episodes: [MediaServerEpisode(season: 1, episode: episode, itemID: "\(name)-\(episode)")])
+  }
+
+  private func addon(answers streams: String) throws -> Addon {
+    let manifest = #"{"id": "org.example|a", "name": "Пример", "resources": ["stream"], "types": ["series"], "idPrefixes": ["tt"]}"#
+    return Addon(address: try AddonAddress("https://plugin.example/key/manifest.json"),
+                 manifest: try JSONDecoder().decode(AddonManifest.self, from: Data(manifest.utf8)),
+                 send: { request in
+      let isAsked = request.url?.path.hasSuffix("/stream/series/tt0903747:1:2.json") == true
+      return (Data((isAsked ? streams : #"{"streams": []}"#).utf8), 200)
+    })
+  }
+
+  /// A plugin added by a link is asked about the episode, plays as the title itself, and is
+  /// told from the other sources by its id.
+  func testAPluginPlaysAnEpisode() async throws {
+    // Its own id: the pick below is remembered.
+    let item = series(id: 903_747)
+    let title = StubTitle(item)
+    title.identity = MediaIdentity(mediaItem: item).withLinked(imdb: "tt0903747", tmdb: nil)
+    let plugin = try addon(answers: """
+    {"streams": [
+      {"url": "https://cdn.example/a.m3u8", "name": "Пример 4K", "behaviorHints": {"bingeGroup": "4k"}},
+      {"url": "https://cdn.example/b.mp4", "name": "Пример HD",
+       "behaviorHints": {"bingeGroup": "hd", "proxyHeaders": {"request": {"Referer": "https://site.example"}}}}]}
+    """)
+    title.resolver.addons = { [plugin] }
+    let id = plugin.id.rawValue
+
+    let played = await title.playCopy(from: id, season: 1, episode: 2)
+    let video = try XCTUnwrap(played)
+    XCTAssertEqual(video.streamURL.absoluteString, "https://cdn.example/a.m3u8")
+    XCTAssertEqual(video.officialEpisode?.episode, 2)
+    XCTAssertEqual(VersionSourceMemory.id(forSourceKey: video.sourceKey), id)
+
+    let streams = try XCTUnwrap(title.resolver.addonAnswer(id, season: 1, episode: 2)?.streams)
+    XCTAssertEqual(streams.count, 2)
+    let picked = await title.resolver.addonPlay(id, season: 1, episode: 2, stream: streams[1])
+    XCTAssertEqual(picked?.streamURL.absoluteString, "https://cdn.example/b.mp4")
+    XCTAssertEqual(picked?.httpHeaders, ["Referer": "https://site.example"])
+
+    let absent = await title.playCopy(from: id, season: 1, episode: 3)
+    XCTAssertNil(absent)
+    XCTAssertEqual(title.resolver.addonAnswer(id, season: 1, episode: 3), .missing)
   }
 
   /// The player's lists for another source's episode: numbered the official way, Кинопаб's

@@ -188,6 +188,19 @@ final class ProviderAddonTests: XCTestCase {
     XCTAssertEqual(Set(server.asked.dropFirst()), ["/key/stream/movie/tt0133093.json"])
   }
 
+  func testTheNextEpisodeGoesOnWithTheSameKind() {
+    func stream(_ key: String, _ name: String?, details: String? = nil, group: String? = nil) -> PlaybackStream {
+      PlaybackStream(provider: "addon:a", key: key, target: .title, name: name, details: details, group: group)
+    }
+    let streams = [stream("0", "4K", group: "4k"), stream("1", "HD"), stream("2", "HD", details: "Кубик")]
+    XCTAssertEqual(AddonProvider.choice(from: streams)?.key, "0")
+    XCTAssertEqual(AddonProvider.choice(from: streams, remembered: "HD")?.key, "1")
+    XCTAssertEqual(AddonProvider.choice(from: streams, remembered: "LostFilm")?.key, "0")
+    // Asked again, the plugin put them in another order.
+    XCTAssertEqual(AddonProvider.choice(from: streams, picked: stream("0", "HD", details: "Кубик"))?.key, "2")
+    XCTAssertNil(AddonProvider.choice(from: streams, picked: stream("0", "SD")))
+  }
+
   func testAnEpisodeIsAskedByItsNumbers() async throws {
     let answer = #"{"streams": [{"url": "https://cdn.example/e.mp4"}]}"#
     let (shelf, server) = try await addon(shelfManifest, ["*": (answer, 200)])
@@ -320,5 +333,50 @@ final class ProviderAddonTests: XCTestCase {
       let outcome = await shelf.tracker?.send(job(), ids: ids)
       XCTAssertEqual(outcome, expected, "\(status)")
     }
+  }
+
+  // MARK: Kept by the app
+
+  func testASavedPluginIsTheSamePluginWithoutTheNetwork() async throws {
+    let (shelf, _) = try await addon(shelfManifest)
+    let kept = try JSONEncoder().encode(SavedAddon(shelf))
+    let again = try XCTUnwrap(JSONDecoder().decode(SavedAddon.self, from: kept).addon())
+    XCTAssertEqual(again.manifest, shelf.manifest)
+    XCTAssertEqual(again.address.manifestURL, shelf.address.manifestURL)
+    XCTAssertNotNil(again.provider)
+    XCTAssertNotNil(again.tracker)
+  }
+
+  func testTheListKeepsOneOfEachPlugin() async throws {
+    let (shelf, _) = try await addon(shelfManifest)
+    let (example, _) = try await addon(exampleManifest)
+    let (moved, _) = try await addon(shelfManifest, link: "https://shelf.example/new/manifest.json")
+    var mine = AddonList()
+    mine.add(shelf)
+    mine.add(example)
+    mine.add(moved)
+    XCTAssertEqual(mine.items, [SavedAddon(moved), SavedAddon(example)])
+
+    var theirs = AddonList()
+    theirs.add(shelf)
+    XCTAssertEqual(mine.merged(with: theirs).items, [SavedAddon(shelf), SavedAddon(example)])
+    mine.remove(shelf)
+    XCTAssertEqual(mine.items, [SavedAddon(example)])
+  }
+
+  func testAnUnreadablePluginDoesNotTakeTheOthersWithIt() async throws {
+    let (shelf, _) = try await addon(shelfManifest)
+    let one = String(decoding: try JSONEncoder().encode(SavedAddon(shelf)), as: UTF8.self)
+    let list = try JSONDecoder().decode(AddonList.self, from: Data("[{\"link\": 7}, \(one)]".utf8))
+    XCTAssertEqual(list.items, [SavedAddon(shelf)])
+  }
+
+  /// Requests with a key in their address are kept out of the network log by this.
+  func testEveryRequestStartsWithTheAddressPrefix() throws {
+    let address = try AddonAddress("stremio://shelf.example:8080/key/manifest.json?token=1")
+    XCTAssertEqual(address.requestPrefix, "https://shelf.example:8080/key/")
+    let url = try XCTUnwrap(address.url("stream", type: "movie", id: "tt0133093"))
+    XCTAssertTrue(url.absoluteString.hasPrefix(address.requestPrefix))
+    XCTAssertTrue(address.manifestURL.absoluteString.hasPrefix(address.requestPrefix))
   }
 }

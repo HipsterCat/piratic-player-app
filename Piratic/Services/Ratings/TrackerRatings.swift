@@ -14,7 +14,7 @@ extension TrackerSync {
 
   /// Queues a rating (nil: taken back) for every service that takes it and is switched on.
   static func rate(_ subject: Subject, score: Int?, at date: Date = Date()) {
-    let takers = trackers.filter { $0.tracker.rates(subject) && $0.integration.isTracking(.ratings) }
+    let takers = trackers.filter { $0.tracker.rates(subject) && $0.isTracking(.ratings) }
     TrackerOutbox.shared.enqueue(takers.map { one in
       var job = TrackerJob(service: one.tracker.id, kinopubID: subject.itemID,
                            season: one.tracker.ratedSeason(of: subject), episode: subject.episode, watchedAt: date)
@@ -28,7 +28,7 @@ extension TrackerSync {
   static func markWatched(_ subject: Subject, episodes: [EpisodeNumber], at moment: WatchedMoment) {
     guard !subject.isSeries || !episodes.isEmpty else { return }
     let now = Date()
-    TrackerOutbox.shared.enqueue(trackers.filter { $0.integration.isTracking(.watched) }.flatMap { one in
+    TrackerOutbox.shared.enqueue(trackers.filter { $0.isTracking(.watched) }.flatMap { one in
       var job = TrackerJob(service: one.tracker.id, kinopubID: subject.itemID, season: subject.season,
                            episode: subject.episode, watchedAt: now)
       job.isSeries = subject.isSeries

@@ -94,6 +94,7 @@
 		ACC0DE5E771C0D5E77000001 /* AccountRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC0DE5E771C0D5E77000002 /* AccountRelay.swift */; };
 		7D7DBC6DD7370764DDE56FCD /* AddSourceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D72404778946DA896FAEAF24 /* AddSourceSheet.swift */; };
 		0B1A4E5F6A7B8C9D0E1F2A3C /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B1A4E5F6A7B8C9D0E1F2A3B /* OnboardingView.swift */; };
+		ADD0A5202612270000000003 /* AddonStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD0A5202612270000000004 /* AddonStore.swift */; };
 		7A51C0DE20261222A0000001 /* MyShowsAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A51C0DE20261222A0000002 /* MyShowsAccount.swift */; };
 		518D1A4B19D3360DB6D4EE28 /* TrackerSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18E7228F606D97C2EA76956 /* TrackerSync.swift */; };
 		518D1A4B19D3360DB6D4EE27 /* TrackerAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C18E7228F606D97C2EA76955 /* TrackerAccounts.swift */; };
@@ -141,6 +142,7 @@
 		C5090FDB4E89A20B245B3465 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C231765C2E8315583E0B3A56 /* AuthModel.swift */; };
 		C52478B65011810218CB4E03 /* String+Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = C856576BBDDBD438334A7F6B /* String+Localization.swift */; };
 		C52E0246D9C9890727300AD6 /* SettingsDetailRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2911FC355832471374F3F8E /* SettingsDetailRoute.swift */; };
+		ADD0A5202612270000000005 /* AddonsSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD0A5202612270000000006 /* AddonsSettings.swift */; };
 		C53EE57F4CA33506E7573671 /* IntegrationsSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC208280D6A2D06A07ED7214 /* IntegrationsSettingsPane.swift */; };
 		C5479ABD235AD3A64079FFF0 /* LibraryShellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD1A369ADA3194CCBDCFA12B /* LibraryShellView.swift */; };
 		C564FD30880232E33C1487C2 /* VersionPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC9EEE87DC3F97FF3A9C84D0 /* VersionPickerSheet.swift */; };
@@ -231,8 +233,6 @@
 		C9CE682D8C8258137DEEF4A2 /* SeasonsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA6A8ABAC811DA0652079639 /* SeasonsModel.swift */; };
 		C9D52BF6C22FC07D9E647D06 /* WorkerImageAdminTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F169D9FB825CD517F9372E7B /* WorkerImageAdminTokenStore.swift */; };
 		C9F6D2D0D39BF0E969334A88 /* TVChannelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */; };
-		32BC44C2DF53135093A5DC41 /* JellyfinLiveTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */; };
-		3800EA9B13DFED45082A897C /* PlexLiveTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */; };
 		4598D54AB5B232D6F3122C14 /* TVSourceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */; };
 		41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33CADAD57A443061E344A49 /* TVSourceSheet.swift */; };
 		C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */; };
@@ -288,6 +288,7 @@
 		CC7198A0C7559FA67D48AE54 /* SubtitlePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA3D49DABA7230D605EB1D1A /* SubtitlePreferences.swift */; };
 		E5C3A7201C1A1C1A1C1A0002 /* CoreMediaServers in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */; };
 		E5C3A7201C1A1C1A1C1A0004 /* CoreModels in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0003 /* CoreModels */; };
+		ADD0A5202612270000000001 /* ProviderAddon in Frameworks */ = {isa = PBXBuildFile; productRef = ADD0A5202612270000000002 /* ProviderAddon */; };
 		E5C3A7201C1A1C1A1C1A0008 /* ProviderJellyfin in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0007 /* ProviderJellyfin */; };
 		E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */; };
 		E5C3A7201C1A1C1A1C1A000A /* ProviderSoap4me in Frameworks */ = {isa = PBXBuildFile; productRef = E5C3A7201C1A1C1A1C1A0009 /* ProviderSoap4me */; };
@@ -330,6 +331,7 @@
 		E5D3A7C11C1A1C1A1C1A0101 /* PlaybackResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0001 /* PlaybackResolver.swift */; };
 		E5D3A7C11C1A1C1A1C1A0102 /* PlaybackResolver+Soap4me.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0002 /* PlaybackResolver+Soap4me.swift */; };
 		E5D3A7C11C1A1C1A1C1A0103 /* PlaybackResolver+Filmix.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0003 /* PlaybackResolver+Filmix.swift */; };
+		ADD0A5202612270000000007 /* PlaybackResolver+Addons.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD0A5202612270000000008 /* PlaybackResolver+Addons.swift */; };
 		E5D3A7C11C1A1C1A1C1A0104 /* PlaybackResolver+Servers.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0004 /* PlaybackResolver+Servers.swift */; };
 		D0A5C2E7B100000000000002 /* PlaybackResolver+Downloads.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A5C2E7B100000000000001 /* PlaybackResolver+Downloads.swift */; };
 		E5D3A7C11C1A1C1A1C1A0105 /* PlaybackResolver+Online.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5D3A7C11C1A1C1A1C1A0005 /* PlaybackResolver+Online.swift */; };
@@ -594,6 +596,7 @@
 		E5D3A7C11C1A1C1A1C1A0001 /* PlaybackResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackResolver.swift; sourceTree = "<group>"; };
 		E5D3A7C11C1A1C1A1C1A0002 /* PlaybackResolver+Soap4me.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Soap4me.swift"; sourceTree = "<group>"; };
 		E5D3A7C11C1A1C1A1C1A0003 /* PlaybackResolver+Filmix.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Filmix.swift"; sourceTree = "<group>"; };
+		ADD0A5202612270000000008 /* PlaybackResolver+Addons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Addons.swift"; sourceTree = "<group>"; };
 		E5D3A7C11C1A1C1A1C1A0004 /* PlaybackResolver+Servers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Servers.swift"; sourceTree = "<group>"; };
 		D0A5C2E7B100000000000001 /* PlaybackResolver+Downloads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Downloads.swift"; sourceTree = "<group>"; };
 		E5D3A7C11C1A1C1A1C1A0005 /* PlaybackResolver+Online.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PlaybackResolver+Online.swift"; sourceTree = "<group>"; };
@@ -641,6 +644,7 @@
 		ACC0DE5E771C0D5E77000002 /* AccountRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountRelay.swift; sourceTree = "<group>"; };
 		D72404778946DA896FAEAF24 /* AddSourceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddSourceSheet.swift; sourceTree = "<group>"; };
 		0B1A4E5F6A7B8C9D0E1F2A3B /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		ADD0A5202612270000000004 /* AddonStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonStore.swift; sourceTree = "<group>"; };
 		7A51C0DE20261222A0000002 /* MyShowsAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyShowsAccount.swift; sourceTree = "<group>"; };
 		C18E7228F606D97C2EA76956 /* TrackerSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerSync.swift; sourceTree = "<group>"; };
 		C18E7228F606D97C2EA76955 /* TrackerAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerAccounts.swift; sourceTree = "<group>"; };
@@ -680,8 +684,6 @@
 		E5D3A7C11C1A1C1A1C1A0008 /* PlaybackResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackResolverTests.swift; sourceTree = "<group>"; };
 		C0BB7663DE91B46579420A54 /* KeychainStorageImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStorageImpl.swift; sourceTree = "<group>"; };
 		C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVChannelsView.swift; sourceTree = "<group>"; };
-		1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinLiveTV.swift; sourceTree = "<group>"; };
-		0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexLiveTV.swift; sourceTree = "<group>"; };
 		1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceStore.swift; sourceTree = "<group>"; };
 		C33CADAD57A443061E344A49 /* TVSourceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceSheet.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVProgrammeInfoView.swift; sourceTree = "<group>"; };
@@ -844,6 +846,7 @@
 		CBEA9A02AF34C3E81385B7F7 /* RecentlyWatchedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentlyWatchedView.swift; sourceTree = "<group>"; };
 		CBEAE590E3ED27E2F0C5F6CA /* TVPageMenuBackProbeRoot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVPageMenuBackProbeRoot.swift; sourceTree = "<group>"; };
 		CC1F2EA374138B52433F88DA /* Routes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Routes.swift; sourceTree = "<group>"; };
+		ADD0A5202612270000000006 /* AddonsSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddonsSettings.swift; sourceTree = "<group>"; };
 		CC208280D6A2D06A07ED7214 /* IntegrationsSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntegrationsSettingsPane.swift; sourceTree = "<group>"; };
 		CC23E461CC1B64381860E16B /* Piratic.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Piratic.entitlements; sourceTree = "<group>"; };
 		CC264DBDC63B5438172E4AE8 /* TVProfileSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVProfileSettingsView.swift; sourceTree = "<group>"; };
@@ -1023,6 +1026,7 @@
 			files = (
 				E5C3A7201C1A1C1A1C1A0002 /* CoreMediaServers in Frameworks */,
 				E5C3A7201C1A1C1A1C1A0004 /* CoreModels in Frameworks */,
+				ADD0A5202612270000000001 /* ProviderAddon in Frameworks */,
 				E5C3A7201C1A1C1A1C1A0008 /* ProviderJellyfin in Frameworks */,
 				E5C3A7201C1A1C1A1C1A0006 /* ProviderPlex in Frameworks */,
 				E5C3A7201C1A1C1A1C1A000A /* ProviderSoap4me in Frameworks */,
@@ -1441,6 +1445,7 @@
 				E5D3A7C11C1A1C1A1C1A0001 /* PlaybackResolver.swift */,
 				E5D3A7C11C1A1C1A1C1A0002 /* PlaybackResolver+Soap4me.swift */,
 				E5D3A7C11C1A1C1A1C1A0003 /* PlaybackResolver+Filmix.swift */,
+				ADD0A5202612270000000008 /* PlaybackResolver+Addons.swift */,
 				E5D3A7C11C1A1C1A1C1A0004 /* PlaybackResolver+Servers.swift */,
 				D0A5C2E7B100000000000001 /* PlaybackResolver+Downloads.swift */,
 				E5D3A7C11C1A1C1A1C1A0005 /* PlaybackResolver+Online.swift */,
@@ -1653,6 +1658,7 @@
 			children = (
 				CDA6B2307269A92152779B5C /* GeneralSettingsPane.swift */,
 				A301692EA096052573C21B90 /* PlaybackSettingsPane.swift */,
+				ADD0A5202612270000000006 /* AddonsSettings.swift */,
 				CC208280D6A2D06A07ED7214 /* IntegrationsSettingsPane.swift */,
 				DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */,
 				DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */,
@@ -1684,6 +1690,7 @@
 				BC176FBE7DCC8A10A5A4F706 /* PlexAccount.swift */,
 				4DF97D25747B1CC00CE3CD86 /* SourceAccounts.swift */,
 				ACC0DE5E771C0D5E77000002 /* AccountRelay.swift */,
+				ADD0A5202612270000000004 /* AddonStore.swift */,
 				7A51C0DE20261222A0000002 /* MyShowsAccount.swift */,
 				C18E7228F606D97C2EA76955 /* TrackerAccounts.swift */,
 				C18E7228F606D97C2EA76956 /* TrackerSync.swift */,
@@ -1742,8 +1749,6 @@
 				C57A04DF70CD075B1F88D41B /* LiveTVModule.swift */,
 				C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */,
 				D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */,
-				1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */,
-				0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */,
 				1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */,
 				C33CADAD57A443061E344A49 /* TVSourceSheet.swift */,
 				C950322F7E343810446137E7 /* TVChannelsFixture.swift */,
@@ -2175,6 +2180,7 @@
 			packageProductDependencies = (
 				E5C3A7201C1A1C1A1C1A0001 /* CoreMediaServers */,
 				E5C3A7201C1A1C1A1C1A0003 /* CoreModels */,
+				ADD0A5202612270000000002 /* ProviderAddon */,
 				E5C3A7201C1A1C1A1C1A0007 /* ProviderJellyfin */,
 				E5C3A7201C1A1C1A1C1A0005 /* ProviderPlex */,
 				E5C3A7201C1A1C1A1C1A0009 /* ProviderSoap4me */,
@@ -2511,6 +2517,7 @@
 				ACC0DE5E771C0D5E77000001 /* AccountRelay.swift in Sources */,
 				7D7DBC6DD7370764DDE56FCD /* AddSourceSheet.swift in Sources */,
 				0B1A4E5F6A7B8C9D0E1F2A3C /* OnboardingView.swift in Sources */,
+				ADD0A5202612270000000003 /* AddonStore.swift in Sources */,
 				7A51C0DE20261222A0000001 /* MyShowsAccount.swift in Sources */,
 				518D1A4B19D3360DB6D4EE27 /* TrackerAccounts.swift in Sources */,
 				518D1A4B19D3360DB6D4EE28 /* TrackerSync.swift in Sources */,
@@ -2538,6 +2545,7 @@
 				E5D3A7C11C1A1C1A1C1A0101 /* PlaybackResolver.swift in Sources */,
 				E5D3A7C11C1A1C1A1C1A0102 /* PlaybackResolver+Soap4me.swift in Sources */,
 				E5D3A7C11C1A1C1A1C1A0103 /* PlaybackResolver+Filmix.swift in Sources */,
+				ADD0A5202612270000000007 /* PlaybackResolver+Addons.swift in Sources */,
 				E5D3A7C11C1A1C1A1C1A0104 /* PlaybackResolver+Servers.swift in Sources */,
 				D0A5C2E7B100000000000002 /* PlaybackResolver+Downloads.swift in Sources */,
 				E5D3A7C11C1A1C1A1C1A0105 /* PlaybackResolver+Online.swift in Sources */,
@@ -2624,6 +2632,7 @@
 				C8C167A7649F3BD2AD87FB00 /* TraktSignInView.swift in Sources */,
 				C7E3615699659E96482D9166 /* GeneralSettingsPane.swift in Sources */,
 				C138A05B14A370162BDF91F7 /* PlaybackSettingsPane.swift in Sources */,
+				ADD0A5202612270000000005 /* AddonsSettings.swift in Sources */,
 				C53EE57F4CA33506E7573671 /* IntegrationsSettingsPane.swift in Sources */,
 				EDE51E5843D5181193ECFD4A /* AdvancedSettingsPane.swift in Sources */,
 				EDE51E5843D5181193EC1227 /* NetworkLogPane.swift in Sources */,
@@ -2773,8 +2782,6 @@
 				D8D29F53806ABADC3C354868 /* LiveTVModule.swift in Sources */,
 				C9F6D2D0D39BF0E969334A88 /* TVChannelsView.swift in Sources */,
 				C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */,
-				32BC44C2DF53135093A5DC41 /* JellyfinLiveTV.swift in Sources */,
-				3800EA9B13DFED45082A897C /* PlexLiveTV.swift in Sources */,
 				4598D54AB5B232D6F3122C14 /* TVSourceStore.swift in Sources */,
 				41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */,
 				C0AC50A126BCA244B8D8BEDF /* TVChannelsFixture.swift in Sources */,
@@ -3402,6 +3409,10 @@
 		E5C3A7201C1A1C1A1C1A0003 /* CoreModels */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = CoreModels;
+		};
+		ADD0A5202612270000000002 /* ProviderAddon */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ProviderAddon;
 		};
 		E5C3A7201C1A1C1A1C1A0007 /* ProviderJellyfin */ = {
 			isa = XCSwiftPackageProductDependency;

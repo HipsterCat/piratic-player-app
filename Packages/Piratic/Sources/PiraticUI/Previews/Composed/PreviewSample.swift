@@ -168,16 +168,24 @@ enum PreviewSample {
       .init(mood: .negative, title: "Отрицательные", count: "45", percent: "14%", share: 0.2)
     ])
 
+  /// False where the asset catalogue is copied but not compiled (`swift test` under Xcode 26).
+  private static let hasCompiledAssets = Bundle.module.url(forResource: "Assets", withExtension: "car") != nil
+
+  /// How a review was meant puts one of our own symbols into its heading. A symbol missing
+  /// from inside a text makes AppKit ask the system for a file icon instead, and a fresh CI
+  /// Mac answered after 3 to 8 minutes. Without the symbols the review goes without its mood.
+  private static func mood(_ sentiment: String) -> String? { hasCompiledAssets ? sentiment : nil }
+
   static let reviews: [Review] = [
     Review(author: "Анна", title: "Держит до последней минуты",
            body: "Редкий случай, когда тишина в кадре говорит больше диалогов. Второй сезон собраннее первого, "
              + "и каждая серия заканчивается там, где хочется сразу включить следующую.",
-           sentiment: "POSITIVE", date: "2026-11-16T21:51:09", helpfulVotes: 124, unhelpfulVotes: 8),
-    Review(author: "Пётр", title: "", body: "Нормально.", sentiment: "NEUTRAL",
+           sentiment: mood("POSITIVE"), date: "2026-11-16T21:51:09", helpfulVotes: 124, unhelpfulVotes: 8),
+    Review(author: "Пётр", title: "", body: "Нормально.", sentiment: mood("NEUTRAL"),
            date: "2026-11-12T10:00:00", helpfulVotes: 3),
     Review(author: "Orbiter", title: "Lost in space",
            body: "Beautiful to look at, but the plot forgets its own rules by the fourth episode.",
-           sentiment: "NEGATIVE", date: "2026-10-02T08:30:00", source: .trakt, language: "en",
+           sentiment: mood("NEGATIVE"), date: "2026-10-02T08:30:00", source: .trakt, language: "en",
            replyCount: 5, authorRating: 4)
   ]
 

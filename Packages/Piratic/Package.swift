@@ -135,9 +135,12 @@ let package = Package(
     // MARK: Features
 
     /// **Live TV without its views**: the channel list and its order, the guide (the worker's,
-    /// a playlist's XMLTV), M3U playlists, the broadcasts Home shows.
-    .target(name: "FeatureLiveTVCore", dependencies: ["KinoPubBackend", "PiraticLogging"]),
-    .testTarget(name: "FeatureLiveTVCoreTests", dependencies: ["FeatureLiveTVCore", "KinoPubBackend"]),
+    /// a playlist's XMLTV), the viewer's own sources (M3U, Plex, Jellyfin, Emby) and their tuners,
+    /// the broadcasts Home shows.
+    .target(
+      name: "FeatureLiveTVCore",
+      dependencies: ["KinoPubBackend", "PiraticLogging", "ProviderJellyfin", "ProviderPlex"]),
+    .testTarget(name: "FeatureLiveTVCoreTests", dependencies: ["FeatureLiveTVCore", "KinoPubBackend", "ProviderJellyfin", "ProviderPlex"]),
 
     // MARK: UI
 

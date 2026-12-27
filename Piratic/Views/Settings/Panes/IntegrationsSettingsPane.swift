@@ -58,6 +58,8 @@ struct IntegrationsSettingsPane: View {
       } header: {
         Text("Integrations_Section_Additional")
       }
+
+      if FeatureFlags.addonsByLink { AddonsSection() }
     }
     .formStyle(.grouped)
   }
