@@ -219,9 +219,7 @@ struct TitleDetailsForm: View {
     } header: {
       HStack(spacing: 8) {
         Text(field.name)
-#if os(tvOS)
-          .foregroundStyle(.primary)
-#endif
+          .tvFieldName()
 #if !os(tvOS)
         RowInfoButton {
           Text("TitleEditor_SourceSays")

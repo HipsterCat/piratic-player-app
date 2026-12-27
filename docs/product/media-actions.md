@@ -72,6 +72,14 @@ Shuffle (icon before `…`) only when seasons > 5 and not subscribed — see bel
 ### Series · watched / rewatch
 `[↻ 1 сезон, 1 серия]` · `[Трейлер]` · `(bookmark)` · `(bell)` · `(…)`
 
+### The checkmark on Apple TV (Sasha, 2026-12-27)
+- A press marks the film or the episode Play opens. A long press on a series asks «Отметить
+  просмотр?» over short rows without glyphs: «14 серия» · «1–14 серии» · «Весь 1 сезон» · «Все серии (30)».
+- One season is never named; two rows that would mark the same episodes are one
+  (`MediaItem.watchedMarks`). The range starts at the first unwatched episode of the season.
+- Nothing left to mark: the checkmark leaves the row, and «…» has «Убрать просмотр» (a series
+  loses the mark on every episode). Focus goes with it to «…», never to Play.
+
 ### Series · awaiting next episode (promote Follow)
 When the series is **ongoing**, **everything watched**, and the **next episode of the
 last season on kino.pub has a date** on TMDB — ahead (any distance) or already aired and
