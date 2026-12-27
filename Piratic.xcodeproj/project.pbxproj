@@ -231,8 +231,6 @@
 		C9CE682D8C8258137DEEF4A2 /* SeasonsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA6A8ABAC811DA0652079639 /* SeasonsModel.swift */; };
 		C9D52BF6C22FC07D9E647D06 /* WorkerImageAdminTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F169D9FB825CD517F9372E7B /* WorkerImageAdminTokenStore.swift */; };
 		C9F6D2D0D39BF0E969334A88 /* TVChannelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */; };
-		32BC44C2DF53135093A5DC41 /* JellyfinLiveTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */; };
-		3800EA9B13DFED45082A897C /* PlexLiveTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */; };
 		4598D54AB5B232D6F3122C14 /* TVSourceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */; };
 		41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33CADAD57A443061E344A49 /* TVSourceSheet.swift */; };
 		C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */; };
@@ -678,8 +676,6 @@
 		E5D3A7C11C1A1C1A1C1A0008 /* PlaybackResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackResolverTests.swift; sourceTree = "<group>"; };
 		C0BB7663DE91B46579420A54 /* KeychainStorageImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStorageImpl.swift; sourceTree = "<group>"; };
 		C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVChannelsView.swift; sourceTree = "<group>"; };
-		1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JellyfinLiveTV.swift; sourceTree = "<group>"; };
-		0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlexLiveTV.swift; sourceTree = "<group>"; };
 		1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceStore.swift; sourceTree = "<group>"; };
 		C33CADAD57A443061E344A49 /* TVSourceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceSheet.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVProgrammeInfoView.swift; sourceTree = "<group>"; };
@@ -1738,8 +1734,6 @@
 				C57A04DF70CD075B1F88D41B /* LiveTVModule.swift */,
 				C0CCA4223293A043EC8939B6 /* TVChannelsView.swift */,
 				D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */,
-				1321C44919140EB78C59A93A /* JellyfinLiveTV.swift */,
-				0385C7D2F45ACE2374097D98 /* PlexLiveTV.swift */,
 				1952FAEF15E2D14BC1764BE5 /* TVSourceStore.swift */,
 				C33CADAD57A443061E344A49 /* TVSourceSheet.swift */,
 				C950322F7E343810446137E7 /* TVChannelsFixture.swift */,
@@ -2767,8 +2761,6 @@
 				D8D29F53806ABADC3C354868 /* LiveTVModule.swift in Sources */,
 				C9F6D2D0D39BF0E969334A88 /* TVChannelsView.swift in Sources */,
 				C1D2E3F4A5B6C7D8E9F0A1B2 /* TVProgrammeInfoView.swift in Sources */,
-				32BC44C2DF53135093A5DC41 /* JellyfinLiveTV.swift in Sources */,
-				3800EA9B13DFED45082A897C /* PlexLiveTV.swift in Sources */,
 				4598D54AB5B232D6F3122C14 /* TVSourceStore.swift in Sources */,
 				41ECC5C9DDF237C7DE267AF9 /* TVSourceSheet.swift in Sources */,
 				C0AC50A126BCA244B8D8BEDF /* TVChannelsFixture.swift in Sources */,

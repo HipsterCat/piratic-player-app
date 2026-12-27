@@ -9,6 +9,8 @@
 import FeatureLiveTVCore
 import Foundation
 import KinoPubBackend
+import ProviderJellyfin
+import ProviderPlex
 
 extension EPGServiceImpl {
   static let shared = EPGServiceImpl(ownSchedules: { ids in
@@ -54,4 +56,58 @@ extension TVChannelSort {
 
 extension M3UPlaylist.ParseError: @retroactive LocalizedError {
   public var errorDescription: String? { "TVSource_Error_NotPlaylist".localized }
+}
+
+extension PlexServerClient.ClientError: @retroactive LocalizedError {
+  public var errorDescription: String? {
+    switch self {
+    case .noServer: "TVSource_Error_PlexNoServer".localized
+    case .unreachable: "TVSource_Error_Unreachable".localized
+    case .noStream: "TVSource_Error_NoStream".localized
+    case .http(let code): String(format: "TVSource_Error_HTTP".localized, code)
+    }
+  }
+}
+
+extension JellyfinClient.ClientError: @retroactive LocalizedError {
+  public var errorDescription: String? {
+    switch self {
+    case .http(let code): String(format: "TVSource_Error_HTTP".localized, code)
+    case .wrongCredentials: "TVSource_Error_Credentials".localized
+    case .quickConnectDisabled: "TVSource_Error_QuickConnectOff".localized
+    case .noStream: "TVSource_Error_NoStream".localized
+    case .notJellyfin: "TVSource_Error_NotJellyfin".localized
+    case .playback("NotAllowed"): "TVSource_Error_NotAllowed".localized
+    case .playback(let code): String(format: "TVSource_Error_Playback".localized, code)
+    }
+  }
+}
+
+extension JellyfinClient {
+  /// `jellyfin.local:8096` or a full URL: an address the way people type it.
+  static func serverURL(from text: String) -> URL? {
+    var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty else { return nil }
+    if !value.contains("://") { value = "http://" + value }
+    while value.hasSuffix("/") { value.removeLast() }
+    guard let url = URL(string: value), url.hasPlausibleHost else { return nil }
+    return url
+  }
+}
+
+extension TVSource {
+  /// What the live TV module reads. Nil for a Plex server the viewer is signed out of.
+  var feed: LiveTVFeed? {
+    let kind: LiveTVFeed.Kind
+    switch self.kind {
+    case .playlist:
+      kind = .playlist(url, guide: guideURL)
+    case .plex:
+      guard let token else { return nil }
+      kind = .plex(PlexServerClient(baseURL: url, token: token))
+    case .jellyfin, .emby:
+      kind = .jellyfin(JellyfinClient(self))
+    }
+    return LiveTVFeed(id: id, kind: kind)
+  }
 }

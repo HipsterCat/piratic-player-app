@@ -1,6 +1,6 @@
 //
 //  PlexLiveTV.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  A viewer's Plex Media Server as a TV source: the servers their Plex account reaches
 //  (signed in with Plex's PIN, `PlexAccount`), the server's DVRs (Live TV & DVR: a tuner
@@ -15,20 +15,8 @@
 //  Plex JSON is loose (numbers as strings and back), so it is read as plain dictionaries.
 //
 
-import FeatureLiveTVCore
 import Foundation
 import ProviderPlex
-
-extension PlexServerClient.ClientError: @retroactive LocalizedError {
-  public var errorDescription: String? {
-    switch self {
-    case .noServer: "TVSource_Error_PlexNoServer".localized
-    case .unreachable: "TVSource_Error_Unreachable".localized
-    case .noStream: "TVSource_Error_NoStream".localized
-    case .http(let code): String(format: "TVSource_Error_HTTP".localized, code)
-    }
-  }
-}
 
 extension PlexServerClient {
   // MARK: - Live TV

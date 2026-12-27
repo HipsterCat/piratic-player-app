@@ -1,6 +1,6 @@
 //
 //  JellyfinLiveTV.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  A Jellyfin or Emby server as a TV source: its Live TV channels, their guide, and a playable
 //  stream for one channel. Sign-in and the requests are `ProviderJellyfin`'s.
@@ -10,35 +10,10 @@
 //  direct HLS path).
 //
 
-import FeatureLiveTVCore
 import Foundation
 import ProviderJellyfin
 
-extension JellyfinClient.ClientError: @retroactive LocalizedError {
-  public var errorDescription: String? {
-    switch self {
-    case .http(let code): String(format: "TVSource_Error_HTTP".localized, code)
-    case .wrongCredentials: "TVSource_Error_Credentials".localized
-    case .quickConnectDisabled: "TVSource_Error_QuickConnectOff".localized
-    case .noStream: "TVSource_Error_NoStream".localized
-    case .notJellyfin: "TVSource_Error_NotJellyfin".localized
-    case .playback("NotAllowed"): "TVSource_Error_NotAllowed".localized
-    case .playback(let code): String(format: "TVSource_Error_Playback".localized, code)
-    }
-  }
-}
-
 extension JellyfinClient {
-  /// `jellyfin.local:8096` or a full URL: an address the way people type it.
-  static func serverURL(from text: String) -> URL? {
-    var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !value.isEmpty else { return nil }
-    if !value.contains("://") { value = "http://" + value }
-    while value.hasSuffix("/") { value.removeLast() }
-    guard let url = URL(string: value), url.hasPlausibleHost else { return nil }
-    return url
-  }
-
   // MARK: - Live TV
 
   struct Channel: Decodable, Sendable {
