@@ -1,5 +1,5 @@
 import XCTest
-@testable import PiraticMetadata
+@testable import ProviderOnlineVideo
 
 final class OnlineVideoClientTests: XCTestCase {
   func testEpisodesDecodeAndSkipBrokenRows() throws {

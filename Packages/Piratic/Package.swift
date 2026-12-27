@@ -10,8 +10,8 @@ import PackageDescription
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
 ///   Provider   KinoPubBackend (one playback source among many), ProviderJellyfin, ProviderPlex,
-///              ProviderSoap4me, ProviderFilmix, ProviderLampac, ProviderAddon, Trackers,
-///              Integrations (the services of Settings, a file each)
+///              ProviderSoap4me, ProviderFilmix, ProviderLampac, ProviderOnlineVideo,
+///              ProviderAddon, Trackers, Integrations (the services of Settings, a file each)
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
 ///   Feature    Feature…Core (logic, no UI), then Feature… (its views)
@@ -37,6 +37,7 @@ let package = Package(
     .library(name: "ProviderSoap4me", targets: ["ProviderSoap4me"]),
     .library(name: "ProviderFilmix", targets: ["ProviderFilmix"]),
     .library(name: "ProviderLampac", targets: ["ProviderLampac"]),
+    .library(name: "ProviderOnlineVideo", targets: ["ProviderOnlineVideo"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
     .library(name: "KinoPubBackend", targets: ["KinoPubBackend"]),
     .library(name: "FeatureLiveTVCore", targets: ["FeatureLiveTVCore"]),
@@ -113,6 +114,10 @@ let package = Package(
 
     .target(name: "ProviderLampac", dependencies: ["CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderLampacTests", dependencies: ["CoreModels", "PiraticMedia", "ProviderLampac"]),
+
+    /// VK Видео and Rutube.
+    .target(name: "ProviderOnlineVideo", dependencies: ["CoreModels", "PiraticMedia"]),
+    .testTarget(name: "ProviderOnlineVideoTests", dependencies: ["CoreModels", "ProviderOnlineVideo"]),
 
     .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderPlexTests", dependencies: ["CoreMediaServers", "ProviderPlex"]),

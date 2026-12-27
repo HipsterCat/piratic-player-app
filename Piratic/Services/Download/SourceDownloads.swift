@@ -15,6 +15,7 @@ import Observation
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderOnlineVideo
 
 @MainActor
 @Observable

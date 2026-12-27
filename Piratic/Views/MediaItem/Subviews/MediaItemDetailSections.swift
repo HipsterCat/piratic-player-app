@@ -9,6 +9,7 @@ import KinoPubBackend
 import KinoPubCards
 import PiraticMetadata
 import PiraticMedia
+import ProviderOnlineVideo
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)

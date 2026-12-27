@@ -100,6 +100,8 @@ public struct PlaybackRequest: Hashable, Sendable {
   /// The same video by other ways, tried in order when `url` does not start (kino.pub's
   /// CDN links behind its own manifest host).
   public var alternates: [URL]
+  /// Whether `url` is an HLS playlist; nil when only the link tells.
+  public var isHLS: Bool?
   /// HTTP headers the stream needs (a referer, a token).
   public var headers: [String: String]
   /// Subtitles outside the stream; the ones inside an HLS manifest are the player's.
@@ -109,11 +111,12 @@ public struct PlaybackRequest: Hashable, Sendable {
   /// The provider's name of the film or the episode.
   public var title: String?
 
-  public init(stream: PlaybackStream, url: URL, alternates: [URL] = [], headers: [String: String] = [:],
-              subtitles: [Subtitle] = [], resumeAt: TimeInterval? = nil, title: String? = nil) {
+  public init(stream: PlaybackStream, url: URL, alternates: [URL] = [], isHLS: Bool? = nil,
+              headers: [String: String] = [:], subtitles: [Subtitle] = [], resumeAt: TimeInterval? = nil, title: String? = nil) {
     self.stream = stream
     self.url = url
     self.alternates = alternates
+    self.isHLS = isHLS
     self.headers = headers
     self.subtitles = subtitles
     self.resumeAt = resumeAt
