@@ -5,7 +5,7 @@ import CoreModels
 import PiraticUI
 import ProviderAddon
 @testable import ProviderFilmix
-import ProviderLampac
+@testable import ProviderLampac
 @testable import ProviderOnlineVideo
 import XCTest
 @testable import Piratic
