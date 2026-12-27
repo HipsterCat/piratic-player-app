@@ -94,6 +94,91 @@ final class TVDetailPageUITests: XCTestCase {
     try shoot("rewatch-1-back")
   }
 
+  /// The checkmark (Sasha, 2026-12-27): watched, it is in «…» as «Убрать просмотр»; back in
+  /// the row, its long press asks «Отметить просмотр?» with short answers, no season named
+  /// where there is one; all marked, it leaves for «…» and focus goes with it.
+  func testCheckmarkMenuAndItsWayIntoMore() throws {
+    launch("rewatch")
+    try waitForFocus(on: "play", timeout: 20, "open")
+    XCTAssertFalse(control("markWatched").exists, "a watched series keeps no checkmark in the row")
+
+    try move(.right, to: "more")
+    XCUIRemote.shared.press(.select)
+    try press(row: "Убрать просмотр")
+    XCTAssertTrue(control("markWatched").waitForExistence(timeout: 5), "the checkmark did not come back")
+    Thread.sleep(forTimeInterval: 1.0)
+    XCTAssertTrue(control("markWatched").exists, "the refetch brought the marks back")
+
+    try move(.left, to: "markWatched")
+    XCUIRemote.shared.press(.select, forDuration: 1.2)
+    XCTAssertTrue(row("1 серия").waitForExistence(timeout: 5))
+    XCTAssertTrue(row("Все серии (3)").exists)
+    XCTAssertFalse(app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label BEGINSWITH 'Весь'")).firstMatch.exists, "one season is not named")
+    try shoot("checkmark-0-menu")
+    try press(row: "Все серии (3)")
+    try waitForFocus(on: "more", timeout: 5, "the checkmark left")
+    XCTAssertFalse(control("markWatched").exists)
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertTrue(focused("more").exists, "focus left More: \(focusedDescription)")
+    try shoot("checkmark-1-more")
+  }
+
+  /// A film's checkmark is one press, no menu; focus goes into «…» with it.
+  func testFilmCheckmarkTakesFocusIntoMore() throws {
+    launch("film")
+    try waitForFocus(on: "play", timeout: 20, "open")
+    try move(.right, to: "markWatched")
+    XCUIRemote.shared.press(.select)
+    try waitForFocus(on: "more", timeout: 5, "the film's checkmark left")
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertTrue(focused("more").exists, "focus left More: \(focusedDescription)")
+    try shoot("checkmark-3-film-more")
+
+    // The device keeps the mark after the app is closed: left on, the next run would open
+    // the film with no checkmark.
+    XCUIRemote.shared.press(.select)
+    try press(row: "Убрать просмотр")
+    XCTAssertTrue(control("markWatched").waitForExistence(timeout: 5), "the checkmark did not come back")
+  }
+
+  /// Opened in the middle of a season of several: this one, up to it, the season, all.
+  func testCheckmarkMenuInTheMiddleOfASeason() throws {
+    launch("seasonStrip")
+    try waitForFocus(on: "play", timeout: 20, "open")
+    try move(.right, to: "markWatched")
+    XCUIRemote.shared.press(.select, forDuration: 1.2)
+    XCTAssertTrue(row("Весь", prefix: true).waitForExistence(timeout: 5))
+    try shoot("checkmark-2-seasons")
+  }
+
+  private func row(_ label: String, prefix: Bool = false) -> XCUIElement {
+    app.descendants(matching: .any)
+      .matching(NSPredicate(format: prefix ? "label BEGINSWITH %@" : "label == %@", label)).firstMatch
+  }
+
+  private func move(_ way: XCUIRemote.Button, to id: String) throws {
+    for _ in 0..<8 where !focused(id).exists {
+      XCUIRemote.shared.press(way)
+      Thread.sleep(forTimeInterval: 0.4)
+    }
+    try waitForFocus(on: id, timeout: 3, "walk to \(id)")
+  }
+
+  /// Walks the open menu down to the row and presses it.
+  private func press(row label: String) throws {
+    XCTAssertTrue(row(label).waitForExistence(timeout: 5), "no «\(label)» in the menu")
+    // The menu's focus is on the cell, which has no label; the text is inside it.
+    let picked = app.cells.matching(NSPredicate(format: "hasFocus == true"))
+      .containing(NSPredicate(format: "label == %@", label)).firstMatch
+    for _ in 0..<8 where !picked.exists {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 0.4)
+    }
+    XCTAssertTrue(picked.exists, "«\(label)» cannot be reached: \(focusedDescription)")
+    XCUIRemote.shared.press(.select)
+  }
+
   /// Menu from the trailer brings focus back to Trailer, not to the first button of the
   /// row (Sasha, 2026-11-22). The main player still hands focus back to Play.
   func testTrailerKeepsFocusAfterThePlayer() throws {

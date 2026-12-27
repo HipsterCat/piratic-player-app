@@ -117,6 +117,8 @@ public final class TVPageCollectionViewController: UIViewController {
   /// well before the remote gets there.
   private static let sectionsNearBottom = 7
   public var contextMenuProvider: ((MediaCard) -> [MediaCardContextEntry])?
+  /// The hosted rail's card whose menu is open through this page (`hostedMenuConfiguration`).
+  private var hostedMenuCard: HostedMenuCard?
   /// The menu of a `.media` still, by its id.
   public var mediaMenuProvider: ((Int) -> [MediaCardContextEntry])?
   /// The menu of a `.tile`, by its id.
@@ -2784,6 +2786,23 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
                     to: name(context.nextFocusedIndexPath))
   }
 
+  /// A long press on a card of a hosted rail (episodes, trailers): two collections, one inside the
+  /// other, each with a context menu interaction of its own, and UIKit does not say which is asked.
+  /// Mostly the rail; when it was the page, its nil ended the press and no menu opened (4 of 24
+  /// presses, tvOS 27.3, 2026-12-27). So the page passes the whole menu on to the rail.
+  private func hostedMenuConfiguration(in page: UICollectionView,
+                                       at indexPath: IndexPath) -> UIContextMenuConfiguration? {
+    guard let hosted = page.cellForItem(at: indexPath),
+          let card = HostedMenuCard(focused: PosterContextMenuLog.focusedView(in: page), in: hosted),
+          let rail = card.rail, let cell = rail.cellForItem(at: card.path),
+          let configuration = rail.delegate?.collectionView?(
+            rail, contextMenuConfigurationForItemsAt: [card.path], point: cell.center) ?? nil
+    else { return nil }
+    PosterContextMenuLog.log("collection menu → hosted rail's card at \(card.path.section):\(card.path.item)")
+    hostedMenuCard = card
+    return configuration
+  }
+
   // tvOS routes long-press-Select to the focused view's responder chain; the
   // collection's own delegate hook is the one UIKit wires to the focus engine, and
   // only the `…ForItemsAt indexPaths:` variant exists on tvOS.
@@ -2806,6 +2825,8 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
       PosterContextMenuLog.log("collection menu → nil (no item id at \(indexPath.section):\(indexPath.item))")
       return nil
     }
+    hostedMenuCard = nil
+    if case .hosted? = itemsByID[id] { return hostedMenuConfiguration(in: collectionView, at: indexPath) }
     if case .media(let item)? = itemsByID[id] {
       let entries = mediaMenuProvider?(item.id) ?? []
       guard !entries.isEmpty else { return nil }
@@ -2838,13 +2859,21 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
   public func collectionView(_ collectionView: UICollectionView,
                              contextMenuConfiguration configuration: UIContextMenuConfiguration,
                              highlightPreviewForItemAt indexPath: IndexPath) -> UITargetedPreview? {
-    TVUIKitContextMenuBuilder.highlightPreview(in: collectionView, at: indexPath)
+    if let card = hostedMenuCard, let rail = card.rail {
+      return rail.delegate?.collectionView?(rail, contextMenuConfiguration: configuration,
+                                            highlightPreviewForItemAt: card.path) ?? card.preview
+    }
+    return TVUIKitContextMenuBuilder.highlightPreview(in: collectionView, at: indexPath)
   }
 
   public func collectionView(_ collectionView: UICollectionView,
                              contextMenuConfiguration configuration: UIContextMenuConfiguration,
                              dismissalPreviewForItemAt indexPath: IndexPath) -> UITargetedPreview? {
-    TVUIKitContextMenuBuilder.dismissalPreview(in: collectionView, at: indexPath)
+    if let card = hostedMenuCard, let rail = card.rail {
+      return rail.delegate?.collectionView?(rail, contextMenuConfiguration: configuration,
+                                            dismissalPreviewForItemAt: card.path) ?? card.preview
+    }
+    return TVUIKitContextMenuBuilder.dismissalPreview(in: collectionView, at: indexPath)
   }
 
   public func collectionView(
@@ -2852,6 +2881,13 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
     animator: (any UIContextMenuInteractionAnimating)?
   ) {
+    if let card = hostedMenuCard {
+      hostedMenuCard = nil
+      if let rail = card.rail {
+        rail.delegate?.collectionView?(rail, willEndContextMenuInteraction: configuration, animator: animator)
+        return
+      }
+    }
     TVContextMenuHandoff.menuWillEnd(animator: animator, in: collectionView)
     let reset: () -> Void = { [weak self] in self?.resetStrandedFocusAppearance() }
     if let animator {
@@ -2859,6 +2895,35 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     } else {
       reset()
     }
+  }
+}
+
+/// A focused card of a collection inside a page's hosted cell.
+@MainActor
+private struct HostedMenuCard {
+  weak var rail: UICollectionView?
+  let path: IndexPath
+
+  init?(focused: UIView?, in hosted: UIView) {
+    var cell: UICollectionViewCell?
+    var view = focused
+    while let current = view, current !== hosted {
+      if let rail = current as? UICollectionView {
+        guard let path = cell.flatMap(rail.indexPath(for:)), current.isDescendant(of: hosted) else { return nil }
+        self.rail = rail
+        self.path = path
+        return
+      }
+      if cell == nil { cell = current as? UICollectionViewCell }
+      view = current.superview
+    }
+    return nil
+  }
+
+  /// What the rail itself would lift: a nil from the page's delegate lifts the whole section.
+  var preview: UITargetedPreview? {
+    guard let cell = rail?.cellForItem(at: path), cell.window != nil else { return nil }
+    return UITargetedPreview(view: cell)
   }
 }
 

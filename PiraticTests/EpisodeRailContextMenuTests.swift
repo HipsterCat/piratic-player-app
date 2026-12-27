@@ -2,7 +2,7 @@
 //  EpisodeRailContextMenuTests.swift
 //  PiraticTests
 //
-//  Episode rail menus: Play + Info only — no bookmark / Follow / Hide (Sasha / KP-23).
+//  Episode rail menus: Play (iPhone, iPad) + Info only — no bookmark / Follow / Hide (Sasha / KP-23).
 //
 
 import XCTest
@@ -63,7 +63,11 @@ final class EpisodeRailContextMenuTests: XCTestCase {
       if case .submenu(let id, _, _, _, _) = entry { return id }
       return nil
     }
+#if os(iOS) || os(visionOS)
     XCTAssertTrue(actions.contains("play"))
+#else
+    XCTAssertFalse(actions.contains("play"), "a press on the still plays already")
+#endif
     XCTAssertTrue(actions.contains("info"))
     XCTAssertFalse(actions.contains("toggle-watchlist"))
     XCTAssertFalse(actions.contains(MediaCardContextMenus.bookmarksMenuID))
@@ -75,7 +79,11 @@ final class EpisodeRailContextMenuTests: XCTestCase {
         if action.id == "info" { action.handler() }
       }
     }
+#if os(iOS) || os(visionOS)
     XCTAssertTrue(played)
+#else
+    XCTAssertFalse(played)
+#endif
     XCTAssertTrue(info)
   }
 }
@@ -111,7 +119,11 @@ final class BookmarkQuickAddTests: XCTestCase {
     )
     let ids = entries.map(\.id)
     let quick = try? XCTUnwrap(MediaCardContextEntry.quickBookmark(in: entries))
+#if os(tvOS)
+    XCTAssertEqual(quick?.title, "Menu_Quick_Save".localized)
+#else
     XCTAssertEqual(quick?.title, "Add to Bookmarks".localized)
+#endif
     XCTAssertLessThan(ids.firstIndex(of: MediaCardContextEntry.quickBookmarkID) ?? .max,
                       ids.firstIndex(of: MediaCardContextMenus.bookmarksMenuID) ?? .min)
     XCTAssertFalse(ids.contains("remove-from-bookmarks"))

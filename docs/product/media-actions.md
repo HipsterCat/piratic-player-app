@@ -72,6 +72,14 @@ Shuffle (icon before `…`) only when seasons > 5 and not subscribed — see bel
 ### Series · watched / rewatch
 `[↻ 1 сезон, 1 серия]` · `[Трейлер]` · `(bookmark)` · `(bell)` · `(…)`
 
+### The checkmark on Apple TV (Sasha, 2026-12-27)
+- A press marks the film or the episode Play opens. A long press on a series asks «Отметить
+  просмотр?» over short rows without glyphs: «14 серия» · «1–14 серии» · «Весь 1 сезон» · «Все серии (30)».
+- One season is never named; two rows that would mark the same episodes are one
+  (`MediaItem.watchedMarks`). The range starts at the first unwatched episode of the season.
+- Nothing left to mark: the checkmark leaves the row, and «…» has «Убрать просмотр» (a series
+  loses the mark on every episode). Focus goes with it to «…», never to Play.
+
 ### Series · awaiting next episode (promote Follow)
 When the series is **ongoing**, **everything watched**, and the **next episode of the
 last season on kino.pub has a date** on TMDB — ahead (any distance) or already aired and
@@ -153,6 +161,15 @@ empty group skipped (`MediaCardContextMenus.entries`):
 4. Go and share: Перейти к деталям · Открыть в новом окне (Mac) · Поделиться.
 5. Убрать из «Продолжить просмотр».
 6. Admin: Сменить изображения, picture links.
+
+**On Apple TV and the Mac a menu has only what a press on that card does not do** (Sasha,
+2026-12-27). A still that plays has no «Смотреть», a poster has no «Перейти к …». A banner, a
+trailer and a joined History card keep both: their press does neither (`MediaCardContextMenus.press`).
+
+**«Продолжить» on Apple TV is one short list without dividers** (Sasha, 2026-12-27), in this order:
+Перейти к сериалу / фильму · Отметить просмотр (episode, season, series) · Сохранить · Отписаться ·
+Скрыть отсюда (a minus in a circle). No folders there; the title page has them. Other Apple TV cards
+keep the groups above and use the same words.
 
 A video's card has «Открыть в YouTube» under the video's full name when it has a YouTube page:
 on the title page with Play and the link, on Home («Трейлеры и тизеры») on top of the groups above.

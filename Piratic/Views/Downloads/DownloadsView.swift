@@ -237,7 +237,9 @@ struct DownloadsView: View {
   }
 
   private func contextEntries(for group: DownloadGroup, card: MediaCard) -> [MediaCardContextEntry] {
-    var entries: [MediaCardContextEntry] = [
+    // The Mac's menu leaves out what the card's own press does.
+    let press = MediaCardContextMenus.press(of: card, surface: .shelf)
+    var entries: [MediaCardContextEntry] = press == .openTitle && !group.isSeries ? [] : [
       .action(MediaCardContextAction(id: "open", title: group.isSeries ? "Downloads_OpenSeries".localized
                                                            : "Downloads_OpenTitle".localized,
                                      systemImage: "info.circle", handler: {
@@ -245,7 +247,7 @@ struct DownloadsView: View {
       }))
     ]
     // The poster opens the title page; the copy on the device plays from here, offline too.
-    if !group.isSeries, let meta = group.entries.first(where: { $0.downloadedTitle != nil })?.meta {
+    if press != .play, !group.isSeries, let meta = group.entries.first(where: { $0.downloadedTitle != nil })?.meta {
       entries.insert(.action(MediaCardContextAction(id: "play", title: "Play".localized,
                                                     systemImage: "play.fill", handler: {
         play(meta)
@@ -963,9 +965,12 @@ private struct DownloadEntryRow: View {
       entries.append(.action(MediaCardContextAction(id: "download-\(id)", title: title.localized,
                                                     systemImage: image, role: role, handler: handler)))
     }
+#if !os(macOS)
+    // A click on the Mac's row plays it already.
     if entry.downloadedTitle != nil {
       action("play", "Play", "play.fill") { play(meta) }
     }
+#endif
     if let activity {
       if activity.isActive {
         action("pause", "Pause Download", "pause") { center.pause(activity) }
