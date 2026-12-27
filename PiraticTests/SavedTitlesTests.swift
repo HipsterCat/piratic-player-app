@@ -9,7 +9,7 @@ import Combine
 import XCTest
 import KinoPubBackend
 import PiraticMedia
-import PiraticMetadata
+@testable import PiraticMetadata
 @testable import Piratic
 
 @MainActor
@@ -20,12 +20,12 @@ final class SavedTitlesTests: XCTestCase {
   private var directory: URL!
   private var suites: [String] = []
 
-  override func setUpWithError() throws {
+  override func setUp() async throws {
     directory = FileManager.default.temporaryDirectory
       .appendingPathComponent("SavedTitlesTests-\(UUID().uuidString)", isDirectory: true)
   }
 
-  override func tearDownWithError() throws {
+  override func tearDown() async throws {
     try? FileManager.default.removeItem(at: directory)
     suites.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
   }
