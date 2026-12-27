@@ -291,7 +291,9 @@ final class ContentStore {
   /// title is not kept: the store holds what the rows and the viewer's lists refer to.
   func refreshRecord(with item: MediaItem) {
     guard records.record(for: item.titleRef) != nil || savedRefs().contains(item.titleRef) else { return }
+    let before = records.facts(for: item.titleRef)?.title
     records.ingest(item)
+    if records.facts(for: item.titleRef)?.title != before { SavedTitles.renamed() }
     save()
   }
 

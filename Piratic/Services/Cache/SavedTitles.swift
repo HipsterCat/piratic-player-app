@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import Observation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
@@ -29,6 +30,13 @@ enum SavedTitles {
   private static var store: ContentStore?
   private static var center: DownloadsCenter?
 
+  /// Moves when a record is called something else, so a row on screen that read its name
+  /// through `facts` draws again.
+  @Observable
+  final class Renames { fileprivate(set) var count = 0 }
+  private static let renames = Renames()
+  static func renamed() { renames.count += 1 }
+
   static func use(_ store: ContentStore?) { self.store = store }
   static func use(_ center: DownloadsCenter) { self.center = center }
 
@@ -39,7 +47,8 @@ enum SavedTitles {
 
   /// What the record says of a saved title, for the stores that list them.
   static func facts(for itemID: Int) -> TitleFacts? {
-    store?.records.facts(for: .title(itemID))
+    _ = renames.count
+    return store?.records.facts(for: .title(itemID))
   }
 
   /// The saved titles without a Кинопаб id, the latest first.
