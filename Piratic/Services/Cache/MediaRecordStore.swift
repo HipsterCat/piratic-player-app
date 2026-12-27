@@ -23,12 +23,19 @@ struct MediaRecord: Codable, Hashable, Sendable {
   var kinopubWideSpecified: Bool?
 }
 
+/// What every list says of a title, whoever keeps the list.
+struct TitleFacts: Equatable, Sendable {
+  var title: String
+  var originalTitle: String?
+  var year: Int?
+}
+
 /// **The one place a title's facts are kept**, under its `MediaRef`. Rows keep refs and
 /// read titles from here, so a title on three shelves is one record, and the newest
 /// payload for it is what every shelf paints.
 ///
-/// Today it is fed by `ContentStore` with the catalogue titles its rows hold, and pruned
-/// to those on every save. The player's `TitleSnapshot` and the detail page move onto it
+/// It is fed by `ContentStore` with the catalogue titles its rows hold and by `SavedTitles`
+/// with the ones the viewer keeps, and pruned to those on every save. The player's `TitleSnapshot` and the detail page move onto it
 /// in later slices of step 4.
 @MainActor
 final class MediaRecordStore {
@@ -43,6 +50,21 @@ final class MediaRecordStore {
 
   func record(for ref: MediaRef) -> MediaRecord? {
     records[ref]
+  }
+
+  /// The title's name and year; nil when nothing here can name it.
+  func facts(for ref: MediaRef) -> TitleFacts? {
+    guard let entity = records[ref]?.entity, let title = entity.title else { return nil }
+    return TitleFacts(title: title, originalTitle: entity.originalTitle, year: entity.release?.year)
+  }
+
+  /// Takes in what one source says of a title: in place of what it said before, beside what
+  /// the others say.
+  func ingest(_ fragment: MediaFragment, for ref: MediaRef, at date: Date = Date()) {
+    let others = records[ref]?.entity.claims.filter { $0.source != fragment.source } ?? []
+    guard let entity = MediaAggregator.merge(others + [fragment]) else { return }
+    records[ref] = MediaRecord(entity: entity, reported: records[ref]?.reported ?? .unknown, updatedAt: date,
+                               kinopubWideSpecified: records[ref]?.kinopubWideSpecified)
   }
 
   /// Takes a kino.pub title in through the model and keeps it under its title ref. The
@@ -62,7 +84,7 @@ final class MediaRecordStore {
     for ref in records.keys { records[ref]?.reported = .unknown }
   }
 
-  /// Drops every record no row refers to any more, then writes what is left.
+  /// Drops every record nothing refers to any more, then writes what is left.
   func keepOnly(_ refs: Set<MediaRef>) {
     records = records.filter { refs.contains($0.key) }
     disk?.save(records)

@@ -21,7 +21,8 @@ import PiraticMetadata
 import PiraticUI
 import Synchronization
 
-/// One followed series, with what its card needs to draw without a request.
+/// One followed series. `title`, `year` and `posterURL` are as it was followed: what a device
+/// shows before it has the title's record (`SavedTitles`).
 struct LocalFollow: Codable, Equatable, Identifiable, Sendable {
   /// The series' stand-in item id (`ExternalTitle.itemID`, always a series).
   var itemID: Int
@@ -91,9 +92,25 @@ final class LocalFollowStore: ObservableObject {
 
   /// The list, newest first.
   var follows: [LocalFollow] {
-    records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }
+    records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }.map(named)
   }
 
+  /// As the title's one record calls it (`SavedTitles`); as it was saved until there is one.
+  private func named(_ entry: LocalFollow) -> LocalFollow {
+    guard let known = facts(entry.itemID) else { return entry }
+    var entry = entry
+    entry.title = known.title
+    entry.year = known.year ?? entry.year
+    return entry
+  }
+
+  /// A record names one of these otherwise now: whoever lists them draws again.
+  func titlesChanged() {
+    let same = records
+    records = same
+  }
+
+  private let facts: @MainActor (Int) -> TitleFacts?
   private let defaults: UserDefaults
   private let cloudStore: NSUbiquitousKeyValueStore?
   private var syncEnabled: Bool
@@ -101,7 +118,9 @@ final class LocalFollowStore: ObservableObject {
   static let storageKey = "localFollows.v1"
   private var cloudObserver: NSObjectProtocol?
 
-  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default) {
+  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default,
+       facts: @escaping @MainActor (Int) -> TitleFacts? = { SavedTitles.facts(for: $0) }) {
+    self.facts = facts
     self.defaults = defaults
     self.cloudStore = cloud
     self.syncEnabled = CloudDevice.isSyncEnabled(in: defaults)

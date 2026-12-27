@@ -19,7 +19,8 @@ import OSLog
 import KinoPubBackend
 import PiraticUI
 
-/// One title in the local «Закладки», with what its card needs to draw without a request.
+/// One title in the local «Закладки». `title`, `year` and `posterURL` are as it was saved: what
+/// a device shows before it has the title's record (`SavedTitles`).
 struct LocalBookmark: Codable, Equatable, Identifiable, Sendable {
   /// The page's item id — for a TMDB page the app's stand-in (`ExternalTitle.itemID`).
   var itemID: Int
@@ -113,8 +114,26 @@ final class LocalBookmarkStore: ObservableObject {
 
   /// The list, newest first.
   var bookmarks: [LocalBookmark] {
-    records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }
+    records.values.filter { !$0.removed }.sorted { $0.changedAt > $1.changedAt }.map(named)
   }
+
+  /// As the title's one record calls it (`SavedTitles`); as it was saved until there is one.
+  private func named(_ entry: LocalBookmark) -> LocalBookmark {
+    guard let known = facts(entry.itemID) else { return entry }
+    var entry = entry
+    entry.title = known.title
+    entry.year = known.year ?? entry.year
+    return entry
+  }
+
+  /// A record names one of these otherwise now: whoever lists them draws again.
+  func titlesChanged() {
+    let same = records
+    records = same
+  }
+
+  /// One title of the list as it is shown, removed ones included.
+  func bookmark(_ itemID: Int) -> LocalBookmark? { records[itemID].map(named) }
 
   /// The list as a device signed in to kino.pub shows it (`LocalBookmarkHome`) and moves into
   /// kino.pub: without the titles another device kept from an account it left.
@@ -131,6 +150,7 @@ final class LocalBookmarkStore: ObservableObject {
 
   private var deviceID: String { CloudDevice.id(in: defaults) }
 
+  private let facts: @MainActor (Int) -> TitleFacts?
   private let defaults: UserDefaults
   /// The iCloud store, whether or not sync is on now; `cloud` is it while sync is on.
   private let cloudStore: NSUbiquitousKeyValueStore?
@@ -143,7 +163,9 @@ final class LocalBookmarkStore: ObservableObject {
   private let mirrorsToSources: Bool
 
   init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default,
-       mirrorsToSources: Bool = true) {
+       mirrorsToSources: Bool = true,
+       facts: @escaping @MainActor (Int) -> TitleFacts? = { SavedTitles.facts(for: $0) }) {
+    self.facts = facts
     self.defaults = defaults
     self.mirrorsToSources = mirrorsToSources
     self.cloudStore = cloud
@@ -304,7 +326,7 @@ enum LocalBookmarkHome {
   /// title of kino.pub's.
   static func route(for itemID: Int) -> Route? {
     guard ExternalTitle(itemID: itemID) != nil,
-          let bookmark = LocalBookmarkStore.shared.records[itemID] else { return nil }
+          let bookmark = LocalBookmarkStore.shared.bookmark(itemID) else { return nil }
     if let kinopubID = bookmark.importedKinopubID { return .detailsById(kinopubID) }
     guard let item = LocalBookmarksView.item(for: bookmark) else { return nil }
     return .details(item)

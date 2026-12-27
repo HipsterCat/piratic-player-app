@@ -92,6 +92,7 @@ final class RememberedTitleNames {
 
   private static func onDevice(_ id: Int) -> String? {
     let context = AppContext.shared
+    if let title = context.contentStore.records.facts(for: .title(id))?.title { return title }
     if let item = context.localProgressStore.snapshot(for: id)
         ?? ListedItemCache.shared.item(id: id)
         ?? ContinueWatchingDetailCache.shared.anyItem(id: id) {
