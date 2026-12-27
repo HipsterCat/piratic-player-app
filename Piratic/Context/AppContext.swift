@@ -360,7 +360,9 @@ struct AppContext: AppContextProtocol {
     seasonDownloadManager.center = downloadsCenter
     // Rows read the viewer's state at paint time, not from the cached cards.
     let viewerState = ViewerStateReader(library: libraryState, progress: localProgressStore)
-    let contentStore = MainActor.assumeIsolated { ContentStore(viewer: viewerState) }
+    let contentStore = MainActor.assumeIsolated {
+      ContentStore(viewer: viewerState, savedRefs: { SavedTitles.refs() })
+    }
     // Every title on the server's followed list is followed: a local mark saying otherwise
     // is stale unless toggled since the request left. Not for fixtures (stand-in ids must
     // not land in the real store) nor unit tests (they own the shared cache).

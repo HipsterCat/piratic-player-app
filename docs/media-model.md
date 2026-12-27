@@ -213,6 +213,18 @@ Each step is one reviewable slice with tests, merged before the next.
    page *opening* from the record — it is drawn from a `MediaItem` throughout, so that is
    the page's own move onto the model — and the player's `TitleSnapshot`, which needs the
    model to carry seasons and episodes first.
+   **Slice 3, 2026-12-27 — the viewer's lists keep a title's id, not its name** (Sasha: one
+   record per title, no source's own copy). The device's bookmarks and follows and Кинопаб's
+   followed series are named by the record (`TitleFacts`), and their records stay with no row
+   showing them (`SavedTitles.refs`). A title without a Кинопаб id is named by our worker
+   (`/v2/titles`, asked again weekly and when the language changes) as a `.tmdb` fragment.
+   The name stored beside a bookmark is still written: older versions read it from iCloud, and
+   a new device shows it before its first answer. It is never rewritten from the record, or two
+   devices in different languages would keep overwriting each other in iCloud.
+   Next, in this order: (a) `ListedItemCache` and the records are two files about the same
+   titles — one; (b) Continue Watching, history and downloads named by the record; (c) the
+   record of a title is one whether it was opened by Кинопаб's id or TMDB's (`MediaRef` on our
+   own title id); (d) the detail page opens from the record and reads the worker's document.
 5. Selection functions. **Started**: `EpisodeQueue` (KinoPubBackend) answers every "which
    episode" question — `nextInSeason(after:)` for default end-of-episode auto-play,
    `next(after:)` when Settings continues into the next season, `nextUnwatched(after:)`

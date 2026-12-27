@@ -256,7 +256,7 @@ struct EditBookmarkSheet: View {
   private static let posterSize = CGSize(width: 44, height: 66)
 
   private var subject: BookmarkSubject? {
-    banner.subject ?? LocalBookmarkStore.shared.records[banner.itemID].map(BookmarkSubject.init(local:))
+    banner.subject ?? LocalBookmarkStore.shared.bookmark(banner.itemID).map(BookmarkSubject.init(local:))
   }
 
   /// A TMDB title lives only in the device's list: nothing to move it to.

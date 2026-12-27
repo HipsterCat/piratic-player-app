@@ -247,7 +247,7 @@ final class SubscriptionCalendar {
           let imdb = answer.ids?["imdb"].flatMap({ Int($0.dropFirst(2)) }),
           // Emptied with the account; `following` may still be the last one's.
           let kept = FollowedSeriesStore.shared.series[itemID] else { return nil }
-    let card = following.first { $0.itemID == itemID } ?? kept.card
+    let card = following.first { $0.itemID == itemID } ?? FollowedSeriesStore.shared.named(kept).card
     let original = card.originalTitle ?? card.subtitle ?? ""
     return MediaItem(
       id: itemID, type: "serial", subtype: "",

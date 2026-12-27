@@ -40,12 +40,15 @@ final class FollowedSeriesStore {
 
   private(set) var series: [Int: Series]
   @ObservationIgnored private let fileURL: URL?
+  @ObservationIgnored private let facts: @MainActor (Int) -> TitleFacts?
 
   /// How long Кинопаб's word on a series that left the list stands.
   static let confirmationTTL: TimeInterval = 24 * 60 * 60
   private static let limit = 300
 
-  init(fileURL: URL? = FollowedSeriesStore.defaultURL) {
+  init(fileURL: URL? = FollowedSeriesStore.defaultURL,
+       facts: @escaping @MainActor (Int) -> TitleFacts? = { SavedTitles.facts(for: $0) }) {
+    self.facts = facts
     self.fileURL = fileURL
     let stored = fileURL.flatMap { try? Data(contentsOf: $0) }
       .flatMap { try? JSONDecoder().decode([Series].self, from: $0) } ?? []
@@ -55,6 +58,16 @@ final class FollowedSeriesStore {
   /// The followed series, the newest first.
   var followed: [Series] {
     series.values.filter(\.isFollowed).sorted { ($0.seenAt, $0.itemID) > ($1.seenAt, $1.itemID) }
+      .map(named)
+  }
+
+  /// As the title's one record calls it (`SavedTitles`); as it was listed until there is one.
+  func named(_ entry: Series) -> Series {
+    guard let known = facts(entry.itemID) else { return entry }
+    var entry = entry
+    entry.title = known.title
+    entry.originalTitle = known.originalTitle ?? entry.originalTitle
+    return entry
   }
 
   /// Unfollowed here, and the list on screen may not have heard yet.
