@@ -42,58 +42,20 @@ enum VersionSourceMemory {
   /// The `sourceKey` of a copy of this source's video kept on the device.
   static func downloadKey(_ sourceID: String) -> String { downloadPrefix + sourceID }
 
-  private static let addonPrefix = "addon:"
-
-  /// A plugin added by a link: its id is its source's id.
-  static func isAddon(_ sourceID: String) -> Bool { sourceID.hasPrefix(addonPrefix) }
-
-  /// The `sourceKey` of a plugin's video; `video` holds no `|`, a plugin's id may.
-  static func addonKey(_ sourceID: String, video: String) -> String { "\(sourceID)|\(video)" }
-
   /// The «Выберите версию» row id of another source's video, from its `sourceKey`.
   static func id(forSourceKey key: String) -> String? {
     if key.hasPrefix(downloadPrefix) { return String(key.dropFirst(downloadPrefix.count)) }
-    if isAddon(key) { return key.lastIndex(of: "|").map { String(key[..<$0]) } ?? key }
-    if key.hasPrefix("filmix") { return "filmix" }
-    if key.hasPrefix("soap4me") { return "soap4me" }
-    if key.hasPrefix("plex-") { return "plex" }
-    if key.hasPrefix("jellyfin-") { return "jellyfin" }
-    if key.hasPrefix("emby-") { return "emby" }
-    if key.hasPrefix("online-vk") { return "vkvideo" }
-    if key.hasPrefix("online-rutube") { return "rutube" }
-    if key.hasPrefix("lampac-") {
-      let module = String(key.dropFirst("lampac-".count)).split(separator: "-").first.map(String.init) ?? ""
-      return lampacServiceID(module)
-    }
-    return nil
+    return PlaybackSources.id(ofKey: key)
   }
 
   /// The source by its name, for a sentence about it.
-  static func name(of sourceID: String) -> String {
-    if let kind = TVSource.Kind(rawValue: sourceID) { return kind.title }
-    if isAddon(sourceID) { return AddonStore.name(of: sourceID) ?? String(sourceID.dropFirst(addonPrefix.count)) }
-    return switch sourceID {
-    case "soap4me": "soap4.me"
-    case "filmix": "Filmix"
-    case "vkvideo": "VK Видео"
-    case "rutube": "Rutube"
-    case "hdrezka": "Rezka"
-    case "anilibria": "AniLibria"
-    default: sourceID.prefix(1).uppercased() + sourceID.dropFirst()
-    }
-  }
+  static func name(of sourceID: String) -> String { PlaybackSources.of(sourceID).name }
+
+  /// A plugin added by a link: its id is its source's id.
+  static func isAddon(_ sourceID: String) -> Bool { AddonPlaybackSource(id: sourceID) != nil }
 
   /// A Lampac module id as the service whose mark «Выберите версию» shows.
-  static func lampacServiceID(_ module: String) -> String {
-    switch module {
-    case "rezka", "hdrezka", "pizdatoehd": "hdrezka"
-    case "aniliberty", "anilibria": "anilibria"
-    case "rutubemovie": "rutube"
-    case "vkmovie": "vkvideo"
-    case "alloha", "phantom", "aladin", "spectre", "mirage": "alloha"
-    default: module
-    }
-  }
+  static func lampacServiceID(_ module: String) -> String { LampacPlaybackSource.id(ofModule: module) }
 }
 
 /// The order of the sources wherever they are listed (Sasha 2026-12-25): the one this title was
@@ -104,14 +66,11 @@ enum VersionSourceMemory {
 enum SourceOrder {
   static func tier(_ id: String, last: String?) -> Int {
     if id == last { return 0 }
-    if MediaServers.sourceIDs.contains(id) { return 1 }
-    switch id {
-    case VersionSourceMemory.kinoPub, "soap4me": return 2
-    default: return rest
-    }
+    // Кинопаб stands with soap4.me.
+    return id == VersionSourceMemory.kinoPub ? 2 : PlaybackSources.of(id).tier
   }
 
-  static let rest = 3
+  nonisolated static let rest = 3
 
   /// A quality mark (`TitlePlaybackFacts.quality`) as a number; 0 where none is known.
   static func quality(_ mark: String?) -> Int {

@@ -275,6 +275,29 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertFalse(title.resolver.playsInPiratic(.filmix))
   }
 
+  /// What each source has of a series is asked of the source by its id alone.
+  func testEachSourceSaysWhatItHas() {
+    let title = StubTitle(series())
+    let resolver = title.resolver
+    XCTAssertNil(resolver.has((1, 1), on: "filmix"), "not asked yet")
+    XCTAssertNil(resolver.has((1, 1), on: "jellyfin"))
+    let voice = FilmixFile(translation: "ColdFilm", qualities: [480], template: "https://h/a_{q}.mp4")
+    resolver.filmixPost = FilmixPost(id: 1, pageURL: nil, movie: [], episodes: [1: [2: [voice]]], blocked: false)
+    resolver.setServerTitles([server("a", episode: 3)])
+    XCTAssertEqual(resolver.has((1, 2), on: "filmix"), true)
+    XCTAssertEqual(resolver.has((1, 3), on: "filmix"), false)
+    XCTAssertEqual(resolver.has((1, 3), on: "jellyfin"), true)
+    XCTAssertEqual(resolver.has((1, 3), on: "plex"), false)
+    XCTAssertNil(resolver.has((1, 3), on: "hdrezka"), "only asking would tell")
+    XCTAssertEqual(resolver.listed(on: "filmix").map(\.episodeNumber), [2])
+    XCTAssertEqual(resolver.listed(on: "jellyfin").map(\.episodeNumber), [3])
+    XCTAssertEqual(resolver.listed(on: "hdrezka").count, 0)
+    XCTAssertEqual(Set(resolver.downloadSources), ["jellyfin", "filmix"])
+    XCTAssertTrue(resolver.hasDownload(from: "jellyfin", season: 1, episode: 3))
+    XCTAssertFalse(resolver.hasDownload(from: "filmix", season: 1, episode: 3))
+    XCTAssertFalse(resolver.hasDownload(from: "hdrezka", season: 1, episode: 3))
+  }
+
   /// A saved page is opened once: names the title learns later do not ask for it again.
   func testFilmixPageIsAskedOnce() {
     let title = StubTitle(MediaItem.mock())
