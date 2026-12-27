@@ -169,8 +169,8 @@ empty group skipped (`MediaCardContextMenus.entries`):
 trailer and a joined History card keep both: their press does neither (`MediaCardContextMenus.press`).
 
 **«Продолжить» on Apple TV is one short list without dividers** (Sasha, 2026-12-27), in this order:
-Перейти к сериалу / фильму · Отметить просмотр (episode, season, series) · Сохранить · Отписаться ·
-Скрыть отсюда (a minus in a circle). No folders there; the title page has them. Other Apple TV cards
+Перейти к сериалу / фильму · Отметить просмотр (episode, season, series; a bare checkmark) · Убрать из
+очереди (a minus in a circle) · Подписаться · Сохранить. No folders there; the title page has them. Other Apple TV cards
 keep the groups above and use the same words.
 
 A video's card has «Открыть в YouTube» under the video's full name when it has a YouTube page:

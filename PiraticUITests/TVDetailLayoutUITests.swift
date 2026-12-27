@@ -539,7 +539,7 @@ final class TVDetailLayoutUITests: XCTestCase {
     // The first row (Sasha, 2026-12-27). Labels sometimes are not in the accessibility tree
     // (tvOS 26.6), so try every query XCTest has for the same strings.
     let goToLabels = ["Перейти к сериалу", "Go to Show"]
-    XCTAssertNotNil(firstMenuLabel(goToLabels + ["Скрыть отсюда", "Hide from Here"], timeout: 8), "no menu")
+    XCTAssertNotNil(firstMenuLabel(goToLabels + ["Убрать из очереди", "Remove from Queue"], timeout: 8), "no menu")
     // The rows' focus is not in the accessibility tree (tvOS 27.2), so the shot is the check.
     Thread.sleep(forTimeInterval: 0.8)
     try shoot("menu-goto-open")

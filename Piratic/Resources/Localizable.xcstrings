@@ -25133,24 +25133,6 @@
         }
       }
     },
-    "Menu_HideFromHere" : {
-      "comment" : "Apple TV, card menu in Continue Watching: takes the card out of the row.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide from Here"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрыть отсюда"
-          }
-        }
-      }
-    },
     "Menu_MarkWatchedQuestion" : {
       "comment" : "Heading of the checkmark's menu on Apple TV; the rows under it are «14 серия», «1–14 серии», «Весь 1 сезон».",
       "extractionState" : "manual",
@@ -25250,6 +25232,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Трейлер"
+          }
+        }
+      }
+    },
+    "Menu_RemoveFromQueue" : {
+      "comment" : "Apple TV, card menu in Continue Watching: takes the card out of the row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from Queue"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать из очереди"
           }
         }
       }
