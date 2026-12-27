@@ -145,6 +145,35 @@ final class TVHeroActionRowTests: XCTestCase {
                                            height: TVHeroButtonStyle.circleSide))
   }
 
+  // MARK: A button that leaves
+
+  /// Watched: the checkmark goes into «…», and focus with it, not onto Play.
+  func testFocusFollowsTheCheckmarkIntoMore() throws {
+    let row = TVHeroActionRowView()
+    let controller = UIViewController()
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    controller.view.addSubview(row)
+    let play = action(.play, .playPill, title: "Play")
+    row.apply([play, action(.markWatched)], entry: .play)
+    lay(row, in: 1200)
+    let system = try XCTUnwrap(UIFocusSystem.focusSystem(for: row))
+    system.requestFocusUpdate(to: try XCTUnwrap(row.entryButton))
+    system.updateFocusIfNeeded()
+    let mark = try XCTUnwrap(buttons(in: row).first { $0.action.id == .markWatched })
+    system.requestFocusUpdate(to: mark)
+    system.updateFocusIfNeeded()
+    try XCTSkipUnless(mark.isFocused, "no focus in this test host")
+
+    row.apply([play, action(.more)], entry: .play)
+    XCTAssertEqual(buttons(in: row).map(\.action.id), [.play, .more])
+    XCTAssertEqual(buttons(in: row).first(where: \.isFocused)?.action.id, .more)
+
+    row.apply([play, action(.markWatched)], entry: .play)
+    XCTAssertEqual(buttons(in: row).first(where: \.isFocused)?.action.id, .markWatched)
+  }
+
   // MARK: Room
 
   /// The longest row: a started episode of a followed series, in Russian.

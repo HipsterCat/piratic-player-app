@@ -1473,6 +1473,8 @@ struct MediaItemView: View {
                             onDownloadFrom: { itemModel.startCurrentDownload(from: $0) },
                             onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
                             onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
+                            onMarkWatched: { itemModel.markWatched($0) },
+                            onRemoveWatched: { itemModel.removeWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
                             titleLogoRequestKind: itemModel.heroLogoRequestKind,
                             titlePartnerLine: itemModel.heroTitlePartnerLine,

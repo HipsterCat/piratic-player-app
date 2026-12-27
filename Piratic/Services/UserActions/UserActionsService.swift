@@ -29,11 +29,14 @@ protocol UserActionsServiceProvider {
 }
 
 struct UserActionsServiceMock: UserActionsService {
+  /// What a toggle does, for the fixtures; without it nothing, as before.
+  var toggled: (@Sendable (_ id: Int, _ video: Int?, _ season: Int?) -> Int?)?
+
   func markWatch(id: Int, time: Int, video: Int?, season: Int?) async throws {
   }
 
   func toggleWatching(id: Int, video: Int?, season: Int?) async throws -> Int? {
-    nil
+    toggled?(id, video, season)
   }
 
   func toggleWatchlist(id: Int) async throws {
