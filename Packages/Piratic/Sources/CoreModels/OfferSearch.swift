@@ -23,7 +23,7 @@ public struct OfferSearch: Sendable {
   }
 
   /// Every provider's answer, as each arrives. The stream ends when all have answered.
-  public func answers(for title: TitleQuery) -> AsyncStream<(ProviderID, Answer)> {
+  public func answers(for title: TitleQuery, target: PlayTarget = .title) -> AsyncStream<(ProviderID, Answer)> {
     let providers = providers
     return AsyncStream { continuation in
       let task = Task {
@@ -31,7 +31,7 @@ public struct OfferSearch: Sendable {
           for provider in providers {
             group.addTask {
               do {
-                return (provider.id, .found(try await provider.offers(for: title)))
+                return (provider.id, .found(try await provider.offers(for: title, target: target)))
               } catch {
                 return (provider.id, .failed(String(describing: error)))
               }
@@ -46,9 +46,9 @@ public struct OfferSearch: Sendable {
   }
 
   /// All providers' offers, ranked, once all have answered.
-  public func offers(for title: TitleQuery) async -> [Offer] {
+  public func offers(for title: TitleQuery, target: PlayTarget = .title) async -> [Offer] {
     var byProvider: [ProviderID: [Offer]] = [:]
-    for await (id, answer) in answers(for: title) { byProvider[id] = answer.offers }
+    for await (id, answer) in answers(for: title, target: target) { byProvider[id] = answer.offers }
     // In the providers' own order, not in the order they happened to answer: ties keep it.
     return ranking.ranked(providers.flatMap { byProvider[$0.id] ?? [] })
   }

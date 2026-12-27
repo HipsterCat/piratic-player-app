@@ -163,7 +163,7 @@ final class ProviderAddonTests: XCTestCase {
     let (shelf, server) = try await addon(shelfManifest, ["/key/stream/movie/tt0133093.json": (matrix, 200)])
     let provider = try XCTUnwrap(shelf.provider)
     let streams = try await provider.streams(for: film(), target: .title)
-    XCTAssertEqual(streams.map(\.url.absoluteString), ["https://cdn.example/master.m3u8", "https://cdn.example/a-sd.mp4"])
+    XCTAssertEqual(streams.compactMap(\.url?.absoluteString), ["https://cdn.example/master.m3u8", "https://cdn.example/a-sd.mp4"])
     let first = try XCTUnwrap(streams.first)
     XCTAssertEqual(first.quality, .fullHD)
     XCTAssertEqual(first.details, "Дубляж")
@@ -172,17 +172,18 @@ final class ProviderAddonTests: XCTestCase {
     XCTAssertEqual(first.subtitles.map(\.language), ["ru", nil])
     XCTAssertEqual(first.subtitles.map(\.label), [nil, "English forced"])
 
-    let offers = try await provider.offers(for: film())
+    let offers = try await provider.offers(for: film(), target: .title)
     let offer = try XCTUnwrap(offers.first)
     XCTAssertEqual(offers.count, 1)
     XCTAssertTrue(offer.playsInApp)
     XCTAssertEqual(offer.qualities, [.fullHD, .sd])
 
-    let best = try await provider.playback(of: offer, target: .title)
+    let best = try await provider.playback(of: first)
     XCTAssertEqual(best.url, first.url)
     XCTAssertEqual(best.headers, ["Referer": "https://shelf.example/"])
+    XCTAssertEqual(best.subtitles, first.subtitles)
     XCTAssertEqual(best.alternates, [], "another stream may be another voice")
-    let second = try await provider.playback(of: offer, target: .version(2))
+    let second = try await provider.playback(of: streams[1])
     XCTAssertEqual(second.url, streams[1].url)
     XCTAssertEqual(Set(server.asked.dropFirst()), ["/key/stream/movie/tt0133093.json"])
   }
@@ -191,8 +192,8 @@ final class ProviderAddonTests: XCTestCase {
     let answer = #"{"streams": [{"url": "https://cdn.example/e.mp4"}]}"#
     let (shelf, server) = try await addon(shelfManifest, ["*": (answer, 200)])
     let provider = try XCTUnwrap(shelf.provider)
-    let offers = try await provider.offers(for: series)
-    _ = try await provider.playback(of: XCTUnwrap(offers.first), target: .episode(season: 9, number: 17))
+    _ = try await provider.offers(for: series, target: .title)
+    _ = try await provider.streams(for: series, target: .episode(season: 9, number: 17))
     XCTAssertEqual(Array(server.asked.dropFirst()), ["/key/stream/series/tt0898266%3A1%3A1.json",
                                                      "/key/stream/series/tt0898266%3A9%3A17.json"])
   }
@@ -200,11 +201,11 @@ final class ProviderAddonTests: XCTestCase {
   func testATitleItCannotKnowIsNotAskedAbout() async throws {
     let (shelf, server) = try await addon(shelfManifest)
     let provider = try XCTUnwrap(shelf.provider)
-    let nameless = try await provider.offers(for: film(nil))
+    let nameless = try await provider.offers(for: film(nil), target: .title)
     XCTAssertEqual(nameless, [])
     XCTAssertEqual(server.asked.count, 1, "the manifest alone")
     // 404: a plugin made of files.
-    let missing = try await provider.offers(for: film())
+    let missing = try await provider.offers(for: film(), target: .title)
     XCTAssertEqual(missing, [])
   }
 
@@ -213,7 +214,7 @@ final class ProviderAddonTests: XCTestCase {
       let (shelf, _) = try await addon(shelfManifest, ["*": answer])
       let provider = try XCTUnwrap(shelf.provider)
       do {
-        _ = try await provider.offers(for: film())
+        _ = try await provider.offers(for: film(), target: .title)
         XCTFail("\(answer) read as an answer")
       } catch {}
     }
@@ -221,7 +222,7 @@ final class ProviderAddonTests: XCTestCase {
 
   func testTheExampleHasOnlyAnInsecureStream() async throws {
     let (example, _) = try await addon(exampleManifest, ["*": (exampleStreams, 200)])
-    let offers = try await XCTUnwrap(example.provider).offers(for: film())
+    let offers = try await XCTUnwrap(example.provider).offers(for: film(), target: .title)
     XCTAssertEqual(offers, [])
     let answer = try JSONDecoder().decode(AddonStreamAnswer.self, from: Data(exampleStreams.utf8))
     XCTAssertEqual(answer.streams?.values.count, 1)
@@ -231,7 +232,7 @@ final class ProviderAddonTests: XCTestCase {
     let answer = #"{"streams": [{"url": "http://192.168.1.5:7000/a.mp4"}, {"url": "http://cdn.example/a.mp4"}]}"#
     let (home, _) = try await addon(shelfManifest, ["*": (answer, 200)], link: "http://192.168.1.5:7000/manifest.json")
     let streams = try await XCTUnwrap(home.provider).streams(for: film(), target: .title)
-    XCTAssertEqual(streams.map(\.url.absoluteString), ["http://192.168.1.5:7000/a.mp4"])
+    XCTAssertEqual(streams.compactMap(\.url?.absoluteString), ["http://192.168.1.5:7000/a.mp4"])
     let (far, _) = try await addon(shelfManifest, ["*": (answer, 200)])
     let none = try await XCTUnwrap(far.provider).streams(for: film(), target: .title)
     XCTAssertEqual(none, [], "a server on the internet doesn't point into the home")

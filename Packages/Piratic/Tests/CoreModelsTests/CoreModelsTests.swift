@@ -80,13 +80,17 @@ final class OfferSearchTests: XCTestCase {
     let result: Result<[Offer], StubError>
     let delay: Duration
 
-    func offers(for title: TitleQuery) async throws -> [Offer] {
+    func offers(for title: TitleQuery, target: PlayTarget) async throws -> [Offer] {
       try await Task.sleep(for: delay)
       return try result.get()
     }
 
-    func playback(of offer: Offer, target: PlayTarget) async throws -> PlaybackRequest {
-      PlaybackRequest(offer: offer, target: target, url: URL(string: "https://example.com/\(offer.key).m3u8")!)
+    func streams(for title: TitleQuery, target: PlayTarget) async throws -> [PlaybackStream] {
+      try result.get().map { PlaybackStream(provider: id, key: $0.key, target: target) }
+    }
+
+    func playback(of stream: PlaybackStream) async throws -> PlaybackRequest {
+      PlaybackRequest(stream: stream, url: URL(string: "https://example.com/\(stream.key).m3u8")!)
     }
   }
 

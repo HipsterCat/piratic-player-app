@@ -10,41 +10,31 @@ public struct AddonProvider: PlaybackProvider {
 
   init(_ addon: Addon) { self.addon = addon }
 
-  /// What it can play for a film or one episode, in its own order (best first by the
-  /// protocol). `.title` of a series is its first episode. Empty when it has nothing.
-  public func streams(for title: TitleQuery, target: PlayTarget) async throws -> [AddonStream] {
-    guard let imdb = Addon.imdb(title.id(.imdb)) else { return [] }
-    return try await streams(imdb, isSeries: title.kind != .movie, target: target)
-  }
-
   /// A plugin answers for one episode, never for a series, so a series is asked about by its
   /// first one: a plugin with only the later seasons is missed here.
-  public func offers(for title: TitleQuery) async throws -> [Offer] {
+  public func offers(for title: TitleQuery, target: PlayTarget) async throws -> [Offer] {
     guard let imdb = Addon.imdb(title.id(.imdb)) else { return [] }
     let isSeries = title.kind != .movie
-    let streams = try await streams(imdb, isSeries: isSeries, target: .title)
+    let streams = try await streams(imdb, isSeries: isSeries, target: target)
     guard !streams.isEmpty else { return [] }
     return [Offer(provider: id, key: (isSeries ? "series/" : "movie/") + imdb, access: [.inApp],
                   qualities: Set(streams.compactMap(\.quality)))]
   }
 
-  /// The plugin's first stream; `.version` counts its streams from 1.
-  public func playback(of offer: Offer, target: PlayTarget) async throws -> PlaybackRequest {
-    let key = offer.key.split(separator: "/").map(String.init)
-    guard offer.provider == id, key.count == 2 else { throw AddonError.noStream }
-    let streams = try await streams(key[1], isSeries: key[0] == "series", target: target)
-    let index = if case .version(let number) = target { number - 1 } else { 0 }
-    guard streams.indices.contains(index) else { throw AddonError.noStream }
-    return playback(of: streams[index], offer: offer, target: target)
+  /// What it can play for a film or one episode, in its own order (best first by the
+  /// protocol).
+  public func streams(for title: TitleQuery, target: PlayTarget) async throws -> [PlaybackStream] {
+    guard let imdb = Addon.imdb(title.id(.imdb)) else { return [] }
+    return try await streams(imdb, isSeries: title.kind != .movie, target: target)
   }
 
-  /// The one the viewer picked. The others are no `alternates`: they may be another voice.
-  public func playback(of stream: AddonStream, offer: Offer, target: PlayTarget) -> PlaybackRequest {
-    PlaybackRequest(offer: offer, target: target, url: stream.url, headers: stream.headers,
-                    subtitles: stream.subtitles)
+  /// The others are no `alternates`: they may be another voice.
+  public func playback(of stream: PlaybackStream) async throws -> PlaybackRequest {
+    guard stream.provider == id, let url = stream.url else { throw AddonError.noStream }
+    return PlaybackRequest(stream: stream, url: url, headers: stream.headers, subtitles: stream.subtitles)
   }
 
-  private func streams(_ imdb: String, isSeries: Bool, target: PlayTarget) async throws -> [AddonStream] {
+  private func streams(_ imdb: String, isSeries: Bool, target: PlayTarget) async throws -> [PlaybackStream] {
     var video = imdb
     if case .episode(let season, let number) = target {
       guard isSeries else { return [] }
@@ -63,6 +53,6 @@ public struct AddonProvider: PlaybackProvider {
       return []
     }
     guard let answer = try? JSONDecoder().decode(AddonStreamAnswer.self, from: data) else { throw AddonError.notAddon }
-    return answer.playable(from: addon.address)
+    return answer.playable(from: addon.address, provider: id, target: target)
   }
 }
