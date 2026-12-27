@@ -126,7 +126,8 @@ final class TVUIKitMediaItemStatusTests: XCTestCase {
     card.continuePeekHint = "Недосмотрено"
     let item = TVUIKitMediaItem(card: card)
     XCTAssertEqual(item.caption, "Сериал")
-    XCTAssertEqual(item.focusedCaption, "S2 E7: Игра началась ∙ Сериал")
+    XCTAssertEqual(item.focusedCaption, "S2 E7: Игра началась")
+    XCTAssertTrue(item.captionStandsAtRest)
   }
 
   func testContinueWatchingFilmShowsTheTitleNotTheUnfinishedReason() {
@@ -161,7 +162,7 @@ final class TVUIKitMediaItemStatusTests: XCTestCase {
     card.continuePeekHint = "Недосмотрено"
     let item = TVUIKitMediaItem(card: card)
     XCTAssertEqual(item.caption, "Spider-Man")
-    XCTAssertEqual(item.focusedCaption, "IMAX ∙ Spider-Man")
+    XCTAssertEqual(item.focusedCaption, "IMAX")
   }
 }
 
