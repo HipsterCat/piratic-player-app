@@ -4,6 +4,7 @@
 
 import XCTest
 @testable import KinoPubBackend
+import PiraticMedia
 
 final class PlaybackButtonContentTests: XCTestCase {
 

@@ -6,6 +6,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
 
 /// A browse tab pinned to one content type — Movies or Series. Paginated grid with a
 /// sort control; searching and filtering live in the Search tab.

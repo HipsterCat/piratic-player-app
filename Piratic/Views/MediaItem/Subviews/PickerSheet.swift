@@ -19,6 +19,7 @@ import AppKit
 #endif
 import PiraticUI
 import KinoPubBackend
+import PiraticMedia
 
 #if !os(tvOS)
 

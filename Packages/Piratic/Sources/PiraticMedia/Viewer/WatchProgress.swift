@@ -1,6 +1,6 @@
 //
 //  WatchProgress.swift
-//  KinoPubBackend
+//  PiraticMedia
 //
 //  Single source of truth for "how far through a title is the viewer, and is it finished".
 //  Everything — the Continue Watching row, the card badge, the player's end-of-playback handling,

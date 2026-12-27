@@ -10,6 +10,7 @@
 import AppIntents
 import Foundation
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 import PiraticUI
 #if canImport(CoreSpotlight) && !os(tvOS)

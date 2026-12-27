@@ -264,7 +264,8 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
   mistakes before any Xcode run; `python3 tools/arch-guard.py` checks the module layers.
 - **Modules:** everything below the app lives in `Packages/Piratic`, one target per module,
   layers Core → Catalog → Provider/Tracker → Service → CoreUI (`CoreUI`, `UI…`: shared
-  components, Core only below) → Feature (`Feature…Core` logic + `Feature…` views) → UI → AppShell. A target depends only on layers below it; providers
+  components, Core only below) → Feature (`Feature…Core` logic + `Feature…` views) → UI → Cards (`KinoPubCards`: one source's payload as the UI's cards;
+  `PiraticUI` itself knows no source) → AppShell. A target depends only on layers below it; providers
   never on each other; no Feature → another Feature; every `import` declared. A new
   source is a new `Provider…` target, never an `if kinopub` in a feature. Logic tests run
   **without a Mac**: `tools/linux-tests.sh` (Linux or Docker, about a minute; `--filter X`), and

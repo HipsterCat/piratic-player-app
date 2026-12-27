@@ -5,7 +5,6 @@
 
 import Foundation
 import SwiftUI
-import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 
@@ -927,15 +926,6 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     case opensCollection, captionStats, imdbID, kinopoiskID
     /// Read from cards written before `viewerState` and `genres`, never written.
     case isInWatchlist, bookmarkFolderIDs, genreLine, countryLine
-  }
-}
-
-public extension MediaCard {
-  /// The standard mapping from a catalog item, so grids and rows draw the same card:
-  /// the payload into the media model (`KinoPubMediaMapping`), then the model's card
-  /// (`MediaCard(ref:entity:state:)`).
-  init(_ item: MediaItem) {
-    self.init(ref: item.titleRef, entity: item.mediaEntity, state: ViewerState(reportedBy: item))
   }
 }
 

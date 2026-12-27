@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import KinoPubBackend
 
 /// A full-width list row for a media title: the poster, both names, and everything the
 /// source's list said of it (`MediaCardListText`). Never poorer than a captioned poster
@@ -20,10 +19,6 @@ public struct CatalogMediaRow: View {
 
   public init(card: MediaCard) {
     self.card = card
-  }
-
-  public init(item: MediaItem) {
-    self.card = .listRow(item)
   }
 
   public var body: some View {

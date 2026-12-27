@@ -7,7 +7,6 @@
 //
 
 import SwiftUI
-import KinoPubBackend
 import PiraticMedia
 
 /// Watch-state chip for landscape cards (Continue Watching, History, etc.).

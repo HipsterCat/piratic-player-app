@@ -1,6 +1,6 @@
 import XCTest
 @testable import PiraticUI
-import KinoPubBackend
+import PiraticMedia
 
 final class LandscapeTimeBadgeTests: XCTestCase {
 

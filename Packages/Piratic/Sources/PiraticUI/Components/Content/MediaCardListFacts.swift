@@ -7,7 +7,6 @@
 //
 
 import Foundation
-import KinoPubBackend
 import PiraticMedia
 
 /// The facts a list sent that only a list row has room for. A class: `MediaCard` is copied
@@ -47,21 +46,6 @@ public final class MediaCardListFacts: Hashable, Sendable {
     var values = Values()
     fill(&values)
     self.values = values
-  }
-
-  /// What a Кинопаб listing sends with every title.
-  public convenience init(_ item: MediaItem) {
-    self.init { facts in
-      facts.overview = item.plot
-      facts.countries = item.countries.map(\.title)
-      facts.directors = item.director
-      facts.cast = item.cast
-      facts.voice = item.voice
-      facts.audioTracks = item.langs
-      facts.hasAC3 = (item.ac3 ?? 0) > 0
-      // Only a title's own page lists its seasons.
-      facts.seasons = item.seasons?.count
-    }
   }
 
   public static func == (lhs: MediaCardListFacts, rhs: MediaCardListFacts) -> Bool {
@@ -201,14 +185,6 @@ public extension MediaCard {
     guard video == nil, let subtitle = subtitle?.listTrimmed,
           subtitle.caseInsensitiveCompare(title) != .orderedSame else { return nil }
     return subtitle
-  }
-
-  /// A catalogue item's card for a «Список» row. Not every card carries the facts: a card
-  /// kept on disk has none, and would differ from the fresh one on every launch.
-  static func listRow(_ item: MediaItem) -> MediaCard {
-    var card = MediaCard(item)
-    card.listFacts = MediaCardListFacts(item)
-    return card
   }
 }
 

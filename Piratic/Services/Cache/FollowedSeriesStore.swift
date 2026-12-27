@@ -9,6 +9,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMedia
 import Observation
 import PiraticUI
 

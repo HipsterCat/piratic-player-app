@@ -4,7 +4,6 @@
 //
 
 import XCTest
-import KinoPubBackend
 import PiraticMedia
 @testable import PiraticUI
 

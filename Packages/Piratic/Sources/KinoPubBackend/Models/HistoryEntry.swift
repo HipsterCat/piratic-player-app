@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import PiraticMedia
 
 /// One row of `/v1/history`. Everything beyond the item id is optional: this drives
 /// presentation only, and one malformed row must not cost us the whole response.

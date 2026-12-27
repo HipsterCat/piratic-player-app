@@ -1,6 +1,6 @@
 //
 //  MediaCard+PlaybackVariant.swift
-//  PiraticUI
+//  KinoPubCards
 //
 //  A version of a film as the same landscape card an episode draws.
 //
@@ -11,6 +11,8 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMedia
+import PiraticUI
 
 public extension MediaCard {
 

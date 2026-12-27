@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
 
 struct SeasonView: View {
   @StateObject private var model: SeasonModel
