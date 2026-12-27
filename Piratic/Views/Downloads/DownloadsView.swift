@@ -1053,7 +1053,7 @@ struct DownloadsHeldBackNote: View {
 // MARK: - Rows
 
 /// Row title: episode marker inside a series section, else the title itself.
-private func downloadHeadline(_ meta: DownloadMeta) -> String {
+@MainActor private func downloadHeadline(_ meta: DownloadMeta) -> String {
   meta.episodeLabel ?? meta.recordedTitle
 }
 
