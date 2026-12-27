@@ -177,7 +177,8 @@ final class TVDetailPageUITests: XCTestCase {
     try shoot("versions-1-sheet")
   }
 
-  /// Select on the synopsis opens the info card: «Информация», over the hero.
+  /// Select on the synopsis opens the info card over the hero, headed by the film's name alone:
+  /// no «Информация» over it (the section of that name further down stays).
   func testFilmSynopsisOpensInfoCard() throws {
     launch("film")
     try waitForFocus(on: "play", timeout: 20, "info-open")
@@ -187,10 +188,99 @@ final class TVDetailPageUITests: XCTestCase {
       .firstMatch
     XCTAssertTrue(plot.waitForExistence(timeout: 3), "Up from Play did not land on the synopsis: \(focusedDescription)")
     XCUIRemote.shared.press(.select)
-    let information = app.staticTexts["Информация"]
-    XCTAssertTrue(information.waitForExistence(timeout: 5), "info card did not appear")
+    let information = app.staticTexts.matching(NSPredicate(format: "label == %@", "Информация"))
+    XCTAssertTrue(information.firstMatch.waitForExistence(timeout: 5), "info card did not appear")
+    XCTAssertEqual(information.count, 1, "«Информация» heads the card as well as its section")
     Thread.sleep(forTimeInterval: 0.6)
     try shoot("info-1-sheet")
+  }
+
+  /// An episode's Info (Sasha, 2026-12-27): no switches over it, the frames take focus, open
+  /// full screen, and Menu comes back to the same frame. A guest's page from TMDB: the
+  /// fixtures have no episode frames.
+  func testEpisodeInfoFramesOpenFullScreen() throws {
+    try launchEpisodeInfo()
+    let frame = app.descendants(matching: .any).matching(identifier: "piratic.info.frame.0").firstMatch
+    guard frame.waitForExistence(timeout: 60) else { throw XCTSkip("TMDB sent no frames") }
+    XCTAssertFalse(app.segmentedControls.firstMatch.exists, "a switch over the Info")
+    Thread.sleep(forTimeInterval: 2)
+    try shoot("episode-info-0-open")
+
+    XCUIRemote.shared.press(.down)
+    XCTAssertTrue(waitForInfoFrame(0), "Down did not reach the frames: \(focusedDescription)")
+    XCUIRemote.shared.press(.right)
+    XCTAssertTrue(waitForInfoFrame(1), "Right did not reach the second frame: \(focusedDescription)")
+    try shoot("episode-info-1-frame")
+
+    XCUIRemote.shared.press(.select)
+    let page = app.descendants(matching: .any).matching(identifier: "piratic.viewer.page").firstMatch
+    XCTAssertTrue(page.waitForExistence(timeout: 5), "the frame did not open")
+    Thread.sleep(forTimeInterval: 1.5)
+    try shoot("episode-info-2-gallery")
+    let opened = page.label
+    XCUIRemote.shared.press(.right)
+    Thread.sleep(forTimeInterval: 1)
+    XCTAssertNotEqual(page.label, opened, "Right did not turn the page")
+
+    XCUIRemote.shared.press(.menu)
+    XCTAssertTrue(waitForInfoFrame(1), "Menu did not come back to the frame: \(focusedDescription)")
+    try shoot("episode-info-3-back")
+
+    // The series' plot is a few presses down, not under every comment.
+    let series = app.staticTexts["Сериал"].firstMatch
+    let screen = app.frame.insetBy(dx: 0, dy: 60)
+    for _ in 0..<6 where !(series.exists && screen.contains(series.frame)) {
+      XCUIRemote.shared.press(.down)
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+    XCTAssertTrue(series.exists && screen.contains(series.frame), "the series' plot is out of reach")
+    try shoot("episode-info-4-series")
+
+    // Into the comments and back up: nothing in between holds the focus.
+    for _ in 0..<6 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.4) }
+    try shoot("episode-info-4-comments")
+    for _ in 0..<14 { XCUIRemote.shared.press(.up); Thread.sleep(forTimeInterval: 0.4) }
+    try shoot("episode-info-5-top")
+    XCUIRemote.shared.press(.menu)
+    XCTAssertTrue(frame.waitForNonExistence(timeout: 5), "Menu did not close the Info")
+  }
+
+  /// A season's Info: no switches either, the last block pages to its end.
+  func testSeasonInfoHasNoSwitches() throws {
+    try launchEpisodeInfo(extra: ["-PIRATICOpenInfoTab", "season"])
+    let frame = app.descendants(matching: .any).matching(identifier: "piratic.info.frame.0").firstMatch
+    guard frame.waitForExistence(timeout: 90) else { throw XCTSkip("TMDB sent no posters") }
+    XCTAssertFalse(app.segmentedControls.firstMatch.exists, "a switch over the Info")
+    Thread.sleep(forTimeInterval: 2)
+    try shoot("season-info-0-open")
+    XCUIRemote.shared.press(.down)
+    XCTAssertTrue(waitForInfoFrame(0), "Down did not reach the posters: \(focusedDescription)")
+    try shoot("season-info-1-poster")
+    for _ in 0..<8 { XCUIRemote.shared.press(.down); Thread.sleep(forTimeInterval: 0.4) }
+    try shoot("season-info-2-end")
+  }
+
+  private func launchEpisodeInfo(extra: [String] = []) throws {
+    app = XCUIApplication()
+    app.launchArguments += extra
+    app.launchArguments += ["-ui-testing",
+                            "-PIRATICOpenTMDB", "tv/108545:2024:3 Body Problem",
+                            "-PIRATICOpenEpisodeInfo", "1",
+                            "-PIRATICForceColorScheme", "dark",
+                            "-AppleLanguages", "(ru)",
+                            "-AppleLocale", "ru_RU"]
+    app.launch()
+  }
+
+  /// Focused and whole on the screen: the popup once scrolled the focused frame out of itself.
+  private func waitForInfoFrame(_ index: Int) -> Bool {
+    let frame = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "identifier == %@ AND hasFocus == true", "piratic.info.frame.\(index)"))
+      .firstMatch
+    guard frame.waitForExistence(timeout: 5) else { return false }
+    Thread.sleep(forTimeInterval: 0.6)
+    // The panel's 60 pt margin, less what the lift adds.
+    return app.frame.insetBy(dx: 40, dy: 40).contains(frame.frame)
   }
 
   /// Unnamed multi-version film: still one Play; the sheet lists Version 1…N.
