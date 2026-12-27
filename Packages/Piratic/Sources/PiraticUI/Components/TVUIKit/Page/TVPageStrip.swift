@@ -76,8 +76,14 @@ struct TVPageStripPlan {
       switch item {
       case .card, .placeholder:
         return Metrics(TVPageCellMetrics.recipe(kind: .poster, artWidth: width, caption: .onFocus))
+      // A picture's own words stand under it at rest too.
+      case .tile:
+        return Metrics(TVPageCellMetrics.recipe(kind: .poster, artWidth: width, caption: .always))
       default: break
       }
+    }
+    if case .tile = item {
+      return Metrics(TVPageCellMetrics.recipe(kind: .still, artWidth: width, caption: .always))
     }
     switch item {
     case .info(.spec(let spec)):
@@ -132,6 +138,7 @@ struct TVPageStripPlan {
 
   private static func gap(after item: TVPageItem, in group: TVPageGroup) -> CGFloat {
     if group.cell == .poster { return TVHIGGrid.gutter }
+    if case .tile = item { return TVHIGGrid.gutter }
     if case .chip = item { return TVPageLayout.chipSpacing }
     // Nothing is drawn round a logo, so a wide one and a name beside it need more air.
     if case .info(.company) = item { return TVHIGGrid.gutter }
@@ -146,6 +153,7 @@ struct TVPageStripPlan {
     if let gridGap = group.gridGap { return gridGap }
     if group.cell == .poster || group.stacked { return TVHIGGrid.gutter }
     if case .chip? = group.items.first { return TVPageLayout.stripPillGroupGap }
+    if case .tile? = group.items.first { return TVHIGGrid.gutter }
     return TVPageLayout.stripGroupGap
   }
 
@@ -174,7 +182,10 @@ struct TVPageStripPlan {
     // Untitled: just the room the focused cards need.
     let titleGap = UIAccessibility.isReduceMotionEnabled
       ? max(roomAbove, TVHIGGrid.headerToItems) : TVHIGGrid.headerToItems
-    let artTop = hasTitles ? titleHeight + titleGap : roomAbove
+    // The tiles' own headings stand between a title strip and the art.
+    let hasTileHeadings = section.items.contains { if case .tile(let tile) = $0 { tile.heading != nil } else { false } }
+    let artTop = (hasTitles ? titleHeight + titleGap : roomAbove)
+      + (hasTileHeadings ? TVPageLayout.tileHeadingRoom : 0)
 
     var frames: [CGRect] = []
     var titleRecords: [(item: Int, labelWidth: CGFloat)] = []
@@ -229,6 +240,8 @@ struct TVPageStripPlan {
       ? TVPageLayout.rowGapUnderCovers(focusDrop: TVHIGGrid.focusRoom(cardHeight: metrics.joined().map(\.art.height).max() ?? 0))
       : TVHIGGrid.titledRowGap
     let roomBelow = metrics.joined().map(\.insets.bottom).max() ?? 0
+    // Their captions stand inside the envelope, as a captioned grid's do.
+    let holdsTiles = section.items.contains { if case .tile = $0 { true } else { false } }
     let trailing = metrics.last?.last?.insets.trailing ?? 0
     // A heading of the strip's own over groups with no titles of theirs (Cast & Crew's one row of
     // people): the cards stand as far under it as a rail's do.
@@ -236,7 +249,7 @@ struct TVPageStripPlan {
     self.insets = NSDirectionalEdgeInsets(
       top: headingOnly ? max(TVHIGGrid.headerToItems - roomAbove, 0) : 0,
       leading: max(sideInset + union.minX, 0),
-      bottom: max(gap - roomBelow, 0),
+      bottom: max(gap - roomBelow, holdsTiles ? TVPageLayout.captionedRowGap : 0),
       trailing: max(sideInset - trailing, 0)
     )
   }

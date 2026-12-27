@@ -121,6 +121,8 @@ public final class TVPageCollectionViewController: UIViewController {
   private var hostedMenuCard: HostedMenuCard?
   /// The menu of a `.media` still, by its id.
   public var mediaMenuProvider: ((Int) -> [MediaCardContextEntry])?
+  /// The menu of a `.tile`, by its id.
+  public var tileMenuProvider: ((String) -> [MediaCardContextEntry])?
   /// Worker image route for focused episode stills (same as macOS hover).
   public var titleImageRoute = TitleImageRoute(baseURL: nil)
   /// The hero's Play. Details is `onSelect` with the fronted title as a `.feature`.
@@ -993,7 +995,8 @@ public final class TVPageCollectionViewController: UIViewController {
       // A group of a strip can be drawn as posters — the rails' lockup, named on focus like theirs.
       let isStripPoster = section.kind == .strip
       let kind = isStripPoster ? TVPageCellKind.poster : section.kind
-      let caption = isStripPoster ? TVPageCaption.onFocus : section.caption
+      let isTile = if case .tile? = self.itemsByID[id] { true } else { false }
+      let caption = isStripPoster ? (isTile ? TVPageCaption.always : .onFocus) : section.caption
       let rail = !isStripPoster && section.flow == .rail
       let recipe = rail
         ? TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: caption)
@@ -2826,6 +2829,11 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     if case .hosted? = itemsByID[id] { return hostedMenuConfiguration(in: collectionView, at: indexPath) }
     if case .media(let item)? = itemsByID[id] {
       let entries = mediaMenuProvider?(item.id) ?? []
+      guard !entries.isEmpty else { return nil }
+      return TVUIKitContextMenuBuilder.configuration(identifier: indexPath as NSIndexPath, entries: entries)
+    }
+    if case .tile(let tile)? = itemsByID[id] {
+      let entries = tileMenuProvider?(tile.id) ?? []
       guard !entries.isEmpty else { return nil }
       return TVUIKitContextMenuBuilder.configuration(identifier: indexPath as NSIndexPath, entries: entries)
     }

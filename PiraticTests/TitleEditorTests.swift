@@ -51,22 +51,94 @@ final class TitleEditorTests: XCTestCase {
     XCTAssertEqual(texts.source(of: again).title, "Имя / Name")
   }
 
-  func testEditorOpensOnTheCardsPicture() {
+  func testSections() {
+    XCTAssertEqual(TitleEditorSection.all.map(\.id), ["info", "ids", "overview", "logo", "poster", "cover"])
     XCTAssertEqual(TitleEditorSection(id: "poster"), .image(.poster))
-    XCTAssertEqual(TitleEditorSection(id: "details"), .details)
+    // A cover and a backdrop share a section.
+    XCTAssertEqual(TitleEditorSection(id: "backdrop"), .image(.cover))
+    XCTAssertEqual(TitleEditorSection.pictures(.backdrop), .image(.cover))
     XCTAssertNil(TitleEditorSection(id: "list"))
-    XCTAssertEqual(Set(TitleEditorSection.all.map(\.id)).count, TitleEditorSection.all.count)
   }
 
   func testWithoutASectionTheListComesFirst() {
     let model = TitleImagePickerPreviewData.editor(nil)
     XCTAssertNil(model.selection)
-    XCTAssertEqual(model.section, .image(.logo))
-    model.selection = .details
+    XCTAssertEqual(model.section, .overview)
+    model.selection = .info
     // An iPhone back at the list keeps what was open.
     model.selection = nil
-    XCTAssertEqual(model.section, .details)
+    XCTAssertEqual(model.section, .info)
     XCTAssertEqual(TitleImagePickerPreviewData.editor(.ids).selection, .ids)
+  }
+
+  // MARK: - Pictures
+
+  private func slot(_ kind: WorkerImageAdminKind, _ language: WorkerArtworkLanguageTag) -> TitleImageSlot {
+    TitleImageSlot(kind: kind, language: language)
+  }
+
+  func testAPlaceWithoutAPictureStays() {
+    let model = TitleImagePickerPreviewData.irelandModel
+    // No Russian logo: the English one shown instead does not fill its place.
+    guard case .empty(let standIn) = model.state(of: slot(.logo, .ru)) else { return XCTFail("a Russian logo") }
+    XCTAssertEqual(standIn, TitleImageStack.languageName("en"))
+    XCTAssertNotNil(model.state(of: slot(.logo, .en)).file)
+    XCTAssertNotNil(model.state(of: slot(.poster, .ru)).file)
+    XCTAssertNotNil(model.state(of: slot(.poster, .en)).file)
+    XCTAssertNotNil(model.state(of: .backdrop).file)
+    XCTAssertEqual(TitleImageSlot.slots(of: .cover), [slot(.cover, .ru), slot(.cover, .en), .backdrop])
+  }
+
+  func testTheChosenPictureIsFirstOfItsLanguage() {
+    let model = TitleImagePickerPreviewData.irelandModel
+    let stacks = model.stacks(for: .poster)
+    XCTAssertEqual(Array(stacks.map(\.language).prefix(3)), ["ru", "en", "und"])
+    XCTAssertEqual(Set(stacks.map(\.language).dropFirst(3)), ["zh", "vi", "de"])
+    for stack in stacks.prefix(2) {
+      XCTAssertTrue(model.isChosen(stack.files[0], kind: .poster), stack.language)
+      XCTAssertFalse(stack.files.dropFirst().contains { model.isChosen($0, kind: .poster) }, stack.language)
+    }
+    XCTAssertEqual(model.count(for: .poster), stacks.reduce(0) { $0 + $1.files.count })
+  }
+
+  func testMakingAPictureMainMovesItToTheFront() async throws {
+    let model = TitleImagePickerPreviewData.irelandModel
+    let russian = try XCTUnwrap(model.stacks(for: .poster).first)
+    let other = try XCTUnwrap(russian.files.last)
+    model.ask(other, in: russian)
+    XCTAssertEqual(model.pick?.slots, [slot(.poster, .ru)])
+    let saved = await model.makeMain(other, in: slot(.poster, .ru))
+    XCTAssertTrue(saved)
+    XCTAssertEqual(model.stacks(for: .poster).first?.files.first?.url, other.url)
+    XCTAssertEqual(model.state(of: slot(.poster, .ru)).file?.url, other.url)
+    // Asking for the same one again has nothing to do.
+    model.pick = nil
+    model.ask(other, in: russian)
+    XCTAssertNil(model.pick)
+  }
+
+  func testAPictureInAnotherLanguageCanStandInForEither() throws {
+    let model = TitleImagePickerPreviewData.irelandModel
+    let chinese = try XCTUnwrap(model.stacks(for: .poster).first { $0.language == "zh" })
+    XCTAssertEqual(chinese.slots, [slot(.poster, .ru), slot(.poster, .en)])
+  }
+
+  func testTheSourceFilterKeepsTheCountsWhole() {
+    let model = TitleImagePickerPreviewData.irelandModel
+    let all = model.count(for: .poster)
+    model.setSourceFilter("filmru", for: .poster)
+    XCTAssertEqual(model.stacks(for: .poster).map(\.language), ["ru"])
+    XCTAssertEqual(model.count(for: .poster), all)
+    XCTAssertEqual(model.sourceChips(for: .poster).reduce(0) { $0 + $1.count }, all)
+  }
+
+  func testIDsKeptForMatchingStandApart() throws {
+    let groups = TitleImagePickerPreviewData.ids.sections
+    let base = try XCTUnwrap(groups.first { $0.id == "base" })
+    let reference = try XCTUnwrap(groups.first { $0.id == TitleIDsModel.referenceGroup })
+    XCTAssertFalse(base.rows.contains { $0.key == "wikidata" })
+    XCTAssertTrue(reference.rows.contains { $0.key == "wikidata" })
+    XCTAssertFalse(reference.rows.contains { $0.key == "imdb" })
   }
 
   func testIDsOpenWithNothingToSave() {

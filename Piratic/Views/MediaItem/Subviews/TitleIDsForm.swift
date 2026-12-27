@@ -27,6 +27,8 @@ import PiraticMetadata
 /// The «Title IDs» section of the title editor (`TitleEditorSheet`).
 struct TitleIDsForm: View {
   @Bindable var model: TitleIDsModel
+  /// What each source rates the title, beside its id.
+  var scores: [String: WorkerTitleReport.Rating] = [:]
 
   @FocusState private var focusedKey: String?
 #if !os(tvOS)
@@ -51,6 +53,7 @@ struct TitleIDsForm: View {
             Text("Series Kind").tag("show")
             Text("Movie Kind").tag("movie")
           }
+          .titleEditorChoice("Type")
         }
         pasteSection
         if model.findCandidates != nil, model.newCandidates?.isEmpty != true { foundSection }
@@ -59,8 +62,15 @@ struct TitleIDsForm: View {
             ForEach(group.rows, id: \.key) { namespace in
               idRow(namespace)
             }
+#if !os(tvOS)
+            if group.id == TitleIDsModel.referenceGroup { wikipediaRow }
+#endif
           } header: {
-            if let title = group.title { Text(verbatim: title) }
+            if let title = group.title {
+              Label { Text(verbatim: title) } icon: { Image(systemName: group.symbol) }
+                .labelStyle(.titleAndIcon)
+                .tvFieldName()
+            }
           }
         }
       }
@@ -259,6 +269,30 @@ struct TitleIDsForm: View {
 
   // MARK: - Rows
 
+#if !os(tvOS)
+  /// Its article is not stored: Wikidata's item leads to it in either language.
+  @ViewBuilder
+  private var wikipediaRow: some View {
+    let item = TitleIDInput.normalized("wikidata", model.fields["wikidata"] ?? "")
+    if item.hasPrefix("Q") {
+      LabeledContent {
+        HStack(spacing: 16) {
+          ForEach(["ru", "en"], id: \.self) { language in
+            if let page = URL(string: "https://www.wikidata.org/wiki/Special:GoToLinkedPage/\(language)wiki/\(item)") {
+              Link(TitleImageStack.languageName(language), destination: page)
+            }
+          }
+        }
+      } label: {
+        HStack(spacing: 8) {
+          ServiceIDIcon(key: "wikipedia", name: "Wikipedia")
+          Text("TitleIDs_Wikipedia")
+        }
+      }
+    }
+  }
+#endif
+
   /// A service's icon, its name, the id. How the id was found and what its page is about sit
   /// behind ⓘ (Sasha 2026-12-26: «ту мач (инфу я не читаю, можно i буковку справа сделать) а
   /// слева иконку»); only an id about to be forgotten says so in the row.
@@ -296,6 +330,7 @@ struct TitleIDsForm: View {
           }
           .focused($focusedKey, equals: namespace.key)
         }
+        if let score = scores[namespace.key] { TitleScoreValue(rating: score) }
         infoButton(warns: stored.map(Self.isDoubtful) ?? false,
                    isEmpty: !hasInfo(namespace, stored: stored)) {
           rowInfo(namespace, stored: stored)
@@ -614,7 +649,22 @@ final class TitleIDsModel {
     let id: String
     let title: String?
     let rows: [Namespace]
+
+    var symbol: String {
+      switch id {
+      case TitleIDsModel.referenceGroup: "checkmark.seal"
+      case "ratings": "star"
+      case "watch": "play.rectangle"
+      case "tv": "antenna.radiowaves.left.and.right"
+      case "anime": "sparkles"
+      default: "number"
+      }
+    }
   }
+
+  /// Ids that open nothing for a viewer: kept because titles are matched by them.
+  static let referenceGroup = "reference"
+  private static let reference: Set<String> = ["wikidata", "watchmode", "trakt", "trakt_slug", "plex", "plex_slug", "tvdb_slug"]
 
   struct Namespace: Hashable {
     let key: String
@@ -648,8 +698,8 @@ final class TitleIDsModel {
       groups = Self.groups
     } else {
       let titles: [(String, String?)] = [
-        ("base", nil), ("watch", String(localized: "MediaItem_WhereToWatch")), ("tv", String(localized: "TitleIDs_TV")),
-        ("ratings", String(localized: "Ratings")), ("anime", String(localized: "Anime")),
+        ("base", nil), ("ratings", String(localized: "Ratings")), ("watch", String(localized: "MediaItem_WhereToWatch")),
+        ("tv", String(localized: "TitleIDs_TV")), ("anime", String(localized: "Anime")),
       ]
       groups = titles.compactMap { id, title in
         let rows = services.filter { $0.group == id && !Self.hidden.contains($0.key) }.map { service in
@@ -660,7 +710,15 @@ final class TitleIDsModel {
       }
     }
     if let base = groups.firstIndex(where: { $0.id == "base" }) {
-      groups[base] = Group(id: "base", title: nil, rows: [Self.kinopubRow] + groups[base].rows)
+      // The fixed groups do not name them all: the ids say which more there are.
+      let known = Set(groups.flatMap(\.rows).map(\.key))
+      let rows = groups[base].rows + loaded.ids.keys.filter { Self.reference.contains($0) && !known.contains($0) }.sorted()
+        .map { Namespace(key: $0, title: $0.capitalized, prompt: "") }
+      groups[base] = Group(id: "base", title: nil, rows: [Self.kinopubRow] + rows.filter { !Self.reference.contains($0.key) })
+      let reference = rows.filter { Self.reference.contains($0.key) }
+      if !reference.isEmpty {
+        groups.insert(Group(id: Self.referenceGroup, title: String(localized: "TitleIDs_Reference"), rows: reference), at: base + 1)
+      }
     } else {
       groups.insert(Group(id: "base", title: nil, rows: [Self.kinopubRow]), at: 0)
     }
