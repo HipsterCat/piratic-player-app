@@ -28,10 +28,13 @@ public struct AddonProvider: PlaybackProvider {
     return try await streams(imdb, isSeries: title.kind != .movie, target: target)
   }
 
-  /// The others are no `alternates`: they may be another voice.
+  /// The others are no `alternates`: they may be another voice. The links are checked again:
+  /// the same plugin added by another link has the same id, and only a home server may use
+  /// plain HTTP.
   public func playback(of stream: PlaybackStream) async throws -> PlaybackRequest {
-    guard stream.provider == id, let url = stream.url else { throw AddonError.noStream }
-    return PlaybackRequest(stream: stream, url: url, headers: stream.headers, subtitles: stream.subtitles)
+    guard stream.provider == id, let url = stream.url, addon.address.allows(url) else { throw AddonError.noStream }
+    return PlaybackRequest(stream: stream, url: url, headers: stream.headers,
+                           subtitles: stream.subtitles.filter { addon.address.allows($0.url) })
   }
 
   private func streams(_ imdb: String, isSeries: Bool, target: PlayTarget) async throws -> [PlaybackStream] {

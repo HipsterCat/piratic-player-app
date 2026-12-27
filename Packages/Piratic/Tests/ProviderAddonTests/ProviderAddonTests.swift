@@ -236,6 +236,12 @@ final class ProviderAddonTests: XCTestCase {
     let (far, _) = try await addon(shelfManifest, ["*": (answer, 200)])
     let none = try await XCTUnwrap(far.provider).streams(for: film(), target: .title)
     XCTAssertEqual(none, [], "a server on the internet doesn't point into the home")
+    do {
+      _ = try await XCTUnwrap(far.provider).playback(of: XCTUnwrap(streams.first))
+      XCTFail("the same plugin by another link plays what only the home server may")
+    } catch {
+      XCTAssertEqual(error as? AddonError, .noStream)
+    }
   }
 
   func testQualityInAPluginsWords() {
