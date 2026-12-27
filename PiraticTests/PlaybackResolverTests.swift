@@ -31,8 +31,8 @@ final class PlaybackResolverTests: XCTestCase {
     func sourceChanged(_ source: PlaybackResolver.Source) { changes.append(source) }
   }
 
-  private func series(episodes: ClosedRange<Int> = 1...3) -> MediaItem {
-    var item = MediaItem.mock()
+  private func series(id: Int = 1, episodes: ClosedRange<Int> = 1...3) -> MediaItem {
+    var item = MediaItem.mock(id: id)
     item.seasons = [Season(id: 900, title: "", number: 1, watching: SeasonWatching(status: 0),
                            episodes: episodes.map { number in
       Episode(id: 9_000 + number, title: "", thumbnail: "", duration: 2_640, tracks: 1, number: number,
@@ -62,8 +62,7 @@ final class PlaybackResolverTests: XCTestCase {
   /// told from the other sources by its id.
   func testAPluginPlaysAnEpisode() async throws {
     // Its own id: the pick below is remembered.
-    var item = series()
-    item.id = 903_747
+    let item = series(id: 903_747)
     let title = StubTitle(item)
     title.identity = MediaIdentity(mediaItem: item).withLinked(imdb: "tt0903747", tmdb: nil)
     let plugin = try addon(answers: """
