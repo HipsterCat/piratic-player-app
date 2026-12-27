@@ -66,6 +66,30 @@ public extension BookmarkFolderMenu {
   /// The words in place of folders: never enabled, unlike the rows `elements` holds back.
   @MainActor static let emptyRow = UIAction.Identifier("no-bookmark-folders")
 
+  /// The system makes room for its checkmark only while some row has one, so the first folder
+  /// checked in an open menu pushed every name aside. There the checkmark is the row's image,
+  /// and an unchecked row has the same one unseen. VoiceOver reads the system's state, so with
+  /// it on the rows keep that.
+  @MainActor
+  private static func setCheck(_ isOn: Bool, on row: UIAction, drawn: Bool) {
+    guard drawn else {
+      row.state = isOn ? .on : .off
+      return
+    }
+    let mark = UIImage(systemName: "checkmark")
+    row.image = isOn ? mark : mark?.withTintColor(.clear, renderingMode: .alwaysOriginal)
+  }
+
+  /// Turns the checkmark of a row in the open menu.
+  @MainActor
+  static func flipCheck(of row: UIAction) {
+    if let image = row.image {
+      setCheck(image.renderingMode == .alwaysOriginal, on: row, drawn: true)
+    } else {
+      setCheck(row.state != .on, on: row, drawn: false)
+    }
+  }
+
   /// The rows, in a UIKit menu.
   /// - Parameters:
   ///   - opensUpward: the menu stands over its button, so it reads from the bottom: the first
@@ -77,14 +101,16 @@ public extension BookmarkFolderMenu {
   static func elements(folders: [MediaCardContextAction], footer: [MediaCardContextAction],
                        emptyText: String?, opensUpward: Bool = false,
                        flipCheck: ((String) -> Void)? = nil) -> [UIMenuElement] {
+    let drawsCheck = flipCheck != nil && !UIAccessibility.isVoiceOverRunning
     var rows = folders.map { folder in
-      UIAction(title: folder.title, identifier: UIAction.Identifier(folder.id),
-               attributes: flipCheck == nil ? [] : .keepsMenuPresented,
-               state: folder.isOn ? .on : .off) { _ in
+      let row = UIAction(title: folder.title, identifier: UIAction.Identifier(folder.id),
+                         attributes: flipCheck == nil ? [] : .keepsMenuPresented) { _ in
         guard let flipCheck else { return TVContextMenuHandoff.afterMenuCloses(folder.handler) }
         folder.handler()
         flipCheck(folder.id)
       }
+      setCheck(folder.isOn, on: row, drawn: drawsCheck)
+      return row
     }
     if rows.isEmpty, let emptyText, !emptyText.isEmpty {
       rows = [UIAction(title: emptyText, identifier: emptyRow, attributes: .disabled) { _ in }]

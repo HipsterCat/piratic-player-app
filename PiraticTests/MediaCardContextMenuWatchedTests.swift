@@ -241,7 +241,13 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     }
     let down = try groups(opensUpward: false)
     XCTAssertEqual(down.map { $0.map(\.title) }, [["Закладки", "Вечером"], ["Новая папка"]])
-    XCTAssertTrue(down[0].allSatisfy { $0.image == nil })
+    // The checkmark has its place whether or not a row is checked, or the names jump.
+    XCTAssertEqual(down[0].map { $0.image?.renderingMode == .alwaysOriginal }, [false, true])
+    XCTAssertEqual(down[0][0].image?.size, down[0][1].image?.size)
+    BookmarkFolderMenu.flipCheck(of: down[0][1])
+    XCTAssertNotEqual(down[0][1].image?.renderingMode, .alwaysOriginal)
+    BookmarkFolderMenu.flipCheck(of: down[0][0])
+    XCTAssertEqual(down[0][0].image?.renderingMode, .alwaysOriginal)
     XCTAssertNotNil(down[1][0].image)
 
     let up = try groups(opensUpward: true)
