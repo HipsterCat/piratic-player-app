@@ -155,7 +155,13 @@ public struct FilmixProvider: PlaybackProvider {
 
   public func playback(of stream: PlaybackStream) async throws -> PlaybackRequest {
     guard stream.provider == id, let video = Video(key: stream.key) else { throw Failure.notFound }
-    return try await playback(of: video, in: post(page: video.page))
+    let post = try await post(page: video.page)
+    // The page may have lost the voice since it was listed.
+    if let voice = video.voice,
+       !post.voices(of: video.episode).contains(where: {
+         FilmixFile.voiceKey($0.translation) == voice && $0.best(upTo: qualityLimit) != nil
+       }) { throw Failure.notFound }
+    return try await playback(of: video, in: post)
   }
 
   /// The file is checked before the player gets it: Filmix's CDN answers 429 for a file it

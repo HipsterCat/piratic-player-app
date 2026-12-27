@@ -99,6 +99,14 @@ final class FilmixProviderTests: XCTestCase {
     XCTAssertEqual(picked, .rateLimited(retryAfter: 7200), "a picked voice is not swapped")
   }
 
+  func testAStreamWhoseVoiceIsGoneDoesNotPlayAnother() async {
+    let gone = PlaybackStream(provider: .filmix, key: FilmixProvider.Video(page: 7, voice: "кубик").key, target: .title)
+    do {
+      _ = try await provider().playback(of: gone)
+      XCTFail("plays another voice")
+    } catch { XCTAssertEqual(error as? FilmixProvider.Failure, .notFound) }
+  }
+
   func testAllLimitedSaysTheSoonest() async {
     let all = await failure(provider(limited: ["дубляж": 7200, "синема": 60, "ukr": 9_000_000]), .init(page: 7))
     XCTAssertEqual(all, .rateLimited(retryAfter: 60))
