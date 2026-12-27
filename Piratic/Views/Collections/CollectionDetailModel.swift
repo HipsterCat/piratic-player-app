@@ -3,6 +3,7 @@
 //  Piratic
 //
 
+import Combine
 import Foundation
 import KinoPubBackend
 import OSLog
@@ -44,6 +45,8 @@ class CollectionDetailModel: ObservableObject {
   /// `updated` as the list that opened the page has it: what its shelf checks against.
   private let listedUpdate: Int?
 
+  private var lateNames: AnyCancellable?
+
   init(collection: Collection, collectionsService: CollectionsService, errorHandler: ErrorHandler,
        previews: CollectionPreviewStore? = nil) {
     let previews = previews ?? .shared
@@ -55,6 +58,7 @@ class CollectionDetailModel: ObservableObject {
     self.title = collection.displayTitle
     self.collectionsService = collectionsService
     self.errorHandler = errorHandler
+    lateNames = WorkerTitles.followLateNames(in: self, \.allItems) { $0.applySort() }
   }
 
   func fetch() async {

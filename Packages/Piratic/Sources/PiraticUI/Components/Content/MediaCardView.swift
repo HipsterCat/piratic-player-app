@@ -51,7 +51,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// folded in: a refresh that only updates those would tear the focused tile down.
   public let id: Int
   public let posterURL: String
-  public let catalogTitle: String
+  public private(set) var catalogTitle: String
   public let originalTitle: String?
   public var title: String {
     guard let originalTitle else { return catalogTitle }
@@ -239,6 +239,13 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// metadata (the Home banner's title logo) without fetching the item first.
   public private(set) var imdbID: Int?
   public private(set) var kinopoiskID: Int?
+
+  /// The same card under another name.
+  public func renamed(_ title: String) -> MediaCard {
+    var card = self
+    card.catalogTitle = title
+    return card
+  }
 
   public func withArtworkIDs(imdb: Int?, kinopoisk: Int?) -> MediaCard {
     var card = self

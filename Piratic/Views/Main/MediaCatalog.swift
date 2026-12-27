@@ -66,6 +66,7 @@ class MediaCatalog: ObservableObject {
     // spurious refresh when a catalog is pinned to a non-default shortcut at birth.
     self.shortcut = shortcut
     subscribe()
+    WorkerTitles.followLateNames(in: self, \.items).store(in: &bag)
   }
 
   func fetchItems() async {

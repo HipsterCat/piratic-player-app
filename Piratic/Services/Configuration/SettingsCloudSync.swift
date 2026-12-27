@@ -371,17 +371,30 @@ final class SettingsCloudSync {
     guard observers.isEmpty else { return }
     // Any write to defaults posts this — most are not settings, so it only schedules a
     // look a moment later, and several writes in a row cost one look.
-    observers.append(NotificationCenter.default.addObserver(
-      forName: UserDefaults.didChangeNotification, object: defaults, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.scheduleLocalSync() }
-    })
+    observers.append(Self.onDefaultsChange(defaults) { [weak self] in self?.scheduleLocalSync() })
     observers.append(NotificationCenter.default.addObserver(
       forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
     ) { [weak self] note in
       let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
       MainActor.assumeIsolated { self?.cloudChanged(reason: reason) }
     })
+  }
+
+  /// Posted on the writing thread, which must never wait for the main one, as `queue: .main`
+  /// makes it: a poster plate's first text drawn in the background writes defaults while
+  /// UIKit holds its lock, the main thread drew the next plate, and Apple TV's Home froze
+  /// (2026-12-27; `MediaCardDisplaySettings` has the iPhone's launch).
+  static func onDefaultsChange(_ defaults: UserDefaults,
+                               _ look: @escaping @MainActor @Sendable () -> Void) -> NSObjectProtocol {
+    NotificationCenter.default.addObserver(
+      forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
+    ) { _ in
+      if Thread.isMainThread {
+        MainActor.assumeIsolated(look)
+      } else {
+        Task { @MainActor in look() }
+      }
+    }
   }
 
   /// Nothing after a minute: the viewer has no settings in iCloud, so this device's go there.

@@ -3,6 +3,7 @@
 //  Piratic
 //
 
+import Combine
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
@@ -294,6 +295,7 @@ final class FilteredShelfCatalog: ObservableObject {
   /// from a shelf continues where the shelf's 12-card pages stopped.
   private var offset: Int?
   private var reachedEnd = false
+  private var lateNames: AnyCancellable?
 
   /// The first page, or a shelf's seed, is in.
   var hasLoaded: Bool { offset != nil }
@@ -319,9 +321,10 @@ final class FilteredShelfCatalog: ObservableObject {
     self.itemsService = itemsService
     self.errorHandler = errorHandler
     if let seed, !seed.items.isEmpty {
-      items = seed.items
+      items = seed.items.map(WorkerTitles.known)
       offset = seed.offset
     }
+    lateNames = WorkerTitles.followLateNames(in: self, \.items)
   }
 
   /// The page's `.task`: page 1 when nothing is on screen yet. A seeded grid (or one
@@ -518,6 +521,10 @@ struct UnfinishedListView: View {
         },
         invalidated: { Task { await load() } }
       )
+      .onReceive(NotificationCenter.default.publisher(for: .titlesNamedLate)) { _ in
+        serials = serials.map(WorkerTitles.known)
+        movies = movies.map(WorkerTitles.known)
+      }
       .mediaCardNewFolderAlert(cardMenu)
   }
 
@@ -653,6 +660,9 @@ struct ContinueWatchingListView: View {
         },
         invalidated: { Task { await load() } }
       )
+      .onReceive(NotificationCenter.default.publisher(for: .titlesNamedLate)) { _ in
+        cards = cards.map(WorkerTitles.known)
+      }
       .mediaCardNewFolderAlert(cardMenu)
   }
 

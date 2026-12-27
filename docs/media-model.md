@@ -224,7 +224,9 @@ Each step is one reviewable slice with tests, merged before the next.
    **Slice 4, 2026-12-27 — Кинопаб's cards arrive under our server's name.** `WorkerTitles`
    (beside the service that reads Кинопаб) puts the title's Russian name from `/v1/title` on
    every card before it is drawn or kept: shelves, collections, Continue Watching, history,
-   details. Same request as the scores, nothing new on disk. The original name, a copy's mark
+   details. Same request as the scores. A list waits 0.7 s for it; names that come later are
+   put into what is already drawn (`titlesNamedLate`), and the pairs that differ are kept on
+   disk (`title-names-v1.json`), so a slow network does not bring the old name back. The original name, a copy's mark
    («3D», «режиссёрская версия») and a Russian name the server lacks stay Кинопаб's.
    Downloads are listed by the record too (`DownloadMeta.recordedTitle`), offline included.
    Next, in this order: (a) `ListedItemCache` and the records are two files about the same

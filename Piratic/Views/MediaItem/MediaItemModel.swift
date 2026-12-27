@@ -1249,6 +1249,14 @@ final class MediaItemModel: PlaybackTitle {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.libraryRevision += 1 }
       .store(in: &libraryCancellables)
+    NotificationCenter.default.publisher(for: .titlesNamedLate)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, self.mediaItem.id > 0 else { return }
+        let named = WorkerTitles.known(self.mediaItem).title
+        if named != self.mediaItem.title { self.mediaItem = self.mediaItem.titled(named) }
+      }
+      .store(in: &libraryCancellables)
     let pageItemID = mediaItemId
     libraryState.changes
       .filter { $0 == nil || $0 == pageItemID }

@@ -1282,6 +1282,10 @@ class HomeCatalog {
         self?.spawnContinueWatchingRefresh()
       }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: .titlesNamedLate)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.assembleRows() }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .continueWatchingReplaced)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in

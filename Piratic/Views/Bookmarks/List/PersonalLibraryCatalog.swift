@@ -45,6 +45,10 @@ class PersonalLibraryCatalog: ObservableObject {
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
+    NotificationCenter.default.publisher(for: .titlesNamedLate)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.assembleRows() }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)
       .compactMap { BookmarkFolderToggle.change(from: $0) }
       .receive(on: RunLoop.main)
