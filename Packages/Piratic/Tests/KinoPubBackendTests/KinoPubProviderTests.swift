@@ -78,7 +78,7 @@ final class KinoPubProviderTests: XCTestCase {
     let provider = KinoPubProvider(catalog: catalog)
 
     let offers = try await provider.offers(for: TitleQuery(kind: .movie, ids: [ExternalID(.kinopub, "42")],
-                                                           names: ["Фильм"]))
+                                                           names: ["Фильм"]), target: .title)
     XCTAssertEqual(offers.map(\.key), ["42"])
     XCTAssertEqual(offers.first?.access, [.inApp])
     XCTAssertEqual(offers.first?.qualities, [.uhd])
@@ -94,7 +94,7 @@ final class KinoPubProviderTests: XCTestCase {
     let provider = KinoPubProvider(catalog: catalog)
 
     let title = TitleQuery(kind: .movie, ids: [ExternalID(.imdb, "tt1160419")], names: ["Dune"], year: 1984)
-    let offers = try await provider.offers(for: title)
+    let offers = try await provider.offers(for: title, target: .title)
     XCTAssertEqual(offers.map(\.key), ["2"], "an IMDb id beats a name and year")
   }
 
@@ -104,7 +104,7 @@ final class KinoPubProviderTests: XCTestCase {
     let provider = KinoPubProvider(catalog: catalog)
 
     let offers = try await provider.offers(for: TitleQuery(kind: .movie, ids: [ExternalID(.kinopoisk, "41519")],
-                                                           names: ["Брат"]))
+                                                           names: ["Брат"]), target: .title)
     XCTAssertEqual(offers.map(\.key), ["7"])
   }
 
@@ -116,13 +116,13 @@ final class KinoPubProviderTests: XCTestCase {
     ]
     let provider = KinoPubProvider(catalog: catalog)
 
-    let film = try await provider.offers(for: TitleQuery(kind: .movie, names: ["Ёлки"], year: 2011))
+    let film = try await provider.offers(for: TitleQuery(kind: .movie, names: ["Ёлки"], year: 2011), target: .title)
     XCTAssertEqual(film.map(\.key), ["4"], "ё folds to е, a year off by one still matches, a series does not")
 
-    let noYear = try await provider.offers(for: TitleQuery(kind: .movie, names: ["Ёлки"]))
+    let noYear = try await provider.offers(for: TitleQuery(kind: .movie, names: ["Ёлки"]), target: .title)
     XCTAssertTrue(noYear.isEmpty, "a name alone is too weak")
 
-    let farYear = try await provider.offers(for: TitleQuery(kind: .movie, names: ["Ёлки"], year: 2015))
+    let farYear = try await provider.offers(for: TitleQuery(kind: .movie, names: ["Ёлки"], year: 2015), target: .title)
     XCTAssertTrue(farYear.isEmpty)
   }
 
@@ -142,13 +142,34 @@ final class KinoPubProviderTests: XCTestCase {
       subtitles: [Subtitle(lang: "eng", shift: 0, embed: false, url: "https://cdn.example/en.srt"),
                   Subtitle(lang: "rus", shift: 0, embed: true, url: "https://cdn.example/ru.srt")])
     let provider = KinoPubProvider(catalog: catalog)
-    let offer = Offer(provider: .kinopub, key: "9", access: [.inApp])
+    let series = TitleQuery(kind: .show, ids: [ExternalID(.kinopub, "9")])
 
-    let request = try await provider.playback(of: offer, target: .episode(season: 1, number: 2))
+    let streams = try await provider.streams(for: series, target: .episode(season: 1, number: 2))
+    let request = try await provider.playback(of: XCTUnwrap(streams.first))
     XCTAssertEqual(request.url.absoluteString, "https://api.example/m/1080.m3u8")
     XCTAssertEqual(request.alternates.map(\.absoluteString),
                    ["https://cdn.example/1080.mp4", "https://cdn.example/1080/hls.m3u8"])
     XCTAssertEqual(request.subtitles.map(\.language), ["en"], "embedded subtitles are the stream's")
+
+    let missing = try await provider.streams(for: series, target: .episode(season: 5, number: 1))
+    XCTAssertEqual(missing, [])
+    let offers = try await provider.offers(for: series, target: .episode(season: 5, number: 1))
+    XCTAssertEqual(offers, [], "another episode's season is no answer")
+  }
+
+  func testATitleFoundBySearchIsReadBeforeItPlays() async throws {
+    let catalog = Catalog()
+    catalog.searchAnswers["Dune"] = [item(id: 2, imdb: 1160419)]
+    catalog.items[2] = item(id: 2, imdb: 1160419, videos: [video(id: 51, number: 1), video(id: 52, number: 2)])
+    let provider = KinoPubProvider(catalog: catalog)
+    let title = TitleQuery(kind: .movie, ids: [ExternalID(.imdb, "tt1160419")], names: ["Dune"])
+
+    let film = try await provider.streams(for: title, target: .title)
+    XCTAssertEqual(film.map(\.key), ["51"], "search lists no videos")
+    let second = try await provider.offers(for: title, target: .version(2))
+    XCTAssertEqual(second.map(\.key), ["2"])
+    let third = try await provider.offers(for: title, target: .version(3))
+    XCTAssertEqual(third, [])
   }
 
   func testTitleOfASeriesIsItsFirstEpisodeOnService() {
@@ -167,10 +188,10 @@ final class KinoPubProviderTests: XCTestCase {
     XCTAssertEqual(KinoPubProvider.mediaID(in: film, for: .title), 51)
   }
 
-  func testAnotherProvidersOfferIsRefused() async {
+  func testAnotherProvidersStreamIsRefused() async {
     let provider = KinoPubProvider(catalog: Catalog())
     do {
-      _ = try await provider.playback(of: Offer(provider: .soap4me, key: "9", access: [.inApp]), target: .title)
+      _ = try await provider.playback(of: PlaybackStream(provider: .soap4me, key: "9", target: .title))
       XCTFail("expected a refusal")
     } catch {
       XCTAssertEqual(error as? KinoPubProvider.PlaybackError, .notThisProvider)

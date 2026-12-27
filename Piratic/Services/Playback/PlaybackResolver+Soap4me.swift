@@ -3,11 +3,13 @@
 //  Piratic
 //
 
+import CoreModels
 import Foundation
 import KinoPubBackend
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
+import ProviderSoap4me
 
 /// soap4.me: the viewer's own account, else the worker's on the owner's devices.
 extension PlaybackResolver {
@@ -30,14 +32,42 @@ extension PlaybackResolver {
     Soap4meAccount.shared.isSignedIn || WorkerImageAdminTokenStore.isConfigured
   }
 
+  /// soap4.me with one of the two accounts; nil when this device lacks it. Its files are the
+  /// ones known here.
+  /// - Parameter isOwn: the viewer's own account, straight from the device (its subscription,
+  ///   its progress), not the worker's.
+  private func soap4meProvider(isOwn: Bool) -> Soap4meProvider? {
+    let account: Soap4meProvider.Account
+    if isOwn {
+      guard let client = Soap4meAccount.client else { return nil }
+      account = .viewer(client)
+    } else {
+      guard let token = WorkerImageAdminTokenStore.token else { return nil }
+      account = .worker(.init(
+        episode: { [metadataService] in
+          await metadataService.soap4mePlayback(sid: $0, season: $1, episode: $2, eid: $3, adminToken: token)
+        },
+        film: { [metadataService] in
+          await metadataService.soap4meMoviePlayback(imdb: $0, kp: $1, adminToken: token)
+        }))
+    }
+    let defaults = UserDefaults.standard
+    return Soap4meProvider(
+      account: account,
+      preference: .init(voice: VersionSourceMemory.voice(for: titleID).flatMap(Int.init)
+                          ?? defaults.object(forKey: Self.soap4meTranslateKey) as? Int,
+                        quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int),
+      files: { [files = soap4meFiles] _ in files })
+  }
+
   /// A play with the viewer's own account that soap4.me refused as signed out: the session
   /// goes, so Settings offers to sign in again.
-  func soap4meOwnPlay<T>(_ play: (Soap4meAccountClient) async throws -> T) async -> T? {
-    guard let client = Soap4meAccount.client else { return nil }
+  private func soap4meRequest(_ video: Soap4meProvider.Video, isOwn: Bool) async -> PlaybackRequest? {
+    guard let provider = soap4meProvider(isOwn: isOwn) else { return nil }
     do {
-      return try await play(client)
+      return try await provider.playback(of: provider.stream(of: video))
     } catch Soap4meAccountClient.Failure.signedOut {
-      Soap4meAccount.shared.expire(token: client.session.token)
+      if case .viewer(let client) = provider.account { Soap4meAccount.shared.expire(token: client.session.token) }
       return nil
     } catch {
       return nil
@@ -85,13 +115,14 @@ extension PlaybackResolver {
       defaults.set(picked.translate, forKey: Self.soap4meTranslateKey)
       defaults.set(picked.quality, forKey: Self.soap4meQualityKey)
     }
-    guard let playback = await soap4mePlayback(sid: sid, season: season, episode: episode, eid: eid) else { return nil }
+    guard let playback = await soap4mePlayback(sid: sid, season: season, episode: episode, eid: eid),
+          case .episode(_, _, _, let played?) = Soap4meProvider.Video(key: playback.stream.key) else { return nil }
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: nil,
-                                 streamURL: playback.streamURL, userAgent: nil, sourceKey: "soap4me-\(playback.eid)",
-                                 isHLS: Self.isPlaylist(playback.streamURL),
-                                 resumeAt: playback.startFrom > 0 ? TimeInterval(playback.startFrom) : nil,
+                                 streamURL: playback.url, userAgent: nil, sourceKey: "soap4me-\(played)",
+                                 isHLS: Self.isPlaylist(playback.url),
+                                 resumeAt: playback.resumeAt,
                                  progressKey: Soap4meSource.progressKey(sid: sid, season: season, episode: episode,
-                                                                        eid: playback.eid),
+                                                                        eid: played),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)),
                    season: season, episode: episode, sourceEpisodeName: playback.title)
   }
@@ -144,22 +175,8 @@ extension PlaybackResolver {
   }
 
   /// What soap4.me answers for the episode: the stream, its files, its subtitles.
-  func soap4mePlayback(sid: Int, season: Int, episode: Int, eid: Int?) async -> Soap4mePlayback? {
-    let files = soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? []
-    let defaults = UserDefaults.standard
-    let translate = VersionSourceMemory.voice(for: titleID).flatMap(Int.init)
-      ?? defaults.object(forKey: Self.soap4meTranslateKey) as? Int
-    let quality = defaults.object(forKey: Self.soap4meQualityKey) as? Int
-    if Soap4meAccount.shared.isSignedIn {
-      // The viewer's own account, straight from the device: its subscription, its progress.
-      return await soap4meOwnPlay {
-        try await $0.playback(sid: sid, season: season, episode: episode, eid: eid, translate: translate, quality: quality)
-      }
-    }
-    let chosen = eid ?? Soap4meSource.pick(files, translate: translate, quality: quality)?.eid
-    guard let token = WorkerImageAdminTokenStore.token else { return nil }
-    return await metadataService.soap4mePlayback(sid: sid, season: season, episode: episode,
-                                                 eid: chosen, adminToken: token)
+  func soap4mePlayback(sid: Int, season: Int, episode: Int, eid: Int?) async -> PlaybackRequest? {
+    await soap4meRequest(.episode(sid: sid, season: season, episode: episode, eid: eid), isOwn: Soap4meAccount.shared.isSignedIn)
   }
 
   /// Whether this model has found soap4.me's copy, so its subtitles can be asked for.
@@ -192,25 +209,25 @@ extension PlaybackResolver {
   /// stopped, its progress going back there (Sasha, 2026-11-30: «делаем всё … внутри»).
   func soap4mePlayMovie() async -> ExternalVideo? {
     if let kept = downloadedCopy(from: "soap4me", season: nil, episode: nil) { return kept }
-    guard let playback = await soap4meMoviePlayback() else { return nil }
+    guard let playback = await soap4meMoviePlayback(),
+          case .film(let id) = Soap4meProvider.Video(key: playback.stream.key) else { return nil }
     return asTitle(ExternalVideo(titleID: titleID, titleName: titleName, name: "soap4.me",
-                                 streamURL: playback.streamURL, userAgent: nil,
-                                 sourceKey: "soap4me-movie-\(playback.id)",
-                                 isHLS: Self.isPlaylist(playback.streamURL),
-                                 resumeAt: playback.startFrom > 0 ? playback.startFrom : nil,
-                                 progressKey: Soap4meSource.movieProgressKey(id: playback.id),
+                                 streamURL: playback.url, userAgent: nil,
+                                 sourceKey: "soap4me-movie-\(id)",
+                                 isHLS: Self.isPlaylist(playback.url),
+                                 resumeAt: playback.resumeAt,
+                                 progressKey: Soap4meSource.movieProgressKey(id: id),
                                  pageURL: soap4mePageURL, subtitleFiles: Self.subtitles(playback.subtitles)))
   }
 
-  func soap4meMoviePlayback() async -> Soap4meMoviePlayback? {
+  func soap4meMoviePlayback() async -> PlaybackRequest? {
     guard !isSeriesTitle else { return nil }
     if Soap4meAccount.shared.isSignedIn,
        let id = watchOffers?.first(where: { $0.provider.id == "soap4me" })?.soap4meMovieID {
       // The viewer's own account, by soap4.me's id on «Где смотреть»'s card.
-      return await soap4meOwnPlay { try await $0.moviePlayback(id: id) }
+      return await soap4meRequest(.film(id: id), isOwn: true)
     }
-    guard let token = WorkerImageAdminTokenStore.token else { return nil }
-    return await metadataService.soap4meMoviePlayback(imdb: identity?.imdb, kp: identity?.kinopoisk, adminToken: token)
+    return await soap4meRequest(.filmByIDs(imdb: identity?.imdb, kinopoisk: identity?.kinopoisk), isOwn: false)
   }
 
   /// The show's page on soap4.me, as its score links it: what the player's Share hands out
@@ -221,7 +238,7 @@ extension PlaybackResolver {
 
   /// soap4.me's subtitle files in kino.pub's shape, which the player's subtitle decision
   /// reads (a file without a language is taken as English: soap4.me subtitles foreign shows).
-  static func subtitles(_ files: [Soap4meSubtitle]) -> [Subtitle] {
+  static func subtitles(_ files: [PlaybackRequest.Subtitle]) -> [Subtitle] {
     files.map { Subtitle(lang: $0.language ?? "en", shift: 0, embed: false, url: $0.url.absoluteString) }
   }
 

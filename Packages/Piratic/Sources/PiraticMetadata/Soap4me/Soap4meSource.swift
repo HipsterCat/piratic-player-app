@@ -328,6 +328,14 @@ public struct Soap4meMoviePlayback: Sendable, Equatable {
   public let startFrom: Double
   public let title: String?
   public var subtitles: [Soap4meSubtitle] = []
+
+  public init(id: Int, streamURL: URL, startFrom: Double, title: String?, subtitles: [Soap4meSubtitle] = []) {
+    self.id = id
+    self.streamURL = streamURL
+    self.startFrom = startFrom
+    self.title = title
+    self.subtitles = subtitles
+  }
 }
 
 /// The worker's `/v1/soap4me/movie/play`.
@@ -373,6 +381,19 @@ public struct Soap4mePlayback: Sendable, Equatable {
   /// The episode's name on soap4.me (Russian when it has one).
   public let title: String?
   public var subtitles: [Soap4meSubtitle] = []
+
+  public init(sid: Int, season: Int, episode: Int, eid: Int, streamURL: URL, files: [File], startFrom: Int,
+              title: String?, subtitles: [Soap4meSubtitle] = []) {
+    self.sid = sid
+    self.season = season
+    self.episode = episode
+    self.eid = eid
+    self.streamURL = streamURL
+    self.files = files
+    self.startFrom = startFrom
+    self.title = title
+    self.subtitles = subtitles
+  }
 }
 
 /// soap4.me on one episode: its score, 0…10, with voters, and its viewers' comments.
