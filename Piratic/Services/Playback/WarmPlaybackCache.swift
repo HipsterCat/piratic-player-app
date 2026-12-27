@@ -8,6 +8,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMedia
 #if canImport(UIKit)
 import UIKit
 #endif

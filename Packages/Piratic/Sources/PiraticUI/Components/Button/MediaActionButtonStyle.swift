@@ -24,7 +24,6 @@
 //
 
 import SwiftUI
-import KinoPubBackend
 
 // MARK: - Metrics
 

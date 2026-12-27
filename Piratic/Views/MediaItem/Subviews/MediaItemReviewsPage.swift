@@ -7,6 +7,7 @@ import SwiftUI
 import Charts
 import PiraticUI
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 
 #if !os(tvOS)

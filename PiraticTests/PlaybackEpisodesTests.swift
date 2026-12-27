@@ -9,6 +9,7 @@
 import XCTest
 @testable import Piratic
 @testable import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 
 final class PlaybackEpisodesTests: XCTestCase {

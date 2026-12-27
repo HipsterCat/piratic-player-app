@@ -85,6 +85,7 @@
 		C0F5353107E936C5F498C521 /* PiraticApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C63E8E17546C5DD5CD7FB985 /* PiraticApp.swift */; };
 		C0F7575B52EF91D9907EBA16 /* PersonItemsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02D77BA2031D10457EB00F5 /* PersonItemsView.swift */; };
 		C0FEAABE8CCD655CFC705627 /* View+ErrorState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6FFFD09535A50D64C9CDC96 /* View+ErrorState.swift */; };
+		C0KPCARDS000000000000002 /* KinoPubCards in Frameworks */ = {isa = PBXBuildFile; productRef = C0KPCARDS000000000000001 /* KinoPubCards */; };
 		C0MEDIA00000000000000002 /* PiraticMedia in Frameworks */ = {isa = PBXBuildFile; productRef = C0MEDIA00000000000000001 /* PiraticMedia */; };
 		C138A05B14A370162BDF91F7 /* PlaybackSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A301692EA096052573C21B90 /* PlaybackSettingsPane.swift */; };
 		C13CE91FEBAB22074A559D82 /* PlayerTimeObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04F8AE919DCACDEB8C35EF8 /* PlayerTimeObserver.swift */; };
@@ -1023,6 +1024,7 @@
 				CC71E7042A6DD119004AFB3F /* KinoPubBackend in Frameworks */,
 				CC71E7062A6DD119004AFB3F /* PiraticKit in Frameworks */,
 				CC71E7082A6DD119004AFB3F /* PiraticLogging in Frameworks */,
+				C0KPCARDS000000000000002 /* KinoPubCards in Frameworks */,
 				C0MEDIA00000000000000002 /* PiraticMedia in Frameworks */,
 				F1A0C0DE5B10000000000003 /* FeatureLiveTVCore in Frameworks */,
 				CCA200012D001001 /* PiraticMetadata in Frameworks */,
@@ -2170,6 +2172,7 @@
 				CC71E7032A6DD119004AFB3F /* KinoPubBackend */,
 				CC71E7052A6DD119004AFB3F /* PiraticKit */,
 				CC71E7072A6DD119004AFB3F /* PiraticLogging */,
+				C0KPCARDS000000000000001 /* KinoPubCards */,
 				C0MEDIA00000000000000001 /* PiraticMedia */,
 				F1A0C0DE5B10000000000004 /* FeatureLiveTVCore */,
 				CCA200012D001002 /* PiraticMetadata */,
@@ -3372,6 +3375,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		C0KPCARDS000000000000001 /* KinoPubCards */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = KinoPubCards;
+		};
 		C0MEDIA00000000000000001 /* PiraticMedia */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PiraticMedia;

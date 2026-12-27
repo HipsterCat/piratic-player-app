@@ -10,6 +10,7 @@
 //
 
 #if DEBUG
+import PiraticMedia
 import PiraticMetadata
 import SwiftUI
 
@@ -44,6 +45,23 @@ struct PreviewScores: View {
 struct PreviewBadges: View {
   var mode = MediaCapabilityBadgesView.Mode.detail
   var body: some View { MediaCapabilityBadgesView(badges: PreviewSample.badges, mode: mode) }
+}
+
+/// Every kind of badge: the drawn marks, the poster's typed chips, a certification without
+/// a drawing. The words also show where the asset catalogue is not compiled (`swift test`
+/// under Xcode 26), where a drawn mark is blank.
+struct PreviewBadgeKinds: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text(verbatim: "Drawn, on the title page").font(.caption).foregroundStyle(.secondary)
+      PreviewBadges()
+      Text(verbatim: "Typed: on a poster, and an age rating without a drawing").font(.caption).foregroundStyle(.secondary)
+      HStack {
+        PreviewBadges(mode: .poster)
+        MediaCapabilityBadgesView(badges: MediaCapabilityBadges(ageRating: "R18+"))
+      }
+    }
+  }
 }
 
 struct PreviewActions: View {

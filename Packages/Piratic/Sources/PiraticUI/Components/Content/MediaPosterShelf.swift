@@ -7,7 +7,7 @@
 //
 
 import SwiftUI
-import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 
 /// Horizontal poster (or landscape) shelf. Home Hot Movies and detail "More from

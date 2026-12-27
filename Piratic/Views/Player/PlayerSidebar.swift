@@ -23,6 +23,7 @@ import FeatureLiveTVCore
 import SwiftUI
 import Combine
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI

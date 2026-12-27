@@ -1,20 +1,19 @@
 //
 //  ViewerState.swift
-//  KinoPubBackend
+//  PiraticMedia
 //
 //  What the viewer has done with one thing — the other half of every card, button and list
 //  beside the facts of the media model. One value, read in one place.
 //
 
 import Foundation
-import PiraticMedia
 
 /// **What the viewer has done with one thing** (`MediaRef`): how far they got, whether it
 /// is watched, whether they follow it, in which bookmark folders, downloaded, voted on.
 /// For a series or a season, also how much of it is watched and downloaded (`Tally`).
 ///
 /// Built in two steps, both here so every surface agrees:
-/// 1. `ViewerState(reportedBy:)` — what a kino.pub payload says;
+/// 1. what a source's payload says (`ViewerState(reportedBy:)` beside each source's types);
 /// 2. `overlaid(_:)` — this device's own, newer knowledge on top (`ViewerOverlay`).
 ///
 /// The stores that own each piece stay as they are (AGENTS.md "One store ownership
@@ -81,27 +80,6 @@ public struct ViewerState: Hashable, Codable, Sendable {
 
   /// 0…1 while in progress; nil when unwatched or finished (`WatchProgress.resumeFraction`).
   public var resumeFraction: Double? { isWatched ? nil : progress?.resumeFraction }
-}
-
-// MARK: - What kino.pub reports
-
-public extension ViewerState {
-
-  /// A title as the details or listing payload describes it. A series' progress is its
-  /// episodes', not its own — ask each `Episode`.
-  init(reportedBy item: MediaItem) {
-    let isSeries = item.isSeries || item.isEpisodicType
-    let video = isSeries ? nil : item.primaryVideo
-    self.init(progress: video.map(\.watchProgress),
-              isWatched: item.playbackAction == .playAgain,
-              isFollowing: isSeries ? item.inWatchlist ?? item.subscribed : nil,
-              bookmarkFolderIDs: item.bookmarks.map { Set($0.map(\.id)) })
-  }
-
-  /// One episode as its season lists it.
-  init(reportedBy episode: Episode) {
-    self.init(progress: episode.watchProgress, isWatched: episode.isWatched)
-  }
 }
 
 // MARK: - This device's knowledge on top

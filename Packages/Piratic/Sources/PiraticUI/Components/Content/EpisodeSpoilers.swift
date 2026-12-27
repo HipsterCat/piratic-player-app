@@ -12,7 +12,6 @@
 //
 
 import Foundation
-import KinoPubBackend
 import PiraticMedia
 
 public enum EpisodeSpoilers {
@@ -25,18 +24,9 @@ public enum EpisodeSpoilers {
   public static var blursPreviews: Bool { UserDefaults.standard.bool(forKey: blurPreviewsKey) }
 
   /// Not watched and not started: what is in it is still ahead of the viewer.
-  public static func isAhead(_ episode: Episode) -> Bool {
-    !episode.isWatched && episode.watchProgress.resumeFraction == nil
-  }
-
-  /// The same rule when only the card's bar and watched flag are at hand.
   public static func isAhead(progress: Double?, isWatched: Bool) -> Bool {
     !isWatched && progress == nil
   }
-
-  public static func hidesTitle(of episode: Episode) -> Bool { hidesTitles && isAhead(episode) }
-  public static func hidesDescription(of episode: Episode) -> Bool { hidesDescriptions && isAhead(episode) }
-  public static func blursStill(of episode: Episode) -> Bool { blursPreviews && isAhead(episode) }
 
   public static func hidesTitle(progress: Double?, isWatched: Bool) -> Bool {
     hidesTitles && isAhead(progress: progress, isWatched: isWatched)
@@ -46,29 +36,10 @@ public enum EpisodeSpoilers {
     blursPreviews && isAhead(progress: progress, isWatched: isWatched)
   }
 
-  /// The name a caption may show. Nil when titles are hidden — `EpisodeText` then
-  /// reads «S2 E4» / «2 сезон, 4 серия».
-  public static func shownTitle(_ name: String?, of episode: Episode) -> String? {
-    hidesTitle(of: episode) ? nil : EpisodeTitle.meaningful(name, number: episode.number)
-  }
-
   /// Hover / focus must not swap a series cover for the episode's frame.
   public static func hidesPointerStill(of card: MediaCard) -> Bool {
     guard card.isSeries else { return false }
     return blursStill(progress: card.progress, isWatched: card.isWatched)
-  }
-
-  /// Unique still plus the kino.pub 404 rung, both marked when Settings › Spoilers
-  /// blurs previews of an episode not started yet. The title-page season rail and the
-  /// player's Episodes tab share this so one switch cannot leave a raw still on one
-  /// surface.
-  public static func markedStills(of episode: Episode,
-                                  unique: URL?,
-                                  kinopub: URL?) -> (primary: URL?, fallback: URL?) {
-    let mark: (URL) -> URL = { blursStill(of: episode) ? blurred($0) : $0 }
-    let primary = unique.map(mark) ?? kinopub.map(mark)
-    let fallback = kinopub.map(mark).flatMap { $0 == primary ? nil : $0 }
-    return (primary, fallback)
   }
 
   /// The still's URL marked for a blurred decode (`Artwork` reads the mark, drops it
@@ -113,31 +84,6 @@ public enum EpisodeSpoilers {
     public let proposalTitle: String
     public let hidesTitle: Bool
     public let hidesStill: Bool
-  }
-
-  /// Up Next for a live episode, reading Settings › Spoilers.
-  public static func upNext(
-    episode: Episode,
-    name: String?,
-    episodeStill: String?,
-    seriesArtwork: String? = nil,
-    seasonCount: Int?,
-    seriesTitle: String? = nil,
-    language: MediaLanguage = .current
-  ) -> UpNextCopy {
-    upNext(
-      season: episode.seasonNumber,
-      number: episode.number,
-      name: name,
-      episodeStill: episodeStill,
-      seriesArtwork: seriesArtwork,
-      seasonCount: seasonCount,
-      seriesTitle: seriesTitle ?? episode.seriesTitle,
-      hideTitle: hidesTitle(of: episode),
-      hideStill: blursStill(of: episode),
-      fallbackTitle: episode.fixedTitle,
-      language: language
-    )
   }
 
   /// Pure: the same copy given the switches, so tests do not touch `UserDefaults`.

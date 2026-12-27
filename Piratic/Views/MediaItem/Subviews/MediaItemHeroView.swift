@@ -15,6 +15,7 @@ import UIKit
 #endif
 import PiraticUI
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 import PiraticMetadata
 import PiraticLogging

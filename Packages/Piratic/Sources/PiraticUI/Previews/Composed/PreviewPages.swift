@@ -76,7 +76,7 @@ enum PreviewCatalog {
   static var entries: [Entry] {
     let pieces = [
       Entry("scores", 420, 80) { PreviewScores().previewStage() },
-      Entry("badges", 420, 80) { PreviewBadges().previewStage() },
+      Entry("badges", 420, 150) { PreviewBadgeKinds().previewStage() },
       Entry("actions", 720, 100) { PreviewActions().previewStage() },
       Entry("poster-states", 1060, 400) { PreviewPosterStates().previewStage() },
       Entry("wide-card", 360, 280) { PreviewWideCard(showsPlay: true).frame(width: 300).previewStage() },

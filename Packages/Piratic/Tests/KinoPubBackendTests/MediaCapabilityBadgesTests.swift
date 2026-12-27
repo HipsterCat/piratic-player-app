@@ -5,6 +5,7 @@
 
 import XCTest
 @testable import KinoPubBackend
+import PiraticMedia
 
 final class MediaCapabilityBadgesTests: XCTestCase {
   func testFourKFromItemQuality() {

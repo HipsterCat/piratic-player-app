@@ -10,6 +10,7 @@
 
 import SwiftUI
 import KinoPubBackend
+import KinoPubCards
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI

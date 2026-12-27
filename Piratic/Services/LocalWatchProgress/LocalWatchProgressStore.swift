@@ -18,6 +18,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticMedia
 import PiraticLogging
 import OSLog
 import SwiftData
