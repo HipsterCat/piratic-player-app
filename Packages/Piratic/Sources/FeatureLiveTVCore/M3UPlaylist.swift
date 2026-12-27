@@ -1,6 +1,6 @@
 //
 //  M3UPlaylist.swift
-//  Piratic
+//  FeatureLiveTVCore
 //
 //  The viewer's own IPTV playlist: an extended M3U (`#EXTM3U` / `#EXTINF`), the format every
 //  IPTV provider and Threadfin/xTeVe-style proxy hands out. Read the way Rivulet and strimr
@@ -11,32 +11,31 @@
 
 import Foundation
 
-struct M3UPlaylist: Equatable, Sendable {
-  struct Entry: Equatable, Sendable {
+public struct M3UPlaylist: Equatable, Sendable {
+  public struct Entry: Equatable, Sendable {
     /// `tvg-id`: the channel's id in the XMLTV guide.
-    var guideID: String?
+    public var guideID: String?
     /// `tvg-name`: the guide's display name, when it differs from the shown name.
-    var guideName: String?
-    var logo: String?
+    public var guideName: String?
+    public var logo: String?
     /// `group-title` or the `#EXTGRP` line before the entry.
-    var group: String?
-    var number: Int?
-    var name: String
-    var stream: String
+    public var group: String?
+    public var number: Int?
+    public var name: String
+    public var stream: String
   }
 
   /// `url-tvg` / `x-tvg-url` in the header: the guide the playlist names for itself. Several
   /// may be listed, comma-separated.
-  var guideURLs: [URL]
-  var entries: [Entry]
+  public var guideURLs: [URL]
+  public var entries: [Entry]
 
-  enum ParseError: LocalizedError {
+  /// Its words for the viewer are the app's (`LiveTVModule.swift`).
+  public enum ParseError: Error {
     case notAPlaylist
-
-    var errorDescription: String? { "TVSource_Error_NotPlaylist".localized }
   }
 
-  static func decode(_ data: Data) throws -> M3UPlaylist {
+  public static func decode(_ data: Data) throws -> M3UPlaylist {
     let text = String(data: data, encoding: .utf8)
       ?? String(data: data, encoding: .windowsCP1251)
       ?? String(decoding: data, as: UTF8.self)

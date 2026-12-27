@@ -92,6 +92,24 @@ public extension APIClientError {
   }
 }
 
+public extension APIClientError {
+  /// Cancelled requests are superseded by newer ones, not failed — no error UI for them.
+  var isCancellation: Bool {
+    guard case .networkError(let error) = self else { return false }
+    return error.isCancellation
+  }
+}
+
+public extension Error {
+  /// The load was dropped (its page went away, a newer one replaced it), not failed: never
+  /// shown to the viewer. Covers `CancellationError`, a cancelled `URLSession` request and
+  /// either of them inside `APIClientError`.
+  var isCancellation: Bool {
+    if let apiError = self as? APIClientError { return apiError.isCancellation }
+    return self is CancellationError || (self as? URLError)?.code == .cancelled
+  }
+}
+
 /// A soft retry for a list page that failed on a gateway error. The host pool has
 /// already walked every mirror, so this only waits and asks once more — twice at most,
 /// with growing pauses and jitter, so a whole audience coming back after an outage does

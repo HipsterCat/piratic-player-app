@@ -3,6 +3,8 @@
 //  Piratic
 //
 
+import FeatureLiveTVCore
+
 #if os(tvOS)
 import SwiftUI
 import UIKit

@@ -1,6 +1,8 @@
 // What Apple's Foundation has and the Linux one lacks or keeps in another module. Imported
 // into every file of the logic modules by `Package.swift`.
 @_exported import FoundationNetworking
+@_exported import FoundationXML
+import Compression
 import Foundation
 
 public extension URL {
@@ -102,4 +104,38 @@ public extension URLSession {
   func bytes(for request: URLRequest) async throws -> (AsyncBytes, URLResponse) {
     (AsyncBytes(), try await data(for: request).1)
   }
+}
+
+public enum FilterOperation { case decompress }
+public enum FilterAlgorithm { case zlib }
+
+/// Compression's stream filter, only as it is used: raw deflate, inflated piece by piece.
+public final class OutputFilter {
+  public struct Failure: Error {}
+  private let state: UnsafeMutableRawPointer
+  private let output: (Data?) throws -> Void
+
+  public init(_ operation: FilterOperation, using algorithm: FilterAlgorithm,
+              writingTo output: @escaping (Data?) throws -> Void) throws {
+    guard let state = piratic_inflate_start() else { throw Failure() }
+    self.state = state
+    self.output = output
+  }
+
+  deinit { piratic_inflate_end(state) }
+
+  public func write(_ data: Data) throws {
+    var rest = [UInt8](data)
+    var room = [UInt8](repeating: 0, count: 64 * 1024)
+    while true {
+      var left = rest.count
+      let written = piratic_inflate(state, rest, &left, &room, room.count)
+      guard written >= 0 else { throw Failure() }
+      if written > 0 { try output(Data(room[..<written])) }
+      rest = Array(rest.suffix(left))
+      if rest.isEmpty, written < room.count { return }
+    }
+  }
+
+  public func finalize() throws { try output(nil) }
 }

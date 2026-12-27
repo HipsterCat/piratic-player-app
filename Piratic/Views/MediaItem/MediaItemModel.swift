@@ -3900,6 +3900,27 @@ final class MediaItemModel: PlaybackTitle {
 
   /// How long the rows under the videos wait, once drawn, to learn whether there are any.
   static let videosWaitLimit: Swift.Duration = .milliseconds(250)
+  private static let videosWaitSteps = 5
+
+  /// `videosWaitLimit`, counted only while the main thread runs. The first page of a launch can
+  /// hold it for longer than the whole wait: the wait then ended in the same breath as the
+  /// answers that were already in and still had a few steps to go, and a title without videos
+  /// drew their empty place and closed it at once (2026-12-27). A step that came back late is
+  /// waited again, `videosWaitSteps` times at most.
+  private static func waitForVideosAnswer() async {
+    let step = videosWaitLimit / videosWaitSteps
+    var left = videosWaitSteps
+    var late = 0
+    while left > 0, !Task.isCancelled {
+      let began = ContinuousClock.now
+      try? await Task.sleep(for: step)
+      if late < videosWaitSteps, ContinuousClock.now - began > step * 3 {
+        late += 1
+      } else {
+        left -= 1
+      }
+    }
+  }
 
   private func updateVideosPlace() {
 #if !os(tvOS)
@@ -3939,7 +3960,7 @@ final class MediaItemModel: PlaybackTitle {
     videosWait?.cancel()
     guard videosRowsDrawn, videosPlace == .unknown else { return }
     videosWait = trackPageTask(.load) { model in
-      try? await Task.sleep(for: Self.videosWaitLimit)
+      await Self.waitForVideosAnswer()
       guard !Task.isCancelled else { return }
       model.videosWaitOver = true
       model.updateVideosPlace()
