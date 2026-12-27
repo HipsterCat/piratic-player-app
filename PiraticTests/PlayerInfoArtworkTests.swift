@@ -45,19 +45,23 @@ final class PlayerInfoArtworkTests: XCTestCase {
 
   /// «Изменить закладку» draws the poster of the row it was opened from, not kino.pub's file
   /// («Джимми»: Russian in the list, English in the sheet, 2026-12-27).
-  func testTheBookmarkSheetDrawsTheRowsPoster() throws {
+  @MainActor
+  func testTheBookmarkSheetDrawsTheRowsPoster() {
+    // Made on first use, and it sets the real worker over `setUp`'s.
+    _ = AppContext.shared
+    CoverArtwork.configureWorker(TitleImageRoute(baseURL: worker), pixelWidth: 780)
     let card = MediaCard(id: 124447, posterURL: kinopubPoster.absoluteString, title: "Джимми",
                          imdbID: 903_747, kinopoiskID: 1_234_567)
     XCTAssertEqual(BookmarkSubject(card: card).posters, card.coverLadder)
     XCTAssertEqual(BookmarkSubject(card: card).posters.first?.host, "worker.test")
 
-    let external = ExternalTitle(tmdbID: 259878, isSeries: true)
+    let external = ExternalTitle(tmdbID: 99_999_901, isSeries: true) // no such title: no picture edits
     let arabic = "https://image.tmdb.org/t/p/w500/x.jpg"
     let kept = LocalBookmark(itemID: external.itemID, title: "Рассвет Воут", year: 2027, posterURL: arabic, isSeries: true)
     let page = external.item(title: "Рассвет Воут", originalTitle: nil, year: 2027, posterURL: arabic)
     for posters in [BookmarkSubject(local: kept).posters, BookmarkSubject(item: page).posters] {
       XCTAssertEqual(posters.map(\.absoluteString),
-                     ["https://worker.test/img/poster/by/tmdb/tv/259878?w=780", arabic])
+                     ["https://worker.test/img/poster/by/tmdb/tv/99999901?w=780", arabic])
     }
   }
 
