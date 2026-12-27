@@ -9,42 +9,19 @@
 import CoreMediaServers
 import CoreModels
 import Foundation
+import ProviderJellyfin
 import ProviderPlex
 
 enum MediaServerPlugins {
   static let all: [any MediaServerPlugin] = [
     PlexPlugin(accountToken: { PlexAccount.storedToken }),
-    JellyfinPlugin(id: "jellyfin", displayName: "Jellyfin", product: .jellyfin),
-    JellyfinPlugin(id: "emby", displayName: "Emby", product: .emby),
+    JellyfinPlugin(.jellyfin),
+    JellyfinPlugin(.emby),
   ]
 
   /// Nil for a playlist, which has channels alone.
   static func of(_ kind: TVSource.Kind) -> (any MediaServerPlugin)? {
     all.first { $0.id.rawValue == kind.rawValue }
-  }
-}
-
-/// Jellyfin and Emby, which grew out of one server and answer to nearly the same requests.
-struct JellyfinPlugin: MediaServerPlugin {
-  let id: ProviderID
-  let displayName: String
-  let product: JellyfinClient.Product
-  let helloPath = "System/Info/Public"
-
-  func library(at connection: MediaServerConnection) -> (any MediaServerLibrary)? {
-    guard let token = connection.token else { return nil }
-    return JellyfinClient(baseURL: connection.url, token: token, userID: connection.accountID, product: product,
-                          sessionDeviceID: connection.deviceID)
-  }
-}
-
-extension JellyfinClient.ClientError: MediaServerError {
-  var fault: MediaServerFault {
-    switch self {
-    case .http(let code): .http(code)
-    case .noStream, .playback: .noStream
-    case .wrongCredentials, .quickConnectDisabled, .notJellyfin: .other
-    }
   }
 }
 

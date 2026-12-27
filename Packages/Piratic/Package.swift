@@ -9,7 +9,7 @@ import PackageDescription
 ///   Core       PiraticLogging, PiraticKit, PiraticMedia (provider-neutral model),
 ///              CoreModels (offers, provider and tracker protocols), CoreMediaServers
 ///   Catalog    PiraticMetadata (TMDB, the worker, scores)
-///   Provider   KinoPubBackend (one playback source among many), ProviderPlex,
+///   Provider   KinoPubBackend (one playback source among many), ProviderJellyfin, ProviderPlex,
 ///              ProviderAddon, Trackers
 ///   Service    Service…
 ///   CoreUI     CoreUI, UI… (shared components: buttons, photo viewer…; Core only below)
@@ -30,6 +30,7 @@ let package = Package(
     .library(name: "PiraticMedia", targets: ["PiraticMedia"]),
     .library(name: "CoreModels", targets: ["CoreModels"]),
     .library(name: "CoreMediaServers", targets: ["CoreMediaServers"]),
+    .library(name: "ProviderJellyfin", targets: ["ProviderJellyfin"]),
     .library(name: "ProviderPlex", targets: ["ProviderPlex"]),
     .library(name: "ProviderAddon", targets: ["ProviderAddon"]),
     .library(name: "PiraticMetadata", targets: ["PiraticMetadata"]),
@@ -94,6 +95,9 @@ let package = Package(
       name: "KinoPubBackendTests",
       dependencies: ["CoreModels", "KinoPubBackend", "PiraticMedia"],
       resources: [.copy("Fixtures")]),
+
+    .target(name: "ProviderJellyfin", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
+    .testTarget(name: "ProviderJellyfinTests", dependencies: ["CoreMediaServers", "CoreModels", "ProviderJellyfin"]),
 
     .target(name: "ProviderPlex", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
     .testTarget(name: "ProviderPlexTests", dependencies: ["CoreMediaServers", "ProviderPlex"]),

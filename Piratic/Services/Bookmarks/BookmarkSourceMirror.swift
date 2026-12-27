@@ -16,6 +16,7 @@
 
 import Foundation
 import OSLog
+import ProviderJellyfin
 
 @MainActor
 enum BookmarkSourceMirror {

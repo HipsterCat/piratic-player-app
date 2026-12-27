@@ -21,6 +21,7 @@
 //
 
 import CoreMediaServers
+import ProviderJellyfin
 import ProviderPlex
 import Foundation
 import KinoPubBackend

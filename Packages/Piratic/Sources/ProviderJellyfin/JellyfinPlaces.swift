@@ -1,14 +1,8 @@
-//
-//  MediaServerPlaces.swift
-//  Piratic
-//
-//  What a Jellyfin or Emby server would go on with (docs/providers/media-servers.md,
-//  «Continue Watching»): films and episodes stopped midway, and the next episode of a series.
-//
-
 import CoreMediaServers
 import Foundation
 
+/// What a Jellyfin or Emby server would go on with (docs/providers/media-servers.md,
+/// «Continue Watching»): films and episodes stopped midway, and the next episode of a series.
 extension JellyfinClient {
   struct PlacePage: Decodable {
     let items: [PlaceItem]
@@ -43,7 +37,7 @@ extension JellyfinClient {
     var lastPlayed: Date? { userData?.lastPlayed.flatMap(JellyfinClient.date) }
   }
 
-  func places() async throws -> [MediaServerPlace] {
+  public func places() async throws -> [MediaServerPlace] {
     async let resumable = startedItems()
     async let upcoming = page(["Shows", "NextUp"], [
       URLQueryItem(name: "EnableResumable", value: "false"),

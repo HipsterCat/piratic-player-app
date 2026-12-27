@@ -15,8 +15,8 @@ be read there, code is not copied.
 A kind of server is a plugin: a `Provider…` target of `Packages/Piratic` whose client conforms to
 `MediaServerLibrary` and which has one `MediaServerPlugin` (both in `CoreMediaServers`). The app lists
 the plugins in `MediaServerPlugins` and names no kind anywhere else in `MediaServers`. Plex is
-`ProviderPlex`; its tests run without a Mac: `tools/linux-tests.sh --filter ProviderPlex`. Jellyfin
-and Emby still live in the app.
+`ProviderPlex`, Jellyfin and Emby are `ProviderJellyfin`; their tests run without a Mac:
+`tools/linux-tests.sh --filter ProviderPlex`.
 
 ## Rules
 
