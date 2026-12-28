@@ -63,14 +63,8 @@ public extension AudioTrackSignature {
   /// signature alone, because that is all a stored preference has: the API row it came from
   /// belongs to an episode that may be long gone.
   var displayLabel: String {
-    let language = LanguageNames.name(for: languageKey)
-    let kind = AudioTracks.localizedKindLabel(rank: kindRank)
-    switch (kind, studio) {
-    case let (kind?, studio?): return "\(language) ∙ \(kind), \(studio)"
-    case let (kind?, nil): return "\(language) ∙ \(kind)"
-    case let (nil, studio?): return "\(language) ∙ \(studio)"
-    case (nil, nil): return language
-    }
+    AudioTracks.label(language: languageKey, kind: AudioTracks.localizedKindLabel(rank: kindRank),
+                      studio: studio, rank: kindRank)
   }
 }
 

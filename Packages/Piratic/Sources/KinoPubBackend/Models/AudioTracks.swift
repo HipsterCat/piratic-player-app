@@ -482,18 +482,21 @@ public enum AudioTracks {
     }
   }
 
-  /// "Russian ∙ Multi-voice, LostFilm" — language sentence-cased, kind localized,
-  /// studio after a comma.
+  /// "Russian ∙ LostFilm, Multi-voice". Dubbing is headed by its kind.
   public static func baseLabel(_ track: AudioTrackInfo) -> String {
-    let language = LanguageNames.name(for: track.lang)
     let kind = localizedKindLabel(typeId: track.typeId,
                                   typeTitle: track.typeTitle,
                                   typeShortTitle: track.typeShortTitle)
-    let author = normalizedAuthor(track.authorTitle)
+    let rank = kindRank(typeId: track.typeId, typeTitle: track.typeTitle, typeShortTitle: track.typeShortTitle)
+    return label(language: track.lang, kind: kind, studio: normalizedAuthor(track.authorTitle), rank: rank)
+  }
 
-    switch (kind, author) {
-    case let (kind?, author?):
-      return "\(language) ∙ \(kind), \(author)"
+  static func label(language code: String, kind: String?, studio: String?, rank: Int) -> String {
+    let language = LanguageNames.name(for: code)
+    switch (kind, studio) {
+    case let (kind?, studio?):
+      let detail = rank == VoiceType.dub.preferenceRank ? "\(kind), \(studio)" : "\(studio), \(kind)"
+      return "\(language) ∙ \(detail)"
     case let (kind?, nil):
       return "\(language) ∙ \(kind)"
     case let (nil, author?):
@@ -577,9 +580,39 @@ public enum AudioTracks {
       || containsToken(name, "ad")
   }
 
-  /// Studio text from a display label — `∙ Kind, Studio`, trailing `(Studio)`, or
-  /// legacy `∙ Kind ∙ Studio`.
+  /// The formatted label's middle field, in either the current or the older order.
+  static func kindAndStudio(from name: String) -> (kind: String, studio: String)? {
+    for separator in [" ∙ ", " · ", " — "] {
+      let parts = name.components(separatedBy: separator)
+      guard parts.count >= 2 else { continue }
+      let details = parts[1]
+      guard let first = details.range(of: ", "), let last = details.range(of: ", ", options: .backwards) else { continue }
+      let oldKind = String(details[..<first.lowerBound])
+      let newKind = String(details[last.upperBound...])
+      if displayKindRanks[oldKind.lowercased()] == VoiceType.dub.preferenceRank
+        || displayKindRanks[newKind.lowercased()] == nil {
+        return (oldKind, String(details[first.upperBound...]))
+      }
+      return (newKind, String(details[..<last.lowerBound]))
+    }
+    return nil
+  }
+
+  private static let displayKindRanks: [String: Int] = {
+    var ranks: [String: Int] = [:]
+    for language in ["en", "ru"] {
+      LabelLanguage.$code.withValue(language) {
+        for rank in 0...5 {
+          if let word = localizedKindLabel(rank: rank) { ranks[word.lowercased()] = rank }
+        }
+      }
+    }
+    return ranks
+  }()
+
+  /// Studio text from a display label, trailing `(Studio)`, or legacy `∙ Kind ∙ Studio`.
   public static func authorFromDisplayName(_ name: String) -> String? {
+    if let parts = kindAndStudio(from: name) { return normalizedAuthor(parts.studio) }
     if let open = name.lastIndex(of: "("),
        let close = name[open...].firstIndex(of: ")"),
        open < close {
@@ -593,14 +626,6 @@ public enum AudioTracks {
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         .filter { !$0.isEmpty }
       guard parts.count >= 2 else { continue }
-
-      // "Lang ∙ Kind, Studio" or "Lang ∙ Kind, Studio ∙ 2"
-      let afterLanguage = parts[1]
-      if let comma = afterLanguage.firstIndex(of: ",") {
-        let studio = afterLanguage[afterLanguage.index(after: comma)...]
-          .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !studio.isEmpty { return studio }
-      }
 
       // Legacy "Lang ∙ Kind ∙ Studio ∙ 2"
       guard parts.count >= 3 else { continue }

@@ -505,6 +505,10 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
   /// Subtitles from OpenSubtitles / SubDL / SubSource for languages the master lacks; their
   /// playlists and segments are answered by this loader too.
   private let subtitles: ExternalSubtitleInjection?
+  func matchesInjectedSubtitle(_ name: String, language: String, token: String) -> Bool {
+    guard let subtitles, subtitles.token == token else { return false }
+    return subtitles.matches(name, language: language)
+  }
   /// A concert's songs as the stream's chapters (iPhone, iPad, Mac); their JSON is answered
   /// by this loader too.
   private let chapters: HLSChapters?
@@ -599,6 +603,17 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       if let subtitles, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
         body = Data(await subtitles.augment(text, baseURL: base, session: session).utf8)
       }
+      let subtitleNames = subtitles?.localizedNames ?? [:]
+      let names = renditionNames.withLock { stored -> HLSRenditionNames? in
+        guard !subtitleNames.isEmpty else { return stored }
+        let combined = (stored?.names ?? [:]).merging(subtitleNames) { current, _ in current }
+        let result = HLSRenditionNames(names: combined)
+        stored = result
+        return result
+      }
+      if let names, let text = String(data: body, encoding: .utf8) {
+        body = Data(names.augment(text).utf8)
+      }
       if let chapters, let text = String(data: body, encoding: .utf8), text.contains("#EXT-X-STREAM-INF") {
         body = Data(chapters.augment(text).utf8)
       }
@@ -654,12 +669,10 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
       } else if result?.rows != tracks {
         Logger.app.notice("tracks · audio rows from the master's own names: the API's rows are another upload's")
       }
-      var named = result?.playlist ?? text
       if let localized = result?.localizedNames, !localized.isEmpty {
-        let names = HLSRenditionNames(names: localized)
-        renditionNames.withLock { $0 = names }
-        named = names.augment(named)
+        renditionNames.withLock { $0 = HLSRenditionNames(names: localized) }
       }
+      let named = result?.playlist ?? text
       let subtitled = HLSAudioLabeler.renamingSubtitles(named) ?? named
       return Data(HLSAudioLabeler.absolutized(subtitled, baseURL: base).utf8)
     case .full:

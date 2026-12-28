@@ -133,6 +133,9 @@ final class AudioTracksTests: XCTestCase {
   func testAuthorIsReadFromBulletSeparatedLabel() {
     XCTAssertEqual(AudioTracks.authorFromDisplayName("Russian ∙ Multi-voice, LostFilm"), "LostFilm")
     XCTAssertEqual(AudioTracks.authorFromDisplayName("Russian ∙ Multi-voice, NewStudio ∙ 2"), "NewStudio")
+    XCTAssertEqual(AudioTracks.authorFromDisplayName("Russian ∙ Studio, Inc. (Moscow), Multi-voice ∙ 5.1"),
+                   "Studio, Inc. (Moscow)")
+    XCTAssertEqual(AudioTracks.authorFromDisplayName("Russian ∙ Dubbed, Mosfilm ∙ 2"), "Mosfilm")
     XCTAssertEqual(AudioTracks.authorFromDisplayName("Russian ∙ multi-voice ∙ LostFilm"), "LostFilm")
     XCTAssertNil(AudioTracks.authorFromDisplayName("English ∙ Original"))
   }
@@ -170,14 +173,15 @@ final class AudioTracksTests: XCTestCase {
   /// whatever the app's own language is.
   func testMenuLabelsInAGivenLanguage() {
     let tracks = [AudioTrackInfo(lang: "rus", typeId: 2, typeTitle: "Многоголосый", authorTitle: "Rezka", channels: 2),
-                  AudioTrackInfo(lang: "eng", typeId: 6, typeTitle: "Оригинал", channels: 6, index: 1)]
+                  AudioTrackInfo(lang: "eng", typeId: 6, typeTitle: "Оригинал", channels: 6, index: 1),
+                  AudioTrackInfo(lang: "rus", typeId: 1, typeTitle: "Дубляж", authorTitle: "Mosfilm", channels: 2, index: 2)]
     XCTAssertEqual(AudioTracks.menuLabels(tracks, inLanguage: "en"),
-                   ["Russian ∙ Multi-voice, Rezka", "English ∙ Original ∙ 5.1"])
+                   ["Russian ∙ Rezka, Multi-voice", "English ∙ Original ∙ 5.1", "Russian ∙ Dubbed, Mosfilm"])
     let russian = AudioTracks.menuLabels(tracks, inLanguage: "ru")
     // `swift test` on a Mac leaves the String Catalog as it is, with no `ru.lproj` to read:
     // the words of ours stay English there. Linux and Xcode have them.
     let hasRussian = LabelLanguage.$code.withValue("ru") { LabelLanguage.bundle.bundleURL } != LabelLanguage.bundle.bundleURL
-    XCTAssertEqual(russian[0], "Русский ∙ \(hasRussian ? "Многоголосый" : "Multi-voice"), Rezka")
+    XCTAssertEqual(russian[0], "Русский ∙ Rezka, \(hasRussian ? "Многоголосый" : "Multi-voice")")
 #if os(Linux)
     XCTAssertTrue(hasRussian)
 #endif

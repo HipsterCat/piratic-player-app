@@ -518,7 +518,10 @@ extension PlaybackMediaContext {
     guard let episode = enrichment.episode else {
       return enrichment.titleIsParent ? nil : ExternalSubtitleTarget(imdb: imdb, season: nil, episode: nil)
     }
-    let meta = await service.metadata(for: identity)
+    if episode.isOfficial {
+      return ExternalSubtitleTarget(imdb: imdb, season: episode.kinoSeason, episode: episode.number)
+    }
+    let meta = await service.metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
     let (season, number) = await officialNumbering(of: episode, identity: identity,
                                                    tmdbSeasons: Set(meta.seasonSummaries.map(\.seasonNumber)),
                                                    service: service)

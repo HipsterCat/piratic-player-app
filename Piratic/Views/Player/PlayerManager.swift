@@ -276,6 +276,7 @@ class PlayerManager: ObservableObject {
   private var stubCheckedItem: ObjectIdentifier?
   /// Set the moment `timeControlStatus` becomes `.playing` for this item.
   private var sawFirstFrame = false
+  private var awaitsFirstFrameForSubtitles = false
   /// Sources already tried this start, so a silent host does not loop Filmix → kino.pub → Filmix.
   private var triedAlternativeIDs: Set<String> = []
   /// Set while the stream is prepared before any player screen shows it — the card's
@@ -879,7 +880,8 @@ class PlayerManager: ObservableObject {
     // External subtitles ride on the same loader: a connected service routes the master
     // through it even with the relabel off.
     let wantsSubtitles = !bypassesMasterRewrite
-      && (ExternalSubtitlesAccess.isConfigured || SubtitlePool.canAsk(for: playItem))
+      && (ExternalSubtitlesAccess.isConfigured || SubtitlePool.canAsk(for: playItem)
+          || playItem.subtitles.contains { !$0.url.isEmpty })
     // A concert's songs as chapters ride on it too (`HLSChapters`; tvOS has its own API).
 #if os(tvOS)
     let chapters: HLSChapters? = nil
@@ -1066,6 +1068,7 @@ class PlayerManager: ObservableObject {
   /// when it dies, either before the first frame or mid-stream.
   private func observePlaybackState(of item: AVPlayerItem) {
     playbackState = .preparing
+    awaitsFirstFrameForSubtitles = false
     stubCheckedItem = nil
     durationObservation?.invalidate()
     durationObservation = item.observe(\.duration, options: [.new]) { @Sendable [weak self] item, _ in
@@ -1090,6 +1093,9 @@ class PlayerManager: ObservableObject {
           }
           self.firstPlayObservation = nil
           self.sawFirstFrame = true
+          if self.awaitsFirstFrameForSubtitles {
+            self.redecideSubtitlesAfterAudio(on: item)
+          }
           self.hasPlayed = true
           self.recovery.notePlaying()
           self.firstFrameWatchdog?.cancel()
@@ -2514,11 +2520,12 @@ class PlayerManager: ObservableObject {
   ///
   /// Rules: docs/product/playback-tracks.md
   @discardableResult
-  private func refreshPlan(audioMenu: [AudioTrackInfo]? = nil) -> PlaybackPlan {
+  private func refreshPlan(audioMenu: [AudioTrackInfo]? = nil,
+                           subtitleMenu: [SubtitleTrack]? = nil) -> PlaybackPlan {
     let refreshed = preflight.plan(for: playItem,
                                    profile: trackProfile,
                                    audioMenu: audioMenu,
-                                   subtitles: subtitleTracks)
+                                   subtitles: subtitleMenu ?? subtitleTracks)
     plan = refreshed
     return refreshed
   }
@@ -2725,10 +2732,19 @@ class PlayerManager: ObservableObject {
   private func pinMediaSelection(on item: AVPlayerItem) {
     let generation = selectionGeneration
     Task { @MainActor in
-      guard let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible) else { return }
-      await RenditionNames.load(legible)
+      let legible = try? await item.asset.loadMediaSelectionGroup(for: .legible)
+      if let legible { await RenditionNames.load(legible) }
       // The await outlives a stream that was left in the meantime.
       guard self.player.currentItem === item, self.selectionGeneration == generation else { return }
+      guard let legible else {
+        self.subtitleTracks = []
+        self.primaryTrack = nil
+        if self.playsTitle {
+          self.refreshPlan(audioMenu: self.audibleGroup.map { self.audioMenu(from: $0) })
+          Logger.app.info("tracks · subtitles item=\(self.playItem.id) has no legible group")
+        }
+        return
+      }
       // **Not before `readyToPlay`.** A selection made while the item loads does not
       // survive it: AVFoundation drops it to nothing when the item becomes ready (probe on
       // Sasha's Mac, 2026-12-01), so subtitles decided "on" opened off — and the drop then
@@ -3659,6 +3675,7 @@ extension PlayerManager {
   /// `nil` selects nothing, which is what a remembered "off" means and also the honest
   /// answer when this master carries no rendition of the decided language.
   func applyLegibleGroup(from item: AVPlayerItem, group: AVMediaSelectionGroup) {
+    awaitsFirstFrameForSubtitles = false
     legibleGroup = group
     let options = playableOptions(in: group, of: item)
     legibleOptions = options
@@ -3670,21 +3687,29 @@ extension PlayerManager {
     // empty (`SubtitleRenditions.catalog`). Decided again from them — with the audio menu
     // the dub was chosen from, when it is known already.
     let fromMaster = SubtitleRenditions.catalog(options)
-    if !fromMaster.isEmpty {
-      if fromMaster.count != subtitleTracks.count {
-        Logger.app.info(
-          "tracks · subtitles item=\(self.playItem.id) api=\(self.subtitleTracks.count) master=\(fromMaster.count) — deciding from the master"
-        )
-      }
-      subtitleTracks = fromMaster
-      primaryTrack = refreshPlan(audioMenu: audibleGroup.map { audioMenu(from: $0) }).decision.subtitle
+    if fromMaster.count != subtitleTracks.count {
+      Logger.app.info(
+        "tracks · subtitles item=\(self.playItem.id) api=\(self.subtitleTracks.count) master=\(fromMaster.count) — deciding from the master"
+      )
     }
-    let index = primaryTrack.flatMap {
+    subtitleTracks = fromMaster
+    let searchIndices = Set(options.indices.filter { isSubtitleSearch(options[$0]) })
+    let dialogueLanguages = Set(fromMaster.filter { !$0.isForced && !searchIndices.contains($0.index) }
+      .map { SubtitleTracks.languageKey($0.lang) })
+    // Searching again for a language the stream carries is a deliberate menu action.
+    let automaticTracks = fromMaster.filter {
+      !searchIndices.contains($0.index) || !dialogueLanguages.contains(SubtitleTracks.languageKey($0.lang))
+    }
+    primaryTrack = refreshPlan(audioMenu: audibleGroup.map { audioMenu(from: $0) },
+                               subtitleMenu: automaticTracks).decision.subtitle
+    let match = primaryTrack.flatMap {
       SubtitleRenditions.renditionIndex(for: $0, among: subtitleTracks, in: options)
     }
-    if primaryTrack != nil, index == nil {
+    if primaryTrack != nil, match == nil {
       Logger.app.debug("No rendition for the decided subtitle track; opening without subtitles")
     }
+    awaitsFirstFrameForSubtitles = !sawFirstFrame && (match.map(searchIndices.contains) ?? false)
+    let index = awaitsFirstFrameForSubtitles ? nil : match
     item.select(index.map { options[$0] }, in: group)
     subtitlePicks.request(index.flatMap {
       SubtitleRenditions.track(forRenditionAt: $0, among: options, in: subtitleTracks)
@@ -3692,6 +3717,26 @@ extension PlayerManager {
     logSubtitleMenu(group, chosenIndex: index.flatMap { chosen in
       group.options.firstIndex { $0 === options[chosen] }
     })
+  }
+
+  private func isSubtitleSearch(_ option: AVMediaSelectionOption) -> Bool {
+    guard masterLoader != nil else { return false }
+    let language = SubtitleTracks.languageKey(option.renditionLanguageCode)
+    return option.kinopubTrackName == ExternalSubtitleInjection.searchName(for: language)
+  }
+
+  func externalSubtitleUnavailable(token: String, language: String) {
+    guard let loader = masterLoader, let item = player.currentItem, let group = legibleGroup,
+          let option = item.currentMediaSelection.selectedMediaOption(in: group),
+          SubtitleTracks.languageKey(option.renditionLanguageCode) == language,
+          loader.matchesInjectedSubtitle(option.kinopubTrackName, language: language, token: token) else { return }
+    subtitlePicks.picked(.off)
+    subtitlePicks.request(.off)
+    item.select(nil, in: group)
+    primaryTrack = nil
+#if os(tvOS)
+    TVCornerToast.shared.show(systemImage: "captions.bubble", message: "Subtitles unavailable".localized)
+#endif
   }
 
   /// **A download plays only what was downloaded.** The master inside a `.movpkg` still

@@ -232,7 +232,7 @@ public enum AudioRenditions {
   }
 
   private static func kindText(in name: String, language: String) -> String {
-    sourceParts(of: name, language: language)?.kind ?? name
+    sourceParts(of: name, language: language)?.kind ?? AudioTracks.kindAndStudio(from: name)?.kind ?? name
   }
 
   private static func studio(in name: String, language: String) -> String? {

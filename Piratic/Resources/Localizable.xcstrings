@@ -9377,6 +9377,22 @@
         }
       }
     },
+    "Find subtitles" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find subtitles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти субтитры"
+          }
+        }
+      }
+    },
     "First subtitles" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14199,13 +14215,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The largest subtitle library. When Kinopub has no subtitles in a language from your list, the player offers OpenSubtitles' track in its Subtitles menu."
+            "value" : "Searches for subtitles in your preferred languages when you use Find subtitles in the player."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Крупнейшая база субтитров. Когда у Кинопаба нет субтитров на языке из вашего списка, плеер предложит дорожку OpenSubtitles в меню «Субтитры»."
+            "value" : "Ищет субтитры на выбранных языках, когда в плеере используется «Найти субтитры»."
           }
         }
       }
@@ -38698,6 +38714,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Субтитры"
+          }
+        }
+      }
+    },
+    "Subtitles unavailable" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't load subtitles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить субтитры"
           }
         }
       }

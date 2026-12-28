@@ -7,16 +7,11 @@
 //  (Sasha, 2026-12-01: «чтобы подгружались оттуда когда у кинопаба их нет а нужны»).
 //
 //  How: the master playlist already goes through `HLSMasterResourceLoader`. When a
-//  service is connected, the loader hands the master here before answering; each missing
-//  language one of the services has gets a `SUBTITLES` rendition whose playlist lives on
-//  our own scheme. AVPlayer asks for that playlist, and for its one WebVTT segment, only
-//  when the rendition is selected — so the counted download (OpenSubtitles: 5 or 20 a day)
-//  happens only for a track the viewer actually shows, never for every title opened.
+//  service is connected, the loader adds a search option to the native Subtitles menu
+//  for each supported language. AVPlayer asks for the option's WebVTT only when it
+//  is selected. That request triggers discovery and any counted download.
 //  The playlist is answered from memory; the segment is a redirect to `LoopbackFile`,
 //  because AVPlayer refuses a media segment handed to it as data.
-//
-//  The search runs while the master is fetched and is waited for `searchDeadline` at most:
-//  a slow service costs that much of the first frame, then the stream opens without it.
 //
 
 import AVFoundation
@@ -130,7 +125,6 @@ private actor ExternalSubtitleCache {
 final class ExternalSubtitleInjection: Sendable {
 
   static let host = "external-subtitles.piratic.invalid"
-  static let searchDeadline: Double = 4
   /// How long choosing waits for the stream's length, and a shown track for its timing.
   private static let probeDeadline: Double = 1.5
   private static let timingDeadline: Double = 8
@@ -184,53 +178,55 @@ final class ExternalSubtitleInjection: Sendable {
   /// Wanted languages, most preferred first, as language keys.
   let languages: [String]
   private let fallbackDuration: Double?
-  private let token = UUID().uuidString.lowercased()
-  private let search: Task<[Offer], Never>
+  let token = UUID().uuidString.lowercased()
+  private let serviceLanguages: Set<String>
+  private let find: @Sendable (String) async -> Offer?
+  private let onUnavailable: @Sendable (String, String) async -> Void
+  private let own: [PooledSubtitle]
   /// Other playback sources' files (`SubtitlePool`), asked once: at the start, or — for
   /// kino.pub's own stream, which mostly lacks nothing — when the master turns out to miss
   /// a language.
   private let pool: @Sendable () async -> [PooledSubtitle]
   private let poolTask = Mutex<(task: Task<[PooledSubtitle], Never>, asked: ContinuousClock.Instant)?>(nil)
-  private let searchStarted = ContinuousClock.now
-  /// The stream's length and first timestamp, read beside the choosing. A read slower than
-  /// `probeDeadline` still times the lines when a track is shown.
-  private let probe = Mutex<Task<Timing?, Never>?>(nil)
+  /// Read stream timing only when comparing cuts or serving a selected subtitle.
+  private struct StreamProbe: Sendable {
+    var load: (@Sendable () async -> Timing?)?
+    var task: Task<Timing?, Never>?
+  }
+  private let probe = Mutex(StreamProbe())
   /// The segments being handed out over loopback, kept as long as the stream plays.
   private let served = Mutex<[LoopbackFile]>([])
   private let offers = Mutex<[String: Offer]>([:])
+  private let renditionLabels = Mutex<[String: [String: String]]>([:])
   /// The other sources' files for a language, for when the offered one doesn't open.
   private let spares = Mutex<[String: [Offer]]>([:])
   private let vttTasks = Mutex<[String: Task<Data, Never>]>([:])
 
-  /// Starts searching straight away, in parallel with the master fetch.
   init(languages: [String], fallbackDuration: Double?, asksPoolAtOnce: Bool = false,
+       own: [PooledSubtitle] = [],
        pool: @escaping @Sendable () async -> [PooledSubtitle] = { [] },
-       target: @escaping @Sendable () async -> ExternalSubtitleTarget?) {
+       serviceLanguages: Set<String>,
+       find: @escaping @Sendable (String) async -> Offer?,
+       onUnavailable: @escaping @Sendable (String, String) async -> Void = { _, _ in }) {
     self.languages = languages
     self.fallbackDuration = fallbackDuration
+    self.own = own
     self.pool = pool
-    let enabled = ExternalSubtitlesAccess.enabled
-    let searched = languages.prefix(ExternalSubtitlesAccess.languageCount)
-    search = Task {
-      guard !enabled.isEmpty else { return [] }
-      guard let target = await target() else {
-        Logger.app.info("external subtitles: no IMDb id, nothing to ask")
-        return []
-      }
-      return await Self.search(Array(searched), target: target, enabled: enabled)
-    }
+    self.serviceLanguages = serviceLanguages
+    self.find = find
+    self.onUnavailable = onUnavailable
     if asksPoolAtOnce { _ = askPool() }
   }
 
   deinit {
-    search.cancel()
     poolTask.withLock { $0?.task.cancel() }
-    probe.withLock { $0?.cancel() }
+    probe.withLock { $0.task?.cancel() }
+    vttTasks.withLock { $0.values.forEach { $0.cancel() } }
   }
 
   /// The services' best find for each language.
   static func search(_ languages: [String], target: ExternalSubtitleTarget,
-                     enabled: Set<ExternalSubtitleProviderID>) async -> [Offer] {
+                     enabled: Set<ExternalSubtitleProviderID>, patience: Double = 3.5) async -> [Offer] {
     await withTaskGroup(of: Offer?.self) { group in
       for language in languages {
         group.addTask {
@@ -239,7 +235,8 @@ final class ExternalSubtitleInjection: Sendable {
           if let cached = await ExternalSubtitleCache.shared.candidate(for: query, enabled: enabled) {
             return Offer(language: language, origin: .service(query, cached))
           }
-          guard let best = await ExternalSubtitlesAccess.sources.best(for: query, enabled: enabled) else {
+          guard let best = await ExternalSubtitlesAccess.sources.best(for: query, enabled: enabled,
+                                                                      patience: patience) else {
             return nil
           }
           if !Task.isCancelled { await ExternalSubtitleCache.shared.store(best, for: query) }
@@ -309,44 +306,42 @@ final class ExternalSubtitleInjection: Sendable {
     return rendition.language.map(SubtitleTracks.languageKey)
   }
 
+  static func searchName(for language: String) -> String {
+    "\(LanguageNames.name(for: language)) · \("Find subtitles".localized)"
+  }
+
+  var localizedNames: [String: [String: String]] { renditionLabels.withLock { $0 } }
+
   /// The master with a rendition added for every wanted language it lacks and another
   /// source or a service has. Anything that goes wrong leaves the master as it was.
   func augment(_ master: String, baseURL: URL, session: URLSession) async -> String {
     let present = Set(HLSManifestParser.parse(master).renditions
-      .filter { $0.type == "SUBTITLES" }
+      .filter { $0.type == "SUBTITLES" && !$0.forced }
       .compactMap(Self.languageKey(of:)))
     let missing = languages.filter { !present.contains($0) }
-    guard !missing.isEmpty else {
-      search.cancel()
+    guard !missing.isEmpty || !serviceLanguages.isEmpty else {
       poolTask.withLock { $0?.task.cancel() }
       return master
     }
-    let probing = Task { await Self.probeTiming(master: master, baseURL: baseURL, session: session) }
-    let probeStarted = ContinuousClock.now
-    probe.withLock { $0 = probing }
-    let asked = askPool()
-    let pooled = await Self.value(of: asked.task,
-                                  within: Self.remaining(of: SubtitlePool.deadline, since: asked.asked)) ?? []
+    probe.withLock { state in
+      state.load = { await Self.probeTiming(master: master, baseURL: baseURL, session: session) }
+    }
+    var pooled = own
+    if !missing.isEmpty {
+      let asked = askPool()
+      pooled += await Self.value(of: asked.task,
+                                 within: Self.remaining(of: SubtitlePool.deadline, since: asked.asked)) ?? []
+    }
     // Read before choosing: a file is only right for a video as long as its own.
     var runtime: TimeInterval?
-    if pooled.contains(where: { $0.runtime != nil }) {
-      let read = await Self.value(of: probing, within: Self.remaining(of: Self.probeDeadline, since: probeStarted)) ?? nil
+    if pooled.contains(where: { $0.runtime != nil }), let probing = timingProbe() {
+      let read = await Self.value(of: probing, within: Self.probeDeadline) ?? nil
       runtime = read?.duration
     }
-    var usable = SubtitlePool.pick(missing, from: pooled, runtime: runtime)
+    let usable = SubtitlePool.pick(missing, from: pooled, runtime: runtime)
       .map { Offer(language: $0.language, origin: .source($0.subtitle)) }
-    let left = missing.filter { language in !usable.contains { $0.language == language } }
-    // The search runs on when nothing is left: its find stands in for a file that fails.
-    if !left.isEmpty, let found = await Self.value(
-      of: search, within: Self.remaining(of: Self.searchDeadline, since: searchStarted)) {
-      usable += left.compactMap { language in found.first { $0.language == language } }
-    } else if !left.isEmpty {
-      Logger.app.info("external subtitles: search ran past \(Self.searchDeadline)s, opening without")
-    }
-    guard !usable.isEmpty else {
-      Logger.app.info("external subtitles: none found for \(missing.joined(separator: ","), privacy: .public)")
-      return master
-    }
+    let supplied = Set(usable.map(\.language))
+    let searches = languages.filter { serviceLanguages.contains($0) && !supplied.contains($0) }
     offers.withLock { stored in
       for offer in usable { stored[offer.language] = offer }
     }
@@ -355,9 +350,29 @@ final class ExternalSubtitleInjection: Sendable {
       let others = Self.spares(offer.language, after: first, in: pooled, runtime: runtime)
       spares.withLock { $0[offer.language] = others }
     }
-    let names = usable.map { "\($0.language)←\($0.sourceName)" }.joined(separator: ",")
-    Logger.app.info("external subtitles: offering \(names, privacy: .public)")
-    return Self.inject(usable.map { ($0.language, renditionName(for: $0)) }, into: master, token: token)
+    let renditions = usable.map { ($0.language, renditionName(for: $0)) }
+      + searches.map { ($0, Self.searchName(for: $0)) }
+    guard !renditions.isEmpty else { return master }
+    var localized: [String: [String: String]] = [:]
+    for (language, name) in renditions {
+      for ui in HLSRenditionNames.languages {
+        let label: String
+        if searches.contains(language) {
+          let locale = Locale(identifier: ui)
+          let spoken = locale.localizedString(forLanguageCode: language)?.capitalized(with: locale)
+            ?? LanguageNames.name(for: language)
+          let bundle = Bundle.main.path(forResource: ui, ofType: "lproj").flatMap(Bundle.init(path:))
+          let action = bundle?.localizedString(forKey: "Find subtitles", value: nil, table: nil)
+            ?? "Find subtitles".localized
+          label = "\(spoken) · \(action)"
+        } else {
+          label = name
+        }
+        localized[Self.safeName(name), default: [:]][ui] = label
+      }
+    }
+    renditionLabels.withLock { $0 = localized }
+    return Self.inject(renditions, into: master, token: token)
   }
 
   /// The sources after `first` that have the language, in their order, one file each.
@@ -378,6 +393,15 @@ final class ExternalSubtitleInjection: Sendable {
     return "\(language.isEmpty ? offer.language : language) · \(offer.sourceName)"
   }
 
+  func matches(_ name: String, language: String) -> Bool {
+    if let offer = offers.withLock({ $0[language] }) { return name == Self.safeName(renditionName(for: offer)) }
+    return serviceLanguages.contains(language) && name == Self.searchName(for: language)
+  }
+
+  private static func safeName(_ name: String) -> String {
+    name.components(separatedBy: .newlines).joined(separator: " ").replacingOccurrences(of: "\"", with: "'")
+  }
+
   // MARK: Master text
 
   /// One `EXT-X-MEDIA` line per language and per subtitle group the variants use; a master
@@ -385,24 +409,28 @@ final class ExternalSubtitleInjection: Sendable {
   static func inject(_ renditions: [(language: String, name: String)], into master: String, token: String) -> String {
     var lines = master.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     var groups: [String] = []
-    for line in lines where line.hasPrefix("#EXT-X-STREAM-INF:") {
-      if let group = attribute("SUBTITLES", in: line), !groups.contains(group) { groups.append(group) }
-    }
-    if groups.isEmpty {
-      let ours = "piratic-external-subs"
-      groups = [ours]
-      lines = lines.map { line in
-        line.hasPrefix("#EXT-X-STREAM-INF:") ? line + ",SUBTITLES=\"\(ours)\"" : line
+    var withoutGroup: [Int] = []
+    for index in lines.indices where lines[index].hasPrefix("#EXT-X-STREAM-INF:") {
+      if let group = attribute("SUBTITLES", in: lines[index]) {
+        if !groups.contains(group) { groups.append(group) }
+      } else {
+        withoutGroup.append(index)
       }
+    }
+    if !withoutGroup.isEmpty {
+      let ours = groups.contains("piratic-external-subs") ? "piratic-external-subs-\(token)" : "piratic-external-subs"
+      groups.append(ours)
+      for index in withoutGroup { lines[index] += ",SUBTITLES=\"\(ours)\"" }
     }
     var media: [String] = []
     for group in groups {
       for rendition in renditions {
         // A source's own name: it must stay one attribute on one line.
-        let name = rendition.name.components(separatedBy: .newlines).joined(separator: " ")
-          .replacingOccurrences(of: "\"", with: "'")
+        let name = safeName(rendition.name)
         let uri = "\(HLSMasterResourceLoader.scheme)://\(host)/\(token)/\(rendition.language).m3u8"
-        media.append("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"\(group)\",NAME=\"\(name)\",LANGUAGE=\"\(rendition.language)\",AUTOSELECT=YES,DEFAULT=NO,FORCED=NO,URI=\"\(uri)\"")
+        let language = rendition.language == LanguageNames.machineTranslatedRussian
+          ? LanguageNames.machineTranslatedTag : rendition.language
+        media.append("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"\(group)\",NAME=\"\(name)\",LANGUAGE=\"\(language)\",AUTOSELECT=NO,DEFAULT=NO,FORCED=NO,URI=\"\(uri)\"")
       }
     }
     let insertAt = lines.firstIndex { $0.hasPrefix("#EXT-X-STREAM-INF:") }
@@ -442,8 +470,18 @@ final class ExternalSubtitleInjection: Sendable {
   }
 
   private func streamTiming() async -> Timing? {
-    guard let probing = probe.withLock({ $0 }) else { return nil }
+    guard let probing = timingProbe() else { return nil }
     return await Self.value(of: probing, within: Self.timingDeadline) ?? nil
+  }
+
+  private func timingProbe() -> Task<Timing?, Never>? {
+    probe.withLock { state in
+      if let task = state.task { return task }
+      guard let load = state.load else { return nil }
+      let task = Task { await load() }
+      state.task = task
+      return task
+    }
   }
 
   /// The playlist or the WebVTT segment for one of our renditions.
@@ -473,22 +511,23 @@ final class ExternalSubtitleInjection: Sendable {
   /// empty WebVTT: the track stays silent rather than failing the whole stream. A playback
   /// source's file that doesn't open gives way to the next source's, then to a service's.
   private func vtt(for language: String) async -> Data {
+    let probing = timingProbe()
     let task = vttTasks.withLock { tasks -> Task<Data, Never> in
       if let running = tasks[language] { return running }
       let offer = offers.withLock { $0[language] }
       let spare = spares.withLock { $0[language] } ?? []
-      let probing = probe.withLock { $0 }
-      let made = Task { [search] () -> Data in
-        guard let offer else { return Data("WEBVTT\n".utf8) }
+      let search = serviceLanguages.contains(language) ? find : nil
+      let made = Task { [onUnavailable, token] () -> Data in
         var timing: Timing?
         if let probing { timing = await Self.value(of: probing, within: Self.timingDeadline) ?? nil }
         let mpegts = timing?.mpegts ?? 0
         let duration = timing?.duration
-        for next in [offer] + spare {
+        for next in [offer].compactMap({ $0 }) + spare {
           if let data = await Self.webVTT(of: next, mpegts: mpegts, duration: duration) { return data }
         }
-        if case .source = offer.origin, let found = await search.value.first(where: { $0.language == language }),
+        if let search, !Task.isCancelled, let found = await search(language),
            let data = await Self.webVTT(of: found, mpegts: mpegts, duration: duration) { return data }
+        if !Task.isCancelled { await onUnavailable(token, language) }
         return Data("WEBVTT\n".utf8)
       }
       tasks[language] = made
@@ -621,32 +660,47 @@ extension PlayerManager {
   @MainActor
   func makeExternalSubtitleInjection(own: [Subtitle] = [], ownName: String = "") -> ExternalSubtitleInjection? {
     guard playsTitle else { return nil }
-    let asksPool = SubtitlePool.canAsk(for: playItem)
-    guard asksPool || ExternalSubtitlesAccess.isConfigured else { return nil }
+    let item = playItem
+    let asksPool = SubtitlePool.canAsk(for: item)
+    let enabled = ExternalSubtitlesAccess.enabled
+    let local = item is ExternalVideo ? own : item.subtitles
+    let sourceName = item is ExternalVideo ? ownName : "VersionPicker_KinoPub".localized
+    let beside = local.filter { !$0.url.isEmpty }
+      .map { PooledSubtitle(sourceID: "own", sourceName: sourceName, file: $0) }
+    guard asksPool || !enabled.isEmpty || !beside.isEmpty else { return nil }
     // kino.pub's own stream waits for other sources only over the first language (and what
     // the services were always asked for): a missing third one is not worth a slower start.
-    let count = playItem is ExternalVideo ? SubtitlePool.languageCount
-      : ExternalSubtitlesAccess.isConfigured ? ExternalSubtitlesAccess.languageCount : 1
-    let languages = Array(SubtitlePool.languages.prefix(count))
-    guard !languages.isEmpty else { return nil }
-    let duration = (playItem as? Episode).map { Double($0.duration) }.flatMap { $0 > 0 ? $0 : nil }
-    let item = playItem
-    let service = contentService
-    let beside = own.map { PooledSubtitle(sourceID: "own", sourceName: ownName, file: $0) }
-    return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration,
-                                     asksPoolAtOnce: item is ExternalVideo, pool: { @MainActor in
-      guard asksPool else { return beside }
-      return beside + (await SubtitlePool.shared.files(for: item, using: service))
-    }) { [weak self] in
-      await self?.externalSubtitleTarget()
+    let count = item is ExternalVideo ? SubtitlePool.languageCount
+      : enabled.isEmpty ? 1 : ExternalSubtitlesAccess.languageCount
+    let preferred = SubtitlePool.languages.prefix(count).filter(LanguageNames.isStandardCode)
+    // Source files already in hand can be listed in other languages too.
+    var languages = preferred
+    for language in beside.map({ SubtitleTracks.languageKey($0.file.lang) })
+      where LanguageNames.isStandardCode(language) && !languages.contains(language) {
+      languages.append(language)
     }
+    guard !languages.isEmpty else { return nil }
+    let duration = (item as? Episode).map { Double($0.duration) }.flatMap { $0 > 0 ? $0 : nil }
+    let service = contentService
+    let services = enabled.isEmpty ? Set<String>() : Set(preferred.prefix(ExternalSubtitlesAccess.languageCount))
+    return ExternalSubtitleInjection(languages: languages, fallbackDuration: duration,
+                                     asksPoolAtOnce: item is ExternalVideo, own: beside, pool: { @MainActor in
+      guard asksPool else { return [] }
+      return await SubtitlePool.shared.files(for: item, using: service)
+    }, serviceLanguages: services, find: { @MainActor [weak self] language in
+      guard let target = await self?.externalSubtitleTarget(for: item), !Task.isCancelled else { return nil }
+      return await ExternalSubtitleInjection.search([language], target: target,
+                                                     enabled: ExternalSubtitlesAccess.enabled, patience: 8).first
+    }, onUnavailable: { [weak self] token, language in
+      await self?.externalSubtitleUnavailable(token: token, language: language)
+    })
   }
 
   /// The title behind what plays, filled from one light details call when the item is thin
   /// (Continue Watching, search) — the same one skip times make, which the cache answers.
   @MainActor
-  func externalSubtitleTarget() async -> ExternalSubtitleTarget? {
-    let playing = playItem
+  func externalSubtitleTarget(for item: (any PlayableItem)? = nil) async -> ExternalSubtitleTarget? {
+    let playing = item ?? playItem
     let id = playing.metadata.id
     var title = (playing as? MediaItem) ?? (playing as? ExternalVideo)?.title ?? AppContext.shared.localProgressStore.snapshot(for: id)
     if (title?.imdb ?? 0) <= 0, id > 0 {

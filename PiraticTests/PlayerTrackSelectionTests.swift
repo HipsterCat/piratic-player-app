@@ -1065,6 +1065,45 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertEqual(SubtitlePool.pick(["en"], from: [file], runtime: nil).count, 1)
   }
 
+  func testExternalSearchStartsOnlyWhenPlayerRequestsTheSubtitle() async throws {
+    let srt = FileManager.default.temporaryDirectory.appendingPathComponent("subtitles-\(UUID().uuidString).srt")
+    try "1\n00:00:04,000 --> 00:00:06,000\nHello\n".write(to: srt, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: srt) }
+    let file = PooledSubtitle(sourceID: "test", sourceName: "Test",
+                              file: Subtitle(lang: "en", shift: 0, embed: false, url: srt.absoluteString))
+    let requests = SubtitleSearchRequests()
+    let injection = ExternalSubtitleInjection(languages: ["en"], fallbackDuration: 60, serviceLanguages: ["en"],
+                                              find: { language in
+      await requests.append(language)
+      return .init(language: language, origin: .source(file))
+    })
+    let master = """
+    #EXTM3U
+    #EXT-X-STREAM-INF:BANDWIDTH=1000
+    file:///nowhere/v.m3u8
+    """
+    let base = try XCTUnwrap(URL(string: "file:///nowhere/master.m3u8"))
+    let augmented = await injection.augment(master, baseURL: base, session: .shared)
+    let search = try XCTUnwrap(augmented.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"en\"") })
+    XCTAssertTrue(search.contains("AUTOSELECT=NO"))
+    let uri = try XCTUnwrap(ExternalSubtitleInjection.attribute("URI", in: search).flatMap(URL.init(string:)))
+    _ = await injection.response(for: uri)
+    let before = await requests.languages
+    XCTAssertTrue(before.isEmpty)
+
+    let segment = uri.deletingPathExtension().appendingPathExtension("vtt")
+    let (body, _) = await injection.response(for: segment)
+    XCTAssertTrue(String(decoding: body, as: UTF8.self).contains("Hello"))
+    _ = await injection.response(for: segment)
+    let after = await requests.languages
+    XCTAssertEqual(after, ["en"])
+  }
+
+  private actor SubtitleSearchRequests {
+    var languages: [String] = []
+    func append(_ language: String) { languages.append(language) }
+  }
+
   func testMasterGetsTheLanguageItLacksFromAnotherSource() async throws {
     let srt = FileManager.default.temporaryDirectory.appendingPathComponent("pool-\(UUID().uuidString).srt")
     try "1\n00:00:01,000 --> 00:00:03,000\nПривет\n".write(to: srt, atomically: true, encoding: .utf8)
@@ -1075,16 +1114,17 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let gone = PooledSubtitle(sourceID: "lampac", sourceName: "Кинопаб\n#EXT-X-ENDLIST",
                               file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString + ".gone"))
     let injection = ExternalSubtitleInjection(languages: ["en", "ru"], fallbackDuration: 60, asksPoolAtOnce: true,
-                                              pool: { [gone, file] }, target: { nil })
+                                              pool: { [gone, file] }, serviceLanguages: [], find: { _ in nil })
     let master = """
     #EXTM3U
+    #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="Russian forced",LANGUAGE="ru",FORCED=YES,URI="https://x.invalid/signs.m3u8"
     #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="s",NAME="English",LANGUAGE="en",URI="https://x.invalid/en.m3u8"
     #EXT-X-STREAM-INF:BANDWIDTH=1000,SUBTITLES="s"
     file:///nowhere/v.m3u8
     """
     let base = try XCTUnwrap(URL(string: "file:///nowhere/master.m3u8"))
     let augmented = await injection.augment(master, baseURL: base, session: .shared)
-    let added = try XCTUnwrap(augmented.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"ru\"") })
+    let added = try XCTUnwrap(augmented.components(separatedBy: "\n").first { $0.contains("LANGUAGE=\"ru\"") && $0.contains("FORCED=NO") })
     XCTAssertTrue(added.contains("Кинопаб #EXT-X-ENDLIST"))
     let uri = try XCTUnwrap(ExternalSubtitleInjection.attribute("URI", in: added).flatMap(URL.init(string:)))
     XCTAssertTrue(injection.handles(uri))
@@ -1109,11 +1149,10 @@ final class ExternalVideoFallbackTests: XCTestCase {
     XCTAssertEqual((refused as? HTTPURLResponse)?.statusCode, 404)
   }
 
-  /// Another source's subtitles on an HLS stream: the track is listed, selecting it shows its
-  /// lines at their time, and the stream does not fail. Needs the network (Apple's sample
-  /// stream); skipped without it.
+  /// AVFoundation can start the picture without asking the service and load the chosen
+  /// subtitle while the picture is already playing (Apple's HLS sample).
   @MainActor
-  func testAnotherSourcesSubtitlesPlayOnHLS() async throws {
+  func testDeferredSubtitlesPlayOnHLS() async throws {
     let remote = try XCTUnwrap(URL(string:
       "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8"))
     guard (try? await URLSession.shared.data(from: remote)) != nil else { throw XCTSkip("No network") }
@@ -1122,8 +1161,12 @@ final class ExternalVideoFallbackTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: srt) }
     let offered = PooledSubtitle(sourceID: "soap4me", sourceName: "soap4.me",
                                  file: Subtitle(lang: "rus", shift: 0, embed: false, url: srt.absoluteString))
-    let injection = ExternalSubtitleInjection(languages: ["ru"], fallbackDuration: nil, asksPoolAtOnce: true,
-                                              pool: { [offered] }, target: { nil })
+    let requests = SubtitleSearchRequests()
+    let injection = ExternalSubtitleInjection(languages: ["ru"], fallbackDuration: nil, serviceLanguages: ["ru"],
+                                              find: { language in
+      await requests.append(language)
+      return .init(language: language, origin: .source(offered))
+    })
     let loader = HLSMasterResourceLoader(remote: remote, tracks: [], subtitles: injection)
     let asset = AVURLAsset(url: try XCTUnwrap(HLSMasterResourceLoader.maskedURL(for: remote)))
     asset.resourceLoader.setDelegate(loader, queue: DispatchQueue(label: "test.loader"))
@@ -1135,11 +1178,20 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let loaded = try await asset.loadMediaSelectionGroup(for: .legible)
     let group = try XCTUnwrap(loaded)
     let option = try XCTUnwrap(group.options.first { $0.extendedLanguageTag == "ru" })
-    item.select(option, in: group)
+    let name = try XCTUnwrap(injection.localizedNames.values.first?["en"])
+    XCTAssertEqual(option.displayName(with: Locale(identifier: "en_US")), name)
     let player = AVPlayer(playerItem: item)
+    player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
     player.play()
     defer { player.replaceCurrentItem(with: nil) }
+    for _ in 0..<150 where player.timeControlStatus != .playing && item.status != .failed {
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    XCTAssertEqual(player.timeControlStatus, .playing)
+    let before = await requests.languages
+    XCTAssertTrue(before.isEmpty)
+    item.select(option, in: group)
     for _ in 0..<300 where lines.first == nil && item.status != .failed {
       try await Task.sleep(for: .milliseconds(100))
     }
@@ -1147,6 +1199,8 @@ final class ExternalVideoFallbackTests: XCTestCase {
     let shown = try XCTUnwrap(lines.first, "No line in 30 s: \(String(describing: item.errorLog()?.events.last?.errorComment))")
     XCTAssertEqual(shown.text, "Привет")
     XCTAssertEqual(shown.time, 2, accuracy: 0.5)
+    let after = await requests.languages
+    XCTAssertEqual(after, ["ru"])
   }
 
   /// VeoVeo's masters name the language only in the rendition's name.

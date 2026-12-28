@@ -129,7 +129,12 @@ language the episode does not have falls through to the mode, not to off.
 **prd** — **The menu is the master's.** What the subtitles are decided from is the list of
 renditions the system player offers, not the API's subtitle list, which can be short or empty for
 an episode whose stream has English in it (troubleshooting.md). The API's list only answers
-before the stream is open — a card, a Play button.
+before the stream is open — a card, a Play button. A subtitle file supplied alongside the
+HLS stream can be added to the menu when the master lacks dialogue in that language.
+
+**prd** — An audio label keeps its language first, followed by studio and voice type.
+Dubbing keeps its type before the studio. For example, «Русский ∙ NewStudio, Многоголосый»
+and «Русский ∙ Дубляж, Мосфильм».
 
 **prd** — Nothing is written when there was nothing to choose: an item with no subtitle track teaches
 nothing.
@@ -212,8 +217,13 @@ a first play of a new series still has a guess. kino.pub HLS dubs and subtitles 
 на всех.. если подключен у человека»). A language the playing stream lacks comes from any other
 connected source that keeps a file for the same film or episode: the source's own files, then
 kino.pub, soap4.me, Lampac's sources seen on the title page, then OpenSubtitles / SubDL /
-SubSource. On HLS the added track's playlist comes from memory and its one segment from a
-loopback address (`LoopbackFile`): AVPlayer fails the stream on a segment given as data. A service's file is downloaded when the viewer picks the track; an MP4 needs it
+SubSource. On HLS the native menu offers Find subtitles for preferred languages when a service
+is connected. Choosing it starts the search and any download during playback. When the player's
+subtitle setting needs that language and the stream lacks dialogue in it, the same search option
+can be selected automatically once the picture is playing. An existing full dialogue track
+takes priority for automatic selection, and the viewer can still search for an alternative.
+The added track's playlist comes from memory and its WebVTT segment from a loopback address
+(`LoopbackFile`). An MP4 needs the subtitle file
 before it opens, so there only the first subtitle language is asked for, only with subtitles set to
 «always», and the file is kept (downloads are counted). A file is timed to its source's cut, so one whose video runs a
 different length is not offered (`SubtitlePool.runtimeTolerance`); a service's file named after
