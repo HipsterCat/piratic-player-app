@@ -157,8 +157,9 @@ enum TitleInfoStripFacts {
 
     if isSeries {
       // A title not out yet (`yearsOverride`) has no episodes to count.
-      let external = mediaItem.id < 0 && yearsOverride == nil ? volume ?? Volume(metadata) : nil
-      let counted = Volume(mediaItem) ?? external
+      let connected = mediaItem.id < 0 ? volume : nil
+      let known = yearsOverride == nil ? connected ?? Volume(metadata) : nil
+      let counted = Volume(mediaItem) ?? known
       if let seasons = counted?.seasons, seasons > 1, let text = SeasonCountText(seasons)?.formatted() {
         blocks.append(text)
       } else if let text = EpisodesLeftText(counted?.episodes)?.formatted() {

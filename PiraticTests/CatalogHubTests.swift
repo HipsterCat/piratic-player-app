@@ -6,6 +6,7 @@
 import XCTest
 import KinoPubBackend
 import PiraticMetadata
+import PiraticUI
 @testable import Piratic
 
 @MainActor
@@ -104,6 +105,61 @@ final class CatalogHubTests: XCTestCase {
     XCTAssertFalse(hub.nested.isEmpty)
     XCTAssertFalse(hub.nested.contains(hub))
     XCTAssertEqual(query(hub.released(LibraryFilter(), today: today)[0])["with_keywords"], "9826%7C161982%7C207046")
+  }
+
+  func testNetworkListPassesKnownFactsIntoTheFirstTitleFrame() throws {
+    let json = """
+    {"view":"rows","results":[{"id":42,"type":"tv","title":"Прослушка","original_title":"The Wire",
+      "overview":"Из списка HBO","year":2002,"release_date":"2002-06-02","countries":["US"],
+      "ids":{"tmdb":"tv/1","imdb":"tt0306414","kinopoisk":"85908"},"sources":{"kinopub":{"id":9900811}},
+      "age":{"ru":18},"ratings":{"imdb":{"value":9.3,"votes":290000},"tmdb":{"value":8.6,"votes":2000}},
+      "tv":{"status":"ended","seasons":5,"episodes":60,"last_air":"2008-03-09"}}]}
+    """
+    let titles = try XCTUnwrap(CatalogTitlesClient.listTitles(Data(json.utf8), kind: "tv"))
+    let images = TitleImageRoute(baseURL: URL(string: "https://example.invalid"))
+    let hub = CatalogHub(kind: .network, key: "49", name: "HBO")
+    for isGuest in [false, true] {
+      let card = try XCTUnwrap(HomeCatalog.listEntries(titles, images: images, isGuest: isGuest).first?.card)
+      let route = CatalogHubModel(hub: hub, isGuest: isGuest).route(for: card)
+      guard case .detailsById(let id, let openingCard) = route else { return XCTFail("Expected the selected card") }
+      XCTAssertEqual(openingCard, card)
+      let model = MediaItemModel(mediaItemId: id, openingCard: openingCard,
+                                 itemsService: VideoContentServiceMock(),
+                                 downloadManager: AppContext.shared.downloadManager,
+                                 linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+      XCTAssertFalse(model.itemLoaded)
+      XCTAssertEqual(model.mediaItem.localizedTitle, "Прослушка")
+      XCTAssertEqual(model.mediaItem.plot, "Из списка HBO")
+      XCTAssertEqual(model.mediaItem.imdbRating, 9.3)
+      XCTAssertEqual(model.externalMetadata.tmdbRating, 8.6)
+      XCTAssertEqual(model.externalMetadata.ageRating, "18+")
+      XCTAssertEqual(model.externalMetadata.productionCountries, ["US"])
+      XCTAssertEqual(model.externalMetadata.numberOfSeasons, 5)
+      XCTAssertEqual(model.externalMetadata.numberOfEpisodes, 60)
+      XCTAssertTrue(SeriesFacts.isFinished(model.mediaItem, model.externalMetadata))
+      XCTAssertNotNil(model.openingPosterURL)
+      XCTAssertEqual(model.externalMetadata.firstAirDate, titles.first?.releaseDate)
+
+      var fresh = TitleMetadata()
+      fresh.status = "Returning Series"
+      fresh.ageRating = "16+"
+      fresh.overview = "Обновлённое описание"
+      model.externalMetadata = fresh
+      XCTAssertFalse(SeriesFacts.isFinished(model.mediaItem, model.externalMetadata))
+      XCTAssertEqual(model.externalMetadata.ageRating, "16+")
+      XCTAssertEqual(model.externalMetadata.overview, "Обновлённое описание")
+      XCTAssertEqual(model.externalMetadata.numberOfEpisodes, 60)
+    }
+  }
+
+  func testCatalogListShowsTheYearRangeWithoutThePremiereDay() {
+    var card = MediaCard(id: 42, posterURL: "", title: "The Wire", isSeries: true)
+    card.listFacts = MediaCardListFacts {
+      $0.releaseDate = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2002, month: 6, day: 2))
+      $0.endYear = 2008
+    }
+    let text = MediaCardListText(card, language: .ru)
+    XCTAssertEqual(text.facts?.components(separatedBy: "\u{00A0}· ").first, "2002–2008")
   }
 
   // MARK: Films and series as one list

@@ -232,22 +232,25 @@ struct RouteDestination: View {
     let known = knownItem
       ?? appContext.localProgressStore.snapshot(for: id)
       ?? ListedItemCache.shared.item(id: id)
+    let card = openingCard ?? ShownCards.shared.card(for: id)
     // The title is the page's identity: a path whose title is replaced in place (Handoff,
     // Spotlight or a link over an open title) kept the old page, its model included.
     Group {
       if id > 0, known == nil, !Self.kinopubAnswers(authState) {
         SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
           kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
+                                   openingCard: card,
                                    openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
         }
       } else if let external = ExternalTitle(itemID: id) {
         KinoPubTitleRedirect(external: external, item: known, usesKinopub: authState.usesKinopub) {
           (found: SignedOutResolvedTitle?) in
           kinopubOrExternalDetails(for: found?.itemID ?? id, knownItem: found?.item ?? known,
+                                   openingCard: card,
                                    openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
         }
       } else {
-        kinopubOrExternalDetails(for: id, knownItem: known, openingCard: openingCard,
+        kinopubOrExternalDetails(for: id, knownItem: known, openingCard: card,
                                  openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
       }
     }
@@ -292,6 +295,8 @@ struct RouteDestination: View {
   private func openingCopy(for id: Int, openingCard: MediaCard?) -> MediaItem? {
     let row = SubscriptionCalendar.shared.standIn(for: id)
       ?? SearchTabs.shared.standIn(for: id, images: appContext.metadataService.images)
+    // The model takes the selected list card alongside any richer item.
+    if openingCard?.listFacts != nil { return row }
     let standIn = openingCard.map { MediaItemModel.standIn(for: id, card: $0) }
       ?? MediaItemModel.cardStandIn(for: id, contentStore: appContext.contentStore)
     guard let card = standIn else { return row }

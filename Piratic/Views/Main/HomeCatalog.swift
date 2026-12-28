@@ -4131,14 +4131,17 @@ class HomeCatalog {
       id: id,
       posterURL: images.url(.poster, kinopubID: id, imdb: nil, width: PersonFilmography.posterPixelWidth)?
         .absoluteString ?? card.posterURL,
-      title: card.title,
+      title: card.catalogTitle,
       scores: card.scores,
+      backdropURL: card.backdropURL,
       isSeries: card.isSeries,
       year: card.year,
       yearEnd: card.yearEnd,
       genres: card.genres,
       country: card.country,
       primaryAction: .openDetail,
+      imdbID: card.imdbID,
+      kinopoiskID: card.kinopoiskID,
       originalTitle: card.originalTitle
     )
     linked.releaseDate = card.releaseDate
@@ -4210,6 +4213,8 @@ class HomeCatalog {
       genres: title.genres,
       country: facts.values.countries.first,
       primaryAction: .openDetail,
+      imdbID: title.row?.ids["imdb"].flatMap { Int($0.dropFirst(2)) },
+      kinopoiskID: title.row?.ids["kinopoisk"].flatMap(Int.init),
       originalTitle: title.originalTitle
     )
     card.listFacts = facts
@@ -4259,19 +4264,23 @@ extension MediaCardListFacts {
     self.init { facts in
       facts.overview = title.overview
       facts.releaseDate = title.releaseDate
+      facts.tmdbID = title.tmdbID
       guard let row = title.row else { return }
+      facts.countryCodes = row.countries
       facts.countries = row.countries.map { CountryName.name(forCode: $0) }
       facts.russianAge = row.age?.ru
       facts.americanAge = row.age?.mpaa
       facts.seasons = row.series?.seasons
       facts.episodes = row.series?.episodes
+      facts.runtimeMinutes = row.runtime
       if title.isSeries {
+        let status = row.series?.status
+        facts.seriesStatus = status == "returning" ? "returning series" : status?.replacingOccurrences(of: "_", with: " ")
+        facts.lastAirDate = title.lastAirDate
         // «Ended» and «canceled» only: a series between seasons has a last day too.
         if let series = row.series, ["ended", "canceled"].contains(series.status) {
           facts.endYear = series.lastAir.flatMap { Int($0.prefix(4)) }
         }
-      } else {
-        facts.runtimeMinutes = row.runtime
       }
     }
   }

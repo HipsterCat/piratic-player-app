@@ -13,15 +13,20 @@ import PiraticMedia
 /// by the hundred and is large already, so it carries one pointer more, not a dozen fields.
 public final class MediaCardListFacts: Hashable, Sendable {
   public struct Values: Hashable, Sendable {
-    /// Kept here and not in `MediaCard.overview`, which banners and heroes draw.
+    /// The list's synopsis, carried into the title page until its details answer.
     public var overview: String?
     /// Every production country, by name; `MediaCard.country` is the first alone.
     public var countries: [String] = []
+    /// The same countries as ISO codes for consumers of title metadata.
+    public var countryCodes: [String] = []
+    public var tmdbID: Int?
     /// The day it came out, however long ago (`MediaCard.releaseDate` is for recent ones).
     public var releaseDate: Date?
     /// The year a finished series ended.
     public var endYear: Int?
-    /// A film's running time.
+    public var lastAirDate: Date?
+    public var seriesStatus: String?
+    /// The film's running time or the series' episode length.
     public var runtimeMinutes: Int?
     public var seasons: Int?
     public var episodes: Int?
@@ -66,7 +71,7 @@ public struct MediaCardListText: Sendable {
   public let title: String
   /// The other name: the original, or the translation for who prefers originals.
   public let otherTitle: String?
-  /// «3 марта 2013 – 2020 · Канада, Ирландия · Сериал · Боевик, Драма · 6 сезонов, 89 серий · 18+».
+  /// «2013–2020 · Канада, Ирландия · Сериал · Боевик, Драма · 6 сезонов, 89 серий · 18+».
   public let facts: String?
   /// What the copy is: «4K · AC3 · 5 аудиодорожек · Многоголосый». Кинопаб only.
   public let quality: String?
@@ -80,7 +85,7 @@ public struct MediaCardListText: Sendable {
     otherTitle = card.listOtherTitle
 
     facts = Self.line([
-      Self.date(card, list, language: language),
+      Self.years(card, list),
       Self.countries(card, list, language: language),
       Self.genres(card, language: language),
       Self.length(card, list, language: language),
@@ -112,12 +117,12 @@ public struct MediaCardListText: Sendable {
     return parts.isEmpty ? nil : parts.joined(separator: "\u{00A0}· ")
   }
 
-  private static func date(_ card: MediaCard, _ list: MediaCardListFacts.Values, language: MediaLanguage) -> String? {
-    let day = card.releaseDate ?? list.releaseDate
-    guard let start = day.map({ ReleaseDayText($0).formatted(language: language) }) ?? card.year.map(String.init)
-    else { return nil }
-    guard card.isSeries, let year = card.year, let end = list.endYear ?? card.yearEnd, end > year else { return start }
-    return day == nil ? "\(start)–\(end)" : "\(start) – \(end)"
+  private static func years(_ card: MediaCard, _ list: MediaCardListFacts.Values) -> String? {
+    let day = list.releaseDate ?? card.releaseDate
+    guard let start = card.year.flatMap({ $0 > 0 ? $0 : nil })
+      ?? day.map({ Calendar(identifier: .gregorian).component(.year, from: $0) }) else { return nil }
+    guard card.isSeries, let end = list.endYear ?? card.yearEnd, end > start else { return "\(start)" }
+    return "\(start)–\(end)"
   }
 
   private static func countries(_ card: MediaCard, _ list: MediaCardListFacts.Values,

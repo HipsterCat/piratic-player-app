@@ -5,6 +5,11 @@ Built on tvOS first (`MediaItemTVSections`); iOS, iPadOS and macOS keep their Sw
 they get a pass of their own. The playable rails (versions, seasons, episodes, trailers) stay
 directly under the hero and are not part of this order.
 
+Opening a title from a catalogue list shows the selected row's known title, description,
+age rating, series status, countries, counts and scores while details refresh. The list
+itself shows the release year or the years the series ran. The title page keeps any known
+premiere date.
+
 ## Large episode cards (iOS, iPadOS, macOS)
 
 **prd — Sasha, 2026-12-23, after Zaply on the Mac.** Settings › Appearance › Episode cards: Regular

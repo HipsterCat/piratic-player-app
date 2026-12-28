@@ -400,6 +400,7 @@ public final class CatalogTitlesClient: Sendable {
 
     /// The day of our row's `release`, as a local calendar day.
     public var homeReleaseDate: Date? { row?.release.flatMap { Self.midnight(of: $0.date) } }
+    public var lastAirDate: Date? { row?.series?.lastAir.flatMap(Self.midnight(of:)) }
 
     /// Out already: a release day on or before today. A title with no day at all is
     /// not announced yet, so it is not out either.

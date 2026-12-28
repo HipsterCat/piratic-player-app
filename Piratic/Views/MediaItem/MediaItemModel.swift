@@ -481,7 +481,11 @@ final class MediaItemModel: PlaybackTitle {
     get { hero.externalMetadata }
     set {
       let oldValue = hero.externalMetadata
-      hero.externalMetadata = handTexts.over(newValue)
+      var metadata = newValue
+      if let openingFacts, newValue.tmdbId == nil || newValue.tmdbId == openingFacts.tmdbId {
+        metadata.merge(openingFacts)
+      }
+      hero.externalMetadata = handTexts.over(metadata)
       noteExternalMetadataChanged(from: oldValue)
     }
   }
@@ -1212,6 +1216,11 @@ final class MediaItemModel: PlaybackTitle {
     self.contentStore = contentStore
     self.collectionsService = collectionsService
     self.libraryState = libraryState
+    let cardItem = openingCard.flatMap { card in
+      card.listFacts.map { _ in Self.standIn(for: mediaItemId, card: card) }
+    }
+    self.openingPosterURL = cardItem.flatMap { URL(string: $0.posters.medium) }.flatMap { $0.scheme == nil ? nil : $0 }
+    self.openingFacts = openingCard.flatMap(Self.listMetadata)
     // Only the card can tell us this is episodic before the details call answers, and
     // only for episodic items is `nolinks=1` worth it (a film's link block is small, and
     // its `Video` is a struct we would have to write back through the item).
@@ -1226,14 +1235,17 @@ final class MediaItemModel: PlaybackTitle {
     self.external = external
     self.usesTitleCard = FeatureFlags.titleCardMetadata && external == nil
     resolver.resolve(for: self)
+    if let openingFacts { hero.externalMetadata = openingFacts }
     switch libraryState.userVote(itemId: mediaItemId) {
     case true: myVote = .up
     case false: myVote = .down
     case nil: break
     }
     let warmed = external == nil ? itemsService.detailRead(for: "\(mediaItemId)", excludeLinks: excludeLinks)?.item : nil
-    if var knownItem = warmed ?? knownItem {
+    let base = warmed ?? knownItem
+    if var knownItem = base ?? cardItem {
       if warmed != nil { knownItem.stampSeasons() }
+      if let cardItem, base != nil { knownItem = Self.laid(knownItem, over: cardItem) }
       knownItem = openingItem(knownItem)
       if external == nil { AppContext.shared.localProgressStore.takeUp(&knownItem) }
       // Local playback may have advanced a kept copy to Replay.
@@ -1334,6 +1346,9 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   private let excludeLinksOnFetch: Bool
   private let opensWithUnwatchedEpisodes: Bool
+  private let openingFacts: TitleMetadata?
+  let openingPosterURL: URL?
+  var opensFromList: Bool { openingFacts != nil }
 
   static func excludesLinks(forEpisodicTitle isEpisodic: Bool) -> Bool {
     FeatureFlags.seriesDetailsWithoutLinks && isEpisodic
@@ -1840,9 +1855,13 @@ final class MediaItemModel: PlaybackTitle {
       original = original.withoutEpisodeReference
     }
     let isSeries = ExternalTitle(itemID: itemID)?.isSeries ?? card.isSeries
-    let poster = card.coverURL
+    let cover = card.coverLadder
+    let cached = cover.first { Artwork.anyCachedImage(for: $0) != nil }
+    let poster = (cached ?? cover.first)?.absoluteString ?? ""
+    let facts = card.listFacts?.values
+    let places = facts.flatMap { $0.countries.isEmpty ? nil : $0.countries } ?? card.country.map { [$0] } ?? []
     // An episode's length is not its series'.
-    let seconds = isSeries ? 0 : TimeInterval(card.durationSeconds ?? 0)
+    let seconds = isSeries ? 0 : TimeInterval(card.durationSeconds ?? (facts?.runtimeMinutes ?? 0) * 60)
     return MediaItem(
       id: itemID, type: isSeries ? "serial" : "movie", subtype: "",
       title: original.isEmpty || original == name ? name : "\(name) / \(original)",
@@ -1850,8 +1869,9 @@ final class MediaItemModel: PlaybackTitle {
       genres: card.genres.compactMap { genre in
         GenreVocabulary.kinopubIDs(ofGenre: genre.id).first.map { TypeClass(id: $0, title: genre.name.ru) }
       },
-      countries: card.country.map { [Country(id: -1, title: $0)] } ?? [], voice: nil,
-      duration: Duration(average: seconds, total: seconds), langs: 0, quality: 0, plot: card.overview ?? "",
+      countries: places.enumerated().map { Country(id: -($0.offset + 1), title: $0.element) }, voice: nil,
+      duration: Duration(average: seconds, total: seconds), langs: 0, quality: 0,
+      plot: facts?.overview ?? card.overview ?? "",
       imdb: card.imdbID, imdbRating: card.scores.imdb, imdbVotes: card.scores.imdbVotes,
       kinopoisk: card.kinopoiskID, kinopoiskRating: card.scores.kinopoisk,
       kinopoiskVotes: card.scores.kinopoiskVotes,
@@ -1862,12 +1882,35 @@ final class MediaItemModel: PlaybackTitle {
       bookmarks: nil, seasons: nil, videos: nil)
   }
 
+  private static func listMetadata(_ card: MediaCard) -> TitleMetadata? {
+    guard let facts = card.listFacts?.values else { return nil }
+    var metadata = TitleMetadata()
+    metadata.tmdbId = facts.tmdbID
+    metadata.tmdbRating = card.scores.tmdb
+    metadata.tmdbVotes = card.scores.tmdbVotes
+    metadata.overview = facts.overview
+    metadata.ageRating = facts.russianAge.map { "\($0)+" } ?? facts.americanAge
+    metadata.productionCountries = facts.countryCodes
+    metadata.genres = card.genres
+    metadata.runtime = facts.runtimeMinutes
+    if card.isSeries {
+      metadata.status = facts.seriesStatus
+      metadata.firstAirDate = facts.releaseDate
+      metadata.lastAirDate = facts.lastAirDate
+      metadata.numberOfSeasons = facts.seasons
+      metadata.numberOfEpisodes = facts.episodes
+    } else {
+      metadata.releaseDate = facts.releaseDate
+    }
+    return metadata
+  }
+
   /// A row that names the title's ids over the card the page is drawn from: the row's facts,
   /// and the card's wherever the row is silent. The card's poster stays, so the page does
   /// not change its picture for the same one at another address.
   static func laid(_ row: MediaItem, over card: MediaItem) -> MediaItem {
     let keepsPoster = !card.posters.medium.isEmpty
-    return MediaItem(
+    var item = MediaItem(
       id: row.id, type: row.type, subtype: row.subtype, title: row.title,
       year: row.year > 0 ? row.year : card.year, cast: row.cast, director: row.director,
       genres: row.genres.isEmpty ? card.genres : row.genres,
@@ -1889,7 +1932,9 @@ final class MediaItemModel: PlaybackTitle {
       trailer: row.trailer, finished: row.finished, advert: row.advert, poorQuality: row.poorQuality,
       createdAt: row.createdAt, updatedAt: row.updatedAt, inWatchlist: row.inWatchlist,
       subscribed: row.subscribed, ac3: row.ac3, bookmarks: row.bookmarks,
-      seasons: row.seasons, videos: row.videos)
+      seasons: row.seasons, videos: row.videos, tracklist: row.tracklist)
+    item.otherCopies = row.otherCopies
+    return item
   }
 
   /// The details were not had from Кинопаб this visit; the page runs on the card and the

@@ -115,7 +115,13 @@ public final class TitleLogoSession: ObservableObject {
     self.policy = policy
     self.images = images
     self.retryDelays = retryDelays
-    guard let url = start.url, let cached = images.cachedImage(for: url) else { return }
+    guard let url = start.url, let cached = images.cachedImage(for: url) else {
+      if policy.showsTextWhileLoading {
+        resolution = start
+        republish()
+      }
+      return
+    }
     resolution = start
     image = cached
     imageReady = true

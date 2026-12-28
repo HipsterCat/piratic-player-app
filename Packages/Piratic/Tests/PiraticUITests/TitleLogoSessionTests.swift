@@ -29,6 +29,15 @@ final class TitleLogoSessionTests: XCTestCase {
                    "a pending lookup must not flash the lettered title")
   }
 
+  func testWhenReadyStartsWithTheNameBeforeTheFirstAppearance() {
+    let session = TitleLogoSession(policy: .whenReady, start: .url(url),
+                                   images: MockTitleLogoImages(hang: true))
+    XCTAssertEqual(session.mark, .text)
+    session.setResolution(.url(url))
+    session.handleLoaded(TitleLogoImageLoad(image: MockTitleLogoImages.pixel, deliveredLanguage: nil), elapsed: 1)
+    XCTAssertEqual(session.mark, .logo)
+  }
+
   /// The title page on a slow line: the name after a moment, the logo once it is in.
   func testANameThatIsDueStandsUntilTheLogoComes() {
     let session = TitleLogoSession(images: MockTitleLogoImages(hang: true))

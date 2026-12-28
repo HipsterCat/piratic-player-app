@@ -1280,6 +1280,8 @@ struct MediaItemHeroView: View {
   /// Clean textless TMDB backdrop when enrichment supplied one.
   var preferredBackdropURL: URL? = nil
   var openingBackdropURLs: [URL] = []
+  var openingPosterURL: URL? = nil
+  var opensFromList = false
   /// The logo blurs in when the page opens; off when the Home banner just showed it.
   var logoBlursIn: Bool = true
   /// The banner's title this page was opened from: its logo and caption fly here
@@ -2677,6 +2679,7 @@ struct MediaItemHeroView: View {
   /// The cover the cards draw (`medium`), so the wash comes out of the image cache.
   private var heroWashURL: URL? {
     _ = coverLanguage
+    if localCacheEpoch == 0, let openingPosterURL { return openingPosterURL }
     guard !mediaItem.posters.medium.isEmpty else { return heroPosterURL }
     return URL(string: CoverArtwork.resolve(url: mediaItem.posters.medium, kinopoiskID: mediaItem.kinopoisk))
   }
@@ -3140,6 +3143,7 @@ struct MediaItemHeroView: View {
         maxHeight: Self.barLogoSize.height,
         textMaxWidth: Self.barLogoSize.width,
         alignment: .center,
+        policy: opensFromList ? .whenReady : .whenResolved,
         revealsWithBlur: logoBlursIn,
         namesSoon: true,
         onMarkChange: { titleLogoMark = $0 },
@@ -3468,6 +3472,7 @@ struct MediaItemHeroView: View {
         // G: no wider than the logo's room between the bar's items.
         textMaxWidth: lettersTitleInBarRow ? logoMaxWidth : .infinity,
         alignment: columnAlignment,
+        policy: opensFromList ? .whenReady : .whenResolved,
         revealsWithBlur: logoBlursIn,
         namesSoon: true,
         flight: bannerItemID.map { HeroFlightSpot(id: $0, end: .page) },
@@ -3842,6 +3847,7 @@ struct MediaItemHeroView: View {
   /// The first production country.
   private var phoneCountry: String? {
     mediaItem.countryNames.first.flatMap { $0.isEmpty ? nil : CountryName.localized($0) }
+      ?? externalMetadata.productionCountries.first.map { CountryName.name(forCode: $0) }
   }
 
   /// The phone's caption: the other name, then where it was made — the name alone does
@@ -4280,8 +4286,11 @@ struct MediaItemHeroView: View {
   }
 
   private var synopsis: (lead: String?, plot: String) {
+    let plot = mediaItem.plot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      ? externalMetadata.overview ?? externalMetadata.overviewEnglish ?? ""
+      : mediaItem.plot
     guard isSeries, isSeriesUnderWay, let (_, episode) = mediaItem.primaryEpisode else {
-      return (nil, mediaItem.plot)
+      return (nil, plot)
     }
     // Settings › Spoilers: an episode not started yet is named by its number only, and the
     // series' own plot stands in for its overview.
@@ -4310,7 +4319,7 @@ struct MediaItemHeroView: View {
     if let last = lead.last, !".!?…".contains(last) { lead += "." }
     let overview = EpisodeSpoilers.hidesDescription(of: episode) ? nil
       : primaryEpisodeSchedule?.overview?.trimmingCharacters(in: .whitespacesAndNewlines)
-    return (lead, overview.flatMap { $0.isEmpty ? nil : $0 } ?? mediaItem.plot)
+    return (lead, overview.flatMap { $0.isEmpty ? nil : $0 } ?? plot)
   }
 
   /// The synopsis is the episode's: pressing it opens that episode's Info with the

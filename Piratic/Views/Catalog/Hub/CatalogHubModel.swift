@@ -63,7 +63,7 @@ final class CatalogHubModel: ObservableObject {
   }
 
   func route(for card: MediaCard) -> Route {
-    items[card.id].map { .details($0) } ?? .detailsById(card.itemID)
+    .detailsById(card.itemID, card: card)
   }
 
   func item(for card: MediaCard) -> MediaItem? { items[card.id] }
