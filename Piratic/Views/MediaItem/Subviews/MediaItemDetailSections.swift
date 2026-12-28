@@ -697,19 +697,18 @@ extension RatingSources {
     return Summaries(viewers: viewers, critics: critic, total: votes + reviews + criticReviews)
   }
 
-  /// How heavily a source counts towards its card's score: the order of magnitude of its
-  /// turnout, so 90 000 IMDb votes outweigh 600 on TMDB without drowning them, and a score
-  /// with no count (Rotten Tomatoes' audience) still counts once.
-  private static func weight(_ score: Score) -> Double {
-    guard let votes = score.votes, votes > 0 else { return 1 }
-    return log10(Double(votes) + 10)
-  }
-
+  /// Weight each published score by its vote or review count. A score with no count
+  /// contributes once, as with an editorial rating.
   private static func weightedMean(_ scores: [Score]) -> Double? {
-    let rated = scores.filter { $0.value != nil }
-    let total = rated.reduce(0) { $0 + weight($1) }
-    guard total > 0 else { return nil }
-    return rated.reduce(0) { $0 + ($1.value ?? 0) * weight($1) } / total
+    var sum = 0.0
+    var totalWeight = 0.0
+    for score in scores {
+      guard let value = score.value else { continue }
+      let weight = Double(max(score.votes ?? 0, 1))
+      sum += value * weight
+      totalWeight += weight
+    }
+    return totalWeight > 0 ? sum / totalWeight : nil
   }
 
   /// The viewers' card: their scores, and how many reviews viewers wrote on Kinopoisk and
@@ -748,15 +747,14 @@ extension RatingSources {
   private static func criticsSummary(_ critics: [Score], tones: [ScoreSummary.Tone],
                                      rowLimit: Int?) -> ScoreSummary? {
     guard !critics.isEmpty else { return nil }
-    let parts = critics.compactMap { $0.value.map { $0 * 10 } }
-    let score = parts.isEmpty ? nil : Int((parts.reduce(0, +) / Double(parts.count)).rounded())
+    let mean = weightedMean(critics)
     let reviews = critics.reduce(0) { $0 + ($1.votes ?? 0) }
     // Each source's reviews against the largest, the viewers' bars (Sasha, 2026-11-29).
     let peak = critics.compactMap(\.votes).max() ?? 0
     return ScoreSummary(kind: .critics,
                         title: "MediaItem_SummaryCritics".localized,
                         subtitle: reviews > 0 ? reviewsLine(reviews) : nil,
-                        score: score,
+                        score: mean.map { Int(($0 * 10).rounded()) },
                         rows: rows(rowLimit == nil ? critics : railCritics(critics), peak: peak, rowLimit: nil),
                         tones: tones)
   }

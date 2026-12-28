@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-28",
+  "kind": "fixed",
+  "ru": ["Итоговые баллы зрителей и критиков учитывают число оценок каждого источника"],
+  "en": ["Overall viewer and critic scores are weighted by each source’s rating count"]
+}

@@ -1087,19 +1087,31 @@ final class MediaItemTVSectionsTests: XCTestCase {
     XCTAssertFalse(try XCTUnwrap(MediaItemTVSections.rating(critics, input()).caption).contains("+"))
   }
 
-  /// The critics' card is Rotten Tomatoes' and Metacritic's critics alone, counted by theirs.
-  func testCriticsCardIsTheCriticsAlone() throws {
+  func testCriticsScoreIsWeightedByReviewCount() throws {
     var metadata = TitleMetadata()
     metadata.externalRatings = [
-      ExternalRating(kind: .rottenTomatoes, value: 89, votes: 147),
-      ExternalRating(kind: .metacritic, value: 82, votes: 22),
+      ExternalRating(kind: .rottenTomatoes, value: 66, votes: 83),
+      ExternalRating(kind: .metacritic, value: 65, votes: 31),
+      ExternalRating(kind: .filmRuCritics, value: 7),
     ]
     let summaries = RatingSources.summaries(for: input().mediaItem, metadata: metadata)
     let critics = try XCTUnwrap(summaries.critics)
-    XCTAssertEqual(critics.score, 86)
+    XCTAssertEqual(critics.score, 66)
     XCTAssertTrue(critics.tones.isEmpty)
-    XCTAssertEqual(critics.subtitle, "169 \(localizedReviewsUnit(169))")
-    XCTAssertEqual(Set(critics.rows.compactMap(\.share)), [1, 22.0 / 147], "bars by reviews, like the viewers'")
+    XCTAssertEqual(critics.subtitle, "114 \(localizedReviewsUnit(114))")
+    XCTAssertEqual(Set(critics.rows.compactMap(\.share)), [1, 31.0 / 83], "bars by reviews, like the viewers'")
+  }
+
+  func testViewersScoreIsWeightedByVoteCount() throws {
+    var metadata = TitleMetadata()
+    metadata.externalRatings = [
+      ExternalRating(kind: .trakt, value: 7, votes: 900),
+      ExternalRating(kind: .letterboxd, value: 5, votes: 100),
+      ExternalRating(kind: .rottenTomatoesAudience, value: 100),
+    ]
+    let summaries = RatingSources.summaries(for: try kinopubOnlyItem(), metadata: metadata,
+                                            likeCount: 1000, dislikeCount: 0)
+    XCTAssertEqual(summaries.viewers?.score, 73)
   }
 
   /// Kinopoisk's world critics copy Rotten Tomatoes' (Sasha, 2026-11-29): beside the Tomatometer
