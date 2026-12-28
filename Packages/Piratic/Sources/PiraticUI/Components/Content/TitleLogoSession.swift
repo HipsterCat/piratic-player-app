@@ -100,17 +100,27 @@ public final class TitleLogoSession: ObservableObject {
   private var loadTask: Task<Void, Never>?
   private var startedAt = Date()
 
-  public init(policy: TitleLogoPresentationPolicy = .whenResolved) {
-    self.policy = policy
-    self.images = ArtworkTitleLogoImages()
-    self.retryDelays = FallbackRemoteImage.retryDelays
+  /// `start`: what the slot opens with. A logo already decoded is taken here, before anyone
+  /// watches, so the slot's first `onAppear` has nothing to announce. Turning an iPhone on
+  /// a title page builds the hero anew, and that announcement updated the whole page a
+  /// second time inside the turn (30–120 ms in five hang reports, 2026-12-28).
+  public convenience init(policy: TitleLogoPresentationPolicy = .whenResolved,
+                          start: TitleLogoResolution = .pending) {
+    self.init(policy: policy, start: start, images: ArtworkTitleLogoImages(),
+              retryDelays: FallbackRemoteImage.retryDelays)
   }
 
-  init(policy: TitleLogoPresentationPolicy = .whenResolved, images: any TitleLogoImageLoading,
-       retryDelays: [Double] = []) {
+  init(policy: TitleLogoPresentationPolicy = .whenResolved, start: TitleLogoResolution = .pending,
+       images: any TitleLogoImageLoading, retryDelays: [Double] = []) {
     self.policy = policy
     self.images = images
     self.retryDelays = retryDelays
+    guard let url = start.url, let cached = images.cachedImage(for: url) else { return }
+    resolution = start
+    image = cached
+    imageReady = true
+    deliveredLanguage = images.deliveredLanguage(for: url)
+    republish()
   }
 
   /// The title page: with no logo after this long, the name stands in its place until one
