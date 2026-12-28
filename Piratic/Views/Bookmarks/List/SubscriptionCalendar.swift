@@ -226,7 +226,7 @@ final class SubscriptionCalendar {
   static func route(for card: MediaCard) -> Route {
     guard let external = ExternalTitle(itemID: card.itemID),
           let follow = LocalFollowStore.shared.follows.first(where: { $0.itemID == card.itemID })
-    else { return .detailsById(card.itemID) }
+    else { return .detailsById(card.itemID, card: card) }
     return .details(external.item(title: follow.title, originalTitle: nil, year: follow.year,
                                   posterURL: card.posterURL.isEmpty ? nil : card.posterURL))
   }

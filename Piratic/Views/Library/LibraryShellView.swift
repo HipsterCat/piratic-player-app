@@ -337,7 +337,7 @@ struct LibraryShellView: View {
         if card.primaryAction == .play, section.kind == .still {
           cardMenu.play(card, navigation: navigationState)
         } else {
-          navigationState.push(.detailsById(card.itemID))
+          navigationState.push(.detailsById(card.itemID, card: card))
         }
       },
       onChipOption: { chip, option in

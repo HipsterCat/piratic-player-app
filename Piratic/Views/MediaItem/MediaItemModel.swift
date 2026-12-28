@@ -1191,6 +1191,7 @@ final class MediaItemModel: PlaybackTitle {
   ///   knows (seasons, the episode on Play) in place (`MediaItemView.paintsPage`).
   init(mediaItemId: Int,
        knownItem: MediaItem? = nil,
+       openingCard: MediaCard? = nil,
        itemsService: VideoContentService,
        downloadManager: DownloadManager<DownloadMeta>,
        linkProvider: NavigationLinkProvider,
@@ -1214,7 +1215,13 @@ final class MediaItemModel: PlaybackTitle {
     // Only the card can tell us this is episodic before the details call answers, and
     // only for episodic items is `nolinks=1` worth it (a film's link block is small, and
     // its `Video` is a struct we would have to write back through the item).
-    self.excludeLinksOnFetch = FeatureFlags.seriesDetailsWithoutLinks && (knownItem?.isEpisodicType ?? false)
+    let excludeLinks = Self.excludesLinks(forEpisodicTitle: knownItem?.isEpisodicType ?? openingCard?.isSeries ?? false)
+    self.excludeLinksOnFetch = excludeLinks
+    let watching = WatchingListCache.shared
+    let followed = watching.cachedItem(id: mediaItemId, subscribed: true)
+    let unwatched = openingCard?.unwatchedEpisodes ?? followed?.unwatchedCount
+      ?? watching.cachedItem(id: mediaItemId, subscribed: false)?.unwatchedCount
+    self.opensWithUnwatchedEpisodes = (unwatched ?? 0) > 0
     let external = ExternalTitle(itemID: mediaItemId)
     self.external = external
     self.usesTitleCard = FeatureFlags.titleCardMetadata && external == nil
@@ -1224,16 +1231,25 @@ final class MediaItemModel: PlaybackTitle {
     case false: myVote = .down
     case nil: break
     }
-    if var knownItem {
+    let warmed = external == nil ? itemsService.detailRead(for: "\(mediaItemId)", excludeLinks: excludeLinks)?.item : nil
+    if var knownItem = warmed ?? knownItem {
+      if warmed != nil { knownItem.stampSeasons() }
+      knownItem = openingItem(knownItem)
       if external == nil { AppContext.shared.localProgressStore.takeUp(&knownItem) }
+      // Local playback may have advanced a kept copy to Replay.
+      knownItem = openingItem(knownItem)
       self.mediaItem = knownItem
+      seededFromKeptCopy = warmed != nil && (!knownItem.isEpisodic || !(knownItem.seasons?.isEmpty ?? true))
       // Follow is a series' alone; a film has bookmarks (user's call, 2026-10-03).
       let reported = ViewerState(reportedBy: knownItem)
-      if let serverFollowing = reported.isFollowing {
+      let cardFollowing = openingCard?.viewerState.isFollowing ?? followed.map { _ in true }
+      if let serverFollowing = cardFollowing ?? reported.isFollowing {
         libraryState.seedWatchlistIfAbsent(itemId: knownItem.id, value: serverFollowing)
       }
       isInWatchlist = viewerState(of: knownItem).isFollowing ?? false
-      isWatched = viewerState(of: knownItem).isWatched
+      isWatched = opensWithUnwatchedEpisodes && knownItem.isEpisodic
+        ? libraryState.watched(knownItem.titleRef) ?? false
+        : viewerState(of: knownItem).isWatched
     } else if let external {
       // Opened by its id alone (Top Shelf, a link, Spotlight): no names, no year until TMDB
       // answers. `MediaItem.mock()` stood here — «Стражи Галактики. Часть 3», 2023 — and the
@@ -1317,6 +1333,20 @@ final class MediaItemModel: PlaybackTitle {
   /// per episode, through `MediaLinksResolver`.
   @ObservationIgnored
   private let excludeLinksOnFetch: Bool
+  private let opensWithUnwatchedEpisodes: Bool
+
+  static func excludesLinks(forEpisodicTitle isEpisodic: Bool) -> Bool {
+    FeatureFlags.seriesDetailsWithoutLinks && isEpisodic
+  }
+
+  /// A kept payload that contradicts the list cannot choose Replay or its old episode.
+  private func openingItem(_ item: MediaItem) -> MediaItem {
+    var copy = WatchingListCache.shared.reconciled(item)
+    if opensWithUnwatchedEpisodes, copy.isEpisodic, copy.playbackAction == .playAgain {
+      copy.seasons = nil
+    }
+    return copy
+  }
 
   /// Set when this page is a title kino.pub does not have, opened by its TMDB id: no
   /// kino.pub call, no library, no player; Play is «Где смотреть».
@@ -1428,10 +1458,14 @@ final class MediaItemModel: PlaybackTitle {
   /// load task can call it without capturing `self` in an escaping closure.
   private func loadKinopubDetails(shelvesKept: Bool) async {
     do {
-      let requestedAt = Date()
       guard isKinopubSignedIn() else { throw KinopubSignedOut() }
-      var details = try await itemsService.fetchDetails(for: "\(mediaItemId)",
-                                                        excludeLinks: excludeLinksOnFetch).item
+      let id = "\(mediaItemId)"
+      let read = itemsService.detailRead(for: id, excludeLinks: excludeLinksOnFetch)
+      let stale = read?.item.map { item in item.seasons != nil && openingItem(item).seasons == nil } ?? false
+      let requestedAt = stale ? Date() : read?.requestedAt ?? Date()
+      var details = try await SharedContentRefresh.$active.withValue(stale || SharedContentRefresh.active) {
+        try await itemsService.fetchDetails(for: id, excludeLinks: excludeLinksOnFetch).item
+      }
       details.stampSeasons()
       // The other card's copy stays on screen until its own refresh below answers —
       // dropping it here blinked the version picker away on every return from the player.
@@ -1648,6 +1682,7 @@ final class MediaItemModel: PlaybackTitle {
   /// files or episodes in it: Play has nothing to start until the details come.
   var playAwaitsDetails: Bool {
     guard !isExternal, hasPaintedItem, !itemLoaded, !kinopubDetailsMissing, !loadFailed else { return false }
+    if opensWithUnwatchedEpisodes, mediaItem.isEpisodic, mediaItem.primaryEpisode == nil { return true }
     return mediaItem.createdAt == 0 && (mediaItem.videos?.isEmpty ?? true) && (mediaItem.seasons?.isEmpty ?? true)
   }
 
@@ -1681,8 +1716,10 @@ final class MediaItemModel: PlaybackTitle {
     if hasPaintedItem, mediaItem.isEpisodic,
        (kept.seasons?.count ?? 0) <= (mediaItem.seasons?.count ?? 0) { return }
     var copy = kept
-    copy.otherCopies = mediaItem.id == kept.id ? mediaItem.otherCopies : []
     AppContext.shared.localProgressStore.layFinishedEpisodes(over: &copy)
+    copy = openingItem(copy)
+    if copy.isEpisodic, copy.seasons?.isEmpty != false { return }
+    copy.otherCopies = mediaItem.id == kept.id ? mediaItem.otherCopies : []
     withTransaction(\.disablesAnimations, true) {
       mediaItem = copy
       seededFromKeptCopy = true
@@ -4551,6 +4588,8 @@ final class MediaItemModel: PlaybackTitle {
       toggleWatched(episode: episode, season: season)
       return
     }
+    // An unwatched series can draw the checkmark before its episode number is known.
+    if opensWithUnwatchedEpisodes, mediaItem.isEpisodic, !itemLoaded { return }
     let previous = isWatched
     let firstVideo = mediaItem.videos?.first
     let playedToEnd = firstVideo?.isWatchedToEnd == true
@@ -6091,6 +6130,34 @@ struct ExternalTitle: Hashable, Sendable {
     }
   }
 }
+
+#if os(tvOS)
+/// One speculative title read at a time. The detail page uses the same request and
+/// consumes its decoded response from SharedContentRequests.
+@MainActor
+enum TVTitleDetailsPrefetch {
+  private static var isFetching = false
+
+  static func install() {
+    TVPageCollectionViewController.onCardFocusSettled = { card in
+      await warm(card)
+    }
+  }
+
+  private static func warm(_ card: MediaCard) async {
+    guard !isFetching, !Task.isCancelled, card.itemID > 0,
+          UIApplication.shared.applicationState == .active else { return }
+    let context = AppContext.shared
+    guard let _: AccessToken = context.accessTokenService.token() else { return }
+    let id = "\(card.itemID)"
+    let excludeLinks = MediaItemModel.excludesLinks(forEpisodicTitle: card.isSeries)
+    guard context.contentService.detailRead(for: id, excludeLinks: excludeLinks) == nil else { return }
+    isFetching = true
+    defer { isFetching = false }
+    _ = try? await context.contentService.fetchDetails(for: id, excludeLinks: excludeLinks)
+  }
+}
+#endif
 
 #if os(iOS) || os(visionOS)
 /// Title pages ready before they are opened (Sasha, 2026-12-14: «Подгружать для видимых

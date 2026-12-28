@@ -101,6 +101,9 @@ public struct TVPageStatusOption: Equatable, Sendable {
 
 @MainActor
 public final class TVPageCollectionViewController: UIViewController {
+  public static var onCardFocusSettled: (@MainActor (MediaCard) async -> Void)?
+  private var settlingCard: TVPageItemID?
+  private var cardDwell: Task<Void, Never>?
 
   public var onSelect: ((TVPageSection, TVPageItem) -> Void)?
   /// A pull-down chip's option was picked: (chip id, option id).
@@ -760,9 +763,30 @@ public final class TVPageCollectionViewController: UIViewController {
 
   public override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
+    settleCardFocus(nil)
     heroCarousel.isPageVisible = false
     updateRailVideo()
     resetStrandedFocusAppearance()
+  }
+
+  /// Observe where UIKit put focus. Each uninterrupted stay on a card can warm it once.
+  private func settleCardFocus(_ id: TVPageItemID?) {
+    guard id != settlingCard else { return }
+    settlingCard = id
+    cardDwell?.cancel()
+    cardDwell = nil
+    guard let id, let warm = Self.onCardFocusSettled, let card = itemsByID[id]?.card,
+          ShownCards.names(card), card.playGroup == nil else { return }
+    cardDwell = Task(priority: .utility) { [weak self] in
+      do { try await Task.sleep(for: .seconds(5)) } catch { return }
+      guard let self, self.settlingCard == id,
+            let path = self.dataSource.indexPath(for: id),
+            let cell = self.collectionView.cellForItem(at: path),
+            let leaf = UIFocusSystem.focusSystem(for: cell)?.focusedItem as? UIView,
+            leaf === cell || leaf.isDescendant(of: cell),
+            let current = self.itemsByID[id]?.card else { return }
+      await warm(current)
+    }
   }
 
   /// A tab switched away mid focus animation can leave a whole row's lockups lifted and
@@ -2665,6 +2689,7 @@ extension TVPageCollectionViewController: UICollectionViewDelegate {
     }
     let previousSection = context.previouslyFocusedIndexPath?.section ?? menuHeldSection
     let resolved = resolveFocusedPath(from: context)
+    settleCardFocus(resolved.flatMap { dataSource.itemIdentifier(for: $0) })
     if prefersFirstPosterFocus, !didPlacePosterFocus, firstPosterIndexPath != nil, resolved != nil,
        context.previouslyFocusedView?.isDescendant(of: collectionView) != true {
       if context.previouslyFocusedView == nil, context.focusHeading.isEmpty {

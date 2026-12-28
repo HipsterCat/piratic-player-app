@@ -71,6 +71,15 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     return response
   }
 
+  @MainActor
+  func detailRead(for id: String, excludeLinks: Bool) -> (item: MediaItem?, requestedAt: Date)? {
+    let request = ItemDetailsRequest(id: id, excludeLinks: excludeLinks)
+    guard let url = apiClient.readURL(for: request),
+          let read = SharedContentRequests.shared.current(client: apiClient, url: url, titleID: id,
+                                                          as: SingleItemData<MediaItem>.self) else { return nil }
+    return (read.value.map { WorkerTitles.known($0.item) }, read.requestedAt)
+  }
+
   func fetchMediaLinks(mediaId: Int) async throws -> MediaLinks {
     let request = MediaLinksRequest(mediaId: mediaId)
     return try await apiClient.performRequest(with: request, decodingType: MediaLinks.self)
@@ -238,6 +247,9 @@ final class SharedContentRequests {
 
   private final class Request<T: Sendable>: Pending {
     var expires: ContinuousClock.Instant?
+    let requestedAt = Date()
+    // Only title details need a synchronous first-frame read.
+    var value: T?
     let client: APIClient // Keep the identity alive until this entry expires.
     let task: Task<T, Error>
 
@@ -255,6 +267,14 @@ final class SharedContentRequests {
   private var requests: [Key: any Pending] = [:]
   private var session = 0
 
+  func current<T: Sendable>(client: APIClient, url: URL, titleID: String, as type: T.Type)
+    -> (value: T?, requestedAt: Date)? {
+    let key = Key(client: ObjectIdentifier(client), url: url, response: ObjectIdentifier(type), titleID: titleID)
+    guard !SharedContentRefresh.active, let request = requests[key] as? Request<T>,
+          request.expires.map({ $0 > .now }) ?? true else { return nil }
+    return (request.value, request.requestedAt)
+  }
+
   func fetch<T: Sendable>(client: APIClient, url: URL, titleID: String?,
                           load: @escaping @Sendable () async throws -> T) async throws -> T {
     try Task.checkCancellation()
@@ -266,7 +286,8 @@ final class SharedContentRequests {
     requests[key] = request
     let result = await request.task.result
     guard session == started else { throw CancellationError() }
-    if existing == nil, case .success = result {
+    if case .success(let value) = result, request.expires == nil, requests[key] === request {
+      if titleID != nil { request.value = value }
       let deadline = ContinuousClock.now + .seconds(Self.lifetime(for: url))
       request.expires = deadline
       Task { [weak self, weak request] in

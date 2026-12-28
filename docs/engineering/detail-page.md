@@ -1,5 +1,9 @@
 # The detail page — engineering notes
 
+On Apple TV, a catalogue card held in focus for five continuous seconds can warm one
+kino.pub detail response. The title page uses the same shared read for its first frame and
+normal load. Moving focus before the dwell expires cancels the scheduled request.
+
 How the title page is built and why. The short rules are in [AGENTS.md](../../AGENTS.md#the-detail-page); what each row shows is [docs/product/detail-sections.md](../product/detail-sections.md); open work is the Asana task [Страница тайтла](https://app.asana.com/1/1220948626756087/project/1221004574783280/task/1221026253596261).
 
 - **tvOS backdrop: interim, to be redone — not a design** (Sasha, 2026-10-11: "это все

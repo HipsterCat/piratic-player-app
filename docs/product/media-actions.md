@@ -66,6 +66,9 @@ and extras, «+ ещё N» into the Videos rail. Not the film version sheet.
 `[1 сезон, 1 серия]` / `[Play S1, E1]` · `[Трейлер]` · `(bookmark)` · `(bell)` · `(✓)` · `(…)`  
 Shuffle (icon before `…`) only when seasons > 5 and not subscribed — see below.
 
+When a card in Following reports unwatched episodes, the title page opens with Play as
+its main action and the known follow state. The episode name fills in when its details arrive.
+
 ### Series · in progress
 `[▶ ▬ 1 сезон, 2 серия]` · `[Просмотрено]` · `[Трейлер]` · `(bookmark)` · `(bell)` · `(…)`
 

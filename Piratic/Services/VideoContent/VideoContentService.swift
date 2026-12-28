@@ -16,6 +16,8 @@ protocol VideoContentService: Sendable {
   /// - Parameter excludeLinks: `nolinks=1` — details without video links. Only for
   ///   callers that will resolve links per media with `fetchMediaLinks(mediaId:)`.
   func fetchDetails(for id: String, excludeLinks: Bool) async throws -> SingleItemData<MediaItem>
+  /// The shared read, if present. Its item is available once the request has answered.
+  @MainActor func detailRead(for id: String, excludeLinks: Bool) -> (item: MediaItem?, requestedAt: Date)?
   /// Files + subtitles of one media (an episode's own id, or a film's video id).
   func fetchMediaLinks(mediaId: Int) async throws -> MediaLinks
   func fetchSimilar(for id: String) async throws -> ArrayData<MediaItem>
@@ -36,6 +38,8 @@ protocol VideoContentService: Sendable {
 }
 
 extension VideoContentService {
+  @MainActor func detailRead(for id: String, excludeLinks: Bool) -> (item: MediaItem?, requestedAt: Date)? { nil }
+
   /// Services that only know one type (mocks, tests): the filter's first type.
   func fetch(shortcut: MediaShortcut, filter: LibraryFilter, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     try await fetch(shortcut: shortcut,

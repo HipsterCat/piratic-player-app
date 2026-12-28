@@ -112,6 +112,8 @@ struct PiraticApp: App {
 #if os(iOS) || os(visionOS)
       // Title pages of the cards on screen, warmed when the scroll stops.
       TitlePagePrefetch.install()
+#elseif os(tvOS)
+      TVTitleDetailsPrefetch.install()
 #endif
       // Hangs, crashes and launch times as the system measured them (MetricKit), kept on
       // the device for Settings › Advanced › Diagnostics. Launch counts to Home's content.

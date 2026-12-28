@@ -47,8 +47,8 @@ struct RouteDestination: View {
     switch route {
     case .details(let item):
       detailsView(for: item.id, knownItem: item)
-    case .detailsById(let id):
-      detailsView(for: id)
+    case .detailsById(let id, let card):
+      detailsView(for: id, openingCard: card)
     case .detailsFromBanner(let id, let artwork, let item):
       detailsView(for: id, knownItem: item, openingBackdropURLs: artwork, bannerItemID: id)
     case .history:
@@ -226,6 +226,7 @@ struct RouteDestination: View {
   /// 401» over everything (Sasha, 2026-12-16).
   @ViewBuilder
   private func detailsView(for id: Int, knownItem: MediaItem? = nil,
+                           openingCard: MediaCard? = nil,
                            openingBackdropURLs: [URL] = [],
                            bannerItemID: Int? = nil) -> some View {
     let known = knownItem
@@ -246,7 +247,7 @@ struct RouteDestination: View {
                                    openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
         }
       } else {
-        kinopubOrExternalDetails(for: id, knownItem: known,
+        kinopubOrExternalDetails(for: id, knownItem: known, openingCard: openingCard,
                                  openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
       }
     }
@@ -254,25 +255,27 @@ struct RouteDestination: View {
   }
 
   private func kinopubOrExternalDetails(for id: Int, knownItem: MediaItem?,
+                                        openingCard: MediaCard? = nil,
                                         openingBackdropURLs: [URL],
                                         bannerItemID: Int?) -> some View {
     MediaItemView(openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID,
-                  model: titleModel(for: id, knownItem: knownItem))
+                  model: titleModel(for: id, knownItem: knownItem, openingCard: openingCard))
   }
 
   /// One model per title on a section's stack, kept while it is on the stack: a section
   /// left and come back to rebuilds the page around the same model, loaded and
   /// scrolled where it was (Sasha, 2026-10-31).
-  private func titleModel(for id: Int, knownItem: MediaItem?) -> MediaItemModel {
+  private func titleModel(for id: Int, knownItem: MediaItem?, openingCard: MediaCard?) -> MediaItemModel {
     MediaItemModelCache.shared.model(tab: navigationState.selectedTab, itemID: id) {
       // Opened by id (Home, search, bookmarks, Go to Title): the fullest copy of the
       // title this session already has paints the page while the details load — the
       // last details payload, else the listing the card was drawn from, else what
       // «Календарь» knows of a followed series or search found, with the card it was opened
       // from, wherever that was (`ShownCards`).
-      let known = knownItem ?? openingCopy(for: id)
+      let known = knownItem ?? openingCopy(for: id, openingCard: openingCard)
       let model = MediaItemModel(mediaItemId: id,
-                                 knownItem: known.map(WatchingListCache.shared.reconciled),
+                                 knownItem: known,
+                                 openingCard: openingCard,
                                  itemsService: appContext.contentService,
                                  downloadManager: appContext.downloadManager,
                                  linkProvider: linkProvider,
@@ -286,10 +289,12 @@ struct RouteDestination: View {
   /// The first frame of a page nobody has a full copy for. **The one place every entrance
   /// goes through**: a row, a list or a page that opens a title by its id needs nothing of
   /// its own, its card was noted when it was drawn.
-  private func openingCopy(for id: Int) -> MediaItem? {
+  private func openingCopy(for id: Int, openingCard: MediaCard?) -> MediaItem? {
     let row = SubscriptionCalendar.shared.standIn(for: id)
       ?? SearchTabs.shared.standIn(for: id, images: appContext.metadataService.images)
-    guard let card = MediaItemModel.cardStandIn(for: id, contentStore: appContext.contentStore) else { return row }
+    let standIn = openingCard.map { MediaItemModel.standIn(for: id, card: $0) }
+      ?? MediaItemModel.cardStandIn(for: id, contentStore: appContext.contentStore)
+    guard let card = standIn else { return row }
     return row.map { MediaItemModel.laid($0, over: card) } ?? card
   }
 
@@ -419,7 +424,7 @@ extension Route {
     switch self {
     case .details(let item):
       return "media-\(item.id)"
-    case .detailsById(let id):
+    case .detailsById(let id, _):
       return "media-\(id)"
     case .detailsFromBanner:
       // Grows out of the banner, not a card — see `Route.detailsFromBanner`.
@@ -457,7 +462,7 @@ final class MediaItemModelCache {
     Set(routes.compactMap { route -> Int? in
       switch route {
       case .details(let item): item.id
-      case .detailsById(let id), .detailsFromBanner(let id, _, _): id
+      case .detailsById(let id, _), .detailsFromBanner(let id, _, _): id
       default: nil
       }
     })

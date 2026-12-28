@@ -1,6 +1,7 @@
 import Foundation
 import KinoPubBackend
 import PiraticMetadata
+import PiraticUI
 #if os(tvOS)
 import SwiftUI
 #endif
@@ -10,8 +11,8 @@ import SwiftUI
 /// do not need five parallel mappings.
 enum Route: Hashable {
   case details(MediaItem)
-  /// Watching endpoints / cards often carry only an id and artwork.
-  case detailsById(Int)
+  /// The pressed card can supply the viewer state and episode count for the first frame.
+  case detailsById(Int, card: MediaCard? = nil)
   /// Same title page as `detailsById`, grown out of the Home banner and not a card: the
   /// banner is a zoom source of its own (`HeroFlight.zoomSourceID`), and the logo flies
   /// from it to the page. Never zoom it by the title's id: that took a shelf poster behind
@@ -111,7 +112,7 @@ enum Route: Hashable {
   var detailsItemID: Int? {
     switch self {
     case .details(let item): TitlePageTwins.shared.pageID(item.id)
-    case .detailsById(let id), .detailsFromBanner(let id, _, _): TitlePageTwins.shared.pageID(id)
+    case .detailsById(let id, _), .detailsFromBanner(let id, _, _): TitlePageTwins.shared.pageID(id)
     default: nil
     }
   }
@@ -121,7 +122,7 @@ enum Route: Hashable {
     case .details(let item):
       hasher.combine(0)
       hasher.combine(item)
-    case .detailsById(let id):
+    case .detailsById(let id, _):
       hasher.combine(1)
       hasher.combine(id)
     case .detailsFromBanner(let id, _, _):
@@ -241,10 +242,10 @@ enum Route: Hashable {
     switch (lhs, rhs) {
     case (.details(let a), .details(let b)):
       return a == b
-    case (.detailsById(let a), .detailsById(let b)),
+    case (.detailsById(let a, _), .detailsById(let b, _)),
          (.detailsFromBanner(let a, _, _), .detailsFromBanner(let b, _, _)),
-         (.detailsById(let a), .detailsFromBanner(let b, _, _)),
-         (.detailsFromBanner(let a, _, _), .detailsById(let b)):
+         (.detailsById(let a, _), .detailsFromBanner(let b, _, _)),
+         (.detailsFromBanner(let a, _, _), .detailsById(let b, _)):
       return a == b
     case (.history, .history):
       return true
@@ -793,7 +794,7 @@ extension Route {
   var backdrop: RouteBackdrop {
     switch self {
     case .details(let item): .picture(Self.backdropKey(itemID: TitlePageTwins.shared.pageID(item.id)))
-    case .detailsById(let id), .detailsFromBanner(let id, _, _):
+    case .detailsById(let id, _), .detailsFromBanner(let id, _, _):
       .picture(Self.backdropKey(itemID: TitlePageTwins.shared.pageID(id)))
     // A title's own sub-page stays on the title's picture.
     case .ratingsAndReviews(let block): .picture(Self.backdropKey(itemID: block.item.id))

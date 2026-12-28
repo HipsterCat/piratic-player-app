@@ -404,6 +404,32 @@ final class SectionStateTests: XCTestCase {
 
   // MARK: - A title opened again
 
+#if DEBUG
+  func testFollowingCardWithUnwatchedEpisodesOpensWithPlayOverAStaleReplay() {
+    var stale = DetailFixture.awaiting.makeItem()
+    for id in (stale.seasons ?? []).flatMap(\.episodes).map(\.id) {
+      stale.updateEpisode(id: id) { $0.watched = 1 }
+    }
+    XCTAssertEqual(stale.playbackAction, .playAgain)
+    let card = MediaCard(id: stale.id, posterURL: stale.posters.medium, title: stale.localizedTitle,
+                         isSeries: true, viewerState: ViewerState(isFollowing: true),
+                         unwatchedEpisodes: 1)
+    let model = MediaItemModel(mediaItemId: stale.id, knownItem: stale, openingCard: card,
+                               itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+    model.reopenFromMemory()
+    XCTAssertTrue(model.isInWatchlist)
+    XCTAssertFalse(model.isWatched)
+    XCTAssertEqual(model.mediaItem.playbackAction, .play)
+    XCTAssertTrue(model.playAwaitsDetails)
+    XCTAssertFalse(MediaItemHeroView.promotesFollow(mediaItem: model.mediaItem,
+                                                     awaitedEpisodeAirDate: Date(), canFollow: true))
+    model.toggleWatched()
+    XCTAssertFalse(model.isWatched, "Wait for the episode before applying a watched mark")
+  }
+#endif
+
   /// A source whose answer the test changes between visits.
   private final class StubSource: MetadataSource, @unchecked Sendable {
     let id: MetadataSourceID
