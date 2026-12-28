@@ -854,6 +854,10 @@ public struct MediaRowsView: View {
       content
         .id(row.id)
         .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
+        // The skeleton's row turned into this one in place: it has appeared already.
+        .onChange(of: row.isPlaceholder) { _, isPlaceholder in
+          if !isPlaceholder { onRowAppear?(row) }
+        }
     }
 
     @ViewBuilder
