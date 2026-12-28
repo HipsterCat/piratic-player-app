@@ -328,6 +328,7 @@ Taken from another app's title page on Sasha's word; `MediaItemPhoneSections.swi
   keyword opens a TMDB list. Type, genre and country open our search, and TMDB's list for a guest.
 - **Франшиза**: a film's TMDB collection, otherwise what Wikidata says (worker,
   `/v1/lists/franchise/…`). A list of one title is not shown.
+  The opened list holds every part the card counts, those not out yet included (2026-12-28).
 - **Компании** after the cast, on every platform since 2026-12-25: networks first, then studios. Logos are in the page's
   ink, without margins or paper round them; only a photograph is drawn as it came
   (`CompanyMarkProcessor`, the same in the «Информация» window).
