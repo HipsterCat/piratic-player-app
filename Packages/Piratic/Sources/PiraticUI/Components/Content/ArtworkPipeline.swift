@@ -1454,7 +1454,7 @@ extension Image {
 ///
 /// The worker's image route answers with whatever it picks today: a Russian cover that
 /// appeared on TMDB, a pin from the picture sheet. A discovery URL
-/// (`/img/{kind}/by/kinopub/{id}`) carries the day, so the CDN in front of the worker asks
+/// (`/img/{kind}/by/kinopub/{id}`, `…/by/tmdb/{movie|tv}/{id}`) carries the day, so the CDN in front of the worker asks
 /// it anew each day (the worker itself ignores `d`). The day is not part of the cache key:
 /// the copy on disk is drawn at once and checked behind, once a day (``ArtworkKeptCopy``).
 ///
@@ -1466,19 +1466,19 @@ enum WorkerArtwork {
   static let refreshInterval: TimeInterval = 24 * 60 * 60
 
   static func daily(_ url: URL, now: Date = Date()) -> URL {
-    let parts = url.path.split(separator: "/")
-    guard parts.count == 5, parts[0] == "img", parts[2] == "by", parts[3] == "kinopub",
+    guard let titleID = titleID(of: url),
           var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
           components.queryItems?.contains(where: { $0.name == "d" }) != true else { return url }
     let day = Int(now.timeIntervalSince1970 / refreshInterval)
     var query = components.queryItems ?? []
-    if !query.contains(where: { $0.name == "s" }), parts[1] == "poster" || parts[1] == "cover" {
+    let kind = url.path.split(separator: "/")[1]
+    if titleID > 0, !query.contains(where: { $0.name == "s" }), kind == "poster" || kind == "cover" {
       // Retire bytes cached before worker covers used a single source at every size.
       query.append(URLQueryItem(name: "art", value: "2"))
     }
     query.append(URLQueryItem(name: "d", value: String(day)))
-    if !query.contains(where: { $0.name == "edit" }), let id = Int(parts[4]),
-       let revision = CoverArtwork.revision(forTitle: id) {
+    if !query.contains(where: { $0.name == "edit" }),
+       let revision = CoverArtwork.revision(forTitle: titleID) {
       query.append(URLQueryItem(name: "edit", value: revision))
     }
     components.queryItems = query
