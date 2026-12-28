@@ -1160,7 +1160,7 @@ struct GuestListView: View {
       loadFailed = false
       nextPage += 1
       let seen = Set(cards.map(\.id))
-      let fresh = HomeCatalog.guestShown(page.titles, coming: false, digitalOnly: digitalOnly)
+      let fresh = HomeCatalog.openedListShown(page.titles, path: list, digitalOnly: digitalOnly)
         .map { HomeCatalog.guestEntry($0, images: metadata.images, scoredBy: scoredBy) }
         .filter { !seen.contains($0.card.id) }
       for entry in fresh { items[entry.card.id] = entry.item }

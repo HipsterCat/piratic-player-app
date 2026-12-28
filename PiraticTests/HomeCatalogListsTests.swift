@@ -63,6 +63,25 @@ final class HomeCatalogListsTests: XCTestCase {
                       Route.tmdbList(path: "v1/lists/mal/top", title: "", coming: false))
   }
 
+  /// «Пацаны»: the card said «Всего 4», the list left out «Рассвет Воут» of March 2027
+  /// (Sasha, 2026-12-28).
+  func testFranchiseIsShownWholeWithWhatIsStillToCome() {
+    func part(_ id: Int, _ day: String?) -> CatalogTitlesClient.ListTitle {
+      var title = CatalogTitlesClient.ListTitle(tmdbID: id, isSeries: true, title: "\(id)", originalTitle: nil, year: nil,
+                                                posterPath: nil, voteAverage: nil, voteCount: nil, overview: nil)
+      title.releaseDay = day
+      return title
+    }
+    let titles = [part(76_479, "2019-07-25"), part(259_878, "2027-03-03"), part(1, nil)]
+    func shown(_ path: String) -> [Int] {
+      HomeCatalog.openedListShown(titles, path: path, digitalOnly: true, today: now).map(\.tmdbID)
+    }
+    XCTAssertEqual(shown("v1/lists/franchise/tv-259878"), [76_479, 259_878, 1])
+    XCTAssertEqual(shown("v1/lists/collection/1241"), [76_479, 259_878, 1])
+    XCTAssertEqual(shown("v1/lists/trakt/12"), [76_479])
+    XCTAssertEqual(shown("tv/popular"), [76_479])
+  }
+
   func testListsAreTakenInTurnsEachIdOnce() {
     XCTAssertEqual(HomeCatalog.inTurns([[1, 2, 3], [2, 4]]), [1, 2, 4, 3])
     XCTAssertEqual(HomeCatalog.inTurns([]), [])

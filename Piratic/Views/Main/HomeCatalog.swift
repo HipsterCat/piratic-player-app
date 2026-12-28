@@ -3341,6 +3341,15 @@ class HomeCatalog {
       .sorted { ($0.releaseDay ?? "") < ($1.releaseDay ?? "") }
   }
 
+  /// An opened list's titles. A franchise is shown whole, what is still to come included: its
+  /// card counts every part and names the last one's year (Sasha, 2026-12-28: «Пацаны», «Всего
+  /// 4», opened on three without «Рассвет Воут» of 2027). Any other list is `guestShown`.
+  nonisolated static func openedListShown(_ titles: [CatalogTitlesClient.ListTitle], path: String,
+                                          digitalOnly: Bool, today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
+    if path.hasPrefix("v1/lists/franchise/") || path.hasPrefix("v1/lists/collection/") { return titles }
+    return guestShown(titles, coming: false, digitalOnly: digitalOnly, today: today)
+  }
+
   /// «Скоро»: the most awaited 60 of TMDB's films still to come (20 a page); further down
   /// TMDB's popularity is noise (2026-12-04: festival shorts led the grid).
   nonisolated private static let comingPages = 3
