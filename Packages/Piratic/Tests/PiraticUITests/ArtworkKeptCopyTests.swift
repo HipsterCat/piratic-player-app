@@ -82,6 +82,48 @@ final class ArtworkKeptCopyTests: XCTestCase {
     XCTAssertEqual(Artwork.keptCopies.value(for: after), ArtworkKeptCopy(edit: "w2", day: 0, file: "abc"))
   }
 
+  private func external(_ tmdb: Int, _ query: String) throws -> URL {
+    try XCTUnwrap(URL(string: "https://w.test/img/poster/by/tmdb/tv/\(tmdb)?\(query)"))
+  }
+
+  /// A title Кинопаб lacks is asked for by its TMDB id: one key too, whatever the day.
+  func testATMDBRouteIsATitlePictureToo() throws {
+    let url = try external(259_878, "w=454")
+    XCTAssertEqual(WorkerArtwork.titleID(of: url), -1_000_519_757)
+    XCTAssertEqual(WorkerArtwork.titleID(of: try XCTUnwrap(URL(string: "https://w.test/img/poster/by/tmdb/movie/603"))),
+                   -1_000_001_206)
+    let now = Date(timeIntervalSince1970: day * 20_000)
+    XCTAssertNotEqual(WorkerArtwork.daily(url, now: now), WorkerArtwork.daily(url, now: now + day))
+    XCTAssertEqual(WorkerArtwork.cacheID(for: WorkerArtwork.daily(url, now: now)),
+                   WorkerArtwork.cacheID(for: WorkerArtwork.daily(url, now: now + day)))
+    for other in ["https://w.test/t/p/w500/a.jpg", "https://w.test/img/poster/by/kinopub/1/ru/poster.jpg",
+                  "https://w.test/img/poster/by/tmdb/person/5"] {
+      XCTAssertNil(WorkerArtwork.titleID(of: try XCTUnwrap(URL(string: other))), other)
+    }
+  }
+
+  /// «Рассвет Воут»: an old answer kept under the title's newest token gives way to today's.
+  func testAnOldAnswerOfATMDBRouteIsTakenOverAndReplaced() async throws {
+    let tmdb = freshID()
+    let kept = try external(tmdb, "w=454&edit=w7")
+    cache.storeData(Data("english".utf8), for: kept.absoluteString)
+    let asked = WorkerArtwork.daily(kept)
+    XCTAssertEqual(Artwork.adoptKeptCopy(for: asked, in: cache), Data("english".utf8))
+    XCTAssertFalse(cache.containsData(for: kept.absoluteString))
+    XCTAssertNotEqual(Artwork.keptCopies.value(for: asked)?.day, WorkerArtwork.day())
+
+    // Nuke files what was adopted under the picture's key.
+    let key = try XCTUnwrap(WorkerArtwork.cacheID(for: asked))
+    cache.storeData(Data("english".utf8), for: key)
+    AnswerURLProtocol.answer(body: Data("russian cover".utf8), file: "ru")
+    let said = expectation(forNotification: Artwork.pictureDidChange, object: nil) {
+      $0.userInfo?["titleID"] as? Int == -(1_000_000_000 + tmdb * 2 + 1)
+    }
+    await Artwork.checkKeptCopy(at: asked, session: session, cache: cache)
+    await fulfillment(of: [said], timeout: 2)
+    XCTAssertEqual(cache.cachedData(for: key), Data("russian cover".utf8))
+  }
+
   private func keep(_ bytes: Data, file: String, at url: URL) throws {
     Artwork.keptCopies.set(ArtworkKeptCopy(edit: "", day: 1, file: file), for: url)
     cache.storeData(bytes, for: try XCTUnwrap(WorkerArtwork.cacheID(for: url)))

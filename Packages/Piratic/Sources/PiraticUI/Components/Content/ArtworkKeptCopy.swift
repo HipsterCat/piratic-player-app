@@ -28,11 +28,26 @@ extension WorkerArtwork {
   /// Query items that say how the picture was asked for, not which one it is.
   private static let requestQueryItems: Set<String> = ["d", "art", "imdb", "kinopoisk", "src", "artist"]
 
-  /// `/img/{kind}/by/kinopub/{id}`: the route that answers with whatever the worker picks today.
-  static func isTitleRoute(_ url: URL) -> Bool {
+  /// `/img/{kind}/by/kinopub/{id}` and, for a title Кинопаб lacks, `/img/{kind}/by/tmdb/{movie|tv}/{id}`:
+  /// the routes that answer with whatever the worker picks today.
+  static func isTitleRoute(_ url: URL) -> Bool { titleID(of: url) != nil }
+
+  /// The title a route names, as the app numbers it: a TMDB one by its stand-in id
+  /// (`ExternalTitle.itemID`), which its edit token is kept under. Nil for any other URL.
+  ///
+  /// The TMDB route was left out at first: its picture stayed on disk under its whole address
+  /// and was never asked about again, so one answer the worker had since corrected was drawn
+  /// for good («Рассвет Воут» in English in the bookmarks, Sasha 2026-12-28).
+  static func titleID(of url: URL) -> Int? {
     let parts = url.path.split(separator: "/")
-    return parts.count == 5 && parts[0] == "img" && parts[2] == "by" && parts[3] == "kinopub"
+    guard parts.count >= 5, parts[0] == "img", parts[2] == "by" else { return nil }
+    if parts.count == 5, parts[3] == "kinopub" { return Int(parts[4]) }
+    guard parts.count == 6, parts[3] == "tmdb", parts[4] == "movie" || parts[4] == "tv",
+          let tmdb = Int(parts[5]) else { return nil }
+    return -(1_000_000_000 + tmdb * 2 + (parts[4] == "tv" ? 1 : 0))
   }
+
+  private static func isTMDBRoute(_ url: URL) -> Bool { titleID(of: url).map { $0 < 0 } ?? false }
 
   /// The cache key of a title picture: kind, title, size, season, episode, language and the
   /// title's edit token. Nil for every other URL, which is its own key.
@@ -58,10 +73,17 @@ extension WorkerArtwork {
 
   /// The keys builds before 2026-12-26 kept this request's picture under, newest first: its
   /// address on each day of the last week, with and without the edit token and the ids.
+  /// A TMDB route carried no day before 2026-12-28: its one address, last asked who knows when.
   static func formerKeys(of url: URL) -> [(key: String, day: Int)] {
     guard isTitleRoute(url), let today = value("d", of: url).flatMap(Int.init),
           let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return [] }
     let forms: [Set<String>] = [[], ["edit"], ["imdb", "kinopoisk"], ["edit", "imdb", "kinopoisk"]]
+    if isTMDBRoute(url) {
+      var form = components
+      form.queryItems = components.queryItems?.filter { $0.name != "d" }
+      if form.queryItems?.isEmpty == true { form.queryItems = nil }
+      return form.string.map { [($0, 0)] } ?? []
+    }
     var seen: Set<String> = []
     return (0...7).flatMap { back in
       forms.compactMap { dropped in
@@ -274,7 +296,7 @@ extension Artwork {
     cache.storeData(data, for: id)
     noteStamps(of: http, for: url)
     dropDecoded(id)
-    let titleID = Int(url.lastPathComponent)
+    let titleID = WorkerArtwork.titleID(of: url)
     await MainActor.run {
       NotificationCenter.default.post(name: pictureDidChange, object: id,
                                       userInfo: titleID.map { ["titleID": $0] })
