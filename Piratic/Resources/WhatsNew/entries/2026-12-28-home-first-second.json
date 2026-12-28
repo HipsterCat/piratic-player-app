@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Главная меньше подтормаживает при открытии и когда на баннере начинается трейлер"],
+  "en": ["Home stutters less as it opens and when the banner's trailer begins"]
+}

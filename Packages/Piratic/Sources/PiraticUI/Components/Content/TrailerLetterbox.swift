@@ -110,6 +110,8 @@ final class TrailerLetterboxDetector {
   private weak var player: AVPlayer?
   private var item: AVPlayerItem?
   private var output: AVPlayerItemVideoOutput?
+  /// On its way onto `item`, on `outputQueue`; nothing is read from it yet.
+  private var pendingOutput: AVPlayerItemVideoOutput?
   private var timer: Timer?
   private var itemObservation: NSKeyValueObservation?
   private var listeners: [UUID: @MainActor () -> Void] = [:]
@@ -169,7 +171,8 @@ final class TrailerLetterboxDetector {
 
   private func attach(_ newItem: AVPlayerItem?) {
     guard newItem !== item else { return }
-    if let item, let output { item.remove(output) }
+    pendingOutput = nil
+    if let item, let output { Self.remove(output, from: item) }
     timer?.invalidate()
     timer = nil
     item = newItem
@@ -199,7 +202,33 @@ final class TrailerLetterboxDetector {
       ],
     ])
     output.suppressesPlayerRendering = false
-    newItem.add(output)
+    pendingOutput = output
+    Self.outputQueue.async {
+      newItem.add(output)
+      DispatchQueue.main.async { [weak self] in
+        // Another item came, or the player went, while it was being added.
+        guard let self, self.pendingOutput === output else {
+          Self.remove(output, from: newItem)
+          return
+        }
+        self.pendingOutput = nil
+        self.startReading(output)
+      }
+    }
+  }
+
+  /// Adding an output waits for the player, about 40 ms: on the main thread the page stood
+  /// still as each trailer began. AVPlayerItem.h asks for no thread here, and marks both
+  /// calls nonisolated. Not before playback either: an output there from the start made the
+  /// player drop its buffer when the quality changed, and 9 of 24 trailers never played
+  /// (2026-12-28). One serial queue, so an output is never removed before it is added.
+  private static let outputQueue = DispatchQueue(label: "piratic.trailer.output", qos: .userInitiated)
+
+  private static func remove(_ output: AVPlayerItemVideoOutput, from item: AVPlayerItem) {
+    outputQueue.async { item.remove(output) }
+  }
+
+  private func startReading(_ output: AVPlayerItemVideoOutput) {
     self.output = output
     let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.sample() }
@@ -320,7 +349,7 @@ final class TrailerLetterboxDetector {
   private func finish() {
     timer?.invalidate()
     timer = nil
-    if let item, let output { item.remove(output) }
+    if let item, let output { Self.remove(output, from: item) }
     output = nil
     // Nothing of a finished trailer is held: the entry can outlive its player.
     item = nil
@@ -338,7 +367,7 @@ final class TrailerLetterboxDetector {
   isolated deinit {
     timer?.invalidate()
     itemObservation?.invalidate()
-    if let item, let output { item.remove(output) }
+    if let item, let output { Self.remove(output, from: item) }
   }
 
   private func notify() {

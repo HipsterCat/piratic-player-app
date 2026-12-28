@@ -776,20 +776,11 @@ struct MainView: View {
 
   @ViewBuilder
   private var legacyRowsView: some View {
-    if catalog.rows.isEmpty && !catalog.isLoaded {
-#if os(tvOS)
+    // `rows` stands in one branch only: in two, the skeleton's page was thrown away and
+    // built again the moment the rows landed.
+    if showsLoadingIndicator {
       LoadingIndicatorView()
-#else
-      // The hero's skeleton under Home's own bar (blank inline-large title, the gear),
-      // not a spinner under a large «Главная»: the bar must not change its mode when the
-      // rows land, or the large title stays stuck and never collapses (Sasha, 2026-11-30).
-      if rowsHero != nil {
-        rows
-      } else {
-        LoadingIndicatorView()
-      }
-#endif
-    } else if catalog.rows.isEmpty && catalog.loadFailed {
+    } else if catalog.rows.isEmpty && catalog.isLoaded && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
                       message: catalog.loadError?.userFacingMessage ?? "Check your connection and try again.".localized,
@@ -800,6 +791,18 @@ struct MainView: View {
     } else {
       rows
     }
+  }
+
+  private var showsLoadingIndicator: Bool {
+    guard catalog.rows.isEmpty, !catalog.isLoaded else { return false }
+#if os(tvOS)
+    return true
+#else
+    // The hero's skeleton under Home's own bar (blank inline-large title, the gear),
+    // not a spinner under a large «Главная»: the bar must not change its mode when the
+    // rows land, or the large title stays stuck and never collapses (Sasha, 2026-11-30).
+    return rowsHero == nil
+#endif
   }
 
   /// The page is the one on screen: its section chosen and nothing pushed over it.
