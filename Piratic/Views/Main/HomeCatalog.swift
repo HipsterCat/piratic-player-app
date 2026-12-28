@@ -2468,6 +2468,16 @@ class HomeCatalog {
       let versions = Dictionary(uniqueKeysWithValues: chunk.map { ($0.id, version($0)) })
       details.merge(await titleDetails(for: chunk, serverListed: listed, versions: versions)) { _, new in new }
     }
+    // A place that came without its title (iCloud, the viewer's earlier accounts) has no entry
+    // above: the payload just fetched draws it, or the card shows no place until the title's
+    // page is opened once (Sasha, 2026-12-28).
+    var placeByID = localByID
+    for (id, record) in localProgressStore.lastPlayedByItemID() where placeByID[id] == nil {
+      guard let item = details[id] else { continue }
+      placeByID[id] = LocalWatchEntry(item: item, position: record.position, duration: record.duration,
+                                      season: record.season, episode: record.episode,
+                                      updatedAt: record.updatedAt.timeIntervalSince1970)
+    }
     // Plain loops, no local function: Xcode 26.6's Release build (TestFlight) refused a
     // local function capturing `localByID` ("sending 'localByID' risks causing data races").
     var serialCards: [MediaCard] = []
@@ -2478,7 +2488,7 @@ class HomeCatalog {
                                    detail: details[item.id],
                                    history: nil,
                                    finishedEpisodes: [:],
-                                   local: localByID[item.id],
+                                   local: placeByID[item.id],
                                    isInHistory: localByID[item.id] != nil,
                                    isInWatchlist: followedIDs.contains(item.id),
                                    cached: nil,

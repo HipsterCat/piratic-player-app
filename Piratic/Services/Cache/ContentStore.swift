@@ -90,7 +90,22 @@ final class ContentStore {
   // MARK: - Reading (synchronous, from memory)
 
   func cards(_ key: RowKey) -> [MediaCard] {
-    (rows[key]?.entries ?? []).compactMap(card(for:))
+    let cards = (rows[key]?.entries ?? []).compactMap(card(for:))
+    return key == .unfinishedSerials ? cards.map(withFilmPlace) : cards
+  }
+
+  /// «Недосмотрено» lists films from `/v1/watching/movies`, which has no play head, and its
+  /// cards name a video, so `card(for:)` leaves them alone: a film showed how much is left in
+  /// «Продолжить» and nothing here (Sasha, 2026-12-28). The place is this device's own (iCloud
+  /// included), else the one in the title's kept payload. Nothing is asked of kino.pub.
+  private func withFilmPlace(_ card: MediaCard) -> MediaCard {
+    guard let viewer, !card.isSeries, !card.opensCollection, card.progress == nil else { return card }
+    let reported = ContinueWatchingDetailCache.shared.anyItem(id: card.itemID)
+      .map(ViewerState.init(reportedBy:)) ?? card.reportedState
+    let state = viewer.state(for: .title(card.itemID), reported: reported)
+    guard let place = state.progress, let fraction = state.resumeFraction else { return card }
+    return card.withContinueWatching(progress: fraction, season: card.season, video: card.video,
+                                     overlayLabel: card.overlayLabel, durationSeconds: Int(place.duration))
   }
 
   /// Every card the store holds, row by row — for searching what is already on screen.
