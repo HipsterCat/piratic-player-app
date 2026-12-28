@@ -73,6 +73,19 @@ class TVUIKitDeferredPosterView: TVPosterView {
   /// What the focus highlight's mask was last built for.
   private var maskedFor: (image: UIImage?, size: CGSize) = (nil, .zero)
 
+  /// The lockup works out its focus room (`focusSizeIncrease`) in a layout pass, from the size the
+  /// image view already has: the pass that first sizes it leaves no room, and nothing asks for
+  /// another. Usually a plate comes first and the cover brings that pass. A cover from memory put
+  /// up before the cell was laid out — Search opened again with new titles in front — had only
+  /// the one: it filled the lockup, as large as with focus and over its caption, until the remote
+  /// had been on it (Sasha, 2026-12-27). The second pass is made here: `setNeedsLayout` from
+  /// inside a pass is dropped (measured, tvOS 27.3).
+  private func leaveFocusRoom() {
+    guard image != nil, focusSizeIncrease == .zero, !bounds.isEmpty else { return }
+    contentView.layoutIfNeeded()
+    super.layoutSubviews()
+  }
+
   /// On the flat look the system masks the focus highlight by the picture's own alpha, but
   /// builds that mask while the image view still fills the whole lockup. The view then shrinks
   /// to the art, the mask stays behind by the focus room, and its edge shows inside the card
@@ -80,6 +93,7 @@ class TVUIKitDeferredPosterView: TVPosterView {
   /// size, builds the mask in place.
   override func layoutSubviews() {
     super.layoutSubviews()
+    leaveFocusRoom()
     guard DevicePower.drawsFlatLook, let image else { return }
     contentView.layoutIfNeeded()
     let size = imageView.bounds.size

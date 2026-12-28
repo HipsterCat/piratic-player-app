@@ -354,6 +354,95 @@ final class TVSearchLayoutUITests: XCTestCase {
     }
   }
 
+  // MARK: - Under the sidebar
+
+  /// Search opened a second time under the sidebar while its list, kept too long, gets two new
+  /// titles in front: every cover at rest is drawn at one size, whatever the remote does next.
+  /// The covers from memory filled their lockups, as large as with focus and over their
+  /// captions, while the keyboard had the focus (Sasha, 2026-12-27). Whether a cover comes before
+  /// its cell is laid out is a race, lost in about one visit of ten: `TVPosterCoverTests` has the
+  /// test that always fails without the repair, this one walks the remote's path.
+  func testPostersAtRestAreOneSizeUnderTheSidebar() throws {
+    let app = launchSidebar(["-PIRATICSearchFixtureGridDelay", "0", "-PIRATICSearchFixtureCoverDelay", "0.1",
+                             "-PIRATICSearchFixtureAdded", "2", "-PIRATICSearchFixtureAddedVisit", "2"])
+    try openSearchFromHome(app)
+    Thread.sleep(forTimeInterval: 1.5)
+    leaveSearchForHome()
+    returnToSearch()
+    Thread.sleep(forTimeInterval: 2.5)
+    try assertPostersAtRest(app, "1-opened-again")
+
+    try goToPosters(app)
+    for _ in 0..<3 { press(.right, wait: 0.05); press(.left, wait: 0.05) }
+    Thread.sleep(forTimeInterval: 1)
+    try assertPostersAtRest(app, "2-quick-steps")
+    for _ in 0..<6 where focusedPoster(in: app) != nil { press(.left, wait: 0.5) }
+    Thread.sleep(forTimeInterval: 1)
+    try assertPostersAtRest(app, "3-keyboard")
+
+    try goToPosters(app)
+    press(.select, wait: 2)
+    XCTAssertFalse(app.collectionViews["piratic.page.search"].isHittable, "the title never opened")
+    press(.menu, wait: 2)
+    try assertPostersAtRest(app, "4-back-from-title")
+    for _ in 0..<6 where focusedPoster(in: app) != nil { press(.left, wait: 0.5) }
+    leaveSearchForHome()
+    returnToSearch()
+    Thread.sleep(forTimeInterval: 2)
+    try assertPostersAtRest(app, "5-back-from-home")
+  }
+
+  /// From the letters: Right meets the suggestions or the grid, by the row, and Down leads on.
+  private func goToPosters(_ app: XCUIApplication, line: UInt = #line) throws {
+    for _ in 0..<7 where focusedPoster(in: app) == nil { press(.right, wait: 0.3) }
+    for _ in 0..<3 where focusedPoster(in: app) == nil { press(.down, wait: 0.5) }
+    try shoot(app, name: "sidebar-to-posters")
+    XCTAssertNotNil(focusedPoster(in: app), "never reached the posters\n\(focusDescription(app))", line: line)
+  }
+
+  private func leaveSearchForHome() {
+    press(.left, wait: 1); press(.down, wait: 0.5); press(.select, wait: 1.5)
+  }
+
+  private func returnToSearch() {
+    press(.left, wait: 1); press(.up, 2, wait: 0.5); press(.select, wait: 0)
+  }
+
+  private func launchSidebar(_ extra: [String] = []) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICSearchFixture", "-PIRATICForceColorScheme", "dark",
+                            "-tvNavigationStyle", "sidebar", "-PIRATICInitialTab", "home",
+                            "-ForceGridKeyboard", "YES", "-UserPreferredKeyboardStyle", "2",
+                            "-featureFlag.gridKeyboardAlwaysVisible", "<true/>"] + extra
+    app.launch()
+    return app
+  }
+
+  private func openSearchFromHome(_ app: XCUIApplication) throws {
+    let home = app.collectionViews["piratic.page.home"]
+    XCTAssertTrue(home.waitForExistence(timeout: 20), "no Home")
+    let card = home.cells.matching(NSPredicate(format: "hasFocus == true")).firstMatch
+    // The menu open at launch closes by itself.
+    for _ in 0..<12 where !card.exists { Thread.sleep(forTimeInterval: 1) }
+    try shoot(app, name: "sidebar-0-home")
+    press(.left, wait: 1)
+    press(.up, 2, wait: 0.5)
+    try shoot(app, name: "sidebar-0-menu")
+    press(.select, wait: 0)
+    XCTAssertTrue(app.collectionViews["piratic.page.search"].waitForExistence(timeout: 5),
+                  "Search never opened\n\(focusDescription(app))")
+  }
+
+  /// Every cover without focus on screen leaves its focus room around the art (`TVPosterProbe`).
+  private func assertPostersAtRest(_ app: XCUIApplication, _ step: String, line: UInt = #line) throws {
+    try shoot(app, name: "sidebar-\(step)")
+    let report = (app.descendants(matching: .any)["piratic.poster.probe"].firstMatch.value as? String) ?? ""
+    let resting = report.split(separator: "\n").map { $0.split(separator: " ") }.filter { $0.last == "0" }
+    XCTAssertGreaterThan(resting.count, 4, "\(step): too few posters\n\(report)", line: line)
+    let large = resting.filter { (Int($0[2]) ?? 0) - (Int($0[1]) ?? 0) < 10 }
+    XCTAssertTrue(large.isEmpty, "\(step): \(large.count) covers at rest as large as with focus\n\(report)", line: line)
+  }
+
   // MARK: - Helpers
 
   /// The first chip of the filter row, the page's top row. Queried, not read off the element:

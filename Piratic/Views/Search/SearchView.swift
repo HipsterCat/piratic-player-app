@@ -1856,6 +1856,9 @@ final class TVSearchTabModel: ObservableObject {
     guard !started else { return }
     started = true
     TVSearchChrome.prewarm()
+    // The suggestion row's starters. Asked for once Search was open, they replaced the fixed
+    // ones under the viewer's eyes.
+    TitleSearch.shared.loadTrending()
     Task { await catalog.load() }
   }
 }
