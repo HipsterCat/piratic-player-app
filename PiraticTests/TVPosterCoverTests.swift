@@ -49,11 +49,11 @@ final class TVPosterCoverTests: XCTestCase {
   /// resets the probe deadline and the estimate stays (art 370 pt high where
   /// the recipe promised 384; CI, 2026-10-28).
   private func measuredRecipe(caption: TVPageCaption) async throws -> TVPageCellRecipe {
-    _ = TVPageCellMetrics.recipe(kind: .poster, artWidth: 256, caption: caption)
-    let deadline = Date().addingTimeInterval(1.5)
-    while !TVPageCellMetrics.isMeasured(kind: .poster, artWidth: 256, caption: caption),
-          Date() < deadline {
-      try await Task.sleep(nanoseconds: 50_000_000)
+    // Only the last width asked for is measured, and the app's own page behind the tests asks
+    // for its own at launch: ask again, no sooner than a measurement takes.
+    for _ in 0..<10 where !TVPageCellMetrics.isMeasured(kind: .poster, artWidth: 256, caption: caption) {
+      _ = TVPageCellMetrics.recipe(kind: .poster, artWidth: 256, caption: caption)
+      try await Task.sleep(nanoseconds: 500_000_000)
     }
     XCTAssertTrue(
       TVPageCellMetrics.isMeasured(kind: .poster, artWidth: 256, caption: caption),
@@ -110,10 +110,11 @@ final class TVPosterCoverTests: XCTestCase {
     for (kind, width) in [(TVPageCellKind.infoCard, CGFloat(417)), (.card, 543), (.card, 620), (.titleRow, 811)] {
       let estimate = TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: .always)
       XCTAssertFalse(TVPageCellMetrics.isMeasured(kind: kind, artWidth: width, caption: .always))
-      let deadline = Date().addingTimeInterval(3)
-      while !TVPageCellMetrics.isMeasured(kind: kind, artWidth: width, caption: .always), Date() < deadline {
-        try await Task.sleep(nanoseconds: 50_000_000)
+      for _ in 0..<10 where !TVPageCellMetrics.isMeasured(kind: kind, artWidth: width, caption: .always) {
+        _ = TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: .always)
+        try await Task.sleep(nanoseconds: 500_000_000)
       }
+      XCTAssertTrue(TVPageCellMetrics.isMeasured(kind: kind, artWidth: width, caption: .always))
       let measured = TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: .always)
       XCTAssertEqual(estimate.itemSize.width, measured.itemSize.width, accuracy: 4, "\(kind)")
       XCTAssertEqual(estimate.itemSize.height, measured.itemSize.height, accuracy: 4, "\(kind)")
