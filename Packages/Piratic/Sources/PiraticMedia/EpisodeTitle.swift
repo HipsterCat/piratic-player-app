@@ -24,6 +24,24 @@ public enum EpisodeTitle {
   /// With the episode's `number` known, a name that says that number as an ordinal is one
   /// too: «Первая серия», «1-я серия», "1st Episode", "Episode One" (`EpisodeOrdinal`).
   public static func isPlaceholder(_ title: String, number: Int? = nil) -> Bool {
+    // The title page's episode rail asks this of every name several times per update.
+    let asked = Asked(title: title, number: number)
+    if let known = answers.withLock({ $0[asked] }) { return known }
+    let answer = readsAsPlaceholder(title, number: number)
+    answers.withLock {
+      if $0.count >= 4096 { $0.removeAll(keepingCapacity: true) }
+      $0[asked] = answer
+    }
+    return answer
+  }
+
+  private struct Asked: Hashable {
+    let title: String
+    let number: Int?
+  }
+  private static let answers = Mutex<[Asked: Bool]>([:])
+
+  private static func readsAsPlaceholder(_ title: String, number: Int?) -> Bool {
     let folded = title.folding(options: [.caseInsensitive, .diacriticInsensitive,
                                          .widthInsensitive], locale: nil)
     let tokens = folded

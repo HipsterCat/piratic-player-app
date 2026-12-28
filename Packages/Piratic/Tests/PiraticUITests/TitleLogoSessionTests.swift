@@ -86,6 +86,30 @@ final class TitleLogoSessionTests: XCTestCase {
     watch.cancel()
   }
 
+  /// A slot built anew over a logo already decoded (an iPhone turned on a title page).
+  func testASlotThatOpensOnADecodedLogoAnnouncesNothing() {
+    let images = MockTitleLogoImages(hang: true)
+    images.cached = MockTitleLogoImages.pixel
+    let session = TitleLogoSession(start: .url(url), images: images)
+    XCTAssertEqual(session.mark, .logo)
+    XCTAssertNotNil(session.image)
+    var announced = 0
+    let watch = session.objectWillChange.sink { announced += 1 }
+    session.setResolution(.url(url))
+    XCTAssertEqual(announced, 0)
+    watch.cancel()
+  }
+
+  /// With nothing decoded the slot starts empty, and `setResolution` loads as before.
+  func testASlotThatOpensWithoutTheLogoStillLoadsIt() async throws {
+    let images = MockTitleLogoImages(hang: false)
+    let session = TitleLogoSession(start: .url(url), images: images)
+    XCTAssertEqual(session.mark, .empty)
+    session.setResolution(.url(url))
+    for _ in 0..<500 where session.mark != .logo { try await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertEqual(session.mark, .logo)
+  }
+
   func testImageTimeoutShowsTextThenWhenResolvedStillAdoptsLateLogo() {
     let session = TitleLogoSession(images: MockTitleLogoImages(hang: true))
     session.setResolution(.url(url))

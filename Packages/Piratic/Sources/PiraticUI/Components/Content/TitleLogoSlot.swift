@@ -61,7 +61,7 @@ public struct TitleLogoSlot<Title: View>: View {
     self.onMarkChange = onMarkChange
     self.onDeliveredLanguageChange = onDeliveredLanguageChange
     self.title = title
-    _session = StateObject(wrappedValue: TitleLogoSession(policy: policy))
+    _session = StateObject(wrappedValue: TitleLogoSession(policy: policy, start: resolution))
   }
 
   public init(
