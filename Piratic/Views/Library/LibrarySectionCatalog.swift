@@ -199,12 +199,19 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       return
     }
     store.invalidate(Self.rowsWatchingChanges)
+    repaintPlaces()
   }
 
   private func flushPendingWatchInvalidate() {
     guard pendingWatchInvalidate else { return }
     pendingWatchInvalidate = false
     store.invalidate(Self.rowsWatchingChanges)
+    repaintPlaces()
+  }
+
+  /// «Недосмотрено» on screen shows where each film was left: the cards are read again.
+  private func repaintPlaces() {
+    if section == .unwatched, isLoaded { publishCards() }
   }
 
   // MARK: - Section switching

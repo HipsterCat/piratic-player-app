@@ -53,6 +53,24 @@ final class ContentStoreRecordTests: XCTestCase {
     XCTAssertEqual(store.cards(.folder(2)).first?.year, 1999)
   }
 
+  /// «Недосмотрено»: a film shows how much is left before its page was ever opened.
+  func testAnUnfinishedFilmShowsItsPlace() throws {
+    let viewer = ViewerStateReaderMock()
+    let store = makeStore(viewer: viewer)
+    let film = MediaCard(id: 910_001, posterURL: "", title: "Film", video: 1, primaryAction: .play)
+    let series = MediaCard(id: 910_002, posterURL: "", title: "Series", isSeries: true, primaryAction: .play)
+    store.setItems([.card(film), .card(series)], for: .unfinishedSerials)
+    XCTAssertNil(store.cards(.unfinishedSerials).first?.progress, "no place known")
+
+    viewer.overlays[.title(910_001)] = ViewerOverlay(progress: WatchProgress(position: 3430, duration: 6814))
+    let card = try XCTUnwrap(store.cards(.unfinishedSerials).first)
+    XCTAssertEqual(try XCTUnwrap(card.progress), 3430.0 / 6814, accuracy: 0.001)
+    XCTAssertEqual(card.durationSeconds, 6814)
+    XCTAssertEqual(card.video, 1)
+    XCTAssertEqual(card.primaryAction, .play)
+    XCTAssertNil(store.cards(.unfinishedSerials).last?.progress)
+  }
+
   func testTheViewersStateIsLaidOverAtReadTime() {
     let viewer = ViewerStateReaderMock()
     let store = makeStore(viewer: viewer)

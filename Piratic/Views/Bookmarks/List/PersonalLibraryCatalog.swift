@@ -49,6 +49,17 @@ class PersonalLibraryCatalog: ObservableObject {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.assembleRows() }
       .store(in: &bag)
+    // «Недосмотрено» shows where each film was left: read again when a place changes (iCloud
+    // brings another device's) and when the player closes, not on its ticks.
+    NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
+      .map { _ in () }
+      .merge(with: PlaybackSession.shared.managerChanges.map { _ in () })
+      .debounce(for: .seconds(1), scheduler: RunLoop.main)
+      .sink { [weak self] in
+        guard let self, self.isLoaded, PlaybackSession.shared.currentManager == nil else { return }
+        self.assembleRows()
+      }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .bookmarkMembershipDidChange)
       .compactMap { BookmarkFolderToggle.change(from: $0) }
       .receive(on: RunLoop.main)
