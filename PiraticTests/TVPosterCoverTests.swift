@@ -86,6 +86,41 @@ final class TVPosterCoverTests: XCTestCase {
     return (cells, recipe)
   }
 
+  /// The picture handed over before the cell had its first layout pass: Search opened again builds
+  /// its grid while the page is still coming in, and covers from memory do not wait for it. The
+  /// lockup left no focus room, so such covers were drawn as large as with focus, over their
+  /// captions, until the remote had been on them (Sasha, 2026-12-27).
+  func testAPictureThatComesBeforeTheFirstLayoutLeavesTheFocusRoom() async throws {
+    let recipe = try await measuredRecipe(caption: .always)
+    let cell = TVPageLockupPosterCell(frame: CGRect(origin: CGPoint(x: 40, y: 100), size: recipe.itemSize))
+    cell.configure(card: MediaCard(id: 1, posterURL: "", title: "Wayne", year: 2019), recipe: recipe, caption: .always)
+    try await Task.sleep(nanoseconds: 100_000_000)
+    XCTAssertNotNil(cell.posterView.image)
+    XCTAssertEqual(cell.posterView.bounds.size, .zero, "laid out already: the test proves nothing")
+    window.addSubview(cell)
+    window.layoutIfNeeded()
+    let art = cell.posterView.imageView.bounds.size
+    XCTAssertEqual(art.width, recipe.artSize.width, accuracy: artWidthSlack)
+    XCTAssertEqual(art.height, recipe.artSize.height, accuracy: artWidthSlack)
+  }
+
+  /// A page is drawn before its cells are measured. Wide cards were estimated with no room to
+  /// grow, so people stood squashed in Search until the measurement, a fifth of a second later.
+  func testAWideCardStandsAtItsSizeBeforeItIsMeasured() async throws {
+    for (kind, width) in [(TVPageCellKind.infoCard, CGFloat(417)), (.card, 543), (.card, 620), (.titleRow, 811)] {
+      let estimate = TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: .always)
+      XCTAssertFalse(TVPageCellMetrics.isMeasured(kind: kind, artWidth: width, caption: .always))
+      let deadline = Date().addingTimeInterval(3)
+      while !TVPageCellMetrics.isMeasured(kind: kind, artWidth: width, caption: .always), Date() < deadline {
+        try await Task.sleep(nanoseconds: 50_000_000)
+      }
+      let measured = TVPageCellMetrics.recipe(kind: kind, artWidth: width, caption: .always)
+      XCTAssertEqual(estimate.itemSize.width, measured.itemSize.width, accuracy: 4, "\(kind)")
+      XCTAssertEqual(estimate.itemSize.height, measured.itemSize.height, accuracy: 4, "\(kind)")
+      XCTAssertEqual(estimate.artInsets.top, measured.artInsets.top, accuracy: 2, "\(kind)")
+    }
+  }
+
   /// With every caption there is: the footer is whatever it comes out as — a line, two, one
   /// that collapsed — and the art does not care.
   func testEveryCoverOfARowIsTheArtTheRecipePromised() async throws {

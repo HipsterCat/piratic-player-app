@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["В поиске постеры больше не застревают увеличенными, а страница не прыгает при открытии"],
+  "en": ["In Search, posters no longer get stuck enlarged and the page no longer jumps as it opens"]
+}

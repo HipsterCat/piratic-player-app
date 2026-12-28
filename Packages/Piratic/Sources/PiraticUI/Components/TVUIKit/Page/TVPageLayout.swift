@@ -953,11 +953,11 @@ public enum TVPageCellMetrics {
       recipe.captionHeight = captionHeight
       return recipe
     case .card:
-      return box(key, height: TVPageLayout.cardHeight)
+      return platter(key, height: TVPageLayout.cardHeight)
     case .titleRow:
-      return box(key, height: TVPageLayout.titleRowHeight)
+      return platter(key, height: TVPageLayout.titleRowHeight)
     case .infoCard:
-      return box(key, height: TVPageLayout.infoCardHeight)
+      return platter(key, height: TVPageLayout.infoCardHeight)
     case .chip:
       return box(key, height: TVPageLayout.chipHeight)
     case .person:
@@ -965,6 +965,19 @@ public enum TVPageCellMetrics {
     default:
       return box(key, height: (key.width / CardAspect.landscape.ratio).rounded())
     }
+  }
+
+  /// The room `TVCardView` leaves on each side for its focus, the same at every size
+  /// (`measureCard`, tvOS 27.3). Without it a page drew its wide cards squashed until they were
+  /// measured: the people in Search, a third lower for a moment.
+  private static let platterFocusRoom: CGFloat = 20
+
+  private static func platter(_ key: Key, height: CGFloat) -> TVPageCellRecipe {
+    let art = CGSize(width: key.width, height: height)
+    let room = platterFocusRoom
+    return TVPageCellRecipe(itemSize: CGSize(width: art.width + room * 2, height: art.height + room * 2),
+                            artInsets: NSDirectionalEdgeInsets(top: room, leading: room, bottom: room, trailing: room),
+                            belowItem: 0, artSize: art, posterContentSize: art)
   }
 
   private static func box(_ key: Key, height: CGFloat) -> TVPageCellRecipe {
@@ -1091,6 +1104,14 @@ public enum TVPageCellMetrics {
       probe.frame = CGRect(origin: .zero, size: envelope)
       // Same as the poster probe: the platter's resting frame is only known after layout.
       probe.layoutIfNeeded()
+      if probe.focusSizeIncrease == .zero {
+        // The first card of a launch leaves its focus room on the second pass only.
+        probe.setNeedsLayout()
+        probe.layoutIfNeeded()
+        envelope = probe.intrinsicContentSize
+        probe.frame.size = envelope
+        probe.layoutIfNeeded()
+      }
       landed = probe.contentView.frame
       guard landed.width > 1 else { break }
       let dw = art.width - landed.width
