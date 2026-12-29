@@ -692,7 +692,24 @@ final class TVSeasonTitleCell: UICollectionViewCell {
 final class TVSeasonTabCell: UICollectionViewListCell {
   static let reuseID = "TVSeasonTabCell"
   private var tab: TVSeasonTab?
-  private var font: UIFont = .preferredFont(forTextStyle: .headline)
+  private let label = UILabel()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    label.adjustsFontForContentSizeCategory = true
+    label.textAlignment = .center
+    label.isUserInteractionEnabled = false
+    label.isAccessibilityElement = false
+    label.translatesAutoresizingMaskIntoConstraints = false
+    contentView.addSubview(label)
+    NSLayoutConstraint.activate([
+      label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      label.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+      label.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
+    ])
+  }
+
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
   /// The label with its glyph as a character of the text, not a separate image view.
   /// Dated soon: «8 📅 29 дек 2026» — counter, calendar, short date (Sasha, 2026-11-14).
@@ -712,7 +729,8 @@ final class TVSeasonTabCell: UICollectionViewListCell {
 
   func configure(_ tab: TVSeasonTab, font: UIFont) {
     self.tab = tab
-    self.font = font
+    label.font = font
+    label.attributedText = Self.text(for: tab, font: font)
     accessibilityIdentifier = "piratic.season.tab.\(tab.label)"
     accessibilityLabel = tab.accessibilityLabel
     setNeedsUpdateConfiguration()
@@ -720,18 +738,12 @@ final class TVSeasonTabCell: UICollectionViewListCell {
 
   override func updateConfiguration(using state: UICellConfigurationState) {
     guard let tab else { return }
-    var content = UIListContentConfiguration.cell().updated(for: state)
-    content.attributedText = Self.text(for: tab, font: font)
-    content.textProperties.alignment = .center
-    content.textProperties.numberOfLines = 1
-    content.textProperties.adjustsFontForContentSizeCategory = true
-    content.directionalLayoutMargins = NSDirectionalEdgeInsets(
-      top: TVSeasonRailController.tabVerticalPadding, leading: 0,
-      bottom: TVSeasonRailController.tabVerticalPadding, trailing: 0)
-    if !tab.isAvailable, !state.isFocused {
-      content.textProperties.color = .secondaryLabel
-    }
-    contentConfiguration = content
+    // Keep one label throughout selection and focus changes. Replacing a list
+    // content configuration also replaces or reconfigures its label during the
+    // system’s focus animation.
+    let content = UIListContentConfiguration.cell().updated(for: state)
+    label.textColor = tab.isAvailable || state.isFocused || state.isSelected
+      ? content.textProperties.resolvedColor() : .secondaryLabel
 
     var background = UIBackgroundConfiguration.listCell().updated(for: state)
     background.cornerRadius = bounds.height / 2

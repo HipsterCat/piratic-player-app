@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["Номера сезонов остаются видимыми, а счётчик стоит сразу за названием раздела"],
+  "en": ["Season numbers stay visible and the count sits next to the section title"]
+}

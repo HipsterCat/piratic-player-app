@@ -1475,25 +1475,24 @@ final class TVPageDebugSectionBackground: UICollectionReusableView {
 
 /// A row's title that opens the row whole: a system button drawn as the title is. It takes
 /// focus only while its own row or itself has it, so Down goes from row to row past the titles.
-/// Within the row a chevron on a soft filled disc, as Apple's section titles have, says that Up leads here; its place is always
-/// kept, so nothing moves when it shows.
+/// The title, count and chevron share the same system focus plate.
 @MainActor
 final class TVPageTitleButton: UIButton {
   static let inset: CGFloat = 20
-  /// From the title's end to a count beside it.
-  static let chevronRoom: CGFloat = 72
 
-  var title = "" {
-    didSet { if title != oldValue { configuration?.title = title } }
-  }
+  private let heading = UILabel()
+  private let countLabel = TVPageCountLabel()
+  private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward.circle.fill"))
 
   var isReachable = false {
     didSet {
       guard isReachable != oldValue else { return }
-      guard window != nil else { return setNeedsUpdateConfiguration() }
-      UIView.transition(with: self, duration: 0.25, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-        self.setNeedsUpdateConfiguration()
-        self.updateConfiguration()
+      let update = { self.chevron.alpha = self.isReachable ? 1 : 0 }
+      if window != nil {
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction],
+                       animations: update)
+      } else {
+        update()
       }
     }
   }
@@ -1504,33 +1503,51 @@ final class TVPageTitleButton: UIButton {
     super.init(frame: .zero)
     var configuration = UIButton.Configuration.plain()
     configuration.cornerStyle = .capsule
-    configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: Self.inset, bottom: 8, trailing: 14)
-    configuration.titleLineBreakMode = .byTruncatingTail
-    configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-      var outgoing = incoming
-      outgoing.font = TVPageHeaderView.titleFont
-      return outgoing
-    }
-    configuration.image = UIImage(systemName: "chevron.forward.circle.fill")
-    configuration.imagePlacement = .trailing
-    configuration.imagePadding = 12
     self.configuration = configuration
+
+    heading.font = TVPageHeaderView.titleFont
+    heading.adjustsFontForContentSizeCategory = true
+    heading.lineBreakMode = .byTruncatingTail
+    // The button's configuration has no title of its own. Size it from the stack
+    // instead of letting its intrinsic width compress the visible heading to zero.
+    setContentHuggingPriority(.fittingSizeLevel, for: .horizontal)
+    heading.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+    countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+    chevron.setContentCompressionResistancePriority(.required, for: .horizontal)
+    chevron.alpha = 0
+
+    let content = UIStackView(arrangedSubviews: [heading, countLabel, chevron])
+    content.alignment = .center
+    content.spacing = 12
+    content.isUserInteractionEnabled = false
+    content.accessibilityElementsHidden = true
+    content.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(content)
+    let trailing = content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14)
+    trailing.priority = .defaultHigh
+    NSLayoutConstraint.activate([
+      content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.inset),
+      trailing,
+      content.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+      content.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8)
+    ])
     configurationUpdateHandler = { button in
       guard let button = button as? TVPageTitleButton else { return }
-      let isFocused = button.isFocused
-      let isReachable = button.isReachable
-      // On the focused plate the ink is the system's.
-      button.configuration?.baseForegroundColor = isFocused ? nil : .secondaryLabel
-      button.configuration?.preferredSymbolConfigurationForImage = Self.chevron(isFocused: isFocused, isShown: isReachable)
+      let ink: UIColor = button.isFocused ? .black : .secondaryLabel
+      button.heading.textColor = ink
+      button.countLabel.textColor = ink
+      button.countLabel.backgroundColor = button.isFocused
+        ? UIColor.black.withAlphaComponent(0.10) : TVPagePlatter.quietFill
+      button.chevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .large)
+        .applying(UIImage.SymbolConfiguration(hierarchicalColor: ink))
     }
   }
 
-  /// The symbol's own hierarchical rendering: a clear chevron on a faint disc of the same
-  /// colour (Sasha, 2026-12-26). The focused plate is white in either appearance.
-  private static func chevron(isFocused: Bool, isShown: Bool) -> UIImage.SymbolConfiguration {
-    let color: UIColor = isFocused ? .black : isShown ? .secondaryLabel : .clear
-    return UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .large)
-      .applying(UIImage.SymbolConfiguration(hierarchicalColor: color))
+  func configure(title: String, count: String?) {
+    heading.text = title
+    countLabel.text = count
+    countLabel.isHidden = count == nil
+    accessibilityLabel = count.map { "\(title), \($0)" } ?? title
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -1547,7 +1564,8 @@ final class TVPageHeaderView: UICollectionReusableView {
   private static let markSide: CGFloat = 48
   private let markView = UIImageView()
   private var mark: ServiceMark?
-  private(set) lazy var titles = UIStackView(arrangedSubviews: [markView, titleLabel, countLabel])
+  private let titlePlate = UIView()
+  private(set) lazy var titles = UIStackView(arrangedSubviews: [markView, titleLabel, countLabel, titlePlate])
   private let actionsStack = UIStackView()
   private var actionCells: [TVPageChipView] = []
   private var actionWidth: [NSLayoutConstraint] = []
@@ -1619,18 +1637,19 @@ final class TVPageHeaderView: UICollectionReusableView {
       stack.topAnchor.constraint(equalTo: topAnchor),
       stack.bottomAnchor.constraint(equalTo: bottomAnchor)
     ])
-    // Over the label, which keeps the place: the plate may stand out of the strip, and the
-    // row's height does not depend on it. Inside `titles`, so it rises over a lifted card too.
+    // The plate extends left of the text column and rises with the other header content.
     titleButton.translatesAutoresizingMaskIntoConstraints = false
     titleButton.isHidden = true
     titleButton.addAction(UIAction { [weak self] _ in self?.onTitleSelect?() }, for: .primaryActionTriggered)
-    titles.addSubview(titleButton)
+    titlePlate.isHidden = true
+    titlePlate.addSubview(titleButton)
     addLayoutGuide(rowGuide)
     rowGuide.isEnabled = false
     NSLayoutConstraint.activate([
-      titleButton.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor, constant: -TVPageTitleButton.inset),
-      titleButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
-      titleButton.trailingAnchor.constraint(lessThanOrEqualTo: actionsStack.leadingAnchor),
+      titleButton.leadingAnchor.constraint(equalTo: titlePlate.leadingAnchor, constant: -TVPageTitleButton.inset),
+      titleButton.trailingAnchor.constraint(equalTo: titlePlate.trailingAnchor),
+      titleButton.topAnchor.constraint(equalTo: titlePlate.topAnchor),
+      titleButton.bottomAnchor.constraint(equalTo: titlePlate.bottomAnchor),
       rowGuide.leadingAnchor.constraint(equalTo: leadingAnchor),
       rowGuide.trailingAnchor.constraint(equalTo: trailingAnchor),
       rowGuide.topAnchor.constraint(equalTo: titleButton.bottomAnchor),
@@ -1671,11 +1690,7 @@ final class TVPageHeaderView: UICollectionReusableView {
   static var titleFont: UIFont { font(.headline, weight: .semibold) }
 
   /// What a lifted card must clear, in `titles`' own coordinates: the words and the chevron.
-  var titleSpan: CGRect {
-    var span = titles.bounds
-    if opensWhole { span.size.width = max(span.width, titleButton.frame.maxX - span.minX) }
-    return span
-  }
+  var titleSpan: CGRect { titles.bounds }
 
   func configure(id: String, title: String, count: String?, actions: [TVPageChip] = [], opensWhole: Bool = false,
                  mark: ServiceMark? = nil) {
@@ -1686,15 +1701,13 @@ final class TVPageHeaderView: UICollectionReusableView {
       markView.isHidden = mark == nil
     }
     titleLabel.text = title
-    titleLabel.alpha = opensWhole ? 0 : 1
-    titleLabel.isAccessibilityElement = !opensWhole
+    titleLabel.isHidden = opensWhole
+    titlePlate.isHidden = !opensWhole
     titleButton.isHidden = !opensWhole
-    if opensWhole { titleButton.title = title }
+    if opensWhole { titleButton.configure(title: title, count: count) }
     titleButton.accessibilityIdentifier = "piratic.rowTitle.\(id)"
-    titles.setCustomSpacing(opensWhole ? TVPageTitleButton.chevronRoom : UIStackView.spacingUseDefault,
-                            after: titleLabel)
     countLabel.text = count
-    countLabel.isHidden = count == nil
+    countLabel.isHidden = opensWhole || count == nil
     accessibilityLabel = count.map { "\(title), \($0)" } ?? title
     rebuildActions(actions)
   }
