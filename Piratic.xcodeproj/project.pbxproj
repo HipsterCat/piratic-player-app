@@ -410,6 +410,7 @@
 		B9EE484200D154DB80A02861 /* MediaItemPhoneSections.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF6E6BDCEA07F1EFA2390B5 /* MediaItemPhoneSections.swift */; };
 		D8375D45BCA7DFC919051DB3 /* BookmarksCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C260F58A5B18FD41424F8994 /* BookmarksCatalog.swift */; };
 		5EE6DABF757DA9D160D43857 /* LocalBookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5E7B56E4A9718B73C05EECC /* LocalBookmarksView.swift */; };
+		A32FB9EA87234C44BFF2DD01 /* SavedTitlesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A32FB9EA87234C44BFF2DD00 /* SavedTitlesView.swift */; };
 		D8D29F53806ABADC3C354868 /* LiveTVModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = C57A04DF70CD075B1F88D41B /* LiveTVModule.swift */; };
 		D8EE8F9A873C4EA91EAB5369 /* TopShelfLinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9962BA5B8147899464EF977 /* TopShelfLinkTests.swift */; };
 		D9589C13E6BDFE524E10DCAF /* OpenSourceLicenses.swift in Sources */ = {isa = PBXBuildFile; fileRef = C04CBCB943A8D2074CBECEB2 /* OpenSourceLicenses.swift */; };
@@ -737,6 +738,7 @@
 		C251BAFAF054E7E51DCBA61A /* PlayerTrackSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerTrackSelectionTests.swift; sourceTree = "<group>"; };
 		C260F58A5B18FD41424F8994 /* BookmarksCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarksCatalog.swift; sourceTree = "<group>"; };
 		D5E7B56E4A9718B73C05EECC /* LocalBookmarksView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalBookmarksView.swift; sourceTree = "<group>"; };
+		A32FB9EA87234C44BFF2DD00 /* SavedTitlesView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SavedTitlesView.swift; sourceTree = "<group>"; };
 		C29A5FCDD16780A00D1D682F /* BookmarkModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkModel.swift; sourceTree = "<group>"; };
 		C2BF62127198C00370EF0B65 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C2C742565BDA95E9E1FD8127 /* VideoContentServiceImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoContentServiceImpl.swift; sourceTree = "<group>"; };
@@ -1758,6 +1760,7 @@
 				C02F42EF34A8D7A60F16108F /* BookmarksView.swift */,
 				C260F58A5B18FD41424F8994 /* BookmarksCatalog.swift */,
 				D5E7B56E4A9718B73C05EECC /* LocalBookmarksView.swift */,
+				A32FB9EA87234C44BFF2DD00 /* SavedTitlesView.swift */,
 				CDC3B607CD00A9DAB8D5F20F /* PersonalLibraryCatalog.swift */,
 				CA628EB2430BB3170A4BEB52 /* LibraryView.swift */,
 				C06F8153250BDCBCFBF187EE /* WatchlistView.swift */,
@@ -2714,6 +2717,7 @@
 				CE97EB7E0F90FF641A37A8E9 /* BookmarksView.swift in Sources */,
 				D8375D45BCA7DFC919051DB3 /* BookmarksCatalog.swift in Sources */,
 				5EE6DABF757DA9D160D43857 /* LocalBookmarksView.swift in Sources */,
+				A32FB9EA87234C44BFF2DD01 /* SavedTitlesView.swift in Sources */,
 				A0DF7897DDE817DAB8356ABE /* PersonalLibraryCatalog.swift in Sources */,
 				A5917DE66DB58BC11DEB9C7F /* LibraryView.swift in Sources */,
 				CF096B5F82959DEECAAEE958 /* WatchlistView.swift in Sources */,

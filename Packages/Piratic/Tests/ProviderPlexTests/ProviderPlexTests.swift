@@ -199,6 +199,29 @@ final class ProviderPlexTests: XCTestCase {
     XCTAssertEqual(places[1].title, "Breaking Bad")
   }
 
+  func testDiscoverWatchlistRejectsARepeatedPage() async throws {
+    let body = #"""
+    {"MediaContainer":{"size":1,"totalSize":2,"Metadata":[
+      {"ratingKey":"1","title":"Film","type":"movie","Guid":[{"id":"tmdb://550"}]}
+    ]}}
+    """#
+    StubProtocol.reset(answer: Data(body.utf8))
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubProtocol.self]
+    var client = plex
+    client.session = URLSession(configuration: configuration)
+
+    do {
+      _ = try await client.discoverWatchlist()
+      XCTFail("A repeated page must not replace a complete cached list.")
+    } catch let error as URLError {
+      XCTAssertEqual(error.code, .cannotParseResponse)
+    }
+    let queries = StubProtocol.requests.compactMap { URLComponents(string: $0)?.queryItems }
+    XCTAssertEqual(queries.compactMap { $0.first { $0.name == "X-Plex-Container-Start" }?.value }, ["0", "1"])
+    XCTAssertTrue(queries.allSatisfy { $0.contains(URLQueryItem(name: "includeGuids", value: "1")) })
+  }
+
   func testPlexMarks() {
     let marks = PlexServerClient.skipMarks(in: ["Marker": [
       ["type": "intro", "startTimeOffset": 1000, "endTimeOffset": 61_000],

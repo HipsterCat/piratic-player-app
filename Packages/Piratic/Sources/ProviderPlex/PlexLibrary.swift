@@ -314,3 +314,55 @@ extension PlexServerClient: MediaServerLibrary {
     ])
   }
 }
+
+extension PlexServerClient {
+  /// Discover Watchlist belongs to the Plex account, independent of any media server.
+  public static func watchlist(accountToken: String) async throws -> [MediaServerSavedTitle] {
+    let client = PlexServerClient(baseURL: URL(string: "https://discover.provider.plex.tv")!, token: accountToken)
+    return try await client.discoverWatchlist()
+  }
+
+  func discoverWatchlist() async throws -> [MediaServerSavedTitle] {
+    let pageSize = 100
+    var seen = Set<String>()
+    var saved: [MediaServerSavedTitle] = []
+    var start = 0
+    while start < 10_000 {
+      let query = [
+        URLQueryItem(name: "includeGuids", value: "1"),
+        URLQueryItem(name: "X-Plex-Container-Start", value: String(start)),
+        URLQueryItem(name: "X-Plex-Container-Size", value: String(pageSize)),
+      ]
+      let data = try await json("library/sections/watchlist/all", query: query)
+      guard !data.isEmpty else { throw URLError(.cannotParseResponse) }
+      let items = Self.dictionaries(data["Metadata"])
+      let ids = items.compactMap { Self.string($0["ratingKey"]) }
+      guard ids.count == items.count, ids.allSatisfy({ seen.insert($0).inserted }) else {
+        throw URLError(.cannotParseResponse)
+      }
+      saved += items.compactMap(Self.savedTitle)
+      start += items.count
+      if let total = Self.string(data["totalSize"]).flatMap(Int.init) {
+        if start >= total { return saved }
+      } else if items.count < pageSize {
+        return saved
+      }
+      guard !items.isEmpty else { throw URLError(.cannotParseResponse) }
+    }
+    throw URLError(.dataLengthExceedsMaximum)
+  }
+
+  static func savedTitle(_ item: [String: Any]) -> MediaServerSavedTitle? {
+    guard let id = string(item["ratingKey"]), let title = string(item["title"]),
+          let type = string(item["type"]), type == "movie" || type == "show" else { return nil }
+    let poster = string(item["thumb"]).flatMap { raw -> URL? in
+      guard let parts = URLComponents(string: raw), parts.scheme == "https", parts.host != nil,
+            parts.user == nil, parts.password == nil,
+            parts.queryItems?.contains(where: { $0.name.caseInsensitiveCompare("X-Plex-Token") == .orderedSame }) != true
+      else { return nil }
+      return parts.url
+    }
+    return MediaServerSavedTitle(id: id, title: title, year: string(item["year"]).flatMap(Int.init),
+                                 isSeries: type == "show", keys: catalogueKeys(item), poster: poster)
+  }
+}

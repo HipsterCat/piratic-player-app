@@ -307,6 +307,8 @@ struct MacNavigationHistoryButtons: View {
       return ("SidebarCatalogAll".localized, "square.grid.2x2")
     case .localBookmarks:
       return ("Bookmarks".localized, "bookmark")
+    case .savedTitles(let source):
+      return (source.title, source.systemImage)
     case .history:
       return ("History".localized, "clock.arrow.circlepath")
     case .continueWatching:

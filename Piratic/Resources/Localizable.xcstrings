@@ -17724,6 +17724,22 @@
         }
       }
     },
+    "Library_JellyfinFavorites" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jellyfin Favorites"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Избранное · Jellyfin"
+          }
+        }
+      }
+    },
     "Library_NoBookmarksMessage" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17754,6 +17770,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В закладках нет ничего под эти фильтры."
+          }
+        }
+      }
+    },
+    "Library_PlexWatchlist" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plex Watchlist"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смотреть позже · Plex"
+          }
+        }
+      }
+    },
+    "Library_SavedTitlesDisconnected" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect this source in Settings to see your saved titles."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключите источник в настройках, чтобы увидеть сохранённое."
+          }
+        }
+      }
+    },
+    "Library_SavedTitlesEmpty" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No saved movies or shows can be opened here yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь пока нет сохранённых фильмов и сериалов, которые можно открыть."
+          }
+        }
+      }
+    },
+    "Library_SavedTitlesLoadFailed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your saved titles could not be loaded."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить сохранённое."
           }
         }
       }

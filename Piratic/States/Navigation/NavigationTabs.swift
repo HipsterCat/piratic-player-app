@@ -31,6 +31,7 @@ enum NavigationTabs: Hashable {
   /// A service's own page: Кинопаб, soap4.me, MyAnimeList…
   case service(ServicePage)
   case bookmarks
+  case savedTitles(SavedTitlesSource)
   /// A bookmark folder pinned as its own sidebar tab (macOS).
   case bookmark(Int)
   case settings

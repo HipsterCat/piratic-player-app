@@ -79,6 +79,7 @@ struct LibraryShellView: View {
     // Section switches are cheap when the cache is warm — `activate` paints from the
     // store first and only refetches past the TTL.
     .task(id: model.selection) {
+      if case .savedTitles = model.selection { return }
       await catalog.activate(model.selection)
     }
 #if os(tvOS)
@@ -96,6 +97,7 @@ struct LibraryShellView: View {
     // end invalidates the watching rows (`LibrarySectionCatalog.rowsWatchingChanges`).
     .onChange(of: navigationState.path(for: .library).wrappedValue.isEmpty) { _, atRoot in
       guard atRoot else { return }
+      if case .savedTitles = model.selection { return }
       Task { await catalog.activate(model.selection) }
     }
     // Only Recently Watched has anything to arrange, so the View menu's items only
@@ -211,7 +213,7 @@ struct LibraryShellView: View {
       }
       .buttonStyle(.plain)
 
-      ForEach(LibrarySection.trailingFixed, id: \.self) { section in
+      ForEach(SavedTitlesSource.connected.map(LibrarySection.savedTitles) + LibrarySection.trailingFixed, id: \.self) { section in
         row(for: section)
           .tag(section)
       }
@@ -295,7 +297,9 @@ struct LibraryShellView: View {
 
   @ViewBuilder
   private var detail: some View {
-    if model.selection == .downloads {
+    if case .savedTitles(let source) = model.selection {
+      SavedTitlesView(source: source).id(source)
+    } else if model.selection == .downloads {
       // Downloads brings its own stack and its own route list — local files, not a
       // card grid, so it does not go through `LibrarySectionCatalog`. That inner stack
       // is still scoped to this pane (unchanged) — nothing downloads pushes today is

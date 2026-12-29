@@ -23,6 +23,7 @@ enum LibrarySection: Hashable, Codable {
   case allBookmarks
   case history
   case downloads
+  case savedTitles(SavedTitlesSource)
   case folder(Int)
 
   /// The device's own bookmarks as a «Закладки» row beside the account's folders: only when
@@ -57,6 +58,7 @@ enum LibrarySection: Hashable, Codable {
     case .allBookmarks: return "bookmark.fill"
     case .history: return "clock.fill"
     case .downloads: return "arrow.down.to.line"
+    case .savedTitles(let source): return source.systemImage
     case .folder: return nil
     }
   }
@@ -70,6 +72,7 @@ enum LibrarySection: Hashable, Codable {
     case .allBookmarks: return "Library_AllBookmarks".localized
     case .history: return "History".localized
     case .downloads: return "Downloaded".localized
+    case .savedTitles(let source): return source.title
     case .folder: return nil
     }
   }
@@ -79,7 +82,7 @@ enum LibrarySection: Hashable, Codable {
   var hidesCardBookmarkSymbol: Bool {
     switch self {
     case .watchlist, .allBookmarks, .folder: return true
-    case .unwatched, .history, .downloads: return false
+    case .unwatched, .history, .downloads, .savedTitles: return false
     }
   }
 
@@ -87,7 +90,7 @@ enum LibrarySection: Hashable, Codable {
   var listsStills: Bool {
     switch self {
     case .unwatched, .history: return true
-    case .watchlist, .allBookmarks, .folder, .downloads: return false
+    case .watchlist, .allBookmarks, .folder, .downloads, .savedTitles: return false
     }
   }
 
@@ -99,7 +102,7 @@ enum LibrarySection: Hashable, Codable {
     case .unwatched: return .unfinishedSerials
     case .allBookmarks: return .allBookmarks
     case .history: return .history
-    case .downloads, .localBookmarks: return nil
+    case .downloads, .localBookmarks, .savedTitles: return nil
     case .folder(let id): return .folder(id)
     }
   }
@@ -110,12 +113,13 @@ enum LibrarySection: Hashable, Codable {
     switch self {
     case .localBookmarks: return false
     case .history, .folder, .allBookmarks: return true
-    case .watchlist, .unwatched, .downloads: return false
+    case .watchlist, .unwatched, .downloads, .savedTitles: return false
     }
   }
 
   var usesCardGrid: Bool {
-    self != .downloads
+    if case .savedTitles = self { return false }
+    return self != .downloads
   }
 
   // MARK: - Persistence
@@ -129,6 +133,7 @@ enum LibrarySection: Hashable, Codable {
     case .allBookmarks: return "allBookmarks"
     case .history: return "history"
     case .downloads: return "downloads"
+    case .savedTitles(let source): return "savedTitles:\(source.rawValue)"
     case .folder(let id): return "folder:\(id)"
     }
   }
@@ -190,7 +195,7 @@ struct LibraryPaneEmpty: Equatable {
       return LibraryPaneEmpty(titleKey: "Library_EmptyFolder",
                               systemImage: symbol,
                               messageKey: "Library_EmptyFolderMessage")
-    case .downloads:
+    case .downloads, .savedTitles:
       return nil
     }
   }

@@ -99,6 +99,19 @@ final class ProviderJellyfinTests: XCTestCase {
     XCTAssertEqual(page.marks, [.init(kind: .intro, start: 5, end: 20), .init(kind: .credits, start: 110, end: 120)])
   }
 
+  func testFavoritesLoadsBothPagesForTheSelectedUser() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [FavoritesStub.self]
+    var client = jellyfin
+    client.session = URLSession(configuration: configuration)
+
+    let favorites = try await client.favorites()
+
+    XCTAssertEqual(favorites.map(\.id), ["movie", "show"])
+    XCTAssertEqual(favorites.map(\.isSeries), [false, true])
+    XCTAssertEqual(favorites.map(\.keys), [["tmdb:550"], ["tmdb:550"]])
+  }
+
   func testJellyfinPlaces() throws {
     let resumable = try items(#"""
     {"Items":[{"Id":"f","Type":"Movie","Name":"Fight Club","ProductionYear":1999,"RunTimeTicks":12000000000,
@@ -147,4 +160,35 @@ final class ProviderJellyfinTests: XCTestCase {
     XCTAssertEqual(JellyfinClient.ClientError.playback("NotAllowed").fault, .noStream)
     XCTAssertEqual(JellyfinClient.ClientError.notJellyfin.fault, .other)
   }
+}
+
+private final class FavoritesStub: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+  override func startLoading() {
+    guard let url = request.url,
+          let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+          query.contains(URLQueryItem(name: "Filters", value: "IsFavorite")),
+          query.contains(URLQueryItem(name: "userId", value: "user")) else {
+      client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+      return
+    }
+    let body: String
+    switch query.first(where: { $0.name == "StartIndex" })?.value {
+    case "0":
+      body = #"{"TotalRecordCount":2,"Items":[{"Id":"movie","Type":"Movie","Name":"Movie","ProviderIds":{"Tmdb":"550"}}]}"#
+    case "1":
+      body = #"{"TotalRecordCount":2,"Items":[{"Id":"show","Type":"Series","Name":"Show","ProviderIds":{"Tmdb":"550"}}]}"#
+    default:
+      client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+      return
+    }
+    guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(body.utf8))
+    client?.urlProtocolDidFinishLoading(self)
+  }
+
+  override func stopLoading() {}
 }

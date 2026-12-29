@@ -121,6 +121,8 @@ struct RouteDestination: View {
       ))
     case .localBookmarks:
       LocalBookmarksView()
+    case .savedTitles(let source):
+      SavedTitlesView(source: source)
     case .watchlist:
       WatchlistView(embedded: true)
     case .calendar:

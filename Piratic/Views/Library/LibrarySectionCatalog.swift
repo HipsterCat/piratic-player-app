@@ -82,7 +82,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     switch section {
     case .allBookmarks: return true
     case .folder(let id): return LocalBookmarkHome.holds(id)
-    case .watchlist, .unwatched, .history, .downloads: return false
+    case .watchlist, .unwatched, .history, .downloads, .savedTitles: return false
     }
   }
   /// Кинопаб's part of the section is on hand, whatever the filter leaves of it.
@@ -387,7 +387,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     case .folder, .allBookmarks:
       return isLocal ? [.recentlyAdded, .title, .year]
         : [.recentlyAdded, .title, .year, .kinopoiskRating, .imdbRating]
-    case .watchlist, .unwatched, .history, .downloads:
+    case .watchlist, .unwatched, .history, .downloads, .savedTitles:
       return [.recentlyAdded, .title]
     }
   }
@@ -398,7 +398,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   var filterKinds: [CatalogKind] {
     switch section {
     case .folder, .allBookmarks: return isLocal ? [.movies, .series] : CatalogKind.allCases
-    case .watchlist, .unwatched, .history, .downloads: return [.movies, .series]
+    case .watchlist, .unwatched, .history, .downloads, .savedTitles: return [.movies, .series]
     }
   }
   /// A card keeps its first country's name only, so a country pick would miss
@@ -634,7 +634,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     case .history:
       let data = try await service.fetchHistory(page: page, perPage: historyPerPage)
       return PageResult(cards: HistoryView.cards(from: data.history), pagination: data.pagination)
-    case .downloads, .localBookmarks:
+    case .downloads, .localBookmarks, .savedTitles:
       // Both are on the device: `DownloadsView` and `loadLocal` own them.
       return PageResult(cards: [], pagination: nil)
     case .folder(let id):

@@ -247,13 +247,17 @@ final class ServerContinue {
 
   /// The place's ids as the worker names them, the surest first.
   nonisolated static func queries(for place: MediaServerPlace) -> [String] {
+    queries(keys: place.keys, isSeries: place.isSeries)
+  }
+
+  nonisolated static func queries(keys: [String], isSeries: Bool) -> [String] {
     ["imdb:", "tmdb:", "tvdb:"].flatMap { catalogue in
-      place.keys.filter { $0.hasPrefix(catalogue) }.compactMap { key in
+      keys.filter { $0.hasPrefix(catalogue) }.compactMap { key in
         let value = key.dropFirst(catalogue.count)
         switch catalogue {
-        case "tmdb:": return "tmdb:\(place.isSeries ? "tv" : "movie")/\(value)"
+        case "tmdb:": return "tmdb:\(isSeries ? "tv" : "movie")/\(value)"
         // TheTVDB numbers films apart from series, and the worker holds the series'.
-        case "tvdb:": return place.isSeries ? key : nil
+        case "tvdb:": return isSeries ? key : nil
         default: return key
         }
       }
@@ -261,8 +265,12 @@ final class ServerContinue {
   }
 
   nonisolated static func title(of place: MediaServerPlace, in found: [String: CatalogTitle]) -> Title {
-    let queries = queries(for: place)
-    let kind = place.isSeries ? "tv/" : "movie/"
+    title(keys: place.keys, isSeries: place.isSeries, in: found)
+  }
+
+  nonisolated static func title(keys: [String], isSeries: Bool, in found: [String: CatalogTitle]) -> Title {
+    let queries = queries(keys: keys, isSeries: isSeries)
+    let kind = isSeries ? "tv/" : "movie/"
     let match = queries.lazy.compactMap { found[$0] }.first { $0.ids["tmdb"]?.hasPrefix(kind) ?? true }
     let own = queries.first { $0.hasPrefix("tmdb:") }.map { String($0.dropFirst(5)) }
     return Title(tmdb: match?.ids["tmdb"] ?? own, kinopubIDs: match?.kinopubIDs ?? [],

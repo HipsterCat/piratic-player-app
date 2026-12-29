@@ -128,6 +128,7 @@ final class NavigationState {
   var collectionsRoutes: [Route] = []
   var tvRoutes: [Route] = []
   var libraryRoutes: [Route] = []
+  private var savedTitlesRoutes: [SavedTitlesSource: [Route]] = [:]
   var watchlistRoutes: [Route] = []
   var recentlyWatchedRoutes: [Route] = []
   var bookmarksRoutes: [Route] = []
@@ -152,6 +153,11 @@ final class NavigationState {
   subscript(shelf shelf: SidebarShelf) -> [Route] {
     get { shelfRoutes[shelf] ?? [] }
     set { shelfRoutes[shelf] = newValue }
+  }
+
+  subscript(savedTitles source: SavedTitlesSource) -> [Route] {
+    get { savedTitlesRoutes[source] ?? [] }
+    set { savedTitlesRoutes[source] = newValue }
   }
 
   subscript(service service: ServicePage) -> [Route] {
@@ -268,6 +274,7 @@ final class NavigationState {
     collectionsRoutes = []
     tvRoutes = []
     libraryRoutes = []
+    savedTitlesRoutes = [:]
     watchlistRoutes = []
     recentlyWatchedRoutes = []
     bookmarksRoutes = []
@@ -457,6 +464,7 @@ final class NavigationState {
     case .watchlist: \.watchlistRoutes
     case .recentlyWatched: \.recentlyWatchedRoutes
     case .bookmarks, .bookmark: \.bookmarksRoutes
+    case .savedTitles(let source): \.[savedTitles: source]
     case .downloads: \.downloadsRoutes
     case .continueWatching, .continueWatchingKind: \.continueWatchingRoutes
     case .genres: \.genresRoutes
@@ -478,7 +486,7 @@ final class NavigationState {
     let paths = [searchRoutes, mainRoutes, catalogRoutes, moviesRoutes, seriesRoutes,
                  collectionsRoutes, tvRoutes, libraryRoutes,
                  watchlistRoutes, recentlyWatchedRoutes, bookmarksRoutes, downloadsRoutes]
-      + Array(serviceRoutes.values) + Array(parkedRoutes.values)
+      + Array(serviceRoutes.values) + Array(savedTitlesRoutes.values) + Array(parkedRoutes.values)
     return paths.reduce(into: Set<String>()) { $0.formUnion(Route.backdropKeys(in: $1)) }
   }
 #endif
@@ -554,7 +562,10 @@ final class NavigationState {
     } + serviceRoutes.keys.map { service -> ReferenceWritableKeyPath<NavigationState, [Route]> in
       \.[service: service]
     }
-    for keyPath in stacks {
+    let savedStacks = savedTitlesRoutes.keys.map { source -> ReferenceWritableKeyPath<NavigationState, [Route]> in
+      \.[savedTitles: source]
+    }
+    for keyPath in stacks + savedStacks {
       guard let first = self[keyPath: keyPath].firstIndex(where: \.isPlayerRoute) else { continue }
       self[keyPath: keyPath] = Array(self[keyPath: keyPath][..<first])
     }

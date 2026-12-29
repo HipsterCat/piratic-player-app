@@ -144,6 +144,10 @@ struct LibraryView: View {
         }
         .placeSeparator(hidden: lastPlace == .downloads)
       }
+      ForEach(SavedTitlesSource.connected) { source in
+        placeRow(title: source.title, systemImage: source.systemImage, count: nil, route: .savedTitles(source))
+          .placeSeparator(hidden: lastPlace == .savedTitles(source))
+      }
       if folders.count > 1 {
         placeRow(title: "BookmarkCollections".localized, systemImage: "square.stack",
                  count: "\(folders.count)", route: .bookmarkFolders(folders))
@@ -164,11 +168,12 @@ struct LibraryView: View {
     .frame(height: placesHeight ?? 1)
   }
 
-  private enum PlaceKind { case history, downloads, collections }
+  private enum PlaceKind: Equatable { case history, downloads, collections, savedTitles(SavedTitlesSource) }
 
   /// The bottom row: the one without a separator under it.
   private var lastPlace: PlaceKind {
     if folders.count > 1 { return .collections }
+    if let source = SavedTitlesSource.connected.last { return .savedTitles(source) }
     return FeatureFlags.downloadsEnabled ? .downloads : .history
   }
 

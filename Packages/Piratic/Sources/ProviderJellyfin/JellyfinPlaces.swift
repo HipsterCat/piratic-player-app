@@ -6,7 +6,8 @@ import Foundation
 extension JellyfinClient {
   struct PlacePage: Decodable {
     let items: [PlaceItem]
-    private enum CodingKeys: String, CodingKey { case items = "Items" }
+    let total: Int?
+    private enum CodingKeys: String, CodingKey { case items = "Items", total = "TotalRecordCount" }
   }
 
   struct PlaceItem: Decodable {
@@ -57,6 +58,51 @@ extension JellyfinClient {
     guard !series.isEmpty else { return found }
     let titles = try await page(["Items"], [URLQueryItem(name: "Ids", value: series.sorted().joined(separator: ","))])
     return Self.adding(titles: titles, to: found)
+  }
+
+  public func favorites() async throws -> [MediaServerSavedTitle] {
+    guard let userID, !userID.isEmpty else { throw URLError(.userAuthenticationRequired) }
+    let pageSize = 100
+    var path = product == .emby ? ["Users", userID, "Items"] : ["Items"]
+    var start = 0
+    var seen = Set<String>()
+    var saved: [MediaServerSavedTitle] = []
+    while start < 10_000 {
+      let query = [
+        URLQueryItem(name: "userId", value: userID),
+        URLQueryItem(name: "Recursive", value: "true"),
+        URLQueryItem(name: "IncludeItemTypes", value: "Movie,Series"),
+        URLQueryItem(name: "Filters", value: "IsFavorite"),
+        URLQueryItem(name: "Fields", value: "ProviderIds"),
+        URLQueryItem(name: "EnableImages", value: "false"),
+        URLQueryItem(name: "EnableTotalRecordCount", value: "true"),
+        URLQueryItem(name: "StartIndex", value: String(start)),
+        URLQueryItem(name: "Limit", value: String(pageSize)),
+      ]
+      let page: PlacePage
+      do {
+        page = try await get(path, query: query)
+      } catch ClientError.http(404) where path == ["Items"] && start == 0 {
+        path = ["Users", userID, "Items"]
+        page = try await get(path, query: query)
+      }
+      guard page.items.allSatisfy({ seen.insert($0.id).inserted }) else {
+        throw URLError(.cannotParseResponse)
+      }
+      saved += page.items.compactMap { item in
+        guard let name = item.name, item.type == "Movie" || item.type == "Series" else { return nil }
+        return MediaServerSavedTitle(id: item.id, title: name, year: item.year,
+                                     isSeries: item.type == "Series", keys: Self.keys(item))
+      }
+      start += page.items.count
+      if let total = page.total {
+        if start >= total { return saved }
+      } else if page.items.count < pageSize {
+        return saved
+      }
+      guard !page.items.isEmpty else { throw URLError(.cannotParseResponse) }
+    }
+    throw URLError(.dataLengthExceedsMaximum)
   }
 
   private func startedItems() async throws -> [PlaceItem] {

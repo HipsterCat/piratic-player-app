@@ -120,9 +120,10 @@ final class LibraryModel: ObservableObject {
   /// Every row the Apple TV sidebar draws: Подписки, Продолжить, the bookmark folders,
   /// История at the bottom.
   var sections: [LibrarySection] {
-    if isGuest { return Self.guestSections }
+    let saved = SavedTitlesSource.connected.map(LibrarySection.savedTitles)
+    if isGuest { return Self.guestSections + saved }
     return LibrarySection.leadingFixed.filter { $0 != .allBookmarks } + bookmarkRows
-      + LibrarySection.trailingFixed
+      + saved + LibrarySection.trailingFixed
   }
 
   private var bookmarkRows: [LibrarySection] {
@@ -144,7 +145,7 @@ final class LibraryModel: ObservableObject {
     switch section {
     case .allBookmarks, .localBookmarks: return localBookmarkCount
     case .folder(let id): return LocalBookmarkHome.folder(in: folders)?.id == id ? localBookmarkCount : 0
-    case .watchlist, .unwatched, .history, .downloads: return 0
+    case .watchlist, .unwatched, .history, .downloads, .savedTitles: return 0
     }
   }
 
@@ -182,7 +183,7 @@ final class LibraryModel: ObservableObject {
       return NewEpisodesCount.shared.known.flatMap { $0 > 0 ? "\($0)" : nil }
     case .unwatched:
       return WatchingListCache.shared.unfinishedTotal.flatMap { $0 > 0 ? "\($0)" : nil }
-    case .history, .downloads:
+    case .history, .downloads, .savedTitles:
       return nil
     }
   }
@@ -201,7 +202,7 @@ final class LibraryModel: ObservableObject {
     case .allBookmarks:
       let total = folders.compactMap { Int($0.count) }.reduce(localBookmarkCount, +)
       return total > 0 ? "\(total)" : (cards.isEmpty ? nil : "\(cards.count)")
-    case .unwatched, .history, .downloads:
+    case .unwatched, .history, .downloads, .savedTitles:
       return cards.isEmpty ? nil : "\(cards.count)"
     }
   }

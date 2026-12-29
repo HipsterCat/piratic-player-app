@@ -64,6 +64,7 @@ enum Route: Hashable {
   case guestCollections(String)
   /// This device's own bookmarks, pushed from the guest Library.
   case localBookmarks
+  case savedTitles(SavedTitlesSource)
   /// Continue Watching past the row's cap, same ranking, its own page.
   case continueWatching
   /// The Library's «Недосмотрено» (iPhone): kino.pub's unfinished series and films, with
@@ -209,6 +210,9 @@ enum Route: Hashable {
       hasher.combine(hub)
     case .localBookmarks:
       hasher.combine(28)
+    case .savedTitles(let source):
+      hasher.combine(36)
+      hasher.combine(source)
     case .kinopubCatalog:
       hasher.combine(34)
     case .serviceGenre(let genre):
@@ -302,6 +306,8 @@ enum Route: Hashable {
     case (.homePlace(let a), .homePlace(let b)):
       return a == b
     case (.guestCollections(let a), .guestCollections(let b)):
+      return a == b
+    case (.savedTitles(let a), .savedTitles(let b)):
       return a == b
     case (.watchlist, .watchlist):
       return true

@@ -55,3 +55,22 @@ public struct MediaServerIndex: Codable, Equatable, Sendable {
     ids.keys.lazy.compactMap { items[$0] }.first ?? []
   }
 }
+
+/// A film or series listed in a viewer's Watchlist or favourites.
+public struct MediaServerSavedTitle: Sendable {
+  public let id: String
+  public let title: String
+  public let year: Int?
+  public let isSeries: Bool
+  public let keys: [String]
+  public let poster: URL?
+
+  public init(id: String, title: String, year: Int?, isSeries: Bool, keys: [String], poster: URL? = nil) {
+    self.id = id
+    self.title = title
+    self.year = year
+    self.isSeries = isSeries
+    self.keys = keys
+    self.poster = poster
+  }
+}

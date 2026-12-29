@@ -20,6 +20,7 @@ enum RowKey: Hashable, Codable {
   case history
   /// Every bookmark folder's titles, combined. One cache row so switching back to
   /// *All bookmarks* paints from the store like a single folder does.
+  case savedTitles(String)
   case allBookmarks
   case folder(Int)
   /// Home's "Collections" preview row — a handful of curated collection covers.
@@ -34,7 +35,7 @@ enum RowKey: Hashable, Codable {
   var isPersonal: Bool {
     switch self {
     case .homeSection(let id): return id == HomeCatalog.topBookmarksRowID
-    case .shortcut, .collections: return false
+    case .shortcut, .collections, .savedTitles: return false
     case .continueWatching, .history, .watchlist, .unfinishedSerials, .folder, .allBookmarks: return true
     }
   }
@@ -45,6 +46,7 @@ enum RowKey: Hashable, Codable {
     case watch
     case catalog
     case bookmarks
+    case savedTitles
   }
 
   var family: Family {
@@ -52,6 +54,7 @@ enum RowKey: Hashable, Codable {
     case .continueWatching, .history, .watchlist, .unfinishedSerials: return .watch
     case .shortcut, .collections, .homeSection: return .catalog
     case .folder, .allBookmarks: return .bookmarks
+    case .savedTitles: return .savedTitles
     }
   }
 
@@ -61,7 +64,7 @@ enum RowKey: Hashable, Codable {
   var ttl: TimeInterval {
     switch self {
     case .continueWatching, .history: return 60
-    case .watchlist, .unfinishedSerials: return 120
+    case .watchlist, .unfinishedSerials, .savedTitles: return 120
     // TMDB's weekly trending moves slowly, and each refresh is nine kino.pub detail
     // requests (`HomeCatalog.fetchTrendingHeroItems`).
     // A kind page's hero is the same: a chart, then a kino.pub request a title.

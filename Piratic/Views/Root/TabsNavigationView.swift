@@ -387,7 +387,7 @@ struct TabsNavigationView: View {
   /// Search and Settings are not places to come back to.
   static func storageKey(for tab: NavigationTabs) -> String? {
     switch tab {
-    case .search, .settings: nil
+    case .search, .settings, .savedTitles: nil
     case .bookmark(let id): "bookmark:\(id)"
     case .home: "home"
     case .catalog: "catalog"
@@ -867,6 +867,11 @@ struct TabsNavigationView: View {
           .tag(NavigationTabs.bookmarks)
           .sidebarReselect(.bookmarks, using: sidebarReselect)
       }
+      ForEach(SavedTitlesSource.connected) { source in
+        Label(source.title, systemImage: source.systemImage)
+          .tag(NavigationTabs.savedTitles(source))
+          .sidebarReselect(.savedTitles(source), using: sidebarReselect)
+      }
       ForEach(places.filter { !leading.contains($0) }) { macLibraryRow($0) }
     } header: {
       macLibraryHeader
@@ -987,6 +992,7 @@ struct TabsNavigationView: View {
       return (info?.sidebarTitle ?? "Bundles".localized, info?.symbol ?? "rectangle.3.group")
     case .recentlyWatched: return ("History".localized, "clock.arrow.circlepath")
     case .downloads: return ("Downloaded".localized, "arrow.down.circle")
+    case .savedTitles(let source): return (source.title, source.systemImage)
     case .bookmark(let id):
       return (sidebarFolders.first(where: { $0.id == id })?.title ?? "Bookmarks".localized, "bookmark")
     default: return ("Home".localized, HomeGlyph.outline)
@@ -1085,6 +1091,10 @@ struct TabsNavigationView: View {
       GuestCollectionsView(subcategory: id)
     case .downloads:
       DownloadsView()
+    case .savedTitles(let source):
+      RouteStack(tab: .savedTitles(source)) {
+        SavedTitlesView(source: source)
+      }
     case .bookmarks where !hasSource:
       RouteStack(tab: .bookmarks) {
         LocalBookmarksView()
@@ -1422,6 +1432,15 @@ struct TabsNavigationView: View {
   @TabContentBuilder<NavigationTabs>
   private var padMineSection: some TabContent<NavigationTabs> {
     TabSection("TabLibrary".localized) {
+      ForEach(SavedTitlesSource.connected) { source in
+        Tab(source.title, systemImage: source.systemImage, value: NavigationTabs.savedTitles(source)) {
+          RouteStack(tab: .savedTitles(source)) {
+            SavedTitlesView(source: source)
+          }
+        }
+        .customizationID("tab.savedTitles.\(source.id)")
+        .defaultVisibility(.hidden, for: .tabBar)
+      }
       ForEach(Self.padMinePlaces) { place in
         Tab(value: place.tab) {
           padPlaceContent(place)
@@ -4016,6 +4035,11 @@ private struct GuestLibraryView: View {
     List {
       NavigationLink(value: Route.localBookmarks) {
         Label("Bookmarks".localized, systemImage: "bookmark")
+      }
+      ForEach(SavedTitlesSource.connected) { source in
+        NavigationLink(value: Route.savedTitles(source)) {
+          Label(source.title, systemImage: source.systemImage)
+        }
       }
       NavigationLink(value: Route.history) {
         Label("History".localized, systemImage: SidebarPlace.history.systemImage)

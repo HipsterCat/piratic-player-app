@@ -231,3 +231,25 @@ or not kino.pub is connected. The servers and our worker are asked, kino.pub nev
   what it said last (Caches: titles and ids, no address or token).
 - Hiding a card or marking it watched takes it off here until it is played on the server again. The
   server is not told of a hidden card; of a watched mark, as under «Place and marks».
+
+## Saved films and series
+
+Plex Discover stores the signed-in account's Watchlist. Read
+`discover.provider.plex.tv/library/sections/watchlist/all?includeGuids=1` with the account
+token in the header. `MediaContainer.Metadata` has `ratingKey`, `type`, `title`, `year`,
+`thumb` and `Guid[].id`. `size` describes the page and `totalSize` is the total when present.
+Plozz uses the `X-Plex-Container-Start` and `X-Plex-Container-Size` query parameters.
+Rivulet reads the default result without them. We use the query parameters to request
+subsequent pages when the response indicates more titles.
+[Plex Watchlist](https://support.plex.tv/articles/universal-watchlist/).
+
+Jellyfin stores favourites within a server user. Read `Items` with `userId`,
+`Filters=IsFavorite`, `Recursive=true`, `IncludeItemTypes=Movie,Series`,
+`Fields=ProviderIds`, `StartIndex`, `Limit` and `EnableTotalRecordCount=true`.
+The envelope is `Items` and `TotalRecordCount`. Each item has `Id`, `Type`, `Name`,
+`ProductionYear` and `ProviderIds`. The same request uses `Users/{user}/Items` on servers
+that require the older user-scoped route. [Jellyfin API](https://api.jellyfin.org/).
+
+The Library shows each list under its source. Resolve titles with the catalogue IDs
+used for Continue Watching and open the existing title page. The detail route needs a catalogue match or a TMDB id. Plex artwork URLs are public HTTPS and Jellyfin
+cards use the catalogue's artwork.
