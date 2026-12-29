@@ -52,7 +52,7 @@ struct TitleWindowRequest: Codable, Hashable {
   static func == (lhs: Self, rhs: Self) -> Bool { lhs.itemID == rhs.itemID }
   func hash(into hasher: inout Hasher) { hasher.combine(itemID) }
 
-  var route: Route { knownItem.map(Route.details) ?? .detailsById(itemID) }
+  var route: Route { knownItem.map { .details($0) } ?? .detailsById(itemID) }
 }
 
 @MainActor

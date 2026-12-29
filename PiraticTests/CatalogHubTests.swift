@@ -121,7 +121,12 @@ final class CatalogHubTests: XCTestCase {
     for isGuest in [false, true] {
       let card = try XCTUnwrap(HomeCatalog.listEntries(titles, images: images, isGuest: isGuest).first?.card)
       let route = CatalogHubModel(hub: hub, isGuest: isGuest).route(for: card)
-      guard case .detailsById(let id, let openingCard) = route else { return XCTFail("Expected the selected card") }
+      let tapped = route.withMediaZoomSource("list-row")
+      guard case .detailsById(let id, let openingCard, let source) = tapped else {
+        return XCTFail("Expected the selected card")
+      }
+      XCTAssertEqual(source, "list-row")
+      XCTAssertNotEqual(tapped, route.withMediaZoomSource("shelf-poster"))
       XCTAssertEqual(openingCard, card)
       let model = MediaItemModel(mediaItemId: id, openingCard: openingCard,
                                  itemsService: VideoContentServiceMock(),

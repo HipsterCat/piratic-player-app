@@ -268,9 +268,9 @@ struct MacNavigationHistoryButtons: View {
     guard let top = location.path.last else { return place }
     let history = navigationState.macHistory
     switch top {
-    case .details(let item):
+    case .details(let item, _):
       return (item.displayTitle, item.isSeries ? "tv" : "film")
-    case .detailsById(let id, _), .detailsFromBanner(let id, _, _):
+    case .detailsById(let id, _, _), .detailsFromBanner(let id, _, _):
       return (history.title(for: id) ?? place.title, "film")
     case .person(let person):
       return (person.name, "person")

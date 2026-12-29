@@ -269,7 +269,7 @@ public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>:
           }
         } else {
           ForEach(items, id: \.id) { item in
-            NavigationLink(value: navigationLinkProvider(item)) {
+            MediaZoomLink(value: navigationLinkProvider(item), itemID: item.id) {
               MediaCardView(card: card(item),
                             caption: Self.cardCaption)
                 .onAppear {
@@ -282,11 +282,6 @@ public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>:
 #else
             .buttonStyle(MediaCardButtonStyle())
 #endif
-            // The card the title page grows out of and shrinks back into, as on Home's
-            // shelves (`media-{id}`). Without it the system zoom has nothing to match and
-            // falls back to a see-through page from the middle of the screen and back
-            // («›» of a Home shelf, genres, filters; Sasha's recording, 2026-12-14).
-            .mediaZoomSource(id: "media-\(item.id)")
             .modifier(MediaCardContextMenuModifier(
               isEnabled: contextMenuProvider != nil,
               entriesProvider: { contextMenuProvider?(item) ?? [] },
@@ -319,7 +314,7 @@ public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>:
         } else {
           ForEach(items, id: \.id) { item in
             let card = rowCard(item)
-            NavigationLink(value: navigationLinkProvider(item)) {
+            MediaZoomLink(value: navigationLinkProvider(item), itemID: item.id) {
               CatalogMediaRow(card: card)
                 .onAppear { onLoadMoreContent(item) }
             }
@@ -329,7 +324,6 @@ public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>:
 #else
             .buttonStyle(.plain)
 #endif
-            .mediaZoomSource(id: "media-\(item.id)")
             .modifier(MediaCardContextMenuModifier(
               isEnabled: contextMenuProvider != nil,
               entriesProvider: { contextMenuProvider?(item) ?? [] },

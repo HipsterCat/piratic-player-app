@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "vision"],
+  "ru": ["При открытии страницы фильма или сериала зум начинается с выбранной карточки или строки"],
+  "en": ["The title page zooms in from the card or list row you tapped"]
+}

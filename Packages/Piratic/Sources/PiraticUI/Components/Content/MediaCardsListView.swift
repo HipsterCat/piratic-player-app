@@ -236,9 +236,6 @@ public struct MediaCardsListView: View {
       ForEach(cards) { card in
         cardCell(card)
           .onAppear { onLoadMoreContent(card) }
-          // Same source id as Home shelves (`media-{id}`) so a stack with
-          // `RouteStack(…, zoom: true)` can morph into the title page on iPhone/iPad.
-          .mediaZoomSource(id: "media-\(card.itemID)")
 #if os(tvOS)
           .focused($focusedItemID, equals: card.id)
 #endif
@@ -261,7 +258,7 @@ public struct MediaCardsListView: View {
   private func rows(of cards: [MediaCard]) -> some View {
     LazyVStack(alignment: .leading, spacing: 0) {
       ForEach(cards) { card in
-        NavigationLink(value: navigationLinkProvider(card)) {
+        MediaZoomLink(value: navigationLinkProvider(card), itemID: card.itemID) {
           CatalogMediaRow(card: card)
         }
 #if os(tvOS)
@@ -271,7 +268,6 @@ public struct MediaCardsListView: View {
         .buttonStyle(.plain)
 #endif
         .onAppear { onLoadMoreContent(card) }
-        .mediaZoomSource(id: "media-\(card.itemID)")
         .modifier(MediaCardContextMenuModifier(
           isEnabled: contextMenuProvider != nil,
           entriesProvider: { contextMenuProvider?(card) ?? [] },
@@ -301,6 +297,7 @@ public struct MediaCardsListView: View {
       } label: {
         MediaCardView(card: card, caption: Self.cardCaption)
       }
+      .mediaZoomSource(id: "media-\(card.itemID)")
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
@@ -313,19 +310,21 @@ public struct MediaCardsListView: View {
         detail: navigationLinkProvider(card),
         onPlay: { onPlay(card) }
       )
+      .mediaZoomSource(id: "media-\(card.itemID)")
     } else if card.opensPlayerOnSelect, let onPlay {
       Button {
         onPlay(card)
       } label: {
         MediaCardView(card: card, caption: Self.cardCaption)
       }
+      .mediaZoomSource(id: "media-\(card.itemID)")
 #if os(tvOS)
       .buttonStyle(.borderless)
 #else
       .buttonStyle(MediaCardButtonStyle())
 #endif
     } else {
-      NavigationLink(value: navigationLinkProvider(card)) {
+      MediaZoomLink(value: navigationLinkProvider(card), itemID: card.itemID) {
         MediaCardView(card: card, caption: Self.cardCaption)
       }
 #if os(tvOS)

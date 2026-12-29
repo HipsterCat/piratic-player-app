@@ -289,14 +289,12 @@ struct LibraryView: View {
                                count: metrics.columns),
                 spacing: metrics.gutter) {
         ForEach(bookmarks.cards) { card in
-          NavigationLink(value: LocalBookmarkHome.route(for: card.itemID) ?? Route.detailsById(card.itemID)) {
+          MediaZoomLink(value: LocalBookmarkHome.route(for: card.itemID) ?? Route.detailsById(card.itemID),
+                        itemID: card.itemID) {
             MediaCardView(card: card, caption: .always)
               .onAppear { bookmarks.loadMoreContent(after: card) }
           }
           .buttonStyle(MediaCardButtonStyle())
-          // The poster the title page grows from and shrinks back into, as on every
-          // other card surface (`media-{id}`, `ZoomSourceRegistry`).
-          .mediaZoomSource(id: "media-\(card.itemID)")
           .modifier(MediaCardContextMenuModifier(
             isEnabled: true,
             entriesProvider: { contextEntries(card) },

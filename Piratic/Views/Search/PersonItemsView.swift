@@ -390,7 +390,7 @@ struct PersonItemsView: View {
         expansion: $showsComing,
         navigationLinkProvider: { card in
           PersonFilmography.externalItem(for: card, credits: personMetadata.credits)
-            .map(Route.details) ?? Route.detailsById(card.itemID)
+            .map { Route.details($0) } ?? Route.detailsById(card.itemID)
         },
         contextMenuProvider: { timelineMenuEntries($0) }
       )
@@ -438,8 +438,8 @@ struct PersonItemsView: View {
   private func timelineCell(_ card: MediaCard, listRow: Bool = false) -> some View {
     let kinopubItem = catalog.items.first { $0.id == card.itemID }
     if let kinopubItem {
-      NavigationLink(value: linkProvider.link(for: kinopubItem)) {
-        timelineLabel(card, listRow: listRow, zoomID: kinopubItem.id)
+      MediaZoomLink(value: linkProvider.link(for: kinopubItem), itemID: kinopubItem.id) {
+        timelineLabel(card, listRow: listRow)
           .onAppear {
             if !showsFeaturedWhole { catalog.loadMoreContent(after: kinopubItem) }
           }
@@ -448,16 +448,16 @@ struct PersonItemsView: View {
       .modifier(timelineMenu(card))
     } else if card.id > 0 {
       // On kino.pub by its TMDB id, not on a loaded listing page: its page opens by id.
-      NavigationLink(value: Route.detailsById(card.itemID)) {
-        timelineLabel(card, listRow: listRow, zoomID: card.itemID)
+      MediaZoomLink(value: Route.detailsById(card.itemID), itemID: card.itemID) {
+        timelineLabel(card, listRow: listRow)
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
       .modifier(timelineMenu(card))
     } else if let external = PersonFilmography.externalItem(for: card, credits: personMetadata.credits) {
       // Not on kino.pub: its page from TMDB, Play is «Где смотреть».
-      NavigationLink(value: Route.details(external)) {
-        timelineLabel(card, listRow: listRow, zoomID: external.id)
+      MediaZoomLink(value: Route.details(external), itemID: external.id) {
+        timelineLabel(card, listRow: listRow)
           .onAppear { loadMoreNearEnd(card) }
       }
       .modifier(TimelineCardButtonStyle(listRow: listRow))
@@ -486,16 +486,10 @@ struct PersonItemsView: View {
     catalog.loadMoreContent(after: last)
   }
 
-  /// `zoomID`: the title the card opens, so its page zooms out of this card and back into
-  /// it (`Route.zoomSourceID`). Without a source the zoom fell back to the whole page
-  /// («Starting a zoom transition from a nil view»), which jerked on a swipe back.
   @ViewBuilder
-  private func timelineLabel(_ card: MediaCard, listRow: Bool, zoomID: Int? = nil) -> some View {
+  private func timelineLabel(_ card: MediaCard, listRow: Bool) -> some View {
     if listRow {
       CatalogMediaRow(card: card)
-    } else if let zoomID {
-      MediaCardView(card: card, caption: .always)
-        .mediaZoomSource(id: "media-\(zoomID)")
     } else {
       MediaCardView(card: card, caption: .always)
     }

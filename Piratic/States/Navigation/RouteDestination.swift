@@ -45,9 +45,9 @@ struct RouteDestination: View {
   @ViewBuilder
   private var destination: some View {
     switch route {
-    case .details(let item):
+    case .details(let item, _):
       detailsView(for: item.id, knownItem: item)
-    case .detailsById(let id, let card):
+    case .detailsById(let id, let card, _):
       detailsView(for: id, openingCard: card)
     case .detailsFromBanner(let id, let artwork, let item):
       detailsView(for: id, knownItem: item, openingBackdropURLs: artwork, bannerItemID: id)
@@ -376,7 +376,8 @@ private struct ZoomDestinationModifier: ViewModifier {
     if case .detailsFromBanner = route {
       _sourceID = State(initialValue: HeroFlight.shared.zoomSourceID)
     } else {
-      _sourceID = State(initialValue: route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
+      _sourceID = State(initialValue: route.explicitZoomSource
+        ?? route.zoomSourceID.flatMap(ZoomSourceRegistry.source(for:)))
     }
   }
 #endif
@@ -423,13 +424,28 @@ private struct MacPlayerRouteGuard: View {
 }
 #endif
 
-extension Route {
+extension Route: MediaZoomDestination {
+  func withMediaZoomSource(_ sourceID: String) -> Route {
+    switch self {
+    case .details(let item, _): .details(item, zoomSource: sourceID)
+    case .detailsById(let id, let card, _): .detailsById(id, card: card, zoomSource: sourceID)
+    default: self
+    }
+  }
+
+  var explicitZoomSource: String? {
+    switch self {
+    case .details(_, let source), .detailsById(_, _, let source): source
+    default: nil
+    }
+  }
+
   /// Stable zoom source id shared with `matchedTransitionSource` on cards.
   var zoomSourceID: String? {
     switch self {
-    case .details(let item):
+    case .details(let item, _):
       return "media-\(item.id)"
-    case .detailsById(let id, _):
+    case .detailsById(let id, _, _):
       return "media-\(id)"
     case .detailsFromBanner:
       // Grows out of the banner, not a card — see `Route.detailsFromBanner`.
@@ -466,8 +482,8 @@ final class MediaItemModelCache {
   nonisolated static func itemIDs(in routes: [Route]) -> Set<Int> {
     Set(routes.compactMap { route -> Int? in
       switch route {
-      case .details(let item): item.id
-      case .detailsById(let id, _), .detailsFromBanner(let id, _, _): id
+      case .details(let item, _): item.id
+      case .detailsById(let id, _, _), .detailsFromBanner(let id, _, _): id
       default: nil
       }
     })

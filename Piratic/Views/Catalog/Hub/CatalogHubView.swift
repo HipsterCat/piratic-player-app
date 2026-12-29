@@ -350,7 +350,6 @@ struct CatalogHubView: View {
         ForEach(model.cards) { card in
           link(card) {
             MediaCardView(card: card, caption: .always)
-              .mediaZoomSource(id: "media-\(card.itemID)")
           }
           .buttonStyle(MediaCardButtonStyle())
         }
@@ -358,8 +357,8 @@ struct CatalogHubView: View {
     }
   }
 
-  private func link(_ card: MediaCard, @ViewBuilder label: () -> some View) -> some View {
-    NavigationLink(value: model.route(for: card), label: label)
+  private func link(_ card: MediaCard, @ViewBuilder label: @escaping () -> some View) -> some View {
+    MediaZoomLink(value: model.route(for: card), itemID: card.itemID, label: label)
       .onAppear { model.loadMore(after: card) }
       .modifier(MediaCardContextMenuModifier(isEnabled: true, entriesProvider: { menuEntries(for: card) },
                                              previewCard: card, previewSurface: .shelf))

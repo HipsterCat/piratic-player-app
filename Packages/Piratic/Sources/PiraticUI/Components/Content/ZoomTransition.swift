@@ -24,9 +24,16 @@ public struct MediaZoomSourceModifier: ViewModifier {
   /// both the system picks either — the page grew out of, and shrank into, the other
   /// shelf's card or one off screen. The pressed card's id wins (`ZoomSourceRegistry`).
   @State private var scope = UUID()
+  private let sourceScope: UUID?
 
   public init(id: String) {
     self.id = id
+    sourceScope = nil
+  }
+
+  fileprivate init(id: String, scope: UUID) {
+    self.id = id
+    sourceScope = scope
   }
 
   public func body(content: Content) -> some View {
@@ -36,7 +43,7 @@ public struct MediaZoomSourceModifier: ViewModifier {
     // stays iPhone/iPad only.
 #if os(iOS) || os(visionOS)
     if let namespace {
-      let scoped = ZoomSourceRegistry.scopedID(id, scope)
+      let scoped = ZoomSourceRegistry.scopedID(id, sourceScope ?? scope)
       content
         .environment(\.zoomSourcePressed, ZoomSourcePress(scoped: scoped, base: id))
         .matchedTransitionSource(id: scoped, in: namespace)
@@ -55,6 +62,45 @@ public struct MediaZoomSourceModifier: ViewModifier {
     }
 #else
     content
+#endif
+  }
+}
+
+/// A navigation value that can carry the exact source view through a typed stack.
+public protocol MediaZoomDestination: Hashable {
+  func withMediaZoomSource(_ sourceID: String) -> Self
+}
+
+/// Keeps the source with the navigation value, including when a title appears more
+/// than once or an imported bookmark opens a title under a different ID.
+public struct MediaZoomLink<Label: View>: View {
+  let value: any Hashable
+  let itemID: Int
+  @ViewBuilder let label: () -> Label
+
+#if os(iOS) || os(visionOS)
+  @Environment(\.zoomTransitionNamespace) private var namespace
+  @State private var scope = UUID()
+#endif
+
+  public init(value: any Hashable, itemID: Int, @ViewBuilder label: @escaping () -> Label) {
+    self.value = value
+    self.itemID = itemID
+    self.label = label
+  }
+
+  public var body: some View {
+#if os(iOS) || os(visionOS)
+    if namespace != nil, let destination = value as? any MediaZoomDestination {
+      let base = "media-\(itemID)"
+      let sourceID = ZoomSourceRegistry.scopedID(base, scope)
+      NavigationLink(value: destination.withMediaZoomSource(sourceID), label: label)
+        .modifier(MediaZoomSourceModifier(id: base, scope: scope))
+    } else {
+      NavigationLink(value: value, label: label)
+    }
+#else
+    NavigationLink(value: value, label: label)
 #endif
   }
 }
