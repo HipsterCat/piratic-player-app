@@ -741,6 +741,8 @@ private struct DownloadEntryRow: View {
             if let mark = activity.meta.qualityMark { MediaBadgeImages([mark]) }
             DownloadActivityStatus(activity: activity)
           }
+          .font(.caption)
+          .foregroundStyle(.secondary)
           DownloadElsewhereButton(activity: activity)
         }
       } else {

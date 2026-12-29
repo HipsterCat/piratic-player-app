@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "vision"],
+  "ru": ["Значок качества видео при ошибке загрузки теперь того же размера, что и у скачанного видео"],
+  "en": ["Video quality badges are now the same size on failed and completed downloads"]
+}
