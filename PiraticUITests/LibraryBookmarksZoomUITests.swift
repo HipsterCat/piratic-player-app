@@ -50,7 +50,7 @@ final class LibraryBookmarksZoomUITests: XCTestCase {
 
   @MainActor func testBookmarkPosterOpensTitleAndBackReturns() {
     let app = XCUIApplication()
-    app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES",
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-PIRATICLibraryFixture", "YES",
                             "-PIRATICInitialTab", "library",
                             "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
     app.launch()
@@ -59,10 +59,11 @@ final class LibraryBookmarksZoomUITests: XCTestCase {
     XCTAssertTrue(heading.waitForExistence(timeout: 20), "no All Bookmarks on the Library page")
     let poster = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Guardians'")).firstMatch
     XCTAssertTrue(poster.waitForExistence(timeout: 10), "no poster in the bookmarks grid")
-    sleep(2)
-    poster.tap()
+    app.swipeUp(velocity: .slow)
+    // Send a touch to the artwork itself, which is the zoom source.
+    poster.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
 
-    XCTAssertTrue(heading.waitForNonExistence(timeout: 5), "the title page did not open")
+    XCTAssertTrue(app.buttons["piratic.hero.play"].waitForExistence(timeout: 10), "the title page did not open")
     sleep(3)
     let back = app.navigationBars.buttons.element(boundBy: 0)
     if back.exists && back.isHittable {
