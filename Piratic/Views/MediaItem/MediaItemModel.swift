@@ -482,8 +482,14 @@ final class MediaItemModel: PlaybackTitle {
     set {
       let oldValue = hero.externalMetadata
       var metadata = newValue
-      if let openingFacts, newValue.tmdbId == nil || newValue.tmdbId == openingFacts.tmdbId {
+      if let openingFacts, openingFacts.tmdbId == nil || newValue.tmdbId == nil || newValue.tmdbId == openingFacts.tmdbId {
         metadata.merge(openingFacts)
+        if !metadata.usesEpisodeGroupSeasons, !openingFacts.seasonSummaries.isEmpty {
+          let known = Set(metadata.seasonSummaries.map(\.seasonNumber))
+          metadata.seasonSummaries += openingFacts.seasonSummaries.filter { !known.contains($0.seasonNumber) }
+          metadata.seasonSummaries.sort { $0.seasonNumber < $1.seasonNumber }
+          metadata.numberOfSeasons = max(metadata.numberOfSeasons ?? 0, metadata.seasonSummaries.count)
+        }
       }
       hero.externalMetadata = handTexts.over(metadata)
       noteExternalMetadataChanged(from: oldValue)
@@ -1235,7 +1241,16 @@ final class MediaItemModel: PlaybackTitle {
     self.external = external
     self.usesTitleCard = FeatureFlags.titleCardMetadata && external == nil
     resolver.resolve(for: self)
-    if let openingFacts { hero.externalMetadata = openingFacts }
+    if let openingFacts {
+      hero.externalMetadata = openingFacts
+      if !openingFacts.seasonSummaries.isEmpty {
+        externalSeasons = ExternalTitle.seasons(openingFacts.seasonSummaries)
+      }
+      if let episodes = openingCard?.listFacts?.values.featuredEpisodes, !episodes.isEmpty {
+        officialEpisodes = episodes
+        seasonsFromFacts = Set(episodes.map(\.seasonNumber))
+      }
+    }
     switch libraryState.userVote(itemId: mediaItemId) {
     case true: myVote = .up
     case false: myVote = .down
@@ -1274,6 +1289,7 @@ final class MediaItemModel: PlaybackTitle {
         .savedWatch(forId: external.itemID, season: nil, episode: nil)?.isFinished == true
       isInWatchlist = external.isSeries && LocalFollowStore.shared.contains(external.itemID)
     }
+    if !officialEpisodes.isEmpty { applyEpisodeGridLabels(officialEpisodes) }
     showKnownBookmarks()
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
@@ -1889,7 +1905,7 @@ final class MediaItemModel: PlaybackTitle {
     metadata.tmdbRating = card.scores.tmdb
     metadata.tmdbVotes = card.scores.tmdbVotes
     metadata.overview = facts.overview
-    metadata.ageRating = facts.russianAge.map { "\($0)+" } ?? facts.americanAge
+    metadata.ageRating = facts.ageRating ?? facts.russianAge.map { "\($0)+" } ?? facts.americanAge
     metadata.productionCountries = facts.countryCodes
     metadata.genres = card.genres
     metadata.runtime = facts.runtimeMinutes
@@ -1897,6 +1913,7 @@ final class MediaItemModel: PlaybackTitle {
       metadata.status = facts.seriesStatus
       metadata.firstAirDate = facts.releaseDate
       metadata.lastAirDate = facts.lastAirDate
+      metadata.seasonSummaries = facts.seasonSummaries
       metadata.numberOfSeasons = facts.seasons
       metadata.numberOfEpisodes = facts.episodes
     } else {
@@ -2848,7 +2865,7 @@ final class MediaItemModel: PlaybackTitle {
     meta.nextEpisode = answer.nextEpisode()
     externalMetadata = meta
     refreshingFrom = meta
-    if external != nil { externalSeasons = ExternalTitle.seasons(seasons) }
+    if external != nil { externalSeasons = ExternalTitle.seasons(externalMetadata.seasonSummaries) }
   }
 
   /// Seasons of `officialEpisodes` that are `TitlePageFacts`' copy: the answer replaces them
@@ -3703,11 +3720,11 @@ final class MediaItemModel: PlaybackTitle {
                              genres: ExternalTitle.genres(meta),
                              scores: ExternalTitle.CardScores(mediaItem))
     if handTexts.over(item) != mediaItem { mediaItem = item }
+    externalMetadata = withConcertRatings(meta)
     if external.isSeries {
-      let seasons = ExternalTitle.seasons(meta.seasonSummaries)
+      let seasons = ExternalTitle.seasons(externalMetadata.seasonSummaries)
       if seasons != externalSeasons { externalSeasons = seasons }
     }
-    externalMetadata = withConcertRatings(meta)
   }
 
   private func loadWatchOffers(_ meta: TitleMetadata, generation: Int) async {

@@ -1551,8 +1551,15 @@ struct MediaItemView: View {
   /// Real seasons, or — under `FeatureFlags.fakeSeasonsOnMovies` — a fabricated one for
   /// titles that have none. **Temporary diagnostic, delete with the flag.**
   private var seasonsForDisplay: [Season]? {
-    if let real = itemModel.hero.mediaItem.seasons, !real.isEmpty { return real }
-    if let external = itemModel.seasons.externalSeasons { return external }
+    let known = itemModel.seasons.externalSeasons
+    if let real = itemModel.hero.mediaItem.seasons, !real.isEmpty {
+      guard !itemModel.isExternal, let known,
+            let last = real.map({ $0.titleSeasonNumber ?? $0.number }).max() else { return real }
+      // A notification can already know the next numbered season while the provider's
+      // title payload still has just the preceding ones.
+      return real + known.filter { $0.number > last }
+    }
+    if let known { return known }
     guard FeatureFlags.fakeSeasonsOnMovies, itemModel.hero.itemLoaded else { return nil }
     return Self.probeSeason(for: itemModel.hero.mediaItem).map { [$0] }
   }

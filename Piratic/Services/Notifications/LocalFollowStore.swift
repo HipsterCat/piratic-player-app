@@ -282,6 +282,7 @@ enum LocalFollowCheck {
        Date().timeIntervalSince(last) < interval { return }
     running = true
     defer { running = false }
+    await SubscriptionCalendar.shared.prepare(client: AppContext.shared.metadataService.catalogTitles)
     defaults.set(Date(), forKey: lastRunKey)
     var grown = 0
     for follow in follows {
@@ -292,17 +293,18 @@ enum LocalFollowCheck {
 
   /// A series just followed: where it stands now, so its next episode is the first news.
   static func seed(_ follow: LocalFollow) async {
-    guard baselines[follow.itemID] == nil, let aired = await lastAired(follow) else { return }
+    guard baselines[follow.itemID] == nil, let aired = await latest(follow)?.metadata.lastEpisode else { return }
     baselines[follow.itemID] = [aired.seasonNumber, aired.episodeNumber]
   }
 
   /// Compares TMDB's last aired episode with the baseline; tells about what is beyond it.
   /// Returns whether the series grew.
   private static func check(_ follow: LocalFollow) async -> Bool {
-    guard let aired = await lastAired(follow) else { return false }
-    let now = [aired.seasonNumber, aired.episodeNumber]
+    guard let latest = await latest(follow) else { return false }
+    let aired = latest.episode
     guard var before = baselines[follow.itemID], before.count == 2 else {
-      baselines[follow.itemID] = now
+      let last = latest.metadata.lastEpisode
+      baselines[follow.itemID] = [last?.seasonNumber ?? 0, last?.episodeNumber ?? 0]
       return false
     }
 #if DEBUG
@@ -311,23 +313,38 @@ enum LocalFollowCheck {
     }
 #endif
     guard (aired.seasonNumber, aired.episodeNumber) > (before[0], before[1]) else { return false }
-    // Moved on whatever comes of telling: the same episode is not news twice.
-    baselines[follow.itemID] = now
     guard NewEpisodesNotifier.isEnabled,
-          await NotificationPermission.shared.allowsDelivery() else { return true }
-    await NewEpisodesNotifier.shared.announceLocal(follow, after: (before[0], before[1]), through: aired)
+          await NotificationPermission.shared.allowsDelivery() else {
+      if let last = latest.metadata.lastEpisode {
+        baselines[follow.itemID] = [last.seasonNumber, last.episodeNumber]
+      }
+      return false
+    }
+    guard let confirmed = await NewEpisodesNotifier.shared.announceLocal(
+      follow, after: (before[0], before[1]), through: aired, metadata: latest.metadata
+    ) else { return false }
+    baselines[follow.itemID] = [confirmed.seasonNumber, confirmed.episodeNumber]
     return true
   }
 
-  /// TMDB's last episode out, or its next one when that day has come already (TMDB moves
-  /// `last_episode_to_air` along some hours late). Nil when TMDB did not answer.
-  private static func lastAired(_ follow: LocalFollow) async -> EpisodeRef? {
+  /// The TVmaze instant can confirm TMDB's next episode before TMDB moves its last
+  /// episode forward. A date alone is never enough to promote the next episode.
+  private static func latest(_ follow: LocalFollow) async -> (episode: EpisodeRef, metadata: TitleMetadata)? {
     guard let identity = identity(of: follow) else { return nil }
     let meta = await AppContext.shared.metadataService
       .metadata(for: identity, only: [.tmdb], excluding: [], base: nil)
     guard meta.tmdbId != nil else { return nil }
-    if let next = meta.nextEpisode, let day = next.airDate, day <= Date() { return next }
-    return meta.lastEpisode ?? EpisodeRef(seasonNumber: 0, episodeNumber: 0)
+    if let next = meta.nextEpisode {
+      let calendar = SubscriptionCalendar.shared.answer(for: follow.itemID)
+      let known = calendar?.episodes.first {
+        $0.season == next.seasonNumber && $0.episode == next.episodeNumber
+      }
+      if let stamp = known?.airStamp, let date = try? Date(stamp, strategy: .iso8601), date <= Date() {
+        return (EpisodeRef(seasonNumber: next.seasonNumber, episodeNumber: next.episodeNumber,
+                           name: next.name, airDate: date, hasAirTime: true), meta)
+      }
+    }
+    return (meta.lastEpisode ?? EpisodeRef(seasonNumber: 0, episodeNumber: 0), meta)
   }
 
   static func identity(of follow: LocalFollow) -> MediaIdentity? {

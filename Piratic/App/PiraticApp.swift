@@ -401,13 +401,13 @@ struct PiraticApp: App {
       .onAppear { ShellRemount.shared.navigation = navigation }
       // A tapped new-episode notification: its title from Watch Now, or its episode
       // playing over it (Watch).
-      .onChange(of: NotificationRoute.shared.pending, initial: true) { _, link in
-        guard let link else { return }
+      .onChange(of: NotificationRoute.shared.pending, initial: true) { _, destination in
+        guard let destination else { return }
         NotificationRoute.shared.pending = nil
         let ticket = PlayerExit.ticket()
         Task {
           guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
-          TopShelfRouter.open(link, navigation: navigation)
+          TopShelfRouter.open(destination.link, navigation: navigation, openingCard: destination.openingCard)
         }
       }
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "vision"],
+  "ru": ["Уведомления учитывают время премьеры и сразу открывают уже известные сезоны"],
+  "en": ["Episode notifications respect premiere times and open with the known seasons"]
+}

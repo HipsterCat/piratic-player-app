@@ -13,13 +13,15 @@ import PiraticLogging
 /// card. Menu from either lands on the title, then Home.
 @MainActor
 enum TopShelfRouter {
-  static func open(_ link: TopShelfLink, navigation: NavigationState, context: AppContext = .shared) {
+  static func open(_ link: TopShelfLink, navigation: NavigationState, context: AppContext = .shared,
+                   openingCard: MediaCard? = nil) {
     let itemID: Int
     switch link {
     case .title(let id), .play(let id), .episode(let id, _, _): itemID = id
     }
     navigation.selectBrowseTab(.home)
-    navigation.mainRoutes = [.detailsById(itemID)]
+    let route = Route.detailsById(itemID, card: openingCard)
+    navigation.mainRoutes = [route]
 
     // One named episode (a new-episode notification's Play): the player over its page.
     if case .episode(_, let season, let episode) = link {
@@ -30,7 +32,7 @@ enum TopShelfRouter {
           context.localProgressStore.cacheItem(item)
           guard let found = item.seasons?.first(where: { $0.number == season }),
                 let picked = found.episodes.first(where: { $0.number == episode }),
-                navigation.mainRoutes == [.detailsById(itemID)] else { return }
+                navigation.mainRoutes == [route] else { return }
           let stamped = picked.stamped(season: found.number, mediaId: item.id,
                                        seriesTitle: picked.seriesTitle)
           navigation.showPlayer(.player(stamped, token: UUID()), on: .home)
@@ -52,10 +54,10 @@ enum TopShelfRouter {
       do {
         let (_, playable) = try await MediaCardMenuCoordinator.resolve(card, using: context.contentService)
         // The viewer may have moved on while the details loaded.
-        guard navigation.mainRoutes == [.detailsById(itemID)] else { return }
+        guard navigation.mainRoutes == [route] else { return }
         navigation.showPlayer(.titlePlayer(playable, token: UUID()), on: .home)
       } catch let unavailable as SourceUnavailable {
-        guard navigation.mainRoutes == [.detailsById(itemID)] else { return }
+        guard navigation.mainRoutes == [route] else { return }
         // The player says why and offers the other sources.
         navigation.showPlayer(.player(DeferredCardPlayback(card: card, failure: unavailable), token: UUID()), on: .home)
       } catch {

@@ -10,6 +10,14 @@ age rating, series status, countries, counts and scores while details refresh. T
 itself shows the release year or the years the series ran. The title page keeps any known
 premiere date.
 
+## Opening from a new-episode notification
+
+The notification carries the series poster, known season counts and the announced episode's
+details. The title page can render those while its sources refresh. The episode schedule
+gates the announcement at the known premiere instant, or by release day when only a day is
+available. KinoPub subscriptions also require a playable link. Local subscriptions may advance
+to TMDB's next episode early only when the calendar confirms its exact premiere has passed.
+
 ## Large episode cards (iOS, iPadOS, macOS)
 
 **prd — Sasha, 2026-12-23, after Zaply on the Mac.** Settings › Appearance › Episode cards: Regular

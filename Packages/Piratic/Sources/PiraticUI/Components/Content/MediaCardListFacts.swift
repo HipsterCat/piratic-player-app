@@ -8,6 +8,7 @@
 
 import Foundation
 import PiraticMedia
+import PiraticMetadata
 
 /// The facts a list sent that only a list row has room for. A class: `MediaCard` is copied
 /// by the hundred and is large already, so it carries one pointer more, not a dozen fields.
@@ -28,6 +29,9 @@ public final class MediaCardListFacts: Hashable, Sendable {
     public var seriesStatus: String?
     /// The film's running time or the series' episode length.
     public var runtimeMinutes: Int?
+    public var ageRating: String?
+    public var seasonSummaries: [SeasonSummary] = []
+    public var featuredEpisodes: [EpisodeSchedule] = []
     public var seasons: Int?
     public var episodes: Int?
     /// The Russian age rating: 0, 6, 12, 16, 18.

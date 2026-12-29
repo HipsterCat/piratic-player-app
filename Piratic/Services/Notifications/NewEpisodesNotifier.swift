@@ -6,9 +6,8 @@
 //
 //  kino.pub's own inbox (`api2/v1.1/notifications`) answers, but stays empty on a real
 //  account, so the signal is the followed list itself: `/v1/watching/serials?subscribed=1`
-//  counts each series' episodes (`total`). Every time that list is fetched — opening the
-//  app, coming back to it, the system's background refresh — the totals are compared
-//  with the last ones seen; a series that grew gets one notification, «Раскопки: 7 новых
+//  counts each series' episodes (`total`). When the count grows, details confirm playable
+//  links and the schedule guards against an early listing. A confirmed series gets one notification, «Раскопки: 7 новых
 //  серий», with the series' localized wide cover. A later check replaces it while it is
 //  still in Notification Center, so the count adds up instead of stacking. A series just followed and
 //  the very first list only set the baseline, so nothing floods in.
@@ -83,10 +82,8 @@ final class NewEpisodesNotifier {
 #if os(tvOS)
     return
 #else
-    var grown: [(item: WatchingItem, before: Int)] = []
 #if DEBUG
-    // `-PIRATICSimulateNewEpisode YES`: the first followed series' last episode counts as
-    // new on the first list fetched, for checking the notification without waiting.
+    // Simulate one increment without changing the source's payload.
     if UserDefaults.standard.bool(forKey: "PIRATICSimulateNewEpisode"), !simulated,
        let first = items.first(where: { ($0.total ?? 0) > 1 }), let total = first.total {
       simulated = true
@@ -94,28 +91,27 @@ final class NewEpisodesNotifier {
       totals[first.id] = total - 1
     }
 #endif
-    var next: [Int: Int] = [:]
-    for item in items {
-      guard let total = item.total else { continue }
-      next[item.id] = total
-      if hasBaseline, let before = totals[item.id], total > before {
-        grown.append((item, before))
-      }
-    }
-    totals = next
-    hasBaseline = true
-    Logger.app.info("[NEW EPISODES] followed list: \(items.count) series, \(grown.count) grew")
-    let auto = AutoDownloads.shared
-    grown = grown.filter { Self.isEnabled || auto.isOn($0.item.id) }
-    guard !grown.isEmpty else { return }
     let previous = announcing
     announcing = Task { @MainActor in
       await previous?.value
-      let notify = Self.isEnabled ? await NotificationPermission.shared.allowsDelivery() : false
-      for entry in grown {
-        await announce(entry.item, before: entry.before,
-                       notify: notify, download: auto.isOn(entry.item.id))
+      guard !Task.isCancelled else { return }
+      let auto = AutoDownloads.shared
+      let listed = items.compactMap { item in item.total.map { (item, $0) } }
+      var next: [Int: Int] = [:]
+      let grew = hasBaseline && listed.contains { item, total in totals[item.id].map { total > $0 } ?? false }
+      let notify = Self.isEnabled && grew ? await NotificationPermission.shared.allowsDelivery() : false
+      for (item, total) in listed {
+        guard !Task.isCancelled else { return }
+        let download = auto.isOn(item.id)
+        guard hasBaseline, let before = totals[item.id], total > before, notify || download else {
+          next[item.id] = total
+          continue
+        }
+        next[item.id] = await announce(item, before: before, total: total, notify: notify, download: download)
       }
+      guard !Task.isCancelled else { return }
+      totals = next
+      hasBaseline = true
     }
 #endif
   }
@@ -128,6 +124,8 @@ final class NewEpisodesNotifier {
 
   /// Account switch: the next account starts from its own baseline.
   func reset() {
+    announcing?.cancel()
+    announcing = nil
     totals = [:]
     hasBaseline = false
     UserDefaults.standard.removeObject(forKey: Self.totalsKey)
@@ -137,39 +135,47 @@ final class NewEpisodesNotifier {
 
   /// The episodes beyond the first `before` (kino.pub's order) are the new ones: told
   /// about when `notify`, downloaded when `download`.
-  private func announce(_ item: WatchingItem, before: Int, notify: Bool, download: Bool) async {
+  private func announce(_ item: WatchingItem, before: Int, total: Int, notify: Bool, download: Bool) async -> Int {
 #if canImport(UserNotifications) && !os(tvOS)
     let details: MediaItem
     do {
       details = try await AppContext.shared.contentService
-        .fetchDetails(for: "\(item.id)", excludeLinks: true).item
+        .fetchDetails(for: "\(item.id)").item
     } catch {
       Logger.app.error("[NEW EPISODES] details for \(item.id) failed: \(error.localizedDescription)")
-      return
+      return before
     }
     let seasons = details.seasons ?? []
     let all = seasons.flatMap { season in season.episodes.map { (season: season.number, episode: $0) } }
-    guard all.count > before else { return }
-    func released(after count: Int) -> [(season: Int, episode: Episode)] {
-      all.dropFirst(count).filter { !$0.episode.files.isEmpty || $0.episode.duration >= 60 }
-    }
-    let fresh = released(after: before)
-    guard !fresh.isEmpty else { return }
-    if download { await autoDownload(fresh, of: details) }
-    guard notify else { return }
-
-    // One notification per series: one for this series still in Notification Center is
-    // replaced, and the count runs from the episodes it already announced.
+    let candidates = all.prefix(total).dropFirst(before)
+    guard !candidates.isEmpty, !Task.isCancelled else { return before }
     let center = UNUserNotificationCenter.current()
     let identifier = "new-episodes-\(details.id)"
     var start = before
-    if let earlier = await center.deliveredNotifications()
+    if notify, let earlier = await center.deliveredNotifications()
       .first(where: { $0.request.identifier == identifier }),
        let earlierBefore = earlier.request.content.userInfo["before"] as? Int {
       start = min(start, earlierBefore)
     }
-    let announced = released(after: start)
-    guard let first = announced.first else { return }
+
+    await SubscriptionCalendar.shared.prepare(client: AppContext.shared.metadataService.catalogTitles)
+    let calendar = SubscriptionCalendar.shared.answer(for: details.id)
+    let schedule = await Self.schedule(for: MediaIdentity(mediaItem: details),
+                                       seasons: Set(all.prefix(total).dropFirst(start).map(\.season)))
+    let now = Date()
+    func available(_ entry: (season: Int, episode: Episode)) -> Bool {
+      let airDate = Self.airDate(season: entry.season, episode: entry.episode.number,
+                                schedule: schedule, calendar: calendar)
+      return entry.episode.files.hasPlayableURLs && (airDate.map { $0 <= now } ?? true)
+    }
+    let fresh = candidates.prefix(while: available)
+    guard !fresh.isEmpty, !Task.isCancelled else { return before }
+    let through = before + fresh.count
+    if download { await autoDownload(Array(fresh), of: details) }
+    guard notify, !Task.isCancelled else { return through }
+
+    let announced = all.prefix(through).dropFirst(start).filter(available)
+    guard let first = announced.first else { return before }
     let seasonBefore = all.prefix(start).map(\.season).max() ?? 0
     let opens = first.season > seasonBefore && seasonBefore > 0
 
@@ -177,7 +183,6 @@ final class NewEpisodesNotifier {
     // the episode its line — or how many came out, or that a season did — and the
     // series' poster sits beside it, the way a podcast's artwork does.
     let language = MediaLanguage.current
-    let schedule = await Self.schedule(of: details, seasons: Set(announced.map(\.season)))
     let content = UNMutableNotificationContent()
     content.title = details.localizedTitle
     let count = NewEpisodesCountText(announced.count)?.formatted() ?? ""
@@ -203,11 +208,10 @@ final class NewEpisodesNotifier {
     ]
 
     // What the expanded notification lays out (PiraticNotificationContent).
-    let now = Date()
     let rows = announced.prefix(NewEpisodeCard.listLimit).map { entry in
       let listed = schedule.first { $0.seasonNumber == entry.season && $0.episodeNumber == entry.episode.number }
-      // A day still ahead is TMDB's broadcast slot, not when kino.pub has it.
-      let aired = listed?.airDate.flatMap { $0 > now ? nil : $0 } ?? now
+      let aired = Self.airDate(season: entry.season, episode: entry.episode.number,
+                               schedule: schedule, calendar: calendar) ?? now
       return NewEpisodeCard.Episode(
         season: entry.season, episode: entry.episode.number,
         reference: EpisodeText(season: entry.season, number: entry.episode.number,
@@ -222,7 +226,7 @@ final class NewEpisodesNotifier {
         link: TopShelfLink.episode(details.id, season: entry.season, episode: entry.episode.number).url)
     }
     let hidden = announced.count - rows.count
-    let card = NewEpisodeCard(
+    var card = NewEpisodeCard(
       mediaId: details.id,
       header: announced.count == 1 ? "NewEpisodes_One".localized : countLine,
       series: details.localizedTitle,
@@ -232,6 +236,12 @@ final class NewEpisodesNotifier {
       yesterday: HistoryDayText(now.addingTimeInterval(-86_400)).formatted(language: language),
       play: "NewEpisodes_Watch".localized,
       language: language.rawValue)
+    var seasonCounts = Dictionary(seasons.map { ($0.number, $0.episodes.count) }, uniquingKeysWith: max)
+    for season in calendar?.seasonSummaries ?? [] {
+      seasonCounts[season.seasonNumber] = max(seasonCounts[season.seasonNumber] ?? 0, season.episodeCount ?? 0)
+    }
+    card.titleSeed = .init(cardData: try? JSONEncoder().encode(MediaCard(details)), overview: details.plot,
+                           countries: details.countries.map(\.title), seasonCounts: seasonCounts)
     info[NewEpisodeCard.userInfoKey] = card.data
     content.userInfo = info
     // The series' poster, as Podcasts shows a show's artwork: the thumbnail on the right
@@ -240,6 +250,7 @@ final class NewEpisodesNotifier {
        let attachment = await Self.attachment(from: poster, id: "\(details.id)-\(announced.count)") {
       content.attachments = [attachment]
     }
+    guard !Task.isCancelled else { return before }
     center.removeDeliveredNotifications(withIdentifiers: [identifier])
     let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
     do {
@@ -247,7 +258,11 @@ final class NewEpisodesNotifier {
       Logger.app.info("[NEW EPISODES] \(details.id): \(announced.count) new from S\(first.season)E\(first.episode.number)")
     } catch {
       Logger.app.error("[NEW EPISODES] post failed: \(error.localizedDescription)")
+      return before
     }
+    return through
+#else
+    return before
 #endif
   }
 
@@ -255,28 +270,32 @@ final class NewEpisodesNotifier {
   /// numbering): the same notification as a kino.pub series', from TMDB's episode list.
   /// No Watch or Download — the rows do not play, the tap opens the title page.
   func announceLocal(_ follow: LocalFollow, after before: (season: Int, episode: Int),
-                     through last: EpisodeRef) async {
+                     through last: EpisodeRef, metadata: TitleMetadata) async -> EpisodeSchedule? {
 #if canImport(UserNotifications) && !os(tvOS)
-    guard let identity = LocalFollowCheck.identity(of: follow) else { return }
+    guard let identity = LocalFollowCheck.identity(of: follow) else { return nil }
     let language = MediaLanguage.current
     let now = Date()
-    var listed: [EpisodeSchedule] = []
-    for season in max(before.season, 1)...max(last.seasonNumber, 1) {
-      listed += await AppContext.shared.metadataService
-        .schedule(for: identity, season: season, language: language == .ru ? "ru" : "en")
+    let calendar = SubscriptionCalendar.shared.answer(for: follow.itemID)
+    let seasons = Set(max(before.season, 1)...max(last.seasonNumber, 1))
+    var listed = await Self.schedule(for: identity, seasons: seasons)
+    if !listed.contains(where: { $0.seasonNumber == last.seasonNumber && $0.episodeNumber == last.episodeNumber }) {
+      var entry = EpisodeSchedule(episodeNumber: last.episodeNumber, seasonNumber: last.seasonNumber,
+                                  name: last.name, airDate: last.airDate)
+      entry.hasAirTime = last.hasAirTime
+      listed.append(entry)
     }
-    var fresh = listed
+    let fresh = listed
       .filter { ($0.seasonNumber, $0.episodeNumber) > (before.season, before.episode)
-        && ($0.seasonNumber, $0.episodeNumber) <= (last.seasonNumber, last.episodeNumber)
-        && ($0.airDate.map { $0 <= now } ?? true) }
+        && ($0.seasonNumber, $0.episodeNumber) <= (last.seasonNumber, last.episodeNumber) }
       .sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
-    if fresh.isEmpty {
-      // TMDB's season list did not answer: the one episode its details named.
-      fresh = [EpisodeSchedule(episodeNumber: last.episodeNumber, seasonNumber: last.seasonNumber,
-                               name: last.name, airDate: last.airDate)]
-    }
-    guard let first = fresh.first else { return }
-    let seasonCount = max(last.seasonNumber, 1)
+      .prefix { entry in
+        let date = Self.airDate(season: entry.seasonNumber, episode: entry.episodeNumber,
+                                schedule: listed, calendar: calendar)
+        let isLatest = entry.seasonNumber == last.seasonNumber && entry.episodeNumber == last.episodeNumber
+        return (date ?? (isLatest ? last.airDate : nil)).map { $0 <= now } ?? true
+      }
+    guard let first = fresh.first else { return nil }
+    let seasonCount = max(metadata.numberOfSeasons ?? 0, last.seasonNumber, 1)
     let opens = first.seasonNumber > before.season && before.season > 0
 
     let content = UNMutableNotificationContent()
@@ -302,7 +321,8 @@ final class NewEpisodesNotifier {
       "season": first.seasonNumber, "episode": first.episodeNumber,
     ]
     let rows = fresh.prefix(NewEpisodeCard.listLimit).map { entry in
-      let aired = entry.airDate.flatMap { $0 > now ? nil : $0 } ?? now
+      let aired = Self.airDate(season: entry.seasonNumber, episode: entry.episodeNumber,
+                               schedule: listed, calendar: calendar) ?? now
       return NewEpisodeCard.Episode(
         season: entry.seasonNumber, episode: entry.episodeNumber,
         reference: EpisodeText(season: entry.seasonNumber, number: entry.episodeNumber,
@@ -320,7 +340,7 @@ final class NewEpisodesNotifier {
     let poster = CoverArtwork.editedURL(
       follow.posterRoute(images: AppContext.shared.metadataService.images).flatMap(URL.init(string:)),
       titleID: follow.itemID)
-    let card = NewEpisodeCard(
+    var card = NewEpisodeCard(
       mediaId: follow.itemID,
       header: fresh.count == 1 ? "NewEpisodes_One".localized : countLine,
       series: follow.title,
@@ -330,6 +350,16 @@ final class NewEpisodesNotifier {
       yesterday: HistoryDayText(now.addingTimeInterval(-86_400)).formatted(language: language),
       play: "NewEpisodes_Watch".localized,
       language: language.rawValue)
+    let seasonsKnown = (calendar?.seasonSummaries ?? []) + metadata.seasonSummaries
+    var counts = Dictionary(seasonsKnown.map { ($0.seasonNumber, $0.episodeCount ?? 0) }, uniquingKeysWith: max)
+    for (number, entries) in Dictionary(grouping: listed, by: \.seasonNumber) {
+      counts[number] = max(counts[number] ?? 0, entries.map(\.episodeNumber).max() ?? 0)
+    }
+    let openingCard = MediaCard(id: follow.itemID, posterURL: poster?.absoluteString ?? "",
+                                title: follow.title, isSeries: true, year: follow.year ?? calendar?.year)
+    card.titleSeed = .init(cardData: try? JSONEncoder().encode(openingCard), overview: metadata.overview,
+                           countries: [], countryCodes: metadata.productionCountries,
+                           age: metadata.ageRating, status: metadata.status, seasonCounts: counts)
     info[NewEpisodeCard.userInfoKey] = card.data
     content.userInfo = info
     if let poster, let attachment = await Self.attachment(from: poster, id: "\(follow.itemID)-\(fresh.count)") {
@@ -343,7 +373,11 @@ final class NewEpisodesNotifier {
       Logger.app.info("[NEW EPISODES] local \(follow.itemID): \(fresh.count) new from S\(first.seasonNumber)E\(first.episodeNumber)")
     } catch {
       Logger.app.error("[NEW EPISODES] local post failed: \(error.localizedDescription)")
+      return nil
     }
+    return fresh.last
+#else
+    return nil
 #endif
   }
 
@@ -385,16 +419,24 @@ final class NewEpisodesNotifier {
     return russian?.containsCyrillic == true ? russian : supplied
   }
 
-  /// TMDB's episodes of the seasons a notification names, in the app's language: the
-  /// names, synopses, air days and stills the expanded notification shows.
-  private static func schedule(of title: MediaItem, seasons: Set<Int>) async -> [EpisodeSchedule] {
-    let language = MediaLanguage.current == .ru ? "ru" : "en"
+  /// The same episode schedule the title page uses, in the app's language.
+  private static func schedule(for identity: MediaIdentity, seasons: Set<Int>) async -> [EpisodeSchedule] {
     var all: [EpisodeSchedule] = []
     for season in seasons.sorted() {
-      all += await AppContext.shared.metadataService
-        .schedule(for: MediaIdentity(mediaItem: title), season: season, language: language)
+      all += await AppContext.shared.metadataService.schedule(for: identity, season: season)
     }
     return all
+  }
+
+  /// Prefer an exact premiere instant to a day alone. A day from the calendar uses the
+  /// viewer's calendar, just as the calendar row does.
+  static func airDate(season: Int, episode: Int, schedule: [EpisodeSchedule],
+                      calendar: CatalogTitlesClient.CalendarAnswer?) -> Date? {
+    let listed = schedule.first { $0.seasonNumber == season && $0.episodeNumber == episode }
+    let known = calendar?.episodes.first { $0.season == season && $0.episode == episode }
+    if let listed, listed.hasAirTime, let date = listed.airDate { return date }
+    if let stamp = known?.airStamp, let date = try? Date(stamp, strategy: .iso8601) { return date }
+    return known?.day() ?? listed?.airDate
   }
 
   /// The title's poster as every poster card asks for it.
@@ -540,6 +582,36 @@ final class NewEpisodesNotifier {
   }
 }
 
+extension NewEpisodeCard {
+  /// Read before opening the title, including on a cold notification launch.
+  func openingCard() -> MediaCard? {
+    guard let titleSeed, let data = titleSeed.cardData,
+          var card = try? JSONDecoder().decode(MediaCard.self, from: data),
+          card.itemID == mediaId else { return nil }
+    card.listFacts = MediaCardListFacts { facts in
+      facts.overview = titleSeed.overview
+      facts.countries = titleSeed.countries
+      facts.countryCodes = titleSeed.countryCodes
+      facts.ageRating = titleSeed.age
+      facts.seriesStatus = titleSeed.status
+      facts.tmdbID = ExternalTitle(itemID: mediaId)?.tmdbID
+      facts.seasonSummaries = titleSeed.seasonCounts.keys.sorted().compactMap { number in
+        guard number > 0 else { return nil }
+        let count = titleSeed.seasonCounts[number] ?? 0
+        return SeasonSummary(seasonNumber: number, episodeCount: count > 0 ? count : nil)
+      }
+      facts.seasons = facts.seasonSummaries.isEmpty ? nil : facts.seasonSummaries.count
+      let episodeCount = facts.seasonSummaries.reduce(0) { $0 + ($1.episodeCount ?? 0) }
+      facts.episodes = episodeCount > 0 ? episodeCount : nil
+      facts.featuredEpisodes = episodes.map { row in
+        EpisodeSchedule(episodeNumber: row.episode, seasonNumber: row.season, name: row.name,
+                        overview: row.overview, airDate: row.aired, still: row.still)
+      }
+    }
+    return card
+  }
+}
+
 // MARK: - Taps
 
 /// Where a tapped notification leads. A tap can arrive before any window exists (the app
@@ -548,8 +620,13 @@ final class NewEpisodesNotifier {
 @Observable
 final class NotificationRoute {
   static let shared = NotificationRoute()
+  struct Destination: Equatable {
+    let link: TopShelfLink
+    let openingCard: MediaCard?
+  }
+
   /// A title's page, or one episode in the player over it (Watch).
-  var pending: TopShelfLink?
+  var pending: Destination?
 }
 
 #if canImport(UserNotifications) && !os(tvOS)
@@ -587,6 +664,7 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
       episodes = listed
     }
     let action = response.actionIdentifier
+    let card = NewEpisodeCard(userInfo: info)
     Task { @MainActor in
       if let mediaId {
         if action == NewEpisodesNotifier.downloadAction, !episodes.isEmpty {
@@ -600,9 +678,10 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
 #endif
         } else if action == NewEpisodesNotifier.watchAction, let first = episodes.first {
           // Watch plays the first episode it announced, as Podcasts' Play does.
-          NotificationRoute.shared.pending = .episode(mediaId, season: first.season, episode: first.episode)
+          NotificationRoute.shared.pending = .init(
+            link: .episode(mediaId, season: first.season, episode: first.episode), openingCard: card?.openingCard())
         } else if action != UNNotificationDismissActionIdentifier {
-          NotificationRoute.shared.pending = .title(mediaId)
+          NotificationRoute.shared.pending = .init(link: .title(mediaId), openingCard: card?.openingCard())
         }
       } else {
         NotificationCenter.default.post(name: .openDownloads, object: nil)

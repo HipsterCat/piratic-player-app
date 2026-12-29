@@ -45,6 +45,31 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
   /// own formatters (the still's time chip) speak it too. Nil from an older app.
   var language: String?
 
+  /// Encoded app card and the facts its ordinary disk representation omits.
+  /// The content extension only needs the presentation fields above.
+  struct TitleSeed: Codable, Hashable, Sendable {
+    let cardData: Data?
+    var overview: String?
+    var countries: [String]
+    var countryCodes: [String]
+    var age: String?
+    var status: String?
+    var seasonCounts: [Int: Int]
+
+    init(cardData: Data?, overview: String?, countries: [String], countryCodes: [String] = [],
+         age: String? = nil, status: String? = nil, seasonCounts: [Int: Int]) {
+      self.cardData = cardData
+      self.overview = overview
+      self.countries = countries
+      self.countryCodes = countryCodes
+      self.age = age
+      self.status = status
+      self.seasonCounts = seasonCounts
+    }
+  }
+
+  var titleSeed: TitleSeed?
+
   static let userInfoKey = "card"
   /// The most episodes the list shows; the rest are counted in `more`.
   static let listLimit = 6

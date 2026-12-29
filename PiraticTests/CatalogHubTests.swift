@@ -152,6 +152,56 @@ final class CatalogHubTests: XCTestCase {
     }
   }
 
+  func testEpisodeNotificationUsesTheCalendarInstantOverTheDateOnlySchedule() throws {
+    let premiere = "2026-12-30T18:00:00Z"
+    let calendar = CatalogTitlesClient.CalendarAnswer(
+      askedAt: today, episodes: [.init(season: 2, episode: 10, airDate: "2026-12-30", airStamp: premiere)])
+    let midnight = try Date("2026-12-30T00:00:00Z", strategy: .iso8601)
+    let scheduled = EpisodeSchedule(episodeNumber: 10, seasonNumber: 2, airDate: midnight)
+    let date = try XCTUnwrap(NewEpisodesNotifier.airDate(season: 2, episode: 10,
+                                                         schedule: [scheduled], calendar: calendar))
+    XCTAssertGreaterThan(date, midnight)
+    XCTAssertEqual(date, try Date(premiere, strategy: .iso8601))
+    XCTAssertNil(NewEpisodesNotifier.airDate(season: 1, episode: 10,
+                                               schedule: [scheduled], calendar: calendar))
+  }
+
+  func testOpeningAnEpisodeNotificationKeepsBothKnownSeasons() throws {
+    let title = ExternalTitle(tmdbID: 765432, isSeries: true)
+    let poster = URL(string: "https://example.invalid/stick.jpg")
+    let opening = MediaCard(id: title.itemID, posterURL: poster?.absoluteString ?? "",
+                            title: "Король гольфа", isSeries: true, year: 2025)
+    let row = NewEpisodeCard.Episode(season: 2, episode: 10, reference: "S2 E10", name: "Финал",
+                                     overview: "Описание серии", durationSeconds: 1800,
+                                     aired: today, airedText: nil, still: nil, link: nil)
+    var notification = NewEpisodeCard(mediaId: title.itemID, header: "Новая серия", series: opening.catalogTitle,
+                                      poster: poster, episodes: [row], more: nil,
+                                      today: "Сегодня", yesterday: "Вчера", play: "Смотреть", language: "ru")
+    notification.titleSeed = .init(cardData: try JSONEncoder().encode(opening), overview: "Описание сериала",
+                                  countries: [], countryCodes: ["US"], age: "16+", seasonCounts: [1: 10, 2: 10])
+    let data = try XCTUnwrap(notification.data)
+    let decoded = try XCTUnwrap(NewEpisodeCard(userInfo: [NewEpisodeCard.userInfoKey: data]))
+    let openingCard = try XCTUnwrap(decoded.openingCard())
+    let model = MediaItemModel(mediaItemId: title.itemID, openingCard: openingCard,
+                               itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(), errorHandler: ErrorHandler())
+    XCTAssertFalse(model.itemLoaded)
+    XCTAssertEqual(model.openingPosterURL, poster)
+    XCTAssertEqual(model.mediaItem.plot, "Описание сериала")
+    XCTAssertEqual(model.externalMetadata.ageRating, "16+")
+    XCTAssertEqual(model.externalSeasons?.map(\.number), [1, 2])
+    XCTAssertEqual(model.externalMetadata.seasonSummaries.map(\.episodeCount), [10, 10])
+    XCTAssertEqual(model.officialEpisodes.first?.name, "Финал")
+    var partial = TitleMetadata()
+    partial.tmdbId = title.tmdbID
+    partial.seasonSummaries = [SeasonSummary(seasonNumber: 1, episodeCount: 10)]
+    partial.numberOfSeasons = 1
+    model.externalMetadata = partial
+    XCTAssertEqual(model.externalMetadata.seasonSummaries.map(\.seasonNumber), [1, 2])
+    XCTAssertEqual(model.externalMetadata.numberOfSeasons, 2)
+  }
+
   func testCatalogListShowsTheYearRangeWithoutThePremiereDay() {
     var card = MediaCard(id: 42, posterURL: "", title: "The Wire", isSeries: true)
     card.listFacts = MediaCardListFacts {
