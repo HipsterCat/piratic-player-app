@@ -111,19 +111,27 @@ public enum TVUIKitTileArtwork {
   /// fills wash out on tvOS (secondaryLabel on white@0.16, or light gray on glass).
   /// Solid mid/dark discs with high-contrast ink stay readable on light and dark,
   /// matching the search person cards.
-  public static func monogram(name: String, diameter: CGFloat, traits: UITraitCollection? = nil) -> UIImage {
+  public static func monogram(name: String, diameter: CGFloat, traits: UITraitCollection? = nil,
+                              photoURL: URL? = nil) -> UIImage {
     let traits = traits ?? .current
     let initials = PersonInitials.of(name)
     let size = CGSize(width: diameter, height: diameter)
     let dark = traits.userInterfaceStyle == .dark
     // Solid fills, not label@alpha. Dark page: charcoal disc + white letters.
     // Light page: medium gray disc + near-black letters. No white plate.
-    let fill = (dark ? UIColor(white: 0.22, alpha: 1) : UIColor(white: 0.62, alpha: 1))
-      .resolvedColor(with: traits)
-    let ink = (dark ? UIColor(white: 1.0, alpha: 1) : UIColor(white: 0.08, alpha: 1))
-      .resolvedColor(with: traits)
+    let colors = photoURL.flatMap(Artwork.colors(for:))
+    let fill: UIColor
+    if let palette = colors?.backdrop() {
+      let tint = ArtworkColors.RGB.average([palette.topLeading, palette.topTrailing,
+                                            palette.bottomLeading, palette.bottomTrailing])
+      fill = UIColor(red: tint.red, green: tint.green, blue: tint.blue, alpha: 1)
+    } else {
+      fill = dark ? UIColor(white: 0.22, alpha: 1) : UIColor(white: 0.62, alpha: 1)
+    }
+    let ink = dark || colors != nil ? UIColor.white : UIColor(white: 0.08, alpha: 1)
     let font = UIFont.systemFont(ofSize: diameter * 0.36, weight: .semibold)
-    let key = "mono-v2-\(initials)-\(Int(diameter))-\(dark ? "d" : "l")" as NSString
+    let paletteKey = colors?.rawValue ?? ""
+    let key = "mono-v2-\(initials)-\(Int(diameter))-\(dark ? "d" : "l")-\(paletteKey)" as NSString
     if let cached = cachedImage(for: key) { return cached }
     let drawn = render(size: size) { _ in
       fill.setFill()

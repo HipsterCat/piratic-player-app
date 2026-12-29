@@ -491,6 +491,11 @@ final class MediaItemModel: PlaybackTitle {
           metadata.numberOfSeasons = max(metadata.numberOfSeasons ?? 0, metadata.seasonSummaries.count)
         }
       }
+      if metadata.artworkColors != oldValue.artworkColors {
+        for (url, colors) in metadata.artworkColors {
+          Artwork.noteMetadataColors(colors, for: url)
+        }
+      }
       hero.externalMetadata = handTexts.over(metadata)
       noteExternalMetadataChanged(from: oldValue)
     }
@@ -780,29 +785,50 @@ final class MediaItemModel: PlaybackTitle {
   private var hasImportedBookmark = false
   public var isBookmarked: Bool { hasImportedBookmark || !folderIDsContainingItem.isEmpty }
 
-  /// The hero's logo: the worker's image route by kino.pub id, the very URL the Home
-  /// banner loads, so a title opened from the banner paints it from the artwork cache
-  /// on the first frame. Built at once and kept (`latchedHeroURL`), so it never swaps
-  /// under the slot. The TMDB overlay's logo only when no worker is configured.
-  var heroLogoURL: URL? {
-    if usesTitleCard { return externalMetadata.titleLogoURL }
+  var heroLogoURL: URL? { heroPictureURL(.logo, catalogURL: externalMetadata.titleLogoURL) }
+
+  var heroBackdropURL: URL? { heroPictureURL(.backdrop, catalogURL: externalMetadata.backdropURL) }
+
+  private func heroPictureURL(_ kind: TitleImageRoute.Kind, catalogURL: URL?) -> URL? {
+    guard let primary = workerHeroPictureURL(kind) else { return catalogURL }
+    if let probe = plexHeroPictureProbe(kind), loadedPlexPictures[kind] == probe {
+      return probe.fallback
+    }
+    return primary
+  }
+
+  /// The worker route is shared with the Home banner and latched so the page can
+  /// reuse its cached art. Plex can fill a confirmed miss on that route.
+  private func workerHeroPictureURL(_ kind: TitleImageRoute.Kind) -> URL? {
     let images = metadataService.images
-    // A title kino.pub does not have: the route by its TMDB id, asked at once, as a kino.pub
-    // title's route is (Sasha, 2026-11-30: «картинки запрашиваемые по тмдб»).
-    guard images.isConfigured else { return externalMetadata.titleLogoURL }
-    return latchedHeroURL("logo") {
-      Self.heroArtworkURL(.logo, itemID: mediaItemId, item: hasPaintedItem ? mediaItem : nil, images: images)
+    guard images.isConfigured, !usesTitleCard else { return nil }
+    return latchedHeroURL(kind.rawValue) {
+      Self.heroArtworkURL(kind, itemID: mediaItemId, item: hasPaintedItem ? mediaItem : nil, images: images)
     }
   }
 
-  /// Same route and rule as ``heroLogoURL``, for the textless backdrop.
-  var heroBackdropURL: URL? {
-    if usesTitleCard { return externalMetadata.backdropURL }
-    let images = metadataService.images
-    guard images.isConfigured else { return externalMetadata.backdropURL }
-    return latchedHeroURL("backdrop") {
-      Self.heroArtworkURL(.backdrop, itemID: mediaItemId, item: hasPaintedItem ? mediaItem : nil, images: images)
+  struct PlexHeroPictureProbe: Hashable {
+    let primary: URL
+    let fallback: URL
+  }
+
+  private var loadedPlexPictures: [TitleImageRoute.Kind: PlexHeroPictureProbe] = [:]
+
+  func plexHeroPictureProbe(_ kind: TitleImageRoute.Kind) -> PlexHeroPictureProbe? {
+    let plex = externalMetadata.parts[.plex]
+    guard let fallback = kind == .logo ? plex?.titleLogoURL : plex?.backdropURL,
+          let primary = workerHeroPictureURL(kind), primary != fallback else { return nil }
+    return PlexHeroPictureProbe(primary: primary, fallback: fallback)
+  }
+
+  func checkPlexHeroPictureFallback(_ kind: TitleImageRoute.Kind, probe: PlexHeroPictureProbe?) async {
+    guard let probe, loadedPlexPictures[kind] != probe else { return }
+    if !Artwork.missedRecently(probe.primary) {
+      guard await loadHeroPicture(kind, probe.primary) == .missing else { return }
     }
+    guard !Task.isCancelled, await loadHeroPicture(kind, probe.fallback) == .loaded,
+          !Task.isCancelled, plexHeroPictureProbe(kind) == probe else { return }
+    loadedPlexPictures[kind] = probe
   }
 
   /// The hero's backdrop or logo for a title, from what its card already holds: the page
@@ -830,13 +856,10 @@ final class MediaItemModel: PlaybackTitle {
 
   /// Fallback caption rules from the `?lang=` query when the served stamp is not known yet.
   var heroLogoRequestKind: TitleLogoRequestKind {
-    if usesTitleCard {
-      return TitleLogoRequestKind(routeLanguage: externalMetadata.titleLogoLanguage)
-    }
-    if metadataService.images.isConfigured {
+    if let workerLogo = workerHeroPictureURL(.logo), heroLogoURL == workerLogo {
       return metadataService.images.logoRequestKind
     }
-    return TitleLogoRequestKind(routeLanguage: TitleImageRoute.appLanguage)
+    return TitleLogoRequestKind(routeLanguage: externalMetadata.titleLogoLanguage ?? TitleImageRoute.appLanguage)
   }
 
   /// What the Debug sheet prints under the path picker: how much of the page the

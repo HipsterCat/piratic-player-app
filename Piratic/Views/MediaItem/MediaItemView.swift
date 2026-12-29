@@ -1240,6 +1240,8 @@ struct MediaItemView: View {
   private func detailHero(focus: FocusState<MediaItemFocusTarget?>.Binding,
                           onFocusEntered: (() -> Void)?) -> some View {
           let connected = connectedSource
+          let plexLogoProbe = itemModel.plexHeroPictureProbe(.logo)
+          let plexBackdropProbe = itemModel.plexHeroPictureProbe(.backdrop)
           return MediaItemHeroView(mediaItem: itemModel.hero.mediaItem,
                             focus: focus,
                             trailer: trailer,
@@ -1338,6 +1340,12 @@ struct MediaItemView: View {
                             pageHeight: pageHeight,
                             pageBottomInset: heroPageBottomInset)
       .id(Self.heroAnchor)
+      .task(id: plexLogoProbe) {
+        await itemModel.checkPlexHeroPictureFallback(.logo, probe: plexLogoProbe)
+      }
+      .task(id: plexBackdropProbe) {
+        await itemModel.checkPlexHeroPictureFallback(.backdrop, probe: plexBackdropProbe)
+      }
       .task(id: heroEpisodeKey) { await loadHeroEpisodeExtras() }
       // The file Play opens from the viewer's own server, named above the button.
       .task(id: connected?.probe) {
@@ -2246,6 +2254,9 @@ struct MediaItemView: View {
   /// cover, then the poster): the mesh paints before any picture is fetched.
   /// Not the cover's when the hero turned the cover down.
   private var cardPictureColors: ArtworkColors? {
+    if let backdrop = itemModel.heroBackdropURL, let colors = Artwork.colors(for: backdrop) {
+      return colors
+    }
     let kinds = MediaItemHeroView.hasUnfitWide(itemModel.hero.mediaItem)
       ? ["backdrop", "poster"] : ["backdrop", "cover", "poster"]
     return itemModel.hero.externalMetadata

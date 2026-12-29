@@ -2055,11 +2055,12 @@ struct CastAvatarView: View {
   }
 
   private var placeholder: some View {
-    ArtworkPlate()
+    let colors = candidateURLs.lazy.compactMap(Artwork.colors(for:)).first
+    return ArtworkPlate(colors: colors)
       .overlay {
         Text(Self.initials(of: name))
           .font(initialsFont)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(colors == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white))
       }
   }
 

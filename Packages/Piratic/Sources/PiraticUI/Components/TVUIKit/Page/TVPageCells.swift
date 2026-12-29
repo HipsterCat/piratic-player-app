@@ -1247,7 +1247,8 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
     if let monogramName {
       // Light ink on the white focused platter, like the text beside it.
       let traits = focused ? UITraitCollection(userInterfaceStyle: .light) : traitCollection
-      avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: Self.avatarDiameter, traits: traits)
+      avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: Self.avatarDiameter,
+                                                         traits: traits, photoURL: currentURL)
     }
     TVPagePlatter.dress(cardView.contentView, focused: focused)
     setNeedsLayout()
@@ -1382,7 +1383,7 @@ final class TVPageWideCardCell: UICollectionViewCell, TVContextMenuPreviewSource
       let traits = isFocusedLook ? UITraitCollection(userInterfaceStyle: .light) : traitCollection
       monogramName = person.name
       avatarRoleURL = nil
-      avatar.image = TVUIKitTileArtwork.monogram(name: person.name, diameter: diameter, traits: traits)
+      avatar.image = TVUIKitTileArtwork.monogram(name: person.name, diameter: diameter, traits: traits, photoURL: url)
     }
     guard let url else { return }
     let photoURL = photo == nil ? person.photoURL : nil

@@ -33,13 +33,21 @@ public extension TitleMetadata {
   /// TMDB's from its own part, Kinopoisk's details as Kinopoisk's. This is what the media
   /// model merges; `overlayFragment(kind:)` alone is the gap-filled overlay under one label.
   func mediaFragments(kind: MediaKind) -> [MediaFragment] {
-    let overlay = parts[.tmdb]?.overlayFragment(kind: kind) ?? overlayFragment(kind: kind)
     let own = fragments.map { fragment -> MediaFragment in
       var filed = fragment
       filed.entity.kind = kind
       return filed
     }
-    return [overlay] + own
+    if let tmdb = parts[.tmdb] {
+      return [tmdb.overlayFragment(kind: kind)] + own
+    }
+    if own.contains(where: { $0.source == .plex }) {
+      // The merged values can contain Plex's claims. File each source under its own name.
+      let catalog = parts[.titleCard] ?? parts[.kinopoisk] ?? parts[.kinopoiskProxy]
+      if let catalog { return [catalog.overlayFragment(kind: kind)] + own }
+      if !attribution.contains(.tmdb) { return own }
+    }
+    return [overlayFragment(kind: kind)] + own
   }
 
   /// A season TMDB lists, by TMDB's number.

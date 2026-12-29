@@ -49,7 +49,7 @@ time, in app code, at runtime.
 | MyAnimeList | **[myanimelist.md](myanimelist.md)** | **yes — public ratings** | Official v2 `X-MAL-CLIENT-ID`; mean + `num_scoring_users` (18h cache). OAuth redirect `piratic://myanimelist` prepared |
 | Shikimori | **[shikimori.md](shikimori.md)** | OAuth prepared | Piratic User-Agent; GraphQL preferred for reads; `user_rates` scope; redirect `piratic://shikimori` |
 | AniList | — | no | Anime, alongside MAL / Shikimori |
-| Plex / Jellyfin | — | no | User-linked libraries, not metadata sources |
+| Plex Discover | [plex-discover.md](plex-discover.md) | yes (Plex sign-in) | Cloud artwork, title facts, credits, ratings, reviews and Common Sense Media |
 | **IntroDB** | see [skip-times.md](skip-times.md) | yes (client) | One of the skip-time sources |
 | **TVmaze** | — | worker `/v1/tvmaze`, artwork in `sources.js` | Keyless, episode-level: air dates, schedules, per-episode artwork. Lookup by TVmaze (Title IDs), IMDb or TVDB id; AniShelf's resolution ladder in [research/other-projects-sources.md](../research/other-projects-sources.md) |
 | **Wikidata / Wikipedia** | — | no | The id bridge between everything, plus person bios. We already capture `wikidata_id` from TMDB and do nothing with it. `WikidataArtworkProvider.swift`, `WikipediaArtworkProvider.swift` |

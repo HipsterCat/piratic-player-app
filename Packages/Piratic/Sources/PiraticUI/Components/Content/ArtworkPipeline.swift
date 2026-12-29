@@ -164,7 +164,7 @@ public enum Artwork {
   /// Everything else (the title, kind, language, the `edit` pin) still tells pictures apart.
   static func colorsKey(for url: URL) -> String {
     let colorsKeyDrops: Set<String> = ["w", "d", "art", "imdb", "kinopoisk"]
-    guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+    guard measuresColors(url), var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
       return url.absoluteString
     }
     let kept = components.queryItems?.filter { !colorsKeyDrops.contains($0.name) } ?? []
@@ -172,9 +172,8 @@ public enum Artwork {
     return components.string ?? url.absoluteString
   }
 
-  /// The four quadrant colours the worker sent with this picture, once it has been
-  /// downloaded (this launch or an earlier one). Nil for pictures that are not worker
-  /// posters, backdrops or covers, or that have not been fetched yet.
+  /// The picture's four quadrant colours, from a response header, catalogue metadata
+  /// or a download. Nil until a source has supplied a palette for this image.
   public static func colors(for url: URL) -> ArtworkColors? {
     // A download's kept picture remembers its colours too (`OfflineArtwork`): a plane
     // shows the card's colours even for a size never asked online.
@@ -233,10 +232,9 @@ public enum Artwork {
     return !info.isLowPowerModeEnabled && info.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
   }
 
-  /// Colours a list sent with a card (row `colors`), for its picture at `url`: the plate
-  /// waits in them before the picture comes. The picture's own header, once it has come,
-  /// is not replaced.
-  public static func noteListColors(_ raw: String?, for url: URL?) {
+  /// Catalogue colours for the picture at `url`, available before the image downloads.
+  /// A known palette from the image response takes precedence.
+  public static func noteMetadataColors(_ raw: String?, for url: URL?) {
     guard let raw, let url, colors(for: url) == nil,
           let colors = ArtworkColors(rawValue: raw) else { return }
     colorsByRequestURL.set(colors, for: url)

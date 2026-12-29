@@ -784,7 +784,7 @@ final class ReviewFeed {
 }
 
 private extension Review {
-  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes }
+  var isByCritic: Bool { source == .criticsLive || source == .rottenTomatoes || source == .plex }
 }
 
 #Preview("Ratings and reviews page") {
@@ -965,7 +965,7 @@ private struct MediaReviewSheet: ViewModifier {
     return nil
 #else
     // A critic's whole review, on its publication's site.
-    if review.source == .criticsLive || review.source == .rottenTomatoes { return review.pageURL }
+    if review.isByCritic { return review.pageURL }
     if review.isFromTrakt {
       return review.sourceId.flatMap { URL(string: "https://trakt.tv/comments/\($0)") }
     }

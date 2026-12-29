@@ -294,6 +294,31 @@ final class SectionStateTests: XCTestCase {
     model.cancelPageLoads()
   }
 
+  func testPlexLogoReplacesTheWorkerOnlyAfterAMissAndASuccessfulDecode() async throws {
+    let model = MediaItemModel(mediaItemId: -1_000_469_527, itemsService: VideoContentServiceMock(),
+                               downloadManager: AppContext.shared.downloadManager,
+                               linkProvider: AppRoutesLinkProvider(),
+                               errorHandler: ErrorHandler())
+    let worker = try XCTUnwrap(model.heroLogoURL)
+    let logo = try XCTUnwrap(URL(string: "https://images.example.com/logo.png"))
+    var plex = TitleMetadata()
+    plex.artwork.titleLogo = logo
+    model.externalMetadata.parts[.plex] = plex
+    let probe = try XCTUnwrap(model.plexHeroPictureProbe(.logo))
+
+    model.loadHeroPicture = { _, _ in .failed }
+    await model.checkPlexHeroPictureFallback(.logo, probe: probe)
+    XCTAssertEqual(model.heroLogoURL, worker)
+
+    model.loadHeroPicture = { _, url in url == worker ? .missing : .failed }
+    await model.checkPlexHeroPictureFallback(.logo, probe: probe)
+    XCTAssertEqual(model.heroLogoURL, worker)
+
+    model.loadHeroPicture = { _, url in url == worker ? .missing : .loaded }
+    await model.checkPlexHeroPictureFallback(.logo, probe: probe)
+    XCTAssertEqual(model.heroLogoURL, logo)
+  }
+
   /// New pictures replace the hero's only once they are here: over a dead connection a save in
   /// Title IDs left the page with no logo and no backdrop (Sasha 2026-12-25).
   func testTheHeroKeepsItsPicturesUntilNewOnesLoad() async throws {

@@ -371,7 +371,7 @@ final class TVUIKitPersonCell: UICollectionViewCell {
     avatar.layer.cornerRadius = diameter / 2
     guard let monogramName, abs(diameter - monogramDiameter) > 0.5 else { return }
     monogramDiameter = diameter
-    avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: diameter, traits: traitCollection)
+    avatar.image = TVUIKitTileArtwork.monogram(name: monogramName, diameter: diameter, traits: traitCollection, photoURL: currentURL)
   }
 
   override func didUpdateFocus(in context: UIFocusUpdateContext,
@@ -404,7 +404,7 @@ final class TVUIKitPersonCell: UICollectionViewCell {
     monogramName = name
     monogramDiameter = 0
     let diameter = avatar.bounds.width > 1 ? avatar.bounds.width : 168
-    avatar.image = TVUIKitTileArtwork.monogram(name: name, diameter: diameter, traits: traitCollection)
+    avatar.image = TVUIKitTileArtwork.monogram(name: name, diameter: diameter, traits: traitCollection, photoURL: currentURL)
   }
 
   private func redrawMonogramIfNeeded() {

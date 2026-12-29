@@ -1488,6 +1488,8 @@ public struct TitleMetadata: Sendable {
   /// `en`, `und`) → `tl,tr,bl,br`. Lets the page paint its colour background before any
   /// picture is fetched (Sasha, 2026-12-04).
   public var pictureColors: [String: [String: String]] = [:]
+  /// Colours supplied with particular artwork URLs, in the same order as `pictureColors`.
+  public var artworkColors: [URL: String] = [:]
   /// What a source states about the title **in our model** — Kinopoisk's details.
   /// Concatenated by `merge`, never gap-filled: each stays its own source's statement, so
   /// nothing it said is lost to whichever source answered first.
@@ -1674,6 +1676,7 @@ public struct TitleMetadata: Sendable {
     if language == nil { language = other.language }
     if titleLogoLanguage == nil { titleLogoLanguage = other.titleLogoLanguage }
     pictureColors.merge(other.pictureColors) { mine, _ in mine }
+    artworkColors.merge(other.artworkColors) { mine, _ in mine }
     fragments.append(contentsOf: other.fragments)
     parts.merge(other.parts) { mine, _ in mine }
     scoreStates.merge(other.scoreStates) { mine, _ in mine }
@@ -1743,7 +1746,7 @@ public struct TitleMetadata: Sendable {
   }
 
   /// Comment sources that follow the reviews instead of filling them, in this order.
-  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must, .yandex, .soap4me, .okko]
+  static let appendedReviewSources: [MetadataSourceID] = [.trakt, .myShows, .must, .yandex, .soap4me, .okko, .plex]
 
   private static func summary(of reviews: [Review]) -> ReviewsSummary {
     ReviewsSummary(total: reviews.count, tonesOf: reviews)

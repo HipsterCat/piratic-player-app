@@ -2,9 +2,7 @@
 //  PlexAccount.swift
 //  Piratic
 //
-//  The viewer's Plex account, for Plex's cloud catalogue (`PlexSource`): Common Sense
-//  Media, content ratings and the IMDb / Rotten Tomatoes figures Plex relays. No Plex
-//  server is needed.
+//  The viewer's Plex account, for Plex Discover metadata and discovery of their Plex servers.
 //
 //  Plex registers no apps and issues no secrets: the app names itself (X-Plex-Product)
 //  and keeps a random id per install (X-Plex-Client-Identifier). Sign-in is Plex's PIN

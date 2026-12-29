@@ -3,7 +3,7 @@ import Foundation
 /// Who said it. A fragment's source is what `MediaPrecedence` ranks, and what an entity's
 /// `provenance` records per field.
 public enum MediaSource: String, Hashable, Sendable, Codable, CaseIterable {
-  case kinopub, apple, tmdb, kinopoisk, imdb, omdb, tvoe, trakt
+  case kinopub, apple, tmdb, kinopoisk, imdb, omdb, tvoe, trakt, plex
 }
 
 /// The fields precedence is declared for. One case per fact a source can state on its

@@ -21,6 +21,12 @@ final class ArtworkColorMissesTests: XCTestCase {
     XCTAssertFalse(misses.missed(card, now: now.addingTimeInterval(WorkerArtwork.refreshInterval)))
   }
 
+  func testProviderArtworkKeepsItsFullURLAsThePaletteKey() throws {
+    let backdrop = try XCTUnwrap(URL(string: "https://images.example.com/photo?art=background"))
+    let portrait = try XCTUnwrap(URL(string: "https://images.example.com/photo?art=portrait"))
+    XCTAssertNotEqual(Artwork.colorsKey(for: backdrop), Artwork.colorsKey(for: portrait))
+  }
+
   /// A picked picture carries a new edit token: it is asked at once.
   func testEditedPictureIsAskedAgain() throws {
     let misses = misses()

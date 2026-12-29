@@ -89,7 +89,7 @@ public final class TVUIKitPersonAvatarView: UIView {
       showsMonogram = true
       monogramDiameter = 0
       let side = diameter > 1 ? diameter : 180
-      imageView.image = TVUIKitTileArtwork.monogram(name: name, diameter: side, traits: traitCollection)
+      imageView.image = TVUIKitTileArtwork.monogram(name: name, diameter: side, traits: traitCollection, photoURL: photoURL)
     }
 
     guard let url = photoURL else {
@@ -119,7 +119,7 @@ public final class TVUIKitPersonAvatarView: UIView {
     imageView.layer.cornerRadius = diameter / 2
     guard showsMonogram, diameter > 1, abs(diameter - monogramDiameter) > 0.5 else { return }
     monogramDiameter = diameter
-    imageView.image = TVUIKitTileArtwork.monogram(name: name, diameter: diameter, traits: traitCollection)
+    imageView.image = TVUIKitTileArtwork.monogram(name: name, diameter: diameter, traits: traitCollection, photoURL: currentURL)
   }
 
   private func redrawMonogramIfNeeded() {
