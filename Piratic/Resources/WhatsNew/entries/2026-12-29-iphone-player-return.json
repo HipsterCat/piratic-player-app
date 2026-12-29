@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "improved",
+  "platforms": ["iphone"],
+  "ru": ["Приложение выполняет меньше работы при возврате из плеера на страницу фильма"],
+  "en": ["The title page does less work when you close the player"]
+}

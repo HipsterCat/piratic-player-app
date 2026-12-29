@@ -44,14 +44,39 @@ final class PlaybackHLSUITests: XCTestCase {
     try play(Self.streams["advanced-fmp4"]!)
   }
 
-  private func play(_ stream: String) throws {
+#if os(iOS)
+  @MainActor func testSwipeDismissReturnsToTheLandscapeTitle() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone)
+    XCUIDevice.shared.orientation = .portrait
+    defer { XCUIDevice.shared.orientation = .portrait }
+
+    let app = try play(Self.streams["basic-ts"]!,
+                       arguments: ["-featureFlag.phoneLandscapeHeroPortraitStack", "YES"])
+    defer { app.terminate() }
+    XCUIDevice.shared.orientation = .landscapeLeft
+
+    let window = app.windows.firstMatch
+    let landscape = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in window.frame.width > window.frame.height }, object: nil)
+    wait(for: [landscape], timeout: 10)
+    window.swipeDown()
+
+    XCTAssertTrue(app.staticTexts["piratic.player.probe"].waitForNonExistence(timeout: 10))
+    let play = app.buttons["piratic.hero.play"]
+    XCTAssertTrue(play.waitForExistence(timeout: 10), "the title page did not return")
+    XCTAssertTrue(play.isHittable)
+  }
+#endif
+
+  @discardableResult
+  private func play(_ stream: String, arguments: [String] = []) throws -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
                             "-PIRATICDetailFixture", "film",
                             "-PIRATICFixtureRealPlayer", "YES",
                             "-preferredStreamQuality", Self.quality,
                             "-PIRATICFixtureStream", stream,
-                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"] + arguments
     app.launch()
     let play = app.buttons["piratic.hero.play"]
     XCTAssertTrue(play.waitForExistence(timeout: 30), "the fixture page never painted")
@@ -74,11 +99,12 @@ final class PlaybackHLSUITests: XCTestCase {
       if parts.count >= 3, parts[0] == "ready", parts[1] == "playing",
          let seconds = Int(parts[2]), seconds >= 3 {
         XCTAssertEqual(app.state, .runningForeground)
-        return
+        return app
       }
       Thread.sleep(forTimeInterval: 1)
     }
     XCTFail("\(stream) did not play within \(Int(Self.startLimit)) s; player said «\(last)»")
+    return app
   }
 
   // MARK: - A card's Play (`RememberedSourcePlayback`)

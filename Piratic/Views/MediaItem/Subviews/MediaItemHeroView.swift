@@ -2892,6 +2892,8 @@ struct MediaItemHeroView: View {
   /// logo, synopsis, people, scores and three big buttons covered the whole trailer).
   /// Each keeps the trailer as clear as it can (`PhoneLandscapeHeroVariant`); what is no
   /// longer on the picture goes under it (`landscapeBelowFold`).
+  /// Erase each layout before the builder combines the cases. Otherwise Swift resolves
+  /// the metadata for every layout when the band is laid out during player dismissal.
   @ViewBuilder
   private var landscapeVariantBody: some View {
     switch landscapeVariant {
@@ -2900,7 +2902,7 @@ struct MediaItemHeroView: View {
       Color.clear
     case .likePortrait, .likePortraitCaption:
       // The portrait iPhone's lines over its buttons, small, at the picture's foot.
-      VStack(spacing: Self.contentSpacing) {
+      let layout = VStack(spacing: Self.contentSpacing) {
         if landscapeVariant == .likePortraitCaption {
           titleSupplementaryBlock
             .heroTextArrival(value: [phoneCaption, supplementaryUnderTitle])
@@ -2920,8 +2922,9 @@ struct MediaItemHeroView: View {
       .pageMarginPadding(fallback: Self.horizontalInset)
       .padding(.bottom, bottomContentInset)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      AnyView(layout)
     case .smallActions:
-      HStack(alignment: .bottom, spacing: Self.columnGutter) {
+      let layout = HStack(alignment: .bottom, spacing: Self.columnGutter) {
         VStack(alignment: .leading, spacing: Self.contentSpacing) {
           titleBlock
           smallActionsFactsLine
@@ -2933,9 +2936,10 @@ struct MediaItemHeroView: View {
       .pageMarginPadding(fallback: Self.horizontalInset)
       .padding(.bottom, bottomContentInset)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+      AnyView(layout)
     case .twoColumns:
       // D: the title and what to do on the left, what it is on the right.
-      HStack(alignment: .bottom, spacing: Self.columnGutter) {
+      let layout = HStack(alignment: .bottom, spacing: Self.columnGutter) {
         VStack(alignment: .leading, spacing: Self.contentSpacing) {
           titleBlock
           factsLine
@@ -2953,19 +2957,21 @@ struct MediaItemHeroView: View {
       .pageMarginPadding(fallback: Self.horizontalInset)
       .padding(.bottom, bottomContentInset)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+      AnyView(layout)
     case .pictureFirst:
       // E: the logo alone on the picture, the rest under it.
-      titleBlock
+      let layout = titleBlock
         .pageMarginPadding(fallback: Self.horizontalInset)
         .padding(.bottom, bottomContentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+      AnyView(layout)
     case .portraitStack:
       // G: the portrait hero's order on its side (Sasha, 2026-12-17). The logo, wide,
       // stands in the bar's place from the top edge, between Back and the trailing
       // items; the caption under it. The band ends at the tab bar and the buttons are its
       // last row, the year and genres over them; the scores, the synopsis and the playback
       // line go on right under them, under the tab bar (`landscapeBelowFold`).
-      VStack(spacing: Self.contentSpacing) {
+      let layout = VStack(spacing: Self.contentSpacing) {
         titleBlock
           .padding(.top, portraitStackLogoLift)
         Spacer(minLength: 0)
@@ -2975,10 +2981,11 @@ struct MediaItemHeroView: View {
       .pageMarginPadding(fallback: Self.horizontalInset)
       .padding(.bottom, bottomContentInset)
       .frame(maxWidth: .infinity, maxHeight: .infinity)
+      AnyView(layout)
     case .sideColumn:
       // F: everything in one narrow column on the left, the trailer clear on the right,
       // as the streaming apps' landscape phone pages keep their words to one side.
-      VStack(alignment: .leading, spacing: Self.contentSpacing) {
+      let layout = VStack(alignment: .leading, spacing: Self.contentSpacing) {
         Spacer(minLength: 0)
         titleBlock
         factsLine
@@ -3001,6 +3008,7 @@ struct MediaItemHeroView: View {
           .padding(.top, -phase.topChromeInset)
           .allowsHitTesting(false)
       }
+      AnyView(layout)
     }
   }
 
