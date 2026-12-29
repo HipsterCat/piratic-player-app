@@ -26211,6 +26211,23 @@
         }
       }
     },
+    "NewEpisodes_AvailableOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available on %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно на %@"
+          }
+        }
+      }
+    },
     "NewEpisodes_Download" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38323,6 +38340,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Неверный логин или пароль."
+          }
+        }
+      }
+    },
+    "Source_Soap4me_FollowEnable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync subscriptions"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать"
+          }
+        }
+      }
+    },
+    "Source_Soap4me_FollowMessage" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds existing and future followed shows to your soap4.me account so the app can tell you when an episode is available there."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляет в ваш аккаунт soap4.me текущие и новые подписки, чтобы приложение могло сообщать о выходе серий там."
+          }
+        }
+      }
+    },
+    "Source_Soap4me_FollowPrompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync followed shows with soap4.me?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизировать подписки с soap4.me?"
+          }
+        }
+      }
+    },
+    "Source_Soap4me_FollowSkip" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep separate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставить раздельно"
+          }
+        }
+      }
+    },
+    "Source_Soap4me_FollowToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync followed shows with soap4.me"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Синхронизация подписок с soap4.me"
           }
         }
       }

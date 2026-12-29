@@ -380,6 +380,7 @@ struct AppContext: AppContextProtocol {
         WatchingListCache.shared.onFollowedListFetched = { [libraryState] items in
           FollowedSeriesStore.shared.observe(items) { libraryState.inWatchlist(itemId: $0) ?? true }
           NewEpisodesNotifier.shared.observe(items)
+          Task { await Soap4meFollowCheck.run() }
           // Every fetch of the list, not only the sidebar's sync: following a series or
           // a background check moves the app icon number too.
           AppIconBadgeController.refresh()

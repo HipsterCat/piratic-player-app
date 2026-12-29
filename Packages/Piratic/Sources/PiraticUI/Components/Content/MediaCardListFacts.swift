@@ -21,6 +21,7 @@ public final class MediaCardListFacts: Hashable, Sendable {
     /// The same countries as ISO codes for consumers of title metadata.
     public var countryCodes: [String] = []
     public var tmdbID: Int?
+    public var soap4meID: Int?
     /// The day it came out, however long ago (`MediaCard.releaseDate` is for recent ones).
     public var releaseDate: Date?
     /// The year a finished series ended.

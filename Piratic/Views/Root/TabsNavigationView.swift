@@ -224,6 +224,7 @@ struct TabsNavigationView: View {
       }
       .task {
         await SavedTitles.refresh()
+        await Soap4meFollowCheck.run()
 #if !os(tvOS)
         if NewEpisodesNotifier.isEnabled {
           await LocalFollowCheck.run()
@@ -258,7 +259,12 @@ struct TabsNavigationView: View {
           NewEpisodesBackgroundRefresh.schedule()
           AppAbsence.left()
         }
-        if phase == .active { Task { await SavedTitles.refresh() } }
+        if phase == .active {
+          Task {
+            await SavedTitles.refresh()
+            await Soap4meFollowCheck.run()
+          }
+        }
         // Series followed without an account: TMDB's word on new episodes, two hours apart
         // at least (`LocalFollowCheck.interval`).
 #if !os(tvOS)

@@ -55,9 +55,10 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
     var age: String?
     var status: String?
     var seasonCounts: [Int: Int]
+    var soap4meID: Int?
 
     init(cardData: Data?, overview: String?, countries: [String], countryCodes: [String] = [],
-         age: String? = nil, status: String? = nil, seasonCounts: [Int: Int]) {
+         age: String? = nil, status: String? = nil, seasonCounts: [Int: Int], soap4meID: Int? = nil) {
       self.cardData = cardData
       self.overview = overview
       self.countries = countries
@@ -65,6 +66,7 @@ struct NewEpisodeCard: Codable, Hashable, Sendable {
       self.age = age
       self.status = status
       self.seasonCounts = seasonCounts
+      self.soap4meID = soap4meID
     }
   }
 

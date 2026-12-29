@@ -77,6 +77,18 @@ pages answer 404 until signed in, so the link is for subscribers.
   from soap4.me (rail card and its menu).
 - Films: GET /movies/ signed in (4K plan) → D1 `soap4me_movie` daily, «Где смотреть» for films.
 
+## Subscription sync and notifications
+
+When connecting a personal account, the app offers to copy existing and future app
+subscriptions to soap4.me. Turning it on adds only shows matched by shared catalog IDs.
+The app checks `GET /soap/my/` before `POST /soap/watch/{sid}/` to avoid adding subscriptions
+the account already has. The signed-in `GET /episodes/new/my/` feed supplies recent
+episodes across those subscriptions as a list of `sid`, `season`, `episode`, names, watched state
+and `files`, as in the [soap4.me Kodi add-on](https://github.com/Soap4me/Kodi/blob/master/addon.py).
+A first successful read establishes what was already available, and later reads can
+notify when an unwatched episode gains a file. The app records a successful notification per
+title and episode to avoid posting it again from another source.
+
 ## New on soap4.me (2026-12-22)
 
 Rows «Новое на soap4.me» in Movies and Series without kino.pub (`ServiceLists.swift`), from the worker's `/v1/lists/soap4me/{movies|series}` (`src/charts.js`): our copy of its catalogue in D1, films of this year and the last by the highest id, running series by `updated`. That field also moves for a new voice-over, so the row does not promise new episodes.

@@ -71,6 +71,51 @@ final class Soap4meAccountClientTests: XCTestCase {
     XCTAssertEqual(String(data: play.httpBody ?? Data(), encoding: .utf8), "eid=557&hash=\(hash)")
   }
 
+  func testFollowAndPersonalEpisodeFeedUseTheViewersSession() async throws {
+    let recorder = Recorder()
+    let client = Soap4meAccountClient(session: .init(token: "viewer", cookies: ["PHPSESSID": "cookie"])) { request in
+      await recorder.add(request)
+      let body: String
+      switch request.url!.path {
+      case "/v2/soap/my":
+        body = #"[{"sid":"42","imdb_id":"12345","kinopoisk_id":"100","updated":"1798490000"}]"#
+      case "/v2/episodes/new/my":
+        body = #"""
+        [{"sid":"42","season":"2","episode":"10","files":[{"eid":"7","quality":"3","translate":"4","hash":"file"}]},
+         {"sid":"84","season":"1","episode":"1","files":[]},
+         {"sid":"99","season":"2","episode":"10","files":[{"eid":"8","quality":"3","translate":"1","hash":"another"}]}]
+        """#
+      case "/v2/soap/watch/84":
+        body = #"{"ok":1}"#
+      default:
+        body = #"{}"#
+      }
+      return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+
+    let followed = try await client.followedSeries()
+    XCTAssertEqual(followed.first?.sid, 42)
+    XCTAssertEqual(followed.first?.ids, ["imdb": "tt0012345", "kinopoisk": "100"])
+    let feed = try await client.newFollowedEpisodes()
+    XCTAssertEqual(feed[42]?.first?.episode, 10)
+    XCTAssertTrue(feed[84]?.isEmpty == true)
+    XCTAssertEqual(feed[99]?.first?.files.first?.eid, 8)
+    try await client.follow(sid: 84)
+    let calls = await recorder.requests
+    XCTAssertEqual(calls.map(\.httpMethod), ["GET", "GET", "POST"])
+    XCTAssertTrue(calls.allSatisfy { $0.value(forHTTPHeaderField: "X-Api-Token") == "viewer" })
+  }
+
+  func testAvailabilityExcludesAnnouncementsWithoutFiles() async throws {
+    let list = list
+    let client = Soap4meAccountClient(session: .init(token: "viewer", cookies: [:])) { request in
+      (Data(list.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+    }
+    let episodes = try await client.availableEpisodes(sid: 42)
+    XCTAssertEqual(episodes.map(\.episode), [2])
+    XCTAssertEqual(episodes.first?.files.count, 3)
+  }
+
   func testExpiredTokenIsSignedOut() async {
     let client = Soap4meAccountClient(session: .init(token: "old", cookies: [:])) { request in
       (Data("{}".utf8), HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!)

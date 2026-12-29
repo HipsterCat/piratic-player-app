@@ -992,6 +992,7 @@ struct Soap4meSignInForm: View {
   @State private var login = ""
   @State private var password = ""
   @State private var isWorking = false
+  @State private var asksForFollowSync = false
   @State private var error: String?
   @State private var task: Task<Void, Never>?
 
@@ -1000,6 +1001,7 @@ struct Soap4meSignInForm: View {
   }
 
   var body: some View {
+    Group {
 #if os(tvOS)
     // No footer: «stays on this device» told the viewer nothing they could act on
     // (Sasha 2026-12-17); the error takes the place when there is one.
@@ -1040,6 +1042,16 @@ struct Soap4meSignInForm: View {
       startSignIn()
     }
 #endif
+    }
+    .alert("Source_Soap4me_FollowPrompt", isPresented: $asksForFollowSync) {
+      Button("Source_Soap4me_FollowEnable") {
+        Soap4meAccount.shared.setFollowSync(true)
+        done()
+      }
+      Button("Source_Soap4me_FollowSkip", role: .cancel) { done() }
+    } message: {
+      Text("Source_Soap4me_FollowMessage")
+    }
   }
 
   private var loginField: some View {
@@ -1068,7 +1080,7 @@ struct Soap4meSignInForm: View {
       do {
         try await Soap4meAccount.shared.signIn(login: login, password: password)
         guard !Task.isCancelled else { return }
-        done()
+        asksForFollowSync = true
       } catch is CancellationError {
       } catch {
         guard !Task.isCancelled else { return }

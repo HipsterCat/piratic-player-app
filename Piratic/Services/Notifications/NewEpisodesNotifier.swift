@@ -65,6 +65,9 @@ final class NewEpisodesNotifier {
   }
   private var hasBaseline: Bool
   private var announcing: Task<Void, Never>?
+  private static let sentKey = "notifications.newEpisodes.sent"
+  private var sent = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Date] ?? [:]
+  private var posting = Set<String>()
 #if DEBUG
   private var simulated = false
 #endif
@@ -131,6 +134,16 @@ final class NewEpisodesNotifier {
     UserDefaults.standard.removeObject(forKey: Self.totalsKey)
   }
 
+  private func episodeKeys(ids: [Int], season: Int, episode: Int) -> [String] {
+    ids.map { "\($0):\(season):\(episode)" }
+  }
+
+  private func didPost(_ keys: Set<String>, now: Date) {
+    sent = sent.filter { now.timeIntervalSince($0.value) < 90 * 86_400 }
+    for key in keys { sent[key] = now }
+    UserDefaults.standard.set(sent, forKey: Self.sentKey)
+  }
+
   // MARK: - Posting
 
   /// The episodes beyond the first `before` (kino.pub's order) are the new ones: told
@@ -174,8 +187,22 @@ final class NewEpisodesNotifier {
     if download { await autoDownload(Array(fresh), of: details) }
     guard notify, !Task.isCancelled else { return through }
 
-    let announced = all.prefix(through).dropFirst(start).filter(available)
-    guard let first = announced.first else { return before }
+    let aliases = Soap4meFollowCheck.aliases(for: details.id)
+    let freshKeys = fresh.map { episodeKeys(ids: aliases, season: $0.season, episode: $0.episode.number) }
+    guard freshKeys.contains(where: { !$0.contains { sent[$0] != nil } }) else { return through }
+    let keys = Set(freshKeys.flatMap { $0 })
+    guard posting.isDisjoint(with: keys) else { return before }
+    posting.formUnion(keys)
+    defer { posting.subtract(keys) }
+    let earlierEpisodeIDs = Set(all.prefix(before).dropFirst(start).map { $0.episode.id })
+    let announced = all.prefix(through).dropFirst(start).filter { entry in
+      guard available(entry) else { return false }
+      let entryKeys = episodeKeys(ids: aliases, season: entry.season, episode: entry.episode.number)
+      // Keep the rows from a delivered KinoPub notification when adding to its count.
+      return !entryKeys.contains { sent[$0] != nil }
+        || earlierEpisodeIDs.contains(entry.episode.id)
+    }
+    guard let first = announced.first else { return through }
     let seasonBefore = all.prefix(start).map(\.season).max() ?? 0
     let opens = first.season > seasonBefore && seasonBefore > 0
 
@@ -255,6 +282,7 @@ final class NewEpisodesNotifier {
     let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
     do {
       try await center.add(request)
+      didPost(keys, now: now)
       Logger.app.info("[NEW EPISODES] \(details.id): \(announced.count) new from S\(first.season)E\(first.episode.number)")
     } catch {
       Logger.app.error("[NEW EPISODES] post failed: \(error.localizedDescription)")
@@ -273,7 +301,6 @@ final class NewEpisodesNotifier {
                      through last: EpisodeRef, metadata: TitleMetadata) async -> EpisodeSchedule? {
 #if canImport(UserNotifications) && !os(tvOS)
     guard let identity = LocalFollowCheck.identity(of: follow) else { return nil }
-    let language = MediaLanguage.current
     let now = Date()
     let calendar = SubscriptionCalendar.shared.answer(for: follow.itemID)
     let seasons = Set(max(before.season, 1)...max(last.seasonNumber, 1))
@@ -294,19 +321,59 @@ final class NewEpisodesNotifier {
         let isLatest = entry.seasonNumber == last.seasonNumber && entry.episodeNumber == last.episodeNumber
         return (date ?? (isLatest ? last.airDate : nil)).map { $0 <= now } ?? true
       }
-    guard let first = fresh.first else { return nil }
-    let seasonCount = max(metadata.numberOfSeasons ?? 0, last.seasonNumber, 1)
-    let opens = first.seasonNumber > before.season && before.season > 0
+    guard let confirmed = fresh.last else { return nil }
+    let poster = CoverArtwork.editedURL(
+      follow.posterRoute(images: AppContext.shared.metadataService.images).flatMap(URL.init(string:)),
+      titleID: follow.itemID)
+    let openingCard = MediaCard(id: follow.itemID, posterURL: poster?.absoluteString ?? "",
+                                title: follow.title, isSeries: true, year: follow.year ?? calendar?.year)
+    let dated = fresh.map { entry in
+      var entry = entry
+      entry.airDate = Self.airDate(season: entry.seasonNumber, episode: entry.episodeNumber,
+                                  schedule: listed, calendar: calendar) ?? now
+      return entry
+    }
+    let sent = await postAvailability(dated, openingCard: openingCard, metadata: metadata,
+                                      listed: listed, afterSeason: before.season)
+    return sent ? confirmed : nil
+#else
+    return nil
+#endif
+  }
 
+  /// A playable episode from a connected source, or a release from the local calendar.
+  func postAvailability(_ fresh: [EpisodeSchedule], openingCard: MediaCard, metadata: TitleMetadata = TitleMetadata(),
+                        listed: [EpisodeSchedule], afterSeason: Int, soapToken: String? = nil) async -> Bool {
+#if canImport(UserNotifications) && !os(tvOS)
+    let id = openingCard.itemID
+    let aliases = Soap4meFollowCheck.aliases(for: id)
+    let episodes = fresh.filter { entry in
+      !episodeKeys(ids: aliases, season: entry.seasonNumber, episode: entry.episodeNumber)
+        .contains { sent[$0] != nil }
+    }
+    guard let first = episodes.first else { return true }
+    let keys = Set(episodes.flatMap { episodeKeys(ids: aliases, season: $0.seasonNumber, episode: $0.episodeNumber) })
+    guard posting.isDisjoint(with: keys) else { return false }
+    posting.formUnion(keys)
+    defer { posting.subtract(keys) }
+
+    let now = Date()
+    let language = MediaLanguage.current
+    let calendar = SubscriptionCalendar.shared.answer(for: id)
+    let seasonCount = max(metadata.numberOfSeasons ?? 0, listed.map(\.seasonNumber).max() ?? 0, 1)
+    let opens = first.seasonNumber > afterSeason && afterSeason > 0
     let content = UNMutableNotificationContent()
-    content.title = follow.title
-    let count = NewEpisodesCountText(fresh.count)?.formatted() ?? ""
+    content.title = openingCard.title
+    if soapToken != nil {
+      content.subtitle = String(format: "NewEpisodes_AvailableOn".localized, "soap4.me")
+    }
+    let count = NewEpisodesCountText(episodes.count)?.formatted() ?? ""
     let countLine = count.prefix(1).uppercased() + count.dropFirst()
     if opens {
-      content.body = fresh.count == 1
+      content.body = episodes.count == 1
         ? "NewEpisodes_Season".localized
         : "\("NewEpisodes_Season".localized) · \(count)"
-    } else if fresh.count == 1 {
+    } else if episodes.count == 1 {
       content.body = EpisodeText(season: first.seasonNumber, number: first.episodeNumber,
                                  name: EpisodeTitle.meaningful(first.name),
                                  seasonCount: seasonCount).formatted(.long)
@@ -314,70 +381,60 @@ final class NewEpisodesNotifier {
       content.body = countLine
     }
     content.sound = .default
-    content.threadIdentifier = "series-\(follow.itemID)"
+    content.threadIdentifier = "series-\(id)"
     content.categoryIdentifier = Self.localCategory
-    var info: [AnyHashable: Any] = [
-      "mediaId": follow.itemID, "local": true,
-      "season": first.seasonNumber, "episode": first.episodeNumber,
-    ]
-    let rows = fresh.prefix(NewEpisodeCard.listLimit).map { entry in
-      let aired = Self.airDate(season: entry.seasonNumber, episode: entry.episodeNumber,
-                               schedule: listed, calendar: calendar) ?? now
+    let rows = episodes.prefix(NewEpisodeCard.listLimit).map { entry in
+      let aired = entry.airDate ?? now
       return NewEpisodeCard.Episode(
         season: entry.seasonNumber, episode: entry.episodeNumber,
         reference: EpisodeText(season: entry.seasonNumber, number: entry.episodeNumber,
                                seasonCount: seasonCount).formatted(.long, language: language),
         name: EpisodeTitle.meaningful(entry.name, number: entry.episodeNumber),
-        overview: entry.overview.flatMap { $0.isEmpty ? nil : $0 },
-        durationSeconds: (entry.runtime ?? 0) * 60,
-        aired: aired,
-        airedText: ReleaseDayText(aired).formatted(language: language),
-        still: entry.still,
-        // Nothing to play here: the row stays a picture, the tap opens the title.
-        link: nil)
+        overview: entry.overview, durationSeconds: (entry.runtime ?? 0) * 60,
+        aired: aired, airedText: ReleaseDayText(aired).formatted(language: language),
+        still: entry.still, link: nil)
     }
-    let hidden = fresh.count - rows.count
-    let poster = CoverArtwork.editedURL(
-      follow.posterRoute(images: AppContext.shared.metadataService.images).flatMap(URL.init(string:)),
-      titleID: follow.itemID)
+    let hidden = episodes.count - rows.count
+    let poster = openingCard.coverURL.isEmpty ? nil : URL(string: openingCard.coverURL)
     var card = NewEpisodeCard(
-      mediaId: follow.itemID,
-      header: fresh.count == 1 ? "NewEpisodes_One".localized : countLine,
-      series: follow.title,
-      poster: poster, episodes: Array(rows),
+      mediaId: id,
+      header: episodes.count == 1 ? "NewEpisodes_One".localized : countLine,
+      series: openingCard.title,
+      poster: poster, episodes: rows,
       more: hidden > 0 ? String(format: "NewEpisodes_More".localized, hidden) : nil,
       today: HistoryDayText(now).formatted(language: language),
       yesterday: HistoryDayText(now.addingTimeInterval(-86_400)).formatted(language: language),
-      play: "NewEpisodes_Watch".localized,
-      language: language.rawValue)
+      play: "NewEpisodes_Watch".localized, language: language.rawValue)
     let seasonsKnown = (calendar?.seasonSummaries ?? []) + metadata.seasonSummaries
     var counts = Dictionary(seasonsKnown.map { ($0.seasonNumber, $0.episodeCount ?? 0) }, uniquingKeysWith: max)
     for (number, entries) in Dictionary(grouping: listed, by: \.seasonNumber) {
       counts[number] = max(counts[number] ?? 0, entries.map(\.episodeNumber).max() ?? 0)
     }
-    let openingCard = MediaCard(id: follow.itemID, posterURL: poster?.absoluteString ?? "",
-                                title: follow.title, isSeries: true, year: follow.year ?? calendar?.year)
     card.titleSeed = .init(cardData: try? JSONEncoder().encode(openingCard), overview: metadata.overview,
                            countries: [], countryCodes: metadata.productionCountries,
-                           age: metadata.ageRating, status: metadata.status, seasonCounts: counts)
+                           age: metadata.ageRating, status: metadata.status, seasonCounts: counts,
+                           soap4meID: metadata.soap4meID)
+    var info: [AnyHashable: Any] = [
+      "mediaId": id, "local": true, "season": first.seasonNumber, "episode": first.episodeNumber,
+    ]
     info[NewEpisodeCard.userInfoKey] = card.data
     content.userInfo = info
-    if let poster, let attachment = await Self.attachment(from: poster, id: "\(follow.itemID)-\(fresh.count)") {
+    if let poster, let attachment = await Self.attachment(from: poster, id: "\(id)-\(episodes.count)") {
       content.attachments = [attachment]
     }
-    let center = UNUserNotificationCenter.current()
-    let identifier = "new-episodes-\(follow.itemID)"
-    center.removeDeliveredNotifications(withIdentifiers: [identifier])
+    guard !Task.isCancelled,
+          soapToken.map(Soap4meFollowCheck.consentStillApplies(token:)) != false else { return false }
     do {
-      try await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: nil))
-      Logger.app.info("[NEW EPISODES] local \(follow.itemID): \(fresh.count) new from S\(first.seasonNumber)E\(first.episodeNumber)")
+      try await UNUserNotificationCenter.current()
+        .add(UNNotificationRequest(identifier: "new-episodes-\(id)", content: content, trigger: nil))
+      didPost(keys, now: now)
+      return true
     } catch {
-      Logger.app.error("[NEW EPISODES] local post failed: \(error.localizedDescription)")
-      return nil
+      Logger.app.error("[NEW EPISODES] post failed: \(error.localizedDescription)")
+      return false
     }
-    return fresh.last
 #else
-    return nil
+    return false
 #endif
   }
 
@@ -594,6 +651,7 @@ extension NewEpisodeCard {
       facts.countryCodes = titleSeed.countryCodes
       facts.ageRating = titleSeed.age
       facts.seriesStatus = titleSeed.status
+      facts.soap4meID = titleSeed.soap4meID
       facts.tmdbID = ExternalTitle(itemID: mediaId)?.tmdbID
       facts.seasonSummaries = titleSeed.seasonCounts.keys.sorted().compactMap { number in
         guard number > 0 else { return nil }
@@ -739,7 +797,8 @@ enum NewEpisodesBackgroundRefresh {
   static func schedule() {
 #if os(iOS) || os(visionOS)
     let request = BGAppRefreshTaskRequest(identifier: identifier)
-    request.earliestBeginDate = Date(timeIntervalSinceNow: minimumInterval)
+    let interval = Soap4meAccount.shared.session?.syncFollows == true ? LocalFollowCheck.interval : minimumInterval
+    request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
     do {
       try BGTaskScheduler.shared.submit(request)
     } catch {
@@ -750,6 +809,7 @@ enum NewEpisodesBackgroundRefresh {
 
   /// The followed list, fetched fresh — its observers post what is new.
   static func refresh() async {
+    await Soap4meFollowCheck.run()
     // Series followed without an account: TMDB through the worker, no kino.pub session.
     if NewEpisodesNotifier.isEnabled {
       await LocalFollowCheck.run()

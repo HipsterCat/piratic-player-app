@@ -787,6 +787,7 @@ struct NotificationsSettingsPane: View {
   @Environment(\.appContext) private var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
+  @State private var soap4me = Soap4meAccount.shared
   @State private var permission = NotificationPermission.shared
   /// The system's settings read can go unanswered (fresh simulator); after a moment the
   /// section shows the not-asked state, whose button works without that read.
@@ -811,6 +812,16 @@ struct NotificationsSettingsPane: View {
         Text("NewEpisodes_SettingsFooter")
       }
 #endif
+      if soap4me.isSignedIn {
+        Section {
+          Toggle("Source_Soap4me_FollowToggle", isOn: Binding(
+            get: { soap4me.session?.syncFollows == true },
+            set: { soap4me.setFollowSync($0) }
+          ))
+        } footer: {
+          Text("Source_Soap4me_FollowMessage")
+        }
+      }
       Section {
         Toggle("App Icon Badge", isOn: $badgeEnabled)
           .onChange(of: badgeEnabled) { _, isOn in

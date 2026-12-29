@@ -15,6 +15,7 @@
 
 import CoreMediaServers
 import Foundation
+import KinoPubBackend
 import Observation
 import OSLog
 import PiraticLogging
@@ -98,6 +99,7 @@ final class Soap4meAccount {
     var login: String
     /// The subscription's end, when soap4.me says it.
     var till: Date?
+    var syncFollows: Bool? = nil
   }
 
   enum SignInError: LocalizedError, Equatable {
@@ -148,7 +150,7 @@ final class Soap4meAccount {
   /// Another device may have signed in or out since this object read the Keychain.
   func reload() {
     let stored = Self.storage.value
-    if stored?.token != session?.token { session = stored }
+    if stored?.token != session?.token || stored?.syncFollows != session?.syncFollows { session = stored }
   }
 
   nonisolated private static let storage = SharedSourceSession<Session>(service: "com.soda.kinopub.soap4me", key: "session")
@@ -182,6 +184,27 @@ final class Soap4meAccount {
       throw CancellationError()
     } catch {
       throw SignInError.unreachable
+    }
+  }
+
+  func setFollowSync(_ enabled: Bool) {
+    reload()
+    guard var session else { return }
+    session.syncFollows = enabled
+    Self.storage.set(session)
+    self.session = session
+    if enabled {
+#if !os(tvOS)
+      NotificationPermission.shared.requestInContext()
+#endif
+      NewEpisodesBackgroundRefresh.schedule()
+      Task {
+        let context = AppContext.shared
+        if (context.accessTokenService.token() as AccessToken?) != nil {
+          await WatchingListCache.shared.refreshFollowed(using: context.contentService)
+        }
+        await Soap4meFollowCheck.run(force: true)
+      }
     }
   }
 

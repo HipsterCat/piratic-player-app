@@ -1425,6 +1425,7 @@ final class MediaItemModel: PlaybackTitle {
 
   func fetchData(keepingFailure: Bool = false) {
     cancelReloadedLoads()
+    if openingFacts?.soap4meID != nil { resolver.loadSoap4meFiles() }
     // What the last visit left on the page stays while it is asked again.
     let reopened = reopenedFromMemory
     reopenedFromMemory = false
@@ -1902,6 +1903,7 @@ final class MediaItemModel: PlaybackTitle {
     guard let facts = card.listFacts?.values else { return nil }
     var metadata = TitleMetadata()
     metadata.tmdbId = facts.tmdbID
+    metadata.soap4meID = facts.soap4meID
     metadata.tmdbRating = card.scores.tmdb
     metadata.tmdbVotes = card.scores.tmdbVotes
     metadata.overview = facts.overview

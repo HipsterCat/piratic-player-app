@@ -77,10 +77,22 @@ extension PlaybackResolver {
   /// The same, answered before it returns: a card's Play waits for it.
   func findSoap4meFiles() async {
     guard canPlayFromSoap4me, let sid = soap4meID else { return }
-    let files = await metadataService.soap4meFiles(sid: sid)
+    let files = await soap4meAvailableFiles(sid: sid)
     guard soap4meID == sid else { return }
     soap4meFilesSeries = sid
     soap4meFiles = files
+  }
+
+  private func soap4meAvailableFiles(sid: Int) async -> [String: [Soap4mePlayback.File]] {
+    guard let client = Soap4meAccount.client else { return await metadataService.soap4meFiles(sid: sid) }
+    do {
+      let episodes = try await client.availableEpisodes(sid: sid)
+      return Dictionary(episodes.map { (Soap4meSource.episodeKey(season: $0.season, episode: $0.episode), $0.files) },
+                        uniquingKeysWith: { first, _ in first })
+    } catch Soap4meAccountClient.Failure.signedOut {
+      Soap4meAccount.shared.expire(token: client.session.token)
+    } catch {}
+    return [:]
   }
 
   func loadSoap4meFiles() {
@@ -92,9 +104,9 @@ extension PlaybackResolver {
     // Another series' episodes say nothing of this one's.
     if let known = soap4meFilesSeries, known != sid { soap4meFiles = [:] }
     soap4meFilesSeries = sid
-    soap4meFilesLoad = track { [weak self, metadataService] in
+    soap4meFilesLoad = track { [weak self] in
       guard let self else { return }
-      let files = await metadataService.soap4meFiles(sid: sid)
+      let files = await self.soap4meAvailableFiles(sid: sid)
       guard self.soap4meID == sid else { return }
       self.soap4meFiles = files
     }

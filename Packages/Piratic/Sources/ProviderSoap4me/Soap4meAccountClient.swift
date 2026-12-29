@@ -44,6 +44,84 @@ public struct Soap4meAccountClient: Sendable {
     self.transport = transport
   }
 
+  // MARK: Subscriptions
+
+  public struct Series: Sendable {
+    public let sid: Int
+    public let ids: [String: String]
+  }
+
+  /// The authenticated viewer's subscriptions.
+  public func followedSeries() async throws -> [Series] {
+    try Self.series(await call("soap/my/"), listKey: "series")
+  }
+
+  /// Used for resolving an app subscription by an external ID before adding it.
+  public func seriesCatalogue() async throws -> [Series] {
+    try Self.series(await call("soap/"), listKey: "series")
+  }
+
+  public func follow(sid: Int) async throws {
+    let answer = try await call("soap/watch/\(sid)/", method: "POST")
+    if Self.int(answer["ok"]) == 0 { throw Failure.refused(Self.message(answer)) }
+  }
+
+  /// Recent episodes in the viewer's own subscriptions, grouped by soap4.me series ID.
+  public func newFollowedEpisodes() async throws -> [Int: [AvailableEpisode]] {
+    let answer: [String: Any]
+    do {
+      answer = try await call("episodes/new/my/")
+    } catch Failure.notFound {
+      return [:]
+    }
+    guard let rows = (answer["episodes"] ?? answer["items"]) as? [[String: Any]] else {
+      throw Failure.refused(Self.message(answer))
+    }
+    let bySID = Dictionary(grouping: rows) { Self.int($0["sid"]) ?? 0 }
+    return bySID.filter { $0.key > 0 }.mapValues { Self.available(Self.episodes(["episodes": $0])) }
+  }
+
+  public struct AvailableEpisode: Sendable {
+    public let season: Int
+    public let episode: Int
+    public let title: String?
+    public let files: [Soap4mePlayback.File]
+    public let watched: Bool
+  }
+
+  public func availableEpisodes(sid: Int) async throws -> [AvailableEpisode] {
+    let answer = try await call("episodes/\(sid)/")
+    guard answer["episodes"] is [[String: Any]] else { throw Failure.refused(Self.message(answer)) }
+    return Self.available(Self.episodes(answer))
+  }
+
+  private static func available(_ rows: [EpisodeRow]) -> [AvailableEpisode] {
+    rows.compactMap { row in
+      guard row.season > 0, row.episode > 0, !row.files.isEmpty else { return nil }
+      return AvailableEpisode(season: row.season, episode: row.episode, title: row.title,
+                              files: row.files.map(\.file), watched: row.watched)
+    }
+  }
+
+  private static func series(_ answer: [String: Any], listKey: String) throws -> [Series] {
+    guard let rows = (answer["items"] ?? answer[listKey]) as? [[String: Any]] else {
+      throw Failure.refused(Self.message(answer))
+    }
+    return rows.compactMap { row in
+      guard let sid = int(row["sid"]), sid > 0 else { return nil }
+      var ids: [String: String] = [:]
+      let rawIMDb = (row["imdb_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let digits = rawIMDb.map { $0.hasPrefix("tt") ? String($0.dropFirst(2)) : $0 }
+      if let imdb = digits.flatMap(Int.init) ?? int(row["imdb_id"]), imdb > 0 {
+        ids["imdb"] = "tt" + String(repeating: "0", count: max(0, 7 - String(imdb).count)) + String(imdb)
+      }
+      for key in ["kinopoisk", "tvdb", "tvmaze"] {
+        if let value = int(row[key + "_id"]), value > 0 { ids[key] = String(value) }
+      }
+      return Series(sid: sid, ids: ids)
+    }
+  }
+
   // MARK: Episodes
 
   /// One episode's stream with this account: the file `eid`, else the best by
@@ -108,6 +186,7 @@ public struct Soap4meAccountClient: Sendable {
     let episode: Int
     let title: String?
     let files: [HashedFile]
+    let watched: Bool
   }
 
   /// `/episodes/{sid}/` as soap4.me answers a signed-in account: `{episodes: [{season,
@@ -127,7 +206,7 @@ public struct Soap4meAccountClient: Sendable {
           hash: hash)
       }
       let title = [row["title_ru"], row["title_en"]].compactMap { $0 as? String }.first { !$0.isEmpty }
-      return EpisodeRow(season: season, episode: episode, title: title, files: files)
+      return EpisodeRow(season: season, episode: episode, title: title, files: files, watched: (int(row["watched"]) ?? 0) > 0)
     }
   }
 
@@ -204,8 +283,9 @@ public struct Soap4meAccountClient: Sendable {
     }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    // `/episodes/` answers a bare array on some series; wrap it as the object form.
-    let answer = object ?? ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]).map { ["episodes": $0] } ?? [:]
+    // The series and calendar endpoints use bare arrays, as do some episode lists.
+    let arrayKey = path.hasPrefix("episodes/") ? "episodes" : "items"
+    let answer = object ?? ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]).map { [arrayKey: $0] } ?? [:]
     switch status {
     case 200: return answer
     case 401: throw Failure.signedOut
