@@ -101,12 +101,10 @@ struct DownloadsActivityList: View {
     HStack {
       if let openPage {
         Button(action: openPage) {
-          HStack(spacing: 3) {
-            Text("Downloads")
-            Image(systemName: "chevron.forward")
-              .imageScale(.small)
-          }
-          .contentShape(Rectangle())
+          let chevron = Text(Image(systemName: "chevron.forward")).font(.caption.weight(.semibold))
+          Text("\(Text("Downloads"))\u{00A0}\(chevron)")
+            .contentShape(Rectangle())
+            .accessibilityLabel(Text("Downloads"))
         }
         .buttonStyle(.plain)
         .help(Text("Downloads_OpenPage".localized))

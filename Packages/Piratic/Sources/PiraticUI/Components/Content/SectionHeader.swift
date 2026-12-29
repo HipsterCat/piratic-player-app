@@ -97,22 +97,24 @@ public struct SectionHeader: View {
 
   @ViewBuilder
   private var content: some View {
-    if typeSize.isAccessibilitySize, let count, !count.isEmpty {
-      let number = Text(verbatim: count).font(TypeScale.rowCount).foregroundStyle(.secondary)
-      let label = Text("\(styledTitle) \(number)")
-      if showsChevron {
-        Text("\(label)\u{00A0}\(chevronText)")
-      } else {
-        label
-      }
-    } else if let count, !count.isEmpty {
-      // The count capsule can't live inside a `Text`, so a counted header stays a row:
-      // title, capsule, chevron. These are short titles («Продолжить просмотр 8 ›»).
-      HStack(alignment: .center, spacing: 4) {
-        styledTitle
-        countCapsule(count)
+    if let count, !count.isEmpty {
+      if typeSize.isAccessibilitySize {
+        inlineTitle(count: count)
+      } else if showsChevron {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 4) {
+            styledTitle
+            countCapsule(count)
+            chevronText
+          }
           .fixedSize()
-        if showsChevron { chevronText }
+          inlineTitle(count: count)
+        }
+      } else {
+        HStack(spacing: 4) {
+          styledTitle
+          countCapsule(count).fixedSize()
+        }
       }
     } else if showsChevron {
       Text("\(styledTitle)\u{00A0}\(chevronText)")
@@ -120,6 +122,12 @@ public struct SectionHeader: View {
     } else {
       styledTitle
     }
+  }
+
+  private func inlineTitle(count: String) -> Text {
+    let number = Text(verbatim: count).font(TypeScale.rowCount).foregroundStyle(.secondary)
+    let label = Text("\(styledTitle) \(number)")
+    return showsChevron ? Text("\(label)\u{00A0}\(chevronText)") : label
   }
 
   // `.secondary` the *hierarchical shape style*, not `Color.secondary`. They resolve to
@@ -207,6 +215,8 @@ public enum SectionCountMetrics {
     SectionHeader(title: "Credits", count: "24")
     SectionHeader(title: "New & Returning Series", showsChevron: true)
     SectionHeader(title: "Самые просматриваемые документалки с 2020", showsChevron: true)
+    SectionHeader(title: "Самые просматриваемые документалки с 2020", count: "24", showsChevron: true)
+      .frame(width: 260, alignment: .leading)
       .frame(width: 300, alignment: .leading)
 
   }

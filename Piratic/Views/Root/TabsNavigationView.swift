@@ -3868,12 +3868,10 @@ private struct PhoneSectionMenuButton: View {
         }
       }
     } label: {
-      HStack(spacing: 6) {
-        Text(section.place?.title ?? "Home".localized)
-                .font(.title2.weight(.semibold))
-        Image(systemName: "chevron.down")
-          .font(.caption.bold())
-      }
+      let title = Text(section.place?.title ?? "Home".localized)
+      let chevron = Text(Image(systemName: "chevron.down")).font(.caption.bold())
+      Text("\(title)\u{00A0}\(chevron)")
+      .font(.title2.weight(.semibold))
       // The capsule's own leading inset, doubled: the name sat tight on the glass's
       // edge (Sasha, 2026-12-01).
       .padding(.leading, 6)

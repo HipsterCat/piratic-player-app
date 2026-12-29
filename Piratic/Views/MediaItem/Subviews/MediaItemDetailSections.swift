@@ -8923,16 +8923,14 @@ struct WhereToWatchSheet: View {
     Button {
       withAnimation(.snappy) { showsAbroad.toggle() }
     } label: {
-      HStack(spacing: 6) {
-        Text("WhereToWatch_SectionAbroad")
-        Text(verbatim: "\(count)")
-          .foregroundStyle(.secondary)
-        Image(systemName: "chevron.forward")
-          .imageScale(.small)
-          .foregroundStyle(.secondary)
-          .rotationEffect(.degrees(showsAbroad ? 90 : 0))
-      }
-      .contentShape(Rectangle())
+      let title = Text("WhereToWatch_SectionAbroad")
+      let number = Text(verbatim: count.formatted()).foregroundStyle(.secondary)
+      let chevron = Text(Image(systemName: showsAbroad ? "chevron.down" : "chevron.forward"))
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.secondary)
+      Text("\(title) \(number)\u{00A0}\(chevron)")
+        .contentShape(Rectangle())
+        .accessibilityLabel(Text("\(title) \(number)"))
     }
     .buttonStyle(.plain)
   }

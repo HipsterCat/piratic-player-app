@@ -619,16 +619,10 @@ private struct AboutSpecTileLabel: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 4) {
-        Text(tile.caption)
-        if opensPage {
-          Image(systemName: "chevron.forward")
-            .imageScale(.small)
-            .accessibilityHidden(true)
-        }
-      }
-      .font(AboutMetrics.captionFont)
-      .foregroundStyle(Color.Piratic.subtitle)
+      caption
+        .font(AboutMetrics.captionFont)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .accessibilityLabel(Text(tile.caption))
       Text(tile.value)
         .font(AboutMetrics.tileValueFont)
         .minimumScaleFactor(0.85)
@@ -643,6 +637,13 @@ private struct AboutSpecTileLabel: View {
     .frame(width: min(tileWidth, BlockMetrics.textCardWidth), alignment: .leading)
     .padding(AboutMetrics.cardPadding)
     .contentShape(Rectangle())
+  }
+
+  private var caption: Text {
+    let label = Text(tile.caption)
+    guard opensPage else { return label }
+    let chevron = Text(Image(systemName: "chevron.forward")).font(.caption2.weight(.semibold))
+    return Text("\(label)\u{00A0}\(chevron)")
   }
 }
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "vision"],
+  "ru": ["В загрузках шеврон раскрытия теперь стоит сразу после названия сериала"],
+  "en": ["The disclosure chevron now sits right after the series title in Downloads"]
+}

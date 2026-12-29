@@ -394,19 +394,11 @@ private struct EpisodeBlockHeader<Trailing: View>: View {
             .piraticGlassRim(in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityHidden(true)
           VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-              Text(verbatim: title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(Color.Piratic.text)
-                .multilineTextAlignment(.leading)
-              if canCollapse {
-                Image(systemName: "chevron.down")
-                  .font(.footnote.weight(.semibold))
-                  .foregroundStyle(.tertiary)
-                  .rotationEffect(.degrees(isCollapsed ? -90 : 0))
-                  .accessibilityHidden(true)
-              }
-            }
+            heading
+              .font(.title3.weight(.semibold))
+              .foregroundStyle(Color.Piratic.text)
+              .multilineTextAlignment(.leading)
+              .accessibilityLabel(Text(verbatim: title))
             if let subtitle {
               Text(verbatim: subtitle)
                 .font(.subheadline)
@@ -430,6 +422,15 @@ private struct EpisodeBlockHeader<Trailing: View>: View {
     .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     .alignmentGuide(.listRowSeparatorTrailing) { $0[.trailing] }
 #endif
+  }
+
+  private var heading: Text {
+    let name = Text(verbatim: title)
+    guard canCollapse else { return name }
+    let chevron = Text(Image(systemName: isCollapsed ? "chevron.forward" : "chevron.down"))
+      .font(.footnote.weight(.semibold))
+      .foregroundStyle(.tertiary)
+    return Text("\(name)\u{00A0}\(chevron)")
   }
 
   private var picture: some View {
@@ -692,5 +693,16 @@ public struct EpisodeListMarkView: View {
       .font(.system(size: side * (name == "checkmark" ? 0.45 : 0.62), weight: .semibold))
   }
 }
+
+#if DEBUG
+#Preview("Episode block with a long title") {
+  @Previewable @State var isCollapsed = false
+  EpisodeBlockHeader(title: PreviewSample.longName.name, subtitle: nil,
+                     posters: [PreviewSample.longName.poster], isCollapsed: isCollapsed,
+                     canCollapse: true, toggle: { isCollapsed.toggle() }, trailing: { EmptyView() })
+    .frame(width: 300)
+    .padding()
+}
+#endif
 
 #endif
