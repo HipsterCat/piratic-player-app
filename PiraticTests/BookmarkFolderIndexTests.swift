@@ -60,7 +60,8 @@ final class BookmarkFolderIndexTests: XCTestCase {
 
   func testRemovingAnImportedBookmarkUsesItsKinoPubIDAndKeepsTheRemovalForSync() throws {
     let defaults = try XCTUnwrap(UserDefaults(suiteName: "ImportedBookmarks-\(UUID())"))
-    let imported = LocalBookmark(itemID: -101, title: "Imported", year: nil, posterURL: nil,
+    let external = ExternalTitle(tmdbID: 101, isSeries: true)
+    let imported = LocalBookmark(itemID: external.itemID, title: "Imported", year: nil, posterURL: nil,
                                  isSeries: true, changedAt: .distantPast,
                                  keptBy: LocalBookmark.importedPrefix + "977003")
     let unrelated = LocalBookmark(itemID: -102, title: "Other", year: nil, posterURL: nil,
@@ -69,9 +70,14 @@ final class BookmarkFolderIndexTests: XCTestCase {
     let store = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false, facts: { _ in nil })
 
     XCTAssertTrue(store.containsImported(kinopubID: 977_003))
+    guard case .detailsById(let id, _, _)? = LocalBookmarkHome.route(for: imported.itemID, store: store) else {
+      return XCTFail("An imported bookmark should open its KinoPub page")
+    }
+    XCTAssertEqual(id, 977_003)
     store.removeImported(kinopubID: 977_003)
     XCTAssertFalse(store.containsImported(kinopubID: 977_003))
     XCTAssertEqual(store.imported(), [])
+    XCTAssertNil(LocalBookmarkHome.route(for: imported.itemID, store: store))
     XCTAssertTrue(store.contains(unrelated.itemID))
 
     let reopened = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false, facts: { _ in nil })

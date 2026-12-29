@@ -323,7 +323,7 @@ struct LibraryShellView: View {
       accessibilityID: "piratic.page.library",
       onSelect: { section, item in
         guard case .card(let card) = item else { return }
-        // A TMDB title from the device's own Закладки: its TMDB page, as from the guest rows.
+        // Device bookmarks retain the source they came from.
         if let route = externalRoute(for: card) {
           navigationState.push(route)
           return
@@ -400,12 +400,11 @@ struct LibraryShellView: View {
     .ignoresSafeArea(.container, edges: [.bottom, .trailing])
   }
 
-  /// The page of a TMDB title (no Кинопаб card): the device's own bookmark's stand-in item.
+  /// Bookmarks and calendar cards may use an external ID for display.
   private func externalRoute(for card: MediaCard) -> Route? {
     guard ExternalTitle(itemID: card.itemID) != nil else { return nil }
-    guard let bookmark = LocalBookmarkStore.shared.bookmarks.first(where: { $0.itemID == card.itemID }),
-          let item = LocalBookmarksView.item(for: bookmark) else { return SubscriptionCalendar.route(for: card) }
-    return .details(item)
+    return LocalBookmarkHome.route(for: card.itemID, canOpenKinoPub: authState.phase == .signedIn)
+      ?? SubscriptionCalendar.route(for: card)
   }
 
   private var libraryHeaderActions: [TVPageChip] {

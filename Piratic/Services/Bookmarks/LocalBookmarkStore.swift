@@ -337,10 +337,11 @@ enum LocalBookmarkHome {
 
   /// The page of a device's bookmark: TMDB's, or kino.pub's when it came from there; nil for a
   /// title of kino.pub's.
-  static func route(for itemID: Int) -> Route? {
+  static func route(for itemID: Int, store: LocalBookmarkStore = .shared,
+                    canOpenKinoPub: Bool = true) -> Route? {
     guard ExternalTitle(itemID: itemID) != nil,
-          let bookmark = LocalBookmarkStore.shared.bookmark(itemID) else { return nil }
-    if let kinopubID = bookmark.importedKinopubID { return .detailsById(kinopubID) }
+          let bookmark = store.bookmark(itemID), !bookmark.removed else { return nil }
+    if canOpenKinoPub, let kinopubID = bookmark.importedKinopubID { return .detailsById(kinopubID) }
     guard let item = LocalBookmarksView.item(for: bookmark) else { return nil }
     return .details(item)
   }
