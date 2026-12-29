@@ -676,7 +676,7 @@ enum MediaCardContextMenus {
       onQuickToggleBookmark: {
         menu.quickToggleBookmark(itemID: card.itemID, serverHint: hint, subject: BookmarkSubject(card: card))
       },
-      isBookmarked: !containing.isEmpty,
+      isBookmarked: BookmarkQuickAdd.isBookmarked(itemID: card.itemID, in: containing),
       onToggleWatched: canMarkWatched && watchedSubmenu == nil
         ? { menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle) }
         : nil,
@@ -911,9 +911,10 @@ extension CatalogRowMarkReader {
         canMarkWatched: true,
         canFindWhereToWatch: true)
     }
+    let folders = BookmarkMembershipStore.shared
+      .folderIDs(for: card.itemID, serverHint: card.reportedState.bookmarkFolderIDs ?? [])
     return CatalogRowMarks(
-      isBookmarked: !BookmarkMembershipStore.shared
-        .folderIDs(for: card.itemID, serverHint: card.reportedState.bookmarkFolderIDs ?? []).isEmpty,
+      isBookmarked: BookmarkQuickAdd.isBookmarked(itemID: card.itemID, in: folders),
       isWatched: AppContext.shared.viewerState.state(for: card.ref, reported: card.reportedState).isWatched,
       canMarkWatched: !card.isSeries)
   }

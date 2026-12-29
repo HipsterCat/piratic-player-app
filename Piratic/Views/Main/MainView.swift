@@ -999,7 +999,7 @@ struct MainView: View {
   /// for a TMDB title.
   private func heroIsBookmarked(_ card: MediaCard) -> Bool {
     if ExternalTitle(itemID: card.id) != nil { return LocalBookmarkStore.shared.contains(card.itemID) }
-    return !cardMenu.containingFolders(for: card).isEmpty
+    return BookmarkQuickAdd.isBookmarked(itemID: card.itemID, in: cardMenu.containingFolders(for: card))
   }
 
   /// The guest page's «Смотреть» with the magnifying glass for every title, the
@@ -1163,7 +1163,7 @@ struct MainView: View {
                                      subject: BookmarkSubject(card: card),
                                      isFromButton: isHeroButton)
       },
-      isBookmarked: !containing.isEmpty,
+      isBookmarked: BookmarkQuickAdd.isBookmarked(itemID: card.itemID, in: containing),
       onToggleWatched: onToggleWatched,
       watchedSubmenu: watchedSubmenu,
       onHide: isContinueWatching ? { catalog.hide(card) } : nil,

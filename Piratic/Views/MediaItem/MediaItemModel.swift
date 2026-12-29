@@ -777,7 +777,8 @@ final class MediaItemModel: PlaybackTitle {
     }
   }
 
-  public var isBookmarked: Bool { !folderIDsContainingItem.isEmpty }
+  private var hasImportedBookmark = false
+  public var isBookmarked: Bool { hasImportedBookmark || !folderIDsContainingItem.isEmpty }
 
   /// The hero's logo: the worker's image route by kino.pub id, the very URL the Home
   /// banner loads, so a title opened from the banner paints it from the artwork cache
@@ -1290,6 +1291,7 @@ final class MediaItemModel: PlaybackTitle {
       isInWatchlist = external.isSeries && LocalFollowStore.shared.contains(external.itemID)
     }
     if !officialEpisodes.isEmpty { applyEpisodeGridLabels(officialEpisodes) }
+    if external == nil { refreshImportedBookmark() }
     showKnownBookmarks()
     // Out or not before the first frame: set later in `load()`, the hero drew «Где смотреть»
     // for a beat and its glyph lagged into «Открыть на TMDB» (Sasha, 2026-12-05).
@@ -4239,6 +4241,13 @@ final class MediaItemModel: PlaybackTitle {
               change.folderIDs != self.folderIDsContainingItem else { return }
         self.folderIDsContainingItem = change.folderIDs
       }
+    if external == nil {
+      refreshImportedBookmark()
+      importedBookmarkSubscription = LocalBookmarkStore.shared.$records
+        .dropFirst()
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in self?.refreshImportedBookmark() }
+    }
     // A TMDB series followed or unfollowed from a card menu or another device.
     if external != nil {
       followSubscription = NotificationCenter.default
@@ -4265,6 +4274,8 @@ final class MediaItemModel: PlaybackTitle {
   private var folderSubscription: AnyCancellable?
   @ObservationIgnored
   private var membershipSubscription: AnyCancellable?
+  @ObservationIgnored
+  private var importedBookmarkSubscription: AnyCancellable?
   @ObservationIgnored
   private var followSubscription: AnyCancellable?
   @ObservationIgnored
@@ -4394,6 +4405,11 @@ final class MediaItemModel: PlaybackTitle {
     } else {
       showKnownBookmarks()
     }
+  }
+
+  private func refreshImportedBookmark() {
+    let saved = LocalBookmarkStore.shared.containsImported(kinopubID: mediaItemId)
+    if hasImportedBookmark != saved { hasImportedBookmark = saved }
   }
 
   /// Related items are a tail-end extra, so — like the bookmark state — a failure is
@@ -5037,6 +5053,7 @@ final class MediaItemModel: PlaybackTitle {
       banner: { [weak self] in self?.showBookmarkBanner($0) },
       onError: { [weak self] in self?.errorHandler.setError($0) }
     )
+    refreshImportedBookmark()
   }
 
   /// The banner with this page's title on it, for the card in «Изменить закладку».

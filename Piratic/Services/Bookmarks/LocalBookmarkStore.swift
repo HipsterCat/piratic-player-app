@@ -148,6 +148,15 @@ final class LocalBookmarkStore: ObservableObject {
     bookmarks.filter { $0.isImported && !($0.importedKinopubID.map(isBookmarked) ?? false) }
   }
 
+  func containsImported(kinopubID: Int) -> Bool {
+    records.values.contains { !$0.removed && $0.importedKinopubID == kinopubID }
+  }
+
+  func removeImported(kinopubID: Int) {
+    let ids = records.values.filter { !$0.removed && $0.importedKinopubID == kinopubID }.map(\.itemID)
+    for id in ids { remove(id) }
+  }
+
   private var deviceID: String { CloudDevice.id(in: defaults) }
 
   private let facts: @MainActor (Int) -> TitleFacts?
@@ -197,14 +206,18 @@ final class LocalBookmarkStore: ObservableObject {
   /// In if it was out, out if it was in. Returns whether it is in now.
   @discardableResult
   func toggle(_ entry: LocalBookmark) -> Bool {
+    if contains(entry.itemID) {
+      remove(entry.itemID)
+      return false
+    }
     var next = entry
     next.changedAt = Date()
-    next.removed = contains(entry.itemID)
+    next.removed = false
     records[entry.itemID] = next
     persist()
     announce(entry.itemID)
     if mirrorsToSources { BookmarkSourceMirror.mirror(next) }
-    return !next.removed
+    return true
   }
 
   func remove(_ itemID: Int) {
@@ -214,7 +227,7 @@ final class LocalBookmarkStore: ObservableObject {
     records[itemID] = record
     persist()
     announce(itemID)
-    if mirrorsToSources { BookmarkSourceMirror.mirror(record) }
+    if mirrorsToSources, !record.isImported { BookmarkSourceMirror.mirror(record) }
   }
 
   /// A title a Кинопаб account left behind on this device (`KinoPubKeptLibrary`). Already

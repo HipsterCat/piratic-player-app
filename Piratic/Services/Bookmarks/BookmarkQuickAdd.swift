@@ -130,6 +130,10 @@ enum BookmarkQuickAdd {
     title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
   }
 
+  static func isBookmarked(itemID: Int, in folders: Set<Int>) -> Bool {
+    !folders.isEmpty || LocalBookmarkStore.shared.containsImported(kinopubID: itemID)
+  }
+
   /// One press of Bookmarks. In any folder → out of every folder, with the «Убрано» HUD.
   /// In none → into «Закладки» (made first if missing), with the banner.
   /// `update` gets the membership each time it changes, including a put-back on failure.
@@ -139,7 +143,7 @@ enum BookmarkQuickAdd {
                      update: @escaping @MainActor (Set<Int>) -> Void,
                      banner: @escaping @MainActor (BookmarkAddedBanner) -> Void,
                      onError: @escaping @MainActor (Error) -> Void) {
-    if !current.isEmpty {
+    if isBookmarked(itemID: itemID, in: current) {
       remove(itemID: itemID, from: current, services: services, update: update, banner: banner, onError: onError)
       return
     }
@@ -190,6 +194,10 @@ enum BookmarkQuickAdd {
 
   /// «Удалено из Закладки»: the one folder's name, or «Закладки» when it was in several.
   static func removedBanner(itemID: Int, from folderIDs: Set<Int>) -> BookmarkAddedBanner {
+    if folderIDs.isEmpty || folderIDs == [LocalBookmarkStore.folderID] {
+      return BookmarkAddedBanner(itemID: itemID, folderID: LocalBookmarkStore.folderID,
+                                 folderTitle: LocalBookmarkHome.title, removed: true)
+    }
     let folders = BookmarkFoldersStore.shared.folders
     let title = folderIDs.count == 1
       ? folders.first { $0.id == folderIDs.first }?.title ?? defaultFolderTitle
@@ -203,6 +211,9 @@ enum BookmarkQuickAdd {
   static func removeAll(itemID: Int, from current: Set<Int>, services: Services = .app,
                         update: @escaping @MainActor (Set<Int>) -> Void,
                         onError: @escaping @MainActor (Error) -> Void) {
+    // The imported copy can be hidden behind a current-account bookmark. Remove it
+    // as well, or it would reappear when the last server folder lets the title go.
+    LocalBookmarkStore.shared.removeImported(kinopubID: itemID)
     guard !current.isEmpty else { return }
     let membership = BookmarkMembershipStore.shared
     membership.replace(itemID: itemID, folderIDs: [])

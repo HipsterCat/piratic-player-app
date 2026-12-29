@@ -58,6 +58,28 @@ final class BookmarkFolderIndexTests: XCTestCase {
     XCTAssertEqual(try save(for: film, listedIn: [folder]).title, saved.title)
   }
 
+  func testRemovingAnImportedBookmarkUsesItsKinoPubIDAndKeepsTheRemovalForSync() throws {
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: "ImportedBookmarks-\(UUID())"))
+    let imported = LocalBookmark(itemID: -101, title: "Imported", year: nil, posterURL: nil,
+                                 isSeries: true, changedAt: .distantPast,
+                                 keptBy: LocalBookmark.importedPrefix + "977003")
+    let unrelated = LocalBookmark(itemID: -102, title: "Other", year: nil, posterURL: nil,
+                                  isSeries: false)
+    defaults.set(try JSONEncoder().encode([imported, unrelated]), forKey: LocalBookmarkStore.storageKey)
+    let store = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false, facts: { _ in nil })
+
+    XCTAssertTrue(store.containsImported(kinopubID: 977_003))
+    store.removeImported(kinopubID: 977_003)
+    XCTAssertFalse(store.containsImported(kinopubID: 977_003))
+    XCTAssertEqual(store.imported(), [])
+    XCTAssertTrue(store.contains(unrelated.itemID))
+
+    let reopened = LocalBookmarkStore(defaults: defaults, cloud: nil, mirrorsToSources: false, facts: { _ in nil })
+    let merged = LocalBookmarkStore.merged(reopened.records, [imported.itemID: imported])
+    XCTAssertEqual(merged[imported.itemID]?.removed, true)
+    XCTAssertEqual(merged[imported.itemID]?.importedKinopubID, 977_003)
+  }
+
   private func save(for item: MediaItem, listedIn: Set<Int> = []) throws -> MediaCardContextAction {
     let entries = MediaCardContextMenus.entries(for: item, menu: MediaCardMenuCoordinator(),
                                                 pushRoute: { _ in }, openURL: { _ in }, listedInFolders: listedIn)
