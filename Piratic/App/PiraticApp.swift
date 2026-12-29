@@ -11,6 +11,9 @@ import PiraticMetadata
 import PiraticLogging
 import OSLog
 import QuartzCore
+#if os(iOS)
+import WidgetKit
+#endif
 
 #if os(macOS)
 /// Drops window autosave keys named after a SwiftUI type (`NSWindow Frame
@@ -399,17 +402,12 @@ struct PiraticApp: App {
       .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
 #endif
       .onAppear { ShellRemount.shared.navigation = navigation }
-      // A tapped new-episode notification: its title from Watch Now, or its episode
-      // playing over it (Watch).
-      .onChange(of: NotificationRoute.shared.pending, initial: true) { _, destination in
-        guard let destination else { return }
-        NotificationRoute.shared.pending = nil
-        let ticket = PlayerExit.ticket()
-        Task {
-          guard await PlayerExit.leave(navigation, ticket: ticket) else { return }
-          TopShelfRouter.open(destination.link, navigation: navigation, openingCard: destination.openingCard)
-        }
+#if os(iOS)
+      // AVFoundation's system Live Activity represents the whole download queue.
+      .onContinueUserActivity(NSUserActivityTypeLiveActivity) { _ in
+        NotificationRoute.shared.pending = .downloads
       }
+#endif
       // `-PIRATICOpenTMDB "movie/1479429:2026:Sandiwara"`: a title kino.pub does not have,
       // as a filmography TMDB-only card opens it (`ExternalTitle`). Signed out too: the
       // page needs no kino.pub account. Runs again on sign-in, as the shell may remount.

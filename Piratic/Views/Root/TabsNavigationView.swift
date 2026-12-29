@@ -182,6 +182,21 @@ struct TabsNavigationView: View {
 #endif
 #if !os(tvOS)
       .onAppear { restoreSelectedTab() }
+      .onChange(of: NotificationRoute.shared.pending, initial: true) { _, destination in
+        guard let destination, NotificationRoute.shared.pending == destination else { return }
+        NotificationRoute.shared.pending = nil
+        if case .downloads = destination, !FeatureFlags.downloadsEnabled { return }
+        let ticket = PlayerExit.ticket()
+        Task {
+          guard await PlayerExit.leave(navigationState, ticket: ticket) else { return }
+          switch destination {
+          case .media(let link, let openingCard):
+            TopShelfRouter.open(link, navigation: navigationState, openingCard: openingCard)
+          case .downloads:
+            openDownloads()
+          }
+        }
+      }
       .onChange(of: navigationState.selectedTab, initial: true) { _, tab in
         storedTab = Self.storageKey(for: tab) ?? storedTab
         showOnlyFolderAsBookmarks()
@@ -287,6 +302,27 @@ struct TabsNavigationView: View {
   }
 
 #if !os(tvOS)
+  private func openDownloads() {
+#if os(macOS)
+    let hasDownloadsPlace = FeatureFlags.macSidebarEnabled
+    let usesTabBar = !hasDownloadsPlace
+#else
+    let hasDownloadsPlace = usesPadShell && isShown(.downloads)
+    let usesTabBar = !usesPadShell
+#endif
+    if hasDownloadsPlace {
+      navigationState.selectBrowseTab(.downloads)
+      navigationState.popToRoot(for: .downloads)
+    } else if usesTabBar, activeBrowseTabs.contains(where: { $0.tab == .library }) {
+      navigationState.selectBrowseTab(.library)
+      navigationState.libraryRoutes = [.downloads]
+    } else {
+      // Downloads is reachable even with the Library tab or sidebar row hidden.
+      navigationState.selectBrowseTab(.home)
+      navigationState.mainRoutes = [.downloads]
+    }
+  }
+
   private func restoreSelectedTab() {
 #if DEBUG
     guard UserDefaults.standard.string(forKey: "PIRATICInitialTab") == nil,

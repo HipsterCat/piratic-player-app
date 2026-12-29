@@ -672,25 +672,22 @@ extension NewEpisodeCard {
 
 // MARK: - Taps
 
-/// Where a tapped notification leads. A tap can arrive before any window exists (the app
-/// launched by it), so the title waits here until a library window takes it.
+/// A tap can launch the app, so hold the destination until the library shell takes it.
 @MainActor
 @Observable
 final class NotificationRoute {
   static let shared = NotificationRoute()
-  struct Destination: Equatable {
-    let link: TopShelfLink
-    let openingCard: MediaCard?
+  enum Destination: Equatable {
+    case media(TopShelfLink, openingCard: MediaCard?)
+    case downloads
   }
 
-  /// A title's page, or one episode in the player over it (Watch).
   var pending: Destination?
 }
 
 #if canImport(UserNotifications) && !os(tvOS)
 /// The app's one notification delegate: banners while the app is open, a new-episode
-/// tap opens its title, Download starts it, any other tap opens Downloads (what the
-/// download notifications always did).
+/// tap opens its title, Download starts it, and download notifications open Downloads.
 final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
   static let shared = AppNotificationDelegate()
 
@@ -722,6 +719,10 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
       episodes = listed
     }
     let action = response.actionIdentifier
+    guard action != UNNotificationDismissActionIdentifier else {
+      completionHandler()
+      return
+    }
     let card = NewEpisodeCard(userInfo: info)
     Task { @MainActor in
       if let mediaId {
@@ -736,13 +737,13 @@ final class AppNotificationDelegate: NSObject, UNUserNotificationCenterDelegate,
 #endif
         } else if action == NewEpisodesNotifier.watchAction, let first = episodes.first {
           // Watch plays the first episode it announced, as Podcasts' Play does.
-          NotificationRoute.shared.pending = .init(
-            link: .episode(mediaId, season: first.season, episode: first.episode), openingCard: card?.openingCard())
-        } else if action != UNNotificationDismissActionIdentifier {
-          NotificationRoute.shared.pending = .init(link: .title(mediaId), openingCard: card?.openingCard())
+          NotificationRoute.shared.pending = .media(
+            .episode(mediaId, season: first.season, episode: first.episode), openingCard: card?.openingCard())
+        } else {
+          NotificationRoute.shared.pending = .media(.title(mediaId), openingCard: card?.openingCard())
         }
-      } else {
-        NotificationCenter.default.post(name: .openDownloads, object: nil)
+      } else if action == UNNotificationDefaultActionIdentifier {
+        NotificationRoute.shared.pending = .downloads
       }
     }
     completionHandler()

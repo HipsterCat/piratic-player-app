@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "vision"],
+  "ru": ["Нажатие на уведомление о загрузке открывает раздел «Загружено»."],
+  "en": ["Tapping a download notification opens the Downloaded page."]
+}
