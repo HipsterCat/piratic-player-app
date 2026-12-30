@@ -30,11 +30,13 @@ import AppKit
 enum YouTubeEmbedPlayer {
   /// A YouTube video our player could not open (no stream resolved, or the in-app player is
   /// off): the embedded player, or YouTube itself for a video its uploader keeps there.
-  @MainActor static func open(_ video: TrailerRef, titleName: String) {
+  /// `muted` is for checks on a machine someone is working at.
+  @MainActor static func open(_ video: TrailerRef, titleName: String, muted: Bool = false) {
     Task { @MainActor in
-      guard let page = YouTubeEmbedPage(video: video), await playsEmbedded(video.key) else {
+      guard var page = YouTubeEmbedPage(video: video), await playsEmbedded(video.key) else {
         return leave(for: video)
       }
+      page.muted = muted
       present(page, title: video.name ?? titleName, video: video)
     }
   }
@@ -115,6 +117,8 @@ struct YouTubeEmbedPage {
   let videoID: String
   let origin: URL
   let language: String
+  /// Silent from the first frame: the player starts only once it has been muted.
+  var muted = false
 
   init?(video: TrailerRef, bundleID: String? = Bundle.main.bundleIdentifier,
         language: String = Locale.current.language.languageCode?.identifier ?? "en") {
@@ -150,9 +154,9 @@ struct YouTubeEmbedPage {
     function onYouTubeIframeAPIReady() {
       new YT.Player('player', {
         width: '100%', height: '100%', videoId: '\(videoID)',
-        playerVars: { playsinline: 1, autoplay: 1, rel: 0, origin: '\(origin.absoluteString)', hl: '\(language)' },
+        playerVars: { playsinline: 1, autoplay: \(muted ? 0 : 1), mute: \(muted ? 1 : 0), rel: 0, origin: '\(origin.absoluteString)', hl: '\(language)' },
         events: {
-          onReady: function (event) { tell({ event: 'ready' }); event.target.playVideo(); },
+          onReady: function (event) { tell({ event: 'ready' }); \(muted ? "event.target.mute(); " : "")event.target.playVideo(); },
           onError: function (event) { tell({ event: 'error', code: event.data }); },
           onStateChange: function (event) { if (event.data === 0) tell({ event: 'ended' }); }
         }
