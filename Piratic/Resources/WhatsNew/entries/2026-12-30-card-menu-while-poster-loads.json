@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Меню карточки открывается долгим нажатием, даже если постер ещё не загрузился"],
+  "en": ["Holding a card opens its menu even while its poster is still loading"]
+}
