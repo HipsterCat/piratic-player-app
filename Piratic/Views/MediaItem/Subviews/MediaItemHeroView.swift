@@ -1810,6 +1810,9 @@ struct MediaItemHeroView: View {
   }
 
 #if !os(tvOS)
+  /// The picture and the poster the image gallery flies out of (`HeroPictureTap`).
+  @Namespace private var pictureGallery
+  @Namespace private var posterGallery
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #if os(iOS)
   @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -2006,12 +2009,16 @@ struct MediaItemHeroView: View {
           if isPortraitViewport != portrait { isPortraitViewport = portrait }
         }
 #endif
+        .background(alignment: .top) { pictureTap(height: padPortraitHero ? padPortraitPictureHeight : nil) }
         .background(alignment: .topTrailing) {
           // Top-trailing, below the toolbar, in the band's upper half: it was centred
           // and filled the band, over the synopsis (Sasha, 2026-10-30).
           Group {
             if showsCornerPoster, let url = heroPosterURL {
               cornerPosterImage(url: url, bandSize: heroBaseBandSize)
+                .imageGallerySource(index: 0, in: posterGallery, cornerRadius: Self.trailingPosterCornerRadius)
+                // `pictureTap` over it takes the press.
+                .allowsHitTesting(false)
                 .padding(.top, phase.topChromeInset + Self.horizontalInset)
                 .padding(.trailing, pageMargins?.trailing ?? Self.horizontalInset)
                 // Gone while the trailer plays, as on the phone (Sasha, 2026-12-25).
@@ -2097,6 +2104,10 @@ struct MediaItemHeroView: View {
       .padding(.top, phase.topChromeInset)
       .frame(maxWidth: .infinity)
       .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
+      .background(alignment: .top) {
+        pictureTap(height: CompactHeroPicture.fromTopPictureHeight(
+          width: heroBandSize.width, topBleed: phase.topChromeInset, stillHeight: phoneStillHeight))
+      }
       .background(alignment: .top) {
         // On the picture only: on the whole hero it crossfaded the details landing too —
         // two facts lines and two sets of buttons at once (2026-11-30).
@@ -2238,6 +2249,7 @@ struct MediaItemHeroView: View {
                            // out over the same run were a double exposure — the still's
                            // people showing through the video (Sasha, 2026-11-30).
                            showsSharp: !isTrailerShowing,
+                           gallery: pictureGallery,
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) },
                            onMissing: { noteBackdropMissing() },
@@ -2266,6 +2278,7 @@ struct MediaItemHeroView: View {
         CachedRemoteImage(url: url, contentMode: .fit)
           .frame(width: (posterHeight * CardAspect.poster.ratio).rounded(), height: posterHeight)
           .clipShape(RoundedRectangle(cornerRadius: Self.trailingPosterCornerRadius, style: .continuous))
+          .imageGallerySource(index: 0, in: posterGallery, cornerRadius: Self.trailingPosterCornerRadius)
           .padding(.top, phase.topChromeInset)
           // A poster-only title's poster stood over the playing trailer, covering it
           // (Sasha, 2026-12-14): it fades out with the trailer's arrival and back in when
@@ -2376,6 +2389,24 @@ struct MediaItemHeroView: View {
 #else
     return !trailer.isExpanded
 #endif
+  }
+#endif
+
+#if !os(tvOS)
+  /// Between the picture and the words: they keep their own presses, the rest of the
+  /// picture (`height` of it from the top, nil for the whole band) is this one's.
+  private func pictureTap(height: CGFloat?) -> some View {
+    let isLoaded = backdropOutcome.map { $0.key == backdropKey && $0.loaded } ?? false
+    return AnyView(
+      HeroPictureTap(trailer: trailer, phase: phase, isTrailerShowing: isTrailerShowing,
+                     candidates: isLoaded ? backdropCandidates : [],
+                     poster: showsCornerPoster ? heroPosterURL : nil,
+                     backdrops: externalMetadata.backdrops, stills: externalMetadata.stills,
+                     title: mediaItem.displayTitle,
+                     pictureSpace: pictureGallery, posterSpace: posterGallery)
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+    )
   }
 #endif
 
@@ -2750,6 +2781,7 @@ struct MediaItemHeroView: View {
       if !backdropCandidates.isEmpty {
         WideHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                         coveredLeading: pageMargins?.coveredLeading ?? 0,
+                        gallery: pictureGallery,
                         onLoaded: { noteBackdrop(loaded: true) },
                         onFailed: { noteBackdrop(loaded: false) },
                         onMissing: { noteBackdropMissing() },
@@ -2805,6 +2837,7 @@ struct MediaItemHeroView: View {
                               measureCaptionArt()
                             })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          .galleryBackdropSource(in: pictureGallery)
           .id(localCacheEpoch)
           .onChange(of: decode, initial: true) { _, decode in TitleHeroDecode.size = decode }
           .onAppear {
@@ -6337,6 +6370,97 @@ private struct MediaItemHeroPreview: View {
 
 #Preview("Hero + capability badges") {
   MediaItemHeroPreview()
+}
+#endif
+
+#if !os(tvOS)
+/// A press on the hero's picture (Sasha, 2026-12-30): the trailer playing there opens full
+/// screen, as the bar's button does; a still opens the image gallery, zooming out of its
+/// place, on through TMDB's backdrops. Keeps the gallery's state to itself, so opening and
+/// paging it never re-run the hero.
+private struct HeroPictureTap: View {
+  let trailer: TrailerPreviewModel
+  let phase: MediaItemHeroPhase
+  let isTrailerShowing: Bool
+  /// The hero's picture once it is on screen, else empty.
+  let candidates: [URL]
+  /// A title without a wide picture shows its poster there.
+  let poster: URL?
+  let backdrops: [StillImage]
+  let stills: [StillImage]
+  let title: String
+  let pictureSpace: Namespace.ID
+  let posterSpace: Namespace.ID
+
+  @State private var isOpen = false
+  @State private var isOpening = false
+  @State private var index = 0
+  /// As they were when it opened: a list growing under the pager would move its pages.
+  @State private var shown: [StillImage] = []
+  @State private var space: Namespace.ID?
+
+  /// The picture's whole decode comes from the disk in a few hundredths of a second. The
+  /// gallery does not wait longer for one that has to be fetched.
+  private static let patience: Duration = .milliseconds(400)
+
+  private var picture: (url: URL, space: Namespace.ID)? {
+    if let first = candidates.first {
+      let url = FallbackRemoteImage.shownURL(of: candidates) ?? first
+      return (HeroStill.unmarked(url).url, pictureSpace)
+    }
+    return poster.map { ($0, posterSpace) }
+  }
+
+  private var isEnabled: Bool { isTrailerShowing || !candidates.isEmpty || poster != nil }
+
+  var body: some View {
+    Color.clear
+      .contentShape(Rectangle())
+      .onTapGesture(perform: press)
+      .allowsHitTesting(isEnabled)
+      .accessibilityElement()
+      .accessibilityLabel(isTrailerShowing ? Text("Full Screen") : Text("Stills"))
+      .accessibilityAddTraits(.isButton)
+      .accessibilityIdentifier("piratic.hero.picture")
+      .accessibilityHidden(!isEnabled)
+      .imageGallery(isPresented: $isOpen, images: GalleryImage.pages(shown), index: $index,
+                    title: title,
+                    subtitle: shown.indices.contains(index) ? shown[index].source : nil,
+                    transition: space ?? pictureSpace)
+      .onChange(of: isOpen) { _, open in
+        // The trailer would start, sound or not, behind the pictures.
+        trailer.setActive(!open && phase.isHeroOnScreen)
+      }
+  }
+
+  private func press() {
+    if isTrailerShowing {
+      // On the Mac the hero keeps AVKit's «playing in full screen» meanwhile.
+      if !trailer.isExpanded { TrailerFullScreenPresenter.present(trailer) }
+      return
+    }
+    guard !isOpen, !isOpening, let picture else { return }
+    isOpening = true
+    let images = StillImage.gallery(from: picture.url, servedFile: Artwork.servedFile(of: picture.url),
+                                    backdrops: backdrops, stills: stills)
+    let patience = Self.patience
+    Task { @MainActor in
+      // The flying copy is cut from the whole picture; the hero's own decode is its crop.
+      await withTaskGroup(of: Void.self) { group in
+        group.addTask { _ = try? await Artwork.image(for: picture.url) }
+        group.addTask { try? await Task.sleep(for: patience) }
+        await group.next()
+        group.cancelAll()
+      }
+      isOpening = false
+      // The trailer came on meanwhile: the picture it would fly out of is gone.
+      guard !trailer.isShowing else { return }
+      shown = images
+      index = 0
+      space = picture.space
+      isOpen = true
+    }
+  }
 }
 #endif
 

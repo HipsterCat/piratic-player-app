@@ -538,12 +538,40 @@ public struct StillImage: Sendable, Hashable, Identifiable {
   public let aspect: Double?
 
   static let shikimori = "Shikimori"
+  static let tmdb = "TMDB"
 
   public init(url: URL, previewURL: URL? = nil, source: String? = nil, aspect: Double? = nil) {
     self.url = url
     self.previewURL = previewURL
     self.source = source
     self.aspect = aspect.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+  }
+}
+
+extension StillImage {
+  /// What a press on the title page's picture opens: that picture first, then TMDB's
+  /// backdrops, or the title's stills where TMDB has none.
+  ///
+  /// `servedFile` is our worker's name for the file behind `picture` (`X-Piratic-File`).
+  /// The worker often picks one of the same backdrops, and the first swipe showed the same
+  /// picture again: that one leaves the list and lends the first its larger file.
+  public static func gallery(from picture: URL, servedFile: String?,
+                             backdrops: [StillImage], stills: [StillImage]) -> [StillImage] {
+    let twin = servedFile.flatMap { file in
+      backdrops.first { workerFileName(of: $0.url) == file }
+    }
+    let first = StillImage(url: twin?.url ?? picture, previewURL: picture,
+                           source: twin?.source, aspect: twin?.aspect)
+    let others = backdrops.isEmpty ? stills : backdrops
+    return [first] + others.filter { $0.url != first.url && $0.url != picture }
+  }
+
+  /// The worker's name for a TMDB file: FNV-1a of the original's address, in base 36
+  /// (piratic-watch `shortHash`, title.js).
+  static func workerFileName(of url: URL) -> String {
+    let address = TMDBImageURL.cdnBase + "original/" + url.lastPathComponent
+    let hash = address.utf16.reduce(UInt32(0x811c_9dc5)) { ($0 ^ UInt32($1)) &* 0x0100_0193 }
+    return String(hash, radix: 36)
   }
 }
 
@@ -1295,6 +1323,9 @@ public struct TitleMetadata: Sendable {
   public var schedule: [Int: [EpisodeSchedule]] = [:]
   public var awards: [Award] = []
   public var stills: [StillImage] = []
+  /// TMDB's backdrops, all of them: what a press on the title page's picture looks through
+  /// (Sasha, 2026-12-30). Never a row of their own.
+  public var backdrops: [StillImage] = []
   public var facts: [Fact] = []
   public var reviews: [Review] = []
   /// The source's own counts for `reviews`, which are a first page, not the whole set.
@@ -1539,6 +1570,7 @@ public struct TitleMetadata: Sendable {
     // The longer list: the worker's copy (with marks) and the viewer's own Kinopoisk key
     // read the same Kinopoisk list.
     if other.awards.count > awards.count { awards = other.awards }
+    if backdrops.isEmpty { backdrops = other.backdrops }
     if stills.isEmpty {
       stills = other.stills
     } else if other.stills.first?.source == StillImage.shikimori,

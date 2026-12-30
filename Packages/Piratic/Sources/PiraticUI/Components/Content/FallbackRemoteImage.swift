@@ -154,6 +154,12 @@ public struct FallbackRemoteImage: View {
     return cache
   }()
 
+  /// The candidate on screen for these: the one that painted last.
+  @MainActor
+  public static func shownURL(of urls: [URL]) -> URL? {
+    winners.object(forKey: urls.map(\.absoluteString).joined(separator: "|") as NSString) as URL?
+  }
+
   private var listKey: String { urls.map(\.absoluteString).joined(separator: "|") }
 
   /// Whether a view for these candidates at this size would paint from memory on its first

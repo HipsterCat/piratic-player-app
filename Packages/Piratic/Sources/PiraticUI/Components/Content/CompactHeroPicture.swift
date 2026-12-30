@@ -29,6 +29,7 @@ public struct CompactHeroPicture: View {
   private let fromTop: Bool
   private let blursBelow: Bool
   private let showsSharp: Bool
+  private let gallery: Namespace.ID?
 
   /// `pictureWidth`: wider than `width` when the picture drifts (the banner's pager).
   /// `stillHeight`: the sharp picture's height under the bars, 16:10 of the width when nil.
@@ -37,13 +38,15 @@ public struct CompactHeroPicture: View {
   /// `blursBelow` false (`fromTop` only): no blurred copy under the words; the sharp
   /// picture fades out over a longer run (`fromTopLongFade`) into whatever is behind the
   /// hero — the title page's own blurred backdrop.
+  /// `gallery` (`fromTop` only): the image gallery's picture flies out of the sharp one.
   public init(urls: [URL], width: CGFloat, pictureWidth: CGFloat? = nil, height: CGFloat,
               topBleed: CGFloat, stillHeight: CGFloat? = nil, fromTop: Bool = false,
-              blursBelow: Bool = true, showsSharp: Bool = true,
+              blursBelow: Bool = true, showsSharp: Bool = true, gallery: Namespace.ID? = nil,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onMissing: (() -> Void)? = nil, onGaveUp: (() -> Void)? = nil) {
     self.blursBelow = blursBelow
     self.showsSharp = showsSharp
+    self.gallery = gallery
     self.urls = urls
     self.width = width
     self.pictureWidth = pictureWidth ?? width
@@ -96,6 +99,8 @@ public struct CompactHeroPicture: View {
         // `showsSharp` false (`fromTop` only): what plays over the sharp still (the title
         // page's trailer) replaces it; the still stays loaded, only undrawn.
         .opacity(showsSharp ? 1 : 0)
+        .galleryBackdropAway(in: gallery)
+        .galleryBackdropSource(in: gallery)
     }
     .frame(width: pictureWidth, height: height, alignment: .top)
   }
@@ -169,6 +174,7 @@ public struct WideHeroPicture: View {
   let height: CGFloat
   let coveredLeading: CGFloat
   let showsWhole: Bool
+  let gallery: Namespace.ID?
   let onLoaded: (() -> Void)?
   let onFailed: (() -> Void)?
   let onMissing: (() -> Void)?
@@ -178,7 +184,7 @@ public struct WideHeroPicture: View {
   /// as the title page draws it there (`padPortraitHero`). On the wider canvas it was cut
   /// at the sides and shrank by a fifth as the page opened (Sasha, 2026-12-24).
   public init(urls: [URL], width: CGFloat, height: CGFloat, coveredLeading: CGFloat,
-              showsWhole: Bool = false,
+              showsWhole: Bool = false, gallery: Namespace.ID? = nil,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onMissing: (() -> Void)? = nil, onGaveUp: (() -> Void)? = nil) {
     self.urls = urls
@@ -186,6 +192,7 @@ public struct WideHeroPicture: View {
     self.height = height
     self.coveredLeading = coveredLeading
     self.showsWhole = showsWhole
+    self.gallery = gallery
     self.onLoaded = onLoaded
     self.onFailed = onFailed
     self.onMissing = onMissing
@@ -200,7 +207,7 @@ public struct WideHeroPicture: View {
 
   public var body: some View {
     let canvas = Self.decodeSize(width: width, showsWhole: showsWhole)
-    let offset = coveredLeading >= 40 ? (coveredLeading / 2).rounded() : 0
+    let offset = min(coveredLeading >= 40 ? (coveredLeading / 2).rounded() : 0, (canvas.width - width) / 2)
     Color.black
       .overlay(alignment: .top) {
         if canvas.width > 1, canvas.height > 1 {
@@ -217,7 +224,8 @@ public struct WideHeroPicture: View {
                                startPoint: .top, endPoint: .bottom)
               }
             }
-            .offset(x: min(offset, (canvas.width - width) / 2))
+            .galleryBackdropAway(in: gallery)
+            .offset(x: offset)
         }
       }
       .frame(width: width, height: height)
@@ -225,6 +233,9 @@ public struct WideHeroPicture: View {
       .transaction { $0.animation = nil }
       .allowsHitTesting(false)
       .accessibilityHidden(true)
+      .galleryBackdropSource(in: gallery,
+                             box: CGRect(x: (width - canvas.width) / 2 + offset, y: 0,
+                                         width: canvas.width, height: canvas.height))
   }
 }
 

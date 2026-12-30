@@ -893,6 +893,11 @@ public final class TMDBSource: MetadataSource, Sendable {
         poster: imageURL(path: images.bestPosterPath(), size: .posterW780),
         backdrop: imageURL(path: images.bestBackdropPath(), size: .backdropOriginal)
       )
+      meta.backdrops = images.backdropsForGallery().compactMap { entry in
+        guard let url = imageURL(path: entry.filePath, size: .backdropW1920) else { return nil }
+        return StillImage(url: url, previewURL: imageURL(path: entry.filePath, size: .posterW780),
+                          source: StillImage.tmdb, aspect: entry.aspectRatio)
+      }
     }
 
     meta.trailers = (details.videos?.results ?? []).compactMap(Self.trailer(from:))

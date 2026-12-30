@@ -3416,7 +3416,7 @@ struct AwardMark: View {
 
 extension GalleryImage {
   static func pages(_ stills: [StillImage]) -> [GalleryImage] {
-    stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
+    stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL, aspect: $0.aspect.map { CGFloat($0) }) }
   }
 }
 

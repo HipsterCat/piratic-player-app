@@ -7,10 +7,13 @@ struct MacGallerySource: NSViewRepresentable {
   let namespace: Namespace.ID
   let index: Int
   let radius: CGFloat
+  /// `galleryBackdropSource`: the flying copy covers the page's words.
+  var isBehindWords = false
 
   final class Anchor: NSView {
     var key: Key?
     var radius: CGFloat = 0
+    var isBehindWords = false
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 
@@ -28,6 +31,7 @@ struct MacGallerySource: NSViewRepresentable {
     if view.key != key { Self.dismantleNSView(view, coordinator: ()) }
     view.key = key
     view.radius = radius
+    view.isBehindWords = isBehindWords
     Self.anchors[key] = view
   }
 
@@ -35,12 +39,12 @@ struct MacGallerySource: NSViewRepresentable {
     if let key = view.key, anchors[key] === view { anchors[key] = nil }
   }
 
-  static func target(_ namespace: Namespace.ID?, index: Int, session: MacGallerySession) -> (CGRect, CGFloat)? {
+  static func target(_ namespace: Namespace.ID?, index: Int, session: MacGallerySession) -> (CGRect, CGFloat, Bool)? {
     guard let namespace, let window = session.window, let view = anchors[Key(namespace: namespace, index: index)],
           let parent = view.window, parent === session.sourceWindow, !view.visibleRect.isEmpty else { return nil }
     let frame = parent.convertToScreen(view.convert(view.bounds, to: nil))
     return (CGRect(x: frame.minX - window.frame.minX, y: window.frame.maxY - frame.maxY,
-                   width: frame.width, height: frame.height), view.radius)
+                   width: frame.width, height: frame.height), view.radius, view.isBehindWords)
   }
 }
 
@@ -208,7 +212,7 @@ struct MacGalleryStage<Controls: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.displayScale) private var displayScale
   @State private var expanded = false
-  @State private var target: (CGRect, CGFloat)?
+  @State private var target: (CGRect, CGFloat, Bool)?
   @State private var loaded: (URL, NSImage)?
   @State private var failed = false
 
@@ -219,7 +223,8 @@ struct MacGalleryStage<Controls: View>: View {
 
   private var preview: NSImage? {
     if let loaded, loaded.0 == item.previewURL { return loaded.1 }
-    return Artwork.anyCachedImage(for: item.url)
+    return item.previewURL.flatMap { Artwork.cachedImage(for: $0) }
+      ?? Artwork.anyCachedImage(for: item.url)
       ?? item.previewURL.flatMap { Artwork.anyCachedImage(for: $0) }
   }
 
@@ -264,7 +269,8 @@ struct MacGalleryStage<Controls: View>: View {
         .frame(width: rect.width, height: rect.height)
         .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : target?.1 ?? 0))
         .position(x: rect.midX, y: rect.midY)
-        .opacity(expanded || target != nil ? 1 : 0)
+        // A hero's fades with the zoom: at once, it cut the page's words off.
+        .opacity(expanded || target?.2 == false ? 1 : 0)
         controls()
           .opacity(expanded && session.visible ? 1 : 0)
           .allowsHitTesting(expanded && session.visible)
@@ -311,7 +317,7 @@ struct MacGalleryStage<Controls: View>: View {
                   height: CGFloat(rep.pixelsHigh) / displayScale)
   }
 
-  private var destination: (CGRect, CGFloat)? {
+  private var destination: (CGRect, CGFloat, Bool)? {
     reduceMotion ? nil : MacGallerySource.target(sources, index: position, session: session)
   }
 }

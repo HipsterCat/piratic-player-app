@@ -259,6 +259,12 @@ a still the shape closest to its own 16:9, a short last row widened to fill it, 
 card's rounded corners. There is no chevron cell: Select opens a full-screen gallery. Left and Right
 turn its pages; Menu closes it.
 
+**prd — A press on the hero's picture, iPhone, iPad and Mac (Sasha, 2026-12-30).** The trailer
+playing there opens full screen, as the bar's button does. A still opens the image gallery, zooming
+out of its place and back into it: that picture first, then every TMDB backdrop (textless, then
+lettered), or the title's stills where TMDB has none. A title without a wide picture opens from its
+poster. The words and buttons over the picture keep their own presses; the trailer waits meanwhile.
+
 **prd — Stills on iPhone, iPad and Mac (Sasha, 2026-12-30).** The row is «Кадры» (they are frames
 of the title, not photographs; «Фотографии» stays for a person's page). One height for the row,
 **each still as wide as its own picture**: known ahead from TMDB's sizes, remembered after the first
