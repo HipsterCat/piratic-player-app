@@ -2271,8 +2271,9 @@ struct MediaItemRelatedRowsSection: View {
               MediaCardContextMenus.entries(for: card,
                                             surface: .shelf,
                                             menu: cardMenu,
-                                            pushRoute: { navigationState.push($0) },
-                                            openURL: { openURL($0) })
+                                            // Never `self`: the Mac keeps an opened menu for good.
+                                            pushRoute: { [navigationState] in navigationState.push($0) },
+                                            openURL: { [openURL] in openURL($0) })
             },
             focusedCard: $focusedCard,
             focusKey: { CardKey(row: row.id, card: $0.id) }
@@ -3418,7 +3419,7 @@ struct AwardMark: View {
 
 extension GalleryImage {
   static func pages(_ stills: [StillImage]) -> [GalleryImage] {
-    stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL) }
+    stills.map { GalleryImage(url: $0.url, previewURL: $0.previewURL, aspect: $0.aspect.map { CGFloat($0) }) }
   }
 }
 

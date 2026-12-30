@@ -1283,9 +1283,10 @@ struct MediaItemView: View {
                             folderIDsContainingItem: itemModel.hero.folderIDsContainingItem,
                             onWatchedToggle: { itemModel.toggleWatched() },
                             onSeasonWatchedToggle: { itemModel.toggleWatched(season: $0) },
-                            onFolderToggle: { itemModel.toggleFolder($0) },
+                            // Weak: the Mac keeps an opened menu, and the button it is on, for good.
+                            onFolderToggle: { [weak model = itemModel] in model?.toggleFolder($0) },
                             onCreateFolder: { itemModel.createFolderAndAdd(named: $0) },
-                            onBookmarkTap: { itemModel.toggleBookmark() },
+                            onBookmarkTap: { [weak model = itemModel] in model?.toggleBookmark() },
                             onClearFromContinueWatching: { itemModel.clearFromContinueWatching() },
                             onBrowseWatchlist: { Self.openWatchlist(navigationState) },
                             isInWatchHistory: itemModel.isInWatchHistory,
@@ -2191,7 +2192,7 @@ struct MediaItemView: View {
         // awards) stays above them. Reviews used to be in this tail; they moved up into
         // the ratings block on the pointer platforms.
         MediaItemRelatedRowsSection(rows: itemModel.relatedRows,
-                                    relatedItem: { itemModel.relatedItem(forCardID: $0) },
+                                    relatedItem: { [weak model = itemModel] in model?.relatedItem(forCardID: $0) },
                                     linkProvider: itemModel.linkProvider,
                                     cardMenu: relatedRowsMenu,
                                     pendingShelves: itemModel.pendingRelatedShelfTitles)

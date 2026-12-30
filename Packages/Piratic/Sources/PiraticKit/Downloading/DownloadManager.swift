@@ -128,6 +128,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
 
   public func startDownload(url: URL, withMetadata metadata: Meta) -> Download<Meta> {
     let download = Download(url: url, metadata: metadata, manager: self)
+    guard !DownloadsReadOnly.isOn else { return download }
     observeStateChanges(of: download)
     download.resume()
     activeDownloads[url] = download
@@ -161,7 +162,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// Rebuilds `activeDownloads` from persisted control info. Each comes back paused; the
   /// ones the viewer did not pause are picked up again by `reattachBackgroundTasks()`.
   public func restoreDownloads() {
-    guard let stored = controlDatabase?.readData(), !stored.isEmpty else { return }
+    guard !DownloadsReadOnly.isOn, let stored = controlDatabase?.readData(), !stored.isEmpty else { return }
     for info in stored {
       let download = Download(url: info.originalURL,
                               metadata: info.metadata,
@@ -186,6 +187,7 @@ public final class DownloadManager<Meta: Codable & Equatable & Sendable>: NSObje
   /// starts again from its resume data. Deferred by the caller: creating a background
   /// session is an XPC round trip.
   public func reattachBackgroundTasks() {
+    guard !DownloadsReadOnly.isOn else { return }
     session.getAllTasks { @Sendable [weak self] tasks in
       let live = tasks.compactMap { $0 as? URLSessionDownloadTask }
       DispatchQueue.main.async {

@@ -9,6 +9,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticKit
 import PiraticMedia
 import PiraticUI
 
@@ -381,6 +382,7 @@ enum DownloadArtworkKeeper {
 
   /// Keeps the pictures of every download listed, lets go of those no download needs.
   static func sync(_ metas: [DownloadMeta]) {
+    guard !DownloadsReadOnly.isOn else { return }
     let urls = urls(for: metas)
     let wanted = Set(urls.map(OfflineArtwork.key(for:)))
     OfflineArtwork.remove(keys: OfflineArtwork.keptKeys().subtracting(wanted))

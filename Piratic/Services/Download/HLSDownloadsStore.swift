@@ -105,6 +105,7 @@ public final class HLSDownloadsStore: Sendable {
 
   /// Holding `file`.
   private func write(_ assets: [HLSDownloadedAsset]) {
+    guard !DownloadsReadOnly.isOn else { return }
     if let data = try? PropertyListEncoder().encode(assets) {
       try? data.write(to: dataFileURL)
     }
@@ -158,6 +159,7 @@ public final class HLSDownloadsStore: Sendable {
   /// Recursive deletion of AVFoundation's per-download bundle can take seconds.
   /// The launch sweep picks up any untracked bundle left behind if the app exits.
   func removeBundle(at url: URL) {
+    guard !DownloadsReadOnly.isOn else { return }
     removalQueue.async {
       do {
         try FileManager.default.removeItem(at: url)
@@ -197,6 +199,7 @@ public final class HLSDownloadsStore: Sendable {
   /// of `keepRelativePaths` (in-flight / interrupted partials we still track). Returns bytes freed.
   @discardableResult
   public func sweepOrphans(keepRelativePaths: Set<String> = []) -> Int64 {
+    guard !DownloadsReadOnly.isOn else { return 0 }
     let referenced = Set(readData().map { $0.relativePath }).union(keepRelativePaths)
     // Safety net: also keep anything whose bundle filename matches a tracked download, in case the
     // stored relative path and the on-disk path don't compare identically.

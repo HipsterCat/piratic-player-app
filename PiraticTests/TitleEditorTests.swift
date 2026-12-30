@@ -150,4 +150,15 @@ final class TitleEditorTests: XCTestCase {
     model.fields["imdb"] = "tt0234215"
     XCTAssertTrue(model.hasChanges)
   }
+
+  /// macOS 27 keeps a context menu that was opened: its actions must not keep the editor's pictures.
+  func testAnOpenedMenuDoesNotKeepTheModel() {
+    let file = TitleImagePickerPreviewData.candidate("/a.jpg", lang: "ru", w: 100, h: 100, vote: 1)
+    var model: TitleImagePickerModel? = TitleImagePickerPreviewData.irelandModel
+    weak let released = model
+    let mark = model?.languageMark(for: file, kind: .poster, language: "ru")
+    model = nil
+    XCTAssertNotNil(mark)
+    XCTAssertNil(released)
+  }
 }

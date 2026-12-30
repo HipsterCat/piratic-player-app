@@ -19,6 +19,7 @@
 import Foundation
 import Combine
 import KinoPubBackend
+import PiraticKit
 import PiraticLogging
 import OSLog
 import AVFoundation
@@ -228,6 +229,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   }
 
   private func writePending(_ items: [PendingHLSDownload]) {
+    guard !DownloadsReadOnly.isOn else { return }
     if let data = try? PropertyListEncoder().encode(items) { try? data.write(to: pendingFileURL) }
   }
 
@@ -296,6 +298,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// Reconnects to the background session so the system delivers its pending events —
   /// what Apple asks of an app woken by `handleEventsForBackgroundURLSession`.
   public func connect() {
+    guard !DownloadsReadOnly.isOn else { return }
     _ = session
   }
 
@@ -327,6 +330,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
                             allowsCellular: Bool = true,
                             headers: [String: String] = [:],
                             maxSize: CGSize? = nil) async -> HLSDownloadStartResult {
+    guard !DownloadsReadOnly.isOn else { return .failed("Downloads are read-only in a test copy") }
     let key = HLSDownloadKey.make(for: meta)
     sourceRequests[key] = meta.source == nil ? nil : SourceRequest(headers: headers, maxSize: maxSize)
     if allowsCellular { wifiOnlyKeys.remove(key) } else { wifiOnlyKeys.insert(key) }
@@ -552,6 +556,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// survive a force-quit as `interrupted` so the user can re-download. Metadata comes from the
   /// persisted pending store (the system only gives us back the `taskDescription` key).
   public func restorePendingDownloads() {
+    guard !DownloadsReadOnly.isOn else { return }
     let pending = readPending()
     // Reclaim orphaned .movpkg bundles left by failed/cancelled/retried downloads — keeping anything
     // still tracked (saved downloads + in-flight/interrupted partials).

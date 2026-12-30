@@ -36,7 +36,8 @@ enum YouTubeEmbedPlayer {
       guard var page = YouTubeEmbedPage(video: video), await playsEmbedded(video.key) else {
         return leave(for: video)
       }
-      page.muted = muted
+      // `-PIRATICMuted YES`: every player of a test copy is silent (`PlayerManager`).
+      page.muted = muted || UserDefaults.standard.bool(forKey: "PIRATICMuted")
       present(page, title: video.name ?? titleName, video: video)
     }
   }
@@ -198,7 +199,7 @@ struct YouTubeEmbedPage {
 
   /// A link pressed inside the player (YouTube's logo, the video's name) opens outside;
   /// only our own page and the frames inside it load here.
-  func stays(_ action: WKNavigationAction) -> Bool {
+  @MainActor func stays(_ action: WKNavigationAction) -> Bool {
     // No frame: a new window. A frame inside the page is the player's own business.
     guard let frame = action.targetFrame else { return false }
     guard frame.isMainFrame else { return true }
@@ -249,7 +250,7 @@ final class YouTubeEmbedViewController: UIViewController, WKScriptMessageHandler
     navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
       self?.finish()
     })
-    let leave = UIBarButtonItem(image: UIImage(systemName: "arrow.up.forward.app"), primaryAction: UIAction { [weak self] _ in
+    let leave = UIBarButtonItem(image: UIImage(systemName: "arrow.up.forward"), primaryAction: UIAction { [weak self] _ in
       self?.leaveForYouTube()
     })
     leave.accessibilityLabel = String(localized: "Open in YouTube")

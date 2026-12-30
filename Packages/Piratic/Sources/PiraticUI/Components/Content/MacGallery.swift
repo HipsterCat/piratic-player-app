@@ -7,10 +7,13 @@ struct MacGallerySource: NSViewRepresentable {
   let namespace: Namespace.ID
   let index: Int
   let radius: CGFloat
+  /// `galleryBackdropSource`: the flying copy covers the page's words.
+  var isBehindWords = false
 
   final class Anchor: NSView {
     var key: Key?
     var radius: CGFloat = 0
+    var isBehindWords = false
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
   }
 
@@ -28,6 +31,7 @@ struct MacGallerySource: NSViewRepresentable {
     if view.key != key { Self.dismantleNSView(view, coordinator: ()) }
     view.key = key
     view.radius = radius
+    view.isBehindWords = isBehindWords
     Self.anchors[key] = view
   }
 
@@ -35,12 +39,27 @@ struct MacGallerySource: NSViewRepresentable {
     if let key = view.key, anchors[key] === view { anchors[key] = nil }
   }
 
-  static func target(_ namespace: Namespace.ID?, index: Int, session: MacGallerySession) -> (CGRect, CGFloat)? {
+  static func target(_ namespace: Namespace.ID?, index: Int, session: MacGallerySession) -> (CGRect, CGFloat, Bool)? {
     guard let namespace, let window = session.window, let view = anchors[Key(namespace: namespace, index: index)],
           let parent = view.window, parent === session.sourceWindow, !view.visibleRect.isEmpty else { return nil }
     let frame = parent.convertToScreen(view.convert(view.bounds, to: nil))
     return (CGRect(x: frame.minX - window.frame.minX, y: window.frame.maxY - frame.maxY,
-                   width: frame.width, height: frame.height), view.radius)
+                   width: frame.width, height: frame.height), view.radius, view.isBehindWords)
+  }
+}
+
+/// The hero's picture whose copy is out (`galleryBackdropAway`), so it never shows twice.
+@MainActor @Observable
+final class MacGalleryAway {
+  static let shared = MacGalleryAway()
+  var key: MacGallerySource.Key?
+}
+
+struct MacGalleryAwayModifier: ViewModifier {
+  let key: MacGallerySource.Key?
+
+  func body(content: Content) -> some View {
+    content.opacity(key != nil && MacGalleryAway.shared.key == key ? 0 : 1)
   }
 }
 
@@ -136,6 +155,7 @@ struct MacGalleryPresenter: NSViewRepresentable {
 
     @MainActor func tearDown() {
       guard let window else { return }
+      MacGalleryAway.shared.key = nil
       let restore = window.isKeyWindow && NSApp.isActive
       window.orderOut(nil)
       if restore, let source = window.session.sourceWindow, source.isVisible { source.makeKey() }
@@ -208,7 +228,9 @@ struct MacGalleryStage<Controls: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.displayScale) private var displayScale
   @State private var expanded = false
-  @State private var target: (CGRect, CGFloat)?
+  /// The copy of a hero's picture lies over it, in place, before it flies and once home.
+  @State private var covers = false
+  @State private var target: (CGRect, CGFloat, Bool)?
   @State private var loaded: (URL, NSImage)?
   @State private var failed = false
 
@@ -219,7 +241,8 @@ struct MacGalleryStage<Controls: View>: View {
 
   private var preview: NSImage? {
     if let loaded, loaded.0 == item.previewURL { return loaded.1 }
-    return Artwork.anyCachedImage(for: item.url)
+    return item.previewURL.flatMap { Artwork.cachedImage(for: $0) }
+      ?? Artwork.anyCachedImage(for: item.url)
       ?? item.previewURL.flatMap { Artwork.anyCachedImage(for: $0) }
   }
 
@@ -264,7 +287,9 @@ struct MacGalleryStage<Controls: View>: View {
         .frame(width: rect.width, height: rect.height)
         .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : target?.1 ?? 0))
         .position(x: rect.midX, y: rect.midY)
-        .opacity(expanded || target != nil ? 1 : 0)
+        // A hero's fades in before the zoom and out after it: at once, it cut the page's
+        // words off, and fading on the way it showed the picture twice.
+        .opacity(expanded || covers || target?.2 == false ? 1 : 0)
         controls()
           .opacity(expanded && session.visible ? 1 : 0)
           .allowsHitTesting(expanded && session.visible)
@@ -277,16 +302,26 @@ struct MacGalleryStage<Controls: View>: View {
       session.wake()
       Task { @MainActor in
         guard !session.closing else { return }
-        withAnimation(.easeOut(duration: 0.24)) { expanded = true }
+        guard target?.2 == true else { return expand() }
+        withAnimation(Self.wordsAnimation) { covers = true } completion: {
+          guard !session.closing else { return }
+          MacGalleryAway.shared.key = sourceKey
+          expand()
+        }
       }
     }
     .onChange(of: session.closing) { _, closing in
       guard closing else { return }
       target = destination
+      let landsOnHero = target?.2 == true
       withAnimation(.easeInOut(duration: 0.21)) {
         expanded = false
+        covers = landsOnHero
+        if !landsOnHero { MacGalleryAway.shared.key = nil }
       } completion: {
-        session.finish()
+        guard landsOnHero else { return session.finish() }
+        MacGalleryAway.shared.key = nil
+        withAnimation(Self.wordsAnimation) { covers = false } completion: { session.finish() }
       }
     }
     .task(id: item) {
@@ -302,6 +337,15 @@ struct MacGalleryStage<Controls: View>: View {
     }
   }
 
+  /// A page's words going under the picture and coming back, as on iPhone and iPad.
+  private static var wordsAnimation: Animation { .easeOut(duration: 0.12) }
+
+  private var sourceKey: MacGallerySource.Key? { sources.map { .init(namespace: $0, index: position) } }
+
+  private func expand() {
+    withAnimation(.easeOut(duration: 0.24)) { expanded = true }
+  }
+
   // NSImage.size is in points and may reflect file DPI. Cap at one backing pixel
   // per source pixel until the user explicitly magnifies the scroll view.
   private func nativeSize(_ image: NSImage) -> CGSize {
@@ -311,7 +355,7 @@ struct MacGalleryStage<Controls: View>: View {
                   height: CGFloat(rep.pixelsHigh) / displayScale)
   }
 
-  private var destination: (CGRect, CGFloat)? {
+  private var destination: (CGRect, CGFloat, Bool)? {
     reduceMotion ? nil : MacGallerySource.target(sources, index: position, session: session)
   }
 }

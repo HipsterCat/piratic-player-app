@@ -148,6 +148,14 @@ extension Artwork {
   /// object is its ``WorkerArtwork/cacheID(for:)``; `userInfo["titleID"]` is the title.
   public static let pictureDidChange = Notification.Name("piratic.artworkPicture")
 
+  /// The worker's name for the source file behind a title picture (`X-Piratic-File`), when
+  /// the copy on disk came with one.
+  public static func servedFile(of url: URL) -> String? {
+    guard let asked = request(url).url, let file = keptCopies.value(for: asked)?.file,
+          !file.isEmpty else { return nil }
+    return file
+  }
+
   /// Whether `notice` (``pictureDidChange``) is about the picture this URL shows.
   static func isChange(_ notice: Notification, of url: URL) -> Bool {
     guard let id = notice.object as? String else { return false }

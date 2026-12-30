@@ -699,7 +699,8 @@ extension TitleImagePickerModel {
       current: known.flatMap { $0 == WorkerArtworkLanguageTag.und.rawValue ? nil : $0 },
       isCorrected: isLanguageCorrected(file, kind: kind),
       original: originalLanguage(kind: kind),
-      set: { correction in Task { await self.setLanguage(file, correction: correction, kind: kind) } }
+      // Weak: on macOS 27 SwiftUI keeps a context menu that was opened, with what its actions hold.
+      set: { [weak self] correction in Task { await self?.setLanguage(file, correction: correction, kind: kind) } }
     )
   }
 }
