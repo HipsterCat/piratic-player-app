@@ -387,6 +387,7 @@ extension ExternalRating.Kind {
     case .aniDB: "anidb"
     case .crunchyroll: "crunchyroll"
     case .aniLibria: "anilibria"
+    case .yummyAnime: "yummyanime"
     case .simkl: "simkl"
     case .wetrakr: "wetrakr"
     case .kinoMail: "kinomail"

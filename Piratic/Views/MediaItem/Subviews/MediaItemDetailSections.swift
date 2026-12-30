@@ -336,7 +336,7 @@ enum RatingSources {
       if value == nil { return true }
       switch logo {
       case .tmdb, .kinopub, .trakt, .letterboxd, .myAnimeList, .douban, .myShows, .must, .yandex, .soap4me, .ivi, .aniList, .shikimori, .aniDB,
-           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .simkl, .wetrakr, .kinoMail:
+           .crunchyroll, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .aniLibria, .yummyAnime, .simkl, .wetrakr, .kinoMail:
         return (votes ?? 0) <= MediaScoreItem.faintVoteCeiling
       default:
         return false
@@ -503,6 +503,8 @@ enum RatingSources {
         label = name
       case .aniLibria:
         logo = .aniLibria; name = "AniLibria"
+      case .yummyAnime:
+        logo = .yummyAnime; name = "YummyAnime"
       case .simkl:
         logo = .simkl; name = "Simkl"
       case .wetrakr:
@@ -664,7 +666,7 @@ extension RatingSources {
   static func scale(of logo: MediaScoreLogo.Source) -> String? {
     switch logo {
     case .imdb, .kinopoisk, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .tvmaze, .kinopoiskCritics, .shikimori, .aniDB,
-         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .filmRuCritics, .aniLibria, .simkl, .wetrakr, .kinoMail: return "/ 10"
+         .yandex, .metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable, .filmRu, .filmRuCritics, .aniLibria, .yummyAnime, .simkl, .wetrakr, .kinoMail: return "/ 10"
     case .letterboxd, .myShows, .crunchyroll: return "/ 5"
     case .rogerEbert: return "/ 4"
     case .metacritic, .metacriticFavorable, .metacriticUnfavorable: return "/ 100"

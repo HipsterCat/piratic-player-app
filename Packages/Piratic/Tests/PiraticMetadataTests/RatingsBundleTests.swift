@@ -26,6 +26,15 @@ final class RatingsBundleTests: XCTestCase {
    "missing":["wink","kion"],"failed":["must"],"fetched_at":"2026-12-20T10:00:00.000Z"}
   """#
 
+  func testAfterTheIDsChangeTheEdgeIsAskedByAnotherAddress() throws {
+    let url = try XCTUnwrap(RatingsBundleClient.url(base: base, identity: matrix, keys: ["ivi"]))
+    let changed = Date(timeIntervalSince1970: 1_000)
+    RatingsBundleClient.noteIDsChanged(at: changed)
+    defer { RatingsBundleClient.noteIDsChanged(at: .distantPast) }
+    XCTAssertEqual(RatingsBundleClient.pastEdge(url, now: changed + 10).query, (url.query ?? "") + "&after=1000")
+    XCTAssertEqual(RatingsBundleClient.pastEdge(url, now: changed + RatingsBundleClient.edgeTTL), url)
+  }
+
   func testDecodesEachRoutesAnswerAndTheLateOnes() throws {
     let bundle = try XCTUnwrap(RatingsBundle.decode(Data(workerAnswer.utf8), url: "u"))
     XCTAssertEqual(bundle.missing, ["wink", "kion"])

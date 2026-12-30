@@ -73,6 +73,20 @@ final class MyAnimeListSourceTests: XCTestCase {
     XCTAssertEqual(meta.externalLinks.map(\.site), [.myAnimeList, .shikimori, .aniLibria])
   }
 
+  func testWorkerAnswerCarriesYummyAnime() throws {
+    let json = """
+    {"id":62978,"num_scoring_users":3,
+     "yummyanime":{"id":25049,"url":"https://yummyani.me/catalog/item/elf","score":8.44,"votes":9}}
+    """
+    let dto = try JSONDecoder().decode(MALAnimeDetailsDTO.self, from: Data(json.utf8))
+    var meta = TitleMetadata()
+    MyAnimeListSource.apply(dto, to: &meta)
+    let rating = try XCTUnwrap(meta.externalRatings.first { $0.kind == .yummyAnime })
+    XCTAssertEqual(rating.value, 8.44)
+    XCTAssertEqual(rating.votes, 9)
+    XCTAssertEqual(rating.url?.absoluteString, "https://yummyani.me/catalog/item/elf")
+  }
+
   func testShikimoriFramesFollowOtherStillsOnce() throws {
     let json = """
     {"id":65529,"num_scoring_users":2,
