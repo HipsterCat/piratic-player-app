@@ -38,6 +38,19 @@ final class YouTubeVideoFactsTests: XCTestCase {
     XCTAssertEqual(answer.verdicts["livelivelive"], .video(YouTubeVideoFacts()))
   }
 
+  func testReadsWhetherTheVideoPlaysOutsideYouTube() throws {
+    let json = #"{"configured":true,"videos":{"open":{"seconds":60,"embeddable":true,"age_restricted":false},"closed":{"seconds":60,"embeddable":false,"age_restricted":false},"adult":{"seconds":60,"embeddable":true,"age_restricted":true},"unsaid":{"seconds":60,"embeddable":null}}}"#
+    let answer = try XCTUnwrap(YouTubeVideoFactsStore.answer(from: Data(json.utf8)))
+    func plays(_ id: String) -> Bool? {
+      guard case .video(let facts)? = answer.verdicts[id] else { return nil }
+      return facts.playsEmbedded
+    }
+    XCTAssertEqual(plays("open"), true)
+    XCTAssertEqual(plays("closed"), false)
+    XCTAssertEqual(plays("adult"), false)
+    XCTAssertEqual(plays("unsaid"), true)
+  }
+
   func testWorkerWithoutTheKeyAnswersNothing() throws {
     let answer = try XCTUnwrap(YouTubeVideoFactsStore.answer(from: Data(#"{"configured":false,"videos":{},"reason":"no_key"}"#.utf8)))
     XCTAssertFalse(answer.configured)
@@ -124,6 +137,27 @@ final class YouTubeVideoFactsTests: XCTestCase {
     XCTAssertTrue(none.isEmpty)
     let count = await calls.asked.count
     XCTAssertEqual(count, 0)
+  }
+
+  func testSlowWorkerIsNotWaitedForAndItsAnswerFillsTheCardsLater() async {
+    let gate = AsyncStream<Void>.makeStream()
+    let store = YouTubeVideoFactsStore(base: base) { ids, _ in
+      for await _ in gate.stream { break }
+      return .init(configured: true, verdicts: Dictionary(uniqueKeysWithValues: ids.map {
+        ($0, $0 == "gone" ? .gone : .video(YouTubeVideoFacts(seconds: 95)))
+      }))
+    }
+    let early = await store.verdicts(for: ["a", "gone"], patience: 0.05)
+    XCTAssertTrue(early.isEmpty)
+    // The cards went up without the worker's word; it comes now.
+    let shown = [video("a"), video("gone")]
+    gate.continuation.yield()
+    let told = await YouTubeThumbnailProbe.lateWord(on: shown, facts: store)
+    XCTAssertEqual(told.map(\.key), ["a"])
+    XCTAssertEqual(told.first?.seconds, 95)
+    // Nothing new the second time: the same list.
+    let again = await YouTubeThumbnailProbe.lateWord(on: told, facts: store)
+    XCTAssertEqual(again, told)
   }
 
   func testRailDropsGoneVideosAndFillsTheRestWithoutCheckingStills() async {

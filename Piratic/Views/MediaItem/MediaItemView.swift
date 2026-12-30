@@ -454,6 +454,15 @@ struct MediaItemView: View {
       // `MediaItemHeroPhase` — so this page never reads `heroPhase.isHeroOnScreen`.
       .onAppear {
         trailer.setSuspended(false)
+        // The Home banner is playing this title's trailer: the page takes the live player
+        // as it appears, before its first frame, so the bar has the trailer's button from
+        // the start of the push. Waiting for the details (the task above) left the bar
+        // with «…» alone for half a second (Sasha, 2026-12-30).
+        if FeatureFlags.heroAmbientTrailerEnabled {
+          trailer.surface = .details
+          trailer.displayTitle = itemModel.hero.mediaItem.title
+          trailer.adoptLiveIfPossible(itemID: itemModel.hero.mediaItem.id)
+        }
       }
       .onDisappear {
         trailer.setSuspended(true)
@@ -646,10 +655,20 @@ struct MediaItemView: View {
               TitleBellButton(model: itemModel)
             }
           }
-          // Once a source is known to have the title: a bar item that starts empty stays empty.
+          // Once a source is known to have the title. Hidden in place until then, as the
+          // bell is on a Кинопаб page: the bar keeps one set of items, so Download coming
+          // in does not hand UIKit new buttons (and close an open «…»).
+#if compiler(>=6.4)
+          if barCarriesDownload {
+            HeroDownloadToolbarItem(phase: itemModel.heroPhase, isMissing: itemModel.downloadPhase == nil) {
+              downloadToolbarButton
+            }
+          }
+#else
           if barCarriesDownload, itemModel.downloadPhase != nil {
             HeroDownloadToolbarItem(phase: itemModel.heroPhase) { downloadToolbarButton }
           }
+#endif
           ToolbarItem(placement: .primaryAction) {
             overflowMenu
           }
@@ -1047,6 +1066,13 @@ struct MediaItemView: View {
           ToolbarDownloadLabel(phase: phase, mediaItem: itemModel.hero.mediaItem)
         }
       }
+    } else {
+      // The hidden item's content while no source is known: a bar item that starts empty
+      // stays empty once shown.
+      Button {} label: {
+        ToolbarDownloadLabel(phase: .idle, mediaItem: itemModel.hero.mediaItem)
+      }
+      .disabled(true)
     }
   }
 
@@ -2980,7 +3006,12 @@ struct MediaItemView: View {
 #if os(tvOS)
     await WatchServiceApp.openYouTube(video)
 #else
-    if let url = video.webURL { openURL(url) }
+    // No stream of ours: YouTube's embedded player, still inside the app.
+    if video.isYouTube {
+      YouTubeEmbedPlayer.open(video, titleName: item.localizedTitle)
+    } else if let url = video.webURL {
+      openURL(url)
+    }
 #endif
   }
 
@@ -3414,10 +3445,8 @@ private struct MacTitlePageToolbar: ViewModifier {
       // it: over the picture the toolbar floats bare.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
-      // Bare over the picture, a blur that thins out once the rows are under the toolbar.
       // The system's own background draws a band with a hairline.
-      // Dark with the glass: the page over its blurred picture is, in a light window too.
-      .modifier(MacToolbarBacking(isBare: !past, forcesDark: isGlassDark))
+      .macBareToolbar()
       // Dark glass from the first frame, not only once the rows are under the toolbar
       // (Sasha, 2026-12-26). The window's Back / Forward draw for it by the key; this
       // page's own items read the phase.
@@ -3622,12 +3651,14 @@ private struct DeleteDownloadAlert: ViewModifier {
 /// so the move re-runs this and not the page; hidden in place, as the bell is.
 private struct HeroDownloadToolbarItem<Control: View>: ToolbarContent {
   let phase: MediaItemHeroPhase
+  /// Nothing to download is known yet (a title Кинопаб lacks, before a source answers).
+  var isMissing = false
   @ViewBuilder let control: () -> Control
 
   var body: some ToolbarContent {
 #if compiler(>=6.4)
     ToolbarItem(placement: .primaryAction) { control() }
-      .hidden(phase.downloadInRow)
+      .hidden(phase.downloadInRow || isMissing)
 #else
     if !phase.downloadInRow {
       ToolbarItem(placement: .primaryAction) { control() }

@@ -26,7 +26,9 @@ which holds the YouTube Data API key (secret `YOUTUBE_API_KEY`; never in the app
 In the app: `YouTubeVideoFactsStore` (session memory; a title's videos in one request) and
 `YouTubeThumbnailProbe.available`, which drops the gone ones and fills the rest
 (`TrailerRef.filled`: length, a date or name where there was none, the still). A video the worker
-has no word on is judged by its still's HEAD, as before the key.
+has no word on is judged by its still's HEAD, as before the key. The rail waits 2 s for the worker
+(its first answer has taken 8.8 s from Dubai); a later answer fills the cards already up
+(`YouTubeThumbnailProbe.lateWord`).
 
 Used today: the length on the second line of a YouTube card in «Трейлеры и видео»
 (iPhone, iPad, Mac), the card's still. Not shown anywhere yet: channel, views, restrictions.
