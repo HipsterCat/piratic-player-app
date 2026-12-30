@@ -381,7 +381,7 @@ final class YouTubeEmbedWindowController: NSWindowController, NSWindowDelegate, 
       spinner.centerXAnchor.constraint(equalTo: webView.centerXAnchor),
       spinner.centerYAnchor.constraint(equalTo: webView.centerYAnchor)
     ])
-    spinner.startAnimating(nil)
+    spinner.startAnimation(nil)
   }
 
   @available(*, unavailable)
@@ -403,7 +403,7 @@ final class YouTubeEmbedWindowController: NSWindowController, NSWindowDelegate, 
     case .ended?:
       close()
     case .ready?:
-      spinner.stopAnimating(nil)
+      spinner.stopAnimation(nil)
       spinner.removeFromSuperview()
     case nil:
       break
