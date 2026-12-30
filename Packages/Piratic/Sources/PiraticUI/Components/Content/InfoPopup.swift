@@ -834,20 +834,38 @@ public struct SelectableText: View {
     self.color = color
   }
 
-  public var body: some View {
 #if os(iOS)
-    SelectableTextView(text: text, font: font, color: color)
-#else
+  @Environment(\.fontResolutionContext) private var fontContext
+  @Environment(\.displayScale) private var displayScale
+
+  /// `Text` rounds its first baseline to the nearest pixel, a text view always down the
+  /// screen: at some sizes its lines stood a pixel lower (measured on iOS 27.3, 2026-12-31).
+  private var baselineShift: CGFloat {
+    let ascender = (font.resolve(in: fontContext).ctFont as UIFont).ascender * displayScale
+    return (ascender.rounded() - ascender.rounded(.up)) / displayScale
+  }
+#endif
+
+  public var body: some View {
     let label = Text(verbatim: text)
       .font(font)
       .foregroundStyle(color)
       .multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true)
-#if os(tvOS)
+#if os(iOS)
+    // `Text` takes the room and the text view only draws: its own height comes out up to
+    // 2 pt taller, and everything under the text moved down.
+    label
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .hidden()
+      .overlay(alignment: .topLeading) {
+        SelectableTextView(text: text, font: font, color: color)
+          .offset(y: baselineShift)
+      }
+#elseif os(tvOS)
     label
 #else
     label.textSelection(.enabled)
-#endif
 #endif
   }
 }
