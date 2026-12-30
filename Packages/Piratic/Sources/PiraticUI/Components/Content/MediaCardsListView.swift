@@ -145,7 +145,10 @@ public struct MediaCardsListView: View {
   }
 
   private var rowSpacing: CGFloat {
-    widensStillSpacing ? metrics.gutter * 2.1 : metrics.gutter
+    if widensStillSpacing { return metrics.gutter * 2.1 }
+    if isLandscapeGrid { return metrics.gutter }
+    return metrics.posterRowSpacing(
+      captionLines: MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster))
   }
 
   private var gridColumns: [GridItem] {

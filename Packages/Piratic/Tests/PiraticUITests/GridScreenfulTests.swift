@@ -19,7 +19,7 @@ struct GridScreenfulTests {
   func skeletonsReachTheBottomInWholeRows(_ size: CGSize, _ captionLines: Int) {
     let screenful = GridScreenful.posters(in: size, typeSize: .large, captionLines: captionLines)
     let metrics = screenful.metrics
-    let row = metrics.cardWidth(in: size.width) * 1.5 + metrics.gutter + (captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * 16 : 0)
+    let row = metrics.cardWidth(in: size.width) * 1.5 + metrics.posterRowSpacing(captionLines: captionLines) + (captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * 16 : 0)
     #expect(screenful.skeletonCount % metrics.columns == 0)
     #expect(CGFloat(screenful.rows) * row >= size.height)
     #expect(CGFloat(screenful.rows - 1) * row < size.height)

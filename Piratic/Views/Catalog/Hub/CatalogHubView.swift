@@ -390,7 +390,8 @@ struct CatalogHubView: View {
     } else {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),
                                count: metrics.columns),
-                spacing: metrics.gutter) {
+                spacing: metrics.posterRowSpacing(
+                  captionLines: MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster))) {
         ForEach(model.cards) { card in
           link(card) {
             MediaCardView(card: card, caption: .always)

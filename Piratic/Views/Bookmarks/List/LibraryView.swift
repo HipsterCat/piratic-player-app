@@ -286,7 +286,8 @@ struct LibraryView: View {
     } else {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.gutter, alignment: .top),
                                count: metrics.columns),
-                spacing: metrics.gutter) {
+                spacing: metrics.posterRowSpacing(
+                  captionLines: MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster))) {
         ForEach(bookmarks.cards) { card in
           MediaZoomLink(value: LocalBookmarkHome.route(for: card.itemID) ?? Route.detailsById(card.itemID),
                         itemID: card.itemID) {
