@@ -30,12 +30,19 @@ struct CatalogHubView: View {
   @State private var showsFilters = false
   @State private var headerScrolledAway = false
   /// Where the header's name ends in the page's content.
-  @State private var nameBottom: CGFloat = 0
+  @State private var textBottom: CGFloat = 0
+  /// Where a studio's plate ends there.
+  @State private var plateBottom: CGFloat = 0
+  /// The logo that would not load.
+  @State private var missingLogo: URL?
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
     _model = StateObject(wrappedValue: CatalogHubModel(hub: hub, isGuest: isGuest))
   }
+
+  /// Where the page's own name ends: on the plate when the plate is all that says it.
+  private var nameBottom: CGFloat { plateNamesPage ? plateBottom : textBottom }
 
   private var metrics: ShelfMetrics { .posters(width: width, typeSize: typeSize) }
   /// The poster grids' and the shelves' own margin, so «Скоро» stands over the titles.
@@ -103,8 +110,9 @@ struct CatalogHubView: View {
 
   private var companyHeader: some View {
     VStack(alignment: .leading, spacing: Self.spacing) {
-      CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: model.company?.logoURL ?? hub.logoURL),
-                  nameFont: .title.weight(.bold), namesWhileLoading: true)
+      CompanyLogo(company: ProductionCompany(name: hub.name, logoURL: logoURL),
+                  nameFont: .title.weight(.bold), namesWhileLoading: true,
+                  onMissing: { missingLogo = logoURL })
         .frame(maxWidth: width * (isWide ? 0.3 : 0.6))
         .padding(.vertical, isWide ? 28 : 20)
         .frame(maxWidth: .infinity)
@@ -115,36 +123,69 @@ struct CatalogHubView: View {
           Rectangle().fill(.fill.quaternary)
             .padding(.top, -Self.plateOverhang)
         }
+        .onGeometryChange(for: CGFloat.self) { proxy in
+          proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
+        } action: { plateBottom = $0 }
+        // With no logo the plate's name is the page's.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: hub.name))
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityHidden(!plateNamesPage)
       VStack(alignment: .leading, spacing: 10) {
-        // Beside the name while there is room; at accessibility sizes under it.
-        let row = typeSize.isAccessibilitySize
-          ? AnyLayout(VStackLayout(alignment: .leading, spacing: Self.spacing))
-          : AnyLayout(HStackLayout(alignment: .center, spacing: Self.spacing))
-        row {
-          nameBlock
-            .frame(maxWidth: .infinity, alignment: .leading)
-          if let topic = TopicFollow(hub: hub, logoURL: model.company?.logoURL) {
-            FollowTopicButton(topic: topic)
+        // «Подписаться» stands under the name, where a long one leaves it no room beside
+        // (Sasha, 2026-12-30); a wide page keeps it at the name's side.
+        if isWide && !typeSize.isAccessibilitySize {
+          HStack(alignment: .center, spacing: Self.spacing) {
+            nameBlock(showsName: !plateNamesPage)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            followButton
           }
-        }
-        if let place {
-          Text(verbatim: place)
-            .font(.subheadline)
-            .foregroundStyle(Color.Piratic.subtitle)
-            .transition(.opacity)
+          placeLine
+        } else {
+          nameBlock(showsName: !plateNamesPage)
+          placeLine
+          followButton
+            .padding(.top, 2)
         }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
       .cardGridMargins(inset)
       .animation(.easeInOut(duration: 0.25), value: model.company)
+      .animation(.easeInOut(duration: 0.25), value: plateNamesPage)
     }
     .padding(.bottom, Self.spacing)
+  }
+
+  private var logoURL: URL? { model.company?.logoURL ?? hub.logoURL }
+
+  /// A company with no logo has its name on the plate, so the page does not say it twice
+  /// (Sasha, 2026-12-30).
+  private var plateNamesPage: Bool {
+    hub.isCompany && (logoURL == nil || missingLogo == logoURL)
+  }
+
+  @ViewBuilder
+  private var followButton: some View {
+    if let topic = TopicFollow(hub: hub, logoURL: model.company?.logoURL) {
+      FollowTopicButton(topic: topic)
+    }
+  }
+
+  @ViewBuilder
+  private var placeLine: some View {
+    if let place {
+      Text(verbatim: place)
+        .font(.subheadline)
+        .foregroundStyle(Color.Piratic.subtitle)
+        .transition(.opacity)
+    }
   }
 
   private var place: String? { model.place }
 
   private var tagHeader: some View {
     VStack(alignment: .leading, spacing: Self.spacing) {
-      nameBlock
+      nameBlock()
       if !hub.nested.isEmpty {
         AboutFlowLayout(spacing: LibraryFilterMetrics.spacing) {
           ForEach(hub.nested, id: \.self) { tag in
@@ -196,16 +237,19 @@ struct CatalogHubView: View {
     .accessibilityHidden(true)
   }
 
-  private var nameBlock: some View {
+  private func nameBlock(showsName: Bool = true) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "))
-        .font(.largeTitle.weight(.bold))
-        .foregroundStyle(Color.Piratic.text)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { proxy in
-          proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
-        } action: { nameBottom = $0 }
-        .accessibilityAddTraits(.isHeader)
+      if showsName {
+        Text(verbatim: [hub.emoji, hub.name].compactMap { $0 }.joined(separator: " "))
+          .font(.largeTitle.weight(.bold))
+          .foregroundStyle(Color.Piratic.text)
+          .fixedSize(horizontal: false, vertical: true)
+          .onGeometryChange(for: CGFloat.self) { proxy in
+            proxy.frame(in: .named(ScrolledTitleBar.contentSpace)).maxY
+          } action: { textBottom = $0 }
+          .accessibilityAddTraits(.isHeader)
+          .transition(.opacity)
+      }
       Text(LocalizedStringKey(hub.kindTitleKey))
         .font(.subheadline)
         // On a tag's page it lies over the end of the picture.
