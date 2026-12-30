@@ -265,6 +265,7 @@ struct MainView: View {
       // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
       // pair reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
+      .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)

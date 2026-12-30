@@ -13,7 +13,8 @@ import Foundation
 @MainActor
 final class LazyModel<Model> {
   private let make: () -> Model
-  private var made: Model?
+  /// Nil until someone asked for `value`.
+  private(set) var made: Model?
 
   init(_ make: @escaping () -> Model) {
     self.make = make
