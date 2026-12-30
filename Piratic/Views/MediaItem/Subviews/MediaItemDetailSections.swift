@@ -7017,6 +7017,8 @@ struct MediaItemPlotView: View {
   /// The title the popup summarises — genres, the facts line with its badges, and the
   /// information table under the full synopsis. Nil shows the synopsis alone.
   var summary: MediaItemSynopsisSummary? = nil
+  /// The title's pages elsewhere, the arrow in the popup's bar: the page's «Перейти в».
+  var popupLinks: [InfoPopupLink] = []
   /// Opens something else in place of this view's own popup: the episode's Info with its
   /// «Сериал | Сезон | Серия» tabs when the synopsis is that episode's (Sasha, 2026-11-29).
   var onOpen: (() -> Void)? = nil
@@ -7115,7 +7117,7 @@ struct MediaItemPlotView: View {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
         .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
-                              openRequest: openRequest + debugOpenRequest) {
+                              openRequest: openRequest + debugOpenRequest, links: popupLinks) {
           popupContent
         }
 #if DEBUG

@@ -2,6 +2,6 @@
   "date": "2026-12-30",
   "kind": "improved",
   "platforms": ["iphone", "ipad", "mac"],
-  "ru": ["Название и описание в окне «Информация» можно выделить и скопировать"],
-  "en": ["The title and description in the Information window can be selected and copied"]
+  "ru": ["Текст в окне «Информация» можно выделить, а стрелка вверху открывает другие сайты"],
+  "en": ["Text in the Information window can be selected, and its arrow opens the title on other sites"]
 }
