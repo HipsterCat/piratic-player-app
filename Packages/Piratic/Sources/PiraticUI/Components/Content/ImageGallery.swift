@@ -1021,23 +1021,36 @@ private struct GalleryPicture: View {
   var body: some View {
     ArtworkImage(url: item.url,
                  transaction: Transaction(animation: .easeOut(duration: 0.18))) { phase in
-      if let image = phase.image {
-        image.resizable().aspectRatio(contentMode: mode).transition(.opacity)
-      } else if let cached = Artwork.cachedImage(for: item.url)
-                  ?? Artwork.cachedImage(for: item.thumbnail)
-                  ?? Artwork.anyCachedImage(for: item.thumbnail) {
-        Image(uiImage: cached).resizable().aspectRatio(contentMode: mode)
-      } else if let preview = item.previewURL {
-        CachedRemoteImage(url: preview, contentMode: mode) { Color.clear } failure: {
-          Image(systemName: "photo.badge.exclamationmark")
+      ZStack {
+        if let under = underlay(isLoaded: phase.image != nil) {
+          Image(uiImage: under).resizable().aspectRatio(contentMode: mode)
+        } else if phase.image != nil {
+          EmptyView()
+        } else if let preview = item.previewURL {
+          CachedRemoteImage(url: preview, contentMode: mode) { Color.clear } failure: {
+            Image(systemName: "photo.badge.exclamationmark")
+          }
+        } else if phase.error != nil {
+          Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
+        } else {
+          Color.clear
         }
-      } else if phase.error != nil {
-        Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
-      } else {
-        Color.clear
+        if let image = phase.image {
+          image.resizable().aspectRatio(contentMode: mode).transition(.opacity)
+        }
       }
     }
     .id(item)
+  }
+
+  /// The preview stays under the large picture: fading one out as the other came in let
+  /// the black through, and the picture dimmed for a moment. A tile's crop has another
+  /// shape and would show around it, so that one does go.
+  private func underlay(isLoaded: Bool) -> UIImage? {
+    if isLoaded { return Artwork.cachedImage(for: item.thumbnail) }
+    return Artwork.cachedImage(for: item.url)
+      ?? Artwork.cachedImage(for: item.thumbnail)
+      ?? Artwork.anyCachedImage(for: item.thumbnail)
   }
 }
 #endif
