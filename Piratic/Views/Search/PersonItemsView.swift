@@ -264,6 +264,9 @@ struct PersonItemsView: View {
 #else
     if presentation == .pane {
       content
+#if os(macOS)
+        .macSolidToolbar()
+#endif
         .toolbar {
           ToolbarItem(placement: .primaryAction) {
             personLinksMenu

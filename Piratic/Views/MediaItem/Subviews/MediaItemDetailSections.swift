@@ -3142,6 +3142,8 @@ struct MediaItemAwardsPage: View {
     .formStyle(.grouped)
     .navigationTitle(Text("MediaItem_AwardsAndFestivals"))
 #if os(macOS)
+    // The form's own backdrop takes the wallpaper's tint in Dark; the toolbar's strip does not.
+    .scrollContentBackground(.hidden)
     .macSolidToolbar()
 #endif
 #if os(iOS) || os(visionOS)

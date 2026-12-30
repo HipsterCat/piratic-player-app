@@ -96,7 +96,7 @@ struct MediaItemCastAndCrewPage: View {
     }
 #endif
 #if os(macOS)
-    .macPageTitle(Text(payload.item.displayTitle), windowTitle: payload.item.displayTitle)
+    .macPageTitle(Text(payload.item.displayTitle), hasColumns: true, windowTitle: payload.item.displayTitle)
 #else
     .platformNavigationTitle(payload.item.displayTitle)
 #endif

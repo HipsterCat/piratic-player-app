@@ -268,11 +268,21 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   Forward and the Settings gear draw their glyphs. AppKit writes one view higher
   (`NSToolbarPlatterView`), so the two do not meet. With no such view the look is the system's.
   Probed on macOS 27.4, SDK 27.3. Re-probe with each SDK.
-- **`macBareToolbar`** (macOS, every page with a title in the window toolbar) — the toolbar's
-  background is hidden and nothing takes its place: glass buttons and the title over the page as
-  it is. A blur of our own, cut by a mask, stood there from 2026-12-27 to 2026-12-30; Sasha had it
-  removed. A page that sets its title itself calls it: without it that page keeps the system's
-  strip with a line under it. What was tried for an edge, on macOS 27.4, SDK 27.3, in a sample app:
+- **`macSolidToolbar`** (macOS, every page with a title in the window toolbar) — the toolbar's
+  background is hidden, and the page draws an opaque strip of its own colour in the toolbar's place:
+  nothing shows through, no blur, no line (Sasha, 2026-12-30; a masked blur stood there from
+  2026-12-27). Always there, so at rest it is not seen: the page gets the same colour
+  behind it (Home and Search had none, and Dark tints the bare window with the wallpaper, so the strip
+  showed). Bare over a picture (Home's banner, a studio's
+  header) until the title comes in. A page that sets its title itself calls it: without it that page
+  keeps the system's strip with a line under it. A page of two columns has a strip on each
+  (`InnerSidebarSplit`, `hasColumns` on its title), so the line between them runs through the toolbar.
+  Search's source pills have the same fill behind them. The title page has no strip: past the hero its
+  rows are clipped at the toolbar's lower edge (`MacRowsEndAtToolbar`), and the toolbar stands on the
+  page's own backdrop, blurred picture or colours.
+  Why not the system's: `toolbarBackground(_:for: .windowToolbar)` with a colour, visible, is opaque
+  and has no line, but fills the toolbar of the whole window, the sidebar's part too, and Back /
+  Forward vanished from it. What was tried for an edge, on macOS 27.4, SDK 27.3, in a sample app:
 
   | Variant | Line below | Title over a row's header |
   | --- | --- | --- |
