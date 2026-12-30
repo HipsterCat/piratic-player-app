@@ -562,6 +562,7 @@ struct SignedOutTitleRedirect<Content: View>: View {
       if answered {
         content(resolved)
           .environment(\.titleNameGrace, nameGrace)
+          .environment(\.heldTitlePage, held.made ?? nil)
       } else {
         TitlePageWaiting(model: held)
       }
@@ -667,7 +668,10 @@ struct KinoPubTitleRedirect<Content: View>: View {
     Group {
       switch decision {
       case .asking: TitlePageWaiting(model: held)
-      case .page(let found): content(found).environment(\.titleNameGrace, nameGrace)
+      case .page(let found):
+        content(found)
+          .environment(\.titleNameGrace, nameGrace)
+          .environment(\.heldTitlePage, held.made ?? nil)
       }
     }
     .onAppear {
