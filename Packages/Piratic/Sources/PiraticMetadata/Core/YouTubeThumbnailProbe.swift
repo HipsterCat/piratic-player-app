@@ -40,16 +40,41 @@ public enum YouTubeThumbnailProbe {
   public static func available(_ videos: [TrailerRef],
                                among all: [TrailerRef] = [],
                                facts: YouTubeVideoFactsStore = .shared,
+                               patience: TimeInterval? = YouTubeVideoFactsStore.patience,
                                session: URLSession = .shared) async -> [TrailerRef] {
     let keys = videos.filter(\.isYouTube).map(\.key)
     let told = keys.isEmpty ? [:] : await facts.verdicts(for: keys,
-                                                         alongside: all.filter(\.isYouTube).map(\.key))
+                                                         alongside: all.filter(\.isYouTube).map(\.key),
+                                                         patience: patience)
     let stills = await stillsThere(videos.filter { told[$0.key] == nil }, session: session)
     return videos.compactMap { video -> TrailerRef? in
       switch told[video.key] {
       case .video(let said): return video.filled(from: said)
       case .gone: return nil
       case nil: return stills[video.key] == true ? video : nil
+      }
+    }
+  }
+
+  /// The worker's word that came too late for `available`: `videos` are cards already up,
+  /// and this waits for the request `available` left running. The same list where there is
+  /// nothing new; otherwise the gone ones dropped and the rest filled in, order kept.
+  public static func lateWord(on videos: [TrailerRef],
+                              facts: YouTubeVideoFactsStore = .shared) async -> [TrailerRef] {
+    let keys = videos.filter { $0.isYouTube && $0.seconds == nil }.map(\.key)
+    guard !keys.isEmpty else { return videos }
+    return applying(await facts.verdicts(for: keys), to: videos)
+  }
+
+  /// `videos` with `verdicts` applied: a gone video dropped, a known one filled in.
+  public static func applying(_ verdicts: [String: YouTubeVideoFactsStore.Verdict],
+                              to videos: [TrailerRef]) -> [TrailerRef] {
+    videos.compactMap { video -> TrailerRef? in
+      guard video.isYouTube else { return video }
+      switch verdicts[video.key] {
+      case .video(let said): return video.filled(from: said)
+      case .gone: return nil
+      case nil: return video
       }
     }
   }

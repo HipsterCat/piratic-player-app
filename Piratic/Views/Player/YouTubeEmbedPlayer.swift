@@ -93,7 +93,8 @@ struct YouTubeEmbedPage {
   enum Event: Equatable {
     case ready
     case ended
-    /// The player cannot show the video (the IFrame API's `onError` code), or never came up.
+    /// The player cannot show the video (the IFrame API's `onError` code), or YouTube's
+    /// script did not load at all (nil).
     case failed(code: Int?)
 
     init?(message: Any) {
@@ -102,7 +103,7 @@ struct YouTubeEmbedPage {
       case "ready": self = .ready
       case "ended": self = .ended
       case "error": self = .failed(code: body["code"] as? Int)
-      case "timeout": self = .failed(code: nil)
+      case "unreachable": self = .failed(code: nil)
       default: return nil
       }
     }
@@ -110,8 +111,6 @@ struct YouTubeEmbedPage {
 
   static let handlerName = "player"
   static let sheetSize = CGSize(width: 960, height: 540)
-  /// How long the player may take to come up before the video is handed to YouTube.
-  static let patience = 12
 
   let videoID: String
   let origin: URL
@@ -148,21 +147,19 @@ struct YouTubeEmbedPage {
     <div id="player"></div>
     <script>
     function tell(message) { window.webkit.messageHandlers.\(Self.handlerName).postMessage(message); }
-    var up = false;
-    var watchdog = setTimeout(function () { if (!up) tell({ event: 'timeout' }); }, \(Self.patience * 1000));
     function onYouTubeIframeAPIReady() {
       new YT.Player('player', {
         width: '100%', height: '100%', videoId: '\(videoID)',
         playerVars: { playsinline: 1, autoplay: 1, rel: 0, origin: '\(origin.absoluteString)', hl: '\(language)' },
         events: {
-          onReady: function (event) { up = true; clearTimeout(watchdog); tell({ event: 'ready' }); event.target.playVideo(); },
+          onReady: function (event) { tell({ event: 'ready' }); event.target.playVideo(); },
           onError: function (event) { tell({ event: 'error', code: event.data }); },
           onStateChange: function (event) { if (event.data === 0) tell({ event: 'ended' }); }
         }
       });
     }
     </script>
-    <script src="https://www.youtube.com/iframe_api" onerror="tell({ event: 'timeout' })"></script>
+    <script src="https://www.youtube.com/iframe_api" onerror="tell({ event: 'unreachable' })"></script>
     </body>
     </html>
     """
@@ -229,6 +226,9 @@ final class YouTubeEmbedViewController: UIViewController, WKScriptMessageHandler
   private let page: YouTubeEmbedPage
   private let video: TrailerRef
   private var webView: WKWebView?
+  /// Turns while YouTube's player comes up, which takes long on a slow line to YouTube;
+  /// gone with the player's `onReady`, so nothing of ours stands over the player.
+  private let spinner = UIActivityIndicatorView(style: .large)
 
   init(page: YouTubeEmbedPage, video: TrailerRef) {
     self.page = page
@@ -243,7 +243,7 @@ final class YouTubeEmbedViewController: UIViewController, WKScriptMessageHandler
     super.viewDidLoad()
     view.backgroundColor = .black
     navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
-      self?.dismiss(animated: true)
+      self?.finish()
     })
     let leave = UIBarButtonItem(image: UIImage(systemName: "arrow.up.forward.app"), primaryAction: UIAction { [weak self] _ in
       self?.leaveForYouTube()
@@ -257,38 +257,70 @@ final class YouTubeEmbedViewController: UIViewController, WKScriptMessageHandler
     let webView = page.makeWebView(handler: self)
     webView.translatesAutoresizingMaskIntoConstraints = false
     view.addSubview(webView)
+    // The player is the video's own shape, as large as the page lets it be: over the whole
+    // of a tall page YouTube spread its controls from top to bottom around a small picture.
     let safe = view.safeAreaLayoutGuide
+    let fillWidth = webView.widthAnchor.constraint(equalTo: safe.widthAnchor)
+    let fillHeight = webView.heightAnchor.constraint(equalTo: safe.heightAnchor)
+    fillWidth.priority = .defaultHigh
+    fillHeight.priority = .defaultHigh
     NSLayoutConstraint.activate([
-      webView.topAnchor.constraint(equalTo: safe.topAnchor),
-      webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
-      webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
-      webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor)
+      webView.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+      webView.centerYAnchor.constraint(equalTo: safe.centerYAnchor),
+      webView.widthAnchor.constraint(equalTo: webView.heightAnchor, multiplier: 16.0 / 9.0),
+      webView.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor),
+      webView.heightAnchor.constraint(lessThanOrEqualTo: safe.heightAnchor),
+      fillWidth, fillHeight
     ])
     self.webView = webView
+
+    spinner.color = .white
+    spinner.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(spinner)
+    NSLayoutConstraint.activate([
+      spinner.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+      spinner.centerYAnchor.constraint(equalTo: safe.centerYAnchor)
+    ])
+    spinner.startAnimating()
+  }
+
+  /// Stops the player for good, once: a page left running kept reporting after the app had
+  /// gone to YouTube.
+  private func stop() {
+    guard let webView else { return }
+    self.webView = nil
+    YouTubeEmbedPage.stop(webView)
+    PlaybackAudioSession.deactivate()
+  }
+
+  private func finish(then: (() -> Void)? = nil) {
+    stop()
+    dismiss(animated: true, completion: then)
   }
 
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     // Not while the player's own full screen covers us.
     guard isBeingDismissed || navigationController?.isBeingDismissed == true else { return }
-    if let webView { YouTubeEmbedPage.stop(webView) }
-    webView = nil
-    PlaybackAudioSession.deactivate()
+    stop()
   }
 
   private func leaveForYouTube() {
     let video = video
-    dismiss(animated: true) { YouTubeEmbedPlayer.leave(for: video) }
+    finish { YouTubeEmbedPlayer.leave(for: video) }
   }
 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
     switch YouTubeEmbedPage.Event(message: message.body) {
     case .failed(let code)?:
-      Logger.app.info("YouTube embed: \(self.video.key, privacy: .public) failed, code \(code ?? -1); opening YouTube")
+      Logger.app.notice("YouTube embed: \(self.video.key, privacy: .public) failed, code \(code ?? -1); opening YouTube")
       leaveForYouTube()
     case .ended?:
-      dismiss(animated: true)
-    case .ready?, nil:
+      finish()
+    case .ready?:
+      spinner.stopAnimating()
+      spinner.removeFromSuperview()
+    case nil:
       break
     }
   }
@@ -312,6 +344,8 @@ final class YouTubeEmbedWindowController: NSWindowController, NSWindowDelegate, 
   private let page: YouTubeEmbedPage
   private let video: TrailerRef
   private var webView: WKWebView?
+  /// Turns until the player's `onReady`; see the iPhone's.
+  private let spinner = NSProgressIndicator()
   var onClose: (() -> Void)?
 
   init(page: YouTubeEmbedPage, title: String, video: TrailerRef) {
@@ -333,6 +367,17 @@ final class YouTubeEmbedWindowController: NSWindowController, NSWindowDelegate, 
     webView.autoresizingMask = [.width, .height]
     window.contentView = webView
     self.webView = webView
+
+    spinner.style = .spinning
+    spinner.controlSize = .regular
+    spinner.appearance = NSAppearance(named: .darkAqua)
+    spinner.translatesAutoresizingMaskIntoConstraints = false
+    webView.addSubview(spinner)
+    NSLayoutConstraint.activate([
+      spinner.centerXAnchor.constraint(equalTo: webView.centerXAnchor),
+      spinner.centerYAnchor.constraint(equalTo: webView.centerYAnchor)
+    ])
+    spinner.startAnimating(nil)
   }
 
   @available(*, unavailable)
@@ -347,12 +392,16 @@ final class YouTubeEmbedWindowController: NSWindowController, NSWindowDelegate, 
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
     switch YouTubeEmbedPage.Event(message: message.body) {
     case .failed(let code)?:
-      Logger.app.info("YouTube embed: \(self.video.key, privacy: .public) failed, code \(code ?? -1); opening YouTube")
+      Logger.app.notice("YouTube embed: \(self.video.key, privacy: .public) failed, code \(code ?? -1); opening YouTube")
+      let video = video
       close()
       YouTubeEmbedPlayer.leave(for: video)
     case .ended?:
       close()
-    case .ready?, nil:
+    case .ready?:
+      spinner.stopAnimating(nil)
+      spinner.removeFromSuperview()
+    case nil:
       break
     }
   }

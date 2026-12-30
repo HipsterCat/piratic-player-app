@@ -99,8 +99,10 @@ has no WebKit and still opens the YouTube app.
 
 - A video the worker says cannot be embedded (`embeddable` false) or is age-restricted
   (`YouTubeVideoFacts.playsEmbedded`) goes to YouTube at once. A video the worker has no word
-  on is tried; the player's `onError` (100, 101, 150, 153…) or 12 s without `onReady` closes it
-  and opens YouTube. It closes itself when the video ends.
+  on is tried; the player's `onError` (100, 101, 150, 153…), or YouTube's script not loading
+  at all, closes it and opens YouTube. A slow line only keeps the spinner turning (36 s to
+  the first frame on Sasha's Mac, 2026-12-30): there is no deadline, the viewer closes it or
+  presses «Открыть в YouTube». It closes itself when the video ends.
 - YouTube's rules (Required Minimum Functionality, read 2026-12-30): nothing may be drawn in
   front of the player and its controls may not be replaced, so the controls are YouTube's
   own, chapters on its timeline included. A Telegram-like bar of ours over the player is
