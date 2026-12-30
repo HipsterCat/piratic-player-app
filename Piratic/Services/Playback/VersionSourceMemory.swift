@@ -166,12 +166,15 @@ final class VersionSourceStore: Sendable {
     guard let cloud else { return }
     let made = cloud.reader(.prefix(Self.cloudKeyPrefix),
                             isOn: { [weak self] in self?.state.withLock { $0.cloudEnabled } ?? false },
-                            decode: { Self.payloads(in: $0) },
-                            deliver: { [weak self] in
+                            // Taken where it is read: a card pressed right after launch asks
+                            // for the source before the main thread gets to it.
+                            decode: { [weak self] in
+                              guard let self else { return }
+                              let others = Self.payloads(in: $0).filter { $0.key != self.deviceID }
                               // Turned off while they were read.
-                              guard let self, state.withLock({ $0.cloudEnabled }) else { return }
-                              receive($0)
-                            })
+                              state.withLock { if $0.cloudEnabled, $0.others != others { $0.others = others } }
+                            },
+                            deliver: { _ in })
     reader.withLock { $0 = made }
     made.read()
     push()

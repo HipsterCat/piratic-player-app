@@ -138,6 +138,11 @@ struct PiraticApp: App {
       }
       // Plays of earlier accounts, before the first lists ask for them.
       ImportedLibrary.load()
+      // They read iCloud when made: before the first press on Play asks what they remember.
+      Task.detached(priority: .userInitiated) {
+        _ = VersionSourceStore.shared
+        _ = TrackPreferenceStore.shared
+      }
       // This device's languages, for the others' unchanged audio lists.
       DeviceLanguages.shared.publish(PlaybackLanguageList.systemLanguages)
       // Sign-ins from the viewer's other devices: iCloud Keychain does not reach an Apple TV.

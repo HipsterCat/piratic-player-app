@@ -219,7 +219,7 @@ final class CloudKeyValueStore: Sendable {
 }
 
 /// The viewer's values, never written.
-private final class ReadOnlyCloudValues: CloudValues {
+final class ReadOnlyCloudValues: CloudValues {
   private let values: any CloudValues
   init(_ values: any CloudValues) { self.values = values }
   var dictionaryRepresentation: [String: Any] { values.dictionaryRepresentation }

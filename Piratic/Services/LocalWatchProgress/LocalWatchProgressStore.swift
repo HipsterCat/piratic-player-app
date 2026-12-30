@@ -489,8 +489,17 @@ final class LocalWatchProgressStore: Sendable {
     }
     guard let tombstones else { return false }
     if !tombstones.isEmpty { saveTombstones(tombstones) }
-    notify()
-    notifyRecords()
+    if Thread.isMainThread {
+      notify()
+      notifyRecords()
+    } else {
+      // An observer with `queue: .main` holds the poster until the main thread is free, and
+      // the main thread may be waiting for this very queue (`CloudKeyValueStore.flush`).
+      DispatchQueue.main.async { [self] in
+        notify()
+        notifyRecords()
+      }
+    }
     return true
   }
 
@@ -820,7 +829,10 @@ final class WatchProgressCloudSync {
     pushTask = nil
     guard isEnabled, let store else { return }
     let key = Self.cloudKeyPrefix + deviceID
+    let defaults = CloudDefaults(defaults)
     cloud.perform { [lastPushed] cloud in
+      // Turned off while this waited its turn.
+      guard CloudDevice.isSyncEnabled(in: defaults.value) else { return }
       var limit = Self.recordLimit
       while limit > 0 {
         let export = store.cloudExport(limit: limit)

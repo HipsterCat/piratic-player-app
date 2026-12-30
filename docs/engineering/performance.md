@@ -385,7 +385,11 @@ thread; each call waits for a system daemon. After, `CloudKeyValueStore` makes e
 - Round 1 is left out: one stall of 65–85 ms from the launch itself falls into its quiet or
   its iCloud window, before and after alike.
 - The recording this came from had 422–716 ms per notice: the same calls, on a busy Mac.
-- `-PIRATICBackgroundCopy` and unit-test hosts read iCloud and never write to it.
+- `-PIRATICBackgroundCopy` and unit-test hosts read the iCloud key-value store and never write to
+  it. The Keychain is not covered: signing in or out in such a copy, a renewed Кинопаб sign-in and
+  the refreshed built-in Lampac server are saved to the viewer's own.
+- Nothing on the `CloudKeyValueStore` queue may wait for the main thread, a posted notification
+  included: `flush()` is called there.
 - `iCloud changed:` / `iCloud write:` in the log name the keys, never the values.
 
 ## 6. XCTest UI performance tests

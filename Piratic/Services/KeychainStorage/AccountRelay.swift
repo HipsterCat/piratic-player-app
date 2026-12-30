@@ -191,7 +191,11 @@ actor AccountRelay {
 
   func sync() async {
     guard isEnabled else { return }
-    await inTurn { await self.exchangeAll() }
+    await inTurn {
+      // Turned off while this waited its turn.
+      guard self.isEnabled else { return }
+      await self.exchangeAll()
+    }
   }
 
   private func exchangeAll() async {
@@ -210,7 +214,10 @@ actor AccountRelay {
   /// device (a Keychain that can't be read, another build's) must not sign the others out.
   func signedOut(_ name: String) async {
     guard isEnabled, let item = items.first(where: { $0.name == name }) else { return }
-    await inTurn { await self.sayGone(item, name) }
+    await inTurn {
+      guard self.isEnabled else { return }
+      await self.sayGone(item, name)
+    }
   }
 
   private func sayGone(_ item: Item, _ name: String) async {
@@ -286,13 +293,16 @@ actor AccountRelay {
 
   /// Puts what iCloud brought in the place of what the look read. False when it did not:
   /// the viewer signed in or out here in the meantime, and that is the newer word. iCloud's
-  /// counts as seen then, so the look their change asks for sends it out.
+  /// counts as seen then, so the look their change asks for sends it out. Not so for lists
+  /// that have yet to meet: that look joins them.
   private func take(_ value: Data?, _ item: Item, insteadOf mine: Data?, from record: Record) async -> Bool {
     guard !isReadOnly else { return false }
     let current: Data?
     do { current = try await item.read() } catch { return false }
-    guard current == mine else {
-      agreed[item.name] = Agreed(changed: record.changed, print: value.map { digest($0, item) })
+    guard current.map({ digest($0, item) }) == mine.map({ digest($0, item) }) else {
+      if item.merge == nil || agreed[item.name] != nil {
+        agreed[item.name] = Agreed(changed: record.changed, print: value.map { digest($0, item) })
+      }
       return false
     }
     await item.write(value)

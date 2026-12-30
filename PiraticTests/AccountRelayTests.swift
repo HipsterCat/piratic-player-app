@@ -167,6 +167,22 @@ final class AccountRelayTests: XCTestCase {
     XCTAssertEqual(mac.text, "new", "the newer sign-in goes out")
   }
 
+  /// The same while two lists meet for the first time: neither loses what only it has.
+  func testAListChangedDuringTheFirstMeetingIsStillJoined() async {
+    let cloud = Cloud()
+    let mac = Device(cloud, session: "a", list: true), tv = Device(cloud, session: "b", list: true)
+    await mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
+    tv.afterRead = { tv.session = Data("bc".utf8) }
+    await tv.relay.sync()
+    XCTAssertEqual(tv.text, "bc")
+    await tv.relay.sync()
+    await mac.relay.sync()
+    XCTAssertEqual(tv.text, "abc")
+    XCTAssertEqual(mac.text, "abc")
+  }
+
   /// A test copy has the viewer's own Keychain.
   func testAReadOnlyDeviceTakesNothing() async {
     let cloud = Cloud()

@@ -92,6 +92,20 @@ final class CloudKeyValueStoreTests: XCTestCase {
     XCTAssertEqual(values.mainThreadCalls.load(ordering: .relaxed), 0)
   }
 
+  /// A test copy and a unit-test host: neither a write nor a removal reaches iCloud.
+  func testAReadOnlyStoreChangesNothing() async {
+    values.stored.withLock { $0["a"] = Data([1]) }
+    let copy = CloudKeyValueStore(ReadOnlyCloudValues(values), posting: values)
+    copy.set(Data([2]), forKey: "a")
+    copy.set(forKey: "b") { Data([2]) }
+    copy.removeObject(forKey: "a")
+    let seen = await withCheckedContinuation { done in
+      copy.perform { done.resume(returning: $0.object(forKey: "a") as? Data) }
+    }
+    XCTAssertEqual(seen, Data([1]))
+    XCTAssertEqual(values.writes.withLock { $0 }, [])
+  }
+
   func testOnlyTheStoreWhoseKeysChangedLooks() async {
     var a = 0, b = 0
     let first = cloud.reader(.prefix("a."), isOn: { true }, decode: { _ in 0 }, deliver: { _ in a += 1 })

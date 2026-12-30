@@ -314,8 +314,9 @@ final class SettingsCloudSync {
     let domain: String?
     let cloudAnswered: Bool
 
-    /// Nil: iCloud has not answered yet.
+    /// Nil: iCloud has not answered yet, or the switch was turned off while this waited.
     func run(_ cloud: any CloudValues) -> Outcome? {
+      guard CloudDevice.isSyncEnabled(in: defaults.value) else { return nil }
       let local = SettingsCloudSync.savedSettings(defaults.value, domain)
       var remote: [String: Any] = [:]
       for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(SettingsCloudSync.cloudPrefix) {
