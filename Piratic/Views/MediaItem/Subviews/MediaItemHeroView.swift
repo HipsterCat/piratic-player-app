@@ -1311,6 +1311,8 @@ struct MediaItemHeroView: View {
   var ageRating: String? = nil
   /// TMDB's answer — air dates and status for the synopsis popup's facts line.
   var externalMetadata: TitleMetadata = TitleMetadata()
+  /// The title's pages elsewhere, for the arrow in «Информация».
+  var popupLinks: [InfoPopupLink] = []
   /// TMDB's leads for a title whose cast kino.pub does not list, already ranked
   /// (`MediaItemModel.externalCastNames`): ranking them here ran on every read, several
   /// times a body: up to 27 % of the main thread's busy time as such a page opened.
@@ -2182,6 +2184,7 @@ struct MediaItemHeroView: View {
               popupSubtitle: popupOriginalTitle,
               summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
                                                 connected: lineOpening),
+              popupLinks: popupLinks,
               onOpen: episodeInfoAction,
               openRequest: infoOpenRequest
             )
@@ -3123,6 +3126,7 @@ struct MediaItemHeroView: View {
           popupSubtitle: popupOriginalTitle,
           summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
                                                 connected: lineOpening),
+          popupLinks: popupLinks,
           onOpen: episodeInfoAction,
           openRequest: infoOpenRequest
         )
@@ -3442,6 +3446,7 @@ struct MediaItemHeroView: View {
         popupSubtitle: popupOriginalTitle,
         summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
                                                 connected: lineOpening),
+        popupLinks: popupLinks,
         onOpen: episodeInfoAction
       )
       .padding(.vertical, Self.contentSpacing / 2)
@@ -3457,6 +3462,7 @@ struct MediaItemHeroView: View {
         popupSubtitle: popupOriginalTitle,
         summary: MediaItemSynopsisSummary(mediaItem: mediaItem, metadata: externalMetadata,
                                                 connected: lineOpening),
+        popupLinks: popupLinks,
         onOpen: episodeInfoAction,
         openRequest: infoOpenRequest
       )

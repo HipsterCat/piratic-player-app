@@ -246,13 +246,10 @@ final class TVPageBannerCell: UICollectionViewCell {
     } else {
       opacity = isEffectiveFocused ? 0.80 : 0.45
     }
-    for view in [logo, titleLabel] {
-      view.layer.shadowColor = UIColor.black.cgColor
-      view.layer.shadowOffset = CGSize(width: 0, height: 2)
-      view.layer.shadowRadius = 14
-      view.layer.shadowOpacity = opacity
-      view.layer.masksToBounds = false
-    }
+    TitleLogoShadow.dark.apply(to: titleLabel.layer, darkOpacity: opacity)
+    let logoShadow = logo.image.map { TitleLogoShadow(for: $0) } ?? .dark
+    logoShadow.apply(to: logo.layer, darkOpacity: opacity)
+    for view in [logo, titleLabel] { view.layer.masksToBounds = false }
   }
 
   override func layoutSubviews() {
@@ -903,6 +900,7 @@ final class TVPageBannerCell: UICollectionViewCell {
   private func showMark(_ image: UIImage?, awaitingLogo: Bool) {
     logo.image = image
     logo.isHidden = image == nil
+    applyLogoShadow()
     titleLabel.isHidden = image != nil || awaitingLogo
     updateLogoSize(in: cardView.contentView.bounds.size)
     setNeedsLayout()

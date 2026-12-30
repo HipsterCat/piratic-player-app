@@ -292,14 +292,27 @@ public final class ServiceCatalog: @unchecked Sendable {
 
   /// A typed or pasted address (with or without https://) and its host, «m.» dropped.
   private static func link(_ text: String) -> (url: URL, host: String)? {
+    guard let url = address(unwrapped(text)), var host = url.host?.lowercased() else { return nil }
+    if host.hasPrefix("m.") { host.removeFirst(2) }
+    return (url, host)
+  }
+
+  private static func address(_ text: String) -> URL? {
     var raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if !raw.lowercased().hasPrefix("http"), raw.range(of: #"^[a-z0-9.-]+\.[a-z]{2,}/"#, options: [.regularExpression, .caseInsensitive]) != nil {
       raw = "https://" + raw
     }
-    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-          var host = url.host?.lowercased() else { return nil }
-    if host.hasPrefix("m.") { host.removeFirst(2) }
-    return (url, host)
+    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else { return nil }
+    return url
+  }
+
+  /// A link copied from Google's results (`google.com/url?q=<page>&…`, `url=` in some) → the page
+  /// it leads to (Sasha 2026-12-30). Any other text comes back as it is.
+  public static func unwrapped(_ text: String) -> String {
+    guard let url = address(text), url.path == "/url", let host = url.host?.lowercased(),
+          host.range(of: #"^(www\.|m\.)?google\.(com?\.)?[a-z]{2,3}$"#, options: .regularExpression) != nil,
+          let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return text }
+    return items.first { ($0.name == "q" || $0.name == "url") && $0.value.flatMap(address) != nil }?.value ?? text
   }
 
   /// The service «Где смотреть» lists under this name («Иви», «PREMIER», «Кинопоиск»).
@@ -387,6 +400,7 @@ extension ExternalRating.Kind {
     case .aniDB: "anidb"
     case .crunchyroll: "crunchyroll"
     case .aniLibria: "anilibria"
+    case .yummyAnime: "yummyanime"
     case .simkl: "simkl"
     case .wetrakr: "wetrakr"
     case .kinoMail: "kinomail"

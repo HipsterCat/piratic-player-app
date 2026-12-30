@@ -187,6 +187,18 @@ public struct InfoPopupPageLink: View {
   }
 }
 
+/// One of the subject's pages elsewhere, for the arrow menu in a popup's bar.
+public struct InfoPopupLink: Identifiable, Equatable, Sendable {
+  public let name: String
+  public let url: URL
+  public var id: String { name }
+
+  public init(name: String, url: URL) {
+    self.name = name
+    self.url = url
+  }
+}
+
 /// The popup's own chrome. Everything inside is content the caller supplies — this
 /// owns the frame, the scroll, and the way out.
 ///
@@ -211,6 +223,9 @@ public struct InfoPopupView<Content: View>: View {
   let menu: AnyView?
   /// The content's own page elsewhere, an arrow in the «…»'s place; not drawn beside a «…».
   let pageLink: InfoPopupPageLink?
+  /// The subject's pages elsewhere, «Перейти в» under an arrow in the «…»'s place, as in a
+  /// person's bar: «…» stays for menus with something to do in them. Empty: no arrow.
+  let links: [InfoPopupLink]
   /// A classic grouped form's background (`FormSection`s inside): iPhone and iPad's grouped
   /// grey behind the whole sheet (Sasha 2026-12-20, «Где смотреть»: «мб даже фон другой у
   /// попапа»). The Mac panel keeps the window colour, as System Settings does.
@@ -233,6 +248,7 @@ public struct InfoPopupView<Content: View>: View {
 #endif
 
   @Environment(\.dismiss) private var environmentDismiss
+  @Environment(\.openURL) private var openURL
 #if os(tvOS)
   @FocusState private var confirmFocused: Bool
   @State private var scrollPosition = ScrollPosition(edge: .top)
@@ -255,6 +271,7 @@ public struct InfoPopupView<Content: View>: View {
     header: AnyView? = nil,
     menu: AnyView? = nil,
     pageLink: InfoPopupPageLink? = nil,
+    links: [InfoPopupLink] = [],
     grouped: Bool = false,
     contentHasHeading: Bool = false,
     contentHasStops: Bool = false,
@@ -264,6 +281,7 @@ public struct InfoPopupView<Content: View>: View {
     self.contentHasHeading = contentHasHeading
     self.contentHasStops = contentHasStops
     self.pageLink = pageLink
+    self.links = links
     self.grouped = grouped
     self.title = title
     self.subtitle = subtitle
@@ -390,6 +408,15 @@ public struct InfoPopupView<Content: View>: View {
           }
         } else if let pageLink {
           ToolbarItem(placement: .primaryAction) { pageLink }
+        } else if !links.isEmpty {
+          ToolbarItem(placement: .primaryAction) {
+            Menu {
+              linkItems
+            } label: {
+              Label("Go To", systemImage: "arrow.up.forward")
+            }
+            .accessibilityIdentifier("piratic.infoPopup.goTo")
+          }
         }
       }
       .safeAreaBar(edge: .bottom) {
@@ -556,6 +583,9 @@ public struct InfoPopupView<Content: View>: View {
             } else if let pageLink {
               pageLinkButton(pageLink, fillsHeight: true)
                 .aspectRatio(1, contentMode: .fit)
+            } else if !links.isEmpty {
+              goToMenu(fillsHeight: true)
+                .aspectRatio(1, contentMode: .fit)
             }
           }
       } else {
@@ -580,6 +610,9 @@ public struct InfoPopupView<Content: View>: View {
               .frame(maxWidth: .infinity, alignment: .trailing)
           } else if let pageLink {
             pageLinkButton(pageLink, fillsHeight: false)
+              .frame(maxWidth: .infinity, alignment: .trailing)
+          } else if !links.isEmpty {
+            goToMenu(fillsHeight: false)
               .frame(maxWidth: .infinity, alignment: .trailing)
           }
         }
@@ -610,11 +643,22 @@ public struct InfoPopupView<Content: View>: View {
   }
 
   private func moreMenu(fillsHeight: Bool) -> some View {
+    barMenu("More", systemImage: "ellipsis", fillsHeight: fillsHeight) { menu }
+      .accessibilityIdentifier("piratic.infoPopup.more")
+  }
+
+  private func goToMenu(fillsHeight: Bool) -> some View {
+    barMenu("Go To", systemImage: "arrow.up.forward", fillsHeight: fillsHeight) { linkItems }
+      .accessibilityIdentifier("piratic.infoPopup.goTo")
+  }
+
+  private func barMenu(_ title: LocalizedStringKey, systemImage: String, fillsHeight: Bool,
+                       @ViewBuilder items: () -> some View) -> some View {
     barCircle(fillsHeight: fillsHeight) {
       Menu {
-        menu
+        items()
       } label: {
-        Label("More", systemImage: "ellipsis")
+        Label(title, systemImage: systemImage)
           .labelStyle(.iconOnly)
           .font(.title3.weight(.medium))
           .foregroundStyle(.primary)
@@ -625,8 +669,7 @@ public struct InfoPopupView<Content: View>: View {
       .buttonStyle(.plain)
       .menuIndicator(.hidden)
     }
-    .help("More")
-    .accessibilityIdentifier("piratic.infoPopup.more")
+    .help(title)
   }
 
   private func pageLinkButton(_ link: InfoPopupPageLink, fillsHeight: Bool) -> some View {
@@ -647,6 +690,14 @@ public struct InfoPopupView<Content: View>: View {
 #endif
 
 #if !os(tvOS)
+  private var linkItems: some View {
+    Section("Go To") {
+      ForEach(links) { link in
+        Button(link.name) { openURL(link.url) }
+      }
+    }
+  }
+
   private var panelBody: some View {
     content()
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -764,6 +815,111 @@ public struct InfoPopupView<Content: View>: View {
     if let onDismiss { onDismiss() } else { environmentDismiss() }
   }
 }
+
+/// Plain text a viewer can select a part of and copy; tvOS, which has no selection, shows it
+/// as it is. Laid out as `Text` with `fixedSize(horizontal: false, vertical: true)`.
+///
+/// iPhone and iPad draw it in a `UITextView`: `textSelection(.enabled)` selects a range only
+/// from iOS 27 and only in an app linked with its SDK, and TestFlight is built with Xcode 26,
+/// where a long press offers the whole text (checked on iOS 27.3, 2026-12-30). Once
+/// TestFlight is built with Xcode 27 the `Text` branch does for iOS too.
+public struct SelectableText: View {
+  let text: String
+  let font: Font
+  let color: Color
+
+  public init(_ text: String, font: Font, color: Color) {
+    self.text = text
+    self.font = font
+    self.color = color
+  }
+
+#if os(iOS)
+  @Environment(\.fontResolutionContext) private var fontContext
+  @Environment(\.displayScale) private var displayScale
+
+  /// `Text` rounds its first baseline to the nearest pixel, a text view always down the
+  /// screen: at some sizes its lines stood a pixel lower (measured on iOS 27.3, 2026-12-31).
+  private var baselineShift: CGFloat {
+    let ascender = (font.resolve(in: fontContext).ctFont as UIFont).ascender * displayScale
+    return (ascender.rounded() - ascender.rounded(.up)) / displayScale
+  }
+#endif
+
+  public var body: some View {
+    let label = Text(verbatim: text)
+      .font(font)
+      .foregroundStyle(color)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+#if os(iOS)
+    // `Text` takes the room and the text view only draws: its own height comes out up to
+    // 2 pt taller, and everything under the text moved down.
+    label
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .hidden()
+      .overlay(alignment: .topLeading) {
+        SelectableTextView(text: text, font: font, color: color)
+          .offset(y: baselineShift)
+      }
+#elseif os(tvOS)
+    label
+#else
+    label.textSelection(.enabled)
+#endif
+  }
+}
+
+#if os(iOS)
+private struct SelectableTextView: UIViewRepresentable {
+  let text: String
+  let font: Font
+  let color: Color
+
+  func makeUIView(context: Context) -> UITextView {
+    let view = UITextView()
+    view.isEditable = false
+    view.isSelectable = true
+    view.isScrollEnabled = false
+    view.backgroundColor = .clear
+    view.textContainerInset = .zero
+    view.textContainer.lineFragmentPadding = 0
+    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return view
+  }
+
+  func updateUIView(_ view: UITextView, context: Context) {
+    // `Text`'s own line breaking: hyphens, no short word left alone at a line's end.
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakStrategy = .standard
+    paragraph.usesDefaultHyphenation = true
+    // The resolved font follows Dynamic Type through the context.
+    let resolved = font.resolve(in: context.environment.fontResolutionContext).ctFont as UIFont
+    let string = NSAttributedString(string: text, attributes: [
+      .font: resolved,
+      .foregroundColor: UIColor(color),
+      .paragraphStyle: paragraph,
+    ])
+    // Only when it differs: setting the text drops the viewer's selection, and the popup
+    // is redrawn as the title's metadata lands.
+    guard context.coordinator.shown != string else { return }
+    context.coordinator.shown = string
+    view.attributedText = string
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+    let width = proposal.width ?? .greatestFiniteMagnitude
+    let fitting = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+    return CGSize(width: width.isFinite && proposal.width != nil ? width : fitting.width, height: fitting.height)
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  final class Coordinator {
+    var shown: NSAttributedString?
+  }
+}
+#endif
 
 /// A headed block inside the popup — «Информация» under a synopsis. `accessory` sits on
 /// the heading's line after it: the quality marks beside «Видео».
@@ -921,6 +1077,7 @@ public extension View {
     onDismiss: (() -> Void)? = nil,
     header: AnyView? = nil,
     menu: AnyView? = nil,
+    links: [InfoPopupLink] = [],
     grouped: Bool = false,
     contentHasHeading: Bool = false,
     contentHasStops: Bool = false,
@@ -929,7 +1086,7 @@ public extension View {
   ) -> some View {
     modifier(InfoPopupModifier(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                                isPresented: isPresented, onDismiss: onDismiss,
-                               header: header, menu: menu, grouped: grouped,
+                               header: header, menu: menu, links: links, grouped: grouped,
                                contentHasHeading: contentHasHeading, contentHasStops: contentHasStops,
                                refreshKey: refreshKey,
                                popupContent: content))
@@ -950,10 +1107,12 @@ public extension View {
     isEnabled: Bool = true,
     chrome: InfoPopupTriggerChrome = .card,
     openRequest: Int = 0,
+    links: [InfoPopupLink] = [],
     @ViewBuilder expanded: @escaping () -> Expanded
   ) -> some View {
     modifier(InfoPopupTrigger(title: title, subtitle: subtitle, isEnabled: isEnabled,
-                              chrome: chrome, openRequest: openRequest, expanded: expanded))
+                              chrome: chrome, openRequest: openRequest, links: links,
+                              expanded: expanded))
   }
 }
 
@@ -987,6 +1146,8 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
   let header: AnyView?
   /// The bar's «…» items (`InfoPopupView.menu`).
   var menu: AnyView? = nil
+  /// The bar's arrow menu (`InfoPopupView.links`).
+  var links: [InfoPopupLink] = []
   /// A grouped form's background (`InfoPopupView.grouped`).
   var grouped = false
   /// `InfoPopupView.contentHasHeading`.
@@ -1057,6 +1218,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
                   onDismiss: { isPresented = false },
                   header: header,
                   menu: menu,
+                  links: links,
                   grouped: grouped,
                   content: popupContent)
       .pageColorScheme()
@@ -1068,6 +1230,7 @@ private struct InfoPopupModifier<PopupContent: View, Key: Equatable>: ViewModifi
     InfoPopupView(title: title, subtitle: subtitle, confirmTitle: confirmTitle,
                   header: header,
                   menu: menu,
+                  links: links,
                   grouped: grouped,
                   contentHasHeading: contentHasHeading,
                   contentHasStops: contentHasStops,
@@ -1112,6 +1275,8 @@ private struct InfoPopupTrigger<Expanded: View>: ViewModifier {
   let chrome: InfoPopupTriggerChrome
   /// Bumped by a control elsewhere that opens the same popup (the hero's logo).
   var openRequest: Int = 0
+  /// `InfoPopupView.links`. The refresh key too: they can land while the popup is up.
+  var links: [InfoPopupLink] = []
   @ViewBuilder let expanded: () -> Expanded
 
   @State private var isPresented = false
@@ -1119,7 +1284,7 @@ private struct InfoPopupTrigger<Expanded: View>: ViewModifier {
   func body(content: Content) -> some View {
     if isEnabled {
       trigger(content)
-        .infoPopup(title, subtitle: subtitle, isPresented: $isPresented) {
+        .infoPopup(title, subtitle: subtitle, isPresented: $isPresented, links: links, refreshKey: links) {
           expanded()
         }
         .onChange(of: openRequest) { _, _ in isPresented = true }

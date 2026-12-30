@@ -77,6 +77,8 @@ public struct MediaScoreLogo: View {
     case filmRuCritics
     /// AniLibria's viewers, out of 10. Anime only.
     case aniLibria
+    /// YummyAnime's users, out of 10. Anime only.
+    case yummyAnime
     /// Simkl's viewers, out of 10, through our worker.
     case simkl
     /// WeTrakr's community, out of 10, through our worker.
@@ -126,6 +128,7 @@ public struct MediaScoreLogo: View {
       case .metacriticUserUnfavorable: return "metascore_red"
       case .filmRu, .filmRuCritics: return "filmru"
       case .aniLibria: return "anilibria"
+      case .yummyAnime: return "yummyanime"
       case .simkl: return "simkl"
       case .wetrakr: return "wetrakr"
       case .kinoMail: return "kinomail"

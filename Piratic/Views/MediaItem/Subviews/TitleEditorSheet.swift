@@ -139,6 +139,9 @@ final class TitleEditorModel {
     // Without one the list shows on an iPhone; beside the content the sheet marks the row.
     selection = target.section
     self.pictures.onChanged = { [weak self] in self?.pageIsBehind = true }
+    // Ids found while the sheet was open bring scores and rows of «Где смотреть» without a Save
+    // (Sasha 2026-12-30: «сам нашел в момент как я зашел на идентификаторы но не обновил оценку»).
+    ids.onFiled = { [weak self] in self?.pageIsBehind = true }
   }
 
   /// Ids or texts that wait for Save.
@@ -189,6 +192,7 @@ final class TitleEditorModel {
       // The worker's card answers with max-age=60; without this the reload below reads
       // the card from before the save, and the scores stay as they were.
       URLCache.shared.removeAllCachedResponses()
+      RatingsBundleClient.noteIDsChanged()
       await AppContext.shared.metadataService.catalogTitles?.forgetNames()
       await onSaved()
     }

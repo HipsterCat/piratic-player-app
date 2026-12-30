@@ -92,7 +92,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
   case imdb, kinopoisk, tmdb, letterboxd, trakt, rottenTomatoes, popcornmeter, metacritic
   case kinopoiskCritics, rogerEbert, yandex, douban, myShows, must, ivi, okko, kion, wink, amediateka, soap4me
   case myAnimeList, aniList, shikimori, aniDB, crunchyroll
-  case metacriticUser, filmRu, aniLibria, simkl, wetrakr, kinoMail
+  case metacriticUser, filmRu, aniLibria, yummyAnime, simkl, wetrakr, kinoMail
 
   var id: String { rawValue }
 
@@ -127,6 +127,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .metacriticUser: return [.metacriticUserFavorable, .metacriticUser, .metacriticUserUnfavorable]
     case .filmRu: return [.filmRu, .filmRuCritics]
     case .aniLibria: return [.aniLibria]
+    case .yummyAnime: return [.yummyAnime]
     case .simkl: return [.simkl]
     case .wetrakr: return [.wetrakr]
     case .kinoMail: return [.kinoMail]
@@ -136,7 +137,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
   /// Services that score anime only, their own group in Settings.
   var isAnime: Bool {
     switch self {
-    case .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria: return true
+    case .myAnimeList, .aniList, .shikimori, .aniDB, .crunchyroll, .aniLibria, .yummyAnime: return true
     default: return false
     }
   }
@@ -175,6 +176,7 @@ enum TitleScoreFamily: String, CaseIterable, Identifiable {
     case .metacriticUser: return "ScoreFamily.metacriticUser".localized
     case .filmRu: return "Film.ru"
     case .aniLibria: return "AniLibria"
+    case .yummyAnime: return "YummyAnime"
     case .simkl: return "Simkl"
     case .wetrakr: return "WeTrakr"
     case .kinoMail: return "Кино Mail"

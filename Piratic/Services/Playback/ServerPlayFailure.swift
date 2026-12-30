@@ -4,7 +4,8 @@
 //
 //  Why the viewer's own server (Plex, Jellyfin, Emby) gave no picture, said by its real cause,
 //  and its file for another player (Sasha, 2026-12-25: «надо было так и написать, предложить
-//  открыть сразу в другом плеере»).
+//  открыть сразу в другом плеере»). A Lampac source's stream that AVPlayer can't play is offered
+//  to another player the same way (Sasha, 2026-12-31: «а предложить открыть через??»).
 //
 
 import AVFoundation
@@ -46,6 +47,8 @@ struct ServerPlayFailure: Identifiable {
     /// The stream came, and AVPlayer could not play it.
     case unplayable
     case unreadable
+    /// A Lampac source's stream our player can't play, with the reason already in words.
+    case sourceStream(String)
 
     /// What a stream that failed in the player died of.
     static func stream(error: NSError?, event: AVPlayerItemErrorLogEvent?) -> Reason {
@@ -85,6 +88,7 @@ struct ServerPlayFailure: Identifiable {
   var text: String {
     let format = file.map(\.format).flatMap { $0.isEmpty ? nil : $0 }
     switch reason {
+    case .sourceStream(let words): return words
     case .noAnswer: return String(format: String(localized: "ServerPlay_NoAnswer"), source)
     case .signedOut: return String(format: String(localized: "ServerPlay_SignedOut"), source)
     case .noFile: return String(format: String(localized: "ServerPlay_NoFile"), source)
@@ -106,13 +110,18 @@ struct ServerPlayFailure: Identifiable {
   /// Players here that open any file, when the file itself may still be had.
   @MainActor var players: [ExternalPlayer] {
     guard file != nil, ![.noAnswer, .signedOut, .noFile, .tooSlow].contains(reason) else { return [] }
+    if case .sourceStream = reason { return ExternalPlayer.playingAnyStream }
     // QuickTime decodes what our player does, and Documents only downloads.
     return ExternalPlayer.installed.filter { !["quicktime", "documents"].contains($0.id) }
   }
 
   /// With what the other player is handed, when one is offered.
   @MainActor var message: String {
-    players.isEmpty ? text : text + "\n\n" + String(localized: "ServerPlay_Handoff")
+    guard !players.isEmpty else { return text }
+    if case .sourceStream = reason {
+      return text + "\n\n" + String(format: String(localized: "Lampac_Handoff"), source)
+    }
+    return text + "\n\n" + String(localized: "ServerPlay_Handoff")
   }
 }
 

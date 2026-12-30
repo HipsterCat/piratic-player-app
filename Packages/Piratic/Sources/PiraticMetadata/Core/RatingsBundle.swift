@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 
 /// Every worker-side score of one title in one call: the worker's `GET /v1/ratings/all`
 /// (`workers/tmdb-proxy/src/ratingsbundle.js`). The title page used to ask the worker once
@@ -187,6 +188,23 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
 
   public var isConfigured: Bool { configuration.isConfigured }
 
+  /// When a title's ids last changed on this device (Title IDs saved or found some).
+  private static let idsChanged = Mutex<Date?>(nil)
+  /// The worker's edge keeps an answer this long, by its address.
+  static let edgeTTL: TimeInterval = 60 * 5
+
+  /// A title's ids changed: until the edge's copies from before run out, the bundle is asked by
+  /// an address the edge has not seen, or the page would reload into the old scores.
+  public static func noteIDsChanged(at date: Date = .now) {
+    idsChanged.withLock { $0 = date }
+  }
+
+  /// `url` with the moment of that change, while the edge may still hold an older answer.
+  static func pastEdge(_ url: URL, now: Date = .now) -> URL {
+    guard let changed = idsChanged.withLock({ $0 }), now.timeIntervalSince(changed) < edgeTTL else { return url }
+    return url.appending(queryItems: [URLQueryItem(name: "after", value: String(Int(changed.timeIntervalSince1970)))])
+  }
+
   /// The bundle's address: the title's ids and names once, and the keys asked.
   static func url(base: URL, identity: MediaIdentity, keys: Set<String>) -> URL? {
     var items: [URLQueryItem] = []
@@ -224,7 +242,7 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
     let address = url.absoluteString
     let ask: @Sendable () async -> MetadataCache.Entry? = { [client] in
       // Its own cache here: not URLSession's on top.
-      guard let payload = try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData),
+      guard let payload = try? await client.getData(url: Self.pastEdge(url), cachePolicy: .reloadIgnoringLocalCacheData),
             RatingsBundle.decode(payload, url: address) != nil else { return nil }
       return MetadataCache.Entry(payload: payload)
     }
