@@ -151,6 +151,8 @@ final class CloudKeyValueStoreTests: XCTestCase {
   /// back, or two devices would answer each other for ever.
   func testAnEqualValueIsNeitherAssignedNorSentBack() async throws {
     let store = LocalBookmarkStore(defaults: try makeDefaults(), cloud: cloud, mirrorsToSources: false, facts: { _ in nil })
+    // The store's own first read first: landing after the change, it sends that once more.
+    await settle()
     store.toggle(bookmark(-1, "One", at: 0))
     await settle()
     let writes = values.writes.withLock { $0.count }
