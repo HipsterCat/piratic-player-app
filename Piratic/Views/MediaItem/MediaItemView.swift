@@ -2020,6 +2020,7 @@ struct MediaItemView: View {
       if !itemModel.hero.mediaItem.playbackVariants.isEmpty {
         versionsRail
           .modifier(VersionsScrollAnchor(phase: itemModel.heroPhase, id: Self.versionsAnchor))
+          .transition(.opacity)
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
@@ -2042,6 +2043,7 @@ struct MediaItemView: View {
         .onAppear { itemModel.videosRowsAppeared() }
     }
     .modifier(VideosPlaceClosing(place: videosPlace))
+    .modifier(VersionsArrival(hasVersions: !itemModel.hero.mediaItem.playbackVariants.isEmpty))
   }
 #endif
 
@@ -3610,6 +3612,17 @@ private struct VideosPlaceClosing: ViewModifier {
 
   func body(content: Content) -> some View {
     content.animation(place == .absent && !reduceMotion ? .smooth(duration: 0.35) : nil, value: place)
+  }
+}
+
+/// A film's versions are known only from Кинопаб's details, and stand above the videos: the
+/// rows already drawn make room for them in one motion instead of jumping down.
+private struct VersionsArrival: ViewModifier {
+  let hasVersions: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content.animation(reduceMotion ? nil : .smooth(duration: 0.35), value: hasVersions)
   }
 }
 
