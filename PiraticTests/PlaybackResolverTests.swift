@@ -455,4 +455,13 @@ final class PlaybackResolverTests: XCTestCase {
     let merged = OfficialSeasons.merging([episode(1, "Пилот", "old"), episode(1, "Pilot", "en")], [episode(1, "Пилот", "new")])
     XCTAssertEqual(merged.map(\.overview), ["en", "new"])
   }
+
+  /// A film's mark on soap4.me's card, read from the file: a wide 4K has no 2160 lines.
+  func testSoap4meFilmMarkByThePictureSize() {
+    XCTAssertEqual(PlaybackResolver.soap4meMark(width: 3840, height: 1600), "4K")
+    XCTAssertEqual(PlaybackResolver.soap4meMark(width: 1920, height: 800), "HD")
+    XCTAssertEqual(PlaybackResolver.soap4meMark(width: 1280, height: 536), "HD")
+    XCTAssertEqual(PlaybackResolver.soap4meMark(width: 720, height: 400), "SD")
+    XCTAssertNil(PlaybackResolver.soap4meMark(width: 0, height: 0))
+  }
 }

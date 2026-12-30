@@ -1377,6 +1377,7 @@ struct MediaItemView: View {
         itemModel.resolver.probeServers(season: season, episode: episode)
         itemModel.resolver.probeAddons(season: season, episode: episode)
         itemModel.resolver.probeSoap4me()
+        itemModel.resolver.probeSoap4meFilm()
         itemModel.loadKinoPubCopy()
         // A film's are asked as they come in (`probeLampacFilm`).
         if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
