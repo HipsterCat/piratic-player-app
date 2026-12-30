@@ -318,6 +318,8 @@ struct AppContext: AppContextProtocol {
       // (Sasha 2026-12-20: «ддосим» our own worker); its members are asked one by one only
       // when the call fails (a worker without the route).
       ratingsBundle: metadataConfig.isConfigured ? RatingsBundleClient(configuration: metadataConfig) : nil)
+    // YouTube's own word on trailers by id (length, date, still), through the worker.
+    Task { await YouTubeVideoFactsStore.shared.configure(base: metadataConfig.proxyBaseURL) }
 
 #if DEBUG && os(tvOS)
     // A fixture swaps the API for stand-ins but keeps the real stores, and the real player
