@@ -181,12 +181,14 @@ public struct TitleLogoSlot<Title: View>: View {
   private func logoView(_ logo: TitleLogoImage) -> some View {
     let fitted = Self.fittedSize(of: logo.size, pixelWidth: Self.pixelWidth(of: logo),
                                  maxWidth: maxWidth, maxHeight: maxHeight, displayScale: displayScale)
+    let shadow = TitleLogoShadow(for: logo)
     return Image(platformImage: logo)
       .resizable()
       .scaledToFit()
       .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
       .fixedSize(horizontal: false, vertical: true)
-      .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 0)
+      .shadow(color: shadow == .light ? .white.opacity(0.8) : .black.opacity(0.5),
+              radius: shadow == .light ? 6 : 18, x: 0, y: 0)
   }
 
   static var arrival: AnyTransition {
