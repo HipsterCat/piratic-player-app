@@ -24,7 +24,7 @@ import Synchronization
 /// Rules: docs/product/playback-tracks.md
 final class TrackPreferenceStore: Sendable {
 
-  static let shared = TrackPreferenceStore(cloud: .default)
+  static let shared = TrackPreferenceStore(cloud: .shared)
 
   private static let storageKey = "trackPreferenceLedgers.v1"
   private static let forgottenKey = "trackPreferenceForgotten.v1"
@@ -40,7 +40,8 @@ final class TrackPreferenceStore: Sendable {
   }
 
   private let suite: DefaultsSuite
-  nonisolated(unsafe) private let cloud: NSUbiquitousKeyValueStore?
+  private let cloud: CloudKeyValueStore?
+  private let reader = Mutex<CloudKeyValueStore.Reader?>(nil)
   private let deviceID: String
 
   private struct State {
@@ -49,6 +50,7 @@ final class TrackPreferenceStore: Sendable {
     /// Other devices' payloads by device id, as iCloud last delivered them.
     var others: [String: CloudPayload] = [:]
     var cloudEnabled = false
+    var pushesAfterRead = false
     var revision = 0
   }
 
@@ -59,7 +61,7 @@ final class TrackPreferenceStore: Sendable {
   /// which would go stale exactly when the viewer switched dub and expected it to stick.
   var revision: Int { state.withLock { $0.revision } }
 
-  init(defaults suite: DefaultsSuite = .standard, cloud: NSUbiquitousKeyValueStore? = nil) {
+  init(defaults suite: DefaultsSuite = .standard, cloud: CloudKeyValueStore? = nil) {
     self.suite = suite
     self.cloud = cloud
     let defaults = suite.defaults
@@ -72,15 +74,12 @@ final class TrackPreferenceStore: Sendable {
     migrateLegacySubtitleChoicesIfNeeded()
 
     guard let cloud else { return }
-    NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: nil
-    ) { [weak self] _ in
-      self?.reloadFromCloud()
-    }
-    if initial.cloudEnabled {
-      reloadFromCloud()
-      push()
-    }
+    let made = cloud.reader(.prefix(Self.cloudKeyPrefix),
+                            isOn: { [weak self] in self?.state.withLock { $0.cloudEnabled } ?? false },
+                            decode: { Self.payloads(in: $0) },
+                            deliver: { [weak self] in self?.delivered($0) })
+    reader.withLock { $0 = made }
+    if initial.cloudEnabled { readThenPush() }
   }
 
   // MARK: - Reading
@@ -161,10 +160,25 @@ final class TrackPreferenceStore: Sendable {
       if !enabled { state.others = [:] }
       state.revision &+= 1
     }
-    if enabled {
-      reloadFromCloud()
-      push()
+    if enabled { readThenPush() }
+  }
+
+  /// What iCloud has, then this device's own: a forget made elsewhere is taken in before
+  /// anything goes out.
+  private func readThenPush() {
+    state.withLock { $0.pushesAfterRead = true }
+    reader.withLock { $0 }?.read()
+  }
+
+  private func delivered(_ payloads: [String: CloudPayload]) {
+    let (isOn, pushes) = state.withLock { state in
+      defer { state.pushesAfterRead = false }
+      return (state.cloudEnabled, state.pushesAfterRead)
     }
+    // Turned off while they were read.
+    guard isOn else { return }
+    receive(payloads)
+    if pushes { push() }
   }
 
   /// Other devices' payloads, as delivered. Also what the tests hand in directly.
@@ -188,27 +202,27 @@ final class TrackPreferenceStore: Sendable {
     }
   }
 
-  private func reloadFromCloud() {
-    guard let cloud, state.withLock({ $0.cloudEnabled }) else { return }
+  private static func payloads(in values: [String: Any]) -> [String: CloudPayload] {
     var payloads: [String: CloudPayload] = [:]
-    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudKeyPrefix) {
+    for (key, value) in values {
       guard let data = value as? Data,
             let payload = try? JSONDecoder().decode(CloudPayload.self, from: data) else { continue }
-      payloads[String(key.dropFirst(Self.cloudKeyPrefix.count))] = payload
+      payloads[String(key.dropFirst(cloudKeyPrefix.count))] = payload
     }
-    receive(payloads)
+    return payloads
   }
 
+  /// The state as it is when its turn comes, so the last one sent is the newest.
   private func push() {
-    guard let cloud else { return }
-    let payload: CloudPayload? = state.withLock { state in
-      state.cloudEnabled ? CloudPayload(ledgers: state.ledgers, forgotten: state.forgotten) : nil
+    cloud?.set(forKey: Self.cloudKeyPrefix + deviceID) { [weak self] in
+      let payload: CloudPayload? = self?.state.withLock { state in
+        state.cloudEnabled ? CloudPayload(ledgers: state.ledgers, forgotten: state.forgotten) : nil
+      }
+      guard let payload, let data = try? JSONEncoder().encode(payload) else { return nil }
+      // The whole store is 1 MB for everything every device sends; a year of picks is tens
+      // of KB. Past a quarter of it, stay local rather than crowd the rest out.
+      return data.count <= 256 * 1024 ? data : nil
     }
-    guard let payload, let data = try? JSONEncoder().encode(payload) else { return }
-    // The whole store is 1 MB for everything every device sends; a year of picks is tens
-    // of KB. Past a quarter of it, stay local rather than crowd the rest out.
-    guard data.count <= 256 * 1024 else { return }
-    cloud.set(data, forKey: Self.cloudKeyPrefix + deviceID)
   }
 
   /// This device's ledgers plus every other device's, less what a forget anywhere covers.

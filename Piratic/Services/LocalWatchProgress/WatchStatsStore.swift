@@ -54,7 +54,8 @@ final class WatchStatsStore {
   }
 
   @ObservationIgnored private let defaults: UserDefaults
-  @ObservationIgnored private let cloud: NSUbiquitousKeyValueStore?
+  @ObservationIgnored private let cloud: CloudKeyValueStore?
+  @ObservationIgnored private var cloudReader: CloudKeyValueStore.Reader?
   @ObservationIgnored let deviceID: String
   @ObservationIgnored private var lastPersisted = Date.distantPast
   @ObservationIgnored private var hasUnsavedChanges = false
@@ -65,9 +66,9 @@ final class WatchStatsStore {
 
   private static let ledgerKey = "watchStats.ledger.v1"
   private static let deviceIDKey = "watchStats.deviceID"
-  static let cloudKeyPrefix = "watchStats.v1."
+  nonisolated static let cloudKeyPrefix = "watchStats.v1."
 
-  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default) {
+  init(defaults: UserDefaults = .standard, cloud: CloudKeyValueStore? = .shared) {
     self.defaults = defaults
     self.cloud = cloud
 
@@ -91,21 +92,21 @@ final class WatchStatsStore {
     let leaving = NSApplication.willTerminateNotification
 #endif
     observers.append(NotificationCenter.default.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.flush() }
+      MainActor.assumeIsolated {
+        self?.flush()
+        // The app may be stopped at any moment from here.
+        self?.cloud?.flush()
+      }
     })
 
     guard let cloud else { return }
-    observers.append(NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-      object: cloud,
-      queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.reloadOthers() }
-    })
+    let device = deviceID
+    cloudReader = cloud.reader(.prefix(Self.cloudKeyPrefix), isOn: { true }, decode: { Self.ledgers(in: $0, except: device) },
+                               deliver: { [weak self] in if self?.others != $0 { self?.others = $0 } })
     // Asks iCloud for what changed while the app was not running; the notification above
     // brings the answer.
     cloud.synchronize()
-    reloadOthers()
+    cloudReader?.read()
   }
 
   // MARK: - Counting
@@ -150,18 +151,15 @@ final class WatchStatsStore {
 
   // MARK: - Other devices
 
-  private func reloadOthers() {
-    guard let cloud else { return }
+  nonisolated private static func ledgers(in values: [String: Any], except own: String) -> [String: WatchStatsLedger] {
     var found: [String: WatchStatsLedger] = [:]
-    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudKeyPrefix) {
-      let device = String(key.dropFirst(Self.cloudKeyPrefix.count))
-      guard device != deviceID, let data = value as? Data,
+    for (key, value) in values {
+      let device = String(key.dropFirst(cloudKeyPrefix.count))
+      guard device != own, let data = value as? Data,
             let ledger = try? JSONDecoder().decode(WatchStatsLedger.self, from: data) else { continue }
       found[device] = ledger
     }
-    if found != others {
-      others = found
-    }
+    return found
   }
 
   private static var deviceName: String {

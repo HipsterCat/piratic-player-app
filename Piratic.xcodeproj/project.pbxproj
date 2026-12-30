@@ -175,6 +175,7 @@
 		C0DE5E771C0D5E7700000004 /* SettingsCloudSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5E771C0D5E7700000003 /* SettingsCloudSyncTests.swift */; };
 		33097903BB2B4ABBBF3613F5 /* TSKFocusedRowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0AA32D3F0E94492B392A204 /* TSKFocusedRowTests.swift */; };
 		ACC0DE5E771C0D5E77000003 /* AccountRelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC0DE5E771C0D5E77000004 /* AccountRelayTests.swift */; };
+		C10DC0FFEE5E771C0D000004 /* CloudKeyValueStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10DC0FFEE5E771C0D000003 /* CloudKeyValueStoreTests.swift */; };
 		0430ECE74272CFD80E63473F /* KinoPubKeptLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216EE03EDAC936EEEC97559D /* KinoPubKeptLibraryTests.swift */; };
 		A1C0DE2612270000000000B2 /* ImportedLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE2612270000000000B1 /* ImportedLibraryTests.swift */; };
 		0430ECE74272CFD80E6347B1 /* BookmarkFolderIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 216EE03EDAC936EEEC9755B1 /* BookmarkFolderIndexTests.swift */; };
@@ -441,6 +442,7 @@
 		EA30102A4C597649293908D9 /* TVSettingKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF3C2EADD5BF068D32F971FD /* TVSettingKit.swift */; };
 		EBEBF17E0DD4835CBA6B2CDC /* LibraryCatalogSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCBFA83AA023307363CF37B0 /* LibraryCatalogSearchTests.swift */; };
 		C0DE5E771C0D5E7700000002 /* SettingsCloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE5E771C0D5E7700000001 /* SettingsCloudSync.swift */; };
+		C10DC0FFEE5E771C0D000002 /* CloudKeyValueStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10DC0FFEE5E771C0D000001 /* CloudKeyValueStore.swift */; };
 		ED07CE61709A30F9E8DF2930 /* FeatureFlags.swift in Sources */ = {isa = PBXBuildFile; fileRef = C21245D8A1D5FC9A29DA9B95 /* FeatureFlags.swift */; };
 		ED143BE0D46F469A81615F40 /* BookmarkFoldersStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E44F0A16CB15EB61C3543DEB /* BookmarkFoldersStore.swift */; };
 		ED55178467F9951A4B4E7068 /* SubtitleTrackPickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BED406A41B925D8B93C56E78 /* SubtitleTrackPickerView.swift */; };
@@ -732,6 +734,7 @@
 		C1CFEF26C81BAE164ED0A94A /* StreamSurvey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamSurvey.swift; sourceTree = "<group>"; };
 		C205AD88668FE7648F517132 /* Integration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Integration.swift; sourceTree = "<group>"; };
 		C0DE5E771C0D5E7700000001 /* SettingsCloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCloudSync.swift; sourceTree = "<group>"; };
+		C10DC0FFEE5E771C0D000001 /* CloudKeyValueStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKeyValueStore.swift; sourceTree = "<group>"; };
 		C21245D8A1D5FC9A29DA9B95 /* FeatureFlags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeatureFlags.swift; sourceTree = "<group>"; };
 		C21AAB21CE27D9D9B5045AD6 /* TVHomeHeroUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVHomeHeroUITests.swift; sourceTree = "<group>"; };
 		C231765C2E8315583E0B3A56 /* AuthModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthModel.swift; sourceTree = "<group>"; };
@@ -1021,6 +1024,7 @@
 		C0DE5E771C0D5E7700000003 /* SettingsCloudSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCloudSyncTests.swift; sourceTree = "<group>"; };
 		A0AA32D3F0E94492B392A204 /* TSKFocusedRowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TSKFocusedRowTests.swift; sourceTree = "<group>"; };
 		ACC0DE5E771C0D5E77000004 /* AccountRelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountRelayTests.swift; sourceTree = "<group>"; };
+		C10DC0FFEE5E771C0D000003 /* CloudKeyValueStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudKeyValueStoreTests.swift; sourceTree = "<group>"; };
 		216EE03EDAC936EEEC97559D /* KinoPubKeptLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KinoPubKeptLibraryTests.swift; sourceTree = "<group>"; };
 		A1C0DE2612270000000000B1 /* ImportedLibraryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportedLibraryTests.swift; sourceTree = "<group>"; };
 		216EE03EDAC936EEEC9755B1 /* BookmarkFolderIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkFolderIndexTests.swift; sourceTree = "<group>"; };
@@ -1140,6 +1144,7 @@
 				B3D124B61C9849BEB3124BBF /* AppLanguage.swift */,
 				C21245D8A1D5FC9A29DA9B95 /* FeatureFlags.swift */,
 				C0DE5E771C0D5E7700000001 /* SettingsCloudSync.swift */,
+				C10DC0FFEE5E771C0D000001 /* CloudKeyValueStore.swift */,
 				F169D9FB825CD517F9372E7B /* WorkerImageAdminTokenStore.swift */,
 			);
 			path = Configuration;
@@ -1567,6 +1572,7 @@
 				C0DE5E771C0D5E7700000003 /* SettingsCloudSyncTests.swift */,
 				A0AA32D3F0E94492B392A204 /* TSKFocusedRowTests.swift */,
 				ACC0DE5E771C0D5E77000004 /* AccountRelayTests.swift */,
+				C10DC0FFEE5E771C0D000003 /* CloudKeyValueStoreTests.swift */,
 				E695483B740FC341A366DE8D /* PlaybackPreflightTests.swift */,
 				C0WARM0CACHE000000000003 /* WarmPlaybackCacheTests.swift */,
 				C0PLAYLAUNCH00000000001 /* PlayLaunchingStateTests.swift */,
@@ -2409,6 +2415,7 @@
 				C0DE5E771C0D5E7700000004 /* SettingsCloudSyncTests.swift in Sources */,
 				33097903BB2B4ABBBF3613F5 /* TSKFocusedRowTests.swift in Sources */,
 				ACC0DE5E771C0D5E77000003 /* AccountRelayTests.swift in Sources */,
+				C10DC0FFEE5E771C0D000004 /* CloudKeyValueStoreTests.swift in Sources */,
 				C0B9E0184C93F515F09ECEF9 /* PlaybackPreflightTests.swift in Sources */,
 				C0WARM0CACHE000000000004 /* WarmPlaybackCacheTests.swift in Sources */,
 				C0PLAYLAUNCH00000000002 /* PlayLaunchingStateTests.swift in Sources */,
@@ -2533,6 +2540,7 @@
 				C4CAC848AAE532F228AB5807 /* BundleConfiguration.swift in Sources */,
 				ED07CE61709A30F9E8DF2930 /* FeatureFlags.swift in Sources */,
 				C0DE5E771C0D5E7700000002 /* SettingsCloudSync.swift in Sources */,
+				C10DC0FFEE5E771C0D000002 /* CloudKeyValueStore.swift in Sources */,
 				C9D52BF6C22FC07D9E647D06 /* WorkerImageAdminTokenStore.swift in Sources */,
 				CB26B95C03504FF8A2039D94 /* AppChangelog.swift in Sources */,
 				F43C45947DA3CC7D1717A726 /* HLSAssetDownloadManager.swift in Sources */,

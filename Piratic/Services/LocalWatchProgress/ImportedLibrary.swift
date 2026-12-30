@@ -18,6 +18,7 @@ import Foundation
 import KinoPubBackend
 import PiraticMedia
 import PiraticUI
+import Synchronization
 
 struct ImportedLibrary: Equatable, Sendable {
   struct Title: Codable, Equatable, Sendable {
@@ -172,20 +173,29 @@ private extension WatchingItem {
 
 @MainActor
 extension ImportedLibrary {
-  private static var cache: (titles: Data?, plays: Data?, library: ImportedLibrary)?
+  /// Nil until iCloud was read once.
+  nonisolated private static let loaded = Mutex<ImportedLibrary?>(nil)
+  private static var reader: CloudKeyValueStore.Reader?
+  nonisolated private static let playsKey = WatchProgressCloudSync.cloudKeyPrefix + importID
+
+  /// At launch, so that the first lists do not wait for it.
+  static func load() {
+    guard reader == nil, !CloudKeyValueStore.isTestHost else { return }
+    reader = CloudKeyValueStore.shared.reader(.keys([titlesKey, playsKey]), isOn: { true }, decode: { values in
+      let library = ImportedLibrary(titlesData: values[titlesKey] as? Data, playsData: values[playsKey] as? Data)
+      loaded.withLock { $0 = library }
+    }, deliver: { _ in })
+    reader?.read()
+  }
 
   /// What iCloud has now; empty with the sync off, and in unit tests (the test host on a Mac
   /// has the viewer's own iCloud).
   static var current: ImportedLibrary {
-    guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
-          CloudDevice.isSyncEnabled(in: .standard) else { return ImportedLibrary() }
-    let cloud = NSUbiquitousKeyValueStore.default
-    let titles = cloud.data(forKey: titlesKey)
-    let plays = cloud.data(forKey: WatchProgressCloudSync.cloudKeyPrefix + importID)
-    if let cache, cache.titles == titles, cache.plays == plays { return cache.library }
-    let library = ImportedLibrary(titlesData: titles, playsData: plays)
-    cache = (titles, plays, library)
-    return library
+    guard !CloudKeyValueStore.isTestHost, CloudDevice.isSyncEnabled(in: .standard) else { return ImportedLibrary() }
+    if let library = loaded.withLock({ $0 }) { return library }
+    load()
+    CloudKeyValueStore.shared.flush()
+    return loaded.withLock { $0 } ?? ImportedLibrary()
   }
 
   /// «Недосмотрено»'s share of it now, without the series «Подписки» has from the device's
