@@ -40,6 +40,7 @@ time, in app code, at runtime.
 | iTunes Search | — | no | Keyless, trivial, good artwork and descriptions; store coverage only |
 | IMDb (public datasets) | — | no | Only free source of **per-episode** IMDb ratings. Batch dump, not an API |
 | TheTVDB | — | no | Episode-level authority where TMDB is thin; Subler has a working client |
+| YouTube (Data API) | **[youtube.md](youtube.md)** | worker `/v1/youtube/videos` (2026-12-30) | A video's length, date, channel, 16:9 still and whether it still exists, by id; the key lives on the worker |
 | Characters (MAL/Jikan, Shikimori, TheTVDB) | **[characters.md](characters.md)** | worker `/v1/characters` (2026-11-29) | An animated title's characters with art and who voices them; not measured live yet |
 | OMDb | **[omdb.md](omdb.md)** | 🔎 probed, fetcher live | 150 real responses captured. **RT + Metacritic, and only for movies** — 136/138 movies had RT, 1/11 series did. Geography turned out irrelevant (France, Japan, Hong Kong, Jordan all covered). IMDb id only, so it never resolves identity. **1 000/day** = 53 days for one pass, so it is lazy by construction with no sweep mode. Errors arrive as HTTP 200 with `Response:"False"` |
 | OpenSubtitles, SubDL, SubSource | **[subtitles.md](subtitles.md)** | from working clients, no key probe | Subtitles for a language kino.pub lacks, with the viewer's own key. IMDb id + official season/episode. OpenSubtitles counts downloads (5/day, 20 with an account); SubDL and SubSource hand out zips. SubSource's API times out from Sasha's network |

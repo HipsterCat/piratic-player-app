@@ -782,4 +782,14 @@ final class KinopubRequestBudgetTests: XCTestCase {
               finished: false, advert: false, poorQuality: false, createdAt: 0, updatedAt: 0,
               inWatchlist: false, subscribed: false, ac3: nil, bookmarks: nil, seasons: nil, videos: nil)
   }
+
+  /// «Подписки»: the newest episode out first, undated ones after in their own order.
+  func testFollowedSeriesStandByTheirNewestEpisodeOut() {
+    let day = Date(timeIntervalSince1970: 1_800_000_000)
+    let order = SubscriptionCalendar.newestFirst([
+      ("kinopub-old", day), ("kinopub-undated", nil), ("local-new", day.addingTimeInterval(86_400)),
+      ("local-undated", nil), ("local-same-day", day)
+    ])
+    XCTAssertEqual(order, ["local-new", "kinopub-old", "local-same-day", "kinopub-undated", "local-undated"])
+  }
 }

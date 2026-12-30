@@ -185,8 +185,9 @@ final class SeasonVideos {
   private func checkMore() {
     guard check == nil, available.count < wanted, !pending.isEmpty else { return }
     let batch = Array(pending.prefix(wanted - available.count))
+    let rest = pending
     check = Task { [weak self] in
-      let there = await YouTubeThumbnailProbe.available(batch)
+      let there = await YouTubeThumbnailProbe.available(batch, among: rest)
       guard let self, !Task.isCancelled else { return }
       self.pending.removeFirst(batch.count)
       self.available += there

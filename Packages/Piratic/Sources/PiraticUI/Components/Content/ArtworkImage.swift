@@ -102,6 +102,35 @@ public struct ArtworkImage<Content: View>: View {
     } catch {
       guard id == loadID, !(isReplacement && phase.image != nil) else { return }
       apply(.failure(error))
+      await retry(url, id: id, after: error)
+    }
+  }
+
+  /// Seconds between the later asks for a picture the network did not bring, while the view
+  /// stays up: a tile that failed on a weak Wi-Fi said «Не удалось загрузить» for good
+  /// (Sasha, 2026-12-30). Few and far apart, so a wall of tiles does not load a weak
+  /// connection further. A picture that is not there (404) is not asked again.
+  static var retryDelays: [Double] { [4, 12, 30] }
+
+  /// The failure stays on screen meanwhile; the picture replaces it when it comes.
+  @MainActor
+  private func retry(_ url: URL, id: Int, after error: any Error) async {
+    var last = error
+    for delay in Self.retryDelays {
+      guard ArtworkDataLoader.isOffline(last) else { return }
+      do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+      guard id == loadID else { return }
+      do {
+        let loaded = try await Artwork.image(for: url, size: size)
+        guard id == loadID else { return }
+        Artwork.noteDisplayed(loaded, url: url, size: size)
+        apply(.success(Image(platformImage: loaded)))
+        return
+      } catch is CancellationError {
+        return
+      } catch {
+        last = error
+      }
     }
   }
 

@@ -6429,10 +6429,14 @@ struct TrailersRailView: View {
     case .external(let video):
       // Played here, the card reads like the kino.pub one: when it came out, not where
       // (Sasha, 2026-11-30). TMDB gives every video a date; «YouTube» only if not.
+      // How long it runs leads where YouTube says (the worker's `/v1/youtube/videos`).
+      let length = video.seconds.flatMap { RuntimeText(seconds: $0).formatted(.medium) }
       if playsInApp(video), let date = video.publishedAt {
-        return SeasonsRailView.airDateLabel(date, context: .beginningOfSentence)
+        let context: Formatter.Context = length == nil ? .beginningOfSentence : .middleOfSentence
+        return [length, SeasonsRailView.airDateLabel(date, context: context)]
+          .compactMap { $0 }.joined(separator: " · ")
       }
-      return "YouTube"
+      return [length, "YouTube"].compactMap { $0 }.joined(separator: " · ")
     }
   }
 
@@ -6732,8 +6736,9 @@ struct TrailersRailView: View {
       card.fallbackLandscapeURL = (stillURLs.count > 1 ? stillURLs[1] : borrowedStill)?.absoluteString
     case .external(let video) where video.thumbnailURL == nil:
       card.fallbackLandscapeURL = borrowedStill?.absoluteString
-    case .external:
-      break
+    case .external(let video):
+      // YouTube's 16:9 still did not load: the one every upload has.
+      if video.stillURL != nil { card.fallbackLandscapeURL = video.plainYouTubeStillURL?.absoluteString }
     }
     return card
   }

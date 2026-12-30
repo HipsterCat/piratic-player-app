@@ -104,15 +104,32 @@ final class SubscriptionCalendar {
   /// Their episodes left, all together.
   var localUnwatchedTotal: Int { localUnwatched.values.reduce(0, +) }
 
-  /// Their covers for the followed list, after Кинопаб's (Sasha, 2026-12-24: «показывать их в
-  /// том же списке»). By its rule: one with nothing left to watch is only on the calendar.
-  func localCards(images: TitleImageRoute) -> [MediaCard] {
-    LocalFollowStore.shared.follows.compactMap { follow in
+  /// «Подписки»'s covers in one order, Кинопаб's own and the ones followed on the device
+  /// together: the series whose newest episode came out last stands first (Sasha, 2026-12-30:
+  /// «не понимаю принцип сортировки», Кинопаб's four stood first and the rest by the day they
+  /// were followed). A series with no known day keeps its place among such, after the dated.
+  func followedCards(_ cards: [MediaCard], images: TitleImageRoute, now: Date = Date()) -> [MediaCard] {
+    let local = LocalFollowStore.shared.follows.compactMap { follow -> (MediaCard, String?)? in
       guard let left = localUnwatched[follow.itemID] else { return nil }
-      return MediaCard(id: follow.itemID, posterURL: follow.posterRoute(images: images) ?? "",
-                       title: follow.title, backdropURL: Self.wide(of: follow, images: images),
-                       isSeries: true, viewerState: ViewerState(isFollowing: true), unwatchedEpisodes: left)
+      let card = MediaCard(id: follow.itemID, posterURL: follow.posterRoute(images: images) ?? "",
+                           title: follow.title, backdropURL: Self.wide(of: follow, images: images),
+                           isSeries: true, viewerState: ViewerState(isFollowing: true), unwatchedEpisodes: left)
+      return (card, Self.ref(follow))
     }
+    let all = cards.map { ($0, Optional(Self.ref($0))) } + local
+    return Self.newestFirst(all.map { card, ref in (card, ref.flatMap { known[$0]?.newestOut(now: now) }) })
+  }
+
+  nonisolated static func newestFirst<Card>(_ dated: [(Card, Date?)]) -> [Card] {
+    dated.enumerated().sorted { first, second in
+      switch (first.element.1, second.element.1) {
+      case let (a?, b?) where a != b: return a > b
+      case (_?, nil): return true
+      case (nil, _?): return false
+      default: return first.offset < second.offset
+      }
+    }
+    .map(\.element.0)
   }
 
   /// «Просмотрено» on such a series as a whole marks every episode that is out, so the ones

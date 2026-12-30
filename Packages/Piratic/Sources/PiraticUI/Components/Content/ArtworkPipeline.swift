@@ -1129,13 +1129,15 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   private let inner: DataLoader
   /// The worker's own address for a picture on the image host (`ImageHost.direct`).
   private let direct: @Sendable (URL) -> URL?
-  private let imageHost = ImageHostHealth()
+  private let imageHost: ImageHostHealth
 
   /// Our address for one of TMDB's own pictures (`ImageHost.ours`).
   private let ours: @Sendable (URL) -> URL?
 
   init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = { ImageHost.direct($0) },
-       ours: @escaping @Sendable (URL) -> URL? = { ImageHost.ours($0) }) {
+       ours: @escaping @Sendable (URL) -> URL? = { ImageHost.ours($0) },
+       health: ImageHostHealth = ImageHostHealth()) {
+    self.imageHost = health
     self.inner = inner
     self.direct = direct
     self.ours = ours
@@ -1231,12 +1233,14 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     return MirrorLoad(task: Task {
       let order = imageHost.isStalled() ? [direct, url] : [url, direct]
       var imageHostFailed = false
+      var allSilent = true
+      let isSlow = imageHost.isSlow()
       for (index, candidate) in order.enumerated() {
         guard !Task.isCancelled else { return }
         var attempt = request
         attempt.url = candidate
         let isLast = index == order.count - 1
-        attempt.timeoutInterval = isLast ? Artwork.requestTimeout : ImageHostHealth.attemptTimeout
+        attempt.timeoutInterval = ImageHostHealth.timeout(isLast: isLast, isSlow: isSlow)
         do {
           let (data, response) = try await inner.session.data(for: attempt)
           guard !Task.isCancelled else { return }
@@ -1255,6 +1259,9 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         } catch {
           guard !Task.isCancelled else { return }
           if candidate == url { imageHostFailed = true }
+          if !ImageHostHealth.isSilence(error) { allSilent = false }
+          // Neither address said a word: the network is slow, not one of them.
+          if isLast, allSilent, order.count > 1 { imageHost.noteBothSilent() }
           // No network at all: the other address is behind the same one.
           if isLast || (error as? URLError)?.code == .notConnectedToInternet {
             completion(error)
@@ -1337,18 +1344,48 @@ final class ImageHostHealth: Sendable {
   static let stalledFor: TimeInterval = 10 * 60
   private static let strikesToStall = 2
 
+  /// On a slow network these limits cut off pictures that were only waiting their turn on a
+  /// busy connection: a weak Wi-Fi gave nothing for 5 s, then nothing for 15 s from the
+  /// worker either, while the pictures that did come took 3 to 9 s (Sasha's Mac,
+  /// 2026-12-30). After both addresses stayed silent for one picture, each gets longer for a
+  /// while, so a download is not dropped and started over on a link that cannot carry two.
+  static let slowAttemptTimeout: TimeInterval = 20
+  static let slowLastTimeout: TimeInterval = 30
+  static let slowFor: TimeInterval = 5 * 60
+
+  static func timeout(isLast: Bool, isSlow: Bool) -> TimeInterval {
+    if isSlow { return isLast ? slowLastTimeout : slowAttemptTimeout }
+    return isLast ? Artwork.requestTimeout : attemptTimeout
+  }
+
+  /// The address gave nothing, as against refusing or answering with an error.
+  static func isSilence(_ error: any Error) -> Bool {
+    guard let code = (error as? URLError)?.code else { return false }
+    return code == .timedOut || code == .networkConnectionLost
+  }
+
   private struct State {
     var strikes = 0
     var stalledUntil: Date?
+    var slowUntil: Date?
   }
   private let state = Mutex(State())
+
+  func isSlow(now: Date = Date()) -> Bool {
+    state.withLock { $0.slowUntil.map { now < $0 } ?? false }
+  }
+
+  func noteBothSilent(now: Date = Date()) {
+    state.withLock { $0.slowUntil = now.addingTimeInterval(Self.slowFor) }
+  }
 
   func isStalled(now: Date = Date()) -> Bool {
     state.withLock { $0.stalledUntil.map { now < $0 } ?? false }
   }
 
   func noteAnswer() {
-    state.withLock { $0 = State() }
+    // One picture that got through does not make a slow network fast.
+    state.withLock { $0 = State(slowUntil: $0.slowUntil) }
   }
 
   func noteWorkedAround(now: Date = Date()) {

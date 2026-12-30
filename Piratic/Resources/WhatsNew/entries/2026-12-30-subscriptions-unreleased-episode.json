@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "tv", "vision"],
+  "ru": ["«Подписки»: сверху сериал со свежей серией, а невышедшая серия не считается новой"],
+  "en": ["Following: the series with the newest episode stands first, unreleased ones do not count"]
+}

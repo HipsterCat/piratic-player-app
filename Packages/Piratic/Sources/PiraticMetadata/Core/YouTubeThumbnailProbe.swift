@@ -1,6 +1,7 @@
 import Foundation
 
-/// Which YouTube videos still exist, judged by their still: a removed video or a closed
+/// Which YouTube videos still exist. The worker says so where it has YouTube's key
+/// (`YouTubeVideoFactsStore`); otherwise, judged by their still: a removed video or a closed
 /// channel leaves TMDB's entry behind, and its `hqdefault` answers 404 — the grey tile on
 /// the title page (Sasha, 2026-11-04: drop those). One HEAD per video, in parallel,
 /// remembered for the session.
@@ -31,11 +32,31 @@ public enum YouTubeThumbnailProbe {
   /// всё сразу»), and the rail shows a handful.
   static let concurrency = 6
 
-  /// `videos` without the ones whose still does not load, order kept. Anything but a 200
-  /// counts as gone: a card with no picture is what is being removed.
+  /// `videos` without the ones that are gone, order kept, each with what YouTube says about
+  /// it filled in (`TrailerRef.filled`). The worker answers for all of them in one request
+  /// (`YouTubeVideoFactsStore`), `all` — the title's other videos — taken along; a video it
+  /// has no word on is judged by its still as before: anything but a 200 counts as gone, a
+  /// card with no picture is what is being removed.
   public static func available(_ videos: [TrailerRef],
+                               among all: [TrailerRef] = [],
+                               facts: YouTubeVideoFactsStore = .shared,
                                session: URLSession = .shared) async -> [TrailerRef] {
-    let verdicts = await withTaskGroup(of: (String, Bool).self) { group in
+    let keys = videos.filter(\.isYouTube).map(\.key)
+    let told = keys.isEmpty ? [:] : await facts.verdicts(for: keys,
+                                                         alongside: all.filter(\.isYouTube).map(\.key))
+    let stills = await stillsThere(videos.filter { told[$0.key] == nil }, session: session)
+    return videos.compactMap { video -> TrailerRef? in
+      switch told[video.key] {
+      case .video(let said): return video.filled(from: said)
+      case .gone: return nil
+      case nil: return stills[video.key] == true ? video : nil
+      }
+    }
+  }
+
+  /// Whose still loads, by key.
+  private static func stillsThere(_ videos: [TrailerRef], session: URLSession) async -> [String: Bool] {
+    await withTaskGroup(of: (String, Bool).self) { group in
       var result: [String: Bool] = [:]
       var waiting = videos[...]
       while true {
@@ -57,6 +78,5 @@ public enum YouTubeThumbnailProbe {
       }
       return result
     }
-    return videos.filter { verdicts[$0.key] == true }
   }
 }
