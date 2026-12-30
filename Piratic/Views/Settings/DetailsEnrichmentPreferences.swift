@@ -127,7 +127,7 @@ enum DetailsEnrichmentItem: String, CaseIterable, Identifiable, Hashable {
     case .episodes: return "Episodes"
     case .seasons: return "Seasons"
     case .specials: return "Specials"
-    case .photos: return "Photos"
+    case .photos: return "Stills"
     case .videos: return "Videos"
     case .studios: return "Studios"
     case .lists: return "Lists"

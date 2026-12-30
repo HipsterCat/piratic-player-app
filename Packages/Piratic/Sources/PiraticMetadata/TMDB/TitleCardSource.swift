@@ -195,7 +195,10 @@ public final class TitleCardSource: MetadataSource, Sendable {
     meta.stills = images.compactMap { image in
       guard image.kind == "still", image.personId == nil else { return nil }
       guard let url = TMDBImageURL.proxied(image.url, proxyBase: proxyBase) else { return nil }
-      return StillImage(url: url, source: "TMDB")
+      let aspect = image.width.flatMap { width in
+        image.height.flatMap { $0 > 0 ? Double(width) / Double($0) : nil }
+      }
+      return StillImage(url: url, source: "TMDB", aspect: aspect)
     }
 
     meta.productionCompanies = (card.networks ?? []).compactMap { network in
@@ -597,12 +600,13 @@ struct TitleCardImage: Decodable, Sendable {
   var url: String?
   var source: String?
   var width: Int?
+  var height: Int?
   var personId: Int?
   var season: Int?
   var episode: Int?
 
   enum CodingKeys: String, CodingKey {
-    case kind, lang, url, source, width
+    case kind, lang, url, source, width, height
     case personId = "person_id"
     case season, episode
   }

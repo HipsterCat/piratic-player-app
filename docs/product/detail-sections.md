@@ -259,6 +259,12 @@ a still the shape closest to its own 16:9, a short last row widened to fill it, 
 card's rounded corners. There is no chevron cell: Select opens a full-screen gallery. Left and Right
 turn its pages; Menu closes it.
 
+**prd — Stills on iPhone, iPad and Mac (Sasha, 2026-12-30).** The row is «Кадры» (they are frames
+of the title, not photographs; «Фотографии» stays for a person's page). One height for the row,
+**each still as wide as its own picture**: known ahead from TMDB's sizes, remembered after the first
+decode for Kinopoisk's and Shikimori's (which list addresses only), 16:9 until then. The row holds
+its full height from the moment its heading shows, with or without pictures.
+
 **prd — Facts (Sasha, 2026-10-11).** Trivia cards, **the words body, regular, from the top of the card** — not
 centred in it — and **facts without a spoiler first, the spoilers after them**. A spoiler is a card
 with a warning — a quiet warning glyph (secondary, caption size) over its words — and **no *Show*

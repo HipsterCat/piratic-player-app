@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Ряд «Кадры» на детальной странице показывает кадры в их настоящих пропорциях и не стоит пустым."],
+  "en": ["The Stills row on a title page shows stills in their own proportions and no longer sits empty."]
+}
