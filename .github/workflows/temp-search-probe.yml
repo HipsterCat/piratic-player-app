@@ -1,0 +1,33 @@
+name: TEMP search field probe
+# Temporary, on its thread's branch only; never merged.
+on:
+  push:
+    branches: [claude/project-thread-s7smj9]
+    paths: [tools/search-probe/**, .github/workflows/temp-search-probe.yml]
+permissions:
+  contents: write
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        run: |
+          if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; fi
+          mkdir -p /tmp/probe-out; sw_vers | tee /tmp/probe-out/log.txt
+          swiftc -O tools/search-probe/probe.swift -o /tmp/probe 2>&1 | tee -a /tmp/probe-out/log.txt
+          for v in none late early layout size prompt updatecell intrinsic controlsize resetbutton twice; do
+            /tmp/probe $v /tmp/probe-out 2>&1 | tee -a /tmp/probe-out/log.txt || true
+          done
+      - name: Keep
+        if: always()
+        run: |
+          export GIT_INDEX_FILE="$RUNNER_TEMP/p.index"
+          git --work-tree=/tmp/probe-out add -Af /tmp/probe-out
+          c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree "$(git write-tree)" -m "Probe $GITHUB_RUN_ID")
+          git push -f origin "$c:refs/walk-logs/probe-s7smj9-${{ matrix.runner }}"
