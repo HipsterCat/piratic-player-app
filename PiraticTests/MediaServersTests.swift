@@ -249,6 +249,16 @@ final class MediaServersTests: XCTestCase {
     XCTAssertTrue(ServerPlayFailure(source: "Plex", reason: .unplayable, file: file).text.contains("MKV, H.264"))
   }
 
+  /// «Выберите версию» shows the reason on the row and offers the players in the alert.
+  @MainActor
+  func testASourcesStreamSaysOnlyItsReasonOnTheRow() {
+    let stream = ExternalVideo.OriginalFile(url: URL(string: "https://lampac.example/a.mpd")!, format: "")
+    let failure = ServerPlayFailure(source: "Lift", reason: .sourceStream("нет"), file: stream)
+    XCTAssertEqual(failure.text, "нет")
+    XCTAssertEqual(failure.players.map(\.id), ExternalPlayer.playingAnyStream.map(\.id))
+    XCTAssertEqual(failure.message == "нет", failure.players.isEmpty)
+  }
+
   // MARK: - Plex's addresses
 
   func testASourceSavedBeforeItsPlaceWasKeptStillReads() throws {

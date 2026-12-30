@@ -460,6 +460,8 @@ struct SeasonPill: View {
   private func matchedWord(_ text: String, id: String) -> some View {
     if let selection {
       Text(verbatim: text)
+        // Its own width in flight: squeezed to «сезон»'s, «Лучшие» read «Лучш…».
+        .fixedSize()
         .matchedGeometryEffect(id: id, in: selection)
         .transition(.asymmetric(
           insertion: .opacity.animation(.easeIn(duration: 0.15).delay(0.12)),
@@ -500,11 +502,22 @@ struct SeasonPill: View {
     .animation(.easeOut(duration: 0.15), value: isHovered)
   }
 
+  // `.fill` and `.fill.tertiary` as the system's own colours. In a `Menu`'s label («Лучшие»)
+  // the styles are levels of the label's white instead: `.fill` was solid white under white
+  // text for as long as the line stayed engaged (Sasha, 2026-12-30).
+#if os(macOS)
+  private static let engagedFill = Color(nsColor: .systemFill)
+  private static let restingFill = Color(nsColor: .tertiarySystemFill)
+#else
+  private static let engagedFill = Color(uiColor: .systemFill)
+  private static let restingFill = Color(uiColor: .tertiarySystemFill)
+#endif
+
   @ViewBuilder
   private var selectedCapsule: some View {
     // Engaged, the selected capsule steps up past a hovered pill's `.fill.secondary`
     // (Sasha, 2026-12-07: «выделение светлее… активное»).
-    let capsule = Capsule().fill(isEngaged || isFocused ? AnyShapeStyle(.fill) : AnyShapeStyle(.fill.tertiary))
+    let capsule = Capsule().fill(isEngaged || isFocused ? Self.engagedFill : Self.restingFill)
     if let selection {
       capsule.matchedGeometryEffect(id: "selected", in: selection)
     } else {

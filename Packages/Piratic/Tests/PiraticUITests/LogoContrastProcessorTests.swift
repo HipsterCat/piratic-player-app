@@ -121,4 +121,18 @@ final class LogoContrastProcessorTests: XCTestCase {
   func testNavyLogoStillLifts() {
     XCTAssertNotNil(LogoContrastProcessor.lifted(logo((20, 30, 90, 255))))
   }
+
+  // MARK: Glow (`TitleLogoShadow`)
+
+  func testDarkGreenLogoGetsLightGlow() {
+    // «Эльф-реинкарнатор…»: deep green letters, some of them brighter, none light.
+    XCTAssertTrue(TitleLogoShadow.isDim(strip([(20, 90, 45, 60), (25, 130, 55, 27), (90, 180, 50, 13)])))
+  }
+
+  func testReadableLogosKeepDarkShadow() {
+    XCTAssertFalse(TitleLogoShadow.isDim(logo((255, 255, 255, 255))))
+    XCTAssertFalse(TitleLogoShadow.isDim(logo((210, 30, 40, 255))))
+    // Dark letters with a white rim.
+    XCTAssertFalse(TitleLogoShadow.isDim(strip([(20, 20, 20, 70), (255, 255, 255, 30)])))
+  }
 }
