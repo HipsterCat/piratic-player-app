@@ -256,7 +256,7 @@ struct AppContext: AppContextProtocol {
       TMDBSource(configuration: metadataConfig, directAccess: IntegrationKeyProvider.tmdb),
       KinopoiskSource(keyProvider: kinopoiskKeyProvider),
       // Staff stays on this path. The v2 comparison calls the same source with it off.
-      KinopoiskProxySource(includeStaff: true, reviewsFallback: metadataConfig.proxyBaseURL),
+      KinopoiskProxySource(includeStaff: true, reviewsWorker: metadataConfig.proxyBaseURL),
       // Rotten Tomatoes, Metacritic, Letterboxd from their own pages (worker). Before Trakt
       // and OMDb, whose relayed copies only fill what these did not answer.
       CriticsLiveRatingsSource(configuration: metadataConfig),
@@ -419,7 +419,7 @@ struct AppContext: AppContextProtocol {
       actionsService: UserActionsServiceImpl(apiClient: apiClient),
       metadataService: metadataService,
       traktRepliesService: TraktRepliesServiceImpl(clientID: { traktAccess.traktClientID() }),
-      reviewPager: ReviewPager(kinopoisk: KinopoiskProxySource(reviewsFallback: metadataConfig.proxyBaseURL),
+      reviewPager: ReviewPager(kinopoisk: KinopoiskProxySource(reviewsWorker: metadataConfig.proxyBaseURL),
                                trakt: TraktSource(access: traktAccess),
                                must: MustSource(configuration: metadataConfig, access: MustMetadataAccess()),
                                myShows: MyShowsSource(access: MyShowsMetadataAccess()),

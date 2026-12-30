@@ -4,10 +4,14 @@
 [community fork](../community-fork.md) uses.
 **Quota:** the key behind it has 500 requests a day for everyone who uses the proxy. Spent, it answers
 `{"message":"You exceeded the quota. You have sent 502 request, but available 500 per day"}` (seen
-2026-12-25). For reviews the app then asks our worker, `GET /v1/kinopoisk/{id}/reviews?page=` (same
-shape, own keys, 200 calls a day); facts, stills and staff wait for the next day.
+2026-12-25); facts, stills and staff wait for the next day.
+**Reviews come from our worker first**, `GET /v1/kinopoisk/{id}/reviews?page=` (same shape): the API
+behind the proxy lags by days, so a film's first reviews were missing (13894392: 0 there, 2 on the
+site, 2026-12-30). The worker reads Kinopoisk's own GraphQL (ten newest, no quota) and adds the API's
+page when there are more. The proxy is asked when the worker does not answer or has only part of the
+first page, and first for later pages.
 **Switching the worker's reviews off:** `KINOPOISK_REVIEWS_FALLBACK = "off"` in the worker's
-`wrangler.toml` (no app build), or drop `reviewsFallback:` in `AppContext`.
+`wrangler.toml` (no app build), or drop `reviewsWorker:` in `AppContext`.
 It is somebody else's proxy in front of the Kinopoisk Unofficial API, so treat availability as
 best-effort and every field as optional: the source is one person's server, not a product with an SLA.
 **Coverage:** whatever Kinopoisk itself has — strong on Russian releases and on anything with a

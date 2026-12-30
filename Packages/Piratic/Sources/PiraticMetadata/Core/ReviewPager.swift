@@ -20,10 +20,11 @@ public struct ReviewPager: Sendable {
 
     /// The first cursor the list asks for. Pages the title page already holds come back
     /// again where it kept only part of them (Trakt's 20 of 50, Must's Russian-first 20 of
-    /// 40); the list skips reviews it shows already.
+    /// 40, Kinopoisk's from the worker, whose pages may not meet kpapp.link's); the list
+    /// skips reviews it shows already.
     public var firstCursor: Int {
       switch self {
-      case .kinopoisk: 2
+      case .kinopoisk: 1
       case .trakt: 1
       case .must: 0
       case .myShowsMovie: 0

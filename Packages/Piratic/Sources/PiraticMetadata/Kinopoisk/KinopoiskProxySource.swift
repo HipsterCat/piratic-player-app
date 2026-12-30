@@ -21,24 +21,30 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
   /// The full staff list. Off on the `/v2/title` path: the card already names who to draw,
   /// and this call is the heavy one. The current TMDB path still asks for it.
   private let includeStaff: Bool
-  /// Our worker, asked for reviews only when kpapp.link does not answer or has spent its
-  /// 500 requests a day. nil leaves kpapp.link alone.
-  private let reviewsFallback: URL?
+  /// Our worker, asked first for the first page of reviews: it reads them from Kinopoisk
+  /// itself, where kpapp.link's API lags by days (0 for a film whose page showed 2, Sasha
+  /// 2026-12-30). For later pages it stands behind kpapp.link. nil leaves kpapp.link alone.
+  private let reviewsWorker: URL?
 
   private static let ttl: TimeInterval = 60 * 60 * 24 * 30
+  /// Reviews keep coming, on a new film by the hour.
+  private static let reviewsTTL: TimeInterval = 60 * 60 * 6
+  /// "None" is asked again on the next look, not on every step inside one page.
+  private static let noReviewsTTL: TimeInterval = 60 * 15
+  private static let reviewsPageSize = 20
 
   public init(
     client: MetadataHTTPClient = MetadataHTTPClient(),
     cache: MetadataCache = MetadataCache(),
     baseURL: String = "https://kpapp.link/kpapi/films",
     includeStaff: Bool = false,
-    reviewsFallback: URL? = nil
+    reviewsWorker: URL? = nil
   ) {
     self.client = client
     self.cache = cache
     self.baseURL = baseURL
     self.includeStaff = includeStaff
-    self.reviewsFallback = reviewsFallback
+    self.reviewsWorker = reviewsWorker
   }
 
   public func titleMetadata(for identity: MediaIdentity) async throws -> TitleMetadata? {
@@ -166,7 +172,7 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     } catch {
       // 404 is an answer: no such film.
       guard error as? MetadataError != .httpStatus(404), !Task.isCancelled,
-            let fallback = fallbackReviewsURL(filmId: filmId, page: max(page, 1)) else { throw error }
+            let fallback = workerReviewsURL(filmId: filmId, page: max(page, 1)) else { throw error }
       dto = try await client.get(ProxyReviewsPage.self, url: fallback)
     }
     let pages = dto.totalPages ?? page
@@ -175,8 +181,8 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
                       total: dto.total)
   }
 
-  private func fallbackReviewsURL(filmId: Int, page: Int) -> URL? {
-    reviewsFallback?.appending(path: "v1/kinopoisk/\(filmId)/reviews")
+  private func workerReviewsURL(filmId: Int, page: Int) -> URL? {
+    reviewsWorker?.appending(path: "v1/kinopoisk/\(filmId)/reviews")
       .appending(queryItems: [URLQueryItem(name: "page", value: String(page))])
   }
 
@@ -298,10 +304,13 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     let urlString = "\(baseURL)/\(filmId)/reviews"
     let key = "kinopoiskProxy/reviews/\(filmId)"
     let started = ContinuousClock().now
-    let entry = await cache.deduped(key: key, ttl: Self.ttl) { [self] in
-      if let entry = await getAndCache(urlString: urlString, type: ProxyReviewsPage.self) { return entry }
-      guard !Task.isCancelled, let fallback = fallbackReviewsURL(filmId: filmId, page: 1) else { return nil }
-      return await getAndCache(urlString: fallback.absoluteString, type: ProxyReviewsPage.self)
+    // Reviews held from before show at once and are asked again behind. A held "none" waits:
+    // it is what hid a new film's first reviews for a month.
+    let held = await cache.entry(for: key, ttl: .infinity).flatMap(reviewsPage)
+    let hasReviews = held?.items.isEmpty == false
+    let entry = await cache.deduped(key: key, ttl: hasReviews ? Self.reviewsTTL : Self.noReviewsTTL,
+                                    serveStale: hasReviews) { [self] in
+      await firstReviewsPage(filmId: filmId, urlString: urlString)
     }
     let debug = SourceDebugEntry(
       source: .kinopoiskProxy,
@@ -312,8 +321,26 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
       responseBody: entry.map { String(data: $0.payload.prefix(8_192), encoding: .utf8) ?? "" } ?? "",
       elapsedMilliseconds: MetadataTiming.milliseconds(since: started)
     )
-    guard let entry, !entry.isNegative else { return (nil, debug) }
-    return (try? client.decode(ProxyReviewsPage.self, from: entry.payload), debug)
+    return (entry.flatMap(reviewsPage), debug)
+  }
+
+  /// The worker's page, or kpapp.link's when the worker does not answer or has only a part of
+  /// the page (its own API's day is spent) and kpapp.link has more.
+  private func firstReviewsPage(filmId: Int, urlString: String) async -> MetadataCache.Entry? {
+    var worker: MetadataCache.Entry?
+    if let url = workerReviewsURL(filmId: filmId, page: 1) {
+      worker = await getAndCache(urlString: url.absoluteString, type: ProxyReviewsPage.self)
+      if let page = worker.flatMap(reviewsPage),
+         page.items.count >= min(page.total ?? .max, Self.reviewsPageSize) { return worker }
+      guard !Task.isCancelled else { return nil }
+    }
+    let proxy = await getAndCache(urlString: urlString, type: ProxyReviewsPage.self)
+    guard let worker, let part = reviewsPage(worker) else { return proxy ?? worker }
+    return (proxy.flatMap(reviewsPage)?.items.count ?? 0) > part.items.count ? proxy : worker
+  }
+
+  private func reviewsPage(_ entry: MetadataCache.Entry) -> ProxyReviewsPage? {
+    entry.isNegative ? nil : try? client.decode(ProxyReviewsPage.self, from: entry.payload)
   }
 
   private func getAndCache<T: Decodable & Sendable>(
