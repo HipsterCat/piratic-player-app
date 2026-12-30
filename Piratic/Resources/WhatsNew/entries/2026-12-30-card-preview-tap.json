@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Если удерживать карточку, нажатие на её увеличенную картинку открывает страницу"],
+  "en": ["When you hold a card, tapping its enlarged preview now opens the page"]
+}

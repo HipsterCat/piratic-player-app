@@ -1124,6 +1124,9 @@ public struct MediaCardContextMenuModifier: ViewModifier {
           DeferredMenuContent {
             if let spec = resolvedPreviewSpec {
               MediaCardContextPreview(spec: spec)
+                .onContextMenuPreviewTap {
+                  MediaCardContextEntry.opening(in: entriesProvider())?.handler()
+                }
             }
           }
         }
