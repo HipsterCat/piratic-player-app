@@ -159,6 +159,32 @@ public enum Artwork {
     return support.appendingPathComponent("com.soda.piratic.artwork-colors.json")
   }
 
+  /// Width over height of pictures whose source does not say it (Kinopoisk's and Shikimori's
+  /// stills), learned when one is first decoded. A row of one height gives each picture its
+  /// own width (Sasha, 2026-12-30), and from the second time on that width is known before
+  /// the picture is. Beside the colours, for the same reason: it outlives `Caches/`.
+  private static let aspectsByURL = ArtworkStampMemo<ArtworkAspect>(
+    file: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+      .appendingPathComponent("com.soda.piratic.artwork-aspects.json"),
+    queueLabel: "com.soda.piratic.artwork-aspects",
+    limit: 10_000
+  )
+
+  /// Width over height of the picture at `url`, when it was decoded before. A memo lookup.
+  public static func aspect(for url: URL) -> CGFloat? {
+    aspectsByURL.value(for: url).map { CGFloat($0.ratio) }
+  }
+
+  /// Remembers the proportions of a decoded, uncropped picture (a `size: .zero` decode).
+  @discardableResult
+  public static func noteAspect(of image: PlatformImage, for url: URL) -> CGFloat? {
+    let size = image.size
+    guard size.width > 0, size.height > 0 else { return nil }
+    let aspect = ArtworkAspect(ratio: Double(size.width / size.height))
+    aspectsByURL.set(aspect, for: url)
+    return CGFloat(aspect.ratio)
+  }
+
   /// The picture a request URL names, for its colours: without the size (`w`), the daily
   /// refresh stamp (`d`, ``WorkerArtwork/daily(_:now:)``) and the ids the asking screen knew.
   /// Everything else (the title, kind, language, the `edit` pin) still tells pictures apart.
@@ -1582,6 +1608,21 @@ struct ArtworkColorMisses: Sendable {
 
   func remove(_ urls: some Sequence<URL>) { memo.remove(urls) }
   func removeAll() { memo.removeAll() }
+}
+
+/// A picture's width over its height, as ``ArtworkStampMemo`` keeps it: three decimals,
+/// so the same picture decoded twice is the same value.
+struct ArtworkAspect: RawRepresentable, Sendable, Equatable {
+  let ratio: Double
+
+  init(ratio: Double) { self.ratio = (ratio * 1000).rounded() / 1000 }
+
+  init?(rawValue: String) {
+    guard let ratio = Double(rawValue), ratio > 0, ratio.isFinite else { return nil }
+    self.init(ratio: ratio)
+  }
+
+  var rawValue: String { String(ratio) }
 }
 
 // MARK: - Worker stamp memo
