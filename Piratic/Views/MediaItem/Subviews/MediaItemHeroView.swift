@@ -5605,10 +5605,12 @@ struct MediaItemHeroView: View {
 #endif
 
   /// The rows of «Сохранить в папку…», the same in every menu (`BookmarkFolderMenu`).
+  /// Their closures never take `self`: the Mac keeps an opened menu for good, and with it the
+  /// hero and the page's model.
   private var bookmarkFolderRows: [MediaCardContextAction] {
     folders.map { folder in
       BookmarkFolderMenu.folder(id: folder.id, title: folder.title,
-                                isOn: folderIDsContainingItem.contains(folder.id)) {
+                                isOn: folderIDsContainingItem.contains(folder.id)) { [onFolderToggle] in
         onFolderToggle(folder)
       }
     }
@@ -5616,9 +5618,9 @@ struct MediaItemHeroView: View {
 
   private var newFolderRow: [MediaCardContextAction] {
     guard onCreateFolder != nil else { return [] }
-    return [BookmarkFolderMenu.newFolder(title: "New Folder".localized) {
-      newFolderName = ""
-      showNewFolderAlert = true
+    return [BookmarkFolderMenu.newFolder(title: "New Folder".localized) { [$newFolderName, $showNewFolderAlert] in
+      $newFolderName.wrappedValue = ""
+      $showNewFolderAlert.wrappedValue = true
     }]
   }
 

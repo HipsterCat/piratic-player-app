@@ -187,7 +187,7 @@ struct TitleIDsForm: View {
     content
 #else
     HStack(spacing: 8) {
-      Button {
+      Button { [openURL] in
         openURL(candidate.url)
       } label: {
         content.contentShape(Rectangle())
@@ -487,8 +487,10 @@ struct RowInfoButton<Info: View>: View {
   @State private var isOpen = false
 
   var body: some View {
-    Button {
-      isOpen = true
+    // The binding alone: a row's opened menu keeps the row's buttons for good
+    // (`TitleImagePickerModel.languageMark`), and `self` here is `info`, with the whole form.
+    Button { [$isOpen] in
+      $isOpen.wrappedValue = true
     } label: {
       Image(systemName: "info.circle")
         .foregroundStyle(warns ? AnyShapeStyle(.orange) : AnyShapeStyle(.tint))
