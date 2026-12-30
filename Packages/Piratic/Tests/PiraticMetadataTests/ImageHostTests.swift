@@ -19,4 +19,22 @@ final class ImageHostTests: XCTestCase {
     XCTAssertNil(ImageHost.direct(own, base: worker, worker: worker))
     XCTAssertNil(ImageHost.direct(own, base: nil, worker: worker))
   }
+
+  func testTMDBsOwnPictureGoesThroughOurHost() throws {
+    let tmdb = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w500/a.jpg"))
+    XCTAssertEqual(ImageHost.ours(tmdb, base: base, worker: worker)?.absoluteString,
+                   "https://img.example.test/t/p/w500/a.jpg")
+    XCTAssertEqual(ImageHost.ours(tmdb, base: nil, worker: worker)?.absoluteString,
+                   "https://api.example.test/t/p/w500/a.jpg")
+    XCTAssertNil(ImageHost.ours(tmdb, base: nil, worker: nil))
+  }
+
+  func testOnlyTMDBsPicturesAreRewritten() throws {
+    let site = try XCTUnwrap(URL(string: "https://www.themoviedb.org/movie/603"))
+    XCTAssertNil(ImageHost.ours(site, base: base, worker: worker))
+    let own = try XCTUnwrap(URL(string: "https://img.example.test/t/p/w500/a.jpg"))
+    XCTAssertNil(ImageHost.ours(own, base: base, worker: worker))
+    let odd = try XCTUnwrap(URL(string: "https://image.tmdb.org/other/a.jpg"))
+    XCTAssertNil(ImageHost.ours(odd, base: base, worker: worker))
+  }
 }

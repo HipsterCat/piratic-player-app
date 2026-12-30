@@ -496,7 +496,8 @@ public final class CatalogTitlesClient: Sendable {
       let version = "#5"
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         // This cache decides how long a page lives; URLSession's own copy would add its hours.
-        (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
+        (try? await client.getDataWatched(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+          .map { MetadataCache.Entry(payload: $0) }
       }
       return entry?.payload
     }

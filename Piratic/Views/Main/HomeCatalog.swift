@@ -4193,7 +4193,7 @@ class HomeCatalog {
     }
     let poster = images.url(.poster, tmdb: title.key, width: PersonFilmography.posterPixelWidth)?
       .absoluteString
-      ?? title.posterPath.map { "https://image.tmdb.org/t/p/w500\($0)" }
+      ?? TMDBImageURL.cardPoster(path: title.posterPath, proxyBase: images.baseURL)?.absoluteString
       ?? ""
     // Our rows bring every score the worker holds (piratic-watch src/rows.js).
     var scores = MediaScores(imdb: title.row?.ratings["imdb"]?.value, imdbVotes: title.row?.ratings["imdb"]?.votes,
