@@ -250,7 +250,7 @@ final class YouTubeEmbedViewController: UIViewController, WKScriptMessageHandler
     navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
       self?.finish()
     })
-    let leave = UIBarButtonItem(image: UIImage(systemName: "arrow.up.forward.app"), primaryAction: UIAction { [weak self] _ in
+    let leave = UIBarButtonItem(image: UIImage(systemName: "arrow.up.forward"), primaryAction: UIAction { [weak self] _ in
       self?.leaveForYouTube()
     })
     leave.accessibilityLabel = String(localized: "Open in YouTube")
