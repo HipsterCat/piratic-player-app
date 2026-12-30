@@ -331,7 +331,7 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     if let url = workerReviewsURL(filmId: filmId, page: 1) {
       worker = await getAndCache(urlString: url.absoluteString, type: ProxyReviewsPage.self)
       if let page = worker.flatMap(reviewsPage),
-         page.items.count >= min(page.total ?? 0, Self.reviewsPageSize) { return worker }
+         page.items.count >= min(page.total ?? .max, Self.reviewsPageSize) { return worker }
       guard !Task.isCancelled else { return nil }
     }
     let proxy = await getAndCache(urlString: urlString, type: ProxyReviewsPage.self)
