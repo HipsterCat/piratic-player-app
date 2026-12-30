@@ -47,7 +47,7 @@ class PlayerManager: ObservableObject {
   @Published var currentPlaybackTime: TimeInterval = 0
   @Published private(set) var sourceStatus: String?
   private(set) var externalOption: (player: ExternalPlayer, url: URL, source: String)?
-  /// Why the viewer's own server's stream failed, while `playbackState` is that failure.
+  /// Why the viewer's own server's stream (or a Lampac source's) failed, while `playbackState` is that failure.
   private(set) var serverFailure: ServerPlayFailure?
   @Published private(set) var playbackState: PlaybackState = .preparing
   /// The downloaded copy that would not open, while `playbackState` is the failure it
@@ -1381,7 +1381,7 @@ class PlayerManager: ObservableObject {
     }
     // The user must choose the handoff. A private proxy URL can carry a uid.
     if incompatible, ["http", "https"].contains(video.streamURL.scheme?.lowercased() ?? ""),
-       let player = ExternalPlayer.installed.first(where: { ["iina", "vlc", "infuse", "mpv"].contains($0.id) }) {
+       let player = ExternalPlayer.playingAnyStream.first {
       externalOption = (player, video.streamURL, name)
     }
     guard let fallback = video.fallback else {
@@ -1412,9 +1412,13 @@ class PlayerManager: ObservableObject {
   }
 
   private func finishLampacFailure(_ reason: String) {
-    guard let option = externalOption else { fail(reason); return }
-    let handoff = String(format: String(localized: "Lampac_Handoff"), option.player.name, option.source)
-    fail(reason + "\n\n" + handoff)
+    // Kept as a failure with its stream, so a list that waits on its row can offer the other
+    // players too: the words alone left «Выберите версию» with no button.
+    if let option = externalOption {
+      serverFailure = ServerPlayFailure(source: option.source, reason: .sourceStream(reason),
+                                        file: .init(url: option.url, format: ""))
+    }
+    fail(reason)
   }
 
   /// A YouTube master is signed for the address that resolved it and for a few hours: after

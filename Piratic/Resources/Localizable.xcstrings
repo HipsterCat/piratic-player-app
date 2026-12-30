@@ -17079,13 +17079,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you open this in %@, it will receive the stream link from %@. The link may include your Lampac access key."
+            "value" : "Another player will receive the stream link from %@. The link may include your Lampac access key."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "При открытии в %@ приложение получит ссылку на поток от %@. Ссылка может содержать ключ доступа к Lampac."
+            "value" : "Другой плеер получит ссылку на поток от %@. Ссылка может содержать ключ доступа к Lampac."
           }
         }
       }
