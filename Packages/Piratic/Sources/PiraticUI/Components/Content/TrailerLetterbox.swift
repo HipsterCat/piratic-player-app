@@ -203,7 +203,7 @@ final class TrailerLetterboxDetector {
     ])
     output.suppressesPlayerRendering = false
     pendingOutput = output
-    Self.outputQueue.async {
+    Self.outputQueue.async { [weak self] in
       newItem.add(output)
       DispatchQueue.main.async { [weak self] in
         // Another item came, or the player went, while it was being added.
