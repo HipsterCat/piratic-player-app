@@ -103,6 +103,11 @@ has no WebKit and still opens the YouTube app.
   at all, closes it and opens YouTube. A slow line only keeps the spinner turning (36 s to
   the first frame on Sasha's Mac, 2026-12-30): there is no deadline, the viewer closes it or
   presses «Открыть в YouTube». It closes itself when the video ends.
+- `onError` 150 is also YouTube's bot check («Войдите в аккаунт, чтобы подтвердить, что вы не
+  бот»), told apart from an uploader's ban only by the text inside the player. On Sasha's Mac
+  it refused every «Матрица» trailer tried (2026-12-30) though the worker calls them
+  embeddable. The app does not load the video again: that only repeats the check. YouTube
+  opens, where the viewer may be signed in.
 - YouTube's rules (Required Minimum Functionality, read 2026-12-30): nothing may be drawn in
   front of the player and its controls may not be replaced, so the controls are YouTube's
   own, chapters on its timeline included. A Telegram-like bar of ours over the player is
