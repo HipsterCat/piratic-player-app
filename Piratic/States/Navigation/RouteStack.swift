@@ -65,6 +65,13 @@ struct RouteStack<Content: View>: View {
 #endif
     }
     .reportsGridViewport()
+#if os(iOS)
+    // The tab bar's tint goes white while a title page's picture is under it
+    // (`TabBarTintOverPicture`), and a bar button draws its glyph in the tint: the
+    // Settings gear on «Подписки» was white on white glass (Sasha, 2026-12-30). Every
+    // tab's pages keep the monochrome tint; the white is the tab bar's alone.
+    .keepsMonochromeTint()
+#endif
 #if os(macOS)
     // Made anew when the split view emptied it on a switch of places (`arrivingTab`).
     .id(navigationState.refusedPops)
