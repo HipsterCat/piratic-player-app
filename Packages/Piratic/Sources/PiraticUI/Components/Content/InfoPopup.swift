@@ -816,18 +816,92 @@ public struct InfoPopupView<Content: View>: View {
   }
 }
 
-public extension View {
-  /// Text a viewer can select and copy: any part of it on the Mac and iOS 27, the whole
-  /// text from a menu on iOS 26. tvOS has no text selection.
-  @ViewBuilder
-  func selectableText() -> some View {
-#if os(tvOS)
-    self
+/// Plain text a viewer can select a part of and copy; tvOS, which has no selection, shows it
+/// as it is. Laid out as `Text` with `fixedSize(horizontal: false, vertical: true)`.
+///
+/// iPhone and iPad draw it in a `UITextView`: `textSelection(.enabled)` selects a range only
+/// from iOS 27 and only in an app linked with its SDK, and TestFlight is built with Xcode 26,
+/// where a long press offers the whole text (checked on iOS 27.3, 2026-12-30). Once
+/// TestFlight is built with Xcode 27 the `Text` branch does for iOS too.
+public struct SelectableText: View {
+  let text: String
+  let font: Font
+  let color: Color
+
+  public init(_ text: String, font: Font, color: Color) {
+    self.text = text
+    self.font = font
+    self.color = color
+  }
+
+  public var body: some View {
+#if os(iOS)
+    SelectableTextView(text: text, font: font, color: color)
 #else
-    textSelection(.enabled)
+    let label = Text(verbatim: text)
+      .font(font)
+      .foregroundStyle(color)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
+#if os(tvOS)
+    label
+#else
+    label.textSelection(.enabled)
+#endif
 #endif
   }
 }
+
+#if os(iOS)
+private struct SelectableTextView: UIViewRepresentable {
+  let text: String
+  let font: Font
+  let color: Color
+
+  func makeUIView(context: Context) -> UITextView {
+    let view = UITextView()
+    view.isEditable = false
+    view.isSelectable = true
+    view.isScrollEnabled = false
+    view.backgroundColor = .clear
+    view.textContainerInset = .zero
+    view.textContainer.lineFragmentPadding = 0
+    view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    return view
+  }
+
+  func updateUIView(_ view: UITextView, context: Context) {
+    // `Text`'s own line breaking: hyphens, no short word left alone at a line's end.
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakStrategy = .standard
+    paragraph.usesDefaultHyphenation = true
+    // The resolved font follows Dynamic Type through the context.
+    let resolved = font.resolve(in: context.environment.fontResolutionContext).ctFont as UIFont
+    let string = NSAttributedString(string: text, attributes: [
+      .font: resolved,
+      .foregroundColor: UIColor(color),
+      .paragraphStyle: paragraph,
+    ])
+    // Only when it differs: setting the text drops the viewer's selection, and the popup
+    // is redrawn as the title's metadata lands.
+    guard context.coordinator.shown != string else { return }
+    context.coordinator.shown = string
+    view.attributedText = string
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+    let width = proposal.width ?? .greatestFiniteMagnitude
+    let fitting = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+    return CGSize(width: width.isFinite && proposal.width != nil ? width : fitting.width, height: fitting.height)
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  final class Coordinator {
+    var shown: NSAttributedString?
+  }
+}
+#endif
 
 /// A headed block inside the popup — «Информация» under a synopsis. `accessory` sits on
 /// the heading's line after it: the quality marks beside «Видео».

@@ -7160,11 +7160,7 @@ struct MediaItemPlotView: View {
   }
 
   private var expandedPlot: some View {
-    Text(popupPlot)
-      .font(InfoPopupMetrics.bodyFont)
-      .foregroundStyle(Color.Piratic.subtitle)
-      .multilineTextAlignment(.leading)
-      .selectableText()
+    SelectableText(popupPlot, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.subtitle)
   }
 
   /// The lead in semibold, then the plot — one run of text, so the lead flows into the
@@ -7566,18 +7562,11 @@ struct InfoPopupHeading: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: title)
-        .font(InfoPopupMetrics.headingFont)
-        .foregroundStyle(Color.Piratic.text)
-        .fixedSize(horizontal: false, vertical: true)
+      SelectableText(title, font: InfoPopupMetrics.headingFont, color: Color.Piratic.text)
       if let subtitle {
-        Text(verbatim: subtitle)
-          .font(InfoPopupMetrics.subtitleFont)
-          .foregroundStyle(Color.Piratic.subtitle)
-          .fixedSize(horizontal: false, vertical: true)
+        SelectableText(subtitle, font: InfoPopupMetrics.subtitleFont, color: Color.Piratic.subtitle)
       }
     }
-    .selectableText()
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -7589,11 +7578,7 @@ struct InfoPopupDescription: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(verbatim: text)
-        .font(InfoPopupMetrics.bodyFont)
-        .foregroundStyle(Color.Piratic.text)
-        .fixedSize(horizontal: false, vertical: true)
-        .selectableText()
+      SelectableText(text, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.text)
       if let source {
         Text(verbatim: String(format: "MediaItem_DescriptionSource".localized, source))
           .font(InfoPopupMetrics.captionFont)
