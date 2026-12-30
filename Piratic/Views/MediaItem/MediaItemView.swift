@@ -2010,6 +2010,7 @@ struct MediaItemView: View {
 #if !os(tvOS)
   @ViewBuilder
   private var contentSections: some View {
+    VersionsArrival(hasVersions: !itemModel.hero.mediaItem.playbackVariants.isEmpty) { showsVersions in
     VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
       if let seasons = seasonsForDisplay, !seasons.isEmpty {
         seasonsRail(seasons)
@@ -2023,9 +2024,10 @@ struct MediaItemView: View {
       // versions, trailers and videos, ratings), so for a film they are the first row under
       // the hero — "what can I play right now" is the cheapest thing to reach on a remote.
       // Empty for everything with one video, which is almost every film.
-      if !itemModel.hero.mediaItem.playbackVariants.isEmpty {
+      if showsVersions {
         versionsRail
           .modifier(VersionsScrollAnchor(phase: itemModel.heroPhase, id: Self.versionsAnchor))
+          .transition(.opacity)
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
@@ -2048,6 +2050,7 @@ struct MediaItemView: View {
         .onAppear { itemModel.videosRowsAppeared() }
     }
     .modifier(VideosPlaceClosing(place: videosPlace))
+    }
   }
 #endif
 
@@ -3642,6 +3645,32 @@ private struct VideosPlaceClosing: ViewModifier {
 
   func body(content: Content) -> some View {
     content.animation(place == .absent && !reduceMotion ? .smooth(duration: 0.35) : nil, value: place)
+  }
+}
+
+/// A film's versions are known only from Кинопаб's details, and stand above the videos: the
+/// rows already drawn make room for them in one motion instead of jumping down. In an update of
+/// its own: the details are laid in with animations off, for the hero's words
+/// (`MediaItemModel`), and that held the rows as well.
+private struct VersionsArrival<Content: View>: View {
+  private let hasVersions: Bool
+  private let content: (Bool) -> Content
+  @State private var shown: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  init(hasVersions: Bool, @ViewBuilder content: @escaping (_ showsVersions: Bool) -> Content) {
+    self.hasVersions = hasVersions
+    self.content = content
+    _shown = State(initialValue: hasVersions)
+  }
+
+  var body: some View {
+    content(shown && hasVersions)
+      .onChange(of: hasVersions) { _, has in
+        var transaction = Transaction(animation: reduceMotion ? nil : .smooth(duration: 0.35))
+        transaction.disablesAnimations = false
+        withTransaction(transaction) { shown = has }
+      }
   }
 }
 
