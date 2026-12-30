@@ -2107,8 +2107,12 @@ struct MediaItemHeroView: View {
       .frame(maxWidth: .infinity)
       .onGeometryChange(for: CGSize.self, of: \.size) { heroBandSize = $0 }
       .background(alignment: .top) {
+        // As far as the sharp picture goes: under it, beside the buttons, a near miss of
+        // Play opened the stills.
         pictureTap(height: CompactHeroPicture.fromTopPictureHeight(
-          width: heroBandSize.width, topBleed: phase.topChromeInset, stillHeight: phoneStillHeight))
+          width: heroBandSize.width, topBleed: phase.topChromeInset,
+          stillHeight: CompactHeroStill.height(width: heroBandSize.width, topBleed: phase.topChromeInset,
+                                               wider: FeatureFlags.phoneHeroWiderPicture)))
       }
       .background(alignment: .top) {
         // On the picture only: on the whole hero it crossfaded the details landing too —
@@ -2860,6 +2864,7 @@ struct MediaItemHeroView: View {
                               measureCaptionArt()
                             })
           .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          .galleryBackdropAway(in: pictureGallery)
           .galleryBackdropSource(in: pictureGallery)
           .id(localCacheEpoch)
           .onChange(of: decode, initial: true) { _, decode in TitleHeroDecode.size = decode }

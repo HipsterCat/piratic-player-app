@@ -112,6 +112,8 @@ public extension View {
   func galleryBackdropAway(in namespace: Namespace.ID?) -> some View {
 #if os(iOS)
     modifier(GalleryBackdropAwayModifier(key: namespace.map { .init(namespace: $0, index: 0) }))
+#elseif os(macOS)
+    modifier(MacGalleryAwayModifier(key: namespace.map { .init(namespace: $0, index: 0) }))
 #else
     self
 #endif

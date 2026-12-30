@@ -48,6 +48,21 @@ struct MacGallerySource: NSViewRepresentable {
   }
 }
 
+/// The hero's picture whose copy is out (`galleryBackdropAway`), so it never shows twice.
+@MainActor @Observable
+final class MacGalleryAway {
+  static let shared = MacGalleryAway()
+  var key: MacGallerySource.Key?
+}
+
+struct MacGalleryAwayModifier: ViewModifier {
+  let key: MacGallerySource.Key?
+
+  func body(content: Content) -> some View {
+    content.opacity(key != nil && MacGalleryAway.shared.key == key ? 0 : 1)
+  }
+}
+
 @MainActor @Observable
 final class MacGallerySession {
   weak var sourceWindow: NSWindow?
@@ -140,6 +155,7 @@ struct MacGalleryPresenter: NSViewRepresentable {
 
     @MainActor func tearDown() {
       guard let window else { return }
+      MacGalleryAway.shared.key = nil
       let restore = window.isKeyWindow && NSApp.isActive
       window.orderOut(nil)
       if restore, let source = window.session.sourceWindow, source.isVisible { source.makeKey() }
@@ -212,6 +228,8 @@ struct MacGalleryStage<Controls: View>: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.displayScale) private var displayScale
   @State private var expanded = false
+  /// The copy of a hero's picture lies over it, in place, before it flies and once home.
+  @State private var covers = false
   @State private var target: (CGRect, CGFloat, Bool)?
   @State private var loaded: (URL, NSImage)?
   @State private var failed = false
@@ -269,8 +287,9 @@ struct MacGalleryStage<Controls: View>: View {
         .frame(width: rect.width, height: rect.height)
         .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : target?.1 ?? 0))
         .position(x: rect.midX, y: rect.midY)
-        // A hero's fades with the zoom: at once, it cut the page's words off.
-        .opacity(expanded || target?.2 == false ? 1 : 0)
+        // A hero's fades in before the zoom and out after it: at once, it cut the page's
+        // words off, and fading on the way it showed the picture twice.
+        .opacity(expanded || covers || target?.2 == false ? 1 : 0)
         controls()
           .opacity(expanded && session.visible ? 1 : 0)
           .allowsHitTesting(expanded && session.visible)
@@ -283,16 +302,26 @@ struct MacGalleryStage<Controls: View>: View {
       session.wake()
       Task { @MainActor in
         guard !session.closing else { return }
-        withAnimation(.easeOut(duration: 0.24)) { expanded = true }
+        guard target?.2 == true else { return expand() }
+        withAnimation(Self.wordsAnimation) { covers = true } completion: {
+          guard !session.closing else { return }
+          MacGalleryAway.shared.key = sourceKey
+          expand()
+        }
       }
     }
     .onChange(of: session.closing) { _, closing in
       guard closing else { return }
       target = destination
+      let landsOnHero = target?.2 == true
       withAnimation(.easeInOut(duration: 0.21)) {
         expanded = false
+        covers = landsOnHero
+        if !landsOnHero { MacGalleryAway.shared.key = nil }
       } completion: {
-        session.finish()
+        guard landsOnHero else { return session.finish() }
+        MacGalleryAway.shared.key = nil
+        withAnimation(Self.wordsAnimation) { covers = false } completion: { session.finish() }
       }
     }
     .task(id: item) {
@@ -306,6 +335,15 @@ struct MacGalleryStage<Controls: View>: View {
         if !Task.isCancelled { failed = true }
       }
     }
+  }
+
+  /// A page's words going under the picture and coming back, as on iPhone and iPad.
+  private static var wordsAnimation: Animation { .easeOut(duration: 0.12) }
+
+  private var sourceKey: MacGallerySource.Key? { sources.map { .init(namespace: $0, index: position) } }
+
+  private func expand() {
+    withAnimation(.easeOut(duration: 0.24)) { expanded = true }
   }
 
   // NSImage.size is in points and may reflect file DPI. Cap at one backing pixel
