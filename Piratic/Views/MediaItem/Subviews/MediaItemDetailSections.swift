@@ -9930,7 +9930,10 @@ private struct WatchOfferCard: View {
       // Over the corner, not beside the text: the words get the card's whole width (Sasha,
       // 2026-12-01: «место под иконку выделяет хотя она … влезает»).
       .overlay(alignment: .topTrailing) {
-        if offer.url != nil || inApp {
+        // A card that plays here has its play glyph and spinner whatever the service: Lampac's
+        // sources, Plex and Filmix have no page and are not on the in-app list, and showed
+        // nothing under the pointer (Sasha 2026-12-30).
+        if play != nil || offer.url != nil || inApp {
           // Opens the service's site: the footer links' arrow, where «Зрители» shows its
           // chevron and, like it, only under the pointer (Sasha, 2026-11-29). In our app: «›».
           // Held down on a touch screen it shows too (`CardPressStyle`, Sasha 2026-11-30).
