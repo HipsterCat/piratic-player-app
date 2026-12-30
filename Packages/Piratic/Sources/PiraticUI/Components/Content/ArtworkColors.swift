@@ -161,6 +161,10 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
 /// A full-bleed mesh in a picture's colours. `colors` changing animates in place under
 /// the caller's animation (a `MeshGradient`'s colours are animatable), so a new title's
 /// colours cross-fade without a second layer.
+///
+/// It takes touches as the picture it stands in for does: with hit testing off, a card whose
+/// poster was still loading had no menu under the finger, and holding it opened the title
+/// (iPad Home on a slow network, 2026-12-30). A page background turns hit testing off itself.
 public struct ArtworkColorMesh: View {
   public let colors: ArtworkColors
   /// The brightness ceiling (`ArtworkColors.backdrop`). The page background keeps it dark;
@@ -192,7 +196,6 @@ public struct ArtworkColorMesh: View {
       background: .black,
       smoothsColors: true
     )
-    .allowsHitTesting(false)
     .accessibilityHidden(true)
   }
 
@@ -409,6 +412,7 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
     ZStack {
       if let colors {
         ArtworkColorMesh(colors: colors)
+          .allowsHitTesting(false)
           .transition(.opacity)
       } else {
         fallback
