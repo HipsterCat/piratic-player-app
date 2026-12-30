@@ -512,7 +512,20 @@ final class LocalWatchProgressStore: Sendable {
     }
   }
 
+  /// Two threads may save at once (a card's removal, iCloud's), and the older list may land
+  /// last: written again until what was written is what is held. No lock around the write:
+  /// it runs observers.
   private func saveTombstones(_ tombstones: [Int: Date]) {
+    var written = tombstones
+    while true {
+      writeTombstones(written)
+      let current = state.withLock { $0.cleared }
+      guard current != written else { return }
+      written = current
+    }
+  }
+
+  private func writeTombstones(_ tombstones: [Int: Date]) {
     guard let tombstoneDefaults else { return }
     let oldest = Date().addingTimeInterval(-Self.tombstoneLifetime)
     let stored = tombstones.reduce(into: [String: Double]()) { result, pair in
