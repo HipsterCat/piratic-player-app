@@ -2196,14 +2196,16 @@ struct MediaItemHeroView: View {
     max((width * phoneWiderPictureShare).rounded() - topChromeInset, 0)
   }
 
-  /// 4:3 — three quarters of a 16:9 picture's width, where the tall window shows under
-  /// half. DEBUG `-PIRATICPhoneHeroPictureShare 0.5625` tries another (9:16 is all of it).
+  /// A square (Sasha, 2026-12-30, of four tried: «квадрат вроде норм»): 56% of a 16:9
+  /// picture's width where the tall window shows 46%, and sharp down to the title. 4:3
+  /// left a blurred gap over a short title, the whole 16:9 a wide empty band.
+  /// DEBUG `-PIRATICPhoneHeroPictureShare 0.75` tries another.
   static var phoneWiderPictureShare: CGFloat {
 #if DEBUG
     let asked = UserDefaults.standard.double(forKey: "PIRATICPhoneHeroPictureShare")
     if asked > 0 { return asked }
 #endif
-    return 0.75
+    return 1
   }
 
   /// The phone's picture: sharp from the top edge for `still` (of the width it is laid
