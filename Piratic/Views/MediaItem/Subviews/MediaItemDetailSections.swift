@@ -7162,6 +7162,7 @@ struct MediaItemPlotView: View {
       .font(InfoPopupMetrics.bodyFont)
       .foregroundStyle(Color.Piratic.subtitle)
       .multilineTextAlignment(.leading)
+      .selectableText()
   }
 
   /// The lead in semibold, then the plot — one run of text, so the lead flows into the
@@ -7574,6 +7575,7 @@ struct InfoPopupHeading: View {
           .fixedSize(horizontal: false, vertical: true)
       }
     }
+    .selectableText()
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
@@ -7589,6 +7591,7 @@ struct InfoPopupDescription: View {
         .font(InfoPopupMetrics.bodyFont)
         .foregroundStyle(Color.Piratic.text)
         .fixedSize(horizontal: false, vertical: true)
+        .selectableText()
       if let source {
         Text(verbatim: String(format: "MediaItem_DescriptionSource".localized, source))
           .font(InfoPopupMetrics.captionFont)

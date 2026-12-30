@@ -765,6 +765,19 @@ public struct InfoPopupView<Content: View>: View {
   }
 }
 
+public extension View {
+  /// Text a viewer can select and copy: any part of it on the Mac and iOS 27, the whole
+  /// text from a menu on iOS 26. tvOS has no text selection.
+  @ViewBuilder
+  func selectableText() -> some View {
+#if os(tvOS)
+    self
+#else
+    textSelection(.enabled)
+#endif
+  }
+}
+
 /// A headed block inside the popup — «Информация» under a synopsis. `accessory` sits on
 /// the heading's line after it: the quality marks beside «Видео».
 public struct InfoPopupSection<Content: View, Accessory: View>: View {
