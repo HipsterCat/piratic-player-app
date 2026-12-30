@@ -60,11 +60,13 @@ public extension View {
                                windowTitle: windowTitle))
   }
 
-  /// Nothing under the window toolbar: its glass and title float over the page as it is.
-  /// No strip of the system's with a line below, and no blur or fade of our own there
-  /// (Sasha, 2026-12-30). A page that sets its title itself calls this.
-  func macBareToolbar() -> some View {
-    toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+  /// A solid fill of the page's own colour under the window toolbar, so its title and buttons
+  /// read over whatever scrolls beneath: no blur, nothing showing through (Sasha, 2026-12-30).
+  /// A page that sets its title itself calls this.
+  /// `isBare`: a picture runs up to the top edge, and nothing stands under the toolbar.
+  func macSolidToolbar(isBare: Bool = false, fill: Color = Color.Piratic.background) -> some View {
+    toolbarBackground(fill, for: .windowToolbar)
+      .toolbarBackgroundVisibility(isBare ? .hidden : .visible, for: .windowToolbar)
   }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
@@ -164,8 +166,7 @@ private struct MacLargePageTitle: ViewModifier {
         let away = travel.height > 0 && travelled >= travel.height
         if away != isScrolledAway { isScrolledAway = away }
       }
-      // The page runs up under the toolbar, as the TV app's.
-      .macBareToolbar()
+      .macSolidToolbar(isBare: enabled || overPicture)
       // Switched off, the toolbar names every page — a person's page too — except over
       // the Home picture.
       .navigationTitle(overPicture

@@ -483,7 +483,7 @@ struct ScrolledTitleBar: ViewModifier {
       // Window › keeps the page's name while the bar has none.
       .preference(key: MacWindowMenuTitleKey.self, value: title)
       .scrollEdgeEffectStyle(.soft, for: .top)
-      .macBareToolbar()
+      .macSolidToolbar()
 #else
     content
       .navigationTitle(title)

@@ -162,7 +162,7 @@ struct MediaItemCastAndCrewPage: View {
                          title: payload.item.displayTitle,
                          onPick: { selectedID = $0 })
 #if os(macOS)
-      .macBareToolbar()
+      .macSolidToolbar()
 #endif
     } else if let entry = selectedEntry {
       PersonItemsView.make(person: entry.person,
