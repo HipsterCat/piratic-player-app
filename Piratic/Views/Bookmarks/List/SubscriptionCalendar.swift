@@ -41,8 +41,9 @@ final class SubscriptionCalendar {
         Task { await self.refreshLocalFollows() }
       }
     }
-    center.addObserver(forName: .localWatchProgressDidChange, object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.countLocalEpisodes() }
+    // Posted from any thread: with `queue: .main` the poster would wait for the main thread.
+    center.addObserver(forName: .localWatchProgressDidChange, object: nil, queue: nil) { [weak self] _ in
+      Task { @MainActor in self?.countLocalEpisodes() }
     }
     followMarks()
   }
