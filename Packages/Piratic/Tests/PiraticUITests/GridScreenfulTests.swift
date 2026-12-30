@@ -62,7 +62,8 @@ struct GridScreenfulTests {
     viewport.report(.zero, typeSize: .large)
     #expect(await viewport.pageSize() == GridScreenful.unmeasuredPage)
     viewport.report(CGSize(width: 740, height: 960), typeSize: .large)
-    #expect(await viewport.pageSize() >= 30)
+    // Four rows with the settings' captions and two gutters between them, and one below.
+    #expect(await viewport.pageSize() >= 25)
     // 7 rows of a list, but never fewer than a dozen.
     #expect(await viewport.pageSize(for: .list) == GridScreenful.smallestPage)
   }
