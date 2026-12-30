@@ -1407,6 +1407,8 @@ struct MediaItemView: View {
         let season = probe.episode?.season, episode = probe.episode?.episode
         itemModel.resolver.probeServers(season: season, episode: episode)
         itemModel.resolver.probeAddons(season: season, episode: episode)
+        itemModel.resolver.probeSoap4me()
+        itemModel.resolver.probeSoap4meFilm()
         itemModel.loadKinoPubCopy()
         // A film's are asked as they come in (`probeLampacFilm`).
         if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
@@ -2862,7 +2864,9 @@ struct MediaItemView: View {
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
                                 servers: itemModel.resolver.serverTitles,
                                 modules: itemModel.resolver.lampacBalancers.map(\.id),
-                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue))
+                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue),
+                                soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil,
+                                soap4meFilm: (itemModel.playback.watchOffers ?? []).contains { itemModel.resolver.playsSoap4meInApp($0) })
   }
 
   private struct WhereToWatchRowProbe: Hashable {
@@ -2871,6 +2875,10 @@ struct MediaItemView: View {
     let servers: [MediaServerTitle]
     let modules: [String]
     let addons: [String]
+    /// soap4.me's series, where this device plays from it.
+    let soap4me: Int?
+    /// Its film plays here: the services' first answer can come without it.
+    let soap4meFilm: Bool
   }
 #endif
 
