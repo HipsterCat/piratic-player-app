@@ -896,7 +896,7 @@ public final class TMDBSource: MetadataSource, Sendable {
       meta.backdrops = images.backdropsForGallery().compactMap { entry in
         guard let url = imageURL(path: entry.filePath, size: Self.galleryBackdropSize) else { return nil }
         return StillImage(url: url, previewURL: imageURL(path: entry.filePath, size: .posterW780),
-                          source: StillImage.tmdb, aspect: entry.aspectRatio)
+                          source: StillImage.tmdb, aspect: entry.aspectRatio, originalWidth: entry.width)
       }
     }
 

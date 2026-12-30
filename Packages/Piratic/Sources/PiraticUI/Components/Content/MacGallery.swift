@@ -254,13 +254,16 @@ struct MacGalleryStage<Controls: View>: View {
       let full = original
       let image = full ?? preview
       // A resized cache entry can have the original URL. Only the full decode
-      // tells us the pixel limit. A preview supplies just the aspect ratio.
+      // or the source's own word for its width tells us the pixel limit. A preview
+      // supplies just the aspect ratio.
       let aspect = image.map { nativeSize($0) } ?? bounds.size
       // Leave room for the 80 pt strip and its bottom inset without shifting the photo.
       let clearance: CGFloat = proxy.size.width < 880 ? 80 : 32
       let available = bounds.insetBy(dx: 0, dy: min(clearance, bounds.height / 4))
       let fitted = AVMakeRect(aspectRatio: aspect, insideRect: available)
-      let size = full == nil || fitted.width < aspect.width ? fitted.size : aspect
+      let limit = full == nil ? item.originalWidth.map { CGFloat($0) / displayScale } : aspect.width
+      let shrink = min(1, (limit ?? fitted.width) / max(1, fitted.width))
+      let size = CGSize(width: fitted.width * shrink, height: fitted.height * shrink)
       let small = target?.0 ?? bounds
       let scale = max(small.width / max(1, size.width), small.height / max(1, size.height))
       let rect = expanded ? bounds : small

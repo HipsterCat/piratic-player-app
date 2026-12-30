@@ -153,6 +153,17 @@ final class ArtworkKeptCopyTests: XCTestCase {
     XCTAssertEqual(Artwork.keptCopies.value(for: url)?.file, "ru")
   }
 
+  /// Its picture on disk, its note lost: the check says which file it is.
+  func testACopyWithNoNoteIsAskedAboutToo() async throws {
+    let url = try poster(freshID(), "w=410&lang=ru")
+    cache.storeData(Data("cover".utf8), for: try XCTUnwrap(WorkerArtwork.cacheID(for: url)))
+    XCTAssertNil(Artwork.keptCopies.value(for: url))
+    AnswerURLProtocol.answer(body: Data("cover".utf8), file: "abc")
+    await Artwork.checkKeptCopy(at: url, session: session, cache: cache)
+    XCTAssertEqual(Artwork.keptCopies.value(for: url)?.file, "abc")
+    XCTAssertEqual(Artwork.keptCopies.value(for: url)?.day, WorkerArtwork.day())
+  }
+
   func testAFailedCheckKeepsTheCopy() async throws {
     let url = try poster(freshID(), "w=410&lang=ru")
     try keep(Data("cover".utf8), file: "abc", at: url)

@@ -30,6 +30,9 @@ public struct GalleryImage: Identifiable, Hashable, Sendable {
   public let previewURL: URL?
   /// Width over height, where it is known before the picture is.
   public var aspect: CGFloat?
+  /// The original's width in pixels, where it is known before the picture is: the Mac's
+  /// viewer shows the preview at the size the original will have.
+  public var originalWidth: Int?
   var thumbnail: URL { previewURL ?? url }
 
   static func prefetch(_ images: [Self], around current: Int) {
@@ -41,10 +44,11 @@ public struct GalleryImage: Identifiable, Hashable, Sendable {
 
   public var id: URL { url }
 
-  public init(url: URL, previewURL: URL? = nil, aspect: CGFloat? = nil) {
+  public init(url: URL, previewURL: URL? = nil, aspect: CGFloat? = nil, originalWidth: Int? = nil) {
     self.url = url
     self.previewURL = previewURL
     self.aspect = aspect
+    self.originalWidth = originalWidth
   }
 }
 

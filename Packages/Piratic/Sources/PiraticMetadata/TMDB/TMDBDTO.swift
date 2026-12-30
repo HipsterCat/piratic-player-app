@@ -430,12 +430,15 @@ struct TMDBImageEntry: Codable, Sendable {
   let voteAverage: Double?
   /// Width over height.
   var aspectRatio: Double?
+  /// The original's width in pixels.
+  var width: Int?
 
   enum CodingKeys: String, CodingKey {
     case filePath = "file_path"
     case iso6391 = "iso_639_1"
     case voteAverage = "vote_average"
     case aspectRatio = "aspect_ratio"
+    case width
   }
 }
 
