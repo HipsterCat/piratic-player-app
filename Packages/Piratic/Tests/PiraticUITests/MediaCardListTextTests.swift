@@ -22,7 +22,7 @@ final class MediaCardListTextTests: XCTestCase {
     return card
   }
 
-  func testAFinishedSeriesSaysItsDaysCountriesAndLength() throws {
+  func testAFinishedSeriesSaysItsYearsCountriesAndLength() throws {
     let card = series {
       $0.releaseDate = day(2013, 3, 3)
       $0.endYear = 2020
@@ -32,7 +32,7 @@ final class MediaCardListTextTests: XCTestCase {
       $0.russianAge = 18
     }
     let facts = try XCTUnwrap(MediaCardListText(card, language: .ru).facts)
-    XCTAssertTrue(facts.hasPrefix("3 марта 2013 – 2020\u{00A0}· Канада, Ирландия\u{00A0}· "), facts)
+    XCTAssertTrue(facts.hasPrefix("2013–2020\u{00A0}· Канада, Ирландия\u{00A0}· "), facts)
     XCTAssertTrue(facts.hasSuffix("6\u{00A0}сезонов, 89\u{00A0}серий\u{00A0}· 18+"), facts)
     for genre in card.genres {
       XCTAssertTrue(facts.contains(card.genreWord(genre, language: .ru)), facts)
