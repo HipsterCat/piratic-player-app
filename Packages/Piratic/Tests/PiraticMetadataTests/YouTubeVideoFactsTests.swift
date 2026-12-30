@@ -38,6 +38,19 @@ final class YouTubeVideoFactsTests: XCTestCase {
     XCTAssertEqual(answer.verdicts["livelivelive"], .video(YouTubeVideoFacts()))
   }
 
+  func testReadsWhetherTheVideoPlaysOutsideYouTube() throws {
+    let json = #"{"configured":true,"videos":{"open":{"seconds":60,"embeddable":true,"age_restricted":false},"closed":{"seconds":60,"embeddable":false,"age_restricted":false},"adult":{"seconds":60,"embeddable":true,"age_restricted":true},"unsaid":{"seconds":60,"embeddable":null}}}"#
+    let answer = try XCTUnwrap(YouTubeVideoFactsStore.answer(from: Data(json.utf8)))
+    func plays(_ id: String) -> Bool? {
+      guard case .video(let facts)? = answer.verdicts[id] else { return nil }
+      return facts.playsEmbedded
+    }
+    XCTAssertEqual(plays("open"), true)
+    XCTAssertEqual(plays("closed"), false)
+    XCTAssertEqual(plays("adult"), false)
+    XCTAssertEqual(plays("unsaid"), true)
+  }
+
   func testWorkerWithoutTheKeyAnswersNothing() throws {
     let answer = try XCTUnwrap(YouTubeVideoFactsStore.answer(from: Data(#"{"configured":false,"videos":{},"reason":"no_key"}"#.utf8)))
     XCTAssertFalse(answer.configured)

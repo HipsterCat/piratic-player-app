@@ -6485,7 +6485,7 @@ struct TrailersRailView: View {
                                 streamURL: stream, userAgent: nil, sourceKey: video.key,
                                 isHLS: video.isHLS, pageURL: video.webURL))
     }
-    guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return open(video) }
+    guard FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube else { return openWithoutStream(video) }
     guard resolvingKey != video.key else { return }
     resolveTask?.cancel()
     resolvingKey = video.key
@@ -6493,7 +6493,7 @@ struct TrailersRailView: View {
       defer { if resolvingKey == video.key { resolvingKey = nil } }
       let stream = await Self.resolve(video.key, within: Self.resolveDeadline)
       guard !Task.isCancelled else { return }
-      guard let stream else { return open(video) }
+      guard let stream else { return openWithoutStream(video) }
       play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                          name: video.name, streamURL: stream.masterURL,
                          userAgent: stream.userAgent, sourceKey: video.key,
@@ -6535,6 +6535,17 @@ struct TrailersRailView: View {
   private func glyph(for video: TrailerRef) -> LandscapePlayGlyph {
     if resolvingKey == video.key { return .loading }
     return playsInApp(video) ? .play : .youtube
+  }
+
+  /// A video our player has no stream for: YouTube's embedded player inside the app on
+  /// iPhone, iPad and the Mac (`YouTubeEmbedPlayer`), YouTube's app on Apple TV.
+  private func openWithoutStream(_ video: TrailerRef) {
+#if os(tvOS)
+    open(video)
+#else
+    guard video.isYouTube else { return open(video) }
+    YouTubeEmbedPlayer.open(video, titleName: item.localizedTitle)
+#endif
   }
 
   private func open(_ video: TrailerRef) {
