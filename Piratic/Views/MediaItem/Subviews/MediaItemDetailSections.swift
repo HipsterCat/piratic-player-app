@@ -3435,7 +3435,7 @@ struct MediaItemPhotosSection: View {
   var body: some View {
     if !stills.isEmpty {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
-        MediaItemSectionHeader("Photos")
+        MediaItemSectionHeader("Stills")
         ScrollViewReader { proxy in
           ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: Self.spacing) {
@@ -3445,7 +3445,7 @@ struct MediaItemPhotosSection: View {
                   galleryIndex = index
                   galleryOpen = true
                 } label: {
-                  stillTile(url: still.previewURL ?? still.url)
+                  StillTile(still: still)
                 }
 #if os(tvOS)
                 .buttonStyle(.borderless)
@@ -3460,6 +3460,12 @@ struct MediaItemPhotosSection: View {
             .pageMarginPadding(fallback: MediaItemLayout.horizontalInset)
             .padding(.vertical, Self.focusPadding)
           }
+#if !os(tvOS)
+          // The row's height is known before any picture is. Left to the lazy stack, a row
+          // measured below the fold had no tiles yet and no height: the heading stood over
+          // an empty gap until the first picture arrived (Sasha, 2026-12-30).
+          .frame(height: Self.tileHeight + Self.focusPadding * 2)
+#endif
           .horizontalPagingArrows()
 #if !os(tvOS)
           // The picture the gallery is on stays in view, so it closes back into it.
@@ -3489,25 +3495,58 @@ struct MediaItemPhotosSection: View {
     }
   }
 
-  private func stillTile(url: URL?) -> some View {
-    CachedRemoteImage(
-      url: url,
-      contentMode: .fill,
-      placeholder: { Color.Piratic.selectionBackground },
-      failure: { Color.Piratic.selectionBackground }
-    )
-    .frame(width: Self.tileWidth, height: Self.tileWidth * 9 / 16)
-    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+  /// One still: the row's height, the picture's own width (Sasha, 2026-12-30). The width is
+  /// known before the picture where its source gives the size (TMDB) or it was decoded
+  /// before (`Artwork.aspect`); otherwise the tile waits as 16:9, which is what most stills
+  /// are, and takes the picture's proportions once as it arrives.
+  private struct StillTile: View {
+    let still: StillImage
+    @State private var learned: CGFloat?
+
+    private var url: URL { still.previewURL ?? still.url }
+
+    private var known: CGFloat? {
+      if let aspect = still.aspect { return CGFloat(aspect) }
+      if let learned { return learned }
+      if let remembered = Artwork.aspect(for: url) { return remembered }
+      return Artwork.cachedImage(for: url).flatMap { Artwork.noteAspect(of: $0, for: url) }
+    }
+
+    var body: some View {
+      let known = known
+      CachedRemoteImage(
+        url: url,
+        contentMode: .fill,
+        placeholder: { Color.Piratic.selectionBackground },
+        failure: { Color.Piratic.selectionBackground }
+      )
+      .frame(width: MediaItemPhotosSection.tileWidth(aspect: known), height: MediaItemPhotosSection.tileHeight)
+      .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      .task(id: url) {
+        guard known == nil else { return }
+        // The same request as the tile's own (`size: .zero`): one download, one decode.
+        guard let image = try? await Artwork.image(for: url),
+              let aspect = Artwork.noteAspect(of: image, for: url) else { return }
+        withAnimation(.easeOut(duration: 0.25)) { learned = aspect }
+      }
+    }
+  }
+
+  /// A tile's width for a picture `aspect` wide per unit of height. A panorama or a tall
+  /// scan is cropped to the limits instead of taking the row over.
+  static func tileWidth(aspect: CGFloat?) -> CGFloat {
+    let aspect = min(max(aspect ?? 16 / 9, 2 / 3), 2.4)
+    return (tileHeight * aspect).rounded()
   }
 
 #if os(tvOS)
   static let spacing: CGFloat = 24
   static let focusPadding: CGFloat = 24
-  static let tileWidth: CGFloat = 320
+  static let tileHeight: CGFloat = 180
 #else
   static let spacing: CGFloat = 12
   static let focusPadding: CGFloat = MediaItemLayout.railPadding
-  static let tileWidth: CGFloat = 200
+  static let tileHeight: CGFloat = 112.5
 #endif
 }
 
