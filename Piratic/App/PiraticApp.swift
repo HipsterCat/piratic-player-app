@@ -644,6 +644,7 @@ struct PiraticApp: App {
         }
       }
 #endif
+      .onChange(of: authState.usesKinopub, initial: true) { _, uses in KinoPubTwinPage.setAsksAhead(uses) }
       // Register a readable device identity + advertise HEVC/4K/HDR once per device
       // record, so the kino.pub Devices list isn't "unknown / unknown" and streams match
       // what AVPlayer can open. Launches and extra windows send nothing (see

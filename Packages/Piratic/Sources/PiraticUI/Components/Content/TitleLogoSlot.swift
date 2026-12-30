@@ -35,6 +35,7 @@ public struct TitleLogoSlot<Title: View>: View {
 
   @StateObject private var session: TitleLogoSession
   @Environment(\.displayScale) private var displayScale
+  @Environment(\.titleNameGrace) private var nameGrace
 
   public init(
     resolution: TitleLogoResolution,
@@ -134,7 +135,7 @@ public struct TitleLogoSlot<Title: View>: View {
     }
     .onAppear {
       session.setResolution(resolution)
-      if namesSoon { session.showName(after: TitleLogoSession.nameGrace) }
+      if namesSoon { session.showName(after: nameGrace) }
       onMarkChange?(mark)
       publishDeliveredLanguage()
     }
@@ -344,4 +345,10 @@ private struct TitleMarkReveal: ViewModifier {
       content
     }
   }
+}
+
+public extension EnvironmentValues {
+  /// How long the title's name still waits for the logo. Less on a page that takes over from
+  /// one drawn for the same title a moment ago: the name must not go and come back.
+  @Entry var titleNameGrace: Duration = TitleLogoSession.nameGrace
 }

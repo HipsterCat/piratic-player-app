@@ -258,6 +258,18 @@ public enum Artwork {
     return !info.isLowPowerModeEnabled && info.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
   }
 
+  /// The colours of the picture at `url` without waiting for anybody: the ones known, else
+  /// measured here from the copy a card has already drawn. A file from the disk cache brings
+  /// no header, and the page opened from such a card waited for the worker's answer with a
+  /// blurred poster up (Sasha, 2026-12-30).
+  public static func colorsOnHand(for url: URL) -> ArtworkColors? {
+    if let known = colors(for: url) { return known }
+    guard let image = anyCachedImage(for: url), let bitmap = ArtworkLuminance.cgImage(of: image),
+          let measured = ArtworkColors(measuring: bitmap) else { return nil }
+    colorsByRequestURL.set(measured, for: url)
+    return measured
+  }
+
   /// Catalogue colours for the picture at `url`, available before the image downloads.
   /// A known palette from the image response takes precedence.
   public static func noteMetadataColors(_ raw: String?, for url: URL?) {

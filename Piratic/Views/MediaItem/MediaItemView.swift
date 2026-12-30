@@ -740,7 +740,7 @@ struct MediaItemView: View {
       .task {
         // A model kept for this route (`MediaItemModelCache`) is already loaded: the page
         // comes back as it was instead of fetching again from nothing.
-        guard !itemModel.hero.itemLoaded else { return }
+        guard !itemModel.hero.itemLoaded, !itemModel.isHeld else { return }
         itemModel.fetchData()
       }
       // Back from the player: the page never unmounted, so repaint the rail and the hero
@@ -1291,6 +1291,7 @@ struct MediaItemView: View {
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
                             openingPosterURL: itemModel.openingPosterURL,
+                            openingColors: itemModel.openingColors,
                             opensFromList: itemModel.opensFromList,
                             logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage && !itemModel.opensFromList,
                             bannerItemID: bannerItemID,
@@ -2241,7 +2242,8 @@ struct MediaItemView: View {
     if let poster, !urls.contains(poster) {
       urls.append(poster)
     }
-    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: cardPictureColors)
+    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster,
+                                    cardColors: cardPictureColors ?? itemModel.openingColors)
 #if os(macOS)
       .ignoresSafeArea(edges: .top)
 #else
@@ -3137,21 +3139,22 @@ struct MediaItemPosterWash: View {
   /// a dim over a poster still loading, or one that failed, was a flat grey band with
   /// white text on the light page (2026-11-09).
   var onOutcome: ((Bool) -> Void)? = nil
-  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh
-  /// over its blur, not the poster itself (Sasha, 2026-12-04: «цвета постера а не постер
-  /// сам»). The blur stays under it until the colours are known.
+  /// The colours the page opened with, for a poster not here yet.
+  var seed: ArtworkColors? = nil
+  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh,
+  /// not the poster itself (Sasha, 2026-12-04: «цвета постера а не постер сам»), and no blur
+  /// drawn under it, not even until the colours are known (Sasha, 2026-12-30).
   @AppStorage(ArtworkColorBackdropPreference.storageKey)
   private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
-    blurredPoster
-      .overlay {
-        if colorBackdrop, let url {
-          ArtworkColorBackdrop(urls: [url]) { Color.clear }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-      }
+    if colorBackdrop {
+      ArtworkColorBackdrop(urls: [url].compactMap(\.self), seed: seed, onOutcome: onOutcome) { Color.clear }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    } else {
+      blurredPoster
+    }
   }
 
   private var blurredPoster: some View {
@@ -3198,13 +3201,13 @@ struct MediaItemBlurredBackdrop: View {
   var cardColors: ArtworkColors? = nil
   @Environment(\.colorSchemeContrast) private var contrast
   /// Settings › Appearance: the picture's colour mesh instead of the blur
-  /// (`ArtworkColorBackdropPreference`); the blur stays until the colours are known.
+  /// (`ArtworkColorBackdropPreference`); plain black until the colours are known, never the blur.
   @AppStorage(ArtworkColorBackdropPreference.storageKey)
   private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
     if colorBackdrop {
-      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls, seed: cardColors) { blurred }
+      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls, seed: cardColors) { Color.black }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     } else {
