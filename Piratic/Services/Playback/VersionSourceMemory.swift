@@ -122,7 +122,7 @@ enum SourceOrder {
 /// device sends only its own picks, under its own iCloud key, and reads everyone else's; for
 /// a title the latest pick wins, wherever it was made. The switch is the one in Settings.
 final class VersionSourceStore: Sendable {
-  static let shared = VersionSourceStore(cloud: .default)
+  static let shared = VersionSourceStore(cloud: .shared)
 
   struct Pick: Codable, Equatable, Sendable {
     var value: String
@@ -151,11 +151,12 @@ final class VersionSourceStore: Sendable {
   }
 
   private let suite: DefaultsSuite
-  nonisolated(unsafe) private let cloud: NSUbiquitousKeyValueStore?
+  private let cloud: CloudKeyValueStore?
+  private let reader = Mutex<CloudKeyValueStore.Reader?>(nil)
   private let deviceID: String
   private let state: Mutex<State>
 
-  init(defaults suite: DefaultsSuite = .standard, cloud: NSUbiquitousKeyValueStore? = nil) {
+  init(defaults suite: DefaultsSuite = .standard, cloud: CloudKeyValueStore? = nil) {
     self.suite = suite
     self.cloud = cloud
     let defaults = suite.defaults
@@ -163,12 +164,19 @@ final class VersionSourceStore: Sendable {
     state = Mutex(State(own: Self.load(from: defaults),
                         cloudEnabled: cloud != nil && CloudDevice.isSyncEnabled(in: defaults)))
     guard let cloud else { return }
-    NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: nil
-    ) { [weak self] _ in
-      self?.reloadFromCloud()
-    }
-    reloadFromCloud()
+    let made = cloud.reader(.prefix(Self.cloudKeyPrefix),
+                            isOn: { [weak self] in self?.state.withLock { $0.cloudEnabled } ?? false },
+                            // Taken where it is read: a card pressed right after launch asks
+                            // for the source before the main thread gets to it.
+                            decode: { [weak self] in
+                              guard let self else { return }
+                              let others = Self.payloads(in: $0).filter { $0.key != self.deviceID }
+                              // Turned off while they were read.
+                              state.withLock { if $0.cloudEnabled, $0.others != others { $0.others = others } }
+                            },
+                            deliver: { _ in })
+    reader.withLock { $0 = made }
+    made.read()
     push()
   }
 
@@ -245,31 +253,31 @@ final class VersionSourceStore: Sendable {
       state.cloudEnabled = enabled
       if !enabled { state.others = [:] }
     }
-    reloadFromCloud()
+    reader.withLock { $0 }?.read()
     push()
   }
 
   /// Every device's picks as iCloud delivered them. Also what the tests hand in directly.
   func receive(_ payloads: [String: Picks]) {
     let others = payloads.filter { $0.key != deviceID }
-    state.withLock { $0.others = others }
+    state.withLock { if $0.others != others { $0.others = others } }
   }
 
-  private func reloadFromCloud() {
-    guard let cloud, state.withLock({ $0.cloudEnabled }) else { return }
+  private static func payloads(in values: [String: Any]) -> [String: Picks] {
     var payloads: [String: Picks] = [:]
-    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudKeyPrefix) {
+    for (key, value) in values {
       guard let data = value as? Data, let picks = try? JSONDecoder().decode(Picks.self, from: data) else { continue }
-      payloads[String(key.dropFirst(Self.cloudKeyPrefix.count))] = picks
+      payloads[String(key.dropFirst(cloudKeyPrefix.count))] = picks
     }
-    receive(payloads)
+    return payloads
   }
 
   private func push() {
-    guard let cloud else { return }
-    let own = state.withLock { $0.cloudEnabled ? $0.own : nil }
-    guard let own, own != Picks(), let data = try? JSONEncoder().encode(own) else { return }
-    cloud.set(data, forKey: Self.cloudKeyPrefix + deviceID)
+    cloud?.set(forKey: Self.cloudKeyPrefix + deviceID) { [weak self] in
+      let own = self?.state.withLock { $0.cloudEnabled ? $0.own : nil }
+      guard let own, own != Picks() else { return nil }
+      return try? JSONEncoder().encode(own)
+    }
   }
 
   private static func load(from defaults: UserDefaults) -> Picks {

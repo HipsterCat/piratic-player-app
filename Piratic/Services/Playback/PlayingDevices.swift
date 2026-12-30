@@ -17,7 +17,7 @@ import OSLog
 /// mid-episode never takes its mark back, and downloads elsewhere must not wait for ever.
 @MainActor
 final class PlayingDevices {
-  static let shared = PlayingDevices(cloud: .default)
+  static let shared = PlayingDevices(cloud: .shared)
 
   struct Mark: Codable, Equatable, Sendable {
     /// The class of device as the system names it: "iPad", "Apple TV".
@@ -41,7 +41,9 @@ final class PlayingDevices {
   /// `DownloadsCenter` listens here; it is the only one.
   var onChange: (() -> Void)?
 
-  private let cloud: NSUbiquitousKeyValueStore
+  private let cloud: CloudKeyValueStore
+  private var reader: CloudKeyValueStore.Reader?
+  private var marks: [String: Mark] = [:]
   private let deviceID: String
   private var isEnabled: Bool
   private var beating: Task<Void, Never>?
@@ -49,18 +51,18 @@ final class PlayingDevices {
   private var expiry: Task<Void, Never>?
   private var lastBeat: Date?
 
-  private init(cloud: NSUbiquitousKeyValueStore) {
+  private init(cloud: CloudKeyValueStore) {
     self.cloud = cloud
     deviceID = CloudDevice.id(in: .standard)
     isEnabled = CloudDevice.isSyncEnabled(in: .standard)
-    NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.reload() }
-    }
+    reader = cloud.reader(.prefix(Self.cloudKeyPrefix), isOn: { true }, decode: { Self.marks(in: $0) },
+                          deliver: { [weak self] in
+                            self?.marks = $0
+                            self?.look()
+                          })
     // Left behind by a launch that ended mid-episode.
     if isEnabled { cloud.removeObject(forKey: Self.cloudKeyPrefix + deviceID) }
-    reload()
+    if isEnabled { reader?.read() }
 #if DEBUG
     pretendElsewhere()
 #endif
@@ -133,32 +135,37 @@ final class PlayingDevices {
   func setCloudSyncEnabled(_ enabled: Bool) {
     isEnabled = enabled
     if !enabled { cloud.removeObject(forKey: Self.cloudKeyPrefix + deviceID) }
-    reload()
+    if enabled { reader?.read() } else { look() }
   }
 
-  private func reload() {
+  nonisolated private static func marks(in values: [String: Any]) -> [String: Mark] {
+    var marks: [String: Mark] = [:]
+    for (key, value) in values {
+      guard let data = value as? Data, let mark = try? JSONDecoder().decode(Mark.self, from: data) else { continue }
+      marks[String(key.dropFirst(cloudKeyPrefix.count))] = mark
+    }
+    return marks
+  }
+
+  /// Which of `marks` is alive now.
+  private func look() {
     expiry?.cancel()
     expiry = nil
     guard isEnabled else {
       elsewhere = nil
       return
     }
-    var marks: [String: Mark] = [:]
-    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudKeyPrefix) {
-      guard let data = value as? Data, let mark = try? JSONDecoder().decode(Mark.self, from: data) else { continue }
-      marks[String(key.dropFirst(Self.cloudKeyPrefix.count))] = mark
-    }
     let current = Self.current(among: marks, except: deviceID)
     if current?.device != elsewhere?.device {
       Logger.app.info("[DOWNLOADS] playing elsewhere: \(current?.device ?? "-", privacy: .public)")
     }
-    elsewhere = current
+    if elsewhere != current { elsewhere = current }
     guard let current else { return }
     let left = max(1, current.date.addingTimeInterval(Self.lifetime).timeIntervalSinceNow)
     expiry = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .seconds(left))
       guard !Task.isCancelled else { return }
-      self?.reload()
+      self?.look()
     }
   }
 

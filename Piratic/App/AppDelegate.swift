@@ -77,15 +77,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   var window: NSWindow?
 
   func applicationWillFinishLaunching(_ notification: Notification) {
-#if DEBUG
     // `-PIRATICBackgroundCopy YES`: a test copy run beside Sasha's app takes no Dock icon,
     // so a sheet it opens by itself (What's New, `-PIRATICOpenVersionPicker`) doesn't bounce
     // one at him (2026-12-14: «иконка скачет… раздражает»). Its windows still draw. Set
     // before launch finishes: from didFinishLaunching the icon still flashed for a moment.
+    // Release builds too: those are the ones measured.
     if UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") {
       NSApp.setActivationPolicy(.accessory)
     }
-#endif
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {

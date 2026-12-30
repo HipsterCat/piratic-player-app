@@ -244,6 +244,26 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertFalse(store.layFinishedEpisodes(over: &item), "nothing left to change")
   }
 
+  /// The queue that reads iCloud merges here while the main thread may be waiting for it
+  /// (`CloudKeyValueStore.flush`): an observer on the main queue must not hold it.
+  @MainActor
+  func testAMergeOffTheMainThreadDoesNotWaitForIt() throws {
+    let store = LocalWatchProgressStore(container: container)
+    let records = [point(1, position: 600, at: Date().timeIntervalSince1970)]
+    let told = expectation(description: "observer told")
+    let observer = NotificationCenter.default.addObserver(
+      forName: .localWatchRecordsDidChange, object: nil, queue: .main) { _ in told.fulfill() }
+    defer { NotificationCenter.default.removeObserver(observer) }
+    told.assertForOverFulfill = false
+    let merged = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+      store.mergeFromCloud(records: records, cleared: [:])
+      merged.signal()
+    }
+    XCTAssertEqual(merged.wait(timeout: .now() + 5), .success)
+    wait(for: [told], timeout: 5)
+  }
+
   /// Watched from another source on TMDB's page: the place comes along to Кинопаб's page of
   /// the title, and neither goes back nor undoes what was done here since.
   @MainActor

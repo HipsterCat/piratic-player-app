@@ -112,13 +112,13 @@ final class LocalFollowStore: ObservableObject {
 
   private let facts: @MainActor (Int) -> TitleFacts?
   private let defaults: UserDefaults
-  private let cloudStore: NSUbiquitousKeyValueStore?
+  private let cloudStore: CloudKeyValueStore?
   private var syncEnabled: Bool
-  private var cloud: NSUbiquitousKeyValueStore? { syncEnabled ? cloudStore : nil }
+  private var cloud: CloudKeyValueStore? { syncEnabled ? cloudStore : nil }
   static let storageKey = "localFollows.v1"
-  private var cloudObserver: NSObjectProtocol?
+  private var cloudReader: CloudKeyValueStore.Reader?
 
-  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default,
+  init(defaults: UserDefaults = .standard, cloud: CloudKeyValueStore? = .shared,
        facts: @escaping @MainActor (Int) -> TitleFacts? = { SavedTitles.facts(for: $0) }) {
     self.facts = facts
     self.defaults = defaults
@@ -128,19 +128,17 @@ final class LocalFollowStore: ObservableObject {
     records = decoded
     Self.followed.withLock { $0 = Set(decoded.values.filter { !$0.removed }.map(\.itemID)) }
     guard let cloud else { return }
-    cloudObserver = NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.mergeFromCloud() }
-    }
-    mergeFromCloud()
+    let key = Self.storageKey
+    cloudReader = cloud.reader(.key(key), isOn: { true }, decode: { Self.decode($0[key] as? Data) },
+                               deliver: { [weak self] in self?.merge($0) })
+    if syncEnabled { cloudReader?.read() }
   }
 
   /// The Settings switch (`SettingsCloudSync.setEnabled`).
   func setCloudSyncEnabled(_ enabled: Bool) {
     guard enabled != syncEnabled else { return }
     syncEnabled = enabled
-    if enabled { mergeFromCloud() }
+    if enabled { cloudReader?.read() }
   }
 
   func contains(_ itemID: Int) -> Bool {
@@ -196,9 +194,10 @@ final class LocalFollowStore: ObservableObject {
     mine.merging(theirs) { a, b in a.changedAt >= b.changedAt ? a : b }
   }
 
-  private func mergeFromCloud() {
+  /// `theirs` was read a moment ago: what the viewer changed here since is in `records` and
+  /// goes out with the rest.
+  private func merge(_ theirs: [Int: LocalFollow]) {
     guard let cloud else { return }
-    let theirs = Self.decode(cloud.data(forKey: Self.storageKey))
     let next = Self.merged(records, theirs)
     if next != records {
       let before = records
@@ -219,7 +218,7 @@ final class LocalFollowStore: ObservableObject {
     cloud?.set(data, forKey: Self.storageKey)
   }
 
-  private static func decode(_ data: Data?) -> [Int: LocalFollow] {
+  nonisolated private static func decode(_ data: Data?) -> [Int: LocalFollow] {
     guard let data, let list = try? JSONDecoder().decode([LocalFollow].self, from: data) else { return [:] }
     return Dictionary(list.map { ($0.itemID, $0) }, uniquingKeysWith: { a, b in a.changedAt >= b.changedAt ? a : b })
   }

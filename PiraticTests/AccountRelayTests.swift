@@ -8,16 +8,17 @@
 import CryptoKit
 import XCTest
 import ProviderJellyfin
+import Synchronization
 @testable import Piratic
 
 @MainActor
 final class AccountRelayTests: XCTestCase {
 
-  @MainActor private final class Cloud: AccountRelayCloud {
-    var values: [String: Data] = [:]
-    func relayKeys(prefix: String) -> [String] { values.keys.filter { $0.hasPrefix(prefix) } }
-    func relayData(_ key: String) -> Data? { values[key] }
-    func setRelayData(_ data: Data?, for key: String) { values[key] = data }
+  private final class Cloud: AccountRelayCloud {
+    private let stored = Mutex<[String: Data]>([:])
+    var values: [String: Data] { stored.withLock { $0 } }
+    func relayValues() -> [String: Data] { values }
+    func setRelayData(_ data: Data?, for key: String) { stored.withLock { $0[key] = data } }
   }
 
   private struct Unreadable: Error {}
@@ -26,120 +27,171 @@ final class AccountRelayTests: XCTestCase {
   @MainActor private final class Device {
     var session: Data?
     var isUnreadable = false
+    /// Runs once, after the next read of the session.
+    var afterRead: (@MainActor () -> Void)?
     var applied = 0
     private(set) var relay: AccountRelay!
     private let suite = "AccountRelayTests.\(UUID().uuidString)"
 
-    init(_ cloud: Cloud, session: String? = nil, list: Bool = false) {
+    init(_ cloud: Cloud, session: String? = nil, list: Bool = false, isReadOnly: Bool = false) {
       self.session = session.map { Data($0.utf8) }
       let key = Curve25519.KeyAgreement.PrivateKey()
-      let join: @MainActor (Data, Data) -> Data = { mine, theirs in theirs + mine }
+      let join: @Sendable (Data, Data) -> Data = { mine, theirs in theirs + mine }
       let item = AccountRelay.Item(
         name: "account",
-        read: { [unowned self] in
+        read: { @MainActor [unowned self] in
           if isUnreadable { throw Unreadable() }
+          defer {
+            let after = afterRead
+            afterRead = nil
+            after?()
+          }
           return self.session
         },
-        write: { [unowned self] in self.session = $0 },
+        write: { @MainActor [unowned self] in self.session = $0 },
         merge: list ? join : nil)
       relay = AccountRelay(items: [item], cloud: cloud, defaults: UserDefaults(suiteName: suite)!,
+                           isReadOnly: isReadOnly,
                            loadKey: { key }, onApplied: { [unowned self] in applied += 1 })
     }
 
     var text: String? { session.map { String(decoding: $0, as: UTF8.self) } }
 
-    func signOut() {
+    func signOut() async {
       session = nil
-      relay.signedOut("account")
+      await relay.signedOut("account")
     }
 
     deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
   }
 
-  func testASignInOnTheMacReachesAnAppleTVThatAppearedLater() {
+  func testASignInOnTheMacReachesAnAppleTVThatAppearedLater() async {
     let cloud = Cloud()
     let mac = Device(cloud, session: "secret-token"), tv = Device(cloud)
-    mac.relay.sync()
-    tv.relay.sync()
+    await mac.relay.sync()
+    await tv.relay.sync()
     XCTAssertNil(tv.text, "sealed before the Apple TV was known")
-    mac.relay.sync()
-    tv.relay.sync()
+    await mac.relay.sync()
+    await tv.relay.sync()
     XCTAssertEqual(tv.text, "secret-token")
     XCTAssertEqual(tv.applied, 1)
-    tv.relay.sync()
+    await tv.relay.sync()
     XCTAssertEqual(tv.applied, 1, "nothing new, nothing taken")
   }
 
-  func testNothingReadableIsStoredInICloud() {
+  func testNothingReadableIsStoredInICloud() async {
     let cloud = Cloud()
     let mac = Device(cloud, session: "secret-token"), tv = Device(cloud)
-    tv.relay.sync()
-    mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
     for value in cloud.values.values {
       XCTAssertNil(value.range(of: Data("secret-token".utf8)))
       XCTAssertNil(value.range(of: Data(Data("secret-token".utf8).base64EncodedString().utf8)))
     }
   }
 
-  func testASignInOnTheAppleTVReachesTheMacAndASignOutToo() {
+  func testASignInOnTheAppleTVReachesTheMacAndASignOutToo() async {
     let cloud = Cloud()
     let mac = Device(cloud), tv = Device(cloud)
-    mac.relay.sync()
+    await mac.relay.sync()
     tv.session = Data("one".utf8)
-    tv.relay.sync()
-    mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
     XCTAssertEqual(mac.text, "one")
 
-    mac.signOut()
-    tv.relay.sync()
+    await mac.signOut()
+    await tv.relay.sync()
     XCTAssertNil(tv.text)
 
     tv.session = Data("two".utf8)
-    tv.relay.sync()
-    mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
     XCTAssertEqual(mac.text, "two")
   }
 
   /// A Keychain that lost or can't read the session is not the viewer signing out.
-  func testAMissingSessionSignsNobodyOut() {
+  func testAMissingSessionSignsNobodyOut() async {
     let cloud = Cloud()
     let mac = Device(cloud, session: "one"), tv = Device(cloud)
-    tv.relay.sync()
-    mac.relay.sync()
-    tv.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
+    await tv.relay.sync()
     mac.isUnreadable = true
-    mac.relay.sync()
-    mac.relay.signedOut("account")
+    await mac.relay.sync()
+    await mac.relay.signedOut("account")
     mac.isUnreadable = false
     mac.session = nil
-    mac.relay.sync()
-    tv.relay.sync()
+    await mac.relay.sync()
+    await tv.relay.sync()
     XCTAssertEqual(tv.text, "one")
   }
 
-  func testAnOldSignOutLeavesADeviceThatHadItsOwnSessionAlone() {
+  func testAnOldSignOutLeavesADeviceThatHadItsOwnSessionAlone() async {
     let cloud = Cloud()
     let mac = Device(cloud, session: "one")
-    mac.relay.sync()
-    mac.signOut()
+    await mac.relay.sync()
+    await mac.signOut()
     let tv = Device(cloud, session: "own")
-    tv.relay.sync()
-    mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
     XCTAssertEqual(tv.text, "own")
     XCTAssertEqual(mac.text, "own")
   }
 
-  func testListsAreJoinedWhenDevicesFirstMeet() {
+  func testListsAreJoinedWhenDevicesFirstMeet() async {
     let cloud = Cloud()
     let mac = Device(cloud, session: "a", list: true), tv = Device(cloud, session: "b", list: true)
-    mac.relay.sync()
-    tv.relay.sync()
+    await mac.relay.sync()
+    await tv.relay.sync()
     XCTAssertEqual(tv.text, "b", "it can't read the Mac's yet, and must not push it out")
-    mac.relay.sync()
-    tv.relay.sync()
-    mac.relay.sync()
+    await mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
     XCTAssertEqual(tv.text, "ab")
     XCTAssertEqual(mac.text, "ab")
+  }
+
+  /// The viewer signs in here while an exchange is under way: iCloud's older session must not
+  /// take the new one's place.
+  func testASignInDuringAnExchangeIsNotOverwritten() async {
+    let cloud = Cloud()
+    let mac = Device(cloud, session: "one"), tv = Device(cloud)
+    await tv.relay.sync()
+    await mac.relay.sync()
+    tv.afterRead = { tv.session = Data("new".utf8) }
+    await tv.relay.sync()
+    XCTAssertEqual(tv.text, "new")
+    await tv.relay.sync()
+    await mac.relay.sync()
+    XCTAssertEqual(tv.text, "new")
+    XCTAssertEqual(mac.text, "new", "the newer sign-in goes out")
+  }
+
+  /// The same while two lists meet for the first time: neither loses what only it has.
+  func testAListChangedDuringTheFirstMeetingIsStillJoined() async {
+    let cloud = Cloud()
+    let mac = Device(cloud, session: "a", list: true), tv = Device(cloud, session: "b", list: true)
+    await mac.relay.sync()
+    await tv.relay.sync()
+    await mac.relay.sync()
+    tv.afterRead = { tv.session = Data("bc".utf8) }
+    await tv.relay.sync()
+    XCTAssertEqual(tv.text, "bc")
+    await tv.relay.sync()
+    await mac.relay.sync()
+    XCTAssertEqual(tv.text, "abc")
+    XCTAssertEqual(mac.text, "abc")
+  }
+
+  /// A test copy has the viewer's own Keychain.
+  func testAReadOnlyDeviceTakesNothing() async {
+    let cloud = Cloud()
+    let mac = Device(cloud, session: "one"), copy = Device(cloud, isReadOnly: true)
+    await copy.relay.sync()
+    await mac.relay.sync()
+    await copy.relay.sync()
+    XCTAssertNil(copy.text)
+    XCTAssertEqual(copy.applied, 0)
   }
 
   // MARK: - Servers
