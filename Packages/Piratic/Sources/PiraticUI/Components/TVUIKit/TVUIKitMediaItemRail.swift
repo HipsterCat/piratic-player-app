@@ -1195,7 +1195,11 @@ extension TVUIKitMediaItemRailController: UICollectionViewDataSource, UICollecti
     if let pendingFocusItemID, let index = index(of: pendingFocusItemID) {
       return IndexPath(item: index, section: 0)
     }
-    guard let index = index(of: landingItemID ?? entryItemID) else { return nil }
+    // The season rail names its own entry (`preferredItemID`, the one tile `canFocusItem`
+    // lets the remote onto): the tile last left is another season's once a tab was picked,
+    // and Down from the new tab went back to the old season (Sasha, 2026-12-30).
+    let landing = canFocusItem != nil ? entryItemID : landingItemID ?? entryItemID
+    guard let index = index(of: landing) else { return nil }
     return IndexPath(item: index, section: 0)
   }
 
