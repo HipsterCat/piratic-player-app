@@ -360,13 +360,7 @@ struct MainView: View {
       // The hero has its own gear; a page left without one keeps the way to Settings.
       .toolbar {
         if settings != nil, !isPushed, !showsHeroChrome {
-          ToolbarItem(placement: .primaryAction) {
-            Button {
-              showsSettings = true
-            } label: {
-              Label("Settings", systemImage: "gear")
-            }
-          }
+          SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
         }
       }
       .sheet(isPresented: $showsSettings) {

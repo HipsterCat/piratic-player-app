@@ -99,13 +99,7 @@ struct WatchlistView: View {
 #if os(iOS) || os(visionOS)
         .toolbar {
           if settings != nil, !embedded {
-            ToolbarItem(placement: .primaryAction) {
-              Button {
-                showsSettings = true
-              } label: {
-                Label("Settings", systemImage: "gear")
-              }
-            }
+            SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
           }
         }
         .sheet(isPresented: $showsSettings) {
