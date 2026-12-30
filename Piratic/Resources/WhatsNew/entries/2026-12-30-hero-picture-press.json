@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "new",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Нажмите на обложку фильма, чтобы листать кадры, или на трейлер, чтобы открыть его целиком."],
+  "en": ["Press a title's picture to browse its images, or its trailer to open it full screen."]
+}

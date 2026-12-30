@@ -235,7 +235,7 @@ enum AutoContinueDownloads {
   /// At most every ten minutes unless `force`; never on a network Wi‑Fi only rules out, nor
   /// while Kinopub plays on another device.
   static func run(force: Bool = false) {
-    guard isOn, FeatureFlags.downloadsEnabled else { return }
+    guard isOn, FeatureFlags.downloadsEnabled, !DownloadsReadOnly.isOn else { return }
     // Before every other rule: a change that goes unseen would not start the hour over.
     let places = due(AppContext.shared.contentStore.cards(.continueWatching).compactMap { card in
       guard let season = card.season, let video = card.video else { return nil }
@@ -362,7 +362,7 @@ enum DownloadsCleanup {
   /// (`-PIRATICBackgroundCopy YES`), whose downloads are the viewer's own, or another copy
   /// is open beside it.
   static var isHeld: Bool {
-    UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") || anotherCopyRuns
+    DownloadsReadOnly.isOn || anotherCopyRuns
   }
 
   /// Another copy of the app is open on this Mac (a build from Xcode beside the installed

@@ -6,6 +6,9 @@ public enum TMDBImageSize: String, Sendable {
   case logoW500 = "w500"
   case stillW300 = "w300"
   case posterW780 = "w780"
+  /// A backdrop looked at full screen: a quarter of a 4K original's memory (TMDB serves
+  /// this width though it does not list it, checked 2026-12-30).
+  case backdropW1920 = "w1920"
   case backdropOriginal = "original"
 }
 

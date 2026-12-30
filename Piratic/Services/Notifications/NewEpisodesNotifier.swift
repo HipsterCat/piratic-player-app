@@ -17,6 +17,7 @@
 
 import Foundation
 import KinoPubBackend
+import PiraticKit
 import KinoPubCards
 import PiraticMedia
 import PiraticMetadata
@@ -85,6 +86,9 @@ final class NewEpisodesNotifier {
 #if os(tvOS)
     return
 #else
+    // A test copy counting an episode as seen would keep it from the viewer's own app:
+    // no notification there, no download.
+    guard !DownloadsReadOnly.isOn else { return }
 #if DEBUG
     // Simulate one increment without changing the source's payload.
     if UserDefaults.standard.bool(forKey: "PIRATICSimulateNewEpisode"), !simulated,
