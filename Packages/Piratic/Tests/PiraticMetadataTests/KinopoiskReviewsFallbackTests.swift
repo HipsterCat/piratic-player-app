@@ -3,52 +3,76 @@ import Synchronization
 import Testing
 @testable import PiraticMetadata
 
-/// Kinopoisk's reviews come from kpapp.link; our worker is asked only when that fails.
+/// The first page of Kinopoisk's reviews comes from our worker, kpapp.link behind it; later
+/// pages the other way round.
 @Suite(.serialized)
 struct KinopoiskReviewsFallbackTests {
-  private func source(primary: String, fallback: Bool = true) -> KinopoiskProxySource {
+  private func source(proxy: String, worker: String?, cache: MetadataCache = MetadataCache()) -> KinopoiskProxySource {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [ReviewsHostStub.self]
     ReviewsHostStub.hosts.withLock { $0 = [] }
     return KinopoiskProxySource(
       client: MetadataHTTPClient(session: URLSession(configuration: configuration)),
-      baseURL: "https://\(primary)/films",
-      reviewsFallback: fallback ? URL(string: "https://worker.reviews.test") : nil
+      cache: cache,
+      baseURL: "https://\(proxy).reviews.test/films",
+      reviewsWorker: worker.flatMap { URL(string: "https://\($0).reviews.test") }
     )
+  }
+
+  private var asked: [String] {
+    ReviewsHostStub.hosts.withLock { $0.map { $0.replacingOccurrences(of: ".reviews.test", with: "") } }
   }
 
   /// A film id of its own per call: the source keeps first pages on disk.
   private var filmId: Int { Int.random(in: 1_000_000...999_999_999) }
 
-  @Test func quotaSpentAsksTheWorker() async throws {
-    let source = source(primary: "spent.reviews.test")
-    let first = await source.reviewsPart(filmId: filmId)
-    #expect(first.reviews.count == 1)
-    #expect(first.reviewTotals[.kinopoisk] == 41)
-    let page = try await source.reviewPage(filmId: filmId, page: 2)
-    #expect(page.total == 41)
-    #expect(page.next == 3)
-    #expect(ReviewsHostStub.hosts.withLock { $0 }
-      == ["spent.reviews.test", "worker.reviews.test", "spent.reviews.test", "worker.reviews.test"])
+  @Test func theWorkersWholePageIsEnough() async {
+    let part = await source(proxy: "empty", worker: "whole").reviewsPart(filmId: filmId)
+    #expect(part.reviews.count == 1)
+    #expect(part.reviewTotals[.kinopoisk] == 1)
+    #expect(asked == ["whole"])
   }
 
-  @Test func anAnswerOrA404NeverReachesTheWorker() async throws {
-    let answering = source(primary: "ok.reviews.test")
-    #expect(await answering.reviewsPart(filmId: filmId).reviews.count == 1)
-    #expect(ReviewsHostStub.hosts.withLock { $0 } == ["ok.reviews.test"])
+  @Test func aSilentWorkerLeavesTheProxy() async {
+    let part = await source(proxy: "ok", worker: "spent").reviewsPart(filmId: filmId)
+    #expect(part.reviewTotals[.kinopoisk] == 41)
+    #expect(asked == ["spent", "ok"])
+  }
 
-    let missing = source(primary: "missing.reviews.test")
-    #expect(await missing.reviewsPart(filmId: filmId).reviews.isEmpty)
+  @Test func aPartOfThePageStaysWhenTheProxyHasNoMore() async {
+    let part = await source(proxy: "empty", worker: "ok").reviewsPart(filmId: filmId)
+    #expect(part.reviews.count == 1)
+    #expect(asked == ["ok", "empty"])
+  }
+
+  /// The month-old "none" of a new film is asked again, and the new answer is the one shown.
+  @Test func aHeldEmptyAnswerIsAskedAgain() async {
+    let cache = MetadataCache()
+    let film = filmId
+    let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -7 * 3600),
+                                  payload: Data(ReviewsHostStub.body(host: "empty").utf8))
+    await cache.store(old, for: "kinopoiskProxy/reviews/\(film)")
+    let part = await source(proxy: "empty", worker: "whole", cache: cache).reviewsPart(filmId: film)
+    #expect(part.reviews.count == 1)
+  }
+
+  @Test func laterPagesAskTheProxyFirst() async throws {
+    let page = try await source(proxy: "spent", worker: "ok").reviewPage(filmId: filmId, page: 2)
+    #expect(page.total == 41)
+    #expect(page.next == 3)
+    #expect(asked == ["spent", "ok"])
+
+    let missing = source(proxy: "missing", worker: "ok")
     await #expect(throws: MetadataError.httpStatus(404)) {
       try await missing.reviewPage(filmId: filmId, page: 2)
     }
-    #expect(ReviewsHostStub.hosts.withLock { $0 } == ["missing.reviews.test", "missing.reviews.test"])
+    #expect(asked == ["missing"])
   }
 
-  @Test func withoutAFallbackTheErrorStands() async {
-    let source = source(primary: "spent.reviews.test", fallback: false)
-    #expect(await source.reviewsPart(filmId: filmId).reviews.isEmpty)
-    #expect(ReviewsHostStub.hosts.withLock { $0 } == ["spent.reviews.test"])
+  @Test func withoutAWorkerTheErrorStands() async {
+    let part = await source(proxy: "spent", worker: nil).reviewsPart(filmId: filmId)
+    #expect(part.reviews.isEmpty)
+    #expect(asked == ["spent"])
   }
 }
 
@@ -62,14 +86,21 @@ private final class ReviewsHostStub: URLProtocol {
     let host = url.host ?? ""
     Self.hosts.withLock { $0.append(host) }
     let status = host.hasPrefix("spent") ? 402 : host.hasPrefix("missing") ? 404 : 200
-    let body = status == 200 ? """
-      {"total":41,"totalPages":3,"totalPositiveReviews":30,"totalNegativeReviews":6,"totalNeutralReviews":5,
-       "items":[{"kinopoiskId":1,"type":"POSITIVE","date":"2023-12-01T10:00:00","author":"Анна","title":null,"description":"Текст"}]}
-      """ : #"{"message":"You exceeded the quota."}"#
+    let body = status == 200 ? Self.body(host: host) : #"{"message":"You exceeded the quota."}"#
     let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: Data(body.utf8))
     client?.urlProtocolDidFinishLoading(self)
   }
   override func stopLoading() {}
+
+  /// `whole`: the only review. `empty`: none. Any other: one of 41.
+  static func body(host: String) -> String {
+    let total = host.hasPrefix("whole") ? 1 : host.hasPrefix("empty") ? 0 : 41
+    let item = #"{"kinopoiskId":1,"type":"POSITIVE","date":"2023-12-01T10:00:00","author":"Анна","title":null,"description":"Текст"}"#
+    return """
+      {"total":\(total),"totalPages":\(total > 20 ? 3 : 1),"totalPositiveReviews":\(total),"totalNegativeReviews":0,
+       "totalNeutralReviews":0,"items":[\(total == 0 ? "" : item)]}
+      """
+  }
 }
