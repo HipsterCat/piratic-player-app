@@ -1012,7 +1012,7 @@ enum TitleIDInput {
   ]
 
   static func normalized(_ key: String, _ raw: String) -> String {
-    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    let value = ServiceCatalog.unwrapped(raw).trimmingCharacters(in: .whitespacesAndNewlines)
     guard !value.isEmpty else { return value }
     let segments = pathSegments(value)
     switch key {

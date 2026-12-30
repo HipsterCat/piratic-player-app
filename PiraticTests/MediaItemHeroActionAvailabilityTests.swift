@@ -133,6 +133,7 @@ final class TitleIDInputTests: XCTestCase {
       ("must", "https://mustapp.com/p/30654109", "30654109"),
       ("mal", "https://myanimelist.net/anime/63381/Some_Show", "63381"),
       ("wikidata", "https://www.wikidata.org/wiki/Q42", "Q42"),
+      ("letterboxd", "https://www.google.com/url?sa=t&q=https://letterboxd.com/film/dune-2021/&usg=x", "dune-2021"),
       ("trakt_slug", "https://trakt.tv/movies/trust-me-i-m-a-doctor-2025", "trust-me-i-m-a-doctor-2025"),
       ("tvoe_alias", "https://tvoe.live/p/fonari", "fonari"),
       ("apple", "https://tv.apple.com/ru/movie/trust-me-im-a-doctor/umc.cmc.ABC123?l=ru", "umc.cmc.abc123"),
