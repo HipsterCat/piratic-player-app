@@ -10,6 +10,7 @@
 
 import CoreGraphics
 import Foundation
+import Nuke
 import ObjectiveC
 
 #if canImport(UIKit)
@@ -36,12 +37,21 @@ enum TitleLogoShadow: Int {
 
   private static var key: UInt8 = 0
 
+  /// The tight part of the light glow, by how big the platform draws a logo.
+  nonisolated static var edgeRadius: CGFloat {
+#if os(tvOS)
+    3
+#else
+    2
+#endif
+  }
+
 #if canImport(UIKit)
   func apply(to layer: CALayer, darkOpacity: Float) {
     let isLight = self == .light
     layer.shadowColor = (isLight ? UIColor.white : .black).cgColor
-    layer.shadowOpacity = isLight ? 0.8 : darkOpacity
-    layer.shadowRadius = isLight ? 5 : 14
+    layer.shadowOpacity = isLight ? 1 : darkOpacity
+    layer.shadowRadius = isLight ? 3 : 14
     layer.shadowOffset = isLight ? .zero : CGSize(width: 0, height: 2)
   }
 #endif
@@ -49,7 +59,7 @@ enum TitleLogoShadow: Int {
   // MARK: - Decision
 
   /// Most of the logo is dim and hardly any of it is light. Bright red or blue is not dim
-  /// whatever its luma, and a logo with a white rim or white letters already reads.
+  /// whatever its luma, and a logo with more than a sliver of white already reads.
   nonisolated static func isDim(_ logo: CGImage) -> Bool {
     // An opaque picture has no letters to put a glow round.
     switch logo.alphaInfo {

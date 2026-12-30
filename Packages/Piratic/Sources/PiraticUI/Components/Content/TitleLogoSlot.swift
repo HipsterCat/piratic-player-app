@@ -187,8 +187,11 @@ public struct TitleLogoSlot<Title: View>: View {
       .scaledToFit()
       .frame(maxWidth: fitted.width, maxHeight: fitted.height, alignment: Alignment(horizontal: alignment, vertical: .top))
       .fixedSize(horizontal: false, vertical: true)
-      .shadow(color: shadow == .light ? .white.opacity(0.8) : .black.opacity(0.5),
-              radius: shadow == .light ? 6 : 18, x: 0, y: 0)
+      // The glow is two: a tight one draws the thin letters' edge, a wide one parts them from
+      // the picture. One wide glow alone is too faint round thin type.
+      .shadow(color: shadow == .light ? .white : .clear, radius: shadow == .light ? TitleLogoShadow.edgeRadius : 0)
+      .shadow(color: shadow == .light ? .white.opacity(0.9) : .black.opacity(0.5),
+              radius: shadow == .light ? TitleLogoShadow.edgeRadius * 3 : 18)
   }
 
   static var arrival: AnyTransition {
