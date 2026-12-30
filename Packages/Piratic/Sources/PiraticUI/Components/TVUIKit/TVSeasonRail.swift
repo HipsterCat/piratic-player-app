@@ -512,7 +512,7 @@ public final class TVSeasonRailController: UIViewController {
     switch zone {
     case .tabs: return true
     case .rail: return index == selectedTabIndex
-    case .outside: return menuTabID != nil && tabs[index].id == menuTabID
+    case .outside: return menuTabID != nil && tabs.indices.contains(index) && tabs[index].id == menuTabID
     }
   }
 
