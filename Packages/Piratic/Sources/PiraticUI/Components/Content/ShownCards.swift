@@ -19,6 +19,7 @@ public final class ShownCards: Sendable {
   private struct State {
     var cards: [Int: MediaCard] = [:]
     var order: [Int] = []
+    var observer: (@Sendable (Int) -> Void)?
   }
 
   private let state = Mutex(State())
@@ -32,10 +33,10 @@ public final class ShownCards: Sendable {
   /// download's poster after a shelf's, with neither year nor scores) does not replace it.
   public func note(_ card: MediaCard) {
     guard Self.names(card) else { return }
-    state.withLock { state in
+    let observer = state.withLock { state -> (@Sendable (Int) -> Void)? in
       if let held = state.cards[card.itemID] {
         if Self.detail(card) >= Self.detail(held) { state.cards[card.itemID] = card }
-        return
+        return nil
       }
       state.cards[card.itemID] = card
       state.order.append(card.itemID)
@@ -44,7 +45,20 @@ public final class ShownCards: Sendable {
         dropped.forEach { state.cards[$0] = nil }
         state.order.removeFirst(dropped.count)
       }
+      return state.observer
     }
+    observer?(card.itemID)
+  }
+
+  /// Tells of every title drawn for the first time, those already on screen first: what its
+  /// page will have to ask can be asked before the card is pressed. One observer; nil ends it.
+  /// Called while a card draws, so it only takes the id.
+  public func observe(_ observer: (@Sendable (Int) -> Void)?) {
+    let shown = state.withLock { state in
+      state.observer = observer
+      return state.order
+    }
+    if let observer { shown.forEach(observer) }
   }
 
   public func card(for itemID: Int) -> MediaCard? {

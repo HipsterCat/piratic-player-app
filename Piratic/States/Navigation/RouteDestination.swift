@@ -239,13 +239,14 @@ struct RouteDestination: View {
     // Spotlight or a link over an open title) kept the old page, its model included.
     Group {
       if id > 0, known == nil, !Self.kinopubAnswers(authState) {
-        SignedOutTitleRedirect(kinopubID: id) { (resolved: SignedOutResolvedTitle?) in
+        SignedOutTitleRedirect(kinopubID: id, held: heldModel(for: id, knownItem: nil, openingCard: card)) { (resolved: SignedOutResolvedTitle?) in
           kinopubOrExternalDetails(for: resolved?.itemID ?? id, knownItem: resolved?.item,
                                    openingCard: card,
                                    openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID)
         }
       } else if let external = ExternalTitle(itemID: id) {
-        KinoPubTitleRedirect(external: external, item: known, usesKinopub: authState.usesKinopub) {
+        KinoPubTitleRedirect(external: external, item: known, usesKinopub: authState.usesKinopub,
+                             held: heldModel(for: id, knownItem: known, openingCard: card)) {
           (found: SignedOutResolvedTitle?) in
           kinopubOrExternalDetails(for: found?.itemID ?? id, knownItem: found?.item ?? known,
                                    openingCard: card,
@@ -265,6 +266,22 @@ struct RouteDestination: View {
                                         bannerItemID: Int?) -> some View {
     MediaItemView(openingBackdropURLs: openingBackdropURLs, bannerItemID: bannerItemID,
                   model: titleModel(for: id, knownItem: knownItem, openingCard: openingCard))
+  }
+
+  /// What stands while it is found out whose page the title gets: the same page, drawn from
+  /// the card, asking for nothing. Nil when nothing is known of the title.
+  private func heldModel(for id: Int, knownItem: MediaItem?, openingCard: MediaCard?) -> () -> MediaItemModel? {
+    {
+      guard let known = knownItem ?? openingCopy(for: id, openingCard: openingCard) else { return nil }
+      return MediaItemModel(mediaItemId: id,
+                            knownItem: known,
+                            openingCard: openingCard,
+                            heldForKinopub: authState.usesKinopub,
+                            itemsService: appContext.contentService,
+                            downloadManager: appContext.downloadManager,
+                            linkProvider: linkProvider,
+                            errorHandler: errorHandler)
+    }
   }
 
   /// One model per title on a section's stack, kept while it is on the stack: a section
@@ -526,27 +543,36 @@ struct SignedOutTitleRedirect<Content: View>: View {
 
   let kinopubID: Int
   let content: (Resolved?) -> Content
+  @State private var held: LazyModel<MediaItemModel?>
 
-  init(kinopubID: Int, @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
+  init(kinopubID: Int, held: @escaping () -> MediaItemModel?,
+       @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
     self.kinopubID = kinopubID
+    _held = State(wrappedValue: LazyModel(held))
     self.content = content
   }
 
   @State private var resolved: Resolved?
   @State private var answered = false
+  @State private var opened = ContinuousClock.now
+  @State private var nameGrace = TitleLogoSession.nameGrace
 
   var body: some View {
     Group {
       if answered {
         content(resolved)
+          .environment(\.titleNameGrace, nameGrace)
+          .environment(\.heldTitlePage, held.made ?? nil)
       } else {
-        TitlePageWaiting(itemID: kinopubID)
+        TitlePageWaiting(model: held)
       }
     }
     .task(id: kinopubID) {
       guard !answered else { return }
       resolved = await Self.resolve(kinopubID)
+      TitlePageWaiting.handOver(held, to: resolved)
       TitlePageTwins.shared.note(route: kinopubID, page: resolved?.itemID)
+      nameGrace = TitlePageWaiting.nameGrace(since: opened)
       answered = true
     }
   }
@@ -614,13 +640,18 @@ struct KinoPubTitleRedirect<Content: View>: View {
 
   private let external: ExternalTitle
   private let item: MediaItem?
+  @State private var held: LazyModel<MediaItemModel?>
   private let content: (SignedOutResolvedTitle?) -> Content
   @State private var decision: Decision
+  @State private var opened = ContinuousClock.now
+  @State private var nameGrace = TitleLogoSession.nameGrace
 
   init(external: ExternalTitle, item: MediaItem?, usesKinopub: Bool,
+       held: @escaping () -> MediaItemModel?,
        @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
     self.external = external
     self.item = item
+    _held = State(wrappedValue: LazyModel(held))
     self.content = content
     let hint = ExternalTitle.kinoPubHints[external.itemID]
     let decision: Decision = if !usesKinopub || hint == 0 || KinoPubTwinPage.staysExternal(external) {
@@ -636,8 +667,11 @@ struct KinoPubTitleRedirect<Content: View>: View {
   var body: some View {
     Group {
       switch decision {
-      case .asking: TitlePageWaiting(itemID: external.itemID)
-      case .page(let found): content(found)
+      case .asking: TitlePageWaiting(model: held)
+      case .page(let found):
+        content(found)
+          .environment(\.titleNameGrace, nameGrace)
+          .environment(\.heldTitlePage, held.made ?? nil)
       }
     }
     .onAppear {
@@ -659,6 +693,8 @@ struct KinoPubTitleRedirect<Content: View>: View {
   private func decide(_ found: SignedOutResolvedTitle?) {
     guard case .asking = decision else { return }
     note(found)
+    TitlePageWaiting.handOver(held, to: found)
+    nameGrace = TitlePageWaiting.nameGrace(since: opened)
     decision = .page(found)
   }
 
@@ -670,7 +706,17 @@ struct KinoPubTitleRedirect<Content: View>: View {
 /// Outside the generic view, as `SignedOutResolvedTitle`.
 @MainActor
 enum KinoPubTwinPage {
-  static let patience: Swift.Duration = .milliseconds(1500)
+  static var patience: Swift.Duration { .milliseconds(1500) + slowness }
+
+  /// `-PIRATICSlowTwin 8`: the look-up takes this long and nothing is asked ahead, so the page
+  /// standing meanwhile (`TitlePageWaiting`) can be looked at.
+  private static var slowness: Swift.Duration {
+#if DEBUG
+    .seconds(UserDefaults.standard.double(forKey: "PIRATICSlowTwin"))
+#else
+    .zero
+#endif
+  }
 
   /// What was downloaded from another source is kept under TMDB's id: its page plays it. What
   /// was only played there does not keep the page: its place comes along
@@ -682,11 +728,50 @@ enum KinoPubTwinPage {
   }
 
   static func find(_ external: ExternalTitle) async -> Int? {
+    if slowness > .zero { try? await Task.sleep(for: slowness) }
     guard let lookup = AppContext.shared.metadataService.catalogTitles,
           let answer = await lookup.byTMDB([external.tmdbKey]) else { return nil }
     let id = answer[external.tmdbKey]?.kinopubIDs.first
     ExternalTitle.kinoPubHints[external.itemID] = id ?? 0
     return id
+  }
+
+  /// Asks whose page each TMDB card on screen opens before it is pressed, many in one
+  /// request: the page then opens at once as the right one, with nothing to wait for
+  /// (Sasha, 2026-12-30: «когда известно заранее больше инфы»).
+  static func setAsksAhead(_ on: Bool) {
+    guard on != asksAhead, slowness == .zero else { return }
+    asksAhead = on
+    guard on else {
+      ShownCards.shared.observe(nil)
+      wanted.removeAll()
+      return
+    }
+    ShownCards.shared.observe { itemID in
+      guard itemID <= -1_000_000_000 else { return }
+      Task { @MainActor in askAhead(itemID) }
+    }
+  }
+
+  private static var asksAhead = false
+  private static var wanted: Set<Int> = []
+  private static var asking: Task<Void, Never>?
+
+  private static func askAhead(_ itemID: Int) {
+    guard asksAhead, ExternalTitle.kinoPubHints[itemID] == nil, ExternalTitle(itemID: itemID) != nil else { return }
+    wanted.insert(itemID)
+    guard asking == nil else { return }
+    asking = Task {
+      // The rest of the row or the grid draws meanwhile.
+      try? await Task.sleep(for: .milliseconds(200))
+      let titles = wanted.compactMap(ExternalTitle.init(itemID:))
+      wanted.removeAll()
+      asking = nil
+      guard let answer = await AppContext.shared.metadataService.catalogTitles?.byTMDB(titles.map(\.tmdbKey)) else { return }
+      for title in titles where ExternalTitle.kinoPubHints[title.itemID] == nil {
+        ExternalTitle.kinoPubHints[title.itemID] = answer[title.tmdbKey]?.kinopubIDs.first ?? 0
+      }
+    }
   }
 
   /// Кинопаб's page opens on the fullest copy held of the title, else on what the pressed card
@@ -702,25 +787,41 @@ enum KinoPubTwinPage {
   }
 }
 
-/// The pressed card's name on its poster's colours while its page is looked up, not an empty page.
+/// The title's page as its card knows it, while it is looked up which page it gets: the same
+/// hero in the same place, not the bare name in the middle of a blurred poster (Sasha,
+/// 2026-12-30). Nothing on it answers a press yet, and it asks for nothing.
 private struct TitlePageWaiting: View {
-  let itemID: Int
+  /// Kept by the redirect that shows this page.
+  let model: LazyModel<MediaItemModel?>
+
+  /// The page of `next` asks for the same picture and logo by its own id: it starts from the
+  /// ones drawn here. Without this both went and came back, the picture after up to 5 s.
+  static func handOver(_ held: LazyModel<MediaItemModel?>, to next: SignedOutResolvedTitle?) {
+#if !os(tvOS)
+    guard let next, let shown = held.value, shown.mediaItemId != next.itemID else { return }
+    let images = AppContext.shared.metadataService.images
+    for kind in [TitleImageRoute.Kind.backdrop, .logo] {
+      guard let old = MediaItemModel.heroArtworkURL(kind, itemID: shown.mediaItemId, item: shown.mediaItem, images: images),
+            let new = MediaItemModel.heroArtworkURL(kind, itemID: next.itemID, item: next.item, images: images)
+      else { continue }
+      Artwork.adopt(old, as: new)
+    }
+#endif
+  }
+
+  /// What is left of the name's wait for the logo after this page stood for a while.
+  static func nameGrace(since opened: ContinuousClock.Instant) -> Swift.Duration {
+    max(.zero, TitleLogoSession.nameGrace - (ContinuousClock.now - opened))
+  }
 
   var body: some View {
 #if os(tvOS)
+    // A second page in the same place would take the focus and give it back.
     LoadingIndicatorView(delay: .milliseconds(700))
 #else
-    if let card = ShownCards.shared.card(for: itemID), TitlePageBackdropPreference.isBlurred {
-      let poster = URL(string: card.coverURL)
-      ZStack {
-        MediaItemBlurredBackdrop(urls: [poster].compactMap(\.self), placeholder: poster)
-          .ignoresSafeArea()
-        Text(card.title)
-          .font(TypeScale.heroTitle)
-          .foregroundStyle(.white)
-          .multilineTextAlignment(.center)
-          .padding()
-      }
+    if let model = model.value {
+      MediaItemView(model: model)
+        .allowsHitTesting(false)
     } else {
       LoadingIndicatorView(delay: .milliseconds(700))
     }

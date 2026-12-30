@@ -170,6 +170,13 @@ struct MainView: View {
     return true
   }
 
+  /// A card menu's «Перейти к …», and a tap on its preview: the page the card's own press opens.
+  /// Not every title on Home is among the guest items (Декстер in «Новые серии», 2026-12-30:
+  /// the row did nothing).
+  private func goToGuestTitle(_ card: MediaCard) {
+    if !openGuestTitle(card) { navigationState.push(Route.detailsById(card.id)) }
+  }
+
   /// kino.pub's row in the banner's «Где смотреть»: its page signed in, the sign-in otherwise.
   private func openKinoPubFromHome(_ id: Int) {
     if authState.userState == .authorized {
@@ -265,6 +272,7 @@ struct MainView: View {
       // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
       // pair reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
+      .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
@@ -513,7 +521,7 @@ struct MainView: View {
         // page and Change Images, as on the rows.
         if ExternalTitle(itemID: card.id) != nil {
           return MediaCardContextMenus.youTubeEntries(for: card, menu: cardMenu) + MediaCardContextMenus.externalEntries(for: card, menu: cardMenu,
-                                                       onGoToTitle: { _ = openGuestTitle(card) },
+                                                       onGoToTitle: { goToGuestTitle(card) },
                                                        openURL: { openURL($0) },
                                                        pushRoute: { navigationState.push($0) },
                                                        onPlay: { cardMenu.play(card, navigation: navigationState) })
@@ -908,7 +916,7 @@ struct MainView: View {
         // its pictures' URLs (Sasha, 2026-12-04: the menu was gone, no poster URL to see).
         if ExternalTitle(itemID: card.id) != nil {
           return MediaCardContextMenus.youTubeEntries(for: card, menu: cardMenu) + MediaCardContextMenus.externalEntries(for: card, surface: surface, menu: cardMenu,
-                                                       onGoToTitle: { _ = openGuestTitle(card) },
+                                                       onGoToTitle: { goToGuestTitle(card) },
                                                        openURL: { openURL($0) },
                                                        pushRoute: { navigationState.push($0) },
                                                        onPlay: { cardMenu.play(card, navigation: navigationState) })

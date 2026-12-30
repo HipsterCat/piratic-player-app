@@ -1225,6 +1225,25 @@ final class PlaybackSessionRouteTests: XCTestCase {
     XCTAssertNotNil(session.manager(forRoute: second))
   }
 
+  /// An episode's own id is its media id, while its download carries the series': the
+  /// automatic cleanup deleted the episode being watched (Sasha, 2026-12-30).
+  func testAnEpisodePlayingKeepsItsSeriesDownloads() throws {
+    XCTAssertTrue(session.playingTitleIDs.isEmpty)
+    let series = DetailFixture.seasonStrip.makeItem()
+    let season = try XCTUnwrap(series.seasons?.first)
+    let episode = try XCTUnwrap(season.episodes.first)
+      .stamped(season: season.number, mediaId: 987_654, seriesTitle: "Series")
+    XCTAssertNotEqual(episode.id, 987_654)
+
+    session.play(item: episode, mode: .media, token: UUID(),
+                 downloadedFilesDatabase: AppContext.shared.downloadedFilesDatabase,
+                 actionsService: AppContext.shared.actionsService)
+    XCTAssertTrue(session.playingTitleIDs.contains(987_654))
+
+    try stop()
+    XCTAssertTrue(session.playingTitleIDs.isEmpty, "closed, so a watched download may go")
+  }
+
   /// Up Next plays on in the same screen and has no token of its own.
   func testUpNextStaysOnTheScreenItStartedFrom() throws {
     let token = UUID()

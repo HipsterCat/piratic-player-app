@@ -3,9 +3,12 @@
 //  Piratic
 //
 
+import AVFoundation
 import CoreModels
 import Foundation
 import KinoPubBackend
+import OSLog
+import PiraticLogging
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
@@ -97,6 +100,7 @@ extension PlaybackResolver {
 
   func loadSoap4meFiles() {
     guard canPlayFromSoap4me, let sid = soap4meID else {
+      soap4meFilesAsking = false
       soap4meFilesLoad = nil
       soap4meFiles = [:]
       return
@@ -104,12 +108,23 @@ extension PlaybackResolver {
     // Another series' episodes say nothing of this one's.
     if let known = soap4meFilesSeries, known != sid { soap4meFiles = [:] }
     soap4meFilesSeries = sid
+    soap4meFilesAsking = true
     soap4meFilesLoad = track { [weak self] in
       guard let self else { return }
       let files = await self.soap4meAvailableFiles(sid: sid)
+      if self.soap4meFilesSeries == sid { self.soap4meFilesAsking = false }
       guard self.soap4meID == sid else { return }
       self.soap4meFiles = files
     }
+  }
+
+  /// «Где смотреть»'s row asks for the episodes' files when it has none: the list is fetched
+  /// only as soap4.me's id changes, so one that came while the page was being built, or a
+  /// fetch that failed, left the card without its quality and voice for good (Sasha
+  /// 2026-12-30: «почему без качества соап»). Asked again with the row's next change.
+  func probeSoap4me() {
+    guard isSeriesTitle, canPlayFromSoap4me, soap4meFiles.isEmpty, !soap4meFilesAsking else { return }
+    loadSoap4meFiles()
   }
 
   /// One episode from soap4.me, as a video our player opens (trailer mode: it reports
@@ -266,6 +281,120 @@ extension PlaybackResolver {
                               quality: defaults.object(forKey: Self.soap4meQualityKey) as? Int)
   }
 
+  /// A film on soap4.me is one file, and soap4.me names neither its quality nor its sound
+  /// before it plays, so its «Где смотреть» card had nothing to say but «В Пиратике · по
+  /// подписке» (Sasha 2026-12-30: «почему без качества соап»). The file says it itself: its
+  /// description gives the link (no viewing is counted: that is a call of its own), and the
+  /// head of the MP4 the picture's size and the sound's language. Once a page.
+  func probeSoap4meFilm() {
+    guard !isSeriesTitle, !soap4meFilmAsked else { return }
+    guard (watchOffers ?? []).contains(where: { playsSoap4meInApp($0) }) else {
+      if let offer = watchOffers?.first(where: { $0.provider.id == "soap4me" }) {
+        Logger.app.notice("soap4me film: listed, not playable here (film id \(offer.soap4meMovieID.map(String.init) ?? "none", privacy: .public), signed in \(Soap4meAccount.shared.isSignedIn), owner \(WorkerImageAdminTokenStore.isConfigured))")
+      }
+      return
+    }
+    soap4meFilmAsked = true
+    _ = track { [weak self] in
+      guard let self else { return }
+      guard let playback = await self.soap4meMoviePlayback() else {
+        Logger.app.notice("soap4me film: no link to its file")
+        self.soap4meFilmAsked = false
+        return
+      }
+      let read = await Self.soap4meFileFacts(playback.url)
+      Logger.app.notice("soap4me film: \(read.quality ?? "no size", privacy: .public), sound \(read.language ?? "unnamed", privacy: .public), \(playback.subtitles.count) subtitles, host \(playback.url.host() ?? "", privacy: .public)")
+      guard !Task.isCancelled else { return }
+      var facts = TitlePlaybackFacts(sourceQuality: read.quality, captions: !playback.subtitles.isEmpty)
+      if let language = read.language.flatMap(OpeningVoice.shortLanguage) { facts.say(OpeningVoice(language: language)) }
+      self.soap4meFilmFacts = facts.isEmpty ? nil : facts
+      // Nothing read: asked again with the row's next change, not kept as an answer.
+      if facts.isEmpty { self.soap4meFilmAsked = false }
+    }
+  }
+
+  /// The picture's mark and the first sound's language of a file, from its header (or, for a
+  /// playlist, from its best variant); nothing where it does not answer in time. soap4.me's
+  /// storage takes seconds a request, and a header is several of them.
+  nonisolated static func soap4meFileFacts(_ url: URL) async -> (quality: String?, language: String?) {
+    let kind = url.pathExtension.lowercased()
+    let started = Date()
+    let read: (quality: String?, language: String?)? = await withTaskGroup(of: (quality: String?, language: String?)?.self) { group in
+      group.addTask { kind == "m3u8" ? await soap4mePlaylistFacts(url) : await soap4meHeaderFacts(url) }
+      group.addTask {
+        try? await Task.sleep(for: .seconds(40))
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
+    }
+    let seconds = Int(Date().timeIntervalSince(started))
+    Logger.app.notice("soap4me film: \(read == nil ? "no answer" : "read", privacy: .public) in \(seconds) s, file kind \(kind.isEmpty ? "none" : kind, privacy: .public)")
+    return read ?? (nil, nil)
+  }
+
+  private nonisolated static func soap4meHeaderFacts(_ url: URL) async -> (quality: String?, language: String?)? {
+    let asset = AVURLAsset(url: url)
+    let tracks: [AVAssetTrack]
+    do {
+      tracks = try await asset.load(.tracks)
+    } catch {
+      Logger.app.notice("soap4me film: its header did not read: \(String(describing: error), privacy: .public)")
+      return (nil, nil)
+    }
+    var quality: String?
+    if let video = tracks.first(where: { $0.mediaType == .video }), let size = try? await video.load(.naturalSize) {
+      quality = soap4meMark(width: Int(size.width), height: Int(size.height))
+    }
+    // A playlist under a link without an extension has no tracks of its own, only variants.
+    if quality == nil, let variants = try? await asset.load(.variants) {
+      let sizes = variants.compactMap { $0.videoAttributes?.presentationSize }
+      if let size = sizes.max(by: { $0.width * $0.height < $1.width * $1.height }) {
+        quality = soap4meMark(width: Int(size.width), height: Int(size.height))
+      }
+    }
+    var language: String?
+    if let audio = tracks.first(where: { $0.mediaType == .audio }),
+       let code = try? await audio.load(.languageCode), code != "und", !code.isEmpty {
+      language = code
+    }
+    Logger.app.notice("soap4me film: \(tracks.count) tracks (\(tracks.map(\.mediaType.rawValue).joined(separator: ","), privacy: .public))")
+    return (quality, language)
+  }
+
+  private nonisolated static func soap4mePlaylistFacts(_ url: URL) async -> (quality: String?, language: String?)? {
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+    request.httpMethod = "GET"
+    guard let (data, _) = try? await URLSession.shared.data(for: request),
+          let text = String(data: data, encoding: .utf8) else { return (nil, nil) }
+    return soap4mePlaylistFacts(text)
+  }
+
+  /// The largest picture a master playlist offers, and the language of its sound when it
+  /// names exactly one.
+  nonisolated static func soap4mePlaylistFacts(_ text: String) -> (quality: String?, language: String?) {
+    var best = (width: 0, height: 0)
+    var languages: [String] = []
+    for line in text.split(whereSeparator: \.isNewline) {
+      if line.hasPrefix("#EXT-X-STREAM-INF"), let range = line.range(of: "RESOLUTION=") {
+        let size = line[range.upperBound...].prefix { $0.isNumber || $0 == "x" }.split(separator: "x").compactMap { Int($0) }
+        if size.count == 2, size[0] * size[1] > best.width * best.height { best = (size[0], size[1]) }
+      } else if line.hasPrefix("#EXT-X-MEDIA"), line.contains("TYPE=AUDIO"), let range = line.range(of: "LANGUAGE=\"") {
+        let code = String(line[range.upperBound...].prefix { $0 != "\"" })
+        if !code.isEmpty, code != "und", !languages.contains(code) { languages.append(code) }
+      }
+    }
+    return (soap4meMark(width: best.width, height: best.height), languages.count == 1 ? languages[0] : nil)
+  }
+
+  /// 4K by the width as well: a wide film's 3840×1600 has no 2160 lines.
+  nonisolated static func soap4meMark(width: Int, height: Int) -> String? {
+    guard width > 0, height > 0 else { return nil }
+    if width >= 3800 || height >= 2160 { return "4K" }
+    return width >= 1280 || height >= 720 ? "HD" : "SD"
+  }
+
   /// The voice-over kind and quality last picked for soap4.me (any series).
   static let soap4meTranslateKey = "soap4meTranslate"
 
@@ -317,7 +446,8 @@ struct Soap4mePlaybackSource: PlaybackSource {
   @MainActor func row(_ query: SourceQuery, in resolver: PlaybackResolver) -> VersionSource? {
     guard let season = query.season, let episode = query.episode else {
       guard playsFilm(in: resolver) else { return nil }
-      return VersionSource(id: id, name: name, resolve: resolver.press { await open(season: nil, episode: nil, in: $0) })
+      return VersionSource(id: id, name: name, facts: resolver.soap4meFilmFacts,
+                           resolve: resolver.press { await open(season: nil, episode: nil, in: $0) })
     }
     guard let file = resolver.soap4meDefaultFile(season: season, episode: episode) else { return nil }
     let files = resolver.soap4meFiles[Soap4meSource.episodeKey(season: season, episode: episode)] ?? [file]

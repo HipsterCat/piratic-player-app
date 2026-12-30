@@ -127,6 +127,8 @@ final class PlaybackResolver {
   /// for «Смотреть на soap4.me» in the episode's menu. Read once soap4.me is known to carry
   /// the series and this device may play from it.
   var soap4meFiles: [String: [Soap4mePlayback.File]] = [:]
+  /// What soap4.me's file of the film is, read from the file itself (`probeSoap4meFilm`).
+  var soap4meFilmFacts: TitlePlaybackFacts?
   /// The title on the viewer's Plex and Jellyfin servers, one per service: the first server
   /// that has it.
   var serverTitles: [MediaServerTitle] = [] {
@@ -170,6 +172,10 @@ final class PlaybackResolver {
   /// The episode list being fetched, for who can't take «not there yet» for «not there».
   @ObservationIgnored
   var soap4meFilesLoad: Task<Void, Never>?
+  /// That fetch has not answered yet.
+  @ObservationIgnored var soap4meFilesAsking = false
+  /// The film's file was asked what it is, once a page.
+  @ObservationIgnored var soap4meFilmAsked = false
   /// The series `soap4meFiles` lists.
   @ObservationIgnored var soap4meFilesSeries: Int?
   /// Every server that has it: a series may be split between two of one service.
@@ -219,6 +225,7 @@ final class PlaybackResolver {
     filmixAsking = nil
     soap4meFilesLoad?.cancel()
     soap4meFilesLoad = nil
+    soap4meFilesAsking = false
     lampacSearch?.cancel()
     lampacSearch = nil
   }

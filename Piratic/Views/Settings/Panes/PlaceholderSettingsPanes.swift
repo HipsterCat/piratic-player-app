@@ -669,8 +669,8 @@ struct EpisodeCardStylePreview: View {
 }
 #endif
 
-/// Finder's Settings › Sidebar: a tick per place, the same value the iPad sidebar's own Edit
-/// writes (`SectionVisibilityStore`). On the Mac this is the only place to tick them, and what
+/// Finder's Settings › Sidebar: a tick per place, the same value the sidebar's own Edit
+/// writes (`SectionVisibilityStore`). On the Mac what
 /// cannot be hidden is listed with a dimmed tick (Sasha, 2026-12-26). On iPhone, which has no sidebar, the tabs. Then the
 /// Home, Movies and Series sections, which are what those places open on.
 struct SidebarSettingsPane: View {

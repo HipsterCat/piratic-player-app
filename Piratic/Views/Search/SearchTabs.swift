@@ -306,7 +306,11 @@ extension View {
     // The first row stands clear of the bar's edge: the posters have no heading over them.
     contentMargins(.top, isShown ? LibraryFilterMetrics.spacing : 0, for: .scrollContent)
     .safeAreaBar(edge: .top) {
-      if isShown { SearchTabsBar(signedIn: signedIn) }
+      if isShown {
+        SearchTabsBar(signedIn: signedIn)
+          // One solid strip with the toolbar's (`macSolidToolbar`): no row shows between them.
+          .background(Color.Piratic.background)
+      }
     }
   }
 }
