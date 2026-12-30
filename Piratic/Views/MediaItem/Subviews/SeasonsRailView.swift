@@ -6782,9 +6782,12 @@ struct MediaItemVideosPage: View {
     content
     .task {
       // The whole grid shows, so every remaining still is checked, a few at a time.
+      // The whole grid: the worker is waited for, so every card has its length.
+      let shown = await YouTubeThumbnailProbe.lateWord(on: payload.videos)
+      if shown != payload.videos { checked = shown }
       guard !payload.pending.isEmpty else { return }
-      let more = await YouTubeThumbnailProbe.available(payload.pending)
-      checked = payload.videos + more
+      let more = await YouTubeThumbnailProbe.available(payload.pending, patience: nil)
+      checked = shown + more
     }
 #if !os(tvOS)
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))

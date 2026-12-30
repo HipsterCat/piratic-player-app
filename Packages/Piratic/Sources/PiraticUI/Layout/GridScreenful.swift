@@ -32,7 +32,8 @@ public struct GridScreenful: Equatable, Sendable {
   static func filling(_ size: CGSize, metrics: ShelfMetrics, aspect: CardAspect,
                       captionLines: Int) -> GridScreenful {
     let caption = captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * captionLine : 0
-    let row = metrics.cardWidth(in: size.width) / aspect.ratio + caption + metrics.gutter
+    let spacing = aspect == .poster ? metrics.posterRowSpacing(captionLines: captionLines) : metrics.gutter
+    let row = metrics.cardWidth(in: size.width) / aspect.ratio + caption + spacing
     let listRow = CatalogMediaRow.rowHeight
     return GridScreenful(metrics: metrics,
                          rows: max(1, Int((size.height / row).rounded(.up))),

@@ -413,7 +413,9 @@ struct PersonItemsView: View {
   }
 
   private var timelineGrid: some View {
-    LazyVGrid(columns: gridColumns, spacing: shelfMetrics.gutter) {
+    LazyVGrid(columns: gridColumns,
+              spacing: shelfMetrics.posterRowSpacing(
+                captionLines: MediaCardDisplaySettings.shared.snapshot.gridCaptionLines(.poster))) {
       ForEach(timelineCards) { card in
         timelineCell(card)
       }
