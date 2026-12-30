@@ -40335,6 +40335,23 @@
         }
       }
     },
+    "TitleIDs_FromLookup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found by id"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найдено по идентификатору"
+          }
+        }
+      }
+    },
     "TitleIDs_FromRating" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -40348,6 +40365,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Оценка"
+          }
+        }
+      }
+    },
+    "TitleIDs_FromSearch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search by name"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск по названию"
           }
         }
       }

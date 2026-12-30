@@ -138,21 +138,18 @@ struct TitleReportSections: View {
   }
 }
 
-/// A source's score beside its id: «7.8».
+/// A source's score beside its id: «7.8». The number alone (Sasha 2026-12-30: «кринж со
+/// звездочкой и пробелом там еще убери»).
 struct TitleScoreValue: View {
   let rating: WorkerTitleReport.Rating
 
   var body: some View {
-    Label {
-      Text(rating.value.formatted(.number.precision(.fractionLength(0...1))))
-        .monospacedDigit()
-    } icon: {
-      Image(systemName: "star.fill")
-        .imageScale(.small)
-    }
-    .labelStyle(.titleAndIcon)
-    .font(.callout)
-    .foregroundStyle(.secondary)
+    Text(rating.value.formatted(.number.precision(.fractionLength(0...1))))
+      .monospacedDigit()
+      .font(.callout)
+      .foregroundStyle(.secondary)
+      .accessibilityLabel(Text("Rating"))
+      .accessibilityValue(Text(rating.value.formatted(.number.precision(.fractionLength(0...1)))))
   }
 }
 

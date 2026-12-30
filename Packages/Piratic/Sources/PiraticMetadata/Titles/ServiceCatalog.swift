@@ -407,6 +407,11 @@ public struct TitleIDCandidate: Hashable, Sendable, Identifiable {
     case watch
     /// Trakt's page of the title.
     case trakt
+    /// The site's own search by the title's name and year, asked by the worker now
+    /// (`POST /admin/kinopub/{id}/find`): Must, HDRezka, Rutube, VK Видео.
+    case search
+    /// A site asked by an id of the title, where the title holds another value for it.
+    case lookup
   }
 
   public let source: String

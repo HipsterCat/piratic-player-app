@@ -249,6 +249,29 @@ public struct WorkerTitleIDs: Sendable, Equatable {
   }
 }
 
+/// An id the worker found on a site just now (`POST /admin/kinopub/{id}/find`).
+public struct WorkerFoundID: Sendable, Hashable {
+  public let source: String
+  public let value: String
+  public let url: URL?
+  /// Found by the site's own search by name and year: a person confirms it. Otherwise the site
+  /// was asked by an id of the title.
+  public let byName: Bool
+  /// Whose answer it was: `wikidata`, `imdb`, `simkl`, `must`, `hdrezka`…
+  public let via: String
+  /// The worker filed it under the title already.
+  public let saved: Bool
+
+  public init(source: String, value: String, url: URL?, byName: Bool, via: String, saved: Bool) {
+    self.source = source
+    self.value = value
+    self.url = url
+    self.byName = byName
+    self.via = via
+    self.saved = saved
+  }
+}
+
 /// A title's name, tagline and description (`POST /admin/kinopub/{id}/details`): what the
 /// sources say, untouched, and what an admin wrote over them, by language (`ru`, `en`).
 public struct WorkerTitleDetails: Sendable, Equatable, Decodable {
@@ -614,6 +637,26 @@ public struct WorkerImageAdminClient: Sendable {
     if !reject.isEmpty { body["reject"] = reject.map { ["source": $0.source, "value": $0.value] } }
     let data = try JSONSerialization.data(withJSONObject: body)
     return try await post(path: "admin/kinopub/\(kinopubID)/unlink", body: data)
+  }
+
+  /// `POST /admin/kinopub/{id}/find`: the sites asked now for the ids the title lacks. What a
+  /// site gave by an id of the title is filed by the worker (`saved`); what its search found by
+  /// name is for a person to confirm.
+  public func findIDs(kinopubID: Int) async throws -> [WorkerFoundID] {
+    let data = try await postData(path: "admin/kinopub/\(kinopubID)/find")
+    let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+    return (object["found"] as? [[String: Any]] ?? []).compactMap { row in
+      guard let source = row["source"] as? String, !source.isEmpty else { return nil }
+      let value: String
+      switch row["value"] {
+      case let string as String where !string.isEmpty: value = string
+      case let number as NSNumber: value = number.stringValue
+      default: return nil
+      }
+      return WorkerFoundID(source: source, value: value, url: (row["url"] as? String).flatMap(URL.init(string:)),
+                           byName: row["by"] as? String == "name", via: row["via"] as? String ?? "",
+                           saved: row["saved"] as? Bool ?? false)
+    }
   }
 
   /// The title's texts, the sources' and the hand-written ones.

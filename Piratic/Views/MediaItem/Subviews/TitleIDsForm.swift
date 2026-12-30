@@ -8,7 +8,11 @@
 //  get a row (Sasha 2026-12-25: «не надо сразу все поля… просто через ссылку норм будет»), after
 //  Кинопаб's own, which is always there; how each was found is behind its ⓘ. On open it looks
 //  again at every page the page's sources point at (the scores' pages, «Где смотреть», Trakt)
-//  and lists them as «Найдено сейчас», each with the title its page
+//  and has the worker ask the sites themselves (`POST /admin/kinopub/{id}/find`: Wikidata,
+//  Douban, Letterboxd, Simkl, TVmaze, MyShows by the title's ids; Must, HDRezka, Rutube, VK Видео
+//  by its name; Sasha 2026-12-30: «приходится мне самому чаще всего гуглить»). What a site gave
+//  by an id of the title is filed by the worker and sits in its row at once; the rest
+//  is listed as «Найдено сейчас», each with the title its page
 //  gives itself; a press opens the page, the row menu (long press, right click) confirms or rejects
 //  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
 //  идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
@@ -56,7 +60,7 @@ struct TitleIDsForm: View {
           .titleEditorChoice("Type")
         }
         pasteSection
-        if model.findCandidates != nil, model.newCandidates?.isEmpty != true { foundSection }
+        if model.searches, model.newCandidates?.isEmpty != true { foundSection }
         ForEach(model.sections, id: \.id) { group in
           Section {
             ForEach(group.rows, id: \.key) { namespace in
@@ -259,6 +263,8 @@ struct TitleIDsForm: View {
     case .rating: origin = String(localized: "TitleIDs_FromRating") + " · " + candidate.via
     case .watch: origin = String(localized: "MediaItem_WhereToWatch") + " · " + candidate.via
     case .trakt: origin = "Trakt"
+    case .search: origin = String(localized: "TitleIDs_FromSearch") + " · " + candidate.via
+    case .lookup: origin = String(localized: "TitleIDs_FromLookup") + " · " + candidate.via
     }
     let key = candidate.source == "shikimori" ? "mal" : candidate.source
     guard let stored = model.loaded.ids[key]?.value, !stored.isEmpty else { return origin }
@@ -540,6 +546,9 @@ final class TitleIDsModel {
   private(set) var isSaving = false
   var error: String?
   private(set) var candidates: [TitleIDCandidate]?
+  /// What the worker's own search filed under the title while the form was open: it joins the
+  /// rows, whichever of the two answers (the ids, the search) comes last.
+  private var filed: [WorkerFoundID] = []
   /// `source:value` a person said is another title's: forgotten and kept off on save.
   var rejections: Set<String> = []
   /// `source:value` the worker holds as rejected that a person took back («Это оно»).
@@ -806,12 +815,49 @@ final class TitleIDsModel {
     accepted.insert(pair)
   }
 
+  /// The form looks for ids when it opens: the page's own sources, the worker's search, or both.
+  var searches: Bool { findCandidates != nil || client != nil }
+
   func search() async {
-    guard let findCandidates, candidates == nil else { return }
-    let found = await findCandidates()
+    guard searches, candidates == nil else { return }
+    let client = client
+    let kinopubID = target.kinopubID
+    // The sites themselves, asked by the worker, beside the pages the page already points at.
+    async let asked: [WorkerFoundID] = (try? await client?.findIDs(kinopubID: kinopubID)) ?? []
+    let pages = await findCandidates?() ?? []
+    let found = await asked
     // The section was left meanwhile: a cut-off search is asked again on the next visit.
     guard !Task.isCancelled else { return }
-    candidates = found
+    filed = found.filter(\.saved)
+    if phase == .loaded { placeFiled() }
+    let catalog = ServiceCatalog.shared
+    var seen = Set(pages.map(\.id))
+    let offered: [TitleIDCandidate] = found.filter { !$0.saved }.compactMap { item in
+      guard let url = item.url, seen.insert("\(item.source):\(item.value)").inserted else { return nil }
+      return TitleIDCandidate(source: item.source, value: item.value, origin: item.byName ? .search : .lookup,
+                              via: catalog.service(item.via)?.name ?? Self.viaNames[item.via] ?? item.via, url: url)
+    }
+    candidates = offered + pages
+  }
+
+  /// Whose answer an id was, where it is not a service of the table.
+  private static let viaNames = ["imdb": "IMDb", "kinopoisk": "Кинопоиск", "tmdb": "TMDB"]
+
+  /// Ids the worker filed just now sit in their rows as saved ones: nothing typed is touched.
+  private func placeFiled() {
+    guard !filed.isEmpty else { return }
+    var ids = loaded.ids
+    for item in filed {
+      let key = item.source == "shikimori" ? "mal" : item.source
+      if ids[key] == nil { ids[key] = WorkerTitleIDs.Entry(value: item.value, method: item.via) }
+      guard ids[key]?.value == item.value else { continue }
+      if (opened[key] ?? "").isEmpty {
+        if (fields[key] ?? "").isEmpty { fields[key] = item.value }
+        opened[key] = item.value
+      }
+      shown.insert(key)
+    }
+    loaded = WorkerTitleIDs(ids: ids, kind: loaded.kind, rejected: loaded.rejected)
   }
 
   func tidy(_ key: String) {
@@ -857,6 +903,7 @@ final class TitleIDsModel {
     opened = values
     shown = Set(values.filter { !$0.value.isEmpty }.keys)
     if let kind = ids.kind ?? knownKind, kind == "show" || kind == "movie" { self.kind = kind }
+    placeFiled()
     phase = .loaded
   }
 
