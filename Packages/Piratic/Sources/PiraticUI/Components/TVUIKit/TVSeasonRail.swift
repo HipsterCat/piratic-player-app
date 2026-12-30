@@ -218,6 +218,10 @@ public final class TVSeasonRailController: UIViewController {
   private var selectedTabID: Int?
   /// The tab the row is laid out for: the selected one is wider by its word.
   private var laidOutTabID: Int?
+  /// The tab whose menu is up. The menu takes the focus out of here, and the tabs take none
+  /// from outside: without this one the closing menu had no tab to give the focus back to,
+  /// and it went to the hero's Play, the page to its top (tvOS 27.3 simulator, 2026-12-30).
+  private var menuTabID: Int?
   private var zone: Zone = .outside
   /// Until focus has been in here, the rail follows `openingItemID` as data arrives;
   /// after, it stays where the remote left it until the page is opened again.
@@ -508,7 +512,7 @@ public final class TVSeasonRailController: UIViewController {
     switch zone {
     case .tabs: return true
     case .rail: return index == selectedTabIndex
-    case .outside: return false
+    case .outside: return menuTabID != nil && tabs[index].id == menuTabID
     }
   }
 
@@ -562,6 +566,8 @@ public final class TVSeasonRailController: UIViewController {
     // Focus moved by the remote, or it is back here: the title's page is behind it.
     let leftTitle = returnsToTitle && (newZone != .outside || !context.focusHeading.isEmpty)
     if leftTitle { returnsToTitle = false }
+    // The focus is back from the tab's menu, or the remote went on elsewhere.
+    if newZone != .outside || !context.focusHeading.isEmpty { menuTabID = nil }
     guard newZone != zone else {
       if leftTitle { updateGuides() }
       return
@@ -674,6 +680,7 @@ extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDe
     guard let indexPath = indexPaths.first, tabs.indices.contains(indexPath.item),
           let entries = tabMenuProvider?(tabs[indexPath.item].id), !entries.isEmpty
     else { return nil }
+    menuTabID = tabs[indexPath.item].id
     return TVUIKitContextMenuBuilder.configuration(identifier: indexPath as NSIndexPath, entries: entries)
   }
 
