@@ -540,6 +540,9 @@ struct MediaItemView: View {
       // «1ч 48 мин» does (Sasha, 2026-12-06).
       .environment(\.secondaryLabelsOverArt, usesBlurredBackdrop)
 #endif
+#if os(macOS)
+      .modifier(MacRowsEndAtToolbar(phase: itemModel.heroPhase))
+#endif
       .background(pageBackground)
 #if os(iOS)
       // A view, not a colour: at the end of the zoom (iPad in landscape, iOS 27.3) the system
@@ -1404,6 +1407,8 @@ struct MediaItemView: View {
         let season = probe.episode?.season, episode = probe.episode?.episode
         itemModel.resolver.probeServers(season: season, episode: episode)
         itemModel.resolver.probeAddons(season: season, episode: episode)
+        itemModel.resolver.probeSoap4me()
+        itemModel.resolver.probeSoap4meFilm()
         itemModel.loadKinoPubCopy()
         // A film's are asked as they come in (`probeLampacFilm`).
         if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
@@ -2861,7 +2866,9 @@ struct MediaItemView: View {
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
                                 servers: itemModel.resolver.serverTitles,
                                 modules: itemModel.resolver.lampacBalancers.map(\.id),
-                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue))
+                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue),
+                                soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil,
+                                soap4meFilm: (itemModel.playback.watchOffers ?? []).contains { itemModel.resolver.playsSoap4meInApp($0) })
   }
 
   private struct WhereToWatchRowProbe: Hashable {
@@ -2870,6 +2877,10 @@ struct MediaItemView: View {
     let servers: [MediaServerTitle]
     let modules: [String]
     let addons: [String]
+    /// soap4.me's series, where this device plays from it.
+    let soap4me: Int?
+    /// Its film plays here: the services' first answer can come without it.
+    let soap4meFilm: Bool
   }
 #endif
 
@@ -3437,6 +3448,26 @@ struct MacGlassGlyph: ViewModifier {
   }
 }
 
+/// Past the hero the title page's rows end at the toolbar's lower edge, so the toolbar stands on
+/// the page's own backdrop, whatever its colours: solid, with no strip of another colour
+/// (Sasha, 2026-12-30). Over the hero the picture runs to the window's top. Reads the phase
+/// itself, as `MacTitlePageToolbar`.
+private struct MacRowsEndAtToolbar: ViewModifier {
+  let phase: MediaItemHeroPhase
+
+  func body(content: Content) -> some View {
+    content.clipShape(Below(top: phase.isHeroPastToolbar ? phase.topChromeInset : 0))
+  }
+
+  private struct Below: Shape {
+    let top: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+      Path(CGRect(x: rect.minX, y: rect.minY + top, width: rect.width, height: max(rect.height - top, 0)))
+    }
+  }
+}
+
 /// The title page's toolbar: dark glass over the picture, nameless while the hero is on screen,
 /// the system's own once the hero has gone under it. Reads the phase itself, so only
 /// this modifier — not the page — re-runs when the hero crosses.
@@ -3461,8 +3492,8 @@ private struct MacTitlePageToolbar: ViewModifier {
       // it: over the picture the toolbar floats bare.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
-      // The system's own background draws a band with a hairline.
-      .macBareToolbar()
+      // No strip here: past the picture the rows end at the toolbar (`MacRowsEndAtToolbar`).
+      .macSolidToolbar(isBare: true)
       // Dark glass from the first frame, not only once the rows are under the toolbar
       // (Sasha, 2026-12-26). The window's Back / Forward draw for it by the key; this
       // page's own items read the phase.

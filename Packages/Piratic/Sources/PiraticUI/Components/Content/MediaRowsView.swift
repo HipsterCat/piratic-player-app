@@ -972,7 +972,7 @@ private struct HeroUnderChrome: ViewModifier {
     // glass, where it could not be seen (Sasha, 2026-11-29). With the toolbar's background
     // hidden the glass does not pick its look from the picture either; the app darkens
     // the glass itself (`MacDarkToolbarGlass`). That background is hidden by the page's title
-    // (`macBareToolbar`).
+    // (`macSolidToolbar`).
     content
       .scrollEdgeEffectHidden(showsArtworkUnderBar, for: .top)
 #endif
@@ -1124,6 +1124,9 @@ public struct MediaCardContextMenuModifier: ViewModifier {
           DeferredMenuContent {
             if let spec = resolvedPreviewSpec {
               MediaCardContextPreview(spec: spec)
+                .onContextMenuPreviewTap {
+                  MediaCardContextEntry.opening(in: entriesProvider())?.handler()
+                }
             }
           }
         }
