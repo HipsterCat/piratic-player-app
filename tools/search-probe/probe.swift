@@ -62,6 +62,23 @@ after(delay) {
   case "controlsize": let c = f.controlSize; f.controlSize = .small; f.controlSize = c
   case "resetbutton":
     (f.cell as? NSSearchFieldCell)?.resetSearchButtonCell(); f.searchMenuTemplate = menu()
+  case "layout2":
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true; f.layoutSubtreeIfNeeded()
+  case "layoutlater": after(0.5) { f.needsLayout = true; f.needsDisplay = true }
+  case "layoutcall": after(0.5) { f.layout() }
+  case "resize": after(0.5) { f.resizeSubviews(withOldSize: f.frame.size) }
+  case "sizelater":
+    after(0.5) { let s = f.frame.size; f.setFrameSize(NSSize(width: s.width - 1, height: s.height)); f.layoutSubtreeIfNeeded(); f.setFrameSize(s) }
+  case "string": after(0.5) { f.stringValue = " "; f.stringValue = "" }
+  case "stringnow": f.stringValue = " "; f.stringValue = ""
+  case "promptlater": after(0.5) { let p = f.placeholderString; f.placeholderString = ""; f.placeholderString = p }
+  case "label":
+    after(0.5) {
+      guard let c = f.cell as? NSSearchFieldCell else { return }
+      let r = c.searchTextRect(forBounds: f.bounds)
+      for v in f.subviews where v.className == "NSSimpleLabel" { v.frame = r }
+    }
+  case "window": after(0.5) { var r = window.frame; r.size.width += 40; window.setFrame(r, display: true) }
   case "twice": after(0.5) { f.searchMenuTemplate = menu() }
   default: break
   }

@@ -21,7 +21,7 @@ jobs:
           if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; fi
           mkdir -p /tmp/probe-out; sw_vers | tee /tmp/probe-out/log.txt
           swiftc -O tools/search-probe/probe.swift -o /tmp/probe 2>&1 | tee -a /tmp/probe-out/log.txt
-          for v in none late early layout size prompt updatecell intrinsic controlsize resetbutton twice; do
+          for v in late layout2 layoutlater layoutcall resize sizelater string stringnow promptlater label window; do
             /tmp/probe $v /tmp/probe-out 2>&1 | tee -a /tmp/probe-out/log.txt || true
           done
       - name: Keep
