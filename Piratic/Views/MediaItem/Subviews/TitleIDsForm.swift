@@ -199,24 +199,25 @@ struct TitleIDsForm: View {
         Text(verbatim: originText(candidate))
       }
     }
+    // Weak, and never `self`: an opened menu outlives the form (`TitleImagePickerModel.languageMark`).
     .contextMenu {
-      Button {
-        model.take(candidate.value, for: key, pair: pair)
+      Button { [weak model] in
+        model?.take(candidate.value, for: key, pair: pair)
       } label: {
         Label("TitleIDs_ThisIsIt", systemImage: "checkmark.circle")
       }
       .disabled(chosen)
-      Button(role: .destructive) {
-        model.rejections.insert(pair)
-        model.accepted.remove(pair)
-        if isCurrent { model.fields[key] = "" }
+      Button(role: .destructive) { [weak model] in
+        model?.rejections.insert(pair)
+        model?.accepted.remove(pair)
+        if isCurrent { model?.fields[key] = "" }
       } label: {
         Label("TitleIDs_NotThis", systemImage: "xmark.circle")
       }
       .systemDestructiveTint()
       .disabled(rejected)
       Divider()
-      Button {
+      Button { [openURL] in
         openURL(candidate.url)
       } label: {
         Label("TitleIDs_OpenPage", systemImage: "safari")
@@ -365,14 +366,16 @@ struct TitleIDsForm: View {
     .contextMenu {
       if let stored, !isOwnNumber {
         if forgotten {
-          Button {
+          Button { [weak model] in
+            guard let model else { return }
             model.rejections.remove("\(namespace.key):\(stored.value)")
             if (model.fields[namespace.key] ?? "").isEmpty { model.fields[namespace.key] = stored.value }
           } label: {
             Label("TitleIDs_ThisIsIt", systemImage: "checkmark.circle")
           }
         } else {
-          Button(role: .destructive) {
+          Button(role: .destructive) { [weak model] in
+            guard let model else { return }
             model.rejections.insert("\(namespace.key):\(stored.value)")
             if model.fields[namespace.key] == stored.value { model.fields[namespace.key] = "" }
           } label: {
@@ -383,7 +386,7 @@ struct TitleIDsForm: View {
       }
       if let page = rowPage(namespace.key) {
         if stored != nil, !isOwnNumber { Divider() }
-        Button {
+        Button { [openURL] in
           openURL(page)
         } label: {
           Label("TitleIDs_OpenPage", systemImage: "safari")
