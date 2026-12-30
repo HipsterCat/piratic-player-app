@@ -469,13 +469,14 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         caption: caption,
         detail: navigationLinkProvider(card),
         isRailCell: true,
+        width: metrics.cardWidth(in: layoutWidth),
         onPlay: { onPlay(card) }
       )
     } else if card.opensPlayerOnSelect, let onPlay {
       Button {
         onPlay(card)
       } label: {
-        MediaCardView(card: card, caption: caption)
+        MediaCardView(card: card, caption: caption, width: metrics.cardWidth(in: layoutWidth))
       }
       .railCardInnerControl()
 #if os(tvOS)
@@ -485,7 +486,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
 #endif
     } else {
       NavigationLink(value: navigationLinkProvider(card)) {
-        MediaCardView(card: card, caption: caption)
+        MediaCardView(card: card, caption: caption, width: metrics.cardWidth(in: layoutWidth))
       }
       .railCardInnerControl()
 #if os(tvOS)

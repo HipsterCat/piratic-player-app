@@ -1001,6 +1001,9 @@ public struct MediaCardView: View {
   /// name is nearly always «Трейлер». While the picture is on its way the plate is bare.
   private let plateShowsPlay: Bool
   @Environment(\.playLaunching) private var playLaunching
+  /// The card's width where its rail sets it: the card is laid out once, not again when it
+  /// has measured itself.
+  private let givenWidth: CGFloat?
 
   public init(card: MediaCard,
               caption: MediaCardCaption = .always,
@@ -1008,8 +1011,10 @@ public struct MediaCardView: View {
               playChromeStyle: LandscapePlayChromeStyle = .glass,
               forcePlayChrome: Bool = false,
               playGlyph: LandscapePlayGlyph = .play,
-              plateShowsPlay: Bool = false) {
+              plateShowsPlay: Bool = false,
+              width: CGFloat? = nil) {
     self.card = card
+    self.givenWidth = width.flatMap { $0 > 0 ? $0 : nil }
     self.caption = caption
     self.showsArtwork = showsArtwork
     self.playChromeStyle = playChromeStyle
@@ -1051,7 +1056,8 @@ public struct MediaCardView: View {
   }
   /// The artwork's own width, so its height is derived rather than negotiated. Nil for
   /// exactly one layout pass; `frame(height: nil)` leaves the natural size meanwhile.
-  @State private var artworkWidth: CGFloat?
+  private var artworkWidth: CGFloat? { givenWidth ?? measuredWidth }
+  @State private var measuredWidth: CGFloat?
   @State private var coverRevision = 0
   /// The cover has painted: the plate under it goes (`cardArtwork`).
   @State private var coverShown = false
@@ -1467,14 +1473,14 @@ public struct MediaCardView: View {
       .onGeometryChange(for: CGFloat.self) { proxy in
         proxy.size.width
       } action: { width in
-        if width > 0 { artworkWidth = width }
+        if width > 0 { measuredWidth = width }
       }
   }
 
   @ViewBuilder
   private var artwork: some View {
     VStack(spacing: 0) {
-      widthProbe
+      if givenWidth == nil { widthProbe }
       artworkBox
     }
   }
