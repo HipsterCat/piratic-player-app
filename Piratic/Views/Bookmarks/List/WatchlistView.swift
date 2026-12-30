@@ -99,13 +99,7 @@ struct WatchlistView: View {
 #if os(iOS) || os(visionOS)
         .toolbar {
           if settings != nil, !embedded {
-            ToolbarItem(placement: .primaryAction) {
-              Button {
-                showsSettings = true
-              } label: {
-                Label("Settings", systemImage: "gear")
-              }
-            }
+            SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
           }
         }
         .sheet(isPresented: $showsSettings) {
@@ -118,7 +112,7 @@ struct WatchlistView: View {
   @ViewBuilder
   private var content: some View {
     // Everything watched leaves the list empty, and the calendar is still there to read.
-    let shown = cards + calendar.localCards(images: appContext.metadataService.images)
+    let shown = calendar.followedCards(cards, images: appContext.metadataService.images)
     let coming = calendar.cards(following: cards, images: appContext.metadataService.images)
 #if os(tvOS)
     // Followed on the other devices; Apple TV has no pages for them to open.

@@ -533,13 +533,17 @@ public struct StillImage: Sendable, Hashable, Identifiable {
   public let previewURL: URL?
   /// Where it is from, as the image gallery names it: «Кинопоиск», «TMDB».
   public let source: String?
+  /// Width over height, where the source gives the picture's size (TMDB). Nil for
+  /// Kinopoisk's and Shikimori's, which list addresses only.
+  public let aspect: Double?
 
   static let shikimori = "Shikimori"
 
-  public init(url: URL, previewURL: URL? = nil, source: String? = nil) {
+  public init(url: URL, previewURL: URL? = nil, source: String? = nil, aspect: Double? = nil) {
     self.url = url
     self.previewURL = previewURL
     self.source = source
+    self.aspect = aspect.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
   }
 }
 
