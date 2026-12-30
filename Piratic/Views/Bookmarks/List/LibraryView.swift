@@ -67,13 +67,7 @@ struct LibraryView: View {
 #if os(iOS) || os(visionOS)
         .toolbar {
           if settings != nil {
-            ToolbarItem(placement: .primaryAction) {
-              Button {
-                showsSettings = true
-              } label: {
-                Label("Settings", systemImage: "gear")
-              }
-            }
+            SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
           }
         }
         .sheet(isPresented: $showsSettings) {

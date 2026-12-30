@@ -951,12 +951,7 @@ private struct HeroUnderChrome: ViewModifier {
     content
       .toolbar {
         if isActive, let profile {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button(action: profile.action) {
-              Image(systemName: "gear")
-            }
-            .accessibilityLabel(Text(profile.label))
-          }
+          SettingsGearToolbarItem(label: profile.label, action: profile.action)
         }
       }
       // No bar backing of our own, ever: the bar's glass buttons float over the page, and
