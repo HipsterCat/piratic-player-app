@@ -258,6 +258,18 @@ public enum Artwork {
     return !info.isLowPowerModeEnabled && info.thermalState.rawValue < ProcessInfo.ThermalState.serious.rawValue
   }
 
+  /// The colours of the picture at `url` without waiting for anybody: the ones known, else
+  /// measured here from the copy a card has already drawn. A file from the disk cache brings
+  /// no header, and the page opened from such a card waited for the worker's answer with a
+  /// blurred poster up (Sasha, 2026-12-30).
+  public static func colorsOnHand(for url: URL) -> ArtworkColors? {
+    if let known = colors(for: url) { return known }
+    guard let image = anyCachedImage(for: url), let bitmap = ArtworkLuminance.cgImage(of: image),
+          let measured = ArtworkColors(measuring: bitmap) else { return nil }
+    colorsByRequestURL.set(measured, for: url)
+    return measured
+  }
+
   /// Catalogue colours for the picture at `url`, available before the image downloads.
   /// A known palette from the image response takes precedence.
   public static func noteMetadataColors(_ raw: String?, for url: URL?) {
@@ -533,6 +545,25 @@ public enum Artwork {
     let key = request(url)
     guard pipeline.cache[key] == nil else { return }
     pipeline.cache[key] = ImageContainer(image: image)
+  }
+
+  /// The same picture under a title's other address (its TMDB route and its Кинопаб one): what is
+  /// decoded of `shown` is kept for `next` too, at every size asked for, with its language and
+  /// colours. A page that takes over from one drawn by the other id then paints it on the first
+  /// frame instead of loading it again. A picture `next` already has stays.
+  public static func adopt(_ shown: URL, as next: URL) {
+    guard shown != next else { return }
+    for variant in seen.withLock({ $0[shown] ?? [] }) {
+      let key = makeRequest(next, size: variant.size, mode: variant.mode)
+      guard pipeline.cache[key] == nil,
+            let picture = pipeline.cache[makeRequest(shown, size: variant.size, mode: variant.mode)] else { continue }
+      pipeline.cache[key] = picture
+      noteSeen(next, size: variant.size, mode: variant.mode)
+      if workerLanguage(on: next) == nil {
+        rememberWorkerLanguage(requestURL: next, language: workerLanguage(on: shown))
+      }
+      if colors(for: next) == nil, let known = colors(for: shown) { colorsByRequestURL.set(known, for: next) }
+    }
   }
 
   /// Original file bytes already on disk for this URL, if any. AVKit's Info tab wants

@@ -1295,6 +1295,8 @@ struct MediaItemHeroView: View {
   var preferredBackdropURL: URL? = nil
   var openingBackdropURLs: [URL] = []
   var openingPosterURL: URL? = nil
+  /// The colours of the card the page was opened from (`MediaItemModel.openingColors`).
+  var openingColors: ArtworkColors? = nil
   var opensFromList = false
   /// The logo blurs in when the page opens; off when the Home banner just showed it.
   var logoBlursIn: Bool = true
@@ -2224,7 +2226,7 @@ struct MediaItemHeroView: View {
       // picture fades straight into the page's, and a second blur of other colours under
       // the words showed as a box (Sasha, 2026-11-30).
       if !blurs {
-        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
       }
       Color.black
         .opacity(!blurs && !showsPicture && showsWash ? Self.posterWashDim : 0)
@@ -2636,7 +2638,9 @@ struct MediaItemHeroView: View {
     guard let heroWashURL else { return false }
     // The wash paints at once from the poster its card drew: no plate over it meanwhile.
     guard let outcome = phase.washOutcome, outcome.key == heroWashURL.absoluteString else {
-      return Artwork.anyCachedImage(for: heroWashURL) != nil
+      if Artwork.anyCachedImage(for: heroWashURL) != nil { return true }
+      return ArtworkColorBackdropPreference.isOn
+        && (openingColors != nil || Artwork.colors(for: heroWashURL) != nil)
     }
     return outcome.loaded
   }
@@ -2743,7 +2747,7 @@ struct MediaItemHeroView: View {
     let isDrawn = drawsWidePicture(width: size.width)
     return ZStack(alignment: .top) {
       if !isDrawn {
-        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
         Color.black.opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
         Color.Piratic.posterHeroPlate.opacity(usesAdaptivePosterHero ? 1 : 0)
       }
@@ -2792,7 +2796,7 @@ struct MediaItemHeroView: View {
       ? HomeHeroCarousel.macPictureSize(width: heroBandSize.width, topBleed: phase.topChromeInset)
       : CGSize.zero
     ZStack {
-      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
       if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,
