@@ -36,7 +36,8 @@ enum YouTubeEmbedPlayer {
       guard var page = YouTubeEmbedPage(video: video), await playsEmbedded(video.key) else {
         return leave(for: video)
       }
-      page.muted = muted
+      // `-PIRATICMuted YES`: every player of a test copy is silent (`PlayerManager`).
+      page.muted = muted || UserDefaults.standard.bool(forKey: "PIRATICMuted")
       present(page, title: video.name ?? titleName, video: video)
     }
   }
