@@ -136,6 +136,13 @@ struct PiraticApp: App {
       if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
         SettingsCloudSync.shared.start()
       }
+      // Plays of earlier accounts, before the first lists ask for them.
+      ImportedLibrary.load()
+      // They read iCloud when made: before the first press on Play asks what they remember.
+      Task.detached(priority: .userInitiated) {
+        _ = VersionSourceStore.shared
+        _ = TrackPreferenceStore.shared
+      }
       // This device's languages, for the others' unchanged audio lists.
       DeviceLanguages.shared.publish(PlaybackLanguageList.systemLanguages)
       // Sign-ins from the viewer's other devices: iCloud Keychain does not reach an Apple TV.
@@ -473,6 +480,12 @@ struct PiraticApp: App {
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICPerfWalk"),
               authState.userState == .authorized || raw.contains("/") else { return }
         await PerfWalk.run(raw, navigation: navigation)
+      }
+      // `-PIRATICPerfCloud 6`: that many times, iCloud says that another device changed
+      // something, and the main thread's stall is logged (`perf cloud` lines).
+      .task {
+        let rounds = UserDefaults.standard.integer(forKey: "PIRATICPerfCloud")
+        if rounds > 0 { await PerfCloud.run(rounds: rounds) }
       }
 #if os(macOS)
       // `-PIRATICPerfScroll home|collections[:<group>]`: scrolls a page and sweeps the
@@ -966,6 +979,34 @@ enum PerfWalk {
     guard key.count == 2, let tmdbID = Int(key[1]) else { return nil }
     let external = ExternalTitle(tmdbID: tmdbID, isSeries: key[0] == "tv")
     return (String(raw), .details(external.item(title: "", originalTitle: nil, year: nil, posterURL: nil)))
+  }
+}
+
+/// `-PIRATICPerfCloud <rounds>`: the system's note that iCloud changed, posted by hand, and
+/// what taking it in costs the main thread. No keys named: every synced store looks.
+@MainActor
+enum PerfCloud {
+  static func run(rounds: Int) async {
+    // Launch and the first shelves land first.
+    try? await Task.sleep(for: .seconds(15))
+    let activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiated, .latencyCritical], reason: "PIRATICPerfCloud")
+    defer { ProcessInfo.processInfo.endActivity(activity) }
+    // A frame of a 120 Hz display: any longer wait is a missed one.
+    let meter = MainThreadStallMeter(threshold: 8)
+    for round in 1...rounds {
+      for (label, posts) in [("quiet", false), ("iCloud", true)] {
+        meter.start()
+        if posts {
+          NotificationCenter.default.post(name: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                                          object: NSUbiquitousKeyValueStore.default)
+        }
+        // The accounts look 300 ms later, the settings on their own turn.
+        try? await Task.sleep(for: .seconds(3))
+        Logger.app.notice("perf cloud \(round, privacy: .public) \(label, privacy: .public): \(meter.stop().description, privacy: .public)")
+      }
+    }
+    Logger.app.notice("perf cloud done")
   }
 }
 

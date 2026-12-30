@@ -131,7 +131,7 @@ final class AddonStore {
   // MARK: Between devices
 
   /// Both devices' plugins, when they first meet (`AccountRelay`).
-  static func merged(_ mine: Data, _ theirs: Data) -> Data {
+  nonisolated static func merged(_ mine: Data, _ theirs: Data) -> Data {
     let decoder = JSONDecoder()
     guard let mine = try? decoder.decode(AddonList.self, from: mine),
           let theirs = try? decoder.decode(AddonList.self, from: theirs) else { return theirs }

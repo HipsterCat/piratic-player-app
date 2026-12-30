@@ -110,7 +110,7 @@ public struct FallbackRemoteImage: View {
           .resizable()
           .aspectRatio(contentMode: contentMode)
           .transition(.opacity)
-          .id(shownURL)
+          .id(shownURL ?? memoryURL)
       } else {
           Color.clear
       }
@@ -189,6 +189,16 @@ public struct FallbackRemoteImage: View {
   @MainActor
   private var cachedURL: URL? {
     (Self.winners.object(forKey: listKey as NSString) as URL?) ?? urls.first
+  }
+
+  /// Whose picture `cachedImage` is, when it is this candidate's own at this size. The view takes
+  /// it over a moment after it was painted: under another name that was one copy fading out as
+  /// the same one faded in, and the title page's picture went pale for it.
+  @MainActor
+  private var memoryURL: URL? {
+    guard paintsFromMemory, decodeSize.width > 1, decodeSize.height > 1, let known = cachedURL,
+          Artwork.cachedImage(for: known, size: decodeSize, mode: resizeMode) != nil else { return nil }
+    return known
   }
 
   @MainActor
