@@ -764,6 +764,8 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case filmRuCritics
     /// AniLibria's viewers, 0…10, with votes. Anime only, through our worker.
     case aniLibria
+    /// YummyAnime's users, 0…10, with votes. Anime only, through our worker.
+    case yummyAnime
     /// Simkl's viewers, 0…10, with votes, through our worker (`/v1/ratings/simkl`).
     case simkl
     /// WeTrakr's community, 0…10, with votes and ten bars, through our worker (`/v1/ratings/wetrakr`).
@@ -851,7 +853,7 @@ public struct ExternalRating: Sendable, Hashable, Identifiable, Codable {
     case .letterboxd, .myShows, .yandex, .crunchyroll: value * 2
     case .rogerEbert: value * 2.5
     case .trakt, .myAnimeList, .douban, .must, .soap4me, .ivi, .okko, .kion, .wink, .amediateka, .kinopoiskCritics, .shikimori, .aniDB,
-         .metacriticUser, .filmRu, .filmRuCritics, .aniLibria, .simkl, .wetrakr, .kinoMail: value
+         .metacriticUser, .filmRu, .filmRuCritics, .aniLibria, .yummyAnime, .simkl, .wetrakr, .kinoMail: value
     }
   }
 

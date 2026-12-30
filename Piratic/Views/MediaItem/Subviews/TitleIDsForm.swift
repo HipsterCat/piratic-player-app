@@ -551,6 +551,8 @@ final class TitleIDsModel {
   /// What the worker's own search filed under the title while the form was open: it joins the
   /// rows, whichever of the two answers (the ids, the search) comes last.
   private var filed: [WorkerFoundID] = []
+  /// The search filed ids under the title: its page has not seen them.
+  @ObservationIgnored var onFiled: () -> Void = {}
   /// `source:value` a person said is another title's: forgotten and kept off on save.
   var rejections: Set<String> = []
   /// `source:value` the worker holds as rejected that a person took back («Это оно»).
@@ -831,6 +833,7 @@ final class TitleIDsModel {
     // The section was left meanwhile: a cut-off search is asked again on the next visit.
     guard !Task.isCancelled else { return }
     filed = found.filter(\.saved)
+    if !filed.isEmpty { onFiled() }
     if phase == .loaded { placeFiled() }
     let catalog = ServiceCatalog.shared
     var seen = Set(pages.map(\.id))
