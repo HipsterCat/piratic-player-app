@@ -31,9 +31,6 @@ import PiraticMetadata
 /// The «Title IDs» section of the title editor (`TitleEditorSheet`).
 struct TitleIDsForm: View {
   @Bindable var model: TitleIDsModel
-  /// What each source rates the title, beside its id.
-  var scores: [String: WorkerTitleReport.Rating] = [:]
-
   @FocusState private var focusedKey: String?
 #if !os(tvOS)
   @Environment(\.openURL) private var openURL
@@ -301,7 +298,8 @@ struct TitleIDsForm: View {
 
   /// A service's icon, its name, the id. How the id was found and what its page is about sit
   /// behind ⓘ (Sasha 2026-12-26: «ту мач (инфу я не читаю, можно i буковку справа сделать) а
-  /// слева иконку»); only an id about to be forgotten says so in the row.
+  /// слева иконку»); only an id about to be forgotten says so in the row. No score beside the id
+  /// either (Sasha 2026-12-30: «лучше убрать»): the scores have their own section.
   @ViewBuilder
   private func idRow(_ namespace: TitleIDsModel.Namespace) -> some View {
     let stored = model.loaded.ids[namespace.key]
@@ -336,7 +334,6 @@ struct TitleIDsForm: View {
           }
           .focused($focusedKey, equals: namespace.key)
         }
-        if let score = scores[namespace.key] { TitleScoreValue(rating: score) }
         infoButton(warns: stored.map(Self.isDoubtful) ?? false,
                    isEmpty: !hasInfo(namespace, stored: stored)) {
           rowInfo(namespace, stored: stored)

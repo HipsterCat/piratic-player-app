@@ -107,7 +107,7 @@ struct TitleEditorTVPage: View {
            retry: { model.pictures.want(kind.sectionKinds, again: true) })
         .task(id: kind) { model.pictures.want(kind.sectionKinds) }
     case .ids:
-      form { TitleIDsForm(model: model.ids, scores: model.report.scores) }
+      form { TitleIDsForm(model: model.ids) }
     case .info:
       form { TitleDetailsForm(model: model.details, report: model.report) }
     }
