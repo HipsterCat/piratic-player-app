@@ -133,7 +133,7 @@ public final class TitleLogoSession: ObservableObject {
   /// comes, the look-up still out included. A page waiting for its logo on a slow line had
   /// no name at all for seconds (Sasha, 2026-12-25). A logo that is quick is still never
   /// preceded by the name.
-  public static let nameGrace: Duration = .milliseconds(600)
+  public nonisolated static let nameGrace: Duration = .milliseconds(600)
 
   func showName(after grace: Duration) {
     guard nameTask == nil, mark == .empty else { return }
