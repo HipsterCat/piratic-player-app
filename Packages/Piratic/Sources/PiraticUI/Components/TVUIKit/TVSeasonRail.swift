@@ -20,8 +20,9 @@
 //    button (`defaultFocus` there).
 //
 //  The tabs are the system's list cell in a row, like the Library's sidebar rows: focus,
-//  selection and their colours are the cell's own, not a button style of ours. With tabs the
-//  row's line stands still.
+//  selection and their colours are the cell's own, not a button style of ours. The selected
+//  tab says its season whole («2 сезон»), the rest are numbers, as on iPhone, iPad and Mac;
+//  no word stands before them (Sasha, 2026-12-30). A long press on a tab is the season's menu.
 //
 //  One tab is not a choice: a single season, or a row with no seasons at all (the trailers),
 //  wears the page rows' own header (`TVPageHeaderView`) — title, count, and the title a button
@@ -42,6 +43,8 @@ public struct TVSeasonTab: Identifiable, Equatable {
   public let id: Int
   /// «4», or «4–7» for a run; dated soon chips: the leading counter («8»).
   public let label: String
+  /// What the tab says while it is the selected one: «4 сезон». Nil keeps `label`.
+  public let selectedLabel: String?
   /// Calendar for announced, lock for missing. Dated soon chips put it between counter and `detail`.
   public let symbol: String?
   /// Short premiere after the calendar on a soon chip («29 дек 2026»).
@@ -50,10 +53,11 @@ public struct TVSeasonTab: Identifiable, Equatable {
   public let isAvailable: Bool
   public let accessibilityLabel: String
 
-  public init(id: Int, label: String, symbol: String?, detail: String? = nil,
+  public init(id: Int, label: String, selectedLabel: String? = nil, symbol: String?, detail: String? = nil,
               isAvailable: Bool, accessibilityLabel: String) {
     self.id = id
     self.label = label
+    self.selectedLabel = selectedLabel
     self.symbol = symbol
     self.detail = detail
     self.isAvailable = isAvailable
@@ -79,10 +83,11 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
   /// → real cards) without fetching every season on appear.
   private let onItemDisplayed: ((Int) -> Void)?
   private let contextMenuProvider: ((Int) -> [MediaCardContextEntry])?
+  private let tabMenuProvider: ((Int) -> [MediaCardContextEntry])?
 
   /// - Parameters:
   ///   - id: names the title for UI tests (`piratic.rowTitle.<id>`).
-  ///   - title: the word before the tabs («Сезон»), or the whole line for one season.
+  ///   - title: the whole line for one season; not drawn with tabs.
   ///   - count: beside `title`; not drawn with tabs.
   ///   - tabs: more than one draws the row; one or none draws `title` as a page row's header.
   ///   - items: every episode of every tab, in order, and the trailing cards.
@@ -95,6 +100,7 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
   ///   - onTitleSelect: the title of a row without tabs was pressed; nil leaves it plain text.
   ///   - onTabSelected: a tab became the selected one, by the remote or by an episode.
   ///   - onItemDisplayed: `willDisplay` for each item — hydrate the next/previous season.
+  ///   - tabMenuProvider: a tab's long-press menu, by tab id; empty for none.
   public init(id: String,
               title: String,
               count: String? = nil,
@@ -109,7 +115,9 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
               onTitleSelect: (() -> Void)? = nil,
               onTabSelected: ((Int) -> Void)? = nil,
               onItemDisplayed: ((Int) -> Void)? = nil,
-              contextMenuProvider: ((Int) -> [MediaCardContextEntry])? = nil) {
+              contextMenuProvider: ((Int) -> [MediaCardContextEntry])? = nil,
+              tabMenuProvider: ((Int) -> [MediaCardContextEntry])? = nil) {
+    self.tabMenuProvider = tabMenuProvider
     self.id = id
     self.title = title
     self.count = count
@@ -150,7 +158,8 @@ public struct TVSeasonRail: UIViewControllerRepresentable {
                      onTitleSelect: onTitleSelect,
                      onTabSelected: onTabSelected,
                      onItemDisplayed: onItemDisplayed,
-                     contextMenuProvider: contextMenuProvider)
+                     contextMenuProvider: contextMenuProvider,
+                     tabMenuProvider: tabMenuProvider)
   }
 
   public func sizeThatFits(_ proposal: ProposedViewSize,
@@ -176,9 +185,6 @@ public final class TVSeasonRailController: UIViewController {
   static let tabVerticalPadding: CGFloat = 10
   /// Each side of a tab's text. A tab is never narrower than tall, so one digit is a circle.
   static let tabHorizontalPadding: CGFloat = 20
-  /// Between the title and the first tab (Sasha, 2026-10-11).
-  static let titleGap: CGFloat = 20
-
   static func tabFont(compatibleWith traits: UITraitCollection? = nil) -> UIFont {
     let base = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits)
     let descriptor = base.fontDescriptor.addingAttributes([
@@ -207,8 +213,15 @@ public final class TVSeasonRailController: UIViewController {
   private var openingItemID: Int?
   private var onTabSelected: ((Int) -> Void)?
   private var onTitleSelect: (() -> Void)?
+  private var tabMenuProvider: ((Int) -> [MediaCardContextEntry])?
 
   private var selectedTabID: Int?
+  /// The tab the row is laid out for: the selected one is wider by its word.
+  private var laidOutTabID: Int?
+  /// The tab whose menu is up. The menu takes the focus out of here, and the tabs take none
+  /// from outside: without this one the closing menu had no tab to give the focus back to,
+  /// and it went to the hero's Play, the page to its top (tvOS 27.3 simulator, 2026-12-30).
+  private var menuTabID: Int?
   private var zone: Zone = .outside
   /// Until focus has been in here, the rail follows `openingItemID` as data arrives;
   /// after, it stays where the remote left it until the page is opened again.
@@ -243,7 +256,6 @@ public final class TVSeasonRailController: UIViewController {
     view.showsHorizontalScrollIndicator = false
     view.dataSource = self
     view.delegate = self
-    view.register(TVSeasonTitleCell.self, forCellWithReuseIdentifier: TVSeasonTitleCell.reuseID)
     view.register(TVSeasonTabCell.self, forCellWithReuseIdentifier: TVSeasonTabCell.reuseID)
     return view
   }()
@@ -349,7 +361,9 @@ public final class TVSeasonRailController: UIViewController {
              onTitleSelect: (() -> Void)? = nil,
              onTabSelected: ((Int) -> Void)?,
              onItemDisplayed: ((Int) -> Void)? = nil,
-             contextMenuProvider: ((Int) -> [MediaCardContextEntry])?) {
+             contextMenuProvider: ((Int) -> [MediaCardContextEntry])?,
+             tabMenuProvider: ((Int) -> [MediaCardContextEntry])? = nil) {
+    self.tabMenuProvider = tabMenuProvider
     let tabsChanged = self.tabs != tabs || rowTitle != title
     let openingMoved = self.openingItemID != openingItemID
     let itemsChanged = self.items != items
@@ -373,6 +387,7 @@ public final class TVSeasonRailController: UIViewController {
                    contextMenuProvider: contextMenuProvider)
 
     if tabsChanged {
+      laidOutTabID = nil
       tabsView.collectionViewLayout.invalidateLayout()
       tabsView.reloadData()
     }
@@ -424,8 +439,19 @@ public final class TVSeasonRailController: UIViewController {
   private func paintSelectedTab() {
     guard isViewLoaded, showsTabs else { return }
     guard let index = selectedTabIndex else { return }
-    let path = IndexPath(item: index, section: 1)
-    guard tabsView.numberOfSections > 1, tabsView.numberOfItems(inSection: 1) > index else { return }
+    let path = IndexPath(item: index, section: 0)
+    guard tabsView.numberOfSections > 0, tabsView.numberOfItems(inSection: 0) > index else { return }
+    // The word moves to the new tab: it grows, the old one shrinks, the rest step aside.
+    if laidOutTabID != selectedTabID {
+      let animated = laidOutTabID != nil && hasHadFocus && view.window != nil
+      laidOutTabID = selectedTabID
+      tabsView.collectionViewLayout.invalidateLayout()
+      if animated {
+        tabsView.performBatchUpdates(nil)
+      } else {
+        tabsView.layoutIfNeeded()
+      }
+    }
     // Center the selected pill — otherwise a 12+ season strip leaves the active
     // tab off-screen with empty-looking space to the right (Sasha, 2026-11-14).
     if tabsView.indexPathsForSelectedItems?.first != path {
@@ -486,7 +512,7 @@ public final class TVSeasonRailController: UIViewController {
     switch zone {
     case .tabs: return true
     case .rail: return index == selectedTabIndex
-    case .outside: return false
+    case .outside: return menuTabID != nil && tabs.indices.contains(index) && tabs[index].id == menuTabID
     }
   }
 
@@ -540,6 +566,8 @@ public final class TVSeasonRailController: UIViewController {
     // Focus moved by the remote, or it is back here: the title's page is behind it.
     let leftTitle = returnsToTitle && (newZone != .outside || !context.focusHeading.isEmpty)
     if leftTitle { returnsToTitle = false }
+    // The focus is back from the tab's menu, or the remote went on elsewhere.
+    if newZone != .outside || !context.focusHeading.isEmpty { menuTabID = nil }
     guard newZone != zone else {
       if leftTitle { updateGuides() }
       return
@@ -576,21 +604,18 @@ public final class TVSeasonRailController: UIViewController {
 
 extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDelegate {
 
-  /// Data section 0 is the title, 1 the tabs, side by side. Widths come from the text, so
-  /// a tab is its label plus padding and never narrower than tall.
+  /// Widths come from the text, so a tab is its label plus padding and never narrower than
+  /// tall. The selected one is measured with its word.
   private func tabSection(_ index: Int, environment: NSCollectionLayoutEnvironment) -> NSCollectionLayoutSection? {
     let traits = environment.traitCollection
     let font = Self.tabFont(compatibleWith: traits)
     let height = Self.tabRowHeight(compatibleWith: traits)
     var frames: [CGRect] = []
     var x: CGFloat = 0
-    if index == 0 {
-      let titleWidth = (rowTitle as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
-      x = titleWidth + Self.titleGap
-      frames = [CGRect(x: 0, y: 0, width: x, height: height)]
-    } else if showsTabs {
+    if showsTabs {
       for tab in tabs {
-        let text = TVSeasonTabCell.text(for: tab, font: font).size().width.rounded(.up)
+        let text = TVSeasonTabCell.text(for: tab, isSelected: tab.id == selectedTabID, font: font)
+          .size().width.rounded(.up)
         let width = max(text + Self.tabHorizontalPadding * 2, height)
         frames.append(CGRect(x: x, y: 0, width: width, height: height))
         x += width
@@ -602,27 +627,20 @@ extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDe
     ) { _ in frames.map { NSCollectionLayoutGroupCustomItem(frame: $0) } }
     let section = NSCollectionLayoutSection(group: group)
     section.contentInsets = NSDirectionalEdgeInsets(top: 0,
-                                                    leading: index == 0 ? contentInset : 0,
+                                                    leading: contentInset,
                                                     bottom: 0,
-                                                    trailing: index == 0 ? 0 : contentInset)
+                                                    trailing: contentInset)
     return section
   }
 
-  // Section 0 is the title, 1 the tabs, so index paths say which is which.
-  public func numberOfSections(in collectionView: UICollectionView) -> Int { 2 }
+  public func numberOfSections(in collectionView: UICollectionView) -> Int { 1 }
 
   public func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-    section == 0 ? 1 : (showsTabs ? tabs.count : 0)
+    showsTabs ? tabs.count : 0
   }
 
   public func collectionView(_ collectionView: UICollectionView,
                              cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
-    if indexPath.section == 0 {
-      let cell = collectionView.dequeueReusableCell(withReuseIdentifier: TVSeasonTitleCell.reuseID,
-                                                    for: indexPath) as! TVSeasonTitleCell
-      cell.configure(title: rowTitle, font: Self.tabFont(compatibleWith: traitCollection))
-      return cell
-    }
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: TVSeasonTabCell.reuseID,
                                                   for: indexPath) as! TVSeasonTabCell
     cell.configure(tabs[indexPath.item], font: Self.tabFont(compatibleWith: traitCollection))
@@ -630,23 +648,22 @@ extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDe
   }
 
   public func collectionView(_ collectionView: UICollectionView, canFocusItemAt indexPath: IndexPath) -> Bool {
-    indexPath.section == 1 && canFocusTab(at: indexPath.item)
+    canFocusTab(at: indexPath.item)
   }
 
   public func indexPathForPreferredFocusedView(in collectionView: UICollectionView) -> IndexPath? {
-    selectedTabIndex.map { IndexPath(item: $0, section: 1) }
+    selectedTabIndex.map { IndexPath(item: $0, section: 0) }
   }
 
   public func collectionView(_ collectionView: UICollectionView,
                              didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
                              with coordinator: UIFocusAnimationCoordinator) {
-    guard let path = context.nextFocusedIndexPath, path.section == 1 else { return }
+    guard let path = context.nextFocusedIndexPath else { return }
     tabFocused(at: path.item)
   }
 
   /// Select on a tab is the same as standing on it: the rail is already there.
   public func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-    guard indexPath.section == 1 else { return }
     tabFocused(at: indexPath.item)
   }
 
@@ -654,44 +671,36 @@ extension TVSeasonRailController: UICollectionViewDataSource, UICollectionViewDe
   public func collectionView(_ collectionView: UICollectionView, shouldDeselectItemAt indexPath: IndexPath) -> Bool {
     false
   }
+
+  // A long press on a tab is its season's menu, the season card's own (Sasha, 2026-12-30).
+  // On tvOS only the plural `…ForItemsAt indexPaths:` variant exists.
+  public func collectionView(_ collectionView: UICollectionView,
+                             contextMenuConfigurationForItemsAt indexPaths: [IndexPath],
+                             point: CGPoint) -> UIContextMenuConfiguration? {
+    guard let indexPath = indexPaths.first, tabs.indices.contains(indexPath.item),
+          let entries = tabMenuProvider?(tabs[indexPath.item].id), !entries.isEmpty
+    else { return nil }
+    menuTabID = tabs[indexPath.item].id
+    return TVUIKitContextMenuBuilder.configuration(identifier: indexPath as NSIndexPath, entries: entries)
+  }
+
+  public func collectionView(_ collectionView: UICollectionView,
+                             willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
+                             animator: (any UIContextMenuInteractionAnimating)?) {
+    TVContextMenuHandoff.menuWillEnd(animator: animator, in: collectionView)
+  }
 }
 
 // MARK: - Cells
 
-/// «Сезон» before the tabs. Never focusable.
-final class TVSeasonTitleCell: UICollectionViewCell {
-  static let reuseID = "TVSeasonTitleCell"
-  private let label = UILabel()
-
-  override init(frame: CGRect) {
-    super.init(frame: frame)
-    label.textColor = .secondaryLabel
-    label.adjustsFontForContentSizeCategory = true
-    label.translatesAutoresizingMaskIntoConstraints = false
-    contentView.addSubview(label)
-    NSLayoutConstraint.activate([
-      label.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-      label.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
-    ])
-  }
-
-  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-  func configure(title: String, font: UIFont) {
-    label.text = title
-    label.font = font
-    isAccessibilityElement = true
-    accessibilityLabel = title
-    accessibilityTraits = .header
-  }
-}
-
 /// A season tab: the system list cell — its focused and selected looks are the cell's own,
-/// as on the Library's sidebar rows — shaped as a pill. A season with nothing to watch is
-/// secondary at rest.
+/// as on the Library's sidebar rows — shaped as a pill. Selected, it says its season whole
+/// («2 сезон»). A season with nothing to watch is secondary at rest.
 final class TVSeasonTabCell: UICollectionViewListCell {
   static let reuseID = "TVSeasonTabCell"
   private var tab: TVSeasonTab?
+  private var font = UIFont.preferredFont(forTextStyle: .headline)
+  private var showsSelectedText: Bool?
   private let label = UILabel()
 
   override init(frame: CGRect) {
@@ -713,8 +722,9 @@ final class TVSeasonTabCell: UICollectionViewListCell {
 
   /// The label with its glyph as a character of the text, not a separate image view.
   /// Dated soon: «8 📅 29 дек 2026» — counter, calendar, short date (Sasha, 2026-11-14).
-  static func text(for tab: TVSeasonTab, font: UIFont) -> NSAttributedString {
-    let text = NSMutableAttributedString(string: tab.label, attributes: [.font: font])
+  static func text(for tab: TVSeasonTab, isSelected: Bool = false, font: UIFont) -> NSAttributedString {
+    let text = NSMutableAttributedString(string: isSelected ? tab.selectedLabel ?? tab.label : tab.label,
+                                         attributes: [.font: font])
     if let symbol = tab.symbol,
        let image = UIImage(systemName: symbol,
                            withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote)) {
@@ -729,8 +739,9 @@ final class TVSeasonTabCell: UICollectionViewListCell {
 
   func configure(_ tab: TVSeasonTab, font: UIFont) {
     self.tab = tab
+    self.font = font
     label.font = font
-    label.attributedText = Self.text(for: tab, font: font)
+    showsSelectedText = nil
     accessibilityIdentifier = "piratic.season.tab.\(tab.label)"
     accessibilityLabel = tab.accessibilityLabel
     setNeedsUpdateConfiguration()
@@ -742,6 +753,10 @@ final class TVSeasonTabCell: UICollectionViewListCell {
     // content configuration also replaces or reconfigures its label during the
     // system’s focus animation.
     let content = UIListContentConfiguration.cell().updated(for: state)
+    if showsSelectedText != state.isSelected {
+      showsSelectedText = state.isSelected
+      label.attributedText = Self.text(for: tab, isSelected: state.isSelected, font: font)
+    }
     label.textColor = tab.isAvailable || state.isFocused || state.isSelected
       ? content.textProperties.resolvedColor() : .secondaryLabel
 

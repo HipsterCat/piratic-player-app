@@ -193,6 +193,10 @@ final class SeasonVideos {
       self.available += there
       self.check = nil
       self.checkMore()
+      // The worker's word that came after the cards went up: their length.
+      let shown = self.available
+      let told = await YouTubeThumbnailProbe.lateWord(on: shown)
+      if told != shown, !Task.isCancelled, self.available == shown { self.available = told }
     }
   }
 }

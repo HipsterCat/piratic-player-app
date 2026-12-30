@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Под кнопками вверху окна больше нет размытия: обложки видны до самого края."],
+  "en": ["No more blur under the buttons at the top of the window: covers show right up to the edge."]
+}

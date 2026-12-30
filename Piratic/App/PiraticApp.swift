@@ -576,6 +576,17 @@ struct PiraticApp: App {
           navigation.libraryRoutes = []
         }
       }
+#if !os(tvOS)
+      // `-PIRATICYouTubeEmbed <video id>`: YouTube's embedded player opens by itself
+      // (`YouTubeEmbedPlayer`), for checking it without a title page or an account.
+      // Always silent: the check runs on a Mac someone is working at.
+      .task {
+        guard let key = UserDefaults.standard.string(forKey: "PIRATICYouTubeEmbed") else { return }
+        try? await Task.sleep(for: .seconds(2))
+        YouTubeEmbedPlayer.open(TrailerRef(site: "YouTube", key: key, type: "Trailer", official: true,
+                                           language: nil, name: "Trailer"), titleName: "", muted: true)
+      }
+#endif
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live
       // detail page without walking there.
       .task(id: authState.userState) {
@@ -644,6 +655,7 @@ struct PiraticApp: App {
         }
       }
 #endif
+      .onChange(of: authState.usesKinopub, initial: true) { _, uses in KinoPubTwinPage.setAsksAhead(uses) }
       // Register a readable device identity + advertise HEVC/4K/HDR once per device
       // record, so the kino.pub Devices list isn't "unknown / unknown" and streams match
       // what AVPlayer can open. Launches and extra windows send nothing (see

@@ -11,13 +11,23 @@ public struct YouTubeVideoFacts: Sendable, Hashable {
   public let name: String?
   /// The 16:9 still (1280×720), where the upload has one.
   public let still: URL?
+  /// False where the uploader forbids playing it outside YouTube; nil when YouTube did not say.
+  public let embeddable: Bool?
+  /// YouTube's own age limit: it asks for a sign-in, which a player outside YouTube has not.
+  public let ageRestricted: Bool
 
-  public init(seconds: Double? = nil, published: Date? = nil, name: String? = nil, still: URL? = nil) {
+  public init(seconds: Double? = nil, published: Date? = nil, name: String? = nil, still: URL? = nil,
+              embeddable: Bool? = nil, ageRestricted: Bool = false) {
     self.seconds = seconds
     self.published = published
     self.name = name
     self.still = still
+    self.embeddable = embeddable
+    self.ageRestricted = ageRestricted
   }
+
+  /// Whether YouTube's embedded player may show it at all.
+  public var playsEmbedded: Bool { embeddable != false && !ageRestricted }
 }
 
 /// The worker's word on YouTube videos by id, kept for the session. Ids are asked together,
@@ -75,7 +85,11 @@ public actor YouTubeVideoFactsStore {
 
   /// Verdicts for `keys`. The ones not known yet are asked in one request, together with as
   /// many of `more` as fit: the title's other videos, which the rail will want as it scrolls.
-  public func verdicts(for keys: [String], alongside more: [String] = []) async -> [String: Verdict] {
+  ///
+  /// `patience`: how long to wait for the worker. Past it the answer so far is returned and
+  /// the request goes on: its verdicts are there for the next ask (`YouTubeThumbnailProbe.lateWord`).
+  public func verdicts(for keys: [String], alongside more: [String] = [],
+                       patience: TimeInterval? = nil) async -> [String: Verdict] {
     if let base, now() >= restUntil {
       var waits = Set<Task<Void, Never>>()
       var fresh: [String] = []
@@ -95,11 +109,40 @@ public actor YouTubeVideoFactsStore {
           waits.insert(task)
         }
       }
-      for task in waits { await task.value }
+      await Self.wait(for: Array(waits), atMost: patience)
     }
     var result: [String: Verdict] = [:]
     for key in keys { result[key] = known[key] }
     return result
+  }
+
+  /// What is already known about a video, without asking anyone.
+  public func known(_ key: String) -> Verdict? {
+    known[key]
+  }
+
+  /// Returns when every task is done or `limit` seconds have passed, whichever is first.
+  /// Awaiting a task's value cannot be cancelled, so the two race for one continuation.
+  private static func wait(for tasks: [Task<Void, Never>], atMost limit: TimeInterval?) async {
+    guard let limit else {
+      for task in tasks { await task.value }
+      return
+    }
+    let once = Once()
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let finish: @Sendable () -> Void = {
+        if once.take() { continuation.resume() }
+      }
+      let timer = Task {
+        try? await Task.sleep(for: .seconds(limit))
+        finish()
+      }
+      Task {
+        for task in tasks { await task.value }
+        timer.cancel()
+        finish()
+      }
+    }
   }
 
   private func ask(_ ids: [String], base: URL) async {
@@ -115,16 +158,19 @@ public actor YouTubeVideoFactsStore {
     }
   }
 
-  /// How long the rail's first cards wait for the worker before their stills are checked
-  /// the old way.
-  static let patience: TimeInterval = 4
+  /// How long the rail's cards wait for the worker before their stills are checked the old
+  /// way; its answer, when it comes later, fills the cards already up. The first request
+  /// from a Mac in Dubai took 8.8 s, the next ones 0.5–0.7 s (2026-12-30).
+  public static let patience: TimeInterval = 2
+  /// How long one request may take.
+  static let requestTimeout: TimeInterval = 20
 
   public static let fromWorker: Loader = { ids, base in
     guard var components = URLComponents(url: base.appending(path: "v1/youtube/videos"),
                                          resolvingAgainstBaseURL: false) else { return nil }
     components.queryItems = [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
     guard let url = components.url,
-          let data = try? await MetadataHTTPClient().getData(url: url, timeout: patience) else { return nil }
+          let data = try? await MetadataHTTPClient().getData(url: url, timeout: requestTimeout) else { return nil }
     return answer(from: data)
   }
 
@@ -139,6 +185,20 @@ public actor YouTubeVideoFactsStore {
   }
 }
 
+/// True for the first caller only.
+private final class Once: @unchecked Sendable {
+  private let lock = NSLock()
+  private var taken = false
+
+  func take() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if taken { return false }
+    taken = true
+    return true
+  }
+}
+
 struct YouTubeVideosDTO: Decodable {
   struct Video: Decodable {
     struct Still: Decodable { let url: String? }
@@ -146,12 +206,15 @@ struct YouTubeVideosDTO: Decodable {
     let published: String?
     let seconds: Double?
     let still: Still?
+    let embeddable: Bool?
+    let age_restricted: Bool?
 
     var facts: YouTubeVideoFacts {
       YouTubeVideoFacts(seconds: seconds.flatMap { $0 > 0 ? $0 : nil },
                         published: published.flatMap(Self.date),
                         name: name,
-                        still: still?.url.flatMap(URL.init(string:)))
+                        still: still?.url.flatMap(URL.init(string:)),
+                        embeddable: embeddable, ageRestricted: age_restricted ?? false)
     }
 
     /// `2020-08-22T00:10:01Z`, with or without fractions of a second.

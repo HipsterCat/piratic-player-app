@@ -34,6 +34,15 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isFrameShown: Bool = false
   /// The trailer is what the hero shows now, not the still.
   var isShowing: Bool { player != nil && isReady && isFrameShown }
+  /// Taken live from another surface that had it on screen (the Home banner opening into
+  /// the title's page): this surface's own layer has not drawn it yet, and will within a
+  /// frame or two. The bar's buttons do not wait for that — they were on the page before
+  /// and are on this one from its first frame, instead of leaving and coming back half a
+  /// second later (Sasha, 2026-12-30). Over once this layer draws, or never does.
+  @Published private(set) var arrivedShowing = false
+  /// The bar has the trailer's buttons: it shows, it is being loaded again under someone
+  /// watching, or it came over from a surface that showed it.
+  var holdsBarButtons: Bool { isShowing || isReloading || (player != nil && isReady && arrivedShowing) }
   /// On its way — loading its reserve, or loading again after a stall — with the still up.
   var isPreparing: Bool { player != nil && !isShowing && !isExpanded && !isFrameOverdue }
   /// Someone was watching it and it stopped: the bar's buttons stay, with a spinner. One not
@@ -286,6 +295,7 @@ final class TrailerPreviewModel: ObservableObject {
     itemID = other.itemID ?? itemID
     isReady = other.isReady
     isLoaded = other.isLoaded
+    arrivedShowing = other.isShowing || other.arrivedShowing
     reserveTask?.cancel()
     isFrameOverdue = false
     alternatives = other.alternatives
@@ -782,6 +792,7 @@ final class TrailerPreviewModel: ObservableObject {
         frameless = self.isReady && !self.isFrameShown ? frameless + step : 0
         let overdue = frameless >= AmbientTrailerReserve.framePatience
         if self.isFrameOverdue != overdue { self.isFrameOverdue = overdue }
+        if overdue, self.arrivedShowing { self.arrivedShowing = false }
         if self.isStalled, self.isShowing { self.isStalled = false }
         let now = player.currentTime().seconds
         let left = item.duration.seconds - now
@@ -804,6 +815,7 @@ final class TrailerPreviewModel: ObservableObject {
         self.isLoaded = false
         self.isReady = false
         self.isFrameShown = false
+        if self.arrivedShowing { self.arrivedShowing = false }
         self.loadingSince = .now
         self.fillReserve(player)
         return
@@ -834,6 +846,7 @@ final class TrailerPreviewModel: ObservableObject {
   func noteFrameShown(_ shown: Bool, of player: AVPlayer) {
     guard self.player === player, isFrameShown != shown else { return }
     isFrameShown = shown
+    if shown, arrivedShowing { arrivedShowing = false }
   }
 
   /// The trailer ran out or failed. The surface it came from lets go of it too: left with
@@ -871,6 +884,7 @@ final class TrailerPreviewModel: ObservableObject {
     if isFrameOverdue { isFrameOverdue = false }
     isReady = false
     isFrameShown = false
+    if arrivedShowing { arrivedShowing = false }
     isLoaded = false
     isMuted = true
     endedWhileFullScreen = false
@@ -1088,7 +1102,7 @@ struct HeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if trailer.isShowing || trailer.isReloading, phase.isHeroOnScreen {
+      if trailer.holdsBarButtons, phase.isHeroOnScreen {
 #if os(macOS)
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound, isOverDarkGlass: phase.isToolbarGlassDark)
 #else
@@ -1281,6 +1295,8 @@ struct MediaItemHeroView: View {
   var preferredBackdropURL: URL? = nil
   var openingBackdropURLs: [URL] = []
   var openingPosterURL: URL? = nil
+  /// The colours of the card the page was opened from (`MediaItemModel.openingColors`).
+  var openingColors: ArtworkColors? = nil
   var opensFromList = false
   /// The logo blurs in when the page opens; off when the Home banner just showed it.
   var logoBlursIn: Bool = true
@@ -2242,7 +2258,7 @@ struct MediaItemHeroView: View {
       // picture fades straight into the page's, and a second blur of other colours under
       // the words showed as a box (Sasha, 2026-11-30).
       if !blurs {
-        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
       }
       Color.black
         .opacity(!blurs && !showsPicture && showsWash ? Self.posterWashDim : 0)
@@ -2657,7 +2673,9 @@ struct MediaItemHeroView: View {
     guard let heroWashURL else { return false }
     // The wash paints at once from the poster its card drew: no plate over it meanwhile.
     guard let outcome = phase.washOutcome, outcome.key == heroWashURL.absoluteString else {
-      return Artwork.anyCachedImage(for: heroWashURL) != nil
+      if Artwork.anyCachedImage(for: heroWashURL) != nil { return true }
+      return ArtworkColorBackdropPreference.isOn
+        && (openingColors != nil || Artwork.colors(for: heroWashURL) != nil)
     }
     return outcome.loaded
   }
@@ -2764,7 +2782,7 @@ struct MediaItemHeroView: View {
     let isDrawn = drawsWidePicture(width: size.width)
     return ZStack(alignment: .top) {
       if !isDrawn {
-        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
         Color.black.opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
         Color.Piratic.posterHeroPlate.opacity(usesAdaptivePosterHero ? 1 : 0)
       }
@@ -2813,7 +2831,7 @@ struct MediaItemHeroView: View {
       ? HomeHeroCarousel.macPictureSize(width: heroBandSize.width, topBleed: phase.topChromeInset)
       : CGSize.zero
     ZStack {
-      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
       if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,

@@ -96,7 +96,7 @@ struct MediaItemCastAndCrewPage: View {
     }
 #endif
 #if os(macOS)
-    .macPageTitle(Text(payload.item.displayTitle), hasColumns: true, windowTitle: payload.item.displayTitle)
+    .macPageTitle(Text(payload.item.displayTitle), windowTitle: payload.item.displayTitle)
 #else
     .platformNavigationTitle(payload.item.displayTitle)
 #endif
@@ -162,7 +162,7 @@ struct MediaItemCastAndCrewPage: View {
                          title: payload.item.displayTitle,
                          onPick: { selectedID = $0 })
 #if os(macOS)
-      .macToolbarBacking()
+      .macBareToolbar()
 #endif
     } else if let entry = selectedEntry {
       PersonItemsView.make(person: entry.person,
