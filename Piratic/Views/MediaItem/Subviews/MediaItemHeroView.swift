@@ -2201,27 +2201,9 @@ struct MediaItemHeroView: View {
   private var phoneBackdrop: some View {
     let topChromeInset = phase.topChromeInset
     let wider: ((CGFloat) -> CGFloat)? = FeatureFlags.phoneHeroWiderPicture
-      ? { Self.phoneWiderPictureStill(width: $0, topChromeInset: topChromeInset) }
+      ? { CompactHeroStill.height(width: $0, topBleed: topChromeInset, wider: true) }
       : nil
     return compactBackdrop(still: Self.phoneStillHeight(width:), picture: wider, drawsPoster: true)
-  }
-
-  /// `FeatureFlags.phoneHeroWiderPicture`: the picture's height under the bars when it is
-  /// a window `phoneWiderPictureShare` of the width tall from the screen's top edge.
-  static func phoneWiderPictureStill(width: CGFloat, topChromeInset: CGFloat) -> CGFloat {
-    max((width * phoneWiderPictureShare).rounded() - topChromeInset, 0)
-  }
-
-  /// A square (Sasha, 2026-12-30, of four tried: «квадрат вроде норм»): 56% of a 16:9
-  /// picture's width where the tall window shows 46%, and sharp down to the title. 4:3
-  /// left a blurred gap over a short title, the whole 16:9 a wide empty band.
-  /// DEBUG `-PIRATICPhoneHeroPictureShare 0.75` tries another.
-  static var phoneWiderPictureShare: CGFloat {
-#if DEBUG
-    let asked = UserDefaults.standard.double(forKey: "PIRATICPhoneHeroPictureShare")
-    if asked > 0 { return asked }
-#endif
-    return 1
   }
 
   /// The phone's picture: sharp from the top edge for `still` (of the width it is laid
@@ -2267,7 +2249,9 @@ struct MediaItemHeroView: View {
       if !backdropCandidates.isEmpty, size.width > 0 {
         CompactHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
                            topBleed: phase.topChromeInset, stillHeight: shown, fromTop: true,
-                           blursBelow: extends || !blurs,
+                           // «Цвета картинки» draws no blur anywhere (Sasha, 2026-12-30): there
+                           // the sharp picture melts into the page's colours instead.
+                           blursBelow: !blurs || (extends && !ArtworkColorBackdropPreference.isOn),
                            // Under a playing trailer the sharp still goes: both fading
                            // out over the same run were a double exposure — the still's
                            // people showing through the video (Sasha, 2026-11-30).

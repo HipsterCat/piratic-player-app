@@ -265,6 +265,20 @@ public enum CompactHeroLogo {
 /// are not cut (Sasha, 2026-11-16) — the title page's and the Home banner's alike.
 public enum CompactHeroStill {
   public static let tallness: CGFloat = 0.95
+
+  /// The sharp picture's height under the bars. `wider`: the picture is a square from the
+  /// top of the screen, bars included — 56% of a 16:9 picture's width instead of 46%
+  /// (Sasha, 2026-12-30, of four windows tried: «квадрат вроде норм»). The banner and the
+  /// title page take the same one: a different window changed the picture's scale by a
+  /// fifth as the banner opened.
+  public static func height(width: CGFloat, topBleed: CGFloat, wider: Bool) -> CGFloat {
+    wider ? max(width.rounded() - topBleed, 0) : (width * tallness).rounded()
+  }
+}
+
+public extension EnvironmentValues {
+  /// The app's «wider picture» switch, for the Home banner (`CompactHeroStill.height`).
+  @Entry var showsWiderPhoneHero: Bool = false
 }
 
 /// The phone hero's shade: its words are centred, so it is the foot alone, the way the

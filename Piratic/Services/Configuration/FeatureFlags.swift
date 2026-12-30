@@ -275,11 +275,11 @@ enum FeatureFlags {
   /// Sasha moved it for now (2026-11-09).
   static var heroStatusInFactsLine: Bool { FeatureFlag.heroStatusInFactsLine.isEnabled }
 
-  /// iPhone title page: the picture less cut at the sides — a square window of it from the
-  /// top edge instead of the taller one — sharp down to the title, and carried on under
-  /// the words by the system's background extension (Sasha, 2026-12-30: «так много от нее
-  /// обрезается за счет ширины, а эппл пользуется больше своим стекло расширяющим
-  /// эффектом»; of the windows tried he took the square). Off is the page as it was.
+  /// iPhone title page and Home banner: the picture less cut at the sides — a square window
+  /// of it from the top edge instead of the taller one — sharp down to the title, and
+  /// carried on under the words by the system's background extension (Sasha, 2026-12-30:
+  /// «так много от нее обрезается за счет ширины, а эппл пользуется больше своим стекло
+  /// расширяющим эффектом»; of the windows tried he took the square). Off is as it was.
   static var phoneHeroWiderPicture: Bool { FeatureFlag.phoneHeroWiderPicture.isEnabled }
 
   /// European-style content pictograms (Finland's KAVI) after the age badge in the facts
@@ -525,7 +525,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroPictureFirst: "Landscape iPhone hero: picture first (E)"
     case .phoneLandscapeHeroSideColumn: "Landscape iPhone hero: side column (F)"
     case .phoneLandscapeHeroPortraitStack: "Landscape iPhone hero: portrait order (G)"
-    case .phoneHeroWiderPicture: "iPhone title page: wider picture, extended under the words"
+    case .phoneHeroWiderPicture: "iPhone hero: wider, square picture"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
 #endif
@@ -575,7 +575,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroPictureFirst: "An iPhone on its side: the picture shorter than the screen with only a small logo on it; under it the facts and scores beside the buttons, then the synopsis."
     case .phoneLandscapeHeroSideColumn: "An iPhone on its side: one narrow column on the left over a dark edge (logo, facts, synopsis, scores, buttons); the trailer clear on the right."
     case .phoneLandscapeHeroPortraitStack: "An iPhone on its side, in the portrait hero's order: a wide logo in the top bar's place with the caption under it; at the picture's foot the year and genres, the buttons, the scores, the synopsis and the runtime line. Wins over A–F."
-    case .phoneHeroWiderPicture: "An upright iPhone's title page: a square window of the picture from the top edge, less cut at the sides, sharp down to the title, and carried on under the words as its own blurred mirror (the system's background extension). Off: the taller picture fading into the page."
+    case .phoneHeroWiderPicture: "The iPhone's title page and Home banner: a square window of the picture from the top edge, less cut at the sides, sharp down to the title, and carried on under the words as its own blurred mirror (the system's background extension). Off: the taller picture fading into the page."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
     case .addonsByLink: "Settings › Integrations takes a link to a plugin: a server that is told what is watched or gives streams. Off: no section, and plugins already added are told nothing."
 #if DEBUG
