@@ -5343,7 +5343,7 @@ struct MediaItemHeroView: View {
   }
 
   private func downloadButton(_ appearance: MediaActionAppearance) -> some View {
-    Button {
+    Button { [downloadPhase, onPauseDownload, onDownload] in
       switch downloadPhase {
       case .downloading:
         onPauseDownload?()
@@ -5359,17 +5359,17 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .download)
     .contextMenu { DeferredMenuContent {
       if isSeries, let (season, _) = mediaItem.primaryEpisode {
-        Button {
+        Button { [onDownloadSeason] in
           onDownloadSeason?(season)
         } label: {
           Label("Season", systemImage: "arrow.down.to.line")
         }
-        Button {
+        Button { [onDownloadUnwatchedInSeason] in
           onDownloadUnwatchedInSeason?(season)
         } label: {
           Label("Unwatched in Season", systemImage: "arrow.down.to.line")
         }
-        Button {
+        Button { [onDownloadAllEpisodes] in
           onDownloadAllEpisodes?()
         } label: {
           Label("All Episodes", systemImage: "arrow.down.to.line")
