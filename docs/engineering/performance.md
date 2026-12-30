@@ -390,7 +390,8 @@ thread; each call waits for a system daemon. After, `CloudKeyValueStore` makes e
   the refreshed built-in Lampac server are saved to the viewer's own.
 - Nothing on the `CloudKeyValueStore` queue may wait for the main thread, a posted notification
   included: `flush()` is called there.
-- `iCloud changed:` / `iCloud write:` in the log name the keys, never the values.
+- `iCloud changed:` / `iCloud write:` in the log name the keys, never the values. A copy that
+  only reads logs `iCloud write held:` instead: nothing was sent.
 
 ## 6. XCTest UI performance tests
 

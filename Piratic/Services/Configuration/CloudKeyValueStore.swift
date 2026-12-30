@@ -191,7 +191,8 @@ final class CloudKeyValueStore: Sendable {
   }
 
   private func put(_ value: Data?, _ key: String) {
-    Logger.app.info("iCloud write: \(key, privacy: .public) \(value?.count ?? 0) bytes")
+    let said = values is ReadOnlyCloudValues ? "iCloud write held" : "iCloud write"
+    Logger.app.info("\(said, privacy: .public): \(key, privacy: .public) \(value?.count ?? 0) bytes")
     if let value { values.set(value, forKey: key) } else { values.removeObject(forKey: key) }
   }
 
