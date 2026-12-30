@@ -29,6 +29,8 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
   private static let ttl: TimeInterval = 60 * 60 * 24 * 30
   /// Reviews keep coming, on a new film by the hour.
   private static let reviewsTTL: TimeInterval = 60 * 60 * 6
+  /// "None" is asked again on the next look, not on every step inside one page.
+  private static let noReviewsTTL: TimeInterval = 60 * 15
   private static let reviewsPageSize = 20
 
   public init(
@@ -305,8 +307,9 @@ public final class KinopoiskProxySource: MetadataSource, Sendable {
     // Reviews held from before show at once and are asked again behind. A held "none" waits:
     // it is what hid a new film's first reviews for a month.
     let held = await cache.entry(for: key, ttl: .infinity).flatMap(reviewsPage)
-    let entry = await cache.deduped(key: key, ttl: Self.reviewsTTL,
-                                    serveStale: held?.items.isEmpty == false) { [self] in
+    let hasReviews = held?.items.isEmpty == false
+    let entry = await cache.deduped(key: key, ttl: hasReviews ? Self.reviewsTTL : Self.noReviewsTTL,
+                                    serveStale: hasReviews) { [self] in
       await firstReviewsPage(filmId: filmId, urlString: urlString)
     }
     let debug = SourceDebugEntry(

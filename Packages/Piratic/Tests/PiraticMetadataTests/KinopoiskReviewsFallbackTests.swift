@@ -45,11 +45,11 @@ struct KinopoiskReviewsFallbackTests {
     #expect(asked == ["ok", "empty"])
   }
 
-  /// The month-old "none" of a new film is asked again, and the new answer is the one shown.
+  /// A held "none" of a new film is asked again soon, and the new answer is the one shown.
   @Test func aHeldEmptyAnswerIsAskedAgain() async {
     let cache = MetadataCache()
     let film = filmId
-    let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -7 * 3600),
+    let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -20 * 60),
                                   payload: Data(ReviewsHostStub.body(host: "empty").utf8))
     await cache.store(old, for: "kinopoiskProxy/reviews/\(film)")
     let part = await source(proxy: "empty", worker: "whole", cache: cache).reviewsPart(filmId: film)
