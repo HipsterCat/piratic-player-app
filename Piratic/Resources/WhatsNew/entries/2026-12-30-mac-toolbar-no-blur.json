@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Под кнопками вверху окна теперь сплошной фон без размытия: название страницы легко прочесть."],
+  "en": ["The buttons at the top of the window now stand on a solid background, with no blur."]
+}

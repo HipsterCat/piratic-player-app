@@ -466,7 +466,7 @@ struct ScrolledTitleBar: ViewModifier {
   /// nor a stretch with none.
   nonisolated static func isNameGone(_ geometry: ScrollGeometry, nameBottom: CGFloat) -> Bool {
 #if os(macOS)
-    // The toolbar blurs what goes under it.
+    // The toolbar stands on a solid strip.
     let seenUnderBar: CGFloat = 0
 #else
     // The bar is clear: the name is still read through its lower part (seen on an iPad).
@@ -483,7 +483,8 @@ struct ScrolledTitleBar: ViewModifier {
       // Window › keeps the page's name while the bar has none.
       .preference(key: MacWindowMenuTitleKey.self, value: title)
       .scrollEdgeEffectStyle(.soft, for: .top)
-      .macToolbarBacking()
+      // Over the header, a studio's plate or a portrait, bare; solid once the title is in.
+      .macSolidToolbar(isBare: !showsTitle)
 #else
     content
       .navigationTitle(title)

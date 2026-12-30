@@ -268,18 +268,21 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   Forward and the Settings gear draw their glyphs. AppKit writes one view higher
   (`NSToolbarPlatterView`), so the two do not meet. With no such view the look is the system's.
   Probed on macOS 27.4, SDK 27.3. Re-probe with each SDK.
-- **`MacToolbarBacking`** (macOS, every page with a title in the window toolbar) — glass buttons
-  over the page on a blur that thins out, as on iPhone, in place of the system's strip with a line
-  under it. Sasha's choice (2026-12-27), and the one exception to the ban on a material of our own
-  over content in AGENTS.md. The toolbar's background is always hidden, and an `NSVisualEffectView`
-  cut by its public `maskImage` stands under the toolbar: whole behind the title, gone 14 pt below.
-  Only once the page has scrolled: at its top nothing is under the toolbar, and the fade paled the
-  first row of posters, 4 pt below it. Not over a hero's picture. `.headerView`, and
-  `.hudWindow` over a title page's blurred picture, where the first took the desktop's tint. A page
-  that sets its title itself calls `macToolbarBacking()`: without it that page keeps the system's
-  strip. A page of two columns has it on each (`InnerSidebarSplit` puts it on the list) and `hasColumns` on its title:
-  one for both followed the list's scroll alone. With Reduce Transparency the material is a solid
-  fill. Probed on macOS 27.4, SDK 27.3, in a sample app:
+- **`macSolidToolbar`** (macOS, every page with a title in the window toolbar) — the toolbar's
+  background is hidden, and the page draws an opaque strip of its own colour in the toolbar's place:
+  nothing shows through, no blur, no line (Sasha, 2026-12-30; a masked blur stood there from
+  2026-12-27). Always there, so at rest it is not seen: the page gets the same colour
+  behind it (Home and Search had none, and Dark tints the bare window with the wallpaper, so the strip
+  showed). Bare over a picture (Home's banner, a studio's
+  header) until the title comes in. A page that sets its title itself calls it: without it that page
+  keeps the system's strip with a line under it. A page of two columns has a strip on each
+  (`InnerSidebarSplit`, `hasColumns` on its title), so the line between them runs through the toolbar.
+  Search's source pills have the same fill behind them. The title page has no strip: past the hero its
+  rows are clipped at the toolbar's lower edge (`MacRowsEndAtToolbar`), and the toolbar stands on the
+  page's own backdrop, blurred picture or colours.
+  Why not the system's: `toolbarBackground(_:for: .windowToolbar)` with a colour, visible, is opaque
+  and has no line, but fills the toolbar of the whole window, the sidebar's part too, and Back /
+  Forward vanished from it. What was tried for an edge, on macOS 27.4, SDK 27.3, in a sample app:
 
   | Variant | Line below | Title over a row's header |
   | --- | --- | --- |
@@ -291,11 +294,10 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   | `NSSplitViewItemAccessoryViewController`, `.softStyle`, background hidden | no, a real soft fade | unreadable: the fade has no blur |
   | The same accessory `.hardStyle` or `.automaticStyle` | yes | readable |
   | `ProgressiveBlur` over the page | yes: on the Mac it draws its whole material | readable |
-  | Material with a mask (this) | no | readable |
+  | `NSVisualEffectView` with a mask (`MacToolbarBacking`, removed) | no | readable |
 
   With the background hidden AppKit no longer turns the glass or the title dark over a dark page;
-  `MacDarkToolbarGlass` does it for the title page. Re-probe with each SDK: a soft edge with blur
-  and no line from the system replaces it.
+  `MacDarkToolbarGlass` does it for the title page.
 - **`ContextMenuPreviewTap`** (iPhone, iPad) — `contextMenu(menuItems:preview:)` has no action for a
   tap on the enlarged preview, which only closes the menu (no such parameter in the SDK 27.3
   interface). UIKit's `contextMenuInteraction(_:willPerformPreviewActionForMenuWith:animator:)` has,

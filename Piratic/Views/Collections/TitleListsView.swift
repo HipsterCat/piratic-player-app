@@ -212,7 +212,7 @@ struct TitleListsView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .navigationTitle(Text("Lists"))
 #if os(macOS)
-    .macToolbarBacking()
+    .macSolidToolbar()
 #endif
 #if os(iOS) || os(macOS)
     .navigationSubtitle(payload.title)

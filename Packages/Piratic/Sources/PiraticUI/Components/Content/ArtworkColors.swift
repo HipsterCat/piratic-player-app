@@ -76,6 +76,42 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
     self.bottomTrailing = bottomTrailing
   }
 
+  /// A calm slate for a page none of whose pictures has come yet: it stood black for as long
+  /// as the first one took (8 s on a slow line, 2026-12-30).
+  public static let unknownPicture = ArtworkColors(
+    topLeading: RGB(red: 0.42, green: 0.46, blue: 0.54), topTrailing: RGB(red: 0.32, green: 0.35, blue: 0.42),
+    bottomLeading: RGB(red: 0.24, green: 0.26, blue: 0.32), bottomTrailing: RGB(red: 0.18, green: 0.20, blue: 0.25))
+
+  /// The quadrant averages of a decoded picture, as the worker measures them.
+  init?(measuring image: CGImage) {
+    let side = 16
+    guard image.width > 1, image.height > 1, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    var bytes = [UInt8](repeating: 0, count: side * side * 4)
+    let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+      guard let context = CGContext(data: buffer.baseAddress, width: side, height: side,
+                                    bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
+                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return false }
+      context.interpolationQuality = .medium
+      context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+      return true
+    }
+    guard drawn else { return nil }
+    func quadrant(_ column: Int, _ row: Int) -> RGB {
+      let half = side / 2
+      var pixels: [RGB] = []
+      for y in row * half..<(row + 1) * half {
+        for x in column * half..<(column + 1) * half {
+          let i = (y * side + x) * 4
+          pixels.append(RGB(red: Double(bytes[i]) / 255, green: Double(bytes[i + 1]) / 255,
+                            blue: Double(bytes[i + 2]) / 255))
+        }
+      }
+      return .average(pixels)
+    }
+    self.init(topLeading: quadrant(0, 0), topTrailing: quadrant(1, 0),
+              bottomLeading: quadrant(0, 1), bottomTrailing: quadrant(1, 1))
+  }
+
   /// `tl,tr,bl,br`, lowercase hex without `#` — the header's own form.
   public init?(rawValue: String) {
     let parts = rawValue.trimmingCharacters(in: .whitespaces).lowercased().split(separator: ",")
@@ -345,22 +381,26 @@ private extension Int {
 #endif
 
 /// The colour mesh of the first of `urls` whose colours are known, in place of
-/// `fallback` (the blurred copy it stands in for). Colours already remembered paint on
-/// the first frame; otherwise the picture is fetched (the same request the fallback
-/// makes, so Nuke shares it) and the mesh fades in over the fallback once its colours
-/// are in. A picture that never brings colours (not a worker poster, backdrop or cover)
-/// keeps the fallback.
+/// `fallback` (a plain page: a blurred copy here is the very thing «Цвета картинки» turns
+/// off, Sasha, 2026-12-30). Colours remembered, or of a picture some card has drawn, paint
+/// on the first frame; otherwise the smallest copy is fetched and measured, then the
+/// pictures in order. Colours once up stay until better ones are known: the view belongs to
+/// one title, whose addresses change as its page learns more.
 public struct ArtworkColorBackdrop<Fallback: View>: View {
   public let urls: [URL]
   /// Colours known before any picture: the title's card carries them
   /// (`TitleMetadata.pictureColors`). Used only while none of `urls` has its own.
   public let seed: ArtworkColors?
+  private let onOutcome: ((Bool) -> Void)?
   private let fallback: Fallback
   @State private var colors: ArtworkColors?
 
-  public init(urls: [URL], seed: ArtworkColors? = nil, @ViewBuilder fallback: () -> Fallback) {
+  /// `onOutcome`: whether there are colours to draw, once that is known.
+  public init(urls: [URL], seed: ArtworkColors? = nil, onOutcome: ((Bool) -> Void)? = nil,
+              @ViewBuilder fallback: () -> Fallback) {
     self.urls = urls
     self.seed = seed
+    self.onOutcome = onOutcome
     self.fallback = fallback()
     _colors = State(initialValue: Self.known(urls) ?? seed)
   }
@@ -388,33 +428,43 @@ public struct ArtworkColorBackdrop<Fallback: View>: View {
     .task(id: urls) {
       if let known = Self.known(urls) {
         colors = known
+        onOutcome?(true)
         return
       }
-      // The card's colours paint now; the picture's own replace them once it says them.
-      // Without a seed, another picture's colours never stay up behind this one.
-      colors = seed
+      // The card's colours paint now; the picture's own replace them once it is here.
+      if let seed { colors = seed }
+      if colors != nil {
+        onOutcome?(true)
+      } else if let small = urls.last.flatMap(Artwork.smallestURL(for:)) {
+        // Nothing to paint yet: a few KB of the poster come long before the picture.
+        _ = try? await Artwork.image(for: small, size: Self.probe)
+        guard !Task.isCancelled else { return }
+        if let measured = Artwork.colorsOnHand(for: small) {
+          colors = measured
+          onOutcome?(true)
+        }
+      }
       for url in urls {
         _ = try? await Artwork.image(for: url, size: Self.probe)
         guard !Task.isCancelled else { return }
-        // A picture drawn from the disk cache brought no headers: ask the worker once.
-        if let measured = await Artwork.fetchColors(for: url) {
-          guard !Task.isCancelled else { return }
+        if let measured = Artwork.colorsOnHand(for: url) {
           colors = measured
+          onOutcome?(true)
           return
         }
-        guard !Task.isCancelled else { return }
       }
+      if colors == nil { onOutcome?(false) }
     }
   }
 
   private static func known(_ urls: [URL]) -> ArtworkColors? {
     for url in urls {
-      if let colors = Artwork.colors(for: url) { return colors }
+      if let colors = Artwork.colorsOnHand(for: url) { return colors }
     }
     return nil
   }
 
-  /// The decode the fallback's blur buffer uses: no extra bitmap for the probe.
+  /// Enough to measure four colours from.
   private static var probe: CGSize { CGSize(width: 160, height: 90) }
   /// One title's colours to the next, and the fallback giving way.
   static var crossfade: Animation { .easeInOut(duration: 0.6) }

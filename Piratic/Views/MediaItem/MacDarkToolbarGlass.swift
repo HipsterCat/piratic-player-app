@@ -25,7 +25,7 @@ import SwiftUI
 /// not the window, the title bar or the sidebar's own items. AppKit writes its choice one
 /// view higher, so the two never overwrite each other and nothing jumps at the crossing.
 /// The labels of the window's title get it too: the toolbar's background stays hidden once the
-/// rows are under it (`MacToolbarBacking`), and on a title page dark over its blurred picture
+/// rows are under it (`macSolidToolbar`), and on a title page dark over its blurred picture
 /// the title was black on black in Light.
 /// Where no item stands in such a view the toolbar stays as the system draws it, and
 /// `onUnavailable` says so, for the glyphs to stay as they were too.

@@ -44974,19 +44974,19 @@
         }
       }
     },
-    "WatchedRemoval_Now" : {
+    "WatchedRemoval_Hour" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Right Away"
+            "value" : "After 1 Hour"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сразу"
+            "value" : "Через час"
           }
         }
       }
