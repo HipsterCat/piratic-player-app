@@ -130,6 +130,44 @@ final class ImageHostFallbackTests: XCTestCase {
     XCTAssertTrue(health.isStalled(now: now))
     XCTAssertFalse(health.isStalled(now: now.addingTimeInterval(ImageHostHealth.stalledFor)))
   }
+
+  func testBothAddressesSilentMeansASlowNetwork() async throws {
+    ImageHostStub.reset()
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [ImageHostStub.self]
+    let health = ImageHostHealth()
+    let loader = ArtworkDataLoader(DataLoader(configuration: configuration), direct: { url in
+      url.host == "stalled.test" ? URL(string: "https://stalled.test/direct\(url.path)") : nil
+    }, health: health)
+    XCTAssertFalse(health.isSlow())
+    do {
+      _ = try await load(XCTUnwrap(URL(string: "https://stalled.test/img/a.jpg")), with: loader)
+      XCTFail("loaded")
+    } catch {}
+    XCTAssertTrue(health.isSlow())
+    XCTAssertFalse(health.isStalled(), "nothing says the image host is the one at fault")
+  }
+
+  func testASlowNetworkWaitsLongerAndOutlivesOneAnswer() {
+    let health = ImageHostHealth()
+    let now = Date(timeIntervalSince1970: 0)
+    XCTAssertEqual(ImageHostHealth.timeout(isLast: false, isSlow: false), ImageHostHealth.attemptTimeout)
+    XCTAssertEqual(ImageHostHealth.timeout(isLast: true, isSlow: false), Artwork.requestTimeout)
+    XCTAssertGreaterThan(ImageHostHealth.timeout(isLast: false, isSlow: true), Artwork.requestTimeout)
+    XCTAssertGreaterThan(ImageHostHealth.timeout(isLast: true, isSlow: true),
+                         ImageHostHealth.timeout(isLast: false, isSlow: true))
+    health.noteBothSilent(now: now)
+    health.noteAnswer()
+    XCTAssertTrue(health.isSlow(now: now))
+    XCTAssertFalse(health.isSlow(now: now.addingTimeInterval(ImageHostHealth.slowFor)))
+  }
+
+  func testOnlySilenceCountsAsSlow() {
+    XCTAssertTrue(ImageHostHealth.isSilence(URLError(.timedOut)))
+    XCTAssertTrue(ImageHostHealth.isSilence(URLError(.networkConnectionLost)))
+    XCTAssertFalse(ImageHostHealth.isSilence(URLError(.notConnectedToInternet)))
+    XCTAssertFalse(ImageHostHealth.isSilence(URLError(.badServerResponse)))
+  }
 }
 
 private final class ReceivedData: @unchecked Sendable {
