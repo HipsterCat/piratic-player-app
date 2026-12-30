@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "improved",
+  "platforms": ["mac", "iphone", "ipad"],
+  "ru": ["Просмотренная загрузка удаляется через час после закрытия плеера, а не сразу"],
+  "en": ["A watched download is deleted an hour after you close the player, not right away"]
+}
