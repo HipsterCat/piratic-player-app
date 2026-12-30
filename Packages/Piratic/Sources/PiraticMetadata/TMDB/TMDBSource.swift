@@ -894,7 +894,7 @@ public final class TMDBSource: MetadataSource, Sendable {
         backdrop: imageURL(path: images.bestBackdropPath(), size: .backdropOriginal)
       )
       meta.backdrops = images.backdropsForGallery().compactMap { entry in
-        guard let url = imageURL(path: entry.filePath, size: .backdropW1920) else { return nil }
+        guard let url = imageURL(path: entry.filePath, size: Self.galleryBackdropSize) else { return nil }
         return StillImage(url: url, previewURL: imageURL(path: entry.filePath, size: .posterW780),
                           source: StillImage.tmdb, aspect: entry.aspectRatio)
       }
@@ -1010,6 +1010,16 @@ public final class TMDBSource: MetadataSource, Sendable {
       }
     }
     return nil
+  }
+
+  /// The Mac's viewer never enlarges a picture past its own pixels, so 1920 px there came
+  /// out smaller than on the page it opened from.
+  private static var galleryBackdropSize: TMDBImageSize {
+#if os(macOS)
+    .backdropOriginal
+#else
+    .backdropW1920
+#endif
   }
 
   private static func pickAgeRating(
