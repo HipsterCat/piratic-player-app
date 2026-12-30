@@ -79,6 +79,7 @@ after(delay) {
       for v in f.subviews where v.className == "NSSimpleLabel" { v.frame = r }
     }
   case "window": after(0.5) { var r = window.frame; r.size.width += 40; window.setFrame(r, display: true) }
+  case "app": f.needsLayout = true; f.layoutSubtreeIfNeeded(); f.needsLayout = true
   case "twice": after(0.5) { f.searchMenuTemplate = menu() }
   default: break
   }

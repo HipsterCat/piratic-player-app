@@ -993,8 +993,14 @@ private struct MacSearchFieldMenu: NSViewRepresentable {
     var onPick: (SearchItemsRequest.Field?) -> Void = { _ in }
     var field: SearchItemsRequest.Field?
 
+    /// What the field wears now: the menu is made again only for another field or another tick.
+    private weak var dressedField: NSSearchField?
+    private var dressedChoice: SearchItemsRequest.Field??
+
     func apply(in window: NSWindow?) {
       guard let searchField = window?.appSearchField else { return }
+      if searchField === dressedField, dressedChoice == .some(field), searchField.searchMenuTemplate != nil { return }
+      let hadMenu = searchField.searchMenuTemplate != nil
       let menu = NSMenu()
       for (index, option) in MacSearchFieldMenu.options.enumerated() {
         let item = NSMenuItem(title: option.titleKey.localized, action: #selector(pick(_:)), keyEquivalent: "")
@@ -1004,9 +1010,17 @@ private struct MacSearchFieldMenu: NSViewRepresentable {
         menu.addItem(item)
       }
       searchField.searchMenuTemplate = menu
-      // The magnifier grows a chevron with the menu, but the prompt keeps its old place
-      // (flush against the chevron) until the field's next layout — its first focus.
-      searchField.needsLayout = true
+      dressedField = searchField
+      dressedChoice = .some(field)
+      // The magnifier grows a chevron with its first menu, and the prompt kept its old
+      // place, flush against the chevron, until the field's first focus (Sasha,
+      // 2026-12-30). A layout pass moves it: one is enough on macOS 27; on 26 the first
+      // only widens the magnifier and the second moves the prompt (probed on 26.7, 27.0.1).
+      if !hadMenu {
+        searchField.needsLayout = true
+        searchField.layoutSubtreeIfNeeded()
+        searchField.needsLayout = true
+      }
     }
 
     @objc func pick(_ item: NSMenuItem) {

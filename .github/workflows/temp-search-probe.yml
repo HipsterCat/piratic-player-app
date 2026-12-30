@@ -13,7 +13,7 @@ jobs:
       matrix:
         runner: [macos-26-intel, xcode-27]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Probe
@@ -21,9 +21,22 @@ jobs:
           if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; fi
           mkdir -p /tmp/probe-out; sw_vers | tee /tmp/probe-out/log.txt
           swiftc -O tools/search-probe/probe.swift -o /tmp/probe 2>&1 | tee -a /tmp/probe-out/log.txt
-          for v in late layout2 layoutlater layoutcall resize sizelater string stringnow promptlater label window; do
+          for v in late app; do
             /tmp/probe $v /tmp/probe-out 2>&1 | tee -a /tmp/probe-out/log.txt || true
           done
+      - name: App
+        run: |
+          if [ "${{ matrix.runner }}" != xcode-27 ]; then .github/scripts/select-xcode-26.sh; fi
+          xcodebuild -downloadComponent MetalToolchain || true
+          if xcodebuild -scheme Piratic -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/build.log 2>&1; then
+            cp -cR /tmp/dd/Build/Products/Debug/Piratic.app /tmp/P.app; codesign --force --deep --sign - /tmp/P.app 2>&1 | tail -1
+            security create-keychain -p walk /tmp/w.keychain-db; security set-keychain-settings /tmp/w.keychain-db
+            security unlock-keychain -p walk /tmp/w.keychain-db; security list-keychains -d user -s /tmp/w.keychain-db; security default-keychain -d user -s /tmp/w.keychain-db
+            /tmp/P.app/Contents/MacOS/Piratic -ui-testing YES -AppleLanguages "(ru)" -AppleLocale ru_RU -ApplePersistenceIgnoreState YES > /tmp/probe-out/app.log 2>&1 &
+            sleep 45; screencapture -x -t jpg /tmp/probe-out/app-1.jpg; sleep 30; screencapture -x -t jpg /tmp/probe-out/app-2.jpg
+          else
+            grep -E "error:" /tmp/build.log | sort -u | head -20 | tee /tmp/probe-out/build-errors.txt
+          fi
       - name: Keep
         if: always()
         run: |
