@@ -363,6 +363,31 @@ one 20 s launch each): 62–81 ms per pass once the page was full, 28–37 with 
 remembered, 15–31 with the server too. All passes together: 1030, 486, 236 ms, though the
 runs had 38, 36 and 24 passes. Not measured on an Apple TV or in Release.
 
+## 5e. A change from iCloud without Instruments (`-PIRATICPerfCloud`)
+
+`-PIRATICPerfCloud <rounds>` waits 15 s, then alternates 3 s of nothing with 3 s after a
+posted `didChangeExternally` that names no keys, so every store looks. Each window logs the
+main thread's stalls over 8 ms (`perf cloud <n> quiet|iCloud: …`). Run it as a test copy:
+
+```sh
+open -n -g <Release>/Piratic.app --args -PIRATICBackgroundCopy YES -PIRATICPerfCloud 6
+```
+
+Measured 2026-12-30 (Mac, Release, three launches of each, alternating). Before, thirteen
+stores and the account relay called `NSUbiquitousKeyValueStore` and the Keychain on the main
+thread; each call waits for a system daemon. After, `CloudKeyValueStore` makes every call.
+
+| Main thread per notice, rounds 2–6 | Longest stall | Stalled in all |
+|---|---|---|
+| Before (15 windows) | 15–22 ms, two stalls each | 24–34 ms |
+| After (15 windows) | none over 8 ms | 0 ms |
+
+- Round 1 is left out: one stall of 65–85 ms from the launch itself falls into its quiet or
+  its iCloud window, before and after alike.
+- The recording this came from had 422–716 ms per notice: the same calls, on a busy Mac.
+- `-PIRATICBackgroundCopy` and unit-test hosts read iCloud and never write to it.
+- `iCloud changed:` / `iCloud write:` in the log name the keys, never the values.
+
 ## 6. XCTest UI performance tests
 
 `PiraticUITests/PerformanceUITests.swift`.
