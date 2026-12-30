@@ -2027,7 +2027,9 @@ struct MediaItemView: View {
       if showsVersions {
         versionsRail
           .modifier(VersionsScrollAnchor(phase: itemModel.heroPhase, id: Self.versionsAnchor))
-          .transition(.opacity)
+          // Once the rows under it have moved out of its place, or both are read at once.
+          .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.15)),
+                                  removal: .opacity))
       }
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
