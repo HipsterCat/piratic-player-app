@@ -79,6 +79,39 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertNil(unknown.unwatchedCount(watched: [:], now: now, calendar: moscow))
   }
 
+  func testADayAloneIsOutFromItsNoonNotTheViewersMidnight() throws {
+    // «Король гольфа» 2×10, a streaming drop of 30 December with no hour, seen from Dubai.
+    var dubai = Calendar(identifier: .gregorian)
+    dubai.timeZone = TimeZone(identifier: "Asia/Dubai")!
+    let answer = CatalogTitlesClient.CalendarAnswer(
+      askedAt: now, episodes: [CalendarEpisode(season: 2, episode: 10, airDate: "2026-12-30")],
+      aired: [1: 10, 2: 9])
+    let watched: [Int: Set<Int>] = [1: Set(1...10), 2: Set(1...9)]
+    let morning = try Date("2026-12-30T05:53:00Z", strategy: .iso8601)
+    XCTAssertEqual(answer.unwatchedCount(watched: watched, now: morning, calendar: dubai), 0)
+    XCTAssertEqual(answer.nextEpisode(now: morning, calendar: dubai)?.episodeNumber, 10)
+    // Still today's on the calendar.
+    XCTAssertEqual(CalendarRelease.next(of: answer.episodes, now: morning, calendar: dubai)?.episodes.count, 1)
+    let afternoon = try Date("2026-12-30T12:00:00Z", strategy: .iso8601)
+    XCTAssertEqual(answer.unwatchedCount(watched: watched, now: afternoon, calendar: dubai), 1)
+  }
+
+  func testTheNewestEpisodeOutNeverTheComingOne() throws {
+    let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
+    {"results": [{"query": "tmdb:tv/1", "aired": {"1": 9}, "last_aired": {"air_date": "2026-12-16", "air_stamp": null},
+      "episodes": [{"season": 1, "episode": 10, "air_date": "2026-12-23", "air_stamp": "2026-12-23T19:00:00+00:00"}]}]}
+    """.utf8)).results[0]
+    let answer = CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired,
+                                                    lastAired: row.lastAired)
+    // 18:00: the tenth is an hour away, the ninth came out on the 16th.
+    XCTAssertEqual(answer.newestOut(now: now), try Date("2026-12-16T12:00:00Z", strategy: .iso8601))
+    XCTAssertEqual(answer.newestOut(now: now.addingTimeInterval(3600)),
+                   try Date("2026-12-23T19:00:00Z", strategy: .iso8601))
+    let kept = try JSONDecoder().decode(CatalogTitlesClient.CalendarAnswer.self, from: JSONEncoder().encode(answer))
+    XCTAssertEqual(kept.lastAired, answer.lastAired)
+    XCTAssertNil(CatalogTitlesClient.CalendarAnswer(askedAt: now, episodes: row.episodes).newestOut(now: now))
+  }
+
   func testASeriesPageOpensOnItsSeasonsAndNextEpisode() throws {
     let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
     {"results": [{"query": "kinopub:1", "aired": {"1": 6, "2": 2}, "year": 2025,

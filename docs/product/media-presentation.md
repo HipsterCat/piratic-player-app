@@ -97,6 +97,13 @@ second line is **year then genre** («2024 Драма», «2019–2024 Драм�
 episodes of the series are still unwatched** («3 серии», «3 episodes»). Search keeps its captions
 on its shelves: a result has to be told apart by its name.
 
+**Following's count and order — Sasha, 2026-12-30.** Кинопаб lists only the followed series it
+has unwatched episodes of; the others are counted here, «out by the calendar minus watched». An
+episode is out from its known minute. One dated by day alone (a streaming drop) is out from
+noon UTC of that day, never from the viewer's midnight: until then it is only on the calendar.
+All covers stand in one order, Кинопаб's and the device's together: the series whose newest
+episode came out last is first; an episode still to come never moves a series up.
+
 That is the default. **Settings › Appearance › Posters** (Sasha, 2026-12-26, after the Mac's card
 settings) puts something else in the same line: the services' scores with their marks, one overall
 score behind a star, or nothing; or a badge with either in the poster's top corner, its scores one
