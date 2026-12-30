@@ -1037,6 +1037,15 @@ struct MediaItemView: View {
   }
 #endif
 
+  /// The same list for the arrow in «Информация»; Apple TV has no browser to open it in.
+  private var infoPopupLinks: [InfoPopupLink] {
+#if os(tvOS)
+    []
+#else
+    menuLinks.map { InfoPopupLink(name: $0.name, url: $0.url) }
+#endif
+  }
+
 #if os(iOS) || os(visionOS)
   /// iPhone's Download in the bar, left of «…»: a series opens the seasons and episodes
   /// sheet, as the hero's Download does on iPad and the Mac; a film starts, pauses or
@@ -1333,6 +1342,7 @@ struct MediaItemView: View {
                             localCacheEpoch: itemModel.hero.localCacheEpoch,
                             ageRating: itemModel.hero.externalMetadata.ageRating,
                             externalMetadata: itemModel.hero.externalMetadata,
+                            popupLinks: infoPopupLinks,
                             externalCastNames: itemModel.externalCastNames,
                             externalMetadataLoaded: itemModel.heroLogoResolved,
                             onShowMoreVersions: { showMoreVersions() },

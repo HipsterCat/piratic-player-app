@@ -7019,6 +7019,8 @@ struct MediaItemPlotView: View {
   /// The title the popup summarises — genres, the facts line with its badges, and the
   /// information table under the full synopsis. Nil shows the synopsis alone.
   var summary: MediaItemSynopsisSummary? = nil
+  /// The title's pages elsewhere, the arrow in the popup's bar: the page's «Перейти в».
+  var popupLinks: [InfoPopupLink] = []
   /// Opens something else in place of this view's own popup: the episode's Info with its
   /// «Сериал | Сезон | Серия» tabs when the synopsis is that episode's (Sasha, 2026-11-29).
   var onOpen: (() -> Void)? = nil
@@ -7117,7 +7119,7 @@ struct MediaItemPlotView: View {
       PlotParagraph(text: paragraphText, isTruncated: isTruncated, lineLimit: lineLimit)
         .modifier(PlotHoverPlate())
         .expandsIntoInfoPopup(title: popupTitle, subtitle: popupBarSubtitle, chrome: .text,
-                              openRequest: openRequest + debugOpenRequest) {
+                              openRequest: openRequest + debugOpenRequest, links: popupLinks) {
           popupContent
         }
 #if DEBUG
@@ -7160,10 +7162,7 @@ struct MediaItemPlotView: View {
   }
 
   private var expandedPlot: some View {
-    Text(popupPlot)
-      .font(InfoPopupMetrics.bodyFont)
-      .foregroundStyle(Color.Piratic.subtitle)
-      .multilineTextAlignment(.leading)
+    SelectableText(popupPlot, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.subtitle)
   }
 
   /// The lead in semibold, then the plot — one run of text, so the lead flows into the
@@ -7565,15 +7564,9 @@ struct InfoPopupHeading: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(verbatim: title)
-        .font(InfoPopupMetrics.headingFont)
-        .foregroundStyle(Color.Piratic.text)
-        .fixedSize(horizontal: false, vertical: true)
+      SelectableText(title, font: InfoPopupMetrics.headingFont, color: Color.Piratic.text)
       if let subtitle {
-        Text(verbatim: subtitle)
-          .font(InfoPopupMetrics.subtitleFont)
-          .foregroundStyle(Color.Piratic.subtitle)
-          .fixedSize(horizontal: false, vertical: true)
+        SelectableText(subtitle, font: InfoPopupMetrics.subtitleFont, color: Color.Piratic.subtitle)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -7587,10 +7580,7 @@ struct InfoPopupDescription: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(verbatim: text)
-        .font(InfoPopupMetrics.bodyFont)
-        .foregroundStyle(Color.Piratic.text)
-        .fixedSize(horizontal: false, vertical: true)
+      SelectableText(text, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.text)
       if let source {
         Text(verbatim: String(format: "MediaItem_DescriptionSource".localized, source))
           .font(InfoPopupMetrics.captionFont)

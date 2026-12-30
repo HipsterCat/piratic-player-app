@@ -28,6 +28,10 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
   the pre-Pulse `resume` for those classes and does not enter the swizzle. Re-probe on the
   next Pulse version.
 
+- **`SelectableText`** (iPhone, iPad; a popup's name and description) — `Text.textSelection(.enabled)`
+  selects a range only from iOS 27 and only in an app linked with its SDK. TestFlight is built with
+  Xcode 26, and there a long press copies the whole text. A read-only `UITextView` draws it instead.
+  Delete it once TestFlight is built with Xcode 27.
 - **`PadSidebarDividers`** (iPad sidebar) — a `TabSection` without a title loses the drag handles in
   Edit, and its title is also what the closed top bar prints, so SwiftUI has no way to draw a line in
   the sidebar only. The adapter stands in front of SwiftUI's `UITabBarController.Sidebar.Delegate`
