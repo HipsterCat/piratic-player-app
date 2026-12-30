@@ -5,6 +5,9 @@
 
 import Foundation
 import SwiftUI
+#if os(macOS)
+import Synchronization
+#endif
 
 /// A rating source's logo. Template for tinted metadata lines; colour assets for
 /// the detail score tiles.
@@ -323,6 +326,32 @@ public struct MediaScoreLogo: View {
   }
 }
 
+#if os(macOS)
+extension MediaScoreLogo.Source {
+  /// A one-colour mark drawn in the text's colour (`MediaScoreLogo.drawsAsTemplate`).
+  fileprivate var isInkMark: Bool { self == .rogerEbert || self == .shikimori }
+  fileprivate var captionMarkName: String { colorAssetName }
+  /// Width over height of the full-colour mark's own file.
+  fileprivate var captionMarkAspect: CGFloat { MarkAspects.shared[colorAssetName] }
+}
+
+/// The marks' proportions, read once per file.
+private final class MarkAspects: Sendable {
+  static let shared = MarkAspects()
+  private let known = Mutex<[String: CGFloat]>([:])
+
+  subscript(name: String) -> CGFloat {
+    known.withLock { known in
+      if let aspect = known[name] { return aspect }
+      let size = Bundle.module.image(forResource: name)?.size
+      let aspect = size.map { $0.height > 0 ? $0.width / $0.height : 1 } ?? 1
+      known[name] = aspect
+      return aspect
+    }
+  }
+}
+#endif
+
 public extension MediaScoreLogo.Source {
   /// Optical draw height for a requested frame — TMDB colour/template marks fill their
   /// canvas while IMDb/KP keep padding, so TMDB needs a smaller frame to match
@@ -572,6 +601,10 @@ public struct MediaScoresView: View {
     // line's stack gives it no gap — `hasDisplayableScore` can be true for such a title.
     if slice.isEmpty {
       EmptyView()
+    } else if collapsesVotesToFit, drawsAsOneText(slice) {
+#if os(macOS)
+      CaptionScoresLine(items: slice, showsVotes: showsVotes, alignment: fitAlignment)
+#endif
     } else if collapsesVotesToFit {
       // Dual ratings always share one combined count — never try per-source first
       // (that path truncated as "(6...." under a poster). `fixedSize` keeps
@@ -594,6 +627,17 @@ public struct MediaScoresView: View {
     } else {
       scoresRow(slice, votes: showsVotes ? .each : .none, spacing: spacing)
     }
+  }
+
+  /// Under a card, full-colour marks: `CaptionScoresLine`. Marks tinted with the text's
+  /// colour keep their own views. The Mac only: elsewhere a line of type is measured
+  /// differently (1.5 pt taller on an iPhone), and few cards are in sight there.
+  private func drawsAsOneText(_ slice: [MediaScoreItem]) -> Bool {
+#if os(macOS)
+    !fadedIcons && !usesLineMarks && slice.allSatisfy { !$0.source.isInkMark }
+#else
+    false
+#endif
   }
 
   private enum VoteStyle {
@@ -759,6 +803,8 @@ public struct MediaScoresView: View {
     return usesLineMarks ? .line : .color
   }
 
+  nonisolated fileprivate static var captionMarkSpacing: CGFloat { markSpacing }
+
   /// Under-poster row: half the hero/detail group gap (KP-33).
   nonisolated private var rowSpacing: CGFloat {
     collapsesVotesToFit ? Self.captionGroupSpacing : Self.groupSpacing
@@ -792,6 +838,122 @@ public struct MediaScoresView: View {
   nonisolated public static let kinopoiskHeight: CGFloat = 12
 #endif
 }
+
+#if os(macOS)
+/// The scores under a card as one `Text`, the marks inline. As seven views (two marks, two
+/// numbers, a count and their stacks) this line was a fifth of a shelf's work, on every
+/// scroll step and on every card built (2026-12-31).
+private struct CaptionScoresLine: View {
+  let items: [MediaScoreItem]
+  let showsVotes: Bool
+  let alignment: Alignment
+
+  @Environment(\.font) private var font
+  @Environment(\.fontResolutionContext) private var fontContext
+  @Environment(\.mediaScoreStyle) private var scoreStyle
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.displayScale) private var displayScale
+  @ScaledMetric(relativeTo: .caption) private var captionScale: CGFloat = 1
+
+  private enum Count { case total, own, none }
+
+  var body: some View {
+    let metrics = metrics(of: (font ?? .body).weight(.semibold))
+    // Two scores share one combined count; a single one shows its own. What does not fit
+    // drops the count, then the second score: never an ellipsis.
+    ViewThatFits(in: .horizontal) {
+      if showsVotes {
+        line(items, count: items.count >= 2 ? .total : .own).fixedSize(horizontal: true, vertical: false)
+      }
+      line(items, count: .none).fixedSize(horizontal: true, vertical: false)
+      if items.count > 1 {
+        line(Array(items.prefix(1)), count: .none)
+      }
+    }
+    .lineLimit(1)
+    // The marks' offsets make the line taller than its type; it stands where the numbers do.
+    .alignmentGuide(.top) { [ascent = metrics.ascent] in $0[.firstTextBaseline] - ascent }
+    .frame(height: metrics.height, alignment: .top)
+    .frame(maxWidth: .infinity, alignment: alignment)
+  }
+
+  private func line(_ items: [MediaScoreItem], count: Count) -> Text {
+    let base = font ?? .body
+    let middle = middle(of: base.weight(.semibold))
+    // One flat string of parts: a `Text` inside a `Text` inside a `Text` was looked up and
+    // parsed at every level, 8% of building a shelf.
+    var parts = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: items.count * 2 + 2)
+    for (index, item) in items.enumerated() {
+      let mark = Self.mark(item.source, scale: captionScale, leading: index == 0 ? 0 : MediaScoresView.captionGroupSpacing,
+                           trailing: item.displayScore.isEmpty ? 0 : MediaScoresView.captionMarkSpacing,
+                           gray: scoreStyle == .monochrome, brightness: colorScheme == .dark ? 0.35 : 0)
+      let score = Text(verbatim: item.displayScore)
+        .fontDesign(.rounded)
+        .fontWeight(.semibold)
+        .foregroundStyle(item.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
+      parts.appendInterpolation(Text(mark.image).baselineOffset(middle - mark.height / 2))
+      parts.appendInterpolation(score)
+    }
+    let votes: String? = switch count {
+    case .own: items.first?.votesCompact
+    case .total:
+      items.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +) > 0
+        ? CompactCountFormat.string(items.compactMap(\.votes).filter { $0 > 0 }.reduce(0, +)) : nil
+    case .none: nil
+    }
+    guard let votes else { return Text(LocalizedStringKey(stringInterpolation: parts)) }
+    let gap = Self.gap(count == .own ? MediaScoresView.captionMarkSpacing : MediaScoresView.captionGroupSpacing)
+    let text = Text(verbatim: votes)
+      .font(.caption2)
+      .fontWeight(.regular)
+      .foregroundStyle(Color.Piratic.subtitle)
+      .baselineOffset(middle - self.middle(of: .caption2))
+    parts.appendInterpolation(Text(gap))
+    parts.appendInterpolation(text)
+    return Text(LocalizedStringKey(stringInterpolation: parts))
+  }
+
+  /// Where a `Text` of this font puts its baseline, and how tall it is: both rounded up to
+  /// a pixel, leading counted (measured on macOS 26.5).
+  private func metrics(of font: Font) -> (ascent: CGFloat, height: CGFloat) {
+    let ctFont = font.resolve(in: fontContext).ctFont
+    let ascent = CTFontGetAscent(ctFont)
+    let height = ascent + CTFontGetDescent(ctFont) + CTFontGetLeading(ctFont)
+    func up(_ value: CGFloat) -> CGFloat { (value * displayScale - 0.01).rounded(.up) / displayScale }
+    return (up(ascent), up(height))
+  }
+
+  /// How far a line's middle is above its baseline: the marks and the count are centred
+  /// on it, as in a stack.
+  private func middle(of font: Font) -> CGFloat {
+    let metrics = metrics(of: font)
+    return metrics.ascent - metrics.height / 2
+  }
+
+  nonisolated private static func gap(_ width: CGFloat) -> Image {
+    Image(size: CGSize(width: width, height: 1)) { _ in }
+  }
+
+  /// The mark at its height, with the room around it: a `Text` has no spacing of its own.
+  /// Drawn on SwiftUI's render thread, so nothing here is the main actor's.
+  nonisolated private static func mark(
+    _ source: MediaScoreLogo.Source, scale: CGFloat, leading: CGFloat, trailing: CGFloat, gray: Bool, brightness: Double
+  ) -> (image: Image, height: CGFloat) {
+    let height = source.opticalHeight(for: MediaScoresView.iconHeight, style: .color) * scale
+    let width = height * source.captionMarkAspect
+    let mark = Image(source.captionMarkName, bundle: .module)
+    let image = Image(size: CGSize(width: leading + width + trailing, height: height)) { context in
+      if gray {
+        // `MediaScoreLogo.body`'s monochrome.
+        context.addFilter(.brightness(brightness))
+        context.addFilter(.grayscale(1))
+      }
+      context.draw(mark, in: CGRect(x: leading, y: 0, width: width, height: height))
+    }
+    return (image, height)
+  }
+}
+#endif
 
 /// A row whose first subview — a resizable mark — is as tall as the tallest of the rest,
 /// its width following the mark's own aspect. Everything is centred on one line.

@@ -2306,30 +2306,22 @@ public struct MediaCardView: View {
   /// Unwatched count is never here — when "Under title" it is its own line below
   /// (`showsUnwatchedUnderTitle`), matching tvOS.
   private var titleRow: some View {
-    HStack(spacing: 0) {
-      Spacer(minLength: 0)
-      HStack(spacing: 6) {
-        MarqueeText(
-          captionTitle,
-          // A landscape card is the title page's episode card, title and all (Sasha,
-          // 2026-10-30): Continue Watching and History use the same step-up type.
-          font: titleFont ?? (card.usesStillChrome ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
-          alignment: .center,
-          fillsWidth: true,
-          style: .title
-        )
-        // «Календарь»: the name fades in with the frame above it.
-        .contentTransition(.opacity)
-        .animation(.easeInOut(duration: 0.3), value: isEngaged && card.release?.name != nil)
-        .frame(minWidth: 0)
+    MarqueeText(
+      captionTitle,
+      // A landscape card is the title page's episode card, title and all (Sasha,
+      // 2026-10-30): Continue Watching and History use the same step-up type.
+      font: titleFont ?? (card.usesStillChrome ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
+      alignment: .center,
+      fillsWidth: true,
+      style: .title
+    )
+    // «Календарь»: the name fades in with the frame above it.
+    .contentTransition(.opacity)
+    .animation(.easeInOut(duration: 0.3), value: isEngaged && card.release?.name != nil)
 #if !os(tvOS)
-        // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
-        .help(card.title)
+    // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
+    .help(card.title)
 #endif
-      }
-      Spacer(minLength: 0)
-    }
-    .accessibilityElement(children: .combine)
   }
 
   // MARK: - Legacy metrics (call sites / placeholders until fully migrated)
