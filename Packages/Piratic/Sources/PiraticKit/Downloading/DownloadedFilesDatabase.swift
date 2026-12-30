@@ -23,8 +23,11 @@ public final class DownloadedFilesDatabase<Meta: Codable & Equatable & Sendable>
   private let dataFileURL: URL
   private let file = Mutex(())
 
-  public init(fileSaver: FileSaving) {
+  private let isReadOnly: Bool
+
+  public init(fileSaver: FileSaving, isReadOnly: Bool = DownloadsReadOnly.isOn) {
     self.fileSaver = fileSaver
+    self.isReadOnly = isReadOnly
     self.dataFileURL = fileSaver.getDocumentsDirectoryURL(forFilename: "downloadedFiles.plist")
   }
 
@@ -60,12 +63,14 @@ public final class DownloadedFilesDatabase<Meta: Codable & Equatable & Sendable>
 
   /// Holding `file`.
   private func write(_ files: [DownloadedFileInfo<Meta>]) {
+    guard !isReadOnly else { return }
     if let data = try? PropertyListEncoder().encode(files) {
       try? data.write(to: dataFileURL)
     }
   }
   
   public func remove(fileInfo: DownloadedFileInfo<Meta>) {
+    guard !isReadOnly else { return }
     update { $0.removeAll(where: { $0.originalURL == fileInfo.originalURL }) }
     // Delete the actual file on disk (was previously deleting the remote URL — a no-op).
     try? fileSaver.removeFile(at: fileInfo.localFileURL)
