@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "ru": ["Приложение больше не замирает на мгновение, когда с другого устройства приходят изменения из iCloud"],
+  "en": ["The app no longer freezes for a moment when changes arrive from your other devices over iCloud"]
+}

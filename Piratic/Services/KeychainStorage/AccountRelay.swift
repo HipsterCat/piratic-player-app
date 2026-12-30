@@ -21,36 +21,43 @@ import CryptoKit
 import Foundation
 import OSLog
 import PiraticLogging
+import Synchronization
 
-/// What the relay needs of `NSUbiquitousKeyValueStore`; tests hand in a dictionary.
-@MainActor
-protocol AccountRelayCloud: AnyObject {
-  func relayKeys(prefix: String) -> [String]
-  func relayData(_ key: String) -> Data?
+/// What the relay needs of `CloudKeyValueStore`; tests hand in a dictionary.
+protocol AccountRelayCloud: Sendable {
+  /// Everything under the relay's prefixes.
+  func relayValues() -> [String: Data]
   func setRelayData(_ data: Data?, for key: String)
 }
 
-extension NSUbiquitousKeyValueStore: AccountRelayCloud {
-  func relayKeys(prefix: String) -> [String] { dictionaryRepresentation.keys.filter { $0.hasPrefix(prefix) } }
-  func relayData(_ key: String) -> Data? { data(forKey: key) }
+extension CloudKeyValueStore: AccountRelayCloud {
+  func relayValues() -> [String: Data] {
+    performAndWait { values in
+      values.dictionaryRepresentation
+        .filter { $0.key.hasPrefix(AccountRelay.devicePrefix) || $0.key.hasPrefix(AccountRelay.recordPrefix) }
+        .compactMapValues { $0 as? Data }
+    }
+  }
+
   func setRelayData(_ data: Data?, for key: String) {
     if let data { set(data, forKey: key) } else { removeObject(forKey: key) }
   }
 }
 
-@MainActor
-final class AccountRelay {
+/// On a queue of its own: a look reads the Keychain once or twice for each account, and every
+/// such read waits for the system (Sasha's recording, 2026-12-30: the window froze for it).
+actor AccountRelay {
 
   /// One thing carried: a source's session, or the list of the viewer's servers.
-  struct Item {
+  struct Item: Sendable {
     let name: String
     /// What this device holds. Throws when it can't be read now, which is not «signed out».
-    var read: @MainActor () throws -> Data?
-    var write: @MainActor (Data?) -> Void
+    var read: @Sendable () async throws -> Data?
+    var write: @Sendable (Data?) async -> Void
     /// The part that counts as a change (a Plex server's address differs by network).
-    var fingerprint: @MainActor (Data) -> Data = { $0 }
+    var fingerprint: @Sendable (Data) -> Data = { $0 }
     /// This device's own and iCloud's, when both had something before they first met.
-    var merge: (@MainActor (_ mine: Data, _ theirs: Data) -> Data)?
+    var merge: (@Sendable (_ mine: Data, _ theirs: Data) -> Data)?
   }
 
   /// A session as iCloud holds it. `sealed` by device; nil: signed out.
@@ -83,23 +90,32 @@ final class AccountRelay {
   private static let deviceLife: TimeInterval = 180 * 86400
   private static let suite = HPKE.Ciphersuite.Curve25519_SHA256_ChachaPoly
 
+  private let queue = DispatchSerialQueue(label: "piratic.account-relay", qos: .utility)
+  nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
   private let items: [Item]
   private let cloud: any AccountRelayCloud
-  private let defaults: UserDefaults
-  private let loadKey: @MainActor () -> Curve25519.KeyAgreement.PrivateKey?
-  private let now: () -> Date
-  private let onApplied: @MainActor () -> Void
+  private let defaults: CloudDefaults
+  /// A test copy: nothing it finds is written to the Keychain, nor counted as agreed on,
+  /// because its iCloud writes go nowhere (`CloudKeyValueStore.isHeld`).
+  private let isReadOnly: Bool
+  private let loadKey: @Sendable () -> Curve25519.KeyAgreement.PrivateKey?
+  private let now: @Sendable () -> Date
+  private let onApplied: @MainActor @Sendable () -> Void
   private var privateKey: Curve25519.KeyAgreement.PrivateKey?
-  private var observer: (any NSObjectProtocol)?
   private var pending: Task<Void, Never>?
-  private var started = false
+  private var last: Task<Void, Never>?
+  private let started = Atomic(false)
+  /// iCloud's values as this look read them, with what it wrote since.
+  private var values: [String: Data] = [:]
 
-  init(items: [Item], cloud: any AccountRelayCloud, defaults: UserDefaults,
-       loadKey: @escaping @MainActor () -> Curve25519.KeyAgreement.PrivateKey?,
-       now: @escaping () -> Date = { Date() }, onApplied: @escaping @MainActor () -> Void = {}) {
+  init(items: [Item], cloud: any AccountRelayCloud, defaults: UserDefaults, isReadOnly: Bool = false,
+       loadKey: @escaping @Sendable () -> Curve25519.KeyAgreement.PrivateKey?,
+       now: @escaping @Sendable () -> Date = { Date() }, onApplied: @escaping @MainActor @Sendable () -> Void = {}) {
     self.items = items
     self.cloud = cloud
-    self.defaults = defaults
+    self.defaults = CloudDefaults(defaults)
+    self.isReadOnly = isReadOnly
     self.loadKey = loadKey
     self.now = now
     self.onApplied = onApplied
@@ -108,72 +124,118 @@ final class AccountRelay {
   // MARK: - When
 
   /// Once, at launch.
-  func start() {
-    guard !started else { return }
-    started = true
-    observer = NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
-    ) { [weak self] note in
-      let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
-      MainActor.assumeIsolated {
-        guard let self else { return }
-        // Another Apple Account: nothing was agreed with it yet.
-        if reason == NSUbiquitousKeyValueStoreAccountChange { self.agreed = [:] }
-        self.scheduleSync()
+  nonisolated func start() {
+    guard !started.exchange(true, ordering: .relaxed) else { return }
+    CloudKeyValueStore.shared.onChange { [weak self] change in
+      let isAnotherAccount = change.reasons.contains(NSUbiquitousKeyValueStoreAccountChange)
+      guard change.touches(.prefix(Self.devicePrefix)) || change.touches(.prefix(Self.recordPrefix)) else { return }
+      Task { await self?.cloudChanged(isAnotherAccount: isAnotherAccount) }
+    }
+    Task { await firstLook() }
+  }
+
+  private func firstLook() {
+    guard isEnabled else { return }
+    // The first time, iCloud gets a moment to deliver what the other devices already sent;
+    // they learn of this one at once.
+    let isFirst = agreed.isEmpty
+    if isFirst {
+      Task {
+        await inTurn {
+          if let key = self.identity() { self.announce(key) }
+        }
       }
     }
-    guard isEnabled else { return }
-    if let key = identity() { announce(key) }
-    // The first time, iCloud gets a moment to deliver what the other devices already sent.
-    scheduleSync(after: agreed.isEmpty ? .seconds(10) : .seconds(1))
+    scheduleSync(after: isFirst ? .seconds(10) : .seconds(1))
+  }
+
+  private func cloudChanged(isAnotherAccount: Bool) async {
+    // Another Apple Account: nothing was agreed with it yet.
+    if isAnotherAccount { await inTurn { self.agreed = [:] } }
+    scheduleSync()
   }
 
   /// Several changes in a row cost one look. Nothing before `start` (tests, previews).
   func scheduleSync(after delay: Duration = .milliseconds(300)) {
-    guard started, pending == nil else { return }
+    guard isStarted, pending == nil else { return }
     pending = Task { [weak self] in
       try? await Task.sleep(for: delay)
-      self?.pending = nil
-      self?.sync()
+      await self?.syncNow()
     }
   }
 
+  private func syncNow() async {
+    pending = nil
+    await sync()
+  }
+
+  nonisolated var isStarted: Bool { started.load(ordering: .relaxed) }
+
+  /// One whole exchange after another: an account's read may wait for the main actor, and
+  /// another exchange must not start in between.
+  private func inTurn(_ work: @escaping () async -> Void) async {
+    let before = last
+    let task = Task {
+      await before?.value
+      values = cloud.relayValues()
+      await work()
+    }
+    last = task
+    await task.value
+  }
+
   /// The one switch every synced store obeys (Settings › iCloud).
-  private var isEnabled: Bool { CloudDevice.isSyncEnabled(in: defaults) }
+  private var isEnabled: Bool { CloudDevice.isSyncEnabled(in: defaults.value) }
 
   // MARK: - Exchange
 
-  func sync() {
-    guard isEnabled, let key = identity() else { return }
+  func sync() async {
+    guard isEnabled else { return }
+    await inTurn {
+      // Turned off while this waited its turn.
+      guard self.isEnabled else { return }
+      await self.exchangeAll()
+    }
+  }
+
+  private func exchangeAll() async {
+    guard let key = identity() else { return }
     announce(key)
     let devices = knownDevices()
     var applied = 0
-    for item in items where exchange(item, key: key, devices: devices) { applied += 1 }
+    for item in items where await exchange(item, key: key, devices: devices) { applied += 1 }
     if applied > 0 {
       Logger.app.info("Accounts: took \(applied) from other devices")
-      onApplied()
+      await onApplied()
     }
   }
 
   /// The viewer signed out here: said aloud, because a session merely missing from this
   /// device (a Keychain that can't be read, another build's) must not sign the others out.
-  func signedOut(_ name: String) {
-    guard isEnabled, let item = items.first(where: { $0.name == name }),
-          Self.isSignedOut(item),
+  func signedOut(_ name: String) async {
+    guard isEnabled, let item = items.first(where: { $0.name == name }) else { return }
+    await inTurn {
+      guard self.isEnabled else { return }
+      await self.sayGone(item, name)
+    }
+  }
+
+  private func sayGone(_ item: Item, _ name: String) async {
+    guard await Self.isSignedOut(item),
           let record = record(name), record.sealed != nil else { return }
     let changed = stamp(after: record)
     store(Record(changed: changed, sealed: nil), name)
     agreed[name] = Agreed(changed: changed, print: nil)
   }
 
-  private static func isSignedOut(_ item: Item) -> Bool {
-    do { return try item.read() == nil } catch { return false }
+  private static func isSignedOut(_ item: Item) async -> Bool {
+    do { return try await item.read() == nil } catch { return false }
   }
 
   /// Whether this device took something.
-  private func exchange(_ item: Item, key: Curve25519.KeyAgreement.PrivateKey, devices: [String: Data]) -> Bool {
+  private func exchange(_ item: Item, key: Curve25519.KeyAgreement.PrivateKey, devices: [String: Data]) async -> Bool {
     let mine: Data?
-    do { mine = try item.read() } catch { return false }
+    do { mine = try await item.read() } catch { return false }
     let known = agreed[item.name]
     let isChangedHere = mine != nil && mine.map { digest($0, item) } != known?.print
 
@@ -197,7 +259,9 @@ final class AccountRelay {
         publish(mine, item, devices: devices, after: record)
         return false
       }
-      if mine != nil { item.write(nil) }
+      if mine != nil {
+        guard await take(nil, item, insteadOf: mine, from: record) else { return false }
+      }
       agreed[item.name] = Agreed(changed: record.changed, print: nil)
       return mine != nil
     }
@@ -214,9 +278,9 @@ final class AccountRelay {
     if known == nil, let mine, let merge = item.merge { value = merge(mine, theirs) }
     let isNew = mine.map { digest($0, item) } != digest(value, item)
     if isNew {
-      item.write(value)
+      guard await take(value, item, insteadOf: mine, from: record) else { return false }
       // Not kept: asked again next time.
-      guard let kept = try? item.read(), digest(kept, item) == digest(value, item) else { return false }
+      guard let kept = try? await item.read(), digest(kept, item) == digest(value, item) else { return false }
     }
     agreed[item.name] = Agreed(changed: record.changed, print: digest(value, item))
     if digest(value, item) != digest(theirs, item) {
@@ -225,6 +289,24 @@ final class AccountRelay {
       sealForNewDevices(record, item, key: key, devices: devices)
     }
     return isNew
+  }
+
+  /// Puts what iCloud brought in the place of what the look read. False when it did not:
+  /// the viewer signed in or out here in the meantime, and that is the newer word. iCloud's
+  /// counts as seen then, so the look their change asks for sends it out. Not so for lists
+  /// that have yet to meet: that look joins them.
+  private func take(_ value: Data?, _ item: Item, insteadOf mine: Data?, from record: Record) async -> Bool {
+    guard !isReadOnly else { return false }
+    let current: Data?
+    do { current = try await item.read() } catch { return false }
+    guard current.map({ digest($0, item) }) == mine.map({ digest($0, item) }) else {
+      if item.merge == nil || agreed[item.name] != nil {
+        agreed[item.name] = Agreed(changed: record.changed, print: value.map { digest($0, item) })
+      }
+      return false
+    }
+    await item.write(value)
+    return true
   }
 
   private func publish(_ value: Data, _ item: Item, devices: [String: Data], after record: Record?) {
@@ -268,19 +350,18 @@ final class AccountRelay {
     let publicKey = key.publicKey.rawRepresentation
     let name = Self.devicePrefix + Self.id(of: publicKey)
     let time = now().timeIntervalSince1970
-    if let data = cloud.relayData(name), let mine = try? JSONDecoder().decode(Device.self, from: data),
+    if let data = values[name], let mine = try? JSONDecoder().decode(Device.self, from: data),
        time - mine.seen < Self.announceEvery { return }
-    cloud.setRelayData(try? JSONEncoder().encode(Device(key: publicKey, seen: time)), for: name)
+    put(try? JSONEncoder().encode(Device(key: publicKey, seen: time)), name)
   }
 
   private func knownDevices() -> [String: Data] {
     var devices: [String: Data] = [:]
     let oldest = now().timeIntervalSince1970 - Self.deviceLife
-    for name in cloud.relayKeys(prefix: Self.devicePrefix) {
-      guard let data = cloud.relayData(name), let device = try? JSONDecoder().decode(Device.self, from: data)
-      else { continue }
+    for (name, data) in values where name.hasPrefix(Self.devicePrefix) {
+      guard let device = try? JSONDecoder().decode(Device.self, from: data) else { continue }
       if device.seen < oldest {
-        cloud.setRelayData(nil, for: name)
+        put(nil, name)
       } else {
         devices[Self.id(of: device.key)] = device.key
       }
@@ -311,18 +392,26 @@ final class AccountRelay {
   // MARK: - Storage
 
   private func record(_ name: String) -> Record? {
-    cloud.relayData(Self.recordPrefix + name).flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
+    values[Self.recordPrefix + name].flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
   }
 
   private func store(_ record: Record, _ name: String) {
-    cloud.setRelayData(try? JSONEncoder().encode(record), for: Self.recordPrefix + name)
+    put(try? JSONEncoder().encode(record), Self.recordPrefix + name)
+  }
+
+  private func put(_ data: Data?, _ key: String) {
+    values[key] = data
+    cloud.setRelayData(data, for: key)
   }
 
   private var agreed: [String: Agreed] {
     get {
-      defaults.data(forKey: Self.agreedKey).flatMap { try? JSONDecoder().decode([String: Agreed].self, from: $0) } ?? [:]
+      defaults.value.data(forKey: Self.agreedKey).flatMap { try? JSONDecoder().decode([String: Agreed].self, from: $0) } ?? [:]
     }
-    set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.agreedKey) }
+    set {
+      guard !isReadOnly else { return }
+      defaults.value.set(try? JSONEncoder().encode(newValue), forKey: Self.agreedKey)
+    }
   }
 }
 
@@ -331,9 +420,10 @@ final class AccountRelay {
 extension AccountRelay {
   static let shared = AccountRelay(
     items: keychainItems.map { item(service: $0.service, key: $0.key) } + [addonsItem, serversItem],
-    cloud: NSUbiquitousKeyValueStore.default, defaults: .standard, loadKey: storedKey, onApplied: reloadAccounts)
+    cloud: CloudKeyValueStore.shared, defaults: .standard, isReadOnly: CloudKeyValueStore.isHeld,
+    loadKey: storedKey, onApplied: reloadAccounts)
 
-  nonisolated private static let keychainItems: [(service: String, key: String)] = [
+  private static let keychainItems: [(service: String, key: String)] = [
     ("com.soda.kinopub.soap4me.shared", "session"),
     ("com.soda.kinopub.sakhtv.shared", "token"),
     ("com.soda.kinopub.filmix.shared", "token"),
@@ -346,24 +436,24 @@ extension AccountRelay {
   private static let serversName = "servers"
 
   /// `KeychainStorageImpl` wrote or removed an item that follows the viewer.
-  nonisolated static func noteWrite(service: String, key: String, removed: Bool) {
+  static func noteWrite(service: String, key: String, removed: Bool) {
     guard (keychainItems + [AddonStore.place]).contains(where: { $0.service == service && $0.key == key }) else { return }
-    Task { @MainActor in
-      guard shared.started else { return }
-      if removed { shared.signedOut(name(service, key)) } else { shared.scheduleSync() }
+    Task {
+      guard shared.isStarted else { return }
+      if removed { await shared.signedOut(name(service, key)) } else { await shared.scheduleSync() }
     }
   }
 
   /// `TVSourceStore` saved its list.
   static func noteServers(isEmpty: Bool) {
     // Later: the store may still be making itself.
-    Task { @MainActor in
-      guard shared.started else { return }
-      if isEmpty { shared.signedOut(serversName) } else { shared.scheduleSync() }
+    Task {
+      guard shared.isStarted else { return }
+      if isEmpty { await shared.signedOut(serversName) } else { await shared.scheduleSync() }
     }
   }
 
-  nonisolated private static func name(_ service: String, _ key: String) -> String { service + "/" + key }
+  private static func name(_ service: String, _ key: String) -> String { service + "/" + key }
 
   private static func item(service: String, key: String) -> Item {
     let storage = KeychainStorageImpl(service: service)
@@ -381,25 +471,25 @@ extension AccountRelay {
 
   private static var serversItem: Item {
     Item(name: serversName,
-         read: { TVSourceStore.shared.sharedList() },
-         write: { TVSourceStore.shared.takeSharedList($0) },
+         read: { await TVSourceStore.shared.sharedList() },
+         write: { await TVSourceStore.shared.takeSharedList($0) },
          fingerprint: { TVSourceStore.fingerprint(ofSharedList: $0) },
          merge: { TVSourceStore.merged($0, $1) })
   }
 
-  private static func storedKey() -> Curve25519.KeyAgreement.PrivateKey? {
+  @Sendable private static func storedKey() -> Curve25519.KeyAgreement.PrivateKey? {
     let storage = KeychainStorageImpl(service: "com.soda.kinopub.accountRelay", syncsAcrossDevices: false)
     let name = Key<Data>(rawValue: "privateKey")
     if let raw: Data = storage.object(for: name),
        let key = try? Curve25519.KeyAgreement.PrivateKey(rawRepresentation: raw) { return key }
     // One that can't be read now is not replaced.
-    guard storage.isMissing(name) else { return nil }
+    guard storage.isMissing(name), !CloudKeyValueStore.isHeld else { return nil }
     let key = Curve25519.KeyAgreement.PrivateKey()
     return storage.save(key.rawRepresentation, for: name) ? key : nil
   }
 
   /// The objects the screens watch read the Keychain once: they are told to look again.
-  private static func reloadAccounts() {
+  @MainActor private static func reloadAccounts() {
     SourceAccounts.reload()
     MyShowsAccount.shared.syncWithKeychain()
     AddonStore.shared.reload()

@@ -51,6 +51,14 @@ enum CloudDevice {
   }
 }
 
+/// `UserDefaults` takes any thread; the SDK does not say so to the compiler. **Not to be read
+/// under a lock that a `didChangeNotification` observer takes too** (an iPhone's launch
+/// deadlocked on that, 2026-12-01).
+struct CloudDefaults: @unchecked Sendable {
+  let value: UserDefaults
+  init(_ value: UserDefaults) { self.value = value }
+}
+
 /// **Which `UserDefaults` keys are settings that follow the viewer.**
 enum SyncedSettings {
 
@@ -172,9 +180,9 @@ enum SettingsMerge {
 final class SettingsCloudSync {
   static let shared = SettingsCloudSync()
 
-  private static let baseKey = "iCloudSync.base"
+  nonisolated private static let baseKey = "iCloudSync.base"
   private static let lastSyncKey = "iCloudSync.lastSync"
-  static let cloudPrefix = "settings.v1."
+  nonisolated static let cloudPrefix = "settings.v1."
 
   enum Problem: Equatable {
     /// No Apple Account with iCloud on this device.
@@ -196,7 +204,13 @@ final class SettingsCloudSync {
   /// as they were (our own `base`/`lastSync` write, any unrelated key, another instance of
   /// the app writing the shared prefs file) is not news, so it does not send anything.
   @ObservationIgnored private var lastLocal: NSDictionary?
-  @ObservationIgnored private let cloud: NSUbiquitousKeyValueStore
+  @ObservationIgnored private let cloud: CloudKeyValueStore
+  /// One look at a time; another asked for meanwhile follows it.
+  @ObservationIgnored private var isLooking = false
+  @ObservationIgnored private var looksAgain = false
+  /// Changes with the switch and the Apple Account: a look begun before that is dropped.
+  @ObservationIgnored private var era = 0
+  @ObservationIgnored private var hearsCloud = false
   @ObservationIgnored private var observers: [NSObjectProtocol] = []
   @ObservationIgnored private var pendingLocalSync: Task<Void, Never>?
   @ObservationIgnored private var isApplying = false
@@ -207,7 +221,7 @@ final class SettingsCloudSync {
   @ObservationIgnored private var started = false
 
   init(defaults: UserDefaults = .standard, domain: String? = Bundle.main.bundleIdentifier,
-       cloud: NSUbiquitousKeyValueStore = .default) {
+       cloud: CloudKeyValueStore = .shared) {
     self.defaults = defaults
     self.domain = domain
     self.cloud = cloud
@@ -228,6 +242,7 @@ final class SettingsCloudSync {
   func setEnabled(_ enabled: Bool) {
     guard enabled != isEnabled else { return }
     isEnabled = enabled
+    era += 1
     defaults.set(enabled, forKey: CloudDevice.syncEnabledKey)
     TrackPreferenceStore.shared.setCloudSyncEnabled(enabled)
     VersionSourceStore.shared.setCloudSyncEnabled(enabled)
@@ -240,7 +255,7 @@ final class SettingsCloudSync {
     EpisodeMarkStore.shared.setCloudSyncEnabled(enabled)
     WatchProgressCloudSync.shared.setEnabled(enabled)
     if enabled {
-      AccountRelay.shared.scheduleSync()
+      Task { await AccountRelay.shared.scheduleSync() }
       started = true
       observe()
       cloud.synchronize()
@@ -279,65 +294,127 @@ final class SettingsCloudSync {
     // key-value store needs no documents, and without an account it keeps values locally.
     if problem == .noAccount { problem = nil }
 
-    let local = savedSettings()
-    var remote: [String: Any] = [:]
-    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudPrefix) {
-      let setting = String(key.dropFirst(Self.cloudPrefix.count))
-      guard SyncedSettings.includes(setting) else { continue }
-      remote[setting] = value
+    guard !isLooking else {
+      looksAgain = true
+      return
     }
-    let base = (defaults.dictionary(forKey: Self.baseKey) ?? [:]).filter { SyncedSettings.includes($0.key) }
+    isLooking = true
+    let look = Look(defaults: CloudDefaults(defaults), domain: domain, cloudAnswered: cloudAnswered)
+    let era = era
+    cloud.perform { [weak self] cloud in
+      let outcome = look.run(cloud)
+      DispatchQueue.main.async { MainActor.assumeIsolated { self?.finish(outcome, era: era) } }
+    }
+  }
 
-    if SettingsMerge.waitsForCloud(hasAgreed: !base.isEmpty, cloudIsEmpty: remote.isEmpty,
-                                   cloudAnswered: cloudAnswered) {
+  /// One exchange with iCloud, on the queue of `CloudKeyValueStore`: what the device and
+  /// iCloud hold, and iCloud's side of the merge written. The device's side is `finish`'s.
+  private struct Look: Sendable {
+    let defaults: CloudDefaults
+    let domain: String?
+    let cloudAnswered: Bool
+
+    /// Nil: iCloud has not answered yet, or the switch was turned off while this waited.
+    func run(_ cloud: any CloudValues) -> Outcome? {
+      guard CloudDevice.isSyncEnabled(in: defaults.value) else { return nil }
+      let local = SettingsCloudSync.savedSettings(defaults.value, domain)
+      var remote: [String: Any] = [:]
+      for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(SettingsCloudSync.cloudPrefix) {
+        let setting = String(key.dropFirst(SettingsCloudSync.cloudPrefix.count))
+        guard SyncedSettings.includes(setting) else { continue }
+        remote[setting] = value
+      }
+      let base = (defaults.value.dictionary(forKey: SettingsCloudSync.baseKey) ?? [:])
+        .filter { SyncedSettings.includes($0.key) }
+      if SettingsMerge.waitsForCloud(hasAgreed: !base.isEmpty, cloudIsEmpty: remote.isEmpty,
+                                     cloudAnswered: cloudAnswered) { return nil }
+
+      var result = SettingsMerge.merge(local: local, cloud: remote, base: base)
+      var droppedWrite = false
+      for (key, value) in result.push {
+        let cloudKey = SettingsCloudSync.cloudPrefix + key
+        if let value { cloud.set(value, forKey: cloudKey) } else { cloud.removeObject(forKey: cloudKey) }
+        // A full store drops a write without an error. Read it back: a write that did not
+        // land is not agreed on, so its key keeps the old base and goes again next time —
+        // otherwise the missing cloud value would later read as "removed elsewhere".
+        if !SettingsMerge.same(cloud.object(forKey: cloudKey), value) {
+          result.base[key] = base[key]
+          droppedWrite = true
+        }
+      }
+      return Outcome(local: local, oldBase: base, result: result, droppedWrite: droppedWrite)
+    }
+  }
+
+  /// Property-list values, handed from the queue to the main actor once.
+  private struct Outcome: @unchecked Sendable {
+    let local: [String: Any]
+    let oldBase: [String: Any]
+    let result: SettingsMerge.Result
+    let droppedWrite: Bool
+  }
+
+  private func finish(_ outcome: Outcome?, era: Int) {
+    isLooking = false
+    defer {
+      if looksAgain {
+        looksAgain = false
+        sync()
+      }
+    }
+    guard isEnabled else { return }
+    guard era == self.era else {
+      looksAgain = true
+      return
+    }
+    guard let outcome else {
       waitForFirstAnswer()
       return
     }
-
-    var result = SettingsMerge.merge(local: local, cloud: remote, base: base)
+    let result = outcome.result
 
     // Our own writes post the same change notification a setting does; they are not news.
     isApplying = true
     defer { isApplying = false }
-    for (key, value) in result.apply {
+    var apply = result.apply
+    if !apply.isEmpty {
+      // Changed here since the look began: that is the newer word. The base has iCloud's
+      // value, so the next look sees a change of this device's alone and sends it.
+      let now = Self.savedSettings(defaults, domain)
+      apply = apply.filter { SettingsMerge.same(now[$0.key], outcome.local[$0.key]) }
+    }
+    for (key, value) in apply {
       if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
     }
-    if !result.apply.isEmpty {
-      Logger.app.info("iCloud settings: took \(result.apply.count) from other devices")
+    if !apply.isEmpty {
+      Logger.app.info("iCloud settings: took \(apply.count) from other devices")
     }
     // The Continue Watching row refetches with its rules only when told, as the local
     // setters do (`ContinueWatchingPreferences`).
-    if result.apply.keys.contains(ContinueWatchingPreferences.weeksKey)
-        || result.apply.keys.contains(ContinueWatchingPreferences.includesBookmarksKey) {
+    if apply.keys.contains(ContinueWatchingPreferences.weeksKey)
+        || apply.keys.contains(ContinueWatchingPreferences.includesBookmarksKey) {
       NotificationCenter.default.post(name: .contentStoreDidInvalidateWatch, object: nil)
     }
     // Pictures re-ask the worker in the new cover language only when told, as the local
     // setter does (`CoverArtworkPreferences.set`): rails and the Top Shelf.
-    if result.apply.keys.contains(CoverArtworkPreferences.languageKey) {
+    if apply.keys.contains(CoverArtworkPreferences.languageKey) {
       NotificationCenter.default.post(name: CoverArtworkPreferences.didChange, object: nil)
     }
-    var droppedWrite = false
-    for (key, value) in result.push {
-      let cloudKey = Self.cloudPrefix + key
-      if let value { cloud.set(value, forKey: cloudKey) } else { cloud.removeObject(forKey: cloudKey) }
-      // A full store drops a write without an error. Read it back: a write that did not
-      // land is not agreed on, so its key keeps the old base and goes again next time —
-      // otherwise the missing cloud value would later read as "removed elsewhere".
-      if !SettingsMerge.same(cloud.object(forKey: cloudKey), value) {
-        result.base[key] = base[key]
-        droppedWrite = true
-      }
-    }
     // Every write landed: the store has room again.
-    if !result.push.isEmpty, !droppedWrite, problem == .quotaExceeded { problem = nil }
+    if !result.push.isEmpty, !outcome.droppedWrite, problem == .quotaExceeded { problem = nil }
     if !result.push.isEmpty {
-      Logger.app.info("iCloud settings: sent \(result.push.count)")
+      Logger.app.info("iCloud settings: sent \(result.push.keys.sorted().joined(separator: " "), privacy: .public)")
     }
-    let changed = !result.apply.isEmpty || !result.push.isEmpty
-    if changed || !SettingsMerge.same(result.base as NSDictionary, base as NSDictionary) {
+    let changed = !apply.isEmpty || !result.push.isEmpty
+    if changed || !SettingsMerge.same(result.base as NSDictionary, outcome.oldBase as NSDictionary) {
       defaults.set(result.base, forKey: Self.baseKey)
     }
-    lastLocal = savedSettings() as NSDictionary
+    // As the look saw them, with what it brought: a change made meanwhile differs from this
+    // and is news.
+    var seen = outcome.local
+    for (key, value) in apply { seen[key] = value }
+    lastLocal = seen as NSDictionary
+    if !(apply.count == result.apply.count) { scheduleLocalSync(evenWhileApplying: true) }
     if syncedCount != result.base.count { syncedCount = result.base.count }
     // When something last moved. Not touched by a look that found nothing: it is
     // observed (the tvOS row rebuilds on it), and a defaults write wakes every
@@ -355,7 +432,7 @@ final class SettingsCloudSync {
   /// second instance started that way, the two fought over the shared prefs file and
   /// iCloud copy — each re-sent its own value a second after the other's write, forever
   /// («iCloud settings: sent 1» every second, Sasha's Mac, 2026-12-05).
-  private func savedSettings() -> [String: Any] {
+  nonisolated private static func savedSettings(_ defaults: UserDefaults, _ domain: String?) -> [String: Any] {
     let saved = domain.map { defaults.persistentDomain(forName: $0) ?? [:] }
       ?? defaults.dictionaryRepresentation()
     return saved.filter { SyncedSettings.includes($0.key) }
@@ -364,7 +441,7 @@ final class SettingsCloudSync {
   /// Whether a local look is worth it: some synced setting changed since the last sync.
   private var localSettingsChanged: Bool {
     guard let lastLocal else { return true }
-    return !lastLocal.isEqual(to: savedSettings())
+    return !lastLocal.isEqual(to: Self.savedSettings(defaults, domain))
   }
 
   private func observe() {
@@ -372,12 +449,9 @@ final class SettingsCloudSync {
     // Any write to defaults posts this — most are not settings, so it only schedules a
     // look a moment later, and several writes in a row cost one look.
     observers.append(Self.onDefaultsChange(defaults) { [weak self] in self?.scheduleLocalSync() })
-    observers.append(NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
-    ) { [weak self] note in
-      let reason = note.userInfo?[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
-      MainActor.assumeIsolated { self?.cloudChanged(reason: reason) }
-    })
+    guard !hearsCloud else { return }
+    hearsCloud = true
+    cloud.onChange { [weak self] in self?.cloudChanged($0) }
   }
 
   /// Posted on the writing thread, which must never wait for the main one, as `queue: .main`
@@ -418,8 +492,8 @@ final class SettingsCloudSync {
     pendingLocalSync = nil
   }
 
-  private func scheduleLocalSync() {
-    guard isEnabled, !isApplying, pendingLocalSync == nil else { return }
+  private func scheduleLocalSync(evenWhileApplying: Bool = false) {
+    guard isEnabled, !isApplying || evenWhileApplying, pendingLocalSync == nil else { return }
     pendingLocalSync = Task { [weak self] in
       try? await Task.sleep(for: .seconds(1))
       guard !Task.isCancelled else { return }
@@ -429,20 +503,25 @@ final class SettingsCloudSync {
     }
   }
 
-  private func cloudChanged(reason: Int?) {
-    switch reason {
-    case NSUbiquitousKeyValueStoreQuotaViolationChange:
-      problem = .quotaExceeded
-    case NSUbiquitousKeyValueStoreAccountChange:
+  private func cloudChanged(_ change: CloudKeyValueStore.Change) {
+    guard isEnabled else { return }
+    if change.reasons.contains(NSUbiquitousKeyValueStoreQuotaViolationChange) {
+      if problem != .quotaExceeded { problem = .quotaExceeded }
+      if change.reasons.count == 1 { return }
+    }
+    if change.reasons.contains(NSUbiquitousKeyValueStoreAccountChange) {
       // Another account's settings: nothing was agreed with it yet.
+      era += 1
       defaults.removeObject(forKey: Self.baseKey)
       cloudAnswered = false
       sync()
-    default:
-      cloudAnswered = true
-      firstAnswer?.cancel()
-      firstAnswer = nil
-      sync()
+      return
     }
+    // The first word from iCloud, about anything, says that it has answered.
+    let isAnswer = !cloudAnswered
+    cloudAnswered = true
+    firstAnswer?.cancel()
+    firstAnswer = nil
+    if isAnswer || change.touches(.prefix(Self.cloudPrefix)) { sync() }
   }
 }

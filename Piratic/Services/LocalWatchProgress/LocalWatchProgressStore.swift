@@ -489,8 +489,17 @@ final class LocalWatchProgressStore: Sendable {
     }
     guard let tombstones else { return false }
     if !tombstones.isEmpty { saveTombstones(tombstones) }
-    notify()
-    notifyRecords()
+    if Thread.isMainThread {
+      notify()
+      notifyRecords()
+    } else {
+      // An observer with `queue: .main` holds the poster until the main thread is free, and
+      // the main thread may be waiting for this very queue (`CloudKeyValueStore.flush`).
+      DispatchQueue.main.async { [self] in
+        notify()
+        notifyRecords()
+      }
+    }
     return true
   }
 
@@ -503,7 +512,20 @@ final class LocalWatchProgressStore: Sendable {
     }
   }
 
+  /// Two threads may save at once (a card's removal, iCloud's), and the older list may land
+  /// last: written again until what was written is what is held. No lock around the write:
+  /// it runs observers.
   private func saveTombstones(_ tombstones: [Int: Date]) {
+    var written = tombstones
+    while true {
+      writeTombstones(written)
+      let current = state.withLock { $0.cleared }
+      guard current != written else { return }
+      written = current
+    }
+  }
+
+  private func writeTombstones(_ tombstones: [Int: Date]) {
     guard let tombstoneDefaults else { return }
     let oldest = Date().addingTimeInterval(-Self.tombstoneLifetime)
     let stored = tombstones.reduce(into: [String: Double]()) { result, pair in
@@ -643,6 +665,12 @@ final class LocalWatchProgressStore: Sendable {
 
 // MARK: - iCloud
 
+/// What was last sent, kept where the queue of `CloudKeyValueStore` reaches it.
+private final class PushedPayload: Sendable {
+  private let payload = Mutex<WatchProgressCloudSync.Payload?>(nil)
+  func withLock<R: Sendable>(_ body: (inout sending WatchProgressCloudSync.Payload?) -> sending R) -> R { payload.withLock(body) }
+}
+
 /// **Local resume points on every device signed in to the same Apple Account.**
 ///
 /// What kino.pub does not keep for us — plays from Lampac, soap4.me, Filmix, downloads
@@ -659,17 +687,17 @@ final class LocalWatchProgressStore: Sendable {
 final class WatchProgressCloudSync {
   static let shared = WatchProgressCloudSync()
 
-  static let cloudKeyPrefix = "watchProgress.v1."
+  nonisolated static let cloudKeyPrefix = "watchProgress.v1."
   /// ~90 bytes a point: 1 500 points ≈ 135 KB, under the per-device budget below (fewer
   /// are sent if not).
-  static let recordLimit = 1500
-  static let byteBudget = 160 * 1024
+  nonisolated static let recordLimit = 1500
+  nonisolated static let byteBudget = 160 * 1024
   /// The player writes every ~10 s; iCloud gets the newest state at most this often,
   /// and when the app leaves the foreground.
   static let pushDelay: Swift.Duration = .seconds(60)
 
   /// What one device sends. Arrays, not objects, keep each point small.
-  struct Payload: Codable, Equatable {
+  struct Payload: Codable, Equatable, Sendable {
     /// `[itemID, season or -1, episode or -1, position, duration, updatedAt]`
     var points: [[Double]]
     /// Item id → when its points were removed.
@@ -704,13 +732,14 @@ final class WatchProgressCloudSync {
   }
 
   private var store: LocalWatchProgressStore?
-  private let cloud: NSUbiquitousKeyValueStore
+  private let cloud: CloudKeyValueStore
+  private var reader: CloudKeyValueStore.Reader?
   private let defaults: UserDefaults
   private var pushTask: Task<Void, Never>?
-  private var lastPushed: Payload?
+  private let lastPushed = PushedPayload()
   private var observers: [NSObjectProtocol] = []
 
-  init(cloud: NSUbiquitousKeyValueStore = .default, defaults: UserDefaults = .standard) {
+  init(cloud: CloudKeyValueStore = .shared, defaults: UserDefaults = .standard) {
     self.cloud = cloud
     self.defaults = defaults
   }
@@ -726,10 +755,10 @@ final class WatchProgressCloudSync {
     self.store = store
     let center = NotificationCenter.default
     // No `queue:`: a post from the player's writer must never wait for the main thread.
-    observers.append(center.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-                                        object: cloud, queue: nil) { [weak self] _ in
-      Task { @MainActor in self?.pull() }
-    })
+    let defaults = CloudDefaults(defaults)
+    // Merged where it is read: the store takes any thread.
+    reader = cloud.reader(.prefix(Self.cloudKeyPrefix), isOn: { CloudDevice.isSyncEnabled(in: defaults.value) },
+                          decode: { Self.merge($0, into: store) }, deliver: { _ in })
     observers.append(center.addObserver(forName: .localWatchRecordsDidChange, object: nil,
                                         queue: nil) { [weak self] _ in
       Task { @MainActor in self?.schedulePush() }
@@ -746,7 +775,13 @@ final class WatchProgressCloudSync {
     let returning = NSApplication.didBecomeActiveNotification
 #endif
     observers.append(center.addObserver(forName: leaving, object: nil, queue: .main) { [weak self] _ in
-      MainActor.assumeIsolated { self?.pushNow() }
+      MainActor.assumeIsolated {
+        self?.pushNow()
+#if canImport(UIKit)
+        // Suspended a moment later.
+        self?.cloud.flush()
+#endif
+      }
     })
     // Back in front: what the other devices watched meanwhile, before a title is opened.
     observers.append(center.addObserver(forName: returning, object: nil, queue: .main) { [weak self] _ in
@@ -775,13 +810,14 @@ final class WatchProgressCloudSync {
     pull()
   }
 
+  func pull() { reader?.read() }
+
   /// Every device's payload, merged into this device's store. This device's own too: an
   /// Apple TV whose `Caches/` the system emptied gets its points back from it.
-  func pull() {
-    guard isEnabled, let store else { return }
+  nonisolated private static func merge(_ values: [String: Any], into store: LocalWatchProgressStore) {
     var records: [WatchRecordValue] = []
     var cleared: [Int: Date] = [:]
-    for (key, value) in cloud.dictionaryRepresentation where key.hasPrefix(Self.cloudKeyPrefix) {
+    for value in values.values {
       guard let data = value as? Data, let payload = try? JSONDecoder().decode(Payload.self, from: data) else { continue }
       records += payload.records
       cleared.merge(payload.clearedDates) { max($0, $1) }
@@ -805,21 +841,27 @@ final class WatchProgressCloudSync {
     pushTask?.cancel()
     pushTask = nil
     guard isEnabled, let store else { return }
-    var limit = Self.recordLimit
-    while limit > 0 {
-      let export = store.cloudExport(limit: limit)
-      let payload = Payload(records: export.records, cleared: export.cleared)
-      guard payload != lastPushed else { return }
-      guard let data = try? JSONEncoder().encode(payload) else { return }
-      if data.count <= Self.byteBudget {
-        let key = Self.cloudKeyPrefix + deviceID
-        cloud.set(data, forKey: key)
-        // Over the shared quota the store refuses the value: not remembered, so the
-        // next change tries again.
-        lastPushed = cloud.data(forKey: key) == data ? payload : nil
-        return
+    let key = Self.cloudKeyPrefix + deviceID
+    let defaults = CloudDefaults(defaults)
+    cloud.perform { [lastPushed] cloud in
+      // Turned off while this waited its turn.
+      guard CloudDevice.isSyncEnabled(in: defaults.value) else { return }
+      var limit = Self.recordLimit
+      while limit > 0 {
+        let export = store.cloudExport(limit: limit)
+        let payload = Payload(records: export.records, cleared: export.cleared)
+        guard payload != lastPushed.withLock({ $0 }) else { return }
+        guard let data = try? JSONEncoder().encode(payload) else { return }
+        if data.count <= Self.byteBudget {
+          cloud.set(data, forKey: key)
+          // Over the shared quota the store refuses the value: not remembered, so the
+          // next change tries again.
+          let kept = cloud.object(forKey: key) as? Data == data
+          lastPushed.withLock { $0 = kept ? payload : nil }
+          return
+        }
+        limit /= 2
       }
-      limit /= 2
     }
   }
 }

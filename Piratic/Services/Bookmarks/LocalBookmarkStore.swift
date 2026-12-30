@@ -162,16 +162,16 @@ final class LocalBookmarkStore: ObservableObject {
   private let facts: @MainActor (Int) -> TitleFacts?
   private let defaults: UserDefaults
   /// The iCloud store, whether or not sync is on now; `cloud` is it while sync is on.
-  private let cloudStore: NSUbiquitousKeyValueStore?
+  private let cloudStore: CloudKeyValueStore?
   private var syncEnabled: Bool
-  private var cloud: NSUbiquitousKeyValueStore? { syncEnabled ? cloudStore : nil }
+  private var cloud: CloudKeyValueStore? { syncEnabled ? cloudStore : nil }
   static let storageKey = "localBookmarks.v1"
-  private var cloudObserver: NSObjectProtocol?
+  private var cloudReader: CloudKeyValueStore.Reader?
 
   /// Off in tests: a change also goes to the signed-in sources' watchlists.
   private let mirrorsToSources: Bool
 
-  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default,
+  init(defaults: UserDefaults = .standard, cloud: CloudKeyValueStore? = .shared,
        mirrorsToSources: Bool = true,
        facts: @escaping @MainActor (Int) -> TitleFacts? = { SavedTitles.facts(for: $0) }) {
     self.facts = facts
@@ -182,13 +182,10 @@ final class LocalBookmarkStore: ObservableObject {
     records = Self.decode(defaults.data(forKey: Self.storageKey))
     hasBookmarks = records.values.contains { !$0.removed } // `didSet` does not run in `init`
     guard let cloud else { return }
-    // Always listening; `mergeFromCloud` does nothing while sync is off.
-    cloudObserver = NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.mergeFromCloud() }
-    }
-    mergeFromCloud()
+    let key = Self.storageKey
+    cloudReader = cloud.reader(.key(key), isOn: { true }, decode: { Self.decode($0[key] as? Data) },
+                               deliver: { [weak self] in self?.merge($0) })
+    if syncEnabled { cloudReader?.read() }
   }
 
   /// The Settings switch (`SettingsCloudSync.setEnabled`): off stops reading and writing
@@ -196,7 +193,7 @@ final class LocalBookmarkStore: ObservableObject {
   func setCloudSyncEnabled(_ enabled: Bool) {
     guard enabled != syncEnabled else { return }
     syncEnabled = enabled
-    if enabled { mergeFromCloud() }
+    if enabled { cloudReader?.read() }
   }
 
   func contains(_ itemID: Int) -> Bool {
@@ -272,9 +269,10 @@ final class LocalBookmarkStore: ObservableObject {
     mine.merging(theirs) { a, b in a.changedAt >= b.changedAt ? a : b }
   }
 
-  private func mergeFromCloud() {
+  /// `theirs` was read a moment ago: what the viewer changed here since is in `records` and
+  /// goes out with the rest.
+  private func merge(_ theirs: [Int: LocalBookmark]) {
     guard let cloud else { return }
-    let theirs = Self.decode(cloud.data(forKey: Self.storageKey))
     let next = Self.merged(records, theirs)
     if next != records {
       let before = records
@@ -294,7 +292,7 @@ final class LocalBookmarkStore: ObservableObject {
     cloud?.set(data, forKey: Self.storageKey)
   }
 
-  private static func decode(_ data: Data?) -> [Int: LocalBookmark] {
+  nonisolated private static func decode(_ data: Data?) -> [Int: LocalBookmark] {
     guard let data, let list = try? JSONDecoder().decode([LocalBookmark].self, from: data) else { return [:] }
     return Dictionary(list.map { ($0.itemID, $0) }, uniquingKeysWith: { a, b in a.changedAt >= b.changedAt ? a : b })
   }

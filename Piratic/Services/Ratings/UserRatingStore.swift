@@ -28,30 +28,28 @@ final class UserRatingStore {
   private(set) var records: [String: UserRating]
 
   @ObservationIgnored private let defaults: UserDefaults
-  @ObservationIgnored private let cloudStore: NSUbiquitousKeyValueStore?
+  @ObservationIgnored private let cloudStore: CloudKeyValueStore?
   @ObservationIgnored private var syncEnabled: Bool
-  @ObservationIgnored private var cloudObserver: NSObjectProtocol?
-  private var cloud: NSUbiquitousKeyValueStore? { syncEnabled ? cloudStore : nil }
+  @ObservationIgnored private var cloudReader: CloudKeyValueStore.Reader?
+  private var cloud: CloudKeyValueStore? { syncEnabled ? cloudStore : nil }
 
-  init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default) {
+  init(defaults: UserDefaults = .standard, cloud: CloudKeyValueStore? = .shared) {
     self.defaults = defaults
     cloudStore = cloud
     syncEnabled = CloudDevice.isSyncEnabled(in: defaults)
     records = Self.decode(defaults.data(forKey: Self.storageKey))
     guard let cloud else { return }
-    cloudObserver = NotificationCenter.default.addObserver(
-      forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: cloud, queue: .main
-    ) { [weak self] _ in
-      MainActor.assumeIsolated { self?.mergeFromCloud() }
-    }
-    mergeFromCloud()
+    let key = Self.storageKey
+    cloudReader = cloud.reader(.key(key), isOn: { true }, decode: { Self.decode($0[key] as? Data) },
+                               deliver: { [weak self] in self?.merge($0) })
+    if syncEnabled { cloudReader?.read() }
   }
 
   /// The Settings switch (`SettingsCloudSync.setEnabled`).
   func setCloudSyncEnabled(_ enabled: Bool) {
     guard enabled != syncEnabled else { return }
     syncEnabled = enabled
-    if enabled { mergeFromCloud() }
+    if enabled { cloudReader?.read() }
   }
 
   /// The viewer's score: of the title, of its season, or of an episode. `season` and
@@ -84,9 +82,10 @@ final class UserRatingStore {
     mine.merging(theirs) { a, b in a.ratedAt >= b.ratedAt ? a : b }
   }
 
-  private func mergeFromCloud() {
+  /// `theirs` was read a moment ago: what the viewer changed here since is in `records` and
+  /// goes out with the rest.
+  private func merge(_ theirs: [String: UserRating]) {
     guard let cloud else { return }
-    let theirs = Self.decode(cloud.data(forKey: Self.storageKey))
     let next = Self.merged(records, theirs)
     if next != records {
       records = next
@@ -102,7 +101,7 @@ final class UserRatingStore {
     return try? encoder.encode(records.mapValues { [$0.score, Int($0.ratedAt.timeIntervalSince1970)] })
   }
 
-  static func decode(_ data: Data?) -> [String: UserRating] {
+  nonisolated static func decode(_ data: Data?) -> [String: UserRating] {
     guard let data, let raw = try? JSONDecoder().decode([String: [Int]].self, from: data) else { return [:] }
     return raw.compactMapValues { value in
       guard value.count == 2 else { return nil }
