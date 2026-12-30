@@ -139,6 +139,8 @@ struct CompanyLogo: View {
   var nameFont: Font = TypeScale.actionLabel
   /// On the company's own page the name holds the logo's place; a tile has it underneath.
   var namesWhileLoading = false
+  /// The logo's file would not load, so the name stays in its place.
+  var onMissing: (() -> Void)?
   @State private var mark: CompanyMark?
   @State private var failed = false
 
@@ -166,6 +168,7 @@ struct CompanyLogo: View {
           mark = loaded
           failed = loaded == nil
         }
+        if loaded == nil { onMissing?() }
       }
     } else {
       name
