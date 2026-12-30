@@ -12,9 +12,10 @@
 //    has been watched is deleted.
 //
 //  Deleting never touches what is playing: the sweep skips the title on screen and
-//  runs again when the Downloads page opens or the app comes back.
+//  runs again once the player closes, when the Downloads page opens or the app comes back.
 //
 
+import Combine
 import Foundation
 import KinoPubBackend
 import PiraticKit
@@ -193,6 +194,7 @@ enum AutoContinueDownloads {
   private static var running = false
   private static var observer: NSObjectProtocol?
   private static var watchObservers: [NSObjectProtocol] = []
+  private static var playbackObserver: AnyCancellable?
 
   /// Listens for Continue Watching to arrive, and for anything being watched (unfinished
   /// downloads of watched episodes are cancelled); called once at launch.
@@ -215,6 +217,13 @@ enum AutoContinueDownloads {
         Task { @MainActor in DownloadsCleanup.scheduleWatchedCancel() }
       })
     }
+    // What played was kept while it was open (`PlaybackSession.playingTitleIDs`): once the
+    // player closes or moves to another stream, the watched one goes, offline too, where no
+    // Continue Watching arrives.
+    playbackObserver = PlaybackSession.shared.managerChanges
+      .dropFirst()
+      .debounce(for: .seconds(3), scheduler: DispatchQueue.main)
+      .sink { _ in MainActor.assumeIsolated { DownloadsCleanup.sweep() } }
     // What was left from before this launch, once the restored downloads are listed.
     DownloadsCleanup.scheduleWatchedCancel(after: 10)
   }
@@ -366,10 +375,10 @@ enum DownloadsCleanup {
     let since = watchedSince(watched.intersection(center.downloaded.map { DownloadsLibrary.key($0.meta) }), now: now)
     let automatic = AutoContinueDownloads.downloadedKeys
     let delay = WatchedRemoval.current.delay
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     return center.downloaded.filter { title in
       let key = DownloadsLibrary.key(title.meta)
-      guard watched.contains(key), title.meta.id != playing else { return false }
+      guard watched.contains(key), !playing.contains(title.meta.id) else { return false }
       guard let delay else { return automatic.contains(key) }
       return now.timeIntervalSince(since[key] ?? now) >= delay
     }
@@ -397,11 +406,11 @@ enum DownloadsCleanup {
     guard FeatureFlags.downloadsEnabled, !center.activities.isEmpty else { return }
     let watched = DownloadWatched.keys(of: center.activities.map(\.meta))
     guard !watched.isEmpty else { return }
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     let automatic = AutoContinueDownloads.downloadedKeys
     let stale = center.activities.filter { activity in
       let key = DownloadsLibrary.key(activity.meta)
-      return watched.contains(key) && activity.meta.id != playing
+      return watched.contains(key) && !playing.contains(activity.meta.id)
         && (automatic.contains(key) || !center.startedWatched.contains(key))
     }
     guard !stale.isEmpty else { return }
@@ -770,9 +779,9 @@ enum NewEpisodesKeep: String, CaseIterable, Identifiable, Sendable {
     let rule = current
     guard rule != .all else { return [] }
     let automatic = downloadedKeys
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     let mine = center.downloaded.filter {
-      automatic.contains(DownloadsLibrary.key($0.meta)) && $0.meta.id != playing
+      automatic.contains(DownloadsLibrary.key($0.meta)) && !playing.contains($0.meta.id)
     }
     return surplus(of: mine, rule: rule, now: now)
   }
@@ -856,9 +865,9 @@ enum DownloadStorageLimit {
     var free = center.freeBytesForNewDownloads
     guard bytes != nil, needed > free else { return free }
     let watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     let candidates = center.downloaded
-      .filter { watched.contains(DownloadsLibrary.key($0.meta)) && $0.meta.id != playing }
+      .filter { watched.contains(DownloadsLibrary.key($0.meta)) && !playing.contains($0.meta.id) }
       .sorted { $0.date < $1.date }
     guard !candidates.isEmpty else { return free }
     let sizes = await DownloadedTitle.diskSizes(of: candidates.map(\.localURL))
