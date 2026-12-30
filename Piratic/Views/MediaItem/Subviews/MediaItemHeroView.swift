@@ -3568,10 +3568,12 @@ struct MediaItemHeroView: View {
     .padding(.top, titleTopInset)
     .accessibilityElement(children: .combine)
     .accessibilityLabel(titleAccessibilityLabel)
+    // Inside the bounds: the press is the logo's own, and the picture beside it stays the
+    // picture's (`HeroPictureTap`).
+    .modifier(HeroOpensInfo(action: openInfoFromHero))
     .modifier(TitleBlockHorizontalBounds(reservePosterColumn: showsCornerPoster && !centersColumn,
                                          alignment: centersColumn ? .center : .leading,
                                          bandWidth: titleBandWidth))
-    .modifier(HeroOpensInfo(action: openInfoFromHero))
   }
 
   /// G sets its title in the bar's row (`PhoneLandscapeHeroVariant.portraitStack`).
@@ -6421,6 +6423,7 @@ private struct HeroPictureTap: View {
       .accessibilityElement()
       .accessibilityLabel(isTrailerShowing ? Text("Full Screen") : Text("Stills"))
       .accessibilityAddTraits(.isButton)
+      .accessibilityAction(.default, press)
       .accessibilityIdentifier("piratic.hero.picture")
       .accessibilityHidden(!isEnabled)
       .imageGallery(isPresented: $isOpen, images: GalleryImage.pages(shown), index: $index,
