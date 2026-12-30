@@ -542,13 +542,13 @@ struct SignedOutTitleRedirect<Content: View>: View {
   typealias Resolved = SignedOutResolvedTitle
 
   let kinopubID: Int
-  let held: () -> MediaItemModel?
   let content: (Resolved?) -> Content
+  @State private var held: LazyModel<MediaItemModel?>
 
   init(kinopubID: Int, held: @escaping () -> MediaItemModel?,
        @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
     self.kinopubID = kinopubID
-    self.held = held
+    _held = State(wrappedValue: LazyModel(held))
     self.content = content
   }
 
@@ -569,6 +569,7 @@ struct SignedOutTitleRedirect<Content: View>: View {
     .task(id: kinopubID) {
       guard !answered else { return }
       resolved = await Self.resolve(kinopubID)
+      TitlePageWaiting.handOver(held, to: resolved)
       TitlePageTwins.shared.note(route: kinopubID, page: resolved?.itemID)
       nameGrace = TitlePageWaiting.nameGrace(since: opened)
       answered = true
@@ -638,7 +639,7 @@ struct KinoPubTitleRedirect<Content: View>: View {
 
   private let external: ExternalTitle
   private let item: MediaItem?
-  private let held: () -> MediaItemModel?
+  @State private var held: LazyModel<MediaItemModel?>
   private let content: (SignedOutResolvedTitle?) -> Content
   @State private var decision: Decision
   @State private var opened = ContinuousClock.now
@@ -649,7 +650,7 @@ struct KinoPubTitleRedirect<Content: View>: View {
        @ViewBuilder content: @escaping (SignedOutResolvedTitle?) -> Content) {
     self.external = external
     self.item = item
-    self.held = held
+    _held = State(wrappedValue: LazyModel(held))
     self.content = content
     let hint = ExternalTitle.kinoPubHints[external.itemID]
     let decision: Decision = if !usesKinopub || hint == 0 || KinoPubTwinPage.staysExternal(external) {
@@ -688,6 +689,7 @@ struct KinoPubTitleRedirect<Content: View>: View {
   private func decide(_ found: SignedOutResolvedTitle?) {
     guard case .asking = decision else { return }
     note(found)
+    TitlePageWaiting.handOver(held, to: found)
     nameGrace = TitlePageWaiting.nameGrace(since: opened)
     decision = .page(found)
   }
@@ -785,10 +787,22 @@ enum KinoPubTwinPage {
 /// hero in the same place, not the bare name in the middle of a blurred poster (Sasha,
 /// 2026-12-30). Nothing on it answers a press yet, and it asks for nothing.
 private struct TitlePageWaiting: View {
-  @State private var held: LazyModel<MediaItemModel?>
+  /// Kept by the redirect that shows this page.
+  let model: LazyModel<MediaItemModel?>
 
-  init(model: @escaping () -> MediaItemModel?) {
-    _held = State(wrappedValue: LazyModel(model))
+  /// The page of `next` asks for the same picture and logo by its own id: it starts from the
+  /// ones drawn here. Without this both went and came back, the picture after up to 5 s.
+  static func handOver(_ held: LazyModel<MediaItemModel?>, to next: SignedOutResolvedTitle?) {
+#if !os(tvOS)
+    guard let next, let shown = held.value, shown.mediaItemId != next.itemID else { return }
+    let images = AppContext.shared.metadataService.images
+    for kind in [TitleImageRoute.Kind.backdrop, .logo] {
+      guard let old = MediaItemModel.heroArtworkURL(kind, itemID: shown.mediaItemId, item: shown.mediaItem, images: images),
+            let new = MediaItemModel.heroArtworkURL(kind, itemID: next.itemID, item: next.item, images: images)
+      else { continue }
+      Artwork.adopt(old, as: new)
+    }
+#endif
   }
 
   /// What is left of the name's wait for the logo after this page stood for a while.
@@ -801,7 +815,7 @@ private struct TitlePageWaiting: View {
     // A second page in the same place would take the focus and give it back.
     LoadingIndicatorView(delay: .milliseconds(700))
 #else
-    if let model = held.value {
+    if let model = model.value {
       MediaItemView(model: model)
         .allowsHitTesting(false)
     } else {

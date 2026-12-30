@@ -2,6 +2,11 @@ import CoreGraphics
 import Synchronization
 import Testing
 @testable import PiraticUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 struct ShownCardsTests {
   private func card(_ id: Int, title: String = "Живая книга", year: Int? = nil,
@@ -65,5 +70,26 @@ struct ShownCardsTests {
     #expect(colors.topLeading.red > 0.9 && colors.topLeading.blue < 0.1)
     #expect(colors.bottomTrailing.blue > 0.9 && colors.bottomTrailing.red < 0.1)
     #expect(colors.topTrailing.luminance < 0.1 && colors.bottomLeading.luminance < 0.1)
+  }
+
+  @Test func aPictureIsKeptUnderTheTitlesOtherAddress() throws {
+    let shown = try #require(URL(string: "https://example.com/img/logo/by/tmdb/movie/990001?w=500"))
+    let next = try #require(URL(string: "https://example.com/img/logo/by/kinopub/990002?w=500"))
+    #expect(Artwork.cachedImage(for: shown) == nil)
+    Artwork.adopt(shown, as: next)
+    #expect(Artwork.anyCachedImage(for: next) == nil)
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    let context = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+                                         space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let bitmap = try #require(context.makeImage())
+#if os(macOS)
+    let picture = NSImage(cgImage: bitmap, size: CGSize(width: 8, height: 8))
+#else
+    let picture = UIImage(cgImage: bitmap)
+#endif
+    Artwork.remember(picture, for: shown)
+    Artwork.adopt(shown, as: next)
+    #expect(Artwork.anyCachedImage(for: next) === picture)
+    Artwork.remove(urls: [shown, next])
   }
 }

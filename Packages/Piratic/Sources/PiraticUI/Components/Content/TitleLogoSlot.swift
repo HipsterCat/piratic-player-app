@@ -97,21 +97,21 @@ public struct TitleLogoSlot<Title: View>: View {
     // A logo taller than it is wide is a vertical lockup, unreadable at the slot's
     // height: the lettered title stands in (Sasha, 2026-10-30, Mission: Impossible).
     let tooTall = decodedLogo.map { $0.size.height > 0 && $0.size.width / $0.size.height < Self.minimumAspect } ?? false
-    let mark: TitleLogoMark = tooTall ? .text : (cached != nil ? .logo : session.mark)
+    let mark: TitleLogoMark = tooTall ? .text : (cached != nil ? .logo : standingMark)
     Group {
       switch mark {
       case .logo:
         if let decodedLogo {
           logoView(decodedLogo)
-            .modifier(TitleMarkReveal(isOn: revealsWithBlur))
-            .transition(revealsWithBlur ? .identity : Self.arrival)
+            .modifier(TitleMarkReveal(isOn: revealsWithBlur && !continues))
+            .transition(revealsWithBlur && !continues ? .identity : Self.arrival)
         } else {
           Color.clear
         }
       case .text:
         lettered
-          .modifier(TitleMarkReveal(isOn: revealsWithBlur))
-          .transition(revealsWithBlur ? .identity : Self.arrival)
+          .modifier(TitleMarkReveal(isOn: revealsWithBlur && !continues))
+          .transition(revealsWithBlur && !continues ? .identity : Self.arrival)
       case .empty:
         Color.clear
           .frame(maxWidth: maxWidth, minHeight: maxHeight, maxHeight: maxHeight, alignment: Alignment(horizontal: alignment, vertical: .top))
@@ -148,6 +148,21 @@ public struct TitleLogoSlot<Title: View>: View {
     .onChange(of: session.deliveredLanguage) { _, _ in
       publishDeliveredLanguage()
     }
+  }
+
+  /// The page takes over from one that drew the same title (`titleNameGrace`): what stood there
+  /// stays, it does not arrive a second time. Not on tvOS, where a spinner stood.
+  private var continues: Bool {
+#if os(tvOS)
+    false
+#else
+    namesSoon && nameGrace < TitleLogoSession.nameGrace
+#endif
+  }
+
+  /// The session's mark; the name from the first frame where it already stood.
+  private var standingMark: TitleLogoMark {
+    session.mark == .empty && continues && nameGrace <= .zero ? .text : session.mark
   }
 
   private var lettered: some View {

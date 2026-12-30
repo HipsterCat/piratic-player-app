@@ -547,6 +547,25 @@ public enum Artwork {
     pipeline.cache[key] = ImageContainer(image: image)
   }
 
+  /// The same picture under a title's other address (its TMDB route and its Кинопаб one): what is
+  /// decoded of `shown` is kept for `next` too, at every size asked for, with its language and
+  /// colours. A page that takes over from one drawn by the other id then paints it on the first
+  /// frame instead of loading it again. A picture `next` already has stays.
+  public static func adopt(_ shown: URL, as next: URL) {
+    guard shown != next else { return }
+    for variant in seen.withLock({ $0[shown] ?? [] }) {
+      let key = makeRequest(next, size: variant.size, mode: variant.mode)
+      guard pipeline.cache[key] == nil,
+            let picture = pipeline.cache[makeRequest(shown, size: variant.size, mode: variant.mode)] else { continue }
+      pipeline.cache[key] = picture
+      noteSeen(next, size: variant.size, mode: variant.mode)
+      if workerLanguage(on: next) == nil {
+        rememberWorkerLanguage(requestURL: next, language: workerLanguage(on: shown))
+      }
+      if colors(for: next) == nil, let known = colors(for: shown) { colorsByRequestURL.set(known, for: next) }
+    }
+  }
+
   /// Original file bytes already on disk for this URL, if any. AVKit's Info tab wants
   /// JPEG/PNG; the caller decides whether these bytes are that, or to re-encode a decode.
   public static func cachedOriginalData(for url: URL) -> Data? {
