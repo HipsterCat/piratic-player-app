@@ -294,19 +294,22 @@ public extension EnvironmentValues {
 }
 
 /// The phone hero's shade: its words are centred, so it is the foot alone, the way the
-/// Apple TV app's phone hero has it. `start` is where it begins, as a share of the hero.
+/// Apple TV app's phone hero has it. `start` is where it begins, as a share of the hero;
+/// `foot` its opacity at the very end — 1 where the page under the hero is black.
 public struct CompactHeroScrim: View {
   private let start: CGFloat
+  private let foot: Double
 
-  public init(start: CGFloat = 0.38) {
+  public init(start: CGFloat = 0.38, foot: Double = 0.85) {
     self.start = start
+    self.foot = foot
   }
 
   public var body: some View {
     LinearGradient(stops: [
       .init(color: .black.opacity(0), location: start),
       .init(color: .black.opacity(0.45), location: start + (1 - start) * 0.42),
-      .init(color: .black.opacity(0.85), location: 1)
+      .init(color: .black.opacity(foot), location: 1)
     ], startPoint: .top, endPoint: .bottom)
     .allowsHitTesting(false)
   }

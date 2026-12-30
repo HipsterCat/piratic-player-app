@@ -119,6 +119,15 @@ public extension MediaCardContextEntry {
   /// The top row of small buttons (`quickRow`).
   static let quickRowID = "quick-row"
 
+  /// The row that opens what the card stands for: the title's page, an episode's Info. A tap
+  /// on the menu's enlarged preview does the same.
+  static func opening(in entries: [MediaCardContextEntry]) -> MediaCardContextAction? {
+    for entry in entries {
+      if case .action(let action) = entry, ["go-to-title", "info"].contains(action.id) { return action }
+    }
+    return nil
+  }
+
   /// The one-press bookmark action among `entries`, if the app offered one.
   static func quickBookmark(in entries: [MediaCardContextEntry]) -> MediaCardContextAction? {
     for entry in entries.flatMap(\.flattened) {

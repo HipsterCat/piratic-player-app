@@ -1599,7 +1599,9 @@ private struct HeroScrim: View {
 
   var body: some View {
     if isCompact {
-      CompactHeroScrim()
+      // To full black: at 85% the picture's mirror ended on a faint step against the
+      // black page (7 of 255 with the square picture, 2026-12-30).
+      CompactHeroScrim(foot: 1)
     } else {
       HeroLegibilityTexture(tone: .black)
     }

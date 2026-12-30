@@ -54,17 +54,34 @@ public extension View {
   /// `overPicture`: a picture runs up under the toolbar (the Home hero) — no title, no
   /// scroll edge there, as the Apple TV app's Home; the title
   /// comes in once the picture has gone under the toolbar.
+  ///
+  /// `hasColumns`: each column stands on its own strip (`InnerSidebarSplit`), so that the line
+  /// between them runs through the toolbar.
   func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false,
-                    windowTitle: String? = nil) -> some View {
+                    hasColumns: Bool = false, windowTitle: String? = nil) -> some View {
     modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture,
-                               windowTitle: windowTitle))
+                               hasColumns: hasColumns, windowTitle: windowTitle))
   }
 
-  /// Nothing under the window toolbar: its glass and title float over the page as it is.
-  /// No strip of the system's with a line below, and no blur or fade of our own there
-  /// (Sasha, 2026-12-30). A page that sets its title itself calls this.
-  func macBareToolbar() -> some View {
-    toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+  /// A solid strip of the page's own colour under the window toolbar, so its title and buttons
+  /// read over whatever scrolls beneath: no blur, no line, nothing showing through (Sasha,
+  /// 2026-12-30). A page that sets its title itself calls this.
+  /// Drawn by us: `toolbarBackground(_:for: .windowToolbar)` fills the whole window's toolbar, the
+  /// sidebar's part too, and Back / Forward were gone from it (macOS 27.4, SDK 27.3).
+  /// The page gets the same colour behind it: without one it stands on the window's, which Dark
+  /// tints with the wallpaper, and the strip shows as a neutral band above it.
+  /// `isBare`: a picture runs up to the top edge, and nothing stands under the toolbar.
+  func macSolidToolbar(isBare: Bool = false) -> some View {
+    background(Color.Piratic.background)
+      .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+      .overlay {
+        Color.Piratic.background
+          .ignoresSafeArea(edges: .top)
+          .clipShape(MacToolbarStrip())
+          .opacity(isBare ? 0 : 1)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
   }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
@@ -77,6 +94,13 @@ public extension View {
 }
 
 #if os(macOS)
+/// What lies above the page's safe area: the window toolbar's place, whatever its height.
+private struct MacToolbarStrip: Shape {
+  func path(in rect: CGRect) -> Path {
+    Path(CGRect(x: rect.minX, y: rect.minY - 1000, width: rect.width, height: 1000))
+  }
+}
+
 enum MacToolbarChrome {
   /// Shared accessory-bar id — Search filters and empty placeholders must match
   /// or the window grows a second strip.
@@ -131,6 +155,7 @@ private struct MacLargePageTitle: ViewModifier {
   let title: Text
   let isBlank: Bool
   let overPicture: Bool
+  let hasColumns: Bool
   let windowTitle: String?
   @Environment(\.macLargePageTitles) private var enabled
   @Environment(\.macLargePageTitleInToolbar) private var showsInToolbar
@@ -157,8 +182,7 @@ private struct MacLargePageTitle: ViewModifier {
         }
       }
       .modifier(MacLargeTitleTracking(isOn: enabled, travel: travel, isScrolledAway: $isScrolledAway))
-      // The page runs up under the toolbar, as the TV app's.
-      .macBareToolbar()
+      .macSolidToolbar(isBare: enabled || overPicture || hasColumns)
       // Switched off, the toolbar names every page — a person's page too — except over
       // the Home picture.
       .navigationTitle(overPicture

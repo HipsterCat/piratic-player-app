@@ -36,6 +36,25 @@ struct SourceDownloadsTests {
     #expect(meta().downloadRecordURL == nil)
   }
 
+  @Test("A watched download waits at least an hour", arguments: [
+    (WatchedRemoval.afterHour, 1.0), (.afterDay, 24), (.afterWeek, 168),
+  ])
+  func removalDelay(rule: WatchedRemoval, hours: Double) {
+    #expect(rule.delay == hours * 3_600)
+    #expect(WatchedRemoval.never.delay == nil)
+    #expect(WatchedRemoval(rawValue: 0) == .afterHour)
+  }
+
+  @Test("The wait starts over once a watched download has been played again")
+  func removalClock() {
+    let start = Date(timeIntervalSince1970: 1_000), later = Date(timeIntervalSince1970: 9_000)
+    let first = DownloadsCleanup.watchedTimes(["a", "b"], stored: [:], now: start)
+    #expect(DownloadsCleanup.watchedTimes(["a", "b"], stored: first, now: later) == first)
+    // «a» is open in the player: it leaves the list, and comes back once closed.
+    let playing = DownloadsCleanup.watchedTimes(["b"], stored: first, now: later)
+    #expect(DownloadsCleanup.watchedTimes(["a", "b"], stored: playing, now: later) == ["a": 9_000, "b": 1_000])
+  }
+
   @Test("A server's key is taken out of the address and nothing else is")
   func withoutKey() throws {
     let plex = try #require(URL(string: "http://server:32400/library/parts/1/file.mp4?X-Plex-Token=secret"))
