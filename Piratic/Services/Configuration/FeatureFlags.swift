@@ -275,6 +275,13 @@ enum FeatureFlags {
   /// Sasha moved it for now (2026-11-09).
   static var heroStatusInFactsLine: Bool { FeatureFlag.heroStatusInFactsLine.isEnabled }
 
+  /// iPhone title page: the picture less cut at the sides — a 4:3 window of it from the
+  /// top edge instead of the tall one that shows under half of its width — and carried on
+  /// under the words by the system's background extension (Sasha, 2026-12-30: «так много
+  /// от нее обрезается за счет ширины, а эппл пользуется больше своим стекло расширяющим
+  /// эффектом»). An experiment: off is the page as it was.
+  static var phoneHeroWiderPicture: Bool { FeatureFlag.phoneHeroWiderPicture.isEnabled }
+
   /// European-style content pictograms (Finland's KAVI) after the age badge in the facts
   /// line, from Common Sense's and IMDb's scales (Sasha, 2026-11-30: «бейджики иконками
   /// как европейские»). Off: the age badge alone, as before.
@@ -408,6 +415,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case phoneLandscapeHeroPictureFirst
   case phoneLandscapeHeroSideColumn
   case phoneLandscapeHeroPortraitStack
+  case phoneHeroWiderPicture
   case addonsByLink
 #if DEBUG
   case fakeSeasonsOnMovies
@@ -459,6 +467,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
          .phoneLandscapeHeroActionsInBar, .phoneLandscapeHeroSmallActions,
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
          .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack: false
+    case .phoneHeroWiderPicture: false
     case .addonsByLink:
 #if DEBUG
       true
@@ -516,6 +525,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroPictureFirst: "Landscape iPhone hero: picture first (E)"
     case .phoneLandscapeHeroSideColumn: "Landscape iPhone hero: side column (F)"
     case .phoneLandscapeHeroPortraitStack: "Landscape iPhone hero: portrait order (G)"
+    case .phoneHeroWiderPicture: "iPhone title page: wider picture, extended under the words"
 #if DEBUG
     case .fakeSeasonsOnMovies: "Fake seasons on movies"
 #endif
@@ -565,6 +575,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroPictureFirst: "An iPhone on its side: the picture shorter than the screen with only a small logo on it; under it the facts and scores beside the buttons, then the synopsis."
     case .phoneLandscapeHeroSideColumn: "An iPhone on its side: one narrow column on the left over a dark edge (logo, facts, synopsis, scores, buttons); the trailer clear on the right."
     case .phoneLandscapeHeroPortraitStack: "An iPhone on its side, in the portrait hero's order: a wide logo in the top bar's place with the caption under it; at the picture's foot the year and genres, the buttons, the scores, the synopsis and the runtime line. Wins over A–F."
+    case .phoneHeroWiderPicture: "An upright iPhone's title page: three quarters of the picture's width from the top edge instead of under half, sharp down to the title, and carried on under the words as its own blurred mirror (the system's background extension). Off: the tall picture fading into the page."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
     case .addonsByLink: "Settings › Integrations takes a link to a plugin: a server that is told what is watched or gives streams. Off: no section, and plugins already added are told nothing."
 #if DEBUG
@@ -606,7 +617,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneSectionMenu, .playerZoom, .phoneLandscapeHeroLikePortrait, .phoneLandscapeHeroActionsInBar,
          .phoneLandscapeHeroSmallActions, .phoneLandscapeHeroLikePortraitCaption,
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
-         .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack:
+         .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack, .phoneHeroWiderPicture:
 #if os(iOS) || os(visionOS)
       true
 #else

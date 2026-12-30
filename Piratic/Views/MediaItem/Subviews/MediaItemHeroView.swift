@@ -2183,7 +2183,27 @@ struct MediaItemHeroView: View {
   }
 
   private var phoneBackdrop: some View {
-    compactBackdrop(still: Self.phoneStillHeight(width:), drawsPoster: true)
+    let topChromeInset = phase.topChromeInset
+    let wider: ((CGFloat) -> CGFloat)? = FeatureFlags.phoneHeroWiderPicture
+      ? { Self.phoneWiderPictureStill(width: $0, topChromeInset: topChromeInset) }
+      : nil
+    return compactBackdrop(still: Self.phoneStillHeight(width:), picture: wider, drawsPoster: true)
+  }
+
+  /// `FeatureFlags.phoneHeroWiderPicture`: the picture's height under the bars when it is
+  /// a window `phoneWiderPictureShare` of the width tall from the screen's top edge.
+  static func phoneWiderPictureStill(width: CGFloat, topChromeInset: CGFloat) -> CGFloat {
+    max((width * phoneWiderPictureShare).rounded() - topChromeInset, 0)
+  }
+
+  /// 4:3 — three quarters of a 16:9 picture's width, where the tall window shows under
+  /// half. DEBUG `-PIRATICPhoneHeroPictureShare 0.5625` tries another (9:16 is all of it).
+  static var phoneWiderPictureShare: CGFloat {
+#if DEBUG
+    let asked = UserDefaults.standard.double(forKey: "PIRATICPhoneHeroPictureShare")
+    if asked > 0 { return asked }
+#endif
+    return 0.75
   }
 
   /// The phone's picture: sharp from the top edge for `still` (of the width it is laid
@@ -2192,19 +2212,29 @@ struct MediaItemHeroView: View {
   /// that. The iPad's portrait hero takes it too (`padPortraitHero`), with the 16:9
   /// picture as `still`.
   @ViewBuilder
-  private func compactBackdrop(still: @escaping (CGFloat) -> CGFloat, drawsPoster: Bool) -> some View {
+  private func compactBackdrop(still: @escaping (CGFloat) -> CGFloat,
+                               picture: ((CGFloat) -> CGFloat)? = nil,
+                               drawsPoster: Bool) -> some View {
     // The size it is laid out at, not `heroBandSize`: that is stored a frame after the
     // band is measured, and a backdrop sized by it was the old width for that frame —
     // or for good, if the measure never came — a narrow column of picture on a
     // landscape page, an overzoomed trailer on a portrait one (Sasha, 2026-12-16).
     GeometryReader { proxy in
-      compactBackdrop(size: proxy.size, still: still(proxy.size.width), drawsPoster: drawsPoster)
+      compactBackdrop(size: proxy.size, still: still(proxy.size.width),
+                      pictureStill: picture?(proxy.size.width), drawsPoster: drawsPoster)
     }
   }
 
   @ViewBuilder
-  private func compactBackdrop(size: CGSize, still: CGFloat, drawsPoster: Bool) -> some View {
+  private func compactBackdrop(size: CGSize, still: CGFloat, pictureStill: CGFloat?,
+                               drawsPoster: Bool) -> some View {
     let blurs = blursIntoPage
+    // `pictureStill` (`phoneHeroWiderPicture`): the picture is shorter than the room the
+    // layout keeps for it (`still`), so less of its width is cut, and what is under it is
+    // its own blurred mirror — with the page's blurred backdrop too, which the whole hero
+    // still dissolves into at its foot.
+    let extends = pictureStill != nil
+    let shown = pictureStill ?? still
     ZStack(alignment: .top) {
       // With the page's blurred backdrop the hero draws no blurred layer of its own: the
       // picture fades straight into the page's, and a second blur of other colours under
@@ -2218,12 +2248,12 @@ struct MediaItemHeroView: View {
         .opacity(!blurs && usesAdaptivePosterHero ? 1 : 0)
       if !backdropCandidates.isEmpty, size.width > 0 {
         CompactHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
-                           topBleed: phase.topChromeInset, stillHeight: still, fromTop: true,
-                           blursBelow: !blurs,
+                           topBleed: phase.topChromeInset, stillHeight: shown, fromTop: true,
+                           blursBelow: extends || !blurs,
                            // Under a playing trailer the sharp still goes: both fading
                            // out over the same run were a double exposure — the still's
                            // people showing through the video (Sasha, 2026-11-30).
-                           showsSharp: !isTrailerShowing,
+                           showsSharp: !isTrailerShowing, sharpToFoot: extends,
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) },
                            onMissing: { noteBackdropMissing() },
@@ -2231,7 +2261,7 @@ struct MediaItemHeroView: View {
           .id(localCacheEpoch)
           .onChange(of: CGSize(width: size.width,
                                height: CompactHeroPicture.fromTopPictureHeight(
-                                 width: size.width, topBleed: phase.topChromeInset, stillHeight: still)),
+                                 width: size.width, topBleed: phase.topChromeInset, stillHeight: shown)),
                     initial: true) { _, decode in TitleHeroDecode.size = decode }
       }
       // Over the sharp part of the picture only, fading into the same blurred still
@@ -2243,8 +2273,11 @@ struct MediaItemHeroView: View {
           .frame(width: size.width,
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
                                                                  topBleed: phase.topChromeInset,
-                                                                 stillHeight: still))
-          .mask { blurs ? CompactHeroPicture.fromTopLongFade : CompactHeroPicture.fromTopFade }
+                                                                 stillHeight: shown))
+          .mask {
+            extends ? CompactHeroPicture.fromTopFootFade
+              : blurs ? CompactHeroPicture.fromTopLongFade : CompactHeroPicture.fromTopFade
+          }
           .transition(.opacity)
       }
       if drawsPoster, showsCornerPoster, let url = heroPosterURL, still > 0 {
