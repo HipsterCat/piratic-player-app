@@ -2826,7 +2826,8 @@ struct MediaItemView: View {
                                 servers: itemModel.resolver.serverTitles,
                                 modules: itemModel.resolver.lampacBalancers.map(\.id),
                                 addons: itemModel.resolver.addonProviders.map(\.id.rawValue),
-                                soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil)
+                                soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil,
+                                soap4meFilm: (itemModel.playback.watchOffers ?? []).contains { itemModel.resolver.playsSoap4meInApp($0) })
   }
 
   private struct WhereToWatchRowProbe: Hashable {
@@ -2837,6 +2838,8 @@ struct MediaItemView: View {
     let addons: [String]
     /// soap4.me's series, where this device plays from it.
     let soap4me: Int?
+    /// Its film plays here: the services' first answer can come without it.
+    let soap4meFilm: Bool
   }
 #endif
 

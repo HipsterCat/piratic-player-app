@@ -7,6 +7,8 @@ import AVFoundation
 import CoreModels
 import Foundation
 import KinoPubBackend
+import OSLog
+import PiraticLogging
 import PiraticMedia
 import PiraticMetadata
 import PiraticUI
@@ -285,11 +287,22 @@ extension PlaybackResolver {
   /// description gives the link (no viewing is counted: that is a call of its own), and the
   /// head of the MP4 the picture's size and the sound's language. Once a page.
   func probeSoap4meFilm() {
-    guard !isSeriesTitle, !soap4meFilmAsked, (watchOffers ?? []).contains(where: { playsSoap4meInApp($0) }) else { return }
+    guard !isSeriesTitle, !soap4meFilmAsked else { return }
+    guard (watchOffers ?? []).contains(where: { playsSoap4meInApp($0) }) else {
+      if let offer = watchOffers?.first(where: { $0.provider.id == "soap4me" }) {
+        Logger.app.notice("soap4me film: listed, not playable here (film id \(offer.soap4meMovieID.map(String.init) ?? "none", privacy: .public), signed in \(Soap4meAccount.shared.isSignedIn), owner \(WorkerImageAdminTokenStore.isConfigured))")
+      }
+      return
+    }
     soap4meFilmAsked = true
     _ = track { [weak self] in
-      guard let self, let playback = await self.soap4meMoviePlayback() else { return }
+      guard let self else { return }
+      guard let playback = await self.soap4meMoviePlayback() else {
+        Logger.app.notice("soap4me film: no link to its file")
+        return
+      }
       let read = await Self.soap4meFileFacts(playback.url)
+      Logger.app.notice("soap4me film: \(read.quality ?? "no size", privacy: .public), sound \(read.language ?? "unnamed", privacy: .public), \(playback.subtitles.count) subtitles, host \(playback.url.host() ?? "", privacy: .public)")
       guard !Task.isCancelled else { return }
       var facts = TitlePlaybackFacts(sourceQuality: read.quality, captions: !playback.subtitles.isEmpty)
       if let language = read.language.flatMap(OpeningVoice.shortLanguage) { facts.say(OpeningVoice(language: language)) }
@@ -303,7 +316,13 @@ extension PlaybackResolver {
     await withTaskGroup(of: (quality: String?, language: String?)?.self) { group in
       group.addTask {
         let asset = AVURLAsset(url: url)
-        guard let tracks = try? await asset.load(.tracks) else { return (nil, nil) }
+        let tracks: [AVAssetTrack]
+        do {
+          tracks = try await asset.load(.tracks)
+        } catch {
+          Logger.app.notice("soap4me film: its header did not read: \(String(describing: error), privacy: .public)")
+          return (nil, nil)
+        }
         var quality: String?
         if let video = tracks.first(where: { $0.mediaType == .video }), let size = try? await video.load(.naturalSize) {
           quality = soap4meMark(width: Int(size.width), height: Int(size.height))
