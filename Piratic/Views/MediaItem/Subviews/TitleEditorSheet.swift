@@ -384,7 +384,7 @@ struct TitleEditorSheet: View {
     case .info:
       TitleDetailsForm(model: model.details, report: model.report)
     case .ids:
-      TitleIDsForm(model: model.ids, scores: model.report.scores)
+      TitleIDsForm(model: model.ids)
     case .overview:
       TitleImageOverview(model: model.pictures) { model.selection = .pictures($0) }
     case .image(let kind):

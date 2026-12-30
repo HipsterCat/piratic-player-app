@@ -138,24 +138,6 @@ struct TitleReportSections: View {
   }
 }
 
-/// A source's score beside its id: «7.8».
-struct TitleScoreValue: View {
-  let rating: WorkerTitleReport.Rating
-
-  var body: some View {
-    Label {
-      Text(rating.value.formatted(.number.precision(.fractionLength(0...1))))
-        .monospacedDigit()
-    } icon: {
-      Image(systemName: "star.fill")
-        .imageScale(.small)
-    }
-    .labelStyle(.titleAndIcon)
-    .font(.callout)
-    .foregroundStyle(.secondary)
-  }
-}
-
 extension View {
   /// A picker's row in the editor's forms. On Apple TV the form's own style opens a page, which
   /// the editor's cover has nowhere to open, and the menu style leaves the row's name out.
