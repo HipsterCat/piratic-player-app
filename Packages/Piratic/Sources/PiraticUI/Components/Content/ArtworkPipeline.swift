@@ -1122,8 +1122,12 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   ) -> any Cancellable {
     // No picture is asked from image.tmdb.org itself, whoever built its address. Nuke keeps
     // it under the address it was asked for.
-    var request = asked
-    if let url = asked.url, let ours = ours(url) { request.url = ours }
+    let request: URLRequest = {
+      guard let url = asked.url, let ours = ours(url) else { return asked }
+      var rewritten = asked
+      rewritten.url = ours
+      return rewritten
+    }()
     // No network (a plane): a picture kept with a download answers instead, at any size
     // (`OfflineArtwork`). Only after the load fails, so online the picture is the
     // worker's current one.
