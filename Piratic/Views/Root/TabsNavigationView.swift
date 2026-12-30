@@ -2453,8 +2453,7 @@ struct InnerSidebarSplit<Column: View, Detail: View>: View {
     HStack(spacing: 0) {
       column()
 #if os(macOS)
-        // The toolbar's title stands over this column, not over the page beside it.
-        .macToolbarBacking()
+        .macBareToolbar()
 #endif
         .frame(width: width)
       Divider()

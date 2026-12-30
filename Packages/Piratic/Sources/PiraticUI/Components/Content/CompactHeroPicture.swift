@@ -30,6 +30,7 @@ public struct CompactHeroPicture: View {
   private let blursBelow: Bool
   private let showsSharp: Bool
   private let gallery: Namespace.ID?
+  private let sharpToFoot: Bool
 
   /// `pictureWidth`: wider than `width` when the picture drifts (the banner's pager).
   /// `stillHeight`: the sharp picture's height under the bars, 16:10 of the width when nil.
@@ -38,15 +39,18 @@ public struct CompactHeroPicture: View {
   /// `blursBelow` false (`fromTop` only): no blurred copy under the words; the sharp
   /// picture fades out over a longer run (`fromTopLongFade`) into whatever is behind the
   /// hero — the title page's own blurred backdrop.
+  /// `sharpToFoot`: the sharp picture fades over its last fifth only (`fromTopFootFade`).
   /// `gallery` (`fromTop` only): the image gallery's picture flies out of the sharp one.
   public init(urls: [URL], width: CGFloat, pictureWidth: CGFloat? = nil, height: CGFloat,
               topBleed: CGFloat, stillHeight: CGFloat? = nil, fromTop: Bool = false,
-              blursBelow: Bool = true, showsSharp: Bool = true, gallery: Namespace.ID? = nil,
+              blursBelow: Bool = true, showsSharp: Bool = true, sharpToFoot: Bool = false,
+              gallery: Namespace.ID? = nil,
               onLoaded: (() -> Void)? = nil, onFailed: (() -> Void)? = nil,
               onMissing: (() -> Void)? = nil, onGaveUp: (() -> Void)? = nil) {
     self.blursBelow = blursBelow
     self.showsSharp = showsSharp
     self.gallery = gallery
+    self.sharpToFoot = sharpToFoot
     self.urls = urls
     self.width = width
     self.pictureWidth = pictureWidth ?? width
@@ -95,7 +99,7 @@ public struct CompactHeroPicture: View {
                           onLoaded: onLoaded, onFailed: onFailed, onMissing: onMissing, onGaveUp: onGaveUp)
         .frame(width: pictureWidth, height: picture, alignment: .top)
         .clipped()
-        .mask { blursBelow ? Self.fromTopFade : Self.fromTopLongFade }
+        .mask { sharpToFoot ? Self.fromTopFootFade : blursBelow ? Self.fromTopFade : Self.fromTopLongFade }
         // `showsSharp` false (`fromTop` only): what plays over the sharp still (the title
         // page's trailer) replaces it; the still stays loaded, only undrawn.
         .opacity(showsSharp ? 1 : 0)
@@ -111,6 +115,16 @@ public struct CompactHeroPicture: View {
     LinearGradient(stops: [
       .init(color: .black, location: 0),
       .init(color: .black, location: 0.6),
+      .init(color: .clear, location: 1)
+    ], startPoint: .top, endPoint: .bottom)
+  }
+
+  /// `sharpToFoot`: a picture shown nearly whole stays sharp to its last fifth and only
+  /// then melts into its blurred mirror (the title page's wider picture, an experiment).
+  public static var fromTopFootFade: LinearGradient {
+    LinearGradient(stops: [
+      .init(color: .black, location: 0),
+      .init(color: .black, location: 0.8),
       .init(color: .clear, location: 1)
     ], startPoint: .top, endPoint: .bottom)
   }
@@ -263,6 +277,20 @@ public enum CompactHeroLogo {
 /// are not cut (Sasha, 2026-11-16) — the title page's and the Home banner's alike.
 public enum CompactHeroStill {
   public static let tallness: CGFloat = 0.95
+
+  /// The sharp picture's height under the bars. `wider`: the picture is a square from the
+  /// top of the screen, bars included — 56% of a 16:9 picture's width instead of 46%
+  /// (Sasha, 2026-12-30, of four windows tried: «квадрат вроде норм»). The banner and the
+  /// title page take the same one: a different window changed the picture's scale by a
+  /// fifth as the banner opened.
+  public static func height(width: CGFloat, topBleed: CGFloat, wider: Bool) -> CGFloat {
+    wider ? max(width.rounded() - topBleed, 0) : (width * tallness).rounded()
+  }
+}
+
+public extension EnvironmentValues {
+  /// The app's «wider picture» switch, for the Home banner (`CompactHeroStill.height`).
+  @Entry var showsWiderPhoneHero: Bool = false
 }
 
 /// The phone hero's shade: its words are centred, so it is the foot alone, the way the

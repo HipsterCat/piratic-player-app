@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "platforms": ["mac", "iphone", "ipad"],
+  "ru": ["Загруженная серия больше не удаляется, пока вы её досматриваете"],
+  "en": ["A downloaded episode is no longer deleted while you are still watching it"]
+}

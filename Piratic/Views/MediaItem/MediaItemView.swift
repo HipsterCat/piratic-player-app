@@ -273,6 +273,7 @@ struct MediaItemView: View {
   @MainActor private static var debugPlayedFilmix = false
 #endif
 
+  @Environment(\.heldTitlePage) private var heldPage
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(NavigationState.self) var navigationState
 #if os(macOS)
@@ -759,7 +760,7 @@ struct MediaItemView: View {
       .task {
         // A model kept for this route (`MediaItemModelCache`) is already loaded: the page
         // comes back as it was instead of fetching again from nothing.
-        guard !itemModel.hero.itemLoaded else { return }
+        guard !itemModel.hero.itemLoaded, !itemModel.isHeld else { return }
         itemModel.fetchData()
       }
       // Back from the player: the page never unmounted, so repaint the rail and the hero
@@ -1221,7 +1222,7 @@ struct MediaItemView: View {
             detailsFailure
           }
 
-          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1) {
+          BelowHeroRows(builtAtOnce: itemModel.scrollMemory.y > 1 || heldPage != nil) {
             MediaItemObservationHost(model: itemModel) {
               contentSections
             }
@@ -1317,6 +1318,7 @@ struct MediaItemView: View {
                             preferredBackdropURL: itemModel.heroBackdropURL,
                             openingBackdropURLs: openingBackdropURLs,
                             openingPosterURL: itemModel.openingPosterURL,
+                            openingColors: itemModel.openingColors,
                             opensFromList: itemModel.opensFromList,
                             logoBlursIn: !fromBanner && !itemModel.opensOnKnownPage && !itemModel.opensFromList,
                             bannerItemID: bannerItemID,
@@ -1637,6 +1639,13 @@ struct MediaItemView: View {
                   number: 1,
                   watching: seasonWatching,
                   episodes: episodes)
+  }
+
+  /// The place of the videos rail. A page that takes over from the card's (`heldTitlePage`)
+  /// keeps what stood there until it knows itself: the rows went for up to a second.
+  private var videosPlace: TitleVideosPlace {
+    let own = itemModel.playback.videosPlace
+    return own == .unknown ? heldPage?.playback.videosPlace ?? own : own
   }
 
   /// TMDB's videos for the rail: the app's language, English, the original — in that
@@ -2015,7 +2024,7 @@ struct MediaItemView: View {
 
       // Trailers, teasers and the rest: kino.pub's trailer, then TMDB's videos on YouTube.
       // Empty cards until the first video is ready, so nothing under them moves.
-      if !trailerEntriesEmpty || itemModel.playback.videosPlace.isHeld {
+      if !trailerEntriesEmpty || videosPlace.isHeld {
         TrailersRailView(item: itemModel.hero.mediaItem,
                          videos: titlePageVideos,
                          linkProvider: itemModel.linkProvider,
@@ -2029,10 +2038,10 @@ struct MediaItemView: View {
       }
 
       infoSections
-        .modifier(HeldUntilVideosKnown(isHeld: itemModel.playback.videosPlace == .unknown))
+        .modifier(HeldUntilVideosKnown(isHeld: videosPlace == .unknown))
         .onAppear { itemModel.videosRowsAppeared() }
     }
-    .modifier(VideosPlaceClosing(place: itemModel.playback.videosPlace))
+    .modifier(VideosPlaceClosing(place: videosPlace))
   }
 #endif
 
@@ -2267,7 +2276,8 @@ struct MediaItemView: View {
     if let poster, !urls.contains(poster) {
       urls.append(poster)
     }
-    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster, cardColors: cardPictureColors)
+    return MediaItemBlurredBackdrop(urls: urls, placeholder: poster,
+                                    cardColors: cardPictureColors ?? itemModel.openingColors)
 #if os(macOS)
       .ignoresSafeArea(edges: .top)
 #else
@@ -3006,7 +3016,12 @@ struct MediaItemView: View {
 #if os(tvOS)
     await WatchServiceApp.openYouTube(video)
 #else
-    if let url = video.webURL { openURL(url) }
+    // No stream of ours: YouTube's embedded player, still inside the app.
+    if video.isYouTube {
+      YouTubeEmbedPlayer.open(video, titleName: item.localizedTitle)
+    } else if let url = video.webURL {
+      openURL(url)
+    }
 #endif
   }
 
@@ -3163,21 +3178,22 @@ struct MediaItemPosterWash: View {
   /// a dim over a poster still loading, or one that failed, was a flat grey band with
   /// white text on the light page (2026-11-09).
   var onOutcome: ((Bool) -> Void)? = nil
-  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh
-  /// over its blur, not the poster itself (Sasha, 2026-12-04: «цвета постера а не постер
-  /// сам»). The blur stays under it until the colours are known.
+  /// The colours the page opened with, for a poster not here yet.
+  var seed: ArtworkColors? = nil
+  /// Settings › «Фон детальной страницы» › «Цвета картинки»: the poster's colours as a mesh,
+  /// not the poster itself (Sasha, 2026-12-04: «цвета постера а не постер сам»), and no blur
+  /// drawn under it, not even until the colours are known (Sasha, 2026-12-30).
   @AppStorage(ArtworkColorBackdropPreference.storageKey)
   private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
-    blurredPoster
-      .overlay {
-        if colorBackdrop, let url {
-          ArtworkColorBackdrop(urls: [url]) { Color.clear }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-      }
+    if colorBackdrop {
+      ArtworkColorBackdrop(urls: [url].compactMap(\.self), seed: seed, onOutcome: onOutcome) { Color.clear }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    } else {
+      blurredPoster
+    }
   }
 
   private var blurredPoster: some View {
@@ -3224,13 +3240,15 @@ struct MediaItemBlurredBackdrop: View {
   var cardColors: ArtworkColors? = nil
   @Environment(\.colorSchemeContrast) private var contrast
   /// Settings › Appearance: the picture's colour mesh instead of the blur
-  /// (`ArtworkColorBackdropPreference`); the blur stays until the colours are known.
+  /// (`ArtworkColorBackdropPreference`); a calm slate until the colours are known, never the blur.
   @AppStorage(ArtworkColorBackdropPreference.storageKey)
   private var colorBackdrop = ArtworkColorBackdropPreference.isOn
 
   var body: some View {
     if colorBackdrop {
-      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls, seed: cardColors) { blurred }
+      ArtworkColorBackdrop(urls: placeholder.map { urls + [$0] } ?? urls, seed: cardColors) {
+        ArtworkColorMesh(colors: .unknownPicture)
+      }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     } else {
@@ -3247,21 +3265,20 @@ struct MediaItemBlurredBackdrop: View {
         ZStack {
           // A card whose picture had not come yet opened a black page: the colours it is known
           // by, then its smallest copy, which a slow line brings long before the poster.
-          if let colors = placeholder.flatMap(Artwork.colors(for:)) ?? cardColors {
-            ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
-          }
+          ArtworkColorMesh(colors: placeholder.flatMap(Artwork.colors(for:)) ?? cardColors ?? .unknownPicture,
+                           brightness: ArtworkColorMesh.placeholderBrightness)
           if let placeholder, Artwork.anyCachedImage(for: placeholder) == nil,
              let small = Artwork.smallestURL(for: placeholder) {
             FallbackRemoteImage(urls: [small], contentMode: .fill, size: Self.buffer)
           }
           if let placeholder, urls.first != placeholder {
             FallbackRemoteImage(urls: [placeholder], contentMode: .fill, size: Self.buffer,
-                                paintsFromMemory: true, paintsAnySize: true)
+                                paintsFromMemory: true, paintsAnySize: true, fadesInFetched: true)
           }
           // Over the poster, a fetched picture fades in rather than cutting (the colour
           // jump was visible on the 2026-12-03 recording).
           FallbackRemoteImage(urls: urls, contentMode: .fill, size: Self.buffer,
-                              paintsFromMemory: true, fadesInFetched: placeholder != nil)
+                              paintsFromMemory: true, fadesInFetched: true)
         }
           .frame(width: Self.buffer.width, height: Self.buffer.height)
           .clipped()
@@ -3305,6 +3322,8 @@ struct ForcedDarkScheme: ViewModifier {
 extension EnvironmentValues {
   /// The window's scheme under a `ForcedDarkScheme`; `nil` when nothing forced it.
   @Entry var unforcedColorScheme: ColorScheme? = nil
+  /// The page drawn from the card, which this one takes the place of (`TitlePageWaiting`).
+  @Entry var heldTitlePage: MediaItemModel? = nil
 }
 
 /// A sheet presented from inside the dark title page (a card's «…» in its rows) inherits
@@ -3440,10 +3459,8 @@ private struct MacTitlePageToolbar: ViewModifier {
       // it: over the picture the toolbar floats bare.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
-      // Bare over the picture, a blur that thins out once the rows are under the toolbar.
       // The system's own background draws a band with a hairline.
-      // Dark with the glass: the page over its blurred picture is, in a light window too.
-      .modifier(MacToolbarBacking(isBare: !past, forcesDark: isGlassDark))
+      .macBareToolbar()
       // Dark glass from the first frame, not only once the rows are under the toolbar
       // (Sasha, 2026-12-26). The window's Back / Forward draw for it by the key; this
       // page's own items read the phase.

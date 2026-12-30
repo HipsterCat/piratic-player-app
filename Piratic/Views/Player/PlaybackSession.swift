@@ -47,6 +47,19 @@ final class PlaybackSession: ObservableObject {
   /// What is playing now; nil when nothing is.
   var currentManager: PlayerManager? { manager }
 
+  /// The titles open in the player (or being prepared for it), by the id a download
+  /// carries: nothing automatic may delete their files. Not `request.itemID` alone: an
+  /// episode's own id is its media id, never the series', so an automatic cleanup deleted
+  /// the episode being watched the moment it counted as watched (Sasha, 2026-12-30).
+  var playingTitleIDs: Set<Int> {
+    var ids = Set<Int>()
+    let open: [(any PlayableItem)?] = [manager?.playItem, prewarmed?.manager.playItem]
+    for item in open.compactMap({ $0 }) {
+      ids.formUnion([item.id, item.metadata.id])
+    }
+    return ids
+  }
+
   /// `manager`, sent once it and `request` are both in place.
   var managerChanges: AnyPublisher<PlayerManager?, Never> { managerSubject.eraseToAnyPublisher() }
   private let managerSubject = CurrentValueSubject<PlayerManager?, Never>(nil)

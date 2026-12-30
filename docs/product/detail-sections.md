@@ -45,7 +45,8 @@ an episode shown apart from its series names it: its Info, the version choice, �
 **prd — A season's poster in the rail, Sasha, 2026-12-26.** It stands before each season's episodes
 only when two or more seasons are out. With one out there is none, on every platform, whatever is
 announced; specials do not count. The season's own actions are in the menu of
-its pill; on Apple TV, whose pills have none, in its episodes' menus.
+its pill, on Apple TV too (a long press on the tab; Sasha, 2026-12-30), where its episodes' menus
+have them as well.
 
 ## Seasons rail (tvOS)
 
@@ -66,10 +67,14 @@ Where the remote lands:
   and the rail does not move. One season has no tabs: Up goes to the row's title.
 - **Left / Right on the tabs** selects as it goes; the rail goes to that season's first unwatched
   episode, else its first.
-- **Down from the tabs** is the episode you came up from, or the new season's.
+- **Down from the tabs** is the episode you came up from, or the new season's: never back in the
+  season you left (Sasha, 2026-12-30).
 - **Up from the tabs** is the hero's **main button**, not the one physically above.
 - The tabs look like the Library's sidebar rows: focused and selected are the system list cell's own
   looks.
+- **The selected tab says its season whole** («2 сезон»), the rest are numbers, and no word stands
+  before them: the line of iPhone, iPad and Mac (Sasha, 2026-12-30).
+- **A long press on a tab** is the season's menu, the season card's own.
 - **With tabs nothing in the row's line moves** when a card lifts under it (Sasha, 2026-12-26).
 
 ## Row titles (tvOS)

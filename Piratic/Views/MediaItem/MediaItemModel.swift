@@ -1223,9 +1223,12 @@ final class MediaItemModel: PlaybackTitle {
   /// - Parameter knownItem: the listing's copy of the item, where the caller has one.
   ///   The page draws its hero from it at once and fills in what only the details call
   ///   knows (seasons, the episode on Play) in place (`MediaItemView.paintsPage`).
+  /// - Parameter heldForKinopub: the page only stands for the title while it is found out
+  ///   whose page it is (`isHeld`): with Кинопаб connected, or without.
   init(mediaItemId: Int,
        knownItem: MediaItem? = nil,
        openingCard: MediaCard? = nil,
+       heldForKinopub: Bool? = nil,
        itemsService: VideoContentService,
        downloadManager: DownloadManager<DownloadMeta>,
        linkProvider: NavigationLinkProvider,
@@ -1251,6 +1254,8 @@ final class MediaItemModel: PlaybackTitle {
     }
     self.openingPosterURL = cardItem.flatMap { URL(string: $0.posters.medium) }.flatMap { $0.scheme == nil ? nil : $0 }
     self.openingFacts = openingCard.flatMap(Self.listMetadata)
+    self.heldForKinopub = heldForKinopub
+    self.openingColors = Self.openingColors(card: openingCard, item: knownItem)
     // Only the card can tell us this is episodic before the details call answers, and
     // only for episodic items is `nolinks=1` worth it (a film's link block is small, and
     // its `Video` is a struct we would have to write back through the item).
@@ -1391,6 +1396,24 @@ final class MediaItemModel: PlaybackTitle {
   let openingPosterURL: URL?
   var opensFromList: Bool { openingFacts != nil }
 
+  /// The colours of the picture the title was opened from, read once as the page opens. They
+  /// stay the page's when Кинопаб's answer names another address for the poster: the page
+  /// went black there until that one had loaded («Надежда», Sasha, 2026-12-30).
+  @ObservationIgnored
+  let openingColors: ArtworkColors?
+
+  private static func openingColors(card: MediaCard?, item: MediaItem?) -> ArtworkColors? {
+    let drawn = card.map { $0.artworkLadder + $0.coverLadder } ?? []
+    let poster = item.flatMap { URL(string: CoverArtwork.resolve(url: $0.posters.medium, kinopoiskID: $0.kinopoisk)) }
+    return (drawn + [poster].compactMap(\.self)).lazy.compactMap(Artwork.colorsOnHand(for:)).first
+  }
+
+  @ObservationIgnored
+  private let heldForKinopub: Bool?
+  /// Draws the title as its card knows it and asks for nothing: the page itself comes once it
+  /// is known which one it is (`TitlePageWaiting`).
+  var isHeld: Bool { heldForKinopub != nil }
+
   static func excludesLinks(forEpisodicTitle isEpisodic: Bool) -> Bool {
     FeatureFlags.seriesDetailsWithoutLinks && isEpisodic
   }
@@ -1409,7 +1432,7 @@ final class MediaItemModel: PlaybackTitle {
   @ObservationIgnored
   let external: ExternalTitle?
 
-  var isExternal: Bool { external != nil }
+  var isExternal: Bool { heldForKinopub.map { !$0 } ?? (external != nil) }
 
   /// The page may still get its synopsis: from kino.pub's details, or from TMDB for a title
   /// kino.pub does not have. A page going on without kino.pub (signed out, or it is away)
@@ -1738,6 +1761,7 @@ final class MediaItemModel: PlaybackTitle {
   /// Painted from a stand-in (never one of Кинопаб's own cards, which are dated), with no
   /// files or episodes in it: Play has nothing to start until the details come.
   var playAwaitsDetails: Bool {
+    if let heldForKinopub { return heldForKinopub }
     guard !isExternal, hasPaintedItem, !itemLoaded, !kinopubDetailsMissing, !loadFailed else { return false }
     if opensWithUnwatchedEpisodes, mediaItem.isEpisodic, mediaItem.primaryEpisode == nil { return true }
     return mediaItem.createdAt == 0 && (mediaItem.videos?.isEmpty ?? true) && (mediaItem.seasons?.isEmpty ?? true)

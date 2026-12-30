@@ -1295,6 +1295,8 @@ struct MediaItemHeroView: View {
   var preferredBackdropURL: URL? = nil
   var openingBackdropURLs: [URL] = []
   var openingPosterURL: URL? = nil
+  /// The colours of the card the page was opened from (`MediaItemModel.openingColors`).
+  var openingColors: ArtworkColors? = nil
   var opensFromList = false
   /// The logo blurs in when the page opens; off when the Home banner just showed it.
   var logoBlursIn: Bool = true
@@ -2208,7 +2210,11 @@ struct MediaItemHeroView: View {
   }
 
   private var phoneBackdrop: some View {
-    compactBackdrop(still: Self.phoneStillHeight(width:), drawsPoster: true)
+    let topChromeInset = phase.topChromeInset
+    let wider: ((CGFloat) -> CGFloat)? = FeatureFlags.phoneHeroWiderPicture
+      ? { CompactHeroStill.height(width: $0, topBleed: topChromeInset, wider: true) }
+      : nil
+    return compactBackdrop(still: Self.phoneStillHeight(width:), picture: wider, drawsPoster: true)
   }
 
   /// The phone's picture: sharp from the top edge for `still` (of the width it is laid
@@ -2217,25 +2223,35 @@ struct MediaItemHeroView: View {
   /// that. The iPad's portrait hero takes it too (`padPortraitHero`), with the 16:9
   /// picture as `still`.
   @ViewBuilder
-  private func compactBackdrop(still: @escaping (CGFloat) -> CGFloat, drawsPoster: Bool) -> some View {
+  private func compactBackdrop(still: @escaping (CGFloat) -> CGFloat,
+                               picture: ((CGFloat) -> CGFloat)? = nil,
+                               drawsPoster: Bool) -> some View {
     // The size it is laid out at, not `heroBandSize`: that is stored a frame after the
     // band is measured, and a backdrop sized by it was the old width for that frame —
     // or for good, if the measure never came — a narrow column of picture on a
     // landscape page, an overzoomed trailer on a portrait one (Sasha, 2026-12-16).
     GeometryReader { proxy in
-      compactBackdrop(size: proxy.size, still: still(proxy.size.width), drawsPoster: drawsPoster)
+      compactBackdrop(size: proxy.size, still: still(proxy.size.width),
+                      pictureStill: picture?(proxy.size.width), drawsPoster: drawsPoster)
     }
   }
 
   @ViewBuilder
-  private func compactBackdrop(size: CGSize, still: CGFloat, drawsPoster: Bool) -> some View {
+  private func compactBackdrop(size: CGSize, still: CGFloat, pictureStill: CGFloat?,
+                               drawsPoster: Bool) -> some View {
     let blurs = blursIntoPage
+    // `pictureStill` (`phoneHeroWiderPicture`): the picture is shorter than the room the
+    // layout keeps for it (`still`), so less of its width is cut, and what is under it is
+    // its own blurred mirror — with the page's blurred backdrop too, which the whole hero
+    // still dissolves into at its foot.
+    let extends = pictureStill != nil
+    let shown = pictureStill ?? still
     ZStack(alignment: .top) {
       // With the page's blurred backdrop the hero draws no blurred layer of its own: the
       // picture fades straight into the page's, and a second blur of other colours under
       // the words showed as a box (Sasha, 2026-11-30).
       if !blurs {
-        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
       }
       Color.black
         .opacity(!blurs && !showsPicture && showsWash ? Self.posterWashDim : 0)
@@ -2243,12 +2259,14 @@ struct MediaItemHeroView: View {
         .opacity(!blurs && usesAdaptivePosterHero ? 1 : 0)
       if !backdropCandidates.isEmpty, size.width > 0 {
         CompactHeroPicture(urls: backdropCandidates, width: size.width, height: size.height,
-                           topBleed: phase.topChromeInset, stillHeight: still, fromTop: true,
-                           blursBelow: !blurs,
+                           topBleed: phase.topChromeInset, stillHeight: shown, fromTop: true,
+                           // «Цвета картинки» draws no blur anywhere (Sasha, 2026-12-30): there
+                           // the sharp picture melts into the page's colours instead.
+                           blursBelow: !blurs || (extends && !ArtworkColorBackdropPreference.isOn),
                            // Under a playing trailer the sharp still goes: both fading
                            // out over the same run were a double exposure — the still's
                            // people showing through the video (Sasha, 2026-11-30).
-                           showsSharp: !isTrailerShowing,
+                           showsSharp: !isTrailerShowing, sharpToFoot: extends,
                            gallery: pictureGallery,
                            onLoaded: { noteBackdrop(loaded: true) },
                            onFailed: { noteBackdrop(loaded: false) },
@@ -2257,7 +2275,7 @@ struct MediaItemHeroView: View {
           .id(localCacheEpoch)
           .onChange(of: CGSize(width: size.width,
                                height: CompactHeroPicture.fromTopPictureHeight(
-                                 width: size.width, topBleed: phase.topChromeInset, stillHeight: still)),
+                                 width: size.width, topBleed: phase.topChromeInset, stillHeight: shown)),
                     initial: true) { _, decode in TitleHeroDecode.size = decode }
       }
       // Over the sharp part of the picture only, fading into the same blurred still
@@ -2269,8 +2287,11 @@ struct MediaItemHeroView: View {
           .frame(width: size.width,
                  height: CompactHeroPicture.fromTopPictureHeight(width: size.width,
                                                                  topBleed: phase.topChromeInset,
-                                                                 stillHeight: still))
-          .mask { blurs ? CompactHeroPicture.fromTopLongFade : CompactHeroPicture.fromTopFade }
+                                                                 stillHeight: shown))
+          .mask {
+            extends ? CompactHeroPicture.fromTopFootFade
+              : blurs ? CompactHeroPicture.fromTopLongFade : CompactHeroPicture.fromTopFade
+          }
           .transition(.opacity)
       }
       if drawsPoster, showsCornerPoster, let url = heroPosterURL, still > 0 {
@@ -2667,7 +2688,9 @@ struct MediaItemHeroView: View {
     guard let heroWashURL else { return false }
     // The wash paints at once from the poster its card drew: no plate over it meanwhile.
     guard let outcome = phase.washOutcome, outcome.key == heroWashURL.absoluteString else {
-      return Artwork.anyCachedImage(for: heroWashURL) != nil
+      if Artwork.anyCachedImage(for: heroWashURL) != nil { return true }
+      return ArtworkColorBackdropPreference.isOn
+        && (openingColors != nil || Artwork.colors(for: heroWashURL) != nil)
     }
     return outcome.loaded
   }
@@ -2774,7 +2797,7 @@ struct MediaItemHeroView: View {
     let isDrawn = drawsWidePicture(width: size.width)
     return ZStack(alignment: .top) {
       if !isDrawn {
-        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+        MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
         Color.black.opacity(!showsPicture && showsWash ? Self.posterWashDim : 0)
         Color.Piratic.posterHeroPlate.opacity(usesAdaptivePosterHero ? 1 : 0)
       }
@@ -2824,7 +2847,7 @@ struct MediaItemHeroView: View {
       ? HomeHeroCarousel.macPictureSize(width: heroBandSize.width, topBleed: phase.topChromeInset)
       : CGSize.zero
     ZStack {
-      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:))
+      MediaItemPosterWash(url: heroWashURL, onOutcome: noteWash(loaded:), seed: openingColors)
       if !backdropCandidates.isEmpty {
         FallbackRemoteImage(urls: backdropCandidates, contentMode: .fill, size: decode,
                             resizeMode: .fillTop, paintsFromMemory: true, fadesInFetched: true,

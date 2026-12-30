@@ -52,19 +52,20 @@ public extension View {
   /// and blank over the Home hero.
   ///
   /// `overPicture`: a picture runs up under the toolbar (the Home hero) — no title, no
-  /// toolbar backing and no scroll edge there, as the Apple TV app's Home; the title
+  /// scroll edge there, as the Apple TV app's Home; the title
   /// comes in once the picture has gone under the toolbar.
-  /// `hasColumns`: the page's columns (`InnerSidebarSplit`) scroll apart, and each backs the
-  /// toolbar over itself.
   func macPageTitle(_ title: Text, isBlank: Bool = false, overPicture: Bool = false,
-                    hasColumns: Bool = false, windowTitle: String? = nil) -> some View {
+                    windowTitle: String? = nil) -> some View {
     modifier(MacLargePageTitle(title: title, isBlank: isBlank, overPicture: overPicture,
-                               hasColumns: hasColumns, windowTitle: windowTitle))
+                               windowTitle: windowTitle))
   }
 
-  /// The toolbar's backing for a page that sets its title itself, and for a column
-  /// that scrolls under the toolbar beside another (`MacToolbarBacking`).
-  func macToolbarBacking() -> some View { modifier(MacToolbarBacking(isBare: false)) }
+  /// Nothing under the window toolbar: its glass and title float over the page as it is.
+  /// No strip of the system's with a line below, and no blur or fade of our own there
+  /// (Sasha, 2026-12-30). A page that sets its title itself calls this.
+  func macBareToolbar() -> some View {
+    toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+  }
 
   /// Keeps the window toolbar the same height on every sidebar destination by
   /// reserving the accessory strip (Search fills it with filters). Back/forward
@@ -130,7 +131,6 @@ private struct MacLargePageTitle: ViewModifier {
   let title: Text
   let isBlank: Bool
   let overPicture: Bool
-  let hasColumns: Bool
   let windowTitle: String?
   @Environment(\.macLargePageTitles) private var enabled
   @Environment(\.macLargePageTitleInToolbar) private var showsInToolbar
@@ -156,17 +156,9 @@ private struct MacLargePageTitle: ViewModifier {
           MacLargeTitleHeader(title: title, travel: travel)
         }
       }
-      .onScrollGeometryChange(for: CGFloat.self) { geometry in
-        // Clamped to the header's height: past it nothing changes and nothing re-renders.
-        min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), travel.height)
-      } action: { _, travelled in
-        travel.offset = travelled
-        let away = travel.height > 0 && travelled >= travel.height
-        if away != isScrolledAway { isScrolledAway = away }
-      }
-      // The page runs up under the toolbar, as the TV app's: never the toolbar's own backing
-      // (a strip with a line under it), but a blur that thins out below the toolbar.
-      .modifier(MacToolbarBacking(isBare: enabled || overPicture || hasColumns))
+      .modifier(MacLargeTitleTracking(isOn: enabled, travel: travel, isScrolledAway: $isScrolledAway))
+      // The page runs up under the toolbar, as the TV app's.
+      .macBareToolbar()
       // Switched off, the toolbar names every page — a person's page too — except over
       // the Home picture.
       .navigationTitle(overPicture
@@ -176,6 +168,31 @@ private struct MacLargePageTitle: ViewModifier {
       // On, the soft edge comes in with the toolbar's title and goes with it.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(overPicture || (enabled && isActive && !isScrolledAway), for: .top)
+  }
+}
+
+/// Follows the page's scroll for the large title, and only where there is one: the modifier
+/// wraps the whole page, and round a page of two columns (Cast & Crew) SwiftUI logs «Multiple
+/// scroll views were found». `isOn` is the window's and never changes under a page, so the
+/// branch rebuilds nothing.
+private struct MacLargeTitleTracking: ViewModifier {
+  let isOn: Bool
+  let travel: MacLargeTitleTravel
+  @Binding var isScrolledAway: Bool
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+        // Clamped to the header's height: past it nothing changes and nothing re-renders.
+        min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), travel.height)
+      } action: { _, travelled in
+        travel.offset = travelled
+        let away = travel.height > 0 && travelled >= travel.height
+        if away != isScrolledAway { isScrolledAway = away }
+      }
+    } else {
+      content
+    }
   }
 }
 

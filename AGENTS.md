@@ -200,7 +200,8 @@ Internals and history: [docs/engineering/detail-page.md](docs/engineering/detail
 - Glass samples what is behind it; a flat page fill degrades it to a slab.
 - Navigation bar and tab bar are the system's: system `TabView` (adaptive on iPad), no hiding, no
   custom bar over content, no material stacked behind a page to "help" it.
-  One exception (Sasha, 2026-12-27): `MacToolbarBacking`, the fade under the Mac's window toolbar.
+  On the Mac nothing stands under the window toolbar either (`macBareToolbar`; Sasha, 2026-12-30,
+  removed the fade of 2026-12-27).
   `backgroundExtensionEffect` as shell chrome is banned.
 - A background change is a fixed backdrop state plus a system material, checked in light **and**
   dark. tvOS has no `systemBackground`.

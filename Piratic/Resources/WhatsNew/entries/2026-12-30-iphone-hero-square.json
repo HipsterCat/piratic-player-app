@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "improved",
+  "platforms": ["iphone"],
+  "ru": ["Картинка на детальной странице и в баннере Главной меньше обрезается по бокам"],
+  "en": ["The picture on a title's page and in Home's banner is cut less at the sides"]
+}

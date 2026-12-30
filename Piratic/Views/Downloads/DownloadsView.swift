@@ -601,7 +601,7 @@ struct DownloadedSeriesPage: View {
     list(DownloadsLibrary.seasons(of: entries))
     .navigationTitle(Text(verbatim: title))
 #if os(macOS)
-    .macToolbarBacking()
+    .macBareToolbar()
 #endif
 #if os(iOS) || os(visionOS)
     // A series' name is often long: inline, it fits (large, it was cut off).

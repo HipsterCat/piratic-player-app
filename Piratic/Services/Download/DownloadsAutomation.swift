@@ -12,9 +12,10 @@
 //    has been watched is deleted.
 //
 //  Deleting never touches what is playing: the sweep skips the title on screen and
-//  runs again when the Downloads page opens or the app comes back.
+//  runs again once the player closes, when the Downloads page opens or the app comes back.
 //
 
+import Combine
 import Foundation
 import KinoPubBackend
 import PiraticKit
@@ -24,6 +25,9 @@ import PiraticUI
 import OSLog
 import Network
 import CoreGraphics
+#if os(macOS)
+import AppKit
+#endif
 
 /// An explicit cancellation or a terminal error ends automation for this episode.
 /// Starting it by hand opts it back in. Only playable keys are persisted.
@@ -193,6 +197,7 @@ enum AutoContinueDownloads {
   private static var running = false
   private static var observer: NSObjectProtocol?
   private static var watchObservers: [NSObjectProtocol] = []
+  private static var playbackObserver: AnyCancellable?
 
   /// Listens for Continue Watching to arrive, and for anything being watched (unfinished
   /// downloads of watched episodes are cancelled); called once at launch.
@@ -215,6 +220,13 @@ enum AutoContinueDownloads {
         Task { @MainActor in DownloadsCleanup.scheduleWatchedCancel() }
       })
     }
+    // What played was kept while it was open (`PlaybackSession.playingTitleIDs`): once the
+    // player closes or moves to another stream, the watched one goes, offline too, where no
+    // Continue Watching arrives.
+    playbackObserver = PlaybackSession.shared.managerChanges
+      .dropFirst()
+      .debounce(for: .seconds(3), scheduler: DispatchQueue.main)
+      .sink { _ in MainActor.assumeIsolated { DownloadsCleanup.sweep() } }
     // What was left from before this launch, once the restored downloads are listed.
     DownloadsCleanup.scheduleWatchedCancel(after: 10)
   }
@@ -318,7 +330,7 @@ extension AutoContinueDownloads {
   /// (queued or downloading). Downloads started by hand are left alone; finished ones
   /// go with «delete once watched».
   fileprivate static func cancelAutomatic(mediaId: Int, before episodes: [(Int, Int)]) {
-    guard !episodes.isEmpty else { return }
+    guard !episodes.isEmpty, !DownloadsCleanup.isHeld else { return }
     let center = AppContext.shared.downloadsCenter
     let automatic = downloadedKeys
     for (season, video) in episodes where automatic.contains("\(mediaId)|\(season)|\(video)") {
@@ -345,6 +357,28 @@ enum DownloadsCleanup {
     }
   }
 
+  /// Nothing may be deleted or cancelled by itself now: this is a test copy
+  /// (`-PIRATICBackgroundCopy YES`), whose downloads are the viewer's own, or another copy
+  /// is open beside it.
+  static var isHeld: Bool {
+    UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") || anotherCopyRuns
+  }
+
+  /// Another copy of the app is open on this Mac (a build from Xcode beside the installed
+  /// one, a test copy). Copies share the downloads and their settings, but one cannot see
+  /// what the other plays: a copy opened for a minute most likely deleted the episode
+  /// playing in the first (Sasha, 2026-12-30). The first cleanup
+  /// after the other copy has quit does what waited.
+  private static var anotherCopyRuns: Bool {
+#if os(macOS)
+    guard let id = Bundle.main.bundleIdentifier else { return false }
+    return NSRunningApplication.runningApplications(withBundleIdentifier: id)
+      .contains { $0.processIdentifier != getpid() && !$0.isTerminated }
+#else
+    false
+#endif
+  }
+
   /// When each download was first seen watched (`DownloadsLibrary.key` → time), so
   /// «через 24 часа» counts from the end of watching, not from the download.
   private static let watchedSinceKey = "downloads.watchedSince"
@@ -366,10 +400,10 @@ enum DownloadsCleanup {
     let since = watchedSince(watched.intersection(center.downloaded.map { DownloadsLibrary.key($0.meta) }), now: now)
     let automatic = AutoContinueDownloads.downloadedKeys
     let delay = WatchedRemoval.current.delay
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     return center.downloaded.filter { title in
       let key = DownloadsLibrary.key(title.meta)
-      guard watched.contains(key), title.meta.id != playing else { return false }
+      guard watched.contains(key), !playing.contains(title.meta.id) else { return false }
       guard let delay else { return automatic.contains(key) }
       return now.timeIntervalSince(since[key] ?? now) >= delay
     }
@@ -394,14 +428,14 @@ enum DownloadsCleanup {
   /// files. Kept: one asked for when already watched (a rewatch offline), and the title
   /// playing.
   static func cancelWatchedUnfinished(center: DownloadsCenter = AppContext.shared.downloadsCenter) {
-    guard FeatureFlags.downloadsEnabled, !center.activities.isEmpty else { return }
+    guard FeatureFlags.downloadsEnabled, !center.activities.isEmpty, !isHeld else { return }
     let watched = DownloadWatched.keys(of: center.activities.map(\.meta))
     guard !watched.isEmpty else { return }
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     let automatic = AutoContinueDownloads.downloadedKeys
     let stale = center.activities.filter { activity in
       let key = DownloadsLibrary.key(activity.meta)
-      return watched.contains(key) && activity.meta.id != playing
+      return watched.contains(key) && !playing.contains(activity.meta.id)
         && (automatic.contains(key) || !center.startedWatched.contains(key))
     }
     guard !stale.isEmpty else { return }
@@ -415,6 +449,7 @@ enum DownloadsCleanup {
     guard NewEpisodesKeep.current != .all else { return }
     Task { @MainActor in
       try? await Task.sleep(for: .seconds(seconds))
+      guard !isHeld else { return }
       let center = AppContext.shared.downloadsCenter
       let titles = NewEpisodesKeep.surplus(center: center)
       guard !titles.isEmpty else { return }
@@ -426,6 +461,7 @@ enum DownloadsCleanup {
   /// Deletes what `removable` lists, and new episodes past «Загружать новые серии и
   /// хранить» (`NewEpisodesKeep`).
   static func sweep() {
+    guard !isHeld else { return }
     let center = AppContext.shared.downloadsCenter
     let removable = removable(center: center)
     let ids = Set(removable.map(\.id))
@@ -770,9 +806,9 @@ enum NewEpisodesKeep: String, CaseIterable, Identifiable, Sendable {
     let rule = current
     guard rule != .all else { return [] }
     let automatic = downloadedKeys
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     let mine = center.downloaded.filter {
-      automatic.contains(DownloadsLibrary.key($0.meta)) && $0.meta.id != playing
+      automatic.contains(DownloadsLibrary.key($0.meta)) && !playing.contains($0.meta.id)
     }
     return surplus(of: mine, rule: rule, now: now)
   }
@@ -854,11 +890,11 @@ enum DownloadStorageLimit {
   @MainActor
   static func makeRoom(for needed: Int64, center: DownloadsCenter = AppContext.shared.downloadsCenter) async -> Int64 {
     var free = center.freeBytesForNewDownloads
-    guard bytes != nil, needed > free else { return free }
+    guard bytes != nil, needed > free, !DownloadsCleanup.isHeld else { return free }
     let watched = DownloadWatched.keys(of: center.downloaded.map(\.meta))
-    let playing = PlaybackSession.shared.currentManager != nil ? PlaybackSession.shared.request?.itemID : nil
+    let playing = PlaybackSession.shared.playingTitleIDs
     let candidates = center.downloaded
-      .filter { watched.contains(DownloadsLibrary.key($0.meta)) && $0.meta.id != playing }
+      .filter { watched.contains(DownloadsLibrary.key($0.meta)) && !playing.contains($0.meta.id) }
       .sorted { $0.date < $1.date }
     guard !candidates.isEmpty else { return free }
     let sizes = await DownloadedTitle.diskSizes(of: candidates.map(\.localURL))
