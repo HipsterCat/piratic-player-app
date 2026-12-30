@@ -79,6 +79,23 @@ final class EpisodeCalendarTests: XCTestCase {
     XCTAssertNil(unknown.unwatchedCount(watched: [:], now: now, calendar: moscow))
   }
 
+  func testADayAloneIsOutFromItsNoonNotTheViewersMidnight() throws {
+    // «Король гольфа» 2×10, a streaming drop of 30 December with no hour, seen from Dubai.
+    var dubai = Calendar(identifier: .gregorian)
+    dubai.timeZone = TimeZone(identifier: "Asia/Dubai")!
+    let answer = CatalogTitlesClient.CalendarAnswer(
+      askedAt: now, episodes: [CalendarEpisode(season: 2, episode: 10, airDate: "2026-12-30")],
+      aired: [1: 10, 2: 9])
+    let watched: [Int: Set<Int>] = [1: Set(1...10), 2: Set(1...9)]
+    let morning = try Date("2026-12-30T05:53:00Z", strategy: .iso8601)
+    XCTAssertEqual(answer.unwatchedCount(watched: watched, now: morning, calendar: dubai), 0)
+    XCTAssertEqual(answer.nextEpisode(now: morning, calendar: dubai)?.episodeNumber, 10)
+    // Still today's on the calendar.
+    XCTAssertEqual(CalendarRelease.next(of: answer.episodes, now: morning, calendar: dubai)?.episodes.count, 1)
+    let afternoon = try Date("2026-12-30T12:00:00Z", strategy: .iso8601)
+    XCTAssertEqual(answer.unwatchedCount(watched: watched, now: afternoon, calendar: dubai), 1)
+  }
+
   func testASeriesPageOpensOnItsSeasonsAndNextEpisode() throws {
     let row = try JSONDecoder().decode(CatalogTitlesClient.CalendarBody.self, from: Data("""
     {"results": [{"query": "kinopub:1", "aired": {"1": 6, "2": 2}, "year": 2025,

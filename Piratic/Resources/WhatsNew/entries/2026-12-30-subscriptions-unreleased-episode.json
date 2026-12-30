@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac", "tv", "vision"],
+  "ru": ["«Подписки» больше не считают новой серию, которая выйдет только сегодня днём"],
+  "en": ["Following no longer counts an episode that comes out later today as new"]
+}

@@ -51,11 +51,19 @@ public struct CalendarEpisode: Hashable, Sendable, Codable {
     return gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
   }
 
-  /// Out already: past its minute when that is known, else from the start of its day.
+  /// Out already: past its minute when that is known. A day alone is the day where the series
+  /// comes out, not the viewer's: from the viewer's midnight «Король гольфа» 2×10 of 30 December
+  /// counted as a new episode in Dubai half a day before Apple TV had it (Sasha, 2026-12-30).
+  /// Such a day counts from its noon UTC, the hour TVmaze itself puts on an untimed streaming
+  /// drop: the services' night drops are past by then.
   func isOut(now: Date, calendar: Calendar) -> Bool {
     if let airStamp, let date = try? Date(airStamp, strategy: .iso8601) { return date <= now }
-    return day(calendar: calendar).map { $0 <= now } ?? false
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = .gmt
+    return day(calendar: utc).map { $0.addingTimeInterval(Self.untimedHour) <= now } ?? false
   }
+
+  static let untimedHour: TimeInterval = 12 * 60 * 60
 }
 
 /// What a series puts out next: the nearest day from today on, and everything of that day
