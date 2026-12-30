@@ -299,6 +299,7 @@ extension PlaybackResolver {
       guard let self else { return }
       guard let playback = await self.soap4meMoviePlayback() else {
         Logger.app.notice("soap4me film: no link to its file")
+        self.soap4meFilmAsked = false
         return
       }
       let read = await Self.soap4meFileFacts(playback.url)
@@ -307,41 +308,84 @@ extension PlaybackResolver {
       var facts = TitlePlaybackFacts(sourceQuality: read.quality, captions: !playback.subtitles.isEmpty)
       if let language = read.language.flatMap(OpeningVoice.shortLanguage) { facts.say(OpeningVoice(language: language)) }
       self.soap4meFilmFacts = facts.isEmpty ? nil : facts
+      // Nothing read: asked again with the row's next change, not kept as an answer.
+      if facts.isEmpty { self.soap4meFilmAsked = false }
     }
   }
 
-  /// The picture's mark and the first sound's language of a file, from its header; nothing
-  /// where it does not answer in time.
+  /// The picture's mark and the first sound's language of a file, from its header (or, for a
+  /// playlist, from its best variant); nothing where it does not answer in time. soap4.me's
+  /// storage takes seconds a request, and a header is several of them.
   nonisolated static func soap4meFileFacts(_ url: URL) async -> (quality: String?, language: String?) {
-    await withTaskGroup(of: (quality: String?, language: String?)?.self) { group in
+    let kind = url.pathExtension.lowercased()
+    let started = Date()
+    let read: (quality: String?, language: String?)? = await withTaskGroup(of: (quality: String?, language: String?)?.self) { group in
+      group.addTask { kind == "m3u8" ? await soap4mePlaylistFacts(url) : await soap4meHeaderFacts(url) }
       group.addTask {
-        let asset = AVURLAsset(url: url)
-        let tracks: [AVAssetTrack]
-        do {
-          tracks = try await asset.load(.tracks)
-        } catch {
-          Logger.app.notice("soap4me film: its header did not read: \(String(describing: error), privacy: .public)")
-          return (nil, nil)
-        }
-        var quality: String?
-        if let video = tracks.first(where: { $0.mediaType == .video }), let size = try? await video.load(.naturalSize) {
-          quality = soap4meMark(width: Int(size.width), height: Int(size.height))
-        }
-        var language: String?
-        if let audio = tracks.first(where: { $0.mediaType == .audio }),
-           let code = try? await audio.load(.languageCode), code != "und", !code.isEmpty {
-          language = code
-        }
-        return (quality, language)
-      }
-      group.addTask {
-        try? await Task.sleep(for: .seconds(12))
+        try? await Task.sleep(for: .seconds(40))
         return nil
       }
       let first = await group.next() ?? nil
       group.cancelAll()
-      return first ?? (nil, nil)
+      return first
     }
+    let seconds = Int(Date().timeIntervalSince(started))
+    Logger.app.notice("soap4me film: \(read == nil ? "no answer" : "read", privacy: .public) in \(seconds) s, file kind \(kind.isEmpty ? "none" : kind, privacy: .public)")
+    return read ?? (nil, nil)
+  }
+
+  private nonisolated static func soap4meHeaderFacts(_ url: URL) async -> (quality: String?, language: String?)? {
+    let asset = AVURLAsset(url: url)
+    let tracks: [AVAssetTrack]
+    do {
+      tracks = try await asset.load(.tracks)
+    } catch {
+      Logger.app.notice("soap4me film: its header did not read: \(String(describing: error), privacy: .public)")
+      return (nil, nil)
+    }
+    var quality: String?
+    if let video = tracks.first(where: { $0.mediaType == .video }), let size = try? await video.load(.naturalSize) {
+      quality = soap4meMark(width: Int(size.width), height: Int(size.height))
+    }
+    // A playlist under a link without an extension has no tracks of its own, only variants.
+    if quality == nil, let variants = try? await asset.load(.variants) {
+      let sizes = variants.compactMap { $0.videoAttributes?.presentationSize }
+      if let size = sizes.max(by: { $0.width * $0.height < $1.width * $1.height }) {
+        quality = soap4meMark(width: Int(size.width), height: Int(size.height))
+      }
+    }
+    var language: String?
+    if let audio = tracks.first(where: { $0.mediaType == .audio }),
+       let code = try? await audio.load(.languageCode), code != "und", !code.isEmpty {
+      language = code
+    }
+    Logger.app.notice("soap4me film: \(tracks.count) tracks (\(tracks.map(\.mediaType.rawValue).joined(separator: ","), privacy: .public))")
+    return (quality, language)
+  }
+
+  private nonisolated static func soap4mePlaylistFacts(_ url: URL) async -> (quality: String?, language: String?)? {
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+    request.httpMethod = "GET"
+    guard let (data, _) = try? await URLSession.shared.data(for: request),
+          let text = String(data: data, encoding: .utf8) else { return (nil, nil) }
+    return soap4mePlaylistFacts(text)
+  }
+
+  /// The largest picture a master playlist offers, and the language of its sound when it
+  /// names exactly one.
+  nonisolated static func soap4mePlaylistFacts(_ text: String) -> (quality: String?, language: String?) {
+    var best = (width: 0, height: 0)
+    var languages: [String] = []
+    for line in text.split(whereSeparator: \.isNewline) {
+      if line.hasPrefix("#EXT-X-STREAM-INF"), let range = line.range(of: "RESOLUTION=") {
+        let size = line[range.upperBound...].prefix { $0.isNumber || $0 == "x" }.split(separator: "x").compactMap { Int($0) }
+        if size.count == 2, size[0] * size[1] > best.width * best.height { best = (size[0], size[1]) }
+      } else if line.hasPrefix("#EXT-X-MEDIA"), line.contains("TYPE=AUDIO"), let range = line.range(of: "LANGUAGE=\"") {
+        let code = String(line[range.upperBound...].prefix { $0 != "\"" })
+        if !code.isEmpty, code != "und", !languages.contains(code) { languages.append(code) }
+      }
+    }
+    return (soap4meMark(width: best.width, height: best.height), languages.count == 1 ? languages[0] : nil)
   }
 
   /// 4K by the width as well: a wide film's 3840×1600 has no 2160 lines.

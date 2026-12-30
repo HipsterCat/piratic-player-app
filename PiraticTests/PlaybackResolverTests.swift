@@ -464,4 +464,19 @@ final class PlaybackResolverTests: XCTestCase {
     XCTAssertEqual(PlaybackResolver.soap4meMark(width: 720, height: 400), "SD")
     XCTAssertNil(PlaybackResolver.soap4meMark(width: 0, height: 0))
   }
+
+  func testSoap4meFilmFactsFromAPlaylist() {
+    let playlist = """
+    #EXTM3U
+    #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="Русский",LANGUAGE="ru",URI="a.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x356,AUDIO="a"
+    low.m3u8
+    #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x800,AUDIO="a"
+    high.m3u8
+    """
+    let facts = PlaybackResolver.soap4mePlaylistFacts(playlist)
+    XCTAssertEqual(facts.quality, "HD")
+    XCTAssertEqual(facts.language, "ru")
+    XCTAssertNil(PlaybackResolver.soap4mePlaylistFacts("#EXTM3U").quality)
+  }
 }
