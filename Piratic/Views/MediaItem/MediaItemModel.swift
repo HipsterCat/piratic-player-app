@@ -4207,7 +4207,7 @@ final class MediaItemModel: PlaybackTitle {
     let batch = Array(videoCandidates[videoChecked..<end])
     let candidates = videoCandidates
     videoProbe = trackPageTask { [weak self] in
-      let available = await YouTubeThumbnailProbe.available(batch)
+      let available = await YouTubeThumbnailProbe.available(batch, among: candidates)
       guard let self, generation == self.metadataLoadGeneration, candidates == self.videoCandidates,
             !Task.isCancelled else { return }
       self.videoChecked += batch.count

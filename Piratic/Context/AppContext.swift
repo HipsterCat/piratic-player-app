@@ -135,6 +135,12 @@ struct AppContext: AppContextProtocol {
   }
 #endif
 
+  /// Its own function: a `Task` written inside `shared`'s initializer that crosses to another
+  /// actor does not compile ("cannot be both main actor-isolated and actor-isolated").
+  private nonisolated static func tellYouTubeFacts(worker base: URL?) {
+    Task { await YouTubeVideoFactsStore.shared.configure(base: base) }
+  }
+
   @preconcurrency @MainActor static let shared: AppContext = {
     let configuration = BundleConfiguration()
     // kino.pub session stays on this device: one shared token = one kino.pub device at many addresses.
@@ -318,6 +324,8 @@ struct AppContext: AppContextProtocol {
       // (Sasha 2026-12-20: «ддосим» our own worker); its members are asked one by one only
       // when the call fails (a worker without the route).
       ratingsBundle: metadataConfig.isConfigured ? RatingsBundleClient(configuration: metadataConfig) : nil)
+    // YouTube's own word on trailers by id (length, date, still), through the worker.
+    tellYouTubeFacts(worker: metadataConfig.proxyBaseURL)
 
 #if DEBUG && os(tvOS)
     // A fixture swaps the API for stand-ins but keeps the real stores, and the real player

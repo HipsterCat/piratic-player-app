@@ -1,0 +1,185 @@
+import Foundation
+
+/// What YouTube itself says about one video, through the worker's `GET /v1/youtube/videos`
+/// (piratic-watch `src/youtube.js`, YouTube Data API; Sasha, 2026-12-30: «для подгрузки
+/// дюрейшна и других метаданных по роликам»).
+public struct YouTubeVideoFacts: Sendable, Hashable {
+  /// How long it runs; nil for a live broadcast.
+  public let seconds: Double?
+  public let published: Date?
+  /// The uploader's title.
+  public let name: String?
+  /// The 16:9 still (1280×720), where the upload has one.
+  public let still: URL?
+
+  public init(seconds: Double? = nil, published: Date? = nil, name: String? = nil, still: URL? = nil) {
+    self.seconds = seconds
+    self.published = published
+    self.name = name
+    self.still = still
+  }
+}
+
+/// The worker's word on YouTube videos by id, kept for the session. Ids are asked together,
+/// up to `batch` a request: the worker pays YouTube one quota unit a call whatever the count.
+///
+/// A video with no verdict was not answered (a worker without the key, no network): the
+/// caller keeps what it does without us (`YouTubeThumbnailProbe`'s HEAD).
+public actor YouTubeVideoFactsStore {
+  public enum Verdict: Sendable, Hashable {
+    case video(YouTubeVideoFacts)
+    /// YouTube no longer has it: removed or private.
+    case gone
+  }
+
+  /// `nil`: the worker could not be asked. `configured` false: it has no key.
+  public struct Answer: Sendable {
+    public var configured: Bool
+    public var verdicts: [String: Verdict]
+
+    public init(configured: Bool, verdicts: [String: Verdict]) {
+      self.configured = configured
+      self.verdicts = verdicts
+    }
+  }
+
+  public typealias Loader = @Sendable (_ ids: [String], _ base: URL) async -> Answer?
+
+  public static let shared = YouTubeVideoFactsStore()
+
+  /// The worker's own limit on one request.
+  public static let batch = 50
+  /// A worker without the key is asked again after this long, so the app picks the key up
+  /// without a relaunch; a failed request, after `retryAfter`.
+  static let unconfiguredRest: TimeInterval = 600
+  static let retryAfter: TimeInterval = 60
+
+  private var base: URL?
+  private let load: Loader
+  private let now: @Sendable () -> Date
+  private var known: [String: Verdict] = [:]
+  private var asking: [String: Task<Void, Never>] = [:]
+  private var restUntil = Date.distantPast
+
+  public init(base: URL? = nil, load: @escaping Loader = YouTubeVideoFactsStore.fromWorker,
+              now: @escaping @Sendable () -> Date = { Date() }) {
+    self.base = base
+    self.load = load
+    self.now = now
+  }
+
+  /// The worker's address; nil leaves every video without a verdict.
+  public func configure(base: URL?) {
+    self.base = base
+  }
+
+  /// Verdicts for `keys`. The ones not known yet are asked in one request, together with as
+  /// many of `more` as fit: the title's other videos, which the rail will want as it scrolls.
+  public func verdicts(for keys: [String], alongside more: [String] = []) async -> [String: Verdict] {
+    if let base, now() >= restUntil {
+      var waits = Set<Task<Void, Never>>()
+      var fresh: [String] = []
+      for key in keys where known[key] == nil && !fresh.contains(key) {
+        if let task = asking[key] { waits.insert(task) } else { fresh.append(key) }
+      }
+      if !fresh.isEmpty {
+        // Whole requests for what is wanted now; the last one takes the others along.
+        let spare = (Self.batch - fresh.count % Self.batch) % Self.batch
+        var taken = Set(fresh)
+        let extra = more.filter { known[$0] == nil && asking[$0] == nil && taken.insert($0).inserted }
+        let all = fresh + extra.prefix(spare)
+        for start in stride(from: 0, to: all.count, by: Self.batch) {
+          let ids = Array(all[start..<min(start + Self.batch, all.count)])
+          let task = Task { await self.ask(ids, base: base) }
+          for id in ids { asking[id] = task }
+          waits.insert(task)
+        }
+      }
+      for task in waits { await task.value }
+    }
+    var result: [String: Verdict] = [:]
+    for key in keys { result[key] = known[key] }
+    return result
+  }
+
+  private func ask(_ ids: [String], base: URL) async {
+    let answer = await load(ids, base)
+    for id in ids { asking[id] = nil }
+    guard let answer else {
+      restUntil = now().addingTimeInterval(Self.retryAfter)
+      return
+    }
+    if !answer.configured { restUntil = now().addingTimeInterval(Self.unconfiguredRest) }
+    for id in ids {
+      if let verdict = answer.verdicts[id] { known[id] = verdict }
+    }
+  }
+
+  /// How long the rail's first cards wait for the worker before their stills are checked
+  /// the old way.
+  static let patience: TimeInterval = 4
+
+  public static let fromWorker: Loader = { ids, base in
+    guard var components = URLComponents(url: base.appending(path: "v1/youtube/videos"),
+                                         resolvingAgainstBaseURL: false) else { return nil }
+    components.queryItems = [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
+    guard let url = components.url,
+          let data = try? await MetadataHTTPClient().getData(url: url, timeout: patience) else { return nil }
+    return answer(from: data)
+  }
+
+  /// The worker's body → verdicts. An id left out of `videos` has none.
+  static func answer(from data: Data) -> Answer? {
+    guard let body = try? JSONDecoder().decode(YouTubeVideosDTO.self, from: data) else { return nil }
+    var verdicts: [String: Verdict] = [:]
+    for (id, video) in body.videos ?? [:] {
+      verdicts[id] = video.map { .video($0.facts) } ?? .gone
+    }
+    return Answer(configured: body.configured ?? true, verdicts: verdicts)
+  }
+}
+
+struct YouTubeVideosDTO: Decodable {
+  struct Video: Decodable {
+    struct Still: Decodable { let url: String? }
+    let name: String?
+    let published: String?
+    let seconds: Double?
+    let still: Still?
+
+    var facts: YouTubeVideoFacts {
+      YouTubeVideoFacts(seconds: seconds.flatMap { $0 > 0 ? $0 : nil },
+                        published: published.flatMap(Self.date),
+                        name: name,
+                        still: still?.url.flatMap(URL.init(string:)))
+    }
+
+    /// `2020-08-22T00:10:01Z`, with or without fractions of a second.
+    static func date(_ raw: String) -> Date? {
+      (try? Date.ISO8601FormatStyle().parse(raw))
+        ?? (try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(raw))
+    }
+  }
+
+  let configured: Bool?
+  let videos: [String: Video?]?
+}
+
+public extension TrailerRef {
+  /// The same video with what YouTube says filled in where we had nothing: its length, a
+  /// date (MAL's PV and TheTVDB's links come without one), a name, the 16:9 still.
+  func filled(from facts: YouTubeVideoFacts) -> TrailerRef {
+    guard isYouTube else { return self }
+    return TrailerRef(site: site, key: key, type: type, official: official, language: language,
+                      name: name ?? facts.name, publishedAt: publishedAt ?? facts.published,
+                      streamURL: streamURL, stillURL: stillURL ?? facts.still,
+                      isHLS: isHLS, seconds: seconds ?? facts.seconds)
+  }
+
+  /// `hqdefault`, which every upload has: what a card falls back to when the 16:9 still
+  /// does not load.
+  var plainYouTubeStillURL: URL? {
+    guard isYouTube else { return nil }
+    return URL(string: "https://i.ytimg.com/vi/\(key)/hqdefault.jpg")
+  }
+}
