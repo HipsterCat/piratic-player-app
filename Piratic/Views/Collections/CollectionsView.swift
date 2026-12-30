@@ -655,7 +655,9 @@ private struct CollectionCardLink: View {
       .keyboardFocusCard(collection.id, action: open)
 #if os(iOS)
       // Long press shows a peek of the collection above the menu (Sasha, 2026-12-03).
-      .contextMenu { menu } preview: { CollectionPeek(collection: collection, preview: preview) }
+      .contextMenu { menu } preview: {
+        CollectionPeek(collection: collection, preview: preview).onContextMenuPreviewTap(perform: open)
+      }
 #else
       .contextMenu { menu }
 #endif

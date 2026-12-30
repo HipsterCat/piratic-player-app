@@ -174,6 +174,8 @@ empty group skipped (`MediaCardContextMenus.entries`):
 5. Убрать из «Продолжить просмотр».
 6. Admin: Сменить изображения, picture links.
 
+On iPhone and iPad a tap on the enlarged preview opens the card: the title's page, an episode's Инфо, the collection (Sasha, 2026-12-30).
+
 **On Apple TV and the Mac a menu has only what a press on that card does not do** (Sasha,
 2026-12-27). A still that plays has no «Смотреть», a poster has no «Перейти к …». A banner, a
 trailer and a joined History card keep both: their press does neither (`MediaCardContextMenus.press`).

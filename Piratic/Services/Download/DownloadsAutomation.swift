@@ -345,15 +345,16 @@ extension AutoContinueDownloads {
 enum DownloadsCleanup {
   nonisolated static let enabledKey = "downloads.deleteWatched"
 
-  /// Remove Watched is on (at once, after a day or a week: `WatchedRemoval`). Turning it
-  /// on from the Downloads page's tip means at once, as the tip promises the space now.
+  /// Remove Watched is on (after an hour, a day or a week: `WatchedRemoval`). Turning it
+  /// on from the Downloads page's tip also deletes what is watched already, at once: the
+  /// tip asks about that very space.
   static var isOn: Bool {
     get { WatchedRemoval.current != .never }
     set {
       if newValue, isOn { return }
-      UserDefaults.standard.set((newValue ? WatchedRemoval.immediately : .never).rawValue, forKey: WatchedRemoval.key)
+      UserDefaults.standard.set((newValue ? WatchedRemoval.afterHour : .never).rawValue, forKey: WatchedRemoval.key)
       UserDefaults.standard.set(newValue, forKey: enabledKey)
-      if newValue { sweep() }
+      if newValue { sweep(atOnce: true) }
     }
   }
 
@@ -383,29 +384,56 @@ enum DownloadsCleanup {
   /// «через 24 часа» counts from the end of watching, not from the download.
   private static let watchedSinceKey = "downloads.watchedSince"
 
-  private static func watchedSince(_ keys: Set<String>, now: Date) -> [String: Date] {
-    let stored = UserDefaults.standard.dictionary(forKey: watchedSinceKey) as? [String: Double] ?? [:]
+  /// A title open in the player is not in `keys`, so its time starts once it is closed.
+  static func watchedTimes(_ keys: Set<String>, stored: [String: Double], now: Date) -> [String: Double] {
     var next: [String: Double] = [:]
     for key in keys { next[key] = stored[key] ?? now.timeIntervalSince1970 }
+    return next
+  }
+
+  private static func watchedSince(_ keys: Set<String>, now: Date) -> [String: Date] {
+    let stored = UserDefaults.standard.dictionary(forKey: watchedSinceKey) as? [String: Double] ?? [:]
+    let next = watchedTimes(keys, stored: stored, now: now)
     if next != stored { UserDefaults.standard.set(next, forKey: watchedSinceKey) }
     return next.mapValues { Date(timeIntervalSince1970: $0) }
   }
 
   /// Finished downloads that may go now: watched ones once Remove Watched's delay has
-  /// passed; the watched ones Automatic Downloads fetched, at once when Remove Watched
-  /// is off (the TV app deletes them once you finish). Never the title playing.
+  /// passed; the watched ones Automatic Downloads fetched, after the shortest delay when
+  /// Remove Watched is off (the TV app deletes them once you finish). Never the title
+  /// playing. `atOnce`: the viewer has just asked for the space, no delay.
   static func removable(center: DownloadsCenter = AppContext.shared.downloadsCenter,
-                        watched: Set<String>? = nil, now: Date = Date()) -> [DownloadedTitle] {
+                        watched: Set<String>? = nil, atOnce: Bool = false,
+                        now: Date = Date()) -> [DownloadedTitle] {
     let watched = watched ?? DownloadWatched.keys(of: center.downloaded.map(\.meta))
-    let since = watchedSince(watched.intersection(center.downloaded.map { DownloadsLibrary.key($0.meta) }), now: now)
-    let automatic = AutoContinueDownloads.downloadedKeys
-    let delay = WatchedRemoval.current.delay
     let playing = PlaybackSession.shared.playingTitleIDs
-    return center.downloaded.filter { title in
+    let candidates = center.downloaded.filter {
+      watched.contains(DownloadsLibrary.key($0.meta)) && !playing.contains($0.meta.id)
+    }
+    let since = watchedSince(Set(candidates.map { DownloadsLibrary.key($0.meta) }), now: now)
+    let automatic = AutoContinueDownloads.downloadedKeys
+    let chosen = WatchedRemoval.current.delay
+    let delay = atOnce ? 0 : chosen ?? WatchedRemoval.shortestDelay
+    scheduleSweep(at: since.values.map { $0.addingTimeInterval(delay) }.filter { $0 > now }.min(), now: now)
+    return candidates.filter { title in
       let key = DownloadsLibrary.key(title.meta)
-      guard watched.contains(key), !playing.contains(title.meta.id) else { return false }
-      guard let delay else { return automatic.contains(key) }
+      guard chosen != nil || automatic.contains(key) else { return false }
       return now.timeIntervalSince(since[key] ?? now) >= delay
+    }
+  }
+
+  private static var nextSweep: Task<Void, Never>?
+
+  /// The next download's time to go, while the app is open; a later launch or visit to
+  /// the Downloads page looks again anyway.
+  private static func scheduleSweep(at date: Date?, now: Date) {
+    nextSweep?.cancel()
+    nextSweep = date.map { date in
+      Task { @MainActor in
+        try? await Task.sleep(for: .seconds(date.timeIntervalSince(now) + 1))
+        guard !Task.isCancelled else { return }
+        sweep()
+      }
     }
   }
 
@@ -460,10 +488,10 @@ enum DownloadsCleanup {
 
   /// Deletes what `removable` lists, and new episodes past «Загружать новые серии и
   /// хранить» (`NewEpisodesKeep`).
-  static func sweep() {
+  static func sweep(atOnce: Bool = false) {
     guard !isHeld else { return }
     let center = AppContext.shared.downloadsCenter
-    let removable = removable(center: center)
+    let removable = removable(center: center, atOnce: atOnce)
     let ids = Set(removable.map(\.id))
     let titles = removable + NewEpisodesKeep.surplus(center: center).filter { !ids.contains($0.id) }
     guard !titles.isEmpty else { return }
@@ -711,7 +739,9 @@ enum CellularDownloadPolicy: String, CaseIterable, Identifiable, Sendable {
 /// **Podcasts' «Remove Played Downloads»**, with a choice of when.
 enum WatchedRemoval: Int, CaseIterable, Identifiable, Sendable {
   case never = -1
-  case immediately = 0
+  /// Stored as 0: it used to mean «at once», which took the file with the credits still
+  /// ahead (Sasha, 2026-12-30: «ну пусть удаляет не сразу а с задержкой»).
+  case afterHour = 0
   case afterDay = 24
   case afterWeek = 168
 
@@ -722,19 +752,24 @@ enum WatchedRemoval: Int, CaseIterable, Identifiable, Sendable {
   var title: String {
     switch self {
     case .never: "WatchedRemoval_Never".localized
-    case .immediately: "WatchedRemoval_Now".localized
+    case .afterHour: "WatchedRemoval_Hour".localized
     case .afterDay: "WatchedRemoval_Day".localized
     case .afterWeek: "WatchedRemoval_Week".localized
     }
   }
 
-  var delay: TimeInterval? { self == .never ? nil : TimeInterval(rawValue) * 3_600 }
+  static let shortestDelay: TimeInterval = 3_600
 
-  /// The old on/off switch (`downloads.deleteWatched`) reads as «at once».
+  /// Counted from when the player closed on it (`DownloadsCleanup.watchedTimes`).
+  var delay: TimeInterval? {
+    self == .never ? nil : max(TimeInterval(rawValue) * 3_600, Self.shortestDelay)
+  }
+
+  /// The old on/off switch (`downloads.deleteWatched`) reads as the shortest delay.
   static var current: WatchedRemoval {
     let defaults = UserDefaults.standard
     if let raw = defaults.object(forKey: key) as? Int, let value = WatchedRemoval(rawValue: raw) { return value }
-    return defaults.bool(forKey: DownloadsCleanup.enabledKey) ? .immediately : .never
+    return defaults.bool(forKey: DownloadsCleanup.enabledKey) ? .afterHour : .never
   }
 }
 

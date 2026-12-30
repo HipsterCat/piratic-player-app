@@ -298,6 +298,15 @@ Allowed to exist, one place each, the limitation in the type's doc comment. Rule
 
   With the background hidden AppKit no longer turns the glass or the title dark over a dark page;
   `MacDarkToolbarGlass` does it for the title page.
+- **`ContextMenuPreviewTap`** (iPhone, iPad) — `contextMenu(menuItems:preview:)` has no action for a
+  tap on the enlarged preview, which only closes the menu (no such parameter in the SDK 27.3
+  interface). UIKit's `contextMenuInteraction(_:willPerformPreviewActionForMenuWith:animator:)` has,
+  and SwiftUI's delegate, `SwiftUI.ContextMenuBridge`, implements it. The adapter wraps that method on
+  that class: SwiftUI's runs first, then the action the open preview set. It also wraps
+  `configurationForMenuAt`, where each new menu starts with no action, so a menu without our preview
+  never opens the last card. With no such class or method the tap closes the menu, as before.
+  Same class and methods on iOS 26.5 and 27.3 (simulators, 2026-12-30). `CardPreviewTapUITests`
+  fails when a system drops them. Re-probe with each SDK.
 - **`TVPagePlatter.round`** (tvOS, the page's cards) — `TVCardView` rounds itself by 20 pt on tvOS 27
   with no public property for it. Rounding the layers that clip the content view leaves the white
   platter and the rim at 20 under focus. So the view that draws the card (`_UIFloatingContentView`,
