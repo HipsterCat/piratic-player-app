@@ -1004,6 +1004,9 @@ private struct MacSearchFieldMenu: NSViewRepresentable {
         menu.addItem(item)
       }
       searchField.searchMenuTemplate = menu
+      // The magnifier grows a chevron with the menu, but the prompt keeps its old place
+      // (flush against the chevron) until the field's next layout — its first focus.
+      searchField.needsLayout = true
     }
 
     @objc func pick(_ item: NSMenuItem) {
