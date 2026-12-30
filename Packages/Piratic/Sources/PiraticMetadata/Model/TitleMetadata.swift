@@ -536,15 +536,19 @@ public struct StillImage: Sendable, Hashable, Identifiable {
   /// Width over height, where the source gives the picture's size (TMDB). Nil for
   /// Kinopoisk's and Shikimori's, which list addresses only.
   public let aspect: Double?
+  /// The original's width in pixels, where the source says it (TMDB).
+  public let originalWidth: Int?
 
   static let shikimori = "Shikimori"
   static let tmdb = "TMDB"
 
-  public init(url: URL, previewURL: URL? = nil, source: String? = nil, aspect: Double? = nil) {
+  public init(url: URL, previewURL: URL? = nil, source: String? = nil, aspect: Double? = nil,
+              originalWidth: Int? = nil) {
     self.url = url
     self.previewURL = previewURL
     self.source = source
     self.aspect = aspect.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+    self.originalWidth = originalWidth.flatMap { $0 > 0 ? $0 : nil }
   }
 }
 
@@ -561,7 +565,7 @@ extension StillImage {
       backdrops.first { workerFileName(of: $0.url) == file }
     }
     let first = StillImage(url: twin?.url ?? picture, previewURL: picture,
-                           source: twin?.source, aspect: twin?.aspect)
+                           source: twin?.source, aspect: twin?.aspect, originalWidth: twin?.originalWidth)
     let others = backdrops.isEmpty ? stills : backdrops
     return [first] + others.filter { $0.url != first.url && $0.url != picture }
   }

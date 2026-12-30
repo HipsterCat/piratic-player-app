@@ -232,16 +232,31 @@ actor ArtworkFreshness {
   private var waiting: [URL] = []
 
   /// Checks `url` (as it goes to the network) if its copy was not confirmed today. Cheap: called whenever a picture is about to be drawn.
+  ///
+  /// A copy nothing is remembered about (the app quit before the note was written) is due too:
+  /// it was never asked about again, and nobody knew which file it was. Only one that is on
+  /// disk: a picture still to come, or about to be adopted, must not use up its turn here.
   nonisolated static func checkIfDue(_ url: URL, now: Date = Date()) {
-    guard let id = WorkerArtwork.cacheID(for: url), let copy = Artwork.keptCopies.value(for: url),
-          copy.day != WorkerArtwork.day(now), copy.edit == WorkerArtwork.editToken(of: url) else { return }
-    let isFirst = asked.withLock { asked in
+    guard let id = WorkerArtwork.cacheID(for: url) else { return }
+    if let copy = Artwork.keptCopies.value(for: url) {
+      guard copy.day != WorkerArtwork.day(now), copy.edit == WorkerArtwork.editToken(of: url),
+            takeTurn(id, now: now) else { return }
+      Task(priority: .utility) { await shared.add(url) }
+    } else {
+      Task(priority: .utility) {
+        guard Artwork.diskCache?.containsData(for: id) == true, Artwork.keptCopies.value(for: url) == nil,
+              takeTurn(id, now: now) else { return }
+        await shared.add(url)
+      }
+    }
+  }
+
+  private nonisolated static func takeTurn(_ id: String, now: Date) -> Bool {
+    asked.withLock { asked in
       if let at = asked[id], now.timeIntervalSince(at) < retryInterval { return false }
       asked[id] = now
       return true
     }
-    guard isFirst else { return }
-    Task(priority: .utility) { await shared.add(url) }
   }
 
   private func add(_ url: URL) {
@@ -272,8 +287,11 @@ extension Artwork {
   /// One check of the copy on disk of `url`'s picture. A failure leaves it as it is.
   static func checkKeptCopy(at url: URL, session: URLSession? = nil, cache: DataCache? = nil) async {
     guard let cache = cache ?? diskCache, let id = WorkerArtwork.cacheID(for: url),
-          let copy = keptCopies.value(for: url), copy.edit == WorkerArtwork.editToken(of: url),
           let kept = cache.cachedData(for: id) else { return }
+    if keptCopies.value(for: url) == nil {
+      keptCopies.set(ArtworkKeptCopy(edit: WorkerArtwork.editToken(of: url), day: 0, file: ""), for: url)
+    }
+    guard let copy = keptCopies.value(for: url), copy.edit == WorkerArtwork.editToken(of: url) else { return }
     let session = session ?? checkSession
     let edit = copy.edit
     func confirm(_ file: String?) {

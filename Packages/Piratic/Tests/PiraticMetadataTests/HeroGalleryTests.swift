@@ -6,7 +6,8 @@ final class HeroGalleryTests: XCTestCase {
   private let hero = URL(string: "https://img.piratic.app/img/backdrop/by/tmdb/movie/27205?w=1280")!
 
   private func backdrop(_ file: String) -> StillImage {
-    StillImage(url: URL(string: "https://img.piratic.app/t/p/w1920/\(file).jpg")!, source: "TMDB", aspect: 1.778)
+    StillImage(url: URL(string: "https://img.piratic.app/t/p/w1920/\(file).jpg")!, source: "TMDB", aspect: 1.778,
+               originalWidth: 3840)
   }
 
   /// The worker's own answer for «Inception», read live 2026-12-30.
@@ -21,6 +22,7 @@ final class HeroGalleryTests: XCTestCase {
     XCTAssertEqual(pages.map(\.url), [twin.url, backdrop("a").url, backdrop("b").url])
     XCTAssertEqual(pages.first?.previewURL, hero)
     XCTAssertEqual(pages.first?.source, "TMDB")
+    XCTAssertEqual(pages.first?.originalWidth, 3840)
   }
 
   func testAPictureFromElsewhereLeadsTheBackdrops() {
@@ -37,11 +39,12 @@ final class HeroGalleryTests: XCTestCase {
   func testTextlessBackdropsComeFirst() throws {
     let json = Data("""
     {"backdrops":[{"file_path":"/ru.jpg","iso_639_1":"ru","vote_average":9},
-                  {"file_path":"/low.jpg","iso_639_1":null,"vote_average":1,"aspect_ratio":1.778},
+                  {"file_path":"/low.jpg","iso_639_1":null,"vote_average":1,"aspect_ratio":1.778,"width":2560},
                   {"file_path":"/top.jpg","iso_639_1":null,"vote_average":5}]}
     """.utf8)
     let images = try JSONDecoder().decode(TMDBImages.self, from: json)
     XCTAssertEqual(images.backdropsForGallery().map(\.filePath), ["/top.jpg", "/low.jpg", "/ru.jpg"])
     XCTAssertEqual(images.backdropsForGallery()[1].aspectRatio, 1.778)
+    XCTAssertEqual(images.backdropsForGallery()[1].width, 2560)
   }
 }
