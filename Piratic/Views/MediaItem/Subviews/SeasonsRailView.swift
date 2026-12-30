@@ -2704,7 +2704,8 @@ struct SeasonsRailView: View {
       title: Self.stripTitle(tabs: tabs, metadata: externalMetadata),
       count: stripCount,
       tabs: tabs.map { tab in
-        TVSeasonTab(id: tab.id, label: tab.label, symbol: tab.status.symbol,
+        TVSeasonTab(id: tab.id, label: tab.label, selectedLabel: tab.selectedLabel,
+                    symbol: tab.status.symbol,
                     detail: tab.status == .soon ? tab.premiereDateLabel : nil,
                     isAvailable: tab.status != .soon, accessibilityLabel: tab.spokenLabel)
       },
@@ -2733,6 +2734,11 @@ struct SeasonsRailView: View {
       contextMenuProvider: { id in
         if let season = cardSeason(id) { return seasonContextEntries(season, entries: entries) }
         return episodeMenu(id, entries: entries)
+      },
+      tabMenuProvider: { id in
+        // The season card's own menu; only a season kino.pub has gets one.
+        guard let season = seasons.first(where: { $0.id == id }) else { return [] }
+        return seasonContextEntries(season, entries: entries)
       }
     )
     .onAppear {
@@ -6787,7 +6793,7 @@ struct MediaItemVideosPage: View {
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
 #endif
 #if os(macOS)
-    .macToolbarBacking()
+    .macBareToolbar()
 #endif
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)

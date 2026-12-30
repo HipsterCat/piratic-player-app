@@ -34,6 +34,15 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isFrameShown: Bool = false
   /// The trailer is what the hero shows now, not the still.
   var isShowing: Bool { player != nil && isReady && isFrameShown }
+  /// Taken live from another surface that had it on screen (the Home banner opening into
+  /// the title's page): this surface's own layer has not drawn it yet, and will within a
+  /// frame or two. The bar's buttons do not wait for that — they were on the page before
+  /// and are on this one from its first frame, instead of leaving and coming back half a
+  /// second later (Sasha, 2026-12-30). Over once this layer draws, or never does.
+  @Published private(set) var arrivedShowing = false
+  /// The bar has the trailer's buttons: it shows, it is being loaded again under someone
+  /// watching, or it came over from a surface that showed it.
+  var holdsBarButtons: Bool { isShowing || isReloading || (player != nil && isReady && arrivedShowing) }
   /// On its way — loading its reserve, or loading again after a stall — with the still up.
   var isPreparing: Bool { player != nil && !isShowing && !isExpanded && !isFrameOverdue }
   /// Someone was watching it and it stopped: the bar's buttons stay, with a spinner. One not
@@ -286,6 +295,7 @@ final class TrailerPreviewModel: ObservableObject {
     itemID = other.itemID ?? itemID
     isReady = other.isReady
     isLoaded = other.isLoaded
+    arrivedShowing = other.isShowing || other.arrivedShowing
     reserveTask?.cancel()
     isFrameOverdue = false
     alternatives = other.alternatives
@@ -782,6 +792,7 @@ final class TrailerPreviewModel: ObservableObject {
         frameless = self.isReady && !self.isFrameShown ? frameless + step : 0
         let overdue = frameless >= AmbientTrailerReserve.framePatience
         if self.isFrameOverdue != overdue { self.isFrameOverdue = overdue }
+        if overdue, self.arrivedShowing { self.arrivedShowing = false }
         if self.isStalled, self.isShowing { self.isStalled = false }
         let now = player.currentTime().seconds
         let left = item.duration.seconds - now
@@ -804,6 +815,7 @@ final class TrailerPreviewModel: ObservableObject {
         self.isLoaded = false
         self.isReady = false
         self.isFrameShown = false
+        if self.arrivedShowing { self.arrivedShowing = false }
         self.loadingSince = .now
         self.fillReserve(player)
         return
@@ -834,6 +846,7 @@ final class TrailerPreviewModel: ObservableObject {
   func noteFrameShown(_ shown: Bool, of player: AVPlayer) {
     guard self.player === player, isFrameShown != shown else { return }
     isFrameShown = shown
+    if shown, arrivedShowing { arrivedShowing = false }
   }
 
   /// The trailer ran out or failed. The surface it came from lets go of it too: left with
@@ -871,6 +884,7 @@ final class TrailerPreviewModel: ObservableObject {
     if isFrameOverdue { isFrameOverdue = false }
     isReady = false
     isFrameShown = false
+    if arrivedShowing { arrivedShowing = false }
     isLoaded = false
     isMuted = true
     endedWhileFullScreen = false
@@ -1088,7 +1102,7 @@ struct HeroTrailerToolbar: ViewModifier {
     let showsSound = showsSound || verticalSizeClass == .compact
 #endif
     return content.toolbar {
-      if trailer.isShowing || trailer.isReloading, phase.isHeroOnScreen {
+      if trailer.holdsBarButtons, phase.isHeroOnScreen {
 #if os(macOS)
         HeroTrailerButtons(trailer: trailer, showsSound: showsSound, isOverDarkGlass: phase.isToolbarGlassDark)
 #else

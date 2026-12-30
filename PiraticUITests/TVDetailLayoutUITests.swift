@@ -272,13 +272,15 @@ final class TVDetailLayoutUITests: XCTestCase {
     XCTAssertTrue(seasonTab("3").hasFocus && seasonTab("3").isSelected, "Right did not select «3»: \(focusedDescription)")
     let s3e1 = railItem(season: 3, number: 1)
     XCTAssertTrue(s3e1.exists, "season 3 has no first episode on the rail")
-    // Numbered `TVSeasonRail` (rivulet off) often leaves S3E1 ~one card in from the
-    // margin after a tab change (277 vs 80 on CI 2026-11-11). Selection still switched;
-    // soft-fail the HIG inset until the scroll is fixed in product.
-    XCTExpectFailure("season tab select should pin S3E1 on the page margin") {
-      XCTAssertEqual(s3e1.frame.minX, TVHIG.sideInset, accuracy: 30,
-                     "the rail did not go to S3E1: \(s3e1.frame)")
-    }
+    // The season's card stands on the page margin and S3E1 right after it: the season is seen
+    // to start there. (This was an expected failure on S3E1's own inset, and with
+    // `continueAfterFailure` off it ended the walk here, unseen, since 2026-11-11.)
+    let card3 = seasonCard(3)
+    XCTAssertTrue(card3.exists, "season 3 has no card on the rail")
+    XCTAssertEqual(card3.frame.minX, TVHIG.sideInset, accuracy: 30,
+                   "the rail did not go to season 3: card \(card3.frame), S3E1 \(s3e1.frame)")
+    XCTAssertGreaterThan(s3e1.frame.minX, card3.frame.maxX - 1, "S3E1 is not after its season's card")
+    XCTAssertLessThan(s3e1.frame.maxX, 1920, "S3E1 is off the screen: \(s3e1.frame)")
 
     try move(.right, "seasons-04-right-to-4-7")
     try move(.right, "seasons-05-right-to-8")
@@ -308,6 +310,53 @@ final class TVDetailLayoutUITests: XCTestCase {
     try move(.down, "seasons-15-down-from-hero-again")
     XCTAssertTrue(s3e3.hasFocus, "Down from the hero again did not return to S3E3: \(focusedDescription)")
     XCTAssertEqual(s3e3.frame.midX, s3e3MidX, accuracy: 2, "the rail moved while focus was in the hero")
+  }
+
+  /// Down from a tab lands in that tab's season, whatever was left below it: an episode or
+  /// the season's card of another season (Sasha on the Apple TV, 2026-12-30: card of season 1,
+  /// Up, Right to «2», Down came back to season 1). A long press on a tab is its season's menu.
+  func testDownFromAnotherTabLandsInItsSeason() throws {
+    launch("seasonStrip")
+    try waitForHeroFocus()
+    XCTAssertTrue(railItem(season: 2, number: 4).waitForExistence(timeout: 15),
+                  "S2E4 never appeared on the rail: \(focusedDescription)")
+    try move(.down, "tabdown-00-s2e4")
+    XCTAssertEqual(focusedSeason, 2, "Down from the hero: \(focusedDescription)")
+
+    // From an episode.
+    try move(.up, "tabdown-01-tab-2")
+    try move(.right, "tabdown-02-tab-3")
+    XCTAssertTrue(seasonTab("3").hasFocus, "Right from «2»: \(focusedDescription)")
+    try move(.down, "tabdown-03-down-from-3")
+    XCTAssertEqual(focusedSeason, 3, "an episode of 2, «3», Down: \(focusedDescription)")
+
+    // From a season's card, to the season before and the one after.
+    for (from, button, to) in [(3, XCUIRemote.Button.left, 2), (2, .left, 1), (1, .right, 2), (2, .right, 3)] {
+      XCTAssertTrue(seek(.left, until: "piratic.rail.season.", limit: 12),
+                    "no card of season \(from): \(focusedDescription)")
+      let card = focusedElement.identifier
+      try move(.up, "tabdown-card-\(from)-up")
+      XCTAssertTrue(seasonTab("\(from)").hasFocus, "Up from the card of \(from): \(focusedDescription)")
+      try move(button, "tabdown-card-\(from)-to-\(to)")
+      XCTAssertTrue(seasonTab("\(to)").hasFocus && seasonTab("\(to)").isSelected,
+                    "«\(from)» to «\(to)»: \(focusedDescription)")
+      try move(.down, "tabdown-card-\(from)-down-in-\(to)")
+      XCTAssertNotEqual(focusedElement.identifier, card, "Down from «\(to)» came back to the card of \(from)")
+      XCTAssertEqual(focusedSeason, to, "the card of \(from), «\(to)», Down: \(focusedDescription)")
+    }
+
+    try move(.up, "tabdown-04-tab-3")
+    XCTAssertTrue(seasonTab("3").hasFocus, "Up from season 3: \(focusedDescription)")
+    try openAndCloseMenu("tab")
+  }
+
+  /// The fixture season of the focused episode (`railItem(season:number:)`), nil off the episodes.
+  private var focusedSeason: Int? {
+    let prefix = "piratic.rail.item."
+    let identifier = focusedElement.identifier
+    guard identifier.hasPrefix(prefix), let id = Int(identifier.dropFirst(prefix.count)) else { return nil }
+    let local = id - 9_900_008 * 1000
+    return (100..<1000).contains(local) ? local / 100 : nil
   }
 
   /// Focused playable episode shows the centre Play glyph (checklist play-on-focus).
@@ -445,6 +494,12 @@ final class TVDetailLayoutUITests: XCTestCase {
 
   private func seasonTab(_ label: String) -> XCUIElement {
     app.descendants(matching: .any).matching(identifier: "piratic.season.tab.\(label)").firstMatch
+  }
+
+  /// A season's card by the fixture's season id (`SeasonsRailView.seasonCardItemID`).
+  private func seasonCard(_ season: Int) -> XCUIElement {
+    let id = -(3_000_000_000 + 9_900_008 * 10 + season)
+    return app.descendants(matching: .any).matching(identifier: "piratic.rail.season.\(id)").firstMatch
   }
 
   /// A rail cell by the fixture's episode id (`DetailFixture.episode`).

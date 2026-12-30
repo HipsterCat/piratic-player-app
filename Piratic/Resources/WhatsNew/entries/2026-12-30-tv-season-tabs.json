@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "kind": "fixed",
+  "platforms": ["tv"],
+  "ru": ["Вниз с вкладки сезона ведёт в этот сезон; у вкладки есть меню, а выбранная подписана «2 сезон»"],
+  "en": ["Down from a season tab lands in that season; tabs have a menu, the selected one reads “Season 2”"]
+}
