@@ -429,10 +429,11 @@ struct LibraryShellView: View {
                                              images: appContext.metadataService.images)
   }
 
-  /// The section's grid; on «Подписки» the followed series Кинопаб lacks come after its own.
+  /// The section's grid; on «Подписки» the followed series Кинопаб lacks stand among its own,
+  /// by the newest episode out.
   private var shownCards: [MediaCard] {
     guard model.selection == .watchlist, catalog.isLoaded || !catalog.cards.isEmpty else { return catalog.cards }
-    return catalog.cards + SubscriptionCalendar.shared.localCards(images: appContext.metadataService.images)
+    return SubscriptionCalendar.shared.followedCards(catalog.cards, images: appContext.metadataService.images)
   }
 
   private var librarySections: [TVPageSection] {

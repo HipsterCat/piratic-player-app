@@ -57,13 +57,20 @@ public struct CalendarEpisode: Hashable, Sendable, Codable {
   /// Such a day counts from its noon UTC, the hour TVmaze itself puts on an untimed streaming
   /// drop: the services' night drops are past by then.
   func isOut(now: Date, calendar: Calendar) -> Bool {
-    if let airStamp, let date = try? Date(airStamp, strategy: .iso8601) { return date <= now }
-    var utc = Calendar(identifier: .gregorian)
-    utc.timeZone = .gmt
-    return day(calendar: utc).map { $0.addingTimeInterval(Self.untimedHour) <= now } ?? false
+    outAt.map { $0 <= now } ?? false
   }
 
-  static let untimedHour: TimeInterval = 12 * 60 * 60
+  /// The moment it counts as out from.
+  var outAt: Date? { Self.outAt(airDate: airDate, airStamp: airStamp) }
+
+  static func outAt(airDate: String, airStamp: String?) -> Date? {
+    if let airStamp, let date = try? Date(airStamp, strategy: .iso8601) { return date }
+    let parts = airDate.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = .gmt
+    return utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+  }
 }
 
 /// What a series puts out next: the nearest day from today on, and everything of that day
@@ -107,9 +114,27 @@ extension CatalogTitlesClient {
     public let ids: [String: String]?
     /// The year it began.
     public let year: Int?
+    /// The newest episode out before `episodes`. Nil when there is none, the worker does not
+    /// know, or the answer was kept from before it said.
+    public let lastAired: LastAired?
+
+    public struct LastAired: Codable, Sendable, Equatable {
+      public let airDate: String
+      public let airStamp: String?
+
+      enum CodingKeys: String, CodingKey {
+        case airDate = "air_date", airStamp = "air_stamp"
+      }
+
+      public init(airDate: String, airStamp: String? = nil) {
+        self.airDate = airDate
+        self.airStamp = airStamp
+      }
+    }
 
     public init(askedAt: Date, episodes: [CalendarEpisode], aired: [Int: Int]? = nil,
-                ids: [String: String]? = nil, year: Int? = nil) {
+                ids: [String: String]? = nil, year: Int? = nil, lastAired: LastAired? = nil) {
+      self.lastAired = lastAired
       self.askedAt = askedAt
       self.episodes = episodes
       self.aired = aired
@@ -136,6 +161,15 @@ extension CatalogTitlesClient {
                         airDate: minute ?? TMDBSource.parseDate(next.airDate), hasAirTime: minute != nil)
     }
 
+    /// When its newest episode came out, by the rule that counts an episode as out: «Подписки»
+    /// stands the followed series by it, newest first (Sasha, 2026-12-30). An episode still
+    /// to come never moves a series up.
+    public func newestOut(now: Date = Date()) -> Date? {
+      let listed = episodes.compactMap(\.outAt).filter { $0 <= now }
+      let before = lastAired.flatMap { CalendarEpisode.outAt(airDate: $0.airDate, airStamp: $0.airStamp) }
+      return (listed + [before].compactMap { $0 }).max()
+    }
+
     /// How many episodes of each season are out by now, the listed ones included.
     public func released(now: Date = Date(), calendar: Calendar = .current) -> [Int: Int]? {
       guard let aired else { return nil }
@@ -154,14 +188,22 @@ extension CatalogTitlesClient {
   }
 
   static let calendarBatch = 50
-  private static let calendarKey = "v1/calendar/known/2"
+  private static let calendarKey = "v1/calendar/known/3"
+  /// Kept before the answers had `lastAired`: drawn at once, asked anew.
+  private static let olderCalendarKey = "v1/calendar/known/2"
   /// Dates move rarely; the worker's own copies live about as long.
   private static let calendarTTL: TimeInterval = 60 * 60 * 2
 
   /// Every answer kept from before, at any age: the page draws it at once.
   public func knownCalendar() async -> CalendarKnown {
-    guard let entry = await cache.entry(for: Self.calendarKey, ttl: .infinity) else { return [:] }
-    return (try? JSONDecoder().decode(CalendarKnown.self, from: entry.payload)) ?? [:]
+    if let entry = await cache.entry(for: Self.calendarKey, ttl: .infinity) {
+      return (try? JSONDecoder().decode(CalendarKnown.self, from: entry.payload)) ?? [:]
+    }
+    guard let entry = await cache.entry(for: Self.olderCalendarKey, ttl: .infinity),
+          let older = try? JSONDecoder().decode(CalendarKnown.self, from: entry.payload) else { return [:] }
+    return older.mapValues {
+      CalendarAnswer(askedAt: .distantPast, episodes: $0.episodes, aired: $0.aired, ids: $0.ids, year: $0.year)
+    }
   }
 
   /// `known` with the series among `refs` that were never asked, or not lately, asked anew,
@@ -183,7 +225,8 @@ extension CatalogTitlesClient {
       for slice in slices { group.addTask { [self] in await fetchCalendar(slice) } }
       for await rows in group {
         for row in rows ?? [] { out[row.query] = CalendarAnswer(askedAt: now, episodes: row.episodes, aired: row.aired,
-                                                              ids: row.ids, year: row.year) }
+                                                              ids: row.ids, year: row.year,
+                                                              lastAired: row.lastAired) }
       }
     }
     if let payload = try? JSONEncoder().encode(out) {
@@ -199,6 +242,11 @@ extension CatalogTitlesClient {
       let aired: [Int: Int]?
       let ids: [String: String]?
       let year: Int?
+      let lastAired: CalendarAnswer.LastAired?
+
+      enum CodingKeys: String, CodingKey {
+        case query, episodes, aired, ids, year, lastAired = "last_aired"
+      }
     }
     let results: [Row]
   }
