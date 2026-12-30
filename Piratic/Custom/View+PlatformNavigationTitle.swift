@@ -156,14 +156,7 @@ private struct MacLargePageTitle: ViewModifier {
           MacLargeTitleHeader(title: title, travel: travel)
         }
       }
-      .onScrollGeometryChange(for: CGFloat.self) { geometry in
-        // Clamped to the header's height: past it nothing changes and nothing re-renders.
-        min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), travel.height)
-      } action: { _, travelled in
-        travel.offset = travelled
-        let away = travel.height > 0 && travelled >= travel.height
-        if away != isScrolledAway { isScrolledAway = away }
-      }
+      .modifier(MacLargeTitleTracking(isOn: enabled, travel: travel, isScrolledAway: $isScrolledAway))
       // The page runs up under the toolbar, as the TV app's.
       .macBareToolbar()
       // Switched off, the toolbar names every page — a person's page too — except over
@@ -175,6 +168,31 @@ private struct MacLargePageTitle: ViewModifier {
       // On, the soft edge comes in with the toolbar's title and goes with it.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(overPicture || (enabled && isActive && !isScrolledAway), for: .top)
+  }
+}
+
+/// Follows the page's scroll for the large title, and only where there is one: the modifier
+/// wraps the whole page, and round a page of two columns (Cast & Crew) SwiftUI logs «Multiple
+/// scroll views were found». `isOn` is the window's and never changes under a page, so the
+/// branch rebuilds nothing.
+private struct MacLargeTitleTracking: ViewModifier {
+  let isOn: Bool
+  let travel: MacLargeTitleTravel
+  @Binding var isScrolledAway: Bool
+
+  func body(content: Content) -> some View {
+    if isOn {
+      content.onScrollGeometryChange(for: CGFloat.self) { geometry in
+        // Clamped to the header's height: past it nothing changes and nothing re-renders.
+        min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), travel.height)
+      } action: { _, travelled in
+        travel.offset = travelled
+        let away = travel.height > 0 && travelled >= travel.height
+        if away != isScrolledAway { isScrolledAway = away }
+      }
+    } else {
+      content
+    }
   }
 }
 

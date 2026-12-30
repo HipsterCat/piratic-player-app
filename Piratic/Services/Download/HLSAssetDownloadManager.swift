@@ -556,8 +556,11 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     // Reclaim orphaned .movpkg bundles left by failed/cancelled/retried downloads — keeping anything
     // still tracked (saved downloads + in-flight/interrupted partials).
     let keepPartials = Set(pending.compactMap { $0.partialRelativePath })
-    DispatchQueue.global(qos: .utility).async { [store] in
-      store.sweepOrphans(keepRelativePaths: keepPartials)
+    // Not beside another copy of the app, whose downloads these are too.
+    if !DownloadsCleanup.isHeld {
+      DispatchQueue.global(qos: .utility).async { [store] in
+        store.sweepOrphans(keepRelativePaths: keepPartials)
+      }
     }
     guard !pending.isEmpty else { return }
 
