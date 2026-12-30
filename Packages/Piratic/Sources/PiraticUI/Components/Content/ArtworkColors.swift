@@ -76,6 +76,12 @@ public struct ArtworkColors: Hashable, Sendable, RawRepresentable {
     self.bottomTrailing = bottomTrailing
   }
 
+  /// A calm slate for a page none of whose pictures has come yet: it stood black for as long
+  /// as the first one took (8 s on a slow line, 2026-12-30).
+  public static let unknownPicture = ArtworkColors(
+    topLeading: RGB(red: 0.42, green: 0.46, blue: 0.54), topTrailing: RGB(red: 0.32, green: 0.35, blue: 0.42),
+    bottomLeading: RGB(red: 0.24, green: 0.26, blue: 0.32), bottomTrailing: RGB(red: 0.18, green: 0.20, blue: 0.25))
+
   /// The quadrant averages of a decoded picture, as the worker measures them.
   init?(measuring image: CGImage) {
     let side = 16
