@@ -97,6 +97,7 @@ extension PlaybackResolver {
 
   func loadSoap4meFiles() {
     guard canPlayFromSoap4me, let sid = soap4meID else {
+      soap4meFilesAsking = false
       soap4meFilesLoad = nil
       soap4meFiles = [:]
       return
@@ -104,12 +105,23 @@ extension PlaybackResolver {
     // Another series' episodes say nothing of this one's.
     if let known = soap4meFilesSeries, known != sid { soap4meFiles = [:] }
     soap4meFilesSeries = sid
+    soap4meFilesAsking = true
     soap4meFilesLoad = track { [weak self] in
       guard let self else { return }
       let files = await self.soap4meAvailableFiles(sid: sid)
+      if self.soap4meFilesSeries == sid { self.soap4meFilesAsking = false }
       guard self.soap4meID == sid else { return }
       self.soap4meFiles = files
     }
+  }
+
+  /// «Где смотреть»'s row asks for the episodes' files when it has none: the list is fetched
+  /// only as soap4.me's id changes, so one that came while the page was being built, or a
+  /// fetch that failed, left the card without its quality and voice for good (Sasha
+  /// 2026-12-30: «почему без качества соап»). Asked again with the row's next change.
+  func probeSoap4me() {
+    guard isSeriesTitle, canPlayFromSoap4me, soap4meFiles.isEmpty, !soap4meFilesAsking else { return }
+    loadSoap4meFiles()
   }
 
   /// One episode from soap4.me, as a video our player opens (trailer mode: it reports

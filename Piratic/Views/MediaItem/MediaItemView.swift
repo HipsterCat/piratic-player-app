@@ -1376,6 +1376,7 @@ struct MediaItemView: View {
         let season = probe.episode?.season, episode = probe.episode?.episode
         itemModel.resolver.probeServers(season: season, episode: episode)
         itemModel.resolver.probeAddons(season: season, episode: episode)
+        itemModel.resolver.probeSoap4me()
         itemModel.loadKinoPubCopy()
         // A film's are asked as they come in (`probeLampacFilm`).
         if episode != nil { itemModel.resolver.probeLampac(season: season, episode: episode, opensPicker: false) }
@@ -2823,7 +2824,8 @@ struct MediaItemView: View {
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
                                 servers: itemModel.resolver.serverTitles,
                                 modules: itemModel.resolver.lampacBalancers.map(\.id),
-                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue))
+                                addons: itemModel.resolver.addonProviders.map(\.id.rawValue),
+                                soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil)
   }
 
   private struct WhereToWatchRowProbe: Hashable {
@@ -2832,6 +2834,8 @@ struct MediaItemView: View {
     let servers: [MediaServerTitle]
     let modules: [String]
     let addons: [String]
+    /// soap4.me's series, where this device plays from it.
+    let soap4me: Int?
   }
 #endif
 
