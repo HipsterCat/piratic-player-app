@@ -75,7 +75,11 @@ public actor YouTubeVideoFactsStore {
 
   /// Verdicts for `keys`. The ones not known yet are asked in one request, together with as
   /// many of `more` as fit: the title's other videos, which the rail will want as it scrolls.
-  public func verdicts(for keys: [String], alongside more: [String] = []) async -> [String: Verdict] {
+  ///
+  /// `patience`: how long to wait for the worker. Past it the answer so far is returned and
+  /// the request goes on: its verdicts are there for the next ask (`YouTubeThumbnailProbe.lateWord`).
+  public func verdicts(for keys: [String], alongside more: [String] = [],
+                       patience: TimeInterval? = nil) async -> [String: Verdict] {
     if let base, now() >= restUntil {
       var waits = Set<Task<Void, Never>>()
       var fresh: [String] = []
@@ -95,11 +99,35 @@ public actor YouTubeVideoFactsStore {
           waits.insert(task)
         }
       }
-      for task in waits { await task.value }
+      await Self.wait(for: Array(waits), atMost: patience)
     }
     var result: [String: Verdict] = [:]
     for key in keys { result[key] = known[key] }
     return result
+  }
+
+  /// Returns when every task is done or `limit` seconds have passed, whichever is first.
+  /// Awaiting a task's value cannot be cancelled, so the two race for one continuation.
+  private static func wait(for tasks: [Task<Void, Never>], atMost limit: TimeInterval?) async {
+    guard let limit else {
+      for task in tasks { await task.value }
+      return
+    }
+    let once = Once()
+    await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+      let finish: @Sendable () -> Void = {
+        if once.take() { continuation.resume() }
+      }
+      let timer = Task {
+        try? await Task.sleep(for: .seconds(limit))
+        finish()
+      }
+      Task {
+        for task in tasks { await task.value }
+        timer.cancel()
+        finish()
+      }
+    }
   }
 
   private func ask(_ ids: [String], base: URL) async {
@@ -115,16 +143,19 @@ public actor YouTubeVideoFactsStore {
     }
   }
 
-  /// How long the rail's first cards wait for the worker before their stills are checked
-  /// the old way.
-  static let patience: TimeInterval = 4
+  /// How long the rail's cards wait for the worker before their stills are checked the old
+  /// way; its answer, when it comes later, fills the cards already up. The first request
+  /// from a Mac in Dubai took 8.8 s, the next ones 0.5–0.7 s (2026-12-30).
+  public static let patience: TimeInterval = 2
+  /// How long one request may take.
+  static let requestTimeout: TimeInterval = 20
 
   public static let fromWorker: Loader = { ids, base in
     guard var components = URLComponents(url: base.appending(path: "v1/youtube/videos"),
                                          resolvingAgainstBaseURL: false) else { return nil }
     components.queryItems = [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
     guard let url = components.url,
-          let data = try? await MetadataHTTPClient().getData(url: url, timeout: patience) else { return nil }
+          let data = try? await MetadataHTTPClient().getData(url: url, timeout: requestTimeout) else { return nil }
     return answer(from: data)
   }
 
@@ -136,6 +167,20 @@ public actor YouTubeVideoFactsStore {
       verdicts[id] = video.map { .video($0.facts) } ?? .gone
     }
     return Answer(configured: body.configured ?? true, verdicts: verdicts)
+  }
+}
+
+/// True for the first caller only.
+private final class Once: @unchecked Sendable {
+  private let lock = NSLock()
+  private var taken = false
+
+  func take() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if taken { return false }
+    taken = true
+    return true
   }
 }
 
