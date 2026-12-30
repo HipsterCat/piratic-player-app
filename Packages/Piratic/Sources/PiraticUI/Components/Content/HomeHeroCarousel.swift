@@ -55,6 +55,7 @@ public struct HomeHeroCarousel: View {
 #endif
   @Binding private var shownIndex: Int
   @Environment(\.heroStepRequest) private var heroStepRequest
+  @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
   @Environment(\.heroPendingPlayID) private var pendingPlayID
   @State private var didWarmPlay = false
   /// The trailer that plays over the settled title's picture (`HeroVideoSource`).
@@ -592,7 +593,7 @@ public struct HomeHeroCarousel: View {
   private var warmupBackdropSize: CGSize {
     HeroPagePicture.decodeSize(width: size.width, height: size.height + topBleed,
                             topBleed: topBleed, isCompact: isCompact,
-                            showsWholePicture: showsWholePicture)
+                            showsWholePicture: showsWholePicture, wider: showsWiderPhoneHero)
   }
 
   /// How long one title stays before the next — tvOS's `TVPageHeroCarousel.dwell`.
@@ -1487,6 +1488,7 @@ private struct HeroVideoLayer: View {
   let isCompact: Bool
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.heroVideo) private var heroVideo
+  @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
 
   private var onShowing: @MainActor (Bool) -> Void {
     { [heroVideo, player] shown in heroVideo?.noteFrameShown(shown, of: player) }
@@ -1495,12 +1497,13 @@ private struct HeroVideoLayer: View {
   var body: some View {
 #if os(iOS) || os(visionOS)
     if isCompact {
-      let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
+      let still = min(CompactHeroStill.height(width: width, topBleed: topBleed, wider: showsWiderPhoneHero),
+                      max(height - topBleed, 0))
       TrailerVideoLayer(player: player, onShowing: onShowing)
         .frame(width: width,
                height: CompactHeroPicture.fromTopPictureHeight(width: width, topBleed: topBleed,
                                                                stillHeight: still))
-        .mask { CompactHeroPicture.fromTopFade }
+        .mask { showsWiderPhoneHero ? CompactHeroPicture.fromTopFootFade : CompactHeroPicture.fromTopFade }
         .allowsHitTesting(false)
     } else {
       TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
@@ -1531,12 +1534,14 @@ private struct HeroPagePicture: View {
   /// Leading cover from `PageMargins` (iPad sidebar). Shifts the fill so the subject
   /// sits in the content column, not under the glass.
   @Environment(\.pageMargins) private var pageMargins
+  @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
 
   static func decodeSize(width: CGFloat, height: CGFloat, topBleed: CGFloat,
-                         isCompact: Bool, showsWholePicture: Bool) -> CGSize {
+                         isCompact: Bool, showsWholePicture: Bool, wider: Bool) -> CGSize {
 #if os(iOS) || os(visionOS)
     if isCompact {
-      let still = min((width * CompactHeroStill.tallness).rounded(), max(height - topBleed, 0))
+      let still = min(CompactHeroStill.height(width: width, topBleed: topBleed, wider: wider),
+                      max(height - topBleed, 0))
       return CGSize(width: width, height: topBleed + still)
     }
     return WideHeroPicture.decodeSize(width: width, showsWhole: showsWholePicture)
@@ -1564,9 +1569,10 @@ private struct HeroPagePicture: View {
     if isCompact {
       CompactHeroPicture(urls: feature.backdropCandidates, width: width,
                          height: height, topBleed: topBleed,
-                         stillHeight: min((width * CompactHeroStill.tallness).rounded(),
+                         stillHeight: min(CompactHeroStill.height(width: width, topBleed: topBleed,
+                                                                  wider: showsWiderPhoneHero),
                                           max(height - topBleed, 0)),
-                         fromTop: true, showsSharp: !underVideo,
+                         fromTop: true, showsSharp: !underVideo, sharpToFoot: showsWiderPhoneHero,
                          onLoaded: onReady, onFailed: onReady)
     } else {
       WideHeroPicture(urls: feature.backdropCandidates, width: width, height: height,
