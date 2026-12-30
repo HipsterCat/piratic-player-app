@@ -278,7 +278,8 @@ private struct TitleImageSlotTile: View {
                    },
                    placeholder: placeholder(state),
                    // An empty place has it in the menu of a press.
-                   onLink: state.file == nil ? nil : { model.askLink(for: slot) }) {
+                   // Not `self`: it holds the model and, through `action`, the editor (`languageMark`).
+                   onLink: state.file == nil ? nil : { [weak model, slot] in model?.askLink(for: slot) }) {
       Text(verbatim: state.caption)
     }
   }
