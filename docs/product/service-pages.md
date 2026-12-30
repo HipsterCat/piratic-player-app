@@ -15,9 +15,10 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   История; the folders. Edit still ticks and drags inside each group, and the closed top bar still prints
   the group's name. «Коллекции» keeps its name: its header holds the folders' sort menu
   (Sasha, 2026-12-25).
-- Mac's sidebar has no Edit: its checkboxes shifted the rows and lagged (Sasha, 2026-12-26). What it
-  shows is ticked in Settings › Боковое меню, where Главная and Закладки, which cannot be hidden, have a
-  dimmed tick; the services are dragged into order right in the sidebar.
+- Mac's sidebar has Edit / Done in a section's header under the pointer: every row of the section gets a
+  tick, those that cannot be hidden (the bookmarks) a dimmed one, so they all move aside alike (Sasha, 2026-12-26,
+  2026-12-30). Settings › Боковое меню has the same ticks. The services are dragged into order right in the
+  sidebar, in Edit or out of it.
 - On iPad which services show and in what order is set in the sidebar's own Edit: a tick and a drag. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
   and shows the pages in the sidebar layout only.

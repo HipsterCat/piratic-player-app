@@ -52,7 +52,7 @@ struct TabsNavigationView: View {
     hasSource || place.worksWithoutSource
   }
 
-  /// Ticked in Settings or the iPad sidebar's Edit; without a source the places TMDB fills start ticked.
+  /// ticked in Settings or the sidebar's Edit; without a source the places TMDB fills start ticked.
   private func isShown(_ place: SidebarPlace) -> Bool {
     sectionStore.isSidebarPlaceVisible(place, withoutSource: !hasSource)
   }
@@ -115,9 +115,9 @@ struct TabsNavigationView: View {
   /// умолчанию подборки»), not remembered; opened only by the arrow, or at launch when a
   /// subcategory is the restored selection, so the selected row is never hidden.
   @State private var collectionsExpanded = false
-  /// The pointer is over «Библиотека»'s header: New Folder shows only then, as Finder's
-  /// header controls do (Sasha, 2026-11-30).
-  @State private var libraryHeaderHovered = false
+  /// The section whose Edit is on. An object only the sidebar's sections read: as state of
+  /// this view the button rebuilt the whole window, and Edit came in late (Sasha, 2026-12-26).
+  @State private var macSidebarEdit = MacSidebarEdit()
 #endif
 #if os(tvOS)
   /// Settings › Вкладки и Главная › Навигация: top tab bar (default) or the system
@@ -648,27 +648,31 @@ struct TabsNavigationView: View {
         // not in a section of their own (Sasha, 2026-12-26).
         macLibrarySection
 
-        Section {
-          ForEach(sidebarRows(.browse)) { place in
-            if place == .collections {
-              collectionsSidebarGroup(place)
-            } else {
-              macSidebarRow(place)
+        MacSidebarEditScope(edit: macSidebarEdit, group: .browse) { editing in
+          Section {
+            ForEach(sidebarRows(.browse, editing: editing)) { place in
+              if place == .collections {
+                collectionsSidebarGroup(place, editing: editing)
+              } else {
+                macSidebarRow(place, editing: editing)
+              }
             }
+          } header: {
+            MacSidebarHeader(title: "Catalog".localized, group: .browse, edit: macSidebarEdit)
           }
-        } header: {
-          Text("Catalog".localized)
         }
 
-        // Every service's own page, dragged into order right here, as Finder's rows are
-        // (Sasha, 2026-12-25); which of them show is ticked in Settings › Боковое меню.
-        Section {
-          ForEach(sidebarRows(.services)) { place in
-            macSidebarRow(place)
+        // Every service's own page, dragged into order in Edit or out of it, as Finder's rows
+        // are (Sasha, 2026-12-25).
+        MacSidebarEditScope(edit: macSidebarEdit, group: .services) { editing in
+          Section {
+            ForEach(sidebarRows(.services, editing: editing)) { place in
+              macSidebarRow(place, editing: editing)
+            }
+            .onMove(perform: moveServices)
+          } header: {
+            MacSidebarHeader(title: "SidebarServices".localized, group: .services, edit: macSidebarEdit)
           }
-          .onMove(perform: moveServices)
-        } header: {
-          Text("SidebarServices".localized)
         }
       }
       .listStyle(.sidebar)
@@ -829,58 +833,76 @@ struct TabsNavigationView: View {
   private func sidebarReselect(_ tab: NavigationTabs) {
     guard tab == navigationState.selectedTab else {
       // On macOS 26 a row that sees its own clicks keeps them from the list, so the pick is
-      // made here (probed on 26.7; macOS 27.0's list still gets them).
-      if #unavailable(macOS 27) { sidebarSelection.wrappedValue = tab }
+      // made here (probed on 26.7; macOS 27.0's list still gets them). In Edit the click is
+      // the tick's.
+      if #unavailable(macOS 27), macSidebarEdit.group == nil { sidebarSelection.wrappedValue = tab }
       return
     }
-    guard sidebarReselectGuard.allows(at: .now) else { return }
+    guard macSidebarEdit.group == nil, sidebarReselectGuard.allows(at: .now) else { return }
     navigationState.reselect(tab)
   }
 
 #if os(macOS)
-  /// A section's places, those ticked in Settings › Боковое меню. The sidebar has no Edit
-  /// of its own: the rows shifted and lagged as the checkboxes came in (Sasha, 2026-12-26).
-  private func sidebarRows(_ group: SidebarPlace.Group) -> [SidebarPlace] {
-    sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && isShown($0) }
+  /// A section's places: the ticked ones, or every one while its Edit is on.
+  private func sidebarRows(_ group: SidebarPlace.Group, editing: Bool) -> [SidebarPlace] {
+    sectionStore.orderedPlaces(in: group).filter { isAvailable($0) && (editing || isShown($0)) }
   }
 
   /// «Библиотека»: the places, and the bookmark folders after «Недосмотрено». Signed out, the
   /// device's own list stands for the folders (Sasha, 2026-12-06: «не скрывай»).
   private var macLibrarySection: some View {
-    let places = sidebarRows(.library)
+    MacSidebarEditScope(edit: macSidebarEdit, group: .library) { macLibrarySection(editing: $0) }
+  }
+
+  private func macLibrarySection(editing: Bool) -> some View {
+    let places = sidebarRows(.library, editing: editing)
     let leading: [SidebarPlace] = [.subscriptions, .unfinished]
     return Section {
-      ForEach(places.filter(leading.contains)) { macLibraryRow($0) }
+      ForEach(places.filter(leading.contains)) { macLibraryRow($0, editing: editing) }
       if hasSource {
         ForEach(sidebarFolders, id: \.id) { folder in
-          Label(folder.title, systemImage: "bookmark")
+          macSidebarTicked(Label(folder.title, systemImage: "bookmark"),
+                           title: folder.title, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(folder.id))
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
         }
         if showsLocalBookmarksRow {
-          Label("Bookmarks".localized, systemImage: "bookmark")
+          macSidebarTicked(Label("Bookmarks".localized, systemImage: "bookmark"),
+                           title: "Bookmarks".localized, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(LocalBookmarkStore.folderID))
             .sidebarReselect(.bookmark(LocalBookmarkStore.folderID), using: sidebarReselect)
         }
       } else {
-        Label("Bookmarks".localized, systemImage: "bookmark")
+        macSidebarTicked(Label("Bookmarks".localized, systemImage: "bookmark"),
+                         title: "Bookmarks".localized, isOn: nil, editing: editing)
           .tag(NavigationTabs.bookmarks)
           .sidebarReselect(.bookmarks, using: sidebarReselect)
       }
       ForEach(SavedTitlesSource.connected) { source in
-        Label(source.title, systemImage: source.systemImage)
+        macSidebarTicked(Label(source.title, systemImage: source.systemImage),
+                         title: source.title, isOn: nil, editing: editing)
           .tag(NavigationTabs.savedTitles(source))
           .sidebarReselect(.savedTitles(source), using: sidebarReselect)
       }
-      ForEach(places.filter { !leading.contains($0) }) { macLibraryRow($0) }
+      ForEach(places.filter { !leading.contains($0) }) { macLibraryRow($0, editing: editing) }
     } header: {
-      macLibraryHeader
+      MacSidebarHeader(title: "Library".localized, group: .library, edit: macSidebarEdit) {
+        // Mail's «new folder»: the folders are kino.pub's.
+        if hasSource {
+          Button("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph) {
+            newFolderName = ""
+            newFolderPrompt = true
+          }
+          .labelStyle(.iconOnly)
+          .help(Text("New Folder".localized))
+        }
+      }
     }
   }
 
   @ViewBuilder
-  private func macLibraryRow(_ place: SidebarPlace) -> some View {
-    if place == .unfinished {
+  private func macLibraryRow(_ place: SidebarPlace, editing: Bool) -> some View {
+    if place == .unfinished, !editing {
       // kino.pub's unfinished lists as they are, not the Home row's ranking (2026-11-29).
       // Series / Films under it, as Mail lists its accounts under All Inboxes.
       SidebarKindGroup(title: place.title,
@@ -890,19 +912,31 @@ struct TabsNavigationView: View {
                        isExpanded: unfinishedExpandedBinding,
                        count: sidebarBadge(place),
                        reselect: sidebarReselect)
+    } else if place == .unfinished {
+      macSidebarClosedGroup(place)
     } else {
-      macSidebarRow(place)
+      macSidebarRow(place, editing: editing)
+    }
+  }
+
+  /// A row with rows under it, in Edit: closed. Still a group, because one in the list is what
+  /// moves every row's content in; without any the whole list would shift.
+  private func macSidebarClosedGroup(_ place: SidebarPlace) -> some View {
+    DisclosureGroup(isExpanded: .constant(false)) {
+      EmptyView()
+    } label: {
+      macSidebarRow(place, editing: true)
     }
   }
 
   private func moveServices(from source: IndexSet, to destination: Int) {
-    var shown = sidebarRows(.services).map(\.rawValue)
+    var shown = sidebarRows(.services, editing: macSidebarEdit.group == .services).map(\.rawValue)
     shown.move(fromOffsets: source, toOffset: destination)
     sectionStore.setServiceOrder(shown: shown)
   }
 
-  private func macSidebarRow(_ place: SidebarPlace) -> some View {
-    place.label
+  private func macSidebarRow(_ place: SidebarPlace, editing: Bool) -> some View {
+    macSidebarTicked(place.label, title: place.title, isOn: sidebarPlaceBinding(place), editing: editing)
       .badge(sidebarBadge(place))
       .tag(place.tab)
       .sidebarReselect(place.tab, using: sidebarReselect)
@@ -912,14 +946,19 @@ struct TabsNavigationView: View {
   /// подборках тогда сделаем это стрелкой всегда будет стрелка»): the subcategories the
   /// page's own left column had — TMDB › Франшизы, Trakt › Популярные / В тренде, kino.pub ›
   /// Популярные / Категории — are rows under it.
-  private func collectionsSidebarGroup(_ place: SidebarPlace) -> some View {
-    DisclosureGroup(isExpanded: collectionsExpandedBinding) {
-      GuestCollectionsSidebarRows(withKinoPub: hasSource, reselect: sidebarReselect)
-    } label: {
-      macSidebarRow(place)
-    }
-    .onAppear {
-      if case .collectionsGroup = navigationState.selectedTab { collectionsExpanded = true }
+  @ViewBuilder
+  private func collectionsSidebarGroup(_ place: SidebarPlace, editing: Bool) -> some View {
+    if editing {
+      macSidebarClosedGroup(place)
+    } else {
+      DisclosureGroup(isExpanded: collectionsExpandedBinding) {
+        GuestCollectionsSidebarRows(withKinoPub: hasSource, reselect: sidebarReselect)
+      } label: {
+        macSidebarRow(place, editing: false)
+      }
+      .onAppear {
+        if case .collectionsGroup = navigationState.selectedTab { collectionsExpanded = true }
+      }
     }
   }
 
@@ -933,33 +972,27 @@ struct TabsNavigationView: View {
     )
   }
 
-  /// «Библиотека»'s name, and Mail's «new folder» at the trailing end (the folders are
-  /// kino.pub's) only while the pointer is over the header, drawn in the header's own style:
-  /// plain, secondary, no button chrome.
-  private var macLibraryHeader: some View {
-    HStack {
-      Text("Library".localized)
-      Spacer()
-      if hasSource {
-        Button("New Folder", systemImage: BookmarkFolderMenu.newFolderGlyph) {
-          newFolderName = ""
-          newFolderPrompt = true
-        }
-        .labelStyle(.iconOnly)
-        .help(Text("New Folder".localized))
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .opacity(libraryHeaderHovered ? 1 : 0)
-        .allowsHitTesting(libraryHeaderHovered)
+  /// One row shape in and out of Edit, as Music's: the tick comes and goes before the same
+  /// label. Every row of the section has one, so they all move aside alike; what cannot be
+  /// hidden (`isOn` nil: the bookmarks) has it dimmed (Sasha, 2026-12-26, 12-30). Inside the
+  /// row and not in the gutter before it: there the arrows are, and AppKit keeps the clicks.
+  private func macSidebarTicked(_ row: some View, title: String, isOn: Binding<Bool>?,
+                                editing: Bool) -> some View {
+    HStack(spacing: 6) {
+      if editing {
+        Toggle(title, isOn: isOn ?? .constant(true))
+          .toggleStyle(.checkbox)
+          .labelsHidden()
+          .disabled(isOn == nil)
       }
+      row
     }
-    // The header runs to the column's edge; the button sits in from it.
-    .padding(.trailing, 8)
-    .contentShape(Rectangle())
-    .onHover { libraryHeaderHovered = $0 }
-    // A touch has no hover: a finger's tap on the header shows the button without pressing
-    // it (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
-    .onDirectTouchTap { libraryHeaderHovered = true }
+  }
+
+  /// The page of a place just unticked gives way to Home (`macSidebarShell`).
+  private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {
+    Binding(get: { isShown(place) },
+            set: { sectionStore.setSidebarPlaceVisible($0, place) })
   }
 #endif
 
@@ -3709,6 +3742,70 @@ private extension View {
     simultaneousGesture(TapGesture().onEnded { action(tab) })
   }
 }
+
+#if os(macOS)
+/// Which section of the Mac sidebar is being edited: its places all listed, each with a tick,
+/// as Music's «Edit» (Sasha, 2026-11-30).
+@MainActor @Observable
+final class MacSidebarEdit {
+  var group: SidebarPlace.Group?
+}
+
+/// Reads whether a section is being edited, so that only the section is built again.
+private struct MacSidebarEditScope<Content: View>: View {
+  let edit: MacSidebarEdit
+  let group: SidebarPlace.Group
+  @ViewBuilder let content: (Bool) -> Content
+
+  var body: some View { content(edit.group == group) }
+}
+
+/// A section's name, with Edit / Done and what else the section has at the trailing end only
+/// while the pointer is over the header, in the header's own style: plain, secondary, no
+/// button chrome. Shown throughout while editing.
+private struct MacSidebarHeader<Accessory: View>: View {
+  let title: String
+  let group: SidebarPlace.Group
+  let edit: MacSidebarEdit
+  @ViewBuilder var accessory: () -> Accessory
+  @State private var hovered = false
+
+  var body: some View {
+    let editing = edit.group == group
+    let shown = editing || hovered
+    HStack(spacing: 8) {
+      Text(title)
+      Spacer()
+      Group {
+        accessory()
+        Button(editing ? "Done".localized : "Edit".localized) {
+          // No animation: the list would fade every row out and back in.
+          var instant = Transaction()
+          instant.disablesAnimations = true
+          withTransaction(instant) { edit.group = editing ? nil : group }
+        }
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.secondary)
+      .opacity(shown ? 1 : 0)
+      .allowsHitTesting(shown)
+    }
+    // The header runs to the column's edge; the buttons sit in from it.
+    .padding(.trailing, 8)
+    .contentShape(Rectangle())
+    .onHover { hovered = $0 }
+    // A touch has no hover: a finger's tap on the header shows the buttons without pressing
+    // them (HIG Pointing devices › Touch support for hidden controls: Finder's sidebar).
+    .onDirectTouchTap { hovered = true }
+  }
+}
+
+extension MacSidebarHeader where Accessory == EmptyView {
+  init(title: String, group: SidebarPlace.Group, edit: MacSidebarEdit) {
+    self.init(title: title, group: group, edit: edit) { EmptyView() }
+  }
+}
+#endif
 
 /// A sidebar row that is a place of its own and opens onto narrowed rows under it —
 /// Mail's All Inboxes › iCloud / Google (Sasha, 2026-11-29). The parent stays selectable;
