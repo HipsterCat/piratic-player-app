@@ -5343,7 +5343,7 @@ struct MediaItemHeroView: View {
   }
 
   private func downloadButton(_ appearance: MediaActionAppearance) -> some View {
-    Button {
+    Button { [downloadPhase, onPauseDownload, onDownload] in
       switch downloadPhase {
       case .downloading:
         onPauseDownload?()
@@ -5359,17 +5359,17 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .download)
     .contextMenu { DeferredMenuContent {
       if isSeries, let (season, _) = mediaItem.primaryEpisode {
-        Button {
+        Button { [onDownloadSeason] in
           onDownloadSeason?(season)
         } label: {
           Label("Season", systemImage: "arrow.down.to.line")
         }
-        Button {
+        Button { [onDownloadUnwatchedInSeason] in
           onDownloadUnwatchedInSeason?(season)
         } label: {
           Label("Unwatched in Season", systemImage: "arrow.down.to.line")
         }
-        Button {
+        Button { [onDownloadAllEpisodes] in
           onDownloadAllEpisodes?()
         } label: {
           Label("All Episodes", systemImage: "arrow.down.to.line")
@@ -5726,11 +5726,12 @@ struct MediaItemHeroView: View {
   }
 
   /// Tap marks watched. Long-press (series): episode · season · unwatched in season · all.
+  /// No action takes `self`, as in `bookmarkFolderRows`.
   @ViewBuilder
   private func markWatchedControl(_ appearance: MediaActionAppearance) -> some View {
-    Button {
+    Button { [onWatchedToggle, $loadingActions] in
       guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-      beginMarkWatched()
+      $loadingActions.wrappedValue.insert(.markWatched)
       onWatchedToggle()
     } label: {
       MediaActionLabel(appearance)
@@ -5740,18 +5741,18 @@ struct MediaItemHeroView: View {
     .accessibilityLabel(Text(appearance.accessibilityLabel))
     .contextMenu { DeferredMenuContent {
       if let (season, episode) = mediaItem.primaryEpisode {
-        Button {
+        Button { [onWatchedToggle, $loadingActions] in
           guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-          beginMarkWatched()
+          $loadingActions.wrappedValue.insert(.markWatched)
           onWatchedToggle()
         } label: {
           Label("\("Mark Episode Watched".localized) · \(EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu))",
                 systemImage: "checkmark")
         }
         if onSeasonWatchedToggle != nil {
-          Button {
+          Button { [onSeasonWatchedToggle, $loadingActions] in
             guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-            beginMarkWatched()
+            $loadingActions.wrappedValue.insert(.markWatched)
             onSeasonWatchedToggle?(season)
           } label: {
             Label("\("Mark Season Watched".localized) · \(SeasonText(season.number).formatted(MediaSurface.contextMenu.textLength))",
@@ -5759,18 +5760,18 @@ struct MediaItemHeroView: View {
           }
         }
         if onMarkUnwatchedInSeason != nil {
-          Button {
+          Button { [onMarkUnwatchedInSeason, $loadingActions] in
             guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-            beginMarkWatched()
+            $loadingActions.wrappedValue.insert(.markWatched)
             onMarkUnwatchedInSeason?(season)
           } label: {
             Label("Mark Unwatched in Season", systemImage: "checkmark.circle")
           }
         }
         if onMarkAllEpisodesWatched != nil {
-          Button {
+          Button { [onMarkAllEpisodesWatched, $loadingActions] in
             guard MediaItemHeroActionAvailability.isInteractable(isLoading: appearance.isLoading) else { return }
-            beginMarkWatched()
+            $loadingActions.wrappedValue.insert(.markWatched)
             onMarkAllEpisodesWatched?()
           } label: {
             Label("Mark All Episodes Watched", systemImage: "checkmark.circle.fill")
@@ -5825,12 +5826,6 @@ struct MediaItemHeroView: View {
         Label("Go To", systemImage: "arrow.up.forward")
       }
     }
-  }
-#endif
-
-#if !os(tvOS)
-  private func beginMarkWatched() {
-    loadingActions.insert(.markWatched)
   }
 #endif
 

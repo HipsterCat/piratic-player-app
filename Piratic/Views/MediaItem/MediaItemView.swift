@@ -754,7 +754,7 @@ struct MediaItemView: View {
         if UserDefaults.standard.string(forKey: "PIRATICOpenRating") == "title" { rateAction?() }
         // `-PIRATICOpenDownloadSheet YES`: a series' Download sheet, for its screenshots.
         if UserDefaults.standard.bool(forKey: "PIRATICOpenDownloadSheet") {
-          downloadPressed()
+          Self.downloadPressed(itemModel, showsSheet: $showsDownloadSheet)
         } else if TitleEditorSection.launch != nil {
           imageAdminActions?.onEdit()
         }
@@ -1281,9 +1281,9 @@ struct MediaItemView: View {
                             isBookmarked: itemModel.isBookmarked,
                             folders: itemModel.hero.folders,
                             folderIDsContainingItem: itemModel.hero.folderIDsContainingItem,
-                            onWatchedToggle: { itemModel.toggleWatched() },
-                            onSeasonWatchedToggle: { itemModel.toggleWatched(season: $0) },
                             // Weak: the Mac keeps an opened menu, and the button it is on, for good.
+                            onWatchedToggle: { [weak model = itemModel] in model?.toggleWatched() },
+                            onSeasonWatchedToggle: { [weak model = itemModel] in model?.toggleWatched(season: $0) },
                             onFolderToggle: { [weak model = itemModel] in model?.toggleFolder($0) },
                             onCreateFolder: { itemModel.createFolderAndAdd(named: $0) },
                             onBookmarkTap: { [weak model = itemModel] in model?.toggleBookmark() },
@@ -1302,18 +1302,22 @@ struct MediaItemView: View {
                             downloadInBar: heroDownloadInBar,
                             // A series asks which episodes, as the TV app does; a film
                             // starts at once.
-                            onDownload: { downloadPressed() },
-                            onPauseDownload: {
-                              if opensDownloadSheet { showsDownloadSheet = true }
-                              else { itemModel.pauseCurrentDownload() }
+                            onDownload: { [weak model = itemModel, $showsDownloadSheet] in
+                              guard let model else { return }
+                              Self.downloadPressed(model, showsSheet: $showsDownloadSheet)
+                            },
+                            onPauseDownload: { [weak model = itemModel, $showsDownloadSheet] in
+                              guard let model else { return }
+                              if Self.opensDownloadSheet(model) { $showsDownloadSheet.wrappedValue = true }
+                              else { model.pauseCurrentDownload() }
                             },
                             onDeleteDownload: { itemModel.deleteCurrentDownload() },
                             onAskDeleteDownload: { confirmsDownloadDeletion = true },
-                            onDownloadSeason: { itemModel.downloadSeason($0) },
-                            onDownloadUnwatchedInSeason: { itemModel.downloadUnwatchedInSeason($0) },
-                            onDownloadAllEpisodes: { itemModel.downloadAllEpisodes() },
-                            onMarkUnwatchedInSeason: { itemModel.markUnwatchedInSeason($0) },
-                            onMarkAllEpisodesWatched: { itemModel.markAllEpisodesWatched() },
+                            onDownloadSeason: { [weak model = itemModel] in model?.downloadSeason($0) },
+                            onDownloadUnwatchedInSeason: { [weak model = itemModel] in model?.downloadUnwatchedInSeason($0) },
+                            onDownloadAllEpisodes: { [weak model = itemModel] in model?.downloadAllEpisodes() },
+                            onMarkUnwatchedInSeason: { [weak model = itemModel] in model?.markUnwatchedInSeason($0) },
+                            onMarkAllEpisodesWatched: { [weak model = itemModel] in model?.markAllEpisodesWatched() },
                             onMarkWatched: { itemModel.markWatched($0) },
                             onRemoveWatched: { itemModel.removeWatched() },
                             titleLogoURL: itemModel.heroLogoURL,
@@ -1547,16 +1551,18 @@ struct MediaItemView: View {
 #endif
   }
 
-  private var opensDownloadSheet: Bool {
-    itemModel.hero.mediaItem.isSeriesTitle && !itemModel.downloadSeasons.isEmpty
+  private var opensDownloadSheet: Bool { Self.opensDownloadSheet(itemModel) }
+
+  private static func opensDownloadSheet(_ model: MediaItemModel) -> Bool {
+    model.hero.mediaItem.isSeriesTitle && !model.downloadSeasons.isEmpty
   }
 
   /// The hero's Download: a series opens the seasons and episodes sheet, a film starts.
-  private func downloadPressed() {
-    if opensDownloadSheet {
-      showsDownloadSheet = true
+  private static func downloadPressed(_ model: MediaItemModel, showsSheet: Binding<Bool>) {
+    if opensDownloadSheet(model) {
+      showsSheet.wrappedValue = true
     } else {
-      itemModel.startCurrentDownload()
+      model.startCurrentDownload()
     }
   }
 
@@ -1670,13 +1676,20 @@ struct MediaItemView: View {
   /// серии»). On tvOS the same sources are rows of the version picker's menu
   /// (`EpisodeWhereToWatchTV`): the card had a lock and a toast there (Sasha, 2026-12-26).
   private var findElsewhereAction: ((Int, Int) -> Void)? {
-    { [itemModel] season, episode in
-      whereToWatchEpisode = EpisodeNumbers(season: season, episode: episode)
-      Self.askSources(of: itemModel, season: season, episode: episode)
-#if !os(tvOS)
-      episodeWhereToWatchRequest = true
-#endif
+#if os(tvOS)
+    { [weak model = itemModel, $whereToWatchEpisode] season, episode in
+      guard let model else { return }
+      $whereToWatchEpisode.wrappedValue = EpisodeNumbers(season: season, episode: episode)
+      Self.askSources(of: model, season: season, episode: episode)
     }
+#else
+    { [weak model = itemModel, $whereToWatchEpisode, $episodeWhereToWatchRequest] season, episode in
+      guard let model else { return }
+      $whereToWatchEpisode.wrappedValue = EpisodeNumbers(season: season, episode: episode)
+      Self.askSources(of: model, season: season, episode: episode)
+      $episodeWhereToWatchRequest.wrappedValue = true
+    }
+#endif
   }
 
   private static func askSources(of itemModel: MediaItemModel, season: Int, episode: Int) {
@@ -1826,7 +1839,7 @@ struct MediaItemView: View {
 #if os(tvOS)
     nil
 #else
-    { [itemModel] list in AnyView(list.downloadPrompts(itemModel)) }
+    { [weak model = itemModel] list in model.map { AnyView(list.downloadPrompts($0)) } ?? list }
 #endif
   }
 
@@ -1839,10 +1852,11 @@ struct MediaItemView: View {
     return rail
 #else
     var rail = seasonsRailView(all)
-    rail.seasonCompany = { [itemModel] info, open in
-      SeasonPopupCompany(info: info, item: itemModel.hero.mediaItem, titleCast: itemModel.castSection,
-                         originalLanguage: itemModel.hero.externalMetadata.originalLanguage,
-                         linkProvider: itemModel.linkProvider, open: open).map { AnyView($0) }
+    rail.seasonCompany = { [weak model = itemModel] info, open in
+      guard let model else { return nil }
+      return SeasonPopupCompany(info: info, item: model.hero.mediaItem, titleCast: model.castSection,
+                                originalLanguage: model.hero.externalMetadata.originalLanguage,
+                                linkProvider: model.linkProvider, open: open).map { AnyView($0) }
     }
     return rail
     .modifier(WhereToWatchPopup(request: $episodeWhereToWatchRequest,
@@ -1901,6 +1915,8 @@ struct MediaItemView: View {
   }
 #endif
 
+  /// The rail's actions never take `self` and hold the model weakly: its menus' actions take
+  /// the whole rail, and the Mac keeps an opened menu for good.
   private func seasonsRailView(_ shown: [Season]) -> SeasonsRailView {
     SeasonsRailView(seasons: shown,
                     memory: itemModel.seasonsRail,
@@ -1911,26 +1927,26 @@ struct MediaItemView: View {
                     awaitsNextEpisode: itemModel.awaitedEpisodeAirDate != nil,
                     // A finished series has every episode it will have.
                     awaitsEpisodeGrid: !itemModel.seasons.episodeGridSettled && !itemModel.hero.mediaItem.finished,
-                    onUnavailableSelected: { message, systemImage in
-                      itemModel.hero.hudToast = HudToast(systemImage: systemImage, title: message)
+                    onUnavailableSelected: { [weak model = itemModel] message, systemImage in
+                      model?.hero.hudToast = HudToast(systemImage: systemImage, title: message)
                     },
                     isFollowing: itemModel.hero.isInWatchlist,
                     // A TMDB series is followed on the device (`LocalFollowStore`).
                     onToggleFollow: itemModel.hero.itemLoaded
-                      ? { itemModel.toggleWatchlist() } : nil,
+                      ? { [weak model = itemModel] in model?.toggleWatchlist() } : nil,
                     onFindElsewhere: findElsewhereAction,
                     isCatalogOnly: itemModel.isExternal,
-                    onHide: { episode, season in
-                      itemModel.hide(episode: episode, season: season)
+                    onHide: { [weak model = itemModel] episode, season in
+                      model?.hide(episode: episode, season: season)
                     },
-                    onToggleWatched: { episode, season in
-                      itemModel.toggleWatched(episode: episode, season: season)
+                    onToggleWatched: { [weak model = itemModel] episode, season in
+                      model?.toggleWatched(episode: episode, season: season)
                     },
-                    onMarkWatchedUpTo: { episode, season in
-                      itemModel.markWatched(upTo: episode, in: season)
+                    onMarkWatchedUpTo: { [weak model = itemModel] episode, season in
+                      model?.markWatched(upTo: episode, in: season)
                     },
-                    onMarkMissing: { numbers, watched in
-                      itemModel.setWatched(watched, missingEpisodes: numbers)
+                    onMarkMissing: { [weak model = itemModel] numbers, watched in
+                      model?.setWatched(watched, missingEpisodes: numbers)
                     },
                     seasonSchedules: itemModel.seasons.seasonSchedules,
                     officialEpisodes: itemModel.seasons.officialEpisodes,
@@ -1948,44 +1964,47 @@ struct MediaItemView: View {
                     },
                     // Kinopub's own season actions. A page built from TMDB marks a season by
                     // its episodes (`onMarkMissing`) and has nothing of Kinopub's to download.
-                    onToggleSeasonWatched: itemModel.isExternal ? nil : { season in
-                      itemModel.toggleWatched(season: season)
+                    onToggleSeasonWatched: itemModel.isExternal ? nil : { [weak model = itemModel] season in
+                      model?.toggleWatched(season: season)
                     },
-                    onDownloadSeason: itemModel.isExternal ? nil : { season in
-                      itemModel.downloadSeason(season)
+                    onDownloadSeason: itemModel.isExternal ? nil : { [weak model = itemModel] season in
+                      model?.downloadSeason(season)
                     },
                     itemID: itemModel.mediaItemId,
-                    onRate: { ratingTarget = $0 },
-                    onDownloadEpisode: itemModel.isExternal ? nil : { episode, season in
-                      itemModel.downloadEpisode(episode, in: season)
+                    onRate: { [$ratingTarget] in $ratingTarget.wrappedValue = $0 },
+                    onDownloadEpisode: itemModel.isExternal ? nil : { [weak model = itemModel] episode, season in
+                      model?.downloadEpisode(episode, in: season)
                     },
-                    seasonPosters: { [itemModel] number in
-                      await itemModel.seasonPosters(number)
+                    seasonPosters: { [weak model = itemModel] number in
+                      await model?.seasonPosters(number) ?? []
                     },
-                    myShowsEpisode: { [itemModel] season, episode in
-                      await itemModel.myShowsEpisode(season: season, episode: episode)
+                    myShowsEpisode: { [weak model = itemModel] season, episode in
+                      await model?.myShowsEpisode(season: season, episode: episode)
                     },
-                    soap4meEpisode: { [itemModel] season, episode in
-                      await itemModel.soap4meEpisode(season: season, episode: episode)
+                    soap4meEpisode: { [weak model = itemModel] season, episode in
+                      await model?.soap4meEpisode(season: season, episode: episode)
                     },
                     connectedEpisodes: connectedEpisodes,
-                    playFromSource: { [itemModel] sourceID, season, episode in
+                    playFromSource: { [weak model = itemModel] sourceID, season, episode in
+                      guard let model else { return .failed(String(localized: "VersionPicker_NoAnswer")) }
                       if sourceID == VersionSourceMemory.kinoPub {
-                        guard case .found(let own)? = itemModel.kinoPubCopyEpisode(season: season, episode: episode)
+                        guard case .found(let own)? = model.kinoPubCopyEpisode(season: season, episode: episode)
                         else { return .failed(String(localized: "VersionPicker_NoEpisode")) }
                         return .play(own, .media)
                       }
-                      return await PlaybackSources.of(sourceID).open(season: season, episode: episode, in: itemModel.resolver)
+                      return await PlaybackSources.of(sourceID).open(season: season, episode: episode, in: model.resolver)
                     },
-                    onServerFailure: { playResolved(.serverFailed($0)) },
-                    episodeStills: { [itemModel] season, episode in
-                      await itemModel.episodeStills(season: season, episode: episode)
+                    onServerFailure: { [errorHandler, $serverFailure] in
+                      Self.showServerFailure($0, errorHandler: errorHandler, picker: $serverFailure)
                     },
-                    episodeSiteRatings: { [itemModel] season, episode in
-                      await itemModel.episodeSiteRatings(season: season, episode: episode)
+                    episodeStills: { [weak model = itemModel] season, episode in
+                      await model?.episodeStills(season: season, episode: episode) ?? []
                     },
-                    seasonDetails: { [itemModel] number in
-                      await itemModel.seasonDetails(number)
+                    episodeSiteRatings: { [weak model = itemModel] season, episode in
+                      await model?.episodeSiteRatings(season: season, episode: episode)
+                    },
+                    seasonDetails: { [weak model = itemModel] number in
+                      await model?.seasonDetails(number)
                     },
                     seriesInfo: SeriesInfoPopupContent.Model(
                       title: itemModel.hero.mediaItem.displayTitle,
@@ -1995,15 +2014,15 @@ struct MediaItemView: View {
                                                         metadata: itemModel.hero.externalMetadata,
                                                         connected: connectedSource.map(opening(of:)))),
                     imdbID: itemModel.hero.mediaItem.imdb,
-                    seriesEpisodeScores: { [itemModel] in await itemModel.seriesEpisodeScores() },
-                    seriesServiceScores: { [itemModel] in await itemModel.seriesServiceScores() },
-                    loadSpecials: { [itemModel] in await itemModel.specialEpisodes() },
+                    seriesEpisodeScores: { [weak model = itemModel] in await model?.seriesEpisodeScores() ?? [:] },
+                    seriesServiceScores: { [weak model = itemModel] in await model?.seriesServiceScores() ?? [:] },
+                    loadSpecials: { [weak model = itemModel] in await model?.specialEpisodes() ?? [] },
                     episodeListChrome: episodeListChrome,
-                    onSeasonVisible: { seasonNumber in
-                      itemModel.trackPageTask { await itemModel.ensureSeasonSchedule(seasonNumber) }
+                    onSeasonVisible: { [weak model = itemModel] seasonNumber in
+                      model?.trackPageTask { await $0.ensureSeasonSchedule(seasonNumber) }
                     },
-                    onOfficialSeasonVisible: { seasonNumber in
-                      itemModel.trackPageTask { await itemModel.ensureOfficialSeasonSchedule(seasonNumber) }
+                    onOfficialSeasonVisible: { [weak model = itemModel] seasonNumber in
+                      model?.trackPageTask { await $0.ensureOfficialSeasonSchedule(seasonNumber) }
                     })
   }
 
@@ -2637,13 +2656,19 @@ struct MediaItemView: View {
     return itemModel.kinoPubEpisode(season: numbers.season, episode: numbers.episode)
   }
 
+  /// Another player here can open the file: offers it, else says what went wrong.
+  private static func showServerFailure(_ failure: ServerPlayFailure, errorHandler: ErrorHandler,
+                                        picker: Binding<ServerPlayFailure?>) {
+    if failure.players.isEmpty { errorHandler.setMessage(failure.text) } else { picker.wrappedValue = failure }
+  }
+
   /// A «Где смотреть» card on the page: it spins until its video is ready, a toast when the
   /// source gives nothing. The popup's rows load in place instead (`WhereToWatchSheet`).
   private func playResolved(_ outcome: PlaybackAlternatives.Outcome) {
     switch outcome {
     case .failed(let text): errorHandler.setMessage(text)
     case .serverFailed(let failure):
-      if failure.players.isEmpty { errorHandler.setMessage(failure.text) } else { serverFailure = failure }
+      Self.showServerFailure(failure, errorHandler: errorHandler, picker: $serverFailure)
     case .play(let item, _):
       guard let video = item as? ExternalVideo else {
         navigationState.push(.player(item, token: UUID()))
