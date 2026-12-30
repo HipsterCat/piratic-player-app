@@ -576,6 +576,16 @@ struct PiraticApp: App {
           navigation.libraryRoutes = []
         }
       }
+#if !os(tvOS)
+      // `-PIRATICYouTubeEmbed <video id>`: YouTube's embedded player opens by itself
+      // (`YouTubeEmbedPlayer`), for checking it without a title page or an account.
+      .task {
+        guard let key = UserDefaults.standard.string(forKey: "PIRATICYouTubeEmbed") else { return }
+        try? await Task.sleep(for: .seconds(2))
+        YouTubeEmbedPlayer.open(TrailerRef(site: "YouTube", key: key, type: "Trailer", official: true,
+                                           language: nil, name: "Trailer"), titleName: "")
+      }
+#endif
       // `-PIRATICOpenItem <id>`: open on a title's page, for screenshots of a live
       // detail page without walking there.
       .task(id: authState.userState) {

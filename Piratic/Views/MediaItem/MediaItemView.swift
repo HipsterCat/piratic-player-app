@@ -2980,7 +2980,12 @@ struct MediaItemView: View {
 #if os(tvOS)
     await WatchServiceApp.openYouTube(video)
 #else
-    if let url = video.webURL { openURL(url) }
+    // No stream of ours: YouTube's embedded player, still inside the app.
+    if video.isYouTube {
+      YouTubeEmbedPlayer.open(video, titleName: item.localizedTitle)
+    } else if let url = video.webURL {
+      openURL(url)
+    }
 #endif
   }
 

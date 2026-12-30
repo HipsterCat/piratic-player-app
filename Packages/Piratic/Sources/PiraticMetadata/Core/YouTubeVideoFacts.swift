@@ -11,13 +11,23 @@ public struct YouTubeVideoFacts: Sendable, Hashable {
   public let name: String?
   /// The 16:9 still (1280×720), where the upload has one.
   public let still: URL?
+  /// False where the uploader forbids playing it outside YouTube; nil when YouTube did not say.
+  public let embeddable: Bool?
+  /// YouTube's own age limit: it asks for a sign-in, which a player outside YouTube has not.
+  public let ageRestricted: Bool
 
-  public init(seconds: Double? = nil, published: Date? = nil, name: String? = nil, still: URL? = nil) {
+  public init(seconds: Double? = nil, published: Date? = nil, name: String? = nil, still: URL? = nil,
+              embeddable: Bool? = nil, ageRestricted: Bool = false) {
     self.seconds = seconds
     self.published = published
     self.name = name
     self.still = still
+    self.embeddable = embeddable
+    self.ageRestricted = ageRestricted
   }
+
+  /// Whether YouTube's embedded player may show it at all.
+  public var playsEmbedded: Bool { embeddable != false && !ageRestricted }
 }
 
 /// The worker's word on YouTube videos by id, kept for the session. Ids are asked together,
@@ -102,6 +112,11 @@ public actor YouTubeVideoFactsStore {
     return result
   }
 
+  /// What is already known about a video, without asking anyone.
+  public func known(_ key: String) -> Verdict? {
+    known[key]
+  }
+
   private func ask(_ ids: [String], base: URL) async {
     let answer = await load(ids, base)
     for id in ids { asking[id] = nil }
@@ -146,12 +161,15 @@ struct YouTubeVideosDTO: Decodable {
     let published: String?
     let seconds: Double?
     let still: Still?
+    let embeddable: Bool?
+    let age_restricted: Bool?
 
     var facts: YouTubeVideoFacts {
       YouTubeVideoFacts(seconds: seconds.flatMap { $0 > 0 ? $0 : nil },
                         published: published.flatMap(Self.date),
                         name: name,
-                        still: still?.url.flatMap(URL.init(string:)))
+                        still: still?.url.flatMap(URL.init(string:)),
+                        embeddable: embeddable, ageRestricted: age_restricted ?? false)
     }
 
     /// `2020-08-22T00:10:01Z`, with or without fractions of a second.

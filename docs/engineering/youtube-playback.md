@@ -89,6 +89,26 @@ The stream URL carries the address that resolved it (`/ip/<addr>/` in the manife
    bitrate passes through it. Not recommended; a small VPS (Invidious with `local=true`, or a
    yt-dlp relay) is the honest version of this.
 
+## When our player has no stream: YouTube's embedded player
+
+iPhone, iPad and Mac (Sasha, 2026-12-30, after Telegram's in-chat YouTube player). A press
+whose resolve failed or ran past 10 s, and every press with the flag off, no longer leaves
+for the YouTube app or site: `YouTubeEmbedPlayer` opens the IFrame Player API in a
+`WKWebView` (full screen on iPhone, a form sheet on iPad, a 16:9 window on the Mac). Apple TV
+has no WebKit and still opens the YouTube app.
+
+- A video the worker says cannot be embedded (`embeddable` false) or is age-restricted
+  (`YouTubeVideoFacts.playsEmbedded`) goes to YouTube at once. A video the worker has no word
+  on is tried; the player's `onError` (100, 101, 150, 153…) or 12 s without `onReady` closes it
+  and opens YouTube. It closes itself when the video ends.
+- YouTube's rules (Required Minimum Functionality, read 2026-12-30): nothing may be drawn in
+  front of the player and its controls may not be replaced, so the controls are YouTube's
+  own, chapters on its timeline included. A Telegram-like bar of ours over the player is
+  not allowed. The app names itself by the `Referer`: the page loads with the base address
+  `https://<bundle id>` and passes it as `origin`.
+- Links pressed inside the player (YouTube's logo, the video's name) open outside the app.
+- Same Russia limits as the rest of YouTube.
+
 ## Card UX
 
 - Now: the press turns the card's YouTube button into the glass Play with the system spinner
