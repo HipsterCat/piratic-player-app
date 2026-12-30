@@ -24,6 +24,9 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
   series' own.
 - **prd** — A studio's plate fills the top of the screen, under the bar and the clock. Its name stands
   there until the logo comes, or instead of it.
+- **prd** — A company with no logo is named once, on the plate: no big name under it. «Подписаться»
+  stands under the name on a narrow page; a wide one keeps it at the name's side, which is Claude's
+  choice (Sasha, 2026-12-30).
 - **prd** — A bar menu that only leads elsewhere («Перейти в») is an arrow; with anything to do in it,
   it is «…».
 - **prd** — A person's titles have no common heading: the filters over them carry the numbers (Sasha,
