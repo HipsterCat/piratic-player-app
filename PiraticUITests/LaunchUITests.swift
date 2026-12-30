@@ -229,7 +229,14 @@ final class LaunchUITests: XCTestCase {
     sleep(8)
     try shoot(app, "title-editor-ios-overview")
     place.tap()
-    XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "an empty place asks for no link")
+    // The same menu as the «Add» button's, for this place alone.
+    let link = app.buttons["Ссылка на картинку"]
+    XCTAssertTrue(link.waitForExistence(timeout: 5), "an empty place opens no menu")
+    XCTAssertTrue(app.buttons["Медиатека"].exists)
+    XCTAssertTrue(app.buttons["Выбрать файл…"].exists)
+    try shoot(app, "title-editor-ios-empty-menu")
+    link.tap()
+    XCTAssertTrue(app.alerts["Русский логотип"].waitForExistence(timeout: 5), "the link is asked for another place")
     try shoot(app, "title-editor-ios-link")
     app.terminate()
     app = open("poster")
