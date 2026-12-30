@@ -50,7 +50,11 @@ struct TitleImagesPane: View {
         HStack(spacing: 12) {
           sourceChips
           Spacer(minLength: 0)
-          TitleImageAddMenu(model: model, slots: TitleImageSlot.slots(of: kind))
+          TitleImageAddMenu(model: model, slots: TitleImageSlot.slots(of: kind)) {
+            Label("Add Image", systemImage: "photo.badge.plus")
+          }
+          .fixedSize()
+          .disabled(model.isSaving)
         }
 #if os(iOS) || os(visionOS)
         // Beside the chips on a phone the button keeps only its symbol.
@@ -236,7 +240,7 @@ struct TitleImageOverview: View {
 }
 
 /// A place on the title with what hangs in it, or an empty box. `action`: a press on a picture;
-/// a press on an empty box asks for a link.
+/// a press on an empty box opens the «Add» menu for this very place (Sasha 2026-12-30).
 private struct TitleImageSlotTile: View {
   let model: TitleImagePickerModel
   let slot: TitleImageSlot
@@ -246,24 +250,37 @@ private struct TitleImageSlotTile: View {
 
   var body: some View {
     let state = model.state(of: slot)
-    Button {
-      if state.file != nil { action() } else if case .empty = state { model.askLink(for: slot) }
-    } label: {
-      TitleImageTile(kind: slot.kind, previewURL: state.file?.previewURL(kind: slot.kind, large: isInOverview && slot == .backdrop),
-                     isSelected: false,
-                     heading: isInOverview ? slot.name : slot.heading,
-                     originalURL: state.file.flatMap { URL(string: $0.url) },
-                     languageMark: state.file.map {
-                       model.languageMark(for: $0, kind: slot.kind, language: slot.language.rawValue)
-                     },
-                     placeholder: placeholder(state),
-                     onLink: { model.askLink(for: slot) }) {
-        Text(verbatim: state.caption)
+    Group {
+      if case .empty = state {
+        TitleImageAddMenu(model: model, slots: [slot]) { tile(state) }
+          .menuStyle(.button)
+          .menuIndicator(.hidden)
+      } else {
+        Button {
+          if state.file != nil { action() }
+        } label: {
+          tile(state)
+        }
       }
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("piratic.title-editor.slot.\(slot.id)")
     .accessibilityLabel(Text(verbatim: "\(slot.name), \(state.caption)"))
+  }
+
+  private func tile(_ state: TitleImageSlotState) -> some View {
+    TitleImageTile(kind: slot.kind, previewURL: state.file?.previewURL(kind: slot.kind, large: isInOverview && slot == .backdrop),
+                   isSelected: false,
+                   heading: isInOverview ? slot.name : slot.heading,
+                   originalURL: state.file.flatMap { URL(string: $0.url) },
+                   languageMark: state.file.map {
+                     model.languageMark(for: $0, kind: slot.kind, language: slot.language.rawValue)
+                   },
+                   placeholder: placeholder(state),
+                   // An empty place has it in the menu of a press.
+                   onLink: state.file == nil ? nil : { model.askLink(for: slot) }) {
+      Text(verbatim: state.caption)
+    }
   }
 
   private func placeholder(_ state: TitleImageSlotState) -> TitleImageTilePlaceholder? {
@@ -301,10 +318,11 @@ private struct TitleImageFlow<Tiles: View>: View {
 
 /// One «Add» menu (Sasha 2026-12-13): Photos first on iPhone and iPad, then a file, then a
 /// link. The Mac has no Photos row (its Photo Library picker was of no use there). Which place
-/// the picture goes to is asked after it is read.
-private struct TitleImageAddMenu: View {
+/// the picture goes to is asked after it is read, unless the menu is one place's own.
+private struct TitleImageAddMenu<Title: View>: View {
   let model: TitleImagePickerModel
   let slots: [TitleImageSlot]
+  @ViewBuilder let title: () -> Title
 
   @State private var photoItem: PhotosPickerItem?
   @State private var showsPhotoPicker = false
@@ -326,18 +344,22 @@ private struct TitleImageAddMenu: View {
       } label: {
         Label("Choose File…", systemImage: "folder")
       }
-      Menu {
-        ForEach(slots) { slot in
-          Button { model.askLink(for: slot) } label: { Text(verbatim: slot.name) }
+      if slots.count == 1 {
+        Button { model.askLink(for: slots[0]) } label: {
+          Label("Image Link", systemImage: "link")
         }
-      } label: {
-        Label("Image Link", systemImage: "link")
+      } else {
+        Menu {
+          ForEach(slots) { slot in
+            Button { model.askLink(for: slot) } label: { Text(verbatim: slot.name) }
+          }
+        } label: {
+          Label("Image Link", systemImage: "link")
+        }
       }
     } label: {
-      Label("Add Image", systemImage: "photo.badge.plus")
+      title()
     }
-    .fixedSize()
-    .disabled(model.isSaving)
     // On the button: the iPad popover points at «Добавить», not at the sheet's edge.
     .choiceAlert("Upload For".localized, style: .confirmationDialog,
                  isPresented: Binding(get: { pendingUpload != nil }, set: { if !$0 { pendingUpload = nil } }),
@@ -374,7 +396,11 @@ private struct TitleImageAddMenu: View {
         model.fail(String(localized: "This file is not a picture."))
         return
       }
-      pendingUpload = prepared
+      if slots.count == 1 {
+        await model.upload(prepared, in: slots[0])
+      } else {
+        pendingUpload = prepared
+      }
     } catch {
       model.fail(WorkerAdminErrorText.text(error))
     }
