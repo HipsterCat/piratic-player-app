@@ -3445,10 +3445,8 @@ private struct MacTitlePageToolbar: ViewModifier {
       // it: over the picture the toolbar floats bare.
       .scrollEdgeEffectStyle(.soft, for: .top)
       .scrollEdgeEffectHidden(!past, for: .top)
-      // Bare over the picture, a blur that thins out once the rows are under the toolbar.
       // The system's own background draws a band with a hairline.
-      // Dark with the glass: the page over its blurred picture is, in a light window too.
-      .modifier(MacToolbarBacking(isBare: !past, forcesDark: isGlassDark))
+      .macBareToolbar()
       // Dark glass from the first frame, not only once the rows are under the toolbar
       // (Sasha, 2026-12-26). The window's Back / Forward draw for it by the key; this
       // page's own items read the phase.
