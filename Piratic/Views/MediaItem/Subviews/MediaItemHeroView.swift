@@ -6401,7 +6401,7 @@ private struct HeroPictureTap: View {
 
   /// The picture's whole decode comes from the disk in a few hundredths of a second. The
   /// gallery does not wait longer for one that has to be fetched.
-  private static let patience: Duration = .milliseconds(400)
+  private static let patience: Swift.Duration = .milliseconds(400)
 
   private var picture: (url: URL, space: Namespace.ID)? {
     if let first = candidates.first {
