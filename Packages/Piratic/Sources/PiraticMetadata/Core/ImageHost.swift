@@ -32,6 +32,21 @@ public enum ImageHost {
     return components.url
   }
 
+  /// TMDB's own picture address as ours: `image.tmdb.org/t/p/…` through the worker's `/t/p/…`
+  /// forwarder on the image host. Nil for any other address, or with no worker configured.
+  /// The loader's net for an address that came in a server's answer and was not rebuilt on
+  /// the way (`TMDBImageURL.proxied`): that host is blocked on some networks.
+  public static func ours(_ url: URL) -> URL? { ours(url, base: base, worker: worker) }
+
+  static func ours(_ url: URL, base: URL?, worker: URL?) -> URL? {
+    guard let host = base ?? worker, url.host?.lowercased() == "image.tmdb.org", url.path.hasPrefix("/t/p/"),
+          var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+    components.scheme = host.scheme
+    components.host = host.host
+    components.port = host.port
+    return components.url
+  }
+
   /// `proxyBase` (the worker) for a picture URL, or the image host when one is configured.
   public static func pictures(from proxyBase: URL?) -> URL? {
     guard proxyBase != nil else { return nil }

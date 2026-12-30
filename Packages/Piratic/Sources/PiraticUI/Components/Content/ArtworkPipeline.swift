@@ -1105,16 +1105,29 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   private let direct: @Sendable (URL) -> URL?
   private let imageHost = ImageHostHealth()
 
-  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = { ImageHost.direct($0) }) {
+  /// Our address for one of TMDB's own pictures (`ImageHost.ours`).
+  private let ours: @Sendable (URL) -> URL?
+
+  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = { ImageHost.direct($0) },
+       ours: @escaping @Sendable (URL) -> URL? = { ImageHost.ours($0) }) {
     self.inner = inner
     self.direct = direct
+    self.ours = ours
   }
 
   func loadData(
-    with request: URLRequest,
+    with asked: URLRequest,
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion original: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
+    // No picture is asked from image.tmdb.org itself, whoever built its address. Nuke keeps
+    // it under the address it was asked for.
+    let request: URLRequest = {
+      guard let url = asked.url, let ours = ours(url) else { return asked }
+      var rewritten = asked
+      rewritten.url = ours
+      return rewritten
+    }()
     // No network (a plane): a picture kept with a download answers instead, at any size
     // (`OfflineArtwork`). Only after the load fails, so online the picture is the
     // worker's current one.
