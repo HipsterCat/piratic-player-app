@@ -387,6 +387,12 @@ public final class MyAnimeListSource: MetadataSource, Sendable {
           kind: .aniDB, value: score, votes: aniDB.votes.flatMap { $0 > 0 ? $0 : nil }, url: aniDBPage))
       }
     }
+    // YummyAnime's users, out of 10; the page's address also gives it its row in «Где смотреть».
+    if let yummy = dto.yummyanime, let score = yummy.score, score > 0, score <= 10 {
+      meta.externalRatings.append(ExternalRating(
+        kind: .yummyAnime, value: score, votes: yummy.votes.flatMap { $0 > 0 ? $0 : nil },
+        url: yummy.url.flatMap(URL.init(string:))))
+    }
     let status = dto.statistics?.status
     let stats = MyAnimeListStats(
       rank: dto.rank,
@@ -479,15 +485,25 @@ struct MALAnimeDetailsDTO: Decodable {
   let anilibria: AniLibriaReleaseDTO?
   /// Added by our worker: AniDB's id (Fribb's anime-lists) and its rating, when it has one.
   let anidb: AniDBScoreDTO?
+  /// Added by our worker: YummyAnime's page and its users' score.
+  let yummyanime: YummyAnimeScoreDTO?
 
   enum CodingKeys: String, CodingKey {
-    case id, title, mean, rank, popularity, statistics, anilist, shikimori, anilibria, anidb
+    case id, title, mean, rank, popularity, statistics, anilist, shikimori, anilibria, anidb, yummyanime
     case numScoringUsers = "num_scoring_users"
     case alternativeTitles = "alternative_titles"
     case startDate = "start_date"
     case startSeason = "start_season"
     case mediaType = "media_type"
   }
+}
+
+/// `yummyanime` in the worker's `/v1/ratings/anime` answer.
+struct YummyAnimeScoreDTO: Decodable {
+  let url: String?
+  /// Its users' average, 0…10, and how many voted.
+  let score: Double?
+  let votes: Int?
 }
 
 /// `anilist` in the worker's `/v1/ratings/anime` answer.

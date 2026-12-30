@@ -799,10 +799,7 @@ final class TVPageHeroCell: UICollectionViewCell {
       label.layer.shadowOffset = CGSize(width: 0, height: 2)
     }
     styleForAppearance()
-    logo.layer.shadowColor = UIColor.black.cgColor
-    logo.layer.shadowOpacity = 0.45
-    logo.layer.shadowRadius = 14
-    logo.layer.shadowOffset = CGSize(width: 0, height: 2)
+    TitleLogoShadow.dark.apply(to: logo.layer, darkOpacity: 0.45)
 
     words.axis = .vertical
     words.alignment = .leading
@@ -1161,6 +1158,8 @@ final class TVPageHeroCell: UICollectionViewCell {
     let appears = (image != nil || isText) && (logo.image !== image || titleLabel.isHidden == isText)
     let paint = {
       self.logo.image = image
+      let shadow = image.map { TitleLogoShadow(for: $0) } ?? .dark
+      shadow.apply(to: self.logo.layer, darkOpacity: 0.45)
       self.logo.setHiddenOnce(image == nil)
       self.titleLabel.setHiddenOnce(!isText)
       self.sizeLogo()

@@ -842,6 +842,11 @@ struct ExternalPlayer: Identifiable {
 #endif
   }
 
+  /// The ones that play a stream our player can't (DASH, codecs AVFoundation has none for).
+  @MainActor static var playingAnyStream: [ExternalPlayer] {
+    installed.filter { ["iina", "vlc", "infuse", "mpv"].contains($0.id) }
+  }
+
   func menuAction(_ handler: @escaping () -> Void) -> MediaCardContextAction {
     var action = MediaCardContextAction(id: "open-in-\(id)", title: name,
                                         systemImage: "play.rectangle", handler: handler)
