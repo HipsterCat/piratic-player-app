@@ -4215,6 +4215,27 @@ final class MediaItemModel: PlaybackTitle {
       self.videoProbe = nil
       self.publishTitlePageVideos()
       self.probeTitlePageVideosIfNeeded(generation: generation)
+      self.fillTitlePageVideosLate(generation: generation)
+    }
+  }
+
+  /// The worker's word on YouTube videos came after the cards went up (its first answer can
+  /// take seconds): the cards get their length then, and one YouTube no longer has leaves.
+  private func fillTitlePageVideosLate(generation: Int) {
+    let shown = videoAvailable
+    let candidates = videoCandidates
+    guard shown.contains(where: { $0.isYouTube && $0.seconds == nil }) else { return }
+    trackPageTask { [weak self] in
+      let told = await YouTubeThumbnailProbe.lateWord(on: shown)
+      guard told != shown, let self, generation == self.metadataLoadGeneration,
+            candidates == self.videoCandidates, !Task.isCancelled else { return }
+      // Cards checked meanwhile stay as they are: only the ones asked about change.
+      let byKey = Dictionary(told.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+      let asked = Set(shown.map(\.key))
+      self.videoAvailable = self.videoAvailable.compactMap { video in
+        asked.contains(video.key) ? byKey[video.key] : video
+      }
+      self.publishTitlePageVideos()
     }
   }
 
