@@ -408,6 +408,16 @@ struct TMDBImages: Codable, Sendable {
     return bestByVote(candidates)?.filePath
   }
 
+  /// Every backdrop for looking through: the textless ones first, then the lettered, the
+  /// best-voted first within each.
+  func backdropsForGallery() -> [TMDBImageEntry] {
+    func isLettered(_ entry: TMDBImageEntry) -> Bool { !(entry.iso6391 ?? "").isEmpty }
+    let ranked = backdrops
+      .filter { !($0.filePath ?? "").isEmpty }
+      .sorted { ($0.voteAverage ?? 0) > ($1.voteAverage ?? 0) }
+    return ranked.filter { !isLettered($0) } + ranked.filter(isLettered)
+  }
+
   /// True when TMDB has a clean textless (`iso_639_1 == nil`) backdrop.
   var hasTextlessBackdrop: Bool {
     backdrops.contains { !($0.filePath ?? "").isEmpty && ($0.iso6391 ?? "").isEmpty }
@@ -418,11 +428,14 @@ struct TMDBImageEntry: Codable, Sendable {
   let filePath: String?
   let iso6391: String?
   let voteAverage: Double?
+  /// Width over height.
+  var aspectRatio: Double?
 
   enum CodingKeys: String, CodingKey {
     case filePath = "file_path"
     case iso6391 = "iso_639_1"
     case voteAverage = "vote_average"
+    case aspectRatio = "aspect_ratio"
   }
 }
 

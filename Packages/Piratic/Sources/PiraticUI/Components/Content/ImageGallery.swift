@@ -28,6 +28,8 @@ import LazyPager
 public struct GalleryImage: Identifiable, Hashable, Sendable {
   public let url: URL
   public let previewURL: URL?
+  /// Width over height, where it is known before the picture is.
+  public var aspect: CGFloat?
   var thumbnail: URL { previewURL ?? url }
 
   static func prefetch(_ images: [Self], around current: Int) {
@@ -39,9 +41,10 @@ public struct GalleryImage: Identifiable, Hashable, Sendable {
 
   public var id: URL { url }
 
-  public init(url: URL, previewURL: URL? = nil) {
+  public init(url: URL, previewURL: URL? = nil, aspect: CGFloat? = nil) {
     self.url = url
     self.previewURL = previewURL
+    self.aspect = aspect
   }
 }
 
@@ -85,6 +88,36 @@ public extension View {
     background { MacGallerySource(namespace: namespace, index: index, radius: cornerRadius) }
 #endif
   }
+
+  /// The gallery's first picture stands behind a page's words (the title page's hero):
+  /// the flying copy covers them, so it fades in over the page before it sets off and out
+  /// of it once home, instead of cutting them off. `box` is where the picture is laid out,
+  /// filled and kept at its top, in this view's coordinates; nil for this view's bounds.
+  @ViewBuilder
+  func galleryBackdropSource(in namespace: Namespace.ID?, box: CGRect? = nil) -> some View {
+#if os(iOS)
+    modifier(GalleryBackdropSourceModifier(key: namespace.map { .init(namespace: $0, index: 0) }, box: box))
+#elseif os(visionOS)
+    if let namespace { matchedTransitionSource(id: 0, in: namespace) } else { self }
+#else
+    background {
+      if let namespace {
+        MacGallerySource(namespace: namespace, index: 0, radius: 0, isBehindWords: true)
+      }
+    }
+#endif
+  }
+
+  /// On the picture itself, inside `galleryBackdropSource`: gone while its copy is out.
+  func galleryBackdropAway(in namespace: Namespace.ID?) -> some View {
+#if os(iOS)
+    modifier(GalleryBackdropAwayModifier(key: namespace.map { .init(namespace: $0, index: 0) }))
+#elseif os(macOS)
+    modifier(MacGalleryAwayModifier(key: namespace.map { .init(namespace: $0, index: 0) }))
+#else
+    self
+#endif
+  }
 }
 
 public struct ImageGalleryViewer: View {
@@ -107,6 +140,10 @@ public struct ImageGalleryViewer: View {
   @State private var flyRect: CGRect = .zero
   @State private var flyCorner: CGFloat = 0
   @State private var flyOpacity: Double = 1
+  /// The picture inside `flyRect` against filling it from the middle: a hero crops its
+  /// picture another way (`Source.box`). 1 and zero for a thumbnail and at rest.
+  @State private var flyZoom: CGFloat = 1
+  @State private var flyShift: CGSize = .zero
   /// The black behind the picture.
   @State private var backdrop: Double = 0
   /// The cover on screen, in global coordinates (the thumbnails report theirs so).
@@ -520,6 +557,8 @@ extension ImageGalleryViewer {
   /// Photos' timing: a short spring, no overshoot you could see.
   private static let flightAnimation = Animation.spring(duration: 0.4, bounce: 0.08)
   private static let barsAnimation = Animation.easeInOut(duration: 0.2)
+  /// A page's words going under the picture and coming back (`galleryBackdropSource`).
+  private static let wordsAnimation = Animation.easeOut(duration: 0.12)
 
   /// The pager under its bar, the strip under it.
   var gallery: some View {
@@ -549,6 +588,8 @@ extension ImageGalleryViewer {
     return ZStack {
       if let image {
         GalleryPicture(item: image, mode: .fill)
+          .scaleEffect(flyZoom)
+          .offset(flyShift)
       }
     }
     .frame(width: max(flyRect.width, 1), height: max(flyRect.height, 1))
@@ -563,29 +604,49 @@ extension ImageGalleryViewer {
   }
 
   /// The thumbnail of `position` in the cover's coordinates, when it is on screen.
-  private func source(_ position: Int, in cover: CGRect? = nil) -> (rect: CGRect, cornerRadius: CGFloat)? {
+  private func source(_ position: Int, in cover: CGRect? = nil) -> FlightSource? {
     let cover = cover ?? self.cover
     guard let key = sourceKey(position),
           let source = GalleryZoomRegistry.shared.sources[key] else { return nil }
     let rect = source.frame.offsetBy(dx: -cover.minX, dy: -cover.minY)
     guard rect.width > 1, rect.height > 1,
           rect.intersects(CGRect(origin: .zero, size: cover.size)) else { return nil }
-    return (rect, source.cornerRadius)
+    guard let box = source.box else { return FlightSource(rect: rect, cornerRadius: source.cornerRadius) }
+    // The picture as the hero lays it out, against the flyer's own fill of `rect`.
+    let aspect = pictureSize(position) ?? CGSize(width: 16, height: 9)
+    let drawn = max(box.width / aspect.width, box.height / aspect.height)
+    let filled = max(rect.width / aspect.width, rect.height / aspect.height)
+    return FlightSource(rect: rect, cornerRadius: source.cornerRadius, zoom: drawn / filled,
+                        shift: CGSize(width: box.midX - rect.width / 2,
+                                      height: box.minY + aspect.height * drawn / 2 - rect.height / 2),
+                        isBehindWords: true)
+  }
+
+  private struct FlightSource {
+    let rect: CGRect
+    let cornerRadius: CGFloat
+    var zoom: CGFloat = 1
+    var shift: CGSize = .zero
+    var isBehindWords = false
+  }
+
+  /// The picture's own size, or anything of its proportions.
+  private func pictureSize(_ position: Int) -> CGSize? {
+    guard images.indices.contains(position) else { return nil }
+    let image = images[position]
+    // Full-size decodes only: any other size of the URL is centre-cropped to some
+    // tile's shape (the strip's squares, a card), not the picture's own.
+    let size = (Artwork.cachedImage(for: image.url)
+                ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) })?.size
+    if let size, size.width > 0, size.height > 0 { return size }
+    return image.aspect.map { CGSize(width: $0, height: 1) }
   }
 
   /// Where the pager shows the picture: fitted to the whole screen, as `page` draws it.
   private func restingRect(_ position: Int, in cover: CGRect? = nil) -> CGRect {
     let cover = cover ?? self.cover
     let bounds = CGRect(origin: .zero, size: cover.size)
-    var size: CGSize?
-    if images.indices.contains(position) {
-      let image = images[position]
-      // Full-size decodes only: any other size of the URL is centre-cropped to some
-      // tile's shape (the strip's squares, a card), not the picture's own.
-      size = (Artwork.cachedImage(for: image.url)
-              ?? image.previewURL.flatMap { Artwork.cachedImage(for: $0) })?.size
-    }
-    let aspect = size.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+    let aspect = pictureSize(position)
       ?? source(position, in: cover)?.rect.size
       ?? CGSize(width: 16, height: 9)
     let scale = min(bounds.width / aspect.width, bounds.height / aspect.height)
@@ -599,9 +660,14 @@ extension ImageGalleryViewer {
   func open(in frame: CGRect) {
     cover = frame
     let target = restingRect(index, in: frame)
+    var isBehindWords = false
     if let from = source(index, in: frame) {
       flyRect = from.rect
       flyCorner = from.cornerRadius
+      flyZoom = from.zoom
+      flyShift = from.shift
+      isBehindWords = from.isBehindWords
+      if isBehindWords { flyOpacity = 0 }
     } else {
       // No thumbnail to come out of: grow in where it rests.
       flyRect = target.insetBy(dx: target.width * 0.06, dy: target.height * 0.06)
@@ -611,16 +677,25 @@ extension ImageGalleryViewer {
     // The first frame shows the picture on the thumbnail; the thumbnail goes and the
     // flight starts after it, so the slot is never empty with nothing over it.
     DispatchQueue.main.async {
-      if let key = sourceKey(index) { GalleryZoomRegistry.shared.hidden = key }
-      withAnimation(Self.flightAnimation) {
-        flyRect = target
-        flyCorner = 0
-        flyOpacity = 1
-        backdrop = 1
-      } completion: {
-        guard flight == .opening else { return }
-        land()
-      }
+      guard isBehindWords else { return takeOff(to: target) }
+      // Over the page's words first, in place, then away with it.
+      withAnimation(Self.wordsAnimation) { flyOpacity = 1 } completion: { takeOff(to: target) }
+    }
+  }
+
+  private func takeOff(to target: CGRect) {
+    guard flight == .opening else { return }
+    if let key = sourceKey(index) { GalleryZoomRegistry.shared.hidden = key }
+    withAnimation(Self.flightAnimation) {
+      flyRect = target
+      flyCorner = 0
+      flyZoom = 1
+      flyShift = .zero
+      flyOpacity = 1
+      backdrop = 1
+    } completion: {
+      guard flight == .opening else { return }
+      land()
     }
   }
 
@@ -661,6 +736,8 @@ extension ImageGalleryViewer {
       if let home {
         flyRect = home.rect
         flyCorner = home.cornerRadius
+        flyZoom = home.zoom
+        flyShift = home.shift
       } else {
         flyRect = flyRect.insetBy(dx: flyRect.width * 0.08, dy: flyRect.height * 0.08)
         flyOpacity = 0
@@ -668,8 +745,14 @@ extension ImageGalleryViewer {
       backdrop = 0
     } completion: {
       GalleryZoomRegistry.shared.hidden = nil
-      withTransaction(\.disablesAnimations, true) { dismiss() }
+      guard home?.isBehindWords == true else { return leave() }
+      // On the picture it came from: the page's words come back through it.
+      withAnimation(Self.wordsAnimation) { flyOpacity = 0 } completion: { leave() }
     }
+  }
+
+  private func leave() {
+    withTransaction(\.disablesAnimations, true) { dismiss() }
   }
 
   // MARK: Swipe down
@@ -732,6 +815,8 @@ final class GalleryZoomRegistry {
   struct Source {
     var frame: CGRect
     var cornerRadius: CGFloat
+    /// A hero's picture box in `frame`'s coordinates (`galleryBackdropSource`).
+    var box: CGRect?
   }
 
   /// Global frames, written as the rows scroll: nobody redraws for them.
@@ -750,6 +835,28 @@ private struct GallerySourceModifier: ViewModifier {
       .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
         GalleryZoomRegistry.shared.sources[key] = .init(frame: frame, cornerRadius: cornerRadius)
       }
+  }
+}
+
+private struct GalleryBackdropSourceModifier: ViewModifier {
+  let key: GalleryZoomRegistry.Key?
+  let box: CGRect?
+
+  func body(content: Content) -> some View {
+    content
+      .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+        guard let key else { return }
+        GalleryZoomRegistry.shared.sources[key] = .init(
+          frame: frame, cornerRadius: 0, box: box ?? CGRect(origin: .zero, size: frame.size))
+      }
+  }
+}
+
+private struct GalleryBackdropAwayModifier: ViewModifier {
+  let key: GalleryZoomRegistry.Key?
+
+  func body(content: Content) -> some View {
+    content.opacity(key != nil && GalleryZoomRegistry.shared.hidden == key ? 0 : 1)
   }
 }
 
@@ -916,22 +1023,36 @@ private struct GalleryPicture: View {
   var body: some View {
     ArtworkImage(url: item.url,
                  transaction: Transaction(animation: .easeOut(duration: 0.18))) { phase in
-      if let image = phase.image {
-        image.resizable().aspectRatio(contentMode: mode).transition(.opacity)
-      } else if let cached = Artwork.cachedImage(for: item.url)
-                  ?? Artwork.anyCachedImage(for: item.thumbnail) {
-        Image(uiImage: cached).resizable().aspectRatio(contentMode: mode)
-      } else if let preview = item.previewURL {
-        CachedRemoteImage(url: preview, contentMode: mode) { Color.clear } failure: {
-          Image(systemName: "photo.badge.exclamationmark")
+      ZStack {
+        if let under = underlay(isLoaded: phase.image != nil) {
+          Image(uiImage: under).resizable().aspectRatio(contentMode: mode)
+        } else if phase.image != nil {
+          EmptyView()
+        } else if let preview = item.previewURL {
+          CachedRemoteImage(url: preview, contentMode: mode) { Color.clear } failure: {
+            Image(systemName: "photo.badge.exclamationmark")
+          }
+        } else if phase.error != nil {
+          Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
+        } else {
+          Color.clear
         }
-      } else if phase.error != nil {
-        Image(systemName: "photo.badge.exclamationmark").font(.largeTitle)
-      } else {
-        Color.clear
+        if let image = phase.image {
+          image.resizable().aspectRatio(contentMode: mode).transition(.opacity)
+        }
       }
     }
     .id(item)
+  }
+
+  /// The preview stays under the large picture: fading one out as the other came in let
+  /// the black through, and the picture dimmed for a moment. A tile's crop has another
+  /// shape and would show around it, so that one does go.
+  private func underlay(isLoaded: Bool) -> UIImage? {
+    if isLoaded { return Artwork.cachedImage(for: item.thumbnail) }
+    return Artwork.cachedImage(for: item.url)
+      ?? Artwork.cachedImage(for: item.thumbnail)
+      ?? Artwork.anyCachedImage(for: item.thumbnail)
   }
 }
 #endif
