@@ -19,7 +19,7 @@ struct GridScreenfulTests {
   func skeletonsReachTheBottomInWholeRows(_ size: CGSize, _ captionLines: Int) {
     let screenful = GridScreenful.posters(in: size, typeSize: .large, captionLines: captionLines)
     let metrics = screenful.metrics
-    let row = metrics.cardWidth(in: size.width) * 1.5 + metrics.gutter + (captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * 16 : 0)
+    let row = metrics.cardWidth(in: size.width) * 1.5 + metrics.posterRowSpacing(captionLines: captionLines) + (captionLines > 0 ? Metrics.cardCaptionSpacing + CGFloat(captionLines) * 16 : 0)
     #expect(screenful.skeletonCount % metrics.columns == 0)
     #expect(CGFloat(screenful.rows) * row >= size.height)
     #expect(CGFloat(screenful.rows - 1) * row < size.height)
@@ -62,7 +62,8 @@ struct GridScreenfulTests {
     viewport.report(.zero, typeSize: .large)
     #expect(await viewport.pageSize() == GridScreenful.unmeasuredPage)
     viewport.report(CGSize(width: 740, height: 960), typeSize: .large)
-    #expect(await viewport.pageSize() >= 30)
+    // Four rows with the settings' captions and two gutters between them, and one below.
+    #expect(await viewport.pageSize() >= 25)
     // 7 rows of a list, but never fewer than a dozen.
     #expect(await viewport.pageSize(for: .list) == GridScreenful.smallestPage)
   }

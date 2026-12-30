@@ -285,6 +285,18 @@ public struct ShelfMetrics: Equatable, Sendable {
     return inset + remainder / 2
   }
 
+  /// Between the rows of a poster grid. A cover with words under it stands two gutters
+  /// from the next row: at one, a row's captions sat as close to the covers below as to
+  /// their own, and the rows ran together (Sasha, 2026-12-30). Covers alone keep the one
+  /// gutter, the same both ways. tvOS grids space themselves for the focus lift.
+  public func posterRowSpacing(captionLines: Int) -> CGFloat {
+#if os(tvOS)
+    gutter
+#else
+    captionLines > 0 ? gutter * 2 : gutter
+#endif
+  }
+
   /// Card width implied by this metrics for a given container width.
   public func cardWidth(in containerWidth: CGFloat) -> CGFloat {
     // A pinned width does not divide the leftover among the columns — that is what

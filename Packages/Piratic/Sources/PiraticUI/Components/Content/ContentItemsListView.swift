@@ -161,7 +161,7 @@ public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>:
           .frame(maxWidth: .infinity)
           .padding(.top, 40)
       } else if items.isEmpty, showsSkeleton {
-        LazyVGrid(columns: gridColumns, spacing: metrics.gutter) {
+        LazyVGrid(columns: gridColumns, spacing: metrics.posterRowSpacing(captionLines: Self.captionLines)) {
           ForEach(0..<(screenful?.skeletonCount ?? 0), id: \.self) { _ in
             placeholderCard
           }
@@ -262,7 +262,7 @@ public struct ContentItemsListView<Item: Identifiable & Sendable, Header: View>:
 
   private var gridBody: some View {
     Group {
-      LazyVGrid(columns: gridColumns, spacing: metrics.gutter) {
+      LazyVGrid(columns: gridColumns, spacing: metrics.posterRowSpacing(captionLines: Self.captionLines)) {
         if items.isEmpty, showsSkeleton {
           ForEach(0..<(screenful?.skeletonCount ?? 0), id: \.self) { _ in
             placeholderCard
