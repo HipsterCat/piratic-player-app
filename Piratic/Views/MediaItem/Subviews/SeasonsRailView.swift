@@ -6804,7 +6804,7 @@ struct MediaItemVideosPage: View {
     .navigationTitle(Text("MediaItem_TrailersAndVideos"))
 #endif
 #if os(macOS)
-    .macBareToolbar()
+    .macSolidToolbar()
 #endif
 #if os(iOS) || os(visionOS)
     .navigationBarTitleDisplayMode(.inline)

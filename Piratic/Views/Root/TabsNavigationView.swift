@@ -2486,7 +2486,7 @@ struct InnerSidebarSplit<Column: View, Detail: View>: View {
     HStack(spacing: 0) {
       column()
 #if os(macOS)
-        .macBareToolbar()
+        .macSolidToolbar()
 #endif
         .frame(width: width)
       Divider()
