@@ -7,7 +7,7 @@ import Testing
 /// pages the other way round.
 @Suite(.serialized)
 struct KinopoiskReviewsFallbackTests {
-  private func source(proxy: String, worker: String?, cache: MetadataCache = MetadataCache()) -> KinopoiskProxySource {
+  private func source(proxy: String, worker: String?, cache: MetadataCache = Self.emptyCache()) -> KinopoiskProxySource {
     let configuration = URLSessionConfiguration.ephemeral
     configuration.protocolClasses = [ReviewsHostStub.self]
     ReviewsHostStub.hosts.withLock { $0 = [] }
@@ -23,8 +23,13 @@ struct KinopoiskReviewsFallbackTests {
     ReviewsHostStub.hosts.withLock { $0.map { $0.replacingOccurrences(of: ".reviews.test", with: "") } }
   }
 
-  /// A film id of its own per call: the source keeps first pages on disk.
-  private var filmId: Int { Int.random(in: 1_000_000...999_999_999) }
+  /// Not the default folder: on a Mac that is the viewer's own cache.
+  private static func emptyCache() -> MetadataCache {
+    MetadataCache(directory: FileManager.default.temporaryDirectory
+      .appending(path: "KinopoiskReviewsFallbackTests-\(UUID().uuidString)"))
+  }
+
+  private let filmId = 13_894_392
 
   @Test func theWorkersWholePageIsEnough() async {
     let part = await source(proxy: "empty", worker: "whole").reviewsPart(filmId: filmId)
@@ -47,7 +52,7 @@ struct KinopoiskReviewsFallbackTests {
 
   /// A held "none" of a new film is asked again soon, and the new answer is the one shown.
   @Test func aHeldEmptyAnswerIsAskedAgain() async {
-    let cache = MetadataCache()
+    let cache = Self.emptyCache()
     let film = filmId
     let old = MetadataCache.Entry(storedAt: Date(timeIntervalSinceNow: -20 * 60),
                                   payload: Data(ReviewsHostStub.body(host: "empty").utf8))
