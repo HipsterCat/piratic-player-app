@@ -972,24 +972,22 @@ struct TabsNavigationView: View {
     )
   }
 
-  /// One row shape in and out of Edit: the tick stands in the gutter before the label, where
-  /// a group has its arrow, so nothing moves aside. Every row of the section has one; what
-  /// cannot be hidden (`isOn` nil: the bookmarks) has it dimmed (Sasha, 2026-12-26, 12-30).
+  /// One row shape in and out of Edit, as Music's: the tick comes and goes before the same
+  /// label. Every row of the section has one, so they all move aside alike; what cannot be
+  /// hidden (`isOn` nil: the bookmarks) has it dimmed (Sasha, 2026-12-26, 12-30). Inside the
+  /// row and not in the gutter before it: there the arrows are, and AppKit keeps the clicks.
   private func macSidebarTicked(_ row: some View, title: String, isOn: Binding<Bool>?,
                                 editing: Bool) -> some View {
-    row.overlay(alignment: .leading) {
+    HStack(spacing: 6) {
       if editing {
         Toggle(title, isOn: isOn ?? .constant(true))
           .toggleStyle(.checkbox)
           .labelsHidden()
-          .controlSize(.small)
           .disabled(isOn == nil)
-          .offset(x: -Self.sidebarTickGutter)
       }
+      row
     }
   }
-
-  private static let sidebarTickGutter: CGFloat = 17
 
   /// The page of a place just unticked gives way to Home (`macSidebarShell`).
   private func sidebarPlaceBinding(_ place: SidebarPlace) -> Binding<Bool> {
