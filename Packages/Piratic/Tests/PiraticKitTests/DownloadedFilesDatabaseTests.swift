@@ -96,4 +96,18 @@ class DownloadedFilesDatabaseTests: XCTestCase {
     XCTAssertTrue(fileSaverMock.didRemoveFileCalled)
     XCTAssertEqual(fileSaverMock.removedFileURL, removed.localFileURL)
   }
+
+  /// A test copy beside the viewer's app reads its list and changes nothing.
+  func testAReadOnlyListIsNeverWrittenNorItsFilesDeleted() {
+    let kept = makeFileInfo("kept.txt")
+    database.save(fileInfo: kept)
+    let copy = DownloadedFilesDatabase<TestMeta>(fileSaver: fileSaverMock, isReadOnly: true)
+
+    copy.save(fileInfo: makeFileInfo("new.txt"))
+    copy.writeData([])
+    copy.remove(fileInfo: kept)
+
+    XCTAssertEqual(copy.readData(), [kept])
+    XCTAssertFalse(fileSaverMock.didRemoveFileCalled)
+  }
 }

@@ -302,7 +302,7 @@ final class DownloadsCenter: ObservableObject {
   /// (`DownloadsCleanup.cancelWatchedUnfinished`).
   private(set) var startedWatched: Set<String> {
     didSet {
-      guard startedWatched != oldValue else { return }
+      guard startedWatched != oldValue, !DownloadsReadOnly.isOn else { return }
       UserDefaults.standard.set(Array(startedWatched), forKey: Self.startedWatchedKey)
     }
   }
@@ -313,7 +313,7 @@ final class DownloadsCenter: ObservableObject {
   /// download is gone.
   private var reservations: [String: Reservation] {
     didSet {
-      if let data = try? JSONEncoder().encode(reservations) {
+      if !DownloadsReadOnly.isOn, let data = try? JSONEncoder().encode(reservations) {
         UserDefaults.standard.set(data, forKey: Self.reservationsKey)
       }
     }
@@ -364,7 +364,10 @@ final class DownloadsCenter: ObservableObject {
   /// Downloads waiting for a free slot (Simultaneous Downloads off, or the limit reached),
   /// in the order they wait.
   private var queued: [String] {
-    didSet { UserDefaults.standard.set(queued, forKey: Self.queuedKey) }
+    didSet {
+      guard !DownloadsReadOnly.isOn else { return }
+      UserDefaults.standard.set(queued, forKey: Self.queuedKey)
+    }
   }
 
   private let downloadManager: DownloadManager<DownloadMeta>
@@ -558,7 +561,7 @@ final class DownloadsCenter: ObservableObject {
   private var failed: [FailedDownload] = UserDefaults.standard.data(forKey: DownloadsCenter.failedKey)
     .flatMap { try? JSONDecoder().decode([FailedDownload].self, from: $0) } ?? [] {
     didSet {
-      guard failed != oldValue else { return }
+      guard failed != oldValue, !DownloadsReadOnly.isOn else { return }
       UserDefaults.standard.set(try? JSONEncoder().encode(failed), forKey: Self.failedKey)
     }
   }
@@ -578,6 +581,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// A download known by its meta alone, from its source with fresh links.
   func startAgain(_ meta: DownloadMeta) {
+    guard !DownloadsReadOnly.isOn else { return }
     let key = HLSDownloadKey.make(for: meta)
     guard starting[key] == nil else { return }
     if meta.source != nil {
@@ -625,7 +629,7 @@ final class DownloadsCenter: ObservableObject {
   @discardableResult
   func start(meta: DownloadMeta, file: FileInfo, estimatedBytes: Int64 = 0,
              origin: DownloadOrigin = .manual) -> Task<Void, Never> {
-    guard FeatureFlags.downloadsEnabled else { return Task {} }
+    guard FeatureFlags.downloadsEnabled, !DownloadsReadOnly.isOn else { return Task {} }
     let key = HLSDownloadKey.make(for: meta)
     // Already on its way (another button, Automatic Downloads, a notification's action):
     // one copy per playable.
@@ -710,7 +714,7 @@ final class DownloadsCenter: ObservableObject {
   private var waitingSources: [WaitingSource] = UserDefaults.standard.data(forKey: DownloadsCenter.waitingSourcesKey)
     .flatMap { try? JSONDecoder().decode([WaitingSource].self, from: $0) } ?? [] {
     didSet {
-      guard waitingSources != oldValue else { return }
+      guard waitingSources != oldValue, !DownloadsReadOnly.isOn else { return }
       UserDefaults.standard.set(try? JSONEncoder().encode(waitingSources), forKey: Self.waitingSourcesKey)
     }
   }
@@ -720,7 +724,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// Lines up downloads of `meta.source`, whatever of them is not here or on its way yet.
   func start(fromSource metas: [DownloadMeta]) {
-    guard FeatureFlags.downloadsEnabled else { return }
+    guard FeatureFlags.downloadsEnabled, !DownloadsReadOnly.isOn else { return }
     for meta in metas where meta.source != nil {
       let key = HLSDownloadKey.make(for: meta)
       guard !isLiveOrStarting(key: key), !downloaded.contains(where: { HLSDownloadKey.make(for: $0.meta) == key }) else { continue }
@@ -756,6 +760,7 @@ final class DownloadsCenter: ObservableObject {
   }
 
   private func startWaitingSources() {
+    guard !DownloadsReadOnly.isOn else { return }
     while runningNow < runLimit, let index = waitingSources.firstIndex(where: { !$0.isPaused }) {
       let next = waitingSources.remove(at: index)
       starting[next.key] = next.meta
@@ -914,6 +919,7 @@ final class DownloadsCenter: ObservableObject {
 
   /// Stops a download and throws away what it fetched.
   func cancel(_ activity: DownloadActivity, byUser: Bool = true) {
+    guard !DownloadsReadOnly.isOn else { return }
     if byUser { AutomaticDownloadExclusions.shared.set(DownloadsLibrary.key(activity.meta), excluded: true) }
     queued.removeAll { $0 == activity.id }
     AutoContinueDownloads.forget(activity.meta)
@@ -1048,6 +1054,7 @@ final class DownloadsCenter: ObservableObject {
   }
 
   private func remove(_ title: DownloadedTitle, byUser: Bool = true) {
+    guard !DownloadsReadOnly.isOn else { return }
     if byUser { AutomaticDownloadExclusions.shared.set(DownloadsLibrary.key(title.meta), excluded: true) }
     // Gone, so no longer Automatic Downloads': the same episode downloaded again by
     // hand is the viewer's, not swept once watched.

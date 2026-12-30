@@ -287,6 +287,8 @@ xcodebuild -scheme Piratic -destination 'platform=tvOS Simulator,name=Apple TV' 
 - **Shared debug session:** DEBUG builds mirror the session to `~/.kinopub-dev-session.json`
   (`DevSessionMirror`) so reinstalls need no new code — the account has five device slots. Release
   keeps `Piratic.entitlements`; only Debug gets the sandbox exception.
+- **A Mac test copy beside Sasha's app always gets `-PIRATICBackgroundCopy YES`:** it shares his
+  downloads, settings and iCloud, and with the flag only reads the downloads (`DownloadsReadOnly`).
 - **Fixtures, not the live account, for UI tests:** `-PIRATICDetailFixture film`,
   `-PIRATICLibraryFixture YES`, `-PIRATICTVChannelsFixture YES`, `-PIRATICFixtureInTabs YES`. A
   live UI run can rotate the token and kill the dev session. Run tvOS checks on both simulator
