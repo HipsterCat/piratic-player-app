@@ -198,7 +198,8 @@ final class HomeHeroTrailer: HeroVideoSource {
     if playing != shown { playing = shown }
     let isReloading = loadedID != nil && loadedID == wantedID && model.isReloading
     if self.isReloading != isReloading { self.isReloading = isReloading }
-    let isShowing = shown != nil && model.isShowing
+    // Taken back live from the title's page: the buttons do not wait for this layer's frame.
+    let isShowing = shown != nil && (model.isShowing || model.arrivedShowing)
     if self.isShowing != isShowing { self.isShowing = isShowing }
     // A trailer that came in after the patience ran out still keeps the banner on it
     // until it ends, rather than being cut off at the next turn.
