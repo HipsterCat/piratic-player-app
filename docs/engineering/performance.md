@@ -287,18 +287,40 @@ second launch on the same day should show neither `image` nor `check` for pictur
 
 Mac only. Launch a **Release** build with
 
+### How to re-measure in five minutes
+
 ```bash
-open -g -n <DerivedData>/Build/Products/Release/<App>.app --args \
-  -PIRATICPerfScroll home -NSAppSleepDisabled YES      # or collections[:<sidebar group>]
-log show --last 3m --predicate 'processID == <pid> AND eventMessage CONTAINS "perf scroll"' --style compact
+xcodebuild -project Piratic.xcodeproj -scheme Piratic -configuration Release \
+  -destination 'platform=macOS,arch=arm64' -derivedDataPath /tmp/piratic-perf build
+open -n -g /tmp/piratic-perf/Build/Products/Release/Piratic.app --args \
+  -PIRATICBackgroundCopy YES -PIRATICPerfScroll home -NSAppSleepDisabled YES   # or collections[:<sidebar group>]
+# a minute later
+/usr/bin/log show --last 2m --style compact --predicate 'eventMessage CONTAINS "perf scroll"'
 ```
 
+Then quit that copy. Two launches each of main and of the change, in turns, with no build running
+and the pointer left where it is. The first round builds everything for the first time; compare it
+apart from rounds 2 and 3. To compare with today:
+
+| 2026-12-31, M5 Max, 120 Hz, signed out, three launches | Dropped of 299 | Worst frame |
+|---|---|---|
+| Down, round 1 | 15–17 | 35–40 ms |
+| Down, rounds 2–3 | 4–6 | 32–41 ms, at 204 pt |
+| Up, every round | 12–15 | 69–74 ms, at 196 pt |
+
+The places are from the last launch, the only one that logged them. Both are where the banner leaves
+and returns: it is built again there (see 2026-12-11 below). The shelves below it are the table of 2026-12-31 further down.
+
 The window goes to the screen's corner behind other windows, the page settles 10 s, then
-three rounds of: glide down 2400 pt, back up, pointer sweep, 2.5 s each on the window's
-display link. Each phase logs frames seen, dropped, the worst frame, and main-thread stalls
-over 50 ms (`MainThreadStallMeter`). What's New never shows in a perf run. For a profile,
+three rounds of: glide down 2400 pt, back up, pointer sweep, about 2.5 s each on the window's
+display link. Each phase logs frames seen, dropped, the worst frame and where the page stood, and
+main-thread stalls over 50 ms (`MainThreadStallMeter`). What's New never shows in a perf run. For a profile,
 `/usr/bin/sample <pid> 14` during the run is enough (no ktrace). Runs vary ±30 % when the
 Mac is busy: compare several phases, not one.
+
+Until 2026-12-31 it moved the page itself (`clip.scroll(to:)`) instead of sending a trackpad's
+events. SwiftUI does not build ahead for a page moved that way, so it reported 40–70 ms frames
+that a person never sees. The numbers below from before that day are comparable with each other only.
 
 Measured 2026-12-11 (dropped of ~300 frames per phase, 120 Hz):
 - «Подборки» fanned cards: 137–160 → 30–90. A LazyVGrid per group nested in a LazyVStack
@@ -352,36 +374,42 @@ of a pass, down / up, against main of that morning):
 | Window, pointer | Before | After |
 |---|---|---|
 | 1200×760, away | 16 / 25 ms | 9 / 10 ms |
-| 1200×760, on a card | 19 / 28 ms | 17–18 / 15–16 ms |
+| 1200×760, on a card | 19 / 28 ms | 8 / 8 ms (once 16) |
 | 2560×1440, away | 21 / 26–27 ms | 9 / 15–16 ms |
-| 2560×1440, on a card | 22 / 34 ms | 13 / 19 ms |
+| 2560×1440, on a card | 22 / 34 ms | 13–16 / 16 ms |
 
 - SwiftUI builds the next row of a lazy stack ahead of sight, about 4 ms at a time in what is
   left of a frame. `onGeometryChange` does not run until the row shows, so **a row that lays
   itself out for a guessed width is laid out twice**, the second time in the frame that shows
   it. A shelf now gets the page's width from `MediaRowsView` (`\.pageWidth`), and does not write
   a measured width equal to it. Instructions per shelf −60 % going down, −73 % going up.
-- With the pointer on a card the 15–18 ms frame that is left comes from **any** SwiftUI
-  animation running while the next shelf is built ahead: SwiftUI then builds it without a
-  pause, in one frame. The card's shade (0.15 s) and the shelf's arrows (0.2 s) both fade as a
-  shelf comes under the pointer. Two runs each, down / up: both fades on 17–18 / 17 ms, shade
-  off 17 / 15–16, arrows off 17–18 / 16–17, both off 8 / 10–11. The fades stay.
-- No help there: the same fades applied to the shade and the arrows alone (17 / 17 ms), a
-  shorter fade, a plain colour for the arrows' plate, arrows not shown while the page scrolls.
-- The card's shade fading is also most of what a pointer on a card costs per step: 20–22
-  million instructions, 14 without it, 6.5 with the pointer away.
+- **Any** SwiftUI animation running while the next shelf is built ahead makes SwiftUI build it
+  without a pause, in one frame. A card's shade (0.15 s) and a shelf's arrows (0.2 s) both fade as
+  a shelf comes under the pointer, which cost a 15–28 ms frame a shelf; either alone still did. On
+  the Mac both now fade by Core Animation (`LayerFade`, `ShadeLayer`), with the same curve, length
+  and look. Missed frames a pass 8–21 → 0–2 (2560×1440: 3–20 → 1–4), instructions per step
+  22 → 16–17 million (2560×1440: 25–32 → 24–26). So a new fade that
+  answers the pointer over a shelf belongs there too.
+- No help there: the same fades applied to the shade and the arrows alone, a shorter fade, a plain
+  colour for the arrows' plate, arrows not shown while the page scrolls.
 - The paging arrows are made only while they show: −2 % per step.
 - Tried and dropped: the same width for a title page's related shelves (no difference, the
   page margins already give it there).
 - Hover follows the person's real pointer. A copy in the background has to be told
   (`mouseEntered` / `mouseMoved` to its tracking areas), or a run "with the pointer on a card"
-  measures nothing.
+  measures nothing. SwiftUI also ignores hover while macOS hides the pointer, as it does while
+  the person types: check that the card is lit before believing such a run.
 - Home's rows of services, channels, studios and people (`HomeFeedShelf`) guessed 390 pt. With
   `\.pageWidth`, every other row a services row: 12 / 12–14 ms → 9–10 / 7 ms, instructions per
   row −25 %. Grids and the other pages measure once, as they open, not per row.
 - Banner, 1200×760, pointer away: one 16 ms frame a pass as it leaves or returns, the same with
-  a video playing. Open sidebar: up to 10 ms. A new page of the feed: one 33 ms frame as its
-  rows arrive. The banner had 25–29 ms frames on 18 and 30 December, the feed the same 33.
+  a video playing. Open sidebar: up to 10 ms. The banner had 25–29 ms frames on 18 and 30 December.
+- A new page of the feed was one 24–37 ms frame. It was asked for once the foot was in sight, so
+  its first shelf had to be built and shown at once. The Mac now asks a screen ahead
+  (`onScrollGeometryChange` in `MediaRowsView`) and the shelves are built in idle time: no such frame.
+- Guarded without a clock: `ShelfBuiltAheadTests` counts how often a shelf makes its cards, and
+  `HomeFeedShelfWidthTests` compares the height of a services row built ahead. Both fail when a
+  shelf goes back to a guessed width.
 - Drawn by the processor: only `CGDrawingLayer`, the texts (scores, votes, titles, headers).
   3 ms for a whole pass of 240 steps, 14–15 ms with the pointer on a card; Debug the same.
 
