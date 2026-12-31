@@ -926,7 +926,7 @@ struct MainView: View {
       header: sourceConnectHeader,
       capsules: capsuleRow,
       placesProvider: { row in
-        AnyView(HomeFeedShelf(row: row, feed: catalog.feed))
+        AnyView(HomeFeedShelf(row: row, places: catalog.feed?.places[row.id]))
       }
     )
 #if os(iOS) || os(visionOS)

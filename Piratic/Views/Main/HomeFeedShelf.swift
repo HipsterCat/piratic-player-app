@@ -145,7 +145,7 @@ enum HomeFeedTV {
 /// One such row under the shelves' own header.
 struct HomeFeedShelf: View {
   let row: MediaRow
-  let feed: HomeFeed?
+  let places: HomeFeed.Places?
 
 #if os(tvOS)
   var body: some View { EmptyView() } // `HomeFeedTV`
@@ -163,7 +163,7 @@ struct HomeFeedShelf: View {
     VStack(alignment: .leading, spacing: Metrics.sectionHeaderSpacing) {
       header
         .pageMarginPadding(fallback: metrics.inset)
-      switch feed?.places[row.id] {
+      switch places {
       case .services(let services):
         BlockRail(inset: metrics.inset, spacing: metrics.gutter, snapLimit: .never,
                   artworkHeight: CollectionTileArt.height(width: cardWidth)) {
