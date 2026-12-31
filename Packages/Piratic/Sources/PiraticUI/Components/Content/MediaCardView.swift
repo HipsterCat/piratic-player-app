@@ -1502,14 +1502,10 @@ public struct MediaCardView: View {
       }
 
       // Top-trailing chips (4K + bookmark). Editorial +N on landscape is a caption label.
-      // Neither these nor a poster's marks are built while there is nothing to show: a shelf
-      // coming into view builds eight cards in one frame.
-      if showsArtworkTopTrailing {
-        artworkTopTrailing
-          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-      }
+      artworkTopTrailing
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 
-      if !card.usesStillChrome, showsPosterMarks {
+      if !card.usesStillChrome {
         posterOverlays
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
@@ -1618,10 +1614,6 @@ public struct MediaCardView: View {
     RoundedRectangle(cornerRadius: Metrics.cardCornerRadius, style: .continuous)
   }
 
-  private var showsPosterMarks: Bool {
-    (showsArtworkRatingBadge && activeRating != nil) || (card.isWatched && watchedStyle.showsCheckmark)
-  }
-
   @ViewBuilder
   private var posterOverlays: some View {
     ZStack(alignment: .topLeading) {
@@ -1693,16 +1685,6 @@ public struct MediaCardView: View {
     }
 #endif
     return "\(count)"
-  }
-
-  /// Whether `artworkTopTrailing` has anything in it.
-  private var showsArtworkTopTrailing: Bool {
-#if !os(tvOS)
-    if card.release != nil { return true }
-#endif
-    // Kept through a hover, which hides the count: the pointer may move onto it.
-    return showsUnwatchedOnArtwork || (editorialPlacement == .onArtwork && unwatchedEpisodeCount != nil)
-      || (capabilityPlacement == .onArtwork && !capabilityChips.isEmpty) || showsBookmarkOnArtwork
   }
 
   /// Capability chips + optional unwatched count + bookmark (bookmark is rightmost).
