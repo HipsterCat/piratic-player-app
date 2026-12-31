@@ -56,7 +56,7 @@ public final class OMDbSource: MetadataSource, Sendable {
     // The key stays out of the log.
     let shownURL = url.absoluteString.replacingOccurrences(of: key, with: "•••")
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "omdb/title/\(imdb)", ttl: Self.ttl) { [client] in
+    let entry = await cache.deduped(key: "omdb/title/\(imdb)", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         let data = try await client.getData(url: url, headers: [:])
         // "Movie not found!" comes back as 200 with Response "False": a miss worth keeping.

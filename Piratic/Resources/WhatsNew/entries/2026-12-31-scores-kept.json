@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-31",
+  "kind": "fixed",
+  "ru": ["Оценка больше не пропадает, когда её источник временно не отвечает"],
+  "en": ["A score no longer disappears when its source does not respond for a while"]
+}

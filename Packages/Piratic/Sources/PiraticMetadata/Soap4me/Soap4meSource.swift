@@ -55,7 +55,7 @@ public final class Soap4meSource: MetadataSource, Sendable {
     let start = ContinuousClock().now
     let key = "soap4me/\(identity.kinopubId)/\(identity.imdb ?? "")/\(identity.kinopoisk ?? 0)"
     let isMiss = await cache.entry(for: key, ttl: Self.ttl)?.isNegative == true
-    let entry = await cache.deduped(key: key, ttl: isMiss ? Self.missTTL : Self.ttl) { [client] in
+    let entry = await cache.deduped(key: key, ttl: isMiss ? Self.missTTL : Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

@@ -61,6 +61,21 @@ final class MetadataCacheStaleTests: XCTestCase {
     XCTAssertEqual(served.map { String(decoding: $0.payload, as: UTF8.self) }, "new")
   }
 
+  // Sasha, 2026-12-31: a score is kept for good, its TTL only says when to ask again.
+  func testASilentSourceLeavesTheLastKnownAnswer() async {
+    let cache = temporaryCache()
+    let year = Date(timeIntervalSinceNow: -365 * 24 * 3600)
+    await cache.store(MetadataCache.Entry(storedAt: year, payload: Data("old".utf8)), for: "k")
+    await cache.store(MetadataCache.Entry(storedAt: year, payload: Data(), isNegative: true), for: "miss")
+
+    let kept = await cache.deduped(key: "k", ttl: 60) { nil }
+    XCTAssertEqual(kept.map { String(decoding: $0.payload, as: UTF8.self) }, "old")
+    let miss = await cache.deduped(key: "miss", ttl: 60) { nil }
+    XCTAssertNil(miss)
+    let unknown = await cache.deduped(key: "new", ttl: 60) { nil }
+    XCTAssertNil(unknown)
+  }
+
   // Skip times (Sasha 2026-12-21): an empty answer kept from before a new episode's credits
   // were timed must not win over the fresh one that comes in time.
   func testStaleBudgetPrefersAFreshAnswerThatComesInTime() async {
