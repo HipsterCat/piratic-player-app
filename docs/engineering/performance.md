@@ -404,9 +404,12 @@ of a pass, down / up, against main of that morning):
   row −25 %. Grids and the other pages measure once, as they open, not per row.
 - Banner, 1200×760, pointer away: one 16 ms frame a pass as it leaves or returns, the same with
   a video playing. Open sidebar: up to 10 ms. The banner had 25–29 ms frames on 18 and 30 December.
-- A new page of the feed was one 24–37 ms frame. It was asked for once the foot was in sight, so
-  its first shelf had to be built and shown at once. The Mac now asks a screen ahead
-  (`onScrollGeometryChange` in `MediaRowsView`) and the shelves are built in idle time: no such frame.
+- A page that asks for more shelves only once its foot is in sight builds and shows the first of
+  them in one frame, 24–28 ms. Home does not: since 26 December it asks as one of its last three
+  shelves appears (`HomeCatalog.rowAppeared`), and the new ones come in at 16 ms at most. Kinds'
+  and services' pages still ask by the foot; asking there by the last shelves too would load
+  three more as each opens. Asking by the distance to the foot was tried and taken out: no frame
+  changed on Home, and it went on asking after Home had left the screen.
 - Guarded without a clock: `ShelfBuiltAheadTests` counts how often a shelf makes its cards, and
   `HomeFeedShelfWidthTests` compares the height of a services row built ahead. Both fail when a
   shelf goes back to a guessed width.
