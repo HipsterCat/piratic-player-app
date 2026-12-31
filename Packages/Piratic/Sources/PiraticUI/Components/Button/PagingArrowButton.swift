@@ -21,7 +21,6 @@ public struct PagingArrowButton: View {
 
   let direction: Direction
   let label: String
-  let isShown: Bool
   let isCompact: Bool
   let action: () -> Void
 
@@ -29,18 +28,16 @@ public struct PagingArrowButton: View {
 
   @State private var isHovered = false
 
-  public init(_ direction: Direction, label: String, isShown: Bool, isCompact: Bool = false,
+  public init(_ direction: Direction, label: String, isCompact: Bool = false,
               action: @escaping () -> Void) {
     self.direction = direction
     self.label = label
-    self.isShown = isShown
     self.isCompact = isCompact
     self.action = action
   }
 
   public var body: some View {
-    let visible = isShown
-    return Button(action: action) {
+    Button(action: action) {
       Image(systemName: direction == .backward ? "chevron.compact.left" : "chevron.compact.right")
         .font(.system(size: isCompact ? PagingArrowMetrics.compactGlyph : PagingArrowMetrics.glyph, weight: .regular))
     }
@@ -48,10 +45,6 @@ public struct PagingArrowButton: View {
     .frame(width: size.width, height: size.height)
     .contentShape(Rectangle())
     .onHover { isHovered = $0 }
-    .opacity(visible ? 1 : 0)
-    .allowsHitTesting(visible)
-    .accessibilityHidden(!visible)
-    .animation(.easeInOut(duration: 0.2), value: visible)
     // No tooltip: the arrow says what it does, and screen readers get the label.
     .accessibilityLabel(Text(label))
     // A dark plate over pictures in either appearance, as the Apple TV app has it.
@@ -240,14 +233,23 @@ private struct HorizontalPagingArrows: ViewModifier {
     }
   }
 
+  /// Made only while they show: every rail carried two hidden buttons, plates and all.
   private var arrowRow: some View {
     HStack(spacing: 0) {
-      PagingArrowButton(.backward, label: MediaActionCopy.localized("Rail.PreviousPage"),
-                        isShown: isHovered && edges.back, isCompact: compact) { turn(-1) }
+      if isHovered && edges.back {
+        PagingArrowButton(.backward, label: MediaActionCopy.localized("Rail.PreviousPage"),
+                          isCompact: compact) { turn(-1) }
+          .transition(.opacity)
+      }
       Spacer(minLength: 0)
-      PagingArrowButton(.forward, label: MediaActionCopy.localized("Rail.NextPage"),
-                        isShown: isHovered && edges.forward, isCompact: compact) { turn(1) }
+      if isHovered && edges.forward {
+        PagingArrowButton(.forward, label: MediaActionCopy.localized("Rail.NextPage"),
+                          isCompact: compact) { turn(1) }
+          .transition(.opacity)
+      }
     }
+    .animation(.easeInOut(duration: 0.2), value: isHovered)
+    .animation(.easeInOut(duration: 0.2), value: edges)
     .padding(.leading, PagingArrowMetrics.edgeInset + (pageMargins?.coveredLeading ?? 0))
     .padding(.trailing, PagingArrowMetrics.edgeInset + (pageMargins?.coveredTrailing ?? 0))
   }
