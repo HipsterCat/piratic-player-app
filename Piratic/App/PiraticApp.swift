@@ -1011,8 +1011,8 @@ enum PerfCloud {
 }
 
 #if os(macOS)
-/// `-PIRATICPerfScroll home|collections[:<group>]`: the page's own scroll view glides down
-/// and back up at a steady speed (as a trackpad flick does), then the pointer sweeps over
+/// `-PIRATICPerfScroll home|collections[:<group>]`: the page glides down and back up at a
+/// steady speed by a trackpad's own scroll events, 8 pt a frame, then the pointer sweeps over
 /// the cards on screen, and each phase logs the frames the display link saw dropped and
 /// the main thread's stalls. Driven from inside the app, behind the person's windows: no
 /// focus taken, their pointer untouched, no Instruments recording (whose ktrace files fill
@@ -1118,16 +1118,18 @@ enum PerfScroll {
   @MainActor
   final class FrameDriver: NSObject {
     static let duration: Double = 2.5
+    private static let pointsPerStep: CGFloat = 8
     private let window: NSWindow
     private let scrollView: NSScrollView
     private let phase: Phase
     private var link: CADisplayLink?
     private var started: CFTimeInterval?
     private var last: CFTimeInterval?
-    private var startY: CGFloat = 0
+    private var steps = 0
     private var frames = 0
     private var dropped = 0
     private var worst: Double = 0
+    private var worstY: CGFloat = 0
     private var done: CheckedContinuation<String, Never>?
 
     init(window: NSWindow, scrollView: NSScrollView, phase: Phase) {
@@ -1137,13 +1139,28 @@ enum PerfScroll {
     }
 
     func run() async -> String {
-      startY = scrollView.contentView.bounds.origin.y
-      return await withCheckedContinuation { continuation in
+      await withCheckedContinuation { continuation in
         done = continuation
         let link = window.contentView?.displayLink(target: self, selector: #selector(tick(_:)))
         self.link = link
         link?.add(to: .main, forMode: .common)
       }
+    }
+
+    /// A trackpad's event, handed to the page alone. Moving the clip view instead hid that
+    /// SwiftUI builds the next shelves ahead while a person scrolls: every shelf then cost one
+    /// 40–70 ms frame, where a trackpad sees 16 (measured 2026-12-31).
+    private func scroll(by points: CGFloat, phase: CGScrollPhase) {
+      guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                wheel1: phase == .changed ? Int32(points) : 0, wheel2: 0, wheel3: 0) else { return }
+      let page = scrollView.bounds
+      let middle = window.convertPoint(toScreen: scrollView.convert(NSPoint(x: page.midX, y: page.midY), to: nil))
+      event.location = CGPoint(x: middle.x, y: (NSScreen.screens.first?.frame.height ?? 0) - middle.y)
+      event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+      event.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+      event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window.windowNumber))
+      event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window.windowNumber))
+      if let event = NSEvent(cgEvent: event) { scrollView.scrollWheel(with: event) }
     }
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -1154,19 +1171,23 @@ enum PerfScroll {
         frames += 1
         let late = Int((gap / interval).rounded()) - 1
         if late > 0 { dropped += late }
-        worst = max(worst, gap * 1000)
+        if gap * 1000 > worst {
+          worst = gap * 1000
+          worstY = scrollView.contentView.bounds.origin.y
+        }
       }
       last = now
       let start = started ?? now
       started = start
-      let progress = min(1, (now - start) / Self.duration)
+      var progress = min(1, (now - start) / Self.duration)
       switch phase {
       case .glide(let distance):
-        let clip = scrollView.contentView
-        let maxY = max(0, (scrollView.documentView?.frame.height ?? 0) - clip.bounds.height)
-        let y = min(maxY, max(0, startY + distance * progress))
-        clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: y))
-        scrollView.reflectScrolledClipView(clip)
+        steps += 1
+        let count = Int(abs(distance) / Self.pointsPerStep)
+        scroll(by: distance < 0 ? Self.pointsPerStep : -Self.pointsPerStep,
+               phase: steps == 1 ? .began : steps < count ? .changed : .ended)
+        // By steps, not by time: the same work however busy the Mac is.
+        progress = steps < count ? 0 : 1
       case .sweep:
         // Three passes left to right across the visible part of the page, top to bottom.
         let visible = scrollView.convert(scrollView.contentView.frame, to: nil)
@@ -1187,8 +1208,8 @@ enum PerfScroll {
       guard progress >= 1 else { return }
       link.invalidate()
       self.link = nil
-      done?.resume(returning: String(format: "frames %d, dropped %d, worst %.0f ms",
-                                     frames, dropped, worst))
+      done?.resume(returning: String(format: "frames %d, dropped %d, worst %.0f ms at %.0f pt",
+                                     frames, dropped, worst, worstY))
       done = nil
     }
   }
