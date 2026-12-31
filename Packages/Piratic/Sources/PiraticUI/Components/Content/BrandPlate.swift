@@ -78,16 +78,33 @@ struct BrandPlateView: View {
 }
 
 /// The pointer's (and the keyboard focus') shade over a card's picture: one for posters, stills,
-/// channels and the cards of services.
+/// channels and the cards of services. It fades by itself, so its owner needs no animation.
 public struct CardHoverShade: View {
   private let isEngaged: Bool
+  private let duration: TimeInterval
 
-  public init(isEngaged: Bool) {
+  public init(isEngaged: Bool, duration: TimeInterval = 0.15) {
     self.isEngaged = isEngaged
+    self.duration = duration
   }
+
+#if os(macOS)
+  /// The layer is made by the first pointer: most cards never see one.
+  @State private var isMade = false
 
   public var body: some View {
+    if isEngaged || isMade {
+      ShadeLayer(isEngaged: isEngaged, duration: duration)
+        .transition(.identity)
+        .onAppear { isMade = true }
+        .allowsHitTesting(false)
+    }
+  }
+#else
+  public var body: some View {
     Color.black.opacity(isEngaged ? 0.1 : 0)
+      .animation(.easeOut(duration: duration), value: isEngaged)
       .allowsHitTesting(false)
   }
+#endif
 }

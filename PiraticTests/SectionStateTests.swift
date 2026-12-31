@@ -684,11 +684,13 @@ final class SectionStateTests: XCTestCase {
     return model
   }
 
-  /// A page's places in order, up to `done`.
-  private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0,
+  /// A page's places in order, up to `done`. `wait` is how long its rows wait for the answer:
+  /// where the answer must come first, longer than any stall of a busy CI Mac.
+  private func videosPlaces(_ id: Int, videos: [TrailerRef], delay: Double = 0, wait: Swift.Duration? = nil,
                             until done: TitleVideosPlace) async throws -> [TitleVideosPlace] {
     TitlePageMemory.shared.clear()
     let model = videosPage(id, videos: videos, delay: delay)
+    if let wait { model.videosWaitLimit = wait }
     let watch = VideosPlaceWatch(model)
     watch.arm()
     model.fetchData()
@@ -703,12 +705,12 @@ final class SectionStateTests: XCTestCase {
   func testATitleWithVideosHoldsTheirPlace() async throws {
     let video = TrailerRef(site: "YouTube", key: "piratic-test", type: "Trailer", official: true,
                            language: "en", name: "Trailer")
-    let seen = try await videosPlaces(990_078, videos: [video], until: .coming)
+    let seen = try await videosPlaces(990_078, videos: [video], wait: .seconds(120), until: .coming)
     XCTAssertEqual(seen, [.unknown, .coming])
   }
 
   func testATitleWithoutVideosNeverHoldsAPlace() async throws {
-    let seen = try await videosPlaces(990_079, videos: [], until: .absent)
+    let seen = try await videosPlaces(990_079, videos: [], wait: .seconds(120), until: .absent)
     XCTAssertEqual(seen, [.unknown, .absent])
   }
 
@@ -759,7 +761,7 @@ final class SectionStateTests: XCTestCase {
     TitlePageMemory.shared.clear()
     let model = videosPage(990_085, videos: [], delay: 20)
     model.fetchData()
-    try await Task.sleep(for: MediaItemModel.videosWaitLimit * 2)
+    try await Task.sleep(for: model.videosWaitLimit * 2)
     XCTAssertEqual(model.videosPlace, .unknown)
     model.videosRowsAppeared()
     try await waitUntil { model.videosPlace == .assumed }

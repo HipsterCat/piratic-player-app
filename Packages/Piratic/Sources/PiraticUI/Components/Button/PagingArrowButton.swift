@@ -135,6 +135,35 @@ public extension View {
   }
 }
 
+#if os(macOS)
+/// A rail's arrow on the Mac, faded by Core Animation (`LayerFade`) and made by the first pointer.
+private struct LayerArrow: View {
+  let direction: PagingArrowButton.Direction
+  let isShown: Bool
+  let isCompact: Bool
+  let action: () -> Void
+  @State private var isMade = false
+
+  init(_ direction: PagingArrowButton.Direction, isShown: Bool, isCompact: Bool, action: @escaping () -> Void) {
+    self.direction = direction
+    self.isShown = isShown
+    self.isCompact = isCompact
+    self.action = action
+  }
+
+  var body: some View {
+    if isShown || isMade {
+      LayerFade(isShown: isShown, duration: 0.2, timing: .easeInEaseOut) {
+        PagingArrowButton(direction, label: MediaActionCopy.localized(direction == .backward ? "Rail.PreviousPage" : "Rail.NextPage"),
+                          isCompact: isCompact, action: action)
+      }
+      .transition(.identity)
+      .onAppear { isMade = true }
+    }
+  }
+}
+#endif
+
 #if os(macOS) || os(iOS) || os(visionOS)
 private struct HorizontalPagingArrows: ViewModifier {
   let external: Binding<ScrollPosition>?
@@ -236,6 +265,11 @@ private struct HorizontalPagingArrows: ViewModifier {
   /// Made only while they show: every rail carried two hidden buttons, plates and all.
   private var arrowRow: some View {
     HStack(spacing: 0) {
+#if os(macOS)
+      LayerArrow(.backward, isShown: isHovered && edges.back, isCompact: compact) { turn(-1) }
+      Spacer(minLength: 0)
+      LayerArrow(.forward, isShown: isHovered && edges.forward, isCompact: compact) { turn(1) }
+#else
       if isHovered && edges.back {
         PagingArrowButton(.backward, label: MediaActionCopy.localized("Rail.PreviousPage"),
                           isCompact: compact) { turn(-1) }
@@ -247,9 +281,12 @@ private struct HorizontalPagingArrows: ViewModifier {
                           isCompact: compact) { turn(1) }
           .transition(.opacity)
       }
+#endif
     }
+#if !os(macOS)
     .animation(.easeInOut(duration: 0.2), value: isHovered)
     .animation(.easeInOut(duration: 0.2), value: edges)
+#endif
     .padding(.leading, PagingArrowMetrics.edgeInset + (pageMargins?.coveredLeading ?? 0))
     .padding(.trailing, PagingArrowMetrics.edgeInset + (pageMargins?.coveredTrailing ?? 0))
   }

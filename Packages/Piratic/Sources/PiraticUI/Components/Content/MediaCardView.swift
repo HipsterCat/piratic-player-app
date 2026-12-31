@@ -1291,6 +1291,19 @@ public struct MediaCardView: View {
 #endif
   }
 
+#if !os(tvOS)
+  /// On the Mac a poster's shade fades by itself (`ShadeLayer`): an animation here would keep
+  /// SwiftUI animating with nothing else to move.
+  private var animatesEngagement: Bool {
+#if os(macOS)
+    isEngaged && (card.usesStillChrome || dimsWatchedArtwork
+                  || (ratingPlacement == .onArtwork && ratingVisibility == .onFocusHover))
+#else
+    isEngaged
+#endif
+  }
+#endif
+
   private var isPointerActive: Bool {
 #if os(macOS)
     isEngaged
@@ -1528,7 +1541,9 @@ public struct MediaCardView: View {
         // card opens its title, as a poster does, and answers the pointer the same way.
         CardHoverShade(isEngaged: isEngaged
                        && (!card.usesStillChrome || playsOnSelect || card.release != nil || card.playGroup != nil)
-                       && (!dimsWatchedArtwork || !card.isWatched))
+                       && (!dimsWatchedArtwork || !card.isWatched),
+                       // With Play on the card, as long as Play itself takes.
+                       duration: playsOnSelect ? 0.2 : 0.15)
 #endif
 
       // The press is loading its stream: Play's own circle spins (the app's
@@ -1578,7 +1593,7 @@ public struct MediaCardView: View {
     .piraticGlassRim(in: Self.artworkShape)
 //#if os(macOS)
     .onHover { isHovered = $0 }
-    .animation(.easeOut(duration: 0.15), value: isEngaged)
+    .animation(.easeOut(duration: 0.15), value: animatesEngagement)
 //    .pointingHandCursorOnHover()
 //#endif
 #endif
