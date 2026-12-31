@@ -87,6 +87,17 @@ public struct RatingsBundle: Sendable, Equatable {
     return result
   }
 
+  /// This answer with `earlier`'s for the keys it could not get (late or failed ones): the last
+  /// known score is shown until a newer one comes, however old (Sasha, 2026-12-31). They stay
+  /// `missing` / `failed`, so they are asked again as before.
+  func keepingScores(of earlier: RatingsBundle) -> RatingsBundle {
+    var result = self
+    for key in missing.union(failed) where result.answers[key]?.status != 200 {
+      if let answer = earlier.answers[key], answer.status == 200 { result.answers[key] = answer }
+    }
+    return result
+  }
+
   /// How one key came back, for a source's part.
   public enum Outcome: Sendable, Equatable {
     /// The route answered 200 with this body (`pending` too: what it had so far).
@@ -240,11 +251,17 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
           let url = Self.url(base: base, identity: identity, keys: keys) else { return nil }
     let start = ContinuousClock().now
     let address = url.absoluteString
+    let key = Self.cacheKey(identity: identity, url: url)
+    let held = cached ? await cache.entry(for: key, ttl: .infinity) : nil
     let ask: @Sendable () async -> MetadataCache.Entry? = { [client] in
       // Its own cache here: not URLSession's on top.
       guard let payload = try? await client.getData(url: Self.pastEdge(url), cachePolicy: .reloadIgnoringLocalCacheData),
-            RatingsBundle.decode(payload, url: address) != nil else { return nil }
-      return MetadataCache.Entry(payload: payload)
+            let answer = RatingsBundle.decode(payload, url: address) else { return nil }
+      // A source silent this time keeps the score this device already had from it.
+      guard !answer.isSettled, let held, let before = RatingsBundle.decode(held.payload, url: address) else {
+        return MetadataCache.Entry(payload: payload)
+      }
+      return MetadataCache.Entry(payload: answer.keepingScores(of: before).encoded())
     }
     guard cached else {
       // A follow-up: the worker only, its answers laid over the page's in the device copy.
@@ -259,11 +276,9 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
       }
       return later
     }
-    let key = Self.cacheKey(identity: identity, url: url)
     // A copy with a key still being read is asked again after minutes, not the hour.
     var ttl = Self.ttl
-    if let held = await cache.entry(for: key, ttl: .infinity),
-       let bundle = RatingsBundle.decode(held.payload), !bundle.isSettled {
+    if let held, let bundle = RatingsBundle.decode(held.payload), !bundle.isSettled {
       ttl = Self.unsettledTTL
     }
     guard let entry = await cache.deduped(key: key, ttl: ttl, serveStale: true, produce: ask),

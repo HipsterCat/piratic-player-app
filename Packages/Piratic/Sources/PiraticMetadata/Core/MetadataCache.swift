@@ -198,6 +198,10 @@ public actor MetadataCache {
   /// hold never makes the page wait on its source again (Sasha, 2026-12-05: yandex, ivi,
   /// myShows, tvmaze held title pages 7–9 s). Only a key never fetched waits.
   ///
+  /// Without it an entry past `ttl` waits for `produce`, and when that fails the old copy
+  /// is still the answer: `ttl` says when to ask again, not when to forget (Sasha,
+  /// 2026-12-31, about scores).
+  ///
   /// `staleBudget`: with `serveStale`, the refresh is waited for this long first and its
   /// answer wins when it comes in time; the old copy is the fallback for a source that is
   /// slow or down. For answers that are read once and acted on, where an old copy is the
@@ -230,7 +234,7 @@ public actor MetadataCache {
       return fresh
     }
     if let existing = inflight[key] {
-      return await existing.value
+      return await existing.value ?? lastKnown(key)
     }
     let task = Task<Entry?, Never> {
       await produce()
@@ -241,7 +245,12 @@ public actor MetadataCache {
     if let result {
       store(result, for: key)
     }
-    return result
+    return result ?? lastKnown(key)
+  }
+
+  /// The copy of any age for a key whose source did not answer; an old miss is no answer.
+  private func lastKnown(_ key: String) -> Entry? {
+    entry(for: key, ttl: .infinity).flatMap { $0.isNegative ? nil : $0 }
   }
 
   /// The task's answer if it comes within `budget`; nil when it fails or is late. The task

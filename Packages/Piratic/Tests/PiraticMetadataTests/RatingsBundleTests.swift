@@ -84,6 +84,22 @@ final class RatingsBundleTests: XCTestCase {
     }
   }
 
+  /// Sasha, 2026-12-31: a source silent this time does not take its last known score away.
+  func testASilentSourceKeepsTheScoreTheDeviceHad() {
+    func body(_ text: String) -> RatingsBundle.Answer { .init(status: 200, body: Data(text.utf8)) }
+    let before = RatingsBundle(answers: ["wink": body("old"), "kion": body("old"), "ivi": body("old"), "okko": body("old")],
+                               missing: [], url: "before")
+    var now = RatingsBundle(answers: ["ivi": body("new"), "must": body("new")], missing: ["kion"], url: "now")
+    now.failed = ["wink"]
+    let kept = now.keepingScores(of: before)
+    XCTAssertEqual(kept.answers["wink"], body("old"))
+    XCTAssertEqual(kept.answers["kion"], body("old"))
+    XCTAssertEqual(kept.answers["ivi"], body("new"))
+    XCTAssertNil(kept.answers["okko"], "not asked now: the title has no such id any more")
+    XCTAssertEqual(kept.missing, ["kion"], "still asked again")
+    XCTAssertEqual(kept.failed, ["wink"])
+  }
+
   func testTheAddressCarriesTheTitleOnceAndTheKeysAsked() throws {
     let url = try XCTUnwrap(RatingsBundleClient.url(base: base, identity: matrix, keys: ["ivi", "imdb", "kinopoisk"]))
     let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
