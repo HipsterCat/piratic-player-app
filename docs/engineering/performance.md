@@ -331,13 +331,19 @@ background window, 8 pt a step at 120 Hz, 2560×1440 pt):
 - The work grows with the number of cards in sight, slower than the window: 5.6 times the
   area is 2.5 times the work. Only one or two cards a shelf are built out of sight.
 - No version from 2 to 30 December was a jump: the same shelves, a little cheaper today.
-- Kept: a card laid out once at its shelf's width, no overlay layers on an unmarked poster,
-  the scores under a card as **one** `Text` with the marks inside it (Mac only: on an iPhone
-  the line came out 1.5 pt taller), the title as one view. Together, against main: per step
-  −17 % instructions (−24 % with the pointer on a card), per shelf built −15…21 %,
-  attributes alive −32…35 %. A `Text` inside a `Text` is looked up and parsed at every
-  level: build one flat `LocalizedStringKey.StringInterpolation`.
-- The longest frames are still a whole shelf (13 cards) built at once, 20–30 ms.
+- Kept: a card laid out once at its shelf's width, the title as one view. Together, against
+  main, with the pointer off the cards: per step −4 % instructions, per shelf built −19 % going
+  down and −11 % going up (−14 % and −10 % with the pointer on a card), attributes alive
+  −8…12 %, a shelf's frame 21 → 18 ms down and 28 → 26 ms up.
+- Kept: a title page's related shelves are separate children of the page's lazy stack, built
+  one by one. A row not built yet is no stop for Tab, so a card the keyboard reaches scrolls
+  the top of the next row into sight (`KeyboardRevealAnchor.marginBelow`); on Home, Tab went
+  from the third shelf back to the first without it.
+- Tried and dropped, though they brought it to −17…24 % per step: leaving out the overlay layers of
+  an unmarked poster (a mark that left the card vanished at once instead of fading), and the
+  scores as **one** `Text` with the marks inside it (a score still rolled with `numericText`,
+  but when a vote count arrived the marks doubled and slid through the numbers).
+- The longest frames are still a whole shelf (13 cards) built at once, 18–30 ms.
 - Made no difference: `ViewThatFits`, the context menu, the keyboard-focus wrapper, the
   hover shade and rim, a shelf that does not read its safe area beside an open sidebar.
 

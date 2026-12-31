@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-31",
+  "kind": "fixed",
+  "ru": ["На Mac клавиша Tab идёт по всем рядам, а не прыгает обратно к первому"],
+  "en": ["On the Mac, Tab goes through every row instead of jumping back to the first"]
+}
