@@ -406,6 +406,7 @@ public struct MediaRowsView: View {
       }
 #else
     scroll
+      .environment(\.pageWidth, containerWidth)
       // Size and insets as one value: the hero is sized from both.
       .onGeometryChange(for: PageFrame.self) { proxy in
         PageFrame(size: proxy.size, insets: proxy.safeAreaInsets)
@@ -894,7 +895,6 @@ public struct MediaRowsView: View {
         mark: row.mark,
         count: row.count,
         cards: row.cards,
-        pageWidth: containerWidth,
         destination: row.destination,
         onOpen: row.onOpen,
         navigationLinkProvider: navigationLinkProvider,

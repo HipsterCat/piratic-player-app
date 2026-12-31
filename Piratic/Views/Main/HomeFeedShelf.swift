@@ -153,7 +153,9 @@ struct HomeFeedShelf: View {
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .subheadline) private var studioWidth: CGFloat = 148
-  @State private var width: CGFloat = 390
+  @Environment(\.pageWidth) private var pageWidth
+  @State private var measuredWidth: CGFloat?
+  private var width: CGFloat { measuredWidth ?? pageWidth ?? 390 }
 
   var body: some View {
     // Continue Watching's cards, to the point: a video is never smaller here (Sasha, 2026-12-26).
@@ -193,7 +195,7 @@ struct HomeFeedShelf: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0, $0 != width { measuredWidth = $0 } }
   }
 
   @ViewBuilder

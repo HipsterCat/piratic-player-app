@@ -59,10 +59,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   @Environment(\.titleImageRoute) private var titleImageRoute
 #endif
   @Environment(\.mediaNavigation) private var mediaNavigation
-  /// The page's width where the page knows it. SwiftUI builds the next shelf ahead of sight, in
-  /// the time left over between frames, and measures it only once it shows: laid out for a guess
-  /// until then, every card built ahead was laid out again in the frame that showed them.
-  private let pageWidth: CGFloat?
+  /// The page's width where the page knows it (`EnvironmentValues.pageWidth`).
+  @Environment(\.pageWidth) private var pageWidth
   @State private var measuredWidth: CGFloat?
   private var containerWidth: CGFloat { measuredWidth ?? pageWidth ?? 1920 }
   /// A bleeding page's margins (`PageMargins`): the columns fit the width nothing covers
@@ -84,7 +82,6 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     mark: ServiceMark? = nil,
     count: String? = nil,
     cards: [MediaCard],
-    pageWidth: CGFloat? = nil,
     destination: (any Hashable)? = nil,
     onOpen: (() -> Void)? = nil,
     expansion: Binding<Bool>? = nil,
@@ -109,7 +106,6 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     self.mark = mark
     self.count = count
     self.sourceCards = cards
-    self.pageWidth = pageWidth
     self.destination = destination
     self.onOpen = onOpen
     self.expansion = expansion
