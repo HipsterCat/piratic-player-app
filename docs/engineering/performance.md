@@ -359,17 +359,31 @@ of a pass, down / up, against main of that morning):
 - SwiftUI builds the next row of a lazy stack ahead of sight, about 4 ms at a time in what is
   left of a frame. `onGeometryChange` does not run until the row shows, so **a row that lays
   itself out for a guessed width is laid out twice**, the second time in the frame that shows
-  it. A shelf now gets the page's width from `MediaRowsView` (`pageWidth`), and does not write
+  it. A shelf now gets the page's width from `MediaRowsView` (`\.pageWidth`), and does not write
   a measured width equal to it. Instructions per shelf −60 % going down, −73 % going up.
-- While an arrow of the shelf under the pointer fades, SwiftUI builds ahead 15–20 ms without a
-  pause, in one frame. Without that fade the same scroll is 8 / 11 ms. The fade stays: a
-  shorter one (0.15 s) or a plain colour for the plate changed nothing.
+- With the pointer on a card the 15–18 ms frame that is left comes from **any** SwiftUI
+  animation running while the next shelf is built ahead: SwiftUI then builds it without a
+  pause, in one frame. The card's shade (0.15 s) and the shelf's arrows (0.2 s) both fade as a
+  shelf comes under the pointer. Two runs each, down / up: both fades on 17–18 / 17 ms, shade
+  off 17 / 15–16, arrows off 17–18 / 16–17, both off 8 / 10–11. The fades stay.
+- No help there: the same fades applied to the shade and the arrows alone (17 / 17 ms), a
+  shorter fade, a plain colour for the arrows' plate, arrows not shown while the page scrolls.
+- The card's shade fading is also most of what a pointer on a card costs per step: 20–22
+  million instructions, 14 without it, 6.5 with the pointer away.
 - The paging arrows are made only while they show: −2 % per step.
 - Tried and dropped: the same width for a title page's related shelves (no difference, the
   page margins already give it there).
 - Hover follows the person's real pointer. A copy in the background has to be told
   (`mouseEntered` / `mouseMoved` to its tracking areas), or a run "with the pointer on a card"
   measures nothing.
+- Home's rows of services, channels, studios and people (`HomeFeedShelf`) guessed 390 pt. With
+  `\.pageWidth`, every other row a services row: 12 / 12–14 ms → 9–10 / 7 ms, instructions per
+  row −25 %. Grids and the other pages measure once, as they open, not per row.
+- Banner, 1200×760, pointer away: one 16 ms frame a pass as it leaves or returns, the same with
+  a video playing. Open sidebar: up to 10 ms. A new page of the feed: one 33 ms frame as its
+  rows arrive. The banner had 25–29 ms frames on 18 and 30 December, the feed the same 33.
+- Drawn by the processor: only `CGDrawingLayer`, the texts (scores, votes, titles, headers).
+  3 ms for a whole pass of 240 steps, 14–15 ms with the pointer on a card; Debug the same.
 
 ## 5c. A press on a card without Instruments (`-PIRATICPerfPress`)
 

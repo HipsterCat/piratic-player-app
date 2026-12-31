@@ -70,6 +70,11 @@ public extension EnvironmentValues {
   /// Set by `providesPageMargins()` on a page that bleeds; `nil` elsewhere, where the
   /// caller's own inset still applies.
   @Entry var pageMargins: PageMargins? = nil
+
+  /// The page's width, for its shelves. SwiftUI builds the next shelf ahead of sight, in the
+  /// time left over between frames, and measures it only once it shows: laid out for a guess
+  /// until then, every card built ahead was laid out again in the frame that showed them.
+  @Entry var pageWidth: CGFloat? = nil
 }
 
 private struct PageGeometry: Equatable {
