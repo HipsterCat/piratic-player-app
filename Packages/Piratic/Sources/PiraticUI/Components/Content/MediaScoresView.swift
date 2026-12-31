@@ -870,6 +870,8 @@ private struct CaptionScoresLine: View {
         line(Array(items.prefix(1)), count: .none)
       }
     }
+    // A score that changes rolls to its new number.
+    .contentTransition(.numericText(value: items.first?.score ?? 0))
     .lineLimit(1)
     // The marks' offsets make the line taller than its type; it stands where the numbers do.
     .alignmentGuide(.top) { [ascent = metrics.ascent] in $0[.firstTextBaseline] - ascent }
