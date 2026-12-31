@@ -59,7 +59,12 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   @Environment(\.titleImageRoute) private var titleImageRoute
 #endif
   @Environment(\.mediaNavigation) private var mediaNavigation
-  @State private var containerWidth: CGFloat = 1920
+  /// The page's width where the page knows it. SwiftUI builds the next shelf ahead of sight, in
+  /// the time left over between frames, and measures it only once it shows: laid out for a guess
+  /// until then, every card built ahead was laid out again in the frame that showed them.
+  private let pageWidth: CGFloat?
+  @State private var measuredWidth: CGFloat?
+  private var containerWidth: CGFloat { measuredWidth ?? pageWidth ?? 1920 }
   /// A bleeding page's margins (`PageMargins`): the columns fit the width nothing covers
   /// and the first card sits clear of the iPad's sidebar or the iPhone's notch.
   @Environment(\.pageMargins) private var pageMargins
@@ -79,6 +84,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     mark: ServiceMark? = nil,
     count: String? = nil,
     cards: [MediaCard],
+    pageWidth: CGFloat? = nil,
     destination: (any Hashable)? = nil,
     onOpen: (() -> Void)? = nil,
     expansion: Binding<Bool>? = nil,
@@ -103,6 +109,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     self.mark = mark
     self.count = count
     self.sourceCards = cards
+    self.pageWidth = pageWidth
     self.destination = destination
     self.onOpen = onOpen
     self.expansion = expansion
@@ -230,7 +237,8 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
         safeArea: max(proxy.safeAreaInsets.leading, proxy.safeAreaInsets.trailing)
       )
     } action: { geometry in
-      if geometry.width > 0 { containerWidth = geometry.width }
+      // The page's width confirmed is no change: writing it ran every card of the shelf again.
+      if geometry.width > 0, geometry.width != containerWidth { measuredWidth = geometry.width }
       containerSafeArea = max(0, geometry.safeArea)
     }
 #if os(tvOS)

@@ -894,6 +894,7 @@ public struct MediaRowsView: View {
         mark: row.mark,
         count: row.count,
         cards: row.cards,
+        pageWidth: containerWidth,
         destination: row.destination,
         onOpen: row.onOpen,
         navigationLinkProvider: navigationLinkProvider,

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Главная прокручивается плавнее: новые ряды появляются без рывков"],
+  "en": ["Home scrolls more smoothly: new rows come in without a stutter"]
+}
