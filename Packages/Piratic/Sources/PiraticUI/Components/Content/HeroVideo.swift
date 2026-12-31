@@ -37,6 +37,9 @@ public struct HeroVideoPlayback: Equatable {
 public protocol HeroVideoSource: AnyObject {
   /// The title whose video is ready and playing now, nil while the picture shows.
   var playing: HeroVideoPlayback? { get }
+  /// The video whose view stays in the hero, hidden while `playing` is nil: a trailer paused
+  /// because the hero scrolled away comes back in the same view.
+  var mounted: HeroVideoPlayback? { get }
   /// The title whose video is on its way or playing: the hero does not turn away from it
   /// meanwhile, as the Apple TV app's banner waits for its preview. The source lets go
   /// of a video that takes too long to come.
@@ -54,6 +57,8 @@ public protocol HeroVideoSource: AnyObject {
 }
 
 public extension HeroVideoSource {
+  var mounted: HeroVideoPlayback? { playing }
+
   func noteFrameShown(_ shown: Bool, of player: AVPlayer) {}
 
   func want(_ cardID: Int?, reason: AmbientTrailerWantReason) {
@@ -73,6 +78,8 @@ public struct TrailerVideoLayer {
   let player: AVPlayer
   var gravity: AVLayerVideoGravity
   var coveredLeading: CGFloat
+  /// Mac: false fades the video out and keeps its view (`TrailerCropHostView.isVideoShown`).
+  var isShown: Bool
   var onShowing: (@MainActor (Bool) -> Void)?
 
   /// `coveredLeading`: how much of the box's leading side lies under the iPad's sidebar
@@ -85,11 +92,12 @@ public struct TrailerVideoLayer {
   /// poster) goes only then: hidden on the model's readiness alone, it left an empty
   /// background for a moment before the first frame (2026-12-14).
   public init(player: AVPlayer, gravity: AVLayerVideoGravity = .resizeAspectFill,
-              coveredLeading: CGFloat = 0,
+              coveredLeading: CGFloat = 0, isShown: Bool = true,
               onShowing: (@MainActor (Bool) -> Void)? = nil) {
     self.player = player
     self.gravity = gravity
     self.coveredLeading = coveredLeading
+    self.isShown = isShown
     self.onShowing = onShowing
   }
 }
@@ -143,7 +151,7 @@ final class TrailerShowingReporter {
 extension TrailerVideoLayer: NSViewRepresentable {
   public func makeNSView(context: Context) -> TrailerCropHostView {
     TrailerCropHostView(video: TrailerLayerHostView(player: player, gravity: gravity),
-                        player: player, gravity: gravity)
+                        player: player, gravity: gravity, isVideoShown: isShown)
   }
 
   public func updateNSView(_ view: TrailerCropHostView, context: Context) {
@@ -154,6 +162,7 @@ extension TrailerVideoLayer: NSViewRepresentable {
     if view.video.videoGravity != gravity { view.video.videoGravity = gravity }
     view.update(player: player, gravity: gravity)
     view.coveredLeading = coveredLeading
+    if view.isVideoShown != isShown { view.isVideoShown = isShown }
     view.showing.onShowing = onShowing
     view.reportShowing()
   }
@@ -169,14 +178,29 @@ public final class TrailerCropHostView: NSView {
   var coveredLeading: CGFloat = 0 {
     didSet { if coveredLeading != oldValue { needsLayout = true } }
   }
+  /// False while the trailer is paused out of sight. The view stays: making an `AVPlayerView`
+  /// and attaching the player took most of a 70 ms frame each time the banner scrolled back
+  /// (2026-12-31). Faded by Core Animation, because a SwiftUI animation under a scroll makes
+  /// SwiftUI build the next shelf in one long frame.
+  var isVideoShown: Bool {
+    didSet {
+      guard isVideoShown != oldValue else { return }
+      video.isResting = !isVideoShown
+      let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      fade(over: still ? 0 : isVideoShown ? AmbientTrailerChrome.fadeInDuration : AmbientTrailerChrome.fadeOutDuration)
+    }
+  }
   /// The view AVKit gave back after its full screen, kept on top until its fresh
   /// replacement draws a frame.
   private var returned: TrailerLayerHostView?
   private var swapTimer: Timer?
 
-  init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity) {
+  init(video: TrailerLayerHostView, player: AVPlayer, gravity: AVLayerVideoGravity,
+       isVideoShown: Bool = true) {
     self.video = video
+    self.isVideoShown = isVideoShown
     super.init(frame: .zero)
+    video.isResting = !isVideoShown
     wantsLayer = true
     clipsToBounds = true
     layer?.masksToBounds = true
@@ -185,6 +209,7 @@ public final class TrailerCropHostView: NSView {
     video.onReadyForDisplay = { [weak self] in self?.reportShowing() }
     crop.onChange = { [weak self] animated in self?.apply(animated: animated) }
     crop.update(player: player, gravity: gravity)
+    if !isVideoShown { alphaValue = 0 }
   }
 
   isolated deinit {
@@ -263,9 +288,13 @@ public final class TrailerCropHostView: NSView {
   private func apply(animated: Bool) {
     layoutVideo()
     reportShowing()
+    fade(over: animated ? 0.25 : 0)
+  }
+
+  private func fade(over duration: TimeInterval) {
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = animated ? 0.25 : 0
-      animator().alphaValue = crop.isShown ? 1 : 0
+      context.duration = duration
+      animator().alphaValue = crop.isShown && isVideoShown ? 1 : 0
     }
   }
 
@@ -334,6 +363,10 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
   /// Invalidated in `deinit`, which is nonisolated.
   nonisolated(unsafe) private var readyTimer: Timer?
   private var readyTimerFast = false
+  /// Paused out of sight: nothing to read until it is back.
+  var isResting = false {
+    didSet { if isResting != oldValue { watchReadiness() } }
+  }
 
   init(player: AVPlayer, gravity: AVLayerVideoGravity) {
     super.init(frame: .zero)
@@ -368,7 +401,7 @@ public final class TrailerLayerHostView: AVPlayerView, @preconcurrency AVPlayerV
   /// while the view is out of a window. `.common` so it keeps running during a scroll.
   private func watchReadiness() {
     showWhenReady()
-    guard window != nil, player != nil else {
+    guard window != nil, player != nil, !isResting else {
       readyTimer?.invalidate()
       readyTimer = nil
       return
