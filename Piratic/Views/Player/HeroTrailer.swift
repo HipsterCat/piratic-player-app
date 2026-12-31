@@ -135,6 +135,9 @@ final class HomeHeroTrailer: HeroVideoSource {
   @ObservationIgnored let model = TrailerPreviewModel()
 
   private(set) var playing: HeroVideoPlayback?
+  /// The loaded title's video, wanted or paused: on the Mac `playing` is nil while the banner
+  /// is out of sight, and its view waits for it to come back.
+  private(set) var mounted: HeroVideoPlayback?
   /// `playing` has a frame on screen: the bar's buttons are for a trailer someone sees.
   private(set) var isShowing = false
   /// The wanted title's trailer stopped while it was watched (`TrailerPreviewModel.isReloading`).
@@ -196,6 +199,15 @@ final class HomeHeroTrailer: HeroVideoSource {
       letGoIfLate(loadedID)
     }
     if playing != shown { playing = shown }
+#if os(macOS)
+    var kept = shown
+    if kept == nil, let loadedID, let player = model.player, model.isReady {
+      kept = HeroVideoPlayback(cardID: loadedID, player: player)
+    }
+#else
+    let kept = shown
+#endif
+    if mounted != kept { mounted = kept }
     let isReloading = loadedID != nil && loadedID == wantedID && model.isReloading
     if self.isReloading != isReloading { self.isReloading = isReloading }
     // Taken back live from the title's page: the buttons do not wait for this layer's frame.

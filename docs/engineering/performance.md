@@ -306,10 +306,12 @@ apart from rounds 2 and 3. To compare with today:
 |---|---|---|
 | Down, round 1 | 15–17 | 35–40 ms |
 | Down, rounds 2–3 | 4–6 | 32–41 ms, at 204 pt |
-| Up, every round | 12–15 | 69–74 ms, at 196 pt |
+| Up, every round | 12–15 | 69–74 ms, at 196 pt; since 2027-01-01 3–8 and 18–25 ms |
 
-The places are from the last launch, the only one that logged them. Both are where the banner leaves
-and returns: it is built again there (see 2026-12-11 below). The shelves below it are the table of 2026-12-31 further down.
+The places are from the last launch, the only one that logged them. Both are where the banner's
+trailer pauses and resumes (2027-01-01 below); the banner itself is built again lower, at 492 pt.
+The trailer has to be playing first, half a minute after launch. The shelves below it are the table
+of 2026-12-31 further down.
 
 The window goes to the screen's corner behind other windows, the page settles 10 s, then
 three rounds of: glide down 2400 pt, back up, pointer sweep, about 2.5 s each on the window's
@@ -317,6 +319,31 @@ display link. Each phase logs frames seen, dropped, the worst frame and where th
 main-thread stalls over 50 ms (`MainThreadStallMeter`). What's New never shows in a perf run. For a profile,
 `/usr/bin/sample <pid> 14` during the run is enough (no ktrace). Runs vary ±30 % when the
 Mac is busy: compare several phases, not one.
+
+2027-01-01, Home coming back to its top (Release, signed out, trackpad events, pointer off the
+window at −5000, −5000, trailer playing before the first pass, copies in turns; the way up):
+
+| Window | Longest frame | Instructions at that place | Memory after |
+|---|---|---|---|
+| 1200×760, main | 47–74 ms at 196 pt | 370–498 M, then 212–222 M in the next frames | 378–424 MB |
+| 1200×760, now | 18–25 ms, 38 ms in 2 passes of 18 | 208–223 M, once (288 M once) | 359–424 MB |
+| 2560×1440, main | 25–31 ms at 1260 pt | 299–327 M | 378–446 MB |
+| 2560×1440, now | 25–30 ms at 1260 pt | 297–326 M | 382–526 MB |
+
+- The 70 ms was not the banner but its trailer: scrolled half out, `HomeHeroTrailer.playing` went nil
+  on the Mac, so the `AVPlayerView` was taken out, and coming back made a new one (`AVPlayerView`'s
+  own controller, its layers, a wait for the media server). It stays in now, paused and transparent
+  (`HeroVideoSource.mounted`, `TrailerCropHostView.isVideoShown`); nothing plays out of sight.
+- Left: about 210 M there, a third of it AppKit laying the toolbar out for the trailer's two buttons.
+  The 38 ms frames have no more instructions than the rest: they wait, for what was not caught.
+- The way down is unchanged, 32–41 ms at 204 pt: two thirds of it is `AVPlayerItem.currentTime`
+  waiting on a lock, asked by AVKit's own controller as the trailer pauses.
+- In the large window the trailer did not resume during the passes on either build, so its frame is
+  the banner coming back into the lazy stack, the same before and after.
+- Dropped: the banner outside the lazy stack. It removes that frame (20–25 ms in the large window,
+  a shelf's), but costs about 1 M more instructions a step in the small one and up to 95 MB in the large.
+- Dropped: the trailer's toolbar buttons hidden in place instead of removed. 60 M less on the way
+  up, 68 M more on the way down.
 
 Until 2026-12-31 it moved the page itself (`clip.scroll(to:)`) instead of sending a trackpad's
 events. SwiftUI does not build ahead for a page moved that way, so it reported 40–70 ms frames

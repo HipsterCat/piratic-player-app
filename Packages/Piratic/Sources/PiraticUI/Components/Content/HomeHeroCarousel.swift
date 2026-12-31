@@ -417,7 +417,9 @@ public struct HomeHeroCarousel: View {
                               width: size.width, height: size.height + topBleed,
                               topBleed: topBleed, isCompact: isCompact,
                               showsWholePicture: showsWholePicture,
-                              video: heroVideo?.playing)
+                              // Under another page the title's page has the player.
+                              video: isActive ? heroVideo?.mounted : heroVideo?.playing,
+                              isVideoShown: heroVideo?.playing != nil)
 #if os(macOS)
           .modifier(HeroStretchEffect(stretch: heroStretch, height: size.height + topBleed))
 #endif
@@ -1287,6 +1289,7 @@ private struct HeroArtworkTransition: View {
   let showsWholePicture: Bool
   /// The trailer playing over the settled title's picture.
   let video: HeroVideoPlayback?
+  let isVideoShown: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var shown: HomeHeroFeature?
@@ -1354,7 +1357,7 @@ private struct HeroArtworkTransition: View {
       ZStack(alignment: .top) {
         if let video, incoming == nil, video.cardID == current.card.id {
           HeroVideoLayer(player: video.player, width: width, height: height,
-                         topBleed: topBleed, isCompact: isCompact)
+                         topBleed: topBleed, isCompact: isCompact, isShown: isVideoShown)
             .transition(.opacity)
         }
       }
@@ -1486,6 +1489,7 @@ private struct HeroVideoLayer: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
+  let isShown: Bool
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
@@ -1512,7 +1516,7 @@ private struct HeroVideoLayer: View {
         .allowsHitTesting(false)
     }
 #else
-    TrailerVideoLayer(player: player, onShowing: onShowing)
+    TrailerVideoLayer(player: player, isShown: isShown, onShowing: onShowing)
       .frame(width: width, height: height)
       .allowsHitTesting(false)
 #endif

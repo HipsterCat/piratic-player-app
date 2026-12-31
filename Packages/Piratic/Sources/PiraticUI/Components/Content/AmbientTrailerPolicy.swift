@@ -26,6 +26,8 @@ public enum AmbientTrailerChrome {
   public static let peakBitRate: Double = 12_000_000
   /// Reveal the video layer only once `isReadyForDisplay`, over this fade.
   public static let fadeInDuration: TimeInterval = 1.2
+  /// The hero's still comes back over this when its trailer pauses out of sight.
+  public static let fadeOutDuration: TimeInterval = 0.6
   /// Paused frame stays up this long after a slide leaves, then the player is released.
   public static let slideHoldDuration: TimeInterval = 1.0
 }
