@@ -343,9 +343,33 @@ background window, 8 pt a step at 120 Hz, 2560×1440 pt):
   an unmarked poster (a mark that left the card vanished at once instead of fading), and the
   scores as **one** `Text` with the marks inside it (a score still rolled with `numericText`,
   but when a vote count arrived the marks doubled and slid through the numbers).
-- The longest frames are still a whole shelf (13 cards) built at once, 18–30 ms.
 - Made no difference: `ViewThatFits`, the context menu, the keyboard-focus wrapper, the
   hover shade and rim, a shelf that does not read its safe area beside an open sidebar.
+
+2026-12-31, the frame in which a Home shelf comes into sight (same method, Mac, longest frame
+of a pass, down / up, against main of that morning):
+
+| Window, pointer | Before | After |
+|---|---|---|
+| 1200×760, away | 16 / 25 ms | 9 / 10 ms |
+| 1200×760, on a card | 19 / 28 ms | 17–18 / 15–16 ms |
+| 2560×1440, away | 21 / 26–27 ms | 9 / 15–16 ms |
+| 2560×1440, on a card | 22 / 34 ms | 13 / 19 ms |
+
+- SwiftUI builds the next row of a lazy stack ahead of sight, about 4 ms at a time in what is
+  left of a frame. `onGeometryChange` does not run until the row shows, so **a row that lays
+  itself out for a guessed width is laid out twice**, the second time in the frame that shows
+  it. A shelf now gets the page's width from `MediaRowsView` (`pageWidth`), and does not write
+  a measured width equal to it. Instructions per shelf −60 % going down, −73 % going up.
+- While an arrow of the shelf under the pointer fades, SwiftUI builds ahead 15–20 ms without a
+  pause, in one frame. Without that fade the same scroll is 8 / 11 ms. The fade stays: a
+  shorter one (0.15 s) or a plain colour for the plate changed nothing.
+- The paging arrows are made only while they show: −2 % per step.
+- Tried and dropped: the same width for a title page's related shelves (no difference, the
+  page margins already give it there).
+- Hover follows the person's real pointer. A copy in the background has to be told
+  (`mouseEntered` / `mouseMoved` to its tracking areas), or a run "with the pointer on a card"
+  measures nothing.
 
 ## 5c. A press on a card without Instruments (`-PIRATICPerfPress`)
 
