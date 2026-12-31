@@ -31,6 +31,8 @@ struct LayerFade<Content: View>: NSViewRepresentable {
 final class LayerFadeView<Content: View>: NSView {
   let hosting: NSHostingView<Content>
   private var isShown = false
+  /// The latest `show`: a fade cut short ends too, and must not hide what is still fading.
+  private(set) var fade = 0
 
   init(rootView: Content) {
     hosting = NSHostingView(rootView: rootView)
@@ -39,6 +41,7 @@ final class LayerFadeView<Content: View>: NSView {
     hosting.alphaValue = 0
     hosting.isHidden = true
     hosting.sizingOptions = [.intrinsicContentSize]
+    hosting.safeAreaRegions = []
     hosting.frame = bounds
     hosting.autoresizingMask = [.width, .height]
     addSubview(hosting)
@@ -53,17 +56,19 @@ final class LayerFadeView<Content: View>: NSView {
   func show(_ shown: Bool, duration: TimeInterval, timing: CAMediaTimingFunctionName) {
     guard shown != isShown else { return }
     isShown = shown
+    fade += 1
     if shown { hosting.isHidden = false }
     NSAnimationContext.runAnimationGroup { context in
       context.duration = duration
       context.timingFunction = CAMediaTimingFunction(name: timing)
       hosting.animator().alphaValue = shown ? 1 : 0
-    } completionHandler: { [weak self] in
-      MainActor.assumeIsolated {
-        guard let self, !self.isShown else { return }
-        self.hosting.isHidden = true
-      }
+    } completionHandler: { [weak self, fade] in
+      MainActor.assumeIsolated { self?.ended(fade) }
     }
+  }
+
+  func ended(_ ended: Int) {
+    if ended == fade, !isShown { hosting.isHidden = true }
   }
 }
 
