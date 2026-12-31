@@ -320,6 +320,33 @@ from a run without it. A title's logo coming from the cache wrote three `@Publis
 from `onAppear`, and each updated the page on the spot (~40 ms); they now go out together
 (`TitleLogoSession`).
 
+2026-12-31, shelves on a large window (Release, made-up cards, trackpad events handed to a
+background window, 8 pt a step at 120 Hz, 2560×1440 pt):
+- Judge a change by **instructions per frame** (`proc_pid_rusage`, `ri_instructions`) and
+  AttributeGraph updates, not milliseconds: the same build gave 1.2 and 2.2 ms a step in two
+  runs, while its instructions repeated within a few per cent.
+- Say where the pointer is. A pointer resting on a card costs 2.4–2.6 times the instructions
+  per step (SwiftUI looks for what is under it after every scroll), so two runs with the
+  pointer in different places cannot be compared.
+- The work grows with the number of cards in sight, slower than the window: 5.6 times the
+  area is 2.5 times the work. Only one or two cards a shelf are built out of sight.
+- No version from 2 to 30 December was a jump: the same shelves, a little cheaper today.
+- Kept: a card laid out once at its shelf's width, the title as one view. Together, against
+  main, with the pointer off the cards: per step −4 % instructions, per shelf built −19 % going
+  down and −11 % going up (−14 % and −10 % with the pointer on a card), attributes alive
+  −8…12 %, a shelf's frame 21 → 18 ms down and 28 → 26 ms up.
+- Kept: a title page's related shelves are separate children of the page's lazy stack, built
+  one by one. A row not built yet is no stop for Tab, so a card the keyboard reaches scrolls
+  the top of the next row into sight (`KeyboardRevealAnchor.marginBelow`); on Home, Tab went
+  from the third shelf back to the first without it.
+- Tried and dropped, though they brought it to −17…24 % per step: leaving out the overlay layers of
+  an unmarked poster (a mark that left the card vanished at once instead of fading), and the
+  scores as **one** `Text` with the marks inside it (a score still rolled with `numericText`,
+  but when a vote count arrived the marks doubled and slid through the numbers).
+- The longest frames are still a whole shelf (13 cards) built at once, 18–30 ms.
+- Made no difference: `ViewThatFits`, the context menu, the keyboard-focus wrapper, the
+  hover shade and rim, a shelf that does not read its safe area beside an open sidebar.
+
 ## 5c. A press on a card without Instruments (`-PIRATICPerfPress`)
 
 Mac only. Launch a **Release** build with
@@ -390,7 +417,8 @@ thread; each call waits for a system daemon. After, `CloudKeyValueStore` makes e
   the refreshed built-in Lampac server are saved to the viewer's own.
 - Nothing on the `CloudKeyValueStore` queue may wait for the main thread, a posted notification
   included: `flush()` is called there.
-- `iCloud changed:` / `iCloud write:` in the log name the keys, never the values.
+- `iCloud changed:` / `iCloud write:` in the log name the keys, never the values. A copy that
+  only reads logs `iCloud write held:` instead: nothing was sent.
 
 ## 6. XCTest UI performance tests
 

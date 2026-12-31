@@ -18,23 +18,26 @@ public struct MediaCardPlaySplitLink: View {
   /// Inside a keyboard-focusable rail cell (`keyboardFocusCard`): the two links are
   /// no keyboard stops of their own.
   private let isRailCell: Bool
+  private let width: CGFloat?
 
   public init(card: MediaCard,
               caption: MediaCardCaption,
               detail: any Hashable,
               isRailCell: Bool = false,
+              width: CGFloat? = nil,
               onPlay: @escaping () -> Void) {
     self.card = card
     self.caption = caption
     self.detail = detail
     self.onPlay = onPlay
     self.isRailCell = isRailCell
+    self.width = width
   }
 
   public var body: some View {
     VStack(alignment: .center, spacing: Metrics.cardCaptionSpacing) {
       Button(action: onPlay) {
-        MediaCardView(card: card, caption: .none)
+        MediaCardView(card: card, caption: .none, width: width)
       }
       .railCardInnerControl(isRailCell)
 #if os(tvOS)

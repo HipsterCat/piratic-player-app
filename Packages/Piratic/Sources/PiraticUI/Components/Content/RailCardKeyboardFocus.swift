@@ -266,6 +266,10 @@ private struct KeyboardRevealAnchor: NSViewRepresentable {
 
   /// Room around the card, so its neighbour and the row's header peek in.
   static let margin: CGFloat = 24
+  /// Room below it, for the top of the next row. A lazy page builds a row only once it is in
+  /// sight, and Tab knows built cards only: with 24 pt it went from the last row in sight
+  /// back to the page's first card.
+  static let marginBelow: CGFloat = 60
 
   @MainActor
   static func reveal(_ view: NSView) {
@@ -283,8 +287,10 @@ private struct KeyboardRevealAnchor: NSViewRepresentable {
       .sorted { area($0) < area($1) }
     for scrollView in scrollViews {
       guard let document = scrollView.documentView else { continue }
-      let rect = document.convert(view.convert(view.bounds, to: nil), from: nil)
+      var rect = document.convert(view.convert(view.bounds, to: nil), from: nil)
         .insetBy(dx: -margin, dy: -margin)
+      // SwiftUI's documents are flipped: down is up in y.
+      rect.size.height += marginBelow - margin
       let clip = scrollView.contentView
       if clip.scrollToVisible(rect) { scrollView.reflectScrolledClipView(clip) }
     }

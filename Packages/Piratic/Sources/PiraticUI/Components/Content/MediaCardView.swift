@@ -1001,6 +1001,9 @@ public struct MediaCardView: View {
   /// name is nearly always «Трейлер». While the picture is on its way the plate is bare.
   private let plateShowsPlay: Bool
   @Environment(\.playLaunching) private var playLaunching
+  /// The card's width where its rail sets it: the card is laid out once, not again when it
+  /// has measured itself.
+  private let givenWidth: CGFloat?
 
   public init(card: MediaCard,
               caption: MediaCardCaption = .always,
@@ -1008,8 +1011,10 @@ public struct MediaCardView: View {
               playChromeStyle: LandscapePlayChromeStyle = .glass,
               forcePlayChrome: Bool = false,
               playGlyph: LandscapePlayGlyph = .play,
-              plateShowsPlay: Bool = false) {
+              plateShowsPlay: Bool = false,
+              width: CGFloat? = nil) {
     self.card = card
+    self.givenWidth = width.flatMap { $0 > 0 ? $0 : nil }
     self.caption = caption
     self.showsArtwork = showsArtwork
     self.playChromeStyle = playChromeStyle
@@ -1051,7 +1056,8 @@ public struct MediaCardView: View {
   }
   /// The artwork's own width, so its height is derived rather than negotiated. Nil for
   /// exactly one layout pass; `frame(height: nil)` leaves the natural size meanwhile.
-  @State private var artworkWidth: CGFloat?
+  private var artworkWidth: CGFloat? { givenWidth ?? measuredWidth }
+  @State private var measuredWidth: CGFloat?
   @State private var coverRevision = 0
   /// The cover has painted: the plate under it goes (`cardArtwork`).
   @State private var coverShown = false
@@ -1467,14 +1473,14 @@ public struct MediaCardView: View {
       .onGeometryChange(for: CGFloat.self) { proxy in
         proxy.size.width
       } action: { width in
-        if width > 0 { artworkWidth = width }
+        if width > 0 { measuredWidth = width }
       }
   }
 
   @ViewBuilder
   private var artwork: some View {
     VStack(spacing: 0) {
-      widthProbe
+      if givenWidth == nil { widthProbe }
       artworkBox
     }
   }
@@ -2282,30 +2288,22 @@ public struct MediaCardView: View {
   /// Unwatched count is never here — when "Under title" it is its own line below
   /// (`showsUnwatchedUnderTitle`), matching tvOS.
   private var titleRow: some View {
-    HStack(spacing: 0) {
-      Spacer(minLength: 0)
-      HStack(spacing: 6) {
-        MarqueeText(
-          captionTitle,
-          // A landscape card is the title page's episode card, title and all (Sasha,
-          // 2026-10-30): Continue Watching and History use the same step-up type.
-          font: titleFont ?? (card.usesStillChrome ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
-          alignment: .center,
-          fillsWidth: true,
-          style: .title
-        )
-        // «Календарь»: the name fades in with the frame above it.
-        .contentTransition(.opacity)
-        .animation(.easeInOut(duration: 0.3), value: isEngaged && card.release?.name != nil)
-        .frame(minWidth: 0)
+    MarqueeText(
+      captionTitle,
+      // A landscape card is the title page's episode card, title and all (Sasha,
+      // 2026-10-30): Continue Watching and History use the same step-up type.
+      font: titleFont ?? (card.usesStillChrome ? TypeScale.episodeCardTitle : TypeScale.cardTitle),
+      alignment: .center,
+      fillsWidth: true,
+      style: .title
+    )
+    // «Календарь»: the name fades in with the frame above it.
+    .contentTransition(.opacity)
+    .animation(.easeInOut(duration: 0.3), value: isEngaged && card.release?.name != nil)
 #if !os(tvOS)
-        // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
-        .help(card.title)
+    // Truncation ellipsis: the full title on hover (macOS / pointer iPad).
+    .help(card.title)
 #endif
-      }
-      Spacer(minLength: 0)
-    }
-    .accessibilityElement(children: .combine)
   }
 
   // MARK: - Legacy metrics (call sites / placeholders until fully migrated)

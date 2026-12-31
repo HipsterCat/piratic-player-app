@@ -2253,43 +2253,53 @@ struct MediaItemRelatedRowsSection: View {
   @FocusState private var focusedCard: CardKey?
 
   var body: some View {
+#if os(tvOS)
     if !rows.isEmpty || !pendingShelves.isEmpty {
-      VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) {
-        ForEach(rows) { row in
-          MediaPosterShelf(
-            title: row.title,
-            count: row.count,
-            cards: row.cards,
-            destination: row.destination,
-            navigationLinkProvider: { card in
-              if let item = relatedItem(card.id) {
-                return linkProvider.link(for: item)
-              }
-              // Defensive fallback only — every card here was built from an item in
-              // `rows`, so the lookup above always succeeds in practice.
-              return Route.detailsById(card.id)
-            },
-            contextMenuProvider: { card in
-              MediaCardContextMenus.entries(for: card,
-                                            surface: .shelf,
-                                            menu: cardMenu,
-                                            // Never `self`: the Mac keeps an opened menu for good.
-                                            pushRoute: { [navigationState] in navigationState.push($0) },
-                                            openURL: { [openURL] in openURL($0) })
-            },
-            focusedCard: $focusedCard,
-            focusKey: { CardKey(row: row.id, card: $0.id) }
-          )
-        }
+      VStack(alignment: .leading, spacing: MediaItemLayout.sectionSpacing) { shelves }
+    }
+#else
+    // Bare, not in a stack of their own: the page's lazy stack then builds one shelf as it
+    // is reached. In one stack they were one row to it, and scrolling to the first built
+    // them all: 34 000 graph nodes and a stop of 120–140 ms, again on every pass (2026-12-30).
+    shelves
+#endif
+  }
 
-        ForEach(pendingShelves, id: \.self) { title in
-          MediaItemPosterShelfSkeleton(title: title)
-        }
-      }
-      // The page that owns `cardMenu` (MediaItemView's `relatedRowsMenu`) binds it and
-      // hosts its alert, HUD and Change Images sheet. A second host here put two
-      // `.sheet(item:)` on one target: one presented, the other logged «Currently, only
-      // presenting a single sheet is supported» on every update while it was up.
+  // The page that owns `cardMenu` (MediaItemView's `relatedRowsMenu`) binds it and
+  // hosts its alert, HUD and Change Images sheet. A second host here put two
+  // `.sheet(item:)` on one target: one presented, the other logged «Currently, only
+  // presenting a single sheet is supported» on every update while it was up.
+  @ViewBuilder
+  private var shelves: some View {
+    ForEach(rows) { row in
+      MediaPosterShelf(
+        title: row.title,
+        count: row.count,
+        cards: row.cards,
+        destination: row.destination,
+        navigationLinkProvider: { card in
+          if let item = relatedItem(card.id) {
+            return linkProvider.link(for: item)
+          }
+          // Defensive fallback only — every card here was built from an item in
+          // `rows`, so the lookup above always succeeds in practice.
+          return Route.detailsById(card.id)
+        },
+        contextMenuProvider: { card in
+          MediaCardContextMenus.entries(for: card,
+                                        surface: .shelf,
+                                        menu: cardMenu,
+                                        // Never `self`: the Mac keeps an opened menu for good.
+                                        pushRoute: { [navigationState] in navigationState.push($0) },
+                                        openURL: { [openURL] in openURL($0) })
+        },
+        focusedCard: $focusedCard,
+        focusKey: { CardKey(row: row.id, card: $0.id) }
+      )
+    }
+
+    ForEach(pendingShelves, id: \.self) { title in
+      MediaItemPosterShelfSkeleton(title: title)
     }
   }
 }

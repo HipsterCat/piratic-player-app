@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Клавиша Tab на главной больше не прыгает обратно к первому ряду"],
+  "en": ["Tab on Home no longer jumps back to the first row"]
+}
