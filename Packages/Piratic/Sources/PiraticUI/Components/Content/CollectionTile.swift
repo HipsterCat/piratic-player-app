@@ -300,11 +300,9 @@ public struct CollectionTileArt: View {
         .aspectRatio(contentMode: .fill)
         // Darker under the pointer, as posters and stills are (Sasha, 2026-12-26).
         .overlay { CardHoverShade(isEngaged: isEngaged) }
-        .animation(.easeOut(duration: 0.15), value: isEngaged)
     case .brand(let plate):
       BrandPlateView(plate: plate)
         .overlay { CardHoverShade(isEngaged: isEngaged) }
-        .animation(.easeOut(duration: 0.15), value: isEngaged)
     case .logo(let image):
       image
         .resizable()
