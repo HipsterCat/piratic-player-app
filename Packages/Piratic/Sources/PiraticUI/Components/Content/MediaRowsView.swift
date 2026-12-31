@@ -485,6 +485,15 @@ public struct MediaRowsView: View {
     }
 #endif
 #if os(macOS)
+    // The next shelves are asked for a screen ahead of the foot, so the lazy stack builds them
+    // in idle time. Asked for with the foot in view, they had to be built and shown in the frame
+    // that brought them: 33 ms (docs/engineering/performance.md).
+    .onScrollGeometryChange(for: Bool.self) { [hasFoot = onSectionsFootVisible != nil && hasLoadedRows] geometry in
+      hasFoot && geometry.containerSize.height > 0
+        && geometry.contentSize.height - geometry.visibleRect.maxY < geometry.containerSize.height
+    } action: { _, isNear in
+      onSectionsFootVisible?(isNear)
+    }
     // Zero except while the page is pulled down past its top, so this reports only
     // during that rubber band, and only the hero's picture reads it.
     .onScrollGeometryChange(for: CGFloat.self) { geometry in
@@ -641,7 +650,10 @@ public struct MediaRowsView: View {
         .padding(.vertical, 16)
         .modifier(FootInView { isVisible in
           if let onSectionsFootVisible {
+#if !os(macOS)
+            // The Mac reports it a screen ahead (`verticalScroll`).
             onSectionsFootVisible(isVisible)
+#endif
           } else if isVisible {
             onLoadMoreSections?()
           }
