@@ -522,7 +522,7 @@ public struct InfoPopupView<Content: View>: View {
     // In a real sheet (a review, a comment, Licenses) the window's own ground takes the
     // wallpaper's tint in Dark, and the header's solid ground stood on it as a darker band
     // (Sasha, 2027-01-01). One colour for both; the page-hosted panel already has it.
-    .presentationBackground(Self.ground)
+    .sheetGround(Self.ground)
   }
 
   /// The one colour of the panel, its header's and its button's ground.
