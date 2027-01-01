@@ -3651,6 +3651,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       // was a grey band across the top that slid with the page on a swipe back
       // (Sasha, 2026-12-01).
       .toolbarColorScheme(isBarDark ? .dark : colorScheme, for: .navigationBar)
+      // On leaving for a light page SwiftUI may log «glassEffect() tried to update multiple times
+      // per frame»: its own, two plain pages do it too (docs/engineering/troubleshooting.md).
+      .tracesGlass(isBarDark ? "bar dark" : "bar light")
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       // Dark too while the hero's picture is under it, with the white selected tab
