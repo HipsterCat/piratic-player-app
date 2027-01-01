@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["mac", "iphone", "ipad"],
+  "ru": ["Тему в настройках теперь выбирают по картинкам: системная, светлая или тёмная"],
+  "en": ["Settings now show the theme choices as pictures: System, Light or Dark"]
+}

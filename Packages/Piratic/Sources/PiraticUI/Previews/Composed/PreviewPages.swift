@@ -96,7 +96,8 @@ enum PreviewCatalog {
 #if os(tvOS)
     return pieces + pages
 #else
-    return pieces + [Entry("reviews", 1100, 240) { PreviewReviews(inset: 40) }] + pages
+    return pieces + [Entry("reviews", 1100, 240) { PreviewReviews(inset: 40) },
+                     Entry("theme-picker", 560, 130) { PreviewThemePicker() }] + pages
 #endif
   }
 }
