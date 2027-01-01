@@ -1214,14 +1214,13 @@ private struct HeroWordsHandFade: ViewModifier {
 }
 
 #if os(iOS)
-/// Whether the banner's picture is light under the clock, and under the bar's title: white was
-/// lost on «Дюна»'s sky (iPad, 2027-01-01). Written once per picture by the banner, read only by the page's bar
+/// Whether the banner's picture is light under the clock: white was lost on «Дюна»'s sky
+/// (iPad, 2027-01-01). Written once per picture by the banner, read only by the page's bar
 /// (`HeroUnderChrome`), so a turn of the banner redraws nothing else.
 @MainActor
 @Observable
 final class HeroTopShade {
   var isBright = false
-  var isTitleBright = false
 
   /// Above this black is easier to read than white (the contrasts meet at about 0.46).
   private static let brightLuminance = 0.5
@@ -1231,24 +1230,42 @@ final class HeroTopShade {
   /// `isCompact`: the phone shows the middle of the picture, the iPad all its width.
   func measure(_ feature: HomeHeroFeature, isCompact: Bool, isVideoShown: Bool) {
     let strip = isCompact ? CGRect(x: 0.2, y: 0, width: 0.2, height: 0.1) : CGRect(x: 0, y: 0, width: 0.25, height: 0.05)
-    // The middle of the bar, where a pushed page has its title.
-    let titleStrip = isCompact ? CGRect(x: 0.4, y: 0.14, width: 0.2, height: 0.1) : CGRect(x: 0.42, y: 0.04, width: 0.16, height: 0.1)
     // Trailers are mostly dark, and the still says nothing about them.
-    let picture = isVideoShown ? nil : feature.backdropCandidates.lazy
+    let luminance: Double? = isVideoShown ? nil : feature.backdropCandidates.lazy
       .compactMap { Artwork.anyCachedImage(for: $0) }
       .first
       .flatMap(ArtworkLuminance.cgImage(of:))
-    func isLight(_ strip: CGRect) -> Bool {
-      (picture.flatMap { ArtworkLuminance.mean(of: $0, in: strip) } ?? 0) > Self.brightLuminance
-    }
-    let bright = isLight(strip), titleBright = isLight(titleStrip)
+      .flatMap { ArtworkLuminance.mean(of: $0, in: strip) }
+    let bright = (luminance ?? 0) > Self.brightLuminance
     if isBright != bright { isBright = bright }
-    if isTitleBright != titleBright { isTitleBright = titleBright }
   }
 }
 
 extension EnvironmentValues {
   @Entry var heroTopShade: HeroTopShade?
+  /// The page's name stands in the bar over the banner (a service's page opened from Home):
+  /// the picture is darkened under it, so white letters read on any.
+  @Entry public var heroCarriesBarTitle = false
+}
+
+/// The shade under the bar's title. No one colour of the letters read on a motley picture
+/// (white on «Дедмобиль»'s car, black on «My Hero Academia»'s hair, 2027-01-01).
+private struct HeroBarTitleShade: View {
+  let topBleed: CGFloat
+  @Environment(\.heroCarriesBarTitle) private var isOn
+
+  var body: some View {
+    if isOn {
+      LinearGradient(stops: [.init(color: .black.opacity(0.55), location: 0),
+                             .init(color: .black.opacity(0.5), location: 0.5),
+                             .init(color: .black.opacity(0.2), location: 0.78),
+                             .init(color: .clear, location: 1)],
+                     startPoint: .top, endPoint: .bottom)
+        .frame(height: topBleed * 1.7)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+  }
 }
 #endif
 
@@ -1406,6 +1423,10 @@ private struct HeroArtworkTransition: View {
       .frame(width: width, height: height, alignment: .top)
       .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: video?.cardID)
       HeroScrim(isCompact: isCompact)
+#if os(iOS)
+      HeroBarTitleShade(topBleed: topBleed)
+        .frame(width: width, height: height, alignment: .top)
+#endif
     }
     .clipped()
     .onAppear {

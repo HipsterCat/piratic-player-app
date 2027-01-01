@@ -1244,8 +1244,8 @@ private struct PageTitle: ViewModifier {
   let isPushed: Bool
   let hasHero: Bool
 #if os(iOS)
-  /// What the title stands on while the banner is under the bar.
-  @State private var ground: ColorScheme?
+  /// The banner is under the bar, dark under the title (`heroCarriesBarTitle`).
+  @State private var isOverBanner = false
   /// iPad's top bar says only «Сервисы» while its sidebar is closed, and the tabs take the
   /// title's place in its middle: the page names itself at the leading end.
   @Environment(\.tabBarPlacement) private var tabBarPlacement
@@ -1284,7 +1284,9 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if namesService {
           ToolbarItem(placement: .topBarLeading) {
-            barTitle.fixedSize().padding(.horizontal, 8)
+            // No margins without the glass: with them «MyAnimeList» under its mark found no room
+            // before the tabs on an upright 11-inch iPad, and the system took it off the bar.
+            barTitle.fixedSize().padding(.horizontal, isBlank ? 8 : 0)
           }
           .sharedBackgroundVisibility(isBlank ? .automatic : .hidden)
         } else if drawsPushedTitle {
@@ -1294,7 +1296,8 @@ private struct PageTitle: ViewModifier {
           ToolbarItem(placement: .principal) { barTitle }
         }
       }
-      .onPreferenceChange(BarTitleGroundKey.self) { ground = $0 }
+      .onPreferenceChange(BarTitleOverBannerKey.self) { isOverBanner = $0 }
+      .environment(\.heroCarriesBarTitle, drawsPushedTitle)
 #endif
 #endif
 #endif
@@ -1315,13 +1318,12 @@ private struct PageTitle: ViewModifier {
     }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isHeader)
-    .animation(.easeInOut(duration: 0.2), value: ground)
+    .animation(.easeInOut(duration: 0.2), value: isOverBanner)
   }
 
   /// A tab's root stands on glass there, which picks its letters itself.
   private var titleColor: Color {
-    guard isPushed, let ground else { return .primary }
-    return ground == .dark ? .white : .black
+    isPushed && isOverBanner ? .white : .primary
   }
 
   private var namesService: Bool {

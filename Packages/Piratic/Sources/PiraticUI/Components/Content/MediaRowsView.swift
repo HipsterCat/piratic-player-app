@@ -955,6 +955,7 @@ private struct HeroUnderChrome: ViewModifier {
   /// On screen, not under a pushed page or in a tab not chosen.
   @State private var isShown = false
   @Environment(\.heroTopShade) private var topShade
+  @Environment(\.heroCarriesBarTitle) private var carriesTitle
 #endif
 
   func body(content: Content) -> some View {
@@ -964,9 +965,8 @@ private struct HeroUnderChrome: ViewModifier {
 #if os(iOS) || os(visionOS)
     content
 #if os(iOS)
-      .preference(key: StatusBarOverDarkKey.self, value: isShown && showsArtworkUnderBar && topShade?.isBright != true)
-      .preference(key: BarTitleGroundKey.self,
-                  value: showsArtworkUnderBar ? (topShade?.isTitleBright == true ? .light : .dark) : nil)
+      .preference(key: StatusBarOverDarkKey.self, value: isShown && showsArtworkUnderBar && (carriesTitle || topShade?.isBright != true))
+      .preference(key: BarTitleOverBannerKey.self, value: showsArtworkUnderBar)
       .onAppear { isShown = true }
       .onDisappear { isShown = false }
 #endif
