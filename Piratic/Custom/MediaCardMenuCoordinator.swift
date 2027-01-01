@@ -797,6 +797,17 @@ final class MediaCardMenuCoordinator: ObservableObject {
     FeatureFlags.downloadsEnabled && downloadHosts > 0 && ExternalTitle(itemID: card.itemID) == nil
   }
 
+  /// Whether the card's menu shows «Скачать»: not for a film or an episode that is downloading
+  /// or on the device already. A series' card that names no episode keeps it: it opens the
+  /// list of all episodes.
+  func offersDownload(_ card: MediaCard) -> Bool {
+    guard canDownload(card) else { return false }
+    let center = AppContext.shared.downloadsCenter
+    guard card.isSeries else { return !center.holds(itemID: card.itemID, season: nil, video: card.video) }
+    guard let season = card.season, let video = card.video else { return true }
+    return !center.holds(itemID: card.itemID, season: season, video: video)
+  }
+
   /// **What «Скачать» on a card does**: what the detail page's Download does, without
   /// opening the page. A series opens the episodes sheet (`DownloadEpisodesSheet`); a
   /// film starts its download, asking what the page would ask. The title's details come
