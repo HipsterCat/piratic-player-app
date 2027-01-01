@@ -157,7 +157,7 @@ final class StreamMasterStoreTests: XCTestCase {
     let hosts = APIHostPool.defaultHostURLs
     let master = URL(string: "https://api.boramoraboom.ru/manifest/hls4/x/1.m3u8")!
     XCTAssertEqual(StreamMasterStore.addresses(of: master, hosts: hosts).map { $0.host! },
-                   ["api.service-kp.com", "api.srvkp.com", "api.alador.space", "api.teleos.club"])
+                   ["api.service-kp.com", "api.srvkp.com", "api.alador.space", "api.teleos.club", "api.soi.lat"])
     for other in ["https://ams.cdn.example/manifest/hls4/x/1.m3u8", "https://api.srvkp.com/v1/types"] {
       XCTAssertEqual(StreamMasterStore.addresses(of: URL(string: other)!, hosts: hosts), [])
     }

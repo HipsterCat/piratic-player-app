@@ -66,8 +66,8 @@ final class APIHostPoolTests: XCTestCase {
   func testConfiguredPrimaryComesBeforeTheFallbacks() {
     let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com/")!, defaults: .suite(suite))
     XCTAssertEqual(pool.hosts.map(\.label), [
-      "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.boramoraboom.ru", "api.alador.space",
-      "api.teleos.club", "api.soi.lat"
+      "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.alador.space",
+      "api.teleos.club", "api.soi.lat", "api.boramoraboom.ru"
     ])
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
   }
@@ -256,11 +256,11 @@ final class APIHostPoolTests: XCTestCase {
     let session = HostRoutingSession()
     let (client, pool) = makeClient(session)
     let established = ["api.service-kp.com", "api.srvkp.com", "kino.watch/api"]
-    for host in established + ["api.boramoraboom.ru"] { session.replies[host] = .status(503) }
+    for host in established { session.replies[host] = .status(503) }
 
     _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
     XCTAssertEqual(session.asked.last?.host, "api.alador.space")
-    pool.select(pool.hosts[4])
+    pool.select(pool.hosts[3])
 
     let writesAndOAuth: [any Endpoint] = [
       WriteRequest(), VoteRequest(id: 1, like: 1), MarkTimeRequest(id: 1, time: 30),
@@ -287,12 +287,25 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertEqual(pool.current.label, "api.boramoraboom.ru")
     pool.noteNetwork("wifi a")
     XCTAssertTrue(session.asked.isEmpty, "nothing before the app asks Кинопаб for something")
-    for _ in 0..<3 { _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self) }
+    // Once back, the 401 above is every answer here.
+    for _ in 0..<3 { _ = try? await client.performRequest(with: ReadRequest(), decodingType: Probe.self) }
     for _ in 0..<100 where pool.current.label != "api.service-kp.com" {
       try await Task.sleep(nanoseconds: 20_000_000)
     }
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
     XCTAssertEqual(session.asked.filter { $0.path == "/v1/types" }.count, 1)
+  }
+
+  /// Links asked through it are signed for its address, not the viewer's.
+  func testTheMirrorThatSpoilsLinksIsTheLastResort() async {
+    let spoils = "api.boramoraboom.ru"
+    let pool = pool()
+    let slowOther = Checks([spoils: 0.1, "api.alador.space": 3])
+    await pool.choose(secondCheckDelay: 0, check: slowOther.check)
+    XCTAssertEqual(pool.current.label, "api.alador.space")
+    for host in pool.hosts where host.label != spoils { pool.recordFailure(of: host, reason: "timed out") }
+    XCTAssertEqual(pool.attemptOrder(for: MediaLinksRequest(mediaId: 1)).last?.label, spoils)
+    XCTAssertEqual(pool.attemptOrder(for: ReadRequest())[1].label, spoils)
   }
 
   func testTheViewersChoiceIsNeverLeft() async {

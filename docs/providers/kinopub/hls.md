@@ -42,6 +42,10 @@ had moved to the mirror `api.boramoraboom.ru` after one bad minute of the main h
   network that is repeated only after three requests in a row could not reach the host while another
   answered. A slow answer, a 502, no network or every host down change nothing. A host picked in
   Settings and the personal mirror are never left.
+- Links are signed for the address that asked. `api.boramoraboom.ru` asks for the viewer from its own:
+  200 of 200 answers in a week of the Mac's network log carried the same foreign address, while the
+  other hosts signed for the Mac's. Files named there answered 403 at the CDN (−1102, −12660); that
+  the address is what the CDN checks is inferred. So that mirror is taken, and asked for links, last.
 - The next episode's links and master are asked five minutes before the end of this one.
 - Log: `play timing: master after … from <host>`, and `total=` on the `playing` line is the whole
   wait, every link included.

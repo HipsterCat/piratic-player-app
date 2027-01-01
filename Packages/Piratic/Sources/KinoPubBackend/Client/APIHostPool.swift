@@ -45,6 +45,10 @@ public final class APIHostPool: Sendable {
       return path.isEmpty || path == "/" ? host : host + path
     }
     fileprivate var isReadOnly: Bool { APIHostPool.readOnlyMirrorURLs.contains(url) }
+    /// Кинопаб signs video links for the address that asked. This mirror asks for the viewer
+    /// from its own one: all 200 of its answers in a week of the Mac's log were signed for the
+    /// same foreign address, and the CDN refused what they named (2027-01-01).
+    fileprivate var asksFromOwnAddress: Bool { url.host == "api.boramoraboom.ru" }
     public init(_ url: URL) { self.url = url }
   }
 
@@ -87,10 +91,10 @@ public final class APIHostPool: Sendable {
   ] + readOnlyMirrorURLs
 
   private static let readOnlyMirrorURLs: [URL] = [
-    URL(string: "https://api.boramoraboom.ru")!,
     URL(string: "https://api.alador.space")!,
     URL(string: "https://api.teleos.club")!,
-    URL(string: "https://api.soi.lat")!
+    URL(string: "https://api.soi.lat")!,
+    URL(string: "https://api.boramoraboom.ru")!
   ]
 
   /// Posted on the main queue whenever the current host or an outcome changes.
@@ -205,7 +209,10 @@ public final class APIHostPool: Sendable {
   }
 
   func attemptOrder(for endpoint: Endpoint) -> [Host] {
-    let order = attemptOrder
+    var order = attemptOrder
+    if endpoint is MediaLinksRequest, let current = order.first, !current.asksFromOwnAddress {
+      order = order.filter { !$0.asksFromOwnAddress } + order.filter(\.asksFromOwnAddress)
+    }
     return Self.permitsReadOnlyMirrors(endpoint) ? order : order.filter { !$0.isReadOnly }
   }
 
@@ -336,7 +343,8 @@ public final class APIHostPool: Sendable {
   }
 
   /// The main host when it answers, asked twice; else the quickest of the others, one that
-  /// takes writes before one that only reads. Nobody answers: nothing changes.
+  /// takes writes before one that only reads, and one that spoils video links after all.
+  /// Nobody answers: nothing changes.
   /// - Returns: whether the question is settled.
   @discardableResult
   func choose(isNewNetwork: Bool = false, secondCheckDelay: TimeInterval = APIHostPool.secondCheckDelay,
@@ -369,7 +377,8 @@ public final class APIHostPool: Sendable {
         for await case let (host, time?) in group { found.append((host, time)) }
         return found
       }
-      winner = answers.min { ($0.host.isReadOnly ? 1 : 0, $0.time) < ($1.host.isReadOnly ? 1 : 0, $1.time) }?.host
+      func rank(_ host: Host) -> Int { host.asksFromOwnAddress ? 2 : host.isReadOnly ? 1 : 0 }
+      winner = answers.min { (rank($0.host), $0.time) < (rank($1.host), $1.time) }?.host
     }
     guard let winner else { return false }
     // Picked by hand while this ran: that stands.
