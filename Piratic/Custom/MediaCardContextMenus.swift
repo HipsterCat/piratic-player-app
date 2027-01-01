@@ -35,14 +35,14 @@ enum MediaCardContextMenus {
     let isContaining: Bool
   }
 
-  /// Series CW / watching card: Mark Episode · Season · Unwatched in Season · All.
+  /// Series CW / watching card: Mark Episode · Season · All. An only season is the whole
+  /// series, and «unwatched in season» marked what Season does (Sasha, 2027-01-01).
   struct WatchedSubmenu {
     let season: Int
     let episode: Int
     let seasonCount: Int?
     let onMarkEpisode: () -> Void
     let onMarkSeason: () -> Void
-    let onMarkUnwatchedInSeason: () -> Void
     let onMarkAllEpisodes: () -> Void
   }
 
@@ -271,17 +271,11 @@ enum MediaCardContextMenus {
             systemImage: "checkmark",
             handler: watchedSubmenu.onMarkEpisode
           ),
-          MediaCardContextAction(
+          watchedSubmenu.seasonCount == 1 ? nil : MediaCardContextAction(
             id: "mark-season-watched",
             title: "\("Mark Season Watched".localized) · \(seasonLabel)",
             systemImage: "checkmark.circle",
             handler: watchedSubmenu.onMarkSeason
-          ),
-          MediaCardContextAction(
-            id: "mark-unwatched-in-season",
-            title: "Mark Unwatched in Season".localized,
-            systemImage: "checkmark.circle",
-            handler: watchedSubmenu.onMarkUnwatchedInSeason
           ),
           MediaCardContextAction(
             id: "mark-all-episodes-watched",
@@ -289,7 +283,7 @@ enum MediaCardContextMenus {
             systemImage: "checkmark.circle.fill",
             handler: watchedSubmenu.onMarkAllEpisodes
           )
-        ],
+        ].compactMap { $0 },
         footer: []
       ))
     } else if let onToggleWatched {
@@ -638,15 +632,12 @@ enum MediaCardContextMenus {
       return WatchedSubmenu(
         season: season,
         episode: episode,
-        seasonCount: card.seasonCount,
+        seasonCount: menu.seasonCount(of: card),
         onMarkEpisode: {
           menu.toggleWatched(card, removeFromContinueWatching: isContinueWatchingStyle)
         },
         onMarkSeason: {
           menu.markSeasonWatched(card, removeFromContinueWatching: isContinueWatchingStyle)
-        },
-        onMarkUnwatchedInSeason: {
-          menu.markUnwatchedInSeason(card)
         },
         onMarkAllEpisodes: {
           menu.markAllEpisodesWatched(card, removeFromContinueWatching: isContinueWatchingStyle)
