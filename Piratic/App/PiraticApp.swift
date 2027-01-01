@@ -135,6 +135,8 @@ struct PiraticApp: App {
       // setting a test tries («covers in English») would go to all their devices.
       if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
         SettingsCloudSync.shared.start()
+        // Which network this is: a DNS that lied here before is left at once.
+        EncryptedDNS.shared.start()
       }
       // Plays of earlier accounts, before the first lists ask for them.
       ImportedLibrary.load()

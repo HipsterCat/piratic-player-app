@@ -8819,6 +8819,57 @@
         }
       }
     },
+    "EncryptedDNS_Active %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In use now, through %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас включён, работает через %@."
+          }
+        }
+      }
+    },
+    "EncryptedDNS_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comes on by itself when this network's DNS doesn't answer or gives a wrong address. Doesn't help when the servers themselves are blocked."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включается сам, если DNS этой сети не отвечает или даёт неверный адрес. Не поможет, если заблокированы сами серверы."
+          }
+        }
+      }
+    },
+    "EncryptedDNS_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted DNS"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шифрованный DNS"
+          }
+        }
+      }
+    },
     "Episode" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1,4 +1,5 @@
 import Foundation
+import PiraticLogging
 
 /// VK Видео and Rutube episodes of a series, as our worker found them in the series'
 /// playlists (`GET /v1/online/episodes`, Sasha 2026-12-14: «это вопрос правильного
@@ -157,7 +158,7 @@ public enum OnlineVideoClient {
     guard let url = components?.url else { return nil }
     var request = URLRequest(url: url)
     request.timeoutInterval = 30
-    guard let (data, response) = try? await session.data(for: request),
+    guard let (data, response) = try? await session.resolvedData(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
     return try? JSONDecoder().decode(OnlineEpisodes.self, from: data)
   }
@@ -173,7 +174,7 @@ public enum OnlineVideoClient {
     guard let url = components?.url else { return nil }
     var request = URLRequest(url: url)
     request.timeoutInterval = 30
-    guard let (data, response) = try? await session.data(for: request),
+    guard let (data, response) = try? await session.resolvedData(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
     return try? JSONDecoder().decode(OnlineFilm.self, from: data)
   }
@@ -199,7 +200,7 @@ public enum OnlineVideoClient {
     var request = URLRequest(url: url)
     request.timeoutInterval = 15
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    guard let (data, response) = try? await session.data(for: request),
+    guard let (data, response) = try? await session.resolvedData(for: request),
           (response as? HTTPURLResponse)?.statusCode == 200,
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let balancer = object["video_balancer"] as? [String: Any],
@@ -224,7 +225,7 @@ public enum OnlineVideoClient {
     var keysRequest = URLRequest(url: base.appending(path: "v1/online/vk/client"))
     keysRequest.timeoutInterval = 15
     keysRequest.setValue(appKey, forHTTPHeaderField: "X-Piratic-App-Key")
-    guard let (keysData, keysResponse) = try? await session.data(for: keysRequest),
+    guard let (keysData, keysResponse) = try? await session.resolvedData(for: keysRequest),
           (keysResponse as? HTTPURLResponse)?.statusCode == 200,
           let keys = try? JSONDecoder().decode(VKClientKeys.self, from: keysData),
           let url = URL(string: "https://login.vk.com/?act=get_anonym_token") else { return nil }
@@ -238,7 +239,7 @@ public enum OnlineVideoClient {
       "scopes": "audio_anonymous,video_anonymous,photos_anonymous,profile_anonymous",
       "isApiOauthAnonymEnabled": "false", "version": "1", "app_id": String(keys.app_id),
     ])
-    guard let (data, _) = try? await session.data(for: request),
+    guard let (data, _) = try? await session.resolvedData(for: request),
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let answer = object["data"] as? [String: Any],
           let token = answer["access_token"] as? String else { return nil }
@@ -261,7 +262,7 @@ public enum OnlineVideoClient {
     request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
     vkHeaders.forEach { request.setValue($1, forHTTPHeaderField: $0) }
     request.httpBody = form(["videos": "\(owner)_\(id)", "access_token": token])
-    guard let (data, _) = try? await session.data(for: request),
+    guard let (data, _) = try? await session.resolvedData(for: request),
           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           let response = object["response"] as? [String: Any],
           let item = (response["items"] as? [[String: Any]])?.first,
