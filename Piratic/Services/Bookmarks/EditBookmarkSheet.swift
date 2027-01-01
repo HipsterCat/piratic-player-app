@@ -51,6 +51,15 @@ struct EditBookmarkSheet: View {
       .scrollBounceBehavior(.basedOnSize)
       .scrollEdgeEffectStyle(.soft, for: .top)
       .safeAreaBar(edge: .top) { macHeader }
+      .scrollEdgeEffectStyle(.soft, for: .bottom)
+      // Under the lists, never in their box, and in sight however many folders there are.
+      .safeAreaBar(edge: .bottom) {
+        if canPick {
+          newFolderButton
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding([.horizontal, .bottom], SheetCloseButton.inset)
+        }
+      }
       .frame(width: 420)
       .frame(minHeight: 340, idealHeight: idealHeight)
       .onExitCommand { dismiss() }
@@ -94,16 +103,6 @@ struct EditBookmarkSheet: View {
         ForEach(shownFolders) { folderRow($0) }
       } header: {
         Text("Folders")
-      } footer: {
-#if os(macOS)
-        // On the Mac a button stands under its group, trailing, never in its box.
-        if canPick {
-          HStack {
-            Spacer()
-            newFolderButton
-          }
-        }
-#endif
       }
       if !services.places.isEmpty {
         Section {
@@ -193,7 +192,7 @@ struct EditBookmarkSheet: View {
 
 #if os(macOS)
   /// The Info sheet's header: the trash on the xmark's glass circle leading, the title
-  /// centred, the accent ✓ trailing. «Новая папка» stands under the folder list.
+  /// centred, the accent ✓ trailing. «Новая папка» stands at the sheet's foot.
   private var macHeader: some View {
     HStack {
       Button(action: remove) {
