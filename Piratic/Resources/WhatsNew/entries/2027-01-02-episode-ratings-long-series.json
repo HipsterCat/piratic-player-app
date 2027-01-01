@@ -1,7 +1,7 @@
 {
   "date": "2027-01-02",
   "kind": "improved",
-  "platforms": ["iOS", "iPadOS", "macOS"],
+  "platforms": ["iphone", "ipad", "mac"],
   "ru": ["Маленький график оценок серий теперь легко читается и у сериалов на сотни серий"],
   "en": ["The small episode ratings chart is now easy to read for series with hundreds of episodes"]
 }
