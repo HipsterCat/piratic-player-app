@@ -246,17 +246,15 @@ struct TitleImageSelectionBar: View {
   var body: some View {
     Button("Select All") { model.selectAll(of: kind) }
       .disabled(model.isSaving || model.isAllSelected(of: kind))
-#if !os(macOS)
-    Spacer()
-#endif
-    Text(verbatim: "\("TitleEditor_Chosen".localized): \(model.selected.count)")
-      .font(.subheadline)
+#if os(macOS)
+    Text(verbatim: model.selectionTitle)
       .monospacedDigit()
       .contentTransition(.numericText())
       .animation(.default, value: model.selected.count)
       .fixedSize()
-      .accessibilityIdentifier("piratic.title-editor.selected-count")
-#if !os(macOS)
+#else
+    // How many is the sheet's title: a word between the two buttons took the presses of the
+    // open language menu's row over it (iPhone, 2027-01-01).
     Spacer()
 #endif
     Menu {

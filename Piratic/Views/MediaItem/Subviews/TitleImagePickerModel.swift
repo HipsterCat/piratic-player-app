@@ -475,6 +475,9 @@ final class TitleImagePickerModel {
 
   // MARK: - Selection
 
+  /// «Chosen: 3».
+  var selectionTitle: String { "\("TitleEditor_Chosen".localized): \(selected.count)" }
+
   func startSelecting() {
     guard !refusesWhileSaving() else { return }
     selected = []
@@ -758,6 +761,10 @@ private struct TitleImageQuestions: ViewModifier {
             .padding(.vertical, 12)
             .background(.regularMaterial, in: Capsule())
             .padding(savingInset)
+#if os(iOS) || os(visionOS)
+            // Under the sheet's bar: its trailing button is «Select» or «Cancel».
+            .padding(.top, 52)
+#endif
             .transition(.opacity)
           }
         }

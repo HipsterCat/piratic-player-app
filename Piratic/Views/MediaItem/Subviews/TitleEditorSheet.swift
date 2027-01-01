@@ -387,7 +387,7 @@ struct TitleEditorSheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 #if os(iOS) || os(visionOS)
-    .navigationTitle(model.section.title)
+    .navigationTitle(pictureKind != nil && model.pictures.isSelecting ? model.pictures.selectionTitle : model.section.title)
     .sheetInlineNavigationTitle()
     .toolbar {
       if let pictureKind {

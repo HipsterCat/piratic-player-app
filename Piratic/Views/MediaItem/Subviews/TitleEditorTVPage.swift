@@ -328,7 +328,9 @@ struct TitleEditorTVPage: View {
   }
 
   private func tile(_ file: WorkerImageAdminCandidate, in stack: TitleImageStack, heading: String?) -> TVPageTile {
-    let title = [file.sourceName, file.vote.map { _ in file.voteLabel }].compactMap { $0 }.joined(separator: " · ")
+    // The ring alone is also how the title's own pictures look outside the selection.
+    let check = model.pictures.isSelecting && model.pictures.isSelected(file) ? "✓ " : ""
+    let title = check + [file.sourceName, file.vote.map { _ in file.voteLabel }].compactMap { $0 }.joined(separator: " · ")
     var tile = self.tile(id: stack.id + Self.separator + file.url, title: title, detail: file.sizeLabel, kind: stack.kind,
                          picture: proxied(file.previewURL(kind: stack.kind)), symbol: nil)
     // While pictures are marked the ring means «marked», not «the title's own».

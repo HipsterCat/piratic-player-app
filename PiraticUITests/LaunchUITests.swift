@@ -277,14 +277,17 @@ final class LaunchUITests: XCTestCase {
       marked += 1
     }
     XCTAssertEqual(marked, 2)
-    XCTAssertEqual(app.staticTexts["piratic.title-editor.selected-count"].label, "Выбрано: 2")
+    XCTAssertTrue(app.staticTexts["Выбрано: 2"].exists, "the title does not count")
     try shoot(app, "title-editor-ios-selected")
     language.tap()
     let russian = app.buttons["Русский"].firstMatch
     XCTAssertTrue(russian.waitForExistence(timeout: 5), "no languages")
     try shoot(app, "title-editor-ios-selected-language")
     russian.tap()
-    XCTAssertTrue(language.waitForNonExistence(timeout: 10), "the selection stayed after the save")
+    // An open menu hides the bar from the test, so the bar's absence proves nothing.
+    let said = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Язык изменён у 2'")).firstMatch
+    XCTAssertTrue(said.waitForExistence(timeout: 10), "«Русский» did nothing")
+    XCTAssertTrue(app.buttons["piratic.title-editor.select"].waitForExistence(timeout: 5), "the selection stayed after the save")
     try shoot(app, "title-editor-ios-language-saved")
     for section in ["list", "info", "ids"] {
       app.terminate()

@@ -217,7 +217,6 @@ final class TVSidebarPagesUITests: XCTestCase {
     press(.right, 1)
     press(.select, 1)
     shoot("title-editor-4-marked")
-    XCTAssertTrue(page.buttons[select].label.contains("(2)"), page.buttons[select].label)
     XCTAssertFalse(app.alerts.firstMatch.exists, "a marked picture asked to be the main one")
     XCUIRemote.shared.press(.select, forDuration: 1.5)
     pause(2)
@@ -227,6 +226,7 @@ final class TVSidebarPagesUITests: XCTestCase {
     press(.up, 1.5)
     let language = "piratic.chip.title-editor.apply"
     for _ in 0..<4 where focusedID(in: page) != select { press(.left, 1) }
+    XCTAssertTrue(page.buttons[select].label.contains("(2)"), page.buttons[select].label)
     press(.right, 1)
     XCTAssertEqual(focusedID(in: page), language, focused)
     press(.select, 1.5)
