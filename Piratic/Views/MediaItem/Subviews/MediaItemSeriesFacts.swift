@@ -178,6 +178,9 @@ enum TitleStatus: Equatable {
   case finalSeason
   case allEpisodes
   case newSeason
+  /// The episode an episode's hero speaks of closes its season. Said by the hero, never by
+  /// `resolve`: the rest are the series' own.
+  case seasonFinale
 
   /// - Parameter awaitedEpisodeAirDate: the next episode of the season kino.pub is on
   ///   (`MediaItemModel.awaitedEpisodeAirDate`).
@@ -244,6 +247,7 @@ enum TitleStatus: Equatable {
     case .finalSeason: return "TitleStatus_FinalSeason".localized
     case .allEpisodes: return "TitleStatus_AllEpisodes".localized
     case .newSeason: return "TitleStatus_NewSeason".localized
+    case .seasonFinale: return "EpisodeList_SeasonFinale".localized
     }
   }
 
