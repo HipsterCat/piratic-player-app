@@ -388,6 +388,15 @@ struct AppearanceSettingsPane: View {
     )
   }
 
+#if !os(tvOS)
+  private var appearance: Binding<AppearancePreference> {
+    Binding(
+      get: { AppearancePreference(rawValue: appearanceRaw) ?? .system },
+      set: { appearanceRaw = $0.rawValue }
+    )
+  }
+#endif
+
   private var titlePageBackground: Binding<TitlePageBackgroundStyle> {
     Binding(
       get: { TitlePageBackgroundStyle(blurred: blurredTitleBackdrop, colors: colorBackdrop) },
@@ -402,15 +411,19 @@ struct AppearanceSettingsPane: View {
     let _ = coverLanguageToken
     Form {
       Section {
+#if os(tvOS)
         Picker("Theme", selection: $appearanceRaw) {
           ForEach(AppearancePreference.allCases) { preference in
             Text(preference.titleKey).tag(preference.rawValue)
           }
         }
-#if os(iOS) || os(visionOS)
-        .pickerStyle(.navigationLink)
-#else
         .pickerStyle(.menu)
+#else
+        ThumbnailPicker("Theme", options: AppearancePreference.allCases, selection: appearance) {
+          Text($0.titleKey)
+        } thumbnail: {
+          AppearanceThumbnail($0.preferredColorScheme.map { [$0] } ?? [.light, .dark])
+        }
 #endif
       }
 
