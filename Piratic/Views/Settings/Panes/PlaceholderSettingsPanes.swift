@@ -1128,6 +1128,7 @@ struct NetworkSettingsPane: View {
 
   var body: some View {
     Form {
+      ConnectionTestSection(isSignedIn: authState.phase == .signedIn, content: appContext.contentService)
       videoServerSection
       KeepAfterSignOutSection()
       apiHostsSection
