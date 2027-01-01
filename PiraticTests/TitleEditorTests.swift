@@ -154,7 +154,8 @@ final class TitleEditorTests: XCTestCase {
     XCTAssertEqual(ids.phase, .loaded)
     XCTAssertEqual(ids.fields["imdb"], "tt1234567")
     XCTAssertEqual(details.phase, .loaded)
-    XCTAssertEqual(SlowWorker.asked.withLock { $0 }, 2)
+    // The ids are two asks (the card, then the title's keys), the texts one: none was repeated.
+    XCTAssertEqual(SlowWorker.asked.withLock { $0 }, 3)
   }
 
   func testACancelledRequestIsNeverNamed() {
@@ -261,7 +262,7 @@ private final class SlowWorker: URLProtocol, @unchecked Sendable {
     DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [self] in
       guard !stopped.withLock({ $0 }), let url = request.url,
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { return }
-      let body = url.path().hasSuffix("details") ? #"{"sources":{},"edits":{}}"# : #"{"ids":{"imdb":"tt1234567"}}"#
+      let body = url.path().hasSuffix("details") ? #"{"sources":{},"edits":{}}"# : #"{"ids":{"imdb":{"value":"tt1234567"}}}"#
       client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
       client?.urlProtocol(self, didLoad: Data(body.utf8))
       client?.urlProtocolDidFinishLoading(self)
