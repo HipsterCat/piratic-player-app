@@ -6192,7 +6192,8 @@ struct MediaItemInfoColumns: View {
         MediaItemAboutRows(title: mediaItem.displayTitle,
                            age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
                            lists: lists,
-                           sections: phoneSections)
+                           sections: phoneSections,
+                           releases: ReleaseDates(releases: externalMetadata.releases))
       } else {
         tagsAndLayout
       }
@@ -6303,6 +6304,7 @@ struct MediaItemInfoColumns: View {
       advisories: advisories,
       tags: tagValues,
       releaseSections: releaseCardSections,
+      releases: ReleaseDates(releases: externalMetadata.releases),
       detailSections: detailsCardSections,
       technicalSections: technicalSections,
       badges: aboutBadges,

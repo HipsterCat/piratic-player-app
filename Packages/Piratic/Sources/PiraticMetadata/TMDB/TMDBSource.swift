@@ -955,8 +955,25 @@ public final class TMDBSource: MetadataSource, Sendable {
     meta.firstAirDate = Self.parseDate(details.firstAirDate)
     meta.lastAirDate = Self.parseDate(details.lastAirDate)
     meta.releaseDate = Self.parseDate(details.releaseDate)
+    meta.releases = Self.releases(in: details.releaseDates)
 
     return meta
+  }
+
+  /// Every dated release TMDB lists, by day; one it repeats word for word is one.
+  static func releases(in dates: TMDBReleaseDates?) -> [TitleRelease] {
+    var seen = Set<TitleRelease>()
+    return (dates?.results ?? []).flatMap { country -> [TitleRelease] in
+      guard let code = country.iso31661, !code.isEmpty else { return [] }
+      return (country.releaseDates ?? []).compactMap { entry in
+        guard let kind = entry.type.flatMap(TitleRelease.Kind.init(rawValue:)),
+              let date = parseDate(entry.releaseDate) else { return nil }
+        let note = entry.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TitleRelease(country: code, kind: kind, date: date, note: note?.isEmpty == false ? note : nil)
+      }
+    }
+    .filter { seen.insert($0).inserted }
+    .sorted { ($0.date, $0.country) < ($1.date, $1.country) }
   }
 
   private func mapCast(_ credit: TMDBCredit) -> CastMember? {

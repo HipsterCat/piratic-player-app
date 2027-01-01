@@ -88,6 +88,7 @@ struct MediaItemAboutContent {
   var advisories: [String]
   var tags: [InfoValue]
   var releaseSections: [InfoSection]
+  var releases: ReleaseDates
   var detailSections: [InfoSection]
   var technicalSections: [InfoSection]
   var badges: [AboutBadge]
@@ -294,7 +295,11 @@ struct AboutLayoutTiers: View {
 
   @ViewBuilder
   private var tableColumns: some View {
-    AboutColumn(title: "Information", sections: content.releaseSections)
+    if content.releases.isEmpty {
+      AboutColumn(title: "Information", sections: content.releaseSections)
+    } else {
+      AboutReleaseColumn(title: content.title, sections: content.releaseSections, releases: content.releases)
+    }
     AboutColumn(title: "MediaItem_Technical",
                 sections: content.detailSections + content.technicalSections)
   }
@@ -517,6 +522,46 @@ struct AboutColumn: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+/// «Информация» of a film with dates by country: the column opens them all.
+struct AboutReleaseColumn: View {
+  let title: String
+  let sections: [InfoSection]
+  let releases: ReleaseDates
+  @State private var openRequest = 0
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: AboutMetrics.sectionSpacing) {
+      Text("Information")
+        .font(AboutMetrics.columnTitleFont)
+        .foregroundStyle(Color.Piratic.text)
+      ForEach(sections) { section in
+        VStack(alignment: .leading, spacing: 3) {
+          Text(LocalizedStringKey(section.caption))
+            .font(AboutMetrics.captionFont)
+            .foregroundStyle(Color.Piratic.subtitle)
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: section.values.map(\.title).joined(separator: ", "))
+              .foregroundStyle(Color.Piratic.text)
+            Image(systemName: "info.circle")
+              .foregroundStyle(Color.Piratic.subtitle)
+              .accessibilityHidden(true)
+          }
+          .font(AboutMetrics.valueFont)
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .expandsIntoInfoPopup(title: Text(verbatim: title), subtitle: Text("MediaItem_ReleaseDates"),
+                          openRequest: openRequest, grouped: true) {
+      ReleaseDatesPopupContent(dates: releases)
+    }
+    .accessibilityIdentifier("piratic.about.release")
+#if DEBUG
+    .task { if await ReleaseDates.opensForScreenshot() { openRequest += 1 } }
+#endif
   }
 }
 
