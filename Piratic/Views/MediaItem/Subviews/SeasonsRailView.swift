@@ -1243,7 +1243,8 @@ struct SeasonsRailView: View {
                          count: stripCount, noun: noun,
                          onSelect: { tab in pick(tab, proxy: proxy) },
                          tabMenu: { tab in tabMenu(tab) },
-                         block: blockEngagement)
+                         block: blockEngagement,
+                         edge: MediaItemPhoneSections.isOn ? .fades : .clips)
             .modifier(SeasonLineMenu(inset: pageMargins?.trailing ?? MediaItemLayout.horizontalInset, noun: noun,
                                      showsList: { episodeListStart = .next }) {
               episodeListMenuItems
@@ -1388,15 +1389,6 @@ struct SeasonsRailView: View {
       if MediaItemPhoneSections.isOn {
         HStack(spacing: 0) {
           content
-            // The strip draws past its bounds for a focused pill; here that is under «…». Pills
-            // fade out before it: a last word cut mid-letter read as broken («Лучши»).
-            .mask {
-              HStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
-                  .frame(width: 20)
-              }
-            }
           Menu {
             DeferredMenuContent { items() }
           } label: {
@@ -1405,7 +1397,7 @@ struct SeasonsRailView: View {
               .font(SeasonTabMetrics.font)
               .foregroundStyle(Color.Piratic.text)
               .frame(width: SeasonTabMetrics.menuSide, height: SeasonTabMetrics.menuSide)
-              .background(Circle().fill(.fill.tertiary))
+              .background(Circle().fill(SeasonTabMetrics.restingFill))
               .contentShape(Circle().inset(by: -6))
           }
           .buttonStyle(.plain)
@@ -1416,14 +1408,13 @@ struct SeasonsRailView: View {
       } else {
         HStack(spacing: 0) {
           content
-            .clipShape(Rectangle())
           Button(action: showsList) {
             Label("TitleStatus_AllEpisodes".localized(noun), systemImage: "list.bullet")
               .labelStyle(.iconOnly)
               .font(TypeScale.rowCount.weight(.semibold))
               .foregroundStyle(Color.Piratic.text)
               .frame(width: SeasonTabMetrics.menuSide, height: SeasonTabMetrics.menuSide)
-              .background(Circle().fill(.fill.tertiary))
+              .background(Circle().fill(SeasonTabMetrics.restingFill))
               .contentShape(Circle().inset(by: -4))
           }
           .buttonStyle(.plain)

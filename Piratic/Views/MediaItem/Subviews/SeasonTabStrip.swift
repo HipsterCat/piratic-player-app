@@ -181,6 +181,19 @@ enum SeasonTabMetrics {
   /// The iPhone's round «…» at the line's end: no taller than a pill, so the line keeps
   /// its height.
   static let menuSide: CGFloat = 32
+
+  // `.fill` and `.fill.tertiary` as the system's own colours. In a `Menu`'s label («Лучшие»,
+  // the iPhone's «…») the styles are levels of the label's white instead: `.fill` was solid
+  // white under white text for as long as the line stayed engaged (Sasha, 2026-12-30), and
+  // «…» looked like two circles laid over each other (Sasha, 2027-01-01).
+#if os(macOS)
+  static let engagedFill = Color(nsColor: .systemFill)
+  static let restingFill = Color(nsColor: .tertiarySystemFill)
+#else
+  static let engagedFill = Color(uiColor: .systemFill)
+  static let restingFill = Color(uiColor: .tertiarySystemFill)
+#endif
+
   /// The section headers' style («Рейтинги», «В ролях»): the strip is the episodes'
   /// header (Sasha, 2026-10-30).
   static let font: Font = TypeScale.rowHeader
@@ -226,13 +239,17 @@ struct SeasonTabStrip<TabMenu: View>: View {
   /// 2026-12-07). An object, so only the line redraws when it changes.
   var block: SeasonBlockEngagement? = nil
   private let noun: EpisodeNoun
+  /// What the pills do at the trailing end, where the owner puts a button.
+  var edge: SeasonStripEdge = .open
 
   init(tabs: [SeasonTab], selectedID: Int?, inset: CGFloat,
        title: String? = nil, count: String? = nil, noun: EpisodeNoun = .episode,
        onSelect: @escaping (SeasonTab) -> Void,
        @ViewBuilder tabMenu: @escaping (SeasonTab) -> TabMenu,
-       block: SeasonBlockEngagement? = nil) {
+       block: SeasonBlockEngagement? = nil,
+       edge: SeasonStripEdge = .open) {
     self.block = block
+    self.edge = edge
     self.tabs = tabs
     self.selectedID = selectedID
     self.inset = inset
@@ -250,7 +267,8 @@ struct SeasonTabStrip<TabMenu: View>: View {
   /// A pill was just pressed: the line answers as engaged for a moment on touch too.
   @State private var pressedAt: Date?
   @State private var isRecentlyPressed = false
-
+  @Environment(\.pageMargins) private var pageMargins
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   /// One season is not a choice: the word says which, and nothing is pressable.
   private var word: String {
@@ -262,34 +280,50 @@ struct SeasonTabStrip<TabMenu: View>: View {
   private var isEngaged: Bool { isHovered || isRecentlyPressed || (block?.isEngaged ?? false) }
 
   var body: some View {
+    ZStack(alignment: .leading) {
+      // Several seasons: the pills are the line, the selected one says «N сезон».
+      if tabs.count > 1 { pills } else { soleLine }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .animation(.smooth(duration: 0.35), value: tabs.count)
+    // The whole width of the line, not just the pills' run (Sasha, 2026-12-07).
+    .contentShape(Rectangle())
+    .onHover { isHovered = $0 }
+  }
+
+  /// One season: a section header's words and count. It never goes under the pills' `edge`:
+  /// a mask draws the line apart from the page, and the count's capsule, which lights the
+  /// picture under it, came out as plain white (Sasha, 2027-01-01).
+  private var soleLine: some View {
+    HStack(spacing: count != nil ? SeasonTabMetrics.labelGap : 0) {
+      Text(word)
+        .font(SeasonTabMetrics.font)
+        .foregroundStyle(.primary)
+        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+        .padding(.vertical, SeasonTabMetrics.verticalPadding)
+      if let count {
+        // `SectionHeader`'s count.
+        SectionCountCapsule(count)
+          .fixedSize()
+      }
+    }
+    .padding(.leading, pageMargins?.leading ?? inset)
+    .padding(.trailing, edge == .open ? pageMargins?.trailing ?? inset : 0)
+  }
+
+  private var pills: some View {
     ScrollViewReader { proxy in
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 0) {
-          // Several seasons: the pills are the line, the selected one says «N сезон».
-          if tabs.count <= 1 {
-            Text(word)
-              .font(SeasonTabMetrics.font)
-              .foregroundStyle(.primary)
-              .padding(.vertical, SeasonTabMetrics.verticalPadding)
-              .padding(.trailing, count != nil ? SeasonTabMetrics.labelGap : 0)
-          }
-
-          if let count, tabs.count <= 1 {
-            // `SectionHeader`'s count.
-            SectionCountCapsule(count)
-          }
-
-          if tabs.count > 1 {
-            ForEach(tabs) { tab in
-              Group {
-                if tab.status == .best, tab.id == selectedID {
-                  menuPill(for: tab)
-                } else {
-                  button(for: tab)
-                }
+          ForEach(tabs) { tab in
+            Group {
+              if tab.status == .best, tab.id == selectedID {
+                menuPill(for: tab)
+              } else {
+                button(for: tab)
               }
-              .id(tab.id)
             }
+            .id(tab.id)
           }
         }
         // The page's margins where it bleeds (`PageMargins`), `inset` elsewhere.
@@ -301,12 +335,10 @@ struct SeasonTabStrip<TabMenu: View>: View {
       }
       // A focused pill grows past its own bounds; the scroll view would shave it.
       .scrollClipDisabled()
-      // The whole width of the line, not just the pills' run (Sasha, 2026-12-07).
-      .onHover { isHovered = $0 }
       // The selected season is always in view: the page opening on season 25 of 29, or
       // the rail scrolled into it, brings its pill along (Sasha, 2026-10-30).
       .onChange(of: selectedID, initial: true) { old, new in
-        guard let new, tabs.count > 1 else { return }
+        guard let new else { return }
         if old == nil || old == new {
           proxy.scrollTo(new, anchor: .center)
         } else {
@@ -314,6 +346,7 @@ struct SeasonTabStrip<TabMenu: View>: View {
         }
       }
     }
+    .modifier(SeasonStripEdgeModifier(edge: edge))
   }
 
   @ViewBuilder
@@ -376,6 +409,38 @@ extension SeasonTabStrip where TabMenu == EmptyView {
        onSelect: @escaping (SeasonTab) -> Void) {
     self.init(tabs: tabs, selectedID: selectedID, inset: inset, title: title, count: count,
               onSelect: onSelect, tabMenu: { _ in EmptyView() })
+  }
+}
+
+/// How the pills end beside a button at the line's trailing end.
+enum SeasonStripEdge {
+  /// No button: they run on to the screen edge.
+  case open
+  /// iPhone's «…»: they fade out before it. A last word cut mid-letter read as broken
+  /// («Лучши»).
+  case fades
+  /// iPad's and Mac's list button: cut at it.
+  case clips
+}
+
+private struct SeasonStripEdgeModifier: ViewModifier {
+  let edge: SeasonStripEdge
+
+  func body(content: Content) -> some View {
+    switch edge {
+    case .open:
+      content
+    case .clips:
+      content.clipShape(Rectangle())
+    case .fades:
+      content.mask {
+        HStack(spacing: 0) {
+          Rectangle()
+          LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+            .frame(width: 20)
+        }
+      }
+    }
   }
 }
 
@@ -504,45 +569,16 @@ struct SeasonPill: View {
     .animation(.easeOut(duration: 0.15), value: isHovered)
   }
 
-  // `.fill` and `.fill.tertiary` as the system's own colours. In a `Menu`'s label («Лучшие»)
-  // the styles are levels of the label's white instead: `.fill` was solid white under white
-  // text for as long as the line stayed engaged (Sasha, 2026-12-30).
-#if os(macOS)
-  private static let engagedFill = Color(nsColor: .systemFill)
-  private static let restingFill = Color(nsColor: .tertiarySystemFill)
-#else
-  private static let engagedFill = Color(uiColor: .systemFill)
-  private static let restingFill = Color(uiColor: .tertiarySystemFill)
-#endif
-
   @ViewBuilder
   private var selectedCapsule: some View {
     // Engaged, the selected capsule steps up past a hovered pill's `.fill.secondary`
     // (Sasha, 2026-12-07: «выделение светлее… активное»).
-    let capsule = Capsule().fill(isEngaged || isFocused ? Self.engagedFill : Self.restingFill)
+    let capsule = Capsule().fill(isEngaged || isFocused ? SeasonTabMetrics.engagedFill : SeasonTabMetrics.restingFill)
     if let selection {
       capsule.matchedGeometryEffect(id: "selected", in: selection)
     } else {
       capsule
     }
-  }
-}
-
-/// Lays its one child out at its own size, but never narrower than it is tall — what turns
-/// "a number with padding" into a pill whose one-digit form is a circle. A frame cannot say
-/// it: `minWidth` wants the height as a number, and the height is the text's, which moves
-/// with Dynamic Type.
-private struct PillWidth: Layout {
-
-  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-    guard let content = subviews.first else { return .zero }
-    let size = content.sizeThatFits(proposal)
-    return CGSize(width: max(size.width, size.height), height: size.height)
-  }
-
-  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-    guard let content = subviews.first else { return }
-    content.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
   }
 }
 
