@@ -26,7 +26,7 @@ final class DescriptionNotesUITests: XCTestCase {
     continueAfterFailure = true
     app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-PIRATICDetailFixture", "film",
-                            "-PIRATICFixtureInTabs", "YES", "-PIRATICOpenInfo", "YES", "-PIRATICFixturePlot", Self.plot,
+                            "-PIRATICFixtureInTabs", "YES", "-PIRATICOpenInfo", "YES", "-PIRATICFixturePlot", Self.plot.replacingOccurrences(of: "\n", with: "\\n"),
                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
     app.launch()
 #if os(tvOS)
@@ -50,7 +50,8 @@ final class DescriptionNotesUITests: XCTestCase {
     try shoot("plot-page")
     // The launch argument opens Info after six seconds; if it has not, the description is a button.
     if !text("3 сезон - перевод субтитрами!").waitForExistence(timeout: 40) {
-      app.buttons.matching(NSPredicate(format: "label CONTAINS 'Следите за парами'")).firstMatch.tap()
+      let plot = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Следите за парами'")).firstMatch
+      if plot.isHittable { plot.tap() }
     }
 #endif
     let note = text("3 сезон - перевод субтитрами!").waitForExistence(timeout: 20)

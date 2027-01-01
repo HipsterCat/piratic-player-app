@@ -108,10 +108,11 @@ public enum DebugLaunch {
   }
 
   /// `-PIRATICFixturePlot "<text>"`: the detail fixture's description as Кинопаб would send
-  /// it, markup and all (`KinoPubPlot`).
+  /// it, markup and all (`KinoPubPlot`). A new line is typed as `\n`: a launch argument loses
+  /// everything after a real one.
   public static var fixturePlot: String? {
 #if DEBUG
-    UserDefaults.standard.string(forKey: "PIRATICFixturePlot")
+    UserDefaults.standard.string(forKey: "PIRATICFixturePlot")?.replacingOccurrences(of: "\\n", with: "\n")
 #else
     nil
 #endif
