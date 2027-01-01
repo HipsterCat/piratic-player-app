@@ -9,12 +9,19 @@ import XCTest
 /// Answers per host: a status, or a transport error. Records which URLs were asked.
 private final class HostRoutingSession: URLSessionProtocol, @unchecked Sendable {
   enum Reply { case status(Int), page(Int), error(URLError.Code) }
-  var replies: [String: Reply] = [:]
-  private(set) var asked: [URL] = []
+  // The client checks a host in the background while the test's own requests go on.
+  private let lock = NSLock()
+  private var _replies: [String: Reply] = [:]
+  private var _asked: [URL] = []
+  var replies: [String: Reply] {
+    get { lock.withLock { _replies } }
+    set { lock.withLock { _replies = newValue } }
+  }
+  var asked: [URL] { lock.withLock { _asked } }
 
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     let url = request.url!
-    asked.append(url)
+    lock.withLock { _asked.append(url) }
     let key = url.host! + (url.path.hasPrefix("/api/") ? "/api" : "")
     switch replies[key] ?? .status(200) {
     case .error(let code):
