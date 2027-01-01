@@ -27,7 +27,7 @@ struct MacCommandPaletteHost: View {
   /// Share of the window above the panel.
   private static let top: CGFloat = 0.14
   /// The field, the tabs, the hints, «Показать все» under the panel and a margin below it.
-  private static let aroundList: CGFloat = 200
+  private static let aroundList: CGFloat = 190
 
   /// In a low window the list gives way, so that the pill under the panel is not cut off.
   private static func listLimit(in height: CGFloat) -> CGFloat {
@@ -134,6 +134,7 @@ private struct MacCommandPalettePanel: View {
   @Environment(\.colorScheme) private var colorScheme
   private static let radius: CGFloat = 30
   private static let fade: CGFloat = 26
+  private static let topFade: CGFloat = 14
   private static let listTop = "list top"
   private static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
@@ -148,7 +149,6 @@ private struct MacCommandPalettePanel: View {
           .padding(.bottom, 12)
         scopes
           .padding(.horizontal, 18)
-          .padding(.bottom, 10)
         if palette.foundNothing {
           Text("No Results")
             .foregroundStyle(.secondary)
@@ -215,7 +215,8 @@ private struct MacCommandPalettePanel: View {
               .font(.subheadline.weight(.medium))
               .foregroundStyle(.primary.opacity(0.7))
               .padding(.horizontal, 14)
-              .padding(.top, 10)
+              // Under the tabs the fade's own room does for most of it.
+              .padding(.top, section.id == sections.first?.id ? 6 : 10)
               .padding(.bottom, 4)
               .accessibilityAddTraits(.isHeader)
             ForEach(section.rows) { row in
@@ -228,14 +229,16 @@ private struct MacCommandPalettePanel: View {
         }
         .padding(.horizontal, 12)
         .id(Self.listTop)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 + Self.fade }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 + Self.topFade + Self.fade }
       }
       // The safe area, not the content's padding: a row scrolled to stops above the fade.
+      .safeAreaPadding(.top, Self.topFade)
       .safeAreaPadding(.bottom, Self.fade)
       .scrollBounceBehavior(.basedOnSize)
-      // A list longer than its room melts into the glass over the hints, not cut at a line.
+      // A list longer than its room melts into the glass at both ends, not cut at a line.
       .mask {
         VStack(spacing: 0) {
+          LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: Self.topFade)
           Color.black
           LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: Self.fade)
         }
