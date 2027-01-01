@@ -153,20 +153,30 @@ final class LocalFollowStore: ObservableObject {
       return false
     }
     add(entry)
+    Task { await LocalFollowCheck.seed(entry) }
     return true
   }
 
   /// Follows the series; one already followed keeps its date. What came out before this
   /// is not news: the next check only sets where the series stands.
-  func add(_ entry: LocalFollow) {
-    guard ExternalTitle(itemID: entry.itemID)?.isSeries == true, !contains(entry.itemID) else { return }
-    var next = entry
-    next.changedAt = Date()
-    next.removed = false
-    records[entry.itemID] = next
+  func add(_ entry: LocalFollow) { add([entry]) }
+
+  /// Several at once, the first the newest: one write, and no request for each.
+  func add(_ entries: [LocalFollow], now: Date = Date()) {
+    var next = records
+    var added: [Int] = []
+    for entry in entries where ExternalTitle(itemID: entry.itemID)?.isSeries == true {
+      guard next[entry.itemID].map(\.removed) ?? true else { continue }
+      var entry = entry
+      entry.changedAt = now.addingTimeInterval(-0.001 * Double(added.count))
+      entry.removed = false
+      next[entry.itemID] = entry
+      added.append(entry.itemID)
+    }
+    guard !added.isEmpty else { return }
+    records = next
     persist()
-    announce(entry.itemID)
-    Task { await LocalFollowCheck.seed(next) }
+    added.forEach(announce)
   }
 
   func remove(_ itemID: Int) {

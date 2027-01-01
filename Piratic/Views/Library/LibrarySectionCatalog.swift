@@ -184,7 +184,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
         .sink { [weak self] _ in
-          guard self?.section == .history else { return }
+          guard self?.section == .history || self?.section == .unwatched else { return }
           self?.loadLocal()
         }
         .store(in: &bag)
@@ -306,7 +306,13 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     case .history:
       localBase = KinoPubKeptLibrary.shared.guestHistory(
         local: HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries()))
-    default:
+    case .watchlist:
+      // The device's own follows are added by the page (`SubscriptionCalendar.followedCards`).
+      localBase = KinoPubKeptLibrary.shared.unplacedFollows
+    case .unwatched:
+      let titles = KinoPubKeptLibrary.guestUnfinished.map(HomeCatalog.guestUnfinishedCard)
+      localBase = titles.filter { !$0.isSeries } + titles.filter(\.isSeries)
+    case .downloads, .savedTitles, .folder:
       localBase = []
     }
     publishCards()

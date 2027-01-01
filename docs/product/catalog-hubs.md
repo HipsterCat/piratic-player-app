@@ -86,7 +86,7 @@ Code: `Piratic/Views/Catalog/Hub/`, `TopicFollowStore.swift`.
 - **idea** — A followed person or company is looked at twice a day at most; one notification names
   everything new of theirs, and its tap opens the latest. What was out at the moment of following is
   not news, nor is a part TMDB files as the person themselves.
-- **idea** — A guest can follow and is notified, but has no «Подписки» page to see the list on.
+- **prd** — A guest's follows are on «Подписки», in the menus with or without Кинопаб (Sasha, 2027-01-01).
 - Apple TV's list and collection cards (Sasha, 2026-12-26): one gradient plate for all, white into a light
   grey (in dark from grey into nearly black), with the colours of the card's own covers breathed over it.
   Grey covers lend nothing. `TVUIKitCollectionFan.drawPlate`.

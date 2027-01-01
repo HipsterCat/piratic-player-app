@@ -713,6 +713,33 @@ final class UnifiedSearchTests: XCTestCase {
     XCTAssertEqual(cards.count, 21)
     XCTAssertFalse(cards.contains { $0.id == 1020 })
   }
+
+  /// «Музыкальный ринг», which only Кинопаб has, was the last of seven (Sasha 2027-01-01).
+  func testExactKinopubNameLeads() {
+    let cards = UnifiedSearch.merge(
+      query: "музыкальный  Ринг",
+      hits: [hit(1, "Музыкальный альбом", year: 2019), hit(2, "Музыкант", year: 1962)],
+      links: [:],
+      kinopub: [kinopub(600, "Музыкальный ринг. Лучшее", year: 1990), kinopub(500, "Музыкальный Ринг", year: 1989)])
+    XCTAssertEqual(cards.map(\.id), [500, -1, -2, 600])
+  }
+
+  /// TMDB's own exact matches keep their place: they are ordered by how known they are.
+  func testExactKinopubNameStandsAfterTMDBsExactOnes() {
+    let cards = UnifiedSearch.merge(
+      query: "Дракула",
+      hits: [hit(1, "Дракула", year: 1992), hit(2, "Дракула", year: 2020), hit(3, "Дракула 2000", year: 2000)],
+      links: [:], kinopub: [kinopub(500, "Дракула", year: 1980)])
+    XCTAssertEqual(cards.map(\.id), [-1, -2, 500, -3])
+  }
+
+  /// Rows are being read by then: nothing moves them.
+  func testLateExactNameOnlyAddsAtTheEnd() {
+    var late = kinopub(500, "Ринг", year: 1989)
+    late.isLate = true
+    let cards = UnifiedSearch.merge(query: "Ринг", hits: [hit(1, "Ринги", year: 2019)], links: [:], kinopub: [late])
+    XCTAssertEqual(cards.map(\.id), [-1, 500])
+  }
 }
 
 /// The Mac field's drop-down (`SearchSuggestion`).
