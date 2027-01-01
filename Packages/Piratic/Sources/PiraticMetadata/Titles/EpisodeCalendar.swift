@@ -170,6 +170,11 @@ extension CatalogTitlesClient {
       return (listed + [before].compactMap { $0 }).max()
     }
 
+    /// When each of the episodes still to come counts as out, soonest first.
+    public func comingOut(after now: Date = Date()) -> [Date] {
+      episodes.compactMap(\.outAt).filter { $0 > now }.sorted()
+    }
+
     /// How many episodes of each season are out by now, the listed ones included.
     public func released(now: Date = Date(), calendar: Calendar = .current) -> [Int: Int]? {
       guard let aired else { return nil }

@@ -32,6 +32,12 @@ public extension View {
                               overVideo: false))
   }
 
+  /// Siri's panel of macOS 27: glass near black at the top and clearing downwards. Siri's own
+  /// stays dark in Light; ours follows the scheme, near white at the top there.
+  func piraticSiriGlass(in shape: some InsettableShape) -> some View {
+    modifier(PiraticSiriGlassModifier(shape: shape))
+  }
+
   /// Glass for surfaces drawn over **live video** — player HUD, controls, notices.
   ///
   /// Backdrop-sampling effects make the render server re-sample and re-blur the
@@ -129,6 +135,41 @@ public func piraticGlassGroup<Content: View>(spacing: CGFloat? = nil,
 #else
   GlassEffectContainer(spacing: spacing, content: content)
 #endif
+}
+
+private struct PiraticSiriGlassModifier<S: InsettableShape>: ViewModifier {
+  let shape: S
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  private var edge: Color {
+    let isIncreased = contrast == .increased
+    return colorScheme == .dark
+      ? .white.opacity(isIncreased ? 0.7 : 0.22)
+      : .black.opacity(isIncreased ? 0.6 : 0.08)
+  }
+
+  /// White clears less than black: dark text has to stay readable over a dark banner.
+  private var veil: [Gradient.Stop] {
+    colorScheme == .dark
+      ? [.init(color: .black.opacity(0.82), location: 0),
+         .init(color: .black.opacity(0.68), location: 0.5),
+         .init(color: .black.opacity(0.5), location: 1)]
+      : [.init(color: .white.opacity(0.9), location: 0),
+         .init(color: .white.opacity(0.82), location: 0.5),
+         .init(color: .white.opacity(0.72), location: 1)]
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .background(LinearGradient(stops: veil, startPoint: .top, endPoint: .bottom), in: shape)
+      .piraticGlass(in: shape)
+      .overlay {
+        // White glass on a white page and black on a dark banner need an edge of their own.
+        shape.strokeBorder(edge, lineWidth: 1)
+          .allowsHitTesting(false)
+      }
+  }
 }
 
 private struct PiraticGlassModifier<S: Shape>: ViewModifier {

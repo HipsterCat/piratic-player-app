@@ -70,10 +70,7 @@ struct LibraryView: View {
             SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
           }
         }
-        .sheet(isPresented: $showsSettings) {
-          settings
-            .environment(\.isSettingsSheet, true)
-        }
+        .settingsSheet(isPresented: $showsSettings) { settings }
 #endif
     }
   }
@@ -154,7 +151,7 @@ struct LibraryView: View {
 #endif
     .scrollDisabled(true)
     .contentMargins(.vertical, 0, for: .scrollContent)
-    .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+    .onScrollReading(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
       if height > 0 { placesHeight = height }
     }
     // A List proposed no height lays out no rows, so nothing would be measured: it

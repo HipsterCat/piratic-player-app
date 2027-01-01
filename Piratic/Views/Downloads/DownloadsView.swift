@@ -1216,6 +1216,9 @@ struct DownloadActivityMenuItems: View {
 
   var body: some View {
     if activity.isActive {
+      if activity.phase == .retrying {
+        Button { center.retryNow(activity) } label: { Label("Retry Download", systemImage: "arrow.clockwise") }
+      }
       Button { center.pause(activity) } label: { Label("Pause Download", systemImage: "pause") }
     } else if activity.needsRetry {
       Button { center.retry(activity) } label: { Label("Retry Download", systemImage: "arrow.clockwise") }
@@ -1279,7 +1282,11 @@ func downloadStatusText(_ activity: DownloadActivity) -> String {
     case .queued:
       parts.append("Waiting".localized)
     case .retrying:
-      parts.append("Server is busy, retrying soon".localized)
+      if let next = activity.retryAt, next.timeIntervalSinceNow > 90 {
+        parts.append(String(format: "Downloads_RetryAt".localized, next.formatted(date: .omitted, time: .shortened)))
+      } else {
+        parts.append("Server is busy, retrying soon".localized)
+      }
     case .interrupted:
       parts.append("Interrupted".localized)
     case .preparing:

@@ -38,8 +38,8 @@ enum AppearancePreference: String, CaseIterable, Identifiable, Sendable {
     }
   }
 
-  /// `nil` means follow the system — and means **omit** `.preferredColorScheme`
-  /// entirely (passing `nil` still pinned Dark on tvOS).
+  /// `nil` means follow the system. On tvOS that means **omit** `.preferredColorScheme`
+  /// entirely (passing `nil` still pinned Dark there).
   var preferredColorScheme: ColorScheme? {
     switch self {
     case .system: return nil
@@ -170,6 +170,32 @@ extension View {
   }
 }
 
+#if os(iOS) || os(visionOS)
+extension View {
+  /// Settings over the page, in the theme picked in it.
+  func settingsSheet(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
+    modifier(SettingsSheetModifier(isPresented: isPresented, settings: content))
+  }
+}
+
+/// An open sheet does not follow the root's theme from Dark to Light, and a `nil` scheme of
+/// its own does not bring it back to the system's (iOS 27.3). So it is told the scheme by
+/// name: under System the one the page below has, which does follow.
+private struct SettingsSheetModifier<Settings: View>: ViewModifier {
+  @Binding var isPresented: Bool
+  @ViewBuilder let settings: () -> Settings
+  @Environment(\.colorScheme) private var pageScheme
+
+  func body(content: Content) -> some View {
+    content.sheet(isPresented: $isPresented) {
+      settings()
+        .environment(\.isSettingsSheet, true)
+        .modifier(PiraticAppearancePreferenceModifier(systemScheme: pageScheme))
+    }
+  }
+}
+#endif
+
 extension View {
   /// Settings › Ratings › Style and Plates, for every score mark below.
   func piraticScoreStyle() -> some View {
@@ -191,6 +217,12 @@ private struct PiraticScoreStyleModifier: ViewModifier {
 private struct PiraticAppearancePreferenceModifier: ViewModifier {
   @AppStorage(AppearancePreference.storageKey)
   private var rawValue = AppearancePreference.system.rawValue
+  /// What System means here; `nil` leaves it to the system.
+  var systemScheme: ColorScheme?
+
+  init(systemScheme: ColorScheme? = nil) {
+    self.systemScheme = systemScheme
+  }
 
   func body(content: Content) -> some View {
 #if DEBUG
@@ -204,6 +236,8 @@ private struct PiraticAppearancePreferenceModifier: ViewModifier {
 #endif
   }
 
+#if os(tvOS)
+  /// On tvOS even `nil` pinned Dark, so System leaves the modifier out.
   @ViewBuilder
   private func apply(_ content: Content) -> some View {
     let preference = AppearancePreference(rawValue: rawValue) ?? .system
@@ -213,34 +247,31 @@ private struct PiraticAppearancePreferenceModifier: ViewModifier {
       content
     }
   }
+#else
+  /// One view for every choice: with an `if` here, going from System to Light or Dark made
+  /// the whole window anew, and Settings closed under the finger that picked the theme.
+  private func apply(_ content: Content) -> some View {
+    force((AppearancePreference(rawValue: rawValue) ?? .system).preferredColorScheme ?? systemScheme, on: content)
+  }
+#endif
 
-  private func force(_ scheme: ColorScheme, on content: Content) -> some View {
+  private func force(_ scheme: ColorScheme?, on content: Content) -> some View {
     content
 #if os(iOS)
-      .modifier(StatusBarOverDarkPage(isLight: scheme == .light))
+      .modifier(StatusBarOverDarkPage())
 #endif
       .preferredColorScheme(scheme)
   }
 }
 
 #if os(iOS)
-/// The page on screen is dark under the status bar while the app may be light (the title
-/// page, `PhoneTitlePageBar`). Set by that page, read at the app root.
-struct StatusBarOverDarkKey: PreferenceKey {
-  static let defaultValue = false
-  static func reduce(value: inout Bool, nextValue: () -> Bool) {
-    value = value || nextValue()
-  }
-}
-
-/// Light clock and icons over a dark page with Theme > Light. The root's
+/// Light clock and icons over a dark page (`StatusBarOverDarkKey`) with Theme > Light, and
+/// with System picked after Dark, which left them black until the system's look changed (2027-01-01). The root's
 /// `preferredColorScheme` answers for the status bar itself and never asks the page's
 /// navigation bar, as it does with System, so they were black on black (2026-12-25).
 /// Said by the page's own `toolbarColorScheme` it had no effect: only above the navigation
 /// stack. The placement is iOS 27 only; on iOS 26 they stay black.
 private struct StatusBarOverDarkPage: ViewModifier {
-  /// Theme > Light. Under Dark they are light already.
-  let isLight: Bool
   @State private var isOverDark = false
 
   func body(content: Content) -> some View {
@@ -248,7 +279,7 @@ private struct StatusBarOverDarkPage: ViewModifier {
     // Fixed for the life of the process, so the root keeps its identity.
     if #available(iOS 27.0, *) {
       content
-        .toolbarColorScheme(isLight && isOverDark ? .dark : nil, for: .statusBar)
+        .toolbarColorScheme(isOverDark ? .dark : nil, for: .statusBar)
         .onPreferenceChange(StatusBarOverDarkKey.self) { isOverDark = $0 }
     } else {
       content

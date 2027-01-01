@@ -49,6 +49,11 @@ TOPSHELF_BUNDLE_ID = "com.soda.kinopub.topshelf"
 # only, signed with its own App Store profile. No App Group, no capabilities.
 NOTIFICATION_TARGET = "PiraticNotificationContent"
 NOTIFICATION_BUNDLE_ID = "com.soda.kinopub.notificationcontent"
+# The Home Screen / desktop widgets: embedded in the iOS and macOS builds. The App ID
+# carries the App Group group.com.soda.kinopub, which the API key cannot assign: a local
+# Xcode run with Automatic signing registers it (docs/testflight.md).
+WIDGETS_TARGET = "PiraticWidgets"
+WIDGETS_BUNDLE_ID = "com.soda.kinopub.widgets"
 TEAM_ID = "Z2PQ733PSP"
 APP_NAME = "Piratic"
 
@@ -471,6 +476,12 @@ def apply_notification_signing_to!(path, profile_name:)
   File.write(path, text)
 end
 
+def apply_widgets_signing_to!(path, profile_name:)
+  text = File.read(path)
+  text = patch_configs_for_bundle!(text, WIDGETS_BUNDLE_ID, profile_name, macos_identity: true)
+  File.write(path, text)
+end
+
 def xml_escape(value)
   CGI.escapeHTML(value.to_s)
 end
@@ -596,6 +607,9 @@ def build_platform!(spec:, build_number:, profile_name:, extension_profiles: {})
   if (notification = extension_profiles[NOTIFICATION_BUNDLE_ID])
     apply_notification_signing_to!(PBXPROJ, profile_name: notification)
   end
+  if (widgets = extension_profiles[WIDGETS_BUNDLE_ID])
+    apply_widgets_signing_to!(PBXPROJ, profile_name: widgets)
+  end
   write_release_notes!
   archive_and_export!(spec: spec, build_number: build_number, profile_name: profile_name,
                       extension_profiles: extension_profiles)
@@ -714,6 +728,15 @@ platform :ios do
         UI.user_error!("Notification extension signing patch missed profile specifier") unless body.include?('PROVISIONING_PROFILE_SPECIFIER = "KinoPub NotificationContent ios AppStore";')
       end
 
+      apply_widgets_signing_to!(copy, profile_name: "KinoPub Widgets macos AppStore")
+      widgets = configs_for_bundle(File.read(copy), WIDGETS_BUNDLE_ID)
+      UI.user_error!("Expected Debug+Release widget configs, found #{widgets.size}") unless widgets.size == 2
+      widgets.each do |body|
+        UI.user_error!("Widgets signing patch missed Manual") unless body.include?("CODE_SIGN_STYLE = Manual;")
+        UI.user_error!("Widgets signing patch missed macosx Distribution identity") unless body.include?('"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Distribution";')
+        UI.user_error!("Widgets signing patch missed profile specifier") unless body.include?('PROVISIONING_PROFILE_SPECIFIER = "KinoPub Widgets macos AppStore";')
+      end
+
       tests = configs_for_bundle(File.read(copy), "com.soda.kinopub.tests")
       UI.user_error!("Could not find the unit-test target after the signing patch") if tests.empty?
       UI.user_error!("signing patch leaked Manual onto the test target") if tests.any? { |body| body.include?("CODE_SIGN_STYLE = Manual;") }
@@ -789,6 +812,11 @@ platform :ios do
       extension_profiles[NOTIFICATION_BUNDLE_ID] = fetch_profile!(sigh_platform: spec[:sigh],
                                                                   app_identifier: NOTIFICATION_BUNDLE_ID,
                                                                   label: "KinoPub NotificationContent")
+    end
+    if %w[ios macos].include?(spec[:sigh])
+      extension_profiles[WIDGETS_BUNDLE_ID] = fetch_profile!(sigh_platform: spec[:sigh],
+                                                             app_identifier: WIDGETS_BUNDLE_ID,
+                                                             label: "KinoPub Widgets")
     end
     artifact = build_platform!(spec: spec, build_number: build_number, profile_name: profile_name,
                                extension_profiles: extension_profiles)

@@ -187,7 +187,7 @@ private struct HorizontalPagingArrows: ViewModifier {
 
   func body(content: Content) -> some View {
     faded(tracked(content))
-      .onScrollGeometryChange(for: RailEdges.self) { geo in
+      .onScrollReading(for: RailEdges.self) { geo in
         geometry.value = geo
         return RailEdges(geo)
       } action: { _, new in

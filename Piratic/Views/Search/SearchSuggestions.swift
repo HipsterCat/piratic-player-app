@@ -116,9 +116,12 @@ final class SearchSuggestions {
   private(set) var titles: [SearchSuggestion] = []
   private(set) var people: [TitleSearch.Person] = []
   private(set) var answeredQuery = ""
+  /// Every source has been heard, found or not.
+  private(set) var isFinished = true
 
   @ObservationIgnored private var items: [String: MediaItem] = [:]
-  /// The picked row as the item its page opens on, by its Kinopub id.
+  /// The picked row as the item its page opens on, by its Kinopub id. Kept by `shared`
+  /// whichever field it was picked in: that is where the page looks (`standIn`).
   @ObservationIgnored private var picked: (id: Int, title: SearchSuggestion, found: CatalogTitle?)?
   @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -139,8 +142,10 @@ final class SearchSuggestions {
       titles = []
       people = []
       answeredQuery = ""
+      isFinished = true
       return
     }
+    isFinished = false
     task = Task { [weak self] in
       try? await Task.sleep(for: Self.pause)
       guard !Task.isCancelled else { return }
@@ -157,12 +162,14 @@ final class SearchSuggestions {
     let metadata = AppContext.shared.metadataService
     let lookup = metadata.catalogTitles
     let images = metadata.images
+    // Its type-ahead knows names, not links.
+    let asksKinopub = signedIn && !ServiceCatalog.namesOneTitle(asked)
     var fuzzy: [SearchSuggestion] = []
     var answers = 0
     var first: [SearchSuggestion] = []
     await withTaskGroup(of: Answer.self) { group in
       // Its titles open on kino.pub, so without an account it is not asked.
-      if signedIn {
+      if asksKinopub {
         group.addTask { .kinopub((try? await SearchAutocomplete.fetch(asked)) ?? []) }
       }
       group.addTask { .tmdb(await lookup?.search(asked, source: "suggest")) }
@@ -178,7 +185,8 @@ final class SearchSuggestions {
           fuzzy = rows
           found = SearchSuggestion.relevant(rows, for: asked)
         case .tmdb(let page):
-          found = (page?.titles ?? []).map { row($0, images: images) }
+          found = (page?.catalog ?? []).compactMap { Self.row($0, images: images) }
+            + (page?.titles ?? []).map { row($0, images: images) }
           if let page {
             people = page.people.prefix(3).map { TitleSearch.person($0, images: images) }
           } else {
@@ -186,7 +194,7 @@ final class SearchSuggestions {
           }
         }
         answers += 1
-        let isLast = answers == (signedIn ? 2 : 1)
+        let isLast = answers == (asksKinopub ? 2 : 1)
         if isLast {
           // The first source's rows past its share fill what the second left free.
           let shown = Array(first.prefix(SearchSuggestion.firstLimit))
@@ -195,6 +203,7 @@ final class SearchSuggestions {
             titles = SearchSuggestion.adding(fuzzy, to: [])
           }
           answeredQuery = asked
+          isFinished = true
         } else {
           first = found
           // Nothing yet is no answer: the last one stays until the other source is heard.
@@ -206,6 +215,15 @@ final class SearchSuggestions {
         }
       }
     }
+  }
+
+  /// A title of Кинопаб that TMDB does not have.
+  private static func row(_ title: CatalogTitle, images: TitleImageRoute) -> SearchSuggestion? {
+    guard let id = title.kinopubIDs.first, let name = title.title?.ru ?? title.title?.original else { return nil }
+    return SearchSuggestion(source: .kinopub(id), title: name, originalTitle: title.title?.original, year: title.year,
+                            isSeries: title.kind == "show",
+                            posterURL: CoverArtwork.editedURL(
+                              images.url(.poster, kinopubID: id, imdb: nil, width: posterPixelWidth), titleID: id))
   }
 
   private func row(_ title: CatalogTitlesClient.ListTitle, images: TitleImageRoute) -> SearchSuggestion {
@@ -222,13 +240,13 @@ final class SearchSuggestions {
   func route(for suggestion: SearchSuggestion, signedIn: Bool) async -> Route? {
     switch suggestion.source {
     case .kinopub(let id):
-      picked = (id, suggestion, nil)
+      Self.shared.picked = (id, suggestion, nil)
       return .detailsById(id)
     case .tmdb(let key):
       let item = items[key]
       if signedIn, let found = await AppContext.shared.metadataService.catalogTitles?.byTMDB([key])?[key],
          let id = found.kinopubIDs.first {
-        picked = (id, suggestion, found)
+        Self.shared.picked = (id, suggestion, found)
         return .detailsById(id)
       }
       return item.map { .details($0) }

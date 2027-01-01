@@ -383,6 +383,13 @@ private struct EpisodeBlockHeader<Trailing: View>: View {
   @ViewBuilder let trailing: () -> Trailing
 
   @ScaledMetric(relativeTo: .headline) private var artWidth: CGFloat = 46
+  /// Half the cap-height difference between the title and its chevron, as in
+  /// `SectionHeader` (title3 and footnote: iOS 20 and 13 pt, Mac 15 and 10 pt).
+#if os(macOS)
+  @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 1.8
+#else
+  @ScaledMetric(relativeTo: .title3) private var chevronLift: CGFloat = 2.5
+#endif
 
   var body: some View {
     HStack(spacing: EpisodeListMetrics.pictureSpacing) {
@@ -430,6 +437,7 @@ private struct EpisodeBlockHeader<Trailing: View>: View {
     let chevron = Text(Image(systemName: isCollapsed ? "chevron.forward" : "chevron.down"))
       .font(.footnote.weight(.semibold))
       .foregroundStyle(.tertiary)
+      .baselineOffset(chevronLift)
     return Text("\(name)\u{00A0}\(chevron)")
   }
 
