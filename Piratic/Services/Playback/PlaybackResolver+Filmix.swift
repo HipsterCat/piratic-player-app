@@ -20,7 +20,8 @@ extension PlaybackResolver {
   /// the new answer is in: dropped meanwhile, it took «Где смотреть» and the focus on its card
   /// with it (Sasha, 2026-12-25). No answer at all changes nothing either.
   func loadFilmix() {
-    guard let identity, !isConcert else {
+    // Filmix has no ids: a title not out yet is there only by the page a person saved.
+    guard let identity, !isConcert, isReleased || catalogIDs["filmix"].flatMap(FilmixClient.pageID) != nil else {
       filmixAsking = nil
       if filmixPost != nil { filmixPost = nil }
       return

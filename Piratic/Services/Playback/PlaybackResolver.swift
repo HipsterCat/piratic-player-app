@@ -24,6 +24,9 @@ protocol PlaybackTitle: AnyObject {
   var mediaItem: MediaItem { get }
   /// Кинопаб does not have it: opened by its TMDB id.
   var isExternal: Bool { get }
+  /// Not out yet, or shown only at festivals, by the page's own rule (`ExternalTitle.isUnreleased`):
+  /// no source is believed by the title's name.
+  var isUnreleased: Bool { get }
   /// The ids the sources are asked by; nil until known.
   var identity: MediaIdentity? { get }
   var externalMetadata: TitleMetadata { get }
@@ -39,6 +42,9 @@ protocol PlaybackTitle: AnyObject {
 }
 
 extension PlaybackTitle {
+  /// A card's Play opens what was already watched.
+  var isUnreleased: Bool { false }
+
   // Asked of the title, not of its resolver: the caller may hold nothing else, and the
   // resolver finds nothing once the title is gone.
 
@@ -189,6 +195,9 @@ final class PlaybackResolver {
   /// Answers about to join `lampacFacts`.
   @ObservationIgnored
   var lampacAnswers: [String: LampacSourceFacts] = [:]
+  /// The sources asked to prove that they have a title not out yet (`proveLampac`).
+  @ObservationIgnored
+  var lampacProving: Set<String> = []
   /// The server `lampacFacts` came from.
   @ObservationIgnored
   var lampacFactsServer: LampacServer?
@@ -257,6 +266,7 @@ final class PlaybackResolver {
   var titleName: String { title?.mediaItem.displayTitle ?? "" }
   var isSeriesTitle: Bool { title?.mediaItem.isSeriesTitle ?? false }
   var isConcert: Bool { title?.isConcert ?? false }
+  var isReleased: Bool { !(title?.isUnreleased ?? false) }
 
   // MARK: Asking every source, as a page does
 
@@ -271,6 +281,14 @@ final class PlaybackResolver {
     // has many namesakes (2026-12-23).
     if identity?.lampacKey != old?.lampacKey { loadLampac() }
     if identity != old { loadServerTitles() }
+  }
+
+  /// The page learned that the title is out, or is not: what was found by its name is asked
+  /// again or dropped.
+  func releaseChanged() {
+    loadFilmix()
+    loadOnlineEpisodes()
+    loadLampac()
   }
 
   // MARK: Asking one source, as a card's Play does

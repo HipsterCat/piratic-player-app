@@ -17,6 +17,7 @@ final class PlaybackResolverTests: XCTestCase {
     let resolver = PlaybackResolver(metadataService: MetadataService(sources: []))
     let mediaItem: MediaItem
     let isExternal = false
+    var isUnreleased = false
     var identity: MediaIdentity?
     let externalMetadata = TitleMetadata()
     var catalogIDs: [String: String] = [:]
@@ -58,6 +59,19 @@ final class PlaybackResolverTests: XCTestCase {
       let isAsked = request.url?.path.hasSuffix("/stream/series/tt0903747:1:2.json") == true
       return (Data((isAsked ? streams : #"{"streams": []}"#).utf8), 200)
     })
+  }
+
+  /// What was found by name while the page took the title for one that is out goes at once.
+  func testATitleNotOutYetDropsWhatWasFoundByName() throws {
+    let title = StubTitle(.mock(id: 1_479_429))
+    title.resolver.lampacBalancers = [LampacBalancer(name: "VidSrc", id: "vidsrc", url: try XCTUnwrap(URL(string: "http://l.example/x")))]
+    title.resolver.onlineEpisodes = OnlineEpisodes(vk: [], rutube: [])
+    XCTAssertFalse(title.resolver.downloadSources.isEmpty)
+    title.isUnreleased = true
+    title.resolver.releaseChanged()
+    XCTAssertTrue(title.resolver.lampacBalancers.isEmpty)
+    XCTAssertNil(title.resolver.onlineEpisodes)
+    XCTAssertTrue(title.resolver.downloadSources.isEmpty)
   }
 
   /// A plugin added by a link is asked about the episode, plays as the title itself, and is
