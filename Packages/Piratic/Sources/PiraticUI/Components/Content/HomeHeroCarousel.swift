@@ -1214,13 +1214,14 @@ private struct HeroWordsHandFade: ViewModifier {
 }
 
 #if os(iOS)
-/// Whether the banner's picture is light under the clock: white was lost on «Дюна»'s sky
-/// (iPad, 2027-01-01). Written once per picture by the banner, read only by the page's bar
+/// Whether the banner's picture is light under the clock, and under the bar's title: white was
+/// lost on «Дюна»'s sky (iPad, 2027-01-01). Written once per picture by the banner, read only by the page's bar
 /// (`HeroUnderChrome`), so a turn of the banner redraws nothing else.
 @MainActor
 @Observable
 final class HeroTopShade {
   var isBright = false
+  var isTitleBright = false
 
   /// Above this black is easier to read than white (the contrasts meet at about 0.46).
   private static let brightLuminance = 0.5
@@ -1230,14 +1231,19 @@ final class HeroTopShade {
   /// `isCompact`: the phone shows the middle of the picture, the iPad all its width.
   func measure(_ feature: HomeHeroFeature, isCompact: Bool, isVideoShown: Bool) {
     let strip = isCompact ? CGRect(x: 0.2, y: 0, width: 0.2, height: 0.1) : CGRect(x: 0, y: 0, width: 0.25, height: 0.05)
+    // The middle of the bar, where a pushed page has its title.
+    let titleStrip = isCompact ? CGRect(x: 0.4, y: 0.14, width: 0.2, height: 0.1) : CGRect(x: 0.42, y: 0.04, width: 0.16, height: 0.1)
     // Trailers are mostly dark, and the still says nothing about them.
-    let luminance: Double? = isVideoShown ? nil : feature.backdropCandidates.lazy
+    let picture = isVideoShown ? nil : feature.backdropCandidates.lazy
       .compactMap { Artwork.anyCachedImage(for: $0) }
       .first
       .flatMap(ArtworkLuminance.cgImage(of:))
-      .flatMap { ArtworkLuminance.mean(of: $0, in: strip) }
-    let bright = (luminance ?? 0) > Self.brightLuminance
+    func isLight(_ strip: CGRect) -> Bool {
+      (picture.flatMap { ArtworkLuminance.mean(of: $0, in: strip) } ?? 0) > Self.brightLuminance
+    }
+    let bright = isLight(strip), titleBright = isLight(titleStrip)
     if isBright != bright { isBright = bright }
+    if isTitleBright != titleBright { isTitleBright = titleBright }
   }
 }
 

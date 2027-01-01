@@ -267,7 +267,7 @@ struct MainView: View {
       .environment(\.catalogCaptionOmittedGenreIDs,
                    catalog.kind?.redundantCaptionGenreID.map { [$0] } ?? [])
       .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
-                          isService: catalog.service != nil))
+                          service: catalog.service, isPushed: isPushed, hasHero: rowsHero != nil))
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
       // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
       // pair reads it in its own modifier.
@@ -280,7 +280,7 @@ struct MainView: View {
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
-                                     isPushedOverHero: rowsHero != nil && isPushed))
+                                     isPushedOverHero: isPushed && (rowsHero != nil || catalog.service != nil)))
 #endif
 #if os(macOS)
       .macToolbarSearch()
@@ -1199,8 +1199,9 @@ private struct HeroNavigationChrome: ViewModifier {
   @Environment(\.barTitleReplaced) private var titleReplaced
   @Environment(\.horizontalSizeClass) private var sizeClass
   let isActive: Bool
-  /// Pushed from More over a hero: the title inline, where the bar's dark scheme over
-  /// the picture reaches it — a large title stayed black on the picture.
+  /// Pushed over a hero: the title inline, drawn by the page itself (`PageTitle`), since the
+  /// system's stayed black on the picture. A service's page is so without a hero too: its
+  /// title carries the mark.
   let isPushedOverHero: Bool
 
   func body(content: Content) -> some View {
@@ -1239,8 +1240,12 @@ private struct PageTitle: ViewModifier {
   let windowTitle: String
   let isBlank: Bool
   let heroPhase: HomeHeroPhase
-  let isService: Bool
+  let service: ServicePage?
+  let isPushed: Bool
+  let hasHero: Bool
 #if os(iOS)
+  /// What the title stands on while the banner is under the bar.
+  @State private var ground: ColorScheme?
   /// iPad's top bar says only «Сервисы» while its sidebar is closed, and the tabs take the
   /// title's place in its middle: the page names itself at the leading end.
   @Environment(\.tabBarPlacement) private var tabBarPlacement
@@ -1279,19 +1284,48 @@ private struct PageTitle: ViewModifier {
       .toolbar {
         if namesService {
           ToolbarItem(placement: .topBarLeading) {
-            Text(title).font(.headline).fixedSize().padding(.horizontal, 8)
+            barTitle.fixedSize().padding(.horizontal, 8)
           }
           .sharedBackgroundVisibility(isBlank ? .automatic : .hidden)
+        } else if drawsPushedTitle {
+          // Stands in for the system's title in the bar alone; that one never goes light over
+          // a dark banner (Sasha, 2027-01-01). Our own item, not a bar scheme: a forced scheme
+          // stuck once the rows came under the bar (`HeroUnderChrome`).
+          ToolbarItem(placement: .principal) { barTitle }
         }
       }
+      .onPreferenceChange(BarTitleGroundKey.self) { ground = $0 }
 #endif
 #endif
 #endif
   }
 
 #if os(iOS)
+  private var drawsPushedTitle: Bool { isPushed && (hasHero || service != nil) }
+
+  private var barTitle: some View {
+    HStack(spacing: 7) {
+      if let service {
+        ServiceMarkDisc(mark: service.rowMark, side: 26)
+      }
+      Text(title)
+        .font(.headline)
+        .lineLimit(1)
+        .foregroundStyle(titleColor)
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+    .animation(.easeInOut(duration: 0.2), value: ground)
+  }
+
+  /// A tab's root stands on glass there, which picks its letters itself.
+  private var titleColor: Color {
+    guard isPushed, let ground else { return .primary }
+    return ground == .dark ? .white : .black
+  }
+
   private var namesService: Bool {
-    isService && UIDevice.current.userInterfaceIdiom == .pad && tabBarPlacement != .sidebar
+    service != nil && UIDevice.current.userInterfaceIdiom == .pad && tabBarPlacement != .sidebar
   }
 #elseif os(visionOS)
   private var namesService: Bool { false }

@@ -14,4 +14,13 @@ public struct StatusBarOverDarkKey: PreferenceKey {
     value = value || nextValue()
   }
 }
+
+/// What the page's title stands on while the banner's picture is under the bar (`MediaRowsView`):
+/// `.dark` wants light letters, `.light` dark ones. Nil past the banner, on the page's own ground.
+public struct BarTitleGroundKey: PreferenceKey {
+  public static let defaultValue: ColorScheme? = nil
+  public static func reduce(value: inout ColorScheme?, nextValue: () -> ColorScheme?) {
+    value = value ?? nextValue()
+  }
+}
 #endif

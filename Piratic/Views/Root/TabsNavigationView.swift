@@ -4067,6 +4067,9 @@ private struct PhoneSectionMenuButton: View {
       // here, and inline the small chevron stood on the baseline, low in the capsule
       // (Sasha, 2027-01-01).
       HStack(spacing: 6) {
+        if let service = section.place?.service {
+          ServiceMarkDisc(mark: service.rowMark, side: 26)
+        }
         Text(section.place?.title ?? "Home".localized)
           .font(.title2.weight(.semibold))
         Image(systemName: "chevron.down")

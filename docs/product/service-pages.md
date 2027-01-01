@@ -41,6 +41,9 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 - Banner from the first shelf, which is what is new or current, never an all-time chart. No service
   name over the banner: the menu already says which page is open. The exception is iPad with its
   sidebar closed, where the top bar says only «Сервисы».
+- Opened from Home's card on iPhone and iPad, the page has its name in the bar with the service's mark before it,
+  light or dark by the banner's picture under it, the system's colour once the banner is scrolled away
+  (Sasha, 2027-01-01). The iPhone's section menu button carries the mark too.
 - Shelf titles do not repeat the service's name.
 - Кинопаб: banner, its own Продолжить (titles from other sources are left out), one row of light
   capsules («Все» opens the whole catalogue with filters, then genres), its shelves, Подборки last.
