@@ -306,6 +306,9 @@ struct ReleaseDatesSheet: View {
       }
     }
     .presentationDetents([.medium, .large])
+    // Half open, the light sheet's own glass turned grey over the dark page, and the grey text
+    // on it was hard to read.
+    .presentationBackground(Color(uiColor: .systemGroupedBackground))
   }
 }
 #endif
