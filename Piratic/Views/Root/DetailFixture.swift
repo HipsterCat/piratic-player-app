@@ -1399,6 +1399,8 @@ struct LibraryFixtureRoot: View {
 
   private var library: some View {
     content
+      // A page is pushed on the selected tab's stack; left at Home, it went up nowhere.
+      .onAppear { navigationState.selectedTab = .library }
       .task {
         guard let delay = DebugLaunch.fixtureWatchOutAfter else { return }
         try? await Task.sleep(for: .seconds(delay))
