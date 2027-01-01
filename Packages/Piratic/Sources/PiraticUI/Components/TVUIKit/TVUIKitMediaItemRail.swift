@@ -406,7 +406,9 @@ public extension TVUIKitMediaItem {
               badgeText: Self.badgeText(for: card),
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
-              fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
+              // A trailer's title may have no wide picture yet: the video's own then.
+              fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:))
+                ?? card.trailer?.stills.first)
     captionStandsAtRest = continueWatching
     if !stackedCaption {
       spokenDetail = card.watchedAt == nil ? card.release?.titledEpisode
