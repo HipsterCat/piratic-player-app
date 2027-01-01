@@ -242,7 +242,7 @@ struct SearchView: View {
       .task { TitleSearch.shared.loadTrending() }
       // TMDB's search follows what kino.pub is asked (three letters and up on tvOS).
       .onChange(of: catalog.searchQuery, initial: true) { _, query in
-        if tab == .all { TitleSearch.shared.update(query: query) }
+        if tab == .all { askCommonList(query) }
       }
       .task(id: trimmedQuery) {
         // Type-ahead after a short pause in typing; a new keystroke cancels this task.
@@ -427,9 +427,15 @@ struct SearchView: View {
           search.answeredQuery == search.query else { return merged }
     // kino.pub's rows of the last query (still in its debounce) stay out of this one.
     let current = catalog.itemsQuery == search.query ? merged : localMatches
-    return UnifiedSearch.merge(hits: search.hits,
+    // What the device holds is there from the first letter.
+    let early = Set((search.kinopubWasIn ? current : localMatches).map(\.itemID))
+    return UnifiedSearch.merge(query: search.query,
+                               hits: search.hits,
                                links: search.links,
-                               kinopub: current.map { UnifiedSearch.KinopubEntry(card: $0, names: [$0.title], year: $0.year) },
+                               kinopub: current.map {
+                                 UnifiedSearch.KinopubEntry(card: $0, names: [$0.title, $0.originalTitle].compactMap { $0 },
+                                                            year: $0.year, isLate: !early.contains($0.itemID))
+                               },
                                tmdbFinished: !search.canLoadMore || search.loadFailed,
                                images: appContext.metadataService.images)
   }
@@ -810,6 +816,11 @@ struct SearchView: View {
       .handleError(state: $errorHandler.state)
       .task {
         cardMenu.bind(errorHandler: errorHandler)
+#if !os(tvOS)
+        // Before the first load; the tabs keep it after that (`openTab`).
+        let isReordered = catalog.rankByRelevance(tab == .all) && !catalog.itemsQuery.isEmpty
+        if isReordered { await catalog.refresh() }
+#endif
         if let pending = navigationState.pendingSearch {
           navigationState.pendingSearch = nil
           applyPending(pending)
@@ -837,13 +848,22 @@ struct SearchView: View {
         handleSearchFieldChange(newValue)
         if newValue.isEmpty { tabs.filters.reset() }
         // Only the open tab asks; «Кинопаб» has the catalog alone.
-        if tab == .all || newValue.isEmpty { TitleSearch.shared.update(query: newValue) }
+        if tab == .all || newValue.isEmpty { askCommonList(newValue) }
         sourceSearch?.update(query: newValue)
       }
       .onChange(of: tab) { _, _ in openTab(text: searchFieldText) }
-      .task { if tab == .all { TitleSearch.shared.update(query: searchFieldText) } }
+      .task { if tab == .all { askCommonList(searchFieldText) } }
 #endif
     }
+  }
+
+  /// TMDB for the common list, shown together with Кинопаб's rows when those are soon enough.
+  private func askCommonList(_ query: String, pause: Swift.Duration = TitleSearch.typingPause) {
+    var kinopub: (@MainActor (String) async -> Bool)?
+    if authState.phase == .signedIn {
+      kinopub = { [catalog] asked in await catalog.rowsArrive(for: asked) }
+    }
+    TitleSearch.shared.update(query: query, pause: pause, kinopub: kinopub)
   }
 
 #if !os(tvOS)
@@ -908,14 +928,16 @@ struct SearchView: View {
     return !(titleSearch.loadFailed && titleSearch.answeredQuery != titleSearch.query)
   }
 
-  /// kino.pub's hits join once TMDB has answered the same query: they only add at the end
-  /// then, never push TMDB's down. Until then the last answer stays up, as it does as a guest.
+  /// kino.pub's hits join once TMDB has answered the same query. TMDB's first page waits for
+  /// them a little (`askCommonList`), so the exact match among them leads from the start; later
+  /// ones only add at the end, never push TMDB's down. Until then the last answer stays up, as it does as a guest.
   private var unifiedCards: [MediaCard] {
     let answered = titleSearch.answeredQuery == titleSearch.query
     let images = appContext.metadataService.images
     let kinopub = answered && catalog.itemsQuery == titleSearch.query
-      ? catalog.items.map { UnifiedSearch.entry($0, images: images) } : []
-    return UnifiedSearch.merge(hits: titleSearch.hits,
+      ? catalog.items.map { UnifiedSearch.entry($0, images: images, isLate: !titleSearch.kinopubWasIn) } : []
+    return UnifiedSearch.merge(query: titleSearch.answeredQuery,
+                               hits: titleSearch.hits,
                                links: titleSearch.links,
                                kinopub: kinopub,
                                tmdbFinished: !titleSearch.canLoadMore || titleSearch.loadFailed,
@@ -1050,8 +1072,21 @@ struct SearchView: View {
       search.update(query: query)
       return
     }
-    if tab == .all { TitleSearch.shared.update(query: query) }
-    if filterFieldAnchor == nil, catalog.query != text { setCatalogQuery(text) }
+#if os(tvOS)
+    // Its searches are by relevance in every tab, so this never changes there.
+    let isReordered = catalog.rankByRelevance(false)
+#else
+    let isReordered = catalog.rankByRelevance(tab == .all)
+#endif
+    if filterFieldAnchor == nil, catalog.query != text {
+      setCatalogQuery(text)
+    } else if isReordered {
+      // The same query in the other tab's order. The common list is asked again with it:
+      // kept, it would take the new rows in above what it shows.
+      if tab == .all { TitleSearch.shared.reset() }
+      Task { await catalog.refresh() }
+    }
+    if tab == .all { askCommonList(query) }
   }
 
 #if os(macOS)
@@ -1062,7 +1097,7 @@ struct SearchView: View {
 
   /// Only the open tab asks; «Кинопаб» has the catalog alone.
   private func askOpenTab(_ query: String) {
-    if tab == .all || query.isEmpty { TitleSearch.shared.update(query: query, pause: .zero) }
+    if tab == .all || query.isEmpty { askCommonList(query, pause: .zero) }
     sourceSearch?.update(query: query, pause: .zero)
   }
 
