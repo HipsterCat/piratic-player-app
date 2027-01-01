@@ -38,7 +38,8 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     var meta = TitleMetadata()
     let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
     let imdb = identity.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
-    guard kinopoisk != nil || imdb != nil else { return meta }
+    // With neither, the worker goes by the Wikidata item the title holds («Музыкальный ринг»).
+    guard kinopoisk != nil || imdb != nil || identity.kinopubId > 0 else { return meta }
     var components = URLComponents(url: base.appending(path: "v1/ratings/yandex"), resolvingAgainstBaseURL: false)
     var items = [URLQueryItem(name: "limit", value: "20")]
     if let kinopoisk { items.append(URLQueryItem(name: "kp", value: String(kinopoisk))) }
@@ -155,7 +156,8 @@ extension YandexReviewsSource: RatingsBundleMember {
     var meta = TitleMetadata()
     let kinopoisk = identity.kinopoisk.flatMap { $0 > 0 ? $0 : nil }
     let imdb = identity.imdb.flatMap { $0.hasPrefix("tt") ? $0 : nil }
-    guard kinopoisk != nil || imdb != nil else { return meta }
+    // With neither, the worker goes by the Wikidata item the title holds («Музыкальный ринг»).
+    guard kinopoisk != nil || imdb != nil || identity.kinopubId > 0 else { return meta }
     let yandex = bundle.decoded(YandexReviewsDTO.self, key: "yandex", source: .yandex, endpoint: "ratings/yandex",
                                 miss: "Yandex has no card for this title.")
     meta.debugLog = yandex.log.map { [$0] } ?? []

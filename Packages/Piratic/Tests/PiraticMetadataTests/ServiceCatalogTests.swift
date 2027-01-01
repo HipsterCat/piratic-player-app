@@ -94,6 +94,17 @@ final class ServiceCatalogTests: XCTestCase {
     }
   }
 
+  /// Sasha 2027-01-01: a card opened in Yandex's search, its object inside `ento`.
+  func testYandexSearchCardLinkIsItsObject() {
+    let link = "https://yandex.ru/search/?text=%D0%BC%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9%20%D1%80%D0%B8%D0%BD%D0%B3&ento=0oCglydXczODUyODMYAiIxZ8c"
+    XCTAssertEqual(ServiceCatalog.yandexEntity(link), "ruw385283")
+    XCTAssertEqual(ServiceCatalog.unwrapped(link), "https://ya.ru/video/movies/entity?onto_id=ruw385283")
+    for other in ["https://yandex.ru/search/?text=a", "https://yandex.ru/search/?ento=0o", "https://yandex.ru/search/?ento=0oCglydXcz",
+                  "https://example.com/search/?ento=0oCglydXczODUyODMYAiIxZ8c"] {
+      XCTAssertEqual(ServiceCatalog.unwrapped(other), other)
+    }
+  }
+
   func testIDsBecomePagesAndSearches() throws {
     let catalog = try catalog()
     XCTAssertEqual(catalog.page("ivi", value: "compilation/9187")?.absoluteString, "https://www.ivi.ru/watch/9187")

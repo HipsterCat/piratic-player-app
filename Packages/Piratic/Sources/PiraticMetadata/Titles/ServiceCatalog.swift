@@ -307,12 +307,33 @@ public final class ServiceCatalog: @unchecked Sendable {
   }
 
   /// A link copied from Google's results (`google.com/url?q=<page>&…`, `url=` in some) → the page
-  /// it leads to (Sasha 2026-12-30). Any other text comes back as it is.
+  /// it leads to (Sasha 2026-12-30); a card opened in Yandex's search → that card's own page. Any
+  /// other text comes back as it is.
   public static func unwrapped(_ text: String) -> String {
+    if let object = yandexEntity(text) { return "https://ya.ru/video/movies/entity?onto_id=\(object)" }
     guard let url = address(text), url.path == "/url", let host = url.host?.lowercased(),
           host.range(of: #"^(www\.|m\.)?google\.(com?\.)?[a-z]{2,3}$"#, options: .regularExpression) != nil,
           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return text }
     return items.first { ($0.name == "q" || $0.name == "url") && $0.value.flatMap(address) != nil }?.value ?? text
+  }
+
+  /// The object of a card opened in Yandex's search, `yandex.ru/search/?text=…&ento=0oCglydXc…`
+  /// (Sasha 2027-01-01): «0o» and base64 of a protobuf whose first field is the object's id
+  /// (`ruw385283`). Nil for any other link.
+  static func yandexEntity(_ text: String) -> String? {
+    guard let url = address(text), url.path.hasPrefix("/search"), let host = url.host?.lowercased(),
+          host.range(of: #"^(www\.|m\.)?(ya\.ru|yandex\.[a-z]{2,3})$"#, options: .regularExpression) != nil,
+          let ento = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ento" })?.value,
+          ento.hasPrefix("0o") else { return nil }
+    var base64 = ento.dropFirst(2).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+      .trimmingCharacters(in: CharacterSet(charactersIn: "="))
+    base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+    guard let data = Data(base64Encoded: base64) else { return nil }
+    let bytes = [UInt8](data)
+    guard bytes.count > 2, bytes[0] == 0x0A, bytes.count >= 2 + Int(bytes[1]),
+          let object = String(bytes: bytes[2..<(2 + Int(bytes[1]))], encoding: .utf8),
+          object.range(of: #"^(ruw|enw|kin)\d{3,12}$"#, options: .regularExpression) != nil else { return nil }
+    return object
   }
 
   /// A search field's text that names one title and is no name to look for: a page's address, on
