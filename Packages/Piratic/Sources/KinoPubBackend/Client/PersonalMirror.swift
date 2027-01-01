@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import PiraticLogging
 
 public enum PersonalMirror {
 
@@ -45,9 +46,17 @@ public enum PersonalMirror {
     }
   }
 
+  /// One of the hosts everybody uses, or the domain it is on: no secret, and the log has to
+  /// go on naming it.
+  private static func isShared(_ host: String) -> Bool {
+    APIHostPool.defaultHostURLs.compactMap(\.host).contains { $0 == host || $0.hasSuffix("." + host) }
+  }
+
   /// The first candidate the API answers at, asked all at once and with no token.
   public static func find(_ text: String, session: URLSessionProtocol = PersonalMirror.session) async -> URL? {
     let candidates = candidates(for: text)
+    // Before the first request: the check itself is in the network log too.
+    candidates.compactMap(\.host).filter { !isShared($0) }.forEach { LogRedaction.hide(host: $0) }
     return await withTaskGroup(of: (Int, Bool).self) { group in
       for (index, url) in candidates.enumerated() {
         group.addTask { (index, await isAPI(at: url, session: session)) }

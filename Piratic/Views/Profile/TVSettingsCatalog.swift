@@ -556,13 +556,15 @@ final class TVSettingsCatalog {
       TSKRow(title: "PersonalMirror_Title".localized,
              description: "PersonalMirror_Footer".localized,
              kind: .action(pushes: false) { [unowned self] in
+               // An older check ending late would bring back a mirror removed meanwhile.
+               guard !self.personalMirror.isChecking else { return }
                if let personal = AppContext.apiHosts.personal {
                  self.confirmMirrorRemoval(personal)
                } else {
                  self.presentMirrorAlert()
                }
              },
-             trailingValue: snapshot.personal?.label),
+             trailingValue: personalMirror.isChecking ? "…" : snapshot.personal?.label),
     ]))
     return sections
   }
@@ -602,8 +604,10 @@ final class TVSettingsCatalog {
       let text = alert?.textFields?.first?.text ?? ""
       Task { @MainActor in
         guard let self, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        switch await self.personalMirror.check(text) {
-        case .added: self.host.reloadPages()
+        let answer = await self.personalMirror.check(text) { self.host.reloadPages() }
+        self.host.reloadPages()
+        switch answer {
+        case .added: break
         case .unfamiliar(let url): self.confirmMirror(url)
         case .notFound: self.presentMirrorAlert(draft: text, failure: "PersonalMirror_NotFound".localized)
         }

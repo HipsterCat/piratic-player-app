@@ -72,7 +72,9 @@ final class ConnectionTestModel {
       isRunning = false
     }
     update()
-    Logger.app.notice("connection test: api=\(String(describing: api), privacy: .public) pictures=\(String(describing: pictures), privacy: .public) video=\(String(describing: video), privacy: .public)")
+    // Shared logs must not name the viewer's own mirror.
+    let result = LogRedaction.hidingHosts(in: "api=\(api) pictures=\(pictures) video=\(String(describing: video))")
+    Logger.app.notice("connection test: \(result, privacy: .public)")
   }
 
   /// One poster from each place pictures come from: our server under its two names, then

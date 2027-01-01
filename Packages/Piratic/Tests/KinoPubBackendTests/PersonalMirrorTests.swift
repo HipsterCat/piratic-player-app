@@ -1,3 +1,4 @@
+import PiraticLogging
 import XCTest
 @testable import KinoPubBackend
 
@@ -51,6 +52,25 @@ final class PersonalMirrorTests: XCTestCase {
       let found = await PersonalMirror.find("me.example.org", session: Session(["https://me.example.org": reply]))
       XCTAssertNil(found, "\(reply)")
     }
+  }
+
+  func testTheAddressIsHiddenFromTheLogBeforeTheFirstRequest() async {
+    final class Watching: URLSessionProtocol, @unchecked Sendable {
+      let lock = NSLock()
+      var logged: [String] = []
+      func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        lock.withLock { logged.append(LogRedaction.redacted(request.url)) }
+        throw APIClientError.networkError(URLError(.cannotFindHost))
+      }
+    }
+    let session = Watching()
+    _ = await PersonalMirror.find("typed-mirror.example.org", session: session)
+    XCTAssertEqual(session.logged.count, 3)
+    XCTAssertFalse(session.logged.contains { $0.contains("typed-mirror") }, "\(session.logged)")
+
+    let shared = Watching()
+    _ = await PersonalMirror.find("api.srvkp.com", session: shared)
+    XCTAssertTrue(shared.logged.allSatisfy { $0.contains("api.srvkp.com") }, "\(shared.logged)")
   }
 
   func testOnlyTheServicesOwnDomainsAreKnown() {
