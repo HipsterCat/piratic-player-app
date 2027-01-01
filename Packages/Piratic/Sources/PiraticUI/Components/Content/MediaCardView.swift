@@ -449,7 +449,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     if has(["anime", "аниме"]) { return "Kind_animeSeries_One" }
     if has(["animation", "анимация", "мультфильм", "cartoon"]) { return "Kind_animatedSeries_One" }
     if has(Self.documentaryKeywords) { return "Kind_documentarySeries_One" }
-    return "Kind_series_One"
+    return episodeNoun == .issue ? "Kind_tvShows_One" : "Kind_series_One"
   }
 
   static let documentaryKeywords = ["documentary", "документальн"]

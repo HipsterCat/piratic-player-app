@@ -31,6 +31,13 @@ final class MediaCardModelTests: XCTestCase {
     return entity
   }
 
+  func testAShowsBannerSaysShow() {
+    let card = MediaCard(id: -1_987_654_320, posterURL: "", title: "T")
+    XCTAssertEqual(card.seriesKindKey, "Kind_series_One")
+    ShowTitles.shared.insert(-1_987_654_320)
+    XCTAssertEqual(card.seriesKindKey, "Kind_tvShows_One")
+  }
+
   func testAFilmCard() {
     let card = MediaCard(ref: .title(124447), entity: film, state: .unknown)
     XCTAssertEqual(card.id, 124447)

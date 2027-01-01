@@ -141,7 +141,10 @@ enum TitleInfoStripFacts {
     let isSeries = mediaItem.isEpisodic
     var blocks: [String] = []
 
-    let kindKey = profile.kindTitleKey(isSeries: isSeries)
+    let profileKey = profile.kindTitleKey(isSeries: isSeries)
+    // A show known only from TMDB comes typed as a series: «ТВ-шоу с 2009 в эфире».
+    let isShow = profileKey == "Kind_series_One" && mediaItem.episodeNoun == .issue
+    let kindKey = isShow ? "Kind_tvShows_One" : profileKey
     let dropsKind = kindKey == "Kind_movies_One" || (dropsSeriesKind && isSeries)
     let kind = dropsKind ? nil : kindKey.localized
     let years = yearsOverride ?? (isSeries
