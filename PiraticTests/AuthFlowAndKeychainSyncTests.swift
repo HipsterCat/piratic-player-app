@@ -358,6 +358,92 @@ final class AuthFlowAndKeychainSyncTests: XCTestCase {
     XCTAssertEqual(authService.fetchDeviceCodeCallCount, 2)
   }
 
+  // MARK: - 0b. Nothing is asked for while the screen is closed
+
+  private func makeClosableModel(_ authService: ScriptedAuthService, clock: ControllableClock,
+                                 sleeper: ManualPollSleeper) -> AuthModel {
+    AuthModel(
+      authService: authService,
+      authState: AuthState(authService: authService, accessTokenService: AccessTokenServiceMock()),
+      backgroundTaskManager: BackgroundTaskSpy(),
+      feedbackHandler: FeedbackSpy(),
+      now: { clock.now },
+      sleep: { seconds in await sleeper.sleep(seconds) },
+      observesSystemLifecycle: false
+    )
+  }
+
+  private func deviceCode(_ code: String) -> VerificationResponse {
+    VerificationResponse(code: "dev-\(code)", userCode: code,
+                         verificationUri: "https://kino.watch/device", expiresIn: 300, interval: 5)
+  }
+
+  func testClosedScreenDoesNotPollItsCodeWhenTheAppComesBack() async {
+    let clock = ControllableClock()
+    let sleeper = ManualPollSleeper()
+    let authService = ScriptedAuthService()
+    authService.deviceCodeResponses = [.success(deviceCode("KP111"))]
+    let model = makeClosableModel(authService, clock: clock, sleeper: sleeper)
+
+    let screen = Task { await model.run() }
+    await sleeper.waitForNextPollSleep()
+    screen.cancel()
+    await screen.value
+    XCTAssertFalse(model.isRunLoopActive)
+
+    for _ in 0..<3 {
+      model.appDidEnterBackground()
+      clock.advance(by: 30)
+      await model.appDidBecomeActive()
+    }
+    XCTAssertEqual(authService.polledCodes, [])
+    XCTAssertEqual(authService.fetchDeviceCodeCallCount, 1)
+    XCTAssertFalse(model.isInBackground)
+  }
+
+  func testClosedScreenDoesNotAskForANewCodeAfterAFailedOne() async {
+    let sleeper = ManualPollSleeper()
+    let authService = ScriptedAuthService()
+    authService.deviceCodeResponses = [
+      .failure(APIClientError.networkError(URLError(.timedOut))),
+      .success(deviceCode("KP222"))
+    ]
+    let model = makeClosableModel(authService, clock: ControllableClock(), sleeper: sleeper)
+
+    let screen = Task { await model.run() }
+    while model.errorMessage == nil { await Task.yield() }
+    screen.cancel()
+    await screen.value
+
+    model.appDidEnterBackground()
+    await model.appDidBecomeActive()
+    XCTAssertEqual(authService.fetchDeviceCodeCallCount, 1)
+    XCTAssertEqual(model.deviceCode, "")
+  }
+
+  func testReopenedScreenStartsWithANewCodeAfterTheLastOneRanOut() async {
+    let clock = ControllableClock()
+    let sleeper = ManualPollSleeper()
+    let authService = ScriptedAuthService()
+    authService.deviceCodeResponses = [.success(deviceCode("KP111")), .success(deviceCode("KP222"))]
+    let model = makeClosableModel(authService, clock: clock, sleeper: sleeper)
+
+    let first = Task { await model.run() }
+    await sleeper.waitForNextPollSleep()
+    clock.advance(by: 300)
+    XCTAssertTrue(model.checkExpiration())
+    XCTAssertEqual(model.deviceCode, "KP111", "An open screen keeps its code and says it ran out")
+    first.cancel()
+    await first.value
+
+    let second = Task { await model.run() }
+    while model.deviceCode != "KP222" { await Task.yield() }
+    XCTAssertFalse(model.isExpired)
+    XCTAssertEqual(authService.fetchDeviceCodeCallCount, 2)
+    second.cancel()
+    await second.value
+  }
+
   // MARK: - 1. Preserving Active Code Across Background / Foreground
 
   func testUnexpiredDeviceCodeIsPreservedAcrossBackgroundAndForegroundTransitions() async {
