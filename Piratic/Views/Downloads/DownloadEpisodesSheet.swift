@@ -40,7 +40,7 @@ struct DownloadEpisodesSheet: View {
     seasons.map { season in
       EpisodeListBlock(id: Self.blockID(season.number),
                        title: SeasonsRailView.seasonName(season.title, number: season.number),
-                       subtitle: episodeCount(season.episodes.count),
+                       subtitle: episodeCount(season.episodes.count, item.episodeNoun),
                        posters: [seasonPosterURL(item: item, season: season.number)].compactMap { $0 },
                        rows: season.episodes.map { Row(season: season, episode: $0) })
     }
@@ -65,7 +65,7 @@ struct DownloadEpisodesSheet: View {
 
   private var subtitle: String {
     [SeasonCountText(seasons.count)?.formatted(),
-     EpisodesLeftText(seasons.reduce(0) { $0 + $1.episodes.count })?.formatted()]
+     EpisodesLeftText(seasons.reduce(0) { $0 + $1.episodes.count }, noun: item.episodeNoun)?.formatted()]
       .compactMap { $0 }.joined(separator: " · ")
   }
 
@@ -122,7 +122,8 @@ private struct EpisodeDownloadRow: View {
     Button(action: primary) {
       EpisodeListRow(
         title: EpisodeText(season: nil, number: episode.number,
-                           name: EpisodeSpoilers.shownTitle(episode.displayName, of: episode)).listItem(),
+                           name: EpisodeSpoilers.shownTitle(episode.displayName, of: episode),
+                           noun: item.episodeNoun).listItem(),
         picture: {
           MediaCardView(card: card, caption: .none)
             .environment(\.keyboardCardFocused, isLit)

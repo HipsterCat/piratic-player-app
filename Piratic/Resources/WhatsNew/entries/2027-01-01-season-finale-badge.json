@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["ipad", "mac", "tv"],
+  "ru": ["Если дальше последняя серия сезона, над её описанием стоит пометка «Финал сезона»"],
+  "en": ["When the season's last episode is next, its description is marked “Season Finale”"]
+}

@@ -24,6 +24,8 @@ final class MediaItemHeroState {
   var isRetrying: Bool = false
   var isUnreleased = false
   var releaseDay: Date?
+  /// How many people wait for a title not out yet, per service, the largest first.
+  var waiting: [WaitingCount] = []
   var externalMetadata: TitleMetadata = TitleMetadata()
   var externalMetadataLoaded: Bool = false
   var usesTitleCard: Bool = false

@@ -54,6 +54,27 @@ final class RatingsBundleTests: XCTestCase {
     XCTAssertNil(RatingsBundle.decode(Data(#"{"error":"bad_request"}"#.utf8)), "an older worker's answer is no bundle")
   }
 
+  func testACopyWithoutAKinopoiskOrIMDbScoreIsToldApart() {
+    func lacks(_ key: String, _ status: Int, _ body: String) -> Bool {
+      RatingsBundle(answers: [key: .init(status: status, body: Data(body.utf8))]).lacksOwnScore
+    }
+    XCTAssertTrue(lacks("kinopoisk", 404, #"{"error":"not_found"}"#))
+    XCTAssertTrue(lacks("kinopoisk", 200, #"{"kinopoisk":null,"imdb":{"value":8.7,"votes":20}}"#))
+    XCTAssertTrue(lacks("imdb", 404, "null"))
+    XCTAssertFalse(lacks("kinopoisk", 200, #"{"kinopoisk":{"value":7.2,"votes":821},"imdb":null}"#))
+    XCTAssertFalse(lacks("ivi", 404, "null"), "no card of its own to say «Оценок нет»")
+  }
+
+  /// «Ну, Новый год, погоди!»: only a Kinopoisk id, and still asked by it.
+  func testAKinopoiskIDAloneAsksTheBundle() {
+    let film = MediaIdentity(kinopubId: 130531, imdb: nil, kinopoisk: 15766584, title: "Ну, Новый год, погоди!",
+                             originalTitle: "", year: 2026, isSeries: false)
+    XCTAssertFalse(film.canFindTMDB)
+    XCTAssertTrue(matrix.canFindTMDB)
+    let query = RatingsBundleClient.url(base: base, identity: film, keys: ["kinopoisk"])?.query ?? ""
+    XCTAssertTrue(query.contains("kp=15766584"), query)
+  }
+
   func testTheDeviceCopyKeepsEveryAnswer() throws {
     let bundle = try XCTUnwrap(RatingsBundle.decode(Data(workerAnswer.utf8)))
     let again = try XCTUnwrap(RatingsBundle.decode(bundle.encoded()))

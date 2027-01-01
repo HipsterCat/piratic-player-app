@@ -1115,10 +1115,11 @@ public extension View {
     chrome: InfoPopupTriggerChrome = .card,
     openRequest: Int = 0,
     links: [InfoPopupLink] = [],
+    grouped: Bool = false,
     @ViewBuilder expanded: @escaping () -> Expanded
   ) -> some View {
     modifier(InfoPopupTrigger(title: title, subtitle: subtitle, isEnabled: isEnabled,
-                              chrome: chrome, openRequest: openRequest, links: links,
+                              chrome: chrome, openRequest: openRequest, links: links, grouped: grouped,
                               expanded: expanded))
   }
 }
@@ -1284,6 +1285,8 @@ private struct InfoPopupTrigger<Expanded: View>: ViewModifier {
   var openRequest: Int = 0
   /// `InfoPopupView.links`. The refresh key too: they can land while the popup is up.
   var links: [InfoPopupLink] = []
+  /// `InfoPopupView.grouped`.
+  var grouped = false
   @ViewBuilder let expanded: () -> Expanded
 
   @State private var isPresented = false
@@ -1291,7 +1294,8 @@ private struct InfoPopupTrigger<Expanded: View>: ViewModifier {
   func body(content: Content) -> some View {
     if isEnabled {
       trigger(content)
-        .infoPopup(title, subtitle: subtitle, isPresented: $isPresented, links: links, refreshKey: links) {
+        .infoPopup(title, subtitle: subtitle, isPresented: $isPresented, links: links, grouped: grouped,
+                   refreshKey: links) {
           expanded()
         }
         .onChange(of: openRequest) { _, _ in isPresented = true }

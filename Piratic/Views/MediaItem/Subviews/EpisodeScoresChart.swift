@@ -13,6 +13,7 @@ import PiraticUI
 #if !os(tvOS)
 struct EpisodeScoresChart: View {
   let board: EpisodeScoreBoard
+  var noun: EpisodeNoun = .episode
   /// The title page's card: the line alone, without axes.
   var isPlain = false
   /// The episode under the pointer or the finger.
@@ -100,7 +101,8 @@ struct EpisodeScoresChart: View {
       .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
       .foregroundStyle(tint)
       .alignsMarkStylesWithPlotArea()
-      .accessibilityLabel(Text(verbatim: EpisodeText(season: point.position.season, number: point.position.episode)
+      .accessibilityLabel(Text(verbatim: EpisodeText(season: point.position.season, number: point.position.episode,
+                                                        noun: noun)
         .accessibilityLabel()))
       .accessibilityValue(Text(verbatim: EpisodeScoreLabel.text(point.score)))
   }

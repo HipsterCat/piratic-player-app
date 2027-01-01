@@ -98,6 +98,20 @@ public struct RatingsBundle: Sendable, Equatable {
     return result
   }
 
+  /// Kinopoisk or IMDb was asked and had no score: a new film gets its first votes within
+  /// hours, so an old copy saying so is not shown before the worker is asked again.
+  var lacksOwnScore: Bool {
+    ["kinopoisk", "imdb"].contains { key in
+      switch outcome(key) {
+      case .notFound?: return true
+      case .body(let data)?:
+        guard let dto = try? JSONDecoder().decode(KinopoiskLiveRatingsDTO.self, from: data) else { return true }
+        return ((key == "imdb" ? dto.imdb : dto.kinopoisk)?.value ?? 0) <= 0
+      default: return false
+      }
+    }
+  }
+
   /// How one key came back, for a source's part.
   public enum Outcome: Sendable, Equatable {
     /// The route answered 200 with this body (`pending` too: what it had so far).
@@ -188,6 +202,9 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
 
   static let ttl: TimeInterval = 60 * 60
   static let unsettledTTL: TimeInterval = 60 * 2
+  /// How long an old copy with no Kinopoisk or IMDb score waits for the worker's answer:
+  /// under the page's early step, so nothing is drawn later for it.
+  static let scorelessBudget: Duration = .milliseconds(1800)
 
   public init(configuration: MetadataConfiguration,
               client: MetadataHTTPClient = MetadataHTTPClient(),
@@ -280,10 +297,12 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
     }
     // A copy with a key still being read is asked again after minutes, not the hour.
     var ttl = Self.ttl
-    if let held, let bundle = RatingsBundle.decode(held.payload), !bundle.isSettled {
-      ttl = Self.unsettledTTL
+    var staleBudget: Duration?
+    if let held, let bundle = RatingsBundle.decode(held.payload) {
+      if !bundle.isSettled { ttl = Self.unsettledTTL }
+      if bundle.lacksOwnScore { staleBudget = Self.scorelessBudget }
     }
-    guard let entry = await cache.deduped(key: key, ttl: ttl, serveStale: true, produce: ask),
+    guard let entry = await cache.deduped(key: key, ttl: ttl, serveStale: true, staleBudget: staleBudget, produce: ask),
           var bundle = RatingsBundle.decode(entry.payload, url: address) else { return nil }
     bundle.elapsedMilliseconds = MetadataTiming.milliseconds(since: start)
     return bundle

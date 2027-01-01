@@ -212,6 +212,15 @@ final class MediaServersTests: XCTestCase {
     XCTAssertFalse(blocks(years: "2027").contains(eight), "not out yet: nothing to count")
   }
 
+  func testAShowKnownFromTMDBIsNamedAShow() {
+    let show = ExternalTitle(tmdbID: 987_654_321, isSeries: true)
+      .item(title: "Шоу", originalTitle: nil, year: 2009, posterURL: nil)
+    func kind() -> String { TitleInfoStripFacts.textBlocks(mediaItem: show, metadata: TitleMetadata()).first ?? "" }
+    XCTAssertTrue(kind().hasPrefix("Kind_series_One".localized), kind())
+    ShowTitles.shared.insert(show.id)
+    XCTAssertTrue(kind().hasPrefix("Kind_tvShows_One".localized), kind())
+  }
+
   @MainActor
   func testTheSourcesLineTakesThePagesLengthAndAge() {
     var facts = TitlePlaybackFacts(sourceQuality: nil, captions: false)

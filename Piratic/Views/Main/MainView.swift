@@ -2,6 +2,7 @@ import FeatureLiveTVCore
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticMedia
 import PiraticMetadata
 
 /// A Home-style section's stack: Home, Movies, Series and the kind pages — `MainView` as
@@ -98,9 +99,6 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
-#if os(iOS) || os(visionOS)
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-#endif
 
   private let tab: NavigationTabs
   @State private var catalogStorage: LazyModel<HomeCatalog>
@@ -269,14 +267,14 @@ struct MainView: View {
       .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
                           isService: catalog.service != nil))
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
-      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
-      // pair reads it in its own modifier.
+      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's speaker
+      // reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
       .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
-      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
+      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase))
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
@@ -792,6 +790,7 @@ struct MainView: View {
     // built again the moment the rows landed.
     if showsLoadingIndicator {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if catalog.rows.isEmpty && catalog.isLoaded && catalog.loadFailed {
       UnavailableView(title: "Couldn't Load",
                       systemImage: "wifi.exclamationmark",
@@ -800,6 +799,7 @@ struct MainView: View {
                       onRetry: {
         Task { await catalog.refresh() }
       })
+      .pageStateScrollRoot()
     } else {
       rows
     }
@@ -1065,18 +1065,6 @@ struct MainView: View {
     return catalog.heroTrailer
   }
 
-#if !os(tvOS)
-
-  /// iPhone in portrait: the bar has room for expand alone (as on the title page).
-  private var isPhoneWidth: Bool {
-#if os(iOS) || os(visionOS)
-    horizontalSizeClass == .compact
-#else
-    false
-#endif
-  }
-#endif
-
   /// iOS / iPadOS / macOS: the banner titles as `HomeHeroCarousel`, behind the same
   /// switch as tvOS's hero; nil leaves the banner shelf in its place. Empty features =
   /// the skeleton while the first fetch runs.
@@ -1333,9 +1321,10 @@ final class GuestWhereToWatch: ObservableObject {
     let original = item.originalTitle.isEmpty ? nil : item.originalTitle
     let year = item.year > 0 ? item.year : nil
     let series = external.isSeries
+    let noun = EpisodeNoun.of(item.id)
     onlineTask = Task { [weak self] in
       let states = await OnlineSearch.states(series: series, title: title, original: original,
-                                             year: year, runtime: nil)
+                                             year: year, runtime: nil, noun: noun)
       guard let self, !Task.isCancelled, self.shown?.itemID == item.id else { return }
       self.feed.online = states
     }

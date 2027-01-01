@@ -123,14 +123,17 @@ struct WatchlistView: View {
 #endif
     if shown.isEmpty && !isLoaded {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else if shown.isEmpty && loadFailed {
       UnavailableView(loadError: loadError) {
         Task { await load(force: true) }
       }
+      .pageStateScrollRoot()
     } else if shown.isEmpty, coming.isEmpty, topics.isEmpty {
       UnavailableView(title: "Library_EmptySubscriptions", systemImage: "bell",
                       message: "Library_EmptySubscriptionsMessage".localized,
                       takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       MediaCardsListView(
         cards: shown,

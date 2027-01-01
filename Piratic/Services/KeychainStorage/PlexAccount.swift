@@ -12,6 +12,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Observation
 import PiraticMetadata
 
@@ -143,6 +144,8 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "Plex"))
     }
   }
@@ -175,7 +178,7 @@ final class PlexAccount: AccountSigningIn, NamedAccount {
     request.setValue("iOS", forHTTPHeaderField: "X-Plex-Platform")
 #endif
     if let token { request.setValue(token, forHTTPHeaderField: "X-Plex-Token") }
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }

@@ -124,7 +124,7 @@ struct ImportedLibrary: Equatable, Sendable {
     let item = WatchingItem(title)
     var name = item.localizedTitle
     if let season = play.season, let episode = play.episode {
-      name += " · " + EpisodeText(season: season, number: episode).text(for: .historyRow)
+      name += " · " + EpisodeText(season: season, number: episode, noun: .of(item.id)).text(for: .historyRow)
     }
     var card = MediaCard(
       id: id,

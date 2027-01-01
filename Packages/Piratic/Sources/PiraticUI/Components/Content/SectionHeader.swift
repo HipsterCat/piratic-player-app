@@ -173,6 +173,13 @@ public struct SectionHeader: View {
 /// measured on his shot: backdrop rgb 93·108·105, tertiary pill 98·108·107). Plus-lighter
 /// adds the same amount to every channel and greys it too. Increase Contrast keeps the
 /// plain system fill.
+///
+/// The blend needs the page under it: inside a `mask`, `compositingGroup` or anything else
+/// drawn apart first, there is nothing to blend with and the capsule comes out as plain
+/// 30 % white («Все серии», Sasha, 2027-01-01).
+///
+/// One digit stands in a circle at every text size (Sasha, 2027-01-01), as on Apple TV's
+/// pages (`TVPageCountLabel`).
 public struct SectionCountCapsule: View {
   private let count: String
   @Environment(\.secondaryLabelsOverArt) private var overArt
@@ -183,14 +190,16 @@ public struct SectionCountCapsule: View {
   }
 
   public var body: some View {
-    Text(count)
-      .font(TypeScale.rowCount)
+    PillWidth {
+      Text(count)
+        .font(TypeScale.rowCount)
+        .padding(.horizontal, count.count > 1 ? 6 : 0)
+        .padding(.vertical, 1)
+    }
       // The hierarchical style on plain pages, so a header over a material keeps its
       // vibrancy; over the picture, the light ink of `secondaryLabelStyle`.
       .foregroundStyle(overArt ? AnyShapeStyle(Color.Piratic.text.opacity(SecondaryLabelMetrics.metaOpacity))
                                : AnyShapeStyle(.secondary))
-      .padding(.horizontal, 7)
-      .padding(.vertical, 1)
       .background {
         // One chain whatever the state (no `if`), so the capsule keeps its identity
         // when the picture arrives.
@@ -200,6 +209,26 @@ public struct SectionCountCapsule: View {
                        : AnyShapeStyle(.fill.tertiary))
           .blendMode(tinted ? .overlay : .normal)
       }
+  }
+}
+
+/// Lays its one child out at its own size, but never narrower than it is tall — what turns
+/// "a number with padding" into a pill whose one-digit form is a circle. A frame cannot say
+/// it: `minWidth` wants the height as a number, and the height is the text's, which moves
+/// with Dynamic Type.
+public struct PillWidth: Layout {
+
+  public init() {}
+
+  public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard let content = subviews.first else { return .zero }
+    let size = content.sizeThatFits(proposal)
+    return CGSize(width: max(size.width, size.height), height: size.height)
+  }
+
+  public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let content = subviews.first else { return }
+    content.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .unspecified)
   }
 }
 

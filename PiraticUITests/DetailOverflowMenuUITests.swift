@@ -22,8 +22,8 @@ final class DetailOverflowMenuUITests: XCTestCase {
 
   @MainActor func testFilmMenuStaysOpenWhileDetailsArrive() { checkMenu(fixture: "film") }
   @MainActor func testSeriesMenuStaysOpenWhileDetailsArrive() { checkMenu(fixture: "seasonStrip") }
-  /// The trailer comes with the details and puts Full Screen (and on iPad the speaker)
-  /// into the bar beside «…».
+  /// The trailer comes with the details and puts the speaker into the bar
+  /// beside «…».
   @MainActor func testMenuStaysOpenWhenTrailerStarts() {
     checkMenu(fixture: "film", extra: ["-PIRATICFixtureTrailer", Self.trailer])
   }

@@ -92,7 +92,8 @@ public struct PlayerInfo: Hashable, Sendable {
       guard let number = item.episodeNumber else { return name }
       return EpisodeText(season: item.seasonNumber ?? context.season?.seasonNumber,
                          number: number, name: name,
-                         seasonCount: context.parent?.seasonCount)
+                         seasonCount: context.parent?.seasonCount,
+                         noun: .of(genres: context.genres))
         .text(for: .playerSubtitle, language: language)
     case .movie:
       return item.edition

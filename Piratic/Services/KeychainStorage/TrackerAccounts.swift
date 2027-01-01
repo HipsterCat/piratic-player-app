@@ -235,6 +235,8 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "Simkl"))
     }
   }
@@ -251,7 +253,7 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
     request.httpMethod = "POST"
     SimklTracker.headers(clientID: clientID).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    if let result = try? await URLSession.shared.data(for: request),
+    if let result = try? await URLSession.shared.resolvedData(for: request),
        (result.1 as? HTTPURLResponse)?.statusCode == 200,
        let found = (try? JSONDecoder().decode(Settings.self, from: result.0))?.user?.name, !found.isEmpty {
       name = found
@@ -265,7 +267,7 @@ final class SimklAccount: AccountSigningIn, NamedAccount {
     request.httpMethod = "POST"
     SimklTracker.headers(clientID: body["client_id"] ?? "").forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }
@@ -406,6 +408,8 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "Shikimori"))
     }
   }
@@ -423,7 +427,7 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
     var name = "Shikimori"
     var request = URLRequest(url: ShikimoriOAuth.apiBaseURL.appending(path: "users/whoami"))
     for (key, value) in ShikimoriOAuth.headers(accessToken: token) { request.setValue(value, forHTTPHeaderField: key) }
-    if let (data, response) = try? await URLSession.shared.data(for: request),
+    if let (data, response) = try? await URLSession.shared.resolvedData(for: request),
        (response as? HTTPURLResponse)?.statusCode == 200,
        let me = try? JSONDecoder().decode(WhoAmI.self, from: data) {
       if let found = me.nickname, !found.isEmpty { name = found }
@@ -447,7 +451,7 @@ final class ShikimoriAccount: AccountSigningIn, NamedAccount {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       request.httpBody = try JSONSerialization.data(withJSONObject: body)
     }
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }
@@ -595,6 +599,8 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "WeTrakr"))
     }
   }
@@ -611,7 +617,7 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
     var name = "WeTrakr"
     var request = URLRequest(url: WetrakrTracker.apiURL.appending(path: "account/settings"))
     WetrakrTracker.headers(clientID: clientID, token: token).forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-    if let (data, response) = try? await URLSession.shared.data(for: request),
+    if let (data, response) = try? await URLSession.shared.resolvedData(for: request),
        (response as? HTTPURLResponse)?.statusCode == 200,
        let info = (try? JSONDecoder().decode(Settings.self, from: data))?.info,
        let found = [info.displayName, info.username].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
@@ -626,7 +632,7 @@ final class WetrakrAccount: AccountSigningIn, NamedAccount {
     request.httpMethod = "POST"
     WetrakrTracker.headers(clientID: body["client_id"] ?? Self.clientID ?? "").forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }
@@ -741,6 +747,8 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed(String(format: "Account_Error_Network".localized, "AniList"))
     }
   }
@@ -764,7 +772,7 @@ final class AniListAccount: AccountSigningIn, NamedAccount {
     var request = URLRequest(url: url)
     request.httpMethod = method
     request.setValue("application/json", forHTTPHeaderField: "Accept")
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }

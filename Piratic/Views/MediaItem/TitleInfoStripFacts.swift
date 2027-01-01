@@ -141,7 +141,10 @@ enum TitleInfoStripFacts {
     let isSeries = mediaItem.isEpisodic
     var blocks: [String] = []
 
-    let kindKey = profile.kindTitleKey(isSeries: isSeries)
+    let profileKey = profile.kindTitleKey(isSeries: isSeries)
+    // A show known only from TMDB comes typed as a series: «ТВ-шоу с 2009 в эфире».
+    let isShow = profileKey == "Kind_series_One" && mediaItem.episodeNoun == .issue
+    let kindKey = isShow ? "Kind_tvShows_One" : profileKey
     let dropsKind = kindKey == "Kind_movies_One" || (dropsSeriesKind && isSeries)
     let kind = dropsKind ? nil : kindKey.localized
     let years = yearsOverride ?? (isSeries
@@ -162,7 +165,7 @@ enum TitleInfoStripFacts {
       let counted = Volume(mediaItem) ?? known
       if let seasons = counted?.seasons, seasons > 1, let text = SeasonCountText(seasons)?.formatted() {
         blocks.append(text)
-      } else if let text = EpisodesLeftText(counted?.episodes)?.formatted() {
+      } else if let text = EpisodesLeftText(counted?.episodes, noun: mediaItem.episodeNoun)?.formatted() {
         blocks.append(text)
       }
     }
@@ -207,6 +210,15 @@ struct TitlePlaybackFacts: Equatable {
   var isEmpty: Bool {
     runtime == nil && quality.isEmpty && range == nil && languages.isEmpty && studio == nil && voicing == nil && !captions
       && ratings.isEmpty && note == nil
+  }
+
+  /// The marks in words, for a card that draws none (Apple TV's «Где смотреть»).
+  @MainActor var words: String? {
+    let line = namingVoice()
+    let voice = (line.languages + [line.studio].compactMap { $0 }).joined(separator: " ")
+    let parts = line.quality + [line.range, voice, line.voicing, line.captions ? "CC" : nil].compactMap { $0 }
+    let said = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    return said.isEmpty ? nil : said
   }
 
   /// The same line with pieces given up, for a row that has to fit one line.

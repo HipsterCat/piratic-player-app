@@ -65,6 +65,17 @@ from them at once, then the server corrects them. They go with the server when i
 A Plex item cut into two parts (CD1, CD2) is skipped: the player opens one file. Of several files
 the biggest picture wins, then the one that needs no repacking.
 
+## In the lists
+
+A server is named by its service and its own name («Plex · Living Room», `TVSource.label`). One server of a
+service with the title is listed under the service's id (`plex`). Two that have the same film or episodes are a
+card and a row each (`plex@{id}`, `ServerSourceID`); two that share a series out between them stay one row with
+every episode. What is remembered of a title (`VersionSourceMemory`) and its downloads name the service alone;
+which of two servers it was played from is `MediaServerPicks.played`. Until the file is known a card says
+«Проверяю…», «Не отвечает» or «Не нашлось» in place of its quality.
+A Plex connection can hang before its first byte while the next one answers at once (seen 2027-01-01:
+5 of 29 requests), so the file is asked about up to three times within the same 20 seconds.
+
 ## Choosing the file and the quality
 
 Several files are rows under the server in «Выберите версию» and a list in the player («Файл»); the

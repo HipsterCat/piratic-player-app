@@ -151,7 +151,7 @@ private struct HistoryRunSheet: View {
       return EpisodeListBlock(
         id: "season-\(season.number ?? -1)",
         title: season.number.map { SeasonsRailView.seasonName(nil, number: $0) } ?? "",
-        subtitle: UnwatchedEpisodesCountText(season.episodes.count).formatted(),
+        subtitle: UnwatchedEpisodesCountText(season.episodes.count, noun: .of(run.itemID)).formatted(),
         posters: [poster].compactMap { $0 },
         rows: season.episodes.map(Row.init), showsHeader: season.number != nil)
     }
@@ -182,7 +182,7 @@ private struct HistoryRunSheet: View {
   private func row(_ episode: MediaCard) -> some View {
     Button { play(episode) } label: {
       EpisodeListRow(
-        title: episode.video.map { EpisodeText(season: nil, number: $0, name: name(of: episode)).listItem() }
+        title: episode.video.map { EpisodeText(season: nil, number: $0, name: name(of: episode), noun: .of(run.itemID)).listItem() }
           ?? episode.title,
         date: HistoryEventText(episode.watchedAt)?.formatted(),
         runtime: episode.durationSeconds.flatMap { RuntimeText(seconds: $0).formatted(.short) },

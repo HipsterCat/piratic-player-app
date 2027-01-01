@@ -48,9 +48,9 @@ final class PlayerSidebarModel {
 
     var id: Self { self }
 
-    var title: LocalizedStringKey {
+    func title(_ noun: EpisodeNoun) -> LocalizedStringKey {
       switch self {
-      case .episodes: "Episodes"
+      case .episodes: LocalizedStringKey(noun.key("Episodes"))
       case .versions: "PlayerSidebar_Versions"
       case .upNext: "Continue Watching"
       case .programme: "TV Guide"
@@ -106,6 +106,8 @@ final class PlayerSidebarModel {
   private var builtTitle: MediaItem?
   /// The series whose episodes the Episodes tab lists.
   private(set) var seriesID: Int?
+  /// «серия», or a TV show's «выпуск».
+  var noun: EpisodeNoun { .of(seriesID ?? source?.video.titleID) }
   /// Episodes picked with ⌘- or ⇧-click, for one watch mark over all of them (Sasha,
   /// 2026-12-13: «мульти выбор серий»). A plain click plays, as before, and clears it.
   var selection: Set<Int> = []
@@ -260,7 +262,8 @@ final class PlayerSidebarModel {
     }
     let progress = source.state.isWatched ? nil : source.state.resumeFraction
     let still = source.schedule.still?.absoluteString ?? ""
-    let title = EpisodeText(season: nil, number: source.number.episode, name: source.name.isEmpty ? nil : source.name).listItem()
+    let title = EpisodeText(season: nil, number: source.number.episode, name: source.name.isEmpty ? nil : source.name,
+                            noun: .of(titleID)).listItem()
     let card = MediaCard(id: source.id, posterURL: still, title: title, progress: progress, landscapeImageURL: still,
                          itemID: titleID, video: source.number.episode, season: source.number.season,
                          isWatched: source.state.isWatched, isSeries: true, durationSeconds: source.durationSeconds,
@@ -547,7 +550,7 @@ final class PlayerSidebarModel {
       // page: the day they air while ahead, «not on kino.pub» once aired — not playable.
       let onKinoPub = Set(numbered.map(\.number))
       for schedule in holes[group.id] ?? [] where !onKinoPub.contains(schedule.episodeNumber) {
-        numbered.append((schedule.episodeNumber, Self.row(missing: schedule, seasonNumber: group.number)))
+        numbered.append((schedule.episodeNumber, Self.row(missing: schedule, seriesID: list.seriesID, seasonNumber: group.number)))
       }
       let rows = numbered.sorted { $0.number < $1.number }.map(\.row)
       let name = SeasonsRailView.seasonName(season?.title, number: group.displayNumber)
@@ -645,7 +648,7 @@ final class PlayerSidebarModel {
                           schedule: EpisodeSchedule?, state: ViewerState,
                           isNowPlaying: Bool) -> Row {
     let name = SeasonsRailView.displayTitle(episode: episode, schedule: schedule)
-    let title = EpisodeText(season: nil, number: episode.number, name: name).listItem()
+    let title = EpisodeText(season: nil, number: episode.number, name: name, noun: .of(seriesID)).listItem()
     let duration = episode.duration >= 60 ? episode.duration : nil
     let progress = state.isWatched ? nil : state.resumeFraction
     let still = schedule?.still?.absoluteString ?? episode.thumbnail
@@ -681,14 +684,15 @@ final class PlayerSidebarModel {
 
   /// An episode only TMDB has: its number and name, the day it airs or that kino.pub
   /// lacks it, its synopsis.
-  private static func row(missing schedule: EpisodeSchedule, seasonNumber: Int) -> Row {
+  private static func row(missing schedule: EpisodeSchedule, seriesID: Int, seasonNumber: Int) -> Row {
     let state = MissingEpisodeAirState(airDate: schedule.airDate)
     // Negative, so it never meets a kino.pub id (`PlaybackEpisodes.announcedID` on tvOS).
     let id = -(seasonNumber * 1_000_000 + schedule.episodeNumber)
     let title = EpisodeText(season: nil, number: schedule.episodeNumber,
-                            name: EpisodeTitle.meaningful(schedule.name ?? "")).listItem()
+                            name: EpisodeTitle.meaningful(schedule.name ?? ""), noun: .of(seriesID)).listItem()
     let card = MediaCard(unavailableEpisodeID: id,
                          number: schedule.episodeNumber,
+                         noun: .of(seriesID),
                          title: schedule.name,
                          episodeLabel: nil,
                          dateLabel: nil,
@@ -927,7 +931,7 @@ private struct PlayerSidebarHost: ViewModifier {
           guard model.isLatestPick(pick) else { return }
           PlaybackWindowState.shared.show(item: playable, mode: .media, from: navigationState)
         } catch {
-          guard model.isLatestPick(pick), !(error is CancellationError) else { return }
+          guard model.isLatestPick(pick), !error.isCancellation else { return }
           Logger.app.error("Player sidebar: could not open recent \(entry.titleID) — \(error.localizedDescription, privacy: .public)")
           errorHandler.setMessage(error.userFacingMessage)
         }
@@ -948,7 +952,7 @@ private struct PlayerSidebarHost: ViewModifier {
           PlaybackWindowState.shared.show(item: DeferredCardPlayback(card: card, failure: unavailable), mode: .media,
                                           from: navigationState)
         } catch {
-          guard model.isLatestPick(pick), !(error is CancellationError) else { return }
+          guard model.isLatestPick(pick), !error.isCancellation else { return }
           Logger.app.error("Player sidebar: could not open \(card.itemID) — \(error.localizedDescription, privacy: .public)")
           errorHandler.setMessage(error.userFacingMessage)
         }
@@ -1027,7 +1031,7 @@ private struct PlayerSidebarPanel: View {
         if model.tabs.count > 1 {
           Picker("PlayerSidebar_List", selection: $model.tab) {
             ForEach(model.tabs) { tab in
-              Text(tab.title).tag(tab)
+              Text(tab.title(model.noun)).tag(tab)
             }
           }
           .pickerStyle(.segmented)
@@ -1035,7 +1039,7 @@ private struct PlayerSidebarPanel: View {
           .controlSize(.large)
           .piraticGlass(in: .capsule, interactive: true)
         } else if let tab = model.tabs.first {
-          Text(tab.title)
+          Text(tab.title(model.noun))
             .font(.headline)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 6)
@@ -1113,7 +1117,7 @@ private struct PlayerSidebarPanel: View {
     let before = model.idsUpTo(rowID)
     if before.count > 1, before.contains(where: { !model.isWatched($0) }) {
       marks.append(MediaCardContextAction(id: "mark-watched-up-to-here",
-                                          title: String(localized: "PlayerSidebar_MarkWatchedUpToHere"),
+                                          title: "PlayerSidebar_MarkWatchedUpToHere".localized(model.noun),
                                           systemImage: "checkmark.circle") {
         model.setWatched(before, watched: true, errorHandler: errorHandler)
       })

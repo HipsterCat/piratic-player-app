@@ -107,6 +107,17 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICFixturePlot "<text>"`: the detail fixture's description as Кинопаб would send
+  /// it, markup and all (`KinoPubPlot`). A new line is typed as `\n`: a launch argument loses
+  /// everything after a real one.
+  public static var fixturePlot: String? {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICFixturePlot")?.replacingOccurrences(of: "\\n", with: "\n")
+#else
+    nil
+#endif
+  }
+
   /// `-PIRATICFixtureTrailer <url>`: the detail fixture's title carries this trailer —
   /// a real stream (Apple's bipbop sample), for the muted trailer behind the hero.
   public static var fixtureTrailer: String? {

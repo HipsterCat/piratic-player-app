@@ -365,6 +365,7 @@ struct SkipSegmentsPreview: Equatable {
   var rows: [Row]
   /// Who marked it up, «SkipDB & TheIntroDB»; every name before anything answered.
   var sources: String
+  var noun: EpisodeNoun = .episode
 
   /// Which episode, then who marked it up.
   var subtitle: String { [episodeLabel, sources].compactMap { $0 }.joined(separator: " · ") }
@@ -382,7 +383,8 @@ struct SkipSegmentsPreview: Equatable {
       // The episode Play starts, with its season set the way the hero sets it.
       playing = episode.stamped(season: season.number, mediaId: season.mediaId,
                                 seriesTitle: episode.seriesTitle)
-      label = EpisodeText(season: season.number, number: episode.number).text(for: .continueWatchingCard)
+      label = EpisodeText(season: season.number, number: episode.number, noun: item.episodeNoun)
+        .text(for: .continueWatchingCard)
       duration = Double(episode.duration)
     }
     var enrichment = PlaybackMediaContext.enrichment(playing: playing, title: item, isTrailer: false)
@@ -393,7 +395,7 @@ struct SkipSegmentsPreview: Equatable {
       enrichment = .init(title: item, titleIsParent: true,
                          episode: .init(kinoSeason: 1, titleSeason: 1, number: 1, title: "",
                                         runtimeMinutes: nil, isOfficial: true))
-      label = EpisodeText(season: 1, number: 1).text(for: .continueWatchingCard)
+      label = EpisodeText(season: 1, number: 1, noun: item.episodeNoun).text(for: .continueWatchingCard)
     }
     var segments: SkipSegments?
     if let enrichment {
@@ -402,7 +404,8 @@ struct SkipSegmentsPreview: Equatable {
     }
     return SkipSegmentsPreview(episodeLabel: label,
                                rows: rows(segments, durationSeconds: duration, isEpisode: label != nil),
-                               sources: sources(segments, anime: item.presentation.isAnime))
+                               sources: sources(segments, anime: item.presentation.isAnime),
+                               noun: item.episodeNoun)
   }
 
   /// Settled with nothing to show: a title not out yet has nobody's markup to ask for.
@@ -447,12 +450,12 @@ struct SkipSegmentsPreview: Equatable {
     (.yummyAnime, "YummyAnime"),
   ]
 
-  static func title(for kind: SkipSegments.Kind) -> String {
+  static func title(for kind: SkipSegments.Kind, _ noun: EpisodeNoun) -> String {
     switch kind {
     case .intro: "MediaItem_SkipIntro".localized
     case .recap: "MediaItem_SkipRecap".localized
     case .credits: "MediaItem_SkipCredits".localized
-    case .preview: "MediaItem_SkipPreview".localized
+    case .preview: "MediaItem_SkipPreview".localized(noun)
     }
   }
 }

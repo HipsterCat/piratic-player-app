@@ -10,14 +10,17 @@ public struct MediaCardPlayGroup: Hashable, Sendable {
   public let seasons: Int
   public let episodes: Int
 
-  public init(seasons: Int, episodes: Int) {
+  public let noun: EpisodeNoun
+
+  public init(seasons: Int, episodes: Int, noun: EpisodeNoun = .episode) {
     self.seasons = seasons
     self.episodes = episodes
+    self.noun = noun
   }
 
   /// «1 сезон, 12 серий»; the episodes alone when their seasons are not known.
   public var caption: String {
-    [SeasonCountText(seasons)?.formatted(), UnwatchedEpisodesCountText(episodes).formatted()]
+    [SeasonCountText(seasons)?.formatted(), UnwatchedEpisodesCountText(episodes, noun: noun).formatted()]
       .compactMap { $0 }.joined(separator: ", ")
   }
 }
