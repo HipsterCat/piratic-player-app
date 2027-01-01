@@ -150,6 +150,11 @@ public extension Array where Element == MediaItem {
       return $0.views > $1.views
     }
   }
+
+  /// The newest `limit` films of several people's lists put together, one card per film.
+  func newestFilms(_ limit: Int, preferring3D: Bool = false) -> [MediaItem] {
+    Array(collapsingFilmVariants(preferring3D: preferring3D).sortedNewestFirst().prefix(limit))
+  }
 }
 
 
