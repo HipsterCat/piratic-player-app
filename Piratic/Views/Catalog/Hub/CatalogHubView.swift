@@ -288,6 +288,8 @@ struct CatalogHubView: View {
           filtersButton
           if model.filterTypes.count > 1 { typeMenu }
           LibrarySortMenu(catalog: model, inPage: true)
+          // The type has its own menu beside them.
+          ActiveFilterChips(filters: model.activeFilters.filter { $0.group != .type }, onRemove: model.remove)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, LibraryFilterMetrics.verticalPadding)
