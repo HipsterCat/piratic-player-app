@@ -206,6 +206,7 @@ public extension View {
     buttonStyle(.glass)
       .buttonBorderShape(.capsule)
       .modifier(MediaActionControlSize())
+      .tracesGlass()
 #endif
   }
 
@@ -492,6 +493,7 @@ private struct MediaActionCircleChrome: ViewModifier {
       .menuIndicator(.hidden)
       .buttonBorderShape(.circle)
       .modifier(MediaActionControlSize())
+      .tracesGlass()
 #endif
   }
 }

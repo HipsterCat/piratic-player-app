@@ -3507,11 +3507,15 @@ private struct TitleMenuFeed: View {
   let state: () -> TitleMenuState
 
   var body: some View {
+    // Filed here, not in `onChange`: the links come in three portions one after another, and
+    // SwiftUI dropped the last («onChange(of: TitleMenuState) action tried to update multiple
+    // times per frame»): «…» kept 23 links of 25 (2027-01-01). Nothing observed is written:
+    // the hold keeps the newest list and hands it over later.
     let state = state()
+    let _ = hold.update(state)
     Color.clear
       .accessibilityHidden(true)
       .onAppear { hold.start(state) }
-      .onChange(of: state) { hold.update(state) }
   }
 }
 
@@ -3654,6 +3658,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       // was a grey band across the top that slid with the page on a swipe back
       // (Sasha, 2026-12-01).
       .toolbarColorScheme(isBarDark ? .dark : colorScheme, for: .navigationBar)
+      // On leaving for a light page SwiftUI may log «glassEffect() tried to update multiple times
+      // per frame»: its own, two plain pages do it too (docs/engineering/troubleshooting.md).
+      .tracesGlass(isBarDark ? "bar dark" : "bar light")
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       // Dark too while the hero's picture is under it, with the white selected tab
