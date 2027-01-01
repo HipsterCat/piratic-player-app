@@ -613,7 +613,8 @@ struct SearchFoundNothing: View {
 
   var body: some View {
     if ServiceCatalog.namesOneTitle(text) {
-      ContentUnavailableView.search
+      // `.search`, with an empty text too, takes the query from the field around it and prints the link.
+      ContentUnavailableView("No Results", systemImage: "magnifyingglass")
     } else {
       ContentUnavailableView.search(text: text)
     }

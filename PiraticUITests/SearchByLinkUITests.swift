@@ -75,6 +75,8 @@ final class SearchByLinkUITests: XCTestCase {
       ? app.tabBars.buttons["Поиск"].firstMatch
       : app.buttons.matching(NSPredicate(format: "identifier == 'magnifyingglass' AND label == 'Поиск'")).firstMatch
     XCTAssertTrue(tab.waitForExistence(timeout: 60), "no Search in the tab bar")
+    // On a slow runner the bar is there before it has a place on screen.
+    for _ in 0..<30 where !tab.isHittable { sleep(1) }
     tab.tap()
     let field = app.searchFields.firstMatch
     XCTAssertTrue(field.waitForExistence(timeout: 20), "no search field")
