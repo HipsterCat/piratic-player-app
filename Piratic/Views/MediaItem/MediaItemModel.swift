@@ -2013,6 +2013,7 @@ final class MediaItemModel: PlaybackTitle {
       subscribed: row.subscribed, ac3: row.ac3, bookmarks: row.bookmarks,
       seasons: row.seasons, videos: row.videos, tracklist: row.tracklist)
     item.otherCopies = row.otherCopies
+    item.plotExtras = row.plotExtras ?? card.plotExtras
     return item
   }
 

@@ -7587,16 +7587,69 @@ struct InfoPopupHeading: View {
 struct InfoPopupDescription: View {
   let text: String
   var source: String? = nil
+  /// Кинопаб's notes about its copy and the titles its text links to, each on a line of its
+  /// own (Sasha, 2027-01-01).
+  var extras: PlotExtras? = nil
+  /// The title described: the list it stands in itself (10555) does not open it again.
+  var itemID: Int? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       SelectableText(text, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.text)
+      if let extras {
+        ForEach(extras.notes, id: \.self) { note in
+          SelectableText(note, font: InfoPopupMetrics.bodyFont, color: Color.Piratic.subtitle)
+        }
+        ForEach(Array(extras.links.enumerated()), id: \.offset) { _, link in
+          InfoPopupPlotLink(link: link, isCurrent: link.itemID == itemID)
+        }
+      }
       if let source {
         Text(verbatim: String(format: "MediaItem_DescriptionSource".localized, source))
           .font(InfoPopupMetrics.captionFont)
           .foregroundStyle(Color.Piratic.subtitle)
       }
     }
+  }
+}
+
+/// A title, or a site, that a description links to, named by the words it stood with. On
+/// tvOS the popup is one focus stop, so there it is only its name.
+private struct InfoPopupPlotLink: View {
+  let link: PlotExtras.Link
+  let isCurrent: Bool
+#if !os(tvOS)
+  @Environment(NavigationState.self) private var navigationState: NavigationState?
+  @Environment(\.closeInfoPopup) private var closePopup
+#endif
+
+  var body: some View {
+#if os(tvOS)
+    // Another site is no use on a TV.
+    if link.itemID != nil { name.foregroundStyle(Color.Piratic.subtitle) }
+#else
+    if let id = link.itemID, !isCurrent, let navigationState {
+      Button {
+        closePopup()
+        navigationState.push(Route.detailsById(id))
+      } label: {
+        name.contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .foregroundStyle(.tint)
+    } else if let url = link.url {
+      Link(destination: url) { name }
+    } else {
+      name.foregroundStyle(Color.Piratic.subtitle)
+    }
+#endif
+  }
+
+  private var name: some View {
+    Text(verbatim: link.title)
+      .font(InfoPopupMetrics.bodyFont)
+      .multilineTextAlignment(.leading)
+      .fixedSize(horizontal: false, vertical: true)
   }
 }
 
@@ -7687,7 +7740,7 @@ struct MediaItemSynopsisPopupContent: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
-      InfoPopupDescription(text: plot, source: source)
+      InfoPopupDescription(text: plot, source: source, extras: item.plotExtras, itemID: item.id)
 
       stripLine
 

@@ -1,4 +1,5 @@
 import Foundation
+import PiraticMedia
 
 /// Whether the viewer has MyShows switched on in Settings › Integrations.
 public protocol MyShowsAccessProviding: Sendable {

@@ -215,6 +215,7 @@ enum DetailFixture: String, CaseIterable, Identifiable {
       json["posters"] = posters
       json["videos"] = [filmVideo]
     }
+    if let plot = DebugLaunch.fixturePlot { json["plot"] = plot }
     do {
       let data = try JSONSerialization.data(withJSONObject: json)
       return try JSONDecoder().decode(MediaItem.self, from: data)

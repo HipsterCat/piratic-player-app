@@ -5046,7 +5046,8 @@ struct EpisodeInfoPopupContent: View {
       // The hero opens this popup while it shows the episode's words: the series' own are here.
       if let series, !series.plot.isEmpty {
         InfoPopupSection(Text("MediaItem_InfoTabSeries")) {
-          InfoPopupDescription(text: series.plot, source: series.source)
+          InfoPopupDescription(text: series.plot, source: series.source,
+                               extras: series.summary.mediaItem.plotExtras)
         }
         .infoPopupStop()
       }
