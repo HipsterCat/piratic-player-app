@@ -28,6 +28,11 @@ extension LibraryFilter {
   /// More of a kind than this are one chip: «Зарубежные» is a hundred countries.
   private static let separateLimit = 3
 
+  /// One pick is kept in the singular field, several in the plural one.
+  var pickedTypes: Set<MediaType> { contentTypes.isEmpty ? Set(contentType.map { [$0] } ?? []) : contentTypes }
+  private var pickedGenres: Set<Int> { Set(genreIDs).union(genreID.map { [$0] } ?? []) }
+  private var pickedCountries: Set<Int> { countryIDs.union(countryID.map { [$0] } ?? []) }
+
   /// A genre or country not in the lists yet is left out: it has no name to show.
   func activeFilters(genres: [MediaGenre], countries: [Country]) -> [ActiveFilter] {
     var active: [ActiveFilter] = []
@@ -35,25 +40,25 @@ extension LibraryFilter {
     active += CatalogKind.allCases.filter(kinds.contains).map { kind in
       ActiveFilter(id: "kind.\(kind.rawValue)", group: .type, title: kind.titleKey.localized) { $0.kinds.remove(kind) }
     }
-    let types = contentTypes.isEmpty ? Set(contentType.map { [$0] } ?? []) : contentTypes
     if kinds.isEmpty {
-      active += MediaType.allCases.filter(types.contains).map { type in
+      active += MediaType.allCases.filter(pickedTypes.contains).map { type in
         ActiveFilter(id: "type.\(type.rawValue)", group: .type, title: type.title.localized, hasMenu: true) {
+          let left = $0.pickedTypes.subtracting([type])
           $0.contentType = nil
-          $0.contentTypes = types.subtracting([type])
+          $0.contentTypes = left
         }
       }
     }
 
-    let genreIDs = Set(genreIDs).union(genreID.map { [$0] } ?? [])
-    active += Self.chips(.genre, genres.filter { genreIDs.contains($0.id) }.map { ($0.id, $0.title) }) { filter, ids in
+    active += Self.chips(.genre, genres.filter { pickedGenres.contains($0.id) }.map { ($0.id, $0.title) }) { filter, ids in
+      let left = filter.pickedGenres.subtracting(ids)
       filter.genreID = nil
-      filter.genreIDs = genreIDs.subtracting(ids).sorted()
+      filter.genreIDs = left.sorted()
     }
-    let countryIDs = countryIDs.union(countryID.map { [$0] } ?? [])
-    active += Self.chips(.country, countries.filter { countryIDs.contains($0.id) }.map { ($0.id, $0.title) }) { filter, ids in
+    active += Self.chips(.country, countries.filter { pickedCountries.contains($0.id) }.map { ($0.id, $0.title) }) { filter, ids in
+      let left = filter.pickedCountries.subtracting(ids)
       filter.countryID = nil
-      filter.countryIDs = countryIDs.subtracting(ids)
+      filter.countryIDs = left
     }
 
     let yearsTitle: String? = switch (yearFrom, yearTo) {

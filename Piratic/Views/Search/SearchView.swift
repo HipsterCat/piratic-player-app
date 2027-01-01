@@ -645,9 +645,9 @@ struct SearchView: View {
     }
     if isGuest { return tvGuestStatus }
     let results = tvResults
-    let empty = results.isEmpty && tvSimilar(besides: results) == nil
-    if catalog.loadFailed && empty { return authState.kinopubFailure(catalog.loadError) }
-    if empty && !catalog.isLoading {
+    // Before the similar names: this page is the one with «Try Again».
+    if catalog.loadFailed && results.isEmpty { return authState.kinopubFailure(catalog.loadError) }
+    if results.isEmpty && !catalog.isLoading && tvSimilar(besides: results) == nil {
       if !catalog.isSearching, letterFilter == nil, catalog.filter.hasActiveFilters {
         return .message("Nothing Matches These Filters".localized)
       }
@@ -1060,7 +1060,8 @@ struct SearchView: View {
 
   private var kinopubResultsWithSimilar: some View {
     let cards = kinopubCards
-    return resultsList(cards, people: [], similar: similarCards(besides: cards), pagination: catalog.paginationState)
+    let pagination = catalog.loadFailed ? PaginationState(phase: .failed, loadedCount: cards.count) : catalog.paginationState
+    return resultsList(cards, people: [], similar: similarCards(besides: cards), pagination: pagination)
   }
 
   private struct SortFill: Equatable {

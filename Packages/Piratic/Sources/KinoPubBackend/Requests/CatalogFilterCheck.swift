@@ -30,6 +30,7 @@ public struct CatalogFilterCheck: Sendable {
 
   public struct Page: Decodable, Equatable, Sendable {
     struct Item: Decodable { let id: Int }
+    struct Count: Decodable { let total_items: Int }
     public let total: Int
     public let first: [Int]
 
@@ -41,7 +42,8 @@ public struct CatalogFilterCheck: Sendable {
     public init(from decoder: Decoder) throws {
       let page = try decoder.container(keyedBy: CodingKeys.self)
       first = try page.decode([Item].self, forKey: .items).map(\.id)
-      total = try page.decode(Pagination.self, forKey: .pagination).resultCount(loadedItemCount: first.count)
+      // The server's own count or nothing: one made of pages is no proof.
+      total = try page.decode(Count.self, forKey: .pagination).total_items
     }
 
     private enum CodingKeys: String, CodingKey { case items, pagination }
