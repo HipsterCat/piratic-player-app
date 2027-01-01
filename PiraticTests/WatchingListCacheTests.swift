@@ -115,17 +115,21 @@ final class WatchingListCacheTests: XCTestCase {
       WatchingItem(id: $0, type: "serial", title: "T", posters: WatchingFetchBox.emptyPosters,
                    total: 12, watched: 2, new: 10)
     }
-    XCTAssertNil(NewEpisodesCount.shared.known)
+    XCTAssertNil(NewEpisodesCount.shared.count(isSignedOut: false))
     _ = try await WatchingListCache.shared.serials(subscribedOnly: true, using: box.service())
     let calendar = SubscriptionCalendar.shared
 
     UserDefaults.standard.set(AppIconBadgePreferences.Mode.unwatchedEpisodes.rawValue, forKey: key)
     NewEpisodesCount.shared.readSetting()
-    XCTAssertEqual(NewEpisodesCount.shared.known, 20 + calendar.localUnwatchedTotal)
+    XCTAssertEqual(NewEpisodesCount.shared.count(isSignedOut: false), 20 + calendar.localUnwatchedTotal)
 
     UserDefaults.standard.set(AppIconBadgePreferences.Mode.showsWithNewEpisodes.rawValue, forKey: key)
     NewEpisodesCount.shared.readSetting()
-    XCTAssertEqual(NewEpisodesCount.shared.known, 2 + calendar.localUnwatched.count)
+    XCTAssertEqual(NewEpisodesCount.shared.count(isSignedOut: false), 2 + calendar.localUnwatched.count)
+
+    // What the last account's list said is not the guest's: theirs are the device's own follows.
+    let kept = KinoPubKeptLibrary.shared.unplacedFollows.compactMap(\.unwatchedEpisodes)
+    XCTAssertEqual(NewEpisodesCount.shared.count(isSignedOut: true), kept.count + calendar.localUnwatched.count)
   }
 
   func testInFlightCallsCoalesce() async throws {
@@ -790,8 +794,9 @@ final class KinopubRequestBudgetTests: XCTestCase {
     let fiveHours = start.addingTimeInterval(5 * 60 * 60)
     cache.store(item(id: 7), id: 7, version: "4/10/6", payloadAt: start, now: fiveHours)
     XCTAssertNotNil(cache.item(id: 7, version: "4/10/6", now: fiveHours))
-    XCTAssertNil(cache.item(id: 7, version: "4/10/6",
-                            now: start.addingTimeInterval(ContinueWatchingDetailCache.maxAge + 1)))
+    let limit = start.addingTimeInterval(ContinueWatchingDetailCache.payloadMaxAge)
+    XCTAssertEqual(cache.kept(id: 7, now: limit)?.payloadAt, start)
+    XCTAssertNil(cache.kept(id: 7, now: limit.addingTimeInterval(1)), "the new marks don't make the payload younger")
   }
 
   func testMarksOnlyWhileTheEpisodesStand() {

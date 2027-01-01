@@ -71,8 +71,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private var userSorted = false
 
   private var pagedCards: [MediaCard] = []
-  /// History's series whose episodes are opened out of their one card.
-  private var expandedShows: Set<Int> = []
   /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
   /// not from the store.
   private let isGuest: Bool
@@ -111,7 +109,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private let authState: AuthState
   private let errorHandler: ErrorHandler
   private let store: ContentStore
-  private let seriesTotals: SeriesTotalsStore
   private var bag = Set<AnyCancellable>()
   /// Progress ticks while the player is up only set this; the invalidate runs once
   /// when the session clears so Library's next `activate` sees stale rows without
@@ -122,14 +119,12 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
        authState: AuthState,
        errorHandler: ErrorHandler,
        store: ContentStore = AppContext.shared.contentStore,
-       seriesTotals: SeriesTotalsStore = .shared,
        isGuest: Bool = false) {
     self.isGuest = isGuest
     self.contentService = contentService
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
-    self.seriesTotals = seriesTotals
     // Watching something changes what the server lists here: a subscription whose last
     // new episode was just watched leaves Subscriptions, a film finished leaves
     // Unwatched, and History gains a row. The player writes local progress as it goes;
@@ -196,7 +191,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
       NotificationCenter.default.publisher(for: .localWatchProgressDidChange)
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
         .sink { [weak self] _ in
-          guard self?.section == .history else { return }
+          guard self?.section == .history || self?.section == .unwatched else { return }
           self?.loadLocal()
         }
         .store(in: &bag)
@@ -235,7 +230,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     if section != self.section {
       self.section = section
       pagedCards = []
-      expandedShows = []
       pagination = nil
       paginationFailed = false
       loadFailed = false
@@ -319,7 +313,13 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     case .history:
       localBase = KinoPubKeptLibrary.shared.guestHistory(
         local: HistoryView.localCards(from: AppContext.shared.localProgressStore.allEntries()))
-    default:
+    case .watchlist:
+      // The device's own follows are added by the page (`SubscriptionCalendar.followedCards`).
+      localBase = KinoPubKeptLibrary.shared.unplacedFollows
+    case .unwatched:
+      let titles = KinoPubKeptLibrary.guestUnfinished.map(HomeCatalog.guestUnfinishedCard)
+      localBase = titles.filter { !$0.isSeries } + titles.filter(\.isSeries)
+    case .downloads, .savedTitles, .folder:
       localBase = []
     }
     publishCards()
@@ -330,35 +330,24 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   }
 
   /// History with «Объединять сериалы» on. Joined here, over every page loaded, because a
-  /// series goes on past the end of a page. A device's own list has one card a title already.
+  /// run of episodes goes on past the end of a page. A device's own list has one card a title already.
   private var joinsShows: Bool { section == .history && !isLocal && HistoryGrouping.current == .byShow }
 
+  /// The loaded cards the chips leave, before any are joined.
+  private var shownPlays: [MediaCard] { Self.apply(filter, to: loadedCards, sorted: userSorted) }
+
   private func publishCards() {
-    let shown = Self.apply(filter, to: loadedCards, sorted: userSorted)
-    guard joinsShows else {
-      cards = shown
-      return
-    }
-    cards = HistoryView.joiningShows(shown, expanded: expandedShows) { seriesTotals.totals(of: $0) }
-    let series = shown.filter(\.isSeries).map(\.itemID)
-    Task { [weak self, seriesTotals] in
-      guard await seriesTotals.refresh(for: series), let self, self.joinsShows else { return }
-      self.publishCards()
-    }
+    cards = joinsShows ? HistoryView.joiningShows(shownPlays) : shownPlays
   }
 
   /// «Объединять сериалы» was switched: the same plays, laid out anew.
   func groupingChanged() {
     guard section == .history, isLoaded else { return }
-    expandedShows = []
     publishCards()
   }
 
-  /// A press on a series' one card: its episodes come out after it, or go back.
-  func toggleGroup(_ card: MediaCard) {
-    expandedShows.formSymmetricDifference([card.itemID])
-    publishCards()
-  }
+  /// The episodes a joined card stands for.
+  func run(of card: MediaCard) -> HistoryRun? { HistoryRun(card, in: shownPlays) }
 
   /// Every card this section has, before the chips narrow it.
   private var loadedCards: [MediaCard] {

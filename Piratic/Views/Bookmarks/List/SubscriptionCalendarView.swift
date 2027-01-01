@@ -57,7 +57,7 @@ struct SubscriptionCalendarView: View {
 
   private func refresh(force: Bool = false) async {
     // Opened with «Подписки» not yet drawn (a restored window): the list it keeps.
-    let followed = calendar.following.isEmpty ? appContext.contentStore.cards(.watchlist) : calendar.following
+    let followed = calendar.following.isEmpty ? SubscriptionCalendar.listed : calendar.following
     await calendar.refresh(cards: followed, client: appContext.metadataService.catalogTitles, force: force)
   }
 }

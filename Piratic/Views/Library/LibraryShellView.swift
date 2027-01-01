@@ -24,6 +24,8 @@ struct LibraryShellView: View {
   @StateObject private var model: LibraryModel
   @StateObject private var catalog: LibrarySectionCatalog
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
+  /// History's joined card whose episodes are listed over the page.
+  @State private var openedRun: HistoryRun?
 #if os(tvOS)
   @ObservedObject private var localFollows = LocalFollowStore.shared
 #endif
@@ -75,6 +77,10 @@ struct LibraryShellView: View {
     .task { await cardMenu.refreshFolders() }
     // New Folder, Change Images and a card's «Скачать» need their host here too.
     .mediaCardNewFolderAlert(cardMenu)
+    .historyRun($openedRun, play: { cardMenu.play($0, navigation: navigationState) }, menu: { card in
+      MediaCardContextMenus.entries(for: card, surface: .shelf, menu: cardMenu,
+                                    pushRoute: { navigationState.push($0) }, openURL: { openURL($0) })
+    })
     .onChange(of: historyGrouping) { catalog.groupingChanged() }
     // Section switches are cheap when the cache is warm — `activate` paints from the
     // store first and only refetches past the TTL.
@@ -83,11 +89,16 @@ struct LibraryShellView: View {
       await catalog.activate(model.selection)
     }
 #if os(tvOS)
+    // What the last account left moves into the device's own follows.
+    .onChange(of: KinoPubKeptLibrary.shared.unplacedFollows.map(\.itemID)) {
+      guard catalog.isLocal, model.selection == .watchlist else { return }
+      Task { await catalog.activate(.watchlist) }
+    }
     .task(id: calendarKey) {
       guard model.selection == .watchlist else { return }
       await SubscriptionCalendar.shared.refresh(cards: catalog.cards,
                                                 client: appContext.metadataService.catalogTitles)
-      guard catalog.isLoaded, !catalog.loadFailed else { return }
+      guard catalog.isLoaded, !catalog.loadFailed, !catalog.isLocal else { return }
       SubscriptionCalendar.shared.confirmFollows(listed: catalog.cards, service: appContext.contentService)
     }
 #endif
@@ -328,9 +339,9 @@ struct LibraryShellView: View {
           navigationState.push(route)
           return
         }
-        // A whole series: its episodes come out after it (Sasha, 2026-12-26).
+        // Several episodes in one card: the page that lists them (Sasha, 2027-01-01).
         if card.playGroup != nil {
-          catalog.toggleGroup(card)
+          openedRun = catalog.run(of: card)
           return
         }
         // Only a horizontal tile plays — the shape the section draws (Sasha, 2026-12-06).
@@ -527,9 +538,7 @@ struct LibraryShellView: View {
         onPlay: { card in
           cardMenu.play(card, navigation: navigationState)
         },
-        onToggleGroup: { card in
-          withAnimation { catalog.toggleGroup(card) }
-        },
+        onOpenGroup: { openedRun = catalog.run(of: $0) },
         contextMenuProvider: { card in
           LocalBookmarkHome.menuEntries(for: card, menu: cardMenu,
                                         pushRoute: { navigationState.push($0) },

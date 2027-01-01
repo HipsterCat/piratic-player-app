@@ -67,7 +67,7 @@ private struct FillsScreenByPages: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .onScrollGeometryChange(for: Bool.self) { [axis] geometry in
+      .onScrollReading(for: Bool.self) { [axis] geometry in
         axis == .vertical
           ? PageFill.showsEnd(contentEnd: geometry.contentSize.height, visibleEnd: geometry.visibleRect.maxY)
           : PageFill.showsEnd(contentEnd: geometry.contentSize.width, visibleEnd: geometry.visibleRect.maxX)
