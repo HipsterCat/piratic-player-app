@@ -1077,6 +1077,7 @@ struct DownloadTitleLink: View {
     Button(action: open) {
       HStack(spacing: 4) {
         Text(verbatim: title)
+          .fontWeight(.semibold)
           .lineLimit(1)
         Image(systemName: "chevron.forward")
           .font(.caption.weight(.semibold))

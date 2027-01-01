@@ -131,7 +131,6 @@ struct DownloadsActivityList: View {
   private func heading(_ group: DownloadActivityGroup) -> some View {
     HStack(spacing: 8) {
       DownloadTitleLink(title: group.title, isSeries: true) { openTitle(group.id) }
-        .fontWeight(.semibold)
       Spacer(minLength: 0)
       if let season = group.soleSeason {
         Text(verbatim: SeasonsRailView.seasonName(nil, number: season))
