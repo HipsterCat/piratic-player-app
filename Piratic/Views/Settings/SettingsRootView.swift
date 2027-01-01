@@ -29,7 +29,7 @@ struct SettingsRootView: View {
   /// Profile by default on the split (Sasha, Settings UX).
   @State private var selectedCategory: SettingsCategory? = Self.initialCategory
   @State private var detailPath: [SettingsDetailRoute] = []
-  @State private var compactPath = NavigationPath()
+  @State private var compactPath = Self.initialCompactPath
   @State private var searchText = ""
   @State private var isSearchPresented = false
 #endif
@@ -51,6 +51,17 @@ struct SettingsRootView: View {
 #endif
     return .account
   }
+
+#if os(iOS) || os(visionOS)
+  /// On iPhone the same argument pushes the pane over the list.
+  private static var initialCompactPath: NavigationPath {
+    var path = NavigationPath()
+#if DEBUG
+    if UserDefaults.standard.string(forKey: "PIRATICSettingsCategory") != nil { path.append(initialCategory) }
+#endif
+    return path
+  }
+#endif
 
   var body: some View {
 #if os(macOS)
@@ -490,6 +501,21 @@ struct SettingsRootView: View {
 #if os(iOS) || os(visionOS)
         .navigationTitle("DownloadsSettings_Languages")
 #endif
+    case .whatsNew:
+      WhatsNewPage()
+#if !os(macOS)
+        .navigationTitle("What's new")
+#endif
+    case .dataSources:
+      DataSourcesPage()
+#if !os(macOS)
+        .navigationTitle("Data sources")
+#endif
+    case .licenses:
+      AboutTextPage { OpenSourceLicensesView() }
+#if !os(macOS)
+        .navigationTitle("Licenses")
+#endif
 #if DEBUG
     case .streamSurvey:
       StreamSurveyView()
@@ -539,6 +565,9 @@ struct SettingsRootView: View {
     case .titleInfoStrip: return "Age rating badge"
     case .languageList(let kind): return kind.titleKey
     case .downloadLanguages: return "DownloadsSettings_Languages"
+    case .whatsNew: return "What's new"
+    case .dataSources: return "Data sources"
+    case .licenses: return "Licenses"
 #if DEBUG
     case .streamSurvey: return "Stream survey"
     case .uiLab(let chrome): return LocalizedStringKey(chrome.windowTitle)
