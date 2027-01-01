@@ -42,7 +42,8 @@ final class WatchingListCache {
   /// Bumped when a fetched followed list differs from the one stored before — pages
   /// showing that list reload from it (no extra request: the cache is warm).
   private(set) var followedListRevision = 0
-  @ObservationIgnored private var lastFollowed: [WatchingItem]?
+  /// The followed list as last fetched, whatever its age. Nil before the first answer.
+  @ObservationIgnored private(set) var lastFollowed: [WatchingItem]?
 
   enum List: Hashable, Sendable {
     case movies

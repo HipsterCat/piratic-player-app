@@ -319,6 +319,7 @@ struct PiraticApp: App {
     Window("Settings", id: SettingsWindow.id) {
       SettingsView()
         .listedInWindowMenu(disallowTabbing: true)
+        .piraticAppearancePreference()
         .piraticScoreStyle()
         .environmentObject(authState)
         .environment(errorHandler)
@@ -333,6 +334,7 @@ struct PiraticApp: App {
     Window("Activity", id: ActivityWindow.id) {
       DownloadsActivityView(center: AppContext.shared.downloadsCenter)
         .listedInWindowMenu(disallowTabbing: true)
+        .piraticAppearancePreference()
     }
     .keyboardShortcut("l", modifiers: [.command, .option])
     .defaultSize(width: 420, height: 420)
@@ -343,6 +345,7 @@ struct PiraticApp: App {
     Window("Licenses", id: AboutWindow.licensesID) {
       MacLicensesWindowContent()
         .listedInWindowMenu(disallowTabbing: true)
+        .piraticAppearancePreference()
     }
     .defaultSize(width: 520, height: 560)
     .restorationBehavior(.disabled)
@@ -351,6 +354,7 @@ struct PiraticApp: App {
     Window("What's new", id: AboutWindow.whatsNewID) {
       MacWhatsNewWindowContent()
         .listedInWindowMenu(disallowTabbing: true)
+        .piraticAppearancePreference()
     }
     .defaultSize(width: 520, height: 620)
     .restorationBehavior(.disabled)

@@ -114,7 +114,11 @@ Testers who are App Store Connect Users on this app get the build without a name
    (`ensure_bundle_id!`); if the key's role may not register App IDs, a local Xcode run of
    the iOS app on a device with Automatic signing creates it. Until it exists the iOS lane
    fails at `get_provisioning_profile` for the extension; tvOS and macOS are unaffected.
-5. Add testers under Users and Access (they land in Internal Testing as App Store
+5. Widgets (iOS, macOS): App ID `com.soda.kinopub.widgets` with the App Group
+   `group.com.soda.kinopub`. The API key cannot assign an App Group, so a local build with
+   Automatic signing (`-allowProvisioningUpdates`) creates it. Until it exists the iOS and
+   macOS lanes fail at `get_provisioning_profile` for the widgets; tvOS is unaffected.
+6. Add testers under Users and Access (they land in Internal Testing as App Store
    Connect Users) or create an Internal group on the app.
 
 ## First upload
