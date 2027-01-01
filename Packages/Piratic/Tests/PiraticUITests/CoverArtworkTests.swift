@@ -3,6 +3,7 @@
 //
 
 import XCTest
+import Nuke
 import PiraticMetadata
 @testable import PiraticUI
 

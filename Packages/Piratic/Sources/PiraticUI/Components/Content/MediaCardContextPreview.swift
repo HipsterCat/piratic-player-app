@@ -54,12 +54,6 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
     }
   }
 
-  /// Decoded already, nothing is fetched for it.
-  @MainActor var standIn: PlatformImage? {
-    guard waitsWithCover else { return nil }
-    return artworkURLs.lazy.compactMap { Artwork.standIn(for: $0) }.first
-  }
-
   /// Max art box while loading / before we know the bitmap's ratio.
   public var artSize: CGSize {
     switch aspect {
@@ -246,7 +240,7 @@ public struct MediaCardContextPreview: View {
   public init(spec: MediaCardContextPreviewSpec) {
     self.spec = spec
     _artFrame = State(initialValue: spec.artSize)
-    _image = State(initialValue: spec.standIn.map(Image.init(platformImage:)))
+    _image = State(initialValue: spec.standIn.map { Image(platformImage: $0) })
   }
 
   public var body: some View {
@@ -308,7 +302,7 @@ public struct MediaCardContextPreview: View {
 
   @MainActor
   private func loadArt() async {
-    image = spec.standIn.map(Image.init(platformImage:))
+    image = spec.standIn.map { Image(platformImage: $0) }
     loadFailed = false
     isLoaded = false
     artFrame = spec.artSize
