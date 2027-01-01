@@ -221,7 +221,6 @@
 		C8C167A7649F3BD2AD87FB00 /* TraktSignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6DB54A5806FF9E4AE1433EC /* TraktSignInView.swift */; };
 		C8C4603395A1475AA4E4D968 /* SystemTypeStylesCatalogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE3140A3A9AF05EF84E98DBF /* SystemTypeStylesCatalogView.swift */; };
 		C8D01D6A5ECC10C1D7FB57B9 /* LibrarySectionCardsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0CE57A7F5BB785053439600 /* LibrarySectionCardsTests.swift */; };
-		6DE42C59EC8456A2EFA5795D /* BookmarkRenameCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39325542E5292693F1C16BB1 /* BookmarkRenameCheckTests.swift */; };
 		C8F0A1B2C3D4E5F607182930 /* SeasonRailPagingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8091A2B3C /* SeasonRailPagingTests.swift */; };
 		C903AB93B65A2948ED2FF53C /* SubtitleTrackMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBACA956C1F0BB03B07D0067 /* SubtitleTrackMemory.swift */; };
 		5DE7A1C3B2F04E9A8C6D1A01 /* SidebarEditCheckmarkContrast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE7A1C3B2F04E9A8C6D1A02 /* SidebarEditCheckmarkContrast.swift */; };
@@ -499,7 +498,7 @@
 		17D39AAC352DCDE531F44726 /* BookmarkQuickAdd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6572F52B1E37EC953C401C77 /* BookmarkQuickAdd.swift */; };
 		85D889ACDCD87923F49B2F16 /* EditBookmarkSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD5EADFC5D54453511A3F5ED /* EditBookmarkSheet.swift */; };
 		CFBA5AEE33957984FF7FACE7 /* BookmarkFolderActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4189AF112FE4FF53563B500F /* BookmarkFolderActions.swift */; };
-		8E87C2CD47FFA31078FA70AA /* BookmarkRenameCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E9DBD8DF4641CA7DAEAFB6E /* BookmarkRenameCheck.swift */; };
+		B1A5D2F06C3E4A7798D01E51 /* BookmarkPlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A5D2F06C3E4A7798D01E52 /* BookmarkPlaces.swift */; };
 		6C346C928BB1A66475CEB8B3 /* BookmarkSourceMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADDE50A05489F8B8ACF3AF2 /* BookmarkSourceMirror.swift */; };
 		E377D5CB6C19313673298494 /* LocalBookmarkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F37E0AF66CCECB5255C4869C /* LocalBookmarkStore.swift */; };
 		1223DF8D2693A8D42A947ADF /* KinoPubKeptLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBE6C63ACDA086A6FC87E3C4 /* KinoPubKeptLibrary.swift */; };
@@ -744,7 +743,6 @@
 		C33CADAD57A443061E344A49 /* TVSourceSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVSourceSheet.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6D7E8F9A0B1C2 /* TVProgrammeInfoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVProgrammeInfoView.swift; sourceTree = "<group>"; };
 		C0CE57A7F5BB785053439600 /* LibrarySectionCardsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySectionCardsTests.swift; sourceTree = "<group>"; };
-		39325542E5292693F1C16BB1 /* BookmarkRenameCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkRenameCheckTests.swift; sourceTree = "<group>"; };
 		C0F08AC6BBC138668423394F /* MediaItemReviewsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaItemReviewsPage.swift; sourceTree = "<group>"; };
 		090EDD5CEBAB538D0F9AA6F5 /* EpisodeScores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeScores.swift; sourceTree = "<group>"; };
 		BED31575E387D25BB741657C /* EpisodeScoresChart.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpisodeScoresChart.swift; sourceTree = "<group>"; };
@@ -939,7 +937,7 @@
 		6572F52B1E37EC953C401C77 /* BookmarkQuickAdd.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookmarkQuickAdd.swift; sourceTree = "<group>"; };
 		CD5EADFC5D54453511A3F5ED /* EditBookmarkSheet.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = EditBookmarkSheet.swift; sourceTree = "<group>"; };
 		4189AF112FE4FF53563B500F /* BookmarkFolderActions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookmarkFolderActions.swift; sourceTree = "<group>"; };
-		0E9DBD8DF4641CA7DAEAFB6E /* BookmarkRenameCheck.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookmarkRenameCheck.swift; sourceTree = "<group>"; };
+		B1A5D2F06C3E4A7798D01E52 /* BookmarkPlaces.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookmarkPlaces.swift; sourceTree = "<group>"; };
 		4ADDE50A05489F8B8ACF3AF2 /* BookmarkSourceMirror.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BookmarkSourceMirror.swift; sourceTree = "<group>"; };
 		CBE6C63ACDA086A6FC87E3C4 /* KinoPubKeptLibrary.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KinoPubKeptLibrary.swift; sourceTree = "<group>"; };
 		F37E0AF66CCECB5255C4869C /* LocalBookmarkStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalBookmarkStore.swift; sourceTree = "<group>"; };
@@ -1301,7 +1299,7 @@
 				6572F52B1E37EC953C401C77 /* BookmarkQuickAdd.swift */,
 				CD5EADFC5D54453511A3F5ED /* EditBookmarkSheet.swift */,
 				4189AF112FE4FF53563B500F /* BookmarkFolderActions.swift */,
-				0E9DBD8DF4641CA7DAEAFB6E /* BookmarkRenameCheck.swift */,
+				B1A5D2F06C3E4A7798D01E52 /* BookmarkPlaces.swift */,
 				4ADDE50A05489F8B8ACF3AF2 /* BookmarkSourceMirror.swift */,
 				CBE6C63ACDA086A6FC87E3C4 /* KinoPubKeptLibrary.swift */,
 				F37E0AF66CCECB5255C4869C /* LocalBookmarkStore.swift */,
@@ -1684,7 +1682,6 @@
 				D8D375F02CD67EF2F34A00A6 /* TitleEditorTests.swift */,
 				CB52DC2F282D86C56B507221 /* AppChangelogTests.swift */,
 				C0CE57A7F5BB785053439600 /* LibrarySectionCardsTests.swift */,
-				39325542E5292693F1C16BB1 /* BookmarkRenameCheckTests.swift */,
 				BF4584DC59ACEC618FE2F213 /* ContinueWatchingVersionsTests.swift */,
 				E0EE1711F37E4E7246DFF760 /* HomeCatalogListsTests.swift */,
 				05AF2462565D96C3DD904A53 /* HomeFeedEntryTests.swift */,
@@ -2595,7 +2592,6 @@
 				62FFC2987C4D4C526A5792F1 /* TitleEditorTests.swift in Sources */,
 				CFBB8082567B2DF0064A49B7 /* AppChangelogTests.swift in Sources */,
 				C8D01D6A5ECC10C1D7FB57B9 /* LibrarySectionCardsTests.swift in Sources */,
-				6DE42C59EC8456A2EFA5795D /* BookmarkRenameCheckTests.swift in Sources */,
 				CC6EE5CC6B781942AC1BB9B6 /* ContinueWatchingVersionsTests.swift in Sources */,
 				A4E3062BBE8FFE46335C2BED /* HomeCatalogListsTests.swift in Sources */,
 				0B30125E66F4B43E4A14CEAA /* HomeFeedEntryTests.swift in Sources */,
@@ -2794,7 +2790,7 @@
 				17D39AAC352DCDE531F44726 /* BookmarkQuickAdd.swift in Sources */,
 				85D889ACDCD87923F49B2F16 /* EditBookmarkSheet.swift in Sources */,
 				CFBA5AEE33957984FF7FACE7 /* BookmarkFolderActions.swift in Sources */,
-				8E87C2CD47FFA31078FA70AA /* BookmarkRenameCheck.swift in Sources */,
+				B1A5D2F06C3E4A7798D01E51 /* BookmarkPlaces.swift in Sources */,
 				6C346C928BB1A66475CEB8B3 /* BookmarkSourceMirror.swift in Sources */,
 				E377D5CB6C19313673298494 /* LocalBookmarkStore.swift in Sources */,
 				1223DF8D2693A8D42A947ADF /* KinoPubKeptLibrary.swift in Sources */,
