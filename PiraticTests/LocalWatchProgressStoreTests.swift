@@ -299,6 +299,46 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     XCTAssertFalse(store.layFinishedEpisodes(over: &item), "nothing left to change")
   }
 
+  /// Left at 12 minutes on the phone, then played from «Загружено» on the Mac, where the
+  /// title was never opened (Sasha, 2027-01-01): the row had the place, the player began at zero.
+  @MainActor
+  func testADownloadOpensWhereAnotherDeviceStopped() throws {
+    var context = AppContext.shared
+    let store = LocalWatchProgressStore(container: container)
+    context.localProgressStore = store
+    DownloadWatched.accountItems = [:]
+    defer { DownloadWatched.accountItems = [:] }
+    func download(_ episode: Int, from source: String? = nil) -> DownloadMeta {
+      var meta = DownloadMeta(id: seriesID, files: [], originalTitle: "", localizedTitle: "", imageUrl: "",
+                              metadata: WatchingMetadata(id: seriesID, video: episode, season: 1))
+      meta.source = source.map { DownloadSource(id: $0, season: 1, episode: episode) }
+      return meta
+    }
+    func place(_ meta: DownloadMeta) -> TimeInterval? { DownloadWatched.resumePosition(of: meta, context: context) }
+
+    // Through iCloud: a place without a payload.
+    let now = Date().timeIntervalSince1970
+    store.mergeFromCloud(records: [point(1, position: 720, at: now - 60), point(2, position: 2_400, at: now - 60)],
+                         cleared: [:])
+    XCTAssertNil(store.snapshot(for: seriesID))
+    for source in [nil, "filmix", "plex", "jellyfin", "soap4me"] { XCTAssertEqual(place(download(1, from: source)), 720) }
+    XCTAssertEqual(store.resumePosition(forId: seriesID, season: 1, episode: 1), 720)
+    XCTAssertNil(place(download(2)), "watched: from the beginning")
+    XCTAssertNil(place(download(3)))
+
+    // Through the account: only the payload the page brought knows it.
+    var item = try series()
+    for episode in item.seasons?[0].episodes ?? [] {
+      item.updateEpisode(id: episode.id) { $0.watching = EpisodeWatching(status: $0.watching.status, time: 600) }
+    }
+    DownloadWatched.accountItems[seriesID] = item
+    XCTAssertEqual(place(download(3, from: "filmix")), 600)
+    XCTAssertEqual(place(download(1)), 720, "this device's store first, as on the row")
+    XCTAssertNil(place(download(2)))
+    store.recordUnwatched(mediaId: seriesID, duration: 2_400, season: 1, episode: 1)
+    XCTAssertNil(place(download(1)), "marked as new here")
+  }
+
   /// The queue that reads iCloud merges here while the main thread may be waiting for it
   /// (`CloudKeyValueStore.flush`): an observer on the main queue must not hold it.
   @MainActor

@@ -69,7 +69,7 @@ struct MediaItemCompaniesSection: View {
     if !companies.isEmpty {
       VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
         MediaItemSectionHeader("MediaItem_Companies", count: "\(companies.count)")
-        BlockRail(inset: MediaItemLayout.horizontalInset, snapLimit: .never,
+        BlockRail(inset: MediaItemLayout.horizontalInset,
                   artworkHeight: CompanyTile.artworkHeight(width: width)) {
           ForEach(companies) { item in
             Group {
