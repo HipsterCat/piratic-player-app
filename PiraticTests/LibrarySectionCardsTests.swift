@@ -48,6 +48,10 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(LibraryModel.bookmarkRows([later, main], hasLocalBookmarks: true), [.folder(1), .folder(2)])
     XCTAssertEqual(LibraryModel.bookmarkRows([later, kids], hasLocalBookmarks: true),
                    [.localBookmarks, .folder(1), .folder(3)])
+    XCTAssertTrue(LocalBookmarkHome.needsOwnRow(beside: [], hasLocalBookmarks: false),
+                  "no folder known: «Закладки» is in the sidebar all the same")
+    XCTAssertFalse(LocalBookmarkHome.needsOwnRow(beside: [later, kids], hasLocalBookmarks: false))
+    XCTAssertFalse(LocalBookmarkHome.needsOwnRow(beside: [later, main], hasLocalBookmarks: true))
     XCTAssertEqual(LibrarySection(persistenceID: "notOnKinopub"), .localBookmarks,
                    "a launch that remembers the old row opens the list")
   }
@@ -243,7 +247,7 @@ final class LibrarySectionCardsTests: XCTestCase {
       if case let .option(option, _) = node { return option.id }
       return nil
     }
-    XCTAssertEqual(menuIDs, [TVSearchFilters.folderRename, TVSearchFilters.folderDelete])
+    XCTAssertEqual(menuIDs, [TVSearchFilters.folderDelete])
     switch chips.first?.menu?.nodes.last {
     case .option(let option, _)?:
       XCTAssertTrue(option.isDestructive)

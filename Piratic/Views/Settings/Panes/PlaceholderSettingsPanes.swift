@@ -1166,7 +1166,10 @@ struct NetworkSettingsPane: View {
 
   var body: some View {
     Form {
-      ConnectionTestSection(isSignedIn: authState.phase == .signedIn, content: appContext.contentService)
+      ConnectionTestSection(isSignedIn: authState.phase == .signedIn, content: appContext.contentService,
+                            settings: authState.phase == .signedIn && device.isReady ? device.settings : nil) {
+        serverChoice.wrappedValue = $0
+      }
       videoServerSection
       KeepAfterSignOutSection()
       apiHostsSection

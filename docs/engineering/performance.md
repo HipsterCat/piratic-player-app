@@ -259,7 +259,8 @@ SwiftUI's menus). A change to one row, or a redraw of the page that holds the to
 every row of a Mac toolbar menu, submenus included, and an open menu blinks. With a menu open
 from 0.5 s on, a title page's load replaced 77–115 rows; now 0. The toolbar is a view of its
 own (`MacTitleToolbarItems`), the menu draws from plain values (`TitleMenuState`), and
-`TitleMenuHold` keeps new ones back until the menu closes. A submenu cannot be filled as it
+`TitleMenuHold` keeps new ones back until the menu closes. Since 2027-01-01 what is already known goes in as
+the menu starts to open, not only after the 1.5 s: opened early it held Share alone. A submenu cannot be filled as it
 opens: SwiftUI builds it with the toolbar. The page's opening stalls did not get shorter.
 
 ## 5a′. Artwork network requests per launch

@@ -306,7 +306,7 @@ struct AppContext: AppContextProtocol {
       // Awards (Kinopoisk with the worker's keys), IMDb's Parents Guide, Does the Dog Die?.
       AdvisorySource(configuration: metadataConfig),
       PlexSource(access: PlexMetadataAccess()),
-      WikidataSource(access: WikidataMetadataAccess(), language: Bundle.main.preferredLocalizations.first ?? "ru"),
+      WikidataSource(access: WikidataMetadataAccess(), configuration: metadataConfig, language: Bundle.main.preferredLocalizations.first ?? "ru"),
       // Skip times for the player, in the order a kind is won: SkipDB's open data first,
       // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only ones.
       SkipDBSource(access: SkipTimesMetadataAccess()),

@@ -75,7 +75,7 @@ struct SearchSuggestion: Identifiable, Hashable {
     }
   }
 
-  private func isSameTitle(as other: SearchSuggestion) -> Bool {
+  func isSameTitle(as other: SearchSuggestion) -> Bool {
     guard let year, let otherYear = other.year, abs(year - otherYear) <= 1 else { return false }
     return !Set(names.map(UnifiedSearch.normalize)).isDisjoint(with: other.names.map(UnifiedSearch.normalize))
   }

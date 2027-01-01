@@ -29,9 +29,6 @@ final class LibraryModel: ObservableObject {
   /// New-folder alert state, driven from the sidebar's "Create bookmark" row.
   @Published var isCreatingFolder = false
   @Published var newFolderName = ""
-  /// Rename alert: the folder being renamed, and the field.
-  @Published var folderToRename: Bookmark?
-  @Published var renameFolderName = ""
   /// Delete confirmation: the folder waiting on "Delete".
   @Published var folderToDelete: Bookmark?
 
@@ -136,7 +133,7 @@ final class LibraryModel: ObservableObject {
   /// among several, none of them «Закладки», do they need that row beside them.
   static func bookmarkRows(_ folders: [Bookmark], hasLocalBookmarks: Bool = false) -> [LibrarySection] {
     guard !folders.isEmpty else { return [.allBookmarks] }
-    let needsOwnRow = hasLocalBookmarks && LocalBookmarkHome.folder(in: folders) == nil
+    let needsOwnRow = LocalBookmarkHome.needsOwnRow(beside: folders, hasLocalBookmarks: hasLocalBookmarks)
     return (needsOwnRow ? [.localBookmarks] : []) + folders.map { .folder($0.id) }
   }
 
@@ -333,34 +330,6 @@ final class LibraryModel: ObservableObject {
         // Land the user in the folder they just made — it is empty, and that is the
         // clearest confirmation that it exists.
         select(.folder(id))
-      } catch {
-        errorHandler.setError(error)
-      }
-    }
-  }
-
-  func promptRenameFolder(id: Int) {
-    guard let folder = folder(with: id) else { return }
-    folderToRename = folder
-    renameFolderName = folder.title
-  }
-
-  func confirmRenameFolder() {
-    let title = renameFolderName.trimmingCharacters(in: .whitespacesAndNewlines)
-    let folder = folderToRename
-    folderToRename = nil
-    renameFolderName = ""
-    guard let folder, !title.isEmpty, title != folder.title else { return }
-    Task {
-      do {
-        try await actionsService.renameBookmarkFolder(id: folder.id, title: title)
-        store.invalidate(family: .bookmarks)
-        await refreshFolders()
-        // Кинопаб documents no rename and its own apps have none: a success answer alone
-        // proves nothing, the folder read back does.
-        if !foldersFailed, self.folder(with: folder.id)?.title == folder.title {
-          errorHandler.setMessage("Bookmark_RenameFailed".localized)
-        }
       } catch {
         errorHandler.setError(error)
       }

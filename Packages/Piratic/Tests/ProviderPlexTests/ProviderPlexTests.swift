@@ -222,6 +222,42 @@ final class ProviderPlexTests: XCTestCase {
     XCTAssertTrue(queries.allSatisfy { $0.contains(URLQueryItem(name: "includeGuids", value: "1")) })
   }
 
+  func testWatchlistStateAndChanges() async throws {
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [StubProtocol.self]
+    var list = PlexServerClient.Watchlist(accountToken: "secret")
+    list.discover.session = URLSession(configuration: configuration)
+    list.metadata.session = list.discover.session
+
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"Metadata":[{"ratingKey":"5d77","type":"movie"}]}}"#.utf8))
+    let key = try await list.key(tmdbID: 603, isSeries: false)
+    XCTAssertEqual(key, "5d77")
+    XCTAssertTrue(StubProtocol.requests[0].contains("type=1"))
+
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"size":0}}"#.utf8))
+    let missing = try await list.key(tmdbID: 1, isSeries: true)
+    XCTAssertNil(missing)
+
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"UserState":{"ratingKey":"5d77","watchlistedAt":1700000000}}}"#.utf8))
+    var isListed = try await list.contains("5d77")
+    XCTAssertTrue(isListed)
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"UserState":[{"ratingKey":"5d77"}]}}"#.utf8))
+    isListed = try await list.contains("5d77")
+    XCTAssertFalse(isListed)
+    // No state in the answer: the list is read.
+    StubProtocol.reset(answer: Data(#"{"MediaContainer":{"totalSize":1,"Metadata":[{"ratingKey":"5d77","title":"Film","type":"movie"}]}}"#.utf8))
+    isListed = try await list.contains("5d77")
+    XCTAssertTrue(isListed)
+
+    StubProtocol.reset(answer: Data())
+    try await list.set("5d77", true)
+    try await list.set("5d77", false)
+    XCTAssertEqual(StubProtocol.requests, [
+      "https://discover.provider.plex.tv/actions/addToWatchlist?ratingKey=5d77",
+      "https://discover.provider.plex.tv/actions/removeFromWatchlist?ratingKey=5d77",
+    ])
+  }
+
   func testPlexMarks() {
     let marks = PlexServerClient.skipMarks(in: ["Marker": [
       ["type": "intro", "startTimeOffset": 1000, "endTimeOffset": 61_000],

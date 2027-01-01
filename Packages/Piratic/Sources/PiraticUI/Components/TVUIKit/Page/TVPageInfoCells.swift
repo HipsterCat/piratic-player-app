@@ -323,7 +323,7 @@ final class TVPageRatingCell: TVPageInfoCardCell {
   func configure(_ rating: TVPageInfoCard.Rating) {
     body.configure(rating)
     accessibilityIdentifier = "piratic.rating.\(rating.id)"
-    accessibilityLabel = [rating.title, rating.value, rating.caption].compactMap { $0 }.joined(separator: ", ")
+    accessibilityLabel = [rating.title, rating.value.map { $0 + (rating.source?.unusualScale ?? "") }, rating.caption].compactMap { $0 }.joined(separator: ", ")
   }
 
   override func prepareForReuse() {
@@ -349,6 +349,9 @@ final class TVPageRatingContent: TVPageCardContent {
   private let cornerMark = TVPageCornerMark()
   private var thumbs: TVPageInfoCard.Rating.Thumbs?
   private var hasValue = true
+  private var value: String?
+  /// «/5» after Letterboxd's number.
+  private var scale: String?
   private var hidesNumber = false
   private var faint = false
   private var looksFocused = false
@@ -428,6 +431,8 @@ final class TVPageRatingContent: TVPageCardContent {
     nameLabel.text = rating.title
     nameLabel.isHidden = mark != nil
     hasValue = rating.value != nil
+    value = rating.value
+    scale = rating.value == nil ? nil : rating.source?.unusualScale
     faint = rating.faint
     hidesNumber = rating.hidesNumber
     valueLabel.isHidden = hidesNumber
@@ -512,7 +517,13 @@ final class TVPageRatingContent: TVPageCardContent {
   override func applyFocusLook(_ focused: Bool) {
     self.looksFocused = focused
     nameLabel.textColor = Self.ink(focused: focused)
-    valueLabel.textColor = (hasValue && !faint) ? Self.ink(focused: focused) : Self.secondaryInk(focused: focused)
+    let valueInk = (hasValue && !faint) ? Self.ink(focused: focused) : Self.secondaryInk(focused: focused)
+    valueLabel.textColor = valueInk
+    // `textColor` paints the whole label, so the scale's own ink goes on after it.
+    if let value, let scale, !hidesNumber {
+      valueLabel.attributedText = ScoreValueTypography.nsAttributed(
+        value, scale: scale, font: Self.valueFont, color: valueInk, scaleColor: Self.secondaryInk(focused: focused))
+    }
     captionLabel.textColor = Self.secondaryInk(focused: focused)
     thumbsLabel.textColor = Self.secondaryInk(focused: focused)
     renderThumbs()

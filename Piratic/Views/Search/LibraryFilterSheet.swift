@@ -133,6 +133,15 @@ struct LibraryFilterSheet<Catalog: FilterBarDriver>: View {
           FilterRowLabel(systemImage: "flag", title: "Status_Finished")
         }
         categoryLink(.year, "calendar", "Years", yearValue)
+        if catalog.offersAddedFilter {
+          // Four choices: a menu, not a page.
+          Picker(selection: $draft.createdWithinDays) {
+            AddedPeriodOptions(picked: draft.createdWithinDays)
+          } label: {
+            FilterRowLabel(systemImage: "calendar.badge.plus", title: "Filter_Added")
+          }
+          .pickerStyle(.menu)
+        }
         if catalog.offersCountryFilter {
           categoryLink(.countries, "globe", "Filter_Countries", countriesValue)
         }
@@ -1473,6 +1482,7 @@ final class FilterSheetFixtureDriver: FilterBarDriver {
     filter.yearTo = 2019
   }
 
+  var offersAddedFilter: Bool { true }
   func update(_ transform: (inout LibraryFilter) -> Void) { transform(&filter) }
   func clearFilters() { filter = LibraryFilter() }
 }

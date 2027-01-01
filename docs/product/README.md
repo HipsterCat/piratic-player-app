@@ -42,6 +42,7 @@ at on screen stays **prd** — do not promote it because it compiles.
 - [playback-info.md](playback-info.md) — what the system player's title view and Info tab say about
   what is playing, per kind; Episodes and Up Next tabs; end-of-episode Settings
 - [playback-tracks.md](playback-tracks.md) — which dub and which subtitles a title opens with
+- [hide-anime.md](hide-anime.md) — what «Скрыть аниме» hides and what it leaves alone
 - [related-sections.md](related-sections.md) — what a detail page recommends, per type
 - [detail-sections.md](detail-sections.md) — the order and the content of the sections under the
   detail hero

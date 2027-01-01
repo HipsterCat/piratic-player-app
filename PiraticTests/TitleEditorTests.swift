@@ -152,6 +152,53 @@ final class TitleEditorTests: XCTestCase {
     XCTAssertTrue(model.hasChanges)
   }
 
+  private func find(_ source: String, _ value: String) -> TitleIDCandidate {
+    TitleIDCandidate(source: source, value: value, origin: .search, via: source, url: URL(string: "https://example.com/\(value)")!)
+  }
+
+  func testAFindIsTakenRejectedAndGivenBack() {
+    let target = TitleImagePickerTarget(kinopubID: 7, imdb: nil, title: "Имя")
+    let model = TitleIDsModel(target: target, ids: WorkerTitleIDs(
+      ids: ["imdb": .init(value: "tt0133093", method: "card"), "okko": .init(value: "movie/old", method: "watch")], kind: "movie"),
+      candidates: [find("filmru", "movies/imya"), find("okko", "movie/new")])
+    XCTAssertEqual(model.newCandidates?.count, 2)
+    XCTAssertFalse(model.canSave)
+    model.take("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    XCTAssertTrue(model.canSave)
+    XCTAssertEqual(model.fields["filmru"], "movies/imya")
+    model.undecide("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    XCTAssertFalse(model.hasChanges)
+    XCTAssertFalse(model.canSave)
+    // Another page for a held id: given back, the row has its old one.
+    model.take("movie/new", for: "okko", pair: "okko:movie/new")
+    XCTAssertEqual(model.fields["okko"], "movie/new")
+    model.undecide("movie/new", for: "okko", pair: "okko:movie/new")
+    XCTAssertEqual(model.fields["okko"], "movie/old")
+    XCTAssertFalse(model.canSave)
+    // The cross: nothing in the row, something to save; then nothing again.
+    model.take("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    model.reject("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    XCTAssertNil(model.fields["filmru"])
+    XCTAssertEqual(model.rejections, ["filmru:movies/imya"])
+    XCTAssertTrue(model.canSave)
+    model.undecide("movies/imya", for: "filmru", pair: "filmru:movies/imya")
+    XCTAssertFalse(model.canSave)
+  }
+
+  func testWhatIsDecidedIsNotFoundAgain() {
+    let target = TitleImagePickerTarget(kinopubID: 7, imdb: nil, title: "Имя")
+    let model = TitleIDsModel(target: target, ids: WorkerTitleIDs(
+      ids: ["primevideo": .init(value: "0JGH6GC8COT5XZ7PH2XFGYOEVY", method: "wikidata"),
+            "filmru": .init(value: "movies/set-by-hand", method: "manual"),
+            "ivi": .init(value: "video/1", method: "watch"),
+            "okko": .init(value: "movie/old", method: "watch")],
+      kind: "movie", also: ["ivi:video/2"]),
+      candidates: [find("primevideo", "amzn1.dv.gti.39aa8c99-a52e-42ee-9a3e-fd3eab2c40a9"), find("filmru", "movies/other"),
+                   find("ivi", "video/2"), find("okko", "movie/new")])
+    // Prime Video's other id of the same page, a service set by hand, a second page already held.
+    XCTAssertEqual(model.newCandidates?.map(\.id), ["okko:movie/new"])
+  }
+
   /// macOS 27 keeps a context menu that was opened: its actions must not keep the editor's pictures.
   func testAnOpenedMenuDoesNotKeepTheModel() {
     let file = TitleImagePickerPreviewData.candidate("/a.jpg", lang: "ru", w: 100, h: 100, vote: 1)

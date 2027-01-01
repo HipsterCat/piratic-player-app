@@ -87,6 +87,28 @@ final class EpisodeInfoScoresLayoutTests: XCTestCase {
     }
   }
 
+  /// The frames row starts with the card's picture (Sasha, 2027-01-01, «Dexter: Resurrection»
+  /// 2x10): the worker kept TMDB's first still, TMDB had since put another one first.
+  func testFramesStartWithTheCardsPicture() throws {
+    let card = try XCTUnwrap(URL(string: "https://img.piratic.app/img/thumbnail/by/kinopub/113263?w=600&s=2&e=10"))
+    let frames = try ["4UCIbRJ6cU35rnbCH2twkGUSNeF", "e08ZoQpSWCraTQlwYBKJo6sdwmj", "g51qpGOxIsYeZXC0zAfa8YKTx0r"].map {
+      try XCTUnwrap(URL(string: "https://img.piratic.app/t/p/w780/\($0).jpg"))
+    }
+    func row(cardFile: String?, kinopubFile: String? = nil) -> [URL] {
+      var content = EpisodeInfoContent(
+        episodeID: 1, stills: [card], stillNames: [card.lastPathComponent], cardStillFile: cardFile,
+        kinopubStillFile: kinopubFile, playback: EpisodePlaybackBadges(), audioLines: [], subtitleNames: [],
+        qualityLines: [])
+      content.addStills(frames)
+      return content.stills
+    }
+    // The worker's own answer for this card, read live.
+    XCTAssertEqual(row(cardFile: "1xvah9l"), [frames[1], frames[0], frames[2]])
+    XCTAssertEqual(row(cardFile: "elsewhere"), [card] + frames, "a picture TMDB lacks stays first")
+    XCTAssertEqual(row(cardFile: "kino", kinopubFile: "kino"), frames, "Кинопаб's frame joins at the end")
+    XCTAssertEqual(row(cardFile: nil), frames)
+  }
+
   /// Rendered at this width (as the sheet's scroll view proposes it), at its own height.
   private func render(_ view: some View, width: CGFloat, size: DynamicTypeSize,
                       name: String) throws -> CGSize {

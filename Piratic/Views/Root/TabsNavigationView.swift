@@ -1,3 +1,4 @@
+import Combine
 import FeatureLiveTVCore
 import Foundation
 import SwiftUI
@@ -60,18 +61,22 @@ struct TabsNavigationView: View {
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   /// Signed in, TMDB pages' bookmarks still live on the device, listed in one of kino.pub's
-  /// folders (`LocalBookmarkHome`). Only without a folder for them has the Mac a «Закладки»
-  /// row of their own (`.bookmark(LocalBookmarkStore.folderID)`).
+  /// folders (`LocalBookmarkHome`). Only without a folder for them, or with no folder known
+  /// at all, has the Mac a «Закладки» row of their own (`.bookmark(LocalBookmarkStore.folderID)`).
   /// Only whether there is one: the shell is not redrawn for every change to the list.
   @State private var hasLocalBookmarks = LocalBookmarkStore.shared.hasBookmarks
-  private var showsLocalBookmarksRow: Bool { hasSource && hasLocalBookmarks && localBookmarksFolder == nil }
-  /// The folders of the last run stand in until the sidebar has its own.
-  private var localBookmarksFolder: Bookmark? {
-    LocalBookmarkHome.folder(in: sidebarFolders.isEmpty ? BookmarkFoldersStore.shared.folders : sidebarFolders)
+  private var showsLocalBookmarksRow: Bool {
+    hasSource && LocalBookmarkHome.needsOwnRow(beside: sidebarFolders, hasLocalBookmarks: hasLocalBookmarks)
   }
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
-  @State private var sidebarFolders: [Bookmark] = []
+  /// The last run's folders from the first frame, the account's own once it answers: an empty
+  /// list here left «Закладки» out of the sidebar at every launch (Sasha, 2027-01-01).
+  @State private var sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+#if !os(tvOS)
+  /// The folder «Удалить папку» asks about.
+  @State private var folderToDelete: Bookmark?
+#endif
   /// Each section's model, made once and kept for the whole run: a section rebuilt on
   /// coming back to it finds its rows, its banner and its search where they were, rather
   /// than fetching again into a new model (Sasha, 2026-10-31).
@@ -203,13 +208,16 @@ struct TabsNavigationView: View {
         showLocalBookmarksInTheirFolder()
       }
       // A remembered folder that is gone falls back to Home once the folders are known.
-      .onChange(of: sidebarFolders) { _, folders in
+      .onChange(of: sidebarFolders) {
         showOnlyFolderAsBookmarks()
         showLocalBookmarksInTheirFolder()
-        if case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
-           !folders.isEmpty, !folders.contains(where: { $0.id == id }) {
-          navigationState.selectBrowseTab(.home)
-        }
+        leaveMissingFolder()
+      }
+      // The first folders of an account the device knew none of, as soon as anything asks for
+      // them. Later changes come with the sidebar's own sync and the two notices below.
+      .onReceive(BookmarkFoldersStore.shared.$folders) { folders in
+        guard hasSource, sidebarFolders.isEmpty, !folders.isEmpty else { return }
+        sidebarFolders = folders.recentlyUpdatedFirst()
       }
 #endif
 #if os(tvOS)
@@ -221,6 +229,21 @@ struct TabsNavigationView: View {
       // page publishes what that picture is (`pageBackdrop`).
       .pageBackdropStage(front: navigationState.backdropFront,
                          live: navigationState.backdropLiveKeys)
+#endif
+#if !os(tvOS)
+      .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+      .watchesBookmarkFolderRename()
+      .onBookmarkFoldersReloaded {
+        sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+      }
+      .onBookmarkFolderDeleted { id in
+        // Here, not in the folders' `onChange`: with the last one gone that takes the empty
+        // list for one still loading.
+        if navigationState.selectedTab == .bookmark(id) { navigationState.selectBrowseTab(.home) }
+        // A turn later: the iPad's sidebar, losing the row it has selected, picks another
+        // folder by itself, after Home.
+        Task { sidebarFolders.removeAll { $0.id == id } }
+      }
 #endif
       .presentsWhatsNew()
       .onReceive(LocalBookmarkStore.shared.$hasBookmarks.removeDuplicates()) { hasLocalBookmarks = $0 }
@@ -266,6 +289,7 @@ struct TabsNavigationView: View {
           return
         }
         KinoPubKeptLibrary.shared.accountActive()
+        if sidebarFolders.isEmpty { sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst() }
         await loadSidebarChrome()
       }
       .onChange(of: navigationState.selectedTab) { _, _ in
@@ -377,11 +401,19 @@ struct TabsNavigationView: View {
   private func showLocalBookmarksInTheirFolder() {
     guard hasSource, navigationState.selectedTab == .bookmark(LocalBookmarkStore.folderID) else { return }
 #if os(macOS)
-    guard let folder = localBookmarksFolder else { return }
+    guard !showsLocalBookmarksRow,
+          let folder = LocalBookmarkHome.folder(in: sidebarFolders) ?? sidebarFolders.first else { return }
     navigationState.selectBrowseTab(.bookmark(folder.id))
 #else
     navigationState.selectBrowseTab(.bookmarks)
 #endif
+  }
+
+  /// A remembered folder deleted elsewhere: its page would wait for it for good.
+  private func leaveMissingFolder() {
+    guard case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
+          !sidebarFolders.isEmpty, !sidebarFolders.contains(where: { $0.id == id }) else { return }
+    navigationState.selectBrowseTab(.home)
   }
 
 #if os(macOS)
@@ -873,6 +905,8 @@ struct TabsNavigationView: View {
                            title: folder.title, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(folder.id))
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+            .background { SidebarWithoutAskSiri() }
+            .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         }
         if showsLocalBookmarksRow {
           macSidebarTicked(Label("Bookmarks".localized, systemImage: "bookmark"),
@@ -1139,7 +1173,8 @@ struct TabsNavigationView: View {
                                             errorHandler: errorHandler))
         }
         .requiresKinoPub()
-        .id(id)
+        // The title too: the page draws the name it was made with.
+        .id("\(id) \(folder.title)")
       } else {
         // The folders are still on their way. On the folder's own stack: Home's draws
         // nothing while another place is selected (`navigationStackActive`).
@@ -1384,7 +1419,7 @@ struct TabsNavigationView: View {
           BookmarkView(model: BookmarkModel(bookmark: folder,
                                             itemsService: appContext.contentService,
                                             errorHandler: errorHandler))
-            .id(folder.id)
+            .id("\(folder.id) \(folder.title)")
         }
         .requiresKinoPub()
       } else if hasSource {
@@ -1400,6 +1435,12 @@ struct TabsNavigationView: View {
       }
     }
     .customizationID("tab.bookmarks")
+    // The only folder has no row of its own under «Коллекции»: this one is it.
+    .contextMenu {
+      if let folder = padOnlyFolder {
+        BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder }
+      }
+    }
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
@@ -1501,10 +1542,12 @@ struct TabsNavigationView: View {
             BookmarkView(model: BookmarkModel(bookmark: folder,
                                               itemsService: appContext.contentService,
                                               errorHandler: errorHandler))
+              .id(folder.title)
           }
           .requiresKinoPub()
         }
         .customizationID("folder.\(folder.id)")
+        .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         // Their order is the sort's: an order dragged in Edit would be kept by the
         // customization and outrank every later choice in the menu.
         .customizationBehavior(.disabled, for: .sidebar, .tabBar)
@@ -2006,15 +2049,27 @@ struct TabsNavigationView: View {
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
+    // Not after the followed list too: a slow one kept the folders out of the sidebar.
+    guard showSidebarFolders(folders, epoch: epoch) else { return }
     let serials = await watchlistTask
     // Signed out while the lists were out: they are the old account's.
     guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
-    sidebarFolders = folders
     AppIconBadgeController.refresh()
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
     await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
+  }
+
+  /// False when the account they were asked for has signed out meanwhile.
+  private func showSidebarFolders(_ folders: [Bookmark], epoch: Int) -> Bool {
+    guard authState.phase == .signedIn, sessionEpoch == epoch else { return false }
+    if folders != sidebarFolders { sidebarFolders = folders }
+#if !os(tvOS)
+    // Here as well as on a change: the same list as the last run's is not one.
+    leaveMissingFolder()
+#endif
+    return true
   }
 
   private func syncSidebarFolders() async {
@@ -2023,9 +2078,11 @@ struct TabsNavigationView: View {
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
+    // Not after the followed list too: a slow one kept the folders out of the sidebar.
+    guard showSidebarFolders(folders, epoch: epoch) else { return }
     let serials = await watchlistTask
+    // Signed out while the lists were out: they are the old account's.
     guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
-    if folders != sidebarFolders { sidebarFolders = folders }
     AppIconBadgeController.refresh()
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
@@ -2143,6 +2200,7 @@ struct FilterCatalogTabView: View {
         .toolbar {
           LibraryFiltersToolbar(catalog: catalog, showingFilters: $showingFilters)
         }
+        .activeFiltersBar(catalog)
         .catalogGridChrome()
         .sheet(isPresented: $showingFilters) {
           LibraryFilterSheet(catalog: catalog)
@@ -2819,6 +2877,17 @@ final class GuestCollectionsStore: ObservableObject {
   @Published private(set) var sources: [GuestCollectionsView.Source] = []
   @Published private(set) var failed = false
   private var loading = false
+  private var animeChoice: AnyCancellable?
+
+  private init() {
+    animeChoice = NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        // The worker's answer is kept on the device.
+        guard let self, !sources.isEmpty else { return }
+        Task { await self.load() }
+      }
+  }
 
   func loadIfNeeded() async {
     guard sources.isEmpty, !loading else { return }
@@ -3010,7 +3079,10 @@ struct GuestCollectionsView: View {
   }
 
   static func makeSources(from sections: [CatalogTitlesClient.ListSection], now: Date = Date()) -> [Source] {
-    func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] { sections.first { $0.id == id }?.lists ?? [] }
+    let hidesAnime = AnimeVisibility.isHidden
+    func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] {
+      (sections.first { $0.id == id }?.lists ?? []).filter { !(hidesAnime && AnimeVisibility.namesAnime($0.title)) }
+    }
     var out: [Source] = []
     let franchises = lists("franchises")
     if !franchises.isEmpty {

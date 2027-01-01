@@ -13,6 +13,8 @@ protocol VideoContentService: Sendable {
               page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem>
   /// kino.pub's type-ahead rows for the suggestion strip.
   func autocomplete(query: String) async throws -> [SearchAutocompleteEntry]
+  /// For `CatalogFilterCheck`, and temporary like it.
+  func filterCheckPage(_ request: CatalogFilterCheck.Request) async throws -> CatalogFilterCheck.Page
   /// - Parameter excludeLinks: `nolinks=1` — details without video links. Only for
   ///   callers that will resolve links per media with `fetchMediaLinks(mediaId:)`.
   func fetchDetails(for id: String, excludeLinks: Bool) async throws -> SingleItemData<MediaItem>
@@ -38,6 +40,8 @@ protocol VideoContentService: Sendable {
 }
 
 extension VideoContentService {
+  func filterCheckPage(_ request: CatalogFilterCheck.Request) async throws -> CatalogFilterCheck.Page { .init(total: 0, ids: []) }
+
   @MainActor func detailRead(for id: String, excludeLinks: Bool) -> (item: MediaItem?, requestedAt: Date)? { nil }
 
   /// Services that only know one type (mocks, tests): the filter's first type.
