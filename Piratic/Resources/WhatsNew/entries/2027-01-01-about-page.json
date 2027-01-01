@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["В разделе «О приложении» теперь иконка приложения, а источники данных на отдельной странице"],
+  "en": ["About now shows the app icon, and the data sources have a page of their own"]
+}

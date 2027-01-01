@@ -453,6 +453,7 @@ final class PlayerSidebarModel {
       }
       HomeCatalog.forgetTitleDetails(seriesID)
       AppContext.shared.contentStore.invalidate(family: .watch)
+      await LocalFollowCopies.shared.marksChanged(on: seriesID, using: AppContext.shared.contentService)
     }
   }
 

@@ -2377,6 +2377,7 @@ class HomeCatalog {
         guard !Task.isCancelled else { return }
         Self.forgetTitleDetails(card.itemID)
         self.store.invalidate(family: .watch)
+        await LocalFollowCopies.shared.marksChanged(on: card.itemID, using: self.itemsService)
       } catch {
         guard !Task.isCancelled else { return }
         self.errorHandler.setError(error)

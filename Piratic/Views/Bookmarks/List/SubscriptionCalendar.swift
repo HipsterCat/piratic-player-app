@@ -213,6 +213,7 @@ final class SubscriptionCalendar {
   private func followMarks() {
     withObservationTracking {
       _ = EpisodeMarkStore.shared.marks
+      _ = LocalFollowCopies.shared.copies
     } onChange: { [weak self] in
       Task { @MainActor in
         self?.countLocalEpisodes()
