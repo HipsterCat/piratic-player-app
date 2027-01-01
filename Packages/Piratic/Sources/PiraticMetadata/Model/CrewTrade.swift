@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 /// What a crew member did, in the few trades a viewer knows. TMDB has some 1400 job names
 /// (`/configuration/jobs`), down to «Second Assistant "B" Camera»; each falls into one of
@@ -28,7 +28,7 @@ public enum CrewTrade: String, Sendable, CaseIterable {
   }
 
   /// Jobs already looked up: a filmography asks again on every page of the listing.
-  private static let known = OSAllocatedUnfairLock<[String: CrewTrade]>(initialState: [:])
+  private static let known = Mutex<[String: CrewTrade]>([:])
 
   private static let rules: [(trade: CrewTrade, pattern: NSRegularExpression)] = patterns.map {
     // Literals below, each compiled by `CrewTradeTests`.
