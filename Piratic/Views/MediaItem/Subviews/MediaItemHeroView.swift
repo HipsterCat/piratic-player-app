@@ -5280,7 +5280,7 @@ struct MediaItemHeroView: View {
   private var continuingSource: VersionSource? {
     guard downloadPhase != .downloaded, continuesOwnCopy,
           let id = VersionSourceMemory.last(for: mediaItem.id) else { return nil }
-    return versionSources.first { $0.id == id && !$0.opensOutside }
+    return VersionSource.remembered(id, titleID: mediaItem.id, in: versionSources.filter { !$0.opensOutside })
   }
 
   /// The sheet's variants: the editions when Play chooses among them, none otherwise (the
@@ -6887,7 +6887,7 @@ private struct WhereToWatchDialog: ViewModifier {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected,
                             openKinoPub: { if kinoPubCopy() != nil { pickedKinoPub = true } else { openKinoPub($0) } },
-                            servers: feed?.servers ?? [],
+                            servers: feed?.servers ?? [], serverLines: feed?.serverLines ?? [:],
                             lastSource: feed?.titleID.flatMap(VersionSourceMemory.last), playsInApp: playsInApp, signIn: signIn, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
@@ -6902,6 +6902,8 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
+  /// What they have of it, in words, by offer id.
+  var serverLines: [String: String] = [:]
   /// The source the title was last played from: first.
   var lastSource: String? = nil
   /// Whether a service's title plays in our player here (soap4.me connected), as on the page's
@@ -6935,7 +6937,7 @@ struct WhereToWatchTVSheet: View {
   private var rowsBelow: [WatchOffer] { Array(rows.dropFirst(rowsAbove.count)) }
 
   private func playsHere(_ offer: WatchOffer) -> Bool {
-    if MediaServers.sourceIDs.contains(offer.provider.id) { return true }
+    if ServerSourceID(offer.provider.id) != nil { return true }
     guard let playsInApp else { return false }
     return WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) || playsInApp(offer)
   }
@@ -6953,6 +6955,7 @@ struct WhereToWatchTVSheet: View {
       return Text(verbatim: "WatchOffer_InApp".localized + " · "
                   + "WatchOffer_SignInNeeded".localized.lowercased(with: .current))
     }
+    if let line = serverLines[offer.provider.id] { return Text(verbatim: line) }
     if playsHere(offer) || hasLink {
       return Text(verbatim: saysInApp(offer)
         ? "WatchOffer_InApp".localized + " · " + WatchOfferText.line(offer).lowercased(with: .current)

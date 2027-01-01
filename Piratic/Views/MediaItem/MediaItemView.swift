@@ -2198,7 +2198,7 @@ struct MediaItemView: View {
                                    episodeNoun: itemModel.hero.mediaItem.episodeNoun,
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
-                                   servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
+                                   servers: itemModel.resolver.serverRows.map { .server($0) },
                                    filmix: itemModel.resolver.filmixRowFiles.isEmpty ? nil : {
                                      playResolved(await FilmixPlaybackSource().openCard(in: itemModel.resolver))
                                    },
@@ -2619,7 +2619,8 @@ struct MediaItemView: View {
     // Found ones first, best quality first, as «Выберите версию» orders them; then the ones
     // still being asked.
     let candidates = versionSources(for: numbers).enumerated()
-      .filter { !$0.element.opensOutside && $0.element.status != .missing && $0.element.id != failedSource }
+      .filter { !$0.element.opensOutside && $0.element.status != .missing
+        && !ServerSourceID.isRemembered($0.element.id, as: failedSource, titleID: itemModel.hero.mediaItem.id) }
       .sorted { lhs, rhs in
         let left = (lhs.element.status == .ready ? 0 : 1, -TitlePlaybackFacts.rank(lhs.element.facts), lhs.offset)
         let right = (rhs.element.status == .ready ? 0 : 1, -TitlePlaybackFacts.rank(rhs.element.facts), rhs.offset)
@@ -2675,7 +2676,7 @@ struct MediaItemView: View {
       return .play(kinoPub, .media)
     }
     let sources = versionSources(for: (next.season, next.episode), onExternalPage: true)
-    guard let source = sources.first(where: { $0.id == sourceID }), let resolve = source.resolve else {
+    guard let source = VersionSource.remembered(sourceID, titleID: titleID, in: sources), let resolve = source.resolve else {
       return nil
     }
     return await resolve()
@@ -2687,7 +2688,8 @@ struct MediaItemView: View {
     // Its name and Кинопаб's place for it come with the season.
     await itemModel.ensureOfficialSeasonSchedule(season)
     let id = sourceID(of: playing)
-    guard let source = versionSources(for: (season, episode), onExternalPage: true).first(where: { $0.id == id }),
+    guard let source = VersionSource.remembered(id, titleID: itemModel.hero.mediaItem.id,
+                                                in: versionSources(for: (season, episode), onExternalPage: true)),
           let resolve = source.resolve else {
       return .failed(String(format: String(localized: "SourceUnavailable_NoVideo"),
                             id.map(VersionSourceMemory.name) ?? playing.name ?? ""))
@@ -2946,7 +2948,7 @@ struct MediaItemView: View {
     let episode = whereToWatchRowEpisode
     if itemModel.hero.mediaItem.isSeriesTitle, episode == nil { return nil }
     return WhereToWatchRowProbe(episode: episode, kinoPubID: itemModel.playback.kinoPubCatalogID,
-                                servers: itemModel.resolver.serverTitles,
+                                servers: itemModel.resolver.serverRows.map(\.title),
                                 modules: itemModel.resolver.lampacBalancers.map(\.id),
                                 addons: itemModel.resolver.addonProviders.map(\.id.rawValue),
                                 soap4me: itemModel.resolver.canPlayFromSoap4me ? itemModel.resolver.soap4meID : nil,

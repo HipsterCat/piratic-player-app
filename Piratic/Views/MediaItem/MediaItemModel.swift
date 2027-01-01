@@ -37,6 +37,8 @@ final class WhereToWatchFeed {
   var filmixVoices: [FilmixVoice] = []
   /// The viewer's Plex and Jellyfin servers that have the title, as their offers.
   var servers: [WatchOffer] = []
+  /// Apple TV: what they have of the title, in words, by offer id.
+  var serverLines: [String: String] = [:]
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
   var filmixPick: String?
   /// A concert: VK Видео's and Rutube's cards stay, as their search, when the live search
@@ -128,7 +130,7 @@ final class MediaItemModel: PlaybackTitle {
   func sourceChanged(_ source: PlaybackResolver.Source) {
     switch source {
     case .servers:
-      let offers = resolver.serverTitles.map { WatchOffer.server($0.source.kind) }
+      let offers = resolver.serverRows.map { WatchOffer.server($0) }
       if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
     case .filmix:
       let voices = resolver.filmixRowFiles.map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
