@@ -20,6 +20,9 @@ jobs:
         run: |
           if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; else .github/scripts/select-xcode-26.sh; fi
           mkdir -p /tmp/probe-out; sw_vers | tee /tmp/probe-out/log.txt
+          defaults write -g NSTableViewDefaultSizeMode -int 3
+          swiftc -O tools/search-probe/probe.swift -o /tmp/probe 2>&1 | tee -a /tmp/probe-out/log.txt
+          for v in none late layout app layout2 active resizewin tick settext; do /tmp/probe $v /tmp/probe-out 2>&1 | tee -a /tmp/probe-out/log.txt || true; done
           swiftc -O tools/search-probe/post.swift -o /tmp/post && swiftc -O tools/search-probe/win.swift -o /tmp/win && /tmp/post check
           xcodebuild -downloadComponent MetalToolchain || true
           if xcodebuild -scheme Piratic -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/build.log 2>&1; then
