@@ -7,7 +7,8 @@ info and Choose a Version (Sasha, 2026-11-21).
 ## Popup after an update
 
 **prd** — The first launch of a build with notes this device has not shown yet presents
-What's New once, signed in, over the app: title, «Версия 1.0 • Сборка 10», the new
+What's New once, signed in or not (Sasha, 2027-01-01), over the app, never over or under
+a sign-in sheet (it waits until that closes): title, «Версия 1.0 • Сборка 10», the new
 bullets, older marketing versions under «Предыдущие версии» when the catalog has
 them, and a primary dismiss control. The marketing version can stay the same across
 TestFlight builds, so the gate is per bullet, not per version: any bullet in the catalog that

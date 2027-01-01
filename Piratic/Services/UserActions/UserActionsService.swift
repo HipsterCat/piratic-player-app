@@ -13,7 +13,8 @@ protocol UserActionsService: Sendable {
   /// Subscribe / unsubscribe a series on the watchlist (`GET /v1/watching/togglewatchlist`).
   func toggleWatchlist(id: Int) async throws
   func createBookmarkFolder(title: String) async throws -> Int
-  func renameBookmarkFolder(id: Int, title: String) async throws
+  /// The unproven rename (`BookmarkRenameCheck`).
+  func sendFolderUpdate(_ request: UpdateBookmarkFolderRequest) async throws
   func removeBookmarkFolder(id: Int) async throws
   func fetchWatchMark(id: Int, video: Int?, season: Int?) async throws -> WatchData
   /// Removes a title from history / Continue Watching.
@@ -29,6 +30,7 @@ protocol UserActionsService: Sendable {
 
 extension UserActionsService {
   func sendWatchedStatus(_ status: Int, id: Int, video: Int?, season: Int?) async throws -> Int? { nil }
+  func sendFolderUpdate(_ request: UpdateBookmarkFolderRequest) async throws {}
 
   /// The mark the viewer asked for, whatever Кинопаб had: its request only flips the flag, and a
   /// card from a list without marks («Недосмотрено») took it off a film already watched there.
@@ -117,9 +119,6 @@ struct UserActionsServiceMock: UserActionsService {
 
   func createBookmarkFolder(title: String) async throws -> Int {
     0
-  }
-
-  func renameBookmarkFolder(id: Int, title: String) async throws {
   }
 
   func removeBookmarkFolder(id: Int) async throws {

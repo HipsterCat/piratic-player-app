@@ -37,6 +37,22 @@ enum TitleEditorSection: Hashable, Identifiable {
 
   static var all: [TitleEditorSection] { groups.flatMap(\.sections) }
 
+  /// A row of the title page's «…»: each opens the editor on its own section (Sasha 2027-01-01:
+  /// «разнеси как несколько пунктов… чтобы сразу открывать нужный раздел»). The pictures are one
+  /// row, on their overview.
+  struct MenuRow: Identifiable {
+    let section: TitleEditorSection
+    let title: String
+    let systemImage: String
+    var id: String { section.id }
+  }
+
+  static var menuRows: [MenuRow] {
+    [MenuRow(section: .info, title: TitleEditorSection.info.title, systemImage: TitleEditorSection.info.systemImage),
+     MenuRow(section: .ids, title: TitleEditorSection.ids.title, systemImage: TitleEditorSection.ids.systemImage),
+     MenuRow(section: .overview, title: "Pictures".localized, systemImage: "photo.on.rectangle")]
+  }
+
   var id: String {
     switch self {
     case .info: "info"

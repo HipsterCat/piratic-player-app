@@ -444,6 +444,8 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(services.compactMap(\.service), ServicePage.allCases)
     XCTAssertTrue(services.allSatisfy { SidebarPlace.place(for: $0.tab) == $0 })
     XCTAssertFalse(SidebarPlace.kinopub.worksWithoutSource)
+    XCTAssertTrue(SidebarPlace.subscriptions.worksWithoutSource)
+    XCTAssertTrue(SidebarPlace.unfinished.worksWithoutSource)
     XCTAssertFalse(SidebarPlace.trakt.defaultVisible)
   }
 }

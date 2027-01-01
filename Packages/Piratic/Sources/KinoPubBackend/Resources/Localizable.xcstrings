@@ -116,7 +116,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Multi-voice"
+            "value": "Multi-Voice"
           }
         },
         "ru": {
@@ -131,7 +131,7 @@
       "comment": "Subtitle menu: kino.pub's AI-translated Russian track, after the language.",
       "extractionState": "manual",
       "localizations": {
-        "en": { "stringUnit": { "state": "translated", "value": "Machine translation" } },
+        "en": { "stringUnit": { "state": "translated", "value": "Machine Translation" } },
         "ru": { "stringUnit": { "state": "translated", "value": "Машинный перевод" } }
       }
     },
@@ -218,7 +218,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original language"
+            "value": "Original Language"
           }
         },
         "ru": {
@@ -272,7 +272,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Single-voice"
+            "value": "Single-Voice"
           }
         },
         "ru": {
@@ -298,7 +298,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Two-voice"
+            "value": "Two-Voice"
           }
         },
         "ru": {

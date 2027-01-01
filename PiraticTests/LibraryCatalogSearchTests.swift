@@ -107,6 +107,18 @@ final class LibraryCatalogSearchTests: XCTestCase {
     XCTAssertEqual(catalog.items.map(\.id), [1])
   }
 
+  /// The common list waits for Кинопаб's rows, but not for ones that do not come.
+  func testRowsArriveForTheirQueryOnly() async {
+    let catalog = authorizedCatalog(box: FetchBox(items: [MediaItem.mock(id: 1)]))
+    catalog.query = "ринг"
+    async let isIn = catalog.rowsArrive(for: "ринг", within: 5)
+    await catalog.load()
+    let arrived = await isIn
+    XCTAssertTrue(arrived)
+    let other = await catalog.rowsArrive(for: "альбом", within: 0.1)
+    XCTAssertFalse(other)
+  }
+
   private func authorizedCatalog(box: FetchBox) -> LibraryCatalog {
     var service = VideoContentServiceMock()
     service.catalogItems = { _, _, _ in

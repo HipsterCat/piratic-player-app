@@ -24,6 +24,9 @@ struct LibraryView: View {
   /// All Bookmarks, or one folder: the same catalog the Mac and TV Library sections use.
   @StateObject private var bookmarks: LibrarySectionCatalog
   @State private var bookmarksSection: LibrarySection = .allBookmarks
+#if !os(tvOS)
+  @State private var folderToDelete: Bookmark?
+#endif
   @State private var width: CGFloat = 390
   /// The places list's own content height (it doesn't scroll inside the page).
   @State private var placesHeight: CGFloat?
@@ -58,6 +61,17 @@ struct LibraryView: View {
         }
         .mediaCardNewFolderAlert(cardMenu)
         .handleError(state: $errorHandler.state)
+#if !os(tvOS)
+        .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+        .onBookmarkFoldersReloaded { Task { await catalog.refresh() } }
+        .onBookmarkFolderDeleted { id in
+          if bookmarksSection == .folder(id) { bookmarksSection = .allBookmarks }
+          Task {
+            await catalog.refresh()
+            await bookmarks.refresh()
+          }
+        }
+#endif
 #if os(iOS)
         // The system's soft scroll edge under the bar, not the hard opaque plate that
         // `.automatic` gave this inline-large page once rows went under it (Sasha,
@@ -151,7 +165,7 @@ struct LibraryView: View {
 #endif
     .scrollDisabled(true)
     .contentMargins(.vertical, 0, for: .scrollContent)
-    .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
+    .onScrollReading(for: CGFloat.self) { $0.contentSize.height } action: { _, height in
       if height > 0 { placesHeight = height }
     }
     // A List proposed no height lays out no rows, so nothing would be measured: it
@@ -247,6 +261,13 @@ struct LibraryView: View {
           Text(folder.title).tag(LibrarySection.folder(folder.id))
         }
       }
+#if !os(tvOS)
+      if let pickedFolder {
+        Section {
+          BookmarkFolderMenuItems(folder: pickedFolder) { folderToDelete = pickedFolder }
+        }
+      }
+#endif
     } label: {
       Label(folderTitle, systemImage: "chevron.down")
         .labelStyle(.titleAndIcon)
@@ -255,10 +276,11 @@ struct LibraryView: View {
     .modifier(LibraryFilterGlassStyle(isProminent: bookmarksSection != .allBookmarks))
   }
 
-  private var folderTitle: String {
-    guard case .folder(let id) = bookmarksSection,
-          let folder = catalog.folders.first(where: { $0.id == id }) else { return "All".localized }
-    return folder.title
+  private var folderTitle: String { pickedFolder?.title ?? "All".localized }
+
+  private var pickedFolder: Bookmark? {
+    guard case .folder(let id) = bookmarksSection else { return nil }
+    return catalog.folders.first { $0.id == id }
   }
 
   @ViewBuilder
@@ -325,9 +347,19 @@ struct LibraryView: View {
 /// Every bookmark folder as a tile — its name and how many titles it holds — each
 /// opening the folder. Pushed from the Library's Collections row.
 struct BookmarkFoldersView: View {
-  let folders: [Bookmark]
+  /// As they were when the page was opened, less the ones deleted since.
+  @State private var folders: [Bookmark]
+#if !os(tvOS)
+  @State private var folderToDelete: Bookmark?
+  @Environment(ErrorHandler.self) private var errorHandler
+  @Environment(\.dismiss) private var dismiss
+#endif
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var width: CGFloat = 390
+
+  init(folders: [Bookmark]) {
+    _folders = State(initialValue: folders)
+  }
 
   private var metrics: ShelfMetrics { .posters(width: width, typeSize: typeSize) }
 
@@ -352,12 +384,27 @@ struct BookmarkFoldersView: View {
             .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
           }
           .buttonStyle(MediaCardButtonStyle())
+#if !os(tvOS)
+          .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
+#endif
         }
       }
+      .animation(.default, value: folders.map(\.id))
       .padding(.horizontal, metrics.inset)
       .padding(.vertical, 8)
     }
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 > 0 { width = $0 } }
+#if !os(tvOS)
+    .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+    .onBookmarkFoldersReloaded {
+      let known = BookmarkFoldersStore.shared.folders
+      folders = folders.map { shown in known.first { $0.id == shown.id } ?? shown }
+    }
+    .onBookmarkFolderDeleted { id in
+      folders.removeAll { $0.id == id }
+      if folders.isEmpty { dismiss() }
+    }
+#endif
     .platformNavigationTitle("BookmarkCollections".localized)
     .background(Color.Piratic.background)
   }

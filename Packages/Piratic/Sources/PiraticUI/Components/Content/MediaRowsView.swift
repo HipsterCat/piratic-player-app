@@ -487,7 +487,7 @@ public struct MediaRowsView: View {
 #if os(macOS)
     // Zero except while the page is pulled down past its top, so this reports only
     // during that rubber band, and only the hero's picture reads it.
-    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+    .onScrollReading(for: CGFloat.self) { geometry in
       max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
     } action: { _, overscroll in
       guard showsHero || heroStretch.overscroll != 0 else { return }
@@ -498,7 +498,7 @@ public struct MediaRowsView: View {
     // hero's own frame: a page that goes past the hero in one jump (back to where it was
     // left, End) drops the hero from the lazy stack before its frame is reported, and the
     // toolbar stayed as over the picture, nameless and with dark glass on the rows.
-    .onScrollGeometryChange(for: Bool.self) { [heroFoot = heroSize.height] geometry in
+    .onScrollReading(for: Bool.self) { [heroFoot = heroSize.height] geometry in
       heroFoot - (geometry.contentOffset.y + geometry.contentInsets.top) > 1
     } action: { _, under in
       heroUnderBar = under

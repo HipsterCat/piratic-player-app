@@ -84,6 +84,10 @@ class LibraryCatalog: ObservableObject {
   /// debounce. Search's merged answer (`UnifiedSearch`) joins kino.pub's rows only when
   /// both sides answer the same text.
   @Published public private(set) var itemsQuery: String = ""
+  /// The rows are mixed into the common list, which is by relevance: a search is asked in
+  /// kino.pub's own order, not the catalog's sort (by date added, the exact match of a common
+  /// word could be pages down).
+  private var ranksByRelevance = false
   /// Search's page, fixed: its merged answer counts Кинопаб's rows by it (`TitleSearch.merge`),
   /// and a person's credits are drained page by page. A plain listing asks for what the
   /// window shows (`listingPageSize`).
@@ -301,7 +305,8 @@ class LibraryCatalog: ObservableObject {
         let searchSort: MediaSortOrder? = nil
 #else
         let searchFilter = filter
-        let searchSort: MediaSortOrder? = filter.sort
+        let searchSort: MediaSortOrder? = ranksByRelevance && searchField == nil && !filter.hasActiveFilters
+          ? nil : filter.sort
 #endif
         if searchField == nil, searchesEveryField {
           let query = searchQuery
@@ -575,6 +580,31 @@ class LibraryCatalog: ObservableObject {
     }
     let total = pagination.resultCount(loadedItemCount: items.count)
     return pagination.totalItems == nil ? total : max(items.count, total - foldedCopies - hiddenCount)
+  }
+
+  // MARK: - The common list
+
+  /// True when the order changed under rows that are (or are being) loaded for a query.
+  func rankByRelevance(_ isOn: Bool) -> Bool {
+    guard ranksByRelevance != isOn else { return false }
+    ranksByRelevance = isOn
+    return isSearching
+  }
+
+  /// How long the common list waits for kino.pub's rows before it shows TMDB's alone.
+  static let rowsPatience: TimeInterval = 2
+
+  /// Waits for the rows of `asked`: true once they are in, false when kino.pub fails or is slow.
+  func rowsArrive(for asked: String, within patience: TimeInterval = LibraryCatalog.rowsPatience) async -> Bool {
+    let outcome = Publishers.CombineLatest3($itemsQuery, $isLoading, $loadFailed)
+      .compactMap { answered, isLoading, failed -> Bool? in
+        if failed { return false }
+        return answered == asked && !isLoading ? true : nil
+      }
+      .first()
+      .timeout(.seconds(patience), scheduler: DispatchQueue.main)
+    for await isIn in outcome.values { return isIn }
+    return false
   }
 
   // MARK: - Subscriptions

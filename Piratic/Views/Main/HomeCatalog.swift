@@ -1942,9 +1942,13 @@ class HomeCatalog {
   /// Continue Watching as the page shows it: a typed page only its own kind; nil when empty.
   private var continueWatchingRow: MediaRow? {
     guard includesContinueWatching else { return nil }
-    let cards = paintedContinueWatchingCards().filter { card in
-      // Without kino.pub the row is what the viewer's own servers go on with.
-      if authState.userState != .authorized, card.serverID == nil { return false }
+    // Without kino.pub the row is what goes on without it: the viewer's own servers, and the
+    // titles started on this device from another source.
+    let isGuest = authState.userState != .authorized
+    let painted = Self.paintedContinueWatchingCards(store: store, localProgressStore: localProgressStore) {
+      !isGuest || $0.serverID != nil || ExternalTitle(itemID: $0.itemID) != nil
+    }
+    let cards = painted.filter { card in
       // Кинопаб's page goes on with Кинопаб's own titles.
       if service == .kinopub, card.serverID != nil || ExternalTitle(itemID: card.itemID) != nil { return false }
       switch contentType {
@@ -1985,7 +1989,8 @@ class HomeCatalog {
   /// Static because it is **the** Continue Watching list, not Home's copy of it: the
   /// player's Up Next tab reads the same cards.
   static func paintedContinueWatchingCards(store: ContentStore,
-                                           localProgressStore: LocalWatchProgressStore) -> [MediaCard] {
+                                           localProgressStore: LocalWatchProgressStore,
+                                           where isShown: (MediaCard) -> Bool = { _ in true }) -> [MediaCard] {
     let stored = store.cards(.continueWatching)
     let entries = localProgressStore.allEntries()
     // Every play this device made, payload or not, under the fetch's own rules — a title
@@ -2080,7 +2085,7 @@ class HomeCatalog {
     }
     let images = AppContext.shared.metadataService.images
     return withServerPlaces(painted, localProgressStore: localProgressStore, rules: rules, now: now)
-      .prefix(rules.maxItems).map { withEpisodeStill($0, images: images) }
+      .filter(isShown).prefix(rules.maxItems).map { withEpisodeStill($0, images: images) }
   }
 
   /// The card with a frame to bring up under the pointer or in focus, whichever source it
@@ -2410,6 +2415,7 @@ class HomeCatalog {
         guard !Task.isCancelled else { return }
         Self.forgetTitleDetails(card.itemID)
         self.store.invalidate(family: .watch)
+        await LocalFollowCopies.shared.marksChanged(on: card.itemID, using: self.itemsService)
       } catch {
         guard !Task.isCancelled else { return }
         self.errorHandler.setError(error)
@@ -2480,6 +2486,12 @@ class HomeCatalog {
     // failed with nothing logged (2026-11-29). Wait for sign-in, log each failure, and
     // ask again once with fresh requests before giving up.
     if authState.userState != .authorized {
+      // Signed out is an answer, not a wait: what the device itself knows (Sasha, 2027-01-01:
+      // «недосмотрено тоже пропали выходит»).
+      if authState.phase == .signedOut {
+        let cards = KinoPubKeptLibrary.guestUnfinished.map(Self.guestUnfinishedCard)
+        return (cards.filter(\.isSeries), cards.filter { !$0.isSeries })
+      }
       for await state in authState.$userState.values where state == .authorized { break }
     }
     var (moviesResult, serialsResult, followed) = await unfinishedLists(force: false)
@@ -2538,6 +2550,35 @@ class HomeCatalog {
       }
     }
     return (serialCards, movieCards)
+  }
+
+  /// A card of the guest «Недосмотрено». Played from another source it goes on from here as
+  /// signed in; a Кинопаб title opens its page, nothing plays it without the account.
+  static func guestUnfinishedCard(_ title: KeptUnfinishedTitle) -> MediaCard {
+    let item = title.item
+    var local = title.local
+    if let entry = local, entry.watch.isFinished, let next = KinoPubKeptLibrary.nextEpisode(after: entry) {
+      // From its start, and across a season's end: the count alone offers S1E9 after the last one.
+      local = LocalWatchEntry(item: entry.item, position: 0, duration: 0, season: next.season,
+                              episode: next.episode, updatedAt: entry.updatedAt)
+    }
+    if ExternalTitle(itemID: item.id) != nil, let entry = local,
+       let card = card(for: item, detail: item.isEpisodicType ? nil : entry.item, history: nil,
+                       finishedEpisodes: [:], local: entry, isInHistory: true, isInWatchlist: false,
+                       cached: nil, versionInTitle: true) {
+      return card
+    }
+    let named = WorkerTitles.known(item)
+    let entry = local
+    let isSeries = item.isEpisodicType || entry?.season != nil
+    return MediaCard(id: item.id, posterURL: item.posters.medium, title: named.localizedTitle,
+                     progress: title.progress,
+                     landscapeImageURL: MediaCard.titleWideArtwork(posters: item.posters)
+                       ?? ExternalTitle.wideCover(itemID: item.id, kinopoisk: item.kinopoisk),
+                     overlayLabel: isSeries ? overlayLabel(isSeries: true, season: entry?.season, episode: entry?.episode,
+                                                           seasonCount: entry?.item.seasons?.count, name: nil) : nil,
+                     itemID: item.id, video: entry?.episode, season: entry?.season,
+                     isSeries: isSeries, isInHistory: entry != nil, primaryAction: .openDetail)
   }
 
   /// A foreground check uses only lists fetched in the last few seconds, so another

@@ -61,6 +61,11 @@ final class TitleSearch {
   private(set) var isCut = false
   /// How many titles the whole answer holds, by its source's estimate; nil when it does not say.
   private(set) var foundTitles: Int?
+  /// Кинопаб's own rows were in when this answer was shown, so the exact match among them can
+  /// lead it. Later ones would push down what is already being read (`UnifiedSearch.merge`).
+  private(set) var kinopubWasIn = false
+  /// Waits for Кинопаб's rows for a query; true once they are in. Nil where nothing is mixed in.
+  @ObservationIgnored private var awaitKinopub: (@MainActor (String) async -> Bool)?
 
   /// The one title a pasted link named: the page opens it by itself (`OpensLinkedTitle`).
   private(set) var linkedCard: MediaCard?
@@ -101,9 +106,12 @@ final class TitleSearch {
   static let typingPause: Swift.Duration = .milliseconds(250)
 
   /// Follows the field. A short pause in typing asks; a new letter cancels the question.
-  /// `pause` is zero for a query submitted whole (the Mac's Return).
-  func update(query raw: String, pause: Swift.Duration = TitleSearch.typingPause) {
+  /// `pause` is zero for a query submitted whole (the Mac's Return). `kinopub` holds the first
+  /// page until Кинопаб's rows can be mixed into it.
+  func update(query raw: String, pause: Swift.Duration = TitleSearch.typingPause,
+              kinopub: (@MainActor (String) async -> Bool)? = nil) {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    awaitKinopub = kinopub
     guard trimmed != query else { return }
     query = trimmed
     searchTask?.cancel()
@@ -182,11 +190,20 @@ final class TitleSearch {
     }
     let result = await lookup.search(asked, page: page, source: source)
     guard !Task.isCancelled, asked == query else { return }
-    isLoading = false
     guard let result else {
+      isLoading = false
       loadFailed = true
       return
     }
+    linkKinopub(result.titles.map(\.key))
+    if page == 1 {
+      // The last answer stays up meanwhile. A link names its title: nothing to rank.
+      var wasIn = false
+      if let awaitKinopub, !ServiceCatalog.namesOneTitle(asked) { wasIn = await awaitKinopub(asked) }
+      guard !Task.isCancelled, asked == query else { return }
+      kinopubWasIn = wasIn
+    }
+    isLoading = false
     loadFailed = false
     if page == 1 {
       cards = []
@@ -219,7 +236,6 @@ final class TitleSearch {
       genres[entry.card.id] = title.genreIDs
       names[entry.card.id] = [title.title, title.originalTitle].compactMap { $0 }
     }
-    linkKinopub(result.titles.map(\.key))
     if ServiceCatalog.namesOneTitle(asked), openedLink != asked {
       // A title added to Кинопаб today is not in the worker's catalogue yet: its page knows it.
       linkedCard = cards.first ?? ServiceCatalog.kinopubID(inLink: asked).map { MediaCard(id: $0, posterURL: "", title: "") }
@@ -282,7 +298,7 @@ final class TitleSearch {
     }
   }
 
-  /// One worker round for a page's keys, behind the page: the cards are up before it answers.
+  /// One worker round for a page's keys; the page does not wait for it.
   private func linkKinopub(_ newKeys: [String]) {
     let wanted = Array(Set(newKeys.filter { !$0.isEmpty && !checkedKeys.contains($0) }))
     guard !wanted.isEmpty, let lookup = AppContext.shared.metadataService.catalogTitles else { return }
@@ -366,6 +382,10 @@ struct OpensLinkedTitle: ViewModifier {
 /// misses). Page by page — TMDB's page 1, kino.pub's extras from its page 1, TMDB's page 2… —
 /// so a page that arrives only adds at the end, never moves what is on screen.
 ///
+/// What kino.pub alone has and is named exactly as typed stands with TMDB's exact matches, not
+/// under everything that shares a word («Музыкальный ринг» was the seventh of seven, Sasha
+/// 2027-01-01). The worker already puts TMDB's exact names first (`exactFirst`).
+///
 /// Matched by TMDB id through the worker's catalogue; by name and year when the worker
 /// holds no link (a kino.pub card it has not matched yet).
 enum UnifiedSearch {
@@ -382,12 +402,15 @@ enum UnifiedSearch {
     let card: MediaCard
     let names: [String]
     let year: Int?
+    /// Came after the answer was shown: it only adds at the end, whatever its name.
+    var isLate = false
   }
 
   /// `tmdbFinished`: TMDB has no further page (or failed). Until then kino.pub's extras of a
   /// page TMDB has not answered yet wait: shown first, TMDB's hits of that page would land
-  /// above them and push them down.
-  static func merge(hits: [Hit],
+  /// above them and push them down. `query` is what an exact match is exact to.
+  static func merge(query: String = "",
+                    hits: [Hit],
                     links: [String: CatalogTitle],
                     kinopub: [KinopubEntry],
                     kinopubPageSize: Int = 20,  // `LibraryCatalog.searchPageSize`
@@ -400,6 +423,10 @@ enum UnifiedSearch {
     let kinopubPages = kinopub.isEmpty ? 0 : (kinopub.count - 1) / kinopubPageSize + 1
     let lastPage = tmdbFinished ? max(tmdbPages, kinopubPages) : tmdbPages
     guard lastPage > 0 else { return [] }
+    let wanted = normalize(query)
+    let isExact = { (names: [String]) in !wanted.isEmpty && names.contains { normalize($0) == wanted } }
+    /// Where the first page's exact matches end.
+    var exactEnd = 0
     for page in 1...lastPage {
       for hit in hits where hit.page == page {
         if let title = links[hit.key], let first = title.kinopubIDs.first {
@@ -414,13 +441,19 @@ enum UnifiedSearch {
         } else {
           out.append(hit.card)
         }
+        if page == 1, isExact(hit.names) { exactEnd = out.count }
       }
       let pageEntries = kinopub.enumerated()
         .filter { $0.offset / kinopubPageSize + 1 == page }
         .map(\.element)
       for entry in pageEntries where !placed.contains(entry.card.id) {
         placed.insert(entry.card.id)
-        out.append(entry.card)
+        if page == 1, !entry.isLate, isExact(entry.names) {
+          out.insert(entry.card, at: exactEnd)
+          exactEnd += 1
+        } else {
+          out.append(entry.card)
+        }
       }
     }
     return out
@@ -469,10 +502,11 @@ enum UnifiedSearch {
   }
 
   /// A kino.pub listing card with the names matching reads.
-  static func entry(_ item: MediaItem, images: TitleImageRoute) -> KinopubEntry {
+  static func entry(_ item: MediaItem, images: TitleImageRoute, isLate: Bool = false) -> KinopubEntry {
     KinopubEntry(card: PersonFilmography.kinopubCard(item, images: images),
                  names: [item.title, item.localizedTitle, item.originalTitle],
-                 year: item.year > 0 ? item.year : nil)
+                 year: item.year > 0 ? item.year : nil,
+                 isLate: isLate)
   }
 
   static func normalize(_ name: String) -> String {
