@@ -6,6 +6,7 @@
 //  are checked on a device through Diagnostics.
 //
 
+import Synchronization
 import XCTest
 @testable import PiraticMetadata
 
@@ -259,6 +260,97 @@ final class MoreSkipTimesSourcesTests: XCTestCase {
     let answers = await service.skipSegmentsBySource(for: breakingBad, season: 1, episode: 1, durationMs: nil)
     XCTAssertEqual(Set(answers.keys), [.skipDB])
     XCTAssertLessThan(Date().timeIntervalSince(started), MetadataService.skipSourceDeadline + 3)
+  }
+}
+
+/// IntroDB through Кинопаб's API host, when introdb.app itself does not answer.
+final class IntroDBMirrorTests: XCTestCase {
+  private let title = MediaIdentity(kinopubId: 1, imdb: "tt0903747", kinopoisk: nil, title: "Во все тяжкие",
+                                    originalTitle: "Breaking Bad", year: 2008, isSeries: true)
+  private static let known = #"{"imdb_id":"tt0903747","intro":{"start_ms":314500,"end_ms":331000},"outro":null}"#
+  private static let nothing = #"{"imdb_id":"tt0903747","intro":null,"recap":null,"outro":null}"#
+
+  private func ask(_ replies: [String: (Int, String)], cache: MetadataCache? = nil) async throws -> SkipSegments? {
+    SkipHostStub.replies.withLock { $0 = replies }
+    SkipHostStub.asked.withLock { $0 = [] }
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.protocolClasses = [SkipHostStub.self]
+    let source = IntroDBAppSource(access: EverySkipSource(), mirrorHost: { URL(string: "https://api.kp.example") },
+                                  session: URLSession(configuration: configuration), cache: cache ?? temporaryCache())
+    return try await source.segments(for: title, season: 1, episode: 2, durationMs: nil)
+  }
+
+  private func temporaryCache() -> MetadataCache {
+    MetadataCache(directory: FileManager.default.temporaryDirectory
+      .appendingPathComponent("IntroDBMirrorTests-\(UUID().uuidString)", isDirectory: true))
+  }
+
+  private var asked: [URLRequest] { SkipHostStub.asked.withLock { $0 } }
+
+  func testTheMirrorAnswersWhenIntroDBDoesNot() async throws {
+    let refusals: [[String: (Int, String)]] = [[:], ["api.introdb.app": (503, "")], ["api.introdb.app": (403, "")]]
+    for refusal in refusals {
+      let segments = try await ask(refusal.merging(["api.kp.example": (200, Self.known)]) { $1 })
+      XCTAssertEqual(segments?.intro, .init(startMs: 314_500, endMs: 331_000, source: .introDBApp))
+      XCTAssertEqual(asked.last?.url?.absoluteString,
+                     "https://api.kp.example/api2/introdb/segments?imdb_id=tt0903747&season=1&episode=2")
+      XCTAssertNil(asked.last?.value(forHTTPHeaderField: "Authorization"))
+    }
+  }
+
+  func testNothingKnownIsAnAnswer() async throws {
+    for reply in [(200, Self.nothing), (404, "")] {
+      let segments = try await ask(["api.introdb.app": reply, "api.kp.example": (200, Self.known)])
+      XCTAssertNil(segments)
+      XCTAssertEqual(asked.compactMap { $0.url?.host }, ["api.introdb.app"])
+    }
+  }
+
+  /// `kino.watch/api` has no such route: its 404 page is not «nothing known» about the episode.
+  func testAHostWithoutTheRouteIsNotRemembered() async throws {
+    for page in [(404, "<html></html>"), (200, "<html></html>"), (200, "{}")] {
+      let cache = temporaryCache()
+      let first = try await ask(["api.kp.example": page], cache: cache)
+      XCTAssertNil(first)
+      let second = try await ask(["api.introdb.app": (200, Self.known)], cache: cache)
+      XCTAssertNotNil(second?.intro)
+    }
+  }
+
+  func testAMirrorWithAPrefixKeepsIt() {
+    let url = IntroDBAppSource.url(identity: title, season: 1, episode: 2)!
+    XCTAssertEqual(IntroDBAppSource.mirrorURL(of: url, host: URL(string: "https://kp.example/api")!).absoluteString,
+                   "https://kp.example/api/api2/introdb/segments?imdb_id=tt0903747&season=1&episode=2")
+  }
+
+  func testBothFitInTheTimeThePlayerWaits() {
+    XCTAssertLessThan(IntroDBAppSource.timeoutBeforeMirror, MetadataService.skipSourceDeadline - 2)
+  }
+}
+
+private struct EverySkipSource: SkipTimesAccessProviding {
+  func isEnabled(_ source: MetadataSourceID) -> Bool { true }
+}
+
+/// Answers by host; a host with no reply is out of reach.
+private final class SkipHostStub: URLProtocol {
+  static let replies = Mutex<[String: (Int, String)]>([:])
+  static let asked = Mutex<[URLRequest]>([])
+
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func stopLoading() {}
+
+  override func startLoading() {
+    Self.asked.withLock { $0.append(request) }
+    guard let url = request.url, let host = url.host, let reply = Self.replies.withLock({ $0[host] }) else {
+      client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+      return
+    }
+    let response = HTTPURLResponse(url: url, statusCode: reply.0, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: Data(reply.1.utf8))
+    client?.urlProtocolDidFinishLoading(self)
   }
 }
 

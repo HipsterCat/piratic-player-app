@@ -41,6 +41,10 @@ enum SettingsDetailRoute: Hashable {
   case languageList(PlaybackLanguageList.Kind)
   /// Downloads › the dubs and subtitles a download takes along.
   case downloadLanguages
+  /// About › its pages.
+  case whatsNew
+  case dataSources
+  case licenses
 #if DEBUG
   case streamSurvey
   /// Opens the in-process UI lab (iOS). macOS uses `openWindow` instead.

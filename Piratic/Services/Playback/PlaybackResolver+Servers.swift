@@ -271,6 +271,7 @@ struct ServerPlaybackSource: PlaybackSource {
   var keyPrefix: String { "\(id)-" }
   /// They hold what the viewer downloaded themselves.
   let tier = 1
+  let listsOwnFiles = true
 
   @MainActor var isConnected: Bool { TVSourceStore.shared.servers.contains { $0.kind.rawValue == id } }
   @MainActor func answers() async -> Bool { await MediaServers.shared.answers(id) }

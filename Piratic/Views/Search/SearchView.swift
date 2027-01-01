@@ -8,6 +8,7 @@ import PiraticUI
 import KinoPubBackend
 import PiraticKit
 import KinoPubCards
+import PiraticMetadata
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -232,6 +233,7 @@ struct SearchView: View {
         tabs.search(for: tab)?.update(query: tvSearching ? newValue : "")
       }
       .onChange(of: tab) { _, _ in openTab(text: tvSearching ? searchFieldText : "") }
+      .modifier(OpensLinkedTitle(search: tabs.search(for: tab) ?? .shared, signedIn: !isGuest))
       // Typed text lives for one visit: coming back to the app is the library again —
       // its filters and sort kept, the query gone (recents keep it one press away).
       .onChange(of: scenePhase) { _, phase in
@@ -246,7 +248,7 @@ struct SearchView: View {
         // Type-ahead after a short pause in typing; a new keystroke cancels this task.
         let query = trimmedQuery
         // Without Кинопаб its type-ahead is not there to ask: recents and starters stay.
-        guard !query.isEmpty, !isGuest else { tvAutocomplete = []; return }
+        guard !query.isEmpty, !isGuest, !ServiceCatalog.namesOneTitle(query) else { tvAutocomplete = []; return }
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         let entries = (try? await appContext.contentService.autocomplete(query: query)) ?? []
@@ -817,6 +819,7 @@ struct SearchView: View {
       }
       .task { await cardMenu.refreshFolders() }
       .mediaCardNewFolderAlert(cardMenu)
+      .modifier(OpensLinkedTitle(search: tabs.search(for: tab) ?? .shared, signedIn: true))
       .onChange(of: navigationState.pendingSearch) { _, pending in
         guard let pending else { return }
         navigationState.pendingSearch = nil
@@ -899,8 +902,8 @@ struct SearchView: View {
   /// listing alone: TMDB's results cannot be filtered by kino.pub's genres. TMDB's search
   /// failing for this query also leaves kino.pub's listing.
   private var showsUnifiedResults: Bool {
-    guard tab == .all, catalog.isSearching, filterFieldAnchor == nil, catalog.searchField == nil,
-          !catalog.filter.hasActiveFilters,
+    guard tab == .all, catalog.isSearching, filterFieldAnchor == nil,
+          namesOneTitle || (catalog.searchField == nil && !catalog.filter.hasActiveFilters),
           titleSearch.query == catalog.searchQuery else { return false }
     return !(titleSearch.loadFailed && titleSearch.answeredQuery != titleSearch.query)
   }
@@ -928,7 +931,7 @@ struct SearchView: View {
       if tmdbWaiting || titleSearch.isLoading || catalog.isLoading {
         LoadingIndicatorView()
       } else {
-        ContentUnavailableView.search(text: catalog.searchQuery)
+        SearchFoundNothing(text: catalog.searchQuery)
       }
     } else {
       MediaCardsListView(
@@ -1025,7 +1028,19 @@ struct SearchView: View {
   }
 
   /// The open tab: the picked one while its source is still there.
-  private var tab: SearchTab { tabs.current(signedIn: authState.phase == .signedIn) }
+  /// A link is read by the worker, which Кинопаб's own tab does not ask.
+  private var tab: SearchTab {
+    let tab = tabs.current(signedIn: authState.phase == .signedIn)
+    return tab == .kinopub && namesOneTitle ? .all : tab
+  }
+
+  private var namesOneTitle: Bool {
+#if os(macOS)
+    ServiceCatalog.namesOneTitle(navigationState.macSearchQuery)
+#else
+    ServiceCatalog.namesOneTitle(searchFieldText)
+#endif
+  }
 
   /// A tab was opened: it is asked what the field holds now, unless it already answered that.
   private func openTab(text: String) {
@@ -1792,7 +1807,7 @@ enum SearchHistory {
   static func record(_ query: String) {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     // A test copy shares the viewer's settings: its queries are not theirs.
-    guard trimmed.count >= 2, !BackgroundCopy.isOn else { return }
+    guard trimmed.count >= 2, !BackgroundCopy.isOn, !ServiceCatalog.namesOneTitle(trimmed) else { return }
     var list = recent.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
     list.insert(trimmed, at: 0)
     UserDefaults.standard.set(Array(list.prefix(limit)), forKey: key)

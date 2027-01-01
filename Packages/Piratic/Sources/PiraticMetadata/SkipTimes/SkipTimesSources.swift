@@ -158,19 +158,29 @@ public final class TheIntroDBSource: MetadataSource, Sendable {
 /// `no_outro` when the community confirmed there is none (api.introdb.app/openapi.json,
 /// measured on Breaking Bad S1E2, 2026-11-29). A post-credits scene is something to
 /// watch, not to skip: it is not read.
+///
+/// Кинопаб passes the same answers on at `/api2/introdb/segments` of its API hosts, with no
+/// sign-in (compared on four titles, 2027-01-01): asked only when IntroDB itself does not
+/// answer. «Nothing known» is an answer.
 public final class IntroDBAppSource: MetadataSource, Sendable {
   public let id: MetadataSourceID = .introDBApp
   public var isConfigured: Bool { access.isEnabled(.introDBApp) }
 
   public static let baseURL = URL(string: "https://api.introdb.app/segments")!
+  /// How long IntroDB gets before the mirror is asked: both fit in the time the player waits
+  /// for skip times (`MetadataService.skipSourceDeadline`).
+  static let timeoutBeforeMirror: TimeInterval = 2.5
 
   private let access: SkipTimesAccessProviding
+  /// The API host in use, read anew for each request.
+  private let mirrorHost: (@Sendable () -> URL?)?
   private let session: URLSession
   private let cache: MetadataCache
 
-  public init(access: SkipTimesAccessProviding, session: URLSession = .shared,
-              cache: MetadataCache = MetadataCache()) {
+  public init(access: SkipTimesAccessProviding, mirrorHost: (@Sendable () -> URL?)? = nil,
+              session: URLSession = .shared, cache: MetadataCache = MetadataCache()) {
     self.access = access
+    self.mirrorHost = mirrorHost
     self.session = session
     self.cache = cache
   }
@@ -180,8 +190,19 @@ public final class IntroDBAppSource: MetadataSource, Sendable {
     guard isConfigured else { throw MetadataError.notConfigured }
     guard let url = Self.url(identity: identity, season: season, episode: episode) else { return nil }
     let entry = await cache.deduped(key: "introdbapp/\(url.query ?? "")", ttl: SkipTimes.ttl, serveStale: true,
-                                     staleBudget: SkipTimes.staleBudget) { [session] in
-      await SkipTimes.get(url, session: session)
+                                     staleBudget: SkipTimes.staleBudget) { [session, mirrorHost] in
+      guard let mirrorHost else { return await SkipTimes.get(url, session: session) }
+      if let entry = await SkipTimes.send(URLRequest(url: url, timeoutInterval: Self.timeoutBeforeMirror),
+                                          session: session) { return entry }
+      guard let host = mirrorHost() else { return nil }
+      var request = URLRequest(url: Self.mirrorURL(of: url, host: host), timeoutInterval: 8)
+      request.httpShouldHandleCookies = false
+      // Only IntroDB's own answer about this title: a host without the route sends its 404
+      // page, which says nothing about the episode and must not be kept as «nothing known».
+      guard let entry = await SkipTimes.send(request, session: session), !entry.isNegative,
+            let dto = try? SkipTimes.decoder.decode(IntroDBAppResponseDTO.self, from: entry.payload),
+            dto.imdbId == identity.imdb else { return nil }
+      return entry
     }
     guard let entry, !entry.isNegative,
           let dto = try? SkipTimes.decoder.decode(IntroDBAppResponseDTO.self, from: entry.payload) else { return nil }
@@ -201,6 +222,11 @@ public final class IntroDBAppSource: MetadataSource, Sendable {
     var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
     components?.queryItems = items
     return components?.url
+  }
+
+  static func mirrorURL(of url: URL, host: URL) -> URL {
+    host.appending(path: "api2/introdb/segments")
+      .appending(queryItems: URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
   }
 
   /// Credits whose end lands within 10 s of the stream's end run to the end (SkipDB snaps
@@ -283,6 +309,7 @@ struct IntroDBAppResponseDTO: Decodable {
     let confidence: Double?
     let submissionCount: Int?
   }
+  let imdbId: String?
   let intro: Segment?
   let recap: Segment?
   let outro: Segment?
