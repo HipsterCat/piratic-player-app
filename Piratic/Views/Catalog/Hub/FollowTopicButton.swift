@@ -36,6 +36,10 @@ struct FollowTopicButton: View {
       }
       .labelStyle(.titleAndIcon)
       .lineLimit(1)
+#if os(iOS)
+      .modifier(FollowInk(onTint: isFollowed ? 0 : 1))
+      .animation(.smooth, value: isFollowed)
+#endif
     }
     .fixedSize()
     .modifier(FollowGlassStyle(isProminent: !isFollowed))
@@ -54,14 +58,11 @@ private struct FollowGlassStyle: ViewModifier {
 #if os(iOS)
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.colorSchemeContrast) private var contrast
-  @Environment(\.colorScheme) private var colorScheme
 
   func body(content: Content) -> some View {
     let solid = reduceTransparency || contrast == .increased
-    let onTint: Color = colorScheme == .dark ? .black : .white
     content
       .buttonStyle(.glass(.regular.tint(isProminent ? Color.primary.opacity(solid ? 1 : 0.8) : nil)))
-      .foregroundStyle(isProminent ? onTint : Color.primary)
       .buttonBorderShape(.capsule)
       .controlSize(LibraryFilterMetrics.controlSize)
   }
@@ -71,6 +72,26 @@ private struct FollowGlassStyle: ViewModifier {
   }
 #endif
 }
+
+#if os(iOS)
+/// The label's colour between the page's ink (0) and the one over the filled capsule (1), frame by
+/// frame: a plain `foregroundStyle` under the glass style switched at once, ahead of the fill, and
+/// the checkmark was white on white for a moment.
+private struct FollowInk: ViewModifier, Animatable {
+  var onTint: Double
+  @Environment(\.colorScheme) private var colorScheme
+
+  nonisolated var animatableData: Double {
+    get { onTint }
+    set { onTint = newValue }
+  }
+
+  func body(content: Content) -> some View {
+    let isDark = colorScheme == .dark
+    content.foregroundStyle((isDark ? Color.white : .black).mix(with: isDark ? .black : .white, by: onTint))
+  }
+}
+#endif
 
 /// The bar's menu where all it does is lead elsewhere: an arrow, not «…», which stays for the
 /// menus with something to do in them (Sasha, 2026-12-23).
