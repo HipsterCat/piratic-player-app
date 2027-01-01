@@ -35,6 +35,8 @@ protocol FilterBarDriver: ObservableObject {
   var offersCountryFilter: Bool { get }
   /// Whether the listing can be narrowed by picture quality: only what kino.pub plays has one.
   var offersQualityFilter: Bool { get }
+  /// Whether the listing can be narrowed by when a title was added: kino.pub's own alone.
+  var offersAddedFilter: Bool { get }
   /// Whose scores the listing is narrowed by.
   var ratingFilter: LibraryRatingFilter { get }
 }
@@ -55,6 +57,7 @@ extension FilterBarDriver {
   var filterKinds: [CatalogKind] { CatalogKind.allCases }
   var offersCountryFilter: Bool { true }
   var offersQualityFilter: Bool { true }
+  var offersAddedFilter: Bool { false }
   var ratingFilter: LibraryRatingFilter { .kinopub }
 
   /// The order with its direction: «Дата добавления, сначала новые», not «убыв.» (Sasha,
@@ -69,7 +72,9 @@ extension FilterBarDriver {
   }
 }
 
-extension LibraryCatalog: FilterBarDriver {}
+extension LibraryCatalog: FilterBarDriver {
+  var offersAddedFilter: Bool { true }
+}
 
 /// How much of the filter bar a page shows. `.full` is search and the library —
 /// those listings accept Type / Genre / Country / Years. `.sort` is a collection
@@ -197,6 +202,9 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
         countryMenu
       }
       yearMenu
+      if catalog.offersAddedFilter {
+        addedMenu
+      }
 
       if catalog.filter.hasActiveFilters {
         if iconOnly {
@@ -408,6 +416,23 @@ struct LibraryFiltersBar<Catalog: FilterBarDriver>: View {
         ForEach(years) { range in
           Text(LocalizedStringKey(range.title)).tag(Optional(range))
         }
+      }
+      .pickerStyle(.inline)
+    }
+  }
+
+  private var addedMenu: some View {
+    let picked = catalog.filter.createdWithinDays
+    return glassMenu(
+      label: picked.map { LocalizedStringKey(LibraryFilter.addedTitle(days: $0)) } ?? "Filter_Added",
+      icon: "calendar.badge.plus",
+      isActive: picked != nil
+    ) {
+      Picker("Filter_Added", selection: Binding(
+        get: { picked },
+        set: { days in catalog.update { $0.createdWithinDays = days } }
+      )) {
+        AddedPeriodOptions(picked: picked)
       }
       .pickerStyle(.inline)
     }

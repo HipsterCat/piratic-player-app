@@ -205,16 +205,22 @@ public struct JellyfinClient: Sendable {
     struct Item: Decodable {
       let id: String
       let providerIDs: [String: String]?
-      private enum CodingKeys: String, CodingKey { case id = "Id", providerIDs = "ProviderIds" }
+      let userData: UserData?
+      struct UserData: Decodable {
+        let isFavorite: Bool?
+        private enum CodingKeys: String, CodingKey { case isFavorite = "IsFavorite" }
+      }
+      private enum CodingKeys: String, CodingKey { case id = "Id", providerIDs = "ProviderIds", userData = "UserData" }
     }
     let items: [Item]
     let total: Int?
     private enum CodingKeys: String, CodingKey { case items = "Items", total = "TotalRecordCount" }
   }
 
-  /// The server's own item for a TMDB title, if its library has it. The answer is checked
-  /// against the item's TMDB id: a server that ignores the filter lists anything.
-  public func libraryItemID(tmdbID: Int, isSeries: Bool) async throws -> String? {
+  /// The server's own item for a TMDB title, if its library has it, and whether it is a
+  /// favourite. The answer is checked against the item's TMDB id: a server that ignores the
+  /// filter lists anything.
+  public func libraryItem(tmdbID: Int, isSeries: Bool) async throws -> (id: String, isFavorite: Bool)? {
     guard let userID else { return nil }
     // Some versions ignore `AnyProviderIdEquals` and list the whole library, so the pages
     // are read until the exact id turns up (capped, a huge library is not walked forever).
@@ -228,13 +234,14 @@ public struct JellyfinClient: Sendable {
         URLQueryItem(name: "AnyProviderIdEquals", value: "Tmdb.\(tmdbID)"),
         URLQueryItem(name: "HasTmdbId", value: "true"),
         URLQueryItem(name: "Fields", value: "ProviderIds"),
+        URLQueryItem(name: "EnableUserData", value: "true"),
         URLQueryItem(name: "EnableImages", value: "false"),
         URLQueryItem(name: "StartIndex", value: String(start)),
         URLQueryItem(name: "Limit", value: String(pageSize)),
       ])
       if let match = page.items.first(where: { item in
         item.providerIDs?.first { $0.key.lowercased() == "tmdb" }?.value == String(tmdbID)
-      }) { return match.id }
+      }) { return (match.id, match.userData?.isFavorite ?? false) }
       start += pageSize
       if page.items.count < pageSize || start >= (page.total ?? 0) { return nil }
     }

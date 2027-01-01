@@ -19,6 +19,7 @@ import Foundation
 import Integrations
 import OSLog
 import ProviderJellyfin
+import ProviderPlex
 
 @MainActor
 enum BookmarkSourceMirror {
@@ -53,6 +54,9 @@ enum BookmarkSourceMirror {
       if chains[bookmark.itemID] == task { chains[bookmark.itemID] = nil }
     }
   }
+
+  /// Waits until what was sent for the title has reached the sources.
+  static func settle(_ itemID: Int) async { await chains[itemID]?.value }
 
   // MARK: - Trakt
 
@@ -97,7 +101,7 @@ enum BookmarkSourceMirror {
 
   nonisolated private static func jellyfin(_ title: ExternalTitle, adding: Bool, client: JellyfinClient) async {
     do {
-      guard let item = try await client.libraryItemID(tmdbID: title.tmdbID, isSeries: title.isSeries) else {
+      guard let item = try await client.libraryItem(tmdbID: title.tmdbID, isSeries: title.isSeries)?.id else {
         log.info("jellyfin favourite: \(title.tmdbKey, privacy: .public) not in library")
         return
       }
@@ -110,40 +114,17 @@ enum BookmarkSourceMirror {
 
   // MARK: - Plex
 
-  /// The title's Plex key from its TMDB id (`library/metadata/matches`, as `PlexSource`
-  /// does by IMDb id), then `PUT actions/addToWatchlist` / `removeFromWatchlist`.
   nonisolated private static func plex(_ title: ExternalTitle, adding: Bool, token: String) async {
-    var matches = URLComponents(string: "https://metadata.provider.plex.tv/library/metadata/matches")!
-    matches.queryItems = [URLQueryItem(name: "type", value: title.isSeries ? "2" : "1"),
-                          URLQueryItem(name: "guid", value: "tmdb://\(title.tmdbID)")]
-    guard let answer = try? await URLSession.shared.data(for: plexRequest(matches.url!, method: "GET", token: token)),
-          let key = ratingKey(in: answer.0) else {
-      log.info("plex watchlist: no match for \(title.tmdbKey, privacy: .public)")
-      return
+    let watchlist = PlexServerClient.Watchlist(accountToken: token)
+    do {
+      guard let key = try await watchlist.key(tmdbID: title.tmdbID, isSeries: title.isSeries) else {
+        log.info("plex watchlist: no match for \(title.tmdbKey, privacy: .public)")
+        return
+      }
+      try await watchlist.set(key, adding)
+      log.info("plex watchlist \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public)")
+    } catch {
+      log.info("plex watchlist failed \(title.tmdbKey, privacy: .public): \(error.localizedDescription, privacy: .public)")
     }
-    var action = URLComponents(string: "https://discover.provider.plex.tv/actions/\(adding ? "addToWatchlist" : "removeFromWatchlist")")!
-    action.queryItems = [URLQueryItem(name: "ratingKey", value: key)]
-    let status = (try? await URLSession.shared.data(for: plexRequest(action.url!, method: "PUT", token: token)))
-      .flatMap { ($0.1 as? HTTPURLResponse)?.statusCode } ?? 0
-    log.info("plex watchlist \(adding ? "add" : "remove", privacy: .public) \(title.tmdbKey, privacy: .public) status=\(status)")
-  }
-
-  nonisolated private static func plexRequest(_ url: URL, method: String, token: String) -> URLRequest {
-    var request = URLRequest(url: url)
-    request.httpMethod = method
-    request.setValue("application/json", forHTTPHeaderField: "Accept")
-    request.setValue("Piratic", forHTTPHeaderField: "X-Plex-Product")
-    request.setValue(PlexAccount.clientIdentifier, forHTTPHeaderField: "X-Plex-Client-Identifier")
-    request.setValue(token, forHTTPHeaderField: "X-Plex-Token")
-    return request
-  }
-
-  /// `MediaContainer.Metadata[0].ratingKey` of a matches answer.
-  nonisolated static func ratingKey(in data: Data) -> String? {
-    guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let container = root["MediaContainer"] as? [String: Any],
-          let first = (container["Metadata"] as? [[String: Any]])?.first,
-          let key = first["ratingKey"] as? String, !key.isEmpty else { return nil }
-    return key
   }
 }

@@ -152,6 +152,26 @@ public enum CatalogPeriod: String, CaseIterable, Identifiable, Hashable, Sendabl
   }
 }
 
+/// How long ago a title came to kino.pub, as the filter offers it (`LibraryFilter.createdWithinDays`).
+/// The windows of kino.pub's own apps.
+public enum AddedPeriod: Int, CaseIterable, Identifiable, Hashable, Sendable {
+  case week = 7
+  case month = 30
+  case quarter = 90
+
+  public var id: Self { self }
+  public var days: Int { rawValue }
+
+  /// Localization key.
+  public var titleKey: String {
+    switch self {
+    case .week: return "Added_Week"
+    case .month: return "Added_Month"
+    case .quarter: return "Added_Quarter"
+    }
+  }
+}
+
 /// Everything the library listing filters on. `nil` means "any".
 ///
 /// Rating / quality / AC3 facets are applied **client-side**. The mobile `/v1/items`
@@ -365,6 +385,7 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
     if years != nil || yearFrom != nil || yearTo != nil { count += 1 }
     if period != nil { count += 1 }
     if finishedOnly { count += 1 }
+    if createdWithinDays != nil { count += 1 }
     if kinopoiskMin != nil || kinopoiskMax != nil || imdbMin != nil || imdbMax != nil
       || tmdbMin != nil || tmdbMax != nil { count += 1 }
     if minimumQuality != nil || wantHD || want4K || withoutHD { count += 1 }
@@ -453,6 +474,7 @@ extension LibraryFilter {
     public var imdbMin: Double?
     public var imdbMax: Double?
     public var minimumQuality: Int?
+    public var createdWithinDays: Int?
     public var sort: String?
     public var sortDescending: Bool?
 
@@ -472,6 +494,7 @@ extension LibraryFilter {
     saved.imdbMin = imdbMin
     saved.imdbMax = imdbMax
     saved.minimumQuality = minimumQuality?.rawValue
+    saved.createdWithinDays = createdWithinDays
     saved.sort = sort.rawValue
     saved.sortDescending = sortDescending
     return saved
@@ -491,6 +514,7 @@ extension LibraryFilter {
     imdbMin = saved.imdbMin
     imdbMax = saved.imdbMax
     minimumQuality = saved.minimumQuality.flatMap(VideoQuality.init(rawValue:))
+    createdWithinDays = saved.createdWithinDays
   }
 
   /// What a typed search sends: the type (kinds) only — kino.pub's site offers nothing
