@@ -579,7 +579,7 @@ struct PiraticApp: App {
       .modifier(SettingsCategoryLaunchHost())
 #endif
       // `-PIRATICPushCycle history|unfinished|downloads|plex|…` (with `-PIRATICInitialTab library`):
-      // pushes that page onto Library and pops it, three times, so a screen recording
+      // pushes that page onto Library (Home with no tab named) and pops it, three times, so a screen recording
       // shows the push and pop transitions without a finger on the simulator.
       .task {
         let pages: [String: Route] = ["history": .history, "unfinished": .unfinished,
@@ -587,14 +587,17 @@ struct PiraticApp: App {
                                       "jellyfin": .savedTitles(.jellyfin), "watchlist": .watchlist,
                                       "continue": .continueWatching, "bookmarks": .localBookmarks,
                                       "collections": .collections,
+                                      "service": .homePlace(.streaming(StreamingService.all[5])),
+                                      "section": .homePlace(.section(.onAir)),
                                       "shelf": .filteredShelf(LibraryFilter(), title: "Shelf")]
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICPushCycle"),
               let route = pages[raw] else { return }
         for _ in 0..<3 {
           try? await Task.sleep(for: .seconds(2.5))
-          navigation.libraryRoutes = [route]
+          let isHome = navigation.selectedTab == .home
+          if isHome { navigation.mainRoutes = [route] } else { navigation.libraryRoutes = [route] }
           try? await Task.sleep(for: .seconds(2.5))
-          navigation.libraryRoutes = []
+          if isHome { navigation.mainRoutes = [] } else { navigation.libraryRoutes = [] }
         }
       }
 #if !os(tvOS)
