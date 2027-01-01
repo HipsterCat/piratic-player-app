@@ -22,56 +22,79 @@ struct ContinueWidgetView: View {
         ContinueFull(title: entry.titles[0], picture: entry.titles[0].picture.flatMap { entry.pictures[$0] })
           .widgetURL(entry.titles[0].link)
       } else {
-        grid.padding(14)
+        rows.padding(14)
       }
     }
     .containerBackground(.background, for: .widget)
   }
 
-  private var grid: some View {
-    Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+  private var rows: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if family != .systemMedium { Text("Widget_Continue").font(.headline) }
       ForEach(Array(stride(from: 0, to: family.continueCount, by: 2)), id: \.self) { row in
-        GridRow(alignment: .top) {
+        if family != .systemMedium { Spacer(minLength: 8) }
+        HStack(alignment: .top, spacing: 12) {
           ForEach(row..<row + 2, id: \.self) { index in
-            if entry.titles.indices.contains(index) {
-              let title = entry.titles[index]
-              Link(destination: title.link) {
-                ContinueTile(title: title, picture: title.picture.flatMap { entry.pictures[$0] })
-              }
-            } else {
-              Color.clear
-            }
+            tile(at: index).frame(maxWidth: .infinity, alignment: .top)
           }
         }
       }
     }
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  @ViewBuilder
+  private func tile(at index: Int) -> some View {
+    if entry.titles.indices.contains(index) {
+      let title = entry.titles[index]
+      Link(destination: title.link) {
+        ContinueTile(title: title, picture: title.picture.flatMap { entry.pictures[$0] })
+      }
+    } else if let first = entry.titles.first {
+      // An empty place keeps the size of a full one.
+      ContinueTile(title: first, picture: nil).hidden()
+    }
   }
 }
 
-/// The small widget: the cover edge to edge, the words over its foot.
+/// The small widget: the whole cover across the top, its lettered name uncut, the words under it.
 private struct ContinueFull: View {
   let title: WidgetFeed.Title
   let picture: Data?
 
   var body: some View {
-    WidgetCover(picture: picture, name: nil)
-      .overlay(alignment: .bottom) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title.title).font(.subheadline.weight(.semibold)).lineLimit(title.detail == nil ? 2 : 1)
-          if let detail = title.detail {
-            Text(detail).font(.caption).opacity(0.8).lineLimit(1)
-          }
-          if let progress = title.progress { WidgetProgress(value: progress).padding(.top, 4) }
+    VStack(alignment: .leading, spacing: 0) {
+      ContinueCover(title: title, picture: picture, inset: 10)
+      VStack(alignment: .leading, spacing: 1) {
+        Text(title.title).font(.footnote.weight(.semibold)).lineLimit(title.detail == nil ? 2 : 1)
+        if let detail = title.detail {
+          Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .padding(.top, 28)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
       }
-      .foregroundStyle(.white)
-      .environment(\.colorScheme, .dark)
-      .accessibilityElement(children: .combine)
+      .padding(.horizontal, 14)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+/// A wide cover with the bar at its foot.
+private struct ContinueCover: View {
+  let title: WidgetFeed.Title
+  let picture: Data?
+  let inset: CGFloat
+
+  var body: some View {
+    WidgetCover(picture: picture, name: nil)
+      .aspectRatio(16 / 9, contentMode: .fit)
+      .overlay(alignment: .bottom) {
+        if let progress = title.progress {
+          WidgetProgress(value: progress)
+            .padding(inset)
+            .padding(.top, 12)
+            .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
+        }
+      }
   }
 }
 
@@ -81,16 +104,7 @@ private struct ContinueTile: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
-      WidgetCover(picture: picture, name: nil)
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .overlay(alignment: .bottom) {
-          if let progress = title.progress {
-            WidgetProgress(value: progress)
-              .padding(6)
-              .padding(.top, 12)
-              .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
-          }
-        }
+      ContinueCover(title: title, picture: picture, inset: 6)
         .clipShape(.rect(cornerRadius: 10))
         .padding(.bottom, 4)
       Text(title.title).font(.footnote.weight(.semibold)).lineLimit(1)

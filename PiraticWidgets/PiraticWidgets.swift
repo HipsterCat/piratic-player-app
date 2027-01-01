@@ -94,7 +94,9 @@ struct ContinueProvider: TimelineProvider {
     var titles = WidgetFeed.load()?.continueWatching ?? []
     if titles.isEmpty, isPreview { titles = WidgetFeed.sample.continueWatching }
     titles = Array(titles.prefix(family.continueCount))
-    let pictures = await WidgetPictures.load(titles.compactMap(\.picture), pixels: family == .systemSmall ? 900 : 560)
+    // About what a tile covers at 3x. The system draws nothing at all for a picture larger than
+    // it allows the widget: 900 px left the small one blank on an iPad (2027-01-01).
+    let pictures = await WidgetPictures.load(titles.compactMap(\.picture), pixels: 560)
     return ContinueEntry(date: .now, titles: titles, pictures: pictures)
   }
 }
