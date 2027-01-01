@@ -193,6 +193,42 @@ enum AutoContinueDownloads {
     }
   }
 
+  /// When the next series' hour of quiet ends; nil when none is waiting.
+  static func nextDue(now: Date = Date(), defaults: UserDefaults = .standard) -> Date? {
+    guard let data = defaults.data(forKey: seenKey),
+          let seen = try? JSONDecoder().decode([String: Seen].self, from: data) else { return nil }
+    return seen.values.filter { !$0.isQuiet }.map { $0.since.addingTimeInterval(cooldown) }.filter { $0 > now }.min()
+  }
+
+  /// When it is worth looking again: a series' hour ends, or a look that had to wait (another
+  /// device playing, no Wi‑Fi) is tried once more.
+  static func nextRun(now: Date = Date()) -> Date? {
+    guard isOn, FeatureFlags.downloadsEnabled, !DownloadsReadOnly.isOn else { return nil }
+    return [nextDue(now: now), postponed].compactMap { $0 }.min()
+  }
+
+  /// A look that had to wait.
+  private static var postponed: Date?
+  private static var timer: Task<Void, Never>?
+
+  /// The app need not be opened again for a series whose hour has passed while it runs.
+  private static func scheduleNextRun() {
+    timer?.cancel()
+    timer = nil
+    guard let next = nextRun() else { return }
+    timer = Task { @MainActor in
+      try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow + 1)))
+      guard !Task.isCancelled else { return }
+      run()
+    }
+  }
+
+  /// From the system's background refresh: returns once what is due has been handed to the
+  /// download session, or the app would be suspended halfway.
+  static func runInBackground() async {
+    await run()?.value
+  }
+
   private static var lastRun: Date = .distantPast
   private static var running = false
   private static var observer: NSObjectProtocol?
@@ -234,27 +270,41 @@ enum AutoContinueDownloads {
   /// Looks at Continue Watching and downloads what is missing of the series that are `due`.
   /// At most every ten minutes unless `force`; never on a network Wi‑Fi only rules out, nor
   /// while Kinopub plays on another device.
-  static func run(force: Bool = false) {
-    guard isOn, FeatureFlags.downloadsEnabled, !DownloadsReadOnly.isOn else { return }
+  @discardableResult
+  static func run(force: Bool = false) -> Task<Void, Never>? {
+    guard isOn, FeatureFlags.downloadsEnabled, !DownloadsReadOnly.isOn else { return nil }
     // Before every other rule: a change that goes unseen would not start the hour over.
     let places = due(AppContext.shared.contentStore.cards(.continueWatching).compactMap { card in
       guard let season = card.season, let video = card.video else { return nil }
       return Place(id: card.itemID, season: season, episode: video, progress: card.progress ?? 0)
     }, atOnce: force)
-    guard !places.isEmpty, !running else { return }
-    guard force || (Date().timeIntervalSince(lastRun) > 600 && PlayingDevices.shared.elsewhere == nil) else { return }
+    postponed = nil
+    defer { scheduleNextRun() }
+    guard !places.isEmpty, !running else { return nil }
+    guard force || PlayingDevices.shared.elsewhere == nil else {
+      postponed = Date().addingTimeInterval(600)
+      return nil
+    }
+    let since = Date().timeIntervalSince(lastRun)
+    guard force || since > 600 else {
+      postponed = Date().addingTimeInterval(601 - since)
+      return nil
+    }
     lastRun = Date()
     running = true
-    Task { @MainActor in
+    return Task { @MainActor in
       defer { running = false }
       guard await AutoDownloads.networkAllows() else {
         Logger.app.info("[AUTO DL] Continue Watching waits: network not allowed")
+        postponed = Date().addingTimeInterval(30 * 60)
+        scheduleNextRun()
         return
       }
       var started: [String] = []
       for place in places {
-        // Switched off meanwhile: nothing more starts (what has started keeps going).
-        guard isOn else { break }
+        // Switched off, or out of background time: nothing more starts (what has started
+        // keeps going).
+        guard isOn, !Task.isCancelled else { break }
         if let title = await download(mediaId: place.id, from: place.season, episode: place.episode) {
           started.append(title)
         }
@@ -1008,6 +1058,13 @@ enum DownloadLanguages {
   static let audioKey = "downloads.audioLanguages"
   static let subtitlesKey = "downloads.subtitleLanguages"
   static let allSubtitlesKey = "downloads.allSubtitles"
+  static let onlyBestKey = "downloads.onlyBestTrack"
+
+  /// One dub and its subtitles, as the player would pick them (Sasha, 2027-01-01: «достаточно
+  /// одной наилучшей»); off takes all in the languages below.
+  static var onlyBest: Bool {
+    UserDefaults.standard.object(forKey: onlyBestKey) as? Bool ?? true
+  }
 
   static var allSubtitles: Bool {
     UserDefaults.standard.object(forKey: allSubtitlesKey) as? Bool ?? true

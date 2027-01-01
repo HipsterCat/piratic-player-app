@@ -204,6 +204,8 @@ final class NavigationState {
   /// The window's one Back / Forward history, across places and Search
   /// (`MacNavigationHistory`).
   let macHistory = MacNavigationHistory()
+  /// ⌘K over this window.
+  let macCommandPalette = MacCommandPalette()
 #endif
 
 #if DEBUG
