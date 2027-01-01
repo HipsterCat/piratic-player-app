@@ -3489,9 +3489,11 @@ struct MediaItemHeroView: View {
     VStack(alignment: columnAlignment, spacing: Self.contentSpacing) {
       if keepsLineRoom {
         if !statusClosesCaption { statusLine }
-        ZStack(alignment: .topLeading) {
-          phoneLineSlot(lines: 1, font: heroMetadataFont)
-          factsLine
+        if !statusTakesFactsRoom {
+          ZStack(alignment: .topLeading) {
+            phoneLineSlot(lines: 1, font: heroMetadataFont)
+            factsLine
+          }
         }
       } else {
         statusLine
@@ -4087,9 +4089,17 @@ struct MediaItemHeroView: View {
     TitleStatus.resolve(mediaItem, externalMetadata, awaitedEpisodeAirDate: awaitedEpisodeAirDate)
   }
 
-  /// The status capsule over the facts — the series', so none over an episode's hero.
+  /// The status capsule over the facts. The series' own says nothing over an episode's hero;
+  /// there it marks the season's last episode, over «2 сезон, 10 серия: …» (Sasha, 2027-01-01).
   private var heroStatus: TitleStatus? {
-    isEpisodeHero ? nil : titleStatus
+    guard isEpisodeHero else { return titleStatus }
+    return primaryEpisodeSchedule?.isSeasonFinale == true ? .seasonFinale : nil
+  }
+
+  /// The finale's badge stands on the episode's own line: the facts line between them is
+  /// empty over an episode, and the room kept for it read as a hole.
+  private var statusTakesFactsRoom: Bool {
+    !statusClosesCaption && heroStatus == .seasonFinale && playbackLineCarriesAge
   }
 
   /// The hero speaks of one episode — the one Play opens — the way the Apple TV app's

@@ -57,7 +57,8 @@ narrower (2026-11-09). A phone has none.
 in front of it (`MediaPresentationProfile.kindGenreIDs`: Концерт, Стендап, ТВ-шоу, Развлекательные).
 A series airing says «с 2006» / «2006–»; its status follows the season count whatever it is, TMDB's
 first (kino.pub's «finished» is not trusted). The status capsule sits above the line for now
-(Diagnostics «Status badge inside the facts line» puts it back in it).
+(Diagnostics «Status badge inside the facts line» puts it back in it). When the hero speaks of one episode (Mac, iPad, Apple TV), the series' statuses
+are silent and the capsule says «Финал сезона» over the season's last episode (Sasha, 2027-01-01).
 
 **prd — Author.** kino.pub files a series' creators in the same `director` field.
 
