@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["mac"],
+  "ru": ["Галочки в боковом меню больше не выглядят отключёнными"],
+  "en": ["Checkboxes in the sidebar no longer look disabled"]
+}

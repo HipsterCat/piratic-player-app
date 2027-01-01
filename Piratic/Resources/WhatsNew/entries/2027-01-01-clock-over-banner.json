@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["В светлой теме часы и значки вверху экрана снова видны поверх тёмного баннера"],
+  "en": ["With the Light theme, the clock and status icons can be seen over the dark banner again"]
+}

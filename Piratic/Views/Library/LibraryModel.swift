@@ -356,6 +356,11 @@ final class LibraryModel: ObservableObject {
         try await actionsService.renameBookmarkFolder(id: folder.id, title: title)
         store.invalidate(family: .bookmarks)
         await refreshFolders()
+        // Кинопаб documents no rename and its own apps have none: a success answer alone
+        // proves nothing, the folder read back does.
+        if !foldersFailed, self.folder(with: folder.id)?.title == folder.title {
+          errorHandler.setMessage("Bookmark_RenameFailed".localized)
+        }
       } catch {
         errorHandler.setError(error)
       }

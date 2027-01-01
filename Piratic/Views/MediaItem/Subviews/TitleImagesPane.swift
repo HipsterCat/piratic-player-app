@@ -131,7 +131,8 @@ struct TitleImagesPane: View {
       }
     case .loaded:
       VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
-        TitleImageFlow(kind: kind) {
+        // Every place has a heading; the words under a picture may take two lines.
+        TitleImageFlow(kind: kind, alignment: .top) {
           ForEach(TitleImageSlot.slots(of: kind)) { slot in
             TitleImageSlotTile(model: model, slot: slot) { model.askLink(for: slot) }
           }
@@ -298,6 +299,7 @@ private struct TitleImageSlotTile: View {
 /// heading, and the tiles of its row stand on one line under it.
 private struct TitleImageFlow<Tiles: View>: View {
   let kind: WorkerImageAdminKind
+  var alignment: Alignment = .bottom
   @ViewBuilder let tiles: () -> Tiles
 
   var body: some View {
@@ -306,7 +308,7 @@ private struct TitleImageFlow<Tiles: View>: View {
         .adaptive(minimum: TitleImagePickerMetrics.minTileWidth(kind),
                   maximum: TitleImagePickerMetrics.maxTileWidth(kind)),
         spacing: TitleImagePickerMetrics.gridSpacing,
-        alignment: .bottom
+        alignment: alignment
       )],
       alignment: .leading,
       spacing: TitleImagePickerMetrics.gridSpacing,

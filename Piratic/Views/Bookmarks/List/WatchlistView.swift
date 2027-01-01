@@ -106,10 +106,7 @@ struct WatchlistView: View {
             SettingsGearToolbarItem(label: "Settings".localized) { showsSettings = true }
           }
         }
-        .sheet(isPresented: $showsSettings) {
-          settings
-            .environment(\.isSettingsSheet, true)
-        }
+        .settingsSheet(isPresented: $showsSettings) { settings }
 #endif
   }
 

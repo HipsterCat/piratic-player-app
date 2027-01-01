@@ -47,6 +47,20 @@ public enum ImageHost {
     return components.url
   }
 
+  public static let youTubeStillHost = "i.ytimg.com"
+
+  /// YouTube's still through us: `i.ytimg.com/vi/{id}/{file}.jpg` as the worker's
+  /// `/img/youtube/{id}/{file}.jpg` on the image host. Asked only when YouTube's own host goes
+  /// silent (Sasha's Mac, 2027-01-01). Nil for any other address, or with no worker configured.
+  public static func youTubeStill(_ url: URL) -> URL? { youTubeStill(url, base: base, worker: worker) }
+
+  static func youTubeStill(_ url: URL, base: URL?, worker: URL?) -> URL? {
+    guard let host = base ?? worker, url.host?.lowercased() == youTubeStillHost, url.path.hasPrefix("/vi/"),
+          var components = URLComponents(url: host, resolvingAgainstBaseURL: false) else { return nil }
+    components.path = "/img/youtube/" + url.path.dropFirst("/vi/".count)
+    return components.url
+  }
+
   /// `proxyBase` (the worker) for a picture URL, or the image host when one is configured.
   public static func pictures(from proxyBase: URL?) -> URL? {
     guard proxyBase != nil else { return nil }

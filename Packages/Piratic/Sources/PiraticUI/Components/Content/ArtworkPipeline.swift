@@ -1195,15 +1195,20 @@ extension MediaCardContextPreviewSpec {
 final class ArtworkDataLoader: DataLoading, Sendable {
   private static let mirrorAttemptTimeout: TimeInterval = 4
   private let inner: DataLoader
-  /// The worker's own address for a picture on the image host (`ImageHost.direct`).
+  /// The other address of a picture: the worker's own for one on the image host
+  /// (`ImageHost.direct`), ours for a YouTube still (`ImageHost.youTubeStill`).
   private let direct: @Sendable (URL) -> URL?
   private let imageHost: ImageHostHealth
+  /// YouTube's picture host apart: its silence says nothing about ours.
+  private let youTubeHost = ImageHostHealth()
   private let connections: ArtworkConnections
 
   /// Our address for one of TMDB's own pictures (`ImageHost.ours`).
   private let ours: @Sendable (URL) -> URL?
 
-  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = { ImageHost.direct($0) },
+  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = {
+         ImageHost.direct($0) ?? ImageHost.youTubeStill($0)
+       },
        ours: @escaping @Sendable (URL) -> URL? = { ImageHost.ours($0) },
        health: ImageHostHealth = ImageHostHealth()) {
     self.imageHost = health
@@ -1291,7 +1296,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   }
 
   /// A picture on the image host is also asked from the worker itself when that host goes
-  /// silent (`ImageHost`). Any other is asked once more where it is, which then goes over a
+  /// silent, a YouTube still from us (`ImageHost`). Any other is asked once more where it is, which then goes over a
   /// new connection (`ArtworkConnections`).
   private func load(
     _ request: URLRequest,
@@ -1302,6 +1307,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
       return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
     }
     let direct = self.direct(url)
+    let imageHost = url.host() == ImageHost.youTubeStillHost ? youTubeHost : self.imageHost
     return MirrorLoad(task: Task {
       let order = direct.map { imageHost.isStalled() ? [$0, url] : [url, $0] } ?? [url, url]
       var imageHostFailed = false

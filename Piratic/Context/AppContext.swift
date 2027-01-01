@@ -311,7 +311,7 @@ struct AppContext: AppContextProtocol {
       // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only ones.
       SkipDBSource(access: SkipTimesMetadataAccess()),
       TheIntroDBSource(access: SkipTimesMetadataAccess()),
-      IntroDBAppSource(access: SkipTimesMetadataAccess()),
+      IntroDBAppSource(access: SkipTimesMetadataAccess(), mirrorHost: { AppContext.apiHosts.current.url }),
       // AniSkip through the worker's KV copy, AniSkip itself when the worker cannot answer.
       AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons, worker: metadataConfig),
       AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),

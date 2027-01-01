@@ -8,7 +8,7 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
 
 - Mac: Главная, Библиотека (Подписки, Недосмотрено, the bookmark folders, Загружено,
   История), Каталог (Сериалы, Фильмы, ТВ first; «Весь каталог» is off from the start), Сервисы. No «Коллекции»
-  section: «New Folder» is in Библиотека's header (Sasha, 2026-12-26). Rows carry the service's own mark.
+  section, and no «New Folder» in Библиотека's header: it is in a title's bookmark menu (Sasha, 2027-01-01). Rows carry the service's own mark.
 - iPad with one bookmark folder: «Закладки» is that folder under its name, and «Коллекции» does not repeat it.
 - iPad's sidebar draws a line in place of each group's name: Поиск, Главная, Подписки, Закладки; Сериалы,
   Фильмы, ТВ (and Весь каталог, Подборки when ticked); the services; the genres; Недосмотрено, Загружено,
@@ -17,7 +17,7 @@ and its page shows that service's shelves only (Sasha, 2026-12-25). Code: `Servi
   (Sasha, 2026-12-25).
 - Mac's sidebar has Edit / Done in a section's header under the pointer: every row of the section gets a
   tick, those that cannot be hidden (the bookmarks) a dimmed one, so they all move aside alike (Sasha, 2026-12-26,
-  2026-12-30). Settings › Боковое меню has the same ticks. The services are dragged into order right in the
+  2026-12-30). Ticks are in the viewer's system accent, not the app's monochrome tint (Sasha, 2027-01-01). Settings › Боковое меню has the same ticks. The services are dragged into order right in the
   sidebar, in Edit or out of it.
 - On iPad which services show and in what order is set in the sidebar's own Edit: a tick and a drag. iPhone has no sidebar, so Settings ›
   Tabs has the list and the «Главная ⌄» menu shows the ticked ones; Apple TV has it in Settings
