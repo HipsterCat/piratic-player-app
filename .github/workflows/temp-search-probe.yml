@@ -16,18 +16,24 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Probe
+      - name: Walk
         run: |
-          if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; fi
+          if [ "${{ matrix.runner }}" = xcode-27 ]; then sudo xcode-select -s /Applications/Xcode_27.3.app; else .github/scripts/select-xcode-26.sh; fi
           mkdir -p /tmp/probe-out; sw_vers | tee /tmp/probe-out/log.txt
-          swiftc -O tools/search-probe/probe.swift -o /tmp/probe 2>&1 | tee -a /tmp/probe-out/log.txt
-          for v in late layout2 active resizewin tick settext settextwatch unfocus sidebar; do
-            /tmp/probe $v /tmp/probe-out 2>&1 | tee -a /tmp/probe-out/log.txt || true
-          done
+          swiftc -O tools/search-probe/post.swift -o /tmp/post && swiftc -O tools/search-probe/win.swift -o /tmp/win && /tmp/post check
+          xcodebuild -downloadComponent MetalToolchain || true
+          if xcodebuild -scheme Piratic -destination "platform=macOS,arch=$(uname -m)" -derivedDataPath /tmp/dd -clonedSourcePackagesDirPath /tmp/spm -skipMacroValidation CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build > /tmp/build.log 2>&1; then
+            cp -cR /tmp/dd/Build/Products/Debug/Piratic.app /tmp/P.app; codesign --force --deep --sign - /tmp/P.app 2>&1 | tail -1
+            security create-keychain -p walk /tmp/w.keychain-db; security set-keychain-settings /tmp/w.keychain-db
+            security unlock-keychain -p walk /tmp/w.keychain-db; security list-keychains -d user -s /tmp/w.keychain-db; security default-keychain -d user -s /tmp/w.keychain-db
+            tools/search-probe/walk.sh
+          else
+            grep -E "error:" /tmp/build.log | sort -u | head -20 | tee /tmp/probe-out/build-errors.txt
+          fi
       - name: Keep
         if: always()
         run: |
           export GIT_INDEX_FILE="$RUNNER_TEMP/p.index"
           git --work-tree=/tmp/probe-out add -Af /tmp/probe-out
-          c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree "$(git write-tree)" -m "Probe $GITHUB_RUN_ID")
-          git push -f origin "$c:refs/walk-logs/probe-s7smj9-${{ matrix.runner }}"
+          c=$(git -c user.name=CI -c user.email=ci@users.noreply.github.com commit-tree "$(git write-tree)" -m "Walk $GITHUB_RUN_ID")
+          git push -f origin "$c:refs/walk-logs/walk-s7smj9-${{ matrix.runner }}"
