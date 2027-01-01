@@ -803,8 +803,10 @@ enum NewEpisodesBackgroundRefresh {
 #if os(iOS) || os(visionOS)
     let request = BGAppRefreshTaskRequest(identifier: identifier)
     let interval = Soap4meAccount.shared.session?.syncFollows == true ? LocalFollowCheck.interval : minimumInterval
-    // Automatic Downloads may have a series whose hour of quiet ends sooner.
-    let next = AutoContinueDownloads.nextRun().map { max(60, $0.timeIntervalSinceNow) } ?? interval
+    // Automatic Downloads may have a series whose hour of quiet ends sooner, and a download
+    // that broke off its next attempt.
+    let next = [AutoContinueDownloads.nextRun(), AppContext.shared.hlsDownloadManager.nextRetry]
+      .compactMap { $0 }.min().map { max(60, $0.timeIntervalSinceNow) } ?? interval
     request.earliestBeginDate = Date(timeIntervalSinceNow: min(interval, next))
     do {
       try BGTaskScheduler.shared.submit(request)
@@ -819,8 +821,10 @@ enum NewEpisodesBackgroundRefresh {
   /// fetched until the app was opened (Sasha, 2027-01-01).
   static func refresh() async {
     async let downloads: Void = AutoContinueDownloads.runInBackground()
+    async let retries: Void = AppContext.shared.hlsDownloadManager.launchDue()
     await checkFollowed()
     await downloads
+    await retries
   }
 
   /// The followed list, fetched fresh — its observers post what is new.

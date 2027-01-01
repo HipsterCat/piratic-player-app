@@ -265,8 +265,6 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// From this many refusals in a row on, only the video and its best dub are asked for: a
   /// playlist per track goes out at once, and no session setting spreads them (probe, 2027-01-01).
   private let narrowFrom = 4
-  /// Tasks handed to the system to begin later (`release`), by key.
-  private var heldUntil: [String: Date] = [:]
   /// True once the downloads of the last run are listed: until then an empty list does not
   /// mean there are none.
   @Published public private(set) var isRestored = false
@@ -288,8 +286,6 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     var retryAt: Date?
     /// The rung asked for: a package goes on at the one it began with.
     var bitrate: Int?
-    /// Handed to the system to begin then (`release`).
-    var beginsAt: Date?
     /// Must not use cellular. Nil in entries from before it was kept: treated as Wi‑Fi only.
     var isWiFiOnly: Bool?
   }
@@ -324,11 +320,10 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     if items.count != before { writePending(items) }
   }
 
-  private func updatePendingPaused(key: String, paused: Bool, beginsAt: Date? = nil) {
+  private func updatePendingPaused(key: String, paused: Bool) {
     var items = readPending()
     guard let idx = items.firstIndex(where: { $0.key == key }) else { return }
     items[idx].isPaused = paused
-    if let beginsAt { items[idx].beginsAt = beginsAt }
     writePending(items)
   }
 
@@ -457,7 +452,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// `narrow` only the best dub, so a heavily rate-limited title can still complete.
   @discardableResult
   private func launch(meta: DownloadMeta, hlsURL: URL, retryCount: Int,
-                      after delay: TimeInterval = 0, startPaused: Bool = false,
+                      startPaused: Bool = false,
                       reportsFailure: Bool = true, narrow: Bool = false,
                       package: String? = nil) async -> Bool {
     let key = HLSDownloadKey.make(for: meta)
@@ -547,11 +542,6 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
     let startPaused = startPaused || activeDownloads.first(where: { $0.id == key })?.isPaused == true
     task.taskDescription = key
-    // A retry after 429 waits in the session, not in the app: a `Task.sleep` here never
-    // woke up once the app was suspended in the background, and the download stalled.
-    let retryAt = delay > 0 ? Date().addingTimeInterval(delay) : nil
-    if let retryAt { task.earliestBeginDate = retryAt }
-    heldUntil[key] = nil
     tasks[key] = task
     var context = TaskContext(meta: meta, hlsURL: hlsURL, retryCount: retryCount)
     context.totalSelections = max(1, mediaSelections.count)
@@ -565,19 +555,19 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     let kept = meta.source.map { "\(DownloadMeta.sourceScheme)://\($0.id)" } ?? hlsURL.absoluteString
     savePending(PendingHLSDownload(key: key, meta: meta, hlsURLString: kept,
                                    retryCount: retryCount, partialRelativePath: package,
-                                   isPaused: startPaused, retryAt: retryAt,
+                                   isPaused: startPaused,
                                    bitrate: options[AVAssetDownloadTaskMinimumRequiredMediaBitrateKey] as? Int,
                                    isWiFiOnly: wifiOnlyKeys.contains(key)))
     interrupted.removeAll { $0.id == key }
     if let idx = activeDownloads.firstIndex(where: { $0.id == key }) {
       if package == nil { activeDownloads[idx].progress = 0 }   // the row stays across retries
-      activeDownloads[idx].isWaitingToRetry = delay > 0
-      activeDownloads[idx].retryAt = retryAt
+      activeDownloads[idx].isWaitingToRetry = false
+      activeDownloads[idx].retryAt = nil
+      activeDownloads[idx].isRateLimited = false
       activeDownloads[idx].isPaused = startPaused
     } else {
       activeDownloads.append(HLSActiveDownload(id: key, meta: meta, progress: 0,
-                                               isPaused: startPaused, isWaitingToRetry: delay > 0,
-                                               retryAt: retryAt))
+                                               isPaused: startPaused))
     }
     // A created task is suspended until resumed: a queued download (one at a time) waits so.
     if !startPaused { task.resume() }
@@ -609,7 +599,6 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       task.taskDescription = nil
       task.cancel()
     }
-    heldUntil[key] = nil
     activeDownloads.removeAll { $0.id == key }
     if let entry = readPending().first(where: { $0.key == key }) { deletePartial(entry) }
     removePending(key: key)
@@ -629,9 +618,10 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
   /// Keeps the row and its record through the wait, and starts the next attempt.
   ///
-  /// The links are asked for and the task made right away, to begin at `until` in the
-  /// download session: that goes on with the app suspended. Only when Кинопаб gives no
-  /// playlist now does the app itself wait, here or after the next launch (`restorePendingDownloads`).
+  /// **The app itself waits.** A download task cannot: the system never sees the
+  /// `earliestBeginDate` of an aggregate one and begins it at once (probe, 2027-01-01). An
+  /// app suspended meanwhile starts what is due once it runs again: opened, woken by another
+  /// transfer, or by the background refresh asked for then (`launchDue`).
   private func wait(_ meta: DownloadMeta, key: String, url: URL, until: Date, attempt: Int,
                     isRateLimited: Bool, isRefused: Bool = false, isPaused: Bool, package: String? = nil) {
     let before = readPending().first { $0.key == key }
@@ -654,25 +644,17 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     replacements[key]?.cancel()
     replacements[key] = Task { @MainActor [weak self] in
       guard let self else { return }
-      let work = BackgroundWork("HLS retry")
+      guard let work = await Self.pause(until: until) else { return }
       if let package {
-        _ = await self.launch(meta: meta, hlsURL: url, retryCount: attempt,
-                              after: max(0, until.timeIntervalSinceNow), package: package)
+        _ = await self.launch(meta: meta, hlsURL: url, retryCount: attempt, package: package)
         work.end()
         if !Task.isCancelled, self.tasks[key] != nil { self.replacements[key] = nil }
         return
       }
-      var fresh = await self.fresh(meta, url)
-      guard !Task.isCancelled else { return work.end() }
-      if await !Self.hasPlaylist(fresh.url) {
-        work.end()
-        try? await Task.sleep(for: .seconds(max(0, until.timeIntervalSinceNow)))
-        guard !Task.isCancelled else { return }
-        fresh = await self.fresh(meta, url)
-      }
+      // Asked for after the wait: Кинопаб signs links for a time and an address.
+      let fresh = await self.fresh(meta, url)
       guard !Task.isCancelled else { return work.end() }
       _ = await self.launch(meta: fresh.meta, hlsURL: fresh.url, retryCount: attempt,
-                            after: max(0, until.timeIntervalSinceNow),
                             narrow: (isRateLimited || isRefused) && attempt >= self.narrowFrom)
       work.end()
       // A launch that failed has put the next wait here.
@@ -687,13 +669,30 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     return (meta, link)
   }
 
-  /// Whether the playlist comes now. Asked before an attempt is made, so one is not spent on
-  /// a source that is still silent or refusing.
-  private static func hasPlaylist(_ url: URL) async -> Bool {
-    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
-    guard let (data, response) = try? await URLSession.shared.data(for: request),
-          (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
-    return data.starts(with: Data("#EXTM3U".utf8))
+  /// Sleeps till then; a short wait is seen through also as the app leaves the screen. Nil
+  /// when cancelled, else the background time the attempt goes on with.
+  private static func pause(until: Date) async -> BackgroundWork? {
+    let seconds = max(0, until.timeIntervalSinceNow)
+    let early = seconds < 20 ? BackgroundWork("HLS retry") : nil
+    try? await Task.sleep(for: .seconds(seconds))
+    guard !Task.isCancelled else {
+      early?.end()
+      return nil
+    }
+    return early ?? BackgroundWork("HLS retry")
+  }
+
+  /// When the next attempt of anything is.
+  public var nextRetry: Date? {
+    activeDownloads.filter { $0.isWaitingToRetry && !$0.isPaused }.compactMap(\.retryAt).min()
+  }
+
+  /// From the system's background refresh: returns once the attempts that are due are made.
+  public func launchDue() async {
+    for _ in 0..<20 where !isRestored { try? await Task.sleep(for: .seconds(0.25)) }
+    for row in activeDownloads where row.isWaitingToRetry && (row.retryAt?.timeIntervalSinceNow ?? 0) < 10 {
+      await replacements[row.id]?.value
+    }
   }
 
   /// The next attempt now: the viewer pressed.
@@ -708,7 +707,6 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
   /// Ends the live task of a download without giving the download up, or what it fetched.
   private func dropTask(_ key: String) {
-    heldUntil[key] = nil
     guard let task = tasks.removeValue(forKey: key) else { return }
     contexts[task.taskIdentifier] = nil
     task.taskDescription = nil
@@ -719,26 +717,17 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
   /// Hands waiting downloads to the system as the app leaves the screen. A suspended task is
   /// never begun by the system, and while one is left the app is not woken either: of a whole
-  /// season only the two that ran went on in the background. `turn` staggers them, so that
-  /// Кинопаб is not asked for everything at once.
-  public func release(_ keys: [(key: String, turn: Int)]) {
-    for (key, turn) in keys {
+  /// season only the two that ran went on in the background. The system runs three at once,
+  /// of all apps together, and the rest in turn.
+  public func release(_ keys: [String]) {
+    for key in keys {
       guard let index = activeDownloads.firstIndex(where: { $0.id == key }), activeDownloads[index].isPaused,
             let task = tasks[key], task.state == .suspended else { continue }
-      // One that has begun continues at once; a later start is only for a new one.
-      if activeDownloads[index].progress == 0 {
-        let begin = Date().addingTimeInterval(Double(turn) * Self.turnLength)
-        task.earliestBeginDate = begin
-        heldUntil[key] = begin
-      }
       activeDownloads[index].isPaused = false
-      updatePendingPaused(key: key, paused: false, beginsAt: heldUntil[key])
+      updatePendingPaused(key: key, paused: false)
       task.resume()
     }
   }
-
-  /// About what an episode takes.
-  private static let turnLength: TimeInterval = 10 * 60
 
   private func replace(_ meta: DownloadMeta, key: String, url: URL, retryCount: Int, delay: TimeInterval = 0) {
     if url.scheme == DownloadMeta.sourceScheme {
@@ -750,17 +739,17 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
     // Only a wait after 429 counts as one: it halves how many downloads run at once.
     if delay > 0, let index = activeDownloads.firstIndex(where: { $0.id == key }) {
       activeDownloads[index].isWaitingToRetry = true
+      activeDownloads[index].retryAt = Date().addingTimeInterval(delay)
       activeDownloads[index].isRateLimited = true
     }
     replacements[key] = Task { @MainActor [weak self] in
-      guard let self, !Task.isCancelled else { return }
-      let work = BackgroundWork("HLS retry")
+      guard let self, let work = await Self.pause(until: Date().addingTimeInterval(delay)) else { return }
       defer {
         work.end()
         // A launch that failed has put the next wait here, cancelling this.
         if !Task.isCancelled { self.replacements[key] = nil }
       }
-      _ = await self.launch(meta: meta, hlsURL: url, retryCount: retryCount, after: delay,
+      _ = await self.launch(meta: meta, hlsURL: url, retryCount: retryCount,
                             narrow: delay > 0 && retryCount >= self.narrowFrom)
     }
   }
@@ -782,9 +771,6 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       retryNow(key: key)
       return
     }
-    // Handed to the system for later, and its turn is now: a start date already given is not
-    // taken back, so the task is made again.
-    if let held = heldUntil[key], held > Date(), row.progress == 0 { dropTask(key) }
     // A task the session already ended (failed or cancelled while suspended) ignores
     // `resume()`: Continue did nothing (Sasha 2026-12-13). Such a one starts again.
     if let task = tasks[key], task.state == .suspended || task.state == .running {
@@ -860,14 +846,11 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
               self.contexts[task.taskIdentifier] = Self.context(from: entry, url: url)
             }
             self.tasks[entry.key] = task
-            self.heldUntil[entry.key] = entry.beginsAt
             let paused = entry.isPaused == true
             if !paused, task.state == .suspended { task.resume() }
             if !self.activeDownloads.contains(where: { $0.id == entry.key }) {
-              let retryAt = entry.retryAt.flatMap { $0 > Date() ? $0 : nil }
               self.activeDownloads.append(HLSActiveDownload(id: entry.key, meta: entry.meta, progress: 0,
-                                                            isPaused: paused, isWaitingToRetry: retryAt != nil,
-                                                            retryAt: retryAt))
+                                                            isPaused: paused))
             }
           } else if entry.meta.source == nil, let url = URL(string: entry.hlsURLString) {
             // Force quit, or the app left while it was waiting for the next attempt: it goes on
@@ -1170,7 +1153,11 @@ public final class HLSAssetDownloadManager: ObservableObject {
 
   public func retryNow(key: String) {}
 
-  public func release(_ keys: [(key: String, turn: Int)]) {}
+  public func release(_ keys: [String]) {}
+
+  public var nextRetry: Date? { nil }
+
+  public func launchDue() async {}
 
   public func pauseAll() {}
 

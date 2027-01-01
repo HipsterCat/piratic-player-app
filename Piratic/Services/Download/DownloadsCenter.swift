@@ -1214,7 +1214,7 @@ final class DownloadsCenter: ObservableObject {
     }
     let running = activities.filter(\.holdsPlace)
     if running.count > limit {
-      // The system has the queue; the surplus waits for its start date there.
+      // The system has the queue, and runs it in turn.
       guard !isAway else { return }
       let retrying = running.filter { $0.phase == .retrying }
       // What has got furthest stays.
@@ -1254,8 +1254,7 @@ final class DownloadsCenter: ObservableObject {
           && (PlayingDevices.shared.elsewhere == nil || releasedWhileWatching.contains(id))
       }
     }
-    let running = hlsManager.activeDownloads.filter { !$0.isPaused }.count
-    hlsManager.release(waiting.enumerated().map { (key: $1, turn: (running + $0) / max(1, runLimit)) })
+    hlsManager.release(waiting)
     let released = Set(hlsManager.activeDownloads.filter { !$0.isPaused }.map(\.id))
     queued.removeAll { released.contains($0) }
   }

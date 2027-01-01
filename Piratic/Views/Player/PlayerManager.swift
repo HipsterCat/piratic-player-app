@@ -348,6 +348,8 @@ class PlayerManager: ObservableObject {
   /// What this playback asked the system player for, and the viewer's picks since — the
   /// line a pick of their own is told apart by (`noteViewerPicks`, `PickWatch`).
   private var audioPicks = PickWatch<AudioTrackSignature>()
+  /// The dubs a playing download holds (`playableOptions`); nil for a stream.
+  private var downloadedAudio: [AVMediaSelectionOption]?
   private var subtitlePicks = PickWatch<SubtitleChoiceSignature>()
   /// `AVPlayerItemMediaSelectionDidChange` for the item playing: a pick in the system
   /// Audio / Subtitles menu is written down the moment it is made, not on the next tick —
@@ -3588,6 +3590,7 @@ extension PlayerManager {
             self.selectionGeneration == generation,
             self.audibleGroup == nil else { return }
       self.audibleGroup = group
+      self.downloadedAudio = self.playItem is DownloadMeta ? self.playableOptions(in: group, of: item) : nil
 
       if !self.didChooseDefaultAudio {
         self.didChooseDefaultAudio = true
@@ -3870,12 +3873,26 @@ extension PlayerManager {
     // While the item loads, AVFoundation selects and drops renditions by itself, with
     // automatic criteria off or not; none of that is the viewer.
     guard playsTitle, player.currentItem?.status == .readyToPlay else { return }
+    if returnToDownloadedAudio() { return }
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
     if let pick = subtitlePicks.observe(currentSubtitleSignature, settling: settling) {
       viewerPicked(subtitle: pick)
     }
+  }
+
+  /// The system's menu may list every dub of the stream a download was made from. One that
+  /// is not on disk stops the picture without an error, so the choice goes back to one that is.
+  private func returnToDownloadedAudio() -> Bool {
+    guard let downloadedAudio, let item = player.currentItem, let group = audibleGroup,
+          let selected = item.currentMediaSelection.selectedMediaOption(in: group),
+          !downloadedAudio.contains(where: { $0 == selected }) else { return false }
+    let decided = plan.decision.audio.flatMap { option(for: $0, in: group) }
+    guard let kept = downloadedAudio.first(where: { $0 == decided }) ?? downloadedAudio.first else { return false }
+    Logger.app.info("tracks · the picked audio is not in the download, back to the one that is")
+    item.select(kept, in: group)
+    return true
   }
 
   /// Written to every scope at once, and it also stands for this playback's one play, so
