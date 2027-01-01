@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["mac", "ipad"],
+  "ru": ["«Закладки» видны в боковом меню сразу при запуске, а не появляются через несколько секунд"],
+  "en": ["Bookmarks are in the sidebar as soon as the app opens, not a few seconds later"]
+}
