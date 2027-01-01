@@ -520,6 +520,23 @@ final class TrailerPreviewModel: ObservableObject {
     applyPlayback()
   }
 
+#if os(tvOS)
+  private static weak var heldByScreenSaver: TrailerPreviewModel?
+
+  /// The app's one trailer waits while the screen saver covers it, wherever it plays: a banner
+  /// or a title page also hears it from focus, a rail's card does not.
+  static func screenSaverCovers(_ covers: Bool) {
+    if covers {
+      guard let holder, holder.isActive, holder.player != nil else { return }
+      heldByScreenSaver = holder
+      holder.setActive(false)
+    } else {
+      heldByScreenSaver?.setActive(true)
+      heldByScreenSaver = nil
+    }
+  }
+#endif
+
   /// Slide exit: pause, keep the current frame, drop the player after ~1 s unless
   /// this title is claimed again (`AmbientTrailerChrome.slideHoldDuration`).
   func pauseAndHold() {

@@ -1899,6 +1899,7 @@ class HomeCatalog {
     refreshBannerCards(from: assembled)
 #if os(tvOS)
     // Watch Now is what the Top Shelf mirrors; a typed catalog is not.
+    if includesWatchNowExtras, service == nil { Self.screenSaverHome = self }
     if includesWatchNowExtras, service == nil, authState.userState == .authorized {
       TopShelfPublisher.publish(rows: assembled, store: store)
     }
@@ -1934,6 +1935,7 @@ class HomeCatalog {
   private func publishGuestTopShelf() {
 #if os(tvOS)
     guard includesWatchNowExtras, service == nil, authState.userState != .authorized, let guestRows else { return }
+    Self.screenSaverHome = self
     TopShelfPublisher.publishGuest(continueWatching: paintedContinueWatchingCards(),
                                    bookmarks: LocalBookmarkStore.shared.bookmarks,
                                    rows: guestRows, store: store)
@@ -2329,6 +2331,56 @@ class HomeCatalog {
     bannerLogos[card.id] = images.logo(kinopubID: card.itemID, imdb: card.imdbID,
                                          width: ArtworkPixelWidth.logo).map { .url($0) } ?? .missing
   }
+
+#if os(tvOS)
+  // MARK: - Screen saver
+
+  /// Home as it was last filled, for the screen saver (`TVScreenSaverHost`).
+  @ObservationIgnored private(set) static weak var screenSaverHome: HomeCatalog?
+
+  private static let screenSaverTitles = 16
+  /// From the banner, from «Продолжить» and from each shelf under them.
+  private static let screenSaverShares = (banner: 6, goingOn: 6, shelf: 3)
+
+  /// The titles Home already has, in a new order every time: the banner's, the unfinished ones,
+  /// the first of each shelf. Nothing is asked for.
+  var screenSaverSlides: [TVScreenSaverSlide] {
+    let images = metadataService.images
+    return Self.screenSaverCards(banner: bannerCards, rows: pageRows).shuffled().compactMap { card in
+      let pictures: (backdrop: URL?, logo: URL?)
+      // The same addresses as the banner's (`applyBannerImages`), so the files are shared. Only
+      // the textless backdrop: a card's own wide picture may be an episode's still.
+      if let external = ExternalTitle(itemID: card.itemID) {
+        pictures = (CoverArtwork.editedURL(images.url(.backdrop, tmdb: external.tmdbKey,
+                                                      width: ArtworkPixelWidth.backdrop), titleID: card.itemID),
+                    CoverArtwork.editedURL(images.url(.logo, tmdb: external.tmdbKey,
+                                                      width: ArtworkPixelWidth.logo), titleID: card.itemID))
+      } else {
+        pictures = (images.backdrop(kinopubID: card.itemID, imdb: card.imdbID, width: ArtworkPixelWidth.backdrop),
+                    images.logo(kinopubID: card.itemID, imdb: card.imdbID, width: ArtworkPixelWidth.logo))
+      }
+      guard let backdrop = pictures.backdrop else { return nil }
+      return TVScreenSaverSlide(id: card.itemID, title: card.title, pictures: [backdrop], logo: pictures.logo)
+    }
+  }
+
+  static func screenSaverCards(banner: [MediaCard], rows: [MediaRow]) -> [MediaCard] {
+    let unsuited: Set<String> = [collectionsRowID, liveTVRowID, trailersRowID]
+    let shelves = rows.filter { $0.places == nil && !unsuited.contains($0.id) }
+    let goingOn = shelves.first { $0.id == continueWatchingRowID }?.cards ?? []
+    let rest = shelves.filter { $0.id != continueWatchingRowID }
+      .flatMap { $0.cards.prefix(screenSaverShares.shelf) }
+    var seen = Set<Int>()
+    return Array((Array(banner.prefix(screenSaverShares.banner)) + Array(goingOn.prefix(screenSaverShares.goingOn)) + rest)
+      .filter { card in
+        // A server's own title has no picture on our route, and a placeholder no title.
+        card.isHeroTitle && !card.opensCollection && card.serverID == nil
+          && (card.itemID > 0 || ExternalTitle(itemID: card.itemID) != nil)
+          && seen.insert(card.itemID).inserted
+      }
+      .prefix(screenSaverTitles))
+  }
+#endif
 
   private func cancelBannerLookups() {
     bannerLookups.removeAll()

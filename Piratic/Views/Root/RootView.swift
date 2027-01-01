@@ -52,6 +52,7 @@ struct RootView: View {
       .networkActivityOverlay(isEnabled: showsActivityOverlay)
 #if os(tvOS)
       .focusDebugOverlay(isEnabled: showsFocusOverlay)
+      .modifier(TVScreenSaverHost())
 #endif
       .task {
         // Detail and TV-channel fixtures own sign-in themselves. `check()` on a
