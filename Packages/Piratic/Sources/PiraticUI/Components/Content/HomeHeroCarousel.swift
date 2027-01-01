@@ -1213,6 +1213,37 @@ private struct HeroWordsHandFade: ViewModifier {
   }
 }
 
+#if os(iOS)
+/// Whether the banner's picture is light under the clock: white was lost on «Дюна»'s sky
+/// (iPad, 2027-01-01). Written once per picture by the banner, read only by the page's bar
+/// (`HeroUnderChrome`), so a turn of the banner redraws nothing else.
+@MainActor
+@Observable
+final class HeroTopShade {
+  var isBright = false
+
+  /// Above this black is easier to read than white, as for the caption over the title page's picture.
+  private static let brightLuminance = 0.6
+
+  /// `isCompact`: the phone shows the middle of the picture, the iPad all its width.
+  func measure(_ feature: HomeHeroFeature, isCompact: Bool, isVideoShown: Bool) {
+    let strip = isCompact ? CGRect(x: 0.2, y: 0, width: 0.6, height: 0.1) : CGRect(x: 0, y: 0, width: 1, height: 0.05)
+    // Trailers are mostly dark, and the still says nothing about them.
+    let luminance: Double? = isVideoShown ? nil : feature.backdropCandidates.lazy
+      .compactMap { Artwork.anyCachedImage(for: $0) }
+      .first
+      .flatMap(ArtworkLuminance.cgImage(of:))
+      .flatMap { ArtworkLuminance.mean(of: $0, in: strip) }
+    let bright = (luminance ?? 0) > Self.brightLuminance
+    if isBright != bright { isBright = bright }
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var heroTopShade: HeroTopShade?
+}
+#endif
+
 #if os(macOS)
 /// How far the page is pulled down past its top (the rubber band), every frame of it.
 /// Written by the page's scroll view, read only by `HeroStretchEffect`.
@@ -1297,6 +1328,9 @@ private struct HeroArtworkTransition: View {
   @State private var revealsIncoming = false
   /// Pictures that have painted: a hand's turn fades in only a picture that is there.
   @State private var readyIDs: Set<Int> = []
+#if os(iOS)
+  @Environment(\.heroTopShade) private var topShade
+#endif
 
   /// The two pages a hand has the pager between, as titles: the lower page's below.
   private var handPair: (lower: HomeHeroFeature, upper: HomeHeroFeature, span: HeroPager.HandSpan)? {
@@ -1382,7 +1416,18 @@ private struct HeroArtworkTransition: View {
         commitIfResting()
       }
     }
+#if os(iOS)
+    .onChange(of: presentedID) { measureTop() }
+    .onChange(of: isVideoShown) { measureTop() }
+#endif
   }
+
+#if os(iOS)
+  private func measureTop() {
+    guard let feature = features.first(where: { $0.card.id == presentedID }) else { return }
+    topShade?.measure(feature, isCompact: isCompact, isVideoShown: isVideoShown)
+  }
+#endif
 
   private func handRole(for feature: HomeHeroFeature,
                         in hand: (lower: HomeHeroFeature, upper: HomeHeroFeature, span: HeroPager.HandSpan))
@@ -1403,6 +1448,10 @@ private struct HeroArtworkTransition: View {
     } else {
       present(feature)
     }
+#if os(iOS)
+    // The first picture is presented before it is here.
+    if feature.card.id == presentedID { measureTop() }
+#endif
   }
 
   /// A hand has the pager at rest on one page whose picture is in: that picture is the
