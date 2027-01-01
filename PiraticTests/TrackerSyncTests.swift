@@ -18,7 +18,7 @@ final class TrackerSyncTests: XCTestCase {
   /// Queued marks name the service by this id, and go out in this order.
   func testEveryTrackerIsInTheListOnce() {
     XCTAssertEqual(TrackerSync.services.map(\.tracker.id.rawValue),
-                   ["simkl", "shikimori", "anilist", "trakt", "wetrakr", "myshows"])
+                   ["simkl", "shikimori", "anilist", "trakt", "wetrakr", "myshows", "cub"])
     XCTAssertEqual(Set(TrackerSync.services.compactMap(\.integration)), Set(Integration.trackers))
   }
 
@@ -85,7 +85,7 @@ final class TrackerSyncTests: XCTestCase {
       (.trakt, TraktAccount.usernameDefaultsKey), (.plex, PlexAccount.usernameDefaultsKey),
       (.simkl, SimklAccount.usernameDefaultsKey), (.shikimori, ShikimoriAccount.usernameDefaultsKey),
       (.anilist, AniListAccount.usernameDefaultsKey), (.wetrakr, WetrakrAccount.usernameDefaultsKey),
-      (.myShows, MyShowsAccount.connectedDefaultsKey),
+      (.myShows, MyShowsAccount.connectedDefaultsKey), (.cub, CubAccount.usernameDefaultsKey),
     ]
     for (service, key) in accounts { XCTAssertEqual(service.accountEntry?.storageKey, key, service.id) }
     XCTAssertEqual(Set(accounts.map(\.0)), Set(Integration.allCases.filter { $0.accountEntry != nil }))
