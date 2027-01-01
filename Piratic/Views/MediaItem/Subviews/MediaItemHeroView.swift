@@ -6926,6 +6926,8 @@ struct WhereToWatchTVSheet: View {
   private func offerRow(_ offer: WatchOffer) -> some View {
     let link = notOpened.contains(offer.id) ? nil : MediaItemHeroView.link(for: offer)
     let plays = playsHere(offer)
+    var provider = offer.provider
+    provider.viaLampac = provider.viaLampac || PlaybackResolver.playsThroughLampac(offer)
     return Button {
       if let service = signIn?(offer) {
         signingIn = service
@@ -6945,7 +6947,7 @@ struct WhereToWatchTVSheet: View {
       row(title: offer.provider.name,
           caption: caption(offer, hasLink: link != nil),
           quality: needsSignIn(offer) ? nil : offer.quality) {
-        WatchProviderLogo(provider: offer.provider, size: TVMenuRowMark.side)
+        WatchProviderLogo(provider: provider, size: TVMenuRowMark.side)
       }
       .modifier(TVMenuRowDimming(isDimmed: link == nil && !plays && !needsSignIn(offer)))
     }

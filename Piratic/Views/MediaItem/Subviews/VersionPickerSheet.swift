@@ -161,6 +161,11 @@ struct VersionSource: Identifiable {
   var opensOutside = false
   /// The service's logo from «Где смотреть» (else the bundled mark by `id`, else a letter).
   var logo: URL? = nil
+  var viaLampac = false
+
+  func watchProvider(named title: String? = nil) -> WatchProvider {
+    WatchProvider(id: id, name: title ?? name, logo: logo, viaLampac: viaLampac)
+  }
   /// The page's own way to open it.
   var play: @MainActor () -> Void = {}
   /// The same video for the player itself, in place (its failure alert's other sources).
@@ -569,7 +574,7 @@ struct VersionPickerSheet: View {
     case .variant, .kinoPub:
       KinoPubAppIcon(size: size)
     case .source(let source), .file(let source, _):
-      WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo), size: size)
+      WatchProviderLogo(provider: source.watchProvider(), size: size)
     }
   }
 
@@ -974,7 +979,7 @@ extension VersionSource {
   static func key(_ sources: [VersionSource]) -> String {
     sources.map { source in
       let facts = source.facts.map { "\($0)" } ?? ""
-      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)|\(source.files.map(\.id))"
+      return "\(source.id)|\(source.name)|\(source.status)|\(source.detail ?? "")|\(source.extent ?? "")|\(facts)|\(source.files.map(\.id))|\(source.viaLampac)"
     }.joined(separator: ";")
   }
 }
@@ -1182,7 +1187,7 @@ struct VersionSourceList: View {
   private func mark(of source: VersionSource) -> AnyView {
     source.id == VersionSourceMemory.kinoPub
       ? AnyView(KinoPubRoundMark(size: SourceListRow.markSize))
-      : AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+      : AnyView(WatchProviderLogo(provider: source.watchProvider(),
                                   size: SourceListRow.markSize))
   }
 
@@ -1196,7 +1201,7 @@ struct VersionSourceList: View {
         Button {
           press(rowID, sourceID: source.id, resolve: file.resolve)
         } label: {
-          SourceListRow(mark: AnyView(WatchProviderLogo(provider: WatchProvider(id: source.id, name: source.name, logo: source.logo),
+          SourceListRow(mark: AnyView(WatchProviderLogo(provider: source.watchProvider(),
                                                         size: SourceListRow.markSize)),
                         name: file.title(in: source), extent: source.extent, facts: file.facts, detail: nil, status: .ready,
                         isLast: source.id == lastSource && file.id == picked,

@@ -73,7 +73,7 @@ extension PlaybackResolver {
     add(serverTitles.map { PlaybackSources.of($0.source.kind.rawValue) })
     add(PlaybackSources.services.filter { !$0.isFoundByName })
     // Lampac is a server, not a source: each source it found is its own row, under that
-    // service's name and mark (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
+    // service’s name (Sasha, 2026-12-13: «это независимые кнопки должны быть»).
     for row in LampacPlaybackSource.rows(query, in: self) {
       // One row per service, the better of the two: Lampac's Filmix beside our guest SD. Only
       // once Lampac's copy really has it: a quality it hasn't shown is no reason (Sasha

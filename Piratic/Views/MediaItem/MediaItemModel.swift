@@ -2350,7 +2350,9 @@ final class MediaItemModel: PlaybackTitle {
     guard let offers = watchOffers, !resolver.lampacOffers.isEmpty else { return watchOffers }
     return offers.map { offer in
       guard resolver.lampacOffers[offer.provider.id] != nil, offer.kinds.contains(.search) else { return offer }
-      return WatchOffer(provider: offer.provider, kinds: [.free], countries: offer.countries, url: offer.url)
+      var provider = offer.provider
+      provider.viaLampac = true
+      return WatchOffer(provider: provider, kinds: [.free], countries: offer.countries, url: offer.url)
     }
   }
 

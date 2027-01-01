@@ -72,6 +72,7 @@ enum MediaItemTVSections {
     var signInNeeded: Set<String> = []
     /// Services whose card plays the title here: the ▶ in its corner.
     var playsHere: Set<String> = []
+    var viaLampac: Set<String> = []
     /// The card (`ID.kinoPubWatch`, `ID.watchPrefix` + provider) whose press is loading: it spins.
     var loadingCard: String?
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
@@ -228,7 +229,8 @@ enum MediaItemTVSections {
         subtitle: lines.isEmpty ? nil : lines.joined(separator: " · "),
         artwork: offer.provider.logo,
         artworkInitial: String(offer.provider.name.prefix(1)).uppercased(),
-        artworkMark: WatchServiceMark.assetName(id: offer.provider.id, name: offer.provider.name),
+        artworkMark: WatchServiceMark.artworkName(id: offer.provider.id, name: offer.provider.name,
+                                                  viaLampac: offer.provider.viaLampac || input.viaLampac.contains(offer.provider.id)),
         corner: corner(of: offer, input))))
     }
     return [.strip(id: "where-to-watch",
