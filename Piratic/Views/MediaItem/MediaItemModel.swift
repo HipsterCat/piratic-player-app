@@ -5473,8 +5473,7 @@ final class MediaItemModel: PlaybackTitle {
       season: target.season
     ) {
     case .none:
-      // A title Кинопаб lacks, and no source of it known: nothing to offer.
-      if isExternal, downloadSources.isEmpty, downloadSeasons.isEmpty { return nil }
+      guard offersDownload else { return nil }
       return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
@@ -5533,8 +5532,24 @@ final class MediaItemModel: PlaybackTitle {
 
   // MARK: Downloads from another source
 
+  /// Whether there is anything to download. On a page without Кинопаб a series needs episodes
+  /// known by number: a source that only names the series gave a button that did nothing, and
+  /// one not out yet had it from a search by name (Sasha, 2027-01-01, «Восход корпорации Vought»).
+  private var offersDownload: Bool {
+    guard isExternal else { return true }
+    if !downloadSeasons.isEmpty { return true }
+    return !downloadSources.isEmpty && (!mediaItem.isSeriesTitle || mediaItem.primaryEpisode != nil)
+  }
+
   /// The sources a download can come from besides Кинопаб, as far as the page knows them.
-  var downloadSources: [String] { FeatureFlags.downloadsEnabled ? resolver.downloadSources : [] }
+  /// For a title not out yet, only the ones that list their own files of it: what a search by
+  /// name finds then is a trailer or another title.
+  var downloadSources: [String] {
+    guard FeatureFlags.downloadsEnabled else { return [] }
+    let sources = resolver.downloadSources
+    guard isExternal, isUnreleased else { return sources }
+    return sources.filter { PlaybackSources.of($0).listsOwnFiles }
+  }
 
   /// Where Download takes from, never asked beforehand (Sasha, 2026-12-27): the source the
   /// viewer watches the title in, as Play does; on a page without Кинопаб, else the first
