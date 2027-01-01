@@ -23,4 +23,10 @@ final class LogRedactionTests: XCTestCase {
     XCTAssertEqual(LogRedaction.redacted(url), url.absoluteString)
     XCTAssertEqual(LogRedaction.redacted(nil), "?")
   }
+
+  func testAHiddenHostIsNotNamed() {
+    LogRedaction.hide(host: "Me.example.org")
+    XCTAssertEqual(LogRedaction.redacted(URL(string: "https://me.example.org/api/v1/user")),
+                   "https://personal-mirror/api/v1/user")
+  }
 }

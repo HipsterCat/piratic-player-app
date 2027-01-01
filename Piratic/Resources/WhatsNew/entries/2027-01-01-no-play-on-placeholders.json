@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["У трейлеров без картинки больше нет большой кнопки Play посередине"],
+  "en": ["Trailers without a picture no longer have a big Play button in the middle"]
+}

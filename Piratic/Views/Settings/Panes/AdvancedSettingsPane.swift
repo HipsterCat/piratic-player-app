@@ -560,3 +560,127 @@ final class APIHostProbe {
     }
   }
 }
+
+/// The viewer's own Кинопаб mirror, from what they typed to the list of API hosts. Shared
+/// by the iOS / macOS section and the tvOS alerts.
+@MainActor
+@Observable
+final class PersonalMirrorEntry {
+  enum Answer: Equatable {
+    case added
+    /// The API answers there, but the domain is not one of Кинопаб's we know.
+    case unfamiliar(URL)
+    case notFound
+  }
+
+  private(set) var isChecking = false
+
+  /// `started` runs once `isChecking` is set, for a page that is redrawn by hand.
+  func check(_ text: String, started: () -> Void = {}) async -> Answer {
+    isChecking = true
+    started()
+    defer { isChecking = false }
+    guard let url = await PersonalMirror.find(text) else { return .notFound }
+    guard PersonalMirror.isKnown(url) else { return .unfamiliar(url) }
+    AppContext.apiHosts.setPersonal(url)
+    return .added
+  }
+
+  static func confirmation(for url: URL) -> String {
+    String(format: String(localized: "PersonalMirror_Confirm_Message"), url.host ?? "")
+  }
+}
+
+#if !os(tvOS)
+/// Settings › Network: the address Кинопаб gave the viewer, checked before it is used.
+struct PersonalMirrorSection: View {
+  let personal: APIHostPool.Host?
+
+  @State private var entry = PersonalMirrorEntry()
+  @State private var address = ""
+  @State private var notFound = false
+  @State private var unfamiliar: URL?
+
+  var body: some View {
+    Group {
+      Section {
+        if let personal {
+          Text(verbatim: personal.label)
+            .textSelection(.enabled)
+        } else {
+          HStack {
+            addressField
+            if entry.isChecking { ProgressView().controlSize(.small) }
+          }
+        }
+      } header: {
+        Text("PersonalMirror_Title")
+      } footer: {
+#if os(macOS)
+        SettingsGroupFooter { note } buttons: { button }
+#else
+        note
+#endif
+      }
+#if !os(macOS)
+      Section { button }
+#endif
+    }
+    .alert("PersonalMirror_Confirm_Title", isPresented: isConfirming, presenting: unfamiliar) { url in
+      Button("PersonalMirror_Add") {
+        AppContext.apiHosts.setPersonal(url)
+        address = ""
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: { url in
+      Text(PersonalMirrorEntry.confirmation(for: url))
+    }
+  }
+
+  private var addressField: some View {
+    TextField("PersonalMirror_Address", text: $address, prompt: Text(verbatim: "name.example.com"))
+      .autocorrectionDisabled()
+#if os(iOS) || os(visionOS)
+      .textInputAutocapitalization(.never)
+      .keyboardType(.URL)
+#endif
+      .disabled(entry.isChecking)
+      .onSubmit { check() }
+      .onChange(of: address) { notFound = false }
+  }
+
+  private var isConfirming: Binding<Bool> {
+    Binding { unfamiliar != nil } set: { if !$0 { unfamiliar = nil } }
+  }
+
+  @ViewBuilder
+  private var note: some View {
+    if notFound {
+      Text("PersonalMirror_NotFound").foregroundStyle(.red)
+    } else {
+      Text("PersonalMirror_Footer")
+    }
+  }
+
+  @ViewBuilder
+  private var button: some View {
+    if personal != nil {
+      Button("PersonalMirror_Remove", role: .destructive) { AppContext.apiHosts.setPersonal(nil) }
+    } else {
+      Button("PersonalMirror_Add") { check() }
+        .disabled(entry.isChecking || address.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+  }
+
+  private func check() {
+    guard !entry.isChecking, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    Task {
+      switch await entry.check(address) {
+      case .added: address = ""
+      case .unfamiliar(let url): unfamiliar = url
+      case .notFound: notFound = true
+      }
+    }
+  }
+}
+#endif
