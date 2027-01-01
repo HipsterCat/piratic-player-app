@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Экран входа в Кинопаб сразу показывает новый код, если прошлый истёк"],
+  "en": ["Kinopub's sign-in screen opens with a new code if the last one ran out"]
+}
