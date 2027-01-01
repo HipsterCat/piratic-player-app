@@ -1,3 +1,4 @@
+import Combine
 import FeatureLiveTVCore
 import Foundation
 import SwiftUI
@@ -2818,6 +2819,17 @@ final class GuestCollectionsStore: ObservableObject {
   @Published private(set) var sources: [GuestCollectionsView.Source] = []
   @Published private(set) var failed = false
   private var loading = false
+  private var animeChoice: AnyCancellable?
+
+  private init() {
+    animeChoice = NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        // The worker's answer is kept on the device.
+        guard let self, !sources.isEmpty else { return }
+        Task { await self.load() }
+      }
+  }
 
   func loadIfNeeded() async {
     guard sources.isEmpty, !loading else { return }
@@ -3009,7 +3021,10 @@ struct GuestCollectionsView: View {
   }
 
   static func makeSources(from sections: [CatalogTitlesClient.ListSection], now: Date = Date()) -> [Source] {
-    func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] { sections.first { $0.id == id }?.lists ?? [] }
+    let hidesAnime = AnimeVisibility.isHidden
+    func lists(_ id: String) -> [CatalogTitlesClient.ListEntry] {
+      (sections.first { $0.id == id }?.lists ?? []).filter { !(hidesAnime && AnimeVisibility.namesAnime($0.title)) }
+    }
     var out: [Source] = []
     let franchises = lists("franchises")
     if !franchises.isEmpty {

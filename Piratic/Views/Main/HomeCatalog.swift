@@ -81,6 +81,14 @@ class HomeCatalog {
     /// «Последние добавленные на Кинопаб» (Sasha, 2026-12-20).
     var title: String { titleKey.localized }
 
+    /// Nothing but anime is asked for.
+    var isOfAnime: Bool {
+      switch source {
+      case .filter(let filter), .shortcut(_, let filter): AnimeVisibility.asksForAnime(filter)
+      default: false
+      }
+    }
+
     var shortcut: MediaShortcut? {
       if case .shortcut(let shortcut, _) = source { return shortcut }
       return nil
@@ -507,6 +515,7 @@ class HomeCatalog {
 
   private var allVisibleSections: [HomeSectionSpec] {
     let own = allVisibleSectionMetas.compactMap { Self.homeSectionSpecsByID[$0.id] }
+      .filter { !hidesAnime || !$0.isOfAnime }
     guard contentType == nil else { return own }
     let common: Set<String> = [Self.trailersRowID, Self.topBookmarksRowID]
     if service == .kinopub {
@@ -516,6 +525,16 @@ class HomeCatalog {
     // have no such page, so there they stay on Home, under the common rows.
     return Self.mixedSections + own.filter { common.contains($0.id) }
       + (Self.homeKeepsKinopubShelves ? own.filter { !common.contains($0.id) } : [])
+  }
+
+  /// Settings › «Скрыть аниме», except on the Anime page.
+  private var hidesAnime: Bool { AnimeVisibility.isHidden && kind != .anime }
+
+  /// A row's cards as the page may show them. The store keeps them all: the server's pages are
+  /// counted by them, and the setting is obeyed at once, both ways.
+  private func shownCards(_ key: RowKey) -> [MediaCard] {
+    let cards = store.cards(key)
+    return hidesAnime ? cards.filter { !AnimeVisibility.isAnime($0) } : cards
   }
 
   private static var homeKeepsKinopubShelves: Bool {
@@ -904,7 +923,7 @@ class HomeCatalog {
                                                    perPage: Self.heroPageSize)
       worthy += data.items.filter { Self.isHeroWorthy($0, source: source) }
       let total = data.pagination.total
-      guard worthy.count < Self.heroWanted, page < min(total, Self.heroMaxPages), !data.items.isEmpty
+      guard (hidesAnime ? worthy.filter { !AnimeVisibility.isAnime($0) } : worthy).count < Self.heroWanted, page < min(total, Self.heroMaxPages), !data.items.isEmpty
       else { break }
       page += 1
     }
@@ -1345,6 +1364,10 @@ class HomeCatalog {
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.applyServiceListChoice() }
       .store(in: &bag)
+    NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in self?.applyAnimeVisibility() }
+      .store(in: &bag)
 #if os(tvOS)
     // A title added to or taken out of the local «Закладки» (here, or on another device
     // through iCloud) reaches the guest Top Shelf without waiting for the next Home fetch.
@@ -1672,26 +1695,34 @@ class HomeCatalog {
     pageTasks[rowID] = Task { [weak self] in
       guard let self else { return }
       defer { self.cursors[rowID]?.isLoading = false }
+      var next = next
       do {
-        let items = try await self.fetchPage(next, ofRow: rowID)
-        guard !Task.isCancelled else { return }
-        let key = try self.storeKey(forRow: rowID)
-        // The row went back to page 1 while this page was out: it follows nothing now.
-        // Or the account changed: the page carries the last viewer's marks.
-        guard self.store.fetchedAt(key) == pageOneAt, self.store.accountEpoch == account else {
-          self.reconcileCursor(rowID: rowID, key: key)
-          return
+        while true {
+          let items = try await self.fetchPage(next, ofRow: rowID)
+          guard !Task.isCancelled else { return }
+          let key = try self.storeKey(forRow: rowID)
+          // The row went back to page 1 while this page was out: it follows nothing now.
+          // Or the account changed: the page carries the last viewer's marks.
+          guard self.store.fetchedAt(key) == pageOneAt, self.store.accountEpoch == account else {
+            self.reconcileCursor(rowID: rowID, key: key)
+            return
+          }
+          guard !items.isEmpty else {
+            // Server says there is another page and hands back nothing: stop asking,
+            // rather than retrying on every scroll to the end for the rest of the session.
+            self.cursors[rowID]?.total = self.cursors[rowID]?.loaded ?? next
+            return
+          }
+          let before = self.shownCards(key).count
+          self.store.appendItems(items, for: key)
+          self.cursors[rowID]?.loaded = next
+          self.cursors[rowID]?.didFail = false
+          self.assembleRows()
+          // A page of nothing but hidden anime leaves the row's end where it was, and the row
+          // asks again only on a new last card.
+          guard self.hidesAnime, self.shownCards(key).count == before, self.cursors[rowID]?.hasMore == true else { return }
+          next += 1
         }
-        guard !items.isEmpty else {
-          // Server says there is another page and hands back nothing: stop asking,
-          // rather than retrying on every scroll to the end for the rest of the session.
-          self.cursors[rowID]?.total = self.cursors[rowID]?.loaded ?? next
-          return
-        }
-        self.store.appendItems(items, for: key)
-        self.cursors[rowID]?.loaded = next
-        self.cursors[rowID]?.didFail = false
-        self.assembleRows()
       } catch {
         guard !error.isCancellation, !Task.isCancelled else { return }
         // The cursor stays where it was, so a retry asks for the same page again. It is
@@ -1776,7 +1807,8 @@ class HomeCatalog {
       let items = cards.compactMap { ListedItemCache.shared.item(id: $0.itemID) }
       // A hole would put the cards after it out of place against the server's pages.
       guard items.count == cards.count else { continue }
-      return ShelfSeed(items: items, offset: shelfPagesLoaded(count: cards.count) * shelfPageSize)
+      let hides = spec.resolvedFilter(excludeConcerts: excludeConcerts).map { AnimeVisibility.hides(in: $0) } ?? false
+      return ShelfSeed(items: hides ? items.filter { !AnimeVisibility.isAnime($0) } : items, offset: shelfPagesLoaded(count: cards.count) * shelfPageSize)
     }
     return nil
   }
@@ -1860,7 +1892,7 @@ class HomeCatalog {
     for spec in activeHomeSections {
       switch spec.source {
       case .filter, .shortcut:
-        let cards = store.cards(.homeSection(spec.id))
+        let cards = shownCards(.homeSection(spec.id))
         guard !cards.isEmpty else { continue }
         let destination = spec.destination(
           excludeConcerts: SectionVisibilityStore.shared.excludeConcertsOnHome
@@ -1885,7 +1917,7 @@ class HomeCatalog {
       case .mixed(let mix):
         if let row = mixedRow(mix, in: assembled) { assembled.append(row) }
       case .collections:
-        let collectionsCards = store.cards(.collections)
+        let collectionsCards = shownCards(.collections)
         if !collectionsCards.isEmpty {
           assembled.append(MediaRow(id: Self.collectionsRowID,
                                     title: spec.title,
@@ -2197,8 +2229,9 @@ class HomeCatalog {
     // backdrop, and TMDB has one for anything in its charts.
     let trendingIDs = Set(heroSources.filter { !$0.needsKinopubWide }
       .flatMap { store.cards(.homeSection($0.rawValue)).map(\.id) })
+    let hidesAnime = hidesAnime
     let eligible: (MediaCard) -> Bool = { [unowned self] card in
-      trendingIDs.contains(card.id) || self.isBannerEligible(card)
+      (trendingIDs.contains(card.id) || self.isBannerEligible(card)) && !(hidesAnime && AnimeVisibility.isAnime(card))
     }
 
     let before = bannerCards.count
@@ -2212,10 +2245,10 @@ class HomeCatalog {
     // required there (a derived `/wide/` path can 404).
     var seen = Set<Int>()
     let chart = heroSources.first { $0.trendingKind != nil }
-    let trending = chart.map { store.cards(.homeSection($0.rawValue)) }?
+    let trending = chart.map { shownCards(.homeSection($0.rawValue)) }?
       .filter { seen.insert($0.id).inserted } ?? []
     let lists = heroSources.filter { $0.trendingKind == nil }.map { source in
-      store.cards(.homeSection(source.rawValue))
+      shownCards(.homeSection(source.rawValue))
         .filter { (!source.needsKinopubWide || isBannerEligible($0)) && seen.insert($0.id).inserted }
     }
     var pool: [MediaCard] = trending
@@ -3339,8 +3372,11 @@ class HomeCatalog {
   /// A list's titles as the page shows them: out already, or for «Скоро» only what is
   /// still to come, soonest first.
   /// `digitalOnly`: no film that is just in cinemas (`ServiceListStore.digitalOnly`).
+  /// `hidesAnime`: for a list that may be made of anime, `AnimeVisibility.hides(inList:)`.
   nonisolated static func guestShown(_ titles: [CatalogTitlesClient.ListTitle], coming: Bool, digitalOnly: Bool = false,
-                         today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
+                                     hidesAnime: Bool = AnimeVisibility.isHidden,
+                                     today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
+    let titles = hidesAnime ? titles.filter { !$0.isAnime } : titles
     guard coming else {
       return titles.filter { $0.isReleased(today: today) && (!digitalOnly || $0.isDigital(today: today)) }
     }
@@ -3353,9 +3389,10 @@ class HomeCatalog {
   /// card counts every part and names the last one's year (Sasha, 2026-12-28: «Пацаны», «Всего
   /// 4», opened on three without «Рассвет Воут» of 2027). Any other list is `guestShown`.
   nonisolated static func openedListShown(_ titles: [CatalogTitlesClient.ListTitle], path: String,
-                                          digitalOnly: Bool, today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
+                                          digitalOnly: Bool, hidesAnime: Bool = AnimeVisibility.isHidden,
+                                          today: Date = Date()) -> [CatalogTitlesClient.ListTitle] {
     if path.hasPrefix("v1/lists/franchise/") || path.hasPrefix("v1/lists/collection/") { return titles }
-    return guestShown(titles, coming: false, digitalOnly: digitalOnly, today: today)
+    return guestShown(titles, coming: false, digitalOnly: digitalOnly, hidesAnime: hidesAnime, today: today)
   }
 
   /// «Скоро»: the most awaited 60 of TMDB's films still to come (20 a page); further down
@@ -3437,6 +3474,7 @@ class HomeCatalog {
     return ServiceListStore.shared.visible(Self.guestLists(contentType: contentType, kind: kind),
                                     on: .init(contentType: contentType, kind: kind), id: \.id)
       .filter { !digitalOnly || !($0.coming || $0.isInCinemas || $0.isTrailers) }
+      .filter { !hidesAnime || !AnimeVisibility.isAnimeList($0.path) }
   }
 
   /// The lists a guest's Home shows itself, which the feed leaves out.
@@ -3452,6 +3490,18 @@ class HomeCatalog {
     // The banner is the first list's, which may be another one now.
     heroIsServiceList = false
     supersedeFetch()
+    spawn { await self.fetch() }
+  }
+
+  /// «Скрыть аниме» changed: Кинопаб's rows are painted again from the store at once, the
+  /// other services' come from the lists kept on the device.
+  private func applyAnimeVisibility() {
+    guard kind != .anime, hasFetched else { return }
+    feed?.reset()
+    forgetMixTails()
+    heroIsServiceList = false
+    supersedeFetch()
+    assembleRows()
     spawn { await self.fetch() }
   }
 
@@ -3647,11 +3697,13 @@ class HomeCatalog {
       if !Task.isCancelled { first = await firstPage() }
     }
     guard let first else { return nil }
-    var opening = ListOpening(shown: guestShown(first.titles, coming: list.coming, digitalOnly: digitalOnly),
+    let hidesAnime = AnimeVisibility.hides(inList: list.path)
+    var opening = ListOpening(shown: guestShown(first.titles, coming: list.coming, digitalOnly: digitalOnly,
+                                                hidesAnime: hidesAnime),
                               pages: 1, isWhole: first.isLast)
     while !opening.isWhole, opening.shown.count < 12, opening.pages < 4,
           let next = await lookup.tmdbListPage(list.path, page: opening.pages + 1) {
-      opening.shown += guestShown(next.titles, coming: false, digitalOnly: digitalOnly)
+      opening.shown += guestShown(next.titles, coming: false, digitalOnly: digitalOnly, hidesAnime: hidesAnime)
       opening.pages += 1
       opening.isWhole = next.isLast
     }
@@ -3782,7 +3834,8 @@ class HomeCatalog {
       cursors[rowID]?.didFail = false
       if answer.isLast { cursors[rowID]?.total = page }
       let seen = Set(row.cards.map(\.id))
-      let fresh = listEntries(Self.guestShown(answer.titles, coming: false, digitalOnly: digitalOnly), images: images,
+      let fresh = listEntries(Self.guestShown(answer.titles, coming: false, digitalOnly: digitalOnly,
+                                              hidesAnime: AnimeVisibility.hides(inList: list.path)), images: images,
                               scoredBy: list.scoredBy)
         .filter { !seen.contains($0.card.id) }
       if !fresh.isEmpty {
@@ -3910,11 +3963,11 @@ class HomeCatalog {
         if let page = try? await fetchSpecPage(spec, filter: filter, page: number) {
           hasAnswer = true
           progress.read(spec.id, page: number, isLast: number >= page.pagination.total)
-          lists.append(page.items.map { MediaCard($0) })
+          lists.append(page.items.filter { !hidesAnime || !AnimeVisibility.isAnime($0) }.map { MediaCard($0) })
         }
         if progress.next(of: spec.id) != nil { isWhole = false }
       }
-      for path in mix.paths(of: service) {
+      for path in paths(of: service, in: mix) {
         guard let number = progress.next(of: path) else { continue }
         if let page = await metadataService.catalogTitles?.tmdbListPage(path, page: number) {
           hasAnswer = true
@@ -3940,6 +3993,10 @@ class HomeCatalog {
       .filter { $0 != .kinopub || !isGuest }
   }
 
+  private func paths(of service: ServicePage, in mix: HomeMix) -> [String] {
+    mix.paths(of: service).filter { !hidesAnime || !AnimeVisibility.isAnimeList($0) }
+  }
+
   private func fetchHomeMixes() async {
     guard isHome else { return }
     async let episodes: Void = fetchMix(.newEpisodes)
@@ -3950,7 +4007,7 @@ class HomeCatalog {
   private func fetchMix(_ mix: HomeMix) async {
     let services = mixedServices
     async let kinopub: Void = fetchKinopubPart(of: mix, isOn: services.contains(.kinopub))
-    let lists = services.flatMap { service in mix.paths(of: service).map { (service: service, path: $0) } }
+    let lists = services.flatMap { service in paths(of: service, in: mix).map { (service: service, path: $0) } }
     if let lookup = metadataService.catalogTitles, !lists.isEmpty {
       let asked = lists.enumerated().map { index, entry in
         (index: index, list: GuestList(id: "\(mix.rowID)-\(index)", path: entry.path, titleKey: mix.titleKey))
@@ -3991,7 +4048,7 @@ class HomeCatalog {
   private func mixedRow(_ mix: HomeMix, in above: [MediaRow]) -> MediaRow? {
     guard let parts = mixLists[mix] else { return nil }
     let lists = mixedServices.map { service in
-      let cards = service == .kinopub ? store.cards(.homeSection(mix.kinopubSection)) : parts[service] ?? []
+      let cards = service == .kinopub ? shownCards(.homeSection(mix.kinopubSection)) : parts[service] ?? []
       return cards.filter(mix.admits)
     }
     // The tail stays behind the first pages whatever they turn out to be, so nothing moves.
@@ -4033,7 +4090,8 @@ class HomeCatalog {
   /// The titles of `trailersPath`, soonest first, as the worker orders them. None of them is
   /// out yet, so they never go through `guestShown`.
   nonisolated private static func trailerTitles(_ lookup: CatalogTitlesClient) async -> [CatalogTitlesClient.ListTitle]? {
-    await lookup.tmdbListPage(trailersPath)?.titles.filter { $0.row?.release != nil }
+    await lookup.tmdbListPage(trailersPath)?.titles
+      .filter { $0.row?.release != nil && !(AnimeVisibility.isHidden && $0.isAnime) }
   }
 
   private func fetchTrailers() async {

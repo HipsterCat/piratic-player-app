@@ -4529,12 +4529,19 @@ final class MediaItemModel: PlaybackTitle {
     if hasImportedBookmark != saved { hasImportedBookmark = saved }
   }
 
+  /// What the page offers beside the title, without anime where it is hidden. An anime's own
+  /// page keeps its like.
+  private func offered(_ items: [MediaItem]) -> [MediaItem] {
+    guard AnimeVisibility.isHidden, !AnimeVisibility.isAnime(mediaItem) else { return items }
+    return items.filter { !AnimeVisibility.isAnime($0) }
+  }
+
   /// Related items are a tail-end extra, so — like the bookmark state — a failure is
   /// logged and swallowed rather than thrown at the user over the artwork.
   private func loadSimilar() async {
     defer { if !Task.isCancelled { similarLoaded = true } }
     do {
-      similarItems = try await itemsService.fetchSimilar(for: "\(mediaItemId)").items
+      similarItems = offered(try await itemsService.fetchSimilar(for: "\(mediaItemId)").items)
     } catch {
       Logger.app.error("Failed to load similar items for \(self.mediaItemId): \(error)")
     }
@@ -4631,7 +4638,7 @@ final class MediaItemModel: PlaybackTitle {
         // The collection page's own order (year, newest first, or the one picked there),
         // not the curator's: the shelf is that page's first cards, and the same request's
         // answer (shared read) is what the page sorts when it opens.
-        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(items)
+        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(offered(items))
           .filter { $0.filmIdentity != mediaItem.filmIdentity }
           .collapsingFilmVariants(preferring3D: mediaItem.is3D)
         guard !cards.isEmpty else { continue }

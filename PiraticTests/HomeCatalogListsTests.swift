@@ -82,6 +82,67 @@ final class HomeCatalogListsTests: XCTestCase {
     XCTAssertEqual(shown("tv/popular"), [76_479])
   }
 
+  // MARK: «Скрыть аниме»
+
+  private func animated(_ id: Int, language: String) -> CatalogTitlesClient.ListTitle {
+    var title = CatalogTitlesClient.ListTitle(tmdbID: id, isSeries: true, title: "\(id)", originalTitle: nil, year: 2020,
+                                              posterPath: nil, voteAverage: nil, voteCount: nil, overview: nil)
+    title.releaseDay = "2020-01-01"
+    title.tmdbGenreIDs = [16]
+    title.originalLanguage = language
+    return title
+  }
+
+  func testHiddenAnimeLeavesListsButNotFranchisesOrAnimeCharts() {
+    let titles = [animated(1, language: "ja"), animated(2, language: "en")]
+    XCTAssertEqual(HomeCatalog.guestShown(titles, coming: false, hidesAnime: true, today: now).map(\.tmdbID), [2])
+    XCTAssertEqual(HomeCatalog.guestShown(titles, coming: false, hidesAnime: false, today: now).map(\.tmdbID), [1, 2])
+    XCTAssertEqual(HomeCatalog.openedListShown(titles, path: "v1/lists/franchise/tv-1", digitalOnly: false,
+                                               hidesAnime: true, today: now).count, 2)
+    for list in HomeCatalog.guestLists(contentType: nil, kind: .anime, now: now) + ServicePage.shikimori.lists + ServicePage.myAnimeList.lists {
+      XCTAssertTrue(AnimeVisibility.isAnimeList(list.path), list.path)
+    }
+    for list in HomeCatalog.guestLists(contentType: nil, kind: .cartoons, now: now) {
+      XCTAssertFalse(AnimeVisibility.isAnimeList(list.path), list.path)
+    }
+  }
+
+  func testAStudioOfAnimeIsAboutItAGenreIsNot() {
+    let page = [animated(1, language: "ja"), animated(2, language: "ja"), animated(3, language: "en")]
+    XCTAssertTrue(AnimeVisibility.isAboutAnime("discover/movie?with_companies=10342", firstPage: page))
+    XCTAssertFalse(AnimeVisibility.isAboutAnime("discover/tv?with_genres=16", firstPage: page))
+    XCTAssertFalse(AnimeVisibility.isAboutAnime("v1/lists/trakt/12", firstPage: []))
+  }
+
+  func testAFilterThatAsksForAnimeIsObeyed() {
+    var filter = LibraryFilter(sort: .views)
+    XCTAssertFalse(AnimeVisibility.asksForAnime(filter))
+    filter.genreIDs = [25]
+    XCTAssertTrue(AnimeVisibility.asksForAnime(filter))
+    filter = LibraryFilter(sort: .views)
+    filter.kinds = [.anime]
+    XCTAssertTrue(AnimeVisibility.asksForAnime(filter))
+  }
+
+  /// A page of nothing but anime adds no card, and a grid asks on only from a new one.
+  func testAnAllAnimePageIsReadPast() async throws {
+    func item(_ id: Int, anime: Bool) -> MediaItem {
+      var item = MediaItem.mock(id: id, type: "serial")
+      if anime { item.genres = [TypeClass(id: 25, title: "Аниме", shortTitle: nil)] }
+      return item
+    }
+    let pages = [1: [item(1, anime: true), item(2, anime: true)], 2: [item(3, anime: true), item(4, anime: false)], 3: [item(5, anime: false)]]
+    func read(_ page: Int) -> PaginatedData<MediaItem> {
+      PaginatedData(items: pages[page] ?? [], pagination: Pagination(total: 3, current: page, perpage: 2))
+    }
+    let hidden = try await AnimeVisibility.firstShown(from: 1, hides: true) { read($0) }
+    XCTAssertEqual(hidden.data.items.map(\.id), [4])
+    XCTAssertEqual(hidden.data.pagination.current, 2, "the next page is the third")
+    XCTAssertEqual(hidden.hidden, 3)
+    let all = try await AnimeVisibility.firstShown(from: 1, hides: false) { read($0) }
+    XCTAssertEqual(all.data.items.map(\.id), [1, 2])
+  }
+
   func testListsAreTakenInTurnsEachIdOnce() {
     XCTAssertEqual(HomeCatalog.inTurns([[1, 2, 3], [2, 4]]), [1, 2, 4, 3])
     XCTAssertEqual(HomeCatalog.inTurns([]), [])
