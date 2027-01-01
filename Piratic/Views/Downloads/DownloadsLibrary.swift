@@ -300,17 +300,14 @@ enum DownloadWatched {
     for meta in metas {
       let key = DownloadsLibrary.key(meta)
       let season = meta.metadata.season
-      let video = meta.metadata.video
+      let number = meta.metadata.video
       let item = snapshot(meta.id)
-      let episode = season.flatMap { season in
-        item?.seasons?.first(where: { $0.number == season })?.episodes.first(where: { $0.number == video })
-      }
-      let film = season == nil ? (item?.videos?.first(where: { $0.number == video }) ?? item?.videos?.first) : nil
-      let local = context.localProgressStore.savedWatch(forId: meta.id, season: season, episode: video)
+      let (episode, film) = video(of: meta, in: item)
+      let local = context.localProgressStore.savedWatch(forId: meta.id, season: season, episode: number)
       if let place = local?.resumeFraction ?? episode?.watchProgress.resumeFraction ?? film?.watchProgress.resumeFraction {
         result.progress[key] = place
       }
-      if let mark = localMark(id: meta.id, season: season, video: video, context: context) {
+      if let mark = localMark(id: meta.id, season: season, video: number, context: context) {
         if mark { result.watched.insert(key) }
         continue
       }
@@ -318,6 +315,34 @@ enum DownloadWatched {
     }
     return result
   }
+
+  /// The download's episode or film in its title's payload.
+  private static func video(of meta: DownloadMeta, in item: MediaItem?) -> (episode: Episode?, film: Video?) {
+    let number = meta.metadata.video
+    guard let season = meta.metadata.season else {
+      return (nil, item?.videos?.first(where: { $0.number == number }) ?? item?.videos?.first)
+    }
+    return (item?.seasons?.first(where: { $0.number == season })?.episodes.first(where: { $0.number == number }), nil)
+  }
+
+  /// Where the player opens a download: the place its row shows. This device's own play head
+  /// first, else the account's from the title's last known payload, which stands offline too,
+  /// when the player cannot ask Кинопаб. Nil starts from the beginning.
+  static func resumePosition(of meta: DownloadMeta, context: AppContext = .shared) -> TimeInterval? {
+    let store = context.localProgressStore
+    if let local = store.savedWatch(forId: meta.id, season: meta.metadata.season, episode: meta.metadata.video) {
+      // Watched to the end or marked as new here: from the beginning.
+      return local.isResumable ? local.position : nil
+    }
+    let (episode, film) = video(of: meta, in: accountItems[meta.id] ?? store.snapshot(for: meta.id))
+    guard let watch = episode?.watchProgress ?? film?.watchProgress, watch.isResumable else { return nil }
+    return watch.position
+  }
+
+  /// The payloads `freshItems` brought this session, for the player; signing out clears
+  /// them. Not put into
+  /// `LocalWatchProgressStore`: a payload there draws a Continue Watching card.
+  static var accountItems: [Int: MediaItem] = [:]
 
   /// The titles' payloads as the account has them now, as the title page asks for them
   /// (shared requests, no links): the device's last snapshot can predate a play on
@@ -333,6 +358,7 @@ enum DownloadWatched {
       guard !Task.isCancelled else { break }
       if let item = try? await context.contentService.fetchDetails(for: String(id), excludeLinks: true).item {
         items[id] = item
+        accountItems[id] = item
         context.contentStore.refreshRecord(with: item)
       }
     }
