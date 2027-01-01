@@ -166,12 +166,13 @@ struct LibraryPaneEmpty: Equatable {
   /// its own empty state). A filter that removed every card speaks for the filter.
   static func make(section: LibrarySection,
                     visibleCount: Int,
-                    filtersActive: Bool) -> LibraryPaneEmpty? {
+                    filtersActive: Bool,
+                    hasOlder: Bool = false) -> LibraryPaneEmpty? {
     guard visibleCount == 0 else { return nil }
     if filtersActive {
       return LibraryPaneEmpty(titleKey: "No Results",
                               systemImage: "magnifyingglass",
-                              messageKey: "Nothing Matches These Filters")
+                              messageKey: hasOlder ? "History_NoneOfTypeYet" : "Nothing Matches These Filters")
     }
     let symbol = section.systemImage ?? "bookmark"
     switch section {

@@ -609,14 +609,19 @@ final class ListedItemCache: Sendable {
 /// payload — 13–15 `/v1/items/{id}` per launch, half of everything the Mac app sent
 /// (Pulse log, 2026-11-30…12-13) — though nothing about those titles had moved.
 ///
-/// A payload is reused only while its version holds and for `maxAge`: the version does not
-/// see a play head moved on another device inside the same episode, so the age bounds
-/// that, across launches and within one.
+/// A payload answers by itself only while its version holds and its marks are younger than
+/// `maxAge`: the version does not see a play head moved on another device inside the same
+/// episode, so the age bounds that, across launches and within one. After that only the marks
+/// are asked for and laid over it (`kept`), for `payloadMaxAge`.
 final class ContinueWatchingDetailCache: Sendable {
   static let shared = ContinueWatchingDetailCache()
 
-  /// How long a payload stands while its title's version holds.
+  /// How long the marks stand while their title's version holds.
   static let maxAge: TimeInterval = 6 * 60 * 60
+  /// How long the payload under them does: names, pictures and runtimes hardly change, and the
+  /// whole of a long series is hundreds of times its marks (356 KB and under 1 KB for one
+  /// episode's, Pulse log 2027-01-01).
+  static let payloadMaxAge: TimeInterval = 7 * 24 * 60 * 60
 
   private struct Entry: Codable {
     /// The counts the entry answers for now — moved on by a locally explained change.
@@ -628,10 +633,28 @@ final class ContinueWatchingDetailCache: Sendable {
     /// against these, so one finished episode explains one change, not every later one.
     var confirmed: String? = nil
     /// When the whole payload was read (nil: `fetchedAt`). A marks-only refresh keeps it,
-    /// so episode names and runtimes still go after `maxAge`.
+    /// so episode names and runtimes still go after `payloadMaxAge`.
     var payloadAt: Date? = nil
 
-    var age: Date { payloadAt ?? fetchedAt }
+    var payloadAge: Date { payloadAt ?? fetchedAt }
+
+    /// Good enough to show with no request.
+    func isFresh(at now: Date) -> Bool {
+      now.timeIntervalSince(fetchedAt) <= ContinueWatchingDetailCache.maxAge && standsUnderMarks(at: now)
+    }
+
+    /// New marks may be laid over the payload.
+    func standsUnderMarks(at now: Date) -> Bool {
+      let age = now.timeIntervalSince(payloadAge)
+      if age <= ContinueWatchingDetailCache.maxAge { return true }
+      // A listed episode that is not out yet gets its file with the count unchanged, and only
+      // the whole payload says so.
+      return age <= ContinueWatchingDetailCache.payloadMaxAge && !awaitsEpisodes
+    }
+
+    private var awaitsEpisodes: Bool {
+      item.seasons?.contains { $0.episodes.contains { !$0.isOnService } } ?? false
+    }
   }
 
   private struct State {
@@ -669,7 +692,7 @@ final class ContinueWatchingDetailCache: Sendable {
     restoreIfNeeded()
     return state.withLock { state in
       guard let entry = state.entries[id], entry.version == version,
-            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+            entry.isFresh(at: now) else { return nil }
       return entry.item
     }
   }
@@ -679,7 +702,7 @@ final class ContinueWatchingDetailCache: Sendable {
   func anyItem(id: Int, now: Date = Date()) -> MediaItem? {
     restoreIfNeeded()
     return state.withLock { state in
-      guard let entry = state.entries[id], now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      guard let entry = state.entries[id], entry.isFresh(at: now) else { return nil }
       return entry.item
     }
   }
@@ -695,7 +718,7 @@ final class ContinueWatchingDetailCache: Sendable {
       if let generation, generation != state.generation { return false }
       state.entries[id] = Entry(version: version, fetchedAt: now, item: item, payloadAt: payloadAt)
       if state.entries.count > capacity {
-        let oldest = state.entries.sorted { $0.value.age < $1.value.age }
+        let oldest = state.entries.sorted { $0.value.fetchedAt < $1.value.fetchedAt }
           .prefix(state.entries.count - capacity).map(\.key)
         oldest.forEach { state.entries[$0] = nil }
       }
@@ -723,8 +746,7 @@ final class ContinueWatchingDetailCache: Sendable {
                             now: Date = Date()) -> MediaItem? {
     restoreIfNeeded()
     let kept: MediaItem? = state.withLock { state in
-      guard let entry = state.entries[id],
-            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
+      guard let entry = state.entries[id], entry.isFresh(at: now) else { return nil }
       let later = plays.filter { $0.updatedAt > entry.fetchedAt }
       let confirmed = entry.confirmed ?? entry.version
       guard !later.isEmpty,
@@ -738,13 +760,12 @@ final class ContinueWatchingDetailCache: Sendable {
     return kept
   }
 
-  /// The kept payload whatever its version, while it is young enough to stand on.
+  /// The kept payload whatever its version, while new marks may be laid over it.
   func kept(id: Int, now: Date = Date()) -> (version: String, item: MediaItem, payloadAt: Date)? {
     restoreIfNeeded()
     return state.withLock { state in
-      guard let entry = state.entries[id],
-            now.timeIntervalSince(entry.age) <= Self.maxAge else { return nil }
-      return (entry.version, entry.item, entry.age)
+      guard let entry = state.entries[id], entry.standsUnderMarks(at: now) else { return nil }
+      return (entry.version, entry.item, entry.payloadAge)
     }
   }
 
@@ -827,7 +848,7 @@ final class ContinueWatchingDetailCache: Sendable {
       guard state.generation == generation else { return }
       state.restored = true
       for (id, entry) in saved where state.entries[id] == nil
-        && now.timeIntervalSince(entry.age) <= Self.maxAge {
+        && entry.standsUnderMarks(at: now) {
         state.entries[id] = entry
       }
     }

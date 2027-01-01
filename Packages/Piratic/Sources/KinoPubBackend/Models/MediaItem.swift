@@ -7,12 +7,12 @@ import PiraticMedia
 ///
 /// TODO: reconcile this decoding against live payloads per type — film, concert, series
 /// (and documovie / docuserial / tvshow / 3D) — field by field against
-/// `docs/providers/kinopub/video.md`, and record what each type does and does not carry.
+/// `piratic-watch docs/player-app/providers/kinopub/video.md`, and record what each type does and does not carry.
 /// Known so far:
 /// - **No age rating to decode.** v1 details and listings carry no age field (checked live
 ///   for movie, serial, concert, documovie, docuserial, tvshow, 3d — 2026-10-04). api2's
 ///   `age_rating` is `null` or `-1` on the titles sampled, so it says nothing; the model's
-///   `contentRating` comes from Kinopoisk / TMDB (`docs/providers/kinopub/video.md`).
+///   `contentRating` comes from Kinopoisk / TMDB (`piratic-watch docs/player-app/providers/kinopub/video.md`).
 /// - `tracklist` (concerts) is decoded (`TracklistEntry`) and mapped to `MediaEntity.setlist`.
 /// - A listing payload carries no `seasons` and no `videos`; only details do.
 /// - `subscribed` / `in_watchlist`: which one each endpoint fills is unverified.
@@ -395,7 +395,7 @@ public extension MediaItem {
   /// subtitles, audio, resume point — so on item 124447 (24 fps / 48 fps) watching one
   /// and pressing Play resumed the *other* at a position that was not its own, and its
   /// subtitle list was the first entry's (55 tracks vs 0). Captured payload and the full
-  /// shape: `docs/providers/kinopub/video.md`, fixture + `MultiVersionItemTests`.
+  /// shape: `piratic-watch docs/player-app/providers/kinopub/video.md`, fixture + `MultiVersionItemTests`.
   var primaryVideo: Video? {
     guard let videos, !videos.isEmpty else { return nil }
     if let inProgress = videos.first(where: { $0.watchProgress.hasStarted && !$0.isWatchedToEnd }) {

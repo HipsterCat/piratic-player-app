@@ -462,6 +462,67 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertEqual(sections.flatMap(\.cards).count, opened.count)
   }
 
+  /// History names each play's type: that is what narrows it, and it outlives the disk.
+  func testHistoryIsNarrowedByTheTypeOfEachPlay() throws {
+    let types = ["movie", "3d", "serial", "documovie", "docuserial", "tvshow", "concert"]
+    let plays = HistoryView.cards(from: types.enumerated().map { index, type in
+      HistoryEntry(item: .init(id: index + 1, type: type, title: "A"),
+                   media: .init(id: 100 + index, number: 1, snumber: type.contains("serial") || type == "tvshow" ? 1 : nil),
+                   time: 60, lastSeen: 1_700_000_000 - index)
+    })
+    let stored = try JSONDecoder().decode([MediaCard].self, from: JSONEncoder().encode(plays))
+    func ids(_ kind: CatalogKind?) -> [Int] { HistoryKindFilter.plays(stored, of: kind).map(\.itemID) }
+    XCTAssertEqual(ids(nil), [1, 2, 3, 4, 5, 6, 7])
+    XCTAssertEqual(ids(.movies), [1, 2])
+    XCTAssertEqual(ids(.series), [3])
+    XCTAssertEqual(ids(.documentaries), [4, 5])
+    XCTAssertEqual(ids(.tvShows), [6])
+    XCTAssertEqual(ids(.concerts), [7])
+    XCTAssertTrue(plays.allSatisfy { $0.genres.isEmpty }, "a genre would be printed under the poster")
+  }
+
+  /// A concert on page 4 is found without a scroll; a type that is nowhere stops at the budget
+  /// and offers to go on.
+  @MainActor
+  func testHistoryLooksThroughOlderPagesForAPickedType() async throws {
+    @MainActor final class Log { var pages: [Int] = [] }
+    let log = Log()
+    let service = VideoContentServiceMock(history: { page in
+      MainActor.assumeIsolated { log.pages.append(page) }
+      return HistoryData.mock(data: [HistoryEntry(item: .init(id: page, type: page == 4 ? "concert" : "movie", title: "A"),
+                                                  media: .init(id: 100 + page, number: 1), time: 60,
+                                                  lastSeen: 1_700_000_000 - page)],
+                              pagination: Pagination(total: 40, current: page, perpage: 1))
+    })
+    let store = ContentStore(disk: RowSnapshotStore(directory: FileManager.default.temporaryDirectory
+                               .appendingPathComponent(UUID().uuidString, isDirectory: true)),
+                             viewer: ViewerStateReaderMock())
+    let catalog = LibrarySectionCatalog(contentService: service, authState: Self.authorized(),
+                                        errorHandler: ErrorHandler(), store: store)
+    func settle() async throws {
+      for _ in 0..<200 where catalog.isSearchingHistory { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    await catalog.activate(.history)
+    catalog.historyKind = .concerts
+    try await settle()
+    XCTAssertEqual(catalog.cards.map(\.itemID), [4])
+    XCTAssertEqual(log.pages.count, 1 + HistoryKindFilter.pageBudget)
+    XCTAssertFalse(catalog.canSearchOlderHistory)
+
+    catalog.historyKind = .tvShows
+    try await settle()
+    XCTAssertTrue(catalog.cards.isEmpty)
+    XCTAssertTrue(catalog.canSearchOlderHistory)
+    let asked = log.pages.count
+    catalog.searchOlderHistory()
+    try await settle()
+    XCTAssertEqual(log.pages.count, asked + HistoryKindFilter.pageBudget)
+    XCTAssertEqual(Set(log.pages).count, log.pages.count, "no page twice")
+
+    catalog.historyKind = nil
+    XCTAssertEqual(catalog.cards.count, log.pages.count)
+  }
+
 #if os(tvOS)
   @MainActor
   func testHistoryHeaderHasTheOptionAndNoSort() {

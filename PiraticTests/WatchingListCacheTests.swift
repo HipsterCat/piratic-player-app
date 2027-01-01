@@ -676,6 +676,29 @@ final class KinopubRequestBudgetTests: XCTestCase {
     XCTAssertNil(relaunched.item(id: 7, version: "1/10/9/-", now: now))
   }
 
+  /// Past `maxAge` only the marks are asked for again, over the payload of up to a week.
+  func testAWholePayloadStandsUnderNewMarksForAWeek() throws {
+    let cache = ContinueWatchingDetailCache(directory: nil, usesDisk: false)
+    let day: TimeInterval = 24 * 60 * 60
+    let read = Date()
+    cache.store(item(id: 7, runtimes: [2400, 2400]), id: 7, version: "1/2/1", now: read)
+    let nextDay = read.addingTimeInterval(day)
+    XCTAssertNil(cache.item(id: 7, version: "1/2/1", now: nextDay), "the marks are a day old")
+    XCTAssertNil(cache.anyItem(id: 7, now: nextDay))
+    let kept = try XCTUnwrap(cache.kept(id: 7, now: nextDay))
+    XCTAssertEqual(kept.payloadAt, read)
+
+    // New marks over it: shown with no request again, and the payload's own week goes on.
+    cache.store(kept.item, id: 7, version: "1/2/1", payloadAt: kept.payloadAt, now: nextDay)
+    XCTAssertNotNil(cache.item(id: 7, version: "1/2/1", now: nextDay.addingTimeInterval(60)))
+    XCTAssertNil(cache.kept(id: 7, now: read.addingTimeInterval(ContinueWatchingDetailCache.payloadMaxAge + 1)))
+
+    // An episode not out yet: its file comes with the count unchanged, so the whole title is asked.
+    cache.store(item(id: 8, runtimes: [2400, 0]), id: 8, version: "1/2/1", now: read)
+    XCTAssertNotNil(cache.kept(id: 8, now: read.addingTimeInterval(60)))
+    XCTAssertNil(cache.kept(id: 8, now: nextDay))
+  }
+
   func testDetailCacheInMemoryForTests() {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     let cache = ContinueWatchingDetailCache(directory: dir, usesDisk: false)
@@ -795,6 +818,15 @@ final class KinopubRequestBudgetTests: XCTestCase {
     let unknown = #"{"item":{"seasons":[{"id":1,"number":1,"status":0,"episodes":[{"id":103,"number":3,"title":"E3","time":0,"status":-1}]}]}}"#
     XCTAssertNil(ContinueWatchingDetailCache.overlaying(
       try JSONDecoder().decode(WatchData.self, from: Data(unknown.utf8)), on: base), "the title changed: whole payload")
+  }
+
+  private func item(id: Int, runtimes: [Int]) -> MediaItem {
+    var item = item(id: id)
+    item.seasons = [Season(title: "", number: 1, watching: .init(status: 0), episodes: runtimes.enumerated().map {
+      Episode(id: $0 + 1, title: "", thumbnail: "", duration: $1, tracks: 0, number: $0 + 1, ac3: 0, audios: [],
+              watched: 0, watching: EpisodeWatching(status: 0, time: 0), subtitles: [], files: [])
+    })]
+    return item
   }
 
   private func item(id: Int) -> MediaItem {

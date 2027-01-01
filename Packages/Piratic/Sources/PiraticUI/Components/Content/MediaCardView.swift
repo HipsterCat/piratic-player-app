@@ -154,6 +154,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   public private(set) var isWatched: Bool
   /// True for serials, so the context menu can say "Go to Show" rather than "Go to Movie".
   public let isSeries: Bool
+  /// The catalogue's own type of the title (`MediaType.rawValue`), for a list that is filtered
+  /// by it but carries no genres: History. Not one of `genres`, which a caption would print.
+  public var catalogType: String? = nil
   /// Title appears in `/v1/history` — context menu can offer Browse History.
   public let isInHistory: Bool
   /// Follow (a series' alone) and bookmark folders as this card knows them — the
@@ -784,6 +787,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
               captionStats: captionStats,
               imdbID: imdbID,
               kinopoiskID: kinopoiskID, originalTitle: originalTitle)
+    card.catalogType = catalogType
     card.listFacts = listFacts
     card.playGroup = playGroup
     card.isInPlayGroup = isInPlayGroup
@@ -837,6 +841,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     isHD = try c.decodeIfPresent(Bool.self, forKey: .isHD) ?? false
     is3D = try c.decodeIfPresent(Bool.self, forKey: .is3D) ?? false
     hasClosedCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasClosedCaptions) ?? false
+    catalogType = try c.decodeIfPresent(String.self, forKey: .catalogType)
     year = try c.decodeIfPresent(Int.self, forKey: .year)
     yearEnd = try c.decodeIfPresent(Int.self, forKey: .yearEnd)
     unwatchedEpisodes = try c.decodeIfPresent(Int.self, forKey: .unwatchedEpisodes)
@@ -902,6 +907,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     try c.encodeIfPresent(mediaID, forKey: .mediaID)
     try c.encode(isWatched, forKey: .isWatched)
     try c.encode(isSeries, forKey: .isSeries)
+    try c.encodeIfPresent(catalogType, forKey: .catalogType)
     try c.encode(isInHistory, forKey: .isInHistory)
     try c.encode(is4K, forKey: .is4K)
     try c.encode(isHDR, forKey: .isHDR)
@@ -927,7 +933,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     case progress, badge, backdropURL, hasSpecifiedWideArtwork, overview
     case landscapeImageURL, overlayLabel, offeredName, hoverStillURL, itemID, video, season, seasonCount, episodeCount, mediaID
     case continuePeekHint, overlayNamesVideo, continueWatchingActivityDate
-    case isWatched, isSeries, isInHistory, viewerState, is4K, isHDR
+    case isWatched, isSeries, catalogType, isInHistory, viewerState, is4K, isHDR
     case isHD, is3D, hasClosedCaptions, year, yearEnd, unwatchedEpisodes, durationSeconds
     case genres, country, primaryAction
     case opensCollection, captionStats, imdbID, kinopoiskID

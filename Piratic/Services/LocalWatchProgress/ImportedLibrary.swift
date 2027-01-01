@@ -126,7 +126,7 @@ struct ImportedLibrary: Equatable, Sendable {
     if let season = play.season, let episode = play.episode {
       name += " · " + EpisodeText(season: season, number: episode).text(for: .historyRow)
     }
-    return MediaCard(
+    var card = MediaCard(
       id: id,
       posterURL: item.posters.medium,
       title: name,
@@ -141,6 +141,8 @@ struct ImportedLibrary: Equatable, Sendable {
       isInHistory: true,
       primaryAction: primaryAction
     )
+    card.catalogType = item.type
+    return card
   }
 
   // MARK: - Недосмотрено
