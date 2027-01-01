@@ -117,4 +117,35 @@ final class LocalFollowCopiesTests: XCTestCase {
     copies.place([follow: 5])
     XCTAssertNil(copies.copies[follow]?.askedAt)
   }
+
+  /// An account that left said only how many episodes it still had: the ones out before are watched.
+  func testHandedOverCountLeavesOnlyTheEpisodesLeft() {
+    let marks = EpisodeMarkStore(defaults: defaults, cloud: nil)
+    let copies = LocalFollowCopies(defaults: defaults)
+    copies.handOver(follow, kinopubID: kinopub, left: 2, at: now)
+    copies.settle(follow, released: [2: 3, 1: 2])
+    let watched = copies.watched(itemID: follow, marks: marks, progress: progress())
+    XCTAssertEqual(watched, [number(1), number(2), EpisodeNumber(season: 2, episode: 1)])
+    // Settled once: what comes out later is new.
+    copies.settle(follow, released: [1: 2, 2: 4])
+    XCTAssertEqual(copies.watched(itemID: follow, marks: marks, progress: progress()), watched)
+    XCTAssertEqual(LocalFollowCopies(defaults: defaults).copies[follow]?.watched, watched)
+  }
+
+  func testHandedOverWatchedToTheEndHasNothingNew() {
+    let copies = LocalFollowCopies(defaults: defaults)
+    copies.handOver(follow, kinopubID: kinopub, left: 0, at: now)
+    copies.settle(follow, released: [1: 8])
+    XCTAssertEqual(copies.copies[follow]?.watched.count, 8)
+  }
+
+  func testACountIsHeldUntilTheCalendarSettlesIt() {
+    let copies = LocalFollowCopies(defaults: defaults)
+    copies.handOver(follow, kinopubID: kinopub, left: 2, at: now)
+    XCTAssertEqual(copies.unsettled(follow)?.left, 2)
+    XCTAssertEqual(copies.unsettled(follow)?.at, now)
+    copies.settle(follow, released: [1: 12])
+    XCTAssertNil(copies.unsettled(follow))
+    XCTAssertEqual(copies.copies[follow]?.watched.count, 10)
+  }
 }
