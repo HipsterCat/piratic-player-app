@@ -76,6 +76,8 @@ enum MediaItemTVSections {
     var loadingCard: String?
     /// The viewer's Plex and Jellyfin servers that have the title, ahead of the services.
     var servers: [WatchOffer] = []
+    /// What they have of the title, by offer id: «4K · HDR10 · Рус LostFilm · CC».
+    var serverLines: [String: String] = [:]
     var watchCountry: String = WhereToWatchPreferences.country
     /// kino.pub's card of a page opened without kino.pub, when kino.pub has the title
     /// (`MediaItemModel.kinoPubCatalogID`): first on «Где смотреть» (Sasha, 2026-12-05).
@@ -217,6 +219,7 @@ enum MediaItemTVSections {
       var detail: String?
       if case .found(let said, _)? = input.online[offer.provider.id] { detail = said }
       let needsSignIn = input.signInNeeded.contains(offer.provider.id)
+      if let line = input.serverLines[offer.provider.id] { detail = line }
       if needsSignIn { detail = "WatchOffer_SignInNeeded".localized }
       let quality = needsSignIn ? nil : offer.quality.map { $0 >= 2160 ? "4K" : "\($0)p" }
       let lines = [detail ?? WatchOfferText.line(offer, country: input.watchCountry), quality]
@@ -874,6 +877,8 @@ enum MediaItemTVSections {
   /// A caption over the value that follows it: the rows of one item of the table.
   /// The «Кассовые сборы» card; its popup can be a table (`MediaItemTVPage`).
   static let boxOfficeSpecID = "box-office"
+  /// The film's release day; its popup lists every country's (`ReleaseDatesPopupContent`).
+  static let releaseSpecID = "release"
 
   private static func pair(_ id: String, _ caption: String, _ value: String) -> [TVPageInfoCard.Spec.Row] {
     [.init(id: "\(id).caption", text: caption, style: .caption), .init(id: id, text: value, style: .value)]
@@ -1189,6 +1194,12 @@ enum MediaItemTVSections {
                unbreakable(programme.networks))
         }
       }
+    } else if let date = input.metadata.releaseDate(in: ReleaseDates.country), !input.metadata.releases.isEmpty {
+      // The day, and every country's in the popup.
+      let caption = "MediaItem_Release".localized
+      specs.append(TVPageInfoCard.Spec(id: releaseSpecID, title: "MediaItem_ReleaseDates".localized, showsHeader: false,
+                                       opensInPopup: true,
+                                       rows: pair(releaseSpecID, caption, MediaItemInfoColumns.longDate(date))))
     } else if item.year > 0 {
       card("year", "Year".localized, String(item.year))
     }

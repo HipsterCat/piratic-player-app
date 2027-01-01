@@ -1707,6 +1707,14 @@ extension TitleCharacter {
   }
 }
 
+extension KnownRole {
+  var displayName: String {
+    let name = TitleCharacter.roleName(AppLanguage.resolvedStoredCode() == "ru" ? (localizedName ?? name) : name)
+    // Wikidata's label for an unnamed part is a common noun: «toymaker».
+    return name.prefix(1).uppercased() + name.dropFirst()
+  }
+}
+
 /// The characters row's header and cards, the same on every platform. With the characters'
 /// art it is «Персонажи»: the art, the character's name, the voice under it; a character
 /// without art keeps its initials. Without art it is «Актёры озвучки»: the actor's photo and
@@ -2073,7 +2081,7 @@ struct CastAvatarView: View {
     String(
       name.split(separator: " ")
         .prefix(2)
-        .compactMap { $0.first }
+        .compactMap { $0.first { $0.isLetter || $0.isNumber } }
         .map { String($0).uppercased() }
         .joined()
         .prefix(2)
@@ -5733,6 +5741,8 @@ struct MediaItemInfoColumns: View {
   var musicLinks: [ConcertMusic.Link] = []
   /// The lists the title is in: a counter that opens the page of them.
   var lists: TitleLists?
+  /// Whose release day «Релиз» names; its window switches it.
+  @AppStorage(WhereToWatchPreferences.countryKey) private var watchCountry = WhereToWatchPreferences.defaultCountry
 
   /// System preferred languages plus the app's second-subtitle choice — the set the
   /// Languages column keeps expanded by default.
@@ -5910,7 +5920,7 @@ struct MediaItemInfoColumns: View {
 
     // By its type too: before the details a series has no seasons yet.
     if !mediaItem.isEpisodic {
-      if let date = meta.releaseDate {
+      if let date = meta.releaseDate(in: ReleaseDates.country(stored: watchCountry)) {
         sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                     values: [InfoValue(id: "release", title: Self.longDate(date))]))
       } else if mediaItem.year > 0 {
@@ -6194,7 +6204,8 @@ struct MediaItemInfoColumns: View {
         MediaItemAboutRows(title: mediaItem.displayTitle,
                            age: TitleAgeRating(metadata: externalMetadata, imdbID: imdbID),
                            lists: lists,
-                           sections: phoneSections)
+                           sections: phoneSections,
+                           releases: ReleaseDates(releases: externalMetadata.releases))
       } else {
         tagsAndLayout
       }
@@ -6305,6 +6316,7 @@ struct MediaItemInfoColumns: View {
       advisories: advisories,
       tags: tagValues,
       releaseSections: releaseCardSections,
+      releases: ReleaseDates(releases: externalMetadata.releases),
       detailSections: detailsCardSections,
       technicalSections: technicalSections,
       badges: aboutBadges,
@@ -7644,30 +7656,38 @@ private struct InfoPopupPlotLink: View {
   var body: some View {
 #if os(tvOS)
     // Another site is no use on a TV.
-    if link.itemID != nil { name.foregroundStyle(Color.Piratic.subtitle) }
+    if link.itemID != nil { name().foregroundStyle(Color.Piratic.subtitle) }
 #else
     if let id = link.itemID, !isCurrent, let navigationState {
       Button {
         closePopup()
         navigationState.push(Route.detailsById(id))
       } label: {
-        name.contentShape(.rect)
+        name(mark: "chevron.forward").contentShape(.rect)
       }
       .buttonStyle(.plain)
       .foregroundStyle(.tint)
     } else if let url = link.url {
-      Link(destination: url) { name }
+      Link(destination: url) { name(mark: "arrow.up.right") }
     } else {
-      name.foregroundStyle(Color.Piratic.subtitle)
+      name().foregroundStyle(Color.Piratic.subtitle)
     }
 #endif
   }
 
-  private var name: some View {
-    Text(verbatim: link.title)
+  /// The mark after the last word says the line opens something: the tint alone is the
+  /// text's own colour.
+  private func name(mark: String? = nil) -> some View {
+    var text = Text(verbatim: link.title)
+    if let mark {
+      let glyph = Text(Image(systemName: mark)).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+      text = Text("\(text)\u{00A0}\(glyph)")
+    }
+    return text
       .font(InfoPopupMetrics.bodyFont)
       .multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true)
+      .accessibilityLabel(Text(verbatim: link.title))
   }
 }
 
@@ -8065,7 +8085,7 @@ struct MediaItemSynopsisPopupContent: View {
 
   private var releaseText: String? {
     if !item.isEpisodic {
-      return metadata.releaseDate.map { MediaItemInfoColumns.longDate($0) }
+      return metadata.releaseDate(in: ReleaseDates.country).map { MediaItemInfoColumns.longDate($0) }
     }
     guard let first = metadata.firstAirDate else { return nil }
     if first > Date() { return MediaItemInfoColumns.longDate(first) }
@@ -8384,8 +8404,8 @@ extension WatchOffer {
 
   /// The viewer's own Plex or Jellyfin server: nothing to pay or subscribe to, so its line
   /// says whose it is.
-  static func server(_ kind: TVSource.Kind) -> WatchOffer {
-    WatchOffer(provider: WatchProvider(id: kind.rawValue, name: kind.title), kinds: [], countries: [],
+  static func server(_ row: ServerRow) -> WatchOffer {
+    WatchOffer(provider: WatchProvider(id: row.id, name: row.title.source.label), kinds: [], countries: [],
                price: "WatchOffer_OwnServer".localized)
   }
 }
@@ -8672,7 +8692,8 @@ struct MediaItemWhereToWatchSection: View {
     case .kinoPubCatalog:
       KinoPubConnectCard(copy: kinoPubCopy, facts: facts)
     case .server(let offer):
-      WatchOfferCard(offer: offer, country: country, facts: facts) { await playInApp(offer) }
+      WatchOfferCard(offer: offer, country: country, facts: facts,
+                     note: VersionSource.note(of: card.id, in: sources)) { await playInApp(offer) }
     case .offer(let offer):
       WatchOfferCard(offer: offer, country: country, online: online[offer.provider.id], facts: facts,
                      lacksEpisode: lacksEpisode(offer), noun: episodeNoun,
@@ -8916,7 +8937,7 @@ struct WhereToWatchSheet: View {
             ? source.files.map { .sourceFile(source.id, $0.id) } : [.source(source.id)]
         }
         // The viewer's own servers are not Lampac's search.
-        if found.isEmpty, sources.contains(where: { $0.status == .checking && !MediaServers.sourceIDs.contains($0.id) }) {
+        if found.isEmpty, sources.contains(where: { $0.status == .checking && ServerSourceID($0.id) == nil }) {
           rows.append(.lampacStatus)
         }
       }
@@ -9280,7 +9301,7 @@ struct WhereToWatchSheet: View {
     let resolve = id == WatchOffer.filmix.provider.id
       ? sources.first { $0.id == id && $0.status == .ready }?.resolve : nil
     return playerRow(.offer(offer.id), key: key, provider: offer.provider,
-                     line: action == .play ? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
+                     line: action == .play ? VersionSource.note(of: id, in: sources) ?? WatchOfferText.line(offer) : "WatchOffer_SignInNeeded".localized,
                      facts: action == .play ? facts(of: .offer(offer.id)) : nil, plays: action == .play) {
       if action == .play {
         load(key) { [resolveInApp] in
@@ -9820,6 +9841,8 @@ private struct WatchOfferLabel<Logo: View>: View {
   /// What it plays, in place of `caption` once known. The caption keeps its room, so a shorter
   /// line leaves the card's width, and the cards after it, where they were.
   var facts: TitlePlaybackFacts? = nil
+  /// The same for what it says till then («Проверяю…»).
+  var note: String? = nil
   @ViewBuilder var logo: (CGFloat) -> Logo
   @Environment(\.dynamicTypeSize) private var typeSize
   @ScaledMetric(relativeTo: .body) private var iconSize = WatchOfferCard.logoSize
@@ -9839,16 +9862,20 @@ private struct WatchOfferLabel<Logo: View>: View {
           .padding(.trailing, markRoom)
         ZStack(alignment: .leading) {
           caption
-            .opacity(facts == nil ? 1 : 0)
-            .accessibilityHidden(facts != nil)
+            .opacity(facts == nil && note == nil ? 1 : 0)
+            .accessibilityHidden(facts != nil || note != nil)
           if let facts {
             SourceFactsLine(facts: facts)
+              .transition(.opacity)
+          } else if let note {
+            Text(verbatim: note)
               .transition(.opacity)
           }
         }
         .font(TypeScale.cardMeta)
         .foregroundStyle(.secondary)
         .animation(.easeInOut(duration: 0.25), value: facts)
+        .animation(.easeInOut(duration: 0.25), value: note)
       }
       .lineLimit(typeSize > .large ? nil : 1)
     }
@@ -9886,6 +9913,8 @@ private struct WatchOfferCard: View {
   var online: OnlineSearchState? = nil
   /// What it plays, in place of the offer's line.
   var facts: TitlePlaybackFacts? = nil
+  /// A server's word until `facts` are known.
+  var note: String? = nil
   /// The service has the series but not the episode Play opens.
   var lacksEpisode = false
   var noun: EpisodeNoun = .episode
@@ -10012,7 +10041,7 @@ private struct WatchOfferCard: View {
 
   private var cardBody: some View {
     BlockCard(kind, width: Self.width(typeSize), fillsHeight: true) {
-      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts) { size in
+      WatchOfferLabel(title: Text(verbatim: offer.provider.name), caption: caption, facts: facts, note: note) { size in
         WatchProviderLogo(provider: offer.provider, size: size)
       }
       .opacity(online == .missing ? 0.5 : 1)

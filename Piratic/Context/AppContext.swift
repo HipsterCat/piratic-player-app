@@ -325,6 +325,7 @@ struct AppContext: AppContextProtocol {
       contentTopics: metadataConfig.isConfigured ? ContentTopicsClient(configuration: metadataConfig) : nil,
       tvoeTrailers: metadataConfig.isConfigured ? TVOETrailersClient(configuration: metadataConfig) : nil,
       concertMusic: metadataConfig.isConfigured ? ConcertMusicClient(configuration: metadataConfig) : nil,
+      waiting: metadataConfig.isConfigured ? TitleWaitingClient(configuration: metadataConfig) : nil,
       // Every worker-side score in one call (`/v1/ratings/all`) instead of one per source
       // (Sasha 2026-12-20: «ддосим» our own worker); its members are asked one by one only
       // when the call fails (a worker without the route).

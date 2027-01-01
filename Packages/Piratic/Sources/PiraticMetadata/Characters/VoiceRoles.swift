@@ -33,6 +33,8 @@ public struct VoiceRole: Sendable, Hashable {
 public struct VoicePerson: Sendable, Hashable {
   public let malID: Int?
   public let tmdbID: Int?
+  /// Their portrait on MyAnimeList: TMDB often has none of a voice.
+  public let photo: URL?
   /// Newest first; empty for someone MyAnimeList does not have.
   public let roles: [VoiceRole]
 }
@@ -65,11 +67,13 @@ struct VoicePersonDTO: Decodable {
   }
   let mal: Int?
   let tmdb: Int?
+  let image: String?
   let roles: [Role]
 
   static func person(_ data: Data) -> VoicePerson? {
     guard let body = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
-    return VoicePerson(malID: body.mal, tmdbID: body.tmdb, roles: body.roles.map {
+    return VoicePerson(malID: body.mal, tmdbID: body.tmdb, photo: body.image.flatMap(URL.init(string:)),
+                       roles: body.roles.map {
       VoiceRole(tmdbKey: $0.tmdb, isMain: $0.main ?? false, favorites: $0.favorites ?? 0,
                 characterID: $0.character.mal, character: $0.character.name,
                 localizedCharacter: $0.character.name_ru, image: $0.character.image.flatMap(URL.init(string:)))
@@ -120,6 +124,8 @@ extension MetadataService {
                                mal: Int? = nil) async -> (person: PersonMetadata, roles: [VoiceRole])? {
     guard person.isVoiceActor, let voice = await characters?.voicePerson(tmdb: id, mal: mal),
           !voice.roles.isEmpty else { return nil }
+    var person = person
+    person.photo = person.photo ?? voice.photo
     let missing = person.missingTitles(of: voice.roles)
     guard !missing.isEmpty, let titles = await catalogTitles?.rows(tmdb: missing) else { return (person, voice.roles) }
     return (adding(voice.roles, titles: titles, to: person), voice.roles)
@@ -131,6 +137,7 @@ extension MetadataService {
     guard let voice = await characters?.voicePerson(tmdb: nil, mal: mal) else { return nil }
     var person = PersonMetadata()
     person.isVoiceActor = true
+    person.photo = voice.photo
     guard voice.tmdbID == nil, !voice.roles.isEmpty,
           let titles = await catalogTitles?.rows(tmdb: person.missingTitles(of: voice.roles))
     else { return (voice.tmdbID, person) }
