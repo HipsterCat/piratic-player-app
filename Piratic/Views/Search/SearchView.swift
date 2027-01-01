@@ -859,8 +859,11 @@ struct SearchView: View {
 
   /// TMDB for the common list, shown together with Кинопаб's rows when those are soon enough.
   private func askCommonList(_ query: String, pause: Swift.Duration = TitleSearch.typingPause) {
-    TitleSearch.shared.update(query: query, pause: pause,
-                              kinopub: authState.phase == .signedIn ? { [catalog] in await catalog.rowsArrive(for: $0) } : nil)
+    var kinopub: (@MainActor (String) async -> Bool)?
+    if authState.phase == .signedIn {
+      kinopub = { [catalog] asked in await catalog.rowsArrive(for: asked) }
+    }
+    TitleSearch.shared.update(query: query, pause: pause, kinopub: kinopub)
   }
 
 #if !os(tvOS)
