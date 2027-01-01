@@ -1,0 +1,15 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Папку закладок можно удалить долгим нажатием или правой кнопкой мыши"
+  ],
+  "en": [
+    "Delete a bookmark folder by touching and holding it, or with a right-click"
+  ]
+}
