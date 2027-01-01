@@ -160,6 +160,8 @@ public struct TVUIKitMediaItem: Identifiable, Hashable {
   public let backdropImageURL: URL?
   /// The rung after `backdropImageURL`: kino.pub's wide cover of the series.
   public var fallbackBackdropImageURL: URL?
+  /// The last rungs: a trailer's title may have no wide picture yet, the video's own then.
+  var trailerStills: [URL] = []
   /// Tried when `imageURL` 404s — usually kino.pub's episode thumbnail.
   public let fallbackImageURL: URL?
   /// The picture the tile swaps to while focused — the offered episode's still over the
@@ -407,6 +409,7 @@ public extension TVUIKitMediaItem {
               focusGlyph: focusGlyph,
               backdropImageURL: card.backdropURL.flatMap(URL.init(string:)),
               fallbackImageURL: (card.fallbackLandscapeURL ?? directWide).flatMap(URL.init(string:)))
+    trailerStills = card.trailer?.stills ?? []
     captionStandsAtRest = continueWatching
     if !stackedCaption {
       spokenDetail = card.watchedAt == nil ? card.release?.titledEpisode
@@ -430,7 +433,7 @@ public extension TVUIKitMediaItem {
   func focusingStill(of card: MediaCard, images: TitleImageRoute,
                      scale: CGFloat = 2) -> TVUIKitMediaItem {
     guard card.usesStillChrome,
-          !EpisodeSpoilers.hidesPointerStill(of: card),
+          // Keeps an unwatched episode's frame back itself; a trailer's picture is none.
           let still = card.pointerArtwork(images: images,
                                           points: TVUIKitTileArtwork.wideSize.width,
                                           scale: scale)
@@ -1686,11 +1689,11 @@ final class TVUIKitMediaItemCell: UICollectionViewCell {
   /// the viewer saw two or three pictures replace each other on one card (Sasha,
   /// 2026-11-21). A vertical cover is never a 16:9 tile's fallback: with Russian covers on,
   /// `posters.big` became a Kinopoisk one-sheet cropped wide.
-  private static func pictureLadder(for item: TVUIKitMediaItem) -> [URL] {
+  static func pictureLadder(for item: TVUIKitMediaItem) -> [URL] {
     let own = [item.imageURL, item.fallbackImageURL].compactMap { $0 }
     let backdrops = [item.backdropImageURL, item.fallbackBackdropImageURL].compactMap { $0 }
       .filter { !isVerticalCover($0) }
-    return (own + backdrops).reduce(into: []) { ladder, url in
+    return (own + backdrops + item.trailerStills).reduce(into: []) { ladder, url in
       if !ladder.contains(url) { ladder.append(url) }
     }
   }

@@ -7,9 +7,9 @@
     "mac"
   ],
   "ru": [
-    "Идентификаторы: уверенные находки сохраняются сами, остальные отмечаются кружком"
+    "Идентификаторы: уверенные находки сохраняются сами, у остальных галочка и крестик"
   ],
   "en": [
-    "Title IDs: sure finds are saved by themselves, the rest are picked with a circle"
+    "Title IDs: sure finds are saved by themselves, the rest have a checkmark and a cross"
   ]
 }

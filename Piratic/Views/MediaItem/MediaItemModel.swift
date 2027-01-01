@@ -2608,7 +2608,8 @@ final class MediaItemModel: PlaybackTitle {
     await MetadataCache.removeTitle(
       imdb: identity?.imdb,
       kinopoisk: mediaItem.kinopoisk,
-      tmdbID: externalMetadata.tmdbId
+      tmdbID: externalMetadata.tmdbId,
+      kinopub: mediaItemId
     )
     TitlePageFactsStore.shared.remove(id: mediaItemId)
     // The worker title's ids («Перейти в») are kept six hours by the catalogue client.

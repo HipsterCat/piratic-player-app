@@ -88,6 +88,18 @@ public struct MediaCardContextPreviewSpec: Equatable, Sendable {
                           surface: MediaCardContextSurface,
                           images: TitleImageRoute = TitleImageRoute(baseURL: nil),
                           scale: CGFloat = 2) -> MediaCardContextPreviewSpec {
+    if let trailer = card.trailer, !trailer.stills.isEmpty, card.isLandscape {
+      // The video under the finger, not its title: its picture and name (Sasha, 2027-01-01).
+      let name = trailer.youTubeName.flatMap { $0.isEmpty ? nil : $0 }
+      return MediaCardContextPreviewSpec(
+        artworkURLs: trailer.stills + card.artworkLadder.filter { !trailer.stills.contains($0) },
+        aspect: .landscape,
+        title: name ?? card.title,
+        subtitle: [name == nil ? nil : card.title, card.overlayLabel].compactMap { $0 }.joined(separator: " · "),
+        reusesShelfArtwork: false,
+        captionCard: nil)
+    }
+
     let aspect: CardAspect
     switch surface {
     case .banner, .episodeRail:

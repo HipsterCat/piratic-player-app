@@ -314,4 +314,42 @@ final class WorkerWideCardTests: XCTestCase {
     XCTAssertEqual(card.pointerArtwork(images: route, points: 320, scale: 2)?.primary.absoluteString,
                    still)
   }
+
+  @MainActor
+  func testATrailersCardShowsTheVideosOwnPicture() throws {
+    var card = MediaCard(id: 1, posterURL: medium, title: "Криминал", landscapeImageURL: wide,
+                         overlayLabel: "Премьера 13 января", isSeries: true)
+    card.trailer = MediaCardTrailer(tmdbKey: "tv/243214", youTubeKey: "YJf49_iHCok", youTubeName: "Official Trailer")
+    let stills = ["maxresdefault", "hqdefault"].map { "https://i.ytimg.com/vi/YJf49_iHCok/\($0).jpg" }
+    let route = TitleImageRoute(baseURL: URL(string: "https://images.example"))
+    let pointer = try XCTUnwrap(card.pointerArtwork(images: route, points: 320, scale: 2))
+    XCTAssertEqual([pointer.primary.absoluteString, pointer.fallback?.absoluteString], stills)
+    // At rest the title's picture comes first, the video's only where there is none.
+    XCTAssertEqual(card.artworkLadder.suffix(2).map(\.absoluteString), stills)
+    XCTAssertGreaterThan(card.artworkLadder.count, 2)
+
+    let peek = MediaCardContextPreviewSpec.from(card: card, surface: .shelf)
+    XCTAssertEqual(peek.artworkURLs.prefix(2).map(\.absoluteString), stills)
+    XCTAssertEqual(peek.title, "Official Trailer")
+    XCTAssertEqual(peek.subtitle, "Криминал · Премьера 13 января")
+    XCTAssertFalse(peek.reusesShelfArtwork)
+
+#if os(tvOS)
+    // With "Blur previews" on too: the picture is the trailer's, not an unwatched episode's.
+    let blurred = UserDefaults.standard.object(forKey: EpisodeSpoilers.blurPreviewsKey)
+    UserDefaults.standard.set(true, forKey: EpisodeSpoilers.blurPreviewsKey)
+    defer { UserDefaults.standard.set(blurred, forKey: EpisodeSpoilers.blurPreviewsKey) }
+    let item = TVUIKitMediaItem(card: card).focusingStill(of: card, images: route)
+    XCTAssertEqual([item.focusImageURL?.absoluteString, item.focusFallbackImageURL?.absoluteString], stills)
+    XCTAssertEqual(TVUIKitMediaItemCell.pictureLadder(for: item).suffix(2).map(\.absoluteString), stills)
+#endif
+  }
+
+  func testATrailerYouTubeDoesNotHaveKeepsTheTitlesPicture() {
+    var card = MediaCard(id: 1, posterURL: medium, title: "Асока", landscapeImageURL: wide)
+    let ladder = card.artworkLadder
+    card.trailer = MediaCardTrailer(tmdbKey: "tv/114461", season: 2)
+    XCTAssertEqual(card.artworkLadder, ladder)
+    XCTAssertEqual(MediaCardContextPreviewSpec.from(card: card, surface: .shelf).title, "Асока")
+  }
 }

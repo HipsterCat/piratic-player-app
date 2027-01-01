@@ -30,6 +30,13 @@ public struct MediaCardTrailer: Hashable, Sendable {
     self.youTubeKey = youTubeKey
     self.youTubeName = youTubeName
   }
+
+  /// The video's own pictures on YouTube, best first: 16:9, then the 4:3 one every upload
+  /// has (a 16:9 tile crops its bars away).
+  public var stills: [URL] {
+    guard let youTubeKey, !youTubeKey.isEmpty else { return [] }
+    return ["maxresdefault", "hqdefault"].compactMap { URL(string: "https://i.ytimg.com/vi/\(youTubeKey)/\($0).jpg") }
+  }
 }
 
 /// Icon + value shown under a card title (collection watchers / views, etc.).
@@ -68,12 +75,12 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// A person's filmography: after the year, what kind of credit it is («Сериал · 4 эпизода»).
   /// Set after building the card; not stored.
   public var creditDetail: String? = nil
-  /// …and who they were in it («как Jenny Miller», «Продюсер»), its own line when the card
+  /// …and who they were in it («В роли Jenny Miller», «Продюсер»), its own line when the card
   /// has no score to show there.
   public var creditRole: String? = nil
-  /// Every part they had in it, one line each, for the list row («как Dexter Morgan (20 эп.)»,
-  /// «Продюсер (20 эп.)»). Not stored.
-  public var creditLines: [String] = []
+  /// Every part they had in it, for the list row («В роли Dexter Morgan (20 серий), продюсер
+  /// (20 серий)»). Not stored.
+  public var creditLine: String? = nil
   /// The day it came out (a series' first air day), when the source says — TMDB lists
   /// without kino.pub. A recent or coming one is shown as the date in place of the year
   /// (`releaseDayLabel`). Set after building the card; not stored.
@@ -1882,7 +1889,10 @@ public struct MediaCardView: View {
     // An episode's own stills stand in for one another from memory; the series backdrops,
     // the last rungs, do not: they would show on every card not loaded yet.
     let standIns = card.isLandscape
-      ? ladder.filter { ![card.backdropURL, card.fallbackBackdropURL].contains($0.absoluteString) } : []
+      ? ladder.filter { url in
+        ![card.backdropURL, card.fallbackBackdropURL].contains(url.absoluteString)
+          && card.trailer?.stills.contains(url) != true
+      } : []
     let painted = coverShown || FallbackRemoteImage.hasCachedImage(urls: ladder, size: size, standIns: standIns)
     ZStack {
       // Only until the cover is in. Left under it, every poster on the page kept its
@@ -1930,7 +1940,7 @@ public struct MediaCardView: View {
   /// What the pointer brings up over the title's cover. Sneak Peek shares this
   /// route for episodes. Hover needs a KinoPub thumb before anything swaps in.
   private func hoverArtwork(points: CGFloat) -> (primary: URL, fallback: URL?)? {
-    guard card.hoverStillURL?.isEmpty == false else { return nil }
+    guard hasHoverStill else { return nil }
     return card.pointerArtwork(images: titleImageRoute, points: points, scale: hoverScale)
   }
 
@@ -1943,11 +1953,16 @@ public struct MediaCardView: View {
 #endif
   }
 
+  private var hasHoverStill: Bool {
+    card.hoverStillURL?.isEmpty == false || card.trailer?.stills.isEmpty == false
+  }
+
   private var showsHoverStill: Bool {
 #if os(macOS) || os(tvOS)
-    card.usesStillChrome && isEngaged && card.hoverStillURL?.isEmpty == false
+    card.usesStillChrome && isEngaged && hasHoverStill
 #else
-    false
+    // Of the cards here only a trailer's changes under the iPad's pointer.
+    card.usesStillChrome && isEngaged && card.trailer?.stills.isEmpty == false
 #endif
   }
 

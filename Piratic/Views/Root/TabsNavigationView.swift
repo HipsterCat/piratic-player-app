@@ -61,18 +61,18 @@ struct TabsNavigationView: View {
   @EnvironmentObject var networkMonitor: NetworkMonitor
   @ObservedObject private var sectionStore = SectionVisibilityStore.shared
   /// Signed in, TMDB pages' bookmarks still live on the device, listed in one of kino.pub's
-  /// folders (`LocalBookmarkHome`). Only without a folder for them has the Mac a «Закладки»
-  /// row of their own (`.bookmark(LocalBookmarkStore.folderID)`).
+  /// folders (`LocalBookmarkHome`). Only without a folder for them, or with no folder known
+  /// at all, has the Mac a «Закладки» row of their own (`.bookmark(LocalBookmarkStore.folderID)`).
   /// Only whether there is one: the shell is not redrawn for every change to the list.
   @State private var hasLocalBookmarks = LocalBookmarkStore.shared.hasBookmarks
-  private var showsLocalBookmarksRow: Bool { hasSource && hasLocalBookmarks && localBookmarksFolder == nil }
-  /// The folders of the last run stand in until the sidebar has its own.
-  private var localBookmarksFolder: Bookmark? {
-    LocalBookmarkHome.folder(in: sidebarFolders.isEmpty ? BookmarkFoldersStore.shared.folders : sidebarFolders)
+  private var showsLocalBookmarksRow: Bool {
+    hasSource && LocalBookmarkHome.needsOwnRow(beside: sidebarFolders, hasLocalBookmarks: hasLocalBookmarks)
   }
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
-  @State private var sidebarFolders: [Bookmark] = []
+  /// The last run's folders from the first frame, the account's own once it answers: an empty
+  /// list here left «Закладки» out of the sidebar at every launch (Sasha, 2027-01-01).
+  @State private var sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
 #if !os(tvOS)
   /// The folder «Удалить папку» asks about.
   @State private var folderToDelete: Bookmark?
@@ -208,13 +208,16 @@ struct TabsNavigationView: View {
         showLocalBookmarksInTheirFolder()
       }
       // A remembered folder that is gone falls back to Home once the folders are known.
-      .onChange(of: sidebarFolders) { _, folders in
+      .onChange(of: sidebarFolders) {
         showOnlyFolderAsBookmarks()
         showLocalBookmarksInTheirFolder()
-        if case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
-           !folders.isEmpty, !folders.contains(where: { $0.id == id }) {
-          navigationState.selectBrowseTab(.home)
-        }
+        leaveMissingFolder()
+      }
+      // The first folders of an account the device knew none of, as soon as anything asks for
+      // them. Later changes come with the sidebar's own sync and the two notices below.
+      .onReceive(BookmarkFoldersStore.shared.$folders) { folders in
+        guard hasSource, sidebarFolders.isEmpty, !folders.isEmpty else { return }
+        sidebarFolders = folders.recentlyUpdatedFirst()
       }
 #endif
 #if os(tvOS)
@@ -286,6 +289,7 @@ struct TabsNavigationView: View {
           return
         }
         KinoPubKeptLibrary.shared.accountActive()
+        if sidebarFolders.isEmpty { sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst() }
         await loadSidebarChrome()
       }
       .onChange(of: navigationState.selectedTab) { _, _ in
@@ -397,11 +401,19 @@ struct TabsNavigationView: View {
   private func showLocalBookmarksInTheirFolder() {
     guard hasSource, navigationState.selectedTab == .bookmark(LocalBookmarkStore.folderID) else { return }
 #if os(macOS)
-    guard let folder = localBookmarksFolder else { return }
+    guard !showsLocalBookmarksRow,
+          let folder = LocalBookmarkHome.folder(in: sidebarFolders) ?? sidebarFolders.first else { return }
     navigationState.selectBrowseTab(.bookmark(folder.id))
 #else
     navigationState.selectBrowseTab(.bookmarks)
 #endif
+  }
+
+  /// A remembered folder deleted elsewhere: its page would wait for it for good.
+  private func leaveMissingFolder() {
+    guard case .bookmark(let id) = navigationState.selectedTab, id != LocalBookmarkStore.folderID,
+          !sidebarFolders.isEmpty, !sidebarFolders.contains(where: { $0.id == id }) else { return }
+    navigationState.selectBrowseTab(.home)
   }
 
 #if os(macOS)
@@ -2037,15 +2049,27 @@ struct TabsNavigationView: View {
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
+    // Not after the followed list too: a slow one kept the folders out of the sidebar.
+    guard showSidebarFolders(folders, epoch: epoch) else { return }
     let serials = await watchlistTask
     // Signed out while the lists were out: they are the old account's.
     guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
-    sidebarFolders = folders
     AppIconBadgeController.refresh()
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
     await BookmarkFolderIndex.sync(folders: folders, content: appContext.contentService)
     await keepForSignOut(folders: folders, serials: serials)
+  }
+
+  /// False when the account they were asked for has signed out meanwhile.
+  private func showSidebarFolders(_ folders: [Bookmark], epoch: Int) -> Bool {
+    guard authState.phase == .signedIn, sessionEpoch == epoch else { return false }
+    if folders != sidebarFolders { sidebarFolders = folders }
+#if !os(tvOS)
+    // Here as well as on a change: the same list as the last run's is not one.
+    leaveMissingFolder()
+#endif
+    return true
   }
 
   private func syncSidebarFolders() async {
@@ -2054,9 +2078,11 @@ struct TabsNavigationView: View {
     async let foldersTask = fetchFolders()
     async let watchlistTask = refreshFollowedList()
     let folders = await foldersTask
+    // Not after the followed list too: a slow one kept the folders out of the sidebar.
+    guard showSidebarFolders(folders, epoch: epoch) else { return }
     let serials = await watchlistTask
+    // Signed out while the lists were out: they are the old account's.
     guard authState.phase == .signedIn, sessionEpoch == epoch else { return }
-    if folders != sidebarFolders { sidebarFolders = folders }
     AppIconBadgeController.refresh()
     sidebarSyncedAt = Date()
     await LocalBookmarkPromotion.run()
