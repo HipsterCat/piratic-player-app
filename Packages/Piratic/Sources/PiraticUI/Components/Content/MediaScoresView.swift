@@ -728,7 +728,8 @@ public struct MediaScoresView: View {
     )
     .foregroundStyle(fadedIcons ? Color.Piratic.subtitle : Color.Piratic.text)
     if !item.displayScore.isEmpty {
-      Text(item.displayScore)
+      // The phone's line writes its own scale below, full size.
+      ScoreLineNumber(text: item.displayScore, scale: phoneLine ? nil : item.scale)
         .fontDesign(.rounded)
         .fontWeight(.semibold)
         .contentTransition(.numericText(value: item.score ?? 0))
@@ -823,6 +824,31 @@ public struct MediaCountMark: View {
       .fontWeight(.semibold)
       .contentTransition(.numericText(value: Double(count)))
       .foregroundStyle(Color.Piratic.text)
+  }
+}
+
+/// A score in a line with its «/5» after it, smaller and on the digits' baseline. One text, so
+/// the scale adds nothing to the line's height (Sasha, 2027-01-01: «3.5/5?» in the hero).
+public struct ScoreLineNumber: View {
+  let text: String
+  let scale: String?
+  @Environment(\.font) private var font
+
+  public init(text: String, scale: String?) {
+    self.text = text
+    self.scale = scale
+  }
+
+  public var body: some View {
+    if let scale {
+      let suffix = Text(verbatim: scale)
+        .font((font ?? .body).scaled(by: ScoreValueTypography.lineScaleSize))
+        .fontWeight(.regular)
+        .foregroundStyle(Color.Piratic.subtitle)
+      Text("\(Text(verbatim: text))\(suffix)")
+    } else {
+      Text(verbatim: text)
+    }
   }
 }
 

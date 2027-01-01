@@ -1354,7 +1354,7 @@ struct RatingDistributionCard<Footer: View>: View {
         SourceCardHeading(title: title, logo: logo, isLink: url != nil)
         layout {
           VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: score)
+            ScoreLineNumber(text: score, scale: logo.unusualScale)
               .font(.system(.largeTitle, design: .rounded, weight: .semibold))
               .foregroundStyle(Color.Piratic.text)
             if let votes, votes > 0 {

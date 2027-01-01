@@ -1105,6 +1105,25 @@ final class MediaItemTVSectionsTests: XCTestCase {
     try image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("tv-cards.png"))
   }
 
+  /// The same «/5» in the lines: a banner's digits keep it in its own ink when the cell
+  /// repaints them, and the line under a poster has it too.
+  func testFiveStarLinesSayTheirScale() throws {
+    let label = TVScoreNumberLabel()
+    label.font = .preferredFont(forTextStyle: .body)
+    label.show("3.5", scale: "/5")
+    label.textColor = .white
+    let text = try XCTUnwrap(label.attributedText)
+    XCTAssertEqual(text.string, "3.5/5")
+    XCTAssertEqual(text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor, .white)
+    XCTAssertEqual(text.attribute(.foregroundColor, at: 4, effectiveRange: nil) as? UIColor,
+                   UIColor.white.withAlphaComponent(0.6))
+    label.show("7.4", scale: nil)
+    XCTAssertEqual(label.text, "7.4")
+
+    let fact = TVPageFact(score: MediaScoreItem(source: .letterboxd, score: 7, votes: 451), style: .color)
+    XCTAssertTrue([fact].line(font: label.font, color: .white).string.hasSuffix("3.5/5"))
+  }
+
   /// Rotten Tomatoes counts its audience in bands: «100+ Ratings» is not 100 (Sasha, 2026-12-25).
   func testAudienceBandKeepsItsPlusUnderTheScore() throws {
     var metadata = TitleMetadata()
