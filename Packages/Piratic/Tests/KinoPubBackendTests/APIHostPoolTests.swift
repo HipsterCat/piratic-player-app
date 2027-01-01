@@ -10,11 +10,14 @@ import XCTest
 private final class HostRoutingSession: URLSessionProtocol, @unchecked Sendable {
   enum Reply { case status(Int), page(Int), error(URLError.Code) }
   var replies: [String: Reply] = [:]
-  private(set) var asked: [URL] = []
+  /// The network's check asks beside the requests: without the lock one of the two is lost.
+  private let lock = NSLock()
+  private var log: [URL] = []
+  var asked: [URL] { lock.withLock { log } }
 
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     let url = request.url!
-    asked.append(url)
+    lock.withLock { log.append(url) }
     let key = url.host! + (url.path.hasPrefix("/api/") ? "/api" : "")
     switch replies[key] ?? .status(200) {
     case .error(let code):
