@@ -33416,8 +33416,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Недавно смотрели"
+            "state" : "translated",
+            "value" : "История просмотров"
           }
         }
       }
@@ -33680,8 +33680,8 @@
         },
         "ru" : {
           "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Удалить из недавно просмотренных"
+            "state" : "translated",
+            "value" : "Удалить из истории просмотров"
           }
         }
       }

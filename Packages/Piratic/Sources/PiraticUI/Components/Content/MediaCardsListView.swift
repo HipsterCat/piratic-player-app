@@ -340,7 +340,7 @@ public struct MediaCardsListView: View {
   /// A section heading, in the flow of the page.
   ///
   /// Not pinned: what History wanted at the top was the window's own title turning into
-  /// the heading that has scrolled away under it — «Недавно смотрели» → «Вчера» — as
+  /// the heading that has scrolled away under it — «История просмотров» → «Вчера» — as
   /// Music titles its window «Last 3 Months» (Sasha, 2026-12-07). A heading parked over
   /// the grid cut the cards under it. Each heading reports when it has gone up past the
   /// top edge; only that crossing changes anything, so scrolling stays free of updates.
