@@ -1756,7 +1756,8 @@ struct MediaItemView: View {
     guard let episode = whereToWatchEpisode else { return title }
     let seasonCount = max(itemModel.mediaItem.seasons?.count ?? 0,
                           SeasonsRailView.knownSeasonCount(tabs: [], metadata: itemModel.externalMetadata))
-    let numbers = EpisodeText(season: episode.season, number: episode.episode, seasonCount: seasonCount)
+    let numbers = EpisodeText(season: episode.season, number: episode.episode, seasonCount: seasonCount,
+                              noun: itemModel.hero.mediaItem.episodeNoun)
     return "\(title) · \(numbers.formatted(.long))"
   }
 
@@ -1768,7 +1769,7 @@ struct MediaItemView: View {
     for source in PlaybackSources.services where !sources.contains(where: { $0.id == source.id })
       && source.saysItLacks(season: numbers.season, episode: numbers.episode, in: itemModel.resolver) {
       sources.append(VersionSource(id: source.id, name: source.name,
-                                   detail: String(localized: "VersionPicker_NoEpisode"), status: .missing))
+                                   detail: "VersionPicker_NoEpisode".localized(itemModel.hero.mediaItem.episodeNoun), status: .missing))
     }
     if let kinoPub = kinoPubCopySource(numbers) { sources.insert(kinoPub, at: 0) }
     return sources
@@ -1787,7 +1788,7 @@ struct MediaItemView: View {
       row.resolve = { .play(episode, .media) }
     case .missing:
       row.status = .missing
-      row.detail = String(localized: "VersionPicker_NoEpisode")
+      row.detail = "VersionPicker_NoEpisode".localized(itemModel.hero.mediaItem.episodeNoun)
     case .noAnswer:
       row.status = .missing
       row.detail = String(localized: "VersionPicker_NoAnswer")
@@ -2027,7 +2028,7 @@ struct MediaItemView: View {
                       guard let model else { return .failed(String(localized: "VersionPicker_NoAnswer")) }
                       if sourceID == VersionSourceMemory.kinoPub {
                         guard case .found(let own)? = model.kinoPubCopyEpisode(season: season, episode: episode)
-                        else { return .failed(String(localized: "VersionPicker_NoEpisode")) }
+                        else { return .failed("VersionPicker_NoEpisode".localized(model.hero.mediaItem.episodeNoun)) }
                         return .play(own, .media)
                       }
                       return await PlaybackSources.of(sourceID).open(season: season, episode: episode, in: model.resolver)
@@ -2074,7 +2075,7 @@ struct MediaItemView: View {
       }
       if seasonsForDisplay?.isEmpty ?? true, itemModel.kinopubEpisodesPending, !itemModel.hero.loadFailed,
          itemModel.hero.mediaItem.isEpisodic {
-        SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata)
+        SeasonsRailView.Placeholder(metadata: itemModel.hero.externalMetadata, noun: itemModel.hero.mediaItem.episodeNoun)
       }
 
       // Versions of one film sit under the episodes (Sasha, 2026-11-04: seasons/episodes,
@@ -2190,6 +2191,7 @@ struct MediaItemView: View {
                                    playsInApp: { itemModel.resolver.playsSoap4meInApp($0) || itemModel.resolver.lampacOffers[$0.provider.id] != nil },
                                    playInApp: { offer in await playServiceInApp(offer) },
                                    lacksEpisode: { lacksRowEpisode($0) },
+                                   episodeNoun: itemModel.hero.mediaItem.episodeNoun,
                                    kinoPub: itemModel.kinoPubWatchEntry,
                                    kinoPubCatalogID: itemModel.playback.kinoPubCatalogID,
                                    servers: itemModel.resolver.serverTitles.map { .server($0.source.kind) },
@@ -2758,7 +2760,7 @@ struct MediaItemView: View {
     guard !Task.isCancelled else { return }
     switch itemModel.resolver.onlineChoice(offer) {
     case .noEpisode(let season, let episode):
-      errorHandler.setMessage(String(format: String(localized: "MediaItem_ServerNoEpisode"),
+      errorHandler.setMessage(String(format: "MediaItem_ServerNoEpisode".localized(itemModel.hero.mediaItem.episodeNoun),
                                      offer.provider.name, season, episode))
       return
     case .pick(let pick):
@@ -2987,7 +2989,7 @@ struct MediaItemView: View {
           itemModel.playback.kinoPubCatalogID != nil else { return nil }
     var lacksEpisode = false
     if itemModel.hero.mediaItem.isSeriesTitle, case .missing? = kinoPubCopyAnswer { lacksEpisode = true }
-    return KinoPubCopyPlay(facts: kinoPubCopyFacts, lacksEpisode: lacksEpisode,
+    return KinoPubCopyPlay(facts: kinoPubCopyFacts, lacksEpisode: lacksEpisode, noun: itemModel.hero.mediaItem.episodeNoun,
                            resolve: { await resolveKinoPubCopy() }, play: { playResolved($0) })
   }
 
@@ -3000,7 +3002,7 @@ struct MediaItemView: View {
         : .failed("No playable link for this item".localized)
     }
     guard case .found(let episode)? = kinoPubCopyAnswer else {
-      return .failed(String(localized: "VersionPicker_NoEpisode"))
+      return .failed("VersionPicker_NoEpisode".localized(itemModel.hero.mediaItem.episodeNoun))
     }
     return .play(episode, .media)
   }
@@ -3507,11 +3509,15 @@ private struct TitleMenuFeed: View {
   let state: () -> TitleMenuState
 
   var body: some View {
+    // Filed here, not in `onChange`: the links come in three portions one after another, and
+    // SwiftUI dropped the last («onChange(of: TitleMenuState) action tried to update multiple
+    // times per frame»): «…» kept 23 links of 25 (2027-01-01). Nothing observed is written:
+    // the hold keeps the newest list and hands it over later.
     let state = state()
+    let _ = hold.update(state)
     Color.clear
       .accessibilityHidden(true)
       .onAppear { hold.start(state) }
-      .onChange(of: state) { hold.update(state) }
   }
 }
 
@@ -3654,6 +3660,9 @@ private struct PhoneTitlePageBar: ViewModifier {
       // was a grey band across the top that slid with the page on a swipe back
       // (Sasha, 2026-12-01).
       .toolbarColorScheme(isBarDark ? .dark : colorScheme, for: .navigationBar)
+      // On leaving for a light page SwiftUI may log «glassEffect() tried to update multiple times
+      // per frame»: its own, two plain pages do it too (docs/engineering/troubleshooting.md).
+      .tracesGlass(isBarDark ? "bar dark" : "bar light")
       // The tab bar too: light glass with dark labels under a dark page read as a hole
       // in it. Only while the page asks for it; otherwise the bar is left alone.
       // Dark too while the hero's picture is under it, with the white selected tab

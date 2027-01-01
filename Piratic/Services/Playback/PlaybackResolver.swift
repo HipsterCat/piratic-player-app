@@ -250,6 +250,8 @@ final class PlaybackResolver {
   var watchOffers: [WatchOffer]? { title?.watchOffers }
   var catalogIDs: [String: String] { title?.catalogIDs ?? [:] }
   var titleID: Int { title?.mediaItem.id ?? 0 }
+  /// «серия», or a TV show's «выпуск».
+  var episodeNoun: EpisodeNoun { .of(titleID) }
   var titleName: String { title?.mediaItem.displayTitle ?? "" }
   var isSeriesTitle: Bool { title?.mediaItem.isSeriesTitle ?? false }
   var isConcert: Bool { title?.isConcert ?? false }
@@ -305,7 +307,7 @@ final class PlaybackResolver {
     var line: String?
     if let season, let episode {
       line = Self.episodeLine(season: season, episode: episode, official: officialEpisodes,
-                              sourceName: sourceEpisodeName)
+                              sourceName: sourceEpisodeName, noun: episodeNoun)
     }
     return video.with(content: .title(season: season, episode: episode),
                       kinoPubMark: title.kinoPubMark(season: season, episode: episode),
@@ -313,9 +315,11 @@ final class PlaybackResolver {
   }
 
   /// An episode's number and the name its card shows, for the player.
-  static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?) -> String {
+  static func episodeLine(season: Int, episode: Int, official: [EpisodeSchedule], sourceName: String?,
+                          noun: EpisodeNoun = .episode) -> String {
     let names = official.filter { $0.seasonNumber == season && $0.episodeNumber == episode }.compactMap(\.name)
-    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names, number: episode) ?? sourceName)
+    return EpisodeText(season: season, number: episode, name: KinoEpisodeGrid.preferredName(names, number: episode) ?? sourceName,
+                       noun: noun)
       .formatted(.long)
   }
 

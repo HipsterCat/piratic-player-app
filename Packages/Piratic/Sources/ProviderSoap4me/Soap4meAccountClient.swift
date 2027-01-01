@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import PiraticLogging
 import PiraticMetadata
 
 /// soap4.me with the viewer's OWN account, straight from the device (Sasha 2026-12-13: friends
@@ -38,7 +39,7 @@ public struct Soap4meAccountClient: Sendable {
 
   public init(session: Session,
               transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
-                try await URLSession.shared.data(for: $0)
+                try await URLSession.shared.resolvedData(for: $0)
               }) {
     self.session = session
     self.transport = transport

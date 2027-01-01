@@ -126,6 +126,8 @@ public struct MediaActionContext: Equatable, Sendable {
   /// How many seasons the show has that we know of — one, and it is the first, drops the
   /// season from the capsule (`EpisodeText`).
   public var seasonCount: Int?
+  /// «серия», or a TV show's «выпуск».
+  public var episodeNoun: EpisodeNoun
   /// A title kino.pub does not have: Play is this labelled «Где смотреть» pill, beside the
   /// trailer when there is one, and nothing of the library (Sasha, 2026-11-29).
   public var whereToWatchTitle: String?
@@ -158,6 +160,7 @@ public struct MediaActionContext: Equatable, Sendable {
     choosesVersion: Bool = false,
     loading: Set<MediaActionID> = [],
     seasonCount: Int? = nil,
+    episodeNoun: EpisodeNoun = .episode,
     whereToWatchTitle: String? = nil,
     playsElsewhere: Bool = false,
     showsBookmark: Bool = false,
@@ -179,6 +182,7 @@ public struct MediaActionContext: Equatable, Sendable {
     self.choosesVersion = choosesVersion
     self.loading = loading
     self.seasonCount = seasonCount
+    self.episodeNoun = episodeNoun
     self.whereToWatchTitle = whereToWatchTitle
     self.playsElsewhere = playsElsewhere
     self.showsBookmark = showsBookmark
@@ -408,7 +412,7 @@ public enum MediaActionCatalog {
     let playback = context.choosesVersion ? versionChooserPlayback(context.playback) : context.playback
     let caption = MediaActionCopy.playCaption(playback: playback, kind: context.kind,
                                               seasonCount: context.seasonCount,
-                                              isSeries: context.isSeries)
+                                              isSeries: context.isSeries, noun: context.episodeNoun)
     switch playback {
     case .playAgain:
       return MediaActionAppearance(

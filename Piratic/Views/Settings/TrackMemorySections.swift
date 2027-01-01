@@ -166,8 +166,8 @@ extension TrackMemoryScope {
       return "Whole title".localized
     case let .season(_, season):
       return SeasonText(season).formatted(MediaSurface.settingsRow.textLength)
-    case let .episode(_, season, episode):
-      return EpisodeText(season: season, number: episode).text(for: .settingsRow)
+    case let .episode(titleID, season, episode):
+      return EpisodeText(season: season, number: episode, noun: .of(titleID)).text(for: .settingsRow)
     case let .contentClass(name):
       return name.capitalized
     }

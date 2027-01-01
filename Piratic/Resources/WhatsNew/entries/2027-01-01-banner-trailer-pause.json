@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Трейлер на Главной при прокрутке замирает на кадре, а не сменяется картинкой"],
+  "en": ["Scrolling Home pauses the banner's trailer on its frame instead of hiding it"]
+}

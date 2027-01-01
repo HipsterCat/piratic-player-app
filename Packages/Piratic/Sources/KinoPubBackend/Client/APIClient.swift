@@ -8,17 +8,23 @@ public final class APIClient: Sendable {
   private let cache: ResponseCaching?
   /// kino.pub's API hosts. Nil: every request goes to `baseUrl`, as before.
   public let hosts: APIHostPool?
+  /// Told of a host that could not be reached and since when it was asked. True: its name
+  /// resolves differently now, so the same host is asked once more (`EncryptedDNS`).
+  public typealias NameRecovery = @Sendable (_ host: String?, _ error: Error, _ start: Date) async -> Bool
+  private let nameRecovery: NameRecovery?
 
   public init(baseUrl: String,
               plugins: [APIClientPlugin] = [],
               session: URLSessionProtocol = URLSessionImpl(session: .shared),
               cache: ResponseCaching? = nil,
-              hosts: APIHostPool? = nil) {
+              hosts: APIHostPool? = nil,
+              nameRecovery: NameRecovery? = nil) {
     self.baseUrl = URL(string: baseUrl)!
     self.plugins = plugins
     self.session = session
     self.cache = cache
     self.hosts = hosts
+    self.nameRecovery = nameRecovery
     self.requestBuilder = RequestBuilder(baseURL: self.baseUrl)
   }
 
@@ -100,7 +106,7 @@ public final class APIClient: Sendable {
   /// once.
   private func send(_ requestData: Endpoint) async throws -> (Data, URLResponse) {
     guard let hosts, requestData.baseURLOverride == nil else {
-      return try await sendOnce(requestData, host: nil)
+      return try await sendAlone(requestData)
     }
     hosts.requestStarted()
     var isCancelled = false
@@ -110,8 +116,12 @@ public final class APIClient: Sendable {
     if let network = hosts.networkToSettle() {
       Task.detached(priority: .utility) { [self] in await hosts.arrived(at: network, check: checkHost) }
     }
-    for (attempt, host) in order.enumerated() {
+    var attempt = 0
+    var wasRecovered = false
+    while attempt < order.count {
+      let host = order[attempt]
       let isLast = attempt == order.count - 1
+      let start = Date()
       do {
         let (data, response) = try await sendOnce(
           requestData, host: host.url,
@@ -124,7 +134,10 @@ public final class APIClient: Sendable {
           // the sticky one, even when every host says so. An HTML page in place of JSON
           // (nginx 404/200, Cloudflare) is that same front talking.
           hosts.recordFailure(of: host, reason: hostPage ? "HTML page, HTTP \(status)" : "HTTP \(status)")
-          if !isLast, requestData.isRepeatable { continue }
+          if !isLast, requestData.isRepeatable {
+            attempt += 1
+            continue
+          }
           // Every host's front says the backend is gone: ask Кинопаб's status page
           // (through our worker, at most once a minute) so the error can say why.
           Task.detached(priority: .utility) { await KinopubStatusMonitor.shared.refresh() }
@@ -141,26 +154,63 @@ public final class APIClient: Sendable {
           isCancelled = true
           throw error
         }
+        let canRepeat = APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable)
+        // The network's DNS first: a wrong address is no miss of the host, and no reason to
+        // change it.
+        if !wasRecovered, let nameRecovery {
+          let isRecovered = await nameRecovery(host.url.host, underlying, start)
+          if Task.isCancelled {
+            isCancelled = true
+            throw CancellationError()
+          }
+          if isRecovered, canRepeat {
+            wasRecovered = true
+            continue
+          }
+        }
         if underlying is URLError {
           hosts.recordFailure(of: host, reason: APIHostPool.reason(for: underlying))
           unreached.append(host)
         }
-        guard !isLast,
-              APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else {
-          throw error
-        }
+        guard !isLast, canRepeat else { throw error }
+        attempt += 1
       }
     }
     // Unreachable: the last host either returns or throws.
     throw APIClientError.urlError
   }
 
+  /// To its one host, and there again when the failure was the network's DNS.
+  private func sendAlone(_ requestData: Endpoint) async throws -> (Data, URLResponse) {
+    let start = Date()
+    do {
+      return try await sendOnce(requestData, host: nil)
+    } catch {
+      let underlying = Self.transportError(error)
+      guard !Task.isCancelled, let nameRecovery,
+            let host = (requestData.baseURLOverride ?? baseUrl).host else { throw error }
+      let isRecovered = await nameRecovery(host, underlying, start)
+      try Task.checkCancellation()
+      guard isRecovered, APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else { throw error }
+      return try await sendOnce(requestData, host: nil)
+    }
+  }
+
   /// One light request without the token; the API answers it with its own JSON 401.
+  /// Again when the network's DNS hid it: a host is chosen among those with a right address.
   private func checkHost(_ host: APIHostPool.Host) async -> TimeInterval? {
     var request = URLRequest(url: host.url.appendingPathComponent("v1/types"))
     request.timeoutInterval = APIHostPool.checkTimeout
-    let started = Date()
-    guard let (data, response) = try? await session.data(for: request),
+    var started = Date()
+    var answer: (Data, URLResponse)?
+    do {
+      answer = try await session.data(for: request)
+    } catch {
+      guard await nameRecovery?(host.url.host, Self.transportError(error), started) == true else { return nil }
+      started = Date()
+      answer = try? await session.data(for: request)
+    }
+    guard let (data, response) = answer,
           (response as? HTTPURLResponse)?.statusCode == 401,
           !data.isEmpty, !APIHostPool.isHostPageBody(data) else { return nil }
     return Date().timeIntervalSince(started)

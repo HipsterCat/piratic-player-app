@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["При открытии списка его заголовок выезжает вместе со страницей, а не висит поверх прежней"],
+  "en": ["Opening a list, its title slides in with the page instead of hanging over the one before"]
+}

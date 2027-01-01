@@ -455,4 +455,65 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertNotNil(pool.silentSince)
     XCTAssertFalse(pool.hasAnswered)
   }
+
+  // MARK: - Names that resolve again (`EncryptedDNS`)
+
+  /// The host is asked again once its name resolves, and no mirror is.
+  func testAHostWhoseNameResolvesAgainIsAskedOnceMore() async throws {
+    let session = HostRoutingSession()
+    session.replies["api.service-kp.com"] = .error(.cannotFindHost)
+    let pool = APIHostPool(defaults: .suite(suite))
+    let client = APIClient(baseUrl: "https://api.service-kp.com", session: session, hosts: pool,
+                           nameRecovery: { _, _, _ in
+      session.replies["api.service-kp.com"] = .status(200)
+      return true
+    })
+    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    XCTAssertEqual(session.asked.compactMap(\.host), ["api.service-kp.com", "api.service-kp.com"])
+    XCTAssertEqual(pool.current.url.host, "api.service-kp.com")
+  }
+
+  /// A lying DNS is healed before the pool hears of a miss.
+  func testARecoveredHostHasNoMiss() async throws {
+    let session = HostRoutingSession()
+    let pool = APIHostPool(defaults: .suite(suite))
+    let client = APIClient(baseUrl: "https://api.service-kp.com", session: session, hosts: pool,
+                           nameRecovery: { _, _, _ in
+      session.replies["api.service-kp.com"] = .status(200)
+      return true
+    })
+    for _ in 0..<APIHostPool.missesToChoose + 1 {
+      session.replies["api.service-kp.com"] = .error(.cannotFindHost)
+      _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    }
+    XCTAssertFalse(pool.isOutOfReach)
+    XCTAssertEqual(pool.current.url.host, "api.service-kp.com")
+  }
+
+  /// The branch endpoint has one host and no mirrors: there again, and nowhere else.
+  func testAnEndpointWithItsOwnHostIsAskedOnceMoreThere() async throws {
+    let session = HostRoutingSession()
+    let request = ItemCollectionsRequest(itemId: 1)
+    let host = try XCTUnwrap(request.baseURLOverride?.host)
+    session.replies[host] = .error(.cannotFindHost)
+    let client = APIClient(baseUrl: "https://api.service-kp.com", session: session,
+                           hosts: APIHostPool(defaults: .suite(suite)),
+                           nameRecovery: { asked, _, _ in
+      session.replies[host] = .status(200)
+      return asked == host
+    })
+    _ = try? await client.performRequest(with: request, decodingType: Probe.self)
+    XCTAssertEqual(session.asked.compactMap(\.host), [host, host])
+  }
+
+  /// A write that timed out may have been applied: the name is looked into, the write is not
+  /// sent again.
+  func testATimedOutWriteIsNotRepeatedAfterRecovery() async {
+    let session = HostRoutingSession()
+    session.replies["api.service-kp.com"] = .error(.timedOut)
+    let client = APIClient(baseUrl: "https://api.service-kp.com", session: session,
+                           hosts: APIHostPool(defaults: .suite(suite)), nameRecovery: { _, _, _ in true })
+    _ = try? await client.performRequest(with: WriteRequest(), decodingType: Probe.self)
+    XCTAssertEqual(session.asked.count, 1)
+  }
 }

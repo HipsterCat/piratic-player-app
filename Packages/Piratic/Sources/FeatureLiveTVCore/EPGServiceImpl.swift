@@ -115,7 +115,7 @@ public actor EPGServiceImpl: EPGService {
       request.timeoutInterval = 30
       let activity = NetworkActivity.begin(request)
       defer { NetworkActivity.end(activity) }
-      let (data, response) = try await session.data(for: request)
+      let (data, response) = try await session.resolvedData(for: request)
       if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
         Logger.app.debug("epg guide failed: HTTP \(http.statusCode, privacy: .public)")
         return nil

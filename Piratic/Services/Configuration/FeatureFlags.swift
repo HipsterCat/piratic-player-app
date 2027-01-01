@@ -417,6 +417,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case phoneLandscapeHeroPortraitStack
   case phoneHeroWiderPicture
   case addonsByLink
+  case tvScreenSaver
 #if DEBUG
   case fakeSeasonsOnMovies
 #endif
@@ -468,6 +469,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
          .phoneLandscapeHeroTwoColumns, .phoneLandscapeHeroPictureFirst,
          .phoneLandscapeHeroSideColumn, .phoneLandscapeHeroPortraitStack: false
     case .phoneHeroWiderPicture: true
+    case .tvScreenSaver: false
     case .addonsByLink:
 #if DEBUG
       true
@@ -517,6 +519,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .playerZoom: "Player zooms from the card (iPhone/iPad)"
     case .youTubeInAppPlayer: "YouTube trailers in our player"
     case .addonsByLink: "Plugins by link"
+    case .tvScreenSaver: "Screen saver with titles"
     case .phoneLandscapeHeroLikePortrait: "Landscape iPhone hero: logo in the bar (A)"
     case .phoneLandscapeHeroLikePortraitCaption: "Landscape iPhone hero: logo and caption at the top (A′)"
     case .phoneLandscapeHeroActionsInBar: "Landscape iPhone hero: buttons in the bar (B)"
@@ -577,6 +580,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .phoneLandscapeHeroPortraitStack: "An iPhone on its side, in the portrait hero's order: a wide logo in the top bar's place with the caption under it; at the picture's foot the year and genres, the buttons, the scores, the synopsis and the runtime line. Wins over A–F."
     case .phoneHeroWiderPicture: "The iPhone's title page and Home banner: a square window of the picture from the top edge, less cut at the sides, sharp down to the title, and carried on under the words as its own blurred mirror (the system's background extension). Off: the taller picture fading into the page."
     case .youTubeInAppPlayer: "A YouTube card resolves the video's HLS on the device and opens it in the system player, a spinner in a glass Play meanwhile. Off, or when that fails: the YouTube app or site."
+    case .tvScreenSaver: "After two minutes without the remote: full-screen pictures of titles from Home with their logos. Select opens the title, any other button goes back. The system's own screen saver takes over after a quarter of an hour, or earlier if it is set to start sooner."
     case .addonsByLink: "Settings › Integrations takes a link to a plugin: a server that is told what is watched or gives streams. Off: no section, and plugins already added are told nothing."
 #if DEBUG
     case .fakeSeasonsOnMovies: "A fake, unplayable season rail on movies. Layout probe."
@@ -590,7 +594,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .tvUIKitPosters, .tvPageSections, .tvUIKitSearch, .gridKeyboardAlwaysVisible, .tvDetailSections,
          .tvOSSidecarSubtitles,
-         .playerTabsPlatter, .trailerInfoPanel, .boxOfficeTable:
+         .playerTabsPlatter, .trailerInfoPanel, .boxOfficeTable, .tvScreenSaver:
 #if os(tvOS)
       true
 #else

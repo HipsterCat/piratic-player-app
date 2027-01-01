@@ -497,7 +497,7 @@ enum MediaItemTVSections {
         parts.append(character)
       }
       if let episodes = member.episodeCount, episodes > 0 {
-        parts.append(localizedEpisodeCount(episodes))
+        parts.append(localizedEpisodeCount(episodes, input.mediaItem.episodeNoun))
       }
       return card(for: person, caption: parts.isEmpty ? nil : parts.joined(separator: " · "),
                   characterArt: art[member.id])
@@ -1068,7 +1068,7 @@ enum MediaItemTVSections {
       seconds = Int(item.duration.average > 0 ? item.duration.average : item.duration.total)
     }
     if let runtime = RuntimeText(seconds: seconds).formatted(.long) {
-      card("runtime", pair("runtime", (item.isEpisodicType ? "MediaItem_EpisodeRuntime" : "MediaItem_Runtime").localized,
+      card("runtime", pair("runtime", (item.isEpisodicType ? item.episodeNoun.key("MediaItem_EpisodeRuntime") : "MediaItem_Runtime").localized,
                            runtime))
     }
     if item.isEpisodicType, item.duration.total > item.duration.average,
@@ -1078,7 +1078,7 @@ enum MediaItemTVSections {
     // How much of a series there is stands under how long it runs, in the same column (Sasha,
     // 2026-10-11).
     if item.isEpisodicType, let volume = SeriesFacts.volume(item, input.metadata) {
-      card("volume", pair("volume", "MediaItem_SeasonsAndEpisodes".localized, volume))
+      card("volume", pair("volume", "MediaItem_SeasonsAndEpisodes".localized(item.episodeNoun), volume))
     }
 
     // The two flags kino.pub raises about a release, said where the video is.
@@ -1110,9 +1110,9 @@ enum MediaItemTVSections {
             // The popup: «Заставка  1 мин 18 сек  0:02:10–0:03:28», where each part is
             // (Sasha, 2026-12-16).
             rows.append(input.showsEveryLanguage
-              ? .init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
+              ? .init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind, preview.noun),
                       secondary: row.spokenLength, tertiary: row.range, style: .value)
-              : .init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind),
+              : .init(id: "skip.\(row.kind.rawValue)", text: SkipSegmentsPreview.title(for: row.kind, preview.noun),
                       secondary: row.length, style: .value))
           }
           // Who marked them, once, under the list.

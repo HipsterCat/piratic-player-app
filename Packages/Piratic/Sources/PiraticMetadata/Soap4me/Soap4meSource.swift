@@ -1,4 +1,5 @@
 import Foundation
+import PiraticLogging
 
 /// Whether the viewer has soap4.me switched on in Settings › Integrations.
 public protocol Soap4meAccessProviding: Sendable {
@@ -230,7 +231,7 @@ public final class Soap4meSource: MetadataSource, Sendable {
     request.setValue("Bearer \(adminToken)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try? JSONSerialization.data(withJSONObject: ["eid": eid, "time": Int(time), "watched": watched])
-    guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+    guard let (_, response) = try? await URLSession.shared.resolvedData(for: request) else { return false }
     return (response as? HTTPURLResponse)?.statusCode == 200
   }
 
@@ -261,7 +262,7 @@ public final class Soap4meSource: MetadataSource, Sendable {
     request.setValue("Bearer \(adminToken)", forHTTPHeaderField: "Authorization")
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try? JSONSerialization.data(withJSONObject: ["time": Int(time), "watched": watched])
-    guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
+    guard let (_, response) = try? await URLSession.shared.resolvedData(for: request) else { return false }
     return (response as? HTTPURLResponse)?.statusCode == 200
   }
 

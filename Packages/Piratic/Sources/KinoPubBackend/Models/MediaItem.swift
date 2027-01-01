@@ -30,7 +30,10 @@ public struct MediaItem: Codable, Hashable, Sendable {
   public let duration: Duration
   public let langs: Int
   public let quality: Int
+  /// Without Кинопаб's markup (`KinoPubPlot`).
   public var plot: String
+  /// The notes and links that stood in the description; nil when there were none.
+  public var plotExtras: PlotExtras?
   public let imdb: Int?
   public let imdbRating: Double?
   public let imdbVotes: Int?
@@ -142,6 +145,7 @@ public struct MediaItem: Codable, Hashable, Sendable {
     self.seasons = seasons
     self.videos = videos
     self.tracklist = tracklist
+    noteShow()
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -159,6 +163,7 @@ public struct MediaItem: Codable, Hashable, Sendable {
     case langs = "langs"
     case quality = "quality"
     case plot = "plot"
+    case plotExtras = "plot_extras"
     case imdb = "imdb"
     case imdbRating = "imdb_rating"
     case imdbVotes = "imdb_votes"
@@ -213,7 +218,11 @@ public struct MediaItem: Codable, Hashable, Sendable {
     } else {
       quality = 0
     }
-    plot = try c.decodeIfPresent(String.self, forKey: .plot) ?? ""
+    let written = KinoPubPlot(try c.decodeIfPresent(String.self, forKey: .plot) ?? "")
+    plot = written.text
+    // Кинопаб sends no such key: a title kept on disk does, its text already clean.
+    plotExtras = try c.decodeIfPresent(PlotExtras.self, forKey: .plotExtras)
+      ?? (written.extras.isEmpty ? nil : written.extras)
     imdb = try c.decodeIfPresent(Int.self, forKey: .imdb)
     imdbRating = try c.decodeIfPresent(Double.self, forKey: .imdbRating)
     imdbVotes = try c.decodeIfPresent(Int.self, forKey: .imdbVotes)
@@ -239,7 +248,26 @@ public struct MediaItem: Codable, Hashable, Sendable {
     seasons = try c.decodeIfPresent([Season].self, forKey: .seasons)
     videos = try c.decodeIfPresent([Video].self, forKey: .videos)
     tracklist = try c.decodeIfPresent([TracklistEntry].self, forKey: .tracklist)
+    noteShow()
   }
+
+  /// Leaves a TV show's id for the screens that name its episodes (`EpisodeNoun`). Never
+  /// takes one back: a page's stand-in says `serial` of a show until Кинопаб answers.
+  private func noteShow() {
+    switch type.lowercased() {
+    case "tvshow":
+      ShowTitles.shared.insert(id)
+    case "serial" where id < 0:
+      // Not on Кинопаб: only the genres tell.
+      guard EpisodeNoun.of(genres: KinoPubMediaMapping.genres(genres, type: type)) == .issue else { return }
+      ShowTitles.shared.insert(id)
+    default:
+      break
+    }
+  }
+
+  /// «серия», or a TV show's «выпуск».
+  public var episodeNoun: EpisodeNoun { .of(id) }
 }
 
 public extension MediaItem {
