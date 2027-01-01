@@ -216,6 +216,7 @@ public final class TVPageCollectionViewController: UIViewController {
     let view = TVPageCollectionView(frame: .zero, collectionViewLayout: layout)
     // Search, the one page that spans the screen: set before its view loads.
     view.staysAtTopUnderGrowingChrome = spansScreenWidth
+    view.heldControl = { [weak self] in self?.heldHeaderControl }
     view.keepsPlace = { [weak self] in self.map { $0.isBesideGridKeyboard && !$0.ownsFocus } ?? false }
     view.onContentLaidOut = { [weak self] in self?.holdFocusedCard(offsetBefore: $0) }
     view.onLayout = { [weak self] in
@@ -2006,6 +2007,17 @@ public final class TVPageCollectionViewController: UIViewController {
     return collectionView.cellForItem(at: IndexPath(item: left ?? count - 1, section: section))
   }
 
+  /// The header's pill or title that has focus: what the page prefers while it does. A focus
+  /// update asked for under it (`UICollectionView` asks for one itself when items are deleted,
+  /// the page when a list turns out empty) otherwise took the header's first pill. Nil while
+  /// the page itself is moving focus to a card.
+  private var heldHeaderControl: UIView? {
+    guard !wantsTopFocus, handoffPath == nil, didPlacePosterFocus || !didRequestPosterFocus,
+          let view = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem as? UIView,
+          pillSection(of: view) != nil else { return nil }
+    return view
+  }
+
   /// The section whose header pill `view` is in.
   private func pillSection(of view: UIView?) -> Int? {
     guard let view, view.isDescendant(of: collectionView) else { return nil }
@@ -2279,13 +2291,14 @@ public final class TVPageCollectionViewController: UIViewController {
   }
 
   public override var preferredFocusEnvironments: [UIFocusEnvironment] {
-    guard claimsInitialFocus else { return super.preferredFocusEnvironments }
+    let held: [UIFocusEnvironment] = heldHeaderControl.map { [$0] } ?? super.preferredFocusEnvironments
+    guard claimsInitialFocus else { return held }
     // A retry button is the landing spot. An empty state with no button is not —
     // the header chips (or the sidebar) keep the remote.
     if !statusView.isHidden, statusView.claimsFocus { return [statusView] }
     // While this page already owns focus, do not keep preferring the collection —
     // that trapped Up from the Home hero into a reject instead of the tab bar.
-    if ownsFocus { return super.preferredFocusEnvironments }
+    if ownsFocus { return held }
     if let selectedTitle { return [selectedTitle] }
     if remembersFocus, !wantsTopFocus, let path = handoffPath, path == rememberedIndexPath(),
        let card = collectionView.cellForItem(at: path) {
@@ -3190,6 +3203,14 @@ private final class TVPageRootView: UIView {
 final class TVPageCollectionView: UICollectionView {
   // When a list changes, only its descendants are valid focus destinations.
   override var canBecomeFocused: Bool { false }
+
+  /// The header's control that has focus and keeps it through a focus update.
+  var heldControl: (() -> UIView?)?
+
+  override var preferredFocusEnvironments: [UIFocusEnvironment] {
+    if let control = heldControl?() { return [control] }
+    return super.preferredFocusEnvironments
+  }
 
   override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
     var target = contentOffset
