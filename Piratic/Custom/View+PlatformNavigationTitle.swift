@@ -321,10 +321,14 @@ extension View {
 #if os(iOS) || os(visionOS)
     // Centred by the scroll view's alignment anchor, not by a frame the page's height:
     // content exactly as tall as the scroll view collapsed the large title on the push.
+    if UserDefaults.standard.bool(forKey: "PIRATICBareStates") {
+      self
+    } else {
     ScrollView {
       frame(maxWidth: .infinity)
     }
     .defaultScrollAnchor(.center, for: .alignment)
+    }
 #else
     self
 #endif

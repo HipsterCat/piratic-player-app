@@ -783,11 +783,16 @@ struct MainView: View {
   }
 #endif
 
+  private var holdsServiceLoading: Bool {
+    if case .service = tab { return UserDefaults.standard.string(forKey: "PIRATICPushCycle") == "service" }
+    return false
+  }
+
   @ViewBuilder
   private var legacyRowsView: some View {
     // `rows` stands in one branch only: in two, the skeleton's page was thrown away and
     // built again the moment the rows landed.
-    if showsLoadingIndicator {
+    if showsLoadingIndicator || holdsServiceLoading {
       LoadingIndicatorView()
         .pageStateScrollRoot()
     } else if catalog.rows.isEmpty && catalog.isLoaded && catalog.loadFailed {

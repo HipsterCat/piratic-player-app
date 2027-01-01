@@ -592,6 +592,18 @@ struct PiraticApp: App {
                                       "shelf": .filteredShelf(LibraryFilter(), title: "Shelf")]
         guard let raw = UserDefaults.standard.string(forKey: "PIRATICPushCycle"),
               let route = pages[raw] else { return }
+#if os(iOS)
+        // Once, twenty times slower, so that a UI test catches the middle of the push.
+        if UserDefaults.standard.bool(forKey: "PIRATICSlowPush") {
+          try? await Task.sleep(for: .seconds(20))
+          for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.layer.speed = 0.04 }
+          }
+          try? await Task.sleep(for: .seconds(1))
+          if navigation.selectedTab == .home { navigation.mainRoutes = [route] } else { navigation.libraryRoutes = [route] }
+          return
+        }
+#endif
         for _ in 0..<3 {
           try? await Task.sleep(for: .seconds(2.5))
           let isHome = navigation.selectedTab == .home

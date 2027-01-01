@@ -104,4 +104,34 @@ final class SearchByLinkUITests: XCTestCase {
     try screenshot.pngRepresentation.write(to: dir.appendingPathComponent("search-\(name).png"))
   }
 }
+
+/// Temporary: frames from the middle of a push, with and without `pageStateScrollRoot()`.
+final class PushTitleFrames: XCTestCase {
+  @MainActor func testPlexBefore() throws { try frames("plex", tab: "library", bare: true, name: "before-plex") }
+  @MainActor func testPlexAfter() throws { try frames("plex", tab: "library", bare: false, name: "after-plex") }
+  @MainActor func testHuluBefore() throws { try frames("service", tab: nil, bare: true, name: "before-hulu") }
+  @MainActor func testHuluAfter() throws { try frames("service", tab: nil, bare: false, name: "after-hulu") }
+
+  @MainActor private func frames(_ page: String, tab: String?, bare: Bool, name: String) throws {
+    let app = XCUIApplication()
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES",
+                            "-featureFlag.homeHeroTrailer", "NO", "-featureFlag.heroAmbientTrailer", "NO",
+                            "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU",
+                            "-PIRATICSlowPush", "YES", "-PIRATICPushCycle", page,
+                            "-PIRATICBareStates", bare ? "YES" : "NO"]
+    if let tab { app.launchArguments += ["-PIRATICInitialTab", tab] }
+    app.launch()
+    let dir = URL(fileURLWithPath: "/tmp/piratic-detail-shots", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    // No query of the app: one waits for the app to idle, past the whole push.
+    let start = Date()
+    var index = 0
+    while Date().timeIntervalSince(start) < 60, index < 60 {
+      let shot = XCUIScreen.main.screenshot()
+      try shot.pngRepresentation.write(to: dir.appendingPathComponent(String(format: "%@-%02d.png", name, index)))
+      index += 1
+      Thread.sleep(forTimeInterval: 0.6)
+    }
+  }
+}
 #endif
