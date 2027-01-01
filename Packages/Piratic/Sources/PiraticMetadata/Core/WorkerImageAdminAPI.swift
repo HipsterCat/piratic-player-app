@@ -388,7 +388,7 @@ public struct WorkerImageAdminClient: Sendable {
     -> (Data, URLResponse) {
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    let result = try await session.data(for: request)
+    let result = try await session.resolvedData(for: request)
     if base != sticky { Self.reachableBase.withLock { $0 = base == baseURL ? nil : base } }
     return result
   }

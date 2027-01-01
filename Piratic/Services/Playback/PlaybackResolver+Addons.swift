@@ -162,7 +162,7 @@ struct AddonPlaybackSource: PlaybackSource {
       row.detail = String(localized: "VersionPicker_Checking")
       row.status = .checking
     case .missing:
-      row.detail = String(localized: episode == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+      row.detail = episode == nil ? "VersionPicker_NoFilm".localized : "VersionPicker_NoEpisode".localized(resolver.episodeNoun)
       row.status = .missing
     case .noAnswer:
       row.detail = String(localized: "VersionPicker_NoAnswer")

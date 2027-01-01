@@ -255,6 +255,8 @@ final class LibraryModel: ObservableObject {
       foldersFailed = false
       foldersError = nil
     } catch {
+      // Dropped with its page or by a newer ask, not failed.
+      guard !error.isCancellation else { return }
       Logger.app.debug("Library folders failed: \(error)")
       // Keep whatever we already knew rather than emptying the sidebar.
       foldersFailed = true

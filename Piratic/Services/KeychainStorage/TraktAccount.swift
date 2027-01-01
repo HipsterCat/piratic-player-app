@@ -16,6 +16,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Integrations
 import Observation
 import PiraticMetadata
@@ -274,6 +275,8 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed("Trakt_Error_Network".localized)
     }
   }
@@ -298,7 +301,7 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
       let user: User?
     }
     let name: String
-    if let result = try? await URLSession.shared.data(for: request),
+    if let result = try? await URLSession.shared.resolvedData(for: request),
        let settings = try? decoder.decode(Settings.self, from: result.0),
        let username = settings.user?.username, !username.isEmpty {
       name = username
@@ -348,7 +351,7 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
     request.httpMethod = "POST"
     applyHeaders(to: &request)
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
-    let (data, response) = try await URLSession.shared.data(for: request)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request)
     return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
   }
 }

@@ -43,6 +43,57 @@ final class TitleCharactersTests: XCTestCase {
     XCTAssertEqual(voice?.photo?.absoluteString, "https://img/dan.jpg")
   }
 
+  /// «Подруга моей девушки» and others: MyAnimeList has an anime's voices in Latin letters, TMDB
+  /// in Russian and Japanese characters only (real spellings of both).
+  func testVoicesMatchARussianCastOfAnAnime() {
+    let pairs = [
+      ("Sayaka Hashi", "Саяка Хаши"), ("Miki Hase", "Мики Хасэ"), ("Ryouka Yuzuki", "Рёка Юдзуки"),
+      ("Ryuuga Nagaike", "Руга Нагаике"), ("Junichi Suwabe", "Дзюнъити Сувабэ"),
+      ("Yoji Ueda", "Ёдзи Уэда"), ("Hiroki Touchi", "Хироки Тоти"), ("Jouji Nakata", "Дзёдзи Наката"),
+      ("Shoumaru Zouza", "Сёмару Садза"), ("Kazuya Saji", "Кадзуя Садзи"), ("Yuu Hayashi", "Ю Хаяши"),
+      ("Atsushi Miyauchi", "Ацуси Мияути"), ("Akio Ootsuka", "Акио Оцука"), ("Yui Ishikawa", "Юи Исикава"),
+    ]
+    let cast = pairs.enumerated().map {
+      CastMember(name: $1.1, character: $1.0 == "Ryuuga Nagaike" ? "Takeru Hidaka (voice)" : "\($1.0)'s role (voice)",
+                 tmdbPersonId: $0 + 1)
+    }
+    let strangers = ["Kana Hanazawa", "Erica Mendez", "Yuji Ueda", "Keiji Fujiwara", "Yuki Hayashi"]
+    let characters = (pairs.map(\.0) + strangers).map {
+      TitleCharacter(id: $0, name: "Takeru Hidaka", voices: [VoiceCredit(name: $0)])
+    }
+    let voices = TitleCharacter.matched(characters, cast: cast).compactMap(\.voice)
+    for (index, pair) in pairs.enumerated() where pair.0 != "Shoumaru Zouza" {
+      XCTAssertEqual(voices[index].tmdbPersonId, index + 1, pair.0)
+      XCTAssertEqual(voices[index].localizedName, pair.1)
+    }
+    for voice in voices.suffix(strangers.count) { XCTAssertNil(voice.tmdbPersonId, voice.name) }
+  }
+
+  func testWhoIsHeardMoreThanSeenIsAVoiceActor() {
+    func credit(_ id: Int, _ character: String, _ role: PersonCreditRole = .acting) -> PersonCredit {
+      var credit = PersonCredit(tmdbId: id, mediaType: "tv", title: "T", character: character)
+      credit.roles = [role]
+      return credit
+    }
+    XCTAssertTrue(TitleCharacter.isVoiceActor([credit(1, "Kaori Koga (voice)")]))
+    XCTAssertTrue(TitleCharacter.isVoiceActor([credit(1, "A (voice)"), credit(2, "B (voice)"), credit(3, "C"),
+                                               credit(4, "Self", .asSelf), credit(5, "Self", .asSelf)]))
+    XCTAssertFalse(TitleCharacter.isVoiceActor([credit(1, "Woody (voice)"), credit(2, "Forrest Gump")]))
+    XCTAssertFalse(TitleCharacter.isVoiceActor([]))
+  }
+
+  func testRomajiKeyReadsBothAlphabets() {
+    XCTAssertEqual(PersonNameMatch.romajiKey("Син-ити Ёсино"), PersonNameMatch.romajiKey("Yoshino Shin'ichi"))
+    XCTAssertEqual(PersonNameMatch.romajiKey("Кэйдзи Фудзивара"), PersonNameMatch.romajiKey("Keiji Fujiwara"))
+    XCTAssertEqual(PersonNameMatch.romajiKey("Юко Кайда"), PersonNameMatch.romajiKey("Yūko Kaida"))
+    XCTAssertNotEqual(PersonNameMatch.romajiKey("Юдзи Уэда"), PersonNameMatch.romajiKey("Yoji Ueda"))
+    XCTAssertNil(PersonNameMatch.romajiKey("羽紫さや花"))
+    // Two of the cast that read the same: no one is picked by it.
+    let twins = [CastMember(name: "Юки Оно", tmdbPersonId: 1), CastMember(name: "Юуки Оно", tmdbPersonId: 2)]
+    let character = TitleCharacter(id: "a", name: "A", voices: [VoiceCredit(name: "Yuuki Ono")])
+    XCTAssertNil(TitleCharacter.matched([character], cast: twins).first?.voice?.tmdbPersonId)
+  }
+
   func testVoiceCastFallbackDropsVoiceTag() {
     let cast = [
       CastMember(name: "Том Хэнкс", localizedName: "Tom Hanks", character: "Woody (voice)", department: "Acting", tmdbPersonId: 31),

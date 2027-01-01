@@ -61,10 +61,12 @@ public struct SeasonCountText: Hashable, Sendable {
 /// (Sasha, 2026-12-01).
 public struct NewEpisodesCountText: Hashable, Sendable {
   public let count: Int
+  public let noun: EpisodeNoun
 
-  public init?(_ count: Int?) {
+  public init?(_ count: Int?, noun: EpisodeNoun = .episode) {
     guard let count, count > 0 else { return nil }
     self.count = count
+    self.noun = noun
   }
 
   public func formatted(language: MediaLanguage = .current) -> String {
@@ -72,18 +74,8 @@ public struct NewEpisodesCountText: Hashable, Sendable {
     case .en:
       return count == 1 ? "new episode" : "\(count) new episodes"
     case .ru:
-      if count == 1 { return "новая серия" }
-      let lastTwo = count % 100
-      let last = count % 10
-      if (11...14).contains(lastTwo) {
-        return "\(count) новых серий"
-      } else if last == 1 {
-        return "\(count) новая серия"
-      } else if (2...4).contains(last) {
-        return "\(count) новые серии"
-      } else {
-        return "\(count) новых серий"
-      }
+      let words = "\(noun.new(count)) \(noun.counted(count))"
+      return count == 1 ? words : "\(count) \(words)"
     }
   }
 }
@@ -93,9 +85,11 @@ public struct NewEpisodesCountText: Hashable, Sendable {
 /// already says they are unwatched.
 public struct UnwatchedEpisodesCountText: Hashable, Sendable {
   public let count: Int
+  public let noun: EpisodeNoun
 
-  public init(_ count: Int) {
+  public init(_ count: Int, noun: EpisodeNoun = .episode) {
     self.count = count
+    self.noun = noun
   }
 
   public func formatted(language: MediaLanguage = .current) -> String {
@@ -103,17 +97,7 @@ public struct UnwatchedEpisodesCountText: Hashable, Sendable {
     case .en:
       return count == 1 ? "1 episode" : "\(count) episodes"
     case .ru:
-      let lastTwo = count % 100
-      let last = count % 10
-      if (11...14).contains(lastTwo) {
-        return "\(count) серий"
-      } else if last == 1 {
-        return "\(count) серия"
-      } else if (2...4).contains(last) {
-        return "\(count) серии"
-      } else {
-        return "\(count) серий"
-      }
+      return "\(count) \(noun.counted(count))"
     }
   }
 }
@@ -190,10 +174,12 @@ public struct AudioTrackCountText: Hashable, Sendable {
 /// followed series wears under its cover in the Library; plural-correct in both languages.
 public struct EpisodesLeftText: Hashable, Sendable {
   public let count: Int
+  public let noun: EpisodeNoun
 
-  public init?(_ count: Int?) {
+  public init?(_ count: Int?, noun: EpisodeNoun = .episode) {
     guard let count, count > 0 else { return nil }
     self.count = count
+    self.noun = noun
   }
 
   public func formatted(language: MediaLanguage = .current) -> String {
@@ -201,19 +187,7 @@ public struct EpisodesLeftText: Hashable, Sendable {
     case .en:
       return count == 1 ? "1 episode" : "\(count) episodes"
     case .ru:
-      let lastTwo = count % 100
-      let last = count % 10
-      let word: String
-      if (11...14).contains(lastTwo) {
-        word = "серий"
-      } else if last == 1 {
-        word = "серия"
-      } else if (2...4).contains(last) {
-        word = "серии"
-      } else {
-        word = "серий"
-      }
-      return "\(count) \(word)"
+      return "\(count) \(noun.counted(count))"
     }
   }
 }

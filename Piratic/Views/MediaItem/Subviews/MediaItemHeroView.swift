@@ -30,7 +30,7 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isReady: Bool = false
   /// The hero's layer has a frame of it on screen (`TrailerVideoLayer.onShowing`). A stream
   /// can be ready and never draw one: the still stayed, and so must what is about the still
-  /// (the bar had a speaker and an expand button over a plain picture, Sasha, 2026-12-25).
+  /// (the bar had a speaker button over a plain picture, Sasha, 2026-12-25).
   @Published private(set) var isFrameShown: Bool = false
   /// The trailer is what the hero shows now, not the still.
   var isShowing: Bool { player != nil && isReady && isFrameShown }
@@ -67,8 +67,13 @@ final class TrailerPreviewModel: ObservableObject {
   /// Draws the trailer while no view does (`TrailerIntroReport.standInLayer`).
   private var standInLayer: AVPlayerLayer?
 #endif
-  /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
+  /// Off once someone asks for the sound — the bar's speaker or full screen.
   @Published private(set) var isMuted: Bool = true
+  /// What the bar's speaker was last set to, for every trailer after it until the app is
+  /// closed; a launch starts silent (Sasha, 2027-01-01).
+  static var isSessionSoundOn = false
+  /// False for the trailers' row: its cards play on hover with no speaker to silence them.
+  var followsSessionSound = true
   /// False for a cut without a sound track (ivi's background loop): no speaker for it
   /// (Sasha, 2026-12-10).
   @Published private(set) var hasSound: Bool = true
@@ -110,12 +115,10 @@ final class TrailerPreviewModel: ObservableObject {
   private var sourceStart: (url: URL, time: CMTime)?
 
   /// The same player, presented full screen with its sound (tvOS: Up; iPhone / iPad: the
-  /// bar's expand button). The page under it stops counting: its own disappearance, the
+  /// a press on the picture). The page under it stops counting: its own disappearance, the
   /// hero scrolling, Low Power Mode or heat no longer pause or drop what someone asked to
   /// watch.
   private var isFullScreen = false
-  /// The hero's sound as full screen took the trailer, put back on the way out.
-  private var wasMutedBeforeFullScreen = true
   /// The trailer ran out while full screen: the presentation keeps its last frame and
   /// its replay, and the artwork comes back once it closes.
   private var endedWhileFullScreen = false
@@ -324,6 +327,7 @@ final class TrailerPreviewModel: ObservableObject {
                              urlExpired: false)
     }
     attachItemObservers()
+    if !other.isFullScreen { applySessionSound() }
     applyPlayback()
     guard let player else { return }
     if isReady || isLoaded { watchForStalls(player) } else { fillReserve(player) }
@@ -442,6 +446,10 @@ final class TrailerPreviewModel: ObservableObject {
     let player = AVPlayer()
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
+#if DEBUG
+    // Checks press the speaker without a sound from the machine they run on.
+    if UserDefaults.standard.bool(forKey: "PIRATICMuted") { player.volume = 0 }
+#endif
     player.replaceCurrentItem(with: item)
     if isResume { TrailerIntroReport.skipIntro(of: player) }
     isMuted = true
@@ -520,6 +528,23 @@ final class TrailerPreviewModel: ObservableObject {
     applyPlayback()
   }
 
+#if os(tvOS)
+  private static weak var heldByScreenSaver: TrailerPreviewModel?
+
+  /// The app's one trailer waits while the screen saver covers it, wherever it plays: a banner
+  /// or a title page also hears it from focus, a rail's card does not.
+  static func screenSaverCovers(_ covers: Bool) {
+    if covers {
+      guard let holder, holder.isActive, holder.player != nil else { return }
+      heldByScreenSaver = holder
+      holder.setActive(false)
+    } else {
+      heldByScreenSaver?.setActive(true)
+      heldByScreenSaver = nil
+    }
+  }
+#endif
+
   /// Slide exit: pause, keep the current frame, drop the player after ~1 s unless
   /// this title is claimed again (`AmbientTrailerChrome.slideHoldDuration`).
   func pauseAndHold() {
@@ -597,11 +622,12 @@ final class TrailerPreviewModel: ObservableObject {
   /// `AVPlayer` either way — that is the whole point of the gesture, the trailer keeps
   /// running rather than starting over — so all that changes is the sound and whether
   /// it is worth keeping the screen awake for. Full screen always opens with sound; back in
-  /// the hero a trailer that was heard there still is, unless it was muted in full screen
+  /// the hero the bar's choice holds again, and muting in full screen counts as one
   /// (Sasha, 2027-01-01).
   func setFullScreen(_ fullScreen: Bool) {
     guard isFullScreen != fullScreen else { return }
-    if fullScreen { wasMutedBeforeFullScreen = isMuted }
+    // The player's own flag: AVKit's controls mute it without this model.
+    if !fullScreen, player?.isMuted == true { Self.isSessionSoundOn = false }
     isFullScreen = fullScreen
     isExpanded = fullScreen
 #if !os(macOS)
@@ -618,8 +644,7 @@ final class TrailerPreviewModel: ObservableObject {
       PlaybackAudioSession.prepareAmbientPreview()
 #endif
     } else {
-      // The player's own flag: AVKit's controls mute it without this model.
-      setMuted(!fullScreen && (wasMutedBeforeFullScreen || player?.isMuted == true))
+      setMuted(!fullScreen && !wantsSound)
       applyPlayback()
     }
 #if !os(tvOS)
@@ -628,10 +653,25 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
   }
 
-  /// The sound without leaving the page (iPad's bar). Unmuted, the trailer is media
+  /// The bar's speaker: this trailer and every one after it.
+  func chooseSound(on: Bool) {
+    Self.isSessionSoundOn = on
+    setMuted(!on)
+  }
+
+  private var wantsSound: Bool { Self.isSessionSoundOn && followsSessionSound && hasSound }
+
+  /// Only for a trailer on show: one still hidden behind the picture must not be heard.
+  private func applySessionSound() {
+    guard isReady, !isFullScreen, let player, Self.holder === self else { return }
+    let muted = !wantsSound
+    if player.isMuted != muted || isMuted != muted { setMuted(muted) }
+  }
+
+  /// The sound without leaving the page. Unmuted, the trailer is media
   /// someone chose to hear: `.playback` (through the Ring/Silent switch, taking over from
   /// music); muted again, back to `.ambient`.
-  func setMuted(_ muted: Bool) {
+  private func setMuted(_ muted: Bool) {
     guard let player else { return }
 #if os(macOS)
     // The system's output before the sound comes on, so none of it reaches the built-in
@@ -844,6 +884,7 @@ final class TrailerPreviewModel: ObservableObject {
             // Not while a stall is being refilled.
             self.isLoaded, !self.isReady else { return }
       self.isReady = true
+      self.applySessionSound()
       self.applyPlayback()
     }
   }
@@ -1041,7 +1082,7 @@ extension UIApplication {
 #endif
 
 #if os(iOS) || os(visionOS)
-/// The hero trailer, opened full screen by the bar's expand button: the system player
+/// The hero trailer, opened full screen by a press on the picture: the system player
 /// (`AVPlayerViewController` — its own transport, scrubbing, AirPlay, swipe-down and ✕ to
 /// close, and HDR / EDR output where the video has it) on the very `AVPlayer` the hero
 /// plays, so it carries on with sound from the frame it was on, and back in the hero,
@@ -1084,11 +1125,8 @@ final class TrailerFullScreenController: AVPlayerViewController {
 #endif
 
 #if !os(tvOS)
-/// The playing hero trailer's own buttons in the bar, a group apart from «…»: expand
-/// everywhere (iOS: full screen; Mac: the player window, whose green button is real full
-/// screen), and the speaker too where the bar has room (iPad, Mac), as the Apple TV app's
-/// banner pairs them on a wide window and keeps one on a phone (Sasha, 2026-11-30: on
-/// iPhone expanding is worth more than the sound).
+/// The playing hero trailer's sound button in the bar, a group apart from «…». A press on
+/// the picture opens it full screen, so the bar has no button for that (Sasha, 2027-01-01).
 ///
 /// A modifier of its own observing the trailer and the hero phase, so the trailer
 /// becoming ready, its sound, and the hero scrolling away re-run this and not the page.
@@ -1096,85 +1134,67 @@ struct HeroTrailerToolbar: ViewModifier {
 
   @ObservedObject var trailer: TrailerPreviewModel
   var phase: MediaItemHeroPhase
-  /// iPad (regular width) and the Mac.
-  var showsSound: Bool
-#if os(iOS) || os(visionOS)
-  /// A phone on its side has the bar's width for the pair too.
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
-#endif
 
   func body(content: Content) -> some View {
-#if os(iOS) || os(visionOS)
-    let showsSound = showsSound || verticalSizeClass == .compact
-#endif
-    return content.toolbar {
+    content.toolbar {
       if trailer.holdsBarButtons, phase.isHeroOnScreen {
 #if os(macOS)
-        HeroTrailerButtons(trailer: trailer, showsSound: showsSound, isOverDarkGlass: phase.isToolbarGlassDark)
+        HeroTrailerSoundButton(trailer: trailer, isOverDarkGlass: phase.isToolbarGlassDark)
 #else
-        HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
+        HeroTrailerSoundButton(trailer: trailer)
 #endif
       }
     }
   }
 }
 
-/// The speaker and expand pair, for the title page's bar and the Home page's.
-struct HeroTrailerButtons: ToolbarContent {
+/// The trailer's speaker, for the title page's bar and the Home page's. What it is set to
+/// holds for every trailer until the app is closed (`TrailerPreviewModel.isSessionSoundOn`).
+struct HeroTrailerSoundButton: ToolbarContent {
   @ObservedObject var trailer: TrailerPreviewModel
-  var showsSound: Bool
   /// Home on iOS: beside the hero's Settings gear (`.topBarTrailing`), which stays the
   /// last item in every case (Sasha, 2026-12-02); `.primaryAction` went to its right.
   var placement: ToolbarItemPlacement = .primaryAction
 #if os(macOS)
-  /// The page's toolbar glass is dark (`MacDarkToolbarGlass`): the glyphs draw for it.
+  /// The page's toolbar glass is dark (`MacDarkToolbarGlass`): the glyph draws for it.
   var isOverDarkGlass = false
 #endif
 
+  private var title: LocalizedStringKey { trailer.isMuted ? "Turn Sound On" : "Turn Sound Off" }
+  private var symbol: String { trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill" }
+
   var body: some ToolbarContent {
-    // A cut with no sound track has nothing to turn on; full screen stays, a bar losing both
-    // buttons read as broken (Sasha, 2026-12-26).
-    ToolbarItemGroup(placement: placement) {
-      if showsSound, trailer.hasSound {
+    // A cut with no sound track has nothing to turn on.
+    if trailer.hasSound {
+      ToolbarItem(placement: placement) {
         Button {
-          trailer.setMuted(!trailer.isMuted)
+          trailer.chooseSound(on: trailer.isMuted)
         } label: {
-          Label(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off",
-                systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
 #if os(macOS)
+          // The glyph keeps its place under the spinner, so the button does not move.
+          Label(title, systemImage: symbol)
+            .opacity(trailer.isReloading ? 0 : 1)
+            .overlay {
+              if trailer.isReloading { ProgressView().controlSize(.small) }
+            }
             .modifier(MacGlassGlyph(isDark: isOverDarkGlass))
+#else
+          // iOS's bar takes only the image out of a label and drops what is drawn over it, so
+          // there the spinner is the label; the bar keeps its button one size.
+          if trailer.isReloading {
+            ProgressView().accessibilityLabel(title)
+          } else {
+            Label(title, systemImage: symbol)
+          }
 #endif
         }
-        .help(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off")
+        .help(title)
         .disabled(trailer.isReloading)
       }
-      Button {
-        TrailerFullScreenPresenter.present(trailer)
-      } label: {
-#if os(macOS)
-        // The glyph keeps its place under the spinner, so neither button moves.
-        Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-          .opacity(trailer.isReloading ? 0 : 1)
-          .overlay {
-            if trailer.isReloading { ProgressView().controlSize(.small) }
-          }
-          .modifier(MacGlassGlyph(isDark: isOverDarkGlass))
-#else
-        // iOS's bar takes only the image out of a label and drops what is drawn over it, so
-        // there the spinner is the label; the bar keeps its button one size.
-        if trailer.isReloading {
-          ProgressView().accessibilityLabel("Full Screen")
-        } else {
-          Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-        }
-#endif
-      }
-      .help("Full Screen")
-      .disabled(trailer.isReloading)
-    }
 #if !os(visionOS)
-    ToolbarSpacer(.fixed, placement: placement)
+      ToolbarSpacer(.fixed, placement: placement)
 #endif
+    }
   }
 }
 #endif
@@ -1384,6 +1404,10 @@ struct MediaItemHeroView: View {
   var isUnreleasedTitle: Bool = false
   /// In place of the years for a title not out yet: «18 декабря 2027», «2027» or «Скоро».
   var upcomingReleaseText: String? = nil
+  /// How many people wait for such a title, per service, the largest first: the scores' line.
+  var waiting: [WaitingCount] = []
+  /// …unless a festival showed it: then it has real scores, and they are the line.
+  var isRatedBeforeRelease: Bool = false
   /// Trailer without a kino.pub one: TMDB's first video for the title page, or the trailer
   /// the page was opened from. kino.pub's own takes over once its details name it.
   var externalTrailer: TrailerRef? = nil
@@ -2144,13 +2168,13 @@ struct MediaItemHeroView: View {
         // Over the logo, never between it and the facts (Sasha, 2026-11-16).
         Group {
           if !FeatureFlags.heroStatusInFactsLine, let status = titleStatus {
-            TitleStatusBadge(status.text)
+            TitleStatusBadge(status.text(mediaItem.episodeNoun))
               // Half the gap to the logo it would have (Sasha, 2026-11-16), and 4 pt
               // closer still (Sasha, 2026-12-15).
               .padding(.bottom, -Self.phoneBadgeGapCut - 4)
           }
         }
-        .heroTextCrossfade(value: titleStatus?.text)
+        .heroTextCrossfade(value: titleStatus?.text(mediaItem.episodeNoun))
         titleBlock
         factsLine
       }
@@ -2169,14 +2193,11 @@ struct MediaItemHeroView: View {
       // Under Play every line keeps its room, filled or not — one line of scores, two of
       // synopsis, one playback line — so the hero ends at one place (Sasha, 2026-11-16).
       // The slots alone give the height; what is drawn in them never changes it.
-      // A title not out yet has no scores: their line goes to the synopsis (Sasha,
-      // 2026-12-05: «у невышедших можно сверху +1 строку для описания»). Known from the
-      // first frame (`isUnreleasedTitle`), so the slots never trade places.
-      if !hasNoScoresToCome {
-        phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
-          .frame(maxWidth: .infinity)
-          .overlay { scoresLine }
-      }
+      // A title not out yet says there how many people wait for it (Sasha, 2027-01-01);
+      // from 2026-12-05 until then the line went to its synopsis.
+      phoneLineSlot(lines: 1, font: Self.phoneMetaFont)
+        .frame(maxWidth: .infinity)
+        .overlay { scoresLine }
       phoneLineSlot(lines: phoneSynopsisLines, font: MediaItemPlotView.font)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
@@ -2356,13 +2377,8 @@ struct MediaItemHeroView: View {
     let room = (still * phonePlayAt).rounded() - actionsGap - titleHeight - phonePosterGap
     return min((still * phonePosterShare).rounded(), max((still * phonePosterMinShare).rounded(), room))
   }
-  /// A title kino.pub does not have that is not out yet: nobody has rated it.
-  private var hasNoScoresToCome: Bool { isExternalTitle && isUnreleasedTitle }
-
-  /// The phone hero's synopsis lines: one more where the scores line has nothing to hold.
-  private var phoneSynopsisLines: Int {
-    (tabletHeroLineLimit ?? Self.phonePlotLines) + (hasNoScoresToCome ? 1 : 0)
-  }
+  /// The phone hero's synopsis lines.
+  private var phoneSynopsisLines: Int { tabletHeroLineLimit ?? Self.phonePlotLines }
 
   /// Synopsis lines under Play before «ЕЩЁ» (Sasha, 2026-11-16).
   static let phonePlotLines = 2
@@ -3104,8 +3120,8 @@ struct MediaItemHeroView: View {
     Self.portraitStackLogoTop - phase.topChromeInset - titleTopInset
   }
   static let portraitStackLogoTop: CGFloat = 8
-  /// G's logo stays clear of the bar's items: Back on the left, the trailer's mute and
-  /// expand pair and «…» on the right (≈ 194 pt from the edge on a Pro Max).
+  /// G's logo stays clear of the bar's items: Back on the left, the trailer's
+  /// speaker, Download and «…» on the right (≈ 194 pt from the edge on a Pro Max).
   static let portraitStackBarItemsClearance: CGFloat = 210
   /// G's logo box: as tall as a share of the short side, the bar's row at the least.
   static let portraitStackLogoHeightShare: CGFloat = 0.2
@@ -3417,13 +3433,13 @@ struct MediaItemHeroView: View {
     Group {
       if !FeatureFlags.heroStatusInFactsLine, let status = heroStatus {
         if statusClosesCaption {
-          TitleStatusBadge(status.text)
+          TitleStatusBadge(status.text(mediaItem.episodeNoun))
         } else {
-          statusBadge(status.text)
+          statusBadge(status.text(mediaItem.episodeNoun))
         }
       }
     }
-    .heroTextCrossfade(value: heroStatus?.text,
+    .heroTextCrossfade(value: heroStatus?.text(mediaItem.episodeNoun),
                        alignment: centersColumn ? .center : .leading)
   }
 
@@ -3493,6 +3509,8 @@ struct MediaItemHeroView: View {
           phoneLineSlot(lines: 1, font: heroMetadataFont)
           factsLine
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottomLeading) { finaleOverFactsRoom }
       } else {
         statusLine
         factsLine
@@ -3637,7 +3655,7 @@ struct MediaItemHeroView: View {
   private var titleAccessibilityLabel: String {
     [mediaItem.displayTitle,
      captionCarriesCountry ? phoneCountry : nil,
-     statusClosesCaption ? heroStatus?.text : nil]
+     statusClosesCaption ? heroStatus?.text(mediaItem.episodeNoun) : nil]
       .compactMap { $0 }
       .joined(separator: ", ")
   }
@@ -4014,13 +4032,13 @@ struct MediaItemHeroView: View {
         regularFactsLine
       }
     }
-    .heroTextArrival(value: FactsArrivalKey(blocks: factBlocks, status: titleStatus, ageRating: ageRating))
+    .heroTextArrival(value: FactsArrivalKey(blocks: factBlocks, status: factsLineStatus, ageRating: ageRating))
     .modifier(HeroOpensInfo(action: openInfoFromHero))
   }
 
   @ViewBuilder
   private var regularFactsLine: some View {
-    let status = FeatureFlags.heroStatusInFactsLine ? heroStatus : nil
+    let status = factsLineStatus
     // An episode's hero says nothing of the series — not its kind and years, its status,
     // its genres or where it was made: only the age rating stays (Sasha, 2026-12-01).
     let facts: (blocks: [String], genres: String?) = isEpisodeHero
@@ -4045,7 +4063,7 @@ struct MediaItemHeroView: View {
       AboutFlowLayout(spacing: Self.metaSpacing, lineSpacing: Self.contentSpacing / 2,
                       centersRows: centersColumn, cutsForFollowers: keepsLineRoom) {
         if let status {
-          TitleStatusBadge(status.text)
+          TitleStatusBadge(status.text(mediaItem.episodeNoun))
         }
         ForEach(blocks, id: \.self) { block in
           // Many genres stay on the row and end in «…» instead of moving down as a
@@ -4091,6 +4109,32 @@ struct MediaItemHeroView: View {
   /// The status capsule over the facts — the series', so none over an episode's hero.
   private var heroStatus: TitleStatus? {
     isEpisodeHero ? nil : titleStatus
+  }
+
+  /// The capsule in the facts line. Over an episode that line is free of the series' facts
+  /// and stands right on «2 сезон, 10 серия: …», so it marks the season's last episode
+  /// (Sasha, 2027-01-01).
+  private var factsLineStatus: TitleStatus? {
+    if isEpisodeHero { return finaleTakesFactsRoom ? nil : episodeStatus }
+    return FeatureFlags.heroStatusInFactsLine ? titleStatus : nil
+  }
+
+  private var episodeStatus: TitleStatus? {
+    isEpisodeHero && primaryEpisodeSchedule?.isSeasonFinale == true ? .seasonFinale : nil
+  }
+
+  /// The iPad keeps the facts line's room, empty over an episode: the badge, a little higher
+  /// than that line, stands on its bottom edge and moves nothing when it comes. Not where the
+  /// age rating is in the line.
+  private var finaleTakesFactsRoom: Bool { keepsLineRoom && playbackLineCarriesAge }
+
+  private var finaleOverFactsRoom: some View {
+    Group {
+      if finaleTakesFactsRoom, let status = episodeStatus {
+        TitleStatusBadge(status.text(mediaItem.episodeNoun))
+      }
+    }
+    .heroTextCrossfade(value: episodeStatus?.text(mediaItem.episodeNoun), alignment: .leading)
   }
 
   /// The hero speaks of one episode — the one Play opens — the way the Apple TV app's
@@ -4167,7 +4211,7 @@ struct MediaItemHeroView: View {
       ForEach(Array(zip(variants.indices.reversed(), variants)), id: \.0) { _, blocks in
         HStack(spacing: Self.metaSpacing) {
           if let status {
-            TitleStatusBadge(status.text)
+            TitleStatusBadge(status.text(mediaItem.episodeNoun))
           }
           // One text, so the details' fuller line morphs out of the listing's.
           Text(verbatim: blocks.joined(separator: Self.phoneFactsSeparator))
@@ -4200,6 +4244,7 @@ struct MediaItemHeroView: View {
     scoresLineBody
       // A score or a count that updates rolls to its new number (numericText).
       .heroTextArrival(value: lineScores)
+      .heroTextArrival(value: waitingMarks)
       // Swapped whole only when the set of sources changes; a count or a score that
       // updates changes in place — keyed on the scores, the whole line blinked when
       // Kinopoisk's count moved by a thousand (Sasha, 2026-12-01).
@@ -4212,6 +4257,7 @@ struct MediaItemHeroView: View {
   /// out and back with the same marks in it (Sasha, 2026-12-05: «моргают даже если ничего
   /// не меняется»).
   private var scoresLineCrossfadeKey: [MediaScoreLogo.Source] {
+    if showsWaiting { return waitingMarks.map(\.logo) }
     if centersColumn {
       return lineScores.phoneLine().map(\.source)
     }
@@ -4237,7 +4283,11 @@ struct MediaItemHeroView: View {
   private var scoresLineBody: some View {
     let maxWidth = scoresLineMaxWidth
     // Views alone are no line of their own: they close the playback line (Sasha, 2026-11-16).
-    if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
+    if showsWaiting {
+      waitingLine(lineCount: 1)
+        .font(centersColumn ? Self.phoneMetaFont : scoresFont)
+        .frame(maxWidth: maxWidth, alignment: centersColumn ? .center : .leading)
+    } else if centersColumn, lineScores.hasDisplayableScore || mediaItem.views > 0 {
       // The phone: IMDb first, scales after numbers that could mislead, no vote counts,
       // the views last; the tail gives way when the line is full (Sasha, 2026-11-16).
       // One flat list with its own ids: a ForEach nested in ForEach under ViewThatFits
@@ -4404,16 +4454,16 @@ struct MediaItemHeroView: View {
     var lead: String = {
       if seasonCount > 1, let seasonNumber {
         if let name {
-          return String(format: "MediaItem_EpisodeLeadWithSeason".localized,
+          return String(format: "MediaItem_EpisodeLeadWithSeason".localized(mediaItem.episodeNoun),
                         seasonNumber, episode.number, name)
         }
-        return String(format: "MediaItem_EpisodeLeadSeasonNumber".localized,
+        return String(format: "MediaItem_EpisodeLeadSeasonNumber".localized(mediaItem.episodeNoun),
                       seasonNumber, episode.number)
       }
       if let name {
-        return String(format: "MediaItem_EpisodeLead".localized, episode.number, name)
+        return String(format: "MediaItem_EpisodeLead".localized(mediaItem.episodeNoun), episode.number, name)
       }
-      return String(format: "MediaItem_EpisodeLeadNumber".localized, episode.number)
+      return String(format: "MediaItem_EpisodeLeadNumber".localized(mediaItem.episodeNoun), episode.number)
     }()
     if let last = lead.last, !".!?…".contains(last) { lead += "." }
     let overview = EpisodeSpoilers.hidesDescription(of: episode) ? nil
@@ -4646,8 +4696,15 @@ struct MediaItemHeroView: View {
           .modifier(HeroCreditLineWrapping())
 #endif
       }
-      stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
-        .padding(.top, Self.contentSpacing / 2)
+      Group {
+        if showsWaiting {
+          waitingLine(lineCount: 2)
+            .font(scoresFont)
+        } else {
+          stackedScores(seriesScores.keeping(scoresPreference.isShown).keepingNumbered(), views: mediaItem.views)
+        }
+      }
+      .padding(.top, Self.contentSpacing / 2)
     }
     .font(heroMetadataFont)
     .multilineTextAlignment(.leading)
@@ -4668,11 +4725,21 @@ struct MediaItemHeroView: View {
   /// Without the people column, the title's scores close the playback line, on that one
   /// line, as an episode's do (Sasha, 2026-12-02).
   private var showsScoresInPlaybackLine: Bool {
-    !showsCreditsColumn && !centersColumn && !isEpisodeHero && lineScores.hasDisplayableScore
+    !showsCreditsColumn && !centersColumn && !isEpisodeHero && (lineScores.hasDisplayableScore || showsWaiting)
       && landscapeVariant == .standard
   }
 
+  @ViewBuilder
   private var playbackScoresRun: some View {
+    if showsWaiting {
+      waitingLine(lineCount: 1)
+        .font(heroCaptionFont)
+    } else {
+      playbackRatingsRun
+    }
+  }
+
+  private var playbackRatingsRun: some View {
     // The probe is offered the width the line has, not the shown run's: as the run's
     // background it got the run's own width, and once the counts went (a narrower
     // window) the counted copy never fitted again — they were gone for good (Sasha,
@@ -4688,6 +4755,80 @@ struct MediaItemHeroView: View {
       .font(heroCaptionFont)
       .foregroundStyle(heroMetaForeground)
       .heroTextArrival(value: lineScores)
+  }
+
+  /// One service's mark and how many wait there.
+  private struct WaitingMark: Identifiable, Hashable {
+    let logo: MediaScoreLogo.Source
+    let count: Int
+    let url: URL?
+    var id: MediaScoreLogo.Source { logo }
+    var name: String { TitleScoreFamily.family(of: logo)?.title ?? logo.rawValue }
+  }
+
+  /// Fewer people than this at a service say nothing and read as nobody caring.
+  private static let waitingMinimum = 100
+
+  /// The worker's names of the services → their marks.
+  private static let waitingLogos: [String: MediaScoreLogo.Source] = [
+    "imdb": .imdb, "kinopoisk": .kinopoisk, "trakt": .trakt, "myshows": .myShows, "simkl": .simkl,
+    "must": .must, "wetrakr": .wetrakr, "douban": .douban, "mal": .myAnimeList, "shikimori": .shikimori
+  ]
+
+  /// The services the viewer lets on the scores' line (Settings › Scores), the largest first.
+  private var waitingMarks: [WaitingMark] {
+    guard isUnreleasedTitle, !isRatedBeforeRelease else { return [] }
+    return waiting.compactMap { entry in
+      guard entry.count >= Self.waitingMinimum, let logo = Self.waitingLogos[entry.source],
+            scoresPreference.isShown(logo) else { return nil }
+      return WaitingMark(logo: logo, count: entry.count, url: entry.url)
+    }
+  }
+
+  private var showsWaiting: Bool { !waitingMarks.isEmpty }
+
+  /// «Ждут  IMDb 48K  Trakt 11K  MyShows 4K»: in the scores' place while a title is not out
+  /// (Sasha, 2027-01-01). Each service's own number, no total: one person keeps several
+  /// lists. What does not fit goes from the smallest.
+  private func waitingLine(lineCount: Int) -> some View {
+    ScoresTwoLines(spacing: scorePlates ? MediaScorePlate.spacing : Self.metaSpacing,
+                   lineSpacing: Self.scoresLineSpacing, centers: centersColumn, lineCount: lineCount) {
+      // The line's height, as in `scoresLines`.
+      Text(verbatim: " ")
+        .modifier(MediaScorePlate())
+        .hidden()
+        .accessibilityHidden(true)
+      Text("Hero.waiting")
+        .fixedSize()
+        .modifier(HeroVibrantLabel(isOverArt: isChromeOverArt))
+        .accessibilityHidden(true)
+      ForEach(waitingMarks) { mark in
+        waitingMark(mark)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: "\(mark.name), \("Hero.waiting".localized) \(mark.count.formatted())"))
+          .heroScorePlace(value: mark)
+          .layoutValue(key: ScoreDropPriority.self, value: -Double(mark.count))
+      }
+    }
+    .padding(.vertical, Self.scoresClipSlop)
+    .clipShape(ScoresClipShape())
+    .padding(.vertical, -Self.scoresClipSlop)
+    .foregroundStyle(heroMetaForeground)
+  }
+
+  @ViewBuilder
+  private func waitingMark(_ mark: WaitingMark) -> some View {
+    let content = MediaCountMark(source: mark.logo, count: mark.count)
+#if os(tvOS)
+    content
+#else
+    // The phone's line opens nothing, as its scores do not open their sites.
+    if centersColumn {
+      content
+    } else {
+      ScoreMarkLink(name: mark.name, url: mark.url) { content }
+    }
+#endif
   }
 
   private func stackedScores(_ scores: MediaScores, views: Int, badge: Bool = true) -> some View {
@@ -5067,6 +5208,7 @@ struct MediaItemHeroView: View {
       choosesVersion: choosesKinoPubVersion,
       loading: playWaits ? loadingActions.union([.play]) : loadingActions,
       seasonCount: mediaItem.seasons?.count,
+      episodeNoun: mediaItem.episodeNoun,
       // «Смотреть» with the magnifying glass, not «Где смотреть»: the sheet it opens
       // lists the services and the sources that play here (Sasha, 2026-12-14).
       whereToWatchTitle: isExternalTitle ? "Play".localized : nil,
@@ -5139,7 +5281,7 @@ struct MediaItemHeroView: View {
   private var continuingSource: VersionSource? {
     guard downloadPhase != .downloaded, continuesOwnCopy,
           let id = VersionSourceMemory.last(for: mediaItem.id) else { return nil }
-    return versionSources.first { $0.id == id && !$0.opensOutside }
+    return VersionSource.remembered(id, titleID: mediaItem.id, in: versionSources.filter { !$0.opensOutside })
   }
 
   /// The sheet's variants: the editions when Play chooses among them, none otherwise (the
@@ -5244,7 +5386,7 @@ struct MediaItemHeroView: View {
 
 #if os(iOS) || os(visionOS)
   /// The landscape trial heroes' buttons (Sasha, 2026-12-17). B and C: no Trailer — the
-  /// trailer already plays behind the words, and the bar's expand button opens it. C:
+  /// trailer already plays behind the words, and a press on the picture opens it. C:
   /// Play as its glyph alone, a circle beside Bookmarks.
   private func landscapeVariantActions(_ row: [MediaActionAppearance]) -> [MediaActionAppearance] {
     guard landscapeVariant != .standard else { return row }
@@ -5304,7 +5446,7 @@ struct MediaItemHeroView: View {
         guard let episode = randomUnwatchedEpisode else { return }
         navigationState.push(.player(episode, token: UUID()))
       } label: {
-        Label("MediaAction_RandomEpisode", systemImage: "shuffle")
+        Label("MediaAction_RandomEpisode".localized(mediaItem.episodeNoun), systemImage: "shuffle")
       }
     }
   }
@@ -5393,12 +5535,12 @@ struct MediaItemHeroView: View {
           Button { [onDownloadAllEpisodes] in
             onDownloadAllEpisodes?()
           } label: {
-            Label("All Episodes", systemImage: "arrow.down.to.line")
+            Label("All Episodes".localized(mediaItem.episodeNoun), systemImage: "arrow.down.to.line")
           }
         }
         Divider()
         Toggle(isOn: AutoDownloads.shared.binding(for: mediaItem.id)) {
-          Label("Download New Episodes", systemImage: "arrow.down.circle.dotted")
+          Label("Download New Episodes".localized(mediaItem.episodeNoun), systemImage: "arrow.down.circle.dotted")
         }
       }
     }}
@@ -5771,7 +5913,7 @@ struct MediaItemHeroView: View {
           beginMarkWatched()
           onWatchedToggle()
         } label: {
-          Label("\("Mark Episode Watched".localized) · \(EpisodeText(season: season.number, number: episode.number).text(for: .contextMenu))",
+          Label("\("Mark Episode Watched".localized(mediaItem.episodeNoun)) · \(EpisodeText(season: season.number, number: episode.number, noun: mediaItem.episodeNoun).text(for: .contextMenu))",
                 systemImage: "checkmark")
         }
         if onSeasonWatchedToggle != nil {
@@ -5799,7 +5941,7 @@ struct MediaItemHeroView: View {
             beginMarkWatched()
             onMarkAllEpisodesWatched?()
           } label: {
-            Label("Mark All Episodes Watched", systemImage: "checkmark.circle.fill")
+            Label("Mark All Episodes Watched".localized(mediaItem.episodeNoun), systemImage: "checkmark.circle.fill")
           }
         }
       }
@@ -6115,10 +6257,10 @@ struct MediaItemHeroView: View {
 
   private func title(of mark: WatchedMark) -> String {
     switch mark {
-    case .episode(let number): String(format: "MediaItem_EpisodeLeadNumber".localized, number)
-    case .episodes(let range): String(format: "Library_EpisodeRange".localized, range.lowerBound, range.upperBound)
+    case .episode(let number): String(format: "MediaItem_EpisodeLeadNumber".localized(mediaItem.episodeNoun), number)
+    case .episodes(let range): String(format: "Library_EpisodeRange".localized(mediaItem.episodeNoun), range.lowerBound, range.upperBound)
     case .season(let season): String(format: "Menu_WholeSeason".localized, seasonLabels[season.id] ?? season.number)
-    case .all(let count): String(format: "Menu_AllEpisodesCount".localized, count)
+    case .all(let count): String(format: "Menu_AllEpisodesCount".localized(mediaItem.episodeNoun), count)
     }
   }
 
@@ -6433,7 +6575,7 @@ private struct MediaItemHeroPreview: View {
 
 #if !os(tvOS)
 /// A press on the hero's picture (Sasha, 2026-12-30): the trailer playing there opens full
-/// screen, as the bar's button does; a still opens the image gallery, zooming out of its
+/// screen; a still opens the image gallery, zooming out of its
 /// place, on through TMDB's backdrops. Keeps the gallery's state to itself, so opening and
 /// paging it never re-run the hero.
 private struct HeroPictureTap: View {
@@ -6746,7 +6888,7 @@ private struct WhereToWatchDialog: ViewModifier {
         WhereToWatchTVSheet(offers: offers, kinoPubCatalogID: kinoPubCatalogID,
                             kinoPubConnected: kinoPubConnected,
                             openKinoPub: { if kinoPubCopy() != nil { pickedKinoPub = true } else { openKinoPub($0) } },
-                            servers: feed?.servers ?? [],
+                            servers: feed?.servers ?? [], serverLines: feed?.serverLines ?? [:],
                             lastSource: feed?.titleID.flatMap(VersionSourceMemory.last), playsInApp: playsInApp, signIn: signIn, pick: { picked = $0 })
           .presentationBackground(.clear)
           .pageColorScheme()
@@ -6761,6 +6903,8 @@ struct WhereToWatchTVSheet: View {
   let openKinoPub: (Int) -> Void
   /// The viewer's Plex and Jellyfin servers that have it: these rows play here.
   var servers: [WatchOffer] = []
+  /// What they have of it, in words, by offer id.
+  var serverLines: [String: String] = [:]
   /// The source the title was last played from: first.
   var lastSource: String? = nil
   /// Whether a service's title plays in our player here (soap4.me connected), as on the page's
@@ -6794,7 +6938,7 @@ struct WhereToWatchTVSheet: View {
   private var rowsBelow: [WatchOffer] { Array(rows.dropFirst(rowsAbove.count)) }
 
   private func playsHere(_ offer: WatchOffer) -> Bool {
-    if MediaServers.sourceIDs.contains(offer.provider.id) { return true }
+    if ServerSourceID(offer.provider.id) != nil { return true }
     guard let playsInApp else { return false }
     return WhereToWatchPreferences.onlineProviders.contains(offer.provider.id) || playsInApp(offer)
   }
@@ -6812,6 +6956,7 @@ struct WhereToWatchTVSheet: View {
       return Text(verbatim: "WatchOffer_InApp".localized + " · "
                   + "WatchOffer_SignInNeeded".localized.lowercased(with: .current))
     }
+    if let line = serverLines[offer.provider.id] { return Text(verbatim: line) }
     if playsHere(offer) || hasLink {
       return Text(verbatim: saysInApp(offer)
         ? "WatchOffer_InApp".localized + " · " + WatchOfferText.line(offer).lowercased(with: .current)

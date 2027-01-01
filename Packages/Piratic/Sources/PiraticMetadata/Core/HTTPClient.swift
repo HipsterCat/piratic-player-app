@@ -30,7 +30,7 @@ public actor MetadataHTTPClient {
 
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.resolvedData(for: request)
     guard let http = response as? HTTPURLResponse else {
       throw MetadataError.httpStatus(-1)
     }

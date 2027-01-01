@@ -149,6 +149,8 @@ public struct PersonMetadata: Sendable, Hashable {
   public var gender: PersonGender?
   /// Titles per role, every credit counted (not only the one the filmography keeps per title).
   public var roleCounts: [PersonCreditRole: Int] = [:]
+  /// Known for voices rather than faces (`TitleCharacter.isVoiceActor`).
+  public var isVoiceActor = false
   /// Portraits for the info popup's row and the gallery.
   public var photos: [StillImage] = []
   /// TMDB's canonical name for this person (usually English / original script).
@@ -207,6 +209,7 @@ public struct PersonMetadata: Sendable, Hashable {
       }
     }
     if credits.isEmpty { credits = other.credits }
+    isVoiceActor = isVoiceActor || other.isVoiceActor
     attribution.formUnion(other.attribution)
   }
 }

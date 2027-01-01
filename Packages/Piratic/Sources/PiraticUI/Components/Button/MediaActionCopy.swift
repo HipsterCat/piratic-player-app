@@ -12,15 +12,17 @@ public enum MediaActionCopy {
 
   /// Fresh Play on an episode, spoken: `Play S1, E1` / `1 сезон, 1 серия`. The capsule
   /// itself says only the verb (`playCaption`).
-  public static func playEpisodeTitle(season: Int, episode: Int, seasonCount: Int? = nil) -> String {
+  public static func playEpisodeTitle(season: Int, episode: Int, seasonCount: Int? = nil,
+                                      noun: EpisodeNoun = .episode) -> String {
     let format = localizedFormat("MediaAction_PlayEpisodeRef", fallback: "Play %@")
-    return String(format: format, reference(season, episode, seasonCount))
+    return String(format: format, reference(season, episode, seasonCount, noun))
   }
 
   /// Replay, spoken — EN `Replay S1, E1`; RU the episode phrase. The capsule says the verb.
-  public static func replayEpisodeTitle(season: Int, episode: Int, seasonCount: Int? = nil) -> String {
+  public static func replayEpisodeTitle(season: Int, episode: Int, seasonCount: Int? = nil,
+                                      noun: EpisodeNoun = .episode) -> String {
     let format = localizedFormat("MediaAction_ReplayEpisodeRef", fallback: "Replay %@")
-    return String(format: format, reference(season, episode, seasonCount))
+    return String(format: format, reference(season, episode, seasonCount, noun))
   }
 
   /// Time left at the hero's length: `Ещё 53 мин` / `53 min left` (`RemainingText`).
@@ -82,7 +84,8 @@ public enum MediaActionCopy {
     playback: PlaybackButtonContent,
     kind: MediaPresentationKind,
     seasonCount: Int? = nil,
-    isSeries: Bool = false
+    isSeries: Bool = false,
+    noun: EpisodeNoun = .episode
   ) -> (title: String, progress: Double?, accessibility: String) {
     switch playback {
     case .play(let season, let episode):
@@ -91,7 +94,8 @@ public enum MediaActionCopy {
         // so Play is one width before and after seasons arrive and doesn't jump on tvOS
         // (Sasha, 2026-12-02). Which episode is in the synopsis' lead
         // («1 сезон, 8 серия: Название.») and in VoiceOver's label.
-        let spoken = playEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount)
+        let spoken = playEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount,
+                                        noun: noun)
         return (localized("Play"), nil, spoken)
       }
       if isSeries {
@@ -104,7 +108,7 @@ public enum MediaActionCopy {
     case .resume(let progress, let season, let episode, let durationSeconds):
       if let season, let episode {
         // «Продолжить» over its bar; the episode is in the synopsis' lead.
-        let text = EpisodeText(season: season, number: episode, seasonCount: seasonCount)
+        let text = EpisodeText(season: season, number: episode, seasonCount: seasonCount, noun: noun)
         let spoken = text.accessibilityLabel()
         return (localized("Resume"), progress, localized("Resume") + " " + spoken)
       }
@@ -114,7 +118,8 @@ public enum MediaActionCopy {
 
     case .playAgain(let season, let episode):
       if let season, let episode {
-        let spoken = replayEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount)
+        let spoken = replayEpisodeTitle(season: season, episode: episode, seasonCount: seasonCount,
+                                        noun: noun)
         return (localized("Play Again"), nil, spoken)
       }
       let title = localized("Play Again")
@@ -122,8 +127,10 @@ public enum MediaActionCopy {
     }
   }
 
-  private static func reference(_ season: Int, _ episode: Int, _ seasonCount: Int?) -> String {
-    EpisodeText(season: season, number: episode, seasonCount: seasonCount).text(for: .heroAction)
+  private static func reference(_ season: Int, _ episode: Int, _ seasonCount: Int?,
+                                _ noun: EpisodeNoun) -> String {
+    EpisodeText(season: season, number: episode, seasonCount: seasonCount, noun: noun)
+      .text(for: .heroAction)
   }
 
   public static func localized(_ key: String) -> String {

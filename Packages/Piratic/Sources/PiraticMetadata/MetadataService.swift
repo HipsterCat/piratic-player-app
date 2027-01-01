@@ -29,6 +29,8 @@ public actor MetadataService {
   public nonisolated let tvoeTrailers: TVOETrailersClient?
   /// A concert's music: song covers, artist, members, event (`/v1/music/concert`). Nil without the worker.
   public nonisolated let concertMusic: ConcertMusicClient?
+  /// How many people wait for a title not out yet (`/v1/waiting`). Nil without the worker.
+  public nonisolated let waiting: TitleWaitingClient?
 
   public init(sources: [any MetadataSource],
               cache: MetadataCache = MetadataCache(),
@@ -40,6 +42,7 @@ public actor MetadataService {
               contentTopics: ContentTopicsClient? = nil,
               tvoeTrailers: TVOETrailersClient? = nil,
               concertMusic: ConcertMusicClient? = nil,
+              waiting: TitleWaitingClient? = nil,
               ratingsBundle: (any RatingsBundleFetching)? = nil,
               ratingsDeadline: Double? = nil) {
     self.sources = sources
@@ -54,6 +57,7 @@ public actor MetadataService {
     self.contentTopics = contentTopics
     self.tvoeTrailers = tvoeTrailers
     self.concertMusic = concertMusic
+    self.waiting = waiting
   }
 
   /// The sources a title page asks now: switched on, with the keys they need.

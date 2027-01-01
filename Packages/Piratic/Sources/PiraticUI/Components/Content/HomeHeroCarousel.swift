@@ -419,7 +419,7 @@ public struct HomeHeroCarousel: View {
                               showsWholePicture: showsWholePicture,
                               // Under another page the title's page has the player.
                               video: isActive ? heroVideo?.mounted : heroVideo?.playing,
-                              isVideoShown: heroVideo?.playing != nil)
+                              isVideoResting: heroVideo?.isWanted != true)
 #if os(macOS)
           .modifier(HeroStretchEffect(stretch: heroStretch, height: size.height + topBleed))
 #endif
@@ -1322,7 +1322,8 @@ private struct HeroArtworkTransition: View {
   let showsWholePicture: Bool
   /// The trailer playing over the settled title's picture.
   let video: HeroVideoPlayback?
-  let isVideoShown: Bool
+  /// Paused (scrolled half out, another window in front): its frame stays over the picture.
+  let isVideoResting: Bool
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var shown: HomeHeroFeature?
@@ -1393,7 +1394,7 @@ private struct HeroArtworkTransition: View {
       ZStack(alignment: .top) {
         if let video, incoming == nil, video.cardID == current.card.id {
           HeroVideoLayer(player: video.player, width: width, height: height,
-                         topBleed: topBleed, isCompact: isCompact, isShown: isVideoShown)
+                         topBleed: topBleed, isCompact: isCompact, isResting: isVideoResting)
             .transition(.opacity)
         }
       }
@@ -1420,14 +1421,14 @@ private struct HeroArtworkTransition: View {
     }
 #if os(iOS)
     .onChange(of: presentedID) { measureTop() }
-    .onChange(of: isVideoShown) { measureTop() }
+    .onChange(of: video != nil) { measureTop() }
 #endif
   }
 
 #if os(iOS)
   private func measureTop() {
     guard let feature = features.first(where: { $0.card.id == presentedID }) else { return }
-    topShade?.measure(feature, isCompact: isCompact, isVideoShown: isVideoShown)
+    topShade?.measure(feature, isCompact: isCompact, isVideoShown: video != nil)
   }
 #endif
 
@@ -1540,7 +1541,7 @@ private struct HeroVideoLayer: View {
   let height: CGFloat
   let topBleed: CGFloat
   let isCompact: Bool
-  let isShown: Bool
+  let isResting: Bool
   @Environment(\.pageMargins) private var pageMargins
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.showsWiderPhoneHero) private var showsWiderPhoneHero
@@ -1554,7 +1555,7 @@ private struct HeroVideoLayer: View {
     if isCompact {
       let still = min(CompactHeroStill.height(width: width, topBleed: topBleed, wider: showsWiderPhoneHero),
                       max(height - topBleed, 0))
-      TrailerVideoLayer(player: player, onShowing: onShowing)
+      TrailerVideoLayer(player: player, isResting: isResting, onShowing: onShowing)
         .frame(width: width,
                height: CompactHeroPicture.fromTopPictureHeight(width: width, topBleed: topBleed,
                                                                stillHeight: still))
@@ -1562,12 +1563,12 @@ private struct HeroVideoLayer: View {
         .allowsHitTesting(false)
     } else {
       TrailerVideoLayer(player: player, coveredLeading: pageMargins?.leadingOverlay ?? 0,
-                        onShowing: onShowing)
+                        isResting: isResting, onShowing: onShowing)
         .frame(width: width, height: height)
         .allowsHitTesting(false)
     }
 #else
-    TrailerVideoLayer(player: player, isShown: isShown, onShowing: onShowing)
+    TrailerVideoLayer(player: player, isResting: isResting, onShowing: onShowing)
       .frame(width: width, height: height)
       .allowsHitTesting(false)
 #endif

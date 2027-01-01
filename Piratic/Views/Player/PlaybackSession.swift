@@ -821,7 +821,7 @@ private extension PlayableItem {
   var resumeQuestionTitle: String {
     if let episode = self as? Episode {
       return EpisodeText(season: episode.seasonNumber, number: episode.number,
-                         name: episode.displayName).titled(.long)
+                         name: episode.displayName, noun: .of(episode.mediaId)).titled(.long)
     }
     return (self as? MediaItem)?.localizedTitle ?? ""
   }
