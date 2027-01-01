@@ -167,7 +167,10 @@ struct PersonItemsView: View {
       async let placing: Void = placeCredits(meta?.credits ?? [])
       async let voiced = addingVoiceRoles(to: meta)
       await applyPersonMetadata(meta)
+      // Beside the roles: kino.pub can hang on the second ask as on the first.
+      async let renamed: Void = retryAnsweredListing()
       applyVoiceRoles(await voiced)
+      await renamed
       await placing
       await listing
       await retryListingWithNewNames()
@@ -1334,14 +1337,15 @@ struct PersonItemsView: View {
     resolvedPerson = enriched
     rebuildExternalCards()
     creditsApplied = true
-    // Empty or thin Kinopub result with new spellings — try again with also_known_as. Only
+    // Empty or thin Kinopub result with new spellings: asked again with also_known_as, only
     // once kino.pub has answered: while its first page is still out, asking again would
     // throw that request away and start over.
     let gainedNames = enriched.queryNames.contains { !beforeNames.map { $0.lowercased() }.contains($0.lowercased()) }
-    if gainedNames {
-      namesToRetry = true
-      if kinopubAnswered { await retryListingWithNewNames() }
-    }
+    if gainedNames { namesToRetry = true }
+  }
+
+  private func retryAnsweredListing() async {
+    if kinopubAnswered { await retryListingWithNewNames() }
   }
 
   /// kino.pub found nothing (or one title) under the names the page opened with, and TMDB
