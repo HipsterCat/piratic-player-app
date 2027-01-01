@@ -29282,6 +29282,142 @@
         }
       }
     },
+    "PersonalMirror_Add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Mirror"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить зеркало"
+          }
+        }
+      }
+    },
+    "PersonalMirror_Address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес"
+          }
+        }
+      }
+    },
+    "PersonalMirror_Confirm_Message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not one of the Kinopub addresses the app knows. Your Kinopub sign-in will be sent there. Add it only if Kinopub gave it to you."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не входит в известные приложению адреса Кинопаба. Туда будет отправляться ваш вход в Кинопаб. Добавляйте адрес, только если его выдал сам Кинопаб."
+          }
+        }
+      }
+    },
+    "PersonalMirror_Confirm_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unfamiliar Address"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Незнакомый адрес"
+          }
+        }
+      }
+    },
+    "PersonalMirror_Footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The mirror address Kinopub gave you. The app goes to it first and keeps the other servers in reserve."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес зеркала, который вам выдал Кинопаб. Приложение обращается сначала к нему, остальные серверы остаются запасными."
+          }
+        }
+      }
+    },
+    "PersonalMirror_NotFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinopub does not answer at this address. Check it for typos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кинопаб не отвечает по этому адресу. Проверьте, нет ли опечатки."
+          }
+        }
+      }
+    },
+    "PersonalMirror_Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Mirror"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать зеркало"
+          }
+        }
+      }
+    },
+    "PersonalMirror_Title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personal Mirror"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Личное зеркало"
+          }
+        }
+      }
+    },
     "Photo Library" : {
       "localizations" : {
         "en" : {
