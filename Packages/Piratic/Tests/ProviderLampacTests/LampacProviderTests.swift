@@ -253,7 +253,7 @@ final class LampacProviderTests: XCTestCase {
       XCTAssertEqual(found, .found, "\(id) stays for a film that is out")
     }
     var found = await state(try source("veoveo", minutes: 92, page: Self.veoVeo(hasID: false)), target)
-    XCTAssertEqual(found, .missing, "a namesake of the same year is no proof")
+    XCTAssertEqual(found, .noAnswer, "asked by its ids alone it answers 503; its namesake of the same year is no proof")
     found = await state(try source("veoveo", query: "title=T", minutes: 92, page: Self.veoVeo(hasID: true)), target)
     XCTAssertEqual(found, .missing, "no id to ask by")
     for (minutes, expected) in [(92, .found), (2, .missing), (nil, .missing)] as [(Double?, LampacSourceFacts.State)] {
