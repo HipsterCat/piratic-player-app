@@ -649,6 +649,7 @@ struct ShelfPlaceholderCard: View {
             // Kept blank: scores come later than the title, if at all.
             Text(verbatim: " ")
               .font(TypeScale.cardMeta)
+              .unredacted()
           }
         }
         .lineLimit(1)
