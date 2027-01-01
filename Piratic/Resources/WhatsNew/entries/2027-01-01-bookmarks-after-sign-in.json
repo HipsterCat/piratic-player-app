@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["После входа в Кинопаб закладки с устройства переносятся все, даже если сеть подвела"],
+  "en": ["After signing in to Kinopub, every bookmark on the device moves over, even on a poor network"]
+}
