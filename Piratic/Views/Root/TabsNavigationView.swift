@@ -233,10 +233,12 @@ struct TabsNavigationView: View {
         sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
       }
       .onBookmarkFolderDeleted { id in
-        sidebarFolders.removeAll { $0.id == id }
         // Here, not in the folders' `onChange`: with the last one gone that takes the empty
         // list for one still loading.
         if navigationState.selectedTab == .bookmark(id) { navigationState.selectBrowseTab(.home) }
+        // A turn later: the iPad's sidebar, losing the row it has selected, picks another
+        // folder by itself, after Home.
+        Task { sidebarFolders.removeAll { $0.id == id } }
       }
 #endif
       .presentsWhatsNew(isSignedIn: authState.phase == .signedIn)
@@ -885,6 +887,7 @@ struct TabsNavigationView: View {
                            title: folder.title, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(folder.id))
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+            .background { SidebarWithoutAskSiri() }
             .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         }
         if showsLocalBookmarksRow {

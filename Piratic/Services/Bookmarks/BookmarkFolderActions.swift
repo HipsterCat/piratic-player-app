@@ -8,6 +8,10 @@
 //
 
 #if !os(tvOS)
+#if os(macOS)
+import AppIntents
+import AppKit
+#endif
 import SwiftUI
 import KinoPubBackend
 import PiraticUI
@@ -72,6 +76,33 @@ enum BookmarkFolderDeletion {
     }
   }
 }
+
+#if os(macOS)
+/// Put behind a sidebar row: macOS 27 heads its context menu with «Ask Siri» when the table has
+/// an App Intents data source, and SwiftUI gives every `List` one.
+struct SidebarWithoutAskSiri: NSViewRepresentable {
+  func makeNSView(context: Context) -> Finder { Finder() }
+  func updateNSView(_ view: Finder, context: Context) { view.clear() }
+
+  final class Finder: NSView {
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      clear()
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func clear() {
+#if compiler(>=6.4)
+      guard #available(macOS 27, *) else { return }
+      var view = superview
+      while let current = view, !(current is NSTableView) { view = current.superview }
+      (view as? NSTableView)?.appIntentsDataSource = nil
+#endif
+    }
+  }
+}
+#endif
 
 /// The folder's menu. Deleting only asks here, `bookmarkFolderDeletion(_:)` deletes.
 struct BookmarkFolderMenuItems: View {
