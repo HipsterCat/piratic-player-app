@@ -51,6 +51,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   private let prefersInitialFocus: Bool
   /// The shelf's header before its cards: skeleton tiles fill the rail (`MediaRow.isPlaceholder`).
   private let isPlaceholder: Bool
+  private let placeholderIsWide: Bool
 
   @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(\.usesTVUIKitPosters) private var usesTVUIKitPosters
@@ -98,9 +99,11 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
     headerTrailing: AnyView? = nil,
     allowsFocus: Bool = true,
     prefersInitialFocus: Bool = false,
-    isPlaceholder: Bool = false
+    isPlaceholder: Bool = false,
+    placeholderIsWide: Bool = false
   ) {
     self.isPlaceholder = isPlaceholder
+    self.placeholderIsWide = placeholderIsWide
     self.headerTrailing = headerTrailing
     self.title = title
     self.mark = mark
@@ -142,7 +145,7 @@ public struct MediaPosterShelf<FocusKey: Hashable>: View {
   }
 
   private var isLandscape: Bool {
-    sourceCards.first?.isLandscape == true || drawsWideTitles
+    sourceCards.first?.isLandscape == true || drawsWideTitles || (placeholderIsWide && sourceCards.isEmpty)
   }
 
   /// Both TVUIKit rails call their `onNearEnd` from `willDisplay` — that is **every**

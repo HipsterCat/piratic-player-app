@@ -286,6 +286,26 @@ public enum DebugLaunch {
 #endif
   }
 
+  /// `-PIRATICSlowHome <seconds>`: the lists of Home's shelves answer this much later, for shots
+  /// of the skeletons. `-PIRATICEmptyHomeLists <part of an id>,…`: these never answer.
+  public static var slowHome: Double? {
+#if DEBUG
+    let seconds = UserDefaults.standard.double(forKey: "PIRATICSlowHome")
+    return seconds > 0 ? seconds : nil
+#else
+    nil
+#endif
+  }
+
+  public static func isEmptyHomeList(_ id: String) -> Bool {
+#if DEBUG
+    UserDefaults.standard.string(forKey: "PIRATICEmptyHomeLists")?
+      .split(separator: ",").contains { id.contains($0) } == true
+#else
+    false
+#endif
+  }
+
   /// `-PIRATICSlowMetadata <seconds>`: the detail fixture's stand-in TMDB answers that late
   /// instead of on the first frame — the bell, Follow and the episode dates arrive while
   /// the page is up, as they do from the real TMDB.

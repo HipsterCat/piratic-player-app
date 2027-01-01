@@ -49,6 +49,9 @@ final class HomeFeed {
   }
 
   private(set) var rows: [MediaRow] = []
+  /// The next rows while they are asked for (`MediaRow.isPlaceholder`), and the order they come in.
+  private var awaited: [MediaRow] = []
+  @ObservationIgnored private var awaitedOrder: [String] = []
   private(set) var hasMore = true
   /// The last ask was answered by nobody.
   private(set) var didFail = false
@@ -124,6 +127,8 @@ final class HomeFeed {
     for task in tasks.values { task.cancel() }
     tasks = [:]
     if !rows.isEmpty { rows = [] }
+    if !awaited.isEmpty { awaited = [] }
+    isSettled = true
     hasMore = true
     cursors = [:]
     places = [:]
@@ -137,6 +142,57 @@ final class HomeFeed {
     entries = nil
     position = 0
     lateCollections = nil
+  }
+
+  /// The rows with those on their way, each in its place.
+  var drawnRows: [MediaRow] {
+    awaited.isEmpty ? rows : HomeCatalog.merged(rows, with: awaited, order: awaitedOrder)
+  }
+
+  /// A skeleton with nothing to show leaves once the page rests (`HomeCatalog.setPageMoving`).
+  @ObservationIgnored var isPageMoving = false {
+    didSet { if !isPageMoving, isSettled, !awaited.isEmpty { awaited = [] } }
+  }
+  /// No ask is out.
+  @ObservationIgnored private var isSettled = true
+
+  /// Draws the headers of the coming rows at once, as far as it is certain that there will be
+  /// such rows: one that may have nothing would push away what is drawn under it.
+  private func announce(_ next: [HomeFeedEntry]) {
+#if !os(tvOS)
+    isSettled = false
+    // The last ask got no answer: the page's foot says that it is still trying.
+    guard !didFail else { return }
+    var coming: [MediaRow] = []
+    entries: for entry in next {
+      switch entry.kind {
+      case .list(let list):
+        coming.append(list.service.map { Self.row(of: $0, id: list.id, cards: []) } ?? Self.row(of: list, cards: []))
+      case .capsules, .services, .streaming, .kinopub:
+        guard let ready = readyRow(for: entry) else { continue }
+        if let content = ready.places { places[ready.row.id] = content }
+        coming.append(ready.row)
+      case .calendar:
+        // Kept on the device, when something is followed.
+        guard let row = keptCalendarRow(id: entry.id) else { break entries }
+        calendarIDs = Set(row.cards.map(\.id))
+        coming.append(row)
+      case .broadcasts, .studios, .people:
+        break entries
+      }
+    }
+    coming = coming.map { $0.awaited() }
+    awaitedOrder = (rows.last.map { [$0.id] } ?? []) + next.map(\.id)
+    if coming != awaited { awaited = coming }
+#endif
+  }
+
+  private func settle() {
+    isSettled = true
+    guard !awaited.isEmpty else { return }
+    let drawn = Set(rows.map(\.id))
+    let left = isPageMoving ? awaited.filter { !drawn.contains($0.id) } : []
+    awaited = left
   }
 
   func owns(_ rowID: String) -> Bool { rowID.hasPrefix(HomeFeedEntry.idPrefix) }
@@ -158,10 +214,12 @@ final class HomeFeed {
     self.isSignedIn = isSignedIn
     self.digitalOnly = digitalOnly
     let current = generation
+    defer { if current == generation { settle() } }
     if entries == nil, let contentType {
       entries = HomeFeedEntry.feed(of: contentType, taken: taken, titles: Set(head.map(\.title)))
         .filter { admits($0) }
     } else if entries == nil {
+      announce(Array(HomeFeedEntry.parts(taken: taken).filter { admits($0) }.prefix(batch)))
       // The ready collections come last in the feed, so nothing waits long for them: late
       // ones join what is still to be shown.
       let asking = Task {
@@ -188,6 +246,7 @@ final class HomeFeed {
       hasMore = false
       return false
     }
+    announce(next)
 
     let asked = next.enumerated().compactMap { index, entry -> (index: Int, list: HomeCatalog.GuestList)? in
       if case .list(let list) = entry.kind { return (index, list) }
@@ -230,9 +289,7 @@ final class HomeFeed {
         made[index] = Self.row(of: service, id: list.id, cards: found.map(\.card))
         continue
       }
-      let title = list.titleKey.localized
-      made[index] = MediaRow(id: list.id, title: title, cards: found.map(\.card),
-                             destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true))
+      made[index] = Self.row(of: list, cards: found.map(\.card))
       seedPage(of: list, cards: found.map(\.card))
     }
     // Late, not empty: again further down.
@@ -284,22 +341,9 @@ final class HomeFeed {
     return nil
   }
 
-  private func placesRow(for entry: HomeFeedEntry, lookup: CatalogTitlesClient) async -> PlacesRow? {
-    func row(_ content: Places, title: String, destination: Route) -> PlacesRow {
-      PlacesRow(kind: entry.kind,
-                row: MediaRow(id: entry.id, title: title.localized, cards: [], destination: destination,
-                              places: .drawnByPage),
-                places: content)
-    }
-    let current = generation
-    func row(_ content: Places, of section: HomeSection) -> PlacesRow {
-      // An answer from before a reset is nobody's any more.
-      if current == generation, contentType == nil { Self.sectionSeeds[section] = content }
-      return row(content, title: section.titleKey, destination: .homePlace(.section(section)))
-    }
+  /// A row that waits for nobody; nil when there is nothing in it, or it has to be asked for.
+  private func readyRow(for entry: HomeFeedEntry) -> PlacesRow? {
     switch entry.kind {
-    case .list:
-      return nil
     case .capsules(let section, let capsules):
       // The lines of tags further down are other ones than the first.
       let title = section == .themes && !entry.isFirstThemes ? "HomeFeed_OtherThemes" : section.titleKey
@@ -311,27 +355,57 @@ final class HomeFeed {
         .filter { !(AnimeVisibility.isHidden && AnimeVisibility.isAnime($0)) }
       guard cards.count >= Self.fewestCards else { return nil }
       return PlacesRow(kind: entry.kind, row: Self.row(of: .kinopub, id: entry.id, cards: cards))
-    case .calendar:
-      return await calendarRow(id: entry.id, lookup: lookup).map { PlacesRow(kind: entry.kind, row: $0) }
     case .services:
-      return row(.services(services), of: .services)
+      return row(.services(services), of: .services, for: entry)
     case .streaming:
       // On Movies the services with films, on Series those with series, as the viewer ticked them.
       let services = contentType == nil ? StreamingService.all
         : ServiceListStore.shared.visible(StreamingService.all, on: .streaming, id: \.id)
           .filter { $0.path(for: contentType) != nil }
-      return services.isEmpty ? nil : row(.streaming(services), of: .streaming)
+      return services.isEmpty ? nil : row(.streaming(services), of: .streaming, for: entry)
+    case .list, .calendar, .studios, .people, .broadcasts:
+      return nil
+    }
+  }
+
+  private func row(_ content: Places, of section: HomeSection, for entry: HomeFeedEntry) -> PlacesRow {
+    if contentType == nil { Self.sectionSeeds[section] = content }
+    return PlacesRow(kind: entry.kind,
+                     row: MediaRow(id: entry.id, title: section.titleKey.localized, cards: [],
+                                   destination: Route.homePlace(.section(section)), places: .drawnByPage),
+                     places: content)
+  }
+
+  private func placesRow(for entry: HomeFeedEntry, lookup: CatalogTitlesClient) async -> PlacesRow? {
+    let current = generation
+    func made(_ content: Places, of section: HomeSection) -> PlacesRow? {
+      // An answer from before a reset is nobody's any more.
+      current == generation ? row(content, of: section, for: entry) : nil
+    }
+    switch entry.kind {
+    case .list:
+      return nil
+    case .capsules, .kinopub, .services, .streaming:
+      return readyRow(for: entry)
+    case .calendar:
+      return await calendarRow(id: entry.id, lookup: lookup).map { PlacesRow(kind: entry.kind, row: $0) }
     case .studios(let ids):
       let hubs = await studios(ids, lookup: lookup)
-      return hubs.isEmpty ? nil : row(.studios(hubs), of: .studios)
+      return hubs.isEmpty ? nil : made(.studios(hubs), of: .studios)
     case .people:
       let people = await people(lookup: lookup)
-      return people.isEmpty ? nil : row(.people(people), of: .people)
+      return people.isEmpty ? nil : made(.people(people), of: .people)
     case .broadcasts(let moment):
       let content = Places.broadcasts(moment, await broadcasts())
       guard content.count >= Self.fewestBroadcasts else { return nil }
-      return row(content, of: moment == .onAir ? .onAir : .comingUp)
+      return made(content, of: moment == .onAir ? .onAir : .comingUp)
     }
+  }
+
+  private static func row(of list: HomeCatalog.GuestList, cards: [MediaCard]) -> MediaRow {
+    let title = list.titleKey.localized
+    return MediaRow(id: list.id, title: title, cards: cards,
+                    destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true))
   }
 
   /// A service's row: its mark and name, and its page behind them (Sasha, 2026-12-26).
@@ -383,12 +457,21 @@ final class HomeFeed {
 
   /// The coming episodes of what is followed; no row for a viewer who follows nothing.
   private func calendarRow(id: String, lookup: CatalogTitlesClient) async -> MediaRow? {
-    let calendar = SubscriptionCalendar.shared
-    let followed = calendar.following.isEmpty && !isGuest ? store.cards(.watchlist) : calendar.following
-    await calendar.refresh(cards: isGuest ? [] : followed, client: lookup)
-    let cards = calendar.cards(following: isGuest ? [] : followed, images: metadata.images)
+    await SubscriptionCalendar.shared.refresh(cards: followed, client: lookup)
+    return keptCalendarRow(id: id)
+  }
+
+  /// The same out of what the device has.
+  private func keptCalendarRow(id: String) -> MediaRow? {
+    let cards = SubscriptionCalendar.shared.cards(following: followed, images: metadata.images)
     guard !cards.isEmpty else { return nil }
     return MediaRow(id: id, title: "Library_Calendar".localized, cards: cards, destination: Route.calendar)
+  }
+
+  private var followed: [MediaCard] {
+    guard !isGuest else { return [] }
+    let following = SubscriptionCalendar.shared.following
+    return following.isEmpty ? store.cards(.watchlist) : following
   }
 
   /// Every service there is, ticked in the menu or not: the row is for looking into them.

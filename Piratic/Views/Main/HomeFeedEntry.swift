@@ -121,6 +121,16 @@ struct HomeFeedEntry: Identifiable {
     }
   }
 
+  /// What `feed` begins with, whatever collections there are.
+  static func parts(taken: Set<String>, now: Date = Date()) -> [HomeFeedEntry] {
+    var dice = DayDice(day: Int(now.timeIntervalSince1970 / 86_400))
+    let themes = plainThemes.compactMap(TitleTagVocabulary.word(id:)).shuffled(using: &dice)
+    return sections(themes: themes, now: now).filter {
+      if case .list(let list) = $0.kind { return !taken.contains(list.path) }
+      return true
+    }
+  }
+
   /// `entries` as far as the page has gone, then `feed` without what was asked for already.
   /// A row put off for being late is in both parts of `entries`, and stays ahead.
   static func rejoined(_ entries: [HomeFeedEntry], at position: Int, with feed: [HomeFeedEntry]) -> [HomeFeedEntry] {

@@ -555,8 +555,10 @@ class HomeCatalog {
   /// Home's rows after its own (`HomeFeed`); nil on every other page.
   let feed: HomeFeed?
 
-  /// The page whole: its own rows, then the feed's.
-  var pageRows: [MediaRow] { rows + (feed?.rows ?? []) }
+  /// The page whole, skeletons included: its own rows, then the feed's.
+  var pageRows: [MediaRow] { ownRows + (feed?.drawnRows ?? []) }
+  /// Those with something in them.
+  private var loadedRows: [MediaRow] { rows + (feed?.rows ?? []) }
 
   var hasMoreSections: Bool { hasMoreOwnSections || (hasFetched && feed?.hasMore == true) }
 
@@ -609,7 +611,7 @@ class HomeCatalog {
       var before: Int
       var pause = Self.shortestPause
       repeat {
-        before = pageRows.count
+        before = loadedRows.count
         if hasMoreOwnSections {
           visibleSectionLimit += Self.sectionBatch.next
           Logger.app.info("HomeCatalog: revealing shelves up to \(self.visibleSectionLimit)")
@@ -631,7 +633,7 @@ class HomeCatalog {
         guard hasMoreSections, !Task.isCancelled else { break }
         // Let the new rows lay out, so the foot has moved off screen if they push it.
         try? await Task.sleep(for: .milliseconds(250))
-      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || wantsMoreSections || pageRows.count == before)
+      } while hasMoreSections && !Task.isCancelled && (sectionsFootVisible || wantsMoreSections || loadedRows.count == before)
     }
   }
 
@@ -645,7 +647,7 @@ class HomeCatalog {
 
   /// A row came near the screen: the next ones are asked for before the foot is seen.
   func rowAppeared(_ id: String) {
-    guard pageRows.suffix(Self.rowsAhead).contains(where: { $0.id == id }) else { return }
+    guard loadedRows.suffix(Self.rowsAhead).contains(where: { $0.id == id }) else { return }
     loadMoreSections()
   }
 
@@ -666,7 +668,7 @@ class HomeCatalog {
     return kind != nil || contentType == nil || contentType == .movie || contentType == .serial
   }
 
-  static let continueWatchingRowID = "continue-watching"
+  nonisolated static let continueWatchingRowID = "continue-watching"
 
   // MARK: Hero banner pool
 
@@ -1538,6 +1540,7 @@ class HomeCatalog {
     let guest = wantsGuestPage
     if isGuest != guest {
       isGuest = guest
+      answered = []
       // Its cards open another kind of page now.
       feed?.reset()
       forgetMixTails()
@@ -1568,6 +1571,7 @@ class HomeCatalog {
     }
 
     assembleRows()
+    beginAwaiting()
     isLoaded = !rows.isEmpty
     seedCursorsFromStore()
 
@@ -1641,6 +1645,7 @@ class HomeCatalog {
     guard !Task.isCancelled, generation == fetchGeneration else { return }
     seedCursorsFromStore()
     assembleRows()
+    endAwaiting()
     isLoaded = true
     if !hasFetched {
       hasFetched = true
@@ -3598,34 +3603,122 @@ class HomeCatalog {
                                  title: title, accessibilityLabel: title)
   }
 
-  /// The shelves' headers before the first answer, each over skeleton tiles
-  /// (`MediaRow.isPlaceholder`): their names are known before any title is — the guest
-  /// page's TMDB lists, a signed-in page's own sections — so the page under the hero's
-  /// skeleton is laid out at once (Sasha, 2026-12-04). Empty once the page has fetched.
-  var placeholderRows: [MediaRow] {
-    guard !hasFetched, rows.isEmpty else { return [] }
+  // MARK: Rows on their way
+
+  /// The shelves that are being asked for, each a header over skeleton tiles
+  /// (`MediaRow.isPlaceholder`): their names and order are known before any title is, whatever
+  /// else the page holds already (Sasha, 2027-01-01: under Continue Watching, which is kept on
+  /// the device, Home stayed empty until the last service had answered).
+  private var awaited: [MediaRow] = []
+  /// Shelves whose answer has come. One of them with no row has nothing to show, and draws no
+  /// skeleton again when the page is merely brought up to date.
+  @ObservationIgnored private var answered: Set<String> = []
+  @ObservationIgnored private var isAwaiting = false
+  /// A finger is on the page, or it still rolls.
+  @ObservationIgnored private var isPageMoving = false
+
+  /// The page's own rows, those on their way in their places among them.
+  private var ownRows: [MediaRow] {
+    // The frames before the first fetch has begun.
+    if rows.isEmpty, awaited.isEmpty, !hasFetched { return expectedRows }
+    return Self.merged(rows, with: awaited, order: awaited.isEmpty ? [] : expectedRows.map(\.id))
+  }
+
+  /// `rows` and the ones of `awaited` they lack, in `order`.
+  nonisolated static func merged(_ rows: [MediaRow], with awaited: [MediaRow], order: [String]) -> [MediaRow] {
+    var out = rows
+    for row in awaited where !out.contains(where: { $0.id == row.id }) {
+      let before = order.prefix { $0 != row.id }
+      // Nothing of what stands before it is there: first, but for Continue Watching.
+      let index = before.reversed().lazy.compactMap { id in out.firstIndex { $0.id == id } }.first
+        ?? (row.id == continueWatchingRowID ? nil : out.firstIndex { $0.id == continueWatchingRowID })
+      out.insert(row, at: index.map { $0 + 1 } ?? 0)
+    }
+    return out
+  }
+
+  /// Every shelf of the page as far as it is shown, as skeletons. It ends before a shelf nobody
+  /// knows whether to draw: that one would push away what is drawn under it.
+  private var expectedRows: [MediaRow] {
+    var expected: [MediaRow] = []
+    if includesContinueWatching, authState.userState == .authorized, store.fetchedAt(.continueWatching) == nil {
+      expected.append(MediaRow(id: Self.continueWatchingRowID, title: "Continue Watching".localized, cards: [],
+                               destination: Route.continueWatching, isPlaceholder: true, isWide: true))
+    }
     if showsServiceLists {
-      // The trailers' row is of wide cards, not posters, and may be empty.
-      return serviceLists.prefix(visibleSectionLimit).filter { !$0.isTrailers }.map { list in
+      var lists = serviceLists.prefix(visibleSectionLimit).map { list in
         let title = list.titleKey.localized
         return MediaRow(id: list.id, title: title, cards: [],
-                        destination: Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true,
-                                                    scoredBy: list.scoredBy),
-                        isPlaceholder: true)
+                        destination: list.isTrailers ? Self.trailersPage(title: title)
+                          : Route.tmdbList(path: list.path, title: title, coming: list.coming, fromRow: true,
+                                           scoredBy: list.scoredBy),
+                        isPlaceholder: true, isWide: list.isTrailers)
       }
+      // As `paintServiceRows` has them.
+      if isHome, !lists.isEmpty { lists.insert(contentsOf: HomeMix.allCases.compactMap(expectedRow), at: 1) }
+      return expected + lists
     }
-    // Sections that always come back with titles; Bookmarks may be empty and is left out
-    // rather than drawn and taken away.
-    return activeHomeSections.compactMap { spec in
+    let excludeConcerts = SectionVisibilityStore.shared.excludeConcertsOnHome
+    for spec in activeHomeSections {
       switch spec.source {
-      case .filter, .shortcut, .mixed:
-        return MediaRow(id: spec.id, title: spec.title, cards: [], isPlaceholder: true)
+      case .filter, .shortcut:
+        expected.append(MediaRow(id: spec.id, title: spec.title, cards: [],
+                                 destination: spec.destination(excludeConcerts: excludeConcerts), isPlaceholder: true))
+      case .mixed(let mix):
+        if let row = expectedRow(mix) { expected.append(row) }
       case .collections:
-        return MediaRow(id: Self.collectionsRowID, title: spec.title, cards: [], isPlaceholder: true)
-      case .topBookmarks, .liveTV, .trailers:
-        return nil
+        expected.append(MediaRow(id: Self.collectionsRowID, title: spec.title, cards: [],
+                                 destination: Route.collections, isPlaceholder: true))
+      case .trailers:
+        expected.append(MediaRow(id: spec.id, title: spec.title, cards: [],
+                                 destination: Self.trailersPage(title: spec.title), isPlaceholder: true, isWide: true))
+      case .topBookmarks:
+        // Kept on the device once asked for, so a row there is, is among `rows`.
+        if store.fetchedAt(.homeSection(spec.id)) == nil { return expected }
+      case .liveTV:
+        continue
       }
     }
+    return expected
+  }
+
+  /// Nil when no ticked service has such titles.
+  private func expectedRow(_ mix: HomeMix) -> MediaRow? {
+    guard mixedServices.contains(where: { $0 == .kinopub || !mix.paths(of: $0).isEmpty }) else { return nil }
+    return MediaRow(id: mix.rowID, title: mix.titleKey.localized, cards: [],
+                    destination: Route.homePlace(.mix(mix)), isPlaceholder: true)
+  }
+
+  private func beginAwaiting() {
+#if os(tvOS)
+    // Further down the remote's focus is already among the rows; they only ever come at the end.
+    guard !hasFetched else { return }
+#endif
+    isAwaiting = true
+    let drawn = Set(rows.map(\.id)), leaving = isPageMoving ? Set(awaited.map(\.id)) : []
+    let next = expectedRows.filter {
+      !drawn.contains($0.id) && (!answered.contains($0.id) || leaving.contains($0.id))
+    }
+    if next != awaited { awaited = next }
+  }
+
+  /// The answers are in. A shelf with nothing to show goes, though not from under a finger.
+  private func endAwaiting() {
+    isAwaiting = false
+    answered.formUnion(awaited.map(\.id))
+    let drawn = Set(rows.map(\.id))
+    let left = isPageMoving ? awaited.filter { !drawn.contains($0.id) } : []
+    if left != awaited { awaited = left }
+    // Nothing came at all: the next try is a first one again.
+    if rows.isEmpty { answered = [] }
+  }
+
+  func setPageMoving(_ moving: Bool) {
+    isPageMoving = moving
+    feed?.isPageMoving = moving
+    guard !moving else { return }
+    let left = isAwaiting ? awaited.filter { !answered.contains($0.id) } : []
+    if left != awaited { awaited = left }
   }
 
   /// The rows as drawn under the guest hero: the hero's titles are the top of the first
@@ -3686,6 +3779,10 @@ class HomeCatalog {
       case timeUp
     }
     guard !lists.isEmpty else { return [:] }
+#if DEBUG
+    if let delay = DebugLaunch.slowHome { try? await Task.sleep(for: .seconds(delay)) }
+    let lists = lists.filter { !DebugLaunch.isEmptyHomeList($0.list.id) }
+#endif
     // Not a task group: it would wait for the late answers too, which the metadata cache
     // finishes and keeps for the next visit.
     let (events, event) = AsyncStream.makeStream(of: Event.self)
@@ -3758,6 +3855,7 @@ class HomeCatalog {
     guard let lookup = metadataService.catalogTitles, !lists.isEmpty else {
       guestRows = []
       rows = []
+      awaited = []
       isLoaded = true
       hasFetched = true
       // No lookup at all is the worker missing, worth a Retry; concerts and stand-up
@@ -3765,6 +3863,7 @@ class HomeCatalog {
       loadFailed = metadataService.catalogTitles == nil && !lists.isEmpty
       return
     }
+    beginAwaiting()
     let images = metadataService.images
     // More shelves are being shown under these (`loadMoreSections`): the ones already up
     // keep the pages they were scrolled to.
@@ -3836,6 +3935,7 @@ class HomeCatalog {
     }
     applyGuestBanner(from: built)
     paintServiceRows()
+    endAwaiting()
     publishGuestTopShelf()
     // Finished either way: an empty answer is an empty page, a failure shows Retry.
     isLoaded = true

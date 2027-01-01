@@ -613,7 +613,10 @@ struct MainView: View {
     for row in homeRows {
       // Above the feed: nothing stands under it, where a quick Down would stop on it for good.
       if catalog.feed != nil, row.id == catalog.feed?.rows.first?.id { result.append(footerActionsSection) }
-      if row.places != nil {
+      if row.isPlaceholder {
+        result.append(.placeholder(id: row.id, title: row.title, kind: row.isWide ? .still : .poster,
+                                   columns: row.isWide ? Self.stillColumns : 6))
+      } else if row.places != nil {
         if let section = HomeFeedTV.section(for: row, feed: catalog.feed) { result.append(section) }
       } else if row.cards.first?.isLandscape == true {
         // Named on focus, in one line, as the covers under them (`.onFocus`). Continue Watching
@@ -827,7 +830,7 @@ struct MainView: View {
   private var rows: some View {
     let hero = heldHero ?? rowsHero
     MediaRowsView(
-      rows: drawnRows,
+      rows: homeRows,
       // Gated by `homeBannerEnabled`. When off, HomeCatalog also
       // skips sampling so wide-poster artwork is never requested.
       bannerCards: (catalog.supportsHeroBanner && homeBannerEnabled) ? catalog.bannerCards : [],
@@ -916,6 +919,7 @@ struct MainView: View {
       // `tab` it was built for, so the guard dropped every ask there (2026-12-01).
       onLoadMoreSections: catalog.hasMoreSections ? { catalog.loadMoreSections() } : nil,
       onSectionsFootVisible: catalog.hasMoreSections ? { catalog.setSectionsFootVisible($0) } : nil,
+      onPageMoves: { catalog.setPageMoving($0) },
       contextMenuProvider: { card, surface in
         guard !card.opensCollection else { return [] }
         if let entries = calendarMenu(for: card) { return entries }
@@ -957,18 +961,6 @@ struct MainView: View {
   /// and not Catalog.
   private var homeRows: [MediaRow] {
     catalog.pageRows
-  }
-
-  /// The rows as drawn: under the hero's skeleton, the shelves' headers over skeleton
-  /// tiles until the first answer (`HomeCatalog.placeholderRows`). tvOS draws its own.
-  private var drawnRows: [MediaRow] {
-#if os(tvOS)
-    homeRows
-#else
-    guard rowsHero?.features.isEmpty == true else { return homeRows }
-    let placeholders = catalog.placeholderRows
-    return placeholders.isEmpty ? homeRows : placeholders
-#endif
   }
 
   /// The banner titles with what the hero shows for each: the shelf card, the logo and

@@ -96,6 +96,12 @@ Under those rows Home goes on for as long as it is scrolled (Sasha, 2026-12-25: 
 - Four rows at a time, eight once there are two dozen, asked for before the page's end is seen, and none waits more than 8 s: a late
   row is asked for again further down, three times at most. A list with fewer than five titles is left out; when
   nothing answers, the same rows are asked for again.
+- Rows that are on their way stand in their places at once, header and skeleton tiles, in the viewer's
+  order (Sasha, 2027-01-01: under Продолжить, kept on the device, Home was empty until the last service
+  answered). `HomeCatalog.awaited`, `HomeFeed.awaited`: only what is being asked for, so a skeleton never
+  starts a request, and only as far as a row is certain: one that may have nothing (broadcasts, people) would
+  push away what is under it. A row that came back empty leaves when the page rests, and what is looked at
+  stays in its place (`SkeletonFrames`). On Apple TV only the page's own rows, at launch.
 - Apple TV: «Без концертов» and «Настроить» stand above the feed, nothing under it, so Down never ends on
   a button.
 - No page of shelves has a button for more, Apple TV's included (Sasha, 2026-12-26: each press added rows

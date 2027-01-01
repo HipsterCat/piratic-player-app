@@ -33,7 +33,9 @@ public struct MediaRow: Identifiable, Equatable {
   /// The row's header before its cards: a page that knows its shelves draws them at
   /// once, skeleton tiles under each title, instead of an empty page under the hero
   /// (Sasha, 2026-12-04).
-  public let isPlaceholder: Bool
+  public private(set) var isPlaceholder: Bool
+  /// The skeleton tiles are of wide stills, not of posters.
+  public let isWide: Bool
   /// Nil: a row of titles (`cards`).
   public let places: Places?
 
@@ -45,6 +47,7 @@ public struct MediaRow: Identifiable, Equatable {
       && lhs.count == rhs.count
       && lhs.cards == rhs.cards
       && lhs.isPlaceholder == rhs.isPlaceholder
+      && lhs.isWide == rhs.isWide
       && lhs.places == rhs.places
   }
 
@@ -56,8 +59,10 @@ public struct MediaRow: Identifiable, Equatable {
               destination: (any Hashable)? = nil,
               onOpen: (() -> Void)? = nil,
               isPlaceholder: Bool = false,
+              isWide: Bool = false,
               places: Places? = nil) {
     self.isPlaceholder = isPlaceholder
+    self.isWide = isWide
     self.places = places
     self.id = id
     self.title = title
@@ -72,13 +77,21 @@ public struct MediaRow: Identifiable, Equatable {
   /// a row a store built — the store has no business knowing about tabs.
   public func opening(_ action: @escaping () -> Void) -> MediaRow {
     MediaRow(id: id, title: title, mark: mark, count: count, cards: cards,
-             destination: destination, onOpen: action, isPlaceholder: isPlaceholder, places: places)
+             destination: destination, onOpen: action, isPlaceholder: isPlaceholder, isWide: isWide, places: places)
   }
 
   /// The same row with other cards: a page more of them, or without the repeated ones.
   public func holding(_ cards: [MediaCard]) -> MediaRow {
     var row = self
     row.cards = cards
+    return row
+  }
+
+  /// The same row while its page is still being put together: drawn as it is, not counted as
+  /// loaded.
+  public func awaited() -> MediaRow {
+    var row = self
+    row.isPlaceholder = true
     return row
   }
 }
@@ -292,6 +305,8 @@ public struct MediaRowsView: View {
   /// iOS / macOS: the lazy foot under the last shelf came into view (true) or left it.
   /// The catalog keeps loading shelves while it is in view.
   private let onSectionsFootVisible: ((Bool) -> Void)?
+  /// The page began to scroll or came to rest (iPhone, iPad).
+  private let onPageMoves: ((Bool) -> Void)?
   /// Long-press menu for a card. Return an empty array to leave the card without one.
   /// `surface` distinguishes shelf lockups from featured banners (artwork URL, etc.).
   private let contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])?
@@ -321,6 +336,11 @@ public struct MediaRowsView: View {
 
   @FocusState private var focusedCard: CardKey?
   @Environment(\.dynamicTypeSize) private var typeSize
+#if !os(tvOS)
+  @Environment(\.scrollMemory) private var scrollMemory
+#endif
+  /// Where the skeleton rows stand, for one that leaves from above what is looked at.
+  @State private var skeletonFrames = SkeletonFrames()
   @State private var containerWidth: CGFloat = 1920
   @State private var containerHeight: CGFloat = 0
   /// The bars' insets over the page: the hero's picture runs on under the top one.
@@ -370,6 +390,7 @@ public struct MediaRowsView: View {
               onRetryPagination: ((MediaRow) -> Void)? = nil,
               onLoadMoreSections: (() -> Void)? = nil,
               onSectionsFootVisible: ((Bool) -> Void)? = nil,
+              onPageMoves: ((Bool) -> Void)? = nil,
               contextMenuProvider: ((MediaCard, MediaCardContextSurface) -> [MediaCardContextEntry])? = nil,
               header: AnyView? = nil,
               capsules: MediaCapsuleRow? = nil,
@@ -394,6 +415,7 @@ public struct MediaRowsView: View {
     self.onRetryPagination = onRetryPagination
     self.onLoadMoreSections = onLoadMoreSections
     self.onSectionsFootVisible = onSectionsFootVisible
+    self.onPageMoves = onPageMoves
     self.contextMenuProvider = contextMenuProvider
     self.header = header
     self.capsules = capsules
@@ -475,12 +497,20 @@ public struct MediaRowsView: View {
       stack
         .padding(.top, showsHero ? 0 : Self.pageVerticalInset)
         .padding(.bottom, Self.pageVerticalInset)
+        .coordinateSpace(.named(SkeletonFrames.space))
     }
 #if !os(tvOS)
     .remembersScroll()
+    .onChange(of: skeletonIDs) { old, new in
+      let gone = old.filter { id in !new.contains(id) && !rows.contains { $0.id == id } }
+      guard let scrollMemory,
+            let y = skeletonFrames.offset(after: gone, from: scrollMemory.y, spacing: Self.rowSpacing) else { return }
+      scrollMemory.move?(y)
+    }
 #endif
 #if os(iOS) || os(visionOS)
     .onScrollPhaseChange { _, phase in
+      onPageMoves?(phase != .idle)
       if phase == .idle {
         PerfSignpost.endHomeScroll("idle")
       } else {
@@ -676,6 +706,11 @@ public struct MediaRowsView: View {
 
   // MARK: - Hero
 
+  /// Almost always empty: rows wait for their cards for a few seconds at a time.
+  private var skeletonIDs: [String] {
+    rows.lazy.filter(\.isPlaceholder).map(\.id)
+  }
+
   /// Shelves with their cards in, not only the headers drawn ahead of them.
   private var hasLoadedRows: Bool {
     rows.contains { !$0.isPlaceholder }
@@ -823,7 +858,8 @@ public struct MediaRowsView: View {
       onLoadMore: onLoadMore,
       onRetryPagination: onRetryPagination,
       onRowAppear: onRowAppear,
-      placesProvider: placesProvider
+      placesProvider: placesProvider,
+      skeletonFrames: skeletonFrames
     )
   }
 
@@ -847,6 +883,7 @@ public struct MediaRowsView: View {
     let onRetryPagination: ((MediaRow) -> Void)?
     let onRowAppear: ((MediaRow) -> Void)?
     let placesProvider: ((MediaRow) -> AnyView)?
+    let skeletonFrames: SkeletonFrames
 
     static func == (lhs: IsolatedHomeRow, rhs: IsolatedHomeRow) -> Bool {
       lhs.row == rhs.row
@@ -860,6 +897,16 @@ public struct MediaRowsView: View {
 
     var body: some View {
       content
+        // Behind the row, so that the row itself stays the same view once its cards are in.
+        .background {
+          if row.isPlaceholder {
+            Color.clear.onGeometryChange(for: CGRect.self) {
+              $0.frame(in: .named(SkeletonFrames.space))
+            } action: { [skeletonFrames, id = row.id] in
+              skeletonFrames.note($0, of: id)
+            }
+          }
+        }
         .id(row.id)
         .onAppear { if !row.isPlaceholder { onRowAppear?(row) } }
         // The skeleton's row turned into this one in place: it has appeared already.
@@ -917,7 +964,8 @@ public struct MediaRowsView: View {
         onRetryPagination: onRetryPagination.map { retry in { retry(row) } },
         allowsFocus: allowsFocus,
         prefersInitialFocus: prefersInitialFocus,
-        isPlaceholder: row.isPlaceholder
+        isPlaceholder: row.isPlaceholder && row.cards.isEmpty,
+        placeholderIsWide: row.isWide
       )
     }
   }
@@ -997,6 +1045,26 @@ private struct HeroUnderChrome: ViewModifier {
   }
 }
 #endif
+
+/// Where the rows that wait for their cards stand on the page. Not observable: it is read once,
+/// when one of them turns out to have nothing and goes.
+@MainActor
+final class SkeletonFrames {
+  nonisolated static let space = "media-rows"
+  private var frames: [String: CGRect] = [:]
+
+  func note(_ frame: CGRect, of id: String) { frames[id] = frame }
+
+  /// The offset that keeps what is looked at in its place once the rows `gone` are out of the
+  /// page; nil when none of them stood above it.
+  func offset(after gone: [String], from y: CGFloat, spacing: CGFloat) -> CGFloat? {
+    let above = gone.reduce(CGFloat.zero) { sum, id in
+      guard let frame = frames.removeValue(forKey: id) else { return sum }
+      return sum + min(max(y - frame.minY, 0), frame.height + spacing)
+    }
+    return above > 0.5 ? y - above : nil
+  }
+}
 
 /// Tells when the page's foot comes into view and leaves it. A lazy stack makes the foot
 /// only near the viewport, so appearing is enough there; the iOS 26 and tvOS stacks are not lazy

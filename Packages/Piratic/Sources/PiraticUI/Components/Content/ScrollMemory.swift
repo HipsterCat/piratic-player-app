@@ -20,6 +20,8 @@ import AppKit
 public final class ScrollMemory {
   /// The top of the visible area, in content points.
   public var y: CGFloat = 0
+  /// Scrolls the page to an offset at once: something above what is looked at has gone.
+  var move: ((CGFloat) -> Void)?
   public init() {}
 }
 
@@ -108,6 +110,9 @@ private struct RememberedScroll: ViewModifier {
           try? await Task.sleep(for: .milliseconds(80))
           position.scrollTo(y: y)
         }
+      }
+      .onAppear {
+        memory?.move = { [position = $position] in position.wrappedValue.scrollTo(y: $0) }
       }
       .onChange(of: scrollToTopRequest) {
         withAnimation { position.scrollTo(edge: .top) }
