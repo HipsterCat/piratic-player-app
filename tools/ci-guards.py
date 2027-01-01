@@ -296,12 +296,69 @@ def check_page_sizes() -> None:
                               "HomeCatalog.shelfPageSize; see PAGE_SIZES in tools/ci-guards.py")
 
 
+# A page's spinner or message with no scroll view round it: on the iPhone the large title then
+# stands still over the page underneath while its own page slides in.
+PAGE_STATE = re.compile(r"(?<![\w.])(?:LoadingIndicatorView|(?:Content)?UnavailableView)\b(?:\.search)?\s*(?=[({])")
+# Not pages pushed with a large title: Settings (the system's own), sheets, the player, labs, and
+# Search (a tab's root, under its search field). Pages whose own root is a scroll view with the
+# state inside or laid over it, and the title page (inline title over a picture).
+PAGE_STATE_EXEMPT = (
+    "Piratic/Views/Settings/", "Piratic/Views/Profile/", "Piratic/Views/Auth/", "Piratic/Views/UILab/",
+    "Piratic/Views/Player/", "Piratic/Views/Sources/", "Piratic/Views/Search/", "Piratic/Views/TV/",
+    "Piratic/Views/MediaItem/",
+    "Piratic/Views/Bookmarks/List/LibraryView.swift",
+    "Piratic/Views/Catalog/Hub/CatalogHubView.swift",
+)
+
+
+def after_brackets(code: str, start: int) -> int:
+    depth = 0
+    for i in range(start, len(code)):
+        if code[i] in "([{":
+            depth += 1
+        elif code[i] in ")]}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(code)
+
+
+def expression_end(code: str, start: int) -> int:
+    """Past a view's arguments, trailing closures and modifiers; `start` is at its bracket."""
+    end = after_brackets(code, start)
+    while True:
+        if closure := re.compile(r"\s*(?:\w+:\s*)?\{").match(code, end):
+            end = after_brackets(code, closure.end() - 1)
+        elif modifier := re.compile(r"\s*\.\w+(\()?").match(code, end):
+            end = after_brackets(code, modifier.end() - 1) if modifier.group(1) else modifier.end()
+        else:
+            return end
+
+
+def bare_page_states(text: str) -> list[int]:
+    """Lines of the page states that lack `pageStateScrollRoot()`."""
+    code = strip_code(text)
+    return [code.count("\n", 0, m.start()) + 1 for m in PAGE_STATE.finditer(code)
+            if "pageStateScrollRoot" not in code[m.start():expression_end(code, m.end())]]
+
+
+def check_page_states() -> None:
+    for file in (ROOT / "Piratic/Views").rglob("*.swift"):
+        if file.relative_to(ROOT).as_posix().startswith(PAGE_STATE_EXEMPT):
+            continue
+        for line in bare_page_states(file.read_text(encoding="utf-8")):
+            problem(file, f"line {line}: a page's spinner or message needs .pageStateScrollRoot(), or its "
+                          "large title hangs over the page underneath on a push. Already inside a "
+                          "scroll view? Add the file to PAGE_STATE_EXEMPT in tools/ci-guards.py")
+
+
 def main() -> int:
     check_swift_files_in_project()
     check_string_catalogs()
     check_nested_tests()
     check_whats_new()
     check_page_sizes()
+    check_page_states()
     check_title_case()
     for line in problems:
         print(f"::error::{line}" if "GITHUB_ACTIONS" in __import__("os").environ else line)

@@ -386,6 +386,7 @@ struct DownloadsView: View {
       }
     })
     .animation(.default, value: autoDownloadsOn)
+    .pageStateScrollRoot()
   }
 }
 

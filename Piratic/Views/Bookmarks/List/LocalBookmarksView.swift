@@ -55,6 +55,7 @@ struct LocalBookmarksView: View {
                       systemImage: "bookmark",
                       message: "LocalBookmarks_Empty_Message".localized,
                       takesFocus: true)
+        .pageStateScrollRoot()
     } else {
       let items = Dictionary(bookmarks.compactMap { b in Self.item(for: b).map { (b.itemID, $0) } },
                              uniquingKeysWith: { first, _ in first })

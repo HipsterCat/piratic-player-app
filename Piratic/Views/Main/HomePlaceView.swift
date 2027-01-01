@@ -185,8 +185,10 @@ private struct HomeMixView: View {
                       message: "Check your connection and try again.".localized,
                       retryTitle: "Try Again",
                       onRetry: { Task { await loadNext() } })
+        .pageStateScrollRoot()
     } else {
       UnavailableView(title: "No Results", systemImage: "rectangle.stack")
+        .pageStateScrollRoot()
     }
   }
 

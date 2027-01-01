@@ -44,6 +44,7 @@ struct BookmarkView: View {
   var listView: some View {
     if model.items.isEmpty && model.isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else {
       grid
     }
