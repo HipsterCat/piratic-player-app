@@ -129,7 +129,7 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
   }
 
   /// Open with no source connected: TMDB's film and series lists, the kinds TMDB lists by
-  /// genre (`HomeCatalog.guestKinds`, 2026-12-04), and what this device downloaded. Every
+  /// genre (`HomeCatalog.guestKinds`, 2026-12-04), and what this device keeps itself. Every
   /// other place is kino.pub's own, so the sidebars leave it out until kino.pub is
   /// connected (Sasha, 2026-12-03: the menu follows the connected sources).
   var worksWithoutSource: Bool {
@@ -142,6 +142,9 @@ enum SidebarPlace: String, CaseIterable, Identifiable, Hashable {
     case .tv: true
     // Franchises, Trakt's, ivi's and kino.pub's collections through the worker.
     case .collections: true
+    // Kept on the device: follows (`LocalFollowStore`) and what was left unfinished here or on
+    // the account that left (Sasha, 2027-01-01: «куда подписки пропадают как исчезает кинопаб»).
+    case .subscriptions, .unfinished: true
 #if !os(tvOS)
     // TMDB's genres.
     case .genres: true
