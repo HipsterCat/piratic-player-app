@@ -213,7 +213,7 @@ final class BookmarkFolderIndexTests: XCTestCase {
   /// A file of the version before has titles and a stamp, no order: the folder is read again.
   func testAFolderKeptWithoutItsOrderIsReadAgain() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("folders-\(UUID()).json")
-    try JSONSerialization.data(withJSONObject: [folder, ["titles": [1], "stamp": "1:1"]]).write(to: file)
+    try JSONSerialization.data(withJSONObject: ["\(folder)": ["titles": [1], "stamp": "1:1"]]).write(to: file)
     let store = makeStore(file: file)
     XCTAssertEqual(store.titles(inFolder: folder), [1])
     XCTAssertNil(store.stamp(ofFolder: folder))
