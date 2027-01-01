@@ -7,7 +7,8 @@
 //  the trash leading, the ✓ trailing, the title's card, «Новая папка» and «Папки» with the one
 //  the title is in checked. Every folder at once, not behind Safari's «Показать все места…»
 //  (Sasha, 2027-01-01).
-//  One location, as in Safari: ✓ leaves the title in the checked folder alone.
+//  One folder, as in Safari: ✓ leaves the title in the checked one alone. Under them the connected
+//  services' own lists (`BookmarkPlaces`), each on or off at a tap.
 //
 
 #if !os(tvOS)
@@ -23,6 +24,7 @@ struct EditBookmarkSheet: View {
   @Environment(\.dismiss) private var dismiss
   @ObservedObject private var folders = BookmarkFoldersStore.shared
   @State private var selected: Int
+  @State private var services = BookmarkPlaces()
 #if !os(macOS)
   @State private var detent: PresentationDetent
 #endif
@@ -38,8 +40,8 @@ struct EditBookmarkSheet: View {
     self.onError = onError
     _selected = State(initialValue: banner.folderID)
 #if !os(macOS)
-    let count = banner.isLocal ? 1 : BookmarkFoldersStore.shared.folders.count
-    _detent = State(initialValue: count > Self.foldersInHalfSheet ? .large : .medium)
+    let rows = (banner.isLocal ? 1 : BookmarkFoldersStore.shared.folders.count) + SavedTitlesSource.connected.count
+    _detent = State(initialValue: rows > Self.rowsInHalfSheet ? .large : .medium)
 #endif
   }
 
@@ -103,9 +105,20 @@ struct EditBookmarkSheet: View {
         }
 #endif
       }
+      if !services.places.isEmpty {
+        Section {
+          ForEach(services.places) { place in
+            row(place.source.title, systemImage: place.source.systemImage, isOn: place.isSaved) {
+              services.toggle(place.source, onError: onError)
+            }
+          }
+        }
+      }
     }
     .formStyle(.grouped)
     .animation(.default, value: shownFolders.map(\.id))
+    .animation(.default, value: services.places.map(\.id))
+    .task { await services.load(itemID: banner.itemID) }
   }
 
   private var newFolderButton: some View {
@@ -151,20 +164,22 @@ struct EditBookmarkSheet: View {
 
   /// Every folder wears the sidebar's bookmark, whatever it is called (Sasha, 2027-01-01).
   private func folderRow(_ folder: Folder) -> some View {
-    Button {
-      selected = folder.id
-    } label: {
+    row(folder.title, systemImage: "bookmark", isOn: folder.id == selected) { selected = folder.id }
+  }
+
+  private func row(_ title: String, systemImage: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
       HStack(spacing: 12) {
-        Image(systemName: "bookmark")
+        Image(systemName: systemImage)
           .font(.body.weight(.medium))
           .foregroundStyle(.tint)
           .frame(width: 28, height: 28)
           .background(.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        Text(verbatim: folder.title)
+        Text(verbatim: title)
           .foregroundStyle(.primary)
           .lineLimit(1)
         Spacer(minLength: 0)
-        if folder.id == selected {
+        if isOn {
           Image(systemName: "checkmark")
             .font(.body.weight(.semibold))
             .foregroundStyle(.tint)
@@ -173,7 +188,7 @@ struct EditBookmarkSheet: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityAddTraits(folder.id == selected ? .isSelected : [])
+    .accessibilityAddTraits(isOn ? .isSelected : [])
   }
 
 #if os(macOS)
@@ -255,10 +270,13 @@ struct EditBookmarkSheet: View {
 
 #if os(macOS)
   /// Grows with the folders, then scrolls.
-  private var idealHeight: CGFloat { min(560, 340 + CGFloat(shownFolders.count - 1) * 45) }
+  private var idealHeight: CGFloat {
+    let lists = CGFloat(services.places.count)
+    return min(560, 340 + (CGFloat(shownFolders.count - 1) + lists) * 45 + (lists > 0 ? 20 : 0))
+  }
 #else
   /// With more the sheet opens at its full height.
-  private static let foldersInHalfSheet = 2
+  private static let rowsInHalfSheet = 2
 #endif
 
   // MARK: - Actions
