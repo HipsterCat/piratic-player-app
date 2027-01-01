@@ -717,7 +717,7 @@ struct TabsNavigationView: View {
         // hosting view of its own, so the modifier on the whole split view never reached
         // the page — and there it dropped the sidebar's top inset, the search field
         // sliding up under the window's buttons the moment the sheet opened (12-05).
-        .allowsHitTesting(!windowUnderModalSheet)
+        .modifier(MacCommandPaletteShield(isBlocked: windowUnderModalSheet))
         // The column is a hosting view of its own: answer its size questions without
         // measuring the page (`SizeIndependentOfContent`).
         .sizeIndependentOfContent()
@@ -803,6 +803,7 @@ struct TabsNavigationView: View {
         }
     }
     .modifier(MacSidebarSearchIfOn())
+    .overlay { MacCommandPaletteHost() }
     // The guest's «Закладки» gives way to Home however it was reached: signing in, a launch,
     // Back. Only watching for the sign-in left a window opened signed in on a blank page
     // with no row selected (Sasha, 2026-12-25, launched by Handoff).

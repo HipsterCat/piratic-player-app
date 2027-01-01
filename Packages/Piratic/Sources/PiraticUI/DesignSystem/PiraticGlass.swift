@@ -32,6 +32,17 @@ public extension View {
                               overVideo: false))
   }
 
+  /// Siri's panel of macOS 27: dark glass, near black at the top and clearing downwards. For
+  /// text read over any page, so dark in Light too; the content is given the dark scheme by
+  /// its owner.
+  func piraticSiriGlass(in shape: some Shape) -> some View {
+    background(LinearGradient(stops: [.init(color: .black.opacity(0.82), location: 0),
+                                      .init(color: .black.opacity(0.62), location: 0.45),
+                                      .init(color: .black.opacity(0.34), location: 1)],
+                              startPoint: .top, endPoint: .bottom), in: shape)
+      .piraticGlass(in: shape)
+  }
+
   /// Glass for surfaces drawn over **live video** — player HUD, controls, notices.
   ///
   /// Backdrop-sampling effects make the render server re-sample and re-blur the
