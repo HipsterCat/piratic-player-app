@@ -57,6 +57,7 @@ struct EditBookmarkSheet: View {
         if canPick {
           newFolderButton
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(.top, 10)
             .padding([.horizontal, .bottom], SheetCloseButton.inset)
         }
       }
