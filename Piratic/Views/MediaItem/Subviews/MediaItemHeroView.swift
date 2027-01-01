@@ -3493,6 +3493,8 @@ struct MediaItemHeroView: View {
           phoneLineSlot(lines: 1, font: heroMetadataFont)
           factsLine
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottomLeading) { finaleOverFactsRoom }
       } else {
         statusLine
         factsLine
@@ -4096,8 +4098,26 @@ struct MediaItemHeroView: View {
   /// and stands right on «2 сезон, 10 серия: …», so it marks the season's last episode
   /// (Sasha, 2027-01-01).
   private var factsLineStatus: TitleStatus? {
-    if isEpisodeHero { return primaryEpisodeSchedule?.isSeasonFinale == true ? .seasonFinale : nil }
+    if isEpisodeHero { return finaleTakesFactsRoom ? nil : episodeStatus }
     return FeatureFlags.heroStatusInFactsLine ? titleStatus : nil
+  }
+
+  private var episodeStatus: TitleStatus? {
+    isEpisodeHero && primaryEpisodeSchedule?.isSeasonFinale == true ? .seasonFinale : nil
+  }
+
+  /// The iPad keeps the facts line's room, empty over an episode: the badge, a little higher
+  /// than that line, stands on its bottom edge and moves nothing when it comes. Not where the
+  /// age rating is in the line.
+  private var finaleTakesFactsRoom: Bool { keepsLineRoom && playbackLineCarriesAge }
+
+  private var finaleOverFactsRoom: some View {
+    Group {
+      if finaleTakesFactsRoom, let status = episodeStatus {
+        TitleStatusBadge(status.text)
+      }
+    }
+    .heroTextCrossfade(value: episodeStatus?.text, alignment: .leading)
   }
 
   /// The hero speaks of one episode — the one Play opens — the way the Apple TV app's
