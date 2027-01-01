@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Название сервиса видно на тёмном баннере его страницы, рядом стоит значок"],
+  "en": ["A service's name is readable over its page's dark banner, with its icon beside it"]
+}
