@@ -112,6 +112,30 @@ final class EncryptedDNSTests: XCTestCase {
     XCTAssertEqual(applied.all, ["Google", "system", "Piratic"])
   }
 
+  /// The last server waits for the others, and no longer than it has to.
+  func testTheLastServerIsAskedAtOnceWhenTheOthersAreThrough() async {
+    let world = world
+    func make(_ delay: Duration) -> EncryptedDNS {
+      EncryptedDNS(
+        outside: .init(system: { _ in [] }, ask: { resolver, _ in
+          if resolver.id == "Google" { try? await Task.sleep(for: .milliseconds(100)) }
+          return await world.ask(resolver.id)
+        }, reaches: { _, _ in true }, addresses: { _ in ["9.9.9.9"] }, apply: { _, _ in }),
+        defaults: UserDefaults(suiteName: suite)!,
+        resolvers: EncryptedDNS.Resolver.all.map { .init(id: $0.id, url: $0.url, delay: $0.id == "Piratic" ? delay : .zero) })
+    }
+    await world.set(answers: ["Piratic": ["5.5.5.5"]])
+    let blocked = make(.seconds(60))
+    let start = Date()
+    _ = await blocked.helps(host: host, error: gone, since: Date())
+    XCTAssertEqual(blocked.active?.id, "Piratic")
+    XCTAssertLessThan(Date().timeIntervalSince(start), 30)
+    await world.set(answers: ["Google": ["5.5.5.5"], "Piratic": ["5.5.5.5"]])
+    let slow = make(.seconds(60))
+    _ = await slow.helps(host: host, error: gone, since: Date())
+    XCTAssertEqual(slow.active?.id, "Google")
+  }
+
   /// TMDB's own DNS, asked from Russia: the servers that repeat it are passed over.
   func testThisDeviceIsNoAnswerFromAnyone() async {
     await world.set(system: ["127.0.0.1"], answers: ["Google": ["127.0.0.1"], "Piratic": ["5.5.5.5"]], genuine: [])

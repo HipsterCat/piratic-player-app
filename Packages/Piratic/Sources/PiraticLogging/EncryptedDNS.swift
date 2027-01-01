@@ -30,7 +30,7 @@ public actor EncryptedDNS {
     public let id: String
     /// By address, not name: asking needs no DNS and shows no name to block.
     let url: URL
-    /// Head start the others get.
+    /// Head start the others get, unless they are through sooner.
     var delay: Duration = .zero
 
     static let all = [
@@ -39,7 +39,8 @@ public actor EncryptedDNS {
       Resolver(id: "Quad9", url: URL(string: "https://9.9.9.9/dns-query")!),
       Resolver(id: "AdGuard", url: URL(string: "https://94.140.14.14/dns-query")!),
       // Our worker passes the question on (`dns.js`), for networks that block the four above.
-      Resolver(id: "Piratic", url: URL(string: "https://api.piratic.app/dns-query")!, delay: .milliseconds(800)),
+      // A hop more for every name, so on a merely slow network it must not win by chance.
+      Resolver(id: "Piratic", url: URL(string: "https://api.piratic.app/dns-query")!, delay: .seconds(3)),
     ]
   }
 
@@ -208,18 +209,37 @@ public actor EncryptedDNS {
 
   /// The first server to name a real address. All are asked at once: a blocked one is silent
   /// for as long as it is let, and one that passes the viewer's country on repeats «nowhere».
+  /// One with a `delay` is asked once the others are through without an address, or after it.
   private func firstAnswer(for host: String) async -> (Resolver, Set<String>)? {
     let ask = outside.ask
+    let first = resolvers.filter { $0.delay == .zero }
+    let later = resolvers.filter { $0.delay > .zero }
     return await withTaskGroup(of: (Resolver, Set<String>)?.self) { group in
-      for resolver in resolvers {
+      let question = { @Sendable (resolver: Resolver) async -> (Resolver, Set<String>)? in
+        guard !Task.isCancelled, let answer = await ask(resolver, host) else { return nil }
+        return (resolver, answer.filter { !Self.isNowhere($0) })
+      }
+      let (isOver, over) = AsyncStream.makeStream(of: Void.self)
+      for resolver in first { group.addTask { await question(resolver) } }
+      for resolver in later {
         group.addTask {
-          if resolver.delay > .zero { try? await Task.sleep(for: resolver.delay) }
-          guard !Task.isCancelled, let answer = await ask(resolver, host) else { return nil }
-          return (resolver, answer.filter { !Self.isNowhere($0) })
+          await withTaskGroup(of: Void.self) { wait in
+            wait.addTask { try? await Task.sleep(for: resolver.delay) }
+            wait.addTask { for await _ in isOver {} }
+            await wait.next()
+            wait.cancelAll()
+          }
+          return await question(resolver)
         }
       }
       defer { group.cancelAll() }
-      for await case let answer? in group where !answer.1.isEmpty { return answer }
+      var left = first.count
+      if left == 0 { over.finish() }
+      while let answer = await group.next() {
+        if let answer, !answer.1.isEmpty { return answer }
+        left -= 1
+        if left == 0 { over.finish() }
+      }
       return nil
     }
   }
