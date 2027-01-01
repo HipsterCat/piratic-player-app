@@ -498,7 +498,7 @@ struct LampacPlaybackSource: PlaybackSource {
       return row
     }
     if query.countsSeries, found.state == .found || !found.seasons.isEmpty {
-      row.extent = SourceExtent((seasons: found.seasons, episodes: found.episodes)).text
+      row.extent = SourceExtent((seasons: found.seasons, episodes: found.episodes), resolver.episodeNoun).text
     }
     switch found.state {
     case .checking:
@@ -506,7 +506,8 @@ struct LampacPlaybackSource: PlaybackSource {
       row.detail = String(localized: "VersionPicker_Checking")
     case .missing:
       row.status = .missing
-      row.detail = String(localized: query.episode == nil ? "VersionPicker_NoFilm" : "VersionPicker_NoEpisode")
+      row.detail = query.episode == nil ? "VersionPicker_NoFilm".localized
+        : "VersionPicker_NoEpisode".localized(resolver.episodeNoun)
     case .noAnswer:
       row.status = .missing
       row.detail = String(localized: "VersionPicker_NoAnswer")

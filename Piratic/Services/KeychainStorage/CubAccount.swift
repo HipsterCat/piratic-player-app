@@ -84,7 +84,8 @@ final class CubAccount: AccountSigningIn, NamedAccount {
       enum CodingKeys: String, CodingKey { case clientID = "client_id" }
     }
     guard let base = ShikimoriAccount.workerURL else { throw URLError(.badURL) }
-    let (data, response) = try await URLSession.shared.data(from: base.appending(path: "oauth/cub/client"))
+    let (data, response) = try await URLSession.shared.resolvedData(
+      for: URLRequest(url: base.appending(path: "oauth/cub/client")))
     guard let answer = try? JSONDecoder().decode(Answer.self, from: data) else {
       throw CubSession.Refusal(status: (response as? HTTPURLResponse)?.statusCode ?? 0)
     }

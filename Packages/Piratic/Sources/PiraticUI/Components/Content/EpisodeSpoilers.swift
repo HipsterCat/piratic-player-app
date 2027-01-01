@@ -95,6 +95,7 @@ public enum EpisodeSpoilers {
     seriesArtwork: String? = nil,
     seasonCount: Int? = nil,
     seriesTitle: String? = nil,
+    noun: EpisodeNoun = .episode,
     hideTitle: Bool,
     hideStill: Bool,
     fallbackTitle: String = "",
@@ -102,12 +103,12 @@ public enum EpisodeSpoilers {
   ) -> UpNextCopy {
     let shownName = hideTitle ? nil : EpisodeTitle.meaningful(name, number: number)
     let caption = EpisodeText(season: season, number: number, name: shownName,
-                              seasonCount: seasonCount)
+                              seasonCount: seasonCount, noun: noun)
       .text(for: .upNextTile, language: language)
     let imageURL = stillURL(episodeStill: episodeStill, seriesArtwork: seriesArtwork,
                             hideStill: hideStill)
     let reference = EpisodeText(season: season, number: number, name: shownName,
-                                seasonCount: seasonCount)
+                                seasonCount: seasonCount, noun: noun)
       .text(for: .continueWatchingCard, language: language)
     var parts = [reference]
     if let seriesTitle, !seriesTitle.isEmpty { parts.append(seriesTitle) }

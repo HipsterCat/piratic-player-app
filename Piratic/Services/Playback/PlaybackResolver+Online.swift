@@ -205,9 +205,9 @@ struct OnlinePlaybackSource: PlaybackSource {
     guard playsInThisBuild, let videos = resolver.onlineEpisodes?.videos(on: service), !videos.isEmpty else { return nil }
     let has = videos.contains { $0.season == season && $0.episode == episode }
     let extent = SourceExtent((seasons: Array(Set(videos.map(\.season))).sorted(),
-                               episodes: videos.filter { $0.season == season }.count))
+                               episodes: videos.filter { $0.season == season }.count), resolver.episodeNoun)
     return VersionSource(
-      id: id, name: name, detail: has ? nil : String(localized: "VersionPicker_NoEpisode"),
+      id: id, name: name, detail: has ? nil : "VersionPicker_NoEpisode".localized(resolver.episodeNoun),
       status: has ? .ready : .missing, extent: query.countsSeries ? extent.text : nil,
       resolve: resolver.press { await open(season: season, episode: episode, in: $0) })
   }

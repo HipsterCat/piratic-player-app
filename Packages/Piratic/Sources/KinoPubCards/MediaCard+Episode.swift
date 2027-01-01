@@ -39,10 +39,13 @@ public extension MediaCard {
     let progress = episode.watchProgress.resumeFraction
     let isWatched = episode.showsWatched
     let shownName = EpisodeSpoilers.hidesTitle(of: episode) ? "" : (title ?? episode.displayName ?? "")
+    let itemID = season?.mediaId ?? episode.mediaId
+    let noun = EpisodeNoun.of(itemID)
     let caption = Self.episodeCaption(name: shownName,
                                       number: episode.number,
+                                      noun: noun,
                                       episodeLabel: episodeLabel
-                                        ?? EpisodeText(season: nil, number: episode.number)
+                                        ?? EpisodeText(season: nil, number: episode.number, noun: noun)
                                           .listItem(),
                                       dateLabel: dateLabel,
                                       fallbackTitle: episode.fixedTitle)
@@ -53,7 +56,7 @@ public extension MediaCard {
               progress: progress,
               landscapeImageURL: still,
               overlayLabel: caption.meta,
-              itemID: season?.mediaId ?? episode.mediaId ?? episode.id,
+              itemID: itemID ?? episode.id,
               video: episode.number,
               season: season?.number ?? episode.seasonNumber,
               mediaID: episode.id,

@@ -102,7 +102,7 @@ extension PlaybackEpisodes {
   }
 
   /// The tab's name, the same for every series: «Серии» / «Episodes» (Sasha, 2026-10-21).
-  var seasonTitle: String { "Episodes".localized }
+  var seasonTitle: String { "Episodes".localized(.of(seriesID)) }
 
   /// The kino.pub season number of the season playing — what a TMDB schedule is asked by.
   var selectedSeasonNumber: Int? {
@@ -142,7 +142,7 @@ extension PlaybackEpisodes {
     let onKinoPub = Set(numbered.map(\.number))
     for announced in schedule where !onKinoPub.contains(announced.episodeNumber) {
       numbered.append((announced.episodeNumber,
-                       Self.announcedItem(announced, season: group.number, stills: stills)))
+                       Self.announcedItem(announced, season: group.number, noun: .of(seriesID), stills: stills)))
     }
     return numbered.sorted { $0.number < $1.number }.map(\.item)
   }
@@ -154,7 +154,7 @@ extension PlaybackEpisodes {
   /// date in the corner while it is ahead. The player's tab can't play one that has aired:
   /// no Play under focus, and no lock either (Sasha, 2026-12-26).
   @MainActor
-  private static func announcedItem(_ schedule: EpisodeSchedule, season: Int,
+  private static func announcedItem(_ schedule: EpisodeSchedule, season: Int, noun: EpisodeNoun,
                                     stills: StillSource?) -> TVUIKitMediaItem {
     let status: TVUIKitMediaItemStatus = MissingEpisodeAirState(airDate: schedule.airDate)
       .badgeText.map { .upcoming($0) } ?? .unavailable
@@ -163,7 +163,7 @@ extension PlaybackEpisodes {
       uniqueStill: schedule.still,
       kinopubStill: nil,
       backdrop: stills?.backdrop,
-      caption: [EpisodeText(season: nil, number: schedule.episodeNumber, name: schedule.name)
+      caption: [EpisodeText(season: nil, number: schedule.episodeNumber, name: schedule.name, noun: noun)
                   .text(for: .episodeTile),
                 schedule.isSeasonFinale ? "MediaItem_SeasonFinale".localized : nil]
         .compactMap { $0 }.joined(separator: " · "),
@@ -208,7 +208,7 @@ extension PlaybackEpisodes {
     let playable = !SeasonsRailView.clocksOut(episode, schedule)
     let isFinale = schedule?.isSeasonFinale == true
     var caption = EpisodeText(season: nil, number: episode.number,
-                              name: name.isEmpty ? nil : name)
+                              name: name.isEmpty ? nil : name, noun: .of(episode.mediaId))
       .text(for: .episodeTile)
     if isFinale {
       caption = "\(caption) · \("MediaItem_SeasonFinale".localized)"

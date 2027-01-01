@@ -51,7 +51,7 @@ public enum SearchAutocomplete {
     request.timeoutInterval = 6
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
-    let (data, response) = try await session.data(for: request)
+    let (data, response) = try await session.resolvedData(for: request)
     guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
     return try JSONDecoder().decode([SearchAutocompleteEntry].self, from: data)
   }

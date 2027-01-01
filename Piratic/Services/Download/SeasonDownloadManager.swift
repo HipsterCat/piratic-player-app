@@ -293,7 +293,7 @@ final class SeasonDownloadManager: ObservableObject {
     } else if group.finished.count == 1 {
       notifications.notifyFinished(title: first.notificationTitle, identifier: "\(first.id)")
     } else {
-      let count = UnwatchedEpisodesCountText(group.finished.count).formatted()
+      let count = UnwatchedEpisodesCountText(group.finished.count, noun: .of(first.id)).formatted()
       notifications.notifyFinished(title: "\(group.seriesTitle) — \(season), \(count)", identifier: group.id)
     }
   }
