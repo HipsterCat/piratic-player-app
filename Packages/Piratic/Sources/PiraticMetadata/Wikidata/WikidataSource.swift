@@ -191,7 +191,7 @@ public final class WikidataSource: MetadataSource, Sendable {
   private func addProgramme(identity: MediaIdentity, item: String?, to meta: inout TitleMetadata) async {
     guard identity.isSeries, let base = configuration?.proxyBaseURL,
           let url = Self.programmeURL(base: base, identity: identity, item: item, language: language) else { return }
-    let entry = await cache.deduped(key: "programme/\(identity.imdb ?? "-")/\(url.query ?? "")", ttl: Self.programmeTTL, serveStale: true) { [client] in
+    let entry = await cache.deduped(key: "programme/\(identity.imdb ?? "-")/\(MetadataCache.kinopubKey(identity.kinopubId))/\(item ?? "-")/\(identity.linkedTMDB ?? "-")/\(language)", ttl: Self.programmeTTL, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {

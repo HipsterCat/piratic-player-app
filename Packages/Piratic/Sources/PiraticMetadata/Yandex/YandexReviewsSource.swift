@@ -55,7 +55,8 @@ public final class YandexReviewsSource: MetadataSource, Sendable {
     components?.queryItems = items
     guard let url = components?.url else { return meta }
     let start = ContinuousClock().now
-    let entry = await cache.deduped(key: "yandex3/\(kinopoisk ?? 0)/\(imdb ?? "")/\(Self.queryDigest(url))", ttl: Self.ttl, serveStale: true) { [client] in
+    let own = kinopoisk == nil && imdb == nil ? MetadataCache.kinopubKey(identity.kinopubId) + "/" : ""
+    let entry = await cache.deduped(key: "yandex3/\(kinopoisk ?? 0)/\(imdb ?? "")/\(own)\(Self.queryDigest(url))", ttl: Self.ttl, serveStale: true) { [client] in
       do {
         return MetadataCache.Entry(payload: try await client.getData(url: url))
       } catch MetadataError.httpStatus(404) {
