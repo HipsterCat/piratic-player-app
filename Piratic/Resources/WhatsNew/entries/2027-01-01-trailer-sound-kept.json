@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Включённый звук трейлера не пропадает после выхода из полного экрана"],
+  "en": ["A trailer's sound stays on after leaving full screen"]
+}

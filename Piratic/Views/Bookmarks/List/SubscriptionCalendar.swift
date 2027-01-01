@@ -53,6 +53,8 @@ final class SubscriptionCalendar {
   func prepare(client: CatalogTitlesClient?) async {
     guard !didReadStored, let client else { return }
     didReadStored = true
+    // Watched from other sources before such plays were marked.
+    EpisodeMarkStore.shared.takeUp(ExternalTitleProgress.finished())
     let stored = await client.knownCalendar()
     if known.isEmpty { known = stored }
   }

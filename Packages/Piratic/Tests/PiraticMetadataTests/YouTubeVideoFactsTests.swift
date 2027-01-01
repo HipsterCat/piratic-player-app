@@ -51,6 +51,14 @@ final class YouTubeVideoFactsTests: XCTestCase {
     XCTAssertEqual(plays("unsaid"), true)
   }
 
+  func testAVerticalVideoIsKnownByItsShape() throws {
+    let json = #"{"configured":true,"videos":{"short":{"seconds":20,"vertical":true},"teaser":{"seconds":20,"vertical":false},"unsaid":{"seconds":20,"vertical":null},"old":{"seconds":20}}}"#
+    let answer = try XCTUnwrap(YouTubeVideoFactsStore.answer(from: Data(json.utf8)))
+    let videos = ["short", "teaser", "unsaid", "old"].map { video($0) }
+    let filled = YouTubeThumbnailProbe.applying(answer.verdicts, to: videos)
+    XCTAssertEqual(filled.map(\.isVertical), [true, false, false, false])
+  }
+
   func testWorkerWithoutTheKeyAnswersNothing() throws {
     let answer = try XCTUnwrap(YouTubeVideoFactsStore.answer(from: Data(#"{"configured":false,"videos":{},"reason":"no_key"}"#.utf8)))
     XCTAssertFalse(answer.configured)

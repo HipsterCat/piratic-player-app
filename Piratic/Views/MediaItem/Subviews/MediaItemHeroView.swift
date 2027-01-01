@@ -114,6 +114,8 @@ final class TrailerPreviewModel: ObservableObject {
   /// hero scrolling, Low Power Mode or heat no longer pause or drop what someone asked to
   /// watch.
   private var isFullScreen = false
+  /// The hero's sound as full screen took the trailer, put back on the way out.
+  private var wasMutedBeforeFullScreen = true
   /// The trailer ran out while full screen: the presentation keeps its last frame and
   /// its replay, and the artwork comes back once it closes.
   private var endedWhileFullScreen = false
@@ -594,9 +596,12 @@ final class TrailerPreviewModel: ObservableObject {
   /// Hands the preview over to the full-screen presentation and back. It is the same
   /// `AVPlayer` either way — that is the whole point of the gesture, the trailer keeps
   /// running rather than starting over — so all that changes is the sound and whether
-  /// it is worth keeping the screen awake for.
+  /// it is worth keeping the screen awake for. Full screen always opens with sound; back in
+  /// the hero a trailer that was heard there still is, unless it was muted in full screen
+  /// (Sasha, 2027-01-01).
   func setFullScreen(_ fullScreen: Bool) {
     guard isFullScreen != fullScreen else { return }
+    if fullScreen { wasMutedBeforeFullScreen = isMuted }
     isFullScreen = fullScreen
     isExpanded = fullScreen
 #if !os(macOS)
@@ -613,7 +618,8 @@ final class TrailerPreviewModel: ObservableObject {
       PlaybackAudioSession.prepareAmbientPreview()
 #endif
     } else {
-      setMuted(!fullScreen)
+      // The player's own flag: AVKit's controls mute it without this model.
+      setMuted(!fullScreen && (wasMutedBeforeFullScreen || player?.isMuted == true))
       applyPlayback()
     }
 #if !os(tvOS)
@@ -1039,7 +1045,7 @@ extension UIApplication {
 /// (`AVPlayerViewController` — its own transport, scrubbing, AirPlay, swipe-down and ✕ to
 /// close, and HDR / EDR output where the video has it) on the very `AVPlayer` the hero
 /// plays, so it carries on with sound from the frame it was on, and back in the hero,
-/// muted, from wherever it was left. The Apple TV app's banner does the same.
+/// heard or muted as it was there, from wherever it was left.
 enum TrailerFullScreenPresenter {
 
   @MainActor

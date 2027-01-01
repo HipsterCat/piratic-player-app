@@ -72,6 +72,29 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertEqual(home.currentURL, series)
   }
 
+  /// Sound turned on in the bar was off again after full screen (Sasha, 2027-01-01).
+  func testFullScreenGivesTheSoundBackAsItWas() throws {
+    let player = try XCTUnwrap(home.player)
+    // Never touched in the hero: heard in full screen only.
+    home.setFullScreen(true)
+    XCTAssertFalse(player.isMuted)
+    home.setFullScreen(false)
+    XCTAssertTrue(player.isMuted)
+    XCTAssertTrue(home.isMuted)
+    // Turned on in the hero: still on.
+    home.setMuted(false)
+    home.setFullScreen(true)
+    home.setFullScreen(false)
+    XCTAssertFalse(player.isMuted)
+    XCTAssertFalse(home.isMuted)
+    // Muted by the full-screen player's own control: stays muted.
+    home.setFullScreen(true)
+    player.isMuted = true
+    home.setFullScreen(false)
+    XCTAssertTrue(player.isMuted)
+    XCTAssertTrue(home.isMuted)
+  }
+
   /// The bar's speaker and expand stood over a plain still (Sasha, 2026-12-25): a trailer
   /// counts as showing only with a frame on screen.
   func testReadyWithoutAFrameIsNotShowing() throws {
@@ -184,6 +207,8 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertEqual(cards.map(\.isHLS), [true, true, false, false])
     XCTAssertEqual(Set(cards.map(\.key)).count, 4)
     XCTAssertEqual(MediaItemModel.railVideos([list[1]], of: list).first?.key, cards[1].key, "A key is the same on every ask")
+    let timed = MediaItemModel.railVideos(list, of: list, lengths: [list[3].url: 42])
+    XCTAssertEqual(timed.map(\.seconds), [nil, nil, nil, 42])
   }
 
   /// Two asks at once: the later one had ivi's clip in time, the earlier still waited for it.

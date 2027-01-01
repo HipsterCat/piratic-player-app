@@ -203,17 +203,14 @@ final class TrailerLetterboxDetector {
     ])
     output.suppressesPlayerRendering = false
     pendingOutput = output
-    Self.outputQueue.async { [weak self] in
-      newItem.add(output)
-      DispatchQueue.main.async { [weak self] in
-        // Another item came, or the player went, while it was being added.
-        guard let self, self.pendingOutput === output else {
-          Self.remove(output, from: newItem)
-          return
-        }
-        self.pendingOutput = nil
-        self.startReading(output)
+    Self.add(output, to: newItem) { [weak self] in
+      // Another item came, or the player went, while it was being added.
+      guard let self, self.pendingOutput === output else {
+        Self.remove(output, from: newItem)
+        return
       }
+      self.pendingOutput = nil
+      self.startReading(output)
     }
   }
 
@@ -223,6 +220,18 @@ final class TrailerLetterboxDetector {
   /// player drop its buffer when the quality changed, and 9 of 24 trailers never played
   /// (2026-12-28). One serial queue, so an output is never removed before it is added.
   private static let outputQueue = DispatchQueue(label: "piratic.trailer.output", qos: .userInitiated)
+
+  /// `added` is the only closure that knows the detector: nested ones each captured `self`,
+  /// and Swift 6.4 warned that their ownership differed.
+  private static func add(
+    _ output: AVPlayerItemVideoOutput, to item: AVPlayerItem,
+    added: @escaping @MainActor @Sendable () -> Void
+  ) {
+    outputQueue.async {
+      item.add(output)
+      DispatchQueue.main.async { added() }
+    }
+  }
 
   private static func remove(_ output: AVPlayerItemVideoOutput, from item: AVPlayerItem) {
     outputQueue.async { item.remove(output) }

@@ -2784,6 +2784,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.videoCandidates = videoCandidates
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
+    copy.videoVertical = videoVertical
     copy.videoTVOE = videoTVOE
     copy.videoStreams = videoStreams
     copy.videoStreamsAt = videoStreamsAt
@@ -3944,12 +3945,13 @@ final class MediaItemModel: PlaybackTitle {
       let quick = await TitleTrailerStreams.listed(others, besides: taken) {
         await TrailerStreamProbe.seconds(of: $0, patience: Self.quickStream)
       }
+      let quickLengths = await Self.lengths(of: quick)
       guard !Task.isCancelled, generation == self.metadataLoadGeneration else { return }
       // Too late for a page already drawn without videos: its rows stay where they are.
       guard !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
       if self.videoStreams.isEmpty { self.videoStreamsAt = self.videoAvailable.count }
       // A card that came late stays behind the YouTube ones on the next ask, too.
-      let cards = Self.railVideos(quick, of: others)
+      let cards = Self.railVideos(quick, of: others, lengths: quickLengths)
       let kept = cards.filter { card in self.videoLateStreams.contains { $0.key == card.key } }
       self.videoStreams = cards.filter { !kept.contains($0) }
       self.videoLateStreams = self.videoLateStreams.map { old in kept.first { $0.key == old.key } ?? old }
@@ -3959,16 +3961,15 @@ final class MediaItemModel: PlaybackTitle {
       self.publishTitlePageVideos()
       self.probeTitlePageVideosIfNeeded(generation: generation)
       guard !slow.isEmpty else { return }
-      var shown = taken
-      for trailer in quick {
-        guard let seconds = await TrailerStreamProbe.seconds(of: trailer.url) else { continue }
-        shown.append(TitleTrailerStreams.Clip(source: trailer.source, seconds: seconds))
+      let shown = taken + quick.compactMap { trailer in
+        quickLengths[trailer.url].map { TitleTrailerStreams.Clip(source: trailer.source, seconds: $0) }
       }
       let late = await TitleTrailerStreams.listed(slow, besides: shown)
+      let lateLengths = await Self.lengths(of: late)
       guard !Task.isCancelled, generation == self.metadataLoadGeneration,
             !(self.videoStreamsSettled && self.videosPlace == .absent) else { return }
       if self.videoLateStreams.isEmpty { self.videoLateAt = self.videoAvailable.count }
-      self.videoLateStreams = Self.lateVideos(kept + Self.railVideos(late, of: others), besides: self.videoStreams)
+      self.videoLateStreams = Self.lateVideos(kept + Self.railVideos(late, of: others, lengths: lateLengths), besides: self.videoStreams)
       self.videoStreamsKnown = true
       self.videoStreamsSettled = true
       self.publishTitlePageVideos()
@@ -4004,7 +4005,9 @@ final class MediaItemModel: PlaybackTitle {
 
   /// Rail cards for `trailers`: a file number is no name, and one service's namesakes are
   /// counted («Трейлер», «Трейлер 2»). `all`: the title's whole list, for keys that stay.
-  static func railVideos(_ trailers: [HeroTrailerRef], of all: [HeroTrailerRef]) -> [TrailerRef] {
+  /// `lengths`: how long each runs, for the time chip on its still.
+  static func railVideos(_ trailers: [HeroTrailerRef], of all: [HeroTrailerRef],
+                         lengths: [URL: Double] = [:]) -> [TrailerRef] {
     var seen: [String: Int] = [:]
     return trailers.map { trailer in
       let given = trailer.name?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -4016,8 +4019,16 @@ final class MediaItemModel: PlaybackTitle {
       return TrailerRef(site: TitleImageSource.name(trailer.source), key: "\(trailer.source)-\(index)",
                         type: "Trailer", official: true, language: trailer.language,
                         name: count > 1 ? "\(name) \(count)" : name,
-                        streamURL: trailer.url, stillURL: trailer.stillURL, isHLS: trailer.isHLS)
+                        streamURL: trailer.url, stillURL: trailer.stillURL, isHLS: trailer.isHLS,
+                        seconds: lengths[trailer.url])
     }
+  }
+
+  /// What `TitleTrailerStreams.listed` has just measured: answered from the probe's memory.
+  private static func lengths(of trailers: [HeroTrailerRef]) async -> [URL: Double] {
+    var lengths: [URL: Double] = [:]
+    for trailer in trailers { lengths[trailer.url] = await TrailerStreamProbe.seconds(of: trailer.url) }
+    return lengths
   }
 
   /// The slow servers' cards without the ones already up. The page asks again as its metadata
@@ -4049,6 +4060,15 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidates = ordered
     videoChecked = 0
     videoAvailable = []
+    videoVertical = []
+    // Asked now, while the services' trailers are waited for: by the time the cards go up the
+    // worker has said which are vertical. The rail's own ask joins this one.
+    let keys = ordered.filter(\.isYouTube).map(\.key)
+    guard !keys.isEmpty else { return }
+    let first = Array(keys.prefix(videoWanted))
+    Task {
+      _ = await YouTubeVideoFactsStore.shared.verdicts(for: first, alongside: keys)
+    }
   }
 
   private func restoreVideos(from copy: TitlePageCopy) {
@@ -4057,6 +4077,7 @@ final class MediaItemModel: PlaybackTitle {
     videoCandidates = copy.videoCandidates
     videoChecked = copy.videoChecked
     videoAvailable = copy.videoAvailable
+    videoVertical = copy.videoVertical
     videoTVOE = copy.videoTVOE
     videoStreams = copy.videoStreams
     videoStreamsAt = copy.videoStreamsAt
@@ -4189,6 +4210,8 @@ final class MediaItemModel: PlaybackTitle {
   private var videoChecked = 0
   @ObservationIgnored
   private var videoAvailable: [TrailerRef] = []
+  /// Checked and vertical (Shorts): not in the rail, last on the page with every video.
+  private var videoVertical: [TrailerRef] = []
   @ObservationIgnored
   private var videoTVOE: [TrailerRef] = []
   /// ivi's, START's, Kinopoisk's, Film.ru's… (`otherTrailers`), and how many YouTube cards
@@ -4213,9 +4236,18 @@ final class MediaItemModel: PlaybackTitle {
     get { playback.titlePageVideosTotal }
     set { playback.titlePageVideosTotal = newValue }
   }
-  /// The ones not checked yet, for the videos page, which checks them itself.
+  /// The ones not checked yet, for the videos page, which checks them itself, and the
+  /// vertical ones the rail leaves out.
   var titlePageVideosPending: [TrailerRef] {
-    videoCandidates.dropFirst(videoChecked).filter { !titlePageVideos.contains($0) }
+    videoVertical + videoCandidates.dropFirst(videoChecked).filter { !titlePageVideos.contains($0) }
+  }
+
+  /// The checked videos that turned out vertical leave the rail's.
+  private func setVerticalVideosAside() {
+    let vertical = videoAvailable.filter(\.isVertical)
+    guard !vertical.isEmpty else { return }
+    videoAvailable.removeAll(where: \.isVertical)
+    videoVertical += vertical
   }
 
   private var videosReady: Int { videoTVOE.count + videoStreams.count + videoLateStreams.count + videoAvailable.count }
@@ -4237,6 +4269,7 @@ final class MediaItemModel: PlaybackTitle {
             !Task.isCancelled else { return }
       self.videoChecked += batch.count
       self.videoAvailable += available
+      self.setVerticalVideosAside()
       self.videoProbe = nil
       self.publishTitlePageVideos()
       self.probeTitlePageVideosIfNeeded(generation: generation)
@@ -4260,7 +4293,10 @@ final class MediaItemModel: PlaybackTitle {
       self.videoAvailable = self.videoAvailable.compactMap { video in
         asked.contains(video.key) ? byKey[video.key] : video
       }
+      self.setVerticalVideosAside()
       self.publishTitlePageVideos()
+      // A vertical one left its place to the next video.
+      self.probeTitlePageVideosIfNeeded(generation: generation)
     }
   }
 
@@ -4269,7 +4305,7 @@ final class MediaItemModel: PlaybackTitle {
     available.insert(contentsOf: videoLateStreams, at: min(videoLateAt, available.count))
     available.insert(contentsOf: videoStreams, at: min(videoStreamsAt, available.count))
     available.insert(contentsOf: videoTVOE, at: 0)
-    let total = available.count + videoCandidates.count - videoChecked
+    let total = available.count + videoVertical.count + videoCandidates.count - videoChecked
     if titlePageVideosTotal != total { titlePageVideosTotal = total }
     defer { updateVideosPlace() }
     let shown = TrailerRef.shownWhileChecking(titlePageVideos, checked: available, needsCheck: videosNeedCheck)
@@ -6563,6 +6599,7 @@ struct TitlePageCopy {
   var videoCandidates: [TrailerRef] = []
   var videoChecked = 0
   var videoAvailable: [TrailerRef] = []
+  var videoVertical: [TrailerRef] = []
   var videoTVOE: [TrailerRef] = []
   var videoStreams: [TrailerRef] = []
   var videoStreamsAt = 0

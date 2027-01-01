@@ -21,6 +21,7 @@
 import Foundation
 import KinoPubBackend
 import OSLog
+import PiraticKit
 import PiraticMetadata
 import PiraticUI
 
@@ -117,8 +118,10 @@ final class KinoPubKeptLibrary {
   private var accountEpoch = 0
 
   init(defaults: UserDefaults = .standard, fileURL: URL? = KinoPubKeptLibrary.defaultFileURL,
-       launchedAt: Date = Date()) {
+       launchedAt: Date = Date(), isHeld: Bool = BackgroundCopy.isOn) {
     self.defaults = defaults
+    // A test copy is always signed out: what the viewer's account left is not its to hand over.
+    let fileURL = isHeld ? nil : fileURL
     self.fileURL = fileURL
     self.launchedAt = launchedAt
     snapshot = fileURL.flatMap { try? Data(contentsOf: $0) }

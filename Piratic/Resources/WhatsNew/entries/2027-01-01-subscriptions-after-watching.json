@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Просмотренная серия сразу уходит из счётчика «Подписок»"],
+  "en": ["A watched episode leaves the Subscriptions count right away"]
+}
