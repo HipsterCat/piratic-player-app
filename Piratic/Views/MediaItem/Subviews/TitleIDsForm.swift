@@ -590,7 +590,10 @@ final class TitleIDsModel {
   /// Preview / fixture: ids already in hand.
   init(target: TitleImagePickerTarget, ids: WorkerTitleIDs, candidates: [TitleIDCandidate]? = nil) {
     self.target = target
-    images = TitleImageRoute(baseURL: nil)
+    // The fixture reads the worker's public table, so a pasted link is checked as in the app;
+    // without a token nothing is saved.
+    images = TitleImageRoute(baseURL: UserDefaults.standard.bool(forKey: "PIRATICImagePickerFixture")
+      ? BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) : nil)
     knownIDs = [:]
     knownKind = nil
     findCandidates = nil
@@ -796,7 +799,7 @@ final class TitleIDsModel {
         return false
       }
       parsed = ("wikidata", item)
-    } else if parsed == nil, catalog.problem(text) != .notALink {
+    } else if parsed == nil, catalog.problem(text) != .notALink || catalog.services.isEmpty {
       // A service the worker learned since the table was read (it is kept for a day).
       await catalog.refresh(baseURL: images.baseURL, force: true)
       guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }

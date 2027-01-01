@@ -5920,13 +5920,13 @@ struct MediaItemInfoColumns: View {
     if let announced = announcedReleaseDate, kinoEpisodes == 0 {
       sections.append(InfoSection(id: "expected", caption: "MediaItem_ExpectedRelease",
                                   values: [InfoValue(id: "expected", title: Self.longDate(announced))]))
+    } else if meta.firstAirDate == nil, let years = meta.programme?.years {
+      // In place of Кинопаб's bare year, which may be one broadcast's («Музыкальный ринг», 1989).
+      sections.append(InfoSection(id: "years-aired", caption: "MediaItem_YearsAired",
+                                  values: [InfoValue(id: "years-aired", title: years)]))
     } else if let release = seriesReleaseText {
       sections.append(InfoSection(id: "release", caption: "MediaItem_Release",
                                   values: [InfoValue(id: "release", title: release)]))
-    }
-    if meta.firstAirDate == nil, let years = meta.programme?.years {
-      sections.append(InfoSection(id: "years-aired", caption: "MediaItem_YearsAired",
-                                  values: [InfoValue(id: "years-aired", title: years)]))
     }
 
     if let upcoming = upcomingEpisodeSection {
