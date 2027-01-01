@@ -1,0 +1,10 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": [
+    "Оценки появились у фильмов, которые есть на Кинопоиске, но не на IMDb и TMDB"
+  ],
+  "en": [
+    "Ratings now appear for films that are on Kinopoisk but not on IMDb or TMDB"
+  ]
+}

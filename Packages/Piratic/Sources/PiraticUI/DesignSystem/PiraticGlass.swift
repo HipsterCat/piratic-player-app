@@ -25,11 +25,14 @@ public extension View {
   /// Liquid Glass over static content: chrome, chips, floating panels.
   func piraticGlass(in shape: some Shape,
                  tint: Color? = nil,
-                 interactive: Bool = false) -> some View {
+                 interactive: Bool = false,
+                 file: StaticString = #fileID,
+                 line: UInt = #line) -> some View {
     modifier(PiraticGlassModifier(shape: shape,
                               tint: tint,
                               interactive: interactive,
                               overVideo: false))
+      .tracesGlass(tint == nil ? "" : "tinted", file: file, line: line)
   }
 
   /// Siri's panel of macOS 27: glass near black at the top and clearing downwards. Siri's own

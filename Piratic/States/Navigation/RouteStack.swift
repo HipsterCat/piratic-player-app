@@ -12,7 +12,9 @@
 //  broken at the navigation layer (.claude/skills/tvos-surface/SKILL.md).
 //
 
+import OSLog
 import SwiftUI
+import PiraticLogging
 import PiraticUI
 
 /// A tab's whole navigation surface: the stack, the path it is bound to, the shared
@@ -116,6 +118,7 @@ extension View {
         // Nor with its section's side margins: a page that bleeds measures its own
         // (`PageMargins`).
         .environment(\.pageMargins, nil)
+        .logsPage(route)
 #if os(macOS)
         // The Mac sidebar window's Back / Forward walk one history for the whole window
         // (`MacNavigationHistory`); the stack's own back button would be a second Back
@@ -131,6 +134,23 @@ extension View {
 #if os(tvOS)
     // tvOS's own scale in/out instead of the stack's crossfade (`TVNavigationZoom`).
     .modifier(TVRootZoom(isOn: zoomsRoot))
+#endif
+  }
+}
+
+extension View {
+  /// Debug: «Page on screen: …» in the log (category `viewCycle`) when a pushed page appears.
+  /// SwiftUI's navigation faults («Only root-level navigation destinations…», «Update
+  /// Navigation…») name neither the page nor the window; the line beside them does. The
+  /// route's case alone, without the title in it.
+  func logsPage(_ route: some Hashable) -> some View {
+#if DEBUG
+    onAppear {
+      let name = Mirror(reflecting: route).children.first?.label ?? "\(route)"
+      Logger.viewCycle.debug("Page on screen: \(type(of: route), privacy: .public).\(name, privacy: .public)")
+    }
+#else
+    self
 #endif
   }
 }

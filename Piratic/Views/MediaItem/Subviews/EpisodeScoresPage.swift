@@ -43,7 +43,8 @@ struct EpisodeScoresPage: View {
           }
           BlockCard {
             VStack(alignment: .leading, spacing: 12) {
-              Text(board.seasons.count > 1 ? "EpisodeScores_ByEpisode" : "Episodes").font(ScoreSummaryMetrics.titleFont)
+              Text(verbatim: (board.seasons.count > 1 ? "EpisodeScores_ByEpisode" : "Episodes").localized(model.payload.noun))
+                .font(ScoreSummaryMetrics.titleFont)
               EpisodeScoresGrid(board: board, model: model)
             }
           }
@@ -61,7 +62,7 @@ struct EpisodeScoresPage: View {
       }
     }
     .task { await model.load(from: appContext.metadataService) }
-    .platformNavigationTitle("EpisodeScores_Title")
+    .platformNavigationTitle(LocalizedStringKey(model.payload.noun.key("EpisodeScores_Title")))
     .background(Color.Piratic.background.ignoresSafeArea())
   }
 
@@ -70,12 +71,12 @@ struct EpisodeScoresPage: View {
   @ViewBuilder
   private func highlights(_ board: EpisodeScoreBoard) -> some View {
     if let highest = board.highest, let cell = board.cell(highest) {
-      EpisodeHighlightCard(badge: .highestRated, title: "EpisodeScores_BestEpisode",
+      EpisodeHighlightCard(badge: .highestRated, title: LocalizedStringKey(model.payload.noun.key("EpisodeScores_BestEpisode")),
                            cell: cell, model: model)
         .columnFlow(.leading)
     }
     if let lowest = board.lowest, let cell = board.cell(lowest) {
-      EpisodeHighlightCard(badge: .lowestRated, title: "EpisodeScores_WorstEpisode",
+      EpisodeHighlightCard(badge: .lowestRated, title: LocalizedStringKey(model.payload.noun.key("EpisodeScores_WorstEpisode")),
                            cell: cell, model: model)
         .columnFlow(.trailing)
     }
@@ -108,9 +109,10 @@ private struct EpisodeScoresChartCard: View {
     BlockCard {
       VStack(alignment: .leading, spacing: 14) {
         header
-        EpisodeScoresChart(board: board, selected: $selected)
+        EpisodeScoresChart(board: board, noun: model.payload.noun, selected: $selected)
           .frame(height: min(height, 340))
-        Text(board.seasons.count > 1 ? "EpisodeScores_AxisSeasons" : "EpisodeScores_AxisEpisodes")
+        Text(verbatim: board.seasons.count > 1 ? "EpisodeScores_AxisSeasons".localized
+          : "EpisodeScores_AxisEpisodes".localized(model.payload.noun))
           .font(.caption)
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity)
@@ -137,7 +139,7 @@ private struct EpisodeScoresChartCard: View {
     let name = cell.flatMap { model.name($0.position) }
     let reference = cell.map { model.reference($0.position) }
     let title = name ?? reference ?? "EpisodeScores_Average".localized
-    let detail = [cell == nil ? EpisodesLeftText(board.cells.count)?.formatted() : name == nil ? nil : reference, votes]
+    let detail = [cell == nil ? EpisodesLeftText(board.cells.count, noun: model.payload.noun)?.formatted() : name == nil ? nil : reference, votes]
       .compactMap { $0 }.joined(separator: " · ")
     let layout = typeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -276,7 +278,7 @@ private struct SeasonHighlightCard: View {
       Text(verbatim: model.payload.seasonName(season.number))
         .font(.headline)
         .lineLimit(2)
-      if let count = EpisodesLeftText(season.cells.count)?.formatted() {
+      if let count = EpisodesLeftText(season.cells.count, noun: model.payload.noun)?.formatted() {
         Text(verbatim: count)
           .font(.subheadline)
           .foregroundStyle(.secondary)
@@ -306,20 +308,20 @@ struct EpisodeScoresCard: View {
               width: isInRail ? ScoreSummaryMetrics.cardWidth : nil, fillsHeight: isInRail) {
       VStack(alignment: .leading, spacing: 10) {
         VStack(alignment: .leading, spacing: 2) {
-          Text("EpisodeScores_Title")
+          Text(verbatim: "EpisodeScores_Title".localized(payload.noun))
             .font(ScoreSummaryMetrics.titleFont)
             .foregroundStyle(Color.primary)
           scoreLayout {
             EpisodeScoreLabel(board.average.value)
               .fontWeight(.semibold)
               .foregroundStyle(Color.primary)
-            Text(verbatim: EpisodesLeftText(board.cells.count)?.formatted() ?? "")
+            Text(verbatim: EpisodesLeftText(board.cells.count, noun: payload.noun)?.formatted() ?? "")
               .foregroundStyle(Color.secondary)
           }
           .font(TypeScale.detailBody)
         }
         .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-        EpisodeScoresChart(board: board, isPlain: true, selected: .constant(nil))
+        EpisodeScoresChart(board: board, noun: payload.noun, isPlain: true, selected: .constant(nil))
           .frame(minHeight: 72, maxHeight: isInRail ? .infinity : 96)
       }
     }

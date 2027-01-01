@@ -24,7 +24,8 @@ public final class TMDBSource: MetadataSource, Sendable {
   private let cache: MetadataCache
 
   private static let idTTL: TimeInterval = 60 * 60 * 24 * 365 * 50 // ~forever
-  private static let detailsTTL: TimeInterval = 60 * 60 * 24 * 30
+  /// When to ask again about a settled title; its copy is shown meanwhile.
+  private static let detailsTTL: TimeInterval = 60 * 60 * 24
   private static let seasonTTL: TimeInterval = 60 * 60 * 12
   /// A season that aired lately and is still being filled in on TMDB (no stills, no
   /// synopsis, «Episode 1» names): asked again after this, not after half a day (Sasha
@@ -68,7 +69,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     if let original = details.originalLanguage?.lowercased(), !original.isEmpty,
        !videoLanguages.contains(original) {
       let (extra, videosDebug) = await fetchVideos(id: resolved.tmdbId, type: resolved.type,
-                                                   language: original)
+                                                   language: original, isFresh: Self.isFresh(details))
       meta.trailers += extra.compactMap(Self.trailer(from:))
       meta.debugLog.append(videosDebug)
     }
@@ -210,15 +211,15 @@ public final class TMDBSource: MetadataSource, Sendable {
     let path = "/3/\(type.rawValue)/\(id)"
     // A title still airing or just out gains cast photos, episodes and art by the day: a
     // month-old copy showed initials for actors TMDB has faces for (Sasha, 2026-11-30, Luke
-    // J. Morgan). Those are asked again after a day; settled titles keep the month.
-    var ttl = Self.detailsTTL
-    let peek = await cache.entry(for: key, ttl: Self.detailsTTL)
-    if let peek, !peek.isNegative,
-       let cached = try? client.decode(TMDBTitleDetails.self, from: peek.payload),
-       Self.isFresh(cached) {
-      ttl = Self.freshDetailsTTL
-    }
-    let fetched = await cache.deduped(key: key, ttl: ttl) { [self] in
+    // J. Morgan), and videos just added to TMDB stayed away for a day (Sasha, 2027-01-02,
+    // «Хирург»). Those are asked again on an opening a quarter of an hour later, and waited
+    // for briefly; a settled title shows its copy at once and is asked again behind it.
+    let held = await cache.entry(for: key, ttl: .infinity)
+    let isFresh = held.flatMap { $0.isNegative ? nil : try? client.decode(TMDBTitleDetails.self, from: $0.payload) }
+      .map { Self.isFresh($0) } ?? false
+    let entry = await cache.deduped(key: key, ttl: isFresh ? Self.freshDetailsTTL : Self.detailsTTL,
+                                    serveStale: true,
+                                    staleBudget: isFresh ? Self.freshDetailsBudget : nil) { [self] in
       do {
         let append: String
         switch type {
@@ -231,11 +232,11 @@ public final class TMDBSource: MetadataSource, Sendable {
         let url = try makeURL(path: path, query: [
           URLQueryItem(name: "language", value: configuration.language),
           URLQueryItem(name: "append_to_response", value: append),
-          URLQueryItem(name: "include_image_language", value: "ru,en,null"),
+          URLQueryItem(name: "include_image_language", value: currentList("ru,en,null")),
           // Without it TMDB lists only the videos in `language`.
-          URLQueryItem(name: "include_video_language", value: videoLanguages.joined(separator: ",")),
+          URLQueryItem(name: "include_video_language", value: currentList(videoLanguages.joined(separator: ","))),
         ])
-        let data = try await fetch(url)
+        let data = try await fetch(url, bypassURLCache: true)
         // Validate before caching.
         _ = try client.decode(TMDBTitleDetails.self, from: data)
         return MetadataCache.Entry(payload: data)
@@ -243,8 +244,6 @@ public final class TMDBSource: MetadataSource, Sendable {
         return nil
       }
     }
-    // Offline or failing: the copy we had still beats nothing.
-    let entry = fetched ?? peek
     let debugURL = (try? makeURL(path: path, query: [])).map(\.absoluteString) ?? path
     guard let entry else {
       return (nil, SourceDebugEntry(source: .tmdb, endpoint: "details", url: debugURL, proxied: isConfigured,
@@ -257,6 +256,21 @@ public final class TMDBSource: MetadataSource, Sendable {
     return (try? client.decode(TMDBTitleDetails.self, from: entry.payload), debug)
   }
 
+  /// TMDB keeps a list per exact address for hours, so a video added to it stays away. One
+  /// more language code that changes by the minute asks for the current list. The worker adds
+  /// it itself (its `tmdbdetails.js`); this is for the viewer's own key.
+  private func currentList(_ codes: String) -> String {
+    guard directKey != nil else { return codes }
+    return Self.currentList(codes)
+  }
+
+  static func currentList(_ codes: String, now: Date = Date()) -> String {
+    let minute = Int(now.timeIntervalSince1970 / 60)
+    let letters = Array("abcdefghijklmnopqrstuvwxyz")
+    // `qaa`…`qtz` are codes for private use: no real language is asked for.
+    return "\(codes),q\(letters[minute / 26 % 20])\(letters[minute % 26])"
+  }
+
   /// The app's language and English: what every title's videos are asked in.
   private var videoLanguages: [String] {
     let app = configuration.language.split(separator: "-").first.map { String($0).lowercased() } ?? "ru"
@@ -265,14 +279,17 @@ public final class TMDBSource: MetadataSource, Sendable {
 
   /// One language's videos of a title (`/videos`), for the original language the details
   /// were not asked in.
-  private func fetchVideos(id: Int, type: TMDBMediaType, language: String) async -> ([TMDBVideo], SourceDebugEntry) {
+  private func fetchVideos(id: Int, type: TMDBMediaType, language: String,
+                           isFresh: Bool) async -> ([TMDBVideo], SourceDebugEntry) {
     let key = "tmdb/videos/\(type.rawValue)/\(id)/\(language)"
     let path = "/3/\(type.rawValue)/\(id)/videos"
     let query = [URLQueryItem(name: "language", value: language),
-                 URLQueryItem(name: "include_video_language", value: language)]
-    let entry = await cache.deduped(key: key, ttl: Self.detailsTTL) { [self] in
+                 URLQueryItem(name: "include_video_language", value: currentList(language))]
+    let entry = await cache.deduped(key: key, ttl: isFresh ? Self.freshDetailsTTL : Self.detailsTTL,
+                                    serveStale: true,
+                                    staleBudget: isFresh ? Self.freshDetailsBudget : nil) { [self] in
       do {
-        let data = try await fetch(try makeURL(path: path, query: query))
+        let data = try await fetch(try makeURL(path: path, query: query), bypassURLCache: true)
         _ = try client.decode(TMDBVideos.self, from: data)
         return MetadataCache.Entry(payload: data)
       } catch {
@@ -407,15 +424,21 @@ public final class TMDBSource: MetadataSource, Sendable {
                                videoLanguages: [String]) async -> TMDBSeasonFull? {
     // `videos-…`: answers cached before the season's videos were asked for have none.
     let key = "tmdb/season-full/videos-\(videoLanguages.joined(separator: "-"))/\(tmdbId)/\(season)/\(language)"
-    let entry = await cache.deduped(key: key, ttl: Self.seasonTTL) { [self] in
+    let held = await cache.entry(for: key, ttl: .infinity)
+    // A new season gains its videos and text by the hour, as a new title does.
+    let isFresh = held.flatMap { try? client.decode(TMDBSeasonFull.self, from: $0.payload) }
+      .map { Self.isFresh(date: Self.parseDate($0.airDate)) } ?? false
+    let entry = await cache.deduped(key: key, ttl: isFresh ? Self.freshDetailsTTL : Self.seasonTTL,
+                                    serveStale: true,
+                                    staleBudget: isFresh ? Self.freshDetailsBudget : nil) { [self] in
       do {
         let url = try makeURL(path: "/3/tv/\(tmdbId)/season/\(season)", query: [
           URLQueryItem(name: "language", value: language),
           URLQueryItem(name: "append_to_response", value: "aggregate_credits,videos"),
           // Without it TMDB lists only the videos in `language`.
-          URLQueryItem(name: "include_video_language", value: videoLanguages.joined(separator: ",")),
+          URLQueryItem(name: "include_video_language", value: currentList(videoLanguages.joined(separator: ","))),
         ])
-        let data = try await fetch(url)
+        let data = try await fetch(url, bypassURLCache: true)
         _ = try client.decode(TMDBSeasonFull.self, from: data)
         return MetadataCache.Entry(payload: data)
       } catch {
@@ -645,7 +668,7 @@ public final class TMDBSource: MetadataSource, Sendable {
   private func fetchPerson(id: Int, language: String) async throws -> TMDBPersonDetails {
     // `person-credits-v2:` — combined_credits + images (portraits) on one request.
     let key = "tmdb/person-credits-v2/\(id)/\(language)"
-    let entry = await cache.deduped(key: key, ttl: Self.detailsTTL) { [self] in
+    let entry = await cache.deduped(key: key, ttl: Self.detailsTTL, serveStale: true) { [self] in
       do {
         let url = try makeURL(path: "/3/person/\(id)", query: [
           URLQueryItem(name: "language", value: language),
@@ -693,6 +716,7 @@ public final class TMDBSource: MetadataSource, Sendable {
     )
     meta.latinName = english?.name.flatMap { $0.isLatinScript ? $0 : nil }
     meta.roleCounts = Self.roleCounts(details.combinedCredits ?? english?.combinedCredits)
+    meta.isVoiceActor = TitleCharacter.isVoiceActor(credits)
     let profiles = (details.images ?? english?.images)?.profiles ?? []
     meta.photos = profiles.compactMap { entry -> StillImage? in
       guard let url = imageURL(path: entry.filePath, size: .posterW780) else { return nil }
@@ -955,8 +979,25 @@ public final class TMDBSource: MetadataSource, Sendable {
     meta.firstAirDate = Self.parseDate(details.firstAirDate)
     meta.lastAirDate = Self.parseDate(details.lastAirDate)
     meta.releaseDate = Self.parseDate(details.releaseDate)
+    meta.releases = Self.releases(in: details.releaseDates)
 
     return meta
+  }
+
+  /// Every dated release TMDB lists, by day; one it repeats word for word is one.
+  static func releases(in dates: TMDBReleaseDates?) -> [TitleRelease] {
+    var seen = Set<TitleRelease>()
+    return (dates?.results ?? []).flatMap { country -> [TitleRelease] in
+      guard let code = country.iso31661, !code.isEmpty else { return [] }
+      return (country.releaseDates ?? []).compactMap { entry in
+        guard let kind = entry.type.flatMap(TitleRelease.Kind.init(rawValue:)),
+              let date = parseDate(entry.releaseDate) else { return nil }
+        let note = entry.note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return TitleRelease(country: code, kind: kind, date: date, note: note?.isEmpty == false ? note : nil)
+      }
+    }
+    .filter { seen.insert($0).inserted }
+    .sorted { ($0.date, $0.country) < ($1.date, $1.country) }
   }
 
   private func mapCast(_ credit: TMDBCredit) -> CastMember? {
@@ -1100,12 +1141,19 @@ public final class TMDBSource: MetadataSource, Sendable {
     return f
   }()
 
-  /// A day for titles whose newest date is within half a year or still ahead.
-  private static let freshDetailsTTL: TimeInterval = 60 * 60 * 24
+  /// For titles whose newest date is within half a year or still ahead: as long as the
+  /// worker keeps them.
+  private static let freshDetailsTTL: TimeInterval = 60 * 15
+  /// How long a new title's page waits for TMDB before it shows the copy it has.
+  private static let freshDetailsBudget: Duration = .seconds(2)
 
   static func isFresh(_ details: TMDBTitleDetails, now: Date = Date()) -> Bool {
     let newest = [details.lastAirDate, details.releaseDate, details.firstAirDate]
       .compactMap(parseDate).max()
+    return isFresh(date: newest, now: now)
+  }
+
+  private static func isFresh(date newest: Date?, now: Date = Date()) -> Bool {
     guard let newest else { return true }
     return now.timeIntervalSince(newest) < 60 * 60 * 24 * 183
   }

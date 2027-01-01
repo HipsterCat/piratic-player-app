@@ -52,6 +52,16 @@ final class SettingsHistory {
   var canGoBack: Bool { !backStack.isEmpty }
   var canGoForward: Bool { !forwardStack.isEmpty }
 
+  /// What the detail `NavigationStack` is bound to, by key path (`$history.path`). A
+  /// `Binding(get:set:)` is a new one on every pass of the window's body, and SwiftUI took
+  /// each for a changed path: «Update NavigationAuthority bound path tried to update multiple
+  /// times per frame» when the window came back at launch, and a link to a page of another
+  /// pane landed on that pane's root (2027-01-01).
+  var path: [SettingsDetailRoute] {
+    get { current.path }
+    set { stackDidChange(to: newValue) }
+  }
+
   func visit(_ location: SettingsLocation) {
     guard location != current else { return }
     backStack.append(current)

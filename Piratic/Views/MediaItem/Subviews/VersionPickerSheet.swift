@@ -181,6 +181,20 @@ struct VersionSource: Identifiable {
     return sources.filter { seen.insert($0.id).inserted }
   }
 
+  /// The row of the source remembered for the title: of two servers of one service, the one it
+  /// was played from, else the first that has it.
+  @MainActor
+  static func remembered(_ id: String?, titleID: Int, in sources: [VersionSource]) -> VersionSource? {
+    let own = sources.filter { $0.id == id || ServerSourceID.service(of: $0.id) == id }
+    return own.first { ServerSourceID.isRemembered($0.id, as: id, titleID: titleID) && $0.status != .missing }
+      ?? own.first { $0.status != .missing } ?? own.first
+  }
+
+  /// What a server's card says until its file is known: «Проверяю…», «Не отвечает».
+  static func note(of id: String, in sources: [VersionSource]) -> String? {
+    sources.first { $0.id == id && $0.status != .ready }?.detail
+  }
+
   /// **«Где смотреть»'s sources that play here**, the page's cards and the popup's rows alike:
   /// each that has it, under its own name, besides the ones `listed` by a card or row of their
   /// own (VK Видео and Rutube always have one).
@@ -1172,7 +1186,7 @@ struct VersionSourceList: View {
       } label: {
         SourceListRow(mark: mark(of: source),
                       name: source.name, extent: source.extent, facts: source.facts,
-                      detail: source.detail, status: status, isLast: source.id == lastSource && status != .missing,
+                      detail: source.detail, status: status, isLast: ServerSourceID.isRemembered(source.id, as: lastSource, titleID: titleID) && status != .missing,
                       opensOutside: source.opensOutside,
                       isLoading: loader.loadingID == source.id, failure: loader.failure(of: source.id))
       }
@@ -1204,7 +1218,7 @@ struct VersionSourceList: View {
           SourceListRow(mark: AnyView(WatchProviderLogo(provider: source.watchProvider(),
                                                         size: SourceListRow.markSize)),
                         name: file.title(in: source), extent: source.extent, facts: file.facts, detail: nil, status: .ready,
-                        isLast: source.id == lastSource && file.id == picked,
+                        isLast: ServerSourceID.isRemembered(source.id, as: lastSource, titleID: titleID) && file.id == picked,
                         isLoading: loader.loadingID == rowID, failure: loader.failure(of: rowID))
         }
         .buttonStyle(.plain)

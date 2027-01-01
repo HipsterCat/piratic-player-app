@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Под названиями «Загружено», «Закладки» и «Недосмотрено» видно, сколько там всего"],
+  "en": ["Downloaded, Bookmarks and Unfinished now show how much they hold under the title"]
+}

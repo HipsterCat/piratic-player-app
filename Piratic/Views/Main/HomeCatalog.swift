@@ -1147,6 +1147,7 @@ class HomeCatalog {
   static func trailerPlayer(metadata: MetadataService,
                             card: @escaping @MainActor (Int) -> MediaCard?) -> HomeHeroTrailer {
     let trailer = HomeHeroTrailer(leadIn: .zero)
+    trailer.model.followsSessionSound = false
     trailer.resolve = { cardID in
       guard let shown = card(cardID), let asked = shown.trailer else { return nil }
       let stream = await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadata)
@@ -2064,7 +2065,7 @@ class HomeCatalog {
           .first { $0.number == mutation.video }
         let hideTitle = updatedEpisode.map(EpisodeSpoilers.hidesTitle)
           ?? EpisodeSpoilers.hidesTitle(progress: mutation.progress, isWatched: base.isWatched)
-        updatedOverlay = Self.overlayLabel(isSeries: true, season: mutation.season,
+        updatedOverlay = Self.overlayLabel(titleID: id, isSeries: true, season: mutation.season,
                                            episode: mutation.video,
                                            seasonCount: seasons?.count ?? base.seasonCount
                                              ?? SeasonCountStore.shared.count(of: id),
@@ -2143,7 +2144,7 @@ class HomeCatalog {
     let place = entry.place
     let name = EpisodeSpoilers.hidesTitle(progress: place.progress, isWatched: false) ? nil : entry.episodeName
     let seasonCount = card?.seasonCount ?? SeasonCountStore.shared.count(tmdb: entry.title?.tmdb)
-    let label = overlayLabel(isSeries: place.isSeries, season: place.season, episode: place.episode,
+    let label = overlayLabel(titleID: id, isSeries: place.isSeries, season: place.season, episode: place.episode,
                              seasonCount: seasonCount, name: EpisodeTitle.meaningful(name))
     var shown: MediaCard
     if let card {
@@ -2627,7 +2628,7 @@ class HomeCatalog {
                      progress: title.progress,
                      landscapeImageURL: MediaCard.titleWideArtwork(posters: item.posters)
                        ?? ExternalTitle.wideCover(itemID: item.id, kinopoisk: item.kinopoisk),
-                     overlayLabel: isSeries ? overlayLabel(isSeries: true, season: entry?.season, episode: entry?.episode,
+                     overlayLabel: isSeries ? overlayLabel(titleID: item.id, isSeries: true, season: entry?.season, episode: entry?.episode,
                                                            seasonCount: entry?.item.seasons?.count, name: nil) : nil,
                      itemID: item.id, video: entry?.episode, season: entry?.season,
                      isSeries: isSeries, isInHistory: entry != nil, primaryAction: .openDetail)
@@ -3163,7 +3164,7 @@ class HomeCatalog {
     let hideEpisodeTitle = offered.map(EpisodeSpoilers.hidesTitle)
       ?? localEpisode.map(EpisodeSpoilers.hidesTitle)
       ?? EpisodeSpoilers.hidesTitle(progress: episodeProgress, isWatched: false)
-    let episodeOverlay = Self.overlayLabel(isSeries: isSeries, season: season, episode: video,
+    let episodeOverlay = Self.overlayLabel(titleID: item.id, isSeries: isSeries, season: season, episode: video,
                                            seasonCount: seasonCount,
                                            name: hideEpisodeTitle ? nil : episodeName)
     // The episodes after the one offered: `new` counts the offered one too, so «+ ещё 1»
@@ -3338,12 +3339,12 @@ class HomeCatalog {
 
   /// Says whichever episode the card is actually offering — it used to derive its own
   /// S/E from history and could disagree with the one Play would open.
-  private static func overlayLabel(isSeries: Bool, season: Int?, episode: Int?,
+  private static func overlayLabel(titleID: Int?, isSeries: Bool, season: Int?, episode: Int?,
                                    seasonCount: Int?, name: String? = nil) -> String? {
     guard isSeries else { return nil }
     guard let episode else { return nil }
     return EpisodeText(season: season.flatMap { $0 > 0 ? $0 : nil }, number: episode,
-                       name: name, seasonCount: seasonCount).text(for: .continueWatchingCard)
+                       name: name, seasonCount: seasonCount, noun: .of(titleID)).text(for: .continueWatchingCard)
   }
 
   /// A concert's card title «Artist – Show» (`MediaPresentationProfile.cardTitle`, or

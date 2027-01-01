@@ -303,6 +303,7 @@ struct MediaItemAboutRows: View {
   let age: TitleAgeRating
   let lists: TitleLists?
   let sections: [InfoSection]
+  let releases: ReleaseDates
 
   var body: some View {
     VStack(alignment: .leading, spacing: MediaItemLayout.headerSpacing) {
@@ -317,20 +318,57 @@ struct MediaItemAboutRows: View {
           if !sections.isEmpty { Divider() }
         }
         ForEach(sections) { section in
-          AboutRow(caption: Text(LocalizedStringKey(section.caption))) {
-            VStack(alignment: .trailing, spacing: 2) {
-              ForEach(section.values) { value in
-                Text(verbatim: value.title)
-                  .font(value.style == .note ? .footnote : .subheadline)
-                  .foregroundStyle(value.style == .note ? Color.Piratic.subtitle : Color.Piratic.text)
+          if section.id == "release", !releases.isEmpty {
+            ReleaseRow(title: title, section: section, releases: releases)
+          } else {
+            AboutRow(caption: Text(LocalizedStringKey(section.caption))) {
+              VStack(alignment: .trailing, spacing: 2) {
+                ForEach(section.values) { value in
+                  Text(verbatim: value.title)
+                    .font(value.style == .note ? .footnote : .subheadline)
+                    .foregroundStyle(value.style == .note ? Color.Piratic.subtitle : Color.Piratic.text)
+                }
               }
             }
+            .accessibilityElement(children: .combine)
           }
-          .accessibilityElement(children: .combine)
           if section.id != sections.last?.id { Divider() }
         }
       }
     }
+  }
+}
+
+/// «Релиз»: the date, and every country's behind it.
+private struct ReleaseRow: View {
+  let title: String
+  let section: InfoSection
+  let releases: ReleaseDates
+  @State private var showsSheet = false
+
+  var body: some View {
+    Button { showsSheet = true } label: {
+      AboutRow(caption: Text(LocalizedStringKey(section.caption))) {
+        HStack(spacing: 8) {
+          Text(verbatim: section.values.map(\.title).joined(separator: ", "))
+            .foregroundStyle(Color.Piratic.text)
+          Image(systemName: "info.circle")
+            .foregroundStyle(Color.Piratic.subtitle)
+            .accessibilityHidden(true)
+        }
+        .font(.subheadline)
+      }
+    }
+    .buttonStyle(.plain)
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("piratic.about.release")
+    .sheet(isPresented: $showsSheet) {
+      ReleaseDatesSheet(title: title, dates: releases)
+        .pageColorScheme()
+    }
+#if DEBUG
+    .task { showsSheet = await ReleaseDates.opensForScreenshot() }
+#endif
   }
 }
 

@@ -37,6 +37,8 @@ final class WhereToWatchFeed {
   var filmixVoices: [FilmixVoice] = []
   /// The viewer's Plex and Jellyfin servers that have the title, as their offers.
   var servers: [WatchOffer] = []
+  /// Apple TV: what they have of the title, in words, by offer id.
+  var serverLines: [String: String] = [:]
   /// The voice picked on the popup's Filmix row, read once by the play that follows.
   var filmixPick: String?
   /// A concert: VK Видео's and Rutube's cards stay, as their search, when the live search
@@ -128,7 +130,7 @@ final class MediaItemModel: PlaybackTitle {
   func sourceChanged(_ source: PlaybackResolver.Source) {
     switch source {
     case .servers:
-      let offers = resolver.serverTitles.map { WatchOffer.server($0.source.kind) }
+      let offers = resolver.serverRows.map { WatchOffer.server($0) }
       if whereToWatchFeed.servers != offers { whereToWatchFeed.servers = offers }
     case .filmix:
       let voices = resolver.filmixRowFiles.map { FilmixVoice(name: $0.displayName, translation: $0.translation) }
@@ -1467,6 +1469,11 @@ final class MediaItemModel: PlaybackTitle {
     set { hero.releaseDay = newValue }
   }
 
+  /// Not out yet, but seen: a festival film has real scores months before the cinemas (The
+  /// Surgeon, 2027-01-01). IMDb takes no votes before a first showing, so its score, or
+  /// Kinopoisk's, is the sign; such a title shows its scores, not who waits for it.
+  var isRatedBeforeRelease: Bool { isUnreleased && ExternalTitle.isRated(externalMetadata, card: mediaItem) }
+
   /// In place of the year in the hero's facts, for a title not out yet: its day, its year,
   /// or «Скоро».
   var upcomingReleaseText: String? {
@@ -2013,6 +2020,7 @@ final class MediaItemModel: PlaybackTitle {
       subscribed: row.subscribed, ac3: row.ac3, bookmarks: row.bookmarks,
       seasons: row.seasons, videos: row.videos, tracklist: row.tracklist)
     item.otherCopies = row.otherCopies
+    item.plotExtras = row.plotExtras ?? card.plotExtras
     return item
   }
 
@@ -2679,10 +2687,11 @@ final class MediaItemModel: PlaybackTitle {
     if hero.externalMetadata.scoreStates != states { hero.externalMetadata.scoreStates = states }
   }
 
-  /// The pass is over: nobody is asked any more.
+  /// The pass is over: nobody is asked any more. A site still waited for never answered, so
+  /// its card says «Нет ответа», not «Оценок нет».
   private func stopAwaitingScores() {
     guard hero.externalMetadata.scoreStates.values.contains(.awaited) else { return }
-    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.filter { $0.value != .awaited }
+    hero.externalMetadata.scoreStates = hero.externalMetadata.scoreStates.mapValues { $0 == .awaited ? .unanswered : $0 }
   }
 
   /// A reload's partial step with what the page already showed under it, so scores and
@@ -2795,6 +2804,7 @@ final class MediaItemModel: PlaybackTitle {
     copy.episodeGridSettled = episodeGridSettled
     copy.sourceTrailers = sourceTrailers
     copy.heroEpisodeScores = heroEpisodeScores
+    copy.waiting = hero.waiting
     copy.videoCandidates = videoCandidates
     copy.videoChecked = videoChecked
     copy.videoAvailable = videoAvailable
@@ -2968,6 +2978,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshingFrom = copy.metadata
     externalMetadataLoaded = true
     heroEpisodeScores = copy.heroEpisodeScores
+    hero.waiting = copy.waiting
     reopenedFromMemory = true
     wasReopened = !copy.metadata.externalRatings.isEmpty
     Logger.metadata.info("title reopened kinopub=\(self.mediaItemId) scores=\(copy.metadata.externalRatings.count) age=\(Int(now.timeIntervalSince(copy.keptAt))) s")
@@ -3190,8 +3201,11 @@ final class MediaItemModel: PlaybackTitle {
         if asking.imdb == nil, let linked = await metadataService.linkedIdentity(for: asking) {
           asking = linked
         }
-        guard asking.imdb != nil || asking.linkedTMDB != nil else {
-          Logger.metadata.info("TMDB skip kinopub=\(self.mediaItemId): no imdb id, nothing linked")
+        // A Kinopoisk id is enough: a Russian film with no IMDb or TMDB page was asked of
+        // nobody, and its Kinopoisk card said «Оценок нет» over 7.2 from 821 votes
+        // («Ну, Новый год, погоди!», Sasha 2027-01-01).
+        guard asking.canFindTMDB || (asking.kinopoisk ?? 0) > 0 else {
+          Logger.metadata.info("metadata skip kinopub=\(self.mediaItemId): no imdb or kinopoisk id, nothing linked")
           return
         }
         Logger.metadata.info(
@@ -3319,8 +3333,9 @@ final class MediaItemModel: PlaybackTitle {
 
   private func showEarlyMetadata(_ early: TitleMetadata, asking: MediaIdentity, generation: Int,
                                  drawnMilliseconds: Int) {
-    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet.
-    guard generation == metadataLoadGeneration, early.tmdbId != nil else { return }
+    // Without TMDB the caller asks again by the worker's ids; nothing to draw yet. A title
+    // TMDB cannot be asked about is drawn from the others.
+    guard generation == metadataLoadGeneration, early.tmdbId != nil || !asking.canFindTMDB else { return }
     earlyDrawnMilliseconds = drawnMilliseconds
     var early = early
     identity = asking
@@ -3344,7 +3359,8 @@ final class MediaItemModel: PlaybackTitle {
   /// result redoes what the late sources changed.
   private func showProgressMetadata(_ progress: TitleMetadata, asking: MediaIdentity, generation: Int) {
     // Nothing drawn early (no TMDB yet): the caller may ask again by the worker's ids.
-    guard generation == metadataLoadGeneration, earlyMetadata != nil, progress.tmdbId != nil else { return }
+    guard generation == metadataLoadGeneration, earlyMetadata != nil,
+          progress.tmdbId != nil || !asking.canFindTMDB else { return }
     var progress = progress
     if (mediaItem.imdb ?? 0) <= 0 { progress.linkedIMDb = asking.imdb }
     externalMetadata = withConcertRatings(interim(progress))
@@ -3428,9 +3444,10 @@ final class MediaItemModel: PlaybackTitle {
     let original = identity.originalTitle.isEmpty ? nil : identity.originalTitle
     let year = identity.year > 0 ? identity.year : nil
     let runtime = identity.runtimeMinutes ?? externalMetadata.runtime
+    let noun = mediaItem.episodeNoun
     trackPageTask { [weak self] in
       let states = await OnlineSearch.states(series: identity.isSeries, title: title, original: original,
-                                             year: year, runtime: runtime)
+                                             year: year, runtime: runtime, noun: noun)
       guard let self, self.onlineSearchKey == key else { return }
       self.whereToWatchFeed.online = states
     }
@@ -3586,7 +3603,11 @@ final class MediaItemModel: PlaybackTitle {
       sourceTrailers = extra
       checkTitlePageVideos(meta, generation: generation)
     }
-    let list = found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    // Off the main actor: an anime of hundreds of voices is compared with a cast as long.
+    let list = await Task.detached(priority: .userInitiated) { [found] in
+      found.isEmpty ? TitleCharacter.fromVoiceCast(meta.cast) : TitleCharacter.matched(found, cast: meta.cast)
+    }.value
+    guard generation == metadataLoadGeneration else { return }
     if list != characters { characters = list }
   }
 
@@ -3652,7 +3673,9 @@ final class MediaItemModel: PlaybackTitle {
     let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
-    let day = ExternalTitle.releaseDayHints[external.itemID]
+    // The viewer's own country's day, as «Релиз» has it, over the list's, which is the first anywhere.
+    let ownDay = tmdb.releases.isEmpty ? nil : tmdb.releaseDate(in: ReleaseDates.country)
+    let day = ownDay ?? ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
     // The other sources are asked next, unless the title is not out yet.
@@ -3703,6 +3726,7 @@ final class MediaItemModel: PlaybackTitle {
     askEarlySeasons()
     let tmdbMilliseconds = MetadataTiming.milliseconds(since: started)
 
+    let waiting = unreleased ? Task { [metadataService, asking] in await metadataService.waiting?.counts(for: asking) } : nil
     var skipped = ExternalTitle.unaskedSources
     if unreleased { skipped.formUnion(ExternalTitle.unreleasedUnaskedSources) }
     skipped.insert(.tmdb)
@@ -3716,11 +3740,23 @@ final class MediaItemModel: PlaybackTitle {
         await self?.showExternalProgress(progress, external: external, imdb: imdb, generation: generation)
       }
     )
+    if unreleased, ExternalTitle.isRated(all, card: mediaItem), generation == metadataLoadGeneration {
+      all = await metadataService.metadata(for: asking, only: ExternalTitle.ratedEarlySources,
+                                           excluding: ExternalTitle.unaskedSources, base: all)
+    }
     guard generation == metadataLoadGeneration else { return }
     all.linkedIMDb = all.linkedIMDb ?? asking.imdb
     all = settled(all)
     showExternalTitle(all, external: external, imdb: asking.imdb)
     remember()
+    // After the scores: a title that has them never shows the waiting line first.
+    if let waiting {
+      trackPageTask { [weak self] in
+        guard let counts = await waiting.value, let self, generation == self.metadataLoadGeneration else { return }
+        if self.hero.waiting != counts { self.hero.waiting = counts }
+        self.remember()
+      }
+    }
     // Kinopoisk's id comes only with this step (its score by IMDb, Wikidata, MyShows). The
     // worker's ratings call already asked Okko, Иви and Яндекс with the id it found; the page
     // does not ask its sources a second time (Sasha 2026-12-20: «повтор не нужен»).
@@ -3772,6 +3808,10 @@ final class MediaItemModel: PlaybackTitle {
   /// when nobody wrote one in Russian, the runtime and the countries; the metadata goes out
   /// once per step. Nothing is written when nothing changed, so the page draws once a step.
   private func showExternalTitle(_ meta: TitleMetadata, external: ExternalTitle, imdb: String?) {
+    // TMDB's own kind, where the genres (`MediaItem.noteShow`) do not say it.
+    if external.isSeries, let type = meta.seriesType?.lowercased(), ["reality", "talk show", "news"].contains(type) {
+      ShowTitles.shared.insert(mediaItem.id)
+    }
     let plot = meta.overview ?? meta.overviewEnglish ?? mediaItem.plot
     // The opener's names stand; TMDB's fill what it did not know — a page opened by a bare
     // name lost the original under the logo (Sasha, 2026-12-04: «Whalefall · США» → «США»).
@@ -6208,11 +6248,21 @@ struct ExternalTitle: Hashable, Sendable {
   ]
 
   /// …and for one not out yet, every source that rates, reviews or sells it: nobody has seen
-  /// it, and those that find a title by its name matched the wrong film.
+  /// it, and those that find a title by its name matched the wrong film. IMDb's and Kinopoisk's
+  /// scores go by id and tell a festival film that has been seen (`isRated`).
   static let unreleasedUnaskedSources: Set<MetadataSourceID> = [
     .soap4me, .trakt, .omdb, .douban, .myShows, .must, .yandex, .ivi, .okko, .kion, .wink, .amediateka, .simkl, .wetrakr, .kinoMail, .myAnimeList,
-    .kinopoiskLive, .criticsLive, .advisory,
+    .criticsLive, .advisory,
   ]
+
+  /// What a title rated before its release is asked besides: the sources that go by its ids.
+  static let ratedEarlySources: Set<MetadataSourceID> = [.criticsLive, .trakt, .douban, .simkl]
+
+  /// IMDb or Kinopoisk has a score of it, in the answers or on the card the page was opened from.
+  static func isRated(_ meta: TitleMetadata, card: MediaItem) -> Bool {
+    [meta.relayedIMDbRating, meta.relayedKinopoiskRating, card.imdbRating, card.kinopoiskRating]
+      .contains { ($0 ?? 0) > 0 }
+  }
 
   /// Not out yet: TMDB's status says so («Planned», «In Production», «Post Production»,
   /// «Rumored»), or its first date is still ahead; with neither, a year ahead of this one.
@@ -6644,6 +6694,7 @@ struct TitlePageCopy {
   var seasonSchedules: [Int: [EpisodeSchedule]] = [:]
   var episodeGridSettled = false
   var heroEpisodeScores: HeroEpisodeScores?
+  var waiting: [WaitingCount] = []
   var sourceTrailers: [TrailerRef] = []
   var videosPlace = TitleVideosPlace.unknown
   var videoCandidates: [TrailerRef] = []

@@ -118,18 +118,28 @@ struct KeyboardCardFocusWithinKey: PreferenceKey {
   }
 }
 
+/// The order, filed without waking SwiftUI: only a key press reads it. As `@State` each card a
+/// lazy row built redrew the rail and every card in it, which sent the order again, and SwiftUI
+/// logged «Bound preference KeyboardRailOrderKey tried to update multiple times per frame»
+/// (2027-01-01). Main thread only, where SwiftUI hands preferences over: hence unchecked.
+private final class KeyboardRailOrder: @unchecked Sendable {
+  var cards: [AnyHashable] = []
+}
+
 private struct KeyboardFocusRail: ViewModifier {
   @FocusState private var focused: AnyHashable?
-  @State private var order: [AnyHashable] = []
+  @State private var order = KeyboardRailOrder()
 
   func body(content: Content) -> some View {
+    let order = order
     content
       .environment(\.keyboardRail, KeyboardRailContext(focus: $focused) { id, step in
-        guard let index = order.firstIndex(of: id),
-              order.indices.contains(index + step) else { return }
-        focused = order[index + step]
+        let cards = order.cards
+        guard let index = cards.firstIndex(of: id),
+              cards.indices.contains(index + step) else { return }
+        focused = cards[index + step]
       })
-      .onPreferenceChange(KeyboardRailOrderKey.self) { order = $0 }
+      .onPreferenceChange(KeyboardRailOrderKey.self) { order.cards = $0 }
       // A rail inside a rail's card (none yet) keeps its cards to itself.
       .transformPreference(KeyboardRailOrderKey.self) { $0 = [] }
   }
