@@ -417,7 +417,7 @@ enum BookmarkDateOrder {
   static func merged<T>(server: [T], device: [(element: T, date: Date)], dates: [Int: Date],
                         isWhole: Bool, id: (T) -> Int) -> [T] {
     // No dates yet (the folder was last read by an older version): the old order.
-    guard var date = server.lazy.compactMap({ dates[id($0)] }).first else {
+    guard var date = server.compactMap({ dates[id($0)] }).first else {
       return device.map(\.element) + server
     }
     // An undated title stays by the one above it.
