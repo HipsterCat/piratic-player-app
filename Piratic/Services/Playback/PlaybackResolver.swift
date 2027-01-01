@@ -134,6 +134,8 @@ final class PlaybackResolver {
   var serverTitles: [MediaServerTitle] = [] {
     didSet { title?.sourceChanged(.servers) }
   }
+  /// Their cards and rows in the lists. Set before `serverTitles`, which tells the page.
+  var serverRows: [ServerRow] = []
   /// The services whose servers have each episode, by `Soap4meSource.episodeKey`.
   var serverEpisodes: [String: [String]] = [:]
   /// Their files of the film or an episode, asked as «Выберите версию» opens.

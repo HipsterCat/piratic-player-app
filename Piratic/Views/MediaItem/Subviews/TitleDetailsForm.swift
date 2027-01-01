@@ -51,6 +51,7 @@ final class TitleDetailsModel {
   /// The language on screen.
   var language = MediaLanguage.current
   private(set) var phase: Phase = .loading
+  @ObservationIgnored private var loading: Task<Void, Never>?
   private(set) var isSaving = false
   var error: String?
 
@@ -60,9 +61,10 @@ final class TitleDetailsModel {
   private var edits: [MediaLanguage: CatalogTitle.Texts] = [:]
   private var drafts: [MediaLanguage: CatalogTitle.Texts] = [:]
 
-  init(target: TitleImagePickerTarget, images: TitleImageRoute) {
+  /// `client`: a stand-in for tests.
+  init(target: TitleImagePickerTarget, images: TitleImageRoute, client: WorkerImageAdminClient? = nil) {
     self.target = target
-    client = WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)
+    self.client = client ?? WorkerImageAdminTokenStore.client(proxyBaseURL: images.baseURL)
   }
 
   /// Preview / fixture / tests: the texts already in hand.
@@ -72,8 +74,18 @@ final class TitleDetailsModel {
     take(details)
   }
 
+  /// The ask belongs to the editor, not to the section on screen (`TitleIDsModel.load`).
   func load() async {
     guard phase != .loaded else { return }
+    let task = loading ?? Task {
+      await ask()
+      loading = nil
+    }
+    loading = task
+    await task.value
+  }
+
+  private func ask() async {
     guard let client else {
       phase = .failed(String(localized: "Add the worker admin token in Settings › Advanced."))
       return
@@ -82,8 +94,6 @@ final class TitleDetailsModel {
     do {
       take(try await client.titleDetails(kinopubID: target.kinopubID))
     } catch {
-      // The section was left before the answer came: the next visit asks again.
-      guard !Task.isCancelled else { return }
       phase = .failed(WorkerAdminErrorText.text(error))
     }
   }

@@ -157,7 +157,7 @@ final class PlaybackResolverTests: XCTestCase {
   }
 
   /// A series may be split between two servers of one service: one row, every episode.
-  func testTwoServersOfOneServiceAreOneSource() {
+  func testASeriesSharedByTwoServersIsOneSource() {
     let title = StubTitle(series())
     title.resolver.setServerTitles([server("a", episode: 1), server("b", episode: 2)])
     XCTAssertEqual(title.resolver.serverTitles.count, 1)
@@ -167,6 +167,36 @@ final class PlaybackResolverTests: XCTestCase {
     let next = title.resolver.serverEpisodeToPlay("jellyfin")
     XCTAssertEqual(next?.season, 1)
     XCTAssertEqual(next?.episode, 1, "The episode Кинопаб's Play opens")
+  }
+
+  /// Two servers of one service with the same episode are a row each, by their own names; what is
+  /// remembered of a pick names the service.
+  func testTwoServersWithTheSameEpisodeAreARowEach() throws {
+    let title = StubTitle(series())
+    let (home, country) = (server("Дом", episode: 1), server("Дача", episode: 1))
+    title.resolver.setServerTitles([home, country])
+    let ids = title.resolver.serverRows.map(\.id)
+    XCTAssertEqual(ids, ["jellyfin@\(home.source.id.uuidString)", "jellyfin@\(country.source.id.uuidString)"])
+    XCTAssertEqual(title.resolver.serverTitle(ids[1], season: 1, episode: 1), country)
+    let rows = title.resolver.versionSources(SourceQuery(season: 1, episode: 1)).filter { ids.contains($0.id) }
+    XCTAssertEqual(rows.map(\.name), ["Jellyfin · Дом", "Jellyfin · Дача"])
+    XCTAssertEqual(ServerSourceID.service(of: ids[1]), "jellyfin")
+    XCTAssertEqual(SourceOrder.tier(ids[1], last: "jellyfin"), 0)
+    XCTAssertEqual(SourceOrder.tier(ids[1], last: nil), 1)
+    XCTAssertEqual(PlaybackSources.of(ids[1]).id, ids[1])
+    XCTAssertEqual(VersionSource.remembered("jellyfin", titleID: -1, in: rows)?.id, ids[0])
+
+    title.resolver.setServerTitles([server("Дом", episode: 1), server("Дача", episode: 2)])
+    XCTAssertEqual(title.resolver.serverRows.map(\.id), ["jellyfin"], "a series shared out between two stays one row")
+  }
+
+  func testAServersLabel() {
+    func label(_ kind: TVSource.Kind, _ name: String) -> String {
+      TVSource(kind: kind, name: name, url: URL(string: "http://10.0.0.2")!).label
+    }
+    XCTAssertEqual(label(.plex, "Гостиная"), "Plex · Гостиная")
+    XCTAssertEqual(label(.plex, "My Plex"), "My Plex")
+    XCTAssertEqual(label(.jellyfin, " "), "Jellyfin")
   }
 
   /// What the kept library said and the server then confirmed keeps its files on the row; an
