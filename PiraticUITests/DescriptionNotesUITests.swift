@@ -23,7 +23,7 @@ final class DescriptionNotesUITests: XCTestCase {
   private static let clean = "Следите за парами, которые \"поддерживают\" отношения в сети, но ещё не встречались & не знакомы <...>."
 
   @MainActor func testMarkupStaysOffTheScreen() throws {
-    continueAfterFailure = false
+    continueAfterFailure = true
     app = XCUIApplication()
     app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-PIRATICDetailFixture", "film",
                             "-PIRATICFixtureInTabs", "YES", "-PIRATICOpenInfo", "YES", "-PIRATICFixturePlot", Self.plot,
@@ -44,13 +44,23 @@ final class DescriptionNotesUITests: XCTestCase {
     XCTAssertTrue(focused.exists, "the description never took focus")
     XCUIRemote.shared.press(.select)
 #endif
-    XCTAssertTrue(text("3 сезон - перевод субтитрами!").waitForExistence(timeout: 60), "no note in Info")
+#if os(iOS)
+    XCTAssertTrue(text("Следите за парами").waitForExistence(timeout: 60), "no description on the page")
     sleep(2)
+    try shoot("plot-page")
+    // The launch argument opens Info after six seconds; if it has not, the description is a button.
+    if !text("3 сезон - перевод субтитрами!").waitForExistence(timeout: 40) {
+      app.buttons.matching(NSPredicate(format: "label CONTAINS 'Следите за парами'")).firstMatch.tap()
+    }
+#endif
+    let note = text("3 сезон - перевод субтитрами!").waitForExistence(timeout: 20)
     try shoot("plot-info")
+    if !note { print("PLOT-HIERARCHY\n\(app.debugDescription)\nPLOT-HIERARCHY-END") }
+    XCTAssertTrue(note, "no note in Info")
     XCTAssertTrue(text(Self.clean).exists, "the description is not the clean one")
-    XCTAssertFalse(app.descendants(matching: .any)
-      .matching(NSPredicate(format: "label CONTAINS '<code>' OR label CONTAINS '&quot;' OR label CONTAINS 'item/view'"))
-      .firstMatch.exists, "markup on screen")
+    for markup in ["<code>", "&quot;", "[b]", "item/view"] {
+      XCTAssertFalse(text(markup).exists, "\(markup) on screen")
+    }
 #if os(iOS)
     app.buttons["Виза невесты. Виза жениха"].firstMatch.tap()
     XCTAssertTrue(text("3 сезон - перевод субтитрами!").waitForNonExistence(timeout: 10), "Info stayed over the page")
@@ -59,9 +69,10 @@ final class DescriptionNotesUITests: XCTestCase {
 #endif
   }
 
-  /// A text view says its text as its value, a label as its label.
+  /// A text view says its text as its value, a label as its label; the TV may read a whole
+  /// block as one.
   @MainActor private func text(_ words: String) -> XCUIElement {
-    app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR value == %@", words, words)).firstMatch
+    app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch
   }
 
   @MainActor private func shoot(_ name: String) throws {
