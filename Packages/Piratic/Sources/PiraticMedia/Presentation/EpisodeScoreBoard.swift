@@ -60,8 +60,10 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
     public var axisFloor: Double { EpisodeScoreBoard.axisFloor(points.map(\.score)) }
   }
 
-  /// The most points the small chart tells apart: about 5 pt each in a card of the rail.
+  /// The most episodes the small chart draws one by one: about 5 pt each in a card of the rail.
   public static let overviewLimit = 60
+  /// The most averages a longer series is drawn with: with 60 One Piece's 1180 were a zigzag.
+  public static let overviewGroups = 40
   /// Fewer rated episodes draw no line worth a card.
   public static let minimumEpisodes = 4
   /// A longer season (daily shows, long anime) reads in rows of ten, not in one column.
@@ -102,11 +104,11 @@ public struct EpisodeScoreBoard: Hashable, Sendable {
   /// are left out there (`EpisodeHighlights.minimumVotes`): a single vote of ten drew a tower
   /// beside episodes with dozens. A group of none but those has no point, the line passes it.
   static func overview(of scores: [EpisodeScore]) -> Overview {
-    let size = (scores.count + overviewLimit - 1) / overviewLimit
-    guard size > 1 else {
+    guard scores.count > overviewLimit else {
       return Overview(points: scores.enumerated().map { OverviewPoint(middle: Double($0.offset), score: $0.element.value) },
                       groupSize: 1)
     }
+    let size = (scores.count + overviewGroups - 1) / overviewGroups
     // Where most episodes have hardly a vote (or nobody counts them), all speak.
     let rated = scores.filter { $0.votes >= EpisodeHighlights.minimumVotes }.count
     let minimum = rated * 2 >= scores.count ? EpisodeHighlights.minimumVotes : 0

@@ -83,14 +83,14 @@ final class EpisodeScoreBoardTests: XCTestCase {
     for count in [61, 165, 1000, 4000] {
       let overview = board(cells(1, (0..<count).map { 7 + Double($0 % 3) }))?.overview
       XCTAssertEqual(overview?.isAveraged, true)
-      XCTAssertLessThanOrEqual(overview?.points.count ?? .max, Board.overviewLimit)
-      XCTAssertGreaterThan(overview?.points.count ?? 0, Board.overviewLimit / 2)
+      XCTAssertLessThanOrEqual(overview?.points.count ?? .max, Board.overviewGroups)
+      XCTAssertGreaterThan(overview?.points.count ?? 0, Board.overviewGroups / 2)
       XCTAssertLessThan(overview?.points.last?.middle ?? .infinity, Double(count))
     }
   }
 
   func testNeighboursAreAveragedByVotes() {
-    let cells = cells(1, Array(repeating: 8, count: 119), votes: 10)
+    let cells = cells(1, Array(repeating: 8, count: 79), votes: 10)
       + [Board.Cell(season: 2, episode: 1, score: EpisodeScore(5, votes: 20)!)]
     let overview = board(cells)?.overview
     XCTAssertEqual(overview?.groupSize, 2)
@@ -109,7 +109,7 @@ final class EpisodeScoreBoardTests: XCTestCase {
   }
 
   func testASeriesWithHardlyAnyVotesStillHasItsLine() {
-    XCTAssertEqual(board(cells(1, Array(repeating: 8, count: 200), votes: 0))?.overview.points.count, 50)
-    XCTAssertEqual(board(cells(1, Array(repeating: 8, count: 200), votes: 2))?.overview.points.count, 50)
+    XCTAssertEqual(board(cells(1, Array(repeating: 8, count: 200), votes: 0))?.overview.points.count, 40)
+    XCTAssertEqual(board(cells(1, Array(repeating: 8, count: 200), votes: 2))?.overview.points.count, 40)
   }
 }

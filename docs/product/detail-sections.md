@@ -414,8 +414,8 @@ below are Claude's reading of «в рамках овервью», not Sasha's wo
   `EpisodeHighlights`; the page never works out its own.
 - A season's and the series' average are by votes (`EpisodeScore.average`). Specials don't count.
 - The number is always printed in the cell; the colour (5 red … 9.5 green) only helps.
-- The card's small line has at most 60 points (2027-01-02). A longer series is drawn there as averages by
-  votes of even groups of neighbours, without episodes under 5 votes (one vote of ten stood as a
+- The card's small line shows up to 60 episodes one by one (2027-01-02). A longer series is drawn there as at
+  most 40 averages by votes of even groups of neighbours, without episodes under 5 votes (one vote of ten stood as a
   tower); VoiceOver says that they are averages. The page's chart keeps every episode as it is.
 - A season longer than 40 episodes is laid out in rows of ten instead of a column.
 - Fewer than 4 rated episodes: no card. Not on Apple TV: hundreds of stops for a remote.
