@@ -242,7 +242,9 @@ public final class RatingsBundleClient: RatingsBundleFetching, Sendable {
   /// title's cache» (`MetadataCache.removeTitle`) finds it.
   static func cacheKey(identity: MediaIdentity, url: URL) -> String {
     let digest = SHA256.hash(data: Data((url.query ?? "").utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
-    return "ratingsBundle/\(identity.imdb ?? "-")/\(identity.kinopoisk ?? 0)/\(digest)"
+    let own = identity.imdb == nil && (identity.kinopoisk ?? 0) <= 0 && identity.kinopubId > 0
+      ? MetadataCache.kinopubKey(identity.kinopubId) + "/" : ""
+    return "ratingsBundle/\(identity.imdb ?? "-")/\(identity.kinopoisk ?? 0)/\(own)\(digest)"
   }
 
   public func bundle(for identity: MediaIdentity, keys: Set<String>, cached: Bool,

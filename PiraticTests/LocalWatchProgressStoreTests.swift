@@ -189,6 +189,13 @@ final class LocalWatchProgressStoreTests: XCTestCase {
     let missing = NSError(domain: "CoreMediaErrorDomain", code: -12938)
     let retry = try XCTUnwrap(HLSDownloadRecovery.muxedURL(after: missing, current: master, files: [file], quality: nil))
     XCTAssertEqual(retry.absoluteString, links.hls2)
+    let voiced = FileInfo(codec: file.codec, w: file.w, h: file.h, quality: file.quality, qualityID: file.qualityID,
+                          url: URLInfo(http: "", hls: "https://cdn.example/f.mp4/master-v1a1.m3u8?loc=nl",
+                                       hls4: links.hls4, hls2: links.hls2))
+    for (audio, link) in [(3, "https://cdn.example/f.mp4/master-v1a3.m3u8?loc=nl"), (1, links.hls2)] {
+      XCTAssertEqual(HLSDownloadRecovery.muxedURL(after: missing, current: master, files: [voiced], quality: nil,
+                                                  audio: audio)?.absoluteString, link)
+    }
     XCTAssertNil(HLSDownloadRecovery.muxedURL(after: missing, current: retry, files: [file], quality: nil))
     XCTAssertNil(HLSDownloadRecovery.muxedURL(after: URLError(.timedOut) as NSError,
                                               current: master, files: [file], quality: nil))
