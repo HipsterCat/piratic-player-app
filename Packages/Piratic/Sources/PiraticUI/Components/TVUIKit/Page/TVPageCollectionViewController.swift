@@ -261,33 +261,53 @@ public final class TVPageCollectionViewController: UIViewController {
       guard railVideo !== oldValue else { return }
       oldValue?.want(nil)
       railWantedID = nil
+      railWantedItem = nil
       updateRailVideo()
     }
   }
+  /// The pictures a poster opens out to after a rest under focus, the best first
+  /// (`TVPage.posterOpening`); nil: posters stay posters and play nothing.
+  public var posterOpening: ((MediaCard) -> [URL])? {
+    didSet { if (posterOpening == nil) != (oldValue == nil) { updateRailVideo() } }
+  }
+  /// The tile that plays or is about to: a title can stand in two rows.
+  private var railWantedItem: TVPageItemID?
   private var railWantedID: Int?
   private var railSettle: Task<Void, Never>?
-  private weak var railVideoCell: TVUIKitMediaItemCell?
+  private weak var railVideoCell: UICollectionViewCell?
+  /// The poster standing open, and its row.
+  private weak var openedPoster: TVPageLockupPosterCell?
 
   /// Focus moved, or the page came or went: the tile left behind stops at once, the new one
   /// starts after `RailTrailers.settle`.
   private func updateRailVideo() {
-    guard let railVideo else { return }
-    let card: MediaCard? = {
-      guard heroCarousel.isPageVisible, let focusedPath, let id = dataSource.itemIdentifier(for: focusedPath),
-            case .card(let card)? = itemsByID[id], card.trailer != nil else { return nil }
-      return card
-    }()
-    guard card?.id != railWantedID else { return }
-    railWantedID = card?.id
+    guard railVideo != nil || posterOpening != nil || openedPoster != nil, dataSource != nil else { return }
+    var wanted: (item: TVPageItemID, card: MediaCard, opens: Bool)?
+    if heroCarousel.isPageVisible, let focusedPath, let id = dataSource.itemIdentifier(for: focusedPath),
+       case .card(let card)? = itemsByID[id] {
+      let opens = posterOpening != nil && sectionsByID[id.section].map { $0.kind == .poster && $0.flow == .rail } == true
+        && !card.opensCollection
+      if opens || (railVideo != nil && card.trailer != nil) { wanted = (id, card, opens) }
+    }
+    guard wanted?.item != railWantedItem else { return }
+    railWantedItem = wanted?.item
+    railWantedID = wanted?.card.id
     railSettle?.cancel()
-    railVideoCell?.showTrailer(nil)
+    showTrailer(nil, in: railVideoCell)
     railVideoCell = nil
-    railVideo.want(nil)
-    guard let card else { return }
+    closePoster()
+    railVideo?.want(nil)
+    guard let wanted else { return }
     railSettle = Task { [weak self] in
       try? await Task.sleep(for: RailTrailers.settle)
-      guard !Task.isCancelled, let self, self.railWantedID == card.id else { return }
-      self.railVideo?.want(card.id)
+      guard !Task.isCancelled, let self, self.railWantedItem == wanted.item else { return }
+      if !wanted.opens || UIAccessibility.isVideoAutoplayEnabled {
+        self.railVideo?.want(wanted.card.id)
+      }
+      if wanted.opens {
+        await self.openPoster(wanted.card, item: wanted.item)
+        guard !Task.isCancelled, self.railWantedItem == wanted.item else { return }
+      }
       self.showRailVideo()
     }
   }
@@ -301,14 +321,60 @@ public final class TVPageCollectionViewController: UIViewController {
       Task { @MainActor in self?.showRailVideo() }
     }
     guard let playing, playing.cardID == wanted, let focusedPath,
-          let cell = collectionView.cellForItem(at: focusedPath) as? TVUIKitMediaItemCell else {
-      railVideoCell?.showTrailer(nil)
+          let cell = collectionView.cellForItem(at: focusedPath), cell is TVUIKitMediaItemCell || cell === openedPoster else {
+      showTrailer(nil, in: railVideoCell)
       railVideoCell = nil
       return
     }
-    if railVideoCell !== cell { railVideoCell?.showTrailer(nil) }
+    if railVideoCell !== cell { showTrailer(nil, in: railVideoCell) }
     railVideoCell = cell
-    cell.showTrailer(playing)
+    showTrailer(playing, in: cell)
+  }
+
+  private func showTrailer(_ playback: HeroVideoPlayback?, in cell: UICollectionViewCell?) {
+    (cell as? TVUIKitMediaItemCell)?.showTrailer(playback)
+    (cell as? TVPageLockupPosterCell)?.showTrailer(playback)
+  }
+
+  // MARK: Opened poster
+
+  /// The focused poster opens out to 16:9 and its row makes room. Only what is drawn moves: the
+  /// layout is not asked again, so focus, the row's scroll and the page stay where they are.
+  private func openPoster(_ card: MediaCard, item: TVPageItemID) async {
+    guard let path = dataSource.indexPath(for: item),
+          let resting = (collectionView.cellForItem(at: path) as? TVPageLockupPosterCell)?.openingArt else { return }
+    let recipe = TVPageCellMetrics.openedCover(height: resting.height)
+    var wide: UIImage?
+    for url in posterOpening?(card) ?? [] {
+      wide = await TVUIKitRemoteImage.load(url: url, size: recipe.posterContentSize, mode: .fill)
+      guard !Task.isCancelled else { return }
+      if wide != nil { break }
+    }
+    // The row may have changed while the picture was on its way.
+    guard let wide, railWantedItem == item, let path = dataSource.indexPath(for: item), path == focusedPath,
+          let cell = collectionView.cellForItem(at: path) as? TVPageLockupPosterCell, cell.isFocused,
+          let art = cell.openingArt else { return }
+    let grows = recipe.artSize.width - art.width
+    let leading = cell.convert(art.origin, to: collectionView).x - collectionView.contentOffset.x
+    let edge = collectionView.bounds.width - sectionSideInset()
+    // Out to the right, where the row goes on; near the edge of the screen to the left as well.
+    let leftward = min(max(leading + recipe.artSize.width - edge, 0), grows)
+    openedPoster = cell
+    cell.open(wide, recipe: recipe, leftward: leftward)
+    for neighbour in collectionView.indexPathsForVisibleItems where neighbour.section == path.section && neighbour != path {
+      (collectionView.cellForItem(at: neighbour) as? TVPageLockupPosterCell)?
+        .shiftInRow(by: neighbour.item < path.item ? -leftward : grows - leftward, animated: true)
+    }
+  }
+
+  private func closePoster() {
+    guard let openedPoster else { return }
+    self.openedPoster = nil
+    let animated = heroCarousel.isPageVisible
+    openedPoster.close(animated: animated)
+    for case let cell as TVPageLockupPosterCell in collectionView.visibleCells {
+      cell.shiftInRow(by: 0, animated: animated)
+    }
   }
 
   public init(sideInset: CGFloat = TVHIGGrid.sideInset, prefersFirstPosterFocus: Bool = false) {

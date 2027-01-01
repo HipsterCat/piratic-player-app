@@ -44,6 +44,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   private var lockupLeading: NSLayoutConstraint!
   private var lockupTrailing: NSLayoutConstraint!
   private var lockupHeight: NSLayoutConstraint!
+  private var lockupTop: NSLayoutConstraint!
+  /// The poster stands opened out to its wide picture (`open`).
+  private var opening: Opening?
+  var isOpened: Bool { opening != nil }
   private let watchedGlyph = UIImageView()
   /// The title's scores, top-trailing, when the viewer turned the badge on (`TVPosterLook.badge`).
   let ratingChip = TVPageRatingChip()
@@ -111,8 +115,9 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     lockupLeading = posterView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor)
     lockupTrailing = posterView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
     lockupHeight = posterView.heightAnchor.constraint(equalToConstant: 0)
+    lockupTop = posterView.topAnchor.constraint(equalTo: contentView.topAnchor)
     NSLayoutConstraint.activate([
-      posterView.topAnchor.constraint(equalTo: contentView.topAnchor),
+      lockupTop,
       lockupLeading, lockupTrailing,
       lockupHeight
     ])
@@ -152,7 +157,13 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
                  showsRating: Bool = false, omittingGenreIDs: Set<String> = [],
                  look: TVPosterLook = .current) {
     ShownCards.shared.note(card)
-    place(recipe: recipe)
+    // The same title's newer card: an opened poster stays open, and takes the recipe as it closes.
+    if let opening, cardID == card.id, opening.resting == recipe {
+      self.recipe = recipe
+    } else {
+      dropOpening()
+      place(recipe: recipe)
+    }
     applyCaption(for: card, caption: caption, look: look, omittingGenreIDs: omittingGenreIDs)
 
     let posterID = "piratic.poster.\(card.id)"
@@ -237,6 +248,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// is the caption like any poster's, and the detail line is the tile's subtitle.
   func configure(tile: TVPageTile, recipe: TVPageCellRecipe, caption: TVPageCaption) {
     plateTitle = ""
+    dropOpening()
     place(recipe: recipe)
     applyCaption(caption, title: tile.title, detail: tile.subtitle)
     accessibilityValue = tile.badge
@@ -295,7 +307,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// The picture at rest, in the cell.
   private var restingArt: CGRect {
     guard let recipe else { return contentView.bounds }
-    return CGRect(x: lockupLeading.constant + recipe.artInsets.leading, y: recipe.artInsets.top,
+    return CGRect(x: usesArtWidth ? 0 : recipe.artInsets.leading, y: recipe.artInsets.top,
                   width: recipe.artSize.width, height: recipe.artSize.height)
   }
 
@@ -326,6 +338,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   func configurePlaceholder(recipe: TVPageCellRecipe) {
     plateTitle = ""
+    dropOpening()
     place(recipe: recipe)
     applyCaption(.never, title: nil, detail: nil)
     watchedGlyph.isHidden = true
@@ -445,6 +458,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       : TVPageCellMetrics.recipe(kind: kind, itemWidth: itemWidth ?? recipe.itemSize.width, caption: caption)
     guard current != recipe else { return }
     let resized = current.posterContentSize != recipe.posterContentSize
+    dropOpening()
     place(recipe: current)
     if isFocused { captionView.setFocusedLook(drop: focusDrop) }
     // The lockup takes its focus envelope from the image, so the image is handed over again.
@@ -461,10 +475,28 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// Sizes the lockup to the recipe: the item minus the caption's two lines.
   private func place(recipe: TVPageCellRecipe) {
     self.recipe = recipe
-    posterView.contentSize = recipe.posterContentSize
-    lockupLeading.constant = usesArtWidth ? -recipe.artInsets.leading : 0
-    lockupTrailing.constant = usesArtWidth ? recipe.artInsets.trailing : 0
-    lockupHeight.constant = recipe.lockupHeight
+    placeLockup()
+  }
+
+  /// The lockup and what hangs on it where the recipe has them, or the opening.
+  private func placeLockup() {
+    guard let recipe else { return }
+    if let opening {
+      let opened = opening.recipe
+      // The wide picture's leading edge where the poster's was, less `leftward`; its top the same.
+      let leading = restingArt.minX - opening.leftward - opened.artInsets.leading
+      posterView.contentSize = opened.posterContentSize
+      lockupLeading.constant = leading
+      lockupTrailing.constant = leading + opened.itemSize.width - contentView.bounds.width
+      lockupTop.constant = recipe.artInsets.top - opened.artInsets.top
+      lockupHeight.constant = opened.itemSize.height
+    } else {
+      posterView.contentSize = recipe.posterContentSize
+      lockupLeading.constant = usesArtWidth ? -recipe.artInsets.leading : 0
+      lockupTrailing.constant = usesArtWidth ? recipe.artInsets.trailing : 0
+      lockupTop.constant = 0
+      lockupHeight.constant = recipe.lockupHeight
+    }
     placeCaption()
     placeTileMarks()
   }
@@ -479,10 +511,10 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
       ? TVPageCaptionView.height(category: TVPageCellMetrics.contentSizeCategory, lines: caption.lineCount)
       : recipe.captionHeight
     guard height > 0 else { return }
-    let size = CGSize(width: recipe.artSize.width, height: height)
+    let size = CGSize(width: opening?.recipe.artSize.width ?? recipe.artSize.width, height: height)
     captionView.bounds = CGRect(origin: .zero, size: size)
     captionView.center = CGPoint(
-      x: lockupLeading.constant + recipe.artInsets.leading + size.width / 2,
+      x: restingArt.minX - (opening?.leftward ?? 0) + size.width / 2,
       y: recipe.artInsets.top + recipe.artSize.height + Self.footerGap + size.height / 2)
   }
 
@@ -515,7 +547,7 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   /// How far the cover's bottom edge moves out when it grows for focus: the caption follows.
   var focusDrop: CGFloat {
-    recipe?.focusDrop ?? 0
+    opening?.recipe.focusDrop ?? recipe?.focusDrop ?? 0
   }
 
   /// A cover on show stays until this title's next one is decoded: a new size, a new address
@@ -523,6 +555,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
   /// out on an estimate, and the measurement 0.2 s later blinked every cover that had come in
   /// (Sasha, 2026-12-26).
   private func loadImage(_ url: URL?) {
+    // Its wide picture is up: the poster is asked for again as it closes.
+    guard opening == nil else { return }
     plateDrawing?.cancel()
     currentURL = url
     let decodeSize = coverDecodeSize
@@ -646,6 +680,8 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
 
   override func prepareForReuse() {
     super.prepareForReuse()
+    dropOpening()
+    shiftInRow(by: 0, animated: false)
     TVUIKitRemoteImage.cancel(into: posterView)
     forgetCover()
     plateTitle = ""
@@ -670,6 +706,158 @@ final class TVPageLockupPosterCell: UICollectionViewCell, TVContextMenuPreviewSo
     posterView.accessibilityIdentifier = nil
     posterView.accessibilityLabel = nil
   }
+}
+
+// MARK: - Opened poster
+
+extension TVPageLockupPosterCell {
+  /// What the cell holds while it stands open.
+  struct Opening {
+    /// The wide lockup, and the poster's own it goes back to.
+    let recipe: TVPageCellRecipe
+    let resting: TVPageCellRecipe
+    /// How far the picture's leading edge moved out, so that the whole of it is on screen.
+    let leftward: CGFloat
+    /// The poster over the wide picture, fading as the lockup widens and back as it narrows.
+    let cover: UIImageView
+    var video: TrailerCropHostView?
+  }
+
+  /// Nil while the poster has no cover of its own to open from.
+  var openingArt: CGRect? { shownCover == nil || recipe == nil || opening != nil ? nil : restingArt }
+
+  /// Widens the system lockup to `wide`, as tall as the poster. The cell itself keeps its
+  /// size: the layout, the row's scroll and the focus engine know nothing of it.
+  func open(_ wide: UIImage, recipe opened: TVPageCellRecipe, leftward: CGFloat) {
+    guard let recipe, let shownCover, opening == nil else { return }
+    plateDrawing?.cancel()
+    loadingCover = nil
+    TVUIKitRemoteImage.stopLoading(into: posterView)
+    let host = posterView.imageView.overlayContentView
+    let cover = UIImageView(image: shownCover.image)
+    cover.contentMode = .scaleAspectFill
+    cover.clipsToBounds = true
+    cover.frame = host.bounds
+    cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    host.insertSubview(cover, at: 0)
+    opening = Opening(recipe: opened, resting: recipe, leftward: leftward, cover: cover)
+    setImage(wide)
+    contentView.layoutIfNeeded()
+    TVPagePosterOpening.animate {
+      self.placeLockup()
+      if self.isFocused, !self.captionView.isHidden { self.captionView.setFocusedLook(drop: self.focusDrop) }
+      self.contentView.layoutIfNeeded()
+      cover.alpha = 0
+    }
+  }
+
+  /// The trailer over the wide picture, under the badges; nil takes it off.
+  func showTrailer(_ playback: HeroVideoPlayback?) {
+    guard opening != nil else { return }
+    if let playback, opening?.video?.video.playerLayer.player === playback.player { return }
+    removeVideo()
+    guard let playback else { return }
+    let host = posterView.imageView.overlayContentView
+    let view = TrailerCropHostView(video: TrailerLayerHostView(player: playback.player, gravity: .resizeAspectFill),
+                                   player: playback.player, gravity: .resizeAspectFill)
+    view.frame = host.bounds
+    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    host.insertSubview(view, at: 0)
+    opening?.video = view
+  }
+
+  private func removeVideo() {
+    guard let video = opening?.video else { return }
+    opening?.video = nil
+    video.removeFromSuperview()
+    video.video.playerLayer.player = nil
+  }
+
+  /// Back to the poster, as the focus leaves.
+  func close(animated: Bool) {
+    guard let opening else { return }
+    guard animated, window != nil else {
+      dropOpening()
+      if let url = currentURL { loadImage(url) }
+      return
+    }
+    let cover = opening.cover
+    let video = opening.video
+    self.opening = nil
+    TVPagePosterOpening.animate {
+      self.placeLockup()
+      self.contentView.layoutIfNeeded()
+      cover.alpha = 1
+    } completion: { [weak self] in
+      video?.removeFromSuperview()
+      video?.video.playerLayer.player = nil
+      guard let self else { return cover.removeFromSuperview() }
+      // Opened again before it had closed: that opening has a cover of its own.
+      if self.opening == nil { self.showCoverAgain() }
+      // The lockup takes its picture on the next turn (`TVUIKitDeferredPosterView`).
+      DispatchQueue.main.async { DispatchQueue.main.async { cover.removeFromSuperview() } }
+    }
+  }
+
+  private func showCoverAgain() {
+    guard let url = currentURL else { return }
+    if let shownCover { setImage(shownCover.image) }
+    loadImage(url)
+  }
+
+  /// At once and without motion: the cell is for another title, or another size.
+  private func dropOpening() {
+    guard let opening else { return }
+    removeVideo()
+    self.opening = nil
+    opening.cover.layer.removeAllAnimations()
+    opening.cover.removeFromSuperview()
+    placeLockup()
+    if let shownCover { setImage(shownCover.image) }
+  }
+
+  /// A neighbour of an opened poster makes room. On `sublayerTransform`, which neither the
+  /// layout nor the focus engine reads: both go on with the row as it is at rest.
+  func shiftInRow(by x: CGFloat, animated: Bool) {
+    TVPagePosterOpening.shift(layer, by: x, animated: animated)
+  }
+}
+
+/// The motion of a poster opening out to 16:9 and of the row making room for it.
+@MainActor
+enum TVPagePosterOpening {
+  static let duration: TimeInterval = 0.5
+
+  static func animate(_ changes: @escaping () -> Void, completion: (() -> Void)? = nil) {
+    guard !UIAccessibility.isReduceMotionEnabled else {
+      UIView.performWithoutAnimation(changes)
+      completion?()
+      return
+    }
+    UIView.animate(springDuration: duration, bounce: 0, options: [
+      .beginFromCurrentState, .allowUserInteraction, .overrideInheritedDuration, .overrideInheritedCurve
+    ], animations: changes, completion: { _ in completion?() })
+  }
+
+  static func shift(_ layer: CALayer, by x: CGFloat, animated: Bool) {
+    let target = CATransform3DMakeTranslation(x, 0, 0)
+    guard !CATransform3DEqualToTransform(layer.sublayerTransform, target) else { return }
+    let from = layer.presentation()?.sublayerTransform ?? layer.sublayerTransform
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    layer.sublayerTransform = target
+    CATransaction.commit()
+    layer.removeAnimation(forKey: key)
+    guard animated, !UIAccessibility.isReduceMotionEnabled else { return }
+    let spring = CASpringAnimation(perceptualDuration: duration, bounce: 0)
+    spring.keyPath = "sublayerTransform"
+    spring.fromValue = NSValue(caTransform3D: from)
+    spring.toValue = NSValue(caTransform3D: target)
+    spring.duration = spring.settlingDuration
+    layer.add(spring, forKey: key)
+  }
+
+  private static let key = "piratic.posterOpening"
 }
 
 // MARK: - Chip

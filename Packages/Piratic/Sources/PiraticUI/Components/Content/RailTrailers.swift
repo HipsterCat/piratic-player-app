@@ -14,6 +14,9 @@ public extension EnvironmentValues {
   @Entry var railVideo: (any HeroVideoSource)? = nil
   /// The page with the rail is the one on screen: nothing pushed or presented over it.
   @Entry var railVideoIsActive: Bool = true
+  /// tvOS: a poster of a row that rests under focus opens out to the first of these pictures
+  /// that loads, and plays its trailer there; nil = posters stay posters.
+  @Entry var posterOpening: ((MediaCard) -> [URL])? = nil
 }
 
 public enum RailTrailers {

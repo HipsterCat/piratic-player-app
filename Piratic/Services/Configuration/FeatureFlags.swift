@@ -175,6 +175,10 @@ enum FeatureFlags {
   /// Off: pictures only, no trailer asked for.
   static var homeHeroTrailerEnabled: Bool { FeatureFlag.homeHeroTrailer.isEnabled }
   static var homeTrailersRowEnabled: Bool { FeatureFlag.homeTrailersRow.isEnabled }
+  /// tvOS: a poster of a row, after a short rest under focus, opens out to its 16:9 picture and
+  /// plays the title's trailer there, muted, as Netflix does (Sasha, 2027-01-01, to try).
+  /// Off: nothing is looked up or loaded.
+  static var tvPosterTrailersEnabled: Bool { FeatureFlag.tvPosterTrailers.isEnabled }
 
   /// A YouTube card on the title page plays in our own player: the stream is resolved on
   /// the device (`YouTubeStreamResolver`, InnerTube visionOS client → HLS) while the card
@@ -388,6 +392,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
   case heroAmbientTrailer
   case homeHeroTrailer
   case homeTrailersRow
+  case tvPosterTrailers
   case detailAmbientBackdrop
   case tvOSSidecarSubtitles
   case rewritesStreamTrackMenus
@@ -442,6 +447,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroAmbientTrailer: true
     case .homeHeroTrailer: true
     case .homeTrailersRow: true
+    case .tvPosterTrailers: false
     case .detailAmbientBackdrop: true
     case .tvOSSidecarSubtitles: false
     case .rewritesStreamTrackMenus: false
@@ -497,6 +503,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroAmbientTrailer: "Muted trailer behind the hero"
     case .homeHeroTrailer: "Trailers in the Home banner"
     case .homeTrailersRow: "Trailers row on Home"
+    case .tvPosterTrailers: "Posters open into trailers"
     case .detailAmbientBackdrop: "Artwork behind the detail page"
     case .tvOSSidecarSubtitles: "Sidecar SRT subtitles (dual)"
     case .rewritesStreamTrackMenus: "Rewrite the player's track menus"
@@ -549,6 +556,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     case .heroAmbientTrailer: "A second, muted AVPlayer behind the detail hero. iPhone / iPad: not in Low Power Mode, with Auto-Play Video Previews off or Reduce Motion on, on Low Data Mode or cellular."
     case .homeHeroTrailer: "The Home banner plays the shown title's trailer (TVOE HLS, else kino.pub's) muted over its picture and waits for it before turning. Same player and holds as the title page's trailer."
     case .homeTrailersRow: "Upcoming digital releases, new series and seasons on Home as wide cards; the settled one plays its trailer muted, a tap plays it with sound."
+    case .tvPosterTrailers: "Home, Movies, Series: a poster that rests under focus opens out to 16:9 and plays its trailer without sound. Off: posters stay posters."
     case .detailAmbientBackdrop: "Blurred poster wash (iOS, macOS) or the hero still (tvOS)."
     case .tvOSSidecarSubtitles: "Our transport-bar Subtitles menu and cue overlay instead of the system's."
     case .rewritesStreamTrackMenus: "Relabel, collapse and re-default the HLS master's audio and subtitles. Off: AVKit names them."
@@ -590,7 +598,7 @@ enum FeatureFlag: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .tvUIKitPosters, .tvPageSections, .tvUIKitSearch, .gridKeyboardAlwaysVisible, .tvDetailSections,
          .tvOSSidecarSubtitles,
-         .playerTabsPlatter, .trailerInfoPanel, .boxOfficeTable:
+         .playerTabsPlatter, .trailerInfoPanel, .boxOfficeTable, .tvPosterTrailers:
 #if os(tvOS)
       true
 #else

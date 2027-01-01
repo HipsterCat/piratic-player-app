@@ -115,6 +115,7 @@ struct MainView: View {
   /// «Позже» on Home's connect card (`SourceConnectCard`): put away for good.
   @AppStorage(SourceConnection.cardDismissedKey) private var sourceConnectDismissed = false
 #if os(tvOS)
+  @AppStorage(FeatureFlag.tvPosterTrailers.defaultsKey) private var tvPosterTrailersEnabled = false
   @AppStorage(TVNavigationStyle.storageKey) private var tvNavigationStyleRaw = TVNavigationStyle.tabBar.rawValue
 #endif
 
@@ -275,6 +276,9 @@ struct MainView: View {
       .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
+#if os(tvOS)
+      .environment(\.posterOpening, tvPosterTrailersEnabled ? Self.widePictures(of:) : nil)
+#endif
 #if !os(tvOS)
       .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
 #endif
@@ -1040,8 +1044,26 @@ struct MainView: View {
 
   /// The trailers' row plays the card it rests on, while there is such a row.
   private var rowTrailer: HomeHeroTrailer? {
-    catalog.rows.contains { $0.id == HomeCatalog.trailersRowID } ? catalog.rowTrailer : nil
+#if os(tvOS)
+    if tvPosterTrailersEnabled { return catalog.rowTrailer }
+#endif
+    return catalog.rows.contains { $0.id == HomeCatalog.trailersRowID } ? catalog.rowTrailer : nil
   }
+
+#if os(tvOS)
+  /// What a poster opens out to (`FeatureFlag.tvPosterTrailers`): the title's wide cover, as a
+  /// wide row draws it. Never the poster itself, which a wide card falls back on.
+  private static func widePictures(of card: MediaCard) -> [URL] {
+    let wide = card.asWideTitleCard(tmdbKey: ExternalTitle(itemID: card.itemID)?.tmdbKey)
+    let posters = [card.posterURL, card.coverURL]
+    var pictures: [URL] = []
+    for raw in [wide.landscapeArtworkURL, wide.landscapeImageURL, card.backdropURL].compactMap({ $0 })
+    where !raw.isEmpty && !posters.contains(raw) {
+      if let url = URL(string: raw), !pictures.contains(url) { pictures.append(url) }
+    }
+    return pictures
+  }
+#endif
 
   /// This page is the one looked at: its section chosen, nothing pushed over it, no Settings.
   private var isFront: Bool {

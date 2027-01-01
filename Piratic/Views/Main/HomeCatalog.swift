@@ -1121,7 +1121,15 @@ class HomeCatalog {
   /// `@ObservationIgnored`: same `lazy` rule as `heroTrailer`.
   @ObservationIgnored
   lazy var rowTrailer: HomeHeroTrailer = {
-    Self.trailerPlayer(metadata: metadataService) { [weak self] in self?.shownTrailer($0) }
+    let trailer = Self.trailerPlayer(metadata: metadataService) { [weak self] in self?.shownTrailer($0) }
+#if os(tvOS)
+    let ofTrailersRow = trailer.resolve
+    trailer.resolve = { [weak self] cardID in
+      if let stream = await ofTrailersRow(cardID) { return stream }
+      return await self?.posterTrailer(cardID)
+    }
+#endif
+    return trailer
   }()
 
   /// Plays the cards of the trailers' row, or of its page (`TrailersListView`), over their stills.
@@ -1141,6 +1149,17 @@ class HomeCatalog {
   private func shownTrailer(_ id: Int) -> MediaCard? {
     rows.first { $0.id == Self.trailersRowID }?.cards.first { $0.id == id }
   }
+
+#if os(tvOS)
+  /// A poster's trailer (`FeatureFlag.tvPosterTrailers`), found as the banner's.
+  private func posterTrailer(_ cardID: Int) async -> HeroTrailerStream? {
+    guard FeatureFlags.tvPosterTrailersEnabled,
+          let card = pageRows.lazy.flatMap(\.cards).first(where: { $0.id == cardID && !$0.opensCollection }),
+          let stream = await bannerTrailerURL(itemID: card.itemID) else { return nil }
+    KnownTrailers.shared.note(stream, itemID: card.itemID)
+    return stream
+  }
+#endif
 
   private func bannerTrailerURL(itemID: Int) async -> HeroTrailerStream? {
     // ivi's links expire within hours: those are asked again (the client keeps them 30 min).

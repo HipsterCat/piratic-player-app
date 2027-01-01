@@ -1038,6 +1038,18 @@ public enum TVPageCellMetrics {
     return recipe
   }
 
+  /// A 16:9 lockup as tall at rest as a poster of `height`: what a poster opens out to
+  /// (`TVPagePosterOpening`). Builds a view, so it is asked from a resting poster, never from a press.
+  static func openedCover(height: CGFloat) -> TVPageCellRecipe {
+    let height = height.rounded()
+    if let known = openedCovers[height] { return known }
+    let recipe = measureCover(artWidth: (height * CardAspect.landscape.ratio).rounded(), aspect: .landscape)
+    openedCovers[height] = recipe
+    return recipe
+  }
+
+  private static var openedCovers: [CGFloat: TVPageCellRecipe] = [:]
+
   /// `TVPosterView` draws the unfocused art at `contentSize` minus its own
   /// `focusSizeIncrease` (≈5% per side, computed from the image). Ask for a content
   /// size a tenth larger, then read back where the art actually landed.

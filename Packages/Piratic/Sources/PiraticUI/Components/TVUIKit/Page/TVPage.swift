@@ -231,6 +231,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
   @Environment(\.titleImageRoute) private var titleImageRoute
   @Environment(\.heroVideo) private var heroVideo
   @Environment(\.railVideo) private var railVideo
+  @Environment(\.posterOpening) private var posterOpening
 
   func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -281,6 +282,7 @@ private struct TVPageRepresentable: UIViewControllerRepresentable {
     controller.titleImageRoute = titleImageRoute
     controller.heroVideo = heroVideo
     controller.railVideo = railVideo
+    controller.posterOpening = posterOpening
     controller.onPlay = onPlay
     controller.heroBookmarkEntries = heroBookmarkEntries
     controller.onRetry = onRetry
