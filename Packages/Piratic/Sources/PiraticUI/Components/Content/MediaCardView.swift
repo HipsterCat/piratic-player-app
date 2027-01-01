@@ -745,6 +745,13 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     return card
   }
 
+  /// The same card with another 16:9 picture: an episode's own still in a list of them.
+  public func withLandscapeImageURL(_ url: String) -> MediaCard {
+    var card = self
+    card.landscapeImageURL = url
+    return card
+  }
+
   public func withPosterURL(_ posterURL: String) -> MediaCard {
     var card = MediaCard(id: id,
               posterURL: posterURL,

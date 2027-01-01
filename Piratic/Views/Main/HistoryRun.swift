@@ -52,8 +52,7 @@ struct HistoryRun: Identifiable {
       kinopubID: play.itemID, imdb: nil, season: season, episode: episode,
       pixelWidth: Int(points * 3), kinopubThumb: play.hoverStillURL)?.absoluteString ?? play.hoverStillURL
     guard let still else { return play }
-    var card = play
-    card.landscapeImageURL = still
+    var card = play.withLandscapeImageURL(still)
     card.fallbackLandscapeURL = play.hoverStillURL
     card.fallbackBackdropURL = play.landscapeImageURL
     return card
