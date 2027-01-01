@@ -143,6 +143,15 @@ enum DownloadsLibrary {
     return active.filter { !doneKeys.contains(key($0.meta)) } + done
   }
 
+  /// «12 серий · 3 фильма» under the page's title: what the menu's number counts
+  /// (`DownloadsBadge`), so the watched ones too while the page hides them, and no failed ones.
+  @MainActor
+  static func countText(activities: [DownloadActivity], downloaded: [DownloadedTitle]) -> String {
+    let all = entries(activities: activities.filter { $0.phase != .failed }, downloaded: downloaded)
+    let episodes = all.filter(\.isEpisode).count
+    return TitleCountText.downloads(episodes: episodes, films: all.count - episodes)
+  }
+
   /// Leaves out finished downloads already watched; one in flight always stays.
   static func visible(_ entries: [DownloadEntry], hidingWatched: Bool, watched: Set<String>) -> [DownloadEntry] {
     guard hidingWatched else { return entries }

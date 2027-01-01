@@ -484,6 +484,15 @@ struct UnfinishedListView: View {
     }
   }
 
+  /// How many the page lists; while it loads, the menu's number of the same titles.
+  private var titleCount: String? {
+    guard isLoading else {
+      return TitleCountText.titles(cards.count, kind: kind.wrappedValue, onlyIsSeries: cards.first?.isSeries)
+    }
+    guard kind.wrappedValue == .all else { return nil }
+    return WatchingListCache.shared.unfinishedTotal.map { TitleCountText.titles($0) }
+  }
+
   /// Followed series live in Subscriptions, so Series here is only the abandoned ones,
   /// and each half speaks for itself (Sasha, 2026-12-25).
   private var emptyTitle: LocalizedStringKey {
@@ -506,6 +515,7 @@ struct UnfinishedListView: View {
     content
       .pullToRefresh { await reloadFromServer() }
       .platformNavigationTitle("Library_Unfinished".localized)
+      .titleCount(titleCount)
       .background(Color.Piratic.background)
       .toolbar {
         // Only where the sidebar has no Series / Films rows (iPad, iPhone): on the Mac the

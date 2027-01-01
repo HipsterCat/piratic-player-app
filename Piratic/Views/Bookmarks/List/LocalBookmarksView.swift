@@ -27,6 +27,7 @@ struct LocalBookmarksView: View {
   var body: some View {
     content
       .platformNavigationTitle("Bookmarks")
+      .titleCount(TitleCountText.titles(bookmarks.count, onlyIsSeries: bookmarks.first?.isSeries))
       .background(Color.Piratic.background)
 #if !os(tvOS)
       .catalogGridChrome()
@@ -47,9 +48,13 @@ struct LocalBookmarksView: View {
     return kinoPubIDs[itemID] ?? store.records[itemID]?.importedKinopubID
   }
 
+  private var bookmarks: [LocalBookmark] {
+    authState.phase == .signedIn ? store.bookmarksWhileSignedIn + store.imported() : store.bookmarks
+  }
+
   @ViewBuilder
   private var content: some View {
-    let bookmarks = authState.phase == .signedIn ? store.bookmarksWhileSignedIn + store.imported() : store.bookmarks
+    let bookmarks = bookmarks
     if bookmarks.isEmpty {
       UnavailableView(title: "LocalBookmarks_Empty_Title",
                       systemImage: "bookmark",
