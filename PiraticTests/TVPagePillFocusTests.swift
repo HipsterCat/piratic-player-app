@@ -20,8 +20,7 @@ final class TVPagePillFocusTests: XCTestCase {
   }
 
   override func setUp() async throws {
-    page = TVPageCollectionViewController()
-    page.prefersFirstPosterFocus = true
+    page = TVPageCollectionViewController(prefersFirstPosterFocus: true)
     page.apply(sections: [section(cards: 12)], status: .content, animated: false)
     host = FocusHost()
     host.addChild(page)
