@@ -40,11 +40,21 @@ enum ServerLocationAuto {
     if russianRegion.contains(country.uppercased()) {
       return options.first(where: isRussia)
     }
-    let netherlands = options.first { option in
-      let label = option.label.lowercased()
-      return label.contains("нидерл") || label.contains("netherl") || label.contains("голланд")
-    }
-    return netherlands ?? options.first { !isRussia($0) }
+    return options.first(where: isNetherlands) ?? options.first { !isRussia($0) }
+  }
+
+  static func isNetherlands(_ option: DeviceSettingOption) -> Bool {
+    let label = option.label.lowercased()
+    return label.contains("нидерл") || label.contains("netherl") || label.contains("голланд")
+  }
+
+  /// The account's option for a server the connection test measured, and the other way round.
+  static func option(for server: ConnectionTest.VideoServer, in settings: DeviceSettings) -> DeviceSettingOption? {
+    settings.serverLocationOptions.first(where: server == .russia ? isRussia : isNetherlands)
+  }
+
+  static func current(in settings: DeviceSettings) -> ConnectionTest.VideoServer? {
+    ConnectionTest.VideoServer.allCases.first { option(for: $0, in: settings)?.id == settings.serverLocation }
   }
 
   /// Sets the device's server to the preferred one when it is not — once per country, so a

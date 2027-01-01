@@ -162,6 +162,8 @@ struct RootView: View {
       }
     } else if DebugLaunch.detailFixture == "downloadsSettings" {
       NavigationStack { DownloadsSettingsPane().navigationTitle("Downloads") }
+    } else if DebugLaunch.detailFixture == "networkSettings" {
+      NavigationStack { NetworkSettingsPane().navigationTitle("Network") }
     } else if DetailFixture.isActive {
       DetailFixtureRoot()
     } else if FilterSheetFixture.page != nil {

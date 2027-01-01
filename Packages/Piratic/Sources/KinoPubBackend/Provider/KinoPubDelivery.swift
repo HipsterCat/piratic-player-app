@@ -53,7 +53,8 @@ public enum KinoPubDelivery {
   /// and the CDN packager's `hls`. The `hls4` / `hls2` masters come from kino.pub's own host
   /// (`api…/manifest/…`, piratic-watch docs/player-app/providers/kinopub/hls.md), which some ISPs block by SNI, while
   /// `http` and `hls` come straight from the CDN (cdntogo.net) — so `hls2` is no backup for
-  /// `hls4`, and `http` goes before `hls`: the MP4 holds every dub, `hls` only the first.
+  /// `hls4`, and `http` goes before `hls`: the MP4 holds every dub, `hls` one (the player asks for the
+  /// viewer's and lists the rest itself, `SingleVoiceStream`).
   /// Taken from filmax (k4be1/filmax `PlayerScreenModel.streamQualities` and
   /// `StreamLoading.kt`, commits f43c580 / c130e51), scout finding #57.
   ///

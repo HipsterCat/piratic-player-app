@@ -1335,6 +1335,29 @@ final class DownloadsOfflineTests: XCTestCase {
     XCTAssertEqual(blocks.map(\.entries.count), [2, 1, 1])
   }
 
+  /// The Mac's list of downloads in progress: a series' episodes under its name, one alone
+  /// or a film without a heading, and titles that stay where they stood.
+  @MainActor func testDownloadsInProgressStandByTitleAndKeepTheirPlaces() {
+    func activity(_ meta: DownloadMeta, _ phase: DownloadActivity.Phase = .queued) -> DownloadActivity {
+      DownloadActivity(id: DownloadsLibrary.key(meta), engine: .stream(key: ""), meta: meta, progress: 0, phase: phase)
+    }
+    let first = [activity(meta(1, season: 1, video: 2), .downloading), activity(meta(2, season: nil, video: 1)),
+                 activity(meta(1, season: 1, video: 1)), activity(meta(3, season: 4, video: 1))]
+    let groups = DownloadsLibrary.activityGroups(first)
+    XCTAssertEqual(groups.map(\.id), [1, 2, 3])
+    XCTAssertEqual(groups[0].activities.map(\.meta.metadata.video), [1, 2])
+    XCTAssertEqual(groups.map(\.hasHeading), [true, false, false])
+    XCTAssertEqual(groups[0].soleSeason, 1)
+
+    // Another title runs now and leads the center's list; a second season joins the first.
+    let later = [first[3], first[2], first[0], activity(meta(5, season: nil, video: 1)),
+                 activity(meta(1, season: 2, video: 1))]
+    let kept = DownloadsLibrary.activityGroups(later, keeping: groups.map(\.id))
+    XCTAssertEqual(kept.map(\.id), [1, 3, 5])
+    XCTAssertEqual(kept[0].activities.count, 3)
+    XCTAssertNil(kept[0].soleSeason)
+  }
+
   func testOfflinePickTakesTheCardsEpisodeThenTheNextThenTheFirstUnwatched() {
     let metas = [meta(1, season: 1, video: 3), meta(1, season: 1, video: 1), meta(1, season: 1, video: 2),
                  meta(9, season: nil, video: 1)]

@@ -785,7 +785,8 @@ public struct MediaRowsView: View {
       .padding(.vertical, Metrics.focusPadding)
     }
     .horizontalPagingArrows()
-    .scrollTargetBehavior(.viewAligned)
+    // `.never`: the default limit brakes an iPhone flick to one card.
+    .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
 #if os(tvOS)
     .buttonStyle(.borderless)
     .scrollClipDisabled()

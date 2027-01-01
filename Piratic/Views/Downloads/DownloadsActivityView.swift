@@ -29,7 +29,10 @@ struct DownloadsActivityView: View {
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       } else {
-        DownloadsActivityList(center: center)
+        // No page of its own to open it on: a window, as «Open in New Window».
+        DownloadsActivityList(center: center, openTitle: { id in
+          TitleWindow.open(TitleWindowRequest(itemID: id, knownItem: nil))
+        })
       }
       Divider()
       DownloadsActivityFooter(center: center)
@@ -44,36 +47,52 @@ struct DownloadsActivityView: View {
 /// Rows go as a Mac list's do (Sasha 2026-12-10, «кнопку убрать все и или свайп… выбор
 /// по шифту»): a trackpad swipe, or ⇧/⌘-click to select and Delete or the context menu;
 /// «Отменить все» in the header, as Safari's Downloads has Clear at its top.
+/// By title (Sasha, 2027-01-01): a series' name over its episodes, and every name opens its page.
 struct DownloadsActivityList: View {
   @ObservedObject var center: DownloadsCenter
   /// The popover's header opens the Downloads page; nil in the Activity window.
   var openPage: (() -> Void)?
+  let openTitle: (Int) -> Void
+  /// The titles as listed so far: a download that starts or pauses moves nothing.
+  @State private var order: [Int] = []
   @State private var selection = Set<String>()
   @State private var confirmsCancelAll = false
 
+  init(center: DownloadsCenter, openPage: (() -> Void)? = nil, openTitle: @escaping (Int) -> Void) {
+    self.center = center
+    self.openPage = openPage
+    self.openTitle = openTitle
+  }
+
   var body: some View {
+    let groups = DownloadsLibrary.activityGroups(center.activities, keeping: order)
     List(selection: $selection) {
       Section {
-        ForEach(center.activities) { activity in
-          DownloadActivityRow(activity: activity, center: center)
-            .tag(activity.id)
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-              Button(role: .destructive) { center.cancel(activity) } label: {
-                Label("Cancel Download", systemImage: "xmark")
-              }
-            }
+        ForEach(groups) { group in
+          // The header draws a line of its own: the first row's made it double.
+          let leads = group.id == groups.first?.id
+          if group.hasHeading {
+            heading(group)
+              .listRowSeparator(leads ? .hidden : .automatic, edges: .top)
+          }
+          ForEach(group.activities) { activity in
+            row(activity, place: group.hasHeading ? .underSeries(showsSeason: group.soleSeason == nil) : .alone)
+              .listRowSeparator(leads && !group.hasHeading && activity.id == group.activities.first?.id ? .hidden : .automatic,
+                                edges: .top)
+          }
         }
       } header: {
         header
       } footer: {
         DownloadsHeldBackNote(center: center)
       }
+      .listSectionSeparator(.hidden, edges: .top)
     }
     .listStyle(.inset)
     .contextMenu(forSelectionType: String.self) { ids in
       let picked = center.activities.filter { ids.contains($0.id) }
       if picked.count == 1, let activity = picked.first {
-        DownloadActivityMenuItems(activity: activity, center: center)
+        DownloadActivityMenuItems(activity: activity, center: center) { openTitle(activity.meta.id) }
       } else if !picked.isEmpty {
         Button(role: .destructive) { cancel(picked) } label: {
           Label("Downloads_CancelSelected".localized, systemImage: "xmark")
@@ -84,6 +103,7 @@ struct DownloadsActivityList: View {
     .onDeleteCommand {
       cancel(center.activities.filter { selection.contains($0.id) })
     }
+    .onChange(of: groups.map(\.id), initial: true) { _, ids in order = ids }
     .onChange(of: center.activities.map(\.id)) { _, ids in
       let live = Set(ids)
       if !selection.isSubset(of: live) { selection.formIntersection(live) }
@@ -95,6 +115,32 @@ struct DownloadsActivityList: View {
     } message: {
       Text("Downloads_CancelAllMessage".localized)
     }
+  }
+
+  private func row(_ activity: DownloadActivity, place: DownloadActivityRow.Place) -> some View {
+    DownloadActivityRow(activity: activity, center: center, place: place) { openTitle(activity.meta.id) }
+      .tag(activity.id)
+      .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+        Button(role: .destructive) { center.cancel(activity) } label: {
+          Label("Cancel Download", systemImage: "xmark")
+        }
+      }
+  }
+
+  /// A series' name over its episodes, with the season when they are all from one.
+  private func heading(_ group: DownloadActivityGroup) -> some View {
+    HStack(spacing: 8) {
+      DownloadTitleLink(title: group.title, isSeries: true) { openTitle(group.id) }
+      Spacer(minLength: 0)
+      if let season = group.soleSeason {
+        Text(verbatim: SeasonsRailView.seasonName(nil, number: season))
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .fixedSize()
+      }
+    }
+    .selectionDisabled()
+    .listRowSeparator(.hidden, edges: .bottom)
   }
 
   private var header: some View {
@@ -150,10 +196,12 @@ struct MacSidebarDownloadsItem: View {
   @ObservedObject var center: DownloadsCenter
   /// Shows the Downloads page (the sidebar's «Загружено»).
   var openPage: () -> Void
+  /// Shows a title's page, over the place on screen.
+  var openTitle: (Int) -> Void
 
   var body: some View {
     if center.hasActivity {
-      SidebarDownloadsButton(center: center, openPage: openPage)
+      SidebarDownloadsButton(center: center, openPage: openPage, openTitle: openTitle)
     }
   }
 }
@@ -163,6 +211,7 @@ struct MacSidebarDownloadsItem: View {
 struct SidebarDownloadsButton: View {
   @ObservedObject var center: DownloadsCenter
   var openPage: () -> Void
+  var openTitle: (Int) -> Void
   @State private var showsPopover = false
 
   var body: some View {
@@ -181,10 +230,13 @@ struct SidebarDownloadsButton: View {
     .accessibilityLabel(Text("Downloads"))
     .popover(isPresented: $showsPopover, arrowEdge: .bottom) {
       VStack(spacing: 0) {
-        DownloadsActivityList(center: center) {
+        DownloadsActivityList(center: center, openPage: {
           showsPopover = false
           openPage()
-        }
+        }, openTitle: { id in
+          showsPopover = false
+          openTitle(id)
+        })
         Divider()
         DownloadsActivityFooter(center: center)
           .padding(.horizontal, 12)
