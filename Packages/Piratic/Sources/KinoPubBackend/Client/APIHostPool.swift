@@ -19,6 +19,7 @@
 //
 
 import Foundation
+import PiraticLogging
 import Synchronization
 
 /// The kino.pub API hosts, in the order they are tried, and the one in use now.
@@ -55,13 +56,15 @@ public final class APIHostPool: Sendable {
   /// Everything Diagnostics shows, read at once.
   public struct Snapshot: Sendable, Equatable {
     public let hosts: [Host]
+    /// The viewer's own mirror, when one is set; it is in `hosts` too, first.
+    public let personal: Host?
     public let currentIndex: Int
     public let outcomes: [String: Outcome]
     /// The last time the pool moved to another host, and why.
     public let lastSwitch: (date: Date, from: String, to: String, reason: String)?
 
     public static func == (lhs: Snapshot, rhs: Snapshot) -> Bool {
-      lhs.hosts == rhs.hosts && lhs.currentIndex == rhs.currentIndex && lhs.outcomes == rhs.outcomes
+      lhs.hosts == rhs.hosts && lhs.personal == rhs.personal && lhs.currentIndex == rhs.currentIndex && lhs.outcomes == rhs.outcomes
         && lhs.lastSwitch?.date == rhs.lastSwitch?.date
     }
   }
@@ -69,8 +72,9 @@ public final class APIHostPool: Sendable {
   /// kino.pub's own API host first (it is the one `BaseURL` names and the one sign-in has
   /// always used), then the two mirrors kinopub-tizen falls back to. `api.srvkp.com` is
   /// also the host the PWA branch (`/api2/v1.1`, `ItemCollectionsRequest`) lives on;
-  /// `kino.watch/api` is the website's own path to the API. The last two mirrors
-  /// were verified with authenticated v1 reads.
+  /// `kino.watch/api` is the website's own path to the API. Of the read-only
+  /// mirrors the first two were verified with authenticated v1 reads; `api.teleos.club`
+  /// resolves to the same three addresses as `api.service-kp.com` (2027-01-01).
   public static let defaultHostURLs: [URL] = [
     URL(string: "https://api.service-kp.com")!,
     URL(string: "https://api.srvkp.com")!,
@@ -79,18 +83,24 @@ public final class APIHostPool: Sendable {
 
   private static let readOnlyMirrorURLs: [URL] = [
     URL(string: "https://api.boramoraboom.ru")!,
-    URL(string: "https://api.alador.space")!
+    URL(string: "https://api.alador.space")!,
+    URL(string: "https://api.teleos.club")!
   ]
 
   /// Posted on the main queue whenever the current host or an outcome changes.
   public static let didChangeNotification = Notification.Name("KinoPubAPIHostPoolDidChange")
 
-  public let hosts: [Host]
+  public var hosts: [Host] { state.withLock { $0.hosts } }
+
+  /// The mirror Кинопаб gave this viewer (`PersonalMirror` checks it before it gets here).
+  public var personal: Host? { state.withLock { $0.personal } }
 
   private let suite: DefaultsSuite
   private let storageKey: String
 
   private struct State {
+    var hosts: [Host]
+    var personal: Host?
     var index: Int
     /// Requests that wait for an answer, whichever host they are at.
     var waiting = 0
@@ -118,13 +128,20 @@ public final class APIHostPool: Sendable {
       ordered.removeAll { $0 == primary }
       ordered.insert(primary, at: 0)
     }
-    self.hosts = ordered.map(Host.init)
     self.suite = suite
     let defaults = suite.defaults
     self.storageKey = storageKey
     // Stored by URL, not index: a reordered list must not land on a different host.
     let stored = defaults.string(forKey: storageKey)
-    var state = State(index: hosts.firstIndex { $0.id == stored } ?? 0)
+    var hosts = ordered.map(Host.init)
+    var personal: Host?
+    if let own = defaults.string(forKey: storageKey + ".personal").flatMap(URL.init(string:)).map(Host.init),
+       !hosts.contains(own) {
+      personal = own
+      hosts.insert(own, at: 0)
+      LogRedaction.hide(host: own.url.host)
+    }
+    var state = State(hosts: hosts, personal: personal, index: hosts.firstIndex { $0.id == stored } ?? 0)
     if let saved = defaults.dictionary(forKey: storageKey + ".lastSwitch"),
        let date = saved["date"] as? Date, let from = saved["from"] as? String,
        let to = saved["to"] as? String, let reason = saved["reason"] as? String {
@@ -135,13 +152,13 @@ public final class APIHostPool: Sendable {
 
   /// The host requests go to now.
   public var current: Host {
-    hosts[state.withLock { $0.index }]
+    state.withLock { $0.hosts[$0.index] }
   }
 
   /// The hosts in the order one request tries them: the current one, then the rest in
   /// list order.
   public var attemptOrder: [Host] {
-    let (index, outcomes) = state.withLock { ($0.index, $0.outcomes) }
+    let (hosts, index, outcomes) = state.withLock { ($0.hosts, $0.index, $0.outcomes) }
     let order = Array(hosts[index...]) + Array(hosts[..<index])
     // A host that just failed goes to the back for a while: every request used to wait
     // out the same dead mirror before reaching one that answers (Sasha, 2026-11-30).
@@ -179,7 +196,7 @@ public final class APIHostPool: Sendable {
 
   public func snapshot() -> Snapshot {
     state.withLock {
-      Snapshot(hosts: hosts, currentIndex: $0.index, outcomes: $0.outcomes, lastSwitch: $0.lastSwitch)
+      Snapshot(hosts: $0.hosts, personal: $0.personal, currentIndex: $0.index, outcomes: $0.outcomes, lastSwitch: $0.lastSwitch)
     }
   }
 
@@ -286,18 +303,48 @@ public final class APIHostPool: Sendable {
     update(host: hosts[0], outcome: .answered(status: 401), makeCurrent: true, reason: "answers again")
   }
 
+  /// Sets the viewer's own mirror, first in the list and in use from now on, or removes it
+  /// (nil). One already in the list is only selected: it is no secret and needs no row.
+  public func setPersonal(_ url: URL?) {
+    let new = url.map { Host(Self.normalized($0)) }
+    let defaults = suite.defaults
+    let inUse: Host = state.withLock { state in
+      let current = state.hosts[state.index]
+      if let old = state.personal, old != new {
+        state.hosts.removeAll { $0 == old }
+        state.outcomes[old.id] = nil
+        // The line about the last switch would go on naming the mirror that was removed.
+        if let last = state.lastSwitch, last.from == old.label || last.to == old.label { state.lastSwitch = nil }
+        state.personal = nil
+      }
+      if let new, !state.hosts.contains(new) {
+        state.hosts.insert(new, at: 0)
+        state.personal = new
+      }
+      state.index = state.hosts.firstIndex(of: new ?? current) ?? 0
+      defaults.set(state.personal?.id, forKey: storageKey + ".personal")
+      defaults.set(state.hosts[state.index].id, forKey: storageKey)
+      if state.lastSwitch == nil { defaults.removeObject(forKey: storageKey + ".lastSwitch") }
+      return state.hosts[state.index]
+    }
+    if personal == inUse { LogRedaction.hide(host: inUse.url.host) }
+    DispatchQueue.main.async {
+      NotificationCenter.default.post(name: Self.didChangeNotification, object: self)
+    }
+  }
+
   private func update(host: Host, outcome: Outcome.Kind?, makeCurrent: Bool, reason: String?,
                       preservesReadMirror: Bool = false) {
     let changed: Bool = state.withLock { state in
-      guard let hostIndex = hosts.firstIndex(of: host) else { return false }
+      guard let hostIndex = state.hosts.firstIndex(of: host) else { return false }
       var changed = false
       if let outcome {
         state.outcomes[host.id] = Outcome(kind: outcome, date: Date())
         changed = true
       }
       if makeCurrent, hostIndex != state.index,
-         !(preservesReadMirror && hosts[state.index].isReadOnly) {
-        state.lastSwitch = (Date(), hosts[state.index].label, host.label, reason ?? lastFailureReason(in: state, excluding: host) ?? "answered")
+         !(preservesReadMirror && state.hosts[state.index].isReadOnly) {
+        state.lastSwitch = (Date(), state.hosts[state.index].label, host.label, reason ?? lastFailureReason(in: state, excluding: host) ?? "answered")
         state.index = hostIndex
         let defaults = suite.defaults
         defaults.set(host.id, forKey: storageKey)
@@ -321,7 +368,7 @@ public final class APIHostPool: Sendable {
 
   /// Why the host before this one was left.
   private func lastFailureReason(in state: State, excluding host: Host) -> String? {
-    let current = hosts[state.index]
+    let current = state.hosts[state.index]
     guard current != host, case .failed(let reason)? = state.outcomes[current.id]?.kind else { return nil }
     return reason
   }

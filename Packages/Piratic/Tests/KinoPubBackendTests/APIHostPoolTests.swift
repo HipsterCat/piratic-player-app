@@ -66,7 +66,8 @@ final class APIHostPoolTests: XCTestCase {
   func testConfiguredPrimaryComesBeforeTheFallbacks() {
     let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com/")!, defaults: .suite(suite))
     XCTAssertEqual(pool.hosts.map(\.label), [
-      "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.boramoraboom.ru", "api.alador.space"
+      "api.service-kp.com", "api.srvkp.com", "kino.watch/api", "api.boramoraboom.ru", "api.alador.space",
+      "api.teleos.club"
     ])
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
   }
@@ -281,6 +282,49 @@ final class APIHostPoolTests: XCTestCase {
     let (client, _) = makeClient(session)
     _ = try? await client.performRequest(with: ItemCollectionsRequest(itemId: 24), decodingType: Probe.self)
     XCTAssertEqual(session.asked.first?.absoluteString, "https://api.srvkp.com/api2/v1.1/items/collections/24")
+  }
+
+  // MARK: - Personal mirror
+
+  func testThePersonalMirrorLeadsTakesWritesAndFallsBack() async throws {
+    let session = HostRoutingSession()
+    let (client, pool) = makeClient(session)
+    pool.setPersonal(URL(string: "https://mine.example.org/api/")!)
+    XCTAssertEqual(pool.snapshot().personal?.label, "mine.example.org/api")
+
+    _ = try await client.performRequest(with: WriteRequest(), decodingType: Probe.self)
+    XCTAssertEqual(session.asked.last?.absoluteString, "https://mine.example.org/api/v1/bookmarks/toggle-item")
+
+    session.replies["mine.example.org/api"] = .error(.cannotFindHost)
+    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+  }
+
+  func testThePersonalMirrorIsKeptAndRemoved() {
+    let pool = APIHostPool(defaults: .suite(suite))
+    let shared = pool.hosts
+    pool.setPersonal(URL(string: "https://mine.example.org")!)
+    let relaunched = APIHostPool(defaults: .suite(suite))
+    XCTAssertEqual(relaunched.current.label, "mine.example.org")
+    XCTAssertEqual(relaunched.hosts.count, shared.count + 1)
+
+    // Another address takes its place.
+    relaunched.setPersonal(URL(string: "https://other.example.org")!)
+    XCTAssertEqual(relaunched.hosts.map(\.label).filter { $0.hasSuffix("example.org") }, ["other.example.org"])
+
+    relaunched.setPersonal(nil)
+    XCTAssertEqual(relaunched.hosts, shared)
+    XCTAssertEqual(relaunched.current, shared[0])
+    XCTAssertEqual(APIHostPool(defaults: .suite(suite)).hosts, shared)
+  }
+
+  func testASharedHostTypedAsThePersonalOneIsOnlySelected() {
+    let pool = APIHostPool(defaults: .suite(suite))
+    let shared = pool.hosts
+    pool.setPersonal(URL(string: "https://kino.watch/api")!)
+    XCTAssertNil(pool.personal)
+    XCTAssertEqual(pool.hosts, shared)
+    XCTAssertEqual(pool.current.label, "kino.watch/api")
   }
 
   // MARK: - Silence
