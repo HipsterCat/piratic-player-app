@@ -233,6 +233,7 @@ final class LocalWatchProgressStoreTests: XCTestCase {
   }
 
   /// The app is looked at again when a series' hour is over, without being opened.
+  @MainActor
   func testTheNextAutomaticLookIsWhenTheHourEnds() throws {
     let start = Date(timeIntervalSince1970: 2_000_000)
     let suite = "auto-next-\(UUID().uuidString)"
