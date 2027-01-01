@@ -717,10 +717,9 @@ struct MediaItemView: View {
 #endif
 #if os(iOS) || os(visionOS)
       // Before the page's own group, so it sits to the left of the bell and «…».
-      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase,
-                                   showsSound: !barCarriesActions))
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase))
 #elseif os(macOS)
-      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase, showsSound: true))
+      .modifier(HeroTrailerToolbar(trailer: trailer, phase: itemModel.heroPhase))
 #endif
   }
 

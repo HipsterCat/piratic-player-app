@@ -30,7 +30,7 @@ final class TrailerPreviewModel: ObservableObject {
   @Published private(set) var isReady: Bool = false
   /// The hero's layer has a frame of it on screen (`TrailerVideoLayer.onShowing`). A stream
   /// can be ready and never draw one: the still stayed, and so must what is about the still
-  /// (the bar had a speaker and an expand button over a plain picture, Sasha, 2026-12-25).
+  /// (the bar had a speaker button over a plain picture, Sasha, 2026-12-25).
   @Published private(set) var isFrameShown: Bool = false
   /// The trailer is what the hero shows now, not the still.
   var isShowing: Bool { player != nil && isReady && isFrameShown }
@@ -67,8 +67,13 @@ final class TrailerPreviewModel: ObservableObject {
   /// Draws the trailer while no view does (`TrailerIntroReport.standInLayer`).
   private var standInLayer: AVPlayerLayer?
 #endif
-  /// Off once someone asks for the sound — the bar's speaker (iPad) or full screen.
+  /// Off once someone asks for the sound — the bar's speaker or full screen.
   @Published private(set) var isMuted: Bool = true
+  /// What the bar's speaker was last set to, for every trailer after it until the app is
+  /// closed; a launch starts silent (Sasha, 2027-01-01).
+  static var isSessionSoundOn = false
+  /// False for the trailers' row: its cards play on hover with no speaker to silence them.
+  var followsSessionSound = true
   /// False for a cut without a sound track (ivi's background loop): no speaker for it
   /// (Sasha, 2026-12-10).
   @Published private(set) var hasSound: Bool = true
@@ -110,12 +115,10 @@ final class TrailerPreviewModel: ObservableObject {
   private var sourceStart: (url: URL, time: CMTime)?
 
   /// The same player, presented full screen with its sound (tvOS: Up; iPhone / iPad: the
-  /// bar's expand button). The page under it stops counting: its own disappearance, the
+  /// a press on the picture). The page under it stops counting: its own disappearance, the
   /// hero scrolling, Low Power Mode or heat no longer pause or drop what someone asked to
   /// watch.
   private var isFullScreen = false
-  /// The hero's sound as full screen took the trailer, put back on the way out.
-  private var wasMutedBeforeFullScreen = true
   /// The trailer ran out while full screen: the presentation keeps its last frame and
   /// its replay, and the artwork comes back once it closes.
   private var endedWhileFullScreen = false
@@ -324,6 +327,7 @@ final class TrailerPreviewModel: ObservableObject {
                              urlExpired: false)
     }
     attachItemObservers()
+    if !other.isFullScreen { applySessionSound() }
     applyPlayback()
     guard let player else { return }
     if isReady || isLoaded { watchForStalls(player) } else { fillReserve(player) }
@@ -442,6 +446,10 @@ final class TrailerPreviewModel: ObservableObject {
     let player = AVPlayer()
     player.appliesMediaSelectionCriteriaAutomatically = false
     player.isMuted = true
+#if DEBUG
+    // Checks press the speaker without a sound from the machine they run on.
+    if UserDefaults.standard.bool(forKey: "PIRATICMuted") { player.volume = 0 }
+#endif
     player.replaceCurrentItem(with: item)
     if isResume { TrailerIntroReport.skipIntro(of: player) }
     isMuted = true
@@ -614,11 +622,12 @@ final class TrailerPreviewModel: ObservableObject {
   /// `AVPlayer` either way — that is the whole point of the gesture, the trailer keeps
   /// running rather than starting over — so all that changes is the sound and whether
   /// it is worth keeping the screen awake for. Full screen always opens with sound; back in
-  /// the hero a trailer that was heard there still is, unless it was muted in full screen
+  /// the hero the bar's choice holds again, and muting in full screen counts as one
   /// (Sasha, 2027-01-01).
   func setFullScreen(_ fullScreen: Bool) {
     guard isFullScreen != fullScreen else { return }
-    if fullScreen { wasMutedBeforeFullScreen = isMuted }
+    // The player's own flag: AVKit's controls mute it without this model.
+    if !fullScreen, player?.isMuted == true { Self.isSessionSoundOn = false }
     isFullScreen = fullScreen
     isExpanded = fullScreen
 #if !os(macOS)
@@ -635,8 +644,7 @@ final class TrailerPreviewModel: ObservableObject {
       PlaybackAudioSession.prepareAmbientPreview()
 #endif
     } else {
-      // The player's own flag: AVKit's controls mute it without this model.
-      setMuted(!fullScreen && (wasMutedBeforeFullScreen || player?.isMuted == true))
+      setMuted(!fullScreen && !wantsSound)
       applyPlayback()
     }
 #if !os(tvOS)
@@ -645,10 +653,25 @@ final class TrailerPreviewModel: ObservableObject {
 #endif
   }
 
-  /// The sound without leaving the page (iPad's bar). Unmuted, the trailer is media
+  /// The bar's speaker: this trailer and every one after it.
+  func chooseSound(on: Bool) {
+    Self.isSessionSoundOn = on
+    setMuted(!on)
+  }
+
+  private var wantsSound: Bool { Self.isSessionSoundOn && followsSessionSound && hasSound }
+
+  /// Only for a trailer on show: one still hidden behind the picture must not be heard.
+  private func applySessionSound() {
+    guard isReady, !isFullScreen, let player, Self.holder === self else { return }
+    let muted = !wantsSound
+    if player.isMuted != muted || isMuted != muted { setMuted(muted) }
+  }
+
+  /// The sound without leaving the page. Unmuted, the trailer is media
   /// someone chose to hear: `.playback` (through the Ring/Silent switch, taking over from
   /// music); muted again, back to `.ambient`.
-  func setMuted(_ muted: Bool) {
+  private func setMuted(_ muted: Bool) {
     guard let player else { return }
 #if os(macOS)
     // The system's output before the sound comes on, so none of it reaches the built-in
@@ -861,6 +884,7 @@ final class TrailerPreviewModel: ObservableObject {
             // Not while a stall is being refilled.
             self.isLoaded, !self.isReady else { return }
       self.isReady = true
+      self.applySessionSound()
       self.applyPlayback()
     }
   }
@@ -1058,7 +1082,7 @@ extension UIApplication {
 #endif
 
 #if os(iOS) || os(visionOS)
-/// The hero trailer, opened full screen by the bar's expand button: the system player
+/// The hero trailer, opened full screen by a press on the picture: the system player
 /// (`AVPlayerViewController` — its own transport, scrubbing, AirPlay, swipe-down and ✕ to
 /// close, and HDR / EDR output where the video has it) on the very `AVPlayer` the hero
 /// plays, so it carries on with sound from the frame it was on, and back in the hero,
@@ -1101,11 +1125,8 @@ final class TrailerFullScreenController: AVPlayerViewController {
 #endif
 
 #if !os(tvOS)
-/// The playing hero trailer's own buttons in the bar, a group apart from «…»: expand
-/// everywhere (iOS: full screen; Mac: the player window, whose green button is real full
-/// screen), and the speaker too where the bar has room (iPad, Mac), as the Apple TV app's
-/// banner pairs them on a wide window and keeps one on a phone (Sasha, 2026-11-30: on
-/// iPhone expanding is worth more than the sound).
+/// The playing hero trailer's sound button in the bar, a group apart from «…». A press on
+/// the picture opens it full screen, so the bar has no button for that (Sasha, 2027-01-01).
 ///
 /// A modifier of its own observing the trailer and the hero phase, so the trailer
 /// becoming ready, its sound, and the hero scrolling away re-run this and not the page.
@@ -1113,85 +1134,67 @@ struct HeroTrailerToolbar: ViewModifier {
 
   @ObservedObject var trailer: TrailerPreviewModel
   var phase: MediaItemHeroPhase
-  /// iPad (regular width) and the Mac.
-  var showsSound: Bool
-#if os(iOS) || os(visionOS)
-  /// A phone on its side has the bar's width for the pair too.
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
-#endif
 
   func body(content: Content) -> some View {
-#if os(iOS) || os(visionOS)
-    let showsSound = showsSound || verticalSizeClass == .compact
-#endif
-    return content.toolbar {
+    content.toolbar {
       if trailer.holdsBarButtons, phase.isHeroOnScreen {
 #if os(macOS)
-        HeroTrailerButtons(trailer: trailer, showsSound: showsSound, isOverDarkGlass: phase.isToolbarGlassDark)
+        HeroTrailerSoundButton(trailer: trailer, isOverDarkGlass: phase.isToolbarGlassDark)
 #else
-        HeroTrailerButtons(trailer: trailer, showsSound: showsSound)
+        HeroTrailerSoundButton(trailer: trailer)
 #endif
       }
     }
   }
 }
 
-/// The speaker and expand pair, for the title page's bar and the Home page's.
-struct HeroTrailerButtons: ToolbarContent {
+/// The trailer's speaker, for the title page's bar and the Home page's. What it is set to
+/// holds for every trailer until the app is closed (`TrailerPreviewModel.isSessionSoundOn`).
+struct HeroTrailerSoundButton: ToolbarContent {
   @ObservedObject var trailer: TrailerPreviewModel
-  var showsSound: Bool
   /// Home on iOS: beside the hero's Settings gear (`.topBarTrailing`), which stays the
   /// last item in every case (Sasha, 2026-12-02); `.primaryAction` went to its right.
   var placement: ToolbarItemPlacement = .primaryAction
 #if os(macOS)
-  /// The page's toolbar glass is dark (`MacDarkToolbarGlass`): the glyphs draw for it.
+  /// The page's toolbar glass is dark (`MacDarkToolbarGlass`): the glyph draws for it.
   var isOverDarkGlass = false
 #endif
 
+  private var title: LocalizedStringKey { trailer.isMuted ? "Turn Sound On" : "Turn Sound Off" }
+  private var symbol: String { trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill" }
+
   var body: some ToolbarContent {
-    // A cut with no sound track has nothing to turn on; full screen stays, a bar losing both
-    // buttons read as broken (Sasha, 2026-12-26).
-    ToolbarItemGroup(placement: placement) {
-      if showsSound, trailer.hasSound {
+    // A cut with no sound track has nothing to turn on.
+    if trailer.hasSound {
+      ToolbarItem(placement: placement) {
         Button {
-          trailer.setMuted(!trailer.isMuted)
+          trailer.chooseSound(on: trailer.isMuted)
         } label: {
-          Label(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off",
-                systemImage: trailer.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
 #if os(macOS)
+          // The glyph keeps its place under the spinner, so the button does not move.
+          Label(title, systemImage: symbol)
+            .opacity(trailer.isReloading ? 0 : 1)
+            .overlay {
+              if trailer.isReloading { ProgressView().controlSize(.small) }
+            }
             .modifier(MacGlassGlyph(isDark: isOverDarkGlass))
+#else
+          // iOS's bar takes only the image out of a label and drops what is drawn over it, so
+          // there the spinner is the label; the bar keeps its button one size.
+          if trailer.isReloading {
+            ProgressView().accessibilityLabel(title)
+          } else {
+            Label(title, systemImage: symbol)
+          }
 #endif
         }
-        .help(trailer.isMuted ? "Turn Sound On" : "Turn Sound Off")
+        .help(title)
         .disabled(trailer.isReloading)
       }
-      Button {
-        TrailerFullScreenPresenter.present(trailer)
-      } label: {
-#if os(macOS)
-        // The glyph keeps its place under the spinner, so neither button moves.
-        Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-          .opacity(trailer.isReloading ? 0 : 1)
-          .overlay {
-            if trailer.isReloading { ProgressView().controlSize(.small) }
-          }
-          .modifier(MacGlassGlyph(isDark: isOverDarkGlass))
-#else
-        // iOS's bar takes only the image out of a label and drops what is drawn over it, so
-        // there the spinner is the label; the bar keeps its button one size.
-        if trailer.isReloading {
-          ProgressView().accessibilityLabel("Full Screen")
-        } else {
-          Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
-        }
-#endif
-      }
-      .help("Full Screen")
-      .disabled(trailer.isReloading)
-    }
 #if !os(visionOS)
-    ToolbarSpacer(.fixed, placement: placement)
+      ToolbarSpacer(.fixed, placement: placement)
 #endif
+    }
   }
 }
 #endif
@@ -3121,8 +3124,8 @@ struct MediaItemHeroView: View {
     Self.portraitStackLogoTop - phase.topChromeInset - titleTopInset
   }
   static let portraitStackLogoTop: CGFloat = 8
-  /// G's logo stays clear of the bar's items: Back on the left, the trailer's mute and
-  /// expand pair and «…» on the right (≈ 194 pt from the edge on a Pro Max).
+  /// G's logo stays clear of the bar's items: Back on the left, the trailer's
+  /// speaker, Download and «…» on the right (≈ 194 pt from the edge on a Pro Max).
   static let portraitStackBarItemsClearance: CGFloat = 210
   /// G's logo box: as tall as a share of the short side, the bar's row at the least.
   static let portraitStackLogoHeightShare: CGFloat = 0.2
@@ -5289,7 +5292,7 @@ struct MediaItemHeroView: View {
 
 #if os(iOS) || os(visionOS)
   /// The landscape trial heroes' buttons (Sasha, 2026-12-17). B and C: no Trailer — the
-  /// trailer already plays behind the words, and the bar's expand button opens it. C:
+  /// trailer already plays behind the words, and a press on the picture opens it. C:
   /// Play as its glyph alone, a circle beside Bookmarks.
   private func landscapeVariantActions(_ row: [MediaActionAppearance]) -> [MediaActionAppearance] {
     guard landscapeVariant != .standard else { return row }
@@ -6478,7 +6481,7 @@ private struct MediaItemHeroPreview: View {
 
 #if !os(tvOS)
 /// A press on the hero's picture (Sasha, 2026-12-30): the trailer playing there opens full
-/// screen, as the bar's button does; a still opens the image gallery, zooming out of its
+/// screen; a still opens the image gallery, zooming out of its
 /// place, on through TMDB's backdrops. Keeps the gallery's state to itself, so opening and
 /// paging it never re-run the hero.
 private struct HeroPictureTap: View {
