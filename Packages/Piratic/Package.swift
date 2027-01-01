@@ -96,7 +96,7 @@ let package = Package(
 
     .target(
       name: "KinoPubBackend",
-      dependencies: ["CoreModels", "PiraticLogging", "PiraticMedia"],
+      dependencies: ["CoreMediaServers", "CoreModels", "PiraticLogging", "PiraticMedia"],
       resources: [.process("Resources")]),
     .testTarget(
       name: "KinoPubBackendTests",
@@ -173,7 +173,7 @@ let package = Package(
       resources: [.process("Media.xcassets")]),
     .testTarget(
       name: "PiraticUITests",
-      dependencies: ["PiraticUI", "PiraticMedia", "PiraticMetadata",
+      dependencies: ["PiraticUI", "PiraticLogging", "PiraticMedia", "PiraticMetadata",
                      .product(name: "Pulse", package: "Pulse")]),
 
     // MARK: Sources drawn as cards

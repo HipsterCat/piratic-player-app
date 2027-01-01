@@ -523,8 +523,10 @@ final class PersonalMirrorEntry {
 
   private(set) var isChecking = false
 
-  func check(_ text: String) async -> Answer {
+  /// `started` runs once `isChecking` is set, for a page that is redrawn by hand.
+  func check(_ text: String, started: () -> Void = {}) async -> Answer {
     isChecking = true
+    started()
     defer { isChecking = false }
     guard let url = await PersonalMirror.find(text) else { return .notFound }
     guard PersonalMirror.isKnown(url) else { return .unfamiliar(url) }
@@ -554,15 +556,10 @@ struct PersonalMirrorSection: View {
           Text(verbatim: personal.label)
             .textSelection(.enabled)
         } else {
-          TextField("PersonalMirror_Address", text: $address, prompt: Text(verbatim: "name.example.com"))
-            .autocorrectionDisabled()
-#if os(iOS) || os(visionOS)
-            .textInputAutocapitalization(.never)
-            .keyboardType(.URL)
-#endif
-            .disabled(entry.isChecking)
-            .onSubmit { check() }
-            .onChange(of: address) { notFound = false }
+          HStack {
+            addressField
+            if entry.isChecking { ProgressView().controlSize(.small) }
+          }
         }
       } header: {
         Text("PersonalMirror_Title")
@@ -586,6 +583,18 @@ struct PersonalMirrorSection: View {
     } message: { url in
       Text(PersonalMirrorEntry.confirmation(for: url))
     }
+  }
+
+  private var addressField: some View {
+    TextField("PersonalMirror_Address", text: $address, prompt: Text(verbatim: "name.example.com"))
+      .autocorrectionDisabled()
+#if os(iOS) || os(visionOS)
+      .textInputAutocapitalization(.never)
+      .keyboardType(.URL)
+#endif
+      .disabled(entry.isChecking)
+      .onSubmit { check() }
+      .onChange(of: address) { notFound = false }
   }
 
   private var isConfirming: Binding<Bool> {

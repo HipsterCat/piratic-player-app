@@ -5,6 +5,7 @@
 //
 
 import Pulse
+import PiraticLogging
 import XCTest
 @testable import PiraticUI
 
@@ -94,5 +95,27 @@ final class NetworkLogReaderTests: XCTestCase {
   private func response(_ request: URLRequest, _ status: Int) -> HTTPURLResponse? {
     request.url.flatMap { HTTPURLResponse(url: $0, statusCode: status, httpVersion: nil,
                                           headerFields: ["Content-Type": "application/json"]) }
+  }
+
+  /// The store's archive is shared as it is, so the viewer's own mirror never gets into it.
+  func testAHiddenHostIsNotStored() throws {
+    let host = "own-mirror.example.org"
+    LogRedaction.hide(host: host)
+    let request = NetworkLogger.Request(URLRequest(url: URL(string: "https://\(host)/v1/user?page=2")!))
+    let error = NetworkLogger.ResponseError(NSError(domain: NSURLErrorDomain, code: -1003, userInfo: [
+      NSURLErrorFailingURLStringErrorKey: "https://\(host)/v1/user"]))
+    let body = Data("answer".utf8)
+    let task = LoggerStore.Event.NetworkTaskCompleted(
+      taskId: UUID(), taskType: .dataTask, createdAt: Date(), originalRequest: request, currentRequest: request,
+      response: nil, error: error, requestBody: nil, responseBody: body, metrics: nil, label: nil, taskDescription: nil)
+    guard case .networkTaskCompleted(let stored) = NetworkDiagnostics.hidingHosts(in: .networkTaskCompleted(task)) else {
+      return XCTFail("another event")
+    }
+    XCTAssertEqual(stored.originalRequest.url?.absoluteString, "https://personal-mirror/v1/user?page=2")
+    XCTAssertEqual(stored.error?.code, -1003)
+    XCTAssertEqual(stored.responseBody, body)
+    XCTAssertEqual(stored.taskId, task.taskId)
+    let text = String(decoding: try JSONEncoder().encode(stored), as: UTF8.self)
+    XCTAssertFalse(text.contains(host), text)
   }
 }

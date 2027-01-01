@@ -29,6 +29,16 @@ public enum LogRedaction {
     hiddenHosts.withLock { _ = $0.insert(host) }
   }
 
+  /// Whether any host is hidden: rewriting a log event is skipped when none is.
+  public static var hidesHosts: Bool { hiddenHosts.withLock { !$0.isEmpty } }
+
+  /// `text` with every hidden host replaced.
+  public static func hidingHosts(in text: String) -> String {
+    hiddenHosts.withLock { $0 }.reduce(text) {
+      $0.replacingOccurrences(of: $1, with: "personal-mirror", options: .caseInsensitive)
+    }
+  }
+
   /// `url` with every sensitive query value replaced by `***`; the rest unchanged.
   public static func redacted(_ url: URL?) -> String {
     guard var url else { return "?" }
