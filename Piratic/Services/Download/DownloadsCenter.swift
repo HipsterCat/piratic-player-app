@@ -1438,6 +1438,15 @@ enum DownloadsFixture {
         }
       }
     }
+    // One episode alone and a film, beside the series with several.
+    if series.count > 1 {
+      activities.append(DownloadActivity(id: "fixture-alone", engine: .stream(key: "fixture"),
+                                         meta: meta(series[1], season: 1, episode: 9), progress: 0.36, phase: .paused))
+    }
+    if let film = films.first {
+      activities.append(DownloadActivity(id: "fixture-film", engine: .stream(key: "fixture"),
+                                         meta: meta(film, season: nil, episode: nil), progress: 0, phase: .queued))
+    }
     for card in films {
       if let made = title(meta(card, season: nil, episode: nil)) { downloaded.append(made) }
     }
