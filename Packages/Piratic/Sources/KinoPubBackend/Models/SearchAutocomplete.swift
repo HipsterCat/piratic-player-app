@@ -52,7 +52,7 @@ public enum SearchAutocomplete {
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
     let (data, response) = try await session.data(for: request)
-    guard (response as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
     return try JSONDecoder().decode([SearchAutocompleteEntry].self, from: data)
   }
 }

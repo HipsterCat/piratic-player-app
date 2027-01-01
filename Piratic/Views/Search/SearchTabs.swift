@@ -222,6 +222,10 @@ struct SearchPillsBar<Menus: View>: ViewModifier {
   let showsSource: Bool
   /// A genre jump names the field too, with no source to pick.
   let hasQuery: Bool
+  /// Kinopub's picks, each with its ×: what no menu of the row shows while there is a query,
+  /// every one with nothing typed, when the row is them alone.
+  var activeFilters: [ActiveFilter] = []
+  var onRemoveFilter: (ActiveFilter) -> Void = { _ in }
   /// The open source's own menus (`FilterBarMenus`).
   @ViewBuilder let menus: () -> Menus
 
@@ -229,7 +233,8 @@ struct SearchPillsBar<Menus: View>: ViewModifier {
   @Environment(\.dynamicTypeSize) private var typeSize
   @State private var width: CGFloat = 390
   /// Kinopub's filters narrow its listing with nothing typed as well.
-  private var isShown: Bool { hasQuery || (signedIn && isSearching) }
+  private var showsMenus: Bool { hasQuery || (signedIn && isSearching) }
+  private var isShown: Bool { showsMenus || !activeFilters.isEmpty }
 
   func body(content: Content) -> some View {
     content
@@ -247,8 +252,12 @@ struct SearchPillsBar<Menus: View>: ViewModifier {
   private var row: some View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: LibraryFilterMetrics.spacing) {
-        if showsSource { SearchSourceMenu(signedIn: signedIn) }
-        menus()
+        if showsMenus {
+          if showsSource { SearchSourceMenu(signedIn: signedIn) }
+          menus()
+        }
+        ActiveFilterChips(filters: showsMenus ? activeFilters.filter { !$0.hasMenu } : activeFilters,
+                          onRemove: onRemoveFilter)
       }
       // Every chip as tall as the tallest (`filterMenu`'s label fills the row).
       .fixedSize(horizontal: false, vertical: true)
@@ -377,6 +386,13 @@ extension MediaCardSection {
   static func titles(_ cards: [MediaCard], title: String?) -> [MediaCardSection] {
     guard let title, !cards.isEmpty else { return [] }
     return [MediaCardSection(id: "titles", title: title, cards: cards)]
+  }
+
+  /// A search's titles, then the near misses under their own heading, which the titles then need too.
+  static func search(_ cards: [MediaCard], besidePeople: Bool, similar: [MediaCard]) -> [MediaCardSection] {
+    guard !similar.isEmpty else { return titles(cards, title: searchTitle(besidePeople: besidePeople)) }
+    return titles(cards, title: "Search_Titles".localized)
+      + [MediaCardSection(id: "similar", title: "Search_Similar".localized, cards: similar)]
   }
 
   /// «Фильмы и сериалы» tells them from the people above; alone on the Mac it says nothing

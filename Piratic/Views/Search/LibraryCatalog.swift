@@ -120,6 +120,9 @@ class LibraryCatalog: ObservableObject {
   /// Picker contents, loaded once the user is authorized.
   @Published public private(set) var genres: [MediaGenre] = []
   @Published public private(set) var countries: [Country] = []
+  /// The pickers are for another type now. They stay up until the new ones are in: the active
+  /// filters are named by them (`ActiveFilterChips`).
+  private var pickersAreStale = false
   @Published public private(set) var pagination: Pagination?
   private var authState: AuthState
   private var errorHandler: ErrorHandler
@@ -269,7 +272,7 @@ class LibraryCatalog: ObservableObject {
     // A person's credits take the full filter bar like any catalog, so their pickers
     // load too — the genre list is scoped to the credits' type below. Silent
     // revalidation leaves the pickers as they are: they are chrome, not the listing.
-    if !silent, (genres.isEmpty || countries.isEmpty) {
+    if !silent, (pickersAreStale || genres.isEmpty || countries.isEmpty) {
       await loadPickerData()
       guard generation == loadGeneration, !Task.isCancelled else { return }
     }
@@ -420,11 +423,14 @@ class LibraryCatalog: ObservableObject {
   }
 
   /// Pickers are chrome: if they fail the listing still works, so this never raises.
+  /// A cancelled load leaves the lists, and the flag for the load that replaced it.
   private func loadPickerData() async {
     // kino.pub's public config first: genres labelled by set in its own order, and
     // countries in its popularity order (piratic-watch docs/player-app/providers/kinopub/references.md). The API
     // lists are the fallback. A single-type catalog keeps only that type's genre set.
     if let config = await KinoPubConfig.load() {
+      guard !Task.isCancelled else { return }
+      pickersAreStale = false
       let kind = filter.contentType?.genreKind
       genres = config.genres.filter { kind == nil || $0.kind == kind }
       countries = config.countries
@@ -432,8 +438,11 @@ class LibraryCatalog: ObservableObject {
     }
     async let genresTask = try? itemsService.fetchGenres(for: filter.contentType).items
     async let countriesTask = try? itemsService.fetchCountries().items
-    genres = (await genresTask ?? []).sorted { $0.title < $1.title }
-    countries = CountryPopularity.sorted(await countriesTask ?? [])
+    let (newGenres, newCountries) = (await genresTask ?? [], await countriesTask ?? [])
+    guard !Task.isCancelled else { return }
+    pickersAreStale = false
+    genres = newGenres.sorted { $0.title < $1.title }
+    countries = CountryPopularity.sorted(newCountries)
   }
 
   /// The 3D encoding of a film is its own kino.pub entry, so a listing can carry the same
@@ -520,7 +529,7 @@ class LibraryCatalog: ObservableObject {
   func applyExternalFilter(_ filter: LibraryFilter) {
     query = ""
     self.filter = filter
-    genres = []
+    pickersAreStale = true
     Task { await refresh() }
   }
 
@@ -538,8 +547,10 @@ class LibraryCatalog: ObservableObject {
     // Wipe genre picks only when the transform didn't set them (live type
     // change); Filter & Sort ✓ applies a whole draft that may keep picks.
     if typeChanged {
-      genres = []
-      if !genresWereTouched {
+      pickersAreStale = true
+      // Any type again, or one of several taken off: the genre stays, it was picked on its own.
+      let isLess = updated.pickedTypes.isEmpty || updated.pickedTypes.isStrictSubset(of: previous.pickedTypes)
+      if !genresWereTouched, !isLess {
         self.filter.genreID = nil
         self.filter.genreIDs = []
       }
@@ -560,7 +571,7 @@ class LibraryCatalog: ObservableObject {
     filter = LibraryFilter(sort: filter.sort,
                            sortDescending: filter.sortDescending,
                            person: filter.person)
-    genres = []
+    pickersAreStale = true
     Task { await refresh() }
   }
 
