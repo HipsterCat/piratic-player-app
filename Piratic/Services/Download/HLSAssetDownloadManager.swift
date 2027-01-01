@@ -262,7 +262,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// (`application(_:handleEventsForBackgroundURLSession:completionHandler:)`); called once
   /// the session says it delivered them all.
   public var backgroundCompletionHandler: (() -> Void)?
-  /// From this many 429s in a row on, only the video and its main audio are asked for.
+  /// From this many refusals in a row on, only the video and its best dub are asked for: a
+  /// playlist per track goes out at once, and no session setting spreads them (probe, 2027-01-01).
   private let narrowFrom = 4
   /// Tasks handed to the system to begin later (`release`), by key.
   private var heldUntil: [String: Date] = [:]
@@ -622,7 +623,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
           let delay = HLSDownloadRecovery.delay(cause, attempt: attempt) else { return false }
     Logger.kit.notice("[HLS] \(DownloadFailureReason.codes(of: error), privacy: .public): try \(attempt + 2) in \(Int(delay)) s")
     wait(meta, key: key, url: url, until: Date().addingTimeInterval(delay), attempt: attempt + 1,
-         isRateLimited: cause == .rateLimited, isPaused: isPaused, package: package)
+         isRateLimited: cause == .rateLimited, isRefused: cause == .refused, isPaused: isPaused, package: package)
     return true
   }
 
@@ -632,7 +633,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
   /// download session: that goes on with the app suspended. Only when Кинопаб gives no
   /// playlist now does the app itself wait, here or after the next launch (`restorePendingDownloads`).
   private func wait(_ meta: DownloadMeta, key: String, url: URL, until: Date, attempt: Int,
-                    isRateLimited: Bool, isPaused: Bool, package: String? = nil) {
+                    isRateLimited: Bool, isRefused: Bool = false, isPaused: Bool, package: String? = nil) {
     let before = readPending().first { $0.key == key }
     let package = package.flatMap { FileManager.default.fileExists(atPath: HLSDownloadsStore.homeURL($0).path) ? $0 : nil }
     savePending(PendingHLSDownload(key: key, meta: meta, hlsURLString: url.absoluteString, retryCount: attempt,
@@ -672,7 +673,7 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       guard !Task.isCancelled else { return work.end() }
       _ = await self.launch(meta: fresh.meta, hlsURL: fresh.url, retryCount: attempt,
                             after: max(0, until.timeIntervalSinceNow),
-                            narrow: isRateLimited && attempt >= self.narrowFrom)
+                            narrow: (isRateLimited || isRefused) && attempt >= self.narrowFrom)
       work.end()
       // A launch that failed has put the next wait here.
       if !Task.isCancelled, self.tasks[key] != nil { self.replacements[key] = nil }
