@@ -27,6 +27,22 @@
     " %@" : {
 
     },
+    "Hero.waiting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждут"
+          }
+        }
+      }
+    },
     " %@" : {
 
     },
@@ -24067,6 +24083,23 @@
         }
       }
     },
+    "MediaItem_ReleaseDates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release Dates"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Даты выхода"
+          }
+        }
+      }
+    },
     "MediaItem_ReleaseYear" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -31510,6 +31543,24 @@
         }
       }
     },
+    "Person_KnownRoles" : {
+      "comment" : "Person page: heading of the characters the person is best known as.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Known Roles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Известные роли"
+          }
+        }
+      }
+    },
     "Person_Released" : {
       "comment" : "Person page: heading of the titles already out, under «Coming soon».",
       "extractionState" : "manual",
@@ -34443,6 +34494,159 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Год выхода"
+          }
+        }
+      }
+    },
+    "ReleaseDates_ByCountry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Country"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По странам"
+          }
+        }
+      }
+    },
+    "ReleaseDates_ByKind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By Type"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По видам"
+          }
+        }
+      }
+    },
+    "ReleaseDates_None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No release date"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Дата не указана"
+          }
+        }
+      }
+    },
+    "ReleaseKind_Digital" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digital"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цифровой релиз"
+          }
+        }
+      }
+    },
+    "ReleaseKind_Limited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limited Theatrical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ограниченный прокат"
+          }
+        }
+      }
+    },
+    "ReleaseKind_Physical" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Physical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На дисках"
+          }
+        }
+      }
+    },
+    "ReleaseKind_Premiere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premiere"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Премьера"
+          }
+        }
+      }
+    },
+    "ReleaseKind_TV" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На телевидении"
+          }
+        }
+      }
+    },
+    "ReleaseKind_Theatrical" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Theatrical"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В кинотеатрах"
           }
         }
       }

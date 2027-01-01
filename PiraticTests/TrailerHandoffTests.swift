@@ -20,6 +20,7 @@ final class TrailerHandoffTests: XCTestCase {
   private var details: TrailerPreviewModel!
 
   override func setUp() async throws {
+    TrailerPreviewModel.isSessionSoundOn = false
     home = TrailerPreviewModel()
     home.surface = .home
     details = TrailerPreviewModel()
@@ -28,6 +29,7 @@ final class TrailerHandoffTests: XCTestCase {
   }
 
   override func tearDown() async throws {
+    TrailerPreviewModel.isSessionSoundOn = false
     details?.stop()
     home?.stop()
     details = nil
@@ -82,7 +84,7 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertTrue(player.isMuted)
     XCTAssertTrue(home.isMuted)
     // Turned on in the hero: still on.
-    home.setMuted(false)
+    home.chooseSound(on: true)
     home.setFullScreen(true)
     home.setFullScreen(false)
     XCTAssertFalse(player.isMuted)
@@ -95,7 +97,34 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertTrue(home.isMuted)
   }
 
-  /// The bar's speaker and expand stood over a plain still (Sasha, 2026-12-25): a trailer
+  /// The speaker's choice is for every trailer, but one still loading behind the picture is
+  /// not heard yet, and muting in full screen takes the choice back (Sasha, 2027-01-01).
+  func testSoundChoiceOutlivesTheTrailer() throws {
+    home.chooseSound(on: true)
+    XCTAssertFalse(home.isMuted)
+    details.start(url: series, itemID: 2)
+    XCTAssertTrue(TrailerPreviewModel.isSessionSoundOn)
+    let next = try XCTUnwrap(details.player)
+    XCTAssertTrue(next.isMuted, "Not on screen yet")
+    details.setFullScreen(true)
+    details.setFullScreen(false)
+    XCTAssertFalse(next.isMuted)
+    details.setFullScreen(true)
+    next.isMuted = true
+    details.setFullScreen(false)
+    XCTAssertFalse(TrailerPreviewModel.isSessionSoundOn)
+  }
+
+  func testSoundChoiceSkipsTheTrailersRow() throws {
+    home.chooseSound(on: true)
+    details.followsSessionSound = false
+    details.start(url: series, itemID: 2)
+    details.setFullScreen(true)
+    details.setFullScreen(false)
+    XCTAssertTrue(details.isMuted)
+  }
+
+  /// The bar's speaker stood over a plain still (Sasha, 2026-12-25): a trailer
   /// counts as showing only with a frame on screen.
   func testReadyWithoutAFrameIsNotShowing() throws {
     let player = try XCTUnwrap(home.player)

@@ -1147,6 +1147,7 @@ class HomeCatalog {
   static func trailerPlayer(metadata: MetadataService,
                             card: @escaping @MainActor (Int) -> MediaCard?) -> HomeHeroTrailer {
     let trailer = HomeHeroTrailer(leadIn: .zero)
+    trailer.model.followsSessionSound = false
     trailer.resolve = { cardID in
       guard let shown = card(cardID), let asked = shown.trailer else { return nil }
       let stream = await HeroTrailerSource.stream(tmdbKey: asked.tmdbKey, season: asked.season, metadata: metadata)

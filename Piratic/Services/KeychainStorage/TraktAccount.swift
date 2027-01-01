@@ -275,6 +275,8 @@ final class TraktAccount: AccountSigningIn, NamedAccount {
     } catch is CancellationError {
       // Cancelled by the viewer; `cancelSignIn` already reset the state.
     } catch {
+      // A cancelled request throws URLError(.cancelled), not CancellationError.
+      guard !Task.isCancelled else { return }
       signIn = .failed("Trakt_Error_Network".localized)
     }
   }

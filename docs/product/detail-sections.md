@@ -265,7 +265,8 @@ card's rounded corners. There is no chevron cell: Select opens a full-screen gal
 turn its pages; Menu closes it.
 
 **prd — A press on the hero's picture, iPhone, iPad and Mac (Sasha, 2026-12-30).** The trailer
-playing there opens full screen, as the bar's button does. A still opens the image gallery, zooming
+playing there opens full screen; the bar has no button for it, only the speaker, here and over
+Home's banner (2027-01-01). The speaker's choice holds for every trailer until the app is closed. A still opens the image gallery, zooming
 out of its place and back into it: that picture first, then every TMDB backdrop (textless, then
 lettered), or the title's stills where TMDB has none. A title without a wide picture opens from its
 poster. The words and buttons over the picture keep their own presses; the trailer waits meanwhile.

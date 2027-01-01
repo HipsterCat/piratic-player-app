@@ -191,7 +191,7 @@ extension PlaybackSource {
 /// Every source there is. The plugins added by a link and the ones behind the viewer's Lampac
 /// server are known by their ids alone.
 enum PlaybackSources {
-  static let servers: [any PlaybackSource] = MediaServerPlugins.all.map { ServerPlaybackSource(id: $0.id.rawValue) }
+  static let servers: [any PlaybackSource] = MediaServerPlugins.all.map { ServerPlaybackSource(source: .init(service: $0.id.rawValue)) }
 
   /// In the order their downloads are listed.
   static let services: [any PlaybackSource] = [
@@ -202,6 +202,7 @@ enum PlaybackSources {
 
   static func of(_ id: String) -> any PlaybackSource {
     if let source = byID[id] { return source }
+    if let server = ServerSourceID(id) { return ServerPlaybackSource(source: server) }
     return AddonPlaybackSource(id: id) ?? LampacPlaybackSource(id: id)
   }
 
