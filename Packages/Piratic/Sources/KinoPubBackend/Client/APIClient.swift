@@ -101,8 +101,8 @@ public final class APIClient: Sendable {
 
   /// One round-trip, walking the API hosts: the current one first, the next on a
   /// failure `APIHostPool` says another host may not have (no DNS, no connection, a
-  /// gateway 502/503/504 or an HTML page in place of JSON on a repeatable request). The host that answers becomes the
-  /// current one. Endpoints with their own base URL, and clients without a pool, send
+  /// gateway 502/503/504 or an HTML page in place of JSON on a repeatable request). Which host comes first is
+  /// `APIHostPool`'s to change. Endpoints with their own base URL, and clients without a pool, send
   /// once.
   private func send(_ requestData: Endpoint) async throws -> (Data, URLResponse) {
     guard let hosts, requestData.baseURLOverride == nil else {
@@ -112,6 +112,10 @@ public final class APIClient: Sendable {
     var isCancelled = false
     defer { hosts.requestEnded(cancelled: isCancelled) }
     let order = hosts.attemptOrder(for: requestData)
+    var unreached: [APIHostPool.Host] = []
+    if let network = hosts.networkToSettle() {
+      Task.detached(priority: .utility) { [self] in await hosts.arrived(at: network, check: checkHost) }
+    }
     var attempt = 0
     var wasRecovered = false
     while attempt < order.count {
@@ -139,7 +143,10 @@ public final class APIClient: Sendable {
           Task.detached(priority: .utility) { await KinopubStatusMonitor.shared.refresh() }
           return (data, response)
         }
-        hosts.recordAnswer(from: host, status: status, for: requestData)
+        hosts.recordAnswer(from: host, status: status, unreached: unreached)
+        if hosts.isOutOfReach {
+          Task.detached(priority: .utility) { [self] in await hosts.choose(check: checkHost) }
+        }
         return (data, response)
       } catch {
         let underlying = Self.transportError(error)
@@ -147,13 +154,16 @@ public final class APIClient: Sendable {
           isCancelled = true
           throw error
         }
-        if underlying is URLError {
-          hosts.recordFailure(of: host, reason: APIHostPool.reason(for: underlying))
-        }
         let canRepeat = APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable)
+        // The network's DNS first: a wrong address is no miss of the host, and no reason to
+        // change it.
         if !wasRecovered, await nameRecovery?(host.url.host, underlying, start) == true, canRepeat {
           wasRecovered = true
           continue
+        }
+        if underlying is URLError {
+          hosts.recordFailure(of: host, reason: APIHostPool.reason(for: underlying))
+          unreached.append(host)
         }
         guard !isLast, canRepeat else { throw error }
         attempt += 1
@@ -175,6 +185,26 @@ public final class APIClient: Sendable {
             APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else { throw error }
       return try await sendOnce(requestData, host: nil)
     }
+  }
+
+  /// One light request without the token; the API answers it with its own JSON 401.
+  /// Again when the network's DNS hid it: a host is chosen among those with a right address.
+  private func checkHost(_ host: APIHostPool.Host) async -> TimeInterval? {
+    var request = URLRequest(url: host.url.appendingPathComponent("v1/types"))
+    request.timeoutInterval = APIHostPool.checkTimeout
+    var started = Date()
+    var answer: (Data, URLResponse)?
+    do {
+      answer = try await session.data(for: request)
+    } catch {
+      guard await nameRecovery?(host.url.host, Self.transportError(error), started) == true else { return nil }
+      started = Date()
+      answer = try? await session.data(for: request)
+    }
+    guard let (data, response) = answer,
+          (response as? HTTPURLResponse)?.statusCode == 401,
+          !data.isEmpty, !APIHostPool.isHostPageBody(data) else { return nil }
+    return Date().timeIntervalSince(started)
   }
 
   private func sendOnce(_ requestData: Endpoint, host: URL?,

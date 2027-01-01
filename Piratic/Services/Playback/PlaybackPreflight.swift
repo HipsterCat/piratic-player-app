@@ -20,7 +20,7 @@ import Synchronization
 /// - *Have the links ready before they are needed.* A series episode arrives without them
 ///   and the player fetches `/v1/items/media-links` on open, which is dead time the viewer
 ///   spends looking at a spinner. Warming it while the detail page is on screen moves that
-///   request out of the tap.
+///   request out of the tap. The stream's master playlist comes with them (`StreamMasterStore`).
 ///
 /// Warming is safe to call repeatedly: `MediaLinksResolver` runs one request per media id
 /// however many callers ask, and remembers the answer for whoever plays it next.
@@ -143,10 +143,27 @@ final class PlaybackPreflight: Sendable {
   /// player still does its own resolve and still owns reporting a stream it cannot play.
   @MainActor
   func warm(_ item: any PlayableItem) async {
-    guard let episode = item as? Episode else { return }
-    guard !episode.files.hasPlayableURLs else { return }
-    let service = contentServiceOverride ?? AppContext.shared.contentService
-    let filled = await MediaLinksResolver.shared.filled(episode, using: service).files.hasPlayableURLs
-    Logger.app.debug("preflight warmed episode \(episode.id) playable=\(filled)")
+    var item = item
+    if let episode = item as? Episode, !episode.files.hasPlayableURLs {
+      let service = contentServiceOverride ?? AppContext.shared.contentService
+      let filled = await MediaLinksResolver.shared.filled(episode, using: service)
+      Logger.app.debug("preflight warmed episode \(episode.id) playable=\(filled.files.hasPlayableURLs)")
+      item = filled
+    }
+    await warmMaster(of: item)
+  }
+
+  /// The stream's master playlist, a few kilobytes the player can't start without: with it
+  /// here the press goes straight to the CDN. Nothing for what plays from disk.
+  @MainActor
+  private func warmMaster(of item: any PlayableItem) async {
+    guard contentServiceOverride == nil, !Task.isCancelled,
+          item is Episode || item is MediaItem || item is PlaybackVariant,
+          let link = BestVideoQualityFinder.deliveryChain(for: item.files).first,
+          StreamMasterStore.isMaster(link) else { return }
+    let metadata = item.metadata
+    guard AppContext.shared.downloadsCenter.downloadedTitle(itemID: metadata.id, season: metadata.season,
+                                                            video: metadata.video) == nil else { return }
+    await MediaLinksResolver.masters.warm(link)
   }
 }

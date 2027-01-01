@@ -209,7 +209,7 @@ public actor EncryptedDNS {
 
   // MARK: - The network, the switch
 
-  /// The device is on another network (`signature` tells them apart), whose DNS may be fine.
+  /// The device is on another network (`NetworkWatch` tells them apart), whose DNS may be fine.
   /// Back on the one that lied, e.g. after a relaunch, the name it lied about is looked into
   /// at once: two networks may look alike, and this one may have been mended.
   func networkChanged(to signature: String) async {
@@ -394,7 +394,6 @@ extension EncryptedDNS.Outside {
 
 #if canImport(Network)
 extension EncryptedDNS {
-  private static let monitor = NWPathMonitor()
 #if DEBUG
   static let hidesForDebugging = UserDefaults.standard.bool(forKey: "PIRATICHidingDNS")
 #endif
@@ -402,17 +401,11 @@ extension EncryptedDNS {
   /// Once, at launch.
   public nonisolated func start() {
     isStarted.withLock { $0 = true }
-    Self.monitor.pathUpdateHandler = { path in
-      guard path.status == .satisfied else {
-        Task { await self.networkLost() }
-        return
+    NetworkWatch.shared.onChange { network in
+      Task {
+        if let network { await self.networkChanged(to: network) } else { await self.networkLost() }
       }
-      // The name of a Wi-Fi network needs a permission; its router and interface do not.
-      let signature = (path.availableInterfaces.prefix(1).map(\.name) + path.gateways.map { "\($0)" }.sorted())
-        .joined(separator: " ")
-      Task { await self.networkChanged(to: signature) }
     }
-    Self.monitor.start(queue: DispatchQueue(label: "com.piratic.encrypteddns"))
 #if DEBUG
     // `-PIRATICHidingDNS YES`: as if this network's DNS knew no names; the move itself is real.
     if Self.hidesForDebugging {

@@ -184,6 +184,11 @@ struct AppContext: AppContextProtocol {
     hlsDownloadManager.onNeedsFreshLink = { meta in
       _ = AppContext.shared.downloadsCenter.restartSource(meta)
     }
+    hlsDownloadManager.freshFile = { meta in
+      await MediaLinksResolver.shared.freshFile(
+        for: meta, replacing: meta.files.first.flatMap { URL(string: $0.url.http) } ?? URL(fileURLWithPath: "/"),
+        using: AppContext.shared.contentService)
+    }
     hlsDownloadManager.onDownloadFailed = { meta, error in
       let reason = DownloadFailureReason(error)
       Logger.app.notice("[DOWNLOADS] stream of \(meta.source?.id ?? "kinopub", privacy: .public) failed: \(DownloadFailureReason.codes(of: error), privacy: .public)")
@@ -487,11 +492,13 @@ struct AppContext: AppContextProtocol {
 
   // MARK: - API Client building
 
-  /// kino.pub's API hosts and the one in use (Settings › Network shows them). Sticky
-  /// across launches; `BaseURL` from Info.plist is first.
+  /// kino.pub's API hosts and the one in use (Settings › Network shows them), chosen once per
+  /// network; `BaseURL` from Info.plist is first.
   static let apiHosts = APIHostPool(primary: URL(string: BundleConfiguration().baseURL))
+  private static let watchesNetwork: Void = NetworkWatch.shared.onSettled { apiHosts.noteNetwork($0) }
 
   private static func makeApiClient(with baseURL: String, accessTokenService: AccessTokenService) -> APIClient {
+    _ = watchesNetwork
     var session: URLSessionProtocol = URLSessionImpl(session: .shared)
 #if DEBUG
     // `-PIRATICFailAPIHost api.service-kp.com` (`:502` for a gateway answer instead of an
