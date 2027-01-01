@@ -134,6 +134,7 @@ private struct MacCommandPalettePanel: View {
   @Environment(\.colorScheme) private var colorScheme
   private static let radius: CGFloat = 30
   private static let fade: CGFloat = 26
+  private static let listTop = "list top"
   private static let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 
   var body: some View {
@@ -226,9 +227,11 @@ private struct MacCommandPalettePanel: View {
           }
         }
         .padding(.horizontal, 12)
-        .padding(.bottom, Self.fade)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+        .id(Self.listTop)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 + Self.fade }
       }
+      // The safe area, not the content's padding: a row scrolled to stops above the fade.
+      .safeAreaPadding(.bottom, Self.fade)
       .scrollBounceBehavior(.basedOnSize)
       // A list longer than its room melts into the glass over the hints, not cut at a line.
       .mask {
@@ -238,7 +241,13 @@ private struct MacCommandPalettePanel: View {
         }
       }
       .onChange(of: palette.scrollTarget) { _, row in
-        if let row { proxy.scrollTo(row) }
+        guard let row else { return }
+        // The first row brings its heading along.
+        if row == sections.first?.rows.first?.id {
+          proxy.scrollTo(Self.listTop, anchor: .top)
+        } else {
+          proxy.scrollTo(row)
+        }
       }
     }
     .frame(height: min(listHeight, listLimit))
