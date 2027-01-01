@@ -80,8 +80,9 @@ enum AnimeVisibility {
   /// Кинопаб cannot leave a genre out, so it is done here: the first page from `page` on that
   /// has something to show, and how many titles were left out on the way. Without the loop an
   /// all-anime page would add no card, and the grid asks for the next page only on a new one.
+  @MainActor
   static func firstShown(
-    from page: Int, hides: Bool, read: (Int) async throws -> PaginatedData<MediaItem>
+    from page: Int, hides: Bool, read: @MainActor (Int) async throws -> PaginatedData<MediaItem>
   ) async throws -> (data: PaginatedData<MediaItem>, hidden: Int) {
     var data = try await read(page)
     guard hides else { return (data, 0) }
