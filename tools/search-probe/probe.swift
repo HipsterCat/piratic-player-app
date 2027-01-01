@@ -2,15 +2,41 @@
 import AppKit
 import SwiftUI
 
+final class Model: ObservableObject {
+  @Published var text = ""
+  @Published var tick = 0
+}
+let model = Model()
+
 struct Root: View {
-  @State var text = ""
+  @ObservedObject var m = model
+  @FocusState var focused: Bool
   var body: some View {
     NavigationSplitView {
-      List { Text("Главная"); Text("Подписки") }
-    } detail: { Color.clear }
-      .searchable(text: $text, placement: .sidebar, prompt: "Поиск")
+      List { Text("Главная \(m.tick)"); Text("Подписки") }
+    } detail: { Text("tick \(m.tick)") }
+      .searchable(text: $m.text, placement: .sidebar, prompt: "Поиск")
+      .searchFocused($focused)
+      .onChange(of: m.tick) { _, t in if t == 1000 { focused = false } }
   }
 }
+
+final class LabelWatch: NSObject {
+  weak var field: NSSearchField?
+  var fixes = 0
+  func watch(_ f: NSSearchField) {
+    field = f
+    for v in f.subviews.dropFirst() {
+      v.postsFrameChangedNotifications = true
+      NotificationCenter.default.addObserver(self, selector: #selector(moved(_:)), name: NSView.frameDidChangeNotification, object: v)
+    }
+  }
+  @objc func moved(_ n: Notification) {
+    guard let f = field, let c = f.cell as? NSSearchFieldCell, let v = n.object as? NSView else { return }
+    if v.frame.minX < c.searchTextRect(forBounds: f.bounds).minX - 0.5 { fixes += 1; f.needsLayout = true }
+  }
+}
+let labelWatch = LabelWatch()
 
 func find(_ v: NSView) -> NSSearchField? {
   if let f = v as? NSSearchField { return f }
@@ -92,6 +118,23 @@ after(delay) {
   case "text":
     f.needsLayout = true; f.layoutSubtreeIfNeeded()
     after(0.5) { f.stringValue = "abc"; after(0.3) { f.stringValue = "" } }
+  case "tick":
+    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    after(0.5) { model.tick += 1 }; after(0.8) { model.tick += 1 }
+  case "settext":
+    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    after(0.5) { model.text = "abc" }; after(0.8) { model.text = "" }; after(1.0) { window.makeFirstResponder(nil) }
+  case "settextwatch":
+    f.needsLayout = true; f.layoutSubtreeIfNeeded(); labelWatch.watch(f)
+    after(0.5) { model.text = "abc" }; after(0.8) { model.text = "" }; after(1.0) { window.makeFirstResponder(nil) }
+    after(1.8) { print(variant, "watch fixes", labelWatch.fixes) }
+  case "unfocus":
+    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    after(0.5) { model.tick = 1000 }
+  case "sidebar":
+    f.needsLayout = true; f.layoutSubtreeIfNeeded()
+    after(0.4) { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
+    after(1.2) { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
   case "twice": after(0.5) { f.searchMenuTemplate = menu() }
   default: break
   }
