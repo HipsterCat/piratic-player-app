@@ -48,6 +48,9 @@ public enum YouTubeStreamError: Error, Sendable, Equatable {
   case unplayable(String)
   /// Every client answered, none with an HLS master.
   case noStream
+  /// YouTube wants the viewer signed in: its bot check, or an age gate. Its embedded player
+  /// refuses the same video (error 150), so only YouTube itself can play it.
+  case signInRequired
 }
 
 /// Resolves a YouTube video id to an HLS master AVPlayer plays natively, on the device,
@@ -78,6 +81,8 @@ public actor YouTubeStreamResolver {
   private var seededAt: Date?
   private var cache: [String: YouTubeStream] = [:]
   private var inFlight: [String: Task<YouTubeStream, Error>] = [:]
+  /// Videos whose last resolve met YouTube's sign-in request, known before the resolve ends.
+  private var signInAsked: Set<String> = []
 
   public init(configuration: URLSessionConfiguration = YouTubeStreamResolver.defaultConfiguration) {
     session = URLSession(configuration: configuration)
@@ -106,6 +111,42 @@ public actor YouTubeStreamResolver {
     return stream
   }
 
+  /// What a press gets to act on.
+  public enum Answer: Sendable, Equatable {
+    case stream(YouTubeStream)
+    /// YouTube asks for a sign-in: open YouTube itself (`YouTubeStreamError.signInRequired`).
+    case signIn
+    case nothing
+  }
+
+  /// The stream for a press, or the reason there is none, no later than `deadline`.
+  ///
+  /// Not a task group: a group returns only when its children have, and the child waiting for
+  /// the shared resolve does not hear a cancel, so «10 s» was however long the resolve took
+  /// (15.7 s on Sasha's Mac, 2027-01-01). The resolve itself goes on and fills the cache.
+  public nonisolated func answer(for videoID: String, within deadline: Swift.Duration) async -> Answer {
+    let (answers, sink) = AsyncStream.makeStream(of: Answer.self)
+    let asking = Task {
+      do {
+        sink.yield(.stream(try await stream(for: videoID)))
+      } catch {
+        sink.yield(error as? YouTubeStreamError == .signInRequired ? .signIn : .nothing)
+      }
+    }
+    let timer = Task {
+      try? await Task.sleep(for: deadline)
+      sink.yield(await wantsSignIn(videoID) ? .signIn : .nothing)
+    }
+    defer {
+      asking.cancel()
+      timer.cancel()
+    }
+    for await first in answers { return first }
+    return .nothing
+  }
+
+  private func wantsSignIn(_ videoID: String) -> Bool { signInAsked.contains(videoID) }
+
   /// Forgets a resolved stream — the player calls this when the master failed (an address
   /// change, an expired signature), before asking `stream(for:)` again.
   public func invalidate(_ videoID: String) {
@@ -124,16 +165,19 @@ public actor YouTubeStreamResolver {
   /// it all, so the one that would have answered was never asked (scout finding #82).
   static let clientBudget: TimeInterval = 4
   static let sessionLifetime: TimeInterval = 6 * 3600
+  /// A session younger than this is not what LOGIN_REQUIRED is about.
+  static let newSession: TimeInterval = 600
 
   enum Outcome: Sendable {
     case stream(YouTubeStream)
     case unplayable(YouTubeStreamError)
-    case loginRequired
+    case loginRequired(String)
     case failed(String)
   }
 
   private func resolve(_ videoID: String) async throws -> YouTubeStream {
     let started = Date()
+    signInAsked.remove(videoID)
     if let seededAt, Date().timeIntervalSince(seededAt) > Self.sessionLifetime {
       visitorData = nil
       self.seededAt = nil
@@ -147,66 +191,87 @@ public actor YouTubeStreamResolver {
       case .unplayable(let error):
         Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → \(String(describing: error), privacy: .public)")
         if firstUnplayable == nil { firstUnplayable = error }
-      case .loginRequired:
-        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → LOGIN_REQUIRED")
+      case .loginRequired(let reason):
+        Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) → \(reason, privacy: .public)")
       case .failed(let reason):
         Logger.app.info("YouTube \(videoID, privacy: .public): \(client.name, privacy: .public) failed: \(reason, privacy: .public)")
       }
       return nil
     }
+    /// Notes every answer; an HLS master over a muxed file.
+    func best(of answers: [(Client, Outcome)]) -> YouTubeStream? {
+      let streams = answers.compactMap { note($1, $0) }
+      return streams.first(where: \.isHLS) ?? streams.first
+    }
 
     // iOS needs no watch-page session: start it at once so a slow or failed seed cannot
     // spend the card's 10 s (`TrailersRailView.resolveDeadline`) before a client that
     // would have answered is asked. VISIONOS / WEB_SAFARI still race after the seed.
-    let raced = await withTaskGroup(of: (Client, Outcome).self) { group -> [(Client, Outcome)] in
+    let (first, hadSession) = await withTaskGroup(of: (Client, Outcome).self) { group in
       for client in Client.immediate {
         group.addTask { (client, await self.attempt(videoID, client: client)) }
       }
       if Client.sessionLeaders.contains(where: \.needsSession), visitorData == nil {
         await seedSession(videoID: videoID)
       }
+      let hadSession = visitorData != nil
       for client in Client.sessionLeaders {
         group.addTask { (client, await self.attempt(videoID, client: client)) }
       }
-      var arrived: [(Client, Outcome)] = []
-      for await result in group {
-        arrived.append(result)
-        // HLS is the one tvOS plays well; a muxed 360p must not cancel a client that
-        // still might return a master.
-        if case .stream(let stream) = result.1, stream.isHLS {
-          group.cancelAll()
-          break
-        }
-      }
-      return arrived
+      return (await untilHLS(&group), hadSession)
     }
-    var loginRequired = false
-    var muxed: YouTubeStream?
-    for (client, outcome) in raced {
-      if case .loginRequired = outcome { loginRequired = true }
-      guard let stream = note(outcome, client) else { continue }
-      if stream.isHLS { return stream }
-      if muxed == nil { muxed = stream }
-    }
-    if let muxed { return muxed }
+    if let stream = best(of: first) { return stream }
 
-    // LOGIN_REQUIRED on a public video is a stale anonymous session: seed again once.
-    if loginRequired {
-      await seedSession(videoID: videoID)
-      for client in Client.sessionLeaders {
-        if let stream = note(await attempt(videoID, client: client), client) { return stream }
-      }
+    // LOGIN_REQUIRED without YouTube's sign-in request behind it (`attempt`): the clients
+    // were asked without a session or with one kept for a while. Once more with a new one.
+    var second = Client.remainder
+    if Self.leadersWantSignIn(first), !signInAsked.contains(videoID) {
+      second = Client.sessionLeaders + second
+      if hadSession { visitorData = nil }
     }
-
-    for client in Client.remainder {
-      if client.needsSession, visitorData == nil { await seedSession(videoID: videoID) }
-      if let stream = note(await attempt(videoID, client: client), client) { return stream }
+    if visitorData == nil { await seedSession(videoID: videoID) }
+    let later = await withTaskGroup(of: (Client, Outcome).self) { group -> [(Client, Outcome)] in
+      for client in second {
+        group.addTask { (client, await self.attempt(videoID, client: client)) }
+      }
+      return await untilHLS(&group)
+    }
+    if let stream = best(of: later) {
+      signInAsked.remove(videoID)
+      return stream
     }
     Logger.app.info("YouTube \(videoID, privacy: .public): no client in \(Int(Date().timeIntervalSince(started) * 1000)) ms, session \(self.visitorData == nil ? "missing" : "ok", privacy: .public)")
+    if signInAsked.contains(videoID) { throw YouTubeStreamError.signInRequired }
     throw firstUnplayable ?? YouTubeStreamError.noStream
   }
 
+  /// The answers as they come, up to the first HLS master: that is the one tvOS plays well,
+  /// and a muxed 360p must not cancel a client that still might return a master.
+  private func untilHLS(_ group: inout TaskGroup<(Client, Outcome)>) async -> [(Client, Outcome)] {
+    var arrived: [(Client, Outcome)] = []
+    while let result = await group.next() {
+      arrived.append(result)
+      if case .stream(let stream) = result.1, stream.isHLS {
+        group.cancelAll()
+        break
+      }
+    }
+    return arrived
+  }
+
+  private static func leadersWantSignIn(_ answers: [(Client, Outcome)]) -> Bool {
+    answers.contains { client, outcome in
+      guard case .loginRequired = outcome else { return false }
+      return Client.sessionLeaders.contains { $0.name == client.name }
+    }
+  }
+
+  /// One client's answer. LOGIN_REQUIRED to a client asked with a new session is YouTube's own
+  /// request («sign in to confirm you're not a bot», or an age gate), which asking again only
+  /// repeats: noted at once, so a press whose deadline comes before the resolve ends knows.
   private func attempt(_ videoID: String, client: Client) async -> Outcome {
+    let hasNewSession = client.needsSession && visitorData != nil
+      && seededAt.map { Date().timeIntervalSince($0) < Self.newSession } == true
     do {
       let json = try await player(videoID: videoID, client: client)
       if visitorData == nil, let seeded = Self.visitorData(fromPlayer: json) {
@@ -216,7 +281,10 @@ public actor YouTubeStreamResolver {
       switch Self.parse(json, videoID: videoID, client: client) {
       case .success(let stream): return .stream(stream)
       case .failure(let error):
-        if case .unplayable(let reason) = error, reason.hasPrefix("LOGIN_REQUIRED") { return .loginRequired }
+        if case .unplayable(let reason) = error, reason.hasPrefix("LOGIN_REQUIRED") {
+          if hasNewSession { signInAsked.insert(videoID) }
+          return .loginRequired(reason)
+        }
         return .unplayable(error)
       }
     } catch {

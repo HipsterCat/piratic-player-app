@@ -3070,8 +3070,11 @@ struct MediaItemView: View {
                                               name: video.name, streamURL: stream, userAgent: nil,
                                               sourceKey: video.key, pageURL: video.webURL))
     }
-    if FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube,
-       let stream = await TrailersRailView.resolve(video.key, within: TrailersRailView.resolveDeadline) {
+    var answer = YouTubeStreamResolver.Answer.nothing
+    if FeatureFlags.youTubeInAppPlayerEnabled, video.isYouTube {
+      answer = await YouTubeStreamResolver.shared.answer(for: video.key, within: TrailersRailView.resolveDeadline)
+    }
+    if case .stream(let stream) = answer {
       return showExternalPlayer(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                                               name: video.name, streamURL: stream.masterURL,
                                               userAgent: stream.userAgent, sourceKey: video.key,
@@ -3080,8 +3083,9 @@ struct MediaItemView: View {
 #if os(tvOS)
     await WatchServiceApp.openYouTube(video)
 #else
-    // No stream of ours: YouTube's embedded player, still inside the app.
-    if video.isYouTube {
+    // No stream of ours: YouTube's embedded player, still inside the app, unless YouTube
+    // wants a sign-in, which that player cannot get past either.
+    if video.isYouTube, answer != .signIn {
       YouTubeEmbedPlayer.open(video, titleName: item.localizedTitle)
     } else if let url = video.webURL {
       openURL(url)
