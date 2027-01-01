@@ -152,6 +152,7 @@ private struct NoReleaseDate: View {
   var body: some View {
     Text("ReleaseDates_None")
       .foregroundStyle(.secondary)
+      .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
