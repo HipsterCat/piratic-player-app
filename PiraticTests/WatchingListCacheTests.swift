@@ -818,6 +818,9 @@ final class KinopubRequestBudgetTests: XCTestCase {
     let unknown = #"{"item":{"seasons":[{"id":1,"number":1,"status":0,"episodes":[{"id":103,"number":3,"title":"E3","time":0,"status":-1}]}]}}"#
     XCTAssertNil(ContinueWatchingDetailCache.overlaying(
       try JSONDecoder().decode(WatchData.self, from: Data(unknown.utf8)), on: base), "the title changed: whole payload")
+    let uploadedAnew = reply.replacingOccurrences(of: #""id":102"#, with: #""id":202"#)
+    XCTAssertNil(ContinueWatchingDetailCache.overlaying(
+      try JSONDecoder().decode(WatchData.self, from: Data(uploadedAnew.utf8)), on: base), "the file kept is the old one")
   }
 
   private func item(id: Int, runtimes: [Int]) -> MediaItem {

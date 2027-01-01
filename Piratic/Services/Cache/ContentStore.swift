@@ -778,14 +778,16 @@ final class ContinueWatchingDetailCache: Sendable {
   }
 
   /// `/v1/watching?id=` laid over a kept payload: each episode's mark and place. Nil when
-  /// the reply names an episode the payload lacks — the title changed, fetch it whole.
+  /// the reply names an episode the payload lacks, or has under another id — the title changed, fetch it whole.
   static func overlaying(_ marks: WatchData, on item: MediaItem) -> MediaItem? {
     guard let markSeasons = marks.item.seasons, !markSeasons.isEmpty, let seasons = item.seasons else { return nil }
     var updated = item
     for markSeason in markSeasons {
       guard let season = seasons.first(where: { $0.number == markSeason.number }) else { return nil }
       for mark in markSeason.episodes {
-        guard let episode = season.episodes.first(where: { $0.number == mark.number }) else { return nil }
+        // Another id under the same number: the episode was uploaded anew, its old file may be gone.
+        guard let episode = season.episodes.first(where: { $0.number == mark.number }),
+              episode.id == mark.id else { return nil }
         updated.updateEpisode(id: episode.id) {
           $0.watched = mark.status
           $0.watching = EpisodeWatching(status: mark.status, time: Int(mark.time))
