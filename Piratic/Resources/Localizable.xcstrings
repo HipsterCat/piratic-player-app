@@ -7581,6 +7581,23 @@
         }
       }
     },
+    "Downloads_RetryAt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trying again at %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повтор в %@"
+          }
+        }
+      }
+    },
     "Downloads_Simultaneous" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8071,6 +8088,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Хранилище"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_Tracks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio and Subtitles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучки и субтитры"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksAllFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads include every audio track and subtitle in the chosen languages. They are larger and take longer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки берут все озвучки и субтитры на выбранных языках. Они занимают больше места и идут дольше."
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksBest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшая"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksBestFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads include one audio track, the one the player would choose, and the subtitles that go with it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки берут одну озвучку, ту же, что выбрал бы плеер, и субтитры к ней."
           }
         }
       }
@@ -31889,12 +31991,12 @@
         }
       }
     },
-    "Requests go to the checked server. When it cannot be reached or answers 502–504, the request moves to the next one, and the server that answers stays in use, after a relaunch too." : {
+    "Requests go to the checked server. It is chosen once for each network and changes only when it cannot be reached there. A server you pick stays." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запросы идут на отмеченный сервер. Если он недоступен или отвечает 502–504, запрос уходит на следующий, и ответивший сервер остаётся основным, в том числе после перезапуска."
+            "value" : "Запросы идут на отмеченный сервер. Он выбирается один раз для каждой сети и меняется, только если в ней не открывается. Выбранный вручную остаётся."
           }
         }
       }
@@ -33677,6 +33779,91 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер и подключение"
+          }
+        }
+      }
+    },
+    "Quit_Confirm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершить"
+          }
+        }
+      }
+    },
+    "Quit_Downloading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads are in progress. Are you sure you want to quit?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идёт загрузка. Завершить приложение?"
+          }
+        }
+      }
+    },
+    "Quit_DownloadingMovies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Movies are being downloaded. Are you sure you want to quit?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаются фильмы. Завершить приложение?"
+          }
+        }
+      }
+    },
+    "Quit_DownloadingSeries" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV shows are being downloaded. Are you sure you want to quit?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаются сериалы. Завершить приложение?"
+          }
+        }
+      }
+    },
+    "Quit_Stay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Quit"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не завершать"
           }
         }
       }

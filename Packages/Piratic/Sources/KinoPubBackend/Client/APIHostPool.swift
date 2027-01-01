@@ -24,8 +24,14 @@ import Synchronization
 
 /// The kino.pub API hosts, in the order they are tried, and the one in use now.
 ///
-/// Sticky: the host that last answered stays first for every later request and across
-/// launches, until it fails. Thread safe; one per app.
+/// **One host per network** (Sasha, 2027-01-01): the point is a domain that opens past this
+/// provider's blocks, and a device should hardly ever change it. It is chosen with a light
+/// check when the network is a new one (`choose`), and again only when it cannot be reached
+/// while another host answers. A request the host does not answer is asked at the next one,
+/// for that request alone: a slow answer, an error page, no network or every host down never
+/// move the app. One bad minute used to, for good: Sasha's Mac sat on a mirror, every
+/// stream's playlist came from that mirror, and no video started. A host picked in Settings
+/// or the viewer's own mirror is never left. Thread safe; one per app.
 public final class APIHostPool: Sendable {
 
   /// One host. `url` carries the prefix the paths go under (`kino.watch/api`).
@@ -39,6 +45,10 @@ public final class APIHostPool: Sendable {
       return path.isEmpty || path == "/" ? host : host + path
     }
     fileprivate var isReadOnly: Bool { APIHostPool.readOnlyMirrorURLs.contains(url) }
+    /// Кинопаб signs video links for the address that asked. This mirror asks for the viewer
+    /// from its own one: all 200 of its answers in a week of the Mac's log were signed for the
+    /// same foreign address, and the CDN refused what they named (2027-01-01).
+    fileprivate var asksFromOwnAddress: Bool { url.host == "api.boramoraboom.ru" }
     public init(_ url: URL) { self.url = url }
   }
 
@@ -81,10 +91,10 @@ public final class APIHostPool: Sendable {
   ] + readOnlyMirrorURLs
 
   private static let readOnlyMirrorURLs: [URL] = [
-    URL(string: "https://api.boramoraboom.ru")!,
     URL(string: "https://api.alador.space")!,
     URL(string: "https://api.teleos.club")!,
-    URL(string: "https://api.soi.lat")!
+    URL(string: "https://api.soi.lat")!,
+    URL(string: "https://api.boramoraboom.ru")!
   ]
 
   /// Posted on the main queue whenever the current host or an outcome changes.
@@ -110,7 +120,19 @@ public final class APIHostPool: Sendable {
     var hasAnswered = false
     var outcomes: [String: Outcome] = [:]
     var lastSwitch: (date: Date, from: String, to: String, reason: String)?
+    /// Requests in a row that could not reach the current host and that another answered.
+    var misses = 0
+    var isChoosing = false
+    var choseAt: Date?
+    /// The network the device is on (`NetworkWatch`), and the last one a choice was begun for.
+    var network: String?
+    var tried: (network: String, at: Date)?
+
+    /// The viewer's choice, not ours.
+    var isPinned: Bool { hosts[index] == personal || lastSwitch?.reason == APIHostPool.chosenByHand }
   }
+
+  private static let chosenByHand = "chosen by hand"
 
   private let state: Mutex<State>
 
@@ -163,6 +185,8 @@ public final class APIHostPool: Sendable {
     // out the same dead mirror before reaching one that answers (Sasha, 2026-11-30).
     let now = Date()
     func recentlyFailed(_ host: Host) -> Bool {
+      // The current one keeps its place: `choose` decides about leaving it.
+      if host == hosts[index] { return false }
       guard let outcome = outcomes[host.id], case .failed = outcome.kind else { return false }
       return now.timeIntervalSince(outcome.date) < Self.failureCooldown
     }
@@ -185,7 +209,10 @@ public final class APIHostPool: Sendable {
   }
 
   func attemptOrder(for endpoint: Endpoint) -> [Host] {
-    let order = attemptOrder
+    var order = attemptOrder
+    if endpoint is MediaLinksRequest, let current = order.first, !current.asksFromOwnAddress {
+      order = order.filter { !$0.asksFromOwnAddress } + order.filter(\.asksFromOwnAddress)
+    }
     return Self.permitsReadOnlyMirrors(endpoint) ? order : order.filter { !$0.isReadOnly }
   }
 
@@ -251,11 +278,13 @@ public final class APIHostPool: Sendable {
     }
   }
 
-  /// Record the answer and keep the preferred read mirror across account writes.
-  public func recordAnswer(from host: Host, status: Int, for endpoint: Endpoint? = nil) {
-    let preservesReadMirror = endpoint.map { !Self.permitsReadOnlyMirrors($0) } ?? false
-    update(host: host, outcome: .answered(status: status), makeCurrent: true, reason: nil,
-           preservesReadMirror: preservesReadMirror)
+  /// Record the answer. `unreached`: the hosts this same request could not reach before it.
+  public func recordAnswer(from host: Host, status: Int, unreached: [Host] = []) {
+    update(host: host, outcome: .answered(status: status), makeCurrent: false, reason: nil)
+    state.withLock { state in
+      let current = state.hosts[state.index]
+      if host == current { state.misses = 0 } else if unreached.contains(current) { state.misses += 1 }
+    }
     changeSilence { state in
       state.silentSince = nil
       state.failedInSilence = false
@@ -269,9 +298,99 @@ public final class APIHostPool: Sendable {
     state.withLock { $0.failedInSilence = true }
   }
 
+  // MARK: - Choosing
+
+  /// How a host answers a check: seconds, or nil when the API did not answer there.
+  public typealias Check = @Sendable (Host) async -> TimeInterval?
+
+  static let missesToChoose = 3
+  static let checkTimeout: TimeInterval = 6
+  /// Between two tries at the main host: a moment of bad Wi-Fi is not a block.
+  static let secondCheckDelay: TimeInterval = 5
+  /// At most this often, whatever asks for it on one network.
+  static let choiceInterval: TimeInterval = 10 * 60
+
+  /// The current host was out of reach several times in a row while another answered.
+  var isOutOfReach: Bool {
+    state.withLock { $0.misses >= Self.missesToChoose && !$0.isPinned }
+  }
+
+  /// The device is on this network now (`NetworkWatch`). Nothing is asked yet: a viewer
+  /// without Кинопаб sends it nothing.
+  public func noteNetwork(_ network: String) {
+    state.withLock { $0.network = network }
+  }
+
+  /// The network no host was chosen for yet, when it is time to choose. Taking it counts as
+  /// a try: with nobody answering, the next one is a minute later.
+  func networkToSettle(now: Date = Date()) -> String? {
+    let found: String? = state.withLock { state in
+      guard let network = state.network, !state.isChoosing else { return nil }
+      if let tried = state.tried, tried.network == network, now.timeIntervalSince(tried.at) < 60 { return nil }
+      state.tried = (network, now)
+      return network
+    }
+    guard let found, suite.defaults.string(forKey: storageKey + ".network") != found else { return nil }
+    return found
+  }
+
+  /// A host is chosen for `network` unless the last choice was made there. Also on the
+  /// first run, and the first one after an update.
+  public func arrived(at network: String, check: @escaping Check) async {
+    let key = storageKey + ".network"
+    guard suite.defaults.string(forKey: key) != network else { return }
+    if await choose(isNewNetwork: true, check: check) { suite.defaults.set(network, forKey: key) }
+  }
+
+  /// The main host when it answers, asked twice; else the quickest of the others, one that
+  /// takes writes before one that only reads, and one that spoils video links after all.
+  /// Nobody answers: nothing changes.
+  /// - Returns: whether the question is settled.
+  @discardableResult
+  func choose(isNewNetwork: Bool = false, secondCheckDelay: TimeInterval = APIHostPool.secondCheckDelay,
+              now: Date = Date(), check: @escaping Check) async -> Bool {
+    let hosts: [Host]? = state.withLock { state in
+      guard !state.isPinned, !state.isChoosing else { return nil }
+      if !isNewNetwork, let last = state.choseAt, now.timeIntervalSince(last) < Self.choiceInterval { return nil }
+      state.isChoosing = true
+      state.choseAt = now
+      return state.hosts.filter { $0 != state.personal }
+    }
+    guard let hosts, let main = hosts.first else { return state.withLock { $0.isPinned } }
+    defer {
+      state.withLock {
+        $0.isChoosing = false
+        $0.misses = 0
+      }
+    }
+    var winner: Host?
+    if await check(main) != nil {
+      winner = main
+    } else {
+      try? await Task.sleep(nanoseconds: UInt64(secondCheckDelay * 1_000_000_000))
+      if await check(main) != nil { winner = main }
+    }
+    if winner == nil {
+      let answers = await withTaskGroup(of: (Host, TimeInterval?).self) { group in
+        for host in hosts.dropFirst() { group.addTask { (host, await check(host)) } }
+        var found: [(host: Host, time: TimeInterval)] = []
+        for await case let (host, time?) in group { found.append((host, time)) }
+        return found
+      }
+      func rank(_ host: Host) -> Int { host.asksFromOwnAddress ? 2 : host.isReadOnly ? 1 : 0 }
+      winner = answers.min { (rank($0.host), $0.time) < (rank($1.host), $1.time) }?.host
+    }
+    guard let winner else { return false }
+    // Picked by hand while this ran: that stands.
+    guard !state.withLock({ $0.isPinned }) else { return true }
+    update(host: winner, outcome: nil, makeCurrent: true,
+           reason: isNewNetwork ? "new network" : "out of reach")
+    return true
+  }
+
   /// Settings: start from this host from now on.
   public func select(_ host: Host) {
-    update(host: host, outcome: nil, makeCurrent: true, reason: "chosen by hand")
+    update(host: host, outcome: nil, makeCurrent: true, reason: Self.chosenByHand)
   }
 
   /// Sets the viewer's own mirror, first in the list and in use from now on, or removes it
@@ -291,6 +410,11 @@ public final class APIHostPool: Sendable {
       if let new, !state.hosts.contains(new) {
         state.hosts.insert(new, at: 0)
         state.personal = new
+      } else if let new, new != state.personal {
+        // As picked from the list.
+        state.lastSwitch = (Date(), current.label, new.label, Self.chosenByHand)
+        defaults.set(["date": Date(), "from": current.label, "to": new.label, "reason": Self.chosenByHand],
+                     forKey: storageKey + ".lastSwitch")
       }
       state.index = state.hosts.firstIndex(of: new ?? current) ?? 0
       defaults.set(state.personal?.id, forKey: storageKey + ".personal")
@@ -304,8 +428,7 @@ public final class APIHostPool: Sendable {
     }
   }
 
-  private func update(host: Host, outcome: Outcome.Kind?, makeCurrent: Bool, reason: String?,
-                      preservesReadMirror: Bool = false) {
+  private func update(host: Host, outcome: Outcome.Kind?, makeCurrent: Bool, reason: String?) {
     let changed: Bool = state.withLock { state in
       guard let hostIndex = state.hosts.firstIndex(of: host) else { return false }
       var changed = false
@@ -313,10 +436,10 @@ public final class APIHostPool: Sendable {
         state.outcomes[host.id] = Outcome(kind: outcome, date: Date())
         changed = true
       }
-      if makeCurrent, hostIndex != state.index,
-         !(preservesReadMirror && state.hosts[state.index].isReadOnly) {
+      if makeCurrent, hostIndex != state.index {
         state.lastSwitch = (Date(), state.hosts[state.index].label, host.label, reason ?? lastFailureReason(in: state, excluding: host) ?? "answered")
         state.index = hostIndex
+        state.misses = 0
         let defaults = suite.defaults
         defaults.set(host.id, forKey: storageKey)
         // Kept across launches with the host itself: "why am I on a mirror?" is asked

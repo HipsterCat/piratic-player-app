@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Загрузки берут одну лучшую озвучку и занимают меньше места, все озвучки включаются в настройках"],
+  "en": ["Downloads take one best audio track and less space; all tracks can be turned on in Settings"]
+}

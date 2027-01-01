@@ -116,6 +116,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// Quit while something downloads asks first, as the TV app does (Sasha, 2027-01-01).
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    // Log out, restart, shut down: the event says so, and nothing here may hold them up.
+    let isSystemQuit = NSAppleEventManager.shared().currentAppleEvent?
+      .attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+    guard !isSystemQuit, !BackgroundCopy.isOn, !DownloadsReadOnly.isOn else { return .terminateNow }
+    let running = AppContext.shared.downloadsCenter.activities.filter { $0.isActive || $0.phase == .preparing }
+    guard !running.isEmpty else { return .terminateNow }
+    let episodes = running.filter { $0.meta.metadata.season != nil }.count
+    let alert = NSAlert()
+    alert.messageText = (episodes == running.count ? "Quit_DownloadingSeries"
+                         : episodes == 0 ? "Quit_DownloadingMovies" : "Quit_Downloading").localized
+    alert.addButton(withTitle: "Quit_Confirm".localized)
+    alert.addButton(withTitle: "Quit_Stay".localized).keyEquivalent = "\u{1b}"
+    return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+  }
+
   /// Recently played titles above the Dock menu's window list, as IINA has them.
   @MainActor
   func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
