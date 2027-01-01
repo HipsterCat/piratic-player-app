@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "kind": "fixed",
-  "platforms": ["ios"],
+  "platforms": ["iphone"],
   "ru": ["Оценки, рецензии, факты и награды на айфоне листаются свободно, без рывков"],
   "en": ["Ratings, reviews, facts and awards scroll freely on iPhone, without catching"]
 }
