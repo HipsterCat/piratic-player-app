@@ -688,12 +688,30 @@ class AuthModel: ObservableObject {
 #endif
   }
 
-  /// Full activation URL suitable for opening in a browser or sharing via `ShareLink`.
+  /// Full activation URL suitable for opening in a browser or sharing via `ShareLink`,
+  /// with the code already in it where the page takes one.
   var activationURL: URL? {
     let raw = activeVerification?.verificationUri ?? verificationURL
     guard !raw.isEmpty else { return nil }
     let normalized = raw.hasPrefix("http") ? raw : "https://\(raw)"
-    return URL(string: normalized)
+    guard let page = URL(string: normalized) else { return nil }
+    return Self.activationPage(page, code: deviceCode)
+  }
+
+  /// `https://kino.watch/device?code=…` is the activation page with the code in it (Sasha,
+  /// 2027-01-01). Only that page is known to take it: any other address the API names, a
+  /// personal mirror's included, opens as it came. The code stays on screen and is copied.
+  static func activationPage(_ page: URL, code: String) -> URL {
+    guard !code.isEmpty,
+          let known = URL(string: defaultVerificationURI),
+          page.host()?.lowercased() == known.host(), page.path() == known.path(),
+          // Letters and digits only pass as they are: `+` and `&` mean something in a query.
+          let value = code.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+          var components = URLComponents(url: page, resolvingAgainstBaseURL: false)
+    else { return page }
+    let others = (components.percentEncodedQueryItems ?? []).filter { $0.name != "code" }
+    components.percentEncodedQueryItems = others + [URLQueryItem(name: "code", value: value)]
+    return components.url ?? page
   }
 
   /// Non-optional URL for `ShareLink` (falls back to `https://kino.pub/device` while loading).

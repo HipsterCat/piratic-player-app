@@ -40,7 +40,7 @@ protocol VideoContentService: Sendable {
 }
 
 extension VideoContentService {
-  func filterCheckPage(_ request: CatalogFilterCheck.Request) async throws -> CatalogFilterCheck.Page { .init(total: 0, first: []) }
+  func filterCheckPage(_ request: CatalogFilterCheck.Request) async throws -> CatalogFilterCheck.Page { .init(total: 0, ids: []) }
 
   @MainActor func detailRead(for id: String, excludeLinks: Bool) -> (item: MediaItem?, requestedAt: Date)? { nil }
 
