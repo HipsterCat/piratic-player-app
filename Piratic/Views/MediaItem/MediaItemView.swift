@@ -3335,7 +3335,7 @@ struct MediaItemBlurredBackdrop: View {
           // by, then its smallest copy, which a slow line brings long before the poster.
           ArtworkColorMesh(colors: placeholder.flatMap(Artwork.colors(for:)) ?? cardColors ?? .unknownPicture,
                            brightness: ArtworkColorMesh.placeholderBrightness)
-          if let placeholder, Artwork.anyCachedImage(for: placeholder) == nil,
+          if let placeholder, Artwork.standIn(for: placeholder) == nil,
              let small = Artwork.smallestURL(for: placeholder) {
             FallbackRemoteImage(urls: [small], contentMode: .fill, size: Self.buffer)
           }

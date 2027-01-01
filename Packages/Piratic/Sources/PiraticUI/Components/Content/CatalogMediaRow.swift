@@ -156,7 +156,9 @@ public struct CatalogMediaRow: View {
         FallbackRemoteImage(
           urls: ladder,
           size: CGSize(width: Metrics.posterWidth, height: Metrics.posterHeight),
-          keepsImageWhileReloading: true
+          keepsImageWhileReloading: true,
+          paintsFromMemory: true,
+          paintsAnySize: true
         )
       }
     }

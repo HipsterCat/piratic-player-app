@@ -4190,6 +4190,8 @@ class HomeCatalog {
     // opens at once (`KinoPubTitleRedirect`).
     if let row = title.row, row.id != nil {
       ExternalTitle.kinoPubHints[external.itemID] = row.sources.kinopub ?? 0
+      // Its Кинопаб card's poster is this one.
+      if let id = row.sources.kinopub { ArtworkSizes.noteSameTitle(tmdb: title.key, kinopub: id) }
     }
     let poster = images.url(.poster, tmdb: title.key, width: PersonFilmography.posterPixelWidth)?
       .absoluteString

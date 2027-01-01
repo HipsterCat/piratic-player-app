@@ -1889,7 +1889,7 @@ public struct MediaCardView: View {
         artworkPlate
       }
       FallbackRemoteImage(urls: ladder, size: size, keepsImageWhileReloading: true,
-                          paintsFromMemory: true, standIns: standIns,
+                          paintsFromMemory: true, standIns: standIns, paintsAnySize: true,
                           onLoaded: {
                             if !coverShown { coverShown = true }
                             Self.noteColors(of: ladder)

@@ -203,7 +203,8 @@ public enum Artwork {
   public static func colors(for url: URL) -> ArtworkColors? {
     // A download's kept picture remembers its colours too (`OfflineArtwork`): a plane
     // shows the card's colours even for a size never asked online.
-    colorsByRequestURL.value(for: url) ?? OfflineArtwork.colors(for: url)
+    if let known = colorsByRequestURL.value(for: url) ?? OfflineArtwork.colors(for: url) { return known }
+    return ArtworkSizes.otherAddress(of: url).flatMap(colorsByRequestURL.value(for:))
   }
 
   /// The colours for a worker poster, backdrop or cover, asking the worker when they are
@@ -264,7 +265,7 @@ public enum Artwork {
   /// blurred poster up (Sasha, 2026-12-30).
   public static func colorsOnHand(for url: URL) -> ArtworkColors? {
     if let known = colors(for: url) { return known }
-    guard let image = anyCachedImage(for: url), let bitmap = ArtworkLuminance.cgImage(of: image),
+    guard let image = standIn(for: url), let bitmap = ArtworkLuminance.cgImage(of: image),
           let measured = ArtworkColors(measuring: bitmap) else { return nil }
     colorsByRequestURL.set(measured, for: url)
     return measured
@@ -553,7 +554,7 @@ public enum Artwork {
   /// frame instead of loading it again. A picture `next` already has stays.
   public static func adopt(_ shown: URL, as next: URL) {
     guard shown != next else { return }
-    for variant in seen.withLock({ $0[shown] ?? [] }) {
+    for variant in seen.withLock({ $0.variants[shown] ?? [] }) {
       let key = makeRequest(next, size: variant.size, mode: variant.mode)
       guard pipeline.cache[key] == nil,
             let picture = pipeline.cache[makeRequest(shown, size: variant.size, mode: variant.mode)] else { continue }
@@ -579,12 +580,34 @@ public enum Artwork {
   /// for — or nil. For a stand-in that only has to be there at once (the title page's
   /// blurred backdrop placeholder is the card's poster, decoded at the card's size).
   public static func anyCachedImage(for url: URL) -> PlatformImage? {
-    let variants = seen.withLock { $0[url] ?? [] }
+    let variants = seen.withLock { $0.variants[url] ?? [] }
       .sorted { $0.size.width * $0.size.height > $1.size.width * $1.size.height }
     for variant in variants {
       if let image = pipeline.cache[makeRequest(url, size: variant.size, mode: variant.mode)]?.image {
         return image
       }
+    }
+    return nil
+  }
+
+  /// What is decoded of this picture under any address: this URL at any size, else the same
+  /// picture asked for at another width (the drop-down's small poster for the results row), or
+  /// by the title's other id. Only until the picture itself is here: it may be tiny.
+  public static func standIn(for url: URL) -> PlatformImage? {
+    if let own = anyCachedImage(for: url) { return own }
+    for picture in ArtworkSizes.pictures(of: url) {
+      let asked = seen.withLock { seen in
+        (seen.addresses[picture] ?? []).filter { $0 != url }.map { ($0, seen.variants[$0] ?? []) }
+      }
+      var best: PlatformImage?
+      for (address, variants) in asked {
+        for variant in variants where variant.mode != .logo && variant.mode != .companyMark {
+          guard let image = pipeline.cache[makeRequest(address, size: variant.size, mode: variant.mode)]?.image,
+                image.size.width > (best?.size.width ?? 0) else { continue }
+          best = image
+        }
+      }
+      if let best { return best }
     }
     return nil
   }
@@ -719,7 +742,7 @@ public enum Artwork {
   }
 
   public static func sessionGroups() -> [UsageGroup] {
-    let urls = seen.withLock { Array($0.keys) }
+    let urls = seen.withLock { Array($0.variants.keys) }
     let order = ["logos", "posters", "backdrops", "stills", "people", "other"]
     var buckets: [String: (count: Int, bytes: Int64)] = [:]
     for url in urls {
@@ -762,7 +785,7 @@ public enum Artwork {
   public static func clearCaches() {
     memoryCache.removeAll()
     diskCache?.removeAll()
-    seen.withLock { $0.removeAll() }
+    seen.withLock { $0 = Seen() }
     workerLanguageByRequestURL.removeAll()
     colorsByRequestURL.removeAll()
     colorProbeMisses.removeAll()
@@ -780,10 +803,10 @@ public enum Artwork {
     let variants: [(URL, SeenVariant)] = seen.withLock { table in
       var variants: [(URL, SeenVariant)] = []
       for url in unique {
-        if let stored = table[url] {
+        if let stored = table.variants[url] {
           variants.append(contentsOf: stored.map { (url, $0) })
         }
-        table[url] = nil
+        table.variants[url] = nil
       }
       return variants
     }
@@ -811,7 +834,7 @@ public enum Artwork {
   /// file was replaced on disk.
   static func dropDecoded(_ id: String) {
     let variants = seen.withLock { table in
-      table.filter { WorkerArtwork.cacheID(for: WorkerArtwork.daily($0.key)) == id }
+      table.variants.filter { WorkerArtwork.cacheID(for: WorkerArtwork.daily($0.key)) == id }
     }
     for (url, sizes) in variants {
       for variant in sizes {
@@ -840,11 +863,24 @@ public enum Artwork {
   /// Sizes this process has asked Nuke to decode, so Settings and "remove this
   /// title" can name the memory entries. Touched from card layout on the main
   /// actor and from cache clearing, which is why it is a mutex and not a global.
-  private static let seen = Mutex<[URL: Set<SeenVariant>]>([:])
+  private static let seen = Mutex(Seen())
+
+  private struct Seen: Sendable {
+    var variants: [URL: Set<SeenVariant>] = [:]
+    /// The addresses one picture was asked for by (``ArtworkSizes/picture(of:)``).
+    var addresses: [String: Set<URL>] = [:]
+  }
 
   private static func noteSeen(_ url: URL, size: CGSize, mode: ResizeMode) {
     let size = bucketedSize(size, mode: mode)
-    seen.withLock { _ = $0[url, default: []].insert(SeenVariant(size: size, mode: mode)) }
+    let isNew = seen.withLock { seen in
+      let isNew = seen.variants[url] == nil
+      seen.variants[url, default: []].insert(SeenVariant(size: size, mode: mode))
+      return isNew
+    }
+    // Once per address: this runs for every card a scroll lays out.
+    guard isNew, let picture = ArtworkSizes.picture(of: url) else { return }
+    seen.withLock { _ = $0.addresses[picture, default: []].insert(url) }
   }
 
   // MARK: - Decode size / signposts
@@ -1106,6 +1142,7 @@ public enum Artwork {
         bytes: decodedByteCount(response.image),
         pixelSize: pixels
       )
+      ArtworkSizes.arrived(url)
       return response
     } catch {
       interval.endArtwork(tier: "error", bytes: 0, pixelSize: pixels)

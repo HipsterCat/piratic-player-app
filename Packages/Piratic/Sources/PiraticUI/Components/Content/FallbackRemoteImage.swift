@@ -51,6 +51,8 @@ public struct FallbackRemoteImage: View {
   /// The candidate `image` came from. Keyed on, so a better rung replacing a lower one
   /// crossfades instead of cutting.
   @State private var shownURL: URL?
+  /// The picture at another size, come while this one was on its way (`paintsAnySize`).
+  @State private var standIn: Image?
   @State private var measured: CGSize = .zero
   /// Bumped when a picture of this view was replaced on disk by a newer one
   /// (``Artwork/pictureDidChange``): it is loaded again and crossfades over the old one.
@@ -62,7 +64,9 @@ public struct FallbackRemoteImage: View {
   /// the better ones are asked. Pictures of the same thing only (the stills of one episode):
   /// a series backdrop under an episode would be another picture first.
   /// `paintsAnySize` (with `paintsFromMemory`): until the picture is decoded at this size, the
-  /// one in memory at any other stands in (a blurred page over the card's own poster).
+  /// one in memory at any other stands in (a blurred page over the card's own poster, a results
+  /// row over the drop-down's small one), also when that one comes while this view waits.
+  /// The first candidate's or a stand-in's only, never a lower rung's: that is another picture.
   /// `fadesInFetched` (with `paintsFromMemory`): a picture that had to be fetched still
   /// fades in over nothing — only the one already in memory paints at once.
   /// `onFailed`: every candidate failed, or there was none. It may be only for now (a
@@ -105,7 +109,7 @@ public struct FallbackRemoteImage: View {
 
   public var body: some View {
     ZStack {
-      if let image = image ?? (paintsFromMemory ? cachedImage : nil) {
+      if let image = image ?? (paintsFromMemory ? cachedImage : nil) ?? standIn {
         image
           .resizable()
           .aspectRatio(contentMode: contentMode)
@@ -201,11 +205,15 @@ public struct FallbackRemoteImage: View {
     return known
   }
 
+  /// The candidates whose picture at another size may stand in.
+  @MainActor
+  private var sameThing: [URL] { [cachedURL].compactMap(\.self) + standIns }
+
   @MainActor
   private var cachedImage: Image? {
     guard decodeSize.width > 1, decodeSize.height > 1 else { return nil }
     let sized = Self.paintable(urls, size: decodeSize, resizeMode: resizeMode, standIns: standIns)
-    return (sized ?? (paintsAnySize ? urls.lazy.compactMap(Artwork.anyCachedImage(for:)).first : nil))
+    return (sized ?? (paintsAnySize ? sameThing.lazy.compactMap(Artwork.standIn(for:)).first : nil))
       .map(Image.init(platformImage:))
   }
 
@@ -245,6 +253,15 @@ public struct FallbackRemoteImage: View {
     // picture is in the memory cache by the time it is returned, and `cachedImage` would
     // then always say yes and skip the fade.
     let paintedBeforeFetch = image != nil || cachedImage != nil
+    standIn = nil
+    // A slow line brings the small copy another view asked for long before this one.
+    let watch = paintsAnySize && !paintedBeforeFetch ? sameThing.first.map { url in
+      Task { @MainActor in
+        guard let small = await ArtworkSizes.next(of: url), !Task.isCancelled, image == nil else { return }
+        withAnimation(Self.fadeIn) { standIn = Image(platformImage: small) }
+      }
+    } : nil
+    defer { watch?.cancel() }
     var joinedTimeout = false
     for (rung, url) in urls.enumerated() {
       if Task.isCancelled { return }
@@ -254,7 +271,7 @@ public struct FallbackRemoteImage: View {
         guard !Task.isCancelled else { return }
         Artwork.noteDisplayed(loaded, url: url, size: box)
         let fades = !keepsImageWhileReloading
-          && (!paintsFromMemory || (fadesInFetched && !paintedBeforeFetch))
+          && (!paintsFromMemory || (fadesInFetched && !paintedBeforeFetch && standIn == nil))
         if !fades {
           image = Image(platformImage: loaded)
           shownURL = url

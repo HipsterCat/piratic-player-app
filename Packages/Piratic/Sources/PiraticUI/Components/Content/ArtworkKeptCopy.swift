@@ -65,6 +65,9 @@ extension WorkerArtwork {
     isTitleRoute(url) ? id(url, dropping: requestQueryItems.union(["edit", "w"])) : url.absoluteString
   }
 
+  /// The same file of the worker's at any size, by the same edit.
+  static func anySizeID(for url: URL) -> String { id(url, dropping: requestQueryItems.union(["w"])) }
+
   static func editToken(of url: URL) -> String { value("edit", of: url) ?? "" }
 
   static func day(_ now: Date = Date()) -> Int {

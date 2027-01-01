@@ -258,7 +258,10 @@ final class TitleSearch {
       guard let found = await lookup.byTMDB(wanted) else { return }
       guard let self else { return }
       for key in wanted {
-        if let title = found[key], !title.kinopubIDs.isEmpty { links[key] = title }
+        guard let title = found[key], let id = title.kinopubIDs.first else { continue }
+        // Before the card changes its address: the poster drawn by the TMDB id stays up.
+        ArtworkSizes.noteSameTitle(tmdb: key, kinopub: id)
+        links[key] = title
       }
       checkedKeys.formUnion(wanted)
     }
@@ -510,10 +513,17 @@ struct SearchSuggestionPoster: View {
   static let side: CGFloat = 28
 
   var body: some View {
-    CachedRemoteImage(url: url, size: CGSize(width: Self.side * 2 / 3, height: Self.side)) {
-      ArtworkPlate()
-    } failure: {
-      ArtworkPlate()
+    ZStack {
+      if let colors = url.flatMap(Artwork.colors(for:)) {
+        ArtworkColorMesh(colors: colors, brightness: ArtworkColorMesh.placeholderBrightness)
+      } else {
+        ArtworkPlate()
+      }
+      // The results' poster of the same title stands in while this one loads, and the reverse
+      // (`CatalogMediaRow`).
+      FallbackRemoteImage(urls: [url].compactMap(\.self),
+                          size: CGSize(width: Self.side * 2 / 3, height: Self.side),
+                          paintsFromMemory: true, paintsAnySize: true, fadesInFetched: true)
     }
     .frame(width: Self.side * 2 / 3, height: Self.side)
     .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))

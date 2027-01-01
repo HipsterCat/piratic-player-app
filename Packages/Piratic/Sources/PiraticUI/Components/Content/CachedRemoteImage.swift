@@ -61,8 +61,9 @@ public struct CachedRemoteImage<Placeholder: View, Failure: View>: View {
       case .empty:
         if let sticky {
           resized(sticky)
-        } else if let held = url.flatMap(Artwork.anyCachedImage(for:)) {
-          // The same picture as another view decoded it: the card's poster on the page it opens.
+        } else if let held = url.flatMap(Artwork.standIn(for:)) {
+          // The same picture as another view decoded it, at any size: the card's poster on the
+          // page it opens.
           resized(Image(platformImage: held))
             .transition(.identity)
             .onAppear { wasHeld = true }
