@@ -206,7 +206,10 @@ private struct CatalogFilterCheckButton: View {
       }
     }
     .disabled(isRunning)
-    if let report {
+    if isRunning {
+      Text(verbatim: "Около двух минут: запросы идут по одному, с паузами.")
+        .foregroundStyle(.secondary)
+    } else if let report {
       Text(verbatim: report)
         .foregroundStyle(.secondary)
         .textSelection(.enabled)
