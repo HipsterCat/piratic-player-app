@@ -50,8 +50,7 @@ final class UserActionsServiceImpl: UserActionsService, Sendable {
     return response.folder.id
   }
 
-  func renameBookmarkFolder(id: Int, title: String) async throws {
-    let request = UpdateBookmarkFolderRequest(id: id, title: title)
+  func sendFolderUpdate(_ request: UpdateBookmarkFolderRequest) async throws {
     _ = try await apiClient.performRequest(with: request, decodingType: EmptyResponseData.self)
     await SharedContentRequests.shared.invalidateBookmarks()
   }

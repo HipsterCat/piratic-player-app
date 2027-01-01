@@ -72,6 +72,10 @@ struct TabsNavigationView: View {
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
   @State private var sidebarFolders: [Bookmark] = []
+#if !os(tvOS)
+  /// The folder «Удалить папку» asks about.
+  @State private var folderToDelete: Bookmark?
+#endif
   /// Each section's model, made once and kept for the whole run: a section rebuilt on
   /// coming back to it finds its rows, its banner and its search where they were, rather
   /// than fetching again into a new model (Sasha, 2026-10-31).
@@ -221,6 +225,21 @@ struct TabsNavigationView: View {
       // page publishes what that picture is (`pageBackdrop`).
       .pageBackdropStage(front: navigationState.backdropFront,
                          live: navigationState.backdropLiveKeys)
+#endif
+#if !os(tvOS)
+      .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+      .watchesBookmarkFolderRename()
+      .onBookmarkFoldersReloaded {
+        sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+      }
+      .onBookmarkFolderDeleted { id in
+        // Here, not in the folders' `onChange`: with the last one gone that takes the empty
+        // list for one still loading.
+        if navigationState.selectedTab == .bookmark(id) { navigationState.selectBrowseTab(.home) }
+        // A turn later: the iPad's sidebar, losing the row it has selected, picks another
+        // folder by itself, after Home.
+        Task { sidebarFolders.removeAll { $0.id == id } }
+      }
 #endif
       .presentsWhatsNew()
       .onReceive(LocalBookmarkStore.shared.$hasBookmarks.removeDuplicates()) { hasLocalBookmarks = $0 }
@@ -873,6 +892,8 @@ struct TabsNavigationView: View {
                            title: folder.title, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(folder.id))
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+            .background { SidebarWithoutAskSiri() }
+            .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         }
         if showsLocalBookmarksRow {
           macSidebarTicked(Label("Bookmarks".localized, systemImage: "bookmark"),
@@ -1139,7 +1160,8 @@ struct TabsNavigationView: View {
                                             errorHandler: errorHandler))
         }
         .requiresKinoPub()
-        .id(id)
+        // The title too: the page draws the name it was made with.
+        .id("\(id) \(folder.title)")
       } else {
         // The folders are still on their way. On the folder's own stack: Home's draws
         // nothing while another place is selected (`navigationStackActive`).
@@ -1384,7 +1406,7 @@ struct TabsNavigationView: View {
           BookmarkView(model: BookmarkModel(bookmark: folder,
                                             itemsService: appContext.contentService,
                                             errorHandler: errorHandler))
-            .id(folder.id)
+            .id("\(folder.id) \(folder.title)")
         }
         .requiresKinoPub()
       } else if hasSource {
@@ -1400,6 +1422,12 @@ struct TabsNavigationView: View {
       }
     }
     .customizationID("tab.bookmarks")
+    // The only folder has no row of its own under «Коллекции»: this one is it.
+    .contextMenu {
+      if let folder = padOnlyFolder {
+        BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder }
+      }
+    }
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
@@ -1501,10 +1529,12 @@ struct TabsNavigationView: View {
             BookmarkView(model: BookmarkModel(bookmark: folder,
                                               itemsService: appContext.contentService,
                                               errorHandler: errorHandler))
+              .id(folder.title)
           }
           .requiresKinoPub()
         }
         .customizationID("folder.\(folder.id)")
+        .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         // Their order is the sort's: an order dragged in Edit would be kept by the
         // customization and outrank every later choice in the menu.
         .customizationBehavior(.disabled, for: .sidebar, .tabBar)

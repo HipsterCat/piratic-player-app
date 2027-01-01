@@ -130,11 +130,6 @@ struct LibraryShellView: View {
       Button("Create") { model.confirmNewFolder() }
       Button("Cancel", role: .cancel) { model.isCreatingFolder = false }
     }
-    .alert("Rename", isPresented: renamePresented) {
-      TextField("Folder name", text: $model.renameFolderName)
-      Button("Rename") { model.confirmRenameFolder() }
-      Button("Cancel", role: .cancel) { model.folderToRename = nil }
-    }
     .alert("Delete Folder", isPresented: deletePresented) {
       Button("Delete Folder", role: .destructive) { model.confirmDeleteFolder() }
       Button("Cancel", role: .cancel) { model.folderToDelete = nil }
@@ -144,11 +139,6 @@ struct LibraryShellView: View {
       }
     }
     .handleError(state: $errorHandler.state)
-  }
-
-  private var renamePresented: Binding<Bool> {
-    Binding(get: { model.folderToRename != nil },
-            set: { if !$0 { model.folderToRename = nil } })
   }
 
   private var deletePresented: Binding<Bool> {
@@ -206,7 +196,6 @@ struct LibraryShellView: View {
         row(for: .folder(folder.id))
           .tag(LibrarySection.folder(folder.id))
           .contextMenu {
-            Button("Rename") { model.promptRenameFolder(id: folder.id) }
             Button("Delete Folder", role: .destructive) {
               model.promptDeleteFolder(id: folder.id)
             }
@@ -266,7 +255,6 @@ struct LibraryShellView: View {
               let section = model.sections.first(where: { $0.persistenceID == id }) else { return }
         model.select(section)
       },
-      onRename: { model.promptRenameFolder(id: $0) },
       onDelete: { model.promptDeleteFolder(id: $0) }
     )
     .frame(width: sidebarLayout.width)
@@ -356,12 +344,9 @@ struct LibraryShellView: View {
         case TVSearchFilters.folderActions:
           guard case .folder(let id) = model.selection else { return }
           switch option {
-          case TVSearchFilters.folderRename: model.promptRenameFolder(id: id)
           case TVSearchFilters.folderDelete: model.promptDeleteFolder(id: id)
           default: break
           }
-        case TVSearchFilters.folderRename:
-          if case .folder(let id) = model.selection { model.promptRenameFolder(id: id) }
         case TVSearchFilters.folderDelete:
           if case .folder(let id) = model.selection { model.promptDeleteFolder(id: id) }
         case TVSearchFilters.viewOptions:
@@ -636,7 +621,7 @@ enum LibrarySidebarStyle: Equatable {
 /// A row of the list on the left of a full-screen page: «Моё», and the admin's title editor.
 struct LibrarySidebarRow: Equatable {
   let id: String
-  /// The bookmark folder its context menu renames and deletes.
+  /// The bookmark folder its context menu deletes.
   var folderID: Int? = nil
   let title: String
   /// Trailing value. Nil on the rows that have no honest total.
@@ -650,7 +635,6 @@ struct LibrarySidebar: UIViewControllerRepresentable {
   var style: LibrarySidebarStyle = .regular
   @Binding var layout: LibrarySidebarLayout
   let onSelect: (String) -> Void
-  var onRename: (Int) -> Void = { _ in }
   var onDelete: (Int) -> Void = { _ in }
 
   func makeUIViewController(context: Context) -> LibrarySidebarController {
@@ -659,7 +643,6 @@ struct LibrarySidebar: UIViewControllerRepresentable {
 
   func updateUIViewController(_ controller: LibrarySidebarController, context: Context) {
     controller.onSelect = onSelect
-    controller.onRename = onRename
     controller.onDelete = onDelete
     controller.onLayoutChange = { newLayout in
       if abs(layout.width - newLayout.width) > 0.5 || abs(layout.focusRoom - newLayout.focusRoom) > 0.5 {
@@ -676,7 +659,6 @@ struct LibrarySidebar: UIViewControllerRepresentable {
 /// selection style is left alone. The first row is selected until focus moves.
 final class LibrarySidebarController: UITableViewController {
   var onSelect: (String) -> Void = { _ in }
-  var onRename: (Int) -> Void = { _ in }
   var onDelete: (Int) -> Void = { _ in }
   var onLayoutChange: (LibrarySidebarLayout) -> Void = { _ in }
   var style: LibrarySidebarStyle = .regular {
@@ -1027,9 +1009,6 @@ final class LibrarySidebarController: UITableViewController {
           let id = rows[indexPath.row].folderID else { return nil }
     return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
       UIMenu(children: [
-        UIAction(title: "Rename".localized, image: UIImage(systemName: "pencil")) { _ in
-          self?.onRename(id)
-        },
         UIAction(title: "Delete Folder".localized, image: UIImage(systemName: "trash"),
                  attributes: .destructive) { _ in
           self?.onDelete(id)
