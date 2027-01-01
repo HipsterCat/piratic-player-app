@@ -14,6 +14,7 @@
 
 import Foundation
 import OSLog
+import PiraticKit
 import PiraticLogging
 import Synchronization
 
@@ -35,7 +36,7 @@ final class CloudKeyValueStore: Sendable {
 
   /// This process only reads the viewer's iCloud: a test copy (`-PIRATICBackgroundCopy YES`)
   /// or a unit-test host, both of which have the viewer's own store on a Mac.
-  static let isHeld = UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") || isTestHost
+  static let isHeld = BackgroundCopy.isOn || isTestHost
   static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
   enum Keys: Sendable {

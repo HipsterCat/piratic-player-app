@@ -3,6 +3,7 @@
 //  Piratic
 
 import Foundation
+import PiraticKit
 import SwiftUI
 #if os(iOS) || os(visionOS)
 import Intents
@@ -82,7 +83,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // one at him (2026-12-14: «иконка скачет… раздражает»). Its windows still draw. Set
     // before launch finishes: from didFinishLaunching the icon still flashed for a moment.
     // Release builds too: those are the ones measured.
-    if UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy") {
+    if BackgroundCopy.isOn {
       NSApp.setActivationPolicy(.accessory)
     }
   }

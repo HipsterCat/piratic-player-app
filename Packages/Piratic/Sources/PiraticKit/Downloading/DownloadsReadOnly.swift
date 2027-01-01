@@ -7,5 +7,5 @@ import Foundation
 /// continues, records or deletes anything, by itself or by hand. It does not open the
 /// system's sessions either: the events of a download belong to one process.
 public enum DownloadsReadOnly {
-  public static let isOn = UserDefaults.standard.bool(forKey: "PIRATICBackgroundCopy")
+  public static let isOn = BackgroundCopy.isOn
 }

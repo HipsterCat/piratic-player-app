@@ -15,6 +15,7 @@
 
 import Foundation
 import Observation
+import PiraticKit
 import Trackers
 
 private extension Key where Value == String {
@@ -30,7 +31,10 @@ final class MyShowsAccount {
 
   nonisolated static let connectedDefaultsKey = "myShowsConnected"
   /// Read by the Integrations list without touching the Keychain.
-  nonisolated static var isConnected: Bool { UserDefaults.standard.bool(forKey: connectedDefaultsKey) }
+  nonisolated static var isConnected: Bool {
+    // A test copy has no token, and «connected» is the viewer's: it stays as it is.
+    !BackgroundCopy.isOn && UserDefaults.standard.bool(forKey: connectedDefaultsKey)
+  }
 
   nonisolated private static let storage = KeychainStorageImpl(service: "com.soda.kinopub.myshows")
 

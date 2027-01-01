@@ -23,6 +23,7 @@
 
 import CoreData
 import Foundation
+import PiraticKit
 import PiraticLogging
 import PiraticMetadata
 import Pulse
@@ -219,6 +220,8 @@ public enum NetworkDiagnostics {
   /// - Note: `RemoteLogger` is `@MainActor`, so this is too.
   @MainActor
   public static func setRemoteLoggingEnabled(_ isEnabled: Bool) {
+    // Pulse keeps the other side's passcode in the Keychain, which a test copy never opens.
+    if BackgroundCopy.isOn { return }
     guard isEnabled else {
       RemoteLogger.shared.disable()
       return

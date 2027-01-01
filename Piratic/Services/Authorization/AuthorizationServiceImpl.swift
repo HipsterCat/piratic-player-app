@@ -1,30 +1,42 @@
 import Foundation
 import KinoPubBackend
+import PiraticKit
 
 final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   
   private let apiClient: APIClient
   private let configuration: Configuration
   private let accessTokenService: AccessTokenService
+  /// A test copy. It gets no session: the code of a sign-in under way is kept in preferences it
+  /// shares with the viewer's app. Were it to have one, it must not renew or unlink it, nor clear the lists and caches it shares with the viewer's app.
+  private let isHeld: Bool
 
-  init(apiClient: APIClient, configuration: Configuration, accessTokenService: AccessTokenService) {
+  struct HeldError: Error {}
+
+  init(apiClient: APIClient, configuration: Configuration, accessTokenService: AccessTokenService,
+       isHeld: Bool = BackgroundCopy.isOn) {
+    self.isHeld = isHeld
     self.apiClient = apiClient
     self.configuration = configuration
     self.accessTokenService = accessTokenService
   }
 
   func fetchDeviceCode() async throws -> VerificationResponse {
+    if isHeld { throw HeldError() }
     let request = DeviceCodeRequest(grantType: .deviceCode, clientID: configuration.clientID, clientSecret: configuration.clientSecret)
     return try await apiClient.performRequest(with: request, decodingType: VerificationResponse.self)
   }
 
   func fetchToken(by verification: VerificationResponse) async throws {
+    if isHeld { throw HeldError() }
     let request = DeviceCodeRequest(grantType: .deviceToken, clientID: configuration.clientID, clientSecret: configuration.clientSecret, code: verification.code)
     let token = try await apiClient.performRequest(with: request, decodingType: AccessToken.self)
     accessTokenService.set(token: token)
   }
 
   func refreshToken() async throws {
+    // Thrown, not skipped: a skipped one reads as renewed and is asked for again at once.
+    if isHeld { throw HeldError() }
     // Re-read Keychain before hitting `/oauth2/token`: if another Apple device already
     // refreshed the token in iCloud Keychain, adopt the synced token instead of sending
     // a stale `refresh_token` that kino.pub has already retired.
@@ -124,6 +136,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
       scheduleDeviceUnlink(accessToken: token.accessToken)
     }
     accessTokenService.clear(userInitiated: userInitiated)
+    if isHeld { return }
     // The device record belonged to the account we just left — the next activation has
     // to register its identity and streaming profile from scratch.
     DeviceProfileRegistry.reset()
@@ -147,6 +160,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   /// Tests await the returned task; sign-out itself never does.
   @discardableResult
   func scheduleDeviceUnlink(accessToken: String) -> Task<Void, Never> {
+    if isHeld { return Task {} }
     let client = apiClient
     return Task.detached(priority: .utility) {
       _ = try? await client.performRequest(
@@ -169,6 +183,7 @@ final class AuthorizationServiceImpl: AuthorizationService, Sendable {
   /// them: they would draw in the next account's «Продолжить».
   @MainActor
   func clearPersonalSessionData(signedOut: Bool) {
+    if isHeld { return }
     AutomaticDownloadExclusions.shared.clear()
     BookmarkMembershipStore.shared.clear()
     TitlePageFactsStore.shared.clear()

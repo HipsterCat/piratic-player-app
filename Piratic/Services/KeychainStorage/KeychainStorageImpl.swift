@@ -1,5 +1,6 @@
 import Foundation
 import KeychainAccess
+import PiraticKit
 import Security
 import PiraticLogging
 import OSLog
@@ -37,6 +38,18 @@ private final class KeychainAccessStore: KeychainDataStore {
   func removeAll() throws {
     try keychain.withLock { try $0.removeAll() }
   }
+}
+
+/// Stands in for the Keychain in a test copy: starts empty, and what is written lives as long
+/// as the process. One place for every storage of a service, as the Keychain is.
+private struct HeldKeychainStore: KeychainDataStore {
+  private static let places = Mutex<[String: [String: Data]]>([:])
+  let place: String
+
+  func getData(_ key: String) throws -> Data? { Self.places.withLock { $0[place]?[key] } }
+  func set(_ value: Data, key: String) throws { Self.places.withLock { $0[place, default: [:]][key] = value } }
+  func remove(_ key: String) throws { Self.places.withLock { _ = $0[place]?.removeValue(forKey: key) } }
+  func removeAll() throws { Self.places.withLock { $0[place] = nil } }
 }
 
 #if os(macOS)
@@ -160,15 +173,35 @@ final class KeychainStorageImpl: KeychainStorage {
   /// kino.pub "device" seen at many addresses at once (Sasha's account was banned 2026-12-03).
   /// Each device now activates on its own.
   private let syncsAcrossDevices: Bool
-  /// Nil in tests: nothing they store is carried to an Apple TV.
+  /// Nil in tests and in a test copy: nothing they store is carried to an Apple TV.
   private let service: String?
+  /// Tells `AccountRelay` of a write: service, key, removed.
+  private let relay: @Sendable (String, String, Bool) -> Void
   /// Keys whose device-only leftover was already removed this launch.
   private let legacyChecked = Mutex<Set<String>>([])
 
-  init(service: String = "com.soda.kinopub", syncsAcrossDevices: Bool = true) {
+  typealias Stores = (synchronizable: KeychainDataStore, local: KeychainDataStore)
+
+  /// - Parameter isHeld: a test copy, which never opens the Keychain: the viewer's sessions are
+  ///   there, and one renewed or removed by the copy is lost to the app beside it.
+  init(service: String = "com.soda.kinopub", syncsAcrossDevices: Bool = true,
+       isHeld: Bool = BackgroundCopy.isOn,
+       systemStores: (String) -> Stores = KeychainStorageImpl.systemStores,
+       relay: @escaping @Sendable (String, String, Bool) -> Void = {
+         AccountRelay.noteWrite(service: $0, key: $1, removed: $2)
+       }) {
     self.syncsAcrossDevices = syncsAcrossDevices
-    self.service = service
-    self.synchronizableStore = KeychainAccessStore(
+    self.service = isHeld ? nil : service
+    self.relay = relay
+    let stores: Stores = isHeld
+      ? (HeldKeychainStore(place: service + "/synced"), HeldKeychainStore(place: service + "/local"))
+      : systemStores(service)
+    self.synchronizableStore = stores.synchronizable
+    self.localStore = stores.local
+  }
+
+  static func systemStores(_ service: String) -> Stores {
+    let synchronizable = KeychainAccessStore(
       keychain: Keychain(service: service)
         .synchronizable(true)
         .accessibility(.afterFirstUnlock)
@@ -183,15 +216,16 @@ final class KeychainStorageImpl: KeychainStorage {
     // is tied to the app's code signature: «Всегда разрешать» kept being lost and the password
     // prompt came back on launch. The data protection keychain (the iOS one) decides access by
     // signature + access group and never prompts.
-    self.localStore = DataProtectionLocalStore(service: service, legacy: legacyLocal)
+    return (synchronizable, DataProtectionLocalStore(service: service, legacy: legacyLocal))
     #else
-    self.localStore = legacyLocal
+    return (synchronizable, legacyLocal)
     #endif
   }
 
   init(synchronizableStore: KeychainDataStore, localStore: KeychainDataStore, syncsAcrossDevices: Bool = true) {
     self.syncsAcrossDevices = syncsAcrossDevices
     self.service = nil
+    self.relay = { _, _, _ in }
     self.synchronizableStore = synchronizableStore
     self.localStore = localStore
   }
@@ -290,7 +324,7 @@ final class KeychainStorageImpl: KeychainStorage {
   /// iCloud Keychain does not reach an Apple TV: `AccountRelay` does.
   private func note(_ key: String, removed: Bool) {
     guard syncsAcrossDevices, let service else { return }
-    AccountRelay.noteWrite(service: service, key: key, removed: removed)
+    relay(service, key, removed)
   }
 
   /// The stored bytes as they are, for `AccountRelay`. Throws when they can't be read now.
