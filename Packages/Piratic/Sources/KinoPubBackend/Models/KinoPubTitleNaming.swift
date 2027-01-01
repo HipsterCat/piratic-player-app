@@ -31,10 +31,14 @@ public extension MediaItem {
 }
 
 public extension MediaItem {
-  /// Under a name an admin wrote by hand: taken as it is, with the original name kept.
+  /// Under a name an admin wrote by hand: taken as it is, with the original name kept. An only
+  /// name is the original when it is not Russian and the hand's is: «Хирург» over a bare
+  /// «The Surgeon» lost it, and nothing stood under the logo (Sasha, 2027-01-01).
   func handNamed(_ name: String) -> MediaItem {
     let original = originalTitle
-    return titled(original.isEmpty || original == name || !title.contains(KinoPubBilingualTitle.catalogSeparator)
+    let isOriginal = KinoPubBilingualTitle.hasSeparateOriginal(title)
+      || KinoPubBilingualTitle.isCyrillic(name) && !KinoPubBilingualTitle.isCyrillic(original)
+    return titled(original.isEmpty || original == name || !isOriginal
                   ? name : name + KinoPubBilingualTitle.catalogSeparator + original)
   }
 }

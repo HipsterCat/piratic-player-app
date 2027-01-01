@@ -39,7 +39,7 @@ enum KinoPubBilingualTitle {
     return name
   }
 
-  private static func isCyrillic(_ text: String) -> Bool {
+  static func isCyrillic(_ text: String) -> Bool {
     text.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
   }
 

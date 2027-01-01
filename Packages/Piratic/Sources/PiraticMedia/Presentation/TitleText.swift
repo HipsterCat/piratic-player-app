@@ -1,14 +1,25 @@
 import Foundation
 
 /// Selects the supplied title for the interface language. KinoPub's second title
-/// can be an international name or a native-script original.
+/// can be an international name or a native-script original: in English a readable name goes
+/// before one in neither Latin nor Cyrillic («Game of Identity», not «天才游戏»).
 public enum MediaTitleText {
   public static func preferred(localized: String?, original: String?,
                                language: MediaLanguage = .current) -> String? {
     switch language {
     case .ru: return localized.nonBlank ?? original.nonBlank
-    case .en: return original.nonBlank ?? localized.nonBlank
+    case .en:
+      if let original, let localized, !hasLetters(original, upTo: 0x052F), hasLetters(original, upTo: .max),
+         hasLetters(localized, upTo: 0x024F) {
+        return localized
+      }
+      return original.nonBlank ?? localized.nonBlank
     }
+  }
+
+  /// Latin ends at U+024F, Cyrillic at U+052F.
+  private static func hasLetters(_ name: String, upTo last: UInt32) -> Bool {
+    name.unicodeScalars.contains { $0.properties.isAlphabetic && $0.value <= last }
   }
 }
 

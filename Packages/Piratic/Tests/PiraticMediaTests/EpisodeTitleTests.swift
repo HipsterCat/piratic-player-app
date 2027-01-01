@@ -152,6 +152,9 @@ final class EpisodeTitleTests: XCTestCase {
     XCTAssertEqual(MediaTitleText.preferred(localized: "Тед Лассо", original: "Ted Lasso", language: .en), "Ted Lasso")
     XCTAssertEqual(MediaTitleText.preferred(localized: "Тед Лассо", original: "Ted Lasso", language: .ru), "Тед Лассо")
     XCTAssertEqual(MediaTitleText.preferred(localized: "Брат", original: nil, language: .en), "Брат")
+    XCTAssertEqual(MediaTitleText.preferred(localized: "Game of Identity", original: "天才游戏", language: .en), "Game of Identity")
+    XCTAssertEqual(MediaTitleText.preferred(localized: "Игра личностей", original: "天才游戏", language: .en), "天才游戏")
+    XCTAssertEqual(MediaTitleText.preferred(localized: "Nineteen", original: "1917", language: .en), "1917")
   }
 
 }

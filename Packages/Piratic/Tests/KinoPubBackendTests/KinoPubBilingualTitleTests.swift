@@ -64,4 +64,12 @@ final class KinoPubBilingualTitleTests: XCTestCase {
     XCTAssertEqual(history.item.title, watching.title)
     XCTAssertEqual(watching.watched, 5)
   }
+
+  func testHandWrittenNameKeepsTheOnlyOriginal() {
+    func named(_ own: String, _ hand: String) -> String { MediaItem.mock().titled(own).handNamed(hand).title }
+    XCTAssertEqual(named("The Surgeon", "Хирург"), "Хирург / The Surgeon")
+    XCTAssertEqual(named("Старое / Old", "Новое"), "Новое / Old")
+    XCTAssertEqual(named("Старое", "Новое"), "Новое")
+    XCTAssertEqual(named("Old", "New"), "New")
+  }
 }

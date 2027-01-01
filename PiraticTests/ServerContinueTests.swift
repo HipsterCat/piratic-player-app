@@ -116,13 +116,17 @@ final class ServerContinueTests: XCTestCase {
   /// A page opened by a server's name before ours came.
   func testAPageOpenedByAnEnglishNameTakesTheRussianOne() {
     let name = "Слово пацана. Кровь на асфальте"
-    let page = ExternalTitle.names(seeded: ("The Boy's Word", ""), localized: name, original: name)
+    let page = ExternalTitle.names(seeded: ("The Boy's Word", ""), localized: name, original: name, language: .ru)
     XCTAssertEqual(page.localized, name)
     XCTAssertEqual(page.original, name)
     let ours = ExternalTitle.names(seeded: ("Уэйлфолл", "Whalefall"), localized: "Китопад", original: "Whalefall")
     XCTAssertEqual(ours.localized, "Уэйлфолл", "the opener's Russian name stands")
     let english = ExternalTitle.names(seeded: ("The Boy's Word", ""), localized: "The Boy's Word: Blood on the Asphalt", original: name)
     XCTAssertEqual(english.localized, "The Boy's Word", "nothing Russian to take")
+    let inEnglish = ExternalTitle.names(seeded: ("Game of Identity", ""), localized: "Игра личностей",
+                                        original: "天才游戏", language: .en)
+    XCTAssertEqual(inEnglish.localized, "Game of Identity", "the app is in English")
+    XCTAssertEqual(inEnglish.original, "天才游戏")
   }
 
   func testOneCardATitleWhicheverSourceHasIt() {
