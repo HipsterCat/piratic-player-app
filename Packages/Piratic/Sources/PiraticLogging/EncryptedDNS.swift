@@ -310,7 +310,8 @@ extension EncryptedDNS.Outside {
       }
       let queue = DispatchQueue(label: "com.piratic.encrypteddns.reach")
       connection.start(queue: queue)
-      queue.asyncAfter(deadline: .now() + 3) { answer.give(false) }
+      // Handshakes of over 3.5 s were seen on a working network (2027-01-01).
+      queue.asyncAfter(deadline: .now() + 6) { answer.give(false) }
     }
   }
 
