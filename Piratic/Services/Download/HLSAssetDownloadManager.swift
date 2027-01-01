@@ -572,8 +572,12 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       activeDownloads.append(HLSActiveDownload(id: key, meta: meta, progress: 0,
                                                isPaused: startPaused))
     }
-    // A created task is suspended until resumed: a queued download (one at a time) waits so.
-    if !startPaused { task.resume() }
+    // A queued download (one at a time) waits suspended, but started first: a task never
+    // started is started by the system itself as soon as the app quits («not resumed but client
+    // disconnected, resuming it implicitly»), and the next launch logs «Failed to decode task
+    // additional properties … requested key: 'root'» for it (2027-01-01).
+    task.resume()
+    if startPaused { task.suspend() }
 #if os(macOS)
     if !startPaused { watchStart(of: task, key: key) }
     Logger.kit.notice("[HLS] task \(task.taskIdentifier) made, app active: \(NSApplication.shared.isActive), paused: \(startPaused)")
@@ -883,6 +887,8 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
             self.tasks[entry.key] = task
             let paused = entry.isPaused == true
             if !paused, task.state == .suspended { task.resume() }
+            // Queued by a build that never started it: the system did, on quitting.
+            if paused, task.state == .running { task.suspend() }
             if !self.activeDownloads.contains(where: { $0.id == entry.key }) {
               self.activeDownloads.append(HLSActiveDownload(id: entry.key, meta: entry.meta, progress: 0,
                                                             isPaused: paused))
