@@ -5390,20 +5390,27 @@ struct MediaItemHeroView: View {
     .focused($focus, equals: .download)
     .contextMenu { DeferredMenuContent {
       if isSeries, let (season, _) = mediaItem.primaryEpisode {
-        Button { [onDownloadSeason] in
-          onDownloadSeason?(season)
-        } label: {
-          Label("Season", systemImage: "arrow.down.to.line")
+        // Only what still has something to take.
+        if hasLeft(season.episodes, in: season) {
+          Button { [onDownloadSeason] in
+            onDownloadSeason?(season)
+          } label: {
+            Label("Season", systemImage: "arrow.down.to.line")
+          }
         }
-        Button { [onDownloadUnwatchedInSeason] in
-          onDownloadUnwatchedInSeason?(season)
-        } label: {
-          Label("Unwatched in Season", systemImage: "arrow.down.to.line")
+        if hasLeft(season.episodes.filter { !$0.isWatched }, in: season) {
+          Button { [onDownloadUnwatchedInSeason] in
+            onDownloadUnwatchedInSeason?(season)
+          } label: {
+            Label("Unwatched in Season", systemImage: "arrow.down.to.line")
+          }
         }
-        Button { [onDownloadAllEpisodes] in
-          onDownloadAllEpisodes?()
-        } label: {
-          Label("All Episodes", systemImage: "arrow.down.to.line")
+        if (mediaItem.seasons ?? [season]).contains(where: { hasLeft($0.episodes, in: $0) }) {
+          Button { [onDownloadAllEpisodes] in
+            onDownloadAllEpisodes?()
+          } label: {
+            Label("All Episodes", systemImage: "arrow.down.to.line")
+          }
         }
         Divider()
         Toggle(isOn: AutoDownloads.shared.binding(for: mediaItem.id)) {
@@ -5411,6 +5418,10 @@ struct MediaItemHeroView: View {
         }
       }
     }}
+  }
+
+  private func hasLeft(_ episodes: [Episode], in season: Season) -> Bool {
+    AppContext.shared.downloadsCenter.lacksSome(of: episodes, itemID: mediaItem.id, season: season.number)
   }
 
   /// Random unwatched episode — circle before More; same player entry as Play.

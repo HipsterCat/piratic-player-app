@@ -4529,12 +4529,19 @@ final class MediaItemModel: PlaybackTitle {
     if hasImportedBookmark != saved { hasImportedBookmark = saved }
   }
 
+  /// What the page offers beside the title, without anime where it is hidden. An anime's own
+  /// page keeps its like.
+  private func offered(_ items: [MediaItem]) -> [MediaItem] {
+    guard AnimeVisibility.isHidden, !AnimeVisibility.isAnime(mediaItem) else { return items }
+    return items.filter { !AnimeVisibility.isAnime($0) }
+  }
+
   /// Related items are a tail-end extra, so — like the bookmark state — a failure is
   /// logged and swallowed rather than thrown at the user over the artwork.
   private func loadSimilar() async {
     defer { if !Task.isCancelled { similarLoaded = true } }
     do {
-      similarItems = try await itemsService.fetchSimilar(for: "\(mediaItemId)").items
+      similarItems = offered(try await itemsService.fetchSimilar(for: "\(mediaItemId)").items)
     } catch {
       Logger.app.error("Failed to load similar items for \(self.mediaItemId): \(error)")
     }
@@ -4631,7 +4638,7 @@ final class MediaItemModel: PlaybackTitle {
         // The collection page's own order (year, newest first, or the one picked there),
         // not the curator's: the shelf is that page's first cards, and the same request's
         // answer (shared read) is what the page sorts when it opens.
-        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(items)
+        let cards = CollectionOrders.shared.filter(for: collection.id).sortingLocally(offered(items))
           .filter { $0.filmIdentity != mediaItem.filmIdentity }
           .collapsingFilmVariants(preferring3D: mediaItem.is3D)
         guard !cards.isEmpty else { continue }
@@ -4907,6 +4914,7 @@ final class MediaItemModel: PlaybackTitle {
           model.libraryState.setWatched(ref, watched > 0)
         }
         model.markOnServers(watched: (watched ?? target) > 0, episodes: [(season.number, episode.number)])
+        LocalFollowCopies.shared.take(model.mediaItem)
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
       } catch {
@@ -4998,6 +5006,14 @@ final class MediaItemModel: PlaybackTitle {
                                              video: episode.number, season: season.number)
         }
         model.markOnServers(watched: target > 0, episodes: season.episodes.map { (season.number, $0.number) })
+        // The finish the season's own mark left here would keep its last episode watched.
+        if target == 0 {
+          for episode in season.episodes where !episode.isWatchedToEnd {
+            AppContext.shared.localProgressStore.recordUnwatched(
+              mediaId: model.mediaItemId, duration: Double(max(episode.duration, 1)),
+              season: season.number, episode: episode.number)
+          }
+        }
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
         // The optimistic flip above is a guess at what a bulk toggle did; the item's
@@ -5006,6 +5022,7 @@ final class MediaItemModel: PlaybackTitle {
         refreshed.stampSeasons()
         model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
+        LocalFollowCopies.shared.take(refreshed)
         model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         model.setWatched(previous)
@@ -5473,8 +5490,7 @@ final class MediaItemModel: PlaybackTitle {
       season: target.season
     ) {
     case .none:
-      // A title Кинопаб lacks, and no source of it known: nothing to offer.
-      if isExternal, downloadSources.isEmpty, downloadSeasons.isEmpty { return nil }
+      guard offersDownload else { return nil }
       return isPreparingDownload ? .preparing : .idle
     case .downloading(let progress): return .downloading(progress: progress)
     case .downloaded: return .downloaded
@@ -5533,8 +5549,24 @@ final class MediaItemModel: PlaybackTitle {
 
   // MARK: Downloads from another source
 
+  /// Whether there is anything to download. On a page without Кинопаб a series needs episodes
+  /// known by number: a source that only names the series gave a button that did nothing, and
+  /// one not out yet had it from a search by name (Sasha, 2027-01-01, «Восход корпорации Vought»).
+  private var offersDownload: Bool {
+    guard isExternal else { return true }
+    if !downloadSeasons.isEmpty { return true }
+    return !downloadSources.isEmpty && (!mediaItem.isSeriesTitle || mediaItem.primaryEpisode != nil)
+  }
+
   /// The sources a download can come from besides Кинопаб, as far as the page knows them.
-  var downloadSources: [String] { FeatureFlags.downloadsEnabled ? resolver.downloadSources : [] }
+  /// For a title not out yet, only the ones that list their own files of it: what a search by
+  /// name finds then is a trailer or another title.
+  var downloadSources: [String] {
+    guard FeatureFlags.downloadsEnabled else { return [] }
+    let sources = resolver.downloadSources
+    guard isExternal, isUnreleased else { return sources }
+    return sources.filter { PlaybackSources.of($0).listsOwnFiles }
+  }
 
   /// Where Download takes from, never asked beforehand (Sasha, 2026-12-27): the source the
   /// viewer watches the title in, as Play does; on a page without Кинопаб, else the first
@@ -5900,6 +5932,7 @@ final class MediaItemModel: PlaybackTitle {
     refreshed.stampSeasons()
     mediaItem = refreshed
     AppContext.shared.localProgressStore.cacheItem(refreshed)
+    LocalFollowCopies.shared.take(refreshed)
     isWatched = mediaItem.playbackAction == .playAgain
   }
 
@@ -5948,6 +5981,7 @@ final class MediaItemModel: PlaybackTitle {
         refreshed.stampSeasons()
         model.mediaItem = refreshed
         AppContext.shared.localProgressStore.cacheItem(refreshed)
+        LocalFollowCopies.shared.take(refreshed)
         model.isWatched = model.mediaItem.playbackAction == .playAgain
       } catch {
         // Some toggles may have landed: kino.pub's own flags, not the old ones, or a retry
@@ -5962,6 +5996,7 @@ final class MediaItemModel: PlaybackTitle {
           if !landed { model.revertLocalFinish(finish) }
           model.mediaItem = refreshed
           AppContext.shared.localProgressStore.cacheItem(refreshed)
+          LocalFollowCopies.shared.take(refreshed)
           model.isWatched = model.mediaItem.playbackAction == .playAgain
         }
         model.errorHandler.setError(error)

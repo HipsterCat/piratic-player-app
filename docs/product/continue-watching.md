@@ -27,6 +27,9 @@ video keeps its cover on focus; only a multi-version film may swap the still.
 row's cards at the row's size, four across, under the name «Продолжить» (Sasha, 2026-12-26). As on every
 grid the title stands under each card; the focused one says the episode, the runtime and the bar.
 
+**prd** — Without Кинопаб the row goes on with what plays without it: the viewer's own servers and
+the titles started on this device from another source (2027-01-01).
+
 ## Interaction
 
 **prd** — On iPhone, iPad and Mac the rail scrolls freely during the gesture and aligns

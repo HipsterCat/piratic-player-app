@@ -131,7 +131,8 @@ struct TitleImagesPane: View {
       }
     case .loaded:
       VStack(alignment: .leading, spacing: TitleImagePickerMetrics.sectionSpacing) {
-        TitleImageFlow(kind: kind) {
+        // Every place has a heading; the words under a picture may take two lines.
+        TitleImageFlow(kind: kind, alignment: .top) {
           ForEach(TitleImageSlot.slots(of: kind)) { slot in
             TitleImageSlotTile(model: model, slot: slot) { model.askLink(for: slot) }
           }
@@ -298,6 +299,7 @@ private struct TitleImageSlotTile: View {
 /// heading, and the tiles of its row stand on one line under it.
 private struct TitleImageFlow<Tiles: View>: View {
   let kind: WorkerImageAdminKind
+  var alignment: Alignment = .bottom
   @ViewBuilder let tiles: () -> Tiles
 
   var body: some View {
@@ -306,7 +308,7 @@ private struct TitleImageFlow<Tiles: View>: View {
         .adaptive(minimum: TitleImagePickerMetrics.minTileWidth(kind),
                   maximum: TitleImagePickerMetrics.maxTileWidth(kind)),
         spacing: TitleImagePickerMetrics.gridSpacing,
-        alignment: .bottom
+        alignment: alignment
       )],
       alignment: .leading,
       spacing: TitleImagePickerMetrics.gridSpacing,
@@ -846,6 +848,9 @@ enum TitleImageSource {
     case "simkl": "Simkl"
     case "myshows": "MyShows"
     case "wikidata": "Wikidata"
+    case "wikipedia": "TitleIDs_Wikipedia".localized
+    case "rutube": "Rutube"
+    case "vkvideo": "VK Видео"
     case "tpdb": "ThePosterDB"
     case "upload": String(localized: "Uploaded")
     case "admin": String(localized: "By Link")
@@ -906,8 +911,8 @@ struct TitleImageAdminActions {
   let target: TitleImagePickerTarget
   let kinopoisk: Int?
   let images: TitleImageRoute
-  /// The title editor: pictures, ids, texts.
-  let onEdit: () -> Void
+  /// The title editor, opened on a section.
+  let onEdit: (TitleEditorSection) -> Void
   /// After the worker changed what it serves: drop the device's copies and reload.
   let onArtworkChanged: () async -> Void
   let report: (HudToast) -> Void
@@ -920,7 +925,7 @@ struct TitleImageAdminActions {
   static func make(target: TitleImagePickerTarget,
                    kinopoisk: Int?,
                    images: TitleImageRoute,
-                   onEdit: @escaping () -> Void,
+                   onEdit: @escaping (TitleEditorSection) -> Void,
                    onArtworkChanged: @escaping () async -> Void,
                    report: @escaping (HudToast) -> Void,
                    trailers: TrailerOptions? = nil,
@@ -1001,14 +1006,16 @@ struct TitleImageAdminActions {
   }
 }
 
-/// The title editor, then More › the maintenance actions. One list for the toolbar's More
+/// The title editor's sections, then More › the maintenance actions. One list for the toolbar's More
 /// (iOS, macOS) and the hero's More (tvOS, iOS).
 struct TitleImageAdminMenuItems: View {
   let actions: TitleImageAdminActions
 
   var body: some View {
-    Button(action: actions.onEdit) {
-      Label("TitleEditor_Menu", systemImage: "photo.on.rectangle")
+    ForEach(TitleEditorSection.menuRows) { row in
+      Button { actions.onEdit(row.section) } label: {
+        Label(row.title, systemImage: row.systemImage)
+      }
     }
     TitleTrailerMenu(actions: actions)
     Menu {
@@ -1124,9 +1131,9 @@ extension TitleImageAdminActions {
   func tvMenuRows() -> [UIMenuElement] {
     typealias Menus = MediaItemTVHeroMenus
     let refreshSymbol = "arrow.clockwise"
-    var rows: [UIMenuElement] = [
-      Menus.row("TitleEditor_Menu".localized, symbol: "photo.on.rectangle", onEdit)
-    ]
+    var rows: [UIMenuElement] = TitleEditorSection.menuRows.map { row in
+      Menus.row(row.title, symbol: row.systemImage) { onEdit(row.section) }
+    }
     if let options = trailers, !options.all.isEmpty || options.choice != .automatic {
       let chosen = TitleTrailerMenu.tag(options.choice, in: options.all)
       let choices = [("auto", "Automatic".localized)]
@@ -1239,7 +1246,12 @@ enum TitleImagePickerPreviewData {
       "wikidata": .init(value: "Q118897254", method: "fribb"), "watchmode": .init(value: "1893412", method: "tmdb"),
       "rottentomatoes": .init(value: "m/irish_wish", method: "wikidata"), "letterboxd": .init(value: "irish-wish", method: "tmdb"),
       "netflix": .init(value: "81458424", method: "justwatch"),
-    ], kind: "movie"))
+    ], kind: "movie"), candidates: [
+      .init(source: "filmru", value: "movies/kurs-na-irlandiyu", origin: .search, via: "Film.ru",
+            url: URL(string: "https://www.film.ru/movies/kurs-na-irlandiyu")!),
+      .init(source: "okko", value: "movie/irish-wish", origin: .watch, via: "Okko",
+            url: URL(string: "https://okko.tv/movie/irish-wish")!),
+    ])
   }
 
   static let irelandTarget = TitleImagePickerTarget(kinopubID: 130027, imdb: 46269844,

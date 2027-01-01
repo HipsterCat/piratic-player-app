@@ -1,0 +1,15 @@
+{
+  "date": "2027-01-01",
+  "kind": "new",
+  "platforms": [
+    "iphone",
+    "ipad",
+    "mac"
+  ],
+  "ru": [
+    "Папку закладок можно удалить или переименовать на сайте: правой кнопкой или долгим нажатием"
+  ],
+  "en": [
+    "Delete a bookmark folder or rename it on the website: right-click or touch and hold it"
+  ]
+}

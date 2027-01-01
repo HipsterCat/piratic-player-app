@@ -24,6 +24,9 @@ protocol PlaybackSource: Sendable {
   /// Found by the title's name in a live search, not by an id: «Где смотреть» always has a
   /// row for it, apart from the services that play here.
   var isFoundByName: Bool { get }
+  /// What it names of a title are files it has, matched by the title's ids: true even of a
+  /// title not out yet.
+  var listsOwnFiles: Bool { get }
   /// False where this build lacks what it takes to play it: it only opens the service's app.
   var playsInThisBuild: Bool { get }
 
@@ -128,6 +131,7 @@ enum SourceDownloadOutcome {
 extension PlaybackSource {
   var tier: Int { SourceOrder.rest }
   var isFoundByName: Bool { false }
+  var listsOwnFiles: Bool { false }
   var playsInThisBuild: Bool { true }
   var isNamedWhileAsked: Bool { false }
   var playFailedText: String { String(format: String(localized: "SourceUnavailable_NoVideo"), name) }

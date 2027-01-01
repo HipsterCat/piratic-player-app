@@ -755,8 +755,8 @@ struct MediaItemView: View {
         // `-PIRATICOpenDownloadSheet YES`: a series' Download sheet, for its screenshots.
         if UserDefaults.standard.bool(forKey: "PIRATICOpenDownloadSheet") {
           Self.downloadPressed(itemModel, showsSheet: $showsDownloadSheet)
-        } else if TitleEditorSection.launch != nil {
-          imageAdminActions?.onEdit()
+        } else if let section = TitleEditorSection.launch {
+          imageAdminActions?.onEdit(section)
         }
       }
 #endif
@@ -904,8 +904,7 @@ struct MediaItemView: View {
     guard paintsPage else { return nil }
     let item = itemModel.hero.mediaItem
     let target = TitleImagePickerTarget(kinopubID: item.id, imdb: item.imdb,
-                                        title: item.displayTitle, section: TitleEditorSection.launch ?? .overview,
-                                        kinopoisk: item.kinopoisk,
+                                        title: item.displayTitle, kinopoisk: item.kinopoisk,
                                         overview: item.id > 0 ? itemModel.handTexts.source(of: item).plot : nil)
     return imageAdminActions(target: target, kinopoisk: item.kinopoisk, trailers: trailerOptions)
   }
@@ -916,7 +915,11 @@ struct MediaItemView: View {
       target: target,
       kinopoisk: kinopoisk,
       images: appContext.metadataService.images,
-      onEdit: { editorTarget = target },
+      onEdit: { section in
+        var target = target
+        target.section = section
+        editorTarget = target
+      },
       onArtworkChanged: { await itemModel.resetLocalCache() },
       report: { itemModel.hero.hudToast = $0 },
       trailers: trailers,
@@ -992,10 +995,17 @@ struct MediaItemView: View {
       state.admin = .init(target: admin.target, kinopoisk: admin.kinopoisk, trailers: admin.trailers)
     }
     guard !itemModel.isExternal else { return state }
-    // The marks need the details (a series' episode, a film's video): until they come the
-    // rest of the menu works and this part waits.
+    // The marks need the details (a series' episode, a film's video), a series' rating too:
+    // until they come the rest of the menu works and these rows wait, grey.
+    let isWaiting = !hero.itemLoaded && !hero.loadFailed
+    state.rateWaits = isWaiting && !state.canRate && !hero.isUnreleased
     if !hero.isWatched, hero.itemLoaded {
-      state.mark = item.primaryEpisode.map { .episode(season: $0.0.number, number: $0.1.number) } ?? .film
+      state.mark = item.primaryEpisode.map {
+        .episode(season: $0.0.number, number: $0.1.number, seasonCount: item.seasons?.count ?? 1,
+                 wider: item.widerWatchedMarks)
+      } ?? .film
+    } else if !hero.isWatched, isWaiting {
+      state.mark = .waiting
     }
 #if !os(macOS)
     if itemModel.downloadPhase != nil, item.isSeries, !(item.seasons ?? []).isEmpty {

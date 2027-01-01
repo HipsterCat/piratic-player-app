@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "ru": ["Время заставок приходит через Кинопаб, если IntroDB не отвечает"],
+  "en": ["Intro times come through Kinopub when IntroDB does not answer"]
+}

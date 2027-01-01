@@ -181,57 +181,6 @@ public final class CatalogTitlesClient: Sendable {
     return out
   }
 
-  /// How big a series is, all its seasons together.
-  public struct SeriesTotals: Hashable, Sendable, Codable {
-    public let seasons: Int?
-    public let episodes: Int?
-
-    public init(seasons: Int?, episodes: Int?) {
-      self.seasons = seasons
-      self.episodes = episodes
-    }
-  }
-
-  /// kino.pub cards → the series they are, by season and episode count (`GET /v2/titles`).
-  /// A film, and a card the worker holds nothing for, are absent. Nil when some of them could
-  /// not be asked.
-  public func seriesTotals(kinopub ids: [Int]) async -> [Int: SeriesTotals]? {
-    let unique = Array(Set(ids.filter { $0 > 0 })).sorted()
-    guard !unique.isEmpty else { return [:] }
-    guard let base = configuration.proxyBaseURL else { return nil }
-    var out: [Int: SeriesTotals] = [:]
-    for start in stride(from: 0, to: unique.count, by: Self.rowBatch) {
-      let joined = unique[start..<min(start + Self.rowBatch, unique.count)].map(String.init).joined(separator: ",")
-      guard var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
-      else { return nil }
-      components.queryItems = [URLQueryItem(name: "kinopub", value: joined)]
-      guard let url = components.url else { return nil }
-      let entry = await cache.deduped(key: "v2/titles/kinopub/\(joined)", ttl: Self.ttl) { [client] in
-        (try? await client.getData(url: url, cachePolicy: .reloadIgnoringLocalCacheData)).map { MetadataCache.Entry(payload: $0) }
-      }
-      guard let found = entry.flatMap({ Self.seriesTotals($0.payload) }) else { return nil }
-      out.merge(found) { _, new in new }
-    }
-    return out
-  }
-
-  static func seriesTotals(_ data: Data) -> [Int: SeriesTotals]? {
-    struct Body: Decodable {
-      struct Row: Decodable {
-        let query: String?
-        let tv: SeriesTotals?
-      }
-      let results: [Row]
-    }
-    guard let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
-    let prefix = "kinopub:"
-    return Dictionary(body.results.compactMap { row in
-      guard let query = row.query, query.hasPrefix(prefix), let id = Int(query.dropFirst(prefix.count)),
-            let totals = row.tv, totals.seasons ?? 0 > 0 || totals.episodes ?? 0 > 0 else { return nil }
-      return (id, totals)
-    }, uniquingKeysWith: { first, _ in first })
-  }
-
   private func rows(_ keys: [String], language: MediaLanguage) async -> [ListTitle]? {
     guard let base = configuration.proxyBaseURL,
           var components = URLComponents(url: base.appending(path: "v2/titles"), resolvingAgainstBaseURL: false)
@@ -367,6 +316,14 @@ public final class CatalogTitlesClient: Sendable {
     public var row: CatalogRow? = nil
     /// TMDB's own genre ids, where a search or a TMDB list says them.
     public var tmdbGenreIDs: [Int] = []
+    /// ISO 639-1, where a list of TMDB's own says it.
+    public var originalLanguage: String? = nil
+
+    /// Anime by the one rule (`AnimeRule`); our worker has applied it to its own rows.
+    public var isAnime: Bool {
+      row?.anime ?? AnimeRule.isAnime(genreIDs: genreIDs, originalLanguage: originalLanguage,
+                                      countries: row?.countries ?? [])
+    }
 
     /// Our genre ids (genres.json), from our row or TMDB's numbers.
     public var genreIDs: Set<String> {
@@ -387,6 +344,7 @@ public final class CatalogTitlesClient: Sendable {
       copy.pictureColors = pictureColors
       copy.row = row
       copy.tmdbGenreIDs = tmdbGenreIDs
+      copy.originalLanguage = originalLanguage
       return copy
     }
 
@@ -492,8 +450,8 @@ public final class CatalogTitlesClient: Sendable {
       guard let url = request.url else { return nil }
       let suffix = language == "ru-RU" ? "" : "/\(language)"
       // A page kept from an earlier version lacks what its rows gained since (`digital`,
-      // `item_count`, `popularity`, an anime site's own score) for six hours: a new number asks again.
-      let version = "#5"
+      // `item_count`, `popularity`, an anime site's own score, `anime`) for six hours: a new number asks again.
+      let version = "#6"
       let entry = await cache.deduped(key: "3/\(path)/\(page)/\(query ?? "")\(suffix)\(version)", ttl: ttl) { [client] in
         // This cache decides how long a page lives; URLSession's own copy would add its hours.
         (try? await client.getDataWatched(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
@@ -652,6 +610,8 @@ public final class CatalogTitlesClient: Sendable {
     public let sources: Sources
     /// Our genre ids (genres.json), primary first.
     public let genres: [String]
+    /// The worker's word on `AnimeRule`; nil where it could not tell, or from an older answer.
+    public let anime: Bool?
     /// ISO 3166 codes.
     public let countries: [String]
     public let age: Age?
@@ -675,7 +635,7 @@ public final class CatalogTitlesClient: Sendable {
     public let youtube: YouTubeVideo?
 
     enum CodingKeys: String, CodingKey {
-      case id, ids, sources, genres, countries, age, runtime, ratings, trailers, digital, popularity, release, youtube
+      case id, ids, sources, genres, anime, countries, age, runtime, ratings, trailers, digital, popularity, release, youtube
       case hasLogo = "has_logo", hasPoster = "has_poster", series = "tv"
     }
 
@@ -698,6 +658,7 @@ public final class CatalogTitlesClient: Sendable {
       let places = (try? c.decodeIfPresent([String: Source].self, forKey: .sources)) ?? [:]
       sources = Sources(kinopub: places["kinopub"]?.id, soap4me: places["soap4me"]?.text, sakhtv: places["sakhtv"]?.text)
       genres = (try? c.decodeIfPresent([String].self, forKey: .genres)) ?? []
+      anime = try? c.decodeIfPresent(Bool.self, forKey: .anime)
       countries = (try? c.decodeIfPresent([String].self, forKey: .countries)) ?? []
       age = try? c.decodeIfPresent(Age.self, forKey: .age)
       runtime = try? c.decodeIfPresent(Int.self, forKey: .runtime)
@@ -1042,6 +1003,7 @@ public final class CatalogTitlesClient: Sendable {
       title.releaseDay = date.count == 10 ? date : nil
       title.pictureColors = result.colors ?? [:]
       title.tmdbGenreIDs = result.genre_ids ?? []
+      title.originalLanguage = result.original_language
       return title
     }
   }
@@ -1062,6 +1024,7 @@ public final class CatalogTitlesClient: Sendable {
       let overview: String?
       let colors: [String: String]?
       let genre_ids: [Int]?
+      let original_language: String?
     }
     let results: [Result]
   }

@@ -311,7 +311,7 @@ struct AppContext: AppContextProtocol {
       // TheIntroDB (fitted to the runtime) next, then IntroDB, then the anime-only ones.
       SkipDBSource(access: SkipTimesMetadataAccess()),
       TheIntroDBSource(access: SkipTimesMetadataAccess()),
-      IntroDBAppSource(access: SkipTimesMetadataAccess()),
+      IntroDBAppSource(access: SkipTimesMetadataAccess(), mirrorHost: { AppContext.apiHosts.current.url }),
       // AniSkip through the worker's KV copy, AniSkip itself when the worker cannot answer.
       AniSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons, worker: metadataConfig),
       AnimeSkipSource(access: SkipTimesMetadataAccess(), seasons: animeSeasons),
@@ -401,6 +401,7 @@ struct AppContext: AppContextProtocol {
           WidgetPublisher.setNeedsUpdate()
 #endif
         }
+        WatchingListCache.shared.onUnfinishedCounted = { KinoPubKeptLibrary.shared.noteUnfinished($0) }
         WatchingListCache.shared.onFollowedSerialsFetched = { [libraryState] ids, requestedAt in
           libraryState.reconcileWatchlist(Dictionary(ids.map { ($0, true) }, uniquingKeysWith: { a, _ in a }),
                                           requestedAt: requestedAt, onlyKnown: true)

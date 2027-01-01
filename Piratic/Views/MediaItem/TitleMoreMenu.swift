@@ -14,10 +14,13 @@ import SwiftUI
 /// hands AppKit new items for all of it. An open menu blinked each time while the page loaded
 /// (Sasha, 2026-12-27; counted with `NSMenu.didAddItemNotification`).
 struct TitleMenuState: Equatable {
-  /// What Mark as Watched marks: nil hides it (watched, or the details are not here yet).
+  /// What Mark as Watched marks: nil hides it (watched).
   enum Mark: Equatable {
+    /// The details are not here yet: the row is in its place, grey.
+    case waiting
     case film
-    case episode(season: Int, number: Int)
+    /// `seasonCount`: an only season is not said. `wider`: the rows beside the episode's own.
+    case episode(season: Int, number: Int, seasonCount: Int, wider: WiderWatchedMarks)
   }
 
   struct Folder: Equatable, Identifiable {
@@ -33,6 +36,8 @@ struct TitleMenuState: Equatable {
   }
 
   var canRate = false
+  /// A series' rating needs its episodes: the row is in its place, grey, until they come.
+  var rateWaits = false
   var ownScore: Int?
   var mark: Mark?
   /// The id behind «Download New Episodes»; nil hides the switch.
@@ -68,8 +73,9 @@ struct TitleMenuItems: View {
   @Environment(\.openURL) private var openURL
 
   var body: some View {
-    if state.canRate {
+    if state.canRate || state.rateWaits {
       Button(action: actions.rate) { RateLabel(score: state.ownScore) }
+        .disabled(!state.canRate)
     }
     markItems
     if let id = state.autoDownloadID {
@@ -117,45 +123,66 @@ struct TitleMenuItems: View {
 
   /// Mark as Watched: the plain mark, and for a series the episode, the season and the rest,
   /// the way Download is (Sasha, 2026-11-16); words from his menu glossary (2026-12-06): what
-  /// it is about is the subtitle, not the title.
+  /// it is about is the subtitle, not the title. Rows that would mark the same episodes as
+  /// another are left out (`widerWatchedMarks`; Sasha, 2027-01-01), and with none left it is
+  /// one plain row.
   @ViewBuilder
   private var markItems: some View {
     switch state.mark {
     case nil:
       EmptyView()
-    case .film:
-      Button { model.toggleWatched() } label: {
-        Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark.circle")
-      }
+    case .waiting:
+      markRow.disabled(true)
       Divider()
-    case .episode(let season, let number):
-      let episodeLabel = EpisodeText(season: season, number: number).text(for: .contextMenu)
+    case .film:
+      markRow
+      Divider()
+    case .episode(_, _, _, let wider) where wider.isEmpty:
+      markRow
+      Divider()
+    case .episode(let season, let number, let seasonCount, let wider):
+      let episodeLabel = EpisodeText(season: season, number: number, seasonCount: seasonCount)
+        .text(for: .contextMenu)
       Menu {
         Button { model.toggleWatched() } label: {
           Label("Menu_ThisEpisode", systemImage: "checkmark")
           Text(verbatim: episodeLabel)
         }
-        Button {
-          guard let primary = model.hero.mediaItem.primaryEpisode else { return }
-          model.toggleWatched(season: primary.0)
-        } label: {
-          Label(String(format: "Menu_WholeSeason".localized, season), systemImage: "checkmark.circle")
+        if wider.season {
+          Button {
+            guard let primary = model.hero.mediaItem.primaryEpisode else { return }
+            model.toggleWatched(season: primary.0)
+          } label: {
+            Label(String(format: "Menu_WholeSeason".localized, season), systemImage: "checkmark.circle")
+          }
         }
-        Button {
-          guard let primary = model.hero.mediaItem.primaryEpisode else { return }
-          model.markWatched(upTo: primary.1, in: primary.0)
-        } label: {
-          Label("Menu_UpToHere", systemImage: "checkmark.circle")
-          Text(verbatim: episodeLabel)
+        if wider.upToHere {
+          Button {
+            guard let primary = model.hero.mediaItem.primaryEpisode else { return }
+            model.markWatched(upTo: primary.1, in: primary.0)
+          } label: {
+            Label("Menu_UpToHere", systemImage: "checkmark.circle")
+            Text(verbatim: episodeLabel)
+          }
         }
-        Button { model.markAllEpisodesWatched() } label: {
-          Label("Menu_EntireShow", systemImage: "checkmark.circle.fill")
+        if wider.series {
+          Button { model.markAllEpisodesWatched() } label: {
+            Label("Menu_EntireShow", systemImage: "checkmark.circle.fill")
+          }
         }
       } label: {
-        Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark.circle")
+        markLabel
       }
       Divider()
     }
+  }
+
+  private var markRow: some View {
+    Button { model.toggleWatched() } label: { markLabel }
+  }
+
+  private var markLabel: some View {
+    Label("MediaAction_MarkWatchedMenu", systemImage: "checkmark.circle")
   }
 
   /// «Сохранить в папку…»: the folders the hero's Bookmarks no longer opens on a press (it
@@ -177,7 +204,9 @@ struct TitleMenuItems: View {
 }
 
 #if os(macOS)
-/// Keeps «…» still while a menu is open: what changed meanwhile goes in once it closes.
+/// Keeps «…» still while a menu is open: what changed meanwhile goes in once it closes. What
+/// was known by then goes in as it opens, whatever the wait: on a page just opened it held
+/// Share alone (Sasha, 2027-01-01).
 @MainActor
 @Observable
 final class TitleMenuHold {
@@ -199,7 +228,9 @@ final class TitleMenuHold {
 
   func menuTracking(_ isOpen: Bool) {
     isMenuOpen = isOpen
-    if !isOpen { schedule() }
+    guard isOpen else { return schedule() }
+    pending?.cancel()
+    if state != latest { state = latest }
   }
 
   private func schedule() {
