@@ -104,7 +104,7 @@ final class NetworkLogReaderTests: XCTestCase {
     let request = NetworkLogger.Request(URLRequest(url: URL(string: "https://\(host)/v1/user?page=2")!))
     let error = NetworkLogger.ResponseError(NSError(domain: NSURLErrorDomain, code: -1003, userInfo: [
       NSURLErrorFailingURLStringErrorKey: "https://\(host)/v1/user"]))
-    let body = Data("answer".utf8)
+    let body = Data(#"{"verification_uri":"https:\/\/\#(host)\/device"}"#.utf8)
     let task = LoggerStore.Event.NetworkTaskCompleted(
       taskId: UUID(), taskType: .dataTask, createdAt: Date(), originalRequest: request, currentRequest: request,
       response: nil, error: error, requestBody: nil, responseBody: body, metrics: nil, label: nil, taskDescription: nil)
@@ -113,7 +113,7 @@ final class NetworkLogReaderTests: XCTestCase {
     }
     XCTAssertEqual(stored.originalRequest.url?.absoluteString, "https://personal-mirror/v1/user?page=2")
     XCTAssertEqual(stored.error?.code, -1003)
-    XCTAssertEqual(stored.responseBody, body)
+    XCTAssertEqual(stored.responseBody, Data(#"{"verification_uri":"https:\/\/personal-mirror\/device"}"#.utf8))
     XCTAssertEqual(stored.taskId, task.taskId)
     let text = String(decoding: try JSONEncoder().encode(stored), as: UTF8.self)
     XCTAssertFalse(text.contains(host), text)

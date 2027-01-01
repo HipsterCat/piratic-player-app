@@ -210,6 +210,11 @@ public enum NetworkDiagnostics {
       guard hidden != text else { return value }
       return (try? JSONDecoder().decode(Value.self, from: Data(hidden.utf8))) ?? value
     }
+    /// Bodies name the host too (a link to sign in at, a picture on the mirror).
+    func hidden(_ body: Data?) -> Data? {
+      guard let body, let text = String(data: body, encoding: .utf8) else { return body }
+      return Data(LogRedaction.hidingHosts(in: text).utf8)
+    }
     switch event {
     case .messageStored(let message): return .messageStored(rewritten(message))
     case .networkTaskCreated(let task): return .networkTaskCreated(rewritten(task))
@@ -218,7 +223,7 @@ public enum NetworkDiagnostics {
       let bodies = (task.requestBody, task.responseBody)
       (task.requestBody, task.responseBody) = (nil, nil)
       task = rewritten(task)
-      (task.requestBody, task.responseBody) = bodies
+      (task.requestBody, task.responseBody) = (hidden(bodies.0), hidden(bodies.1))
       return .networkTaskCompleted(task)
     }
   }
