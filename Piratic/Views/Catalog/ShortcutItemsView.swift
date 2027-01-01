@@ -439,6 +439,9 @@ struct UnfinishedListView: View {
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
   @State private var serials: [MediaCard] = []
   @State private var movies: [MediaCard] = []
+  /// Moves with every load and every card taken off: an answer asked for before is the list
+  /// as it was, and put a film just marked as watched back on the page.
+  @State private var generation = 0
   @State private var isLoading = true
   @State private var loadFailed = false
   @State private var loadError: Error?
@@ -514,6 +517,7 @@ struct UnfinishedListView: View {
       .continueWatchingChanges(
         removed: { id in
           guard (serials + movies).contains(where: { $0.id == id }) else { return }
+          generation += 1
           withAnimation {
             serials.removeAll { $0.id == id }
             movies.removeAll { $0.id == id }
@@ -600,13 +604,17 @@ struct UnfinishedListView: View {
 
   private func load() async {
     isLoading = serials.isEmpty && movies.isEmpty
+    generation += 1
+    let asked = generation
     do {
-      (serials, movies) = try await catalog.unfinishedCards()
+      let lists = try await catalog.unfinishedCards()
+      guard asked == generation else { return }
+      (serials, movies) = lists
       loadFailed = false
       loadError = nil
     } catch {
       // Left with the page: still loading, and asked again when it is back.
-      guard !error.isCancellation else { return }
+      guard !error.isCancellation, asked == generation else { return }
       loadError = error
       loadFailed = serials.isEmpty && movies.isEmpty
     }
