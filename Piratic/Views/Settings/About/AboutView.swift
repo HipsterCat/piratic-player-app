@@ -13,57 +13,22 @@ import SwiftUI
 
 #if !os(tvOS)
 struct AboutView: View {
-#if DEBUG
-  private let look = AboutLook(rawValue: UserDefaults.standard.string(forKey: "PIRATICAboutLook") ?? "") ?? .icon
-#else
-  private let look = AboutLook.icon
-#endif
-
   var body: some View {
     Form {
-      switch look {
-      case .icon:
-        Section {
-          versionRows
-        } header: {
-          AboutIconHeader()
-        } footer: {
-          macButtons
-        }
-      case .card:
-        Section {
-          AboutCardHeader()
-        } footer: {
-          macButtons
-        }
-      case .banner:
-#if os(macOS)
-        // A grouped row keeps its own insets and fill on the Mac: the banner is the header.
-        Section {
-          versionRows
-        } header: {
-          AboutBannerHeader()
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            // The header is inset 10 pt from the rows' plate.
-            .padding(.horizontal, -10)
-            .padding(.bottom, 12)
-        } footer: {
-          macButtons
-        }
-#else
-        Section {
-          AboutBannerHeader()
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.black)
-        }
-#endif
+      Section {
+        versionRows
+      } header: {
+        AboutIconHeader()
+      } footer: {
+        macButtons
       }
 
 #if !os(macOS)
       Section {
-        pageRow("What's new", icon: "sparkles", color: .orange, route: .whatsNew)
-        pageRow("Data sources", icon: "square.stack.3d.up.fill", color: .blue, route: .dataSources)
-        pageRow("Licenses", icon: "doc.text.fill", color: .gray, route: .licenses)
+        // Pages of their own, so the rows have the system's arrow (Sasha, 2027-01-01).
+        NavigationLink("What's new", value: SettingsDetailRoute.whatsNew)
+        NavigationLink("Data sources", value: SettingsDetailRoute.dataSources)
+        NavigationLink("Licenses", value: SettingsDetailRoute.licenses)
       }
 #endif
     }
@@ -98,30 +63,10 @@ struct AboutView: View {
   }
 #else
   private var macButtons: some View { EmptyView() }
-
-  /// A page of its own, so the row has the system's arrow (Sasha, 2027-01-01).
-  private func pageRow(_ title: LocalizedStringKey, icon: String, color: Color,
-                       route: SettingsDetailRoute) -> some View {
-    NavigationLink(value: route) {
-      if look == .icon {
-        Text(title)
-      } else {
-        Label {
-          Text(title)
-        } icon: {
-          SettingsIconView(systemImage: icon, color: color)
-        }
-      }
-    }
-  }
 #endif
 }
 
-enum AboutLook: String {
-  case icon, card, banner
-}
-
-enum AboutVersion {
+private enum AboutVersion {
   static var number: String { "\(Bundle.main.appVersionLong) (\(Bundle.main.appBuild))" }
 
   static var builtAt: String? {
@@ -130,7 +75,7 @@ enum AboutVersion {
 }
 
 /// The app's own icon: the Dock's on the Mac, the Home Screen's elsewhere.
-struct AboutAppIcon: View {
+private struct AboutAppIcon: View {
   var size: CGFloat
 
   var body: some View {
@@ -167,54 +112,7 @@ private struct AboutIconHeader: View {
   }
 }
 
-private struct AboutCardHeader: View {
-  var body: some View {
-    HStack(spacing: 16) {
-      AboutAppIcon(size: 72)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(verbatim: Bundle.main.appDisplayName)
-          .font(.title2.weight(.bold))
-        Group {
-          Text("Version \(AboutVersion.number)")
-          if let builtAt = AboutVersion.builtAt { Text(verbatim: builtAt) }
-        }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .textSelection(.enabled)
-      }
-    }
-    .padding(.vertical, 6)
-  }
-}
-
-private struct AboutBannerHeader: View {
-  var body: some View {
-    VStack(spacing: 4) {
-      Image("about_mark")
-        .resizable()
-        .scaledToFit()
-        .frame(height: 150)
-        .accessibilityHidden(true)
-      Text(verbatim: Bundle.main.appDisplayName)
-        .font(.title.weight(.bold))
-        .foregroundStyle(.white)
-#if !os(macOS)
-      Group {
-        Text("Version \(AboutVersion.number)")
-        if let builtAt = AboutVersion.builtAt { Text(verbatim: builtAt) }
-      }
-      .font(.subheadline)
-      .foregroundStyle(.white.opacity(0.65))
-      .textSelection(.enabled)
-#endif
-    }
-    .frame(maxWidth: .infinity)
-    .padding(.vertical, 24)
-    .background(LinearGradient(colors: [Color(white: 0.17), .black], startPoint: .top, endPoint: .bottom))
-  }
-}
-
-/// The popup's text as a page of Settings.
+/// A text (the changelog, the licences) as a page of Settings.
 struct AboutTextPage<Content: View>: View {
   @ViewBuilder var content: Content
 
