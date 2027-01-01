@@ -1141,7 +1141,8 @@ struct DownloadActivityRow: View {
       Spacer(minLength: 8)
       DownloadActivityControl(activity: activity, center: center)
     }
-    .accessibilityElement(children: activity.phase == .failed ? .contain : .combine)
+    // A name that opens a page is an element of its own: one press would mean two things.
+    .accessibilityElement(children: activity.phase == .failed || place == .alone ? .contain : .combine)
   }
 
   /// A failure's reason has its own line below.
