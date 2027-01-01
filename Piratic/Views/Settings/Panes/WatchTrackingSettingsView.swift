@@ -144,7 +144,7 @@ struct TrackingToggle: View {
 
   init(item: Integration.Switch) {
     titleKey = item.titleKey
-    _isOn = AppStorage(wrappedValue: true, item.key)
+    _isOn = AppStorage(wrappedValue: item.isOnByDefault, item.key)
   }
 
   var body: some View {
