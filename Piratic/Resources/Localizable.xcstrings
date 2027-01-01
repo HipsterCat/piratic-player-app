@@ -4642,7 +4642,7 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%lld фильм или сериал"
+                  "value" : "%lld фильм и сериал"
                 }
               },
               "other" : {
