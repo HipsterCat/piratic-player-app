@@ -34,7 +34,7 @@ final class LibraryBookmarksZoomUITests: XCTestCase {
   /// «Моё», iPad's «Закладки».
   @MainActor func testTitlesKinopubLacksAreAmongTheBookmarks() throws {
     let app = XCUIApplication()
-    app.launchArguments += ["-ui-testing", "-PIRATICLibraryFixture", "YES",
+    app.launchArguments += ["-ui-testing", "-PIRATICNoWhatsNew", "YES", "-PIRATICLibraryFixture", "YES",
                             "-PIRATICLibraryFixtureFolders", "1", "-PIRATICLibraryFixtureLocalBookmarks", "3",
                             "-PIRATICInitialTab", UIDevice.current.userInterfaceIdiom == .pad ? "bookmarks" : "library",
                             "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
