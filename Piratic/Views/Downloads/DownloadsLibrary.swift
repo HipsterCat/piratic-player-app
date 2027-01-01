@@ -27,7 +27,7 @@ struct DownloadEntry: Identifiable {
   let date: Date
   let state: State
 
-  var isEpisode: Bool { meta.metadata.season != nil || meta.episode?.isEmpty == false }
+  var isEpisode: Bool { meta.isEpisode }
   var season: Int? { meta.metadata.season }
   var episode: Int? { meta.metadata.video }
 
@@ -120,6 +120,23 @@ struct DownloadListBlock: Identifiable {
   var entries: [DownloadEntry]
 }
 
+/// What is in flight of one title, for the Mac's list of downloads in progress.
+struct DownloadActivityGroup: Identifiable {
+  let id: Int
+  let title: String
+  /// Season, then episode, ascending, whatever state each is in.
+  let activities: [DownloadActivity]
+
+  /// The series' name stands over its episodes. A film, or one episode alone, is a row that
+  /// says its own title.
+  var hasHeading: Bool { activities.count > 1 && activities.allSatisfy(\.meta.isEpisode) }
+  /// The one season all of them are from: said in the heading, not in every row.
+  var soleSeason: Int? {
+    let seasons = Set(activities.map(\.meta.metadata.season))
+    return seasons.count == 1 ? seasons.first ?? nil : nil
+  }
+}
+
 /// A season of one series on its page.
 struct DownloadSeasonSection: Identifiable {
   let season: Int
@@ -141,6 +158,23 @@ enum DownloadsLibrary {
       DownloadEntry(id: "d:" + $0.id, meta: $0.meta, date: $0.date, state: .done($0))
     }
     return active.filter { !doneKeys.contains(key($0.meta)) } + done
+  }
+
+  /// Downloads in flight by title (Sasha, 2027-01-01: «почему не объединять»). `order`: the
+  /// titles as they stand on screen, which keep their places while downloads start, pause
+  /// and finish; a new one goes to the end.
+  @MainActor
+  static func activityGroups(_ activities: [DownloadActivity], keeping order: [Int] = []) -> [DownloadActivityGroup] {
+    let byTitle = Dictionary(grouping: activities, by: \.meta.id)
+    var seen = Set<Int>()
+    return (order + activities.map(\.meta.id)).filter { seen.insert($0).inserted }.compactMap { id in
+      guard let own = byTitle[id], let first = own.first else { return nil }
+      let sorted = own.sorted {
+        ($0.meta.metadata.season ?? 0, $0.meta.metadata.video ?? 0, $0.id)
+          < ($1.meta.metadata.season ?? 0, $1.meta.metadata.video ?? 0, $1.id)
+      }
+      return DownloadActivityGroup(id: id, title: first.meta.recordedTitle, activities: sorted)
+    }
   }
 
   /// Leaves out finished downloads already watched; one in flight always stays.
@@ -300,17 +334,14 @@ enum DownloadWatched {
     for meta in metas {
       let key = DownloadsLibrary.key(meta)
       let season = meta.metadata.season
-      let video = meta.metadata.video
+      let number = meta.metadata.video
       let item = snapshot(meta.id)
-      let episode = season.flatMap { season in
-        item?.seasons?.first(where: { $0.number == season })?.episodes.first(where: { $0.number == video })
-      }
-      let film = season == nil ? (item?.videos?.first(where: { $0.number == video }) ?? item?.videos?.first) : nil
-      let local = context.localProgressStore.savedWatch(forId: meta.id, season: season, episode: video)
+      let (episode, film) = video(of: meta, in: item)
+      let local = context.localProgressStore.savedWatch(forId: meta.id, season: season, episode: number)
       if let place = local?.resumeFraction ?? episode?.watchProgress.resumeFraction ?? film?.watchProgress.resumeFraction {
         result.progress[key] = place
       }
-      if let mark = localMark(id: meta.id, season: season, video: video, context: context) {
+      if let mark = localMark(id: meta.id, season: season, video: number, context: context) {
         if mark { result.watched.insert(key) }
         continue
       }
@@ -318,6 +349,34 @@ enum DownloadWatched {
     }
     return result
   }
+
+  /// The download's episode or film in its title's payload.
+  private static func video(of meta: DownloadMeta, in item: MediaItem?) -> (episode: Episode?, film: Video?) {
+    let number = meta.metadata.video
+    guard let season = meta.metadata.season else {
+      return (nil, item?.videos?.first(where: { $0.number == number }) ?? item?.videos?.first)
+    }
+    return (item?.seasons?.first(where: { $0.number == season })?.episodes.first(where: { $0.number == number }), nil)
+  }
+
+  /// Where the player opens a download: the place its row shows. This device's own play head
+  /// first, else the account's from the title's last known payload, which stands offline too,
+  /// when the player cannot ask Кинопаб. Nil starts from the beginning.
+  static func resumePosition(of meta: DownloadMeta, context: AppContext = .shared) -> TimeInterval? {
+    let store = context.localProgressStore
+    if let local = store.savedWatch(forId: meta.id, season: meta.metadata.season, episode: meta.metadata.video) {
+      // Watched to the end or marked as new here: from the beginning.
+      return local.isResumable ? local.position : nil
+    }
+    let (episode, film) = video(of: meta, in: accountItems[meta.id] ?? store.snapshot(for: meta.id))
+    guard let watch = episode?.watchProgress ?? film?.watchProgress, watch.isResumable else { return nil }
+    return watch.position
+  }
+
+  /// The payloads `freshItems` brought this session, for the player; signing out clears
+  /// them. Not put into
+  /// `LocalWatchProgressStore`: a payload there draws a Continue Watching card.
+  static var accountItems: [Int: MediaItem] = [:]
 
   /// The titles' payloads as the account has them now, as the title page asks for them
   /// (shared requests, no links): the device's last snapshot can predate a play on
@@ -333,6 +392,7 @@ enum DownloadWatched {
       guard !Task.isCancelled else { break }
       if let item = try? await context.contentService.fetchDetails(for: String(id), excludeLinks: true).item {
         items[id] = item
+        accountItems[id] = item
         context.contentStore.refreshRecord(with: item)
       }
     }
