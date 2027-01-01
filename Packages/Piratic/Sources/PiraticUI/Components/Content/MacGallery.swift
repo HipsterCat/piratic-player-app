@@ -394,8 +394,11 @@ private struct GalleryZoomView: NSViewRepresentable {
       else { super.mouseDown(with: event) }
     }
 
+    /// The view fills the screen around the picture; the black there is not the picture's.
     private func toggle(at point: CGPoint) {
-      setMagnification(magnification > 1.01 ? 1 : 2, centeredAt: canvas.convert(point, from: nil))
+      let point = canvas.convert(point, from: nil)
+      guard photo.frame.contains(point) else { return }
+      setMagnification(magnification > 1.01 ? 1 : 2, centeredAt: point)
       session?.zoomed = magnification > 1.01
     }
   }
