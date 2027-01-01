@@ -43352,6 +43352,23 @@
         }
       }
     },
+    "TitleEditor_AllLanguages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Languages"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все языки"
+          }
+        }
+      }
+    },
     "TitleEditor_AllVariants" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43590,6 +43607,59 @@
         }
       }
     },
+    "TitleEditor_LanguageFailedCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld picture did not change, it is still selected"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pictures did not change, they are still selected"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Не изменилась %lld картинка, она осталась выбранной"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Не изменились %lld картинки, они остались выбранными"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Не изменились %lld картинок, они остались выбранными"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Не изменилось %lld картинки, они остались выбранными"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "TitleEditor_LanguageSaved" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43603,6 +43673,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Язык изменён"
+          }
+        }
+      }
+    },
+    "TitleEditor_LanguageSavedCount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Language changed for %lld picture"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Language changed for %lld pictures"
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Язык изменён у %lld картинки"
+                }
+              },
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Язык изменён у %lld картинок"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Язык изменён у %lld картинок"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Язык изменён у %lld картинки"
+                }
+              }
+            }
           }
         }
       }
