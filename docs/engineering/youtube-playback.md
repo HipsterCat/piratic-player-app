@@ -49,7 +49,10 @@ still gets an HLS master for ordinary uploads.
    videos. `responseContext.visitorData` on any player answer also seeds the session.
 3. Then `POST https://www.youtube.com/youtubei/v1/player` as `VISIONOS 1.02` (client 101)
    and `WEB` with the Safari UA, raced. HLS from either wins over a muxed iOS file.
-4. If none of those have HLS: `WEB_EMBEDDED_PLAYER`, then `MWEB`. A client that returns
+4. If none of those have HLS: `WEB_EMBEDDED_PLAYER` and `MWEB`, raced. `LOGIN_REQUIRED`
+   from a client asked without a session, or with one kept for a while, is asked again once
+   with a new session. With a session under 10 minutes old it is YouTube's own sign-in request (bot
+   check or age): `YouTubeStreamError.signInRequired`, and the press opens YouTube at once. A client that returns
    only `formats[]` with a plain URL (itag 18 / 22) is a muxed progressive fallback.
 5. The master goes through `HLSMasterResourceLoader` (`piratic-hls://`) and
    `YouTubeHLSMaster.playable`: H.264 (`avc1`) variants ≤ 1080p, `EXT-X-MEDIA` audio and
@@ -108,6 +111,11 @@ has no WebKit and still opens the YouTube app.
   it refused every «Матрица» trailer tried (2026-12-30) though the worker calls them
   embeddable. The app does not load the video again: that only repeats the check. YouTube
   opens, where the viewer may be signed in.
+- When the resolve already met that sign-in request, the embedded player is not opened: it
+  would answer 150 after one more wait (`d6CvWul8YCc`, Sasha's Mac, 2027-01-01: embeddable, no
+  age limit, 15.7 s of resolving, then 150). YouTube opens instead.
+- The press's 10 s are `YouTubeStreamResolver.answer(for:within:)`. A task group around the
+  shared resolve did not keep them: it waited for the resolve to end.
 - YouTube's rules (Required Minimum Functionality, read 2026-12-30): nothing may be drawn in
   front of the player and its controls may not be replaced, so the controls are YouTube's
   own, chapters on its timeline included. A Telegram-like bar of ours over the player is

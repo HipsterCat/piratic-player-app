@@ -182,6 +182,67 @@ final class YouTubeStreamResolverTests: XCTestCase {
     XCTAssertTrue(stream.isHLS)
   }
   #endif
+
+  /// YouTube's bot check with a session made a moment ago: every client is asked once, none
+  /// twice, and the press hears that YouTube wants a sign-in.
+  func testSignInRequestIsToldAndNotRepeated() async {
+    let configuration = YouTubeStreamResolver.defaultConfiguration
+    configuration.protocolClasses = [InnerTubeSignInStub.self]
+    InnerTubeSignInStub.playerRequests.reset()
+    let resolver = YouTubeStreamResolver(configuration: configuration)
+    let answer = await resolver.answer(for: "sign-in", within: .seconds(10))
+    XCTAssertEqual(answer, .signIn)
+    XCTAssertEqual(InnerTubeSignInStub.playerRequests.value, YouTubeStreamResolver.Client.order.count)
+  }
+
+  /// The deadline holds though the resolve behind it is still waiting for YouTube.
+  func testDeadlineDoesNotWaitForTheResolve() async {
+    let configuration = YouTubeStreamResolver.defaultConfiguration
+    configuration.protocolClasses = [InnerTubeSilentStub.self]
+    let resolver = YouTubeStreamResolver(configuration: configuration)
+    let started = Date()
+    let answer = await resolver.answer(for: "silent", within: .milliseconds(200))
+    XCTAssertEqual(answer, .nothing)
+    XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+  }
+}
+
+private final class RequestCount: @unchecked Sendable {
+  private let lock = NSLock()
+  private var count = 0
+  var value: Int { lock.withLock { count } }
+  func add() { lock.withLock { count += 1 } }
+  func reset() { lock.withLock { count = 0 } }
+}
+
+/// A session is given, and every client wants a sign-in.
+private final class InnerTubeSignInStub: URLProtocol {
+  static let playerRequests = RequestCount()
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {
+    let url = request.url!
+    let body: Data
+    if url.path == "/watch" {
+      body = Data(#"<script>ytcfg.set({"VISITOR_DATA":"Cgt4eXo%3D"})</script>"#.utf8)
+    } else {
+      Self.playerRequests.add()
+      body = Data(#"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm you’re not a bot"}}"#.utf8)
+    }
+    let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+    client?.urlProtocol(self, didLoad: body)
+    client?.urlProtocolDidFinishLoading(self)
+  }
+  override func stopLoading() {}
+}
+
+/// Never answers.
+private final class InnerTubeSilentStub: URLProtocol {
+  override class func canInit(with request: URLRequest) -> Bool { true }
+  override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+  override func startLoading() {}
+  override func stopLoading() {}
 }
 
 /// Watch page with a visitorData; VISIONOS unplayable, WEB with an HLS master.

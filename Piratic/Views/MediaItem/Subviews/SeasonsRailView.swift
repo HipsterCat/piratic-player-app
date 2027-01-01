@@ -6491,27 +6491,19 @@ struct TrailersRailView: View {
     resolvingKey = video.key
     resolveTask = Task { @MainActor in
       defer { if resolvingKey == video.key { resolvingKey = nil } }
-      let stream = await Self.resolve(video.key, within: Self.resolveDeadline)
+      let answer = await YouTubeStreamResolver.shared.answer(for: video.key, within: Self.resolveDeadline)
       guard !Task.isCancelled else { return }
-      guard let stream else { return openWithoutStream(video) }
+      let stream: YouTubeStream
+      switch answer {
+      case .stream(let found): stream = found
+      // The embedded player would be refused too: no second wait, YouTube at once.
+      case .signIn: return open(video)
+      case .nothing: return openWithoutStream(video)
+      }
       play(ExternalVideo(titleID: item.id, titleName: item.localizedTitle,
                          name: video.name, streamURL: stream.masterURL,
                          userAgent: stream.userAgent, sourceKey: video.key,
                          isHLS: stream.isHLS, pageURL: video.webURL))
-    }
-  }
-
-  /// The stream, or nil when it failed or took longer than `deadline`.
-  nonisolated static func resolve(_ key: String, within deadline: Swift.Duration) async -> YouTubeStream? {
-    await withTaskGroup(of: YouTubeStream?.self) { group in
-      group.addTask { try? await YouTubeStreamResolver.shared.stream(for: key) }
-      group.addTask {
-        try? await Task.sleep(for: deadline)
-        return nil
-      }
-      let first = await group.next() ?? nil
-      group.cancelAll()
-      return first
     }
   }
 

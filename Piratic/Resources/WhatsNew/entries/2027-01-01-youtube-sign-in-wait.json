@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Если YouTube просит войти в аккаунт, ролик сразу открывается в YouTube, без долгого ожидания"],
+  "en": ["When YouTube asks for a sign-in, the video opens in YouTube without a long wait"]
+}
