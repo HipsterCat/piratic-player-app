@@ -100,7 +100,7 @@ let package = Package(
       resources: [.process("Resources")]),
     .testTarget(
       name: "KinoPubBackendTests",
-      dependencies: ["CoreModels", "KinoPubBackend", "PiraticMedia"],
+      dependencies: ["CoreModels", "KinoPubBackend", "PiraticLogging", "PiraticMedia"],
       resources: [.copy("Fixtures")]),
 
     .target(name: "ProviderJellyfin", dependencies: ["CoreMediaServers", "CoreModels", "PiraticMedia"]),
