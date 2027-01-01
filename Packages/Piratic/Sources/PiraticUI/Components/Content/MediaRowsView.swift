@@ -943,6 +943,10 @@ private struct HeroUnderChrome: ViewModifier {
   let isActive: Bool
   let heroUnderBar: Bool
   let profile: (label: String, action: () -> Void)?
+#if os(iOS)
+  /// On screen, not under a pushed page or in a tab not chosen.
+  @State private var isShown = false
+#endif
 
   func body(content: Content) -> some View {
     // Keep the scroll view and its shelves mounted when the hero arrives. The skeleton
@@ -950,6 +954,11 @@ private struct HeroUnderChrome: ViewModifier {
     let showsArtworkUnderBar = isActive && heroUnderBar
 #if os(iOS) || os(visionOS)
     content
+#if os(iOS)
+      .preference(key: StatusBarOverDarkKey.self, value: isShown && showsArtworkUnderBar)
+      .onAppear { isShown = true }
+      .onDisappear { isShown = false }
+#endif
       .toolbar {
         if isActive, let profile {
           SettingsGearToolbarItem(label: profile.label, action: profile.action)
