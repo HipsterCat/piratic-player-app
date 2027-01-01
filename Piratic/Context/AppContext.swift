@@ -401,6 +401,7 @@ struct AppContext: AppContextProtocol {
           WidgetPublisher.setNeedsUpdate()
 #endif
         }
+        WatchingListCache.shared.onUnfinishedCounted = { KinoPubKeptLibrary.shared.noteUnfinished($0) }
         WatchingListCache.shared.onFollowedSerialsFetched = { [libraryState] ids, requestedAt in
           libraryState.reconcileWatchlist(Dictionary(ids.map { ($0, true) }, uniquingKeysWith: { a, _ in a }),
                                           requestedAt: requestedAt, onlyKnown: true)
