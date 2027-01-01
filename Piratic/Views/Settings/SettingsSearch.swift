@@ -467,6 +467,9 @@ enum SettingsSearchCatalog {
           category: .notifications),
 
     // Network
+    .init("network-connection-test", titleKey: "ConnectionTest_Title",
+          keywords: "speed test connection vpn скорость интернет не работает не грузит блокировка",
+          category: .network),
     .init("network-stream-type", titleKey: "Stream type",
           keywords: "hls mpegts stream type тип потока",
           category: .network),

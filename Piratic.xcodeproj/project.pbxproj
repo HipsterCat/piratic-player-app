@@ -383,6 +383,8 @@
 		FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9974583BEC1624FE8B49623 /* TitleSearch.swift */; };
 		A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E02 /* SearchSuggestions.swift */; };
 		A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */; };
+		A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E00000000000005E12 /* MacCommandPalette.swift */; };
+		A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */; };
 		CE7B40378F33FEB94F125C37 /* NavigationLinkProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B5C147932350E32F525F14 /* NavigationLinkProvider.swift */; };
 		CE97EB7E0F90FF641A37A8E9 /* BookmarksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C02F42EF34A8D7A60F16108F /* BookmarksView.swift */; };
 		CEF9037FE1C8C4E4FD4856B8 /* LocalWatchProgressStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89DBD0B40FBD3BA2B03A287 /* LocalWatchProgressStore.swift */; };
@@ -457,6 +459,7 @@
 		EDBD32D1DA8DC303D5252EB6 /* MediaItemSeriesFacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF6C21DED37D54160A3A3013 /* MediaItemSeriesFacts.swift */; };
 		EDE51E5843D5181193ECFD4A /* AdvancedSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */; };
 		EDE51E5843D5181193EC1227 /* NetworkLogPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */; };
+		C0A7E57C0A7E57C0A7E57002 /* ConnectionTestSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7E57C0A7E57C0A7E57001 /* ConnectionTestSection.swift */; };
 		EEB0029D992141AA1D313AF2 /* LibraryBrowserChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4C9ECE49388845CD3EFDE33 /* LibraryBrowserChrome.swift */; };
 		EF0B64A62DE3C989A068DBF8 /* AuthorizationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBF74E8F6ABC303463A4E9D5 /* AuthorizationService.swift */; };
 		F1C1077D8748BE73715E481E /* PlaceholderSettingsPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */; };
@@ -890,6 +893,8 @@
 		F9974583BEC1624FE8B49623 /* TitleSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleSearch.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005E02 /* SearchSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchSuggestions.swift; sourceTree = "<group>"; };
 		A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSearchDropDown.swift; sourceTree = "<group>"; };
+		A1CDA1E00000000000005E12 /* MacCommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPalette.swift; sourceTree = "<group>"; };
+		A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPaletteView.swift; sourceTree = "<group>"; };
 		CC7DA582C9AF219DB0F1CBF8 /* SettingsRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRootView.swift; sourceTree = "<group>"; };
 		CC88E1E12A6586E600E9387F /* Piratic.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Piratic.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A0P1RAT1C000000000000001 /* Piratic */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = Piratic; path = Packages/Piratic; sourceTree = "<group>"; };
@@ -975,6 +980,7 @@
 		D925999F3081192200A0E7D5 /* PiraticTopShelf.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PiraticTopShelf.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedSettingsPane.swift; sourceTree = "<group>"; };
 		DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkLogPane.swift; sourceTree = "<group>"; };
+		C0A7E57C0A7E57C0A7E57001 /* ConnectionTestSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionTestSection.swift; sourceTree = "<group>"; };
 		DBF74E8F6ABC303463A4E9D5 /* AuthorizationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthorizationService.swift; sourceTree = "<group>"; };
 		E096A9854A23E7112419816E /* UserService.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = UserService.swift; sourceTree = "<group>"; };
 		E0E27618A2D2A8FEBDD49F35 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -1722,6 +1728,7 @@
 				CC208280D6A2D06A07ED7214 /* IntegrationsSettingsPane.swift */,
 				DA79558A1AB7C9D51E59C848 /* AdvancedSettingsPane.swift */,
 				DA79558A1AB7C9D51E591227 /* NetworkLogPane.swift */,
+				C0A7E57C0A7E57C0A7E57001 /* ConnectionTestSection.swift */,
 				F2753EF87A4C1E0E17D4E08E /* WorkerImageAdminTokenEntryView.swift */,
 				CDA9952A21443E59651A168F /* PlaceholderSettingsPanes.swift */,
 				4C0C743EF37E9CFD1DB9044F /* TitleInfoStripSettingsView.swift */,
@@ -2164,6 +2171,8 @@
 				F9974583BEC1624FE8B49623 /* TitleSearch.swift */,
 				A1C5E5B00000000000005E02 /* SearchSuggestions.swift */,
 				A1C5E5B00000000000005E12 /* MacSearchDropDown.swift */,
+				A1CDA1E00000000000005E12 /* MacCommandPalette.swift */,
+				A1CDA1E10000000000005E12 /* MacCommandPaletteView.swift */,
 				F1DA8D1CAFFFD59A93D7C032 /* LibraryFiltersBar.swift */,
 				C4C9ECE49388845CD3EFDE33 /* LibraryBrowserChrome.swift */,
 				EAFF2A1C3F5289E0024FBEF4 /* LibraryFilterSheet.swift */,
@@ -2711,6 +2720,7 @@
 				C53EE57F4CA33506E7573671 /* IntegrationsSettingsPane.swift in Sources */,
 				EDE51E5843D5181193ECFD4A /* AdvancedSettingsPane.swift in Sources */,
 				EDE51E5843D5181193EC1227 /* NetworkLogPane.swift in Sources */,
+				C0A7E57C0A7E57C0A7E57002 /* ConnectionTestSection.swift in Sources */,
 				C5C6BF9B18DA90662AB52709 /* WorkerImageAdminTokenEntryView.swift in Sources */,
 				F1C1077D8748BE73715E481E /* PlaceholderSettingsPanes.swift in Sources */,
 				C572FB4F752EBD70DCC80FE6 /* DevicesSettingsPane.swift in Sources */,
@@ -2853,6 +2863,8 @@
 				FD6E3F6B592CFA2F098ACD0F /* TitleSearch.swift in Sources */,
 				A1C5E5B00000000000005E01 /* SearchSuggestions.swift in Sources */,
 				A1C5E5B00000000000005E11 /* MacSearchDropDown.swift in Sources */,
+				A1CDA1E00000000000005E11 /* MacCommandPalette.swift in Sources */,
+				A1CDA1E10000000000005E11 /* MacCommandPaletteView.swift in Sources */,
 				B7BCEC504EA08116CAF5D88C /* LibraryFiltersBar.swift in Sources */,
 				EEB0029D992141AA1D313AF2 /* LibraryBrowserChrome.swift in Sources */,
 				C7B7A701766B16439FA89404 /* LibraryFilterSheet.swift in Sources */,

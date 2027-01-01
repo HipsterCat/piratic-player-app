@@ -1198,6 +1198,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   /// The worker's own address for a picture on the image host (`ImageHost.direct`).
   private let direct: @Sendable (URL) -> URL?
   private let imageHost: ImageHostHealth
+  private let connections: ArtworkConnections
 
   /// Our address for one of TMDB's own pictures (`ImageHost.ours`).
   private let ours: @Sendable (URL) -> URL?
@@ -1207,6 +1208,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
        health: ImageHostHealth = ImageHostHealth()) {
     self.imageHost = health
     self.inner = inner
+    self.connections = ArtworkConnections(inner.session)
     self.direct = direct
     self.ours = ours
   }
@@ -1261,7 +1263,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           let start = Date()
           attempt.url = candidates[index]
           do {
-            let (data, response) = try await inner.session.data(for: attempt)
+            let (data, response) = try await connections.data(for: attempt)
             if let error = DataLoader.validate(response: response) { throw error }
             // A block page or a PNG "processing" frame can be an HTTP 200.
             guard data.starts(with: [0xff, 0xd8, 0xff]) else {
@@ -1298,20 +1300,21 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     return box
   }
 
-  /// A picture on the image host, which is also asked from the worker itself when that host
-  /// goes silent (`ImageHost`). Everything else loads as it is. Both are sent once more when
-  /// the failure was the network's DNS.
+  /// A picture on the image host is also asked from the worker itself when that host goes
+  /// silent (`ImageHost`). Any other is asked once more where it is, which then goes over a
+  /// new connection (`ArtworkConnections`). Both once more when it was the network's DNS.
   private func load(
     _ request: URLRequest,
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
-    guard let url = request.url, let direct = direct(url) else {
-      return loadPlain(request, didReceiveData: didReceiveData, completion: completion)
+    guard let url = request.url else {
+      return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
     }
+    let direct = self.direct(url)
     return MirrorLoad(task: Task {
-      var order = imageHost.isStalled() ? [direct, url] : [url, direct]
       var wasRecovered = false
+      var order = direct.map { imageHost.isStalled() ? [$0, url] : [url, $0] } ?? [url, url]
       var imageHostFailed = false
       var allSilent = true
       let isSlow = imageHost.isSlow()
@@ -1323,14 +1326,16 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         var attempt = request
         attempt.url = candidate
         let isLast = index == order.count - 1
-        attempt.timeoutInterval = ImageHostHealth.timeout(isLast: isLast, isSlow: isSlow)
+        attempt.timeoutInterval = ImageHostHealth.timeout(isLast: isLast, isSlow: isSlow, isSameHost: direct == nil)
         do {
-          let (data, response) = try await inner.session.data(for: attempt)
+          let (data, response) = try await connections.data(for: attempt)
           guard !Task.isCancelled else { return }
-          if candidate == url {
-            imageHost.noteAnswer()
-          } else if imageHostFailed {
-            imageHost.noteWorkedAround()
+          if direct != nil {
+            if candidate == url {
+              imageHost.noteAnswer()
+            } else if imageHostFailed {
+              imageHost.noteWorkedAround()
+            }
           }
           if let error = DataLoader.validate(response: response) {
             completion(error)
@@ -1342,76 +1347,26 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         } catch {
           guard !Task.isCancelled else { return }
           if candidate == url { imageHostFailed = true }
-          if !ImageHostHealth.isSilence(error) { allSilent = false }
-          // Neither address said a word: the network is slow, not one of them.
-          if isLast, allSilent, order.count > 1 { imageHost.noteBothSilent() }
-          if isLast, !wasRecovered,
-             await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start) {
+          let isSilence = ImageHostHealth.isSilence(error)
+          if !isSilence { allSilent = false }
+          // Neither address said a word: the network is slow, not one of them. One host
+          // alone proves nothing: it may be dead.
+          if isLast, allSilent, direct != nil { imageHost.noteBothSilent() }
+          // No network at all: the other address is behind the same one. A host that
+          // refused would refuse again.
+          if isLast || (error as? URLError)?.code == .notConnectedToInternet || (direct == nil && !isSilence) {
+            guard !wasRecovered,
+                  await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start) else {
+              completion(error)
+              return
+            }
             wasRecovered = true
-            order.append(candidate)
-          } else if isLast || (error as? URLError)?.code == .notConnectedToInternet {
-            // No network at all: the other address is behind the same one.
-            completion(error)
-            return
+            order = order.prefix(index + 1) + [candidate]
           }
           index += 1
         }
       }
     })
-  }
-
-  private func loadPlain(
-    _ request: URLRequest,
-    didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
-    completion: @escaping @Sendable (Error?) -> Void
-  ) -> any Cancellable {
-    let start = Date()
-    let load = RepeatableLoad()
-    let inner = inner
-    load.hold(step: 0, inner.loadData(with: request, didReceiveData: { data, response in
-      load.noteData()
-      didReceiveData(data, response)
-    }, completion: { error in
-      // A picture that began to arrive cannot start over: Nuke has kept its first part.
-      guard let error, !load.hasData, EncryptedDNS.mayBeDNS(error) else { return completion(error) }
-      load.hold(step: 1, MirrorLoad(task: Task {
-        guard await EncryptedDNS.shared.helps(host: request.url?.host, error: error, since: start),
-              !Task.isCancelled else { return completion(error) }
-        load.hold(step: 2, inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion))
-      }))
-    }))
-    return load
-  }
-
-  /// Whichever transfer of a picture is under way.
-  private final class RepeatableLoad: Cancellable, Sendable {
-    private struct State {
-      var inner: (any Cancellable)?
-      var step = -1
-      var hasData = false
-      var isCancelled = false
-    }
-    private let state = Mutex(State())
-    var hasData: Bool { state.withLock { $0.hasData } }
-    func noteData() { state.withLock { $0.hasData = true } }
-
-    /// The load (0), the check (1), the repeat (2). One may be over, and the next begun, by
-    /// the time its caller gets it here: the later step stays.
-    func hold(step: Int, _ inner: any Cancellable) {
-      let isCancelled = state.withLock { state in
-        if step > state.step { (state.step, state.inner) = (step, inner) }
-        return state.isCancelled
-      }
-      if isCancelled { inner.cancel() }
-    }
-
-    func cancel() {
-      let inner = state.withLock { state in
-        state.isCancelled = true
-        return state.inner
-      }
-      inner?.cancel()
-    }
   }
 
   /// A failure that means no network rather than no picture: a kept picture may stand in.
@@ -1495,9 +1450,14 @@ final class ImageHostHealth: Sendable {
   static let slowLastTimeout: TimeInterval = 30
   static let slowFor: TimeInterval = 5 * 60
 
-  static func timeout(isLast: Bool, isSlow: Bool) -> TimeInterval {
+  /// The same for a picture with one address only: starting over costs what was already on
+  /// its way, so it gets nearly as long as pictures took on that weak Wi-Fi.
+  static let sameHostAttemptTimeout: TimeInterval = 8
+
+  static func timeout(isLast: Bool, isSlow: Bool, isSameHost: Bool = false) -> TimeInterval {
     if isSlow { return isLast ? slowLastTimeout : slowAttemptTimeout }
-    return isLast ? Artwork.requestTimeout : attemptTimeout
+    if isLast { return Artwork.requestTimeout }
+    return isSameHost ? sameHostAttemptTimeout : attemptTimeout
   }
 
   /// The address gave nothing, as against refusing or answering with an error.
@@ -1534,6 +1494,76 @@ final class ImageHostHealth: Sendable {
     state.withLock {
       $0.strikes += 1
       if $0.strikes >= Self.strikesToStall { $0.stalledUntil = now.addingTimeInterval(Self.stalledFor) }
+    }
+  }
+}
+
+/// The connections pictures come over, a host at a time.
+///
+/// `URLSession` puts every request to a host on one connection and keeps using it after it
+/// has gone silent: on «Трейлеры и видео» of a film with 111 videos the end of the page stood
+/// grey for 80 s, every retry timing out on the same connection, and came in 2 to 9 s over a
+/// new one (Sasha's Mac, 2027-01-01). So silence gives the host a new session, for every
+/// later picture too. Only that host: the others keep theirs.
+final class ArtworkConnections: Sendable {
+  /// More than this many under way at a host means a fast scroll or a slow network. The next
+  /// ones wait a moment first: a card scrolled past by then cancels, and is never asked for.
+  static let crowd = 12
+  static let crowdPause: Duration = .milliseconds(200)
+  /// A replaced session is closed this much later: a request may have just picked it up, and
+  /// starting a task in a closed session crashes.
+  private static let closesAfter: Duration = .seconds(60)
+
+  private struct State {
+    var replaced: [String: URLSession] = [:]
+    var underWay: [String: Int] = [:]
+  }
+  private let shared: URLSession
+  private let state = Mutex(State())
+
+  init(_ shared: URLSession) {
+    self.shared = shared
+  }
+
+  func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+    let host = request.url?.host() ?? ""
+    let isCrowded = state.withLock { state in
+      state.underWay[host, default: 0] += 1
+      return state.underWay[host, default: 0] > Self.crowd
+    }
+    defer {
+      state.withLock { state in
+        let left = state.underWay[host, default: 1] - 1
+        state.underWay[host] = left > 0 ? left : nil
+      }
+    }
+    if isCrowded { try await Task.sleep(for: Self.crowdPause) }
+    let session = self.session(for: host)
+    do {
+      return try await session.data(for: request)
+    } catch {
+      if !Task.isCancelled, ImageHostHealth.isSilence(error) { replace(session, for: host) }
+      throw error
+    }
+  }
+
+  func session(for host: String) -> URLSession {
+    state.withLock { $0.replaced[host] ?? shared }
+  }
+
+  /// A hundred pictures that waited on one connection fail together; the first replaces it.
+  func replace(_ silent: URLSession, for host: String) {
+    let isReplaced = state.withLock { state in
+      guard (state.replaced[host] ?? shared) === silent else { return false }
+      state.replaced[host] = URLSession(configuration: shared.configuration)
+      return true
+    }
+    guard isReplaced else { return }
+    if DebugTrace.artwork { Artwork.networkLog.debug("new connection to \(host, privacy: .public)") }
+    guard silent !== shared else { return }
+    Task {
+      try? await Task.sleep(for: Self.closesAfter)
+      silent.finishTasksAndInvalidate()
     }
   }
 }

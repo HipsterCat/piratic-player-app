@@ -738,13 +738,13 @@ private struct AboutCommands: Commands {
 /// pages they did nothing, and Sasha wanted them gone rather than greyed (2026-12-02).
 /// All are plain check items, no submenus (Sasha, 2026-12-02).
 private struct ListArrangementCommands: Commands {
-  @FocusedValue(\.showsListArrangement) private var showsArrangement: Bool?
+  @FocusedValue(\.listArrangement) private var historyKind: Binding<CatalogKind?>?
 
   var body: some Commands {
     // No Divider of our own: the system already closes the (empty) toolbar group with one.
     CommandGroup(after: .toolbar) {
-      if showsArrangement == true {
-        HistoryArrangementItems()
+      if let historyKind {
+        HistoryArrangementItems(kind: historyKind)
       }
     }
   }

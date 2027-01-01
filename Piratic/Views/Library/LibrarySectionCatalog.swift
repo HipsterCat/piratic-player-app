@@ -35,6 +35,8 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   @Published private(set) var paginationFailed = false
   /// A page past the first is in flight.
   @Published private(set) var isLoadingMore = false
+  /// History is being walked for a picked kind: between two of its pages too.
+  @Published private(set) var isSearchingHistory = false
 
   /// What the grid footer should say. `.complete` needs a `pagination` to be sure —
   /// the unpaginated sections never reach it and stay `.idle`.
@@ -249,6 +251,7 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     pagination = nil
     paginationFailed = false
     await load(force: true)
+    if section == .history { loadRemainingPagesForFilter() }
   }
 
   private func load(force: Bool) async {
@@ -375,6 +378,18 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     loadRemainingPagesForFilter()
   }
 
+  /// Nothing of the picked kind among the plays loaded, and there are older ones.
+  var canSearchOlderHistory: Bool {
+    section == .history && !isLocal && filter.hasActiveFilters && cards.isEmpty && !isSearchingHistory
+      && (pagination.map { $0.current < $0.total } ?? hasServerCards)
+  }
+
+  /// Goes on through History for the picked kind, or asks again for a page that failed.
+  func searchOlderHistory() {
+    paginationFailed = false
+    loadRemainingPagesForFilter()
+  }
+
   func clearFilters() {
     filter = LibraryFilter(sort: filter.sort, sortDescending: filter.sortDescending)
     publishCards()
@@ -402,8 +417,15 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   var filterKinds: [CatalogKind] {
     switch section {
     case .folder, .allBookmarks: return isLocal ? [.movies, .series] : CatalogKind.allCases
-    case .watchlist, .unwatched, .history, .downloads, .savedTitles: return [.movies, .series]
+    case .history: return HistoryKindFilter.choices
+    case .watchlist, .unwatched, .downloads, .savedTitles: return [.movies, .series]
     }
+  }
+  /// History's one kind, as the iPhone's and the Mac's View Options pick it. The TV's Type
+  /// chip takes several.
+  var historyKind: CatalogKind? {
+    get { filter.kinds.count == 1 ? filter.kinds.first : nil }
+    set { update { $0.kinds = newValue.map { [$0] } ?? [] } }
   }
   /// A card keeps its first country's name only, so a country pick would miss
   /// co-productions: not offered.
@@ -412,12 +434,23 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// Filters and sorts apply to what is loaded. A bookmark list is a few pages, so with
   /// a pick on, the rest is fetched: a narrowed grid would otherwise show page 1's
   /// matches and never reach the card that asks for page 2.
+  /// History can be hundreds of pages, so it stops at a screenful, or after `HistoryKindFilter.pageBudget`.
   private func loadRemainingPagesForFilter() {
-    guard section.isPaginated, section != .history,
+    guard section.isPaginated,
           filter.hasActiveFilters || userSorted,
           !isFetchingPage, !paginationFailed else { return }
+    let isHistory = section == .history
+    // A device's own list is whole already.
+    guard !isHistory || !isLocal else { return }
+    isSearchingHistory = isHistory
     Task {
+      defer { isSearchingHistory = false }
+      var pages = 0
       while filter.hasActiveFilters || userSorted, !paginationFailed {
+        if isHistory {
+          guard section == .history, HistoryKindFilter.wantsMore(shown: cards.count, pagesWalked: pages) else { return }
+          pages += 1
+        }
         if let pagination, pagination.current >= pagination.total { return }
         let before = pagination?.current
         let next = before.map { $0 + 1 } ?? 2
@@ -498,6 +531,10 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// card, but the genre it implies is (`KinoPubMediaMapping.typeMapping`): a concert carries
   /// `concert`, a documentary `documentary`, a show `tv-show`. Films and series are the rest.
   nonisolated static func matches(_ kind: CatalogKind, _ card: MediaCard) -> Bool {
+    // History says the type and no genres.
+    if kind.axis == .type, let type = card.catalogType.flatMap(MediaType.init(rawValue:)) {
+      return kind.types.contains(type == .threeD ? .movie : type)
+    }
     let genres = Set(card.genres.map(\.id))
     switch kind {
     case .concerts: return genres.contains("concert")

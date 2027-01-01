@@ -4,7 +4,7 @@
 //
 //  kino.pub's own type-ahead: `GET https://api.kinopub.link/v1.1/autocomplete?query=`.
 //  Keyless, a bare JSON array (not `{items}`), 20 rows, prefix match on any word of the
-//  title (verified live 2026-09-25 — docs/providers/kinopub/video.md). `api.service-kp.com`
+//  title (verified live 2026-09-25 — piratic-watch docs/player-app/providers/kinopub/video.md). `api.service-kp.com`
 //  answers 404 for the same path, so it is its own host.
 //
 

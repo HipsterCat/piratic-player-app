@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  The followed series this device has seen, kept for «Календарь». Кинопаб's followed list
-//  holds only the ones with episodes left to watch (docs/providers/kinopub/watching.md): one
+//  holds only the ones with episodes left to watch (piratic-watch docs/player-app/providers/kinopub/watching.md): one
 //  watched to the end drops out of it, and that is the one whose next episode is waited for.
 //
 

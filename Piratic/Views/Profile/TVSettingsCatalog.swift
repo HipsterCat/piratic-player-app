@@ -45,6 +45,7 @@ final class TVSettingsCatalog {
   /// Settings › Network › Check Servers: each API host's time to answer.
   private let probe = APIHostProbe()
   private let personalMirror = PersonalMirrorEntry()
+  private let connectionTest = ConnectionTestModel()
   /// Puts a SwiftUI page in a hosting controller with the environment it needs: hosted
   /// controllers do not inherit SwiftUI's.
   private let host_: (AnyView) -> UIViewController
@@ -552,6 +553,7 @@ final class TVSettingsCatalog {
              description: "Settings_KeepAfterSignOut_Footer".localized,
              kind: .toggle(key: kind.settingsKey))
     }))
+    sections.insert(connectionTestSection(), at: 0)
     sections.append(TSKSection(title: "API server".localized, rows: apiRows))
     sections.append(TSKSection(rows: [
       TSKRow(title: "PersonalMirror_Title".localized,
@@ -571,6 +573,24 @@ final class TVSettingsCatalog {
              kind: .toggle(key: "encryptedDNS")),
     ]))
     return sections
+  }
+
+  /// The button first: it takes focus, and its description says what the test found.
+  private func connectionTestSection() -> TSKSection {
+    let run = TSKRow(title: "ConnectionTest_Run".localized, description: connectionTest.note,
+                     kind: .action(pushes: false) { [unowned self] in
+                       Task {
+                         await self.connectionTest.run(isSignedIn: self.isSignedIn(),
+                                                       content: AppContext.shared.contentService) {
+                           self.host.reloadPages()
+                         }
+                       }
+                     })
+    return TSKSection(title: "ConnectionTest_Title".localized, rows: [run] + ConnectionTestModel.Part.allCases.map { part in
+      TSKRow(title: part.titleKey.localized,
+             description: [connectionTest.host(part), connectionTest.note].compactMap { $0 }.joined(separator: "\n\n"),
+             kind: .info(value: connectionTest.value(part) ?? (connectionTest.isRunning ? "…" : "")))
+    })
   }
 
   /// The address, typed here or from the iPhone's keyboard. One that does not answer brings

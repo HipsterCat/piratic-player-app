@@ -5,14 +5,18 @@ public struct ToggleWatchingRequest: Endpoint {
   public var id: Int
   public var video: Int = -1
   public var season: Int = -1
+  /// Sets the mark instead of flipping it, as Кинопаб's Android app and the Kodi plugin send it;
+  /// not in the vendor's docs (piratic-watch docs/player-app/providers/kinopub/kodi-plugin.md).
+  public var status: Int?
 
   /// - Parameters:
   ///   - video: Episode/video number. Omit to toggle every episode in `season`.
   ///   - season: Series only. Omit for films.
-  public init(id: Int, video: Int? = nil, season: Int? = nil) {
+  public init(id: Int, video: Int? = nil, season: Int? = nil, status: Int? = nil) {
     self.id = id
     self.video = video ?? -1
     self.season = season ?? -1
+    self.status = status
   }
 
   public var path: String {
@@ -27,11 +31,9 @@ public struct ToggleWatchingRequest: Endpoint {
   }
 
   public var parameters: [String: Any]? {
-    [
-      "id": id,
-      "video": video,
-      "season": season
-    ].filter({ $0.value != -1 })
+    var parameters = ["id": id, "video": video, "season": season].filter { $0.value != -1 }
+    parameters["status"] = status
+    return parameters
   }
 
   public var headers: [String: String]? {

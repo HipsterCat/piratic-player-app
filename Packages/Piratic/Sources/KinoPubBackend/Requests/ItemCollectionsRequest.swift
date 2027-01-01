@@ -8,12 +8,12 @@ import Foundation
 ///
 /// 🔴 **This one method does not live on our own host.** `/v1/items/collections/{id}`
 /// answers **404** on `api.service-kp.com` (seen live 2026-08-17 for item 248); the
-/// PWA reads it from the other branch, `api.ios-kp.store/api2/v1.1/…`, which is the
+/// PWA reads it from the other branch, `api.srvkp.com/api2/v1.1/…`, which is the
 /// only place it has ever been seen answering. Hence `baseURLOverride` — the rest of
 /// the app stays on the mirror the user signed in to.
 ///
 /// The payload is `Collection` with two counters that exist nowhere else (`views`,
-/// `watchers`) and no `wide` poster. See `docs/providers/kinopub/collections.md`.
+/// `watchers`) and no `wide` poster. See `piratic-watch docs/player-app/providers/kinopub/collections.md`.
 public struct ItemCollectionsRequest: Endpoint, Sendable {
 
   private let itemId: Int

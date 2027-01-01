@@ -3,7 +3,7 @@
 //  KinoPubBackend
 //
 //  kino.pub's public client config — `https://www.kpapp.link/config.json`, keyless
-//  (docs/providers/kinopub/references.md). What the filters need from it: content types
+//  (piratic-watch docs/player-app/providers/kinopub/references.md). What the filters need from it: content types
 //  with the genre set each uses, the genres by set in kino.pub's order, countries,
 //  sorts and subtitle languages. One request instead of `/v1/genres` + `/v1/countries`,
 //  and the genre sets come labelled.
