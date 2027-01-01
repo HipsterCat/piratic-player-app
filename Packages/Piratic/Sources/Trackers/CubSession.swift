@@ -46,7 +46,10 @@ public actor CubSession {
 
   public enum Poll: Equatable, Sendable { case waiting, slower, signedIn(Token), declined, expired }
 
-  public struct Refusal: Error, Equatable { public let status: Int }
+  public struct Refusal: Error, Equatable {
+    public let status: Int
+    public init(status: Int) { self.status = status }
+  }
 
   private struct TokenAnswer: Decodable {
     let accessToken: String?
