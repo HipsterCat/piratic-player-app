@@ -9,6 +9,7 @@
 //
 
 import SwiftUI
+import PiraticUI
 import XCTest
 @testable import Piratic
 
@@ -148,6 +149,20 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertGreaterThan(run.width, ten.width)
     XCTAssertGreaterThanOrEqual(one.width, SeasonTabMetrics.horizontalPadding * 2,
                                 "a pill's text has padding each side")
+  }
+
+  /// A section's count: one digit stands in a circle at every text size, more in a capsule
+  /// (Sasha, 2027-01-01).
+  func testACountOfOneDigitIsACircle() {
+    func size(_ count: String, _ typeSize: DynamicTypeSize) -> CGSize {
+      let host = UIHostingController(rootView: SectionCountCapsule(count).environment(\.dynamicTypeSize, typeSize))
+      return host.sizeThatFits(in: CGSize(width: 1_920, height: 600))
+    }
+    for typeSize in [DynamicTypeSize.xSmall, .large, .accessibility3] {
+      let one = size("8", typeSize)
+      XCTAssertEqual(one.width, one.height, accuracy: 0.5)
+      XCTAssertGreaterThan(size("24", typeSize).width, one.width)
+    }
   }
 
   /// The line is as tall as a pill: the section header's type plus the platform padding.
