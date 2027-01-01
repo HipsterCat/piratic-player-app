@@ -2,6 +2,6 @@
   "date": "2027-01-01",
   "kind": "fixed",
   "platforms": ["mac"],
-  "ru": ["В просмотре фото двойной клик по фону вокруг снимка больше не увеличивает его"],
-  "en": ["In the photo viewer, a double-click on the background no longer zooms the photo"]
+  "ru": ["Двойной клик в просмотре фото больше не увеличивает снимок, для этого есть жест щипка"],
+  "en": ["A double-click in the photo viewer no longer zooms the photo; pinch to zoom instead"]
 }
