@@ -1,0 +1,2 @@
+sandbox_extension_issue_file_to_process failed for /tmp/P.app: 1 (Operation not permitted)
+2027-01-01 07:14:12.961 Piratic[20382:57863] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/5n/5t77mfb93jd7q8v9s6f0dn0m0000gn/T/com.soda.kinopub.savedState

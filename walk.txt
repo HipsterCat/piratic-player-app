@@ -1,0 +1,13 @@
+window 0 31 1024 674
+shot 0-start 07:14:58
+shot 1-focused 07:15:01
+shot 2-blurred 07:15:04
+shot 3-typed 07:15:11
+shot 4-left-to-place 07:15:15
+shot 5-results 07:15:26
+shot 6-left-results 07:15:30
+shot 7-back 07:15:33
+shot 8-left-again 07:15:37
+shot 9-escaped 07:15:46
+shot 10-after-escape-blur 07:15:49
+shot 11-end 07:15:53
