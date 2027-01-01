@@ -995,10 +995,17 @@ struct MediaItemView: View {
       state.admin = .init(target: admin.target, kinopoisk: admin.kinopoisk, trailers: admin.trailers)
     }
     guard !itemModel.isExternal else { return state }
-    // The marks need the details (a series' episode, a film's video): until they come the
-    // rest of the menu works and this part waits.
+    // The marks need the details (a series' episode, a film's video), a series' rating too:
+    // until they come the rest of the menu works and these rows wait, grey.
+    let isWaiting = !hero.itemLoaded && !hero.loadFailed
+    state.rateWaits = isWaiting && !state.canRate && !hero.isUnreleased
     if !hero.isWatched, hero.itemLoaded {
-      state.mark = item.primaryEpisode.map { .episode(season: $0.0.number, number: $0.1.number) } ?? .film
+      state.mark = item.primaryEpisode.map {
+        .episode(season: $0.0.number, number: $0.1.number, seasonCount: item.seasons?.count ?? 1,
+                 wider: item.widerWatchedMarks)
+      } ?? .film
+    } else if !hero.isWatched, isWaiting {
+      state.mark = .waiting
     }
 #if !os(macOS)
     if itemModel.downloadPhase != nil, item.isSeries, !(item.seasons ?? []).isEmpty {
