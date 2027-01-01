@@ -162,7 +162,7 @@ private struct BookmarkRenameCheckButton: View {
     let content = appContext.contentService, actions = appContext.actionsService
     let check = BookmarkRenameCheck(
       list: {
-        await SharedContentRequests.shared.invalidateBookmarks()
+        SharedContentRequests.shared.invalidateBookmarks()
         return try await content.fetchBookmarks().items
       },
       create: { try await actions.createBookmarkFolder(title: $0) },
