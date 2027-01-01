@@ -187,6 +187,8 @@ struct TitleIDsForm: View {
       content
       decision(name: name, value: candidate.value, key: key, pair: pair, isDecided: chosen || rejected)
     }
+    // Up from a cross stops at a decided row too, whose one button is not right above it.
+    .focusSection()
     .tvFieldRow()
 #else
     HStack(spacing: 8) {
@@ -236,35 +238,54 @@ struct TitleIDsForm: View {
         Button { [weak model] in
           model?.undecide(value, for: key, pair: pair)
         } label: {
-          Image(systemName: "arrow.uturn.backward.circle")
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
+          decisionMark("arrow.uturn.backward")
         }
         .accessibilityLabel(Text("TitleIDs_Undecide"))
       } else {
         Button { [weak model] in
           model?.reject(value, for: key, pair: pair)
         } label: {
-          Image(systemName: "xmark.circle")
-            .foregroundStyle(.secondary)
-            .contentShape(Rectangle())
+          decisionMark("xmark")
         }
         .accessibilityLabel(Text("TitleIDs_NotThis"))
         Button { [weak model] in
           model?.take(value, for: key, pair: pair)
         } label: {
+#if os(tvOS)
+          decisionMark("checkmark")
+#else
           Image(systemName: "checkmark.circle.fill")
             .symbolRenderingMode(.palette)
             .foregroundStyle(.white, .blue)
             .contentShape(Rectangle())
+#endif
         }
+#if os(tvOS)
+        .buttonStyle(.borderedProminent)
+        .tint(.blue)
+#endif
         .accessibilityLabel(Text("TitleIDs_ThisIsIt"))
       }
     }
     .accessibilityHint(Text(verbatim: name))
+#if os(tvOS)
+    // A style of their own: buttons with the form's default one give their focus to the whole row.
+    .buttonStyle(.bordered)
+    .buttonBorderShape(.circle)
+#else
     .font(.title2)
-#if !os(tvOS)
     .buttonStyle(.borderless)
+#endif
+  }
+
+  /// On Apple TV the button's own plate is the circle.
+  private func decisionMark(_ symbol: String) -> some View {
+#if os(tvOS)
+    Image(systemName: symbol)
+#else
+    Image(systemName: symbol + ".circle")
+      .foregroundStyle(.secondary)
+      .contentShape(Rectangle())
 #endif
   }
 
