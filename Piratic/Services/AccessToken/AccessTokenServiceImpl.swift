@@ -3,6 +3,7 @@
 //  Piratic
 
 import Foundation
+import PiraticKit
 import Synchronization
 import CryptoKit
 import KinoPubBackend
@@ -47,13 +48,13 @@ enum DevSessionMirror {
   /// debug build on the Mac (the 73-byte "dead session" of 2026-10-22). An app launched
   /// by a UI test is a separate process without this variable and keeps the file.
   static let fileURL: URL? = {
-    guard ProcessInfo.processInfo.environment["KINOPUB_DEV_SESSION_MIRROR"] == "1" else { return nil }
+    guard !BackgroundCopy.isOn, ProcessInfo.processInfo.environment["KINOPUB_DEV_SESSION_MIRROR"] == "1" else { return nil }
     return location
   }()
 
   /// Where the file is, opted in or not: a sign-out still deletes one left from before.
   private static let location: URL? = {
-    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
+    if BackgroundCopy.isOn || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil { return nil }
 #if targetEnvironment(simulator)
     // `homeDirectoryForCurrentUser` is unavailable on iOS/tvOS; Simulator sets this env
     // var on every child process to the real Mac user's home, which is the standard way
@@ -94,7 +95,9 @@ enum DevSessionMirror {
     }
   }
 
-  static func load() -> AccessToken? {
+  /// - Parameter isHeld: a test copy, which takes no session from anywhere.
+  static func load(isHeld: Bool = BackgroundCopy.isOn) -> AccessToken? {
+    if isHeld { return nil }
     // A UI test launches through testmanagerd, which does not pass SIMULATOR_HOST_HOME
     // down — the mirror file is unreachable from there. A test that needs a session
     // hands the same JSON over directly.
@@ -180,8 +183,16 @@ public final class AccessTokenServiceImpl: AccessTokenService {
   /// another Apple device refreshed the token in iCloud Keychain underneath us.
   private let lastObservedToken = Mutex<AccessToken?>(nil)
 
-  init(storage: KeychainStorage) {
+  /// A test copy: its preferences are the viewer's, so a refusal is remembered in memory only.
+  private let isHeld: Bool
+  /// `UserDefaults` is safe to use from any thread, only not marked so.
+  nonisolated(unsafe) private let defaults: UserDefaults
+  private let heldRefusal = Mutex<String?>(nil)
+
+  init(storage: KeychainStorage, defaults: UserDefaults = .standard, isHeld: Bool = BackgroundCopy.isOn) {
     self.storage = storage
+    self.defaults = defaults
+    self.isHeld = isHeld
   }
 
   // MARK: - Refused tokens
@@ -206,21 +217,22 @@ public final class AccessTokenServiceImpl: AccessTokenService {
     SHA256.hash(data: Data(refreshToken.utf8)).map { String(format: "%02x", $0) }.joined()
   }
 
-  private static func isRefused(_ token: any Token) -> Bool {
-    guard let refused = UserDefaults.standard.string(forKey: refusedTokenKey) else { return false }
-    return refused == fingerprint(token.refreshToken)
+  private func isRefused(_ token: any Token) -> Bool {
+    let refused = isHeld ? heldRefusal.withLock { $0 } : defaults.string(forKey: Self.refusedTokenKey)
+    return refused == Self.fingerprint(token.refreshToken)
   }
 
-  private static func markRefused(_ token: any Token) {
-    UserDefaults.standard.set(fingerprint(token.refreshToken), forKey: refusedTokenKey)
+  private func markRefused(_ token: any Token) {
+    let mark = Self.fingerprint(token.refreshToken)
+    if isHeld { heldRefusal.withLock { $0 = mark } } else { defaults.set(mark, forKey: Self.refusedTokenKey) }
   }
 
-  private static func forgetRefused() {
-    UserDefaults.standard.removeObject(forKey: refusedTokenKey)
+  private func forgetRefused() {
+    if isHeld { heldRefusal.withLock { $0 = nil } } else { defaults.removeObject(forKey: Self.refusedTokenKey) }
   }
 
   func set<T>(token: T) where T: Token {
-    Self.forgetRefused()
+    forgetRefused()
     storage.setObject(token, for: .token)
     // kino.pub gives `expires_in` as seconds from *now* on every grant/refresh.
     let expiresAt = Date().addingTimeInterval(TimeInterval(max(token.expiresIn, 0)))
@@ -238,7 +250,7 @@ public final class AccessTokenServiceImpl: AccessTokenService {
   }
 
   func token<T>() -> T? where T: Token {
-    if let stored: T = storage.object(for: .token), !Self.isRefused(stored) {
+    if let stored: T = storage.object(for: .token), !isRefused(stored) {
       lastObservedToken.withLock {
         if $0 == nil {
           $0 = AccessToken(
@@ -262,7 +274,7 @@ public final class AccessTokenServiceImpl: AccessTokenService {
     // Keychain came back empty (fresh install/reinstall lost it) — fall back to
     // the mirrored dev session and reseed the real Keychain from it, so this
     // fallback only ever fires once per reinstall.
-    if let dev = DevSessionMirror.load(), !Self.isRefused(dev), let seeded = dev as? T {
+    if let dev = DevSessionMirror.load(), !isRefused(dev), let seeded = dev as? T {
       // `set` also writes expiresAt from expiresIn relative to now — the mirror
       // file has no absolute clock, so "now + expires_in" is the best we can do.
       set(token: dev)
@@ -324,7 +336,7 @@ public final class AccessTokenServiceImpl: AccessTokenService {
       // Refused by kino.pub: dead *on this device*. The shared items stay — see
       // `refusedTokenKey` for why deleting them signed every device out.
       if let refused = reloaded.token {
-        Self.markRefused(refused)
+        markRefused(refused)
       }
       lastObservedToken.withLock { $0 = nil }
 #if DEBUG && (targetEnvironment(simulator) || os(macOS))
@@ -332,7 +344,7 @@ public final class AccessTokenServiceImpl: AccessTokenService {
 #endif
       return
     }
-    Self.forgetRefused()
+    forgetRefused()
     lastObservedToken.withLock { $0 = nil }
     storage.clear()
 #if DEBUG && (targetEnvironment(simulator) || os(macOS))
