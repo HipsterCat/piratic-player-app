@@ -18,6 +18,8 @@ which holds the YouTube Data API key (secret `YOUTUBE_API_KEY`; never in the app
 
 - `null` — YouTube no longer has the video (removed, private). An id **left out** of `videos` was
   not answered (no key: `configured` false; quota; YouTube down).
+- `/img/youtube/{id}/{file}.jpg` on the image host is YouTube's own still through us. The app asks
+  i.ytimg.com first and turns here after 5 s of silence; after two such, here first for 10 min.
 - `seconds` is null for a live broadcast. `still` is the 16:9 `maxresdefault`, null where the
   upload has none (`hqdefault`, 4:3 letterboxed, is the one every upload has).
 - `vertical` — taller than wide, as Shorts are; null when YouTube does not know the shape. The API
