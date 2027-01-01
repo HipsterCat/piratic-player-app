@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad"],
+  "ru": ["Шевроны у кнопки «Главная» и у заголовков рядов стоят ровно"],
+  "en": ["Chevrons by the Home button and the row titles are level with the text"]
+}

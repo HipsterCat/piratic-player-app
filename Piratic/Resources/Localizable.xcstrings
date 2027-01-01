@@ -16630,6 +16630,74 @@
         }
       }
     },
+    "Integration_CUB_About" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CUB keeps watch history and bookmarks for Lampa. Sign in, and what you watch here is added to your history there. You choose what goes to CUB; nothing comes back from it yet."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CUB хранит историю просмотра и закладки Lampa. Войдите, и то, что вы смотрите здесь, попадёт в историю там. Вы сами выбираете, что отправлять в CUB. Обратно из него пока ничего не приходит."
+          }
+        }
+      }
+    },
+    "Integration_CUB_BookmarksFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titles you add to bookmarks on this device are added to your CUB bookmarks, and removed from them with the bookmark. Bookmarks kept in your Kinopub account are not sent."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильмы и сериалы из закладок на этом устройстве попадают в закладки CUB и уходят из них вместе с закладкой. Закладки из аккаунта Кинопаба не отправляются."
+          }
+        }
+      }
+    },
+    "Integration_CUB_BookmarksToggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bookmarks to CUB"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Закладки в CUB"
+          }
+        }
+      }
+    },
+    "Integration_CUB_SignInHelp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A short code appears here. Enter it at cub.best/activate on a phone or computer, or scan the code, and sign in to CUB there. The app gets access to your history and bookmarks, never your password. Each device signs in on its own."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Здесь появится короткий код. Введите его на cub.best/activate с телефона или компьютера (или отсканируйте QR) и войдите в CUB там. Приложение получит доступ к истории и закладкам, но не к паролю. На каждом устройстве нужно войти отдельно."
+          }
+        }
+      }
+    },
     "Integration_Wetrakr_About" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -42584,6 +42652,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Отправлять оценки"
+          }
+        }
+      }
+    },
+    "Tracking.cub.benefit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What you are watching now, history and bookmarks"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Что вы смотрите сейчас, история и закладки"
+          }
+        }
+      }
+    },
+    "Tracking.cub.footer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A film or episode you finish here is added to your CUB history. With CUB Premium, Lampa can also pick up where you stopped."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Досмотренный здесь фильм или серия попадает в историю CUB. С CUB Premium в Lampa можно продолжить с того же места."
           }
         }
       }
