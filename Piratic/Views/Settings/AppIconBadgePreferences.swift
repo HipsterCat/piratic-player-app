@@ -64,10 +64,12 @@ final class NewEpisodesCount {
 
   /// nil until the followed list has been fetched. Without an account it is the device's own
   /// follows, and what the last account left that is not among them yet.
-  var known: Int? {
+  var known: Int? { count(isSignedOut: KinoPubKeptLibrary.shared.isSignedOut) }
+
+  func count(isSignedOut: Bool) -> Int? {
     let lists = WatchingListCache.shared
     let local = SubscriptionCalendar.shared
-    if KinoPubKeptLibrary.shared.isSignedOut {
+    if isSignedOut {
       let kept = KinoPubKeptLibrary.shared.unplacedFollows.compactMap(\.unwatchedEpisodes)
       return mode == .unwatchedEpisodes ? kept.reduce(local.localUnwatchedTotal, +) : kept.count + local.localUnwatched.count
     }
