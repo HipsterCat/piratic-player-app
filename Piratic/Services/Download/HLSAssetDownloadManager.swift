@@ -428,9 +428,32 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
       : .failed(lastError ?? "Couldn't start download".localized)
   }
 
-  /// Builds and resumes an aggregate download with the audio (озвучки) and subtitles in the
-  /// viewer's languages (`DownloadTrackFilter`); `narrow` only the preferred selection (video +
-  /// default audio), so a heavily rate-limited title can still complete.
+  /// The film with the one dub and the subtitles the player would open it with, then the
+  /// dub's forced subtitles: each selection more is a playlist more to ask Кинопаб for.
+  private func bestSelections(of meta: DownloadMeta, preferred: AVMediaSelection,
+                              audible: AVMediaSelectionGroup?,
+                              legible: AVMediaSelectionGroup?) async -> [AVMediaSelection] {
+    if let audible { await RenditionNames.load(audible) }
+    let profile = PlaybackSession.trackProfile(for: meta)
+    let audio = audible?.options ?? []
+    let subtitles = legible?.options ?? []
+    let choice = OfflineTracks.best(audio: audio, subtitles: subtitles, apiTracks: meta.audioTracks) {
+      PlaybackPreflight.shared.decision(for: meta, profile: profile, audioMenu: $0, subtitles: $1)
+    }
+    let texts: [Int?] = [choice.subtitle] + choice.forced.map(Optional.some)
+    return texts.compactMap { text in
+      guard let selection = preferred.mutableCopy() as? AVMutableMediaSelection else { return nil }
+      if let audible, let index = choice.audio { selection.select(audio[index], in: audible) }
+      if let legible, text != nil || legible.allowsEmptySelection {
+        selection.select(text.map { subtitles[$0] }, in: legible)
+      }
+      return selection
+    }
+  }
+
+  /// Builds and resumes an aggregate download with the best dub and its subtitles, or every
+  /// one in the viewer's languages (`DownloadLanguages.onlyBest`, `DownloadTrackFilter`);
+  /// `narrow` only the best dub, so a heavily rate-limited title can still complete.
   @discardableResult
   private func launch(meta: DownloadMeta, hlsURL: URL, retryCount: Int,
                       after delay: TimeInterval = 0, startPaused: Bool = false,
@@ -468,7 +491,11 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
 
     guard !Task.isCancelled else { return false }
     var mediaSelections: [AVMediaSelection] = []
-    if !narrow, let baseSelection = preferred.mutableCopy() as? AVMutableMediaSelection {
+    if narrow || DownloadLanguages.onlyBest {
+      let best = await bestSelections(of: meta, preferred: preferred, audible: audibleGroup, legible: legibleGroup)
+      guard !Task.isCancelled else { return false }
+      mediaSelections = narrow ? Array(best.prefix(1)) : best
+    } else if let baseSelection = preferred.mutableCopy() as? AVMutableMediaSelection {
       let wanted = DownloadTrackFilter()
       let groups: [(AVMediaSelectionGroup, [AVMediaSelectionOption])] = [
         audibleGroup.map { ($0, wanted.audio($0.options)) },
@@ -481,9 +508,10 @@ public final class HLSAssetDownloadManager: NSObject, ObservableObject, @preconc
           mediaSelections.append(selection)
         }
       }
+      // Always include the preferred selection (video + default tracks).
+      mediaSelections.append(preferred)
     }
-    // Always include the preferred selection (video + default tracks).
-    mediaSelections.append(preferred)
+    if mediaSelections.isEmpty { mediaSelections = [preferred] }
 
     var options: [String: Any] = [:]
     if packageURL != nil {
@@ -1155,7 +1183,8 @@ public final class HLSAssetDownloadManager: ObservableObject {
 #endif
 
 #if os(iOS) || os(visionOS) || os(macOS)
-/// **What a download keeps of a stream's tracks** (Settings › Downloads › Languages).
+/// **What a download of every dub keeps of a stream's tracks** (Settings › Downloads ›
+/// Languages); by default it takes one (`OfflineTracks`).
 ///
 /// - Audio: every dub in the download's audio languages — playback's audio and subtitle
 ///   languages until changed (whoever reads English subtitles may well want the English

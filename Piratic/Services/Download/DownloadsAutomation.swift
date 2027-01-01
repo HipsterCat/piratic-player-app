@@ -1058,6 +1058,13 @@ enum DownloadLanguages {
   static let audioKey = "downloads.audioLanguages"
   static let subtitlesKey = "downloads.subtitleLanguages"
   static let allSubtitlesKey = "downloads.allSubtitles"
+  static let onlyBestKey = "downloads.onlyBestTrack"
+
+  /// One dub and its subtitles, as the player would pick them (Sasha, 2027-01-01: «достаточно
+  /// одной наилучшей»); off takes all in the languages below.
+  static var onlyBest: Bool {
+    UserDefaults.standard.object(forKey: onlyBestKey) as? Bool ?? true
+  }
 
   static var allSubtitles: Bool {
     UserDefaults.standard.object(forKey: allSubtitlesKey) as? Bool ?? true

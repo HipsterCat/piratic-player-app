@@ -7684,6 +7684,91 @@
         }
       }
     },
+    "DownloadsSettings_Tracks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio and Subtitles"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Озвучки и субтитры"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksAll" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksAllFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads include every audio track and subtitle in the chosen languages. They are larger and take longer."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки берут все озвучки и субтитры на выбранных языках. Они занимают больше места и идут дольше."
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksBest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучшая"
+          }
+        }
+      }
+    },
+    "DownloadsSettings_TracksBestFooter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads include one audio track, the one the player would choose, and the subtitles that go with it."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загрузки берут одну озвучку, ту же, что выбрал бы плеер, и субтитры к ней."
+          }
+        }
+      }
+    },
     "DownloadsSettings_Used" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -2542,15 +2542,20 @@ class PlayerManager: ObservableObject {
   private func audioMenu(from group: AVMediaSelectionGroup?) -> [AudioTrackInfo] {
     let api = apiAudioTracks
     if playItem is DownloadMeta, !api.isEmpty, let group {
-      // A download holds only the dubs in the viewer's languages (`DownloadTrackFilter`):
-      // the rows its renditions carry, so nothing absent is picked.
-      let present = AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming)
-        .compactMap { $0 }
+      // A download holds one dub, or those in the viewer's languages, while its master lists
+      // them all: only the rows on disk, so nothing absent is picked. Paired over the whole
+      // master, which the pairing counts by.
+      let playable = player.currentItem.map { playableOptions(in: group, of: $0) } ?? group.options
+      let present = zip(group.options, AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming))
+        .compactMap { option, row in playable.contains { $0 == option } ? row : nil }
       if !present.isEmpty { return present }
     }
     if !api.isEmpty, !(playItem is DownloadMeta) { return api }
     guard let group else { return [] }
-    return AudioRenditions.menu(from: group.options)
+    let menu = AudioRenditions.menu(from: group.options)
+    guard playItem is DownloadMeta, let item = player.currentItem else { return menu }
+    let playable = playableOptions(in: group, of: item)
+    return menu.filter { row in playable.contains { $0 == group.options[row.index] } }
   }
 
   /// kino.pub's audio rows for what is playing. A download made before it kept its own
