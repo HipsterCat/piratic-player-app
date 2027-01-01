@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": [
+    "mac"
+  ],
+  "ru": [
+    "Меню «…» на только что открытой странице больше не состоит из одного «Поделиться»"
+  ],
+  "en": [
+    "The More menu on a page just opened no longer holds Share alone"
+  ]
+}

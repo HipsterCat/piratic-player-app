@@ -84,6 +84,10 @@ class LibraryCatalog: ObservableObject {
   /// debounce. Search's merged answer (`UnifiedSearch`) joins kino.pub's rows only when
   /// both sides answer the same text.
   @Published public private(set) var itemsQuery: String = ""
+  /// The rows are mixed into the common list, which is by relevance: a search is asked in
+  /// kino.pub's own order, not the catalog's sort (by date added, the exact match of a common
+  /// word could be pages down).
+  private var ranksByRelevance = false
   /// Search's page, fixed: its merged answer counts Кинопаб's rows by it (`TitleSearch.merge`),
   /// and a person's credits are drained page by page. A plain listing asks for what the
   /// window shows (`listingPageSize`).
@@ -116,6 +120,9 @@ class LibraryCatalog: ObservableObject {
   /// Picker contents, loaded once the user is authorized.
   @Published public private(set) var genres: [MediaGenre] = []
   @Published public private(set) var countries: [Country] = []
+  /// The pickers are for another type now. They stay up until the new ones are in: the active
+  /// filters are named by them (`ActiveFilterChips`).
+  private var pickersAreStale = false
   @Published public private(set) var pagination: Pagination?
   private var authState: AuthState
   private var errorHandler: ErrorHandler
@@ -265,7 +272,7 @@ class LibraryCatalog: ObservableObject {
     // A person's credits take the full filter bar like any catalog, so their pickers
     // load too — the genre list is scoped to the credits' type below. Silent
     // revalidation leaves the pickers as they are: they are chrome, not the listing.
-    if !silent, (genres.isEmpty || countries.isEmpty) {
+    if !silent, (pickersAreStale || genres.isEmpty || countries.isEmpty) {
       await loadPickerData()
       guard generation == loadGeneration, !Task.isCancelled else { return }
     }
@@ -287,6 +294,7 @@ class LibraryCatalog: ObservableObject {
       let page = silent ? 1 : (pagination.map { $0.current + 1 } ?? 1)
       let asked = searchQuery
       let data: PaginatedData<MediaItem>
+      var hidden = 0
       if isSearching, ServiceCatalog.namesOneTitle(asked) {
         // kino.pub looks for names; a pasted link is read by `TitleSearch`.
         creditSearchItems = []
@@ -300,7 +308,8 @@ class LibraryCatalog: ObservableObject {
         let searchSort: MediaSortOrder? = nil
 #else
         let searchFilter = filter
-        let searchSort: MediaSortOrder? = filter.sort
+        let searchSort: MediaSortOrder? = ranksByRelevance && searchField == nil && !filter.hasActiveFilters
+          ? nil : filter.sort
 #endif
         if searchField == nil, searchesEveryField {
           let query = searchQuery
@@ -339,10 +348,16 @@ class LibraryCatalog: ObservableObject {
           let size = filter.person == nil ? listingPageSize : Self.searchPageSize
           Logger.app.info("Catalog: page \(page, privacy: .public) of \(size, privacy: .public)")
           if let delay = DebugLaunch.slowListing { try await Task.sleep(for: .seconds(delay)) }
-          data = try await itemsService.fetchItems(filter: filter, page: page, perPage: size)
+          let filter = filter
+          let shown = try await AnimeVisibility.firstShown(from: page, hides: AnimeVisibility.hides(in: filter)) { number in
+            try await itemsService.fetchItems(filter: filter, page: number, perPage: size)
+          }
+          data = shown.data
+          hidden = shown.hidden
         }
       }
       guard generation == loadGeneration, !Task.isCancelled else { return }
+      if !silent { hiddenCount = isFirstPage ? hidden : hiddenCount + hidden }
       handle(data, isFirstPage: isFirstPage, silent: silent)
       itemsQuery = asked
       loadFailed = false
@@ -415,11 +430,14 @@ class LibraryCatalog: ObservableObject {
   }
 
   /// Pickers are chrome: if they fail the listing still works, so this never raises.
+  /// A cancelled load leaves the lists, and the flag for the load that replaced it.
   private func loadPickerData() async {
     // kino.pub's public config first: genres labelled by set in its own order, and
     // countries in its popularity order (piratic-watch docs/player-app/providers/kinopub/references.md). The API
     // lists are the fallback. A single-type catalog keeps only that type's genre set.
     if let config = await KinoPubConfig.load() {
+      guard !Task.isCancelled else { return }
+      pickersAreStale = false
       let kind = filter.contentType?.genreKind
       genres = config.genres.filter { kind == nil || $0.kind == kind }
       countries = config.countries
@@ -427,8 +445,11 @@ class LibraryCatalog: ObservableObject {
     }
     async let genresTask = try? itemsService.fetchGenres(for: filter.contentType).items
     async let countriesTask = try? itemsService.fetchCountries().items
-    genres = (await genresTask ?? []).sorted { $0.title < $1.title }
-    countries = CountryPopularity.sorted(await countriesTask ?? [])
+    let (newGenres, newCountries) = (await genresTask ?? [], await countriesTask ?? [])
+    guard !Task.isCancelled else { return }
+    pickersAreStale = false
+    genres = newGenres.sorted { $0.title < $1.title }
+    countries = CountryPopularity.sorted(newCountries)
   }
 
   /// The 3D encoding of a film is its own kino.pub entry, so a listing can carry the same
@@ -459,6 +480,8 @@ class LibraryCatalog: ObservableObject {
   /// Cards folded into another copy of their film so far — the server's total counts them,
   /// «Найдено 11» over ten cards does not.
   private var foldedCopies = 0
+  /// Left out by «Скрыть аниме» so far; the server's total counts them too.
+  private var hiddenCount = 0
 
   private func collapsingCopies(_ list: [MediaItem]) -> [MediaItem] {
     if filter.person != nil && !isSearching { return list.collapsingFilmVariants() }
@@ -515,7 +538,7 @@ class LibraryCatalog: ObservableObject {
   func applyExternalFilter(_ filter: LibraryFilter) {
     query = ""
     self.filter = filter
-    genres = []
+    pickersAreStale = true
     Task { await refresh() }
   }
 
@@ -533,8 +556,10 @@ class LibraryCatalog: ObservableObject {
     // Wipe genre picks only when the transform didn't set them (live type
     // change); Filter & Sort ✓ applies a whole draft that may keep picks.
     if typeChanged {
-      genres = []
-      if !genresWereTouched {
+      pickersAreStale = true
+      // Any type again, or one of several taken off: the genre stays, it was picked on its own.
+      let isLess = updated.pickedTypes.isEmpty || updated.pickedTypes.isStrictSubset(of: previous.pickedTypes)
+      if !genresWereTouched, !isLess {
         self.filter.genreID = nil
         self.filter.genreIDs = []
       }
@@ -555,7 +580,7 @@ class LibraryCatalog: ObservableObject {
     filter = LibraryFilter(sort: filter.sort,
                            sortDescending: filter.sortDescending,
                            person: filter.person)
-    genres = []
+    pickersAreStale = true
     Task { await refresh() }
   }
 
@@ -565,7 +590,32 @@ class LibraryCatalog: ObservableObject {
       return items.isEmpty ? nil : items.count
     }
     let total = pagination.resultCount(loadedItemCount: items.count)
-    return pagination.totalItems == nil ? total : max(items.count, total - foldedCopies)
+    return pagination.totalItems == nil ? total : max(items.count, total - foldedCopies - hiddenCount)
+  }
+
+  // MARK: - The common list
+
+  /// True when the order changed under rows that are (or are being) loaded for a query.
+  func rankByRelevance(_ isOn: Bool) -> Bool {
+    guard ranksByRelevance != isOn else { return false }
+    ranksByRelevance = isOn
+    return isSearching
+  }
+
+  /// How long the common list waits for kino.pub's rows before it shows TMDB's alone.
+  static let rowsPatience: TimeInterval = 2
+
+  /// Waits for the rows of `asked`: true once they are in, false when kino.pub fails or is slow.
+  func rowsArrive(for asked: String, within patience: TimeInterval = LibraryCatalog.rowsPatience) async -> Bool {
+    let outcome = Publishers.CombineLatest3($itemsQuery, $isLoading, $loadFailed)
+      .compactMap { answered, isLoading, failed -> Bool? in
+        if failed { return false }
+        return answered == asked && !isLoading ? true : nil
+      }
+      .first()
+      .timeout(.seconds(patience), scheduler: DispatchQueue.main)
+    for await isIn in outcome.values { return isIn }
+    return false
   }
 
   // MARK: - Subscriptions
@@ -585,6 +635,13 @@ class LibraryCatalog: ObservableObject {
   private var submittedQuery: String?
 
   private func subscribe() {
+    NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, pagination != nil, !isSearching, filter.person == nil,
+              !AnimeVisibility.asksForAnime(filter) else { return }
+        Task { await self.refresh() }
+      }.store(in: &bag)
     if let savedFilterKey {
       $filter
         .dropFirst()

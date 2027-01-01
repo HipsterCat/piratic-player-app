@@ -200,3 +200,114 @@ final class BookmarkFolderIndexTests: XCTestCase {
     XCTAssertTrue(store.isStale(.folder(folder)))
   }
 }
+
+/// The device's bookmarks go over to Кинопаб after a sign-in: six stayed behind when the page
+/// that asked was gone (Sasha's Mac, 2027-01-01).
+@MainActor
+final class LocalBookmarkPromotionTests: XCTestCase {
+
+  private let folder = Bookmark(id: 77_011, title: "Закладки", views: 0, count: "0", created: 0, updated: 0)
+  private let film = ExternalTitle(tmdbID: 977_011, isSeries: false)
+  private let kinopubID = 977_012
+
+  /// Кинопаб's side: which titles are in the folder, and whether it answers.
+  private final class Server: Sendable {
+    let held = Mutex<Set<Int>>([])
+    let toggles = Mutex(0)
+    let isDown = Mutex(false)
+    let loses = Mutex(false)
+  }
+
+  private func services(_ server: Server) -> BookmarkQuickAdd.Services {
+    let folder = folder
+    var content = VideoContentServiceMock()
+    content.bookmarks = { [folder] }
+    content.itemFolders = { id in
+      try Task.checkCancellation()
+      if server.isDown.withLock({ $0 }) { throw URLError(.timedOut) }
+      return server.held.withLock { $0.contains(id) } ? [folder] : []
+    }
+    content.bookmarkToggled = { id, _ in
+      try Task.checkCancellation()
+      server.toggles.withLock { $0 += 1 }
+      if server.loses.withLock({ $0 }) { return }
+      server.held.withLock { held in
+        if held.remove(id) == nil { held.insert(id) }
+      }
+    }
+    return .init(content: content, actions: UserActionsServiceMock(), contentStore: AppContext.shared.contentStore)
+  }
+
+  private func makeStore() -> LocalBookmarkStore {
+    let store = LocalBookmarkStore(defaults: DefaultsSuite.suite("LocalBookmarkPromotionTests-\(UUID())").defaults,
+                                   cloud: nil, mirrorsToSources: false, facts: { _ in nil })
+    store.toggle(LocalBookmark(itemID: film.itemID, title: "T", year: 2026, posterURL: nil, isSeries: false))
+    return store
+  }
+
+  private func run(_ store: LocalBookmarkStore, _ server: Server, force: Bool = true) async {
+    let placed = [film.itemID: kinopubID]
+    await LocalBookmarkPromotion.run(force: force, store: store, services: services(server)) { _ in placed }
+  }
+
+  override func tearDown() async throws {
+    BookmarkMembershipStore.shared.replace(itemID: kinopubID, folderIDs: [])
+  }
+
+  func testAPageThatIsGoneDoesNotStopTheMove() async {
+    let store = makeStore(), server = Server()
+    let page = Task { await run(store, server) }
+    page.cancel()
+    await page.value
+    XCTAssertEqual(server.held.withLock { $0 }, [kinopubID])
+    XCTAssertFalse(store.contains(film.itemID))
+  }
+
+  func testAFailedMoveKeepsTheCopyAndIsRepeatedAtTheNextSync() async {
+    let store = makeStore(), server = Server()
+    server.isDown.withLock { $0 = true }
+    await run(store, server)
+    XCTAssertTrue(store.contains(film.itemID))
+    server.isDown.withLock { $0 = false }
+    await run(store, server, force: false)
+    XCTAssertFalse(store.contains(film.itemID), "no ten minutes' pause after a failure")
+  }
+
+  func testTheCopyStaysUntilKinopubListsTheTitle() async {
+    let store = makeStore(), server = Server()
+    server.loses.withLock { $0 = true }
+    await run(store, server)
+    XCTAssertEqual(server.toggles.withLock { $0 }, 1)
+    XCTAssertTrue(store.contains(film.itemID))
+  }
+
+  func testATitleKinopubHasIsNotToggledOut() async {
+    let store = makeStore(), server = Server()
+    server.held.withLock { $0 = [kinopubID] }
+    await run(store, server)
+    XCTAssertEqual(server.toggles.withLock { $0 }, 0)
+    XCTAssertFalse(store.contains(film.itemID))
+    XCTAssertEqual(BookmarkMembershipStore.shared.folderIDs(for: kinopubID), [folder.id])
+  }
+
+  func testAnAccountChangeMidRequestWritesNothing() async {
+    let store = makeStore(), server = Server()
+    var changing = services(server)
+    changing.contentStore = ContentStore(disk: RowSnapshotStore(directory: FileManager.default.temporaryDirectory
+      .appendingPathComponent("LocalBookmarkPromotionTests-\(UUID())")))
+    let contentStore = changing.contentStore
+    var content = VideoContentServiceMock()
+    let folder = folder
+    content.bookmarks = { [folder] }
+    content.itemFolders = { _ in
+      await contentStore.clearPersonalAccountData()
+      return []
+    }
+    content.bookmarkToggled = { _, _ in server.toggles.withLock { $0 += 1 } }
+    changing.content = content
+    let placed = [film.itemID: kinopubID]
+    await LocalBookmarkPromotion.run(force: true, store: store, services: changing) { _ in placed }
+    XCTAssertEqual(server.toggles.withLock { $0 }, 0)
+    XCTAssertTrue(store.contains(film.itemID))
+  }
+}

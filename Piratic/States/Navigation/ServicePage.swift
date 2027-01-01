@@ -71,7 +71,10 @@ enum ServicePage: String, CaseIterable, Hashable, Identifiable {
 
   /// The anime sites' pages show the site's own score under each title (Sasha, 2026-12-25);
   /// a title it has not scored keeps the usual ones.
-  var scoresTitles: Bool { self == .myAnimeList || self == .shikimori }
+  var scoresTitles: Bool { isOfAnime }
+
+  /// A site of anime alone.
+  var isOfAnime: Bool { self == .myAnimeList || self == .shikimori }
 
   /// This service's score of a listed title, out of the list's own answer.
   func score(of title: CatalogTitlesClient.ListTitle) -> MediaScores.Extra? {

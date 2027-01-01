@@ -6,6 +6,7 @@
 //  a company's own facts.
 //
 
+import Combine
 import Foundation
 import KinoPubBackend
 import PiraticMedia
@@ -39,6 +40,10 @@ final class CatalogHubModel: ObservableObject {
   private var lists: MergedTitleLists?
   private var loading: Task<Void, Never>?
   private var didStart = false
+  private var animeChoice: AnyCancellable?
+  /// A studio of anime, by its first titles: its page shows it whole.
+  private var isAboutAnime = false
+  private var hiddenAnswers = 0
 
   private var metadata: MetadataService { AppContext.shared.metadataService }
 
@@ -50,6 +55,13 @@ final class CatalogHubModel: ObservableObject {
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
     self.isGuest = isGuest
+    animeChoice = NotificationCenter.default.publisher(for: AnimeVisibility.didChange)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in
+        guard let self, didStart else { return }
+        reload()
+        Task { await self.loadComing() }
+      }
   }
 
   func start() async {
@@ -95,6 +107,9 @@ final class CatalogHubModel: ObservableObject {
     loading = Task { [weak self] in
       let titles = await lists.next()
       guard !Task.isCancelled, let self else { return }
+      if let titles, let path = released.first?.path {
+        isAboutAnime = isAboutAnime || AnimeVisibility.isAboutAnime(path, firstPage: titles)
+      }
       isLoading = false
       guard let titles else {
         loadFailed = true
@@ -103,6 +118,8 @@ final class CatalogHubModel: ObservableObject {
         return
       }
       cards = keep(titles, after: [])
+      hiddenAnswers = 0
+      if cards.isEmpty { loadPastHidden() }
       total = countsOnce ? lists.total : nil
       if pictureURL == nil, !hub.isCompany, let first = titles.first {
         pictureURL = metadata.images.url(.backdrop, tmdb: first.key, width: 1280)
@@ -124,11 +141,21 @@ final class CatalogHubModel: ObservableObject {
       guard !Task.isCancelled, let self else { return }
       isLoadingMore = false
       if let titles {
-        cards += keep(titles, after: cards)
+        let fresh = keep(titles, after: cards)
+        cards += fresh
+        if fresh.isEmpty { loadPastHidden() } else { hiddenAnswers = 0 }
       } else {
         loadFailed = true
       }
     }
+  }
+
+  /// All of an answer was hidden anime: the page asks again only on a new last card. A few in
+  /// a row at most, or «Animation» from Japan would be read to its end for nothing.
+  private func loadPastHidden() {
+    guard hidesAnime, hiddenAnswers < 8 else { return }
+    hiddenAnswers += 1
+    loadMore()
   }
 
   var pagination: PaginationState {
@@ -152,7 +179,14 @@ final class CatalogHubModel: ObservableObject {
     return { path, number in await client?.tmdbListPage(path, page: number) }
   }
 
+  private var hidesAnime: Bool {
+    guard AnimeVisibility.isHidden, !isAboutAnime else { return false }
+    return hub.released(Self.plainFilter, countries: []).allSatisfy { AnimeVisibility.hides(inList: $0.path) }
+      && !AnimeVisibility.asksForAnime(filter)
+  }
+
   private func keep(_ titles: [CatalogTitlesClient.ListTitle], after shown: [MediaCard]) -> [MediaCard] {
+    let titles = hidesAnime ? titles.filter { !$0.isAnime } : titles
     let seen = Set(shown.map(\.id))
     let entries = HomeCatalog.listEntries(titles, images: metadata.images, isGuest: isGuest)
       .filter { !seen.contains($0.card.id) }
@@ -167,7 +201,7 @@ final class CatalogHubModel: ObservableObject {
     let lists = MergedTitleLists(paths: hub.coming().map(\.path), order: order, page: page)
     guard let titles = await lists.next(Self.comingCount) else { return }
     // A studio's announced film is news before it has a poster; in a genre it is noise.
-    let ahead = hub.isCompany ? titles.filter { !$0.isReleased() } : HomeCatalog.guestShown(titles, coming: true)
+    let ahead = hub.isCompany ? titles.filter { !$0.isReleased() } : HomeCatalog.guestShown(titles, coming: true, hidesAnime: hidesAnime)
     coming = Array(keep(ahead, after: []).prefix(Self.comingCount))
   }
 

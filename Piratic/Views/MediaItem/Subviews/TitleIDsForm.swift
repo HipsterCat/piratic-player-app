@@ -11,9 +11,11 @@
 //  and has the worker ask the sites themselves (`POST /admin/kinopub/{id}/find`: Wikidata,
 //  Douban, Letterboxd, Simkl, TVmaze, MyShows by the title's ids; Must, HDRezka, Rutube, VK Видео
 //  by its name; Sasha 2026-12-30: «приходится мне самому чаще всего гуглить»). What a site gave
-//  by an id of the title is filed by the worker and sits in its row at once; the rest
-//  is listed as «Найдено сейчас», each with the title its page
-//  gives itself; a press opens the page, the row menu (long press, right click) confirms or rejects
+//  by an id of the title, or surely the title by name and year, is filed by the worker and sits in
+//  its row at once; the rest is listed as «Найдено сейчас», each with the title its page
+//  gives itself. The circle in front of a find takes it for Save (Sasha 2027-01-01: «так галочка
+//  неактивна»: it was only in the menu); a press opens the page, the row menu (long press, right
+//  click) confirms or rejects
 //  (Sasha 2026-12-19, Fallout 2006 drew the 2024 series' Rotten Tomatoes: «в попапе
 //  идентификаторов крутить лоадер с поиском… и там я смог бы выбирать… верно ли сматчило»).
 //  Save pins the changed ones through `POST /admin/kinopub/{id}/link` and forgets the rejected
@@ -158,6 +160,9 @@ struct TitleIDsForm: View {
     let pair = "\(candidate.source):\(candidate.value)"
     let rejected = model.rejections.contains(pair) || (model.loaded.rejected.contains(pair) && !model.accepted.contains(pair))
     let chosen = isCurrent && !rejected
+    let mark = Image(systemName: chosen ? "checkmark.circle.fill" : rejected ? "xmark.circle" : "circle")
+      .imageScale(.large)
+      .foregroundStyle(chosen ? AnyShapeStyle(.tint) : rejected ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
     let content = VStack(alignment: .leading, spacing: 3) {
       HStack(spacing: 8) {
         ServiceIDIcon(key: candidate.source, name: name)
@@ -169,24 +174,32 @@ struct TitleIDsForm: View {
           .foregroundStyle(.secondary)
           .lineLimit(1)
           .truncationMode(.middle)
-        if chosen {
-          Image(systemName: "checkmark.circle.fill")
-            .foregroundStyle(.tint)
-            .accessibilityLabel(Text("TitleIDs_ThisIsIt"))
-        } else if rejected {
-          Image(systemName: "xmark.circle")
-            .foregroundStyle(.red)
-            .accessibilityLabel(Text("TitleIDs_NotThis"))
-        }
       }
       // Under the name, past the icon.
       pageTitleLine(candidate.url, rejected: rejected)
         .padding(.leading, ServiceIDIcon.side + 8)
     }
 #if os(tvOS)
-    content
+    Button {
+      model.toggle(candidate.value, for: key, pair: pair)
+    } label: {
+      HStack(spacing: 16) {
+        mark
+        content
+      }
+    }
+    .accessibilityAddTraits(chosen ? .isSelected : [])
 #else
     HStack(spacing: 8) {
+      Button { [weak model] in
+        model?.toggle(candidate.value, for: key, pair: pair)
+      } label: {
+        mark.contentShape(Rectangle())
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel(Text(verbatim: name))
+      .accessibilityValue(rejected ? Text("TitleIDs_NotThis") : Text(verbatim: candidate.value))
+      .accessibilityAddTraits(chosen ? .isSelected : [])
       Button { [openURL] in
         openURL(candidate.url)
       } label: {
@@ -575,12 +588,13 @@ final class TitleIDsModel {
 
 #if DEBUG
   /// Preview / fixture: ids already in hand.
-  init(target: TitleImagePickerTarget, ids: WorkerTitleIDs) {
+  init(target: TitleImagePickerTarget, ids: WorkerTitleIDs, candidates: [TitleIDCandidate]? = nil) {
     self.target = target
     images = TitleImageRoute(baseURL: nil)
     knownIDs = [:]
     knownKind = nil
     findCandidates = nil
+    self.candidates = candidates
     take(ids)
   }
 #endif
@@ -604,14 +618,14 @@ final class TitleIDsModel {
       .init(key: "tvmaze", title: "TVmaze", prompt: ""),
       .init(key: "wikidata", title: "Wikidata", prompt: "Q12345"),
       .init(key: "plex", title: "Plex", prompt: "guid"),
-      .init(key: "plex_slug", title: "Plex slug", prompt: "slug"),
+      .init(key: "plex_slug", title: "Plex Slug", prompt: "slug"),
     ]),
     .init(id: "ratings", title: String(localized: "Ratings"), rows: [
       .init(key: "rottentomatoes", title: "Rotten Tomatoes", prompt: "m/slug · tv/slug"),
       .init(key: "metacritic", title: "Metacritic", prompt: "movie/slug · tv/slug"),
       .init(key: "letterboxd", title: "Letterboxd", prompt: "slug"),
       .init(key: "trakt", title: "Trakt", prompt: ""),
-      .init(key: "trakt_slug", title: "Trakt slug", prompt: "slug"),
+      .init(key: "trakt_slug", title: "Trakt Slug", prompt: "slug"),
       .init(key: "myshows", title: "MyShows", prompt: ""),
       .init(key: "must", title: "Must", prompt: ""),
       .init(key: "yandex", title: "Яндекс", prompt: "ruw… · enw… · kin…"),
@@ -800,13 +814,29 @@ final class TitleIDsModel {
     }
   }
 
+  /// The circle in front of a find: takes it for Save, or gives back what the row held.
+  func toggle(_ value: String, for key: String, pair: String) {
+    let isRejected = rejections.contains(pair) || (loaded.rejected.contains(pair) && !accepted.contains(pair))
+    guard !isRejected, TitleIDInput.same(key, value, fields[key]) else {
+      take(value, for: key, pair: pair)
+      return
+    }
+    fields[key] = opened[key]
+    accepted.remove(pair)
+    if opened[key] == nil { shown.remove(key) }
+  }
+
   /// The found pages the form did not open with: an id that is saved (or already in its row)
   /// and one rejected before have nothing left to decide (Sasha 2026-12-25: «переоткрываю… там
-  /// все равно "найдено сейчас" после сохранения»). Nil while searching.
+  /// все равно "найдено сейчас" после сохранения»). Nor has another value of a service whose id a person
+  /// set, or one the title holds beside the row's. Nil while searching.
   var newCandidates: [TitleIDCandidate]? {
     candidates?.filter { candidate in
       let key = candidate.source == "shikimori" ? "mal" : candidate.source
       return !TitleIDInput.same(key, candidate.value, opened[key])
+        && !TitleIDInput.isOtherForm(key, candidate.value, opened[key])
+        && loaded.ids[key]?.method != "manual"
+        && !loaded.also.contains("\(candidate.source):\(candidate.value)")
         && !loaded.rejected.contains("\(candidate.source):\(candidate.value)")
     }
   }
@@ -820,7 +850,7 @@ final class TitleIDsModel {
   }
 
   /// The form looks for ids when it opens: the page's own sources, the worker's search, or both.
-  var searches: Bool { findCandidates != nil || client != nil }
+  var searches: Bool { candidates != nil || findCandidates != nil || client != nil }
 
   func search() async {
     guard searches, candidates == nil else { return }
@@ -862,7 +892,7 @@ final class TitleIDsModel {
       }
       shown.insert(key)
     }
-    loaded = WorkerTitleIDs(ids: ids, kind: loaded.kind, rejected: loaded.rejected)
+    loaded = WorkerTitleIDs(ids: ids, kind: loaded.kind, rejected: loaded.rejected, also: loaded.also)
   }
 
   func tidy(_ key: String) {
@@ -982,7 +1012,8 @@ final class TitleIDsModel {
   private func adopt(changes: [String: String], rejected: [String]) {
     var ids = loaded.ids.filter { !rejected.contains("\($0.key):\($0.value.value)") }
     for (key, value) in changes { ids[key] = WorkerTitleIDs.Entry(value: value, method: "manual") }
-    loaded = WorkerTitleIDs(ids: ids, kind: kind, rejected: loaded.rejected.subtracting(accepted).union(rejected))
+    loaded = WorkerTitleIDs(ids: ids, kind: kind, rejected: loaded.rejected.subtracting(accepted).union(rejected),
+                            also: loaded.also.subtracting(rejected))
     opened = fields
     rejections = []
     accepted = []
@@ -1058,6 +1089,17 @@ enum TitleIDInput {
     }
     let left = bare(one)
     return !left.isEmpty && left == bare(other)
+  }
+
+  /// Prime Video gives one title a GTI, a 26-sign id and a store number, and its page opens by any:
+  /// Wikidata's and «Где смотреть»'s never meet, so the find came back on every opening. Only two of
+  /// one form are two pages.
+  static func isOtherForm(_ key: String, _ one: String, _ other: String?) -> Bool {
+    guard key == "primevideo", let other, !other.isEmpty else { return false }
+    func form(_ value: String) -> Int {
+      value.hasPrefix("amzn1.") ? 0 : value.count == 10 && value.hasPrefix("B0") ? 1 : 2
+    }
+    return form(one) != form(other)
   }
 
   /// The path of a link (host dropped) or of a typed `a/b/`, split, without query or fragment.

@@ -372,6 +372,14 @@ struct MainView: View {
         }
       }
       .settingsSheet(isPresented: $showsSettings) { settings }
+#if DEBUG
+      // `-PIRATICSettingsCategory <pane>`: Settings opens on that pane, as on the Mac.
+      .task {
+        guard settings != nil, !isPushed,
+              UserDefaults.standard.string(forKey: "PIRATICSettingsCategory") != nil else { return }
+        showsSettings = true
+      }
+#endif
 #endif
   }
 
@@ -527,7 +535,9 @@ struct MainView: View {
       },
       onPlay: { card in
         if playRowTrailer(card) { return }
-        if card.serverID == nil, openGuestTitle(card, showingSources: true) { return }
+        // One already started goes on; the rest of a guest's titles ask where to watch.
+        if card.serverID == nil, card.continueWatchingActivityDate == nil,
+           openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,
@@ -864,7 +874,7 @@ struct MainView: View {
         })
         : nil,
       heroIndex: $heroIndex,
-      // Written into `heroPhase`, read by `PageTitle` alone: the page does not re-run when
+      // Written into `heroPhase`, read by the bar's modifiers alone: the page does not re-run when
       // the picture crosses the toolbar.
       onHeroUnderBarChange: { [heroPhase] under in
         if heroPhase.isUnderBar != under { heroPhase.isUnderBar = under }
@@ -1115,7 +1125,7 @@ struct MainView: View {
       return MediaCardContextMenus.WatchedSubmenu(
         season: season,
         episode: episode,
-        seasonCount: card.seasonCount,
+        seasonCount: cardMenu.seasonCount(of: card),
         onMarkEpisode: {
           if isContinueWatching {
             catalog.toggleWatched(card)
@@ -1125,9 +1135,6 @@ struct MainView: View {
         },
         onMarkSeason: {
           cardMenu.markSeasonWatched(card, removeFromContinueWatching: isContinueWatching)
-        },
-        onMarkUnwatchedInSeason: {
-          cardMenu.markUnwatchedInSeason(card)
         },
         onMarkAllEpisodes: {
           cardMenu.markAllEpisodesWatched(card, removeFromContinueWatching: isContinueWatching)
@@ -1210,8 +1217,8 @@ private struct HeroNavigationChrome: ViewModifier {
 }
 #endif
 
-/// Whether the Home hero's picture is under the bar. Its own object, so the one modifier
-/// that reads it (`PageTitle`) re-runs when it flips, not the page.
+/// Whether the Home hero's picture is under the bar. Its own object, so the modifiers that
+/// read it (`PageTitle`, `HomeHeroTrailerToolbar`) re-run when it flips, not the page.
 @Observable
 final class HomeHeroPhase {
   var isUnderBar = true

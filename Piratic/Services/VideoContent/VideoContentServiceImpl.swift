@@ -23,6 +23,10 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     await WorkerTitles.overlay(items, client: catalogTitles)
   }
 
+  func filterCheckPage(_ request: CatalogFilterCheck.Request) async throws -> CatalogFilterCheck.Page {
+    try await apiClient.performRequest(with: request, decodingType: CatalogFilterCheck.Page.self)
+  }
+
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     let request = ShortcutItemsRequest(shortcut: shortcut, contentType: contentType, page: page, perPage: perPage)
     let listing = ListedItemCache.shared.generation

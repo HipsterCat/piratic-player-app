@@ -43,6 +43,17 @@ final class LibraryFilterTests: XCTestCase {
     XCTAssertEqual(LibraryFilter(contentType: .movie, want4K: true).activeFilterCount, 2)
   }
 
+  func testAddedWindowIsAFilterKeptBetweenLaunches() throws {
+    var filter = LibraryFilter()
+    filter.createdWithinDays = AddedPeriod.week.days
+    XCTAssertEqual(filter.activeFilterCount, 1)
+    let conditions = filter.serverParameters["conditions[]"] as? [String]
+    XCTAssertEqual(conditions?.count, 1)
+    XCTAssertTrue(conditions?.first?.hasPrefix("created>=") == true)
+    let data = try JSONEncoder().encode(filter.saved)
+    XCTAssertEqual(LibraryFilter(saved: try JSONDecoder().decode(LibraryFilter.Saved.self, from: data)).createdWithinDays, 7)
+  }
+
   func testActiveFilterCountTreats4KAsOneQualityGroup() {
     var both = LibraryFilter(want4K: true)
     both.minimumQuality = .uhd4K

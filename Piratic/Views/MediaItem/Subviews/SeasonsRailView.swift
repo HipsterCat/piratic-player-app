@@ -1651,7 +1651,8 @@ struct SeasonsRailView: View {
     if let onRate, let target = seasonRatingTarget(info()) {
       Button { leaveEpisodeList { onRate(target) } } label: { RateLabel(score: ownScore(target)) }
     }
-    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
+    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id),
+       AppContext.shared.downloadsCenter.lacksSome(of: season.episodes, itemID: itemID, season: season.number) {
       Button { onDownloadSeason(season) } label: {
         Label("Download Season", systemImage: "arrow.down.circle")
       }
@@ -2890,7 +2891,8 @@ struct SeasonsRailView: View {
                                   handler: mark.toggle)))
     }
     if let rate = rateEntry(seasonRatingTarget(info)) { result.append(rate) }
-    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id) {
+    if FeatureFlags.downloadsEnabled, let onDownloadSeason, !Self.isGapSeason(season.id),
+       AppContext.shared.downloadsCenter.lacksSome(of: season.episodes, itemID: itemID, season: season.number) {
       result.append(.action(.init(id: "season.download", title: "Download Season".localized,
                                   systemImage: "arrow.down.circle") {
         onDownloadSeason(season)
@@ -4133,7 +4135,8 @@ struct SeasonsRailView: View {
     // question before a download fails, and Downloads asks it then (Sasha, 2026-12-27).
     // On the Mac, where a press on the still plays, there is no Play and these come first.
     let afterPlay = entries.firstIndex(where: { $0.id == "play" }).map { $0 + 1 } ?? 0
-    if FeatureFlags.downloadsEnabled, let onDownloadEpisode {
+    if FeatureFlags.downloadsEnabled, let onDownloadEpisode,
+       !AppContext.shared.downloadsCenter.holds(itemID: itemID, season: season.number, video: episode.number) {
       entries.insert(.action(MediaCardContextAction(id: "download", title: "Download".localized,
                                                     systemImage: "arrow.down") {
         onDownloadEpisode(episode, season)
