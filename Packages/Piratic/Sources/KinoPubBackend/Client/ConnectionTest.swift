@@ -138,12 +138,29 @@ public enum ConnectionTest {
     return first ?? .failed(host: nil, .noLink)
   }
 
+  /// Every server's speed. One sample on an uneven line can name the wrong server, so before
+  /// a change is suggested each is measured once more, and its faster time counts.
+  public static func servers(current: VideoServer?, isolation: isolated (any Actor)? = #isolation, using download: @escaping Download = ConnectionSample.download,
+                             update: (VideoServer, Outcome) -> Void) async -> [VideoServer: Outcome] {
+    var outcomes: [VideoServer: Outcome] = [:]
+    for _ in 1...2 {
+      for server in VideoServer.allCases {
+        let outcome = await speed(of: server, using: download)
+        if let known = outcomes[server], (known.megabitsPerSecond ?? 0) >= (outcome.megabitsPerSecond ?? 0) { continue }
+        outcomes[server] = outcome
+        update(server, outcome)
+      }
+      guard case .choose = advice(outcomes, current: current) else { break }
+    }
+    return outcomes
+  }
+
   public enum ServerAdvice: Sendable, Equatable {
     case keep(VideoServer)
     case choose(VideoServer)
     /// No server is in use (no account) and neither is clearly better.
     case either
-    /// Both are slow, so the trouble is on the viewer's side and changing would not help.
+    /// Neither is fast, so the trouble is on the viewer's side and changing would not help.
     case allSlow
     case noneAnswers
   }
@@ -162,7 +179,7 @@ public enum ConnectionTest {
     let (best, other) = (ranked[0], ranked[1])
     guard speed(best) > 0 else { return .noneAnswers }
     let isClear = speed(best) >= speed(other) * clearlyFaster
-    if speed(other) > 0, speed(best) < slowMegabits { return .allSlow }
+    if speed(best) < slowMegabits { return .allSlow }
     if isClear, speed(other) < plentyMegabits, current != best { return .choose(best) }
     return current.map { .keep($0) } ?? .either
   }

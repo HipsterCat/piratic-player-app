@@ -577,7 +577,8 @@ final class TVSettingsCatalog {
                      kind: .action(pushes: false) { [unowned self] in
                        Task {
                          await self.connectionTest.run(isSignedIn: self.isSignedIn(),
-                                                       content: AppContext.shared.contentService) {
+                                                       content: AppContext.shared.contentService,
+                                                       settings: settings) {
                            self.host.reloadPages()
                          }
                        }
@@ -590,7 +591,10 @@ final class TVSettingsCatalog {
     }
     if let option = connectionTest.serverToChoose(settings) {
       rows.append(TSKRow(title: ConnectionTestModel.chooseTitle(option), description: note,
-                         kind: .action(pushes: false) { [unowned self] in self.chooseServer(option.id) }))
+                         kind: .action(pushes: false) { [unowned self] in
+                           self.connectionTest.choose(option.id, save: { self.chooseServer($0) })
+                           self.host.reloadPages()
+                         }))
     }
     return TSKSection(title: "ConnectionTest_Title".localized, rows: rows)
   }

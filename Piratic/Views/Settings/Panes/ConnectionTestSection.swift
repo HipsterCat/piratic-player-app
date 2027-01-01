@@ -45,7 +45,8 @@ final class ConnectionTestModel {
   private(set) var skippedVideo = false
 
   /// `update` runs after each part (tvOS redraws its rows by hand).
-  func run(isSignedIn: Bool, content: VideoContentService, update: () -> Void = {}) async {
+  func run(isSignedIn: Bool, content: VideoContentService, settings: DeviceSettings?,
+           update: () -> Void = {}) async {
     guard !isRunning else { return }
     isRunning = true
     outcomes = [:]
@@ -79,11 +80,16 @@ final class ConnectionTestModel {
     withAnimation { outcomes[.video] = video }
     update()
 
-    for server in ConnectionTest.VideoServer.allCases {
-      let speed = await ConnectionTest.speed(of: server)
-      servers[server] = speed
+    func show(_ server: ConnectionTest.VideoServer, _ speed: ConnectionTest.Outcome) {
       withAnimation { outcomes[Part(server)] = speed }
       update()
+    }
+    if sample == nil {
+      servers = await ConnectionTest.servers(current: settings.flatMap(ServerLocationAuto.current), update: { show($0, $1) })
+    } else {
+      servers = [.netherlands: .works(host: "nl.example.com", milliseconds: 90, megabitsPerSecond: 90),
+                 .russia: .works(host: "ru.example.com", milliseconds: 90, megabitsPerSecond: 9)]
+      servers.forEach { show($0.key, $0.value) }
     }
     let verdict = ConnectionTest.verdict(api: api, pictures: pictures, video: video)
     withAnimation {
@@ -124,6 +130,23 @@ final class ConnectionTestModel {
 #else
     nil
 #endif
+  }
+
+  /// `-PIRATICConnectionTestServers YES`: a made-up account on the slower server, to see the
+  /// choice without signing in. Nothing is measured or sent.
+  private var sample: DeviceSettings? = {
+#if DEBUG
+    guard UserDefaults.standard.bool(forKey: "PIRATICConnectionTestServers") else { return nil }
+    return DeviceSettings(serverLocation: 2, serverLocationOptions: [.init(id: 1, label: "Нидерланды"),
+                                                                     .init(id: 2, label: "Россия")])
+#else
+    return nil
+#endif
+  }()
+
+  /// Only ever after a press. `save` puts the choice into the account.
+  func choose(_ server: Int, save: (Int) -> Void) {
+    if sample == nil { save(server) } else { sample?.serverLocation = server }
   }
 
   // MARK: - Words
@@ -172,7 +195,7 @@ final class ConnectionTestModel {
 
   /// The server worth changing to, when it is one of the account's and not in use already.
   func serverToChoose(_ settings: DeviceSettings?) -> DeviceSettingOption? {
-    guard !isRunning, let settings, let current = ServerLocationAuto.current(in: settings),
+    guard !isRunning, let settings = settings ?? sample, let current = ServerLocationAuto.current(in: settings),
           case .choose(let server) = ConnectionTest.advice(servers, current: current) else { return nil }
     return ServerLocationAuto.option(for: server, in: settings)
   }
@@ -185,7 +208,7 @@ final class ConnectionTestModel {
   /// account's, nil without one.
   func note(_ settings: DeviceSettings?) -> String {
     guard !isRunning, verdict != .nothingAnswers else { return finding }
-    return [finding, serverHint(settings.flatMap(ServerLocationAuto.current))].compactMap { $0 }.joined(separator: " ")
+    return [finding, serverHint((settings ?? sample).flatMap(ServerLocationAuto.current))].compactMap { $0 }.joined(separator: " ")
   }
 
   private func serverHint(_ current: ConnectionTest.VideoServer?) -> String? {
@@ -272,10 +295,10 @@ struct ConnectionTestSection: View {
   @ViewBuilder
   private var buttons: some View {
     if let option = test.serverToChoose(settings) {
-      Button(ConnectionTestModel.chooseTitle(option)) { chooseServer(option.id) }
+      Button(ConnectionTestModel.chooseTitle(option)) { test.choose(option.id, save: chooseServer) }
     }
     Button("ConnectionTest_Run") {
-      Task { await test.run(isSignedIn: isSignedIn, content: content) }
+      Task { await test.run(isSignedIn: isSignedIn, content: content, settings: settings) }
     }
     .disabled(test.isRunning)
   }

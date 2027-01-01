@@ -5235,13 +5235,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows what doesn’t load, Kinopub itself, pictures or video, and which video server is faster. Downloads up to 25 MB."
+            "value" : "Shows what doesn’t load, Kinopub itself, pictures or video, and which video server is faster. Downloads up to 35 MB."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Покажет, что не загружается: сам Кинопаб, картинки или видео, и какой сервер видео быстрее. Скачает до 25 МБ."
+            "value" : "Покажет, что не загружается: сам Кинопаб, картинки или видео, и какой сервер видео быстрее. Скачает до 35 МБ."
           }
         }
       }
@@ -5558,13 +5558,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Both video servers are slow from here. Restart the router, connect by cable or try another network."
+            "value" : "The connection to the video servers is slow. Restart the router, connect by cable or try another network."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оба сервера видео отвечают медленно. Перезагрузите роутер, подключитесь кабелем или попробуйте другую сеть."
+            "value" : "Связь с серверами видео медленная. Перезагрузите роутер, подключитесь кабелем или попробуйте другую сеть."
           }
         }
       }
@@ -5575,13 +5575,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Everything answers, but video loads slowly and may pause."
+            "value" : "Video loads slowly and may pause."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Всё отвечает, но видео загружается медленно и может останавливаться."
+            "value" : "Видео загружается медленно и может останавливаться."
           }
         }
       }
