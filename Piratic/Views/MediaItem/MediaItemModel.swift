@@ -4581,16 +4581,15 @@ final class MediaItemModel: PlaybackTitle {
   /// One card per film for the other reason too: kino.pub files the 3D encoding as its
   /// own entry under the same credits. Which copy survives follows the page — a 3D
   /// title keeps 3D company — and collapsing happens before the shelf is cut to length,
-  /// so a duplicate never costs a slot.
+  /// so a duplicate never costs a slot. Sorting comes before the cut too: the shelf is the
+  /// newest of everybody's titles, not the first name's with the second's fetched for nothing.
   private func fetchPeopleShelf(people: [MediaPerson], onlyType: MediaType? = nil) async -> [MediaItem] {
     guard !people.isEmpty else { return [] }
     var merged: [MediaItem] = []
     for person in people {
       merged.append(contentsOf: await fetchPersonShelf(person: person, onlyType: onlyType))
     }
-    let items = merged
-      .collapsingFilmVariants(preferring3D: mediaItem.is3D)
-    return Array(items.prefix(Self.peopleShelfLimit)).sortedNewestFirst()
+    return merged.newestFilms(Self.peopleShelfLimit, preferring3D: mediaItem.is3D)
   }
 
   private func fetchPersonShelf(person: MediaPerson, onlyType: MediaType?) async -> [MediaItem] {
