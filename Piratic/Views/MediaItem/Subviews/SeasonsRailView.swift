@@ -2526,9 +2526,9 @@ struct SeasonsRailView: View {
       if let minutes = schedule?.runtime, minutes > 0 { return minutes * 60 }
       return nil
     }()
-    let still = schedule?.still
-      ?? stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
-      ?? (episode.thumbnail.isEmpty ? nil : URL(string: episode.thumbnail))
+    // The card's own picture, not TMDB's first choice of today: our worker keeps the still it
+    // took first, and the sheet opened on another one than the card that was pressed.
+    let still = stillURL(episode: episode, schedule: schedule, seasonNumber: season.number)
     // Settings › Spoilers, for an episode not started yet: no synopsis, no name, a blurred frame.
     let synopsis = EpisodeSpoilers.hidesDescription(of: episode) ? nil : schedule?.overview?
       .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2553,7 +2553,9 @@ struct SeasonsRailView: View {
       durationSeconds: durationSeconds,
       isWatched: episode.showsWatched,
       stills: still.map { [blursStill ? EpisodeSpoilers.blurred($0) : $0] } ?? [],
-      stillNames: Set([still, schedule?.still].compactMap { $0?.lastPathComponent }),
+      stillNames: Set([still].compactMap { $0?.lastPathComponent }),
+      cardStillFile: still.flatMap(Artwork.servedFile(of:)),
+      kinopubStillFile: URL(string: episode.thumbnail).map(StillImage.workerFileName(of:)),
       kinopubStill: episode.thumbnail.isEmpty ? nil
         : URL(string: blursStill ? EpisodeSpoilers.blurred(episode.thumbnail) : episode.thumbnail),
       synopsis: synopsis,
@@ -4789,11 +4791,16 @@ struct EpisodeInfoContent: Equatable {
   /// What `fullRuntime` is worked out from.
   var durationSeconds: Int? = nil
   var isWatched = false
-  /// Frames: the rail's still, then TMDB's when they come.
+  /// Frames: the rail card's picture, then TMDB's others when they come.
   var stills: [URL]
   /// File names already in `stills` — the worker's still is usually TMDB's first frame
   /// under another URL.
   var stillNames: Set<String> = []
+  /// The worker's name for the file behind the rail card's picture, which the row starts with
+  /// (`X-Piratic-File`). Nil when the card's copy came without one.
+  var cardStillFile: String? = nil
+  /// The same name for kino.pub's frame: the card may be showing that one.
+  var kinopubStillFile: String? = nil
   /// kino.pub's own frame of the episode. It joins the row after TMDB's frames, so both
   /// are there to look at (Sasha 2026-12-02); before they come the worker's still stands
   /// in, and that may be this very frame.
@@ -4840,10 +4847,16 @@ struct EpisodeInfoContent: Equatable {
   var blursStills = false
 
   mutating func addStills(_ frames: [URL]) {
-    // The worker's still is TMDB's frame under the worker's URL (`/img/thumbnail/…`):
-    // once TMDB's own frames are here it would be the same picture twice.
-    stills.removeAll { $0.path.contains("/img/thumbnail/") }
-    for frame in frames where stillNames.insert(frame.lastPathComponent).inserted {
+    // The card's picture is usually one of these under the worker's URL (`/img/thumbnail/…`):
+    // that frame takes its place at the head of the row, and the picture is not there twice.
+    let twin = cardStillFile.flatMap { file in
+      frames.first { StillImage.workerFileName(of: $0) == file }
+    }
+    // A picture TMDB does not have (TheTVDB's, a service's) stays, first as on the card.
+    let isOnlyOnCard = cardStillFile != nil && twin == nil && cardStillFile != kinopubStillFile
+    if !isOnlyOnCard { stills.removeAll { $0.path.contains("/img/thumbnail/") } }
+    let ordered = [twin].compactMap { $0 } + frames.filter { $0 != twin }
+    for frame in ordered where stillNames.insert(frame.lastPathComponent).inserted {
       stills.append(blursStills ? EpisodeSpoilers.blurred(frame) : frame)
     }
     if let kinopubStill, !stills.contains(kinopubStill) {
