@@ -401,10 +401,11 @@ public extension MediaCard {
   ///
   /// The vertical cover uses the same request wherever a title is shown.
   /// A wide card: unique still → kino.pub thumb on 404 (KP-23) → series backdrop → kino.pub's wide cover.
+  /// A trailer's ends in the video's own picture: a title not out yet may have no wide one.
   var artworkLadder: [URL] {
     isLandscape
       ? Self.ladder([landscapeArtworkURL ?? posterURL, landscapeImageURL, fallbackLandscapeURL,
-                     backdropURL, fallbackBackdropURL])
+                     backdropURL, fallbackBackdropURL] + (trailer?.stills ?? []).map { Optional($0.absoluteString) })
       : coverLadder
   }
 

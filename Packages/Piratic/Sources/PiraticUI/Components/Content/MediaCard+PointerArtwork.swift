@@ -4,7 +4,8 @@
 //
 //  The picture a landscape card brings up under the pointer: episode → worker
 //  still (also used by the long-press sneak peek). A film with one video keeps
-//  its cover; a film with several may swap to the offered version's still.
+//  its cover; a film with several may swap to the offered version's still. A
+//  trailer's card shows the trailer's own picture (Sasha, 2027-01-01).
 //  KinoPub's own frame is the fallback.
 //
 
@@ -21,6 +22,7 @@ public extension MediaCard {
   func pointerArtwork(images: TitleImageRoute,
                       points: CGFloat,
                       scale: CGFloat) -> (primary: URL, fallback: URL?)? {
+    if let still = trailer?.stills.first { return (still, trailer?.stills.dropFirst().first) }
     // Settings › Spoilers: an unwatched next episode must not swap to its frame
     // under the pointer or in focus (Up Next, Continue Watching, sneak peek).
     if EpisodeSpoilers.hidesPointerStill(of: self) { return nil }

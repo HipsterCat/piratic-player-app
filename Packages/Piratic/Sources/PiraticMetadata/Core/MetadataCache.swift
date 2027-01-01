@@ -103,23 +103,29 @@ public actor MetadataCache {
   }
 
   /// Drops cached TMDB / Kinopoisk answers for one title. `imdb` is `tt…`.
-  /// `tmdbID` is optional because the find-file usually already carries it.
-  public static func removeTitle(imdb: String?, kinopoisk: Int?, tmdbID knownTMDBID: Int?) async {
+  /// `tmdbID` is optional because the find-file usually already carries it. `kinopub` finds the
+  /// answers of a title with none of those ids (`kinopubKey`).
+  public static func removeTitle(imdb: String?, kinopoisk: Int?, tmdbID knownTMDBID: Int?, kinopub: Int? = nil) async {
     var tmdbIDs = Set<Int>()
     if let knownTMDBID { tmdbIDs.insert(knownTMDBID) }
     if let imdb, let found = tmdbID(storedForIMDb: imdb) {
       tmdbIDs.insert(found)
     }
-    guard let match = matcher(imdb: imdb, kinopoisk: kinopoisk, tmdbIDs: tmdbIDs) else { return }
+    guard let match = matcher(imdb: imdb, kinopoisk: kinopoisk, tmdbIDs: tmdbIDs, kinopub: kinopub) else { return }
     for cache in registered() {
       await cache.remove(where: match)
     }
   }
 
-  private static func matcher(imdb: String?, kinopoisk: Int?, tmdbIDs: Set<Int>) -> (@Sendable (String) -> Bool)? {
+  /// The part of a key that names a title by Кинопаб's number, where it has no other id:
+  /// «Музыкальный ринг» kept its old answers after its Wikidata id was set (2027-01-01).
+  static func kinopubKey(_ id: Int) -> String { "kinopub/\(id)" }
+
+  static func matcher(imdb: String?, kinopoisk: Int?, tmdbIDs: Set<Int>, kinopub: Int? = nil) -> (@Sendable (String) -> Bool)? {
     let imdbToken = imdb?.trimmingCharacters(in: .whitespacesAndNewlines)
     let kp = kinopoisk.flatMap { $0 > 0 ? $0 : nil }
-    guard imdbToken?.isEmpty == false || kp != nil || !tmdbIDs.isEmpty else { return nil }
+    let own = kinopub.flatMap { $0 > 0 ? $0 : nil }
+    guard imdbToken?.isEmpty == false || kp != nil || !tmdbIDs.isEmpty || own != nil else { return nil }
     return { @Sendable key in
       let normalized = key
         .replacingOccurrences(of: "/", with: "_")
@@ -129,13 +135,14 @@ public actor MetadataCache {
       if let imdbToken, !imdbToken.isEmpty, normalized.contains(imdbToken) { return true }
       if let kp, keyOwnsID(normalized, kp) { return true }
       for id in tmdbIDs where keyOwnsID(normalized, id) { return true }
+      if let own, keyOwnsID(normalized, own, after: "kinopub_") { return true }
       return false
     }
   }
 
   /// `_550.json` and `_550_`, not `_5501`.
-  private static func keyOwnsID(_ key: String, _ id: Int) -> Bool {
-    let token = "_\(id)"
+  private static func keyOwnsID(_ key: String, _ id: Int, after prefix: String = "_") -> Bool {
+    let token = "\(prefix)\(id)"
     var search = key[...]
     while let range = search.range(of: token) {
       let after = search[range.upperBound...]

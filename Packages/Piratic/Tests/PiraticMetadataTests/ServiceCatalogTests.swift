@@ -44,6 +44,32 @@ final class ServiceCatalogTests: XCTestCase {
     XCTAssertNil(catalog.parse("https://www.anisearch.com/anime/15", only: "wink"))
   }
 
+  /// Sasha 2027-01-01: the three ways to name a Wikidata item, refused one after another.
+  func testBareIDsAndWikipediaArticles() {
+    let catalog = ServiceCatalog(defaults: nil)
+    catalog.install([
+      ServiceInfo(key: "imdb", name: "IMDb", group: "base", hosts: ["imdb.com"], value: #"^tt\d{5,10}$"#),
+      ServiceInfo(key: "tmdb", name: "TMDB", group: "base", hosts: ["themoviedb.org"], value: #"^(movie|tv)/\d+$"#),
+      ServiceInfo(key: "wikidata", name: "Wikidata", group: "base", hosts: ["wikidata.org"],
+                  paths: [.init(match: #"^/(?:wiki|entity)/(?:(?:Special:(?:EntityPage|EntityData)|Item)[/:])?(Q\d+)"#, value: "$1")],
+                  value: #"^Q\d+$"#),
+    ])
+    for text in ["Q4306671", " q4306671 ", "https://www.wikidata.org/wiki/Special:EntityPage/Q4306671"] {
+      XCTAssertEqual(catalog.parse(text)?.source, "wikidata", text)
+      XCTAssertEqual(catalog.parse(text)?.value, "Q4306671", text)
+    }
+    XCTAssertEqual(catalog.parse("tt0133093")?.source, "imdb")
+    XCTAssertEqual(catalog.parse("tv/1399")?.value, "tv/1399")
+    XCTAssertNil(catalog.parse("17975"))
+    XCTAssertNil(catalog.parse("Q4306671", only: "imdb"))
+    XCTAssertNil(catalog.parse("ruw385283"), "no such service in the table")
+
+    XCTAssertNotNil(ServiceCatalog.wikipediaPage("https://ru.wikipedia.org/wiki/%D0%9C%D1%83%D0%B7"))
+    XCTAssertNotNil(ServiceCatalog.wikipediaPage("en.m.wikipedia.org/wiki/Dune_(2021_film)"))
+    XCTAssertNil(ServiceCatalog.wikipediaPage("https://evilwikipedia.org/wiki/Dune"))
+    XCTAssertNil(ServiceCatalog.wikipediaPage("Q4306671"))
+  }
+
   /// Sasha 2026-12-23: a pasted playlist vanished on save. Its id keeps its case, and a link that
   /// does not fit says why.
   func testYouTubePlaylistAndLinkProblems() throws {
@@ -91,6 +117,17 @@ final class ServiceCatalogTests: XCTestCase {
                   "https://www.google.com/url?q=wink", "serial/arsenev"] {
       XCTAssertEqual(ServiceCatalog.unwrapped(other), other)
       XCTAssertNil(catalog.parse(other), other)
+    }
+  }
+
+  /// Sasha 2027-01-01: a card opened in Yandex's search, its object inside `ento`.
+  func testYandexSearchCardLinkIsItsObject() {
+    let link = "https://yandex.ru/search/?text=%D0%BC%D1%83%D0%B7%D1%8B%D0%BA%D0%B0%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9%20%D1%80%D0%B8%D0%BD%D0%B3&ento=0oCglydXczODUyODMYAiIxZ8c"
+    XCTAssertEqual(ServiceCatalog.yandexEntity(link), "ruw385283")
+    XCTAssertEqual(ServiceCatalog.unwrapped(link), "https://ya.ru/video/movies/entity?onto_id=ruw385283")
+    for other in ["https://yandex.ru/search/?text=a", "https://yandex.ru/search/?ento=0o", "https://yandex.ru/search/?ento=0oCglydXcz",
+                  "https://example.com/search/?ento=0oCglydXczODUyODMYAiIxZ8c"] {
+      XCTAssertEqual(ServiceCatalog.unwrapped(other), other)
     }
   }
 

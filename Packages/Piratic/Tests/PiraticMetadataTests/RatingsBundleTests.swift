@@ -118,6 +118,14 @@ final class RatingsBundleTests: XCTestCase {
     XCTAssertEqual(query["sources"], "imdb,ivi,kinopoisk")
     // The ids stand in the device key, so «clear this title» finds it.
     XCTAssertTrue(RatingsBundleClient.cacheKey(identity: matrix, url: url).hasPrefix("ratingsBundle/tt0133093/301/"))
+
+    // A title with no id but Кинопаб's: its answers are found by that number, and only by it.
+    let ring = MediaIdentity(kinopubId: 17975, imdb: nil, kinopoisk: nil, title: "Музыкальный Ринг",
+                             originalTitle: "", year: 1989, isSeries: true)
+    let key = RatingsBundleClient.cacheKey(identity: ring, url: url)
+    XCTAssertEqual(MetadataCache.matcher(imdb: nil, kinopoisk: nil, tmdbIDs: [], kinopub: 17975)?(key), true)
+    XCTAssertEqual(MetadataCache.matcher(imdb: nil, kinopoisk: nil, tmdbIDs: [], kinopub: 1797)?(key), false)
+    XCTAssertEqual(MetadataCache.matcher(imdb: nil, kinopoisk: nil, tmdbIDs: [], kinopub: 301)?("ratingsBundle/tt0133093/301/x"), false)
   }
 
   // MARK: - Each source maps its route's body as its own call did
