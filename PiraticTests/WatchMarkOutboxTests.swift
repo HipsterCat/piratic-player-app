@@ -183,9 +183,10 @@ private actor WatchedStatusServer {
 
   func setTime(_ time: Int) { self.time = time }
 
-  func marks() throws -> WatchData {
+  /// As JSON: `WatchData` is not Sendable, so it is decoded outside the actor.
+  func marks() -> Data {
     let json = #"{"item":{"seasons":[{"id":1,"number":2,"status":0,"episodes":[{"id":5,"number":3,"title":"","time":\#(time),"status":\#(status)}]}]}}"#
-    return try JSONDecoder().decode(WatchData.self, from: Data(json.utf8))
+    return Data(json.utf8)
   }
 }
 
@@ -200,7 +201,9 @@ private struct WatchedStatusService: UserActionsService {
   func sendWatchedStatus(_ status: Int, id: Int, video: Int?, season: Int?) async throws -> Int? {
     await server.toggle(to: status)
   }
-  func fetchWatchMark(id: Int, video: Int?, season: Int?) async throws -> WatchData { try await server.marks() }
+  func fetchWatchMark(id: Int, video: Int?, season: Int?) async throws -> WatchData {
+    try JSONDecoder().decode(WatchData.self, from: await server.marks())
+  }
   func toggleWatchlist(id: Int) async throws {}
   func createBookmarkFolder(title: String) async throws -> Int { 0 }
   func renameBookmarkFolder(id: Int, title: String) async throws {}

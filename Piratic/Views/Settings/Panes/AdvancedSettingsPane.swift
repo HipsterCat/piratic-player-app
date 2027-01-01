@@ -157,7 +157,7 @@ private struct WatchedStatusCheckButton: View {
 
   private func check() async -> String {
     do {
-      let history = try await appContext.contentService.fetchHistory(page: nil, perPage: 20).history
+      let history = try await appContext.contentService.fetchHistory(page: nil, perPage: HomeCatalog.shelfPageSize).history
       let check = WatchedStatusCheck(service: appContext.actionsService)
       // A few at most: the newest may be half watched.
       for entry in history.filter(\.isEpisode).prefix(5) {
