@@ -170,6 +170,7 @@ public enum NetworkDiagnostics {
     ]
     configuration.willHandleEvent = { event in
       guard !isPrivate(event) else { return nil }
+      let event = hidingHosts(in: event)
       guard case .networkTaskCompleted(var task) = event,
             task.response?.contentType?.isImage == true else { return event }
       task.responseBody = nil
@@ -196,6 +197,35 @@ public enum NetworkDiagnostics {
     }
     guard let url else { return false }
     return isPrivate(url)
+  }
+
+  /// The viewer's own mirror is not named in the store either: the archive is shared as it
+  /// is. The address also sits in errors and metrics, so the whole event is rewritten, by
+  /// the coding Pulse itself sends events with.
+  static func hidingHosts(in event: LoggerStore.Event) -> LoggerStore.Event {
+    guard LogRedaction.hidesHosts else { return event }
+    func rewritten<Value: Codable>(_ value: Value) -> Value {
+      guard let data = try? JSONEncoder().encode(value), let text = String(data: data, encoding: .utf8) else { return value }
+      let hidden = LogRedaction.hidingHosts(in: text)
+      guard hidden != text else { return value }
+      return (try? JSONDecoder().decode(Value.self, from: Data(hidden.utf8))) ?? value
+    }
+    /// Bodies name the host too (a link to sign in at, a picture on the mirror).
+    func hidden(_ body: Data?) -> Data? {
+      guard let body, let text = String(data: body, encoding: .utf8) else { return body }
+      return Data(LogRedaction.hidingHosts(in: text).utf8)
+    }
+    switch event {
+    case .messageStored(let message): return .messageStored(rewritten(message))
+    case .networkTaskCreated(let task): return .networkTaskCreated(rewritten(task))
+    case .networkTaskProgressUpdated(let task): return .networkTaskProgressUpdated(rewritten(task))
+    case .networkTaskCompleted(var task):
+      let bodies = (task.requestBody, task.responseBody)
+      (task.requestBody, task.responseBody) = (nil, nil)
+      task = rewritten(task)
+      (task.requestBody, task.responseBody) = (hidden(bodies.0), hidden(bodies.1))
+      return .networkTaskCompleted(task)
+    }
   }
 
   static func isPrivate(_ url: URL) -> Bool {

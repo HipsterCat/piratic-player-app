@@ -4,7 +4,7 @@ What the Home row offers, in what order, and what it deliberately leaves out.
 
 The row combines `/v1/watching/movies`, both `/v1/watching/serials` lists, recent bookmarks, and
 local viewing activity. Field-level detail of
-those payloads is in [docs/providers/kinopub/watching.md](../providers/kinopub/watching.md); the
+those payloads is in [piratic-watch `providers/kinopub/watching.md`](https://github.com/HipsterCat/piratic-watch/blob/main/docs/player-app/providers/kinopub/watching.md); the
 mechanics are on `ContinueWatchingOrder` and `ContinueWatchingLocalOverlay`.
 
 ## What the row is for
@@ -97,9 +97,12 @@ page gives** (Sasha, 2026-10-16: VisionQuest S1E2 was watched on its page and "i
 Home). `EpisodeQueue.continueTarget` / `Episode.isOnService` is that answer: same gate the season
 rail uses for playability (files ladder or runtime ≥ 60 s). The row asks `/v1/items/{id}` for
 every series in it, and for every title the server's watching lists do not carry (it came from
-history or this device: leaving those lists is the server saying "done"). A payload is reused for
-the session until its title moves — the server's counts, its newest history row or this device's
-play head — so a refresh after nothing happened costs no request.
+history or this device: leaving those lists is the server saying "done"). A payload answers by
+itself for 6 hours while the server's counts hold, so a refresh after nothing happened costs no
+request. After that, or when only the counts moved, the row asks `/v1/watching?id=` and lays the
+marks over the payload, which stays for 7 days (Sasha, 2027-01-01). The whole title is asked for
+again only when it is new to the row, when its episode count changed, when the marks name an
+episode the payload lacks, or, past 6 hours, when it lists an episode that is not out yet.
 
 History alone only has a play head, and counts span the whole series, so a guess from them
 (`ContinueWatchingEpisode.forSeries`, used when a payload could not be had) treats the watched

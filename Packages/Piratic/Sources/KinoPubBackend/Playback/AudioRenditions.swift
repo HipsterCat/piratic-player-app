@@ -189,7 +189,7 @@ public enum AudioRenditions {
   // MARK: - Reading a name
 
   /// The API row number the CDN writes into a name. Two shapes, both built from the row
-  /// (captured 2026-09-28, docs/providers/kinopub/hls.md): `"01. Многоголосый. Rezka (RUS)"`
+  /// (captured 2026-09-28, piratic-watch docs/player-app/providers/kinopub/hls.md): `"01. Многоголосый. Rezka (RUS)"`
   /// when the row has a type, `"Track 3 (RUS) AC3"` when it has none.
   public static func sourceIndex(in name: String) -> Int? {
     // "Track N" by hand, not a regex literal: this runs on the main thread on every player

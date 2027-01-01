@@ -6,6 +6,7 @@
 import SwiftUI
 import PiraticUI
 import KinoPubBackend
+import PiraticKit
 import KinoPubCards
 import PiraticMetadata
 #if canImport(UIKit)
@@ -1196,7 +1197,7 @@ enum TVTitlesLayout: String, CaseIterable {
 /// The pull-downs above tvOS search results: type, genre, country, years, the other
 /// filters, and the sort at the trailing end. System `UIButton` menus
 /// (`TVPageChip.menu`); every pick is a `LibraryFilter` change. What the server applies
-/// (verified live 2026-09-26, docs/providers/kinopub/video.md): type, genre, country (a
+/// (verified live 2026-09-26, piratic-watch docs/player-app/providers/kinopub/video.md): type, genre, country (a
 /// comma is OR), year and rating ranges (`conditions[]`), quality ("at least"),
 /// finished. AC3 and "no adverts" are filtered on the device from fields every result
 /// carries. Language, voiceover, age and subtitles are not offered: the mobile API
@@ -1805,7 +1806,8 @@ enum SearchHistory {
 
   static func record(_ query: String) {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard trimmed.count >= 2, !ServiceCatalog.namesOneTitle(trimmed) else { return }
+    // A test copy shares the viewer's settings: its queries are not theirs.
+    guard trimmed.count >= 2, !BackgroundCopy.isOn, !ServiceCatalog.namesOneTitle(trimmed) else { return }
     var list = recent.filter { $0.caseInsensitiveCompare(trimmed) != .orderedSame }
     list.insert(trimmed, at: 0)
     UserDefaults.standard.set(Array(list.prefix(limit)), forKey: key)

@@ -260,7 +260,7 @@ public struct LibraryFilter: Equatable, Hashable, Sendable {
 
   /// The server-side filters as query parameters, shared by `/v1/items` and
   /// `/v1/items/search` — the search endpoint honors the same `type` / `genre` /
-  /// `country` / `year` / `sort` (verified live 2026-09-25, see docs/providers/kinopub/video.md).
+  /// `country` / `year` / `sort` (verified live 2026-09-25, see piratic-watch docs/player-app/providers/kinopub/video.md).
   /// `sort` is left to the caller: search without one is the server's relevance order.
   public var serverParameters: [String: Any] {
     var params: [String: Any] = [:]

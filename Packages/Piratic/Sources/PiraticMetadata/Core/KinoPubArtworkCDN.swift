@@ -2,7 +2,8 @@ import Foundation
 
 public enum KinoPubArtworkCDN {
   public static let hosts = [
-    "m.staticpop.net", "m.pushbr.com", "m.boramoraboom.ru", "m.alador.space", "media.service-kp.com"
+    "m.staticpop.net", "m.pushbr.com", "m.boramoraboom.ru", "m.alador.space", "m.teleos.club",
+    "m.staticdn.site", "media.srvkp.com", "media.service-kp.com"
   ]
 
   private static func sourceComponents(_ url: URL) -> URLComponents? {

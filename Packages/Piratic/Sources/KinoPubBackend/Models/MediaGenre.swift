@@ -53,7 +53,7 @@ public struct MediaGenre: Codable, Hashable, Identifiable {
 }
 
 /// The four genre sets kino.pub files genres under, and which content types use each —
-/// `config.json` → `filter.types[].genres` (docs/providers/kinopub/references.md).
+/// `config.json` → `filter.types[].genres` (piratic-watch docs/player-app/providers/kinopub/references.md).
 public enum GenreKind: String, Codable, CaseIterable, Hashable, Sendable {
   /// Films, series and 3D.
   case movie

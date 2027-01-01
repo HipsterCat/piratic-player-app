@@ -32,12 +32,14 @@ struct DownloadsSettingsPane: View {
   @AppStorage(DownloadWhenSaving.key) private var downloadsWhenSaving = false
   @AppStorage(WatchedRemoval.key) private var removal = WatchedRemoval.current.rawValue
   @AppStorage(DownloadStorageLimit.key) private var limitGB = 0
+  @AppStorage(DownloadLanguages.onlyBestKey) private var onlyBestTrack = true
   @State private var confirmsDeleteAll = false
   @State private var freeBytes: Int64 = 0
 
   var body: some View {
     Form {
       qualitySection
+      tracksSection
 #if os(iOS) || os(visionOS)
       cellularSection
 #endif
@@ -80,13 +82,28 @@ struct DownloadsSettingsPane: View {
       qualityPicker("DownloadsSettings_Quality", selection: $wifiQuality)
 #endif
       Toggle("DownloadsSettings_AskQuality", isOn: $asksQuality)
-      NavigationLink(value: SettingsDetailRoute.downloadLanguages) {
-        LabeledContent("DownloadsSettings_Languages", value: languagesSummary)
-      }
     } header: {
       Text("DownloadsSettings_QualityHeader")
     } footer: {
       Text("DownloadsSettings_QualityFooter")
+    }
+  }
+
+  /// One dub, or all of them in the chosen languages.
+  private var tracksSection: some View {
+    Section {
+      Picker("DownloadsSettings_Tracks", selection: $onlyBestTrack) {
+        Text("DownloadsSettings_TracksBest").tag(true)
+        Text("DownloadsSettings_TracksAll").tag(false)
+      }
+      .pickerStyle(.menu)
+      if !onlyBestTrack {
+        NavigationLink(value: SettingsDetailRoute.downloadLanguages) {
+          LabeledContent("DownloadsSettings_Languages", value: languagesSummary)
+        }
+      }
+    } footer: {
+      Text(LocalizedStringKey(onlyBestTrack ? "DownloadsSettings_TracksBestFooter" : "DownloadsSettings_TracksAllFooter"))
     }
   }
 
@@ -1111,6 +1128,7 @@ struct NetworkSettingsPane: View {
 
   var body: some View {
     Form {
+      ConnectionTestSection(isSignedIn: authState.phase == .signedIn, content: appContext.contentService)
       videoServerSection
       KeepAfterSignOutSection()
       apiHostsSection
@@ -1119,6 +1137,7 @@ struct NetworkSettingsPane: View {
         checkButton
       }
 #endif
+      PersonalMirrorSection(personal: hosts.personal)
     }
     .formStyle(.grouped)
     .task(id: authState.phase == .signedIn) {

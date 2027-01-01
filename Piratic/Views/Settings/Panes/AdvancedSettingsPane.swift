@@ -9,6 +9,7 @@ import PiraticMetadata
 import KinoPubBackend
 import PiraticMedia
 import PiraticLogging
+import OSLog
 #if os(macOS)
 import AppKit
 #elseif os(iOS)
@@ -82,6 +83,7 @@ struct AdvancedSettingsPane: View {
           Button(variant.title) { onboarding = variant }
             .accessibilityIdentifier("setup.preview.\(variant.id)")
         }
+        WatchedStatusCheckButton()
       } header: {
         Text("For developers")
       }
@@ -121,6 +123,56 @@ struct AdvancedSettingsPane: View {
 
   private var diagnosticsNote: some View {
     Text("The log keeps every request with its headers, body and timing for 14 days on this device. Nothing leaves the device unless you switch on streaming; tokens are redacted before they are written either way. Streaming finds the Pulse app on the same network and connects to it — the first time, the system will ask for local network access.")
+  }
+}
+
+/// Runs `WatchedStatusCheck` on the newest watched episode and says what came of it. Temporary,
+/// for developers, so its words are not in the string catalogue.
+private struct WatchedStatusCheckButton: View {
+  @Environment(\.appContext) private var appContext
+  @State private var report: String?
+  @State private var isRunning = false
+
+  var body: some View {
+    Button {
+      isRunning = true
+      Task {
+        report = await check()
+        isRunning = false
+      }
+    } label: {
+      LabeledContent {
+        if isRunning { ProgressView().controlSize(.small) }
+      } label: {
+        Text(verbatim: "Проверить отметку «Просмотрено»")
+      }
+    }
+    .disabled(isRunning)
+    if let report {
+      Text(verbatim: report)
+        .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+    }
+  }
+
+  private func check() async -> String {
+    do {
+      let history = try await appContext.contentService.fetchHistory(page: nil, perPage: HomeCatalog.shelfPageSize).history
+      let check = WatchedStatusCheck(service: appContext.actionsService)
+      // A few at most: the newest may be half watched.
+      for entry in history.filter(\.isEpisode).prefix(5) {
+        guard let season = entry.media?.snumber, let video = entry.media?.number,
+              let result = try await check.run(id: entry.item.id, season: season, video: video) else { continue }
+        let name = "\(entry.item.titleParts.localized), сезон \(season), серия \(video)"
+        let verdict = result.setsMark ? "Отметка ставится и от повтора не снимается." : "Отметка переключается, как раньше."
+        let end = result.isAsBefore ? "Серия осталась как была." : "Серия изменилась: было \(result.before), стало \(result.restored)."
+        Logger.app.info("[WATCHED-STATUS] answers \(String(describing: result.answers), privacy: .public) before \(String(describing: result.before), privacy: .public) after \(String(describing: result.after), privacy: .public) restored \(String(describing: result.restored), privacy: .public)")
+        return "\(name). \(verdict) \(end)"
+      }
+      return "Среди последних серий в истории нет просмотренной до конца."
+    } catch {
+      return "Не получилось: \(error.userFacingMessage)"
+    }
   }
 }
 
@@ -445,7 +497,7 @@ enum APIHostStatusText {
   }
 
   static func footer(_ snapshot: APIHostPool.Snapshot) -> String {
-    let rule = String(localized: "Requests go to the checked server. When it cannot be reached or answers 502–504, the request moves to the next one, and the server that answers stays in use, after a relaunch too.")
+    let rule = String(localized: "Requests go to the checked server. It is chosen once for each network and changes only when it cannot be reached there. A server you pick stays.")
     guard let last = snapshot.lastSwitch else { return rule }
     let time = last.date.formattedForDisplay(.init(date: .abbreviated, time: .shortened, locale: AppLanguage.lookupLocale.systemClock))
     return rule + "\n" + String(localized: "Last switch: \(last.from) → \(last.to) (\(last.reason)), \(time).")
@@ -508,3 +560,127 @@ final class APIHostProbe {
     }
   }
 }
+
+/// The viewer's own Кинопаб mirror, from what they typed to the list of API hosts. Shared
+/// by the iOS / macOS section and the tvOS alerts.
+@MainActor
+@Observable
+final class PersonalMirrorEntry {
+  enum Answer: Equatable {
+    case added
+    /// The API answers there, but the domain is not one of Кинопаб's we know.
+    case unfamiliar(URL)
+    case notFound
+  }
+
+  private(set) var isChecking = false
+
+  /// `started` runs once `isChecking` is set, for a page that is redrawn by hand.
+  func check(_ text: String, started: () -> Void = {}) async -> Answer {
+    isChecking = true
+    started()
+    defer { isChecking = false }
+    guard let url = await PersonalMirror.find(text) else { return .notFound }
+    guard PersonalMirror.isKnown(url) else { return .unfamiliar(url) }
+    AppContext.apiHosts.setPersonal(url)
+    return .added
+  }
+
+  static func confirmation(for url: URL) -> String {
+    String(format: String(localized: "PersonalMirror_Confirm_Message"), url.host ?? "")
+  }
+}
+
+#if !os(tvOS)
+/// Settings › Network: the address Кинопаб gave the viewer, checked before it is used.
+struct PersonalMirrorSection: View {
+  let personal: APIHostPool.Host?
+
+  @State private var entry = PersonalMirrorEntry()
+  @State private var address = ""
+  @State private var notFound = false
+  @State private var unfamiliar: URL?
+
+  var body: some View {
+    Group {
+      Section {
+        if let personal {
+          Text(verbatim: personal.label)
+            .textSelection(.enabled)
+        } else {
+          HStack {
+            addressField
+            if entry.isChecking { ProgressView().controlSize(.small) }
+          }
+        }
+      } header: {
+        Text("PersonalMirror_Title")
+      } footer: {
+#if os(macOS)
+        SettingsGroupFooter { note } buttons: { button }
+#else
+        note
+#endif
+      }
+#if !os(macOS)
+      Section { button }
+#endif
+    }
+    .alert("PersonalMirror_Confirm_Title", isPresented: isConfirming, presenting: unfamiliar) { url in
+      Button("PersonalMirror_Add") {
+        AppContext.apiHosts.setPersonal(url)
+        address = ""
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: { url in
+      Text(PersonalMirrorEntry.confirmation(for: url))
+    }
+  }
+
+  private var addressField: some View {
+    TextField("PersonalMirror_Address", text: $address, prompt: Text(verbatim: "name.example.com"))
+      .autocorrectionDisabled()
+#if os(iOS) || os(visionOS)
+      .textInputAutocapitalization(.never)
+      .keyboardType(.URL)
+#endif
+      .disabled(entry.isChecking)
+      .onSubmit { check() }
+      .onChange(of: address) { notFound = false }
+  }
+
+  private var isConfirming: Binding<Bool> {
+    Binding { unfamiliar != nil } set: { if !$0 { unfamiliar = nil } }
+  }
+
+  @ViewBuilder
+  private var note: some View {
+    if notFound {
+      Text("PersonalMirror_NotFound").foregroundStyle(.red)
+    } else {
+      Text("PersonalMirror_Footer")
+    }
+  }
+
+  @ViewBuilder
+  private var button: some View {
+    if personal != nil {
+      Button("PersonalMirror_Remove", role: .destructive) { AppContext.apiHosts.setPersonal(nil) }
+    } else {
+      Button("PersonalMirror_Add") { check() }
+        .disabled(entry.isChecking || address.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+  }
+
+  private func check() {
+    guard !entry.isChecking, !address.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+    Task {
+      switch await entry.check(address) {
+      case .added: address = ""
+      case .unfamiliar(let url): unfamiliar = url
+      case .notFound: notFound = true
+      }
+    }
+  }
+}
+#endif
