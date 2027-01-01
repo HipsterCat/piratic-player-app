@@ -6,7 +6,7 @@
 import XCTest
 import Observation
 import Synchronization
-import KinoPubBackend
+@testable import KinoPubBackend
 import PiraticMedia
 import PiraticUI
 @testable import Piratic
