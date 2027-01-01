@@ -1,3 +1,4 @@
+import CoreMediaServers
 import Foundation
 import PiraticLogging
 
@@ -19,7 +20,8 @@ public final class URLSessionImpl: URLSessionProtocol {
     let activity = NetworkActivity.begin(request)
     defer { NetworkActivity.end(activity) }
     do {
-      return try await session.data(for: request)
+      // A mirror must not send the token or the sign-in on over plain HTTP.
+      return try await session.data(for: request, delegate: NoDowngradeRedirects.shared)
     } catch {
       throw APIClientError.networkError(error)
     }
