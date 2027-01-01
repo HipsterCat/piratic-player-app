@@ -993,9 +993,9 @@ private struct DownloadEntryRow: View {
                                                  pushRoute: { mediaNavigation?($0) },
                                                  openURL: { openURL($0) },
                                                  marksEpisodes: true)
-      // «Повторить загрузку» above is this row's Download.
+      // The row is a download already: its own actions are above («Повторить загрузку» for one
+      // that failed).
       .compactMap { entry -> MediaCardContextEntry? in
-        guard activity?.needsRetry == true else { return entry }
         switch entry {
         case .action(let action):
           return action.id == "download" ? nil : entry

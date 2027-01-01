@@ -438,6 +438,7 @@ struct UnfinishedListView: View {
   @Environment(NavigationState.self) var navigationState
   @Environment(ErrorHandler.self) var errorHandler
   @Environment(\.openURL) private var openURL
+  @EnvironmentObject private var authState: AuthState
   @State private var catalogStorage: LazyModel<HomeCatalog>
   private var catalog: HomeCatalog { catalogStorage.value }
   @StateObject private var cardMenu = MediaCardMenuCoordinator()
@@ -513,7 +514,8 @@ struct UnfinishedListView: View {
         }
       }
 #endif
-      .task {
+      // Anew when Кинопаб comes or goes: without it the list is the device's own.
+      .task(id: authState.phase) {
         cardMenu.bind(errorHandler: errorHandler)
         await load()
       }

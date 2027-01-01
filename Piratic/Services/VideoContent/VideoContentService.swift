@@ -113,6 +113,9 @@ struct VideoContentServiceMock: VideoContentService {
   var tvChannels: (@Sendable () -> [TVChannel])? = nil
   /// What `fetchGenres` answers with, and when.
   var genres: (@Sendable () async -> [MediaGenre])? = nil
+  /// What `fetchItemFolders` answers with, and what `toggleBookmark` does.
+  var itemFolders: (@Sendable (_ itemID: Int) async throws -> [Bookmark])? = nil
+  var bookmarkToggled: (@Sendable (_ itemID: Int, _ folderID: Int) async throws -> Void)? = nil
 
   func fetch(shortcut: MediaShortcut, contentType: MediaType, page: Int?, perPage: Int?) async throws -> PaginatedData<MediaItem> {
     return PaginatedData.mock(data: [])
@@ -216,10 +219,12 @@ struct VideoContentServiceMock: VideoContentService {
   }
 
   func fetchItemFolders(itemId: Int) async throws -> ArrayData<Bookmark> {
-    return ArrayData.mock(data: [])
+    return ArrayData.mock(data: try await itemFolders?(itemId) ?? [])
   }
 
-  func toggleBookmark(itemId: Int, folderId: Int) async throws { }
+  func toggleBookmark(itemId: Int, folderId: Int) async throws {
+    try await bookmarkToggled?(itemId, folderId)
+  }
 
   func fetchTVChannels() async throws -> [TVChannel] {
     tvChannels?() ?? []

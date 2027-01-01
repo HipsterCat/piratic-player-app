@@ -107,6 +107,16 @@ An episode played to the end leaves the count when the player closes, whichever 
 from (Sasha, 2027-01-01): Кинопаб's list is asked again once it was told, an episode Кинопаб does
 not carry gets the device's own watched mark (`EpisodeMarkStore`).
 
+**«Подписки» and «Недосмотрено» without an account — Sasha, 2027-01-01** («так а куда подписки
+пропадают как исчезает кинопаб»). Кинопаб is one source of playback: both places stay in the menus
+on every platform, and so does their content. «Подписки» is the device's own follows. When an
+account goes (signed out, refused, or ended by another copy of the app) its followed series join
+them, the ones watched to the end too, with the number of episodes it had left, so nothing watched
+comes back as new. «Недосмотрено» is what was left unfinished on this device, then Кинопаб's list as
+it last stood, then the earlier accounts'. A Кинопаб title opens its page there: nothing plays it
+without the account. Settings › Кинопаб's «keep after sign-out» switches still decide what is kept.
+Code: `KinoPubKeptLibrary`.
+
 That is the default. **Settings › Appearance › Posters** (Sasha, 2026-12-26, after the Mac's card
 settings) puts something else in the same line: the services' scores with their marks, one overall
 score behind a star, or nothing; or a badge with either in the poster's top corner, its scores one

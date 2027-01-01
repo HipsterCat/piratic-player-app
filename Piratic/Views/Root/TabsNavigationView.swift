@@ -72,6 +72,10 @@ struct TabsNavigationView: View {
   @ObservedObject private var downloadsBadge = AppContext.shared.downloadsCenter.badge
 
   @State private var sidebarFolders: [Bookmark] = []
+#if !os(tvOS)
+  /// The folder «Удалить папку» asks about.
+  @State private var folderToDelete: Bookmark?
+#endif
   /// Each section's model, made once and kept for the whole run: a section rebuilt on
   /// coming back to it finds its rows, its banner and its search where they were, rather
   /// than fetching again into a new model (Sasha, 2026-10-31).
@@ -222,7 +226,22 @@ struct TabsNavigationView: View {
       .pageBackdropStage(front: navigationState.backdropFront,
                          live: navigationState.backdropLiveKeys)
 #endif
-      .presentsWhatsNew(isSignedIn: authState.phase == .signedIn)
+#if !os(tvOS)
+      .bookmarkFolderDeletion($folderToDelete) { errorHandler.setError($0) }
+      .watchesBookmarkFolderRename()
+      .onBookmarkFoldersReloaded {
+        sidebarFolders = BookmarkFoldersStore.shared.folders.recentlyUpdatedFirst()
+      }
+      .onBookmarkFolderDeleted { id in
+        // Here, not in the folders' `onChange`: with the last one gone that takes the empty
+        // list for one still loading.
+        if navigationState.selectedTab == .bookmark(id) { navigationState.selectBrowseTab(.home) }
+        // A turn later: the iPad's sidebar, losing the row it has selected, picks another
+        // folder by itself, after Home.
+        Task { sidebarFolders.removeAll { $0.id == id } }
+      }
+#endif
+      .presentsWhatsNew()
       .onReceive(LocalBookmarkStore.shared.$hasBookmarks.removeDuplicates()) { hasLocalBookmarks = $0 }
 #if os(macOS)
       // Outside the What's New modifier so `InfoPopupHost` is in its environment:
@@ -257,7 +276,12 @@ struct TabsNavigationView: View {
           if authState.phase == .signedOut { navigationState.forgetParkedPages() }
 #endif
           // What Кинопаб's «keep after sign-out» switches kept goes into the guest lists.
-          if authState.phase == .signedOut { await KinoPubKeptLibrary.shared.handOverIfPending() }
+          if authState.phase == .signedOut {
+            await KinoPubKeptLibrary.shared.handOverIfPending()
+            // Signed in, the sidebar's own sync does this.
+            await SubscriptionCalendar.shared.refreshLocalFollows()
+            AppIconBadgeController.refresh()
+          }
           return
         }
         KinoPubKeptLibrary.shared.accountActive()
@@ -441,7 +465,7 @@ struct TabsNavigationView: View {
         // The iPad shell has no «Моё» page, only the sidebar section (2026-12-02): the
         // iPhone bar's Library, or a stored one, opens Подписки.
         let tab = navigationState.selectedTab
-        return usesPadShell && tab == .library ? (hasSource ? .watchlist : .bookmarks) : tab
+        return usesPadShell && tab == .library ? .watchlist : tab
 #else
         TVNavigationStyle(rawValue: tvNavigationStyleRaw) == .sidebar
           ? navigationState.shownTab : navigationState.selectedTab
@@ -492,7 +516,7 @@ struct TabsNavigationView: View {
     sectionStore.visibleBrowseTabs
       // No source: the bars keep what works without one (Home, Movies, Series, TV, and
       // Collections once ticked on), as the sidebars do (`SidebarPlace.worksWithoutSource`).
-      .filter { hasSource || [.home, .movies, .series, .collections, .tv, .library].contains($0.tab) }
+      .filter { hasSource || [.home, .movies, .series, .collections, .tv, .library, .watchlist].contains($0.tab) }
       // «Моё» with or without kino.pub: without it the page lists the device's own
       // Закладки, История and Загружено (`GuestLibraryView`, Sasha 2026-12-14).
       .map { TabSpec(tab: $0.tab, title: $0.titleKey, systemImage: $0.systemImage) }
@@ -557,7 +581,7 @@ struct TabsNavigationView: View {
       }
 #endif
 #if os(iOS) || os(visionOS)
-    case .watchlist: WatchlistView(settings: AnyView(settingsContent)).requiresKinoPub()
+    case .watchlist: WatchlistView(settings: AnyView(settingsContent))
 #endif
     default: EmptyView()
     }
@@ -868,6 +892,8 @@ struct TabsNavigationView: View {
                            title: folder.title, isOn: nil, editing: editing)
             .tag(NavigationTabs.bookmark(folder.id))
             .sidebarReselect(.bookmark(folder.id), using: sidebarReselect)
+            .background { SidebarWithoutAskSiri() }
+            .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         }
         if showsLocalBookmarksRow {
           macSidebarTicked(Label("Bookmarks".localized, systemImage: "bookmark"),
@@ -1089,7 +1115,7 @@ struct TabsNavigationView: View {
     case .search:
       searchContent
     case .watchlist:
-      WatchlistView().requiresKinoPub()
+      WatchlistView()
     // One branch for the page and its narrowed rows: the page (and its loaded cards)
     // stays while the sidebar moves between them; only the filter changes.
     case .continueWatching, .continueWatchingKind:
@@ -1097,7 +1123,6 @@ struct TabsNavigationView: View {
         UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler,
                                 kind: unfinishedKindFromSidebar)
       }
-      .requiresKinoPub()
     case .recentlyWatched:
       // Without Кинопаб: this device's own plays (`HistoryView.localCards`).
       RouteStack(tab: .recentlyWatched) {
@@ -1135,7 +1160,8 @@ struct TabsNavigationView: View {
                                             errorHandler: errorHandler))
         }
         .requiresKinoPub()
-        .id(id)
+        // The title too: the page draws the name it was made with.
+        .id("\(id) \(folder.title)")
       } else {
         // The folders are still on their way. On the folder's own stack: Home's draws
         // nothing while another place is selected (`navigationStackActive`).
@@ -1374,7 +1400,6 @@ struct TabsNavigationView: View {
     .badge(newEpisodesCount)
     .customizationID("tab.subscriptions")
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
-    .hidden(!hasSource)
 
     Tab(padOnlyFolder?.title ?? "Bookmarks".localized, systemImage: "bookmark", value: NavigationTabs.bookmarks) {
       if let folder = padOnlyFolder {
@@ -1382,7 +1407,7 @@ struct TabsNavigationView: View {
           BookmarkView(model: BookmarkModel(bookmark: folder,
                                             itemsService: appContext.contentService,
                                             errorHandler: errorHandler))
-            .id(folder.id)
+            .id("\(folder.id) \(folder.title)")
         }
         .requiresKinoPub()
       } else if hasSource {
@@ -1398,6 +1423,12 @@ struct TabsNavigationView: View {
       }
     }
     .customizationID("tab.bookmarks")
+    // The only folder has no row of its own under «Коллекции»: this one is it.
+    .contextMenu {
+      if let folder = padOnlyFolder {
+        BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder }
+      }
+    }
     .customizationBehavior(.disabled, for: .sidebar, .tabBar)
   }
 
@@ -1499,10 +1530,12 @@ struct TabsNavigationView: View {
             BookmarkView(model: BookmarkModel(bookmark: folder,
                                               itemsService: appContext.contentService,
                                               errorHandler: errorHandler))
+              .id(folder.title)
           }
           .requiresKinoPub()
         }
         .customizationID("folder.\(folder.id)")
+        .contextMenu { BookmarkFolderMenuItems(folder: folder) { folderToDelete = folder } }
         // Their order is the sort's: an order dragged in Edit would be kept by the
         // customization and outrank every later choice in the menu.
         .customizationBehavior(.disabled, for: .sidebar, .tabBar)
@@ -1649,12 +1682,11 @@ struct TabsNavigationView: View {
     case .genres:
       genresContent
     case .subscriptions:
-      WatchlistView(settings: AnyView(settingsContent)).requiresKinoPub()
+      WatchlistView(settings: AnyView(settingsContent))
     case .unfinished:
       RouteStack(tab: .continueWatching) {
         UnfinishedListView.make(context: appContext, authState: authState, errorHandler: errorHandler)
       }
-      .requiresKinoPub()
     case .history:
       // Without Кинопаб it lists this device's own plays (`HistoryView.localCards`).
       RouteStack(tab: .recentlyWatched) { HistoryView() }
@@ -1753,8 +1785,7 @@ struct TabsNavigationView: View {
   /// New episodes of the followed serials (`NewEpisodesCount`): the app icon's number. Zero
   /// shows no badge.
   private var newEpisodesCount: Int {
-    guard authState.phase == .signedIn else { return 0 }
-    return NewEpisodesCount.shared.known ?? 0
+    NewEpisodesCount.shared.known ?? 0
   }
 
   /// A bar's tab: new episodes on the one that leads to «Подписки» — its own, or «Моё» in a
@@ -4132,11 +4163,21 @@ extension TabsNavigationView {
 #endif
 
 /// «Моё» without Кинопаб (iPhone, Vision Pro; Apple TV uses `LibraryShellView`): this device's own places as
-/// rows, as the signed-in Library lists its places — the iCloud bookmarks, the plays
-/// the player kept (Lampac, soap4.me, Filmix), the downloads (Sasha, 2026-12-14).
+/// rows, as the signed-in Library lists its places — the series followed on the device and
+/// what was left unfinished (Sasha, 2027-01-01), the iCloud bookmarks, the plays the player
+/// kept (Lampac, soap4.me, Filmix), the downloads (Sasha, 2026-12-14).
 private struct GuestLibraryView: View {
   var body: some View {
     List {
+      NavigationLink(value: Route.watchlist) {
+        Label("Library_Subscriptions".localized, systemImage: SidebarPlace.subscriptions.systemImage)
+      }
+#if !os(tvOS)
+      .badge(NewEpisodesCount.shared.known ?? 0)
+#endif
+      NavigationLink(value: Route.unfinished) {
+        Label("Library_Unfinished".localized, systemImage: SidebarPlace.unfinished.systemImage)
+      }
       NavigationLink(value: Route.localBookmarks) {
         Label("Bookmarks".localized, systemImage: "bookmark")
       }

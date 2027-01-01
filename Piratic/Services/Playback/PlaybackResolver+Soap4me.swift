@@ -464,6 +464,7 @@ struct Soap4mePlaybackSource: PlaybackSource {
   let name = "soap4.me"
   let keyPrefix = "soap4me"
   let tier = 2
+  let listsOwnFiles = true
   /// Its id for a series comes with its scores.
   let metadataSources: Set<MetadataSourceID> = [.soap4me]
 

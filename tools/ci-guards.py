@@ -18,6 +18,9 @@ Each one is a mistake that used to cost a full Xcode run (1–2 h) to find:
    Home rail for one short page (`HomeCatalog.shelfPageSize`); «50 everywhere, on every
    launch» is what this turned into before (Sasha, 2026-12-27). The few fixed sizes with a
    reason are listed in PAGE_SIZES.
+6. An English heading, button, menu item, tab or setting name that is not in Title Case
+   («Coming soon» beside «New Episodes», Sasha, 2027-01-01). Only strings the code hands to
+   a heading or a control are looked at, so captions, footers and messages stay out of it.
 
 Run locally: `python3 tools/ci-guards.py` (exit 1 and one line per problem).
 """
@@ -157,6 +160,88 @@ def check_string_catalogs() -> None:
                     problem(catalog, f"{key!r} ({language}) says «тайтл»")
 
 
+# Apple Style Guide, «capitalization»: articles, coordinating conjunctions, «to», «as» and
+# prepositions of four letters or fewer stay small, except as the first or last word or in a
+# phrasal verb (Sign In, Turn On), which is why a capital there is never reported.
+SMALL_WORDS = set("a an the and but or nor for yet so to as at by from in into of off on onto "
+                  "out over per up via vs with".split())
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'’.]*")
+# printf arguments, `${title}`, links and domains are not words; brands keep their own spelling.
+NOT_WORDS = re.compile(r"%(?:\d+\$)?(?:#@\w+@|l*[@dufs]|\.\d+f)|\$\{\w+\}|https?://\S+|\biptv-org\b|\bivi\b")
+# A control's label that is a sentence or a caption on purpose, by catalog key.
+NOT_TITLES = {
+    "Addons.plays", "Addons.tracks",  # what a plugin does, a caption
+    "This request is no longer in the log", "You don't have any downloads yet",  # sentences
+    "Settings_WhereToWatch_Loading",  # what it is doing now
+}
+# Keys that are row titles wherever they are read (the code builds or stores them as strings).
+TITLE_KEYS = re.compile(r"(?:Home_Guest|HomeFeed|Service|Kind|Collections_Ivi|Integration_Provides)_(?!\w*Footer)")
+# `Button("…")`, `TSKRow(title: "…".localized`, `titleKey: "…"`: what the next literal is.
+TITLE_CALL = re.compile(
+    r'(?:\b(?:Button|Toggle|Picker|Menu|Section|Label|LabeledContent|Link|NavigationLink|Tab|CommandMenu'
+    r'|ContentUnavailableView|SettingsSection|navigationTitle|platformNavigationTitle)\(\s*'
+    r'|\b(?:TSKRow|TSKSection|TSKPage|UnavailableView|LibraryPaneEmpty)\((?:title|titleKey):\s*'
+    r'|\btitleKey:\s*)"((?:[^"\\\n]|\\.)*)"')
+
+
+def title_case(text: str) -> str:
+    """The text with every word Title Case wants capitalised; capitals it has are kept."""
+    blank = NOT_WORDS.sub(lambda m: " " * len(m.group(0)), text)
+    words = list(WORD.finditer(blank))
+    out = list(text)
+    for index, match in enumerate(words):
+        word, start = match.group(0), match.start()
+        plain = word.rstrip(".'’")
+        if not plain.isalpha() and not re.fullmatch(r"[a-z]+['’][a-z]+", plain):
+            continue  # soap4.me, 24fps
+        if not plain[0].islower() or plain[1:] != plain[1:].lower():
+            continue  # already capital, or iCloud
+        # Edges of the whole text: in «Films of %@» the last word is the argument.
+        edge = (not text[:start].strip() or index == len(words) - 1 and not NOT_WORDS.search(text, start)
+                or text[:start].rstrip().endswith((":", "·")))
+        if text[:start].endswith(("uilt-", "lug-")):
+            continue  # Apple's two exceptions: Built-in, Plug-in
+        # Both halves of a compound are big: «In-Flight», «Voice-Over».
+        compound = "-" in (text[start - 1:start], text[match.end():match.end() + 1])
+        if plain in SMALL_WORDS and not edge and not compound:
+            continue
+        out[start] = text[start].upper()
+    return "".join(out)
+
+
+def english_values(entry: dict, key: str) -> list[str]:
+    def leaves(node: dict):
+        if "stringUnit" in node:
+            yield node["stringUnit"].get("value") or ""
+        for cases in (node.get("variations") or {}).values():
+            for case in cases.values():
+                yield from leaves(case)
+    english = (entry.get("localizations") or {}).get("en")
+    return list(leaves(english)) if english else [key]
+
+
+def check_title_case() -> None:
+    catalog = ROOT / "Piratic" / "Resources" / "Localizable.xcstrings"
+    try:
+        strings = json.loads(catalog.read_text(encoding="utf-8")).get("strings", {})
+    except ValueError:
+        return  # check_string_catalogs says it
+    titles = {key for key in strings if TITLE_KEYS.match(key)}
+    for folder in ("Piratic", "Packages/Piratic/Sources"):
+        for file in (ROOT / folder).rglob("*.swift"):
+            if "UILab" in file.parts or "Previews" in file.parts:
+                continue
+            titles.update(m.group(1) for m in TITLE_CALL.finditer(file.read_text(encoding="utf-8")))
+    for key in sorted((titles & strings.keys()) - NOT_TITLES):
+        for value in english_values(strings[key], key):
+            # A sentence (or a question) keeps its own case.
+            if re.search(r"[.!?:]$|[.!?] |\n", value.strip()) or value == title_case(value):
+                continue
+            problem(catalog, f"{key!r}: a heading, button or setting name is in Title Case: "
+                             f"{title_case(value)!r}, not {value!r} (a sentence on purpose goes to "
+                             "NOT_TITLES in tools/ci-guards.py)")
+
+
 def max_note_length() -> int:
     match = re.search(r"maxNoteLength\s*=\s*(\d+)", CHANGELOG_SWIFT.read_text(encoding="utf-8"))
     return int(match.group(1)) if match else 100
@@ -274,6 +359,7 @@ def main() -> int:
     check_whats_new()
     check_page_sizes()
     check_page_states()
+    check_title_case()
     for line in problems:
         print(f"::error::{line}" if "GITHUB_ACTIONS" in __import__("os").environ else line)
     print(f"ci-guards: {len(problems)} problem(s)")

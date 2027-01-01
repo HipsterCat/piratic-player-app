@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["У невышедших фильмов и сериалов больше нет кнопки «Скачать», если скачивать ещё нечего"],
+  "en": ["Movies and shows that aren't out yet no longer offer Download when there is nothing to get"]
+}
