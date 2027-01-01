@@ -3,7 +3,7 @@
 //  Piratic
 //
 //  Trailers in the heroes, as the Apple TV app's banners play them (Sasha, 2026-12-02):
-//  where the stream comes from, the Home banner's trailer, the bar's sound and expand
+//  where the stream comes from, the Home banner's trailer, the bar's sound
 //  buttons over it, and — on the Mac — the trailer carrying on in the player window on
 //  the very same `AVPlayer`, whose green button is real full screen.
 //
@@ -399,11 +399,11 @@ final class HomeHeroTrailer: HeroVideoSource {
 }
 
 #if !os(tvOS)
-/// The Home page's bar while its banner plays a trailer: the same pair the title page
-/// shows (`HeroTrailerButtons`). Its own modifier, reading the banner's trailer, so the
+/// The Home page's bar while its banner plays a trailer: the same speaker the title page
+/// shows (`HeroTrailerSoundButton`). Its own modifier, reading the banner's trailer, so the
 /// page never re-runs for it.
 struct HomeHeroTrailerToolbar: ViewModifier {
-  /// iOS: the gear's own placement, so the pair sits to its left and the gear keeps the
+  /// iOS: the gear's own placement, so the speaker sits to its left and the gear keeps the
   /// trailing end.
 #if os(iOS) || os(visionOS)
   static var placement: ToolbarItemPlacement { .topBarTrailing }
@@ -412,25 +412,18 @@ struct HomeHeroTrailerToolbar: ViewModifier {
 #endif
   let source: HomeHeroTrailer?
   let phase: HomeHeroPhase
-  var showsSound: Bool
-#if os(iOS) || os(visionOS)
-  @Environment(\.verticalSizeClass) private var verticalSizeClass
-#endif
 
   func body(content: Content) -> some View {
-#if os(iOS) || os(visionOS)
-    let showsSound = showsSound || verticalSizeClass == .compact
-#endif
-    return content.toolbar {
+    content.toolbar {
       // Gone with the banner, as on the title page: iOS keeps the paused trailer's layer, and
       // `isShowing` with it, until the lazy stack lets the banner go, well after the scroll
       // has passed it (Sasha, 2027-01-01).
       if let source, phase.isUnderBar, source.isShowing || source.isReloading {
 #if os(macOS)
-        HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement,
-                           isOverDarkGlass: phase.isToolbarGlassDark)
+        HeroTrailerSoundButton(trailer: source.model, placement: Self.placement,
+                               isOverDarkGlass: phase.isToolbarGlassDark)
 #else
-        HeroTrailerButtons(trailer: source.model, showsSound: showsSound, placement: Self.placement)
+        HeroTrailerSoundButton(trailer: source.model, placement: Self.placement)
 #endif
       }
     }

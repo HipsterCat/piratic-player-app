@@ -98,9 +98,6 @@ struct MainView: View {
   @Environment(\.appContext) var appContext
   @Environment(\.openURL) private var openURL
   @Environment(\.scenePhase) private var scenePhase
-#if os(iOS) || os(visionOS)
-  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-#endif
 
   private let tab: NavigationTabs
   @State private var catalogStorage: LazyModel<HomeCatalog>
@@ -269,14 +266,14 @@ struct MainView: View {
       .modifier(PageTitle(title: title, windowTitle: windowTitle, isBlank: titleIsBlank, heroPhase: heroPhase,
                           isService: catalog.service != nil))
       // The banner's trailer (`HomeHeroTrailer`): the carousel reads it from the
-      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's sound / expand
-      // pair reads it in its own modifier.
+      // environment (tvOS's UIKit hero too, Sasha 2026-12-17), the bar's speaker
+      // reads it in its own modifier.
       .environment(\.heroVideo, homeTrailer)
       .environment(\.showsWiderPhoneHero, FeatureFlags.phoneHeroWiderPicture)
       .environment(\.railVideo, rowTrailer)
       .environment(\.railVideoIsActive, isFront)
 #if !os(tvOS)
-      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase, showsSound: !isPhoneWidth))
+      .modifier(HomeHeroTrailerToolbar(source: homeTrailer, phase: heroPhase))
 #endif
 #if os(iOS) || os(visionOS)
       .modifier(HeroNavigationChrome(isActive: showsHeroChrome,
@@ -1072,18 +1069,6 @@ struct MainView: View {
           FeatureFlags.homeHeroCarouselEnabled, !catalog.bannerCards.isEmpty else { return nil }
     return catalog.heroTrailer
   }
-
-#if !os(tvOS)
-
-  /// iPhone in portrait: the bar has room for expand alone (as on the title page).
-  private var isPhoneWidth: Bool {
-#if os(iOS) || os(visionOS)
-    horizontalSizeClass == .compact
-#else
-    false
-#endif
-  }
-#endif
 
   /// iOS / iPadOS / macOS: the banner titles as `HomeHeroCarousel`, behind the same
   /// switch as tvOS's hero; nil leaves the banner shelf in its place. Empty features =
