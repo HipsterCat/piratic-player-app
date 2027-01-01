@@ -124,6 +124,17 @@ final class ImageHostFallbackTests: XCTestCase {
     return ArtworkDataLoader(DataLoader(configuration: configuration), direct: { _ in nil })
   }
 
+  func testYouTubesSilenceIsNotHeldAgainstOurImageHost() async throws {
+    ImageHostStub.reset()
+    let loader = makeLoader()
+    for name in ["a", "b", "c"] {
+      _ = try await load(XCTUnwrap(URL(string: "https://i.ytimg.com/vi/\(name)/hqdefault.jpg")), with: loader)
+    }
+    _ = try await load(XCTUnwrap(URL(string: "https://fine.test/img/a.jpg")), with: loader)
+    XCTAssertEqual(ImageHostStub.askedHosts,
+                   ["i.ytimg.com", "worker.test", "i.ytimg.com", "worker.test", "worker.test", "fine.test"])
+  }
+
   func testASilentHostWithOneAddressIsAskedOnceMore() async throws {
     ImageHostStub.reset()
     let data = try await load(XCTUnwrap(URL(string: "https://once.test/a.jpg")), with: makeSingleAddressLoader())
@@ -237,7 +248,7 @@ private final class ImageHostStub: URLProtocol, @unchecked Sendable {
   override func startLoading() {
     guard let url = request.url, let host = url.host else { return }
     Self.lock.withLock { Self.hosts.append(host) }
-    if host == "stalled.test" {
+    if host == "stalled.test" || host == "i.ytimg.com" {
       client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
       return
     }
