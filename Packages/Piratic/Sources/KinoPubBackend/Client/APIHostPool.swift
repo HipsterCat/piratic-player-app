@@ -24,7 +24,8 @@ import Synchronization
 /// The kino.pub API hosts, in the order they are tried, and the one in use now.
 ///
 /// Sticky: the host that last answered stays first for every later request and across
-/// launches, until it fails. Thread safe; one per app.
+/// launches, until it fails or the main one answers again (`primaryToCheck`). Thread safe;
+/// one per app.
 public final class APIHostPool: Sendable {
 
   /// One host. `url` carries the prefix the paths go under (`kino.watch/api`).
@@ -99,6 +100,7 @@ public final class APIHostPool: Sendable {
     var hasAnswered = false
     var outcomes: [String: Outcome] = [:]
     var lastSwitch: (date: Date, from: String, to: String, reason: String)?
+    var primaryCheckedAt: Date?
   }
 
   private let state: Mutex<State>
@@ -253,7 +255,35 @@ public final class APIHostPool: Sendable {
 
   /// Settings: start from this host from now on.
   public func select(_ host: Host) {
-    update(host: host, outcome: nil, makeCurrent: true, reason: "chosen by hand")
+    update(host: host, outcome: nil, makeCurrent: true, reason: Self.chosenByHand)
+  }
+
+  private static let chosenByHand = "chosen by hand"
+
+  // MARK: - Back to the main host
+
+  /// A mirror is a stand-in, not a new home: links are asked at the current host, and the
+  /// stream's master playlist comes from that same host. One bad minute of the main one
+  /// left Sasha's Mac on a mirror for good, and every video waited for it (2027-01-01).
+  static let primaryCheckInterval: TimeInterval = 10 * 60
+  /// It has to answer quickly to be worth going back to.
+  static let primaryCheckTimeout: TimeInterval = 4
+
+  /// The main host when it is time to see whether it answers again; taking it counts as the
+  /// check, so only one runs. Nil on the main host, or on one the viewer chose.
+  func primaryToCheck(now: Date = Date()) -> Host? {
+    state.withLock { state in
+      guard state.index != 0, let lastSwitch = state.lastSwitch, lastSwitch.reason != Self.chosenByHand else { return nil }
+      let since = max(lastSwitch.date, state.primaryCheckedAt ?? .distantPast)
+      guard now.timeIntervalSince(since) >= Self.primaryCheckInterval else { return nil }
+      state.primaryCheckedAt = now
+      return hosts[0]
+    }
+  }
+
+  /// The main host answered the check.
+  func returnToPrimary() {
+    update(host: hosts[0], outcome: .answered(status: 401), makeCurrent: true, reason: "answers again")
   }
 
   private func update(host: Host, outcome: Outcome.Kind?, makeCurrent: Bool, reason: String?,

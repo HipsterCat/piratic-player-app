@@ -203,6 +203,44 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertEqual(pool.current.label, "api.alador.space")
   }
 
+  func testTheMainHostIsCheckedAgainAndTakenBack() async throws {
+    let session = HostRoutingSession()
+    session.replies["api.service-kp.com"] = .status(503)
+    let (client, pool) = makeClient(session)
+    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    XCTAssertEqual(pool.current.label, "api.srvkp.com")
+    XCTAssertNil(pool.primaryToCheck())
+    let later = Date().addingTimeInterval(APIHostPool.primaryCheckInterval + 1)
+    XCTAssertEqual(pool.primaryToCheck(now: later)?.label, "api.service-kp.com")
+    XCTAssertNil(pool.primaryToCheck(now: later), "one check at a time")
+    pool.returnToPrimary()
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+    XCTAssertNil(pool.primaryToCheck(now: .distantFuture))
+  }
+
+  func testAnOldMirrorIsLeftInTheBackground() async throws {
+    // As left by an earlier launch: on a mirror since yesterday.
+    let defaults = UserDefaults(suiteName: suite)!
+    defaults.set("https://api.boramoraboom.ru", forKey: "KinoPubAPIHost")
+    defaults.set(["date": Date().addingTimeInterval(-86_400), "from": "api.service-kp.com",
+                  "to": "api.boramoraboom.ru", "reason": "timed out"], forKey: "KinoPubAPIHost.lastSwitch")
+    let session = HostRoutingSession()
+    session.replies["api.service-kp.com"] = .status(401)
+    let (client, pool) = makeClient(session)
+    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    for _ in 0..<100 where pool.current.label != "api.service-kp.com" {
+      try await Task.sleep(nanoseconds: 20_000_000)
+    }
+    XCTAssertEqual(session.asked.map { $0.host! }, ["api.boramoraboom.ru", "api.service-kp.com"])
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+  }
+
+  func testAHostChosenByHandStays() {
+    let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
+    pool.select(pool.hosts[3])
+    XCTAssertNil(pool.primaryToCheck(now: .distantFuture))
+  }
+
   func testAWriteMovesOnWhenTheHostWasNeverReached() async throws {
     let session = HostRoutingSession()
     session.replies["api.service-kp.com"] = .error(.cannotFindHost)

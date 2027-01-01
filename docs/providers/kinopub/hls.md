@@ -26,6 +26,24 @@ community fork (checked 2026-09-29) — hard-code `hls4`. What AVFoundation sees
 - `hls` / `hls2` carry the **first** row's audio (`index` 1) and no subtitle renditions, even on a
   title with 13 dubs and 5 subtitle tracks.
 
+## Who serves the master, and what a start waits for (2027-01-01)
+
+The `hls4` / `hls2` master comes from a Кинопаб API host, not from the CDN. On Sasha's Mac the app
+had moved to the mirror `api.boramoraboom.ru` after one bad minute of the main host and stayed: no
+Кинопаб start in that day's log reached a picture, link 1 waited 8–25 s on that host each time.
+
+- `StreamMasterStore` asks for the master with the links, before the press, and keeps it 30 min.
+  After 2 s of silence the same path is asked at the next API host too; the first playlist wins.
+  A 403 or 410 is final (it is about the link). Hosts under a prefix (`kino.watch/api`) answer 404
+  on `/manifest/` and are left out.
+- `APIHostPool` checks the main host every 10 min while a mirror stands in (no token, 4 s) and
+  goes back to it. A host picked in Settings stays.
+- The next episode's links and master are asked five minutes before the end of this one.
+- Log: `play timing: master after … from <host>`, and `total=` on the `playing` line is the whole
+  wait, every link included.
+
+Not checked with a live link: that a link signed for one host's `/manifest/` path opens at another.
+
 ## What the master carries
 
 ```

@@ -585,15 +585,27 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     do {
       var fetch = URLRequest(url: remote)
       if let userAgent { fetch.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
-      let (data, response) = try await session.data(for: fetch)
-      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-        Logger.app.error("HLS master answered HTTP \(http.statusCode)")
-        // A refusal is told apart from a broken host: the player asks for fresh links then.
-        throw URLError([403, 410].contains(http.statusCode) ? .noPermissionsToReadFile : .badServerResponse)
-      }
+      let data: Data
       // Lampac's links answer with a redirect: what the playlist names is relative to where
       // it came from.
-      let base = response.url ?? remote
+      let base: URL
+      if StreamMasterStore.isMaster(remote), AppContext.apiHosts.hosts.contains(where: { $0.url.host == remote.host }) {
+        // Кинопаб's own: mostly here before the press, and asked at its other addresses when
+        // this one is silent.
+        let asked = Date()
+        let master = try await MediaLinksResolver.masters.master(at: remote)
+        (data, base) = (master.data, master.base)
+        let waited = String(format: "%.2f", Date().timeIntervalSince(asked))
+        Logger.app.notice("play timing: master after \(waited, privacy: .public)s from \(base.host ?? "-", privacy: .public)")
+      } else {
+        let (body, response) = try await session.data(for: fetch)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+          Logger.app.error("HLS master answered HTTP \(http.statusCode)")
+          // A refusal is told apart from a broken host: the player asks for fresh links then.
+          throw URLError([403, 410].contains(http.statusCode) ? .noPermissionsToReadFile : .badServerResponse)
+        }
+        (data, base) = (body, response.url ?? remote)
+      }
       var body = relabeledIfPossible(data, base: base)
       // A source may give one quality's playlist and no master (Lampac): it gets a master of
       // its own, because subtitles can only be listed in one.

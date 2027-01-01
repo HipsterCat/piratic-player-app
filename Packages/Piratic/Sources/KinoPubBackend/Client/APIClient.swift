@@ -127,6 +127,7 @@ public final class APIClient: Sendable {
           return (data, response)
         }
         hosts.recordAnswer(from: host, status: status, for: requestData)
+        if let primary = hosts.primaryToCheck() { checkPrimary(primary, in: hosts) }
         return (data, response)
       } catch {
         let underlying = Self.transportError(error)
@@ -145,6 +146,20 @@ public final class APIClient: Sendable {
     }
     // Unreachable: the last host either returns or throws.
     throw APIClientError.urlError
+  }
+
+  /// Nobody waits for it: a light request without the token, which the API itself answers
+  /// with its JSON 401.
+  private func checkPrimary(_ primary: APIHostPool.Host, in hosts: APIHostPool) {
+    var request = URLRequest(url: primary.url.appendingPathComponent("v1/types"))
+    request.timeoutInterval = APIHostPool.primaryCheckTimeout
+    let session = session
+    Task.detached(priority: .utility) { [request] in
+      guard let (data, response) = try? await session.data(for: request),
+            (response as? HTTPURLResponse)?.statusCode == 401,
+            !APIHostPool.isHostPageBody(data) else { return }
+      hosts.returnToPrimary()
+    }
   }
 
   private func sendOnce(_ requestData: Endpoint, host: URL?,
