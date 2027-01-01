@@ -305,6 +305,8 @@ public struct MediaScoreItem: Identifiable, Hashable, Sendable {
 
   public var id: String { source.rawValue }
   public var hasKnownScore: Bool { score != nil }
+  /// «/5» after a printed score that is out of neither ten nor a hundred.
+  public var scale: String? { score == nil || displayScore.isEmpty ? nil : source.unusualScale }
 
   /// Five voters or fewer is a handful, not an audience. TMDB and kino.pub at that
   /// size keep the number and draw it in secondary ink. A source that has voters but
