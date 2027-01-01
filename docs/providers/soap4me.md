@@ -76,6 +76,7 @@ pages answer 404 until signed in, so the link is for subscribers.
   dropped. In the app an episode kino.pub lacks but soap4.me has files for shows Play and plays
   from soap4.me (rail card and its menu).
 - Films: GET /movies/ signed in (4K plan) → D1 `soap4me_movie` daily, «Где смотреть» for films.
+- A film's own facts (the line above Play, its card): soap4.me names none, so `probeSoap4meFilm` reads the file, usually an HLS master: largest picture, `TYPE=AUDIO` and `TYPE=SUBTITLES` tracks. What it read is logged as `soap4me film: …`.
 
 ## Subscription sync and notifications
 
