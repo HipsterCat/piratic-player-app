@@ -508,6 +508,16 @@
 		4EAB5FCC0D8410BB35C5739C /* NewEpisodeCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */; };
 		69713E110A84AB0953F0C3B5 /* PiraticNotificationContent.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */; platformFilters = (ios, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6E2891E143093E44C1DC2043 /* PiraticUI in Frameworks */ = {isa = PBXBuildFile; productRef = 06CA4BFAC9FE8C7D64E55409 /* PiraticUI */; };
+		B1D6E7000000000000000011 /* WidgetFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000001 /* WidgetFeed.swift */; };
+		B1D6E7000000000000000012 /* PiraticWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000002 /* PiraticWidgets.swift */; };
+		B1D6E7000000000000000013 /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000003 /* WidgetViews.swift */; };
+		B1D6E7000000000000000014 /* WidgetPictures.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000004 /* WidgetPictures.swift */; };
+		B1D6E7000000000000000015 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000005 /* Localizable.xcstrings */; };
+		B1D6E7000000000000000020 /* WidgetFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000001 /* WidgetFeed.swift */; };
+		B1D6E7000000000000000021 /* WidgetPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000008 /* WidgetPublisher.swift */; };
+		B1D6E7000000000000000022 /* WidgetFeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1D6E7000000000000000009 /* WidgetFeedTests.swift */; };
+		B1D6E7000000000000000023 /* PiraticWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B1D6E700000000000000000A /* PiraticWidgets.appex */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		B1D6E7000000000000000024 /* PiraticMedia in Frameworks */ = {isa = PBXBuildFile; productRef = B1D6E7000000000000000030 /* PiraticMedia */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -539,6 +549,13 @@
 			remoteGlobalIDString = CC716148B0C8CA81167C89FF;
 			remoteInfo = PiraticNotificationContent;
 		};
+		B1D6E7000000000000000041 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = CC88E1D92A6586E600E9387F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1D6E7000000000000000040;
+			remoteInfo = PiraticWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -550,6 +567,7 @@
 			files = (
 				C95EE660D9D3C8BF24A23EC0 /* PiraticTopShelf.appex in Embed Foundation Extensions */,
 				69713E110A84AB0953F0C3B5 /* PiraticNotificationContent.appex in Embed Foundation Extensions */,
+				B1D6E7000000000000000023 /* PiraticWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1044,6 +1062,16 @@
 		11C00593C7DE71815FD8ED15 /* NewEpisodeCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewEpisodeCard.swift; sourceTree = "<group>"; };
 		1CB400C1BFA6EB8AC3F8E85E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PiraticNotificationContent.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1D6E7000000000000000001 /* WidgetFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetFeed.swift; sourceTree = "<group>"; };
+		B1D6E7000000000000000002 /* PiraticWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PiraticWidgets.swift; sourceTree = "<group>"; };
+		B1D6E7000000000000000003 /* WidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetViews.swift; sourceTree = "<group>"; };
+		B1D6E7000000000000000004 /* WidgetPictures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPictures.swift; sourceTree = "<group>"; };
+		B1D6E7000000000000000005 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		B1D6E7000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B1D6E7000000000000000007 /* PiraticWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PiraticWidgets.entitlements; sourceTree = "<group>"; };
+		B1D6E7000000000000000008 /* WidgetPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPublisher.swift; sourceTree = "<group>"; };
+		B1D6E7000000000000000009 /* WidgetFeedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetFeedTests.swift; sourceTree = "<group>"; };
+		B1D6E700000000000000000A /* PiraticWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PiraticWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -1101,6 +1129,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				6E2891E143093E44C1DC2043 /* PiraticUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1D6E7000000000000000042 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1D6E7000000000000000024 /* PiraticMedia in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1353,6 +1389,7 @@
 				C1779F7B30BD494E89965A8F /* Cache */,
 				C02B34E5C2EB78A8D66797FF /* Bookmarks */,
 				CC1EF7859B3D605F2D250959 /* TopShelf */,
+				B1D6E7000000000000000044 /* Widgets */,
 				679A1794F23960350F013EB2 /* SystemIntegration */,
 			);
 			path = Services;
@@ -1628,6 +1665,7 @@
 				1F0B22D4E6F8CAB3D5F70802 /* TopicFollowStoreTests.swift */,
 				1F0B22D4E6F8CAB3D5F70702 /* CatalogHubTests.swift */,
 				C9962BA5B8147899464EF977 /* TopShelfLinkTests.swift */,
+				B1D6E7000000000000000009 /* WidgetFeedTests.swift */,
 				C504A5AC6FA5B54AB3EF0D07 /* SectionStateTests.swift */,
 				C339F122EC3FBED58AF75778 /* PlaybackEpisodesTests.swift */,
 				CDBC3C3939D41581BF0E89E7 /* AuthFlowAndKeychainSyncTests.swift */,
@@ -1893,6 +1931,7 @@
 				CC71E7022A6DD119004AFB3F /* Frameworks */,
 				B91D549B23422335CC0FCA15 /* PiraticTopShelf */,
 				312B91D732F034B736A3F2B3 /* PiraticNotificationContent */,
+				B1D6E7000000000000000043 /* PiraticWidgets */,
 			);
 			sourceTree = "<group>";
 		};
@@ -1904,6 +1943,7 @@
 				A1B2C3D422B5A0E000000012 /* PiraticUITests.xctest */,
 				D925999F3081192200A0E7D5 /* PiraticTopShelf.appex */,
 				D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */,
+				B1D6E700000000000000000A /* PiraticWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -2184,6 +2224,28 @@
 			path = PiraticNotificationContent;
 			sourceTree = "<group>";
 		};
+		B1D6E7000000000000000043 /* PiraticWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				B1D6E7000000000000000001 /* WidgetFeed.swift */,
+				B1D6E7000000000000000002 /* PiraticWidgets.swift */,
+				B1D6E7000000000000000003 /* WidgetViews.swift */,
+				B1D6E7000000000000000004 /* WidgetPictures.swift */,
+				B1D6E7000000000000000005 /* Localizable.xcstrings */,
+				B1D6E7000000000000000006 /* Info.plist */,
+				B1D6E7000000000000000007 /* PiraticWidgets.entitlements */,
+			);
+			path = PiraticWidgets;
+			sourceTree = "<group>";
+		};
+		B1D6E7000000000000000044 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				B1D6E7000000000000000008 /* WidgetPublisher.swift */,
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -2237,6 +2299,7 @@
 			dependencies = (
 				F0D75D16C324C18722FD43E1 /* PBXTargetDependency */,
 				C3826BD94958DD784D332E79 /* PBXTargetDependency */,
+				B1D6E7000000000000000048 /* PBXTargetDependency */,
 			);
 			name = Piratic;
 			packageProductDependencies = (
@@ -2303,6 +2366,26 @@
 			productReference = D15C2F9081B0499BD5B64831 /* PiraticNotificationContent.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		B1D6E7000000000000000040 /* PiraticWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B1D6E7000000000000000045 /* Build configuration list for PBXNativeTarget "PiraticWidgets" */;
+			buildPhases = (
+				B1D6E7000000000000000046 /* Sources */,
+				B1D6E7000000000000000042 /* Frameworks */,
+				B1D6E7000000000000000047 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PiraticWidgets;
+			packageProductDependencies = (
+				B1D6E7000000000000000030 /* PiraticMedia */,
+			);
+			productName = PiraticWidgets;
+			productReference = B1D6E700000000000000000A /* PiraticWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -2346,6 +2429,7 @@
 				A1B2C3D422B5A0E000000011 /* PiraticUITests */,
 				D925999E3081192200A0E7D5 /* PiraticTopShelf */,
 				CC716148B0C8CA81167C89FF /* PiraticNotificationContent */,
+				B1D6E7000000000000000040 /* PiraticWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -2389,6 +2473,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1D6E7000000000000000047 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1D6E7000000000000000015 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -2475,6 +2567,7 @@
 				1F0B22D4E6F8CAB3D5F70801 /* TopicFollowStoreTests.swift in Sources */,
 				1F0B22D4E6F8CAB3D5F70701 /* CatalogHubTests.swift in Sources */,
 				D8EE8F9A873C4EA91EAB5369 /* TopShelfLinkTests.swift in Sources */,
+				B1D6E7000000000000000022 /* WidgetFeedTests.swift in Sources */,
 				C4774421BCEC8F2C38172362 /* SectionStateTests.swift in Sources */,
 				B8165D20F188300709C47C03 /* PlaybackEpisodesTests.swift in Sources */,
 				AD91E960BBD10112F7CAE9D8 /* AuthFlowAndKeychainSyncTests.swift in Sources */,
@@ -2669,6 +2762,8 @@
 				1223DF8D2693A8D42A947ADF /* KinoPubKeptLibrary.swift in Sources */,
 				ED143BE0D46F469A81615F40 /* BookmarkFoldersStore.swift in Sources */,
 				E173B35CEC929903DBF2E4BA /* TopShelfPublisher.swift in Sources */,
+				B1D6E7000000000000000020 /* WidgetFeed.swift in Sources */,
+				B1D6E7000000000000000021 /* WidgetPublisher.swift in Sources */,
 				CC544FBE28BA885C81719C54 /* TopShelfRouter.swift in Sources */,
 				4E95A7F0CA1E3EE12A18BFA3 /* TitleSpotlightIndex.swift in Sources */,
 				99F49AEEF41B8AF8B1F882EC /* TitleIntents.swift in Sources */,
@@ -2901,6 +2996,17 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B1D6E7000000000000000046 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B1D6E7000000000000000011 /* WidgetFeed.swift in Sources */,
+				B1D6E7000000000000000012 /* PiraticWidgets.swift in Sources */,
+				B1D6E7000000000000000013 /* WidgetViews.swift in Sources */,
+				B1D6E7000000000000000014 /* WidgetPictures.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -2929,6 +3035,15 @@
 			);
 			target = CC716148B0C8CA81167C89FF /* PiraticNotificationContent */;
 			targetProxy = 617D14EF02B03526E2A3EB3C /* PBXContainerItemProxy */;
+		};
+		B1D6E7000000000000000048 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilters = (
+				ios,
+				macos,
+			);
+			target = B1D6E7000000000000000040 /* PiraticWidgets */;
+			targetProxy = B1D6E7000000000000000041 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -3398,6 +3513,80 @@
 			};
 			name = Release;
 		};
+		B1D6E7000000000000000049 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PiraticWidgets/PiraticWidgets.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PiraticWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Piratic;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soda.kinopub.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		B1D6E700000000000000004A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = PiraticWidgets/PiraticWidgets.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PiraticWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Piratic;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.soda.kinopub.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -3451,6 +3640,15 @@
 			buildConfigurations = (
 				FBC2DDF0010A8319408938B2 /* Debug */,
 				D9D6E7E19D0947ED02D5F771 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B1D6E7000000000000000045 /* Build configuration list for PBXNativeTarget "PiraticWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B1D6E7000000000000000049 /* Debug */,
+				B1D6E700000000000000004A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -3566,6 +3764,10 @@
 		06CA4BFAC9FE8C7D64E55409 /* PiraticUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PiraticUI;
+		};
+		B1D6E7000000000000000030 /* PiraticMedia */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = PiraticMedia;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

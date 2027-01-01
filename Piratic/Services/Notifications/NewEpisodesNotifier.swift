@@ -832,6 +832,10 @@ enum NewEpisodesBackgroundRefresh {
     _ = try? await WatchingListCache.shared.automaticCheck(
       .serials(subscribed: true), using: AppContext.shared.contentService)
     await NewEpisodesNotifier.shared.finishAnnouncing()
+#if os(iOS) || os(macOS)
+    // The system may suspend the app right after: not in a second.
+    WidgetPublisher.update()
+#endif
   }
 
 #if os(iOS) || os(visionOS)

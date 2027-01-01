@@ -116,6 +116,7 @@ jobs:
               - 'PiraticTests/**'
               - 'PiraticUITests/**'
               - 'PiraticTopShelf/**'
+              - 'PiraticWidgets/**'
               - 'Packages/**'
               - 'Piratic.xcodeproj/**'
               - '.github/workflows/ci.yml'

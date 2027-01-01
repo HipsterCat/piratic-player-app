@@ -273,6 +273,9 @@ struct TabsNavigationView: View {
         if phase == .background {
           NewEpisodesBackgroundRefresh.schedule()
           AppAbsence.left()
+#if os(iOS) || os(macOS)
+          WidgetPublisher.update()
+#endif
         }
         if phase == .active {
           Task {
