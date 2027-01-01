@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Загрузка из очереди больше не начинается сама, когда приложение закрыто"],
+  "en": ["A queued download no longer starts by itself once the app is closed"]
+}
