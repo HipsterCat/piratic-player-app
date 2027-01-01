@@ -55,6 +55,21 @@ final class SeasonRailPagingTests: XCTestCase {
     XCTAssertNil(SeasonsRailView.standingIndex(midXs: mids, reading: reading, landing: nil))
   }
 
+  /// 100 pt cards, 10 apart, 60 pt of the rail under the sidebar: the card under it is in
+  /// view and still not the first one on the page.
+  func testLeadingCardIsTheFirstPastTheMargin() {
+    let cells = (0..<10).map { CGFloat($0) * 110...CGFloat($0) * 110 + 100 }
+    var reading = RailScrollReading(visibleLeadingX: 220, contentWidth: 1090, isPinnedAtEnd: false)
+    reading.visibleX = 160...500
+    XCTAssertEqual(reading.visibleCells(cells), [1, 2, 3, 4], "half of 110–210 is in view")
+    XCTAssertEqual(reading.leadingCell(cells), 2)
+    reading.visibleX = 165...485
+    XCTAssertEqual(reading.visibleCells(cells), [2, 3], "45 pt each side are not half")
+    reading.visibleLeadingX = 5000
+    XCTAssertEqual(reading.leadingCell(cells), 2, "none past the margin: the first in view")
+    XCTAssertNil(reading.leadingCell([]))
+  }
+
   /// The rail acts once when episodes arrive at its end, on the card it stood on before, and
   /// not on the lazy row's own passes: before the insets, away from the end, scrolled by hand.
   func testRailActsOnlyWhenItGrowsAtItsEnd() {

@@ -123,6 +123,9 @@ final class RailVisibility {
 struct RailScrollEvent: Equatable {
   var hasFinalInsets: Bool
   var growths: Int
+  /// The first card on the page once someone scrolls the rail; nil while it stands where a
+  /// jump put it.
+  var leading: String?
 }
 
 /// The episode rail's scroll geometry, in the terms the rail asks about.
@@ -134,6 +137,8 @@ struct RailScrollReading: Equatable {
   /// The rail cannot scroll further toward its end. A jump to a card near the end of what
   /// is built stops here, short of putting that card on the page margin.
   var isPinnedAtEnd: Bool
+  /// What the rail shows of its content, the parts under the content margins included.
+  var visibleX: ClosedRange<CGFloat> = 0...0
 
   init(visibleLeadingX: CGFloat, contentWidth: CGFloat, isPinnedAtEnd: Bool) {
     self.visibleLeadingX = visibleLeadingX
@@ -150,6 +155,27 @@ struct RailScrollReading: Equatable {
     let maxOffset = geometry.contentSize.width - geometry.containerSize.width
       - geometry.contentInsets.leading
     isPinnedAtEnd = geometry.contentOffset.x >= maxOffset - 1
+    let visible = geometry.visibleRect
+    visibleX = visible.minX...max(visible.minX, visible.maxX)
+  }
+
+  /// The cells at least half in view. Worked out from the cells' known places instead of
+  /// `onScrollTargetVisibilityChange`, whose list changes with every pass of the lazy row's
+  /// first layout («ScrollTargetVisibilityChange tried to update multiple times per frame»).
+  func visibleCells(_ cells: [ClosedRange<CGFloat>]) -> [Int] {
+    cells.indices.filter { index in
+      let cell = cells[index]
+      let shown = min(cell.upperBound, visibleX.upperBound) - max(cell.lowerBound, visibleX.lowerBound)
+      return shown > 0 && shown >= (cell.upperBound - cell.lowerBound) / 2
+    }
+  }
+
+  /// The first of them on the page. The leading content margin runs under the glass sidebar
+  /// on the Mac: a card there is in view, but it is not the first card on the page. S1's last
+  /// episode under the sidebar flipped the strip to «1 сезон» (Sasha, 2026-12-02).
+  func leadingCell(_ cells: [ClosedRange<CGFloat>]) -> Int? {
+    let visible = visibleCells(cells)
+    return visible.first { pastLeadingMargin((cells[$0].lowerBound + cells[$0].upperBound) / 2) } ?? visible.first
   }
 
   /// Of the cards SwiftUI reports visible, those that show at least half of themselves
@@ -3182,9 +3208,11 @@ struct SeasonsRailView: View {
       railVisibility.note(RailScrollReading(geometry), hasFinalInsets: ready) {
         standingAnchor(in: cells, reading: $0)
       }
-      return RailScrollEvent(hasFinalInsets: ready, growths: railVisibility.growths)
+      return RailScrollEvent(hasFinalInsets: ready, growths: railVisibility.growths,
+                             leading: leadingByHand(in: cells))
     } action: { old, new in
       if new.hasFinalInsets { applyPendingLanding() }
+      if let leading = new.leading, leading != old.leading { adoptLeading(leading, in: entries) }
       // A jump to an episode near the end of what was built stopped at the rail's end:
       // the opening S2E5 with only S2E1–E6 there yet, the strip on «1 сезон» and the
       // season dimmed (Sasha, 2026-12-02). Once the TMDB schedule adds the episodes after
@@ -3207,65 +3235,66 @@ struct SeasonsRailView: View {
     .onScrollPhaseChange { _, phase in
       // Scrolled by hand (a swipe, the paging arrows): the visibility picks the season
       // from here on. A pill's own animated scroll keeps its landing.
-      guard phase != .idle, !isScrollingFromTab else { return }
+      guard phase != .idle, !isScrollingFromTab else {
+        // The last reading may have come before the phase did.
+        if phase == .idle, let leading = leadingByHand(in: cells) { adoptLeading(leading, in: entries) }
+        return
+      }
       railVisibility.landing = nil
       // A finger resting on the rail (`.tracking`) has not moved it; a swipe, its glide
       // and the paging arrows' animated scroll have. The opening placement runs with
       // animations off and a pill's jump is excluded above.
       if phase != .tracking { markRailMovedByUser() }
     }
-    .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
-      // A season card stands for its season's first entry.
-      let visible = ids.compactMap { anchor -> (anchor: String, index: Int, entry: RailEntry)? in
-        guard let index = cells.firstIndex(where: { $0.anchor == anchor }) else { return nil }
-        let entry: RailEntry?
-        switch cells[index] {
-        case .entry(let own): entry = own
-        case .season(let info): entry = entries.first { $0.season?.id == info.seasonID }
-        }
-        return entry.map { (anchor, index, $0) }
-      }
-      // The leading content margin runs under the glass sidebar on the Mac. A card there
-      // is "visible" to SwiftUI, but it is not the first card on the page: S1's last
-      // episode under the sidebar flipped the strip to «1 сезон» (Sasha, 2026-12-02).
-      let onPage: [(anchor: String, index: Int, entry: RailEntry)]
-      if let scroll = railVisibility.scroll {
-        let mids = Self.cellMidXs(cells, cardWidth: cardWidth,
-                                  seasonCardWidth: seasonCardWidth, spacing: metrics.gutter)
-        let past = visible.filter { scroll.pastLeadingMargin(mids[$0.index]) }
-        onPage = past.isEmpty ? visible : past
-      } else {
-        onPage = visible
-      }
-      guard let leading = onPage.min(by: { $0.index < $1.index }) else { return }
-      // A pill's scroll in flight passes seasons that are not the destination.
-      // Recording those would make the next hop look like a short one. The set
-      // updates once the destination is what is actually leading.
-      let showsDestination = !isScrollingFromTab || leading.entry.tabID == selectedTabID
-      if showsDestination {
-        railVisibility.anchors = Set(visible.map(\.anchor))
-      }
-      // Hydrating a passed season would build every season between here and the
-      // target, and adopting its tab would step the selection. `selectTab` already
-      // wrote the target into the memory.
-      guard !isScrollingFromTab else { return }
-      // Where a jump put the rail and nobody has scrolled it since: that card is the
-      // leading one, even when the rail ran out of room before it reached the margin.
-      guard railVisibility.landing == nil else { return }
-      let entry = leading.entry
-      // Observable writes notify even when the value is the same.
-      if rail.leadingEntryID != entry.id { rail.leadingEntryID = entry.id }
-      if rail.leadingAnchor != leading.anchor { rail.leadingAnchor = leading.anchor }
-      if let season = entry.season {
-        hydrate(around: season.id)
-      }
-      guard entry.tabID != selectedTabID else { return }
-      selectedTabID = entry.tabID
-    }
     .id(rowGeneration)
     .onChange(of: cells.first?.anchor) { old, new in
       rebuildRowIfSeasonCardsCameFirst(old: old, new: new)
     }
+  }
+
+  /// The first card on the page, when it is for the viewer's scrolling to say. Not during a
+  /// pill's jump: hydrating a passed season would build every season between here and the
+  /// target, and adopting its tab would step the selection. And not where a jump put the
+  /// rail and nobody has scrolled it since: the card it went to is the leading one, even
+  /// when the rail ran out of room before it reached the margin.
+  private func leadingByHand(in cells: [RailCell]) -> String? {
+    guard railVisibility.hasFinalInsets, pendingLanding == nil, !isScrollingFromTab,
+          railVisibility.landing == nil, let scroll = railVisibility.scroll else { return nil }
+    return scroll.leadingCell(cellSpans(cells)).map { cells[$0].anchor }
+  }
+
+  private func adoptLeading(_ anchor: String, in entries: [RailEntry]) {
+    guard let entry = Self.entry(at: anchor, in: entries) else { return }
+    // Observable writes notify even when the value is the same.
+    if rail.leadingEntryID != entry.id { rail.leadingEntryID = entry.id }
+    if rail.leadingAnchor != anchor { rail.leadingAnchor = anchor }
+    if let season = entry.season {
+      hydrate(around: season.id)
+    }
+    guard entry.tabID != selectedTabID else { return }
+    selectedTabID = entry.tabID
+  }
+
+  /// A season card stands for its season's first entry.
+  private static func entry(at anchor: String, in entries: [RailEntry]) -> RailEntry? {
+    entries.first { $0.season.map { seasonAnchor($0.id) } == anchor || episodeAnchor($0.id) == anchor }
+  }
+
+  /// What is in view as a pill is pressed. Another pill's jump still in flight passes seasons
+  /// that are not where it goes: recording those would make the next hop look like a short
+  /// one, so they count only once its own season is in front.
+  private func noteVisibleAnchors() {
+    guard let scroll = railVisibility.scroll else { return }
+    let shown = entries
+    let cells = railCells(shown)
+    let spans = cellSpans(cells)
+    guard let leading = scroll.leadingCell(spans) else { return }
+    if isScrollingFromTab, Self.entry(at: cells[leading].anchor, in: shown)?.tabID != selectedTabID { return }
+    railVisibility.anchors = Set(scroll.visibleCells(spans).map { cells[$0].anchor })
+  }
+
+  private func cellSpans(_ cells: [RailCell]) -> [ClosedRange<CGFloat>] {
+    Self.cellSpans(cells, cardWidth: cardWidth, seasonCardWidth: seasonCardWidth, spacing: metrics.gutter)
   }
 
   /// The card at the margin becomes the one the rail holds, here and when the page is drawn
@@ -3278,8 +3307,7 @@ struct SeasonsRailView: View {
   private func standingAnchor(in cells: [RailCell], reading: RailScrollReading) -> String? {
     guard railVisibility.hasFinalInsets, pendingLanding == nil, !isScrollingFromTab,
           reading.isPinnedAtEnd, let landing = railVisibility.landing else { return nil }
-    let mids = Self.cellMidXs(cells, cardWidth: cardWidth,
-                              seasonCardWidth: seasonCardWidth, spacing: metrics.gutter)
+    let mids = cellSpans(cells).map { ($0.lowerBound + $0.upperBound) / 2 }
     guard let index = Self.standingIndex(midXs: mids, reading: reading,
                                          landing: cells.firstIndex { $0.anchor == landing }),
           case .entry(let entry) = cells[index], entry.isPlayable, entry.tabID == selectedTabID
@@ -3803,6 +3831,9 @@ struct SeasonsRailView: View {
   private func selectTab(_ tabID: Int, entryEpisodeID: Int? = nil, proxy: ScrollViewProxy, animated: Bool) {
     guard tabs.contains(where: { $0.id == tabID }) else { return }
     let previousTabID = selectedTabID
+#if !os(tvOS)
+    noteVisibleAnchors()
+#endif
     // Hydrate first so the destination season has cards (or stable-id placeholders) to
     // scroll to — a far tab used to land on an empty rail when only one season was built.
     // Radius 1 only: the seasons in between stay placeholders until the jump has settled.
@@ -3881,10 +3912,10 @@ struct SeasonsRailView: View {
   }
 
 #if !os(tvOS)
-  /// Each rail cell's middle along the row, in content coordinates. Every cell has a fixed
+  /// Each rail cell's place along the row, in content coordinates. Every cell has a fixed
   /// width (an episode card's, or a season card's), so this is exact without measuring.
-  private static func cellMidXs(_ cells: [RailCell], cardWidth: CGFloat, seasonCardWidth: CGFloat,
-                        spacing: CGFloat) -> [CGFloat] {
+  private static func cellSpans(_ cells: [RailCell], cardWidth: CGFloat, seasonCardWidth: CGFloat,
+                                spacing: CGFloat) -> [ClosedRange<CGFloat>] {
     var x: CGFloat = 0
     return cells.map { cell in
       let width: CGFloat
@@ -3893,7 +3924,7 @@ struct SeasonsRailView: View {
       case .entry: width = cardWidth
       }
       defer { x += width + spacing }
-      return x + width / 2
+      return x...(x + max(0, width))
     }
   }
 
