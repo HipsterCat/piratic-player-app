@@ -855,6 +855,8 @@ public final class CatalogTitlesClient: Sendable {
   public struct SearchPage: Sendable {
     public let titles: [ListTitle]
     public let people: [SearchPerson]
+    /// Titles of Кинопаб that TMDB does not have, which a pasted link or a number named.
+    public let catalog: [CatalogTitle]
     public let totalPages: Int
     /// How many the worker says the query found, people included. A service's own search
     /// counts only the page it answers with.
@@ -882,6 +884,7 @@ public final class CatalogTitlesClient: Sendable {
     let body = try? JSONDecoder().decode(SearchBody.self, from: data)
     return SearchPage(titles: titles.map(Self.latinOrOriginal),
                       people: Self.people(body?.results ?? []),
+                      catalog: Self.searchCatalog(data),
                       totalPages: body?.total_pages ?? 1,
                       totalResults: body?.total_results)
   }
@@ -909,6 +912,11 @@ public final class CatalogTitlesClient: Sendable {
     guard needsEnglishName(title), let original = title.originalTitle, !original.isEmpty else { return title }
     let probe = title.renamed(original)
     return needsEnglishName(probe) ? title : probe
+  }
+
+  static func searchCatalog(_ data: Data) -> [CatalogTitle] {
+    struct Body: Decodable { let catalog: [CatalogTitle]? }
+    return ((try? JSONDecoder().decode(Body.self, from: data))?.catalog ?? []).filter { !$0.kinopubIDs.isEmpty }
   }
 
   static func people(_ results: [SearchBody.Result]) -> [SearchPerson] {

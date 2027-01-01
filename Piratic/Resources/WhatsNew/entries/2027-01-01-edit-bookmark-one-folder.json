@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "platforms": ["iphone", "ipad", "mac"],
+  "ru": ["Если папка закладок одна, в окне «Изменить закладку» сразу есть кнопка «Новая папка»"],
+  "en": ["With a single bookmark folder, Edit Bookmark offers New Folder right away"]
+}
