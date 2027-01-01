@@ -22,7 +22,14 @@ final class UserActionsServiceImpl: UserActionsService, Sendable {
 
   @discardableResult
   func toggleWatching(id: Int, video: Int?, season: Int?) async throws -> Int? {
-    let request = ToggleWatchingRequest(id: id, video: video, season: season)
+    try await sendToggle(ToggleWatchingRequest(id: id, video: video, season: season), id: id)
+  }
+
+  func sendWatchedStatus(_ status: Int, id: Int, video: Int?, season: Int?) async throws -> Int? {
+    try await sendToggle(ToggleWatchingRequest(id: id, video: video, season: season, status: status), id: id)
+  }
+
+  private func sendToggle(_ request: ToggleWatchingRequest, id: Int) async throws -> Int? {
     let response = try await apiClient.performRequest(with: request,
                                                       decodingType: ToggleWatchingResponse.self)
     await SharedContentRequests.shared.forget(id)
