@@ -27,6 +27,22 @@
     " %@" : {
 
     },
+    "Hero.waiting" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ждут"
+          }
+        }
+      }
+    },
     " %@" : {
 
     },
