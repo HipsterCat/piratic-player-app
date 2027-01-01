@@ -793,7 +793,7 @@ final class TitleIDsModel {
         item = nil
         problem = String(localized: "TitleIDs_PasteNoAnswer \(Self.wikipedia)")
       }
-      guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+      guard isStillPasted(text) else { return !hasPastedLink }
       guard let item else {
         pasteNote = PasteNote(text: problem, isError: true)
         return false
@@ -802,7 +802,7 @@ final class TitleIDsModel {
     } else if parsed == nil, catalog.problem(text) != .notALink || catalog.services.isEmpty {
       // A service the worker learned since the table was read (it is kept for a day).
       await catalog.refresh(baseURL: images.baseURL, force: true)
-      guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+      guard isStillPasted(text) else { return !hasPastedLink }
       parsed = catalog.parse(text)
     }
     guard let found = parsed else {
@@ -822,6 +822,12 @@ final class TitleIDsModel {
                           ? String(localized: "TitleIDs_PasteHeld \(name)")
                           : String(localized: "TitleIDs_PastePlaced \(name)"), isError: false)
     return true
+  }
+
+  /// False once the field holds something else: emptied by the same link's other reading (Save
+  /// pressed while a paste was still being read), or edited meanwhile.
+  private func isStillPasted(_ text: String) -> Bool {
+    text == pasted.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private static var wikipedia: String { String(localized: "TitleIDs_Wikipedia") }

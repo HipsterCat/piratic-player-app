@@ -1171,9 +1171,9 @@ enum MediaItemTVSections {
       if let status = SeriesFacts.statusKey(item, input.metadata) {
         card("status", "MediaItem_Status".localized, status.localized)
       }
-      if let years = SeriesFacts.years(item, input.metadata) {
-        card("year", "MediaItem_YearsAired".localized,
-             (input.metadata.firstAirDate == nil ? input.metadata.programme?.years : nil) ?? years)
+      let onAir = input.metadata.firstAirDate == nil ? input.metadata.programme?.years : nil
+      if let years = onAir ?? SeriesFacts.years(item, input.metadata) {
+        card("year", "MediaItem_YearsAired".localized, years)
       }
       // A TV programme's host, director and channel, where nothing else names them (Wikidata).
       if let programme = input.metadata.programme {
