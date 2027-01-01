@@ -458,17 +458,12 @@ final class LibrarySectionCardsTests: XCTestCase {
     XCTAssertNil(show.durationSeconds)
     XCTAssertFalse(show.opensPlayerOnSelect)
 
-    // Opened out: its episodes follow it, whatever day each was watched, and still play.
-    let opened = HistoryView.joiningShows(plays, expanded: [3])
-    XCTAssertEqual(opened.map(\.itemID), [10, 20, 10, 10, 10, 30])
-    XCTAssertEqual(Set(opened.map(\.id)).count, opened.count, "the grid drops a repeated id")
-    XCTAssertEqual(opened[2].id, show.id)
-    XCTAssertEqual(opened[2].playGroup?.isExpanded, true)
-    XCTAssertEqual(opened[3...4].map(\.video), [3, 2])
-    XCTAssertTrue(opened[3...4].allSatisfy { $0.opensPlayerOnSelect && $0.isInPlayGroup })
-    let sections = HistorySectioning.byDate.sections(for: opened, now: Date(timeIntervalSince1970: 1_700_000_000))
-    XCTAssertEqual(sections.first { $0.cards.contains { $0.id == 3 } }?.cards.suffix(3).map(\.itemID), [10, 10, 10])
-    XCTAssertEqual(sections.flatMap(\.cards).count, opened.count)
+    // A press lists them, first to last, and each still plays.
+    let run = try XCTUnwrap(HistoryRun(show, in: plays))
+    XCTAssertEqual(run.episodes.map(\.id), [5, 3])
+    XCTAssertEqual(run.seasons.map(\.number), [4, 5])
+    XCTAssertTrue(run.episodes.allSatisfy(\.opensPlayerOnSelect))
+    XCTAssertNil(HistoryRun(joined[0], in: plays), "an episode on its own opens nothing")
   }
 
   /// History names each play's type: that is what narrows it, and it outlives the disk.
@@ -594,10 +589,7 @@ final class LibrarySectionCardsTests: XCTestCase {
 
     let show = catalog.cards[2]
     XCTAssertEqual(show.id, run.id, "a run grows where it is")
-    catalog.toggleGroup(show)
-    XCTAssertEqual(catalog.cards.map(\.itemID), [1, 3] + Array(repeating: 1, count: 9) + [2])
-    XCTAssertEqual(catalog.cards[2].id, show.id)
-    catalog.toggleGroup(show)
+    XCTAssertEqual(catalog.run(of: show)?.episodes.count, 8)
     XCTAssertEqual(catalog.cards.count, 4)
 
     defaults.set(HistoryGrouping.none.rawValue, forKey: HistoryGrouping.storageKey)

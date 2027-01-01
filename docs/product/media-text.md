@@ -69,7 +69,8 @@ count days (`1д 12ч 4м`). Time left: `Ещё 53 мин` / `53 min left`.
 episodes of one series standing in a row fold, and only more than one; an episode on its own stays
 an ordinary card with its progress and time, and the same series further down is its own card. The
 caption counts what is folded («1 сезон, 12 серий»), not the whole series; no Play, no time, no
-progress. A press opens the episodes out beside it, a second press puts them back.
+progress. A press lists those episodes, each with when it was watched, in the seasons and episodes
+sheet (Apple TV: a page of stills); nothing unfolds in the grid.
 
 **The corner time chip on a still tile (tvOS)** — prd, Sasha, 2026-10-11: always shown, not only
 under focus, on every tile without a progress bar, watched or not; a tile in progress shows the bar

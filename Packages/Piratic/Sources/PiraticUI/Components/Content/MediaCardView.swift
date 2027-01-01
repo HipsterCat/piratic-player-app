@@ -49,7 +49,7 @@ public struct MediaCardCaptionStat: Hashable, Codable, Sendable {
 public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// Shelf / `ForEach` identity. Progress, captions and artwork URLs must not be
   /// folded in: a refresh that only updates those would tear the focused tile down.
-  public private(set) var id: Int
+  public let id: Int
   public let posterURL: String
   public private(set) var catalogTitle: String
   public let originalTitle: String?
@@ -157,6 +157,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// The catalogue's own type of the title (`MediaType.rawValue`), for a list that is filtered
   /// by it but carries no genres: History. Not one of `genres`, which a caption would print.
   public var catalogType: String? = nil
+  /// The played episode's name as Кинопаб has it, for a list of a series' episodes: the card
+  /// itself does not say it.
+  public var episodeName: String? = nil
   /// Title appears in `/v1/history` — context menu can offer Browse History.
   public let isInHistory: Bool
   /// Follow (a series' alone) and bookmark folders as this card knows them — the
@@ -216,12 +219,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
   /// What comes out next and when: a «Календарь» card, captioned by the episode as every
   /// episode card is, not by the title. Not encoded; built when the rail is drawn.
   public var release: MediaCardRelease? = nil
-  /// History's «Объединять сериалы»: this card is a whole series, and a press opens its
-  /// watched episodes out after it. Not encoded; the list groups what it has loaded.
+  /// History's «Объединять сериалы»: this card is several episodes in a row, and a press
+  /// lists them. Not encoded; the list groups what it has loaded.
   public var playGroup: MediaCardPlayGroup? = nil
-  /// An episode opened out of the `playGroup` card before it: it stays beside that card, not
-  /// under its own date. Not encoded.
-  public var isInPlayGroup = false
   /// The words of a large episode card (`EpisodeCardStyle.large`), in place of the title and
   /// date lines. Not encoded; the title page's rail sets it last.
   public var episodeCaption: EpisodeCardCaption? = nil
@@ -684,12 +684,6 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     return card
   }
 
-  public func withID(_ id: Int) -> MediaCard {
-    var card = self
-    card.id = id
-    return card
-  }
-
   public func withHoverStill(_ url: String?) -> MediaCard {
     var card = self
     card.hoverStillURL = url
@@ -794,9 +788,9 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
               imdbID: imdbID,
               kinopoiskID: kinopoiskID, originalTitle: originalTitle)
     card.catalogType = catalogType
+    card.episodeName = episodeName
     card.listFacts = listFacts
     card.playGroup = playGroup
-    card.isInPlayGroup = isInPlayGroup
     card.continuePeekHint = continuePeekHint
     card.overlayNamesVideo = overlayNamesVideo
     card.continueWatchingActivityDate = continueWatchingActivityDate
@@ -848,6 +842,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     is3D = try c.decodeIfPresent(Bool.self, forKey: .is3D) ?? false
     hasClosedCaptions = try c.decodeIfPresent(Bool.self, forKey: .hasClosedCaptions) ?? false
     catalogType = try c.decodeIfPresent(String.self, forKey: .catalogType)
+    episodeName = try c.decodeIfPresent(String.self, forKey: .episodeName)
     year = try c.decodeIfPresent(Int.self, forKey: .year)
     yearEnd = try c.decodeIfPresent(Int.self, forKey: .yearEnd)
     unwatchedEpisodes = try c.decodeIfPresent(Int.self, forKey: .unwatchedEpisodes)
@@ -914,6 +909,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     try c.encode(isWatched, forKey: .isWatched)
     try c.encode(isSeries, forKey: .isSeries)
     try c.encodeIfPresent(catalogType, forKey: .catalogType)
+    try c.encodeIfPresent(episodeName, forKey: .episodeName)
     try c.encode(isInHistory, forKey: .isInHistory)
     try c.encode(is4K, forKey: .is4K)
     try c.encode(isHDR, forKey: .isHDR)
@@ -939,7 +935,7 @@ public struct MediaCard: Identifiable, Hashable, Codable, Sendable {
     case progress, badge, backdropURL, hasSpecifiedWideArtwork, overview
     case landscapeImageURL, overlayLabel, offeredName, hoverStillURL, itemID, video, season, seasonCount, episodeCount, mediaID
     case continuePeekHint, overlayNamesVideo, continueWatchingActivityDate
-    case isWatched, isSeries, catalogType, isInHistory, viewerState, is4K, isHDR
+    case isWatched, isSeries, catalogType, episodeName, isInHistory, viewerState, is4K, isHDR
     case isHD, is3D, hasClosedCaptions, year, yearEnd, unwatchedEpisodes, durationSeconds
     case genres, country, primaryAction
     case opensCollection, captionStats, imdbID, kinopoiskID
@@ -1433,9 +1429,7 @@ public struct MediaCardView: View {
 
   private var accessibilityHint: String {
     if card.opensCollection { return String(localized: "Opens the collection") }
-    if let group = card.playGroup {
-      return group.isExpanded ? String(localized: "Hides the episodes") : String(localized: "Shows the episodes")
-    }
+    if card.playGroup != nil { return String(localized: "Shows the episodes") }
     return playsOnSelect ? String(localized: "Plays or resumes") : String(localized: "Opens the title")
   }
 
@@ -2022,11 +2016,10 @@ public struct MediaCardView: View {
 #endif
   }
 
-  /// Under a dated heading the line leaves out the day, but an episode opened out of its
-  /// series' card can be older than the heading over it.
+  /// Under a dated heading the line leaves out the day.
   private var historyLine: String? {
     if let group = card.playGroup { return group.caption }
-    return HistoryEventText(card.watchedAt)?.text(card.isInPlayGroup ? .dayAndTime : watchedLineStyle)
+    return HistoryEventText(card.watchedAt)?.text(watchedLineStyle)
   }
 
   private static func hasHistoryLine(_ card: MediaCard) -> Bool {

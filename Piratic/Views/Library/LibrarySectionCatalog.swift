@@ -71,8 +71,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   private var userSorted = false
 
   private var pagedCards: [MediaCard] = []
-  /// History's series whose episodes are opened out of their one card.
-  private var expandedShows: Set<Int> = []
   /// «Моё» without Кинопаб: the section's cards come from this device (`localCards`),
   /// not from the store.
   private let isGuest: Bool
@@ -225,7 +223,6 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
     if section != self.section {
       self.section = section
       pagedCards = []
-      expandedShows = []
       pagination = nil
       paginationFailed = false
       loadFailed = false
@@ -323,23 +320,21 @@ final class LibrarySectionCatalog: ObservableObject, FilterBarDriver {
   /// run of episodes goes on past the end of a page. A device's own list has one card a title already.
   private var joinsShows: Bool { section == .history && !isLocal && HistoryGrouping.current == .byShow }
 
+  /// The loaded cards the chips leave, before any are joined.
+  private var shownPlays: [MediaCard] { Self.apply(filter, to: loadedCards, sorted: userSorted) }
+
   private func publishCards() {
-    let shown = Self.apply(filter, to: loadedCards, sorted: userSorted)
-    cards = joinsShows ? HistoryView.joiningShows(shown, expanded: expandedShows) : shown
+    cards = joinsShows ? HistoryView.joiningShows(shownPlays) : shownPlays
   }
 
   /// «Объединять сериалы» was switched: the same plays, laid out anew.
   func groupingChanged() {
     guard section == .history, isLoaded else { return }
-    expandedShows = []
     publishCards()
   }
 
-  /// A press on a series' one card: its episodes come out after it, or go back.
-  func toggleGroup(_ card: MediaCard) {
-    expandedShows.formSymmetricDifference([card.id])
-    publishCards()
-  }
+  /// The episodes a joined card stands for.
+  func run(of card: MediaCard) -> HistoryRun? { HistoryRun(card, in: shownPlays) }
 
   /// Every card this section has, before the chips narrow it.
   private var loadedCards: [MediaCard] {
