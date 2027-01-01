@@ -49,6 +49,8 @@ struct ReleaseDates {
     return WhereToWatchPreferences.near(for: stored) ?? WhereToWatchPreferences.defaultCountry
   }
 
+  static var country: String { country(stored: WhereToWatchPreferences.country) }
+
   static func name(_ country: String) -> String {
     "\(WhereToWatchPreferences.flag(country)) \(WhereToWatchPreferences.countryName(country))"
   }

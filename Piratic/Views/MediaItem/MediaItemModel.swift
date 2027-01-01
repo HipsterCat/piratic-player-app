@@ -3650,7 +3650,9 @@ final class MediaItemModel: PlaybackTitle {
     let unreleased = ExternalTitle.releasedHints[external.itemID].map { !$0 }
       ?? ExternalTitle.isUnreleased(tmdb, year: mediaItem.year)
     if isUnreleased != unreleased { isUnreleased = unreleased }
-    let day = ExternalTitle.releaseDayHints[external.itemID]
+    // The viewer's own country's day, as «Релиз» has it, over the list's, which is the first anywhere.
+    let ownDay = tmdb.releases.isEmpty ? nil : tmdb.releaseDate(in: ReleaseDates.country)
+    let day = ownDay ?? ExternalTitle.releaseDayHints[external.itemID]
       ?? (external.isSeries ? tmdb.firstAirDate : (tmdb.releaseDate ?? tmdb.firstAirDate))
     if releaseDay != day { releaseDay = day }
     // The other sources are asked next, unless the title is not out yet.

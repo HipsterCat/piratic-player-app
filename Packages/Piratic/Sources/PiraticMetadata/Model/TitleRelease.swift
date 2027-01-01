@@ -26,3 +26,21 @@ public struct TitleRelease: Sendable, Hashable {
     self.note = note
   }
 }
+
+public extension TitleMetadata {
+  /// A film's release day for a viewer in `country`: the first one there, else the first
+  /// anywhere (`releaseDate`). A festival's premiere is no release, and a film's return to
+  /// cinemas is not its release.
+  func releaseDate(in country: String) -> Date? {
+    releases.filter { $0.country == country && $0.kind != .premiere && !$0.isRerelease }.map(\.date).min()
+      ?? releaseDate
+  }
+}
+
+private extension TitleRelease {
+  /// TMDB tells a return to cinemas only by its note: «Re-release», «70mm IMAX re-release».
+  var isRerelease: Bool {
+    guard let note = note?.lowercased() else { return false }
+    return note.contains("re-release") || note.contains("rerelease")
+  }
+}

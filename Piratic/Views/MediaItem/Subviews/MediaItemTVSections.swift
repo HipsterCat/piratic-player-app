@@ -1191,7 +1191,7 @@ enum MediaItemTVSections {
                unbreakable(programme.networks))
         }
       }
-    } else if let date = input.metadata.releaseDate, !input.metadata.releases.isEmpty {
+    } else if let date = input.metadata.releaseDate(in: ReleaseDates.country), !input.metadata.releases.isEmpty {
       // The day, and every country's in the popup.
       let caption = "MediaItem_Release".localized
       specs.append(TVPageInfoCard.Spec(id: releaseSpecID, title: "MediaItem_ReleaseDates".localized, showsHeader: false,

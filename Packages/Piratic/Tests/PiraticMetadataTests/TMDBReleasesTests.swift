@@ -29,4 +29,20 @@ final class TMDBReleasesTests: XCTestCase {
       """)
     XCTAssertEqual(found.count, 1)
   }
+
+  func testTheDayIsTheViewersCountrysElseTheFirst() {
+    func day(_ text: String) -> Date { TMDBSource.parseDate(text) ?? .distantPast }
+    var film = TitleMetadata()
+    film.releaseDate = day("2027-03-31")
+    film.releases = [
+      TitleRelease(country: "CA", kind: .premiere, date: day("2026-09-12")),
+      TitleRelease(country: "FR", kind: .theatrical, date: day("2027-03-31")),
+      TitleRelease(country: "US", kind: .theatrical, date: day("2027-04-02")),
+      TitleRelease(country: "DE", kind: .theatrical, date: day("2030-01-01"), note: "IMAX Re-release"),
+    ]
+    XCTAssertEqual(film.releaseDate(in: "US"), day("2027-04-02"))
+    XCTAssertEqual(film.releaseDate(in: "RU"), day("2027-03-31"), "no date there")
+    XCTAssertEqual(film.releaseDate(in: "CA"), day("2027-03-31"), "a festival is no release")
+    XCTAssertEqual(film.releaseDate(in: "DE"), day("2027-03-31"), "nor is a return to cinemas")
+  }
 }
