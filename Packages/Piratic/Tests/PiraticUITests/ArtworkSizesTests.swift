@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Nuke
 import Testing
 @testable import PiraticUI
 #if os(macOS)

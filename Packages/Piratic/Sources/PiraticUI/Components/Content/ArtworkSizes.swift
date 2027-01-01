@@ -10,6 +10,7 @@
 //
 
 import Foundation
+import Nuke
 import Synchronization
 
 public enum ArtworkSizes {
