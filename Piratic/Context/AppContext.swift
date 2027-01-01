@@ -184,6 +184,11 @@ struct AppContext: AppContextProtocol {
     hlsDownloadManager.onNeedsFreshLink = { meta in
       _ = AppContext.shared.downloadsCenter.restartSource(meta)
     }
+    hlsDownloadManager.freshFile = { meta in
+      await MediaLinksResolver.shared.freshFile(
+        for: meta, replacing: meta.files.first.flatMap { URL(string: $0.url.http) } ?? URL(fileURLWithPath: "/"),
+        using: AppContext.shared.contentService)
+    }
     hlsDownloadManager.onDownloadFailed = { meta, error in
       let reason = DownloadFailureReason(error)
       Logger.app.notice("[DOWNLOADS] stream of \(meta.source?.id ?? "kinopub", privacy: .public) failed: \(DownloadFailureReason.codes(of: error), privacy: .public)")

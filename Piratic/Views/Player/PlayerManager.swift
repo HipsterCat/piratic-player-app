@@ -348,6 +348,8 @@ class PlayerManager: ObservableObject {
   /// What this playback asked the system player for, and the viewer's picks since — the
   /// line a pick of their own is told apart by (`noteViewerPicks`, `PickWatch`).
   private var audioPicks = PickWatch<AudioTrackSignature>()
+  /// The dubs a playing download holds (`playableOptions`); nil for a stream.
+  private var downloadedAudio: [AVMediaSelectionOption]?
   private var subtitlePicks = PickWatch<SubtitleChoiceSignature>()
   /// `AVPlayerItemMediaSelectionDidChange` for the item playing: a pick in the system
   /// Audio / Subtitles menu is written down the moment it is made, not on the next tick —
@@ -2542,15 +2544,20 @@ class PlayerManager: ObservableObject {
   private func audioMenu(from group: AVMediaSelectionGroup?) -> [AudioTrackInfo] {
     let api = apiAudioTracks
     if playItem is DownloadMeta, !api.isEmpty, let group {
-      // A download holds only the dubs in the viewer's languages (`DownloadTrackFilter`):
-      // the rows its renditions carry, so nothing absent is picked.
-      let present = AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming)
-        .compactMap { $0 }
+      // A download holds one dub, or those in the viewer's languages, while its master lists
+      // them all: only the rows on disk, so nothing absent is picked. Paired over the whole
+      // master, which the pairing counts by.
+      let playable = player.currentItem.map { playableOptions(in: group, of: $0) } ?? group.options
+      let present = zip(group.options, AudioRenditions.pairing(group.options, apiTracks: api, naming: renditionNaming))
+        .compactMap { option, row in playable.contains { $0 == option } ? row : nil }
       if !present.isEmpty { return present }
     }
     if !api.isEmpty, !(playItem is DownloadMeta) { return api }
     guard let group else { return [] }
-    return AudioRenditions.menu(from: group.options)
+    let menu = AudioRenditions.menu(from: group.options)
+    guard playItem is DownloadMeta, let item = player.currentItem else { return menu }
+    let playable = playableOptions(in: group, of: item)
+    return menu.filter { row in playable.contains { $0 == group.options[row.index] } }
   }
 
   /// kino.pub's audio rows for what is playing. A download made before it kept its own
@@ -3583,6 +3590,7 @@ extension PlayerManager {
             self.selectionGeneration == generation,
             self.audibleGroup == nil else { return }
       self.audibleGroup = group
+      self.downloadedAudio = self.playItem is DownloadMeta ? self.playableOptions(in: group, of: item) : nil
 
       if !self.didChooseDefaultAudio {
         self.didChooseDefaultAudio = true
@@ -3865,12 +3873,26 @@ extension PlayerManager {
     // While the item loads, AVFoundation selects and drops renditions by itself, with
     // automatic criteria off or not; none of that is the viewer.
     guard playsTitle, player.currentItem?.status == .readyToPlay else { return }
+    if returnToDownloadedAudio() { return }
     if let pick = audioPicks.observe(currentAudioSignature, settling: settling) {
       viewerPicked(audio: pick)
     }
     if let pick = subtitlePicks.observe(currentSubtitleSignature, settling: settling) {
       viewerPicked(subtitle: pick)
     }
+  }
+
+  /// The system's menu may list every dub of the stream a download was made from. One that
+  /// is not on disk stops the picture without an error, so the choice goes back to one that is.
+  private func returnToDownloadedAudio() -> Bool {
+    guard let downloadedAudio, let item = player.currentItem, let group = audibleGroup,
+          let selected = item.currentMediaSelection.selectedMediaOption(in: group),
+          !downloadedAudio.contains(where: { $0 == selected }) else { return false }
+    let decided = plan.decision.audio.flatMap { option(for: $0, in: group) }
+    guard let kept = downloadedAudio.first(where: { $0 == decided }) ?? downloadedAudio.first else { return false }
+    Logger.app.info("tracks · the picked audio is not in the download, back to the one that is")
+    item.select(kept, in: group)
+    return true
   }
 
   /// Written to every scope at once, and it also stands for this playback's one play, so
