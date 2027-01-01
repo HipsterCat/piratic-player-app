@@ -32,9 +32,10 @@ semantic component is fine; two components for one idea on one platform is a def
 - **Distribution:** personal builds and internal TestFlight. App Store review is not a target,
   which is what makes isolated private API acceptable.
 - **Docs are English.** A vendor's own documentation stays **verbatim in its language**
-  (`docs/providers/kinopub/` is Russian) — do not translate or delete it. UI strings are RU + EN
+  (Кинопаб's is Russian and lives in the private
+  `HipsterCat/piratic-watch`, `docs/player-app/providers/kinopub/`) — do not translate or delete it, and never copy it back here. UI strings are RU + EN
   through `Localizable.xcstrings`. Asana tasks are in Russian.
-- **Repo:** `Piratic/` (app), `PiraticTopShelf/` (extension),
+- **Repo:** `Piratic/` (app), `PiraticTopShelf/`, `PiraticWidgets/`, `PiraticNotificationContent/` (extensions),
   `Packages/Piratic/` (one package, a target per module and layer: see its `Package.swift`;
   `tools/arch-guard.py` checks the layers), `tools/`. The Cloudflare worker and its data tools live in the private
   `HipsterCat/piratic-watch` (same `workers/tmdb-proxy` paths; see [workers/README.md](workers/README.md)).

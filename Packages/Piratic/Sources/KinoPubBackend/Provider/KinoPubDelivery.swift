@@ -51,7 +51,7 @@ public enum KinoPubDelivery {
   /// The same title by every way kino.pub delivers it, in the order the player tries them.
   /// The adaptive master first (`bestURL`), then the matching file's progressive `http`
   /// and the CDN packager's `hls`. The `hls4` / `hls2` masters come from kino.pub's own host
-  /// (`api…/manifest/…`, docs/providers/kinopub/hls.md), which some ISPs block by SNI, while
+  /// (`api…/manifest/…`, piratic-watch docs/player-app/providers/kinopub/hls.md), which some ISPs block by SNI, while
   /// `http` and `hls` come straight from the CDN (cdntogo.net) — so `hls2` is no backup for
   /// `hls4`, and `http` goes before `hls`: the MP4 holds every dub, `hls` only the first.
   /// Taken from filmax (k4be1/filmax `PlayerScreenModel.streamQualities` and

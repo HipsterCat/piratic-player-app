@@ -6737,13 +6737,13 @@ struct TrailersRailView: View {
       case .kinopub:
         PlayerLink(route: linkProvider.trailerPlayer(for: item), item: item, mode: .trailer,
                    keyboardID: entry.id) {
-          MediaCardView(card: card, caption: .always, plateShowsPlay: true)
+          MediaCardView(card: card, caption: .always, plateShowsTitle: false)
         }
       case .external(let video):
         // No `.help` with the link: a URL tooltip over the still read as debris.
         Button { press(video) } label: {
           MediaCardView(card: card, caption: .always, playGlyph: glyph(for: video),
-                        plateShowsPlay: true)
+                        plateShowsTitle: false)
         }
         .railCardInnerControl()
         .keyboardFocusCard(entry.id) { press(video) }

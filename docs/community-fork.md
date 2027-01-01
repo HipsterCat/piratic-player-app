@@ -79,7 +79,7 @@ launch; we don't, because the capability write would keep overwriting a profile 
 Body-POST parameters only land if the request says `Content-Type: application/json` — an unlabelled
 JSON body is treated as a form, parses to nothing, and still answers `{"status":200}`. `RequestBuilder`
 sets it; that was the bug behind "unknown / unknown / unknown".
-API notes: [`docs/archive/kinoapi-v1.3-ru/device.md`](archive/kinoapi-v1.3-ru/device.md) (prefer [kinoapi.com](https://kinoapi.com)).
+API notes: [`docs/archive/kinoapi-v1.3-ru/device.md`](archive/kinoapi-v1.3-ru/device.md) (an old copy; [kinoapi.com](https://kinoapi.com) is the vendor's public text, unchanged since 2020).
 List/remove are on `DeviceService` — Profile chrome is `// DESIGN:` stub only.
 
 ---

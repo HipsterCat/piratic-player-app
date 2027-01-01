@@ -162,3 +162,76 @@ private final class RecordingActions: UserActionsService, @unchecked Sendable {
   func clearHistoryForSeason(id: Int) async throws {}
   func vote(id: Int, like: Int) async throws -> VoteData { throw URLError(.unsupportedURL) }
 }
+
+/// Кинопаб's `toggle` with `status`, in both readings of it.
+private actor WatchedStatusServer {
+  let honoursStatus: Bool
+  private(set) var status: Int
+  private(set) var time = 2400
+  private(set) var sent = 0
+
+  init(honoursStatus: Bool, status: Int) {
+    self.honoursStatus = honoursStatus
+    self.status = status
+  }
+
+  func toggle(to wanted: Int?) -> Int {
+    sent += 1
+    status = honoursStatus && wanted != nil ? wanted! : 1 - status
+    return status
+  }
+
+  func setTime(_ time: Int) { self.time = time }
+
+  /// As JSON: `WatchData` is not Sendable, so it is decoded outside the actor.
+  func marks() -> Data {
+    let json = #"{"item":{"seasons":[{"id":1,"number":2,"status":0,"episodes":[{"id":5,"number":3,"title":"","time":\#(time),"status":\#(status)}]}]}}"#
+    return Data(json.utf8)
+  }
+}
+
+private struct WatchedStatusService: UserActionsService {
+  let server: WatchedStatusServer
+  private let rest = UserActionsServiceMock()
+
+  init(server: WatchedStatusServer) { self.server = server }
+
+  func markWatch(id: Int, time: Int, video: Int?, season: Int?) async throws { await server.setTime(time) }
+  func toggleWatching(id: Int, video: Int?, season: Int?) async throws -> Int? { await server.toggle(to: nil) }
+  func sendWatchedStatus(_ status: Int, id: Int, video: Int?, season: Int?) async throws -> Int? {
+    await server.toggle(to: status)
+  }
+  func fetchWatchMark(id: Int, video: Int?, season: Int?) async throws -> WatchData {
+    try JSONDecoder().decode(WatchData.self, from: await server.marks())
+  }
+  func toggleWatchlist(id: Int) async throws {}
+  func createBookmarkFolder(title: String) async throws -> Int { 0 }
+  func renameBookmarkFolder(id: Int, title: String) async throws {}
+  func removeBookmarkFolder(id: Int) async throws {}
+  func clearHistoryForItem(id: Int) async throws {}
+  func clearHistoryForMedia(id: Int) async throws {}
+  func clearHistoryForSeason(id: Int) async throws {}
+  func vote(id: Int, like: Int) async throws -> VoteData { try await rest.vote(id: id, like: like) }
+}
+
+final class WatchedStatusCheckTests: XCTestCase {
+  func testTellsSettingFromFlippingAndLeavesTheEpisodeAsItWas() async throws {
+    for honours in [true, false] {
+      let server = WatchedStatusServer(honoursStatus: honours, status: 1)
+      let ran = try await WatchedStatusCheck(service: WatchedStatusService(server: server)).run(id: 1, season: 2, video: 3)
+      let result = try XCTUnwrap(ran)
+      XCTAssertEqual(result.setsMark, honours)
+      XCTAssertTrue(result.isAsBefore)
+      let status = await server.status
+      XCTAssertEqual(status, 1)
+    }
+  }
+
+  func testAnUnwatchedEpisodeIsNotTouched() async throws {
+    let server = WatchedStatusServer(honoursStatus: true, status: 0)
+    let result = try await WatchedStatusCheck(service: WatchedStatusService(server: server)).run(id: 1, season: 2, video: 3)
+    XCTAssertNil(result)
+    let sent = await server.sent
+    XCTAssertEqual(sent, 0)
+  }
+}

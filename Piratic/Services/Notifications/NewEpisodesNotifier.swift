@@ -803,7 +803,11 @@ enum NewEpisodesBackgroundRefresh {
 #if os(iOS) || os(visionOS)
     let request = BGAppRefreshTaskRequest(identifier: identifier)
     let interval = Soap4meAccount.shared.session?.syncFollows == true ? LocalFollowCheck.interval : minimumInterval
-    request.earliestBeginDate = Date(timeIntervalSinceNow: interval)
+    // Automatic Downloads may have a series whose hour of quiet ends sooner, and a download
+    // that broke off its next attempt.
+    let next = [AutoContinueDownloads.nextRun(), AppContext.shared.hlsDownloadManager.nextRetry]
+      .compactMap { $0 }.min().map { max(60, $0.timeIntervalSinceNow) } ?? interval
+    request.earliestBeginDate = Date(timeIntervalSinceNow: min(interval, next))
     do {
       try BGTaskScheduler.shared.submit(request)
     } catch {
@@ -812,8 +816,19 @@ enum NewEpisodesBackgroundRefresh {
 #endif
   }
 
-  /// The followed list, fetched fresh — its observers post what is new.
+  /// What the system gives the app time for: new episodes, and Automatic Downloads of
+  /// Continue Watching. The latter used to start only as Home loaded, so nothing was ever
+  /// fetched until the app was opened (Sasha, 2027-01-01).
   static func refresh() async {
+    async let downloads: Void = AutoContinueDownloads.runInBackground()
+    async let retries: Void = AppContext.shared.hlsDownloadManager.launchDue()
+    await checkFollowed()
+    await downloads
+    await retries
+  }
+
+  /// The followed list, fetched fresh — its observers post what is new.
+  private static func checkFollowed() async {
     await Soap4meFollowCheck.run()
     // Series followed without an account: TMDB through the worker, no kino.pub session.
     if NewEpisodesNotifier.isEnabled {
@@ -822,7 +837,8 @@ enum NewEpisodesBackgroundRefresh {
       await TopicFollowCheck.run()
 #endif
     }
-    guard NewEpisodesNotifier.isEnabled,
+    // New episodes download with their notifications off too.
+    guard NewEpisodesNotifier.isEnabled || !AutoDownloads.shared.series.isEmpty,
           (AppContext.shared.accessTokenService.token() as AccessToken?) != nil else { return }
     // The system may run the task early or twice in a row (a relaunch reschedules it).
     let defaults = UserDefaults.standard
@@ -832,6 +848,10 @@ enum NewEpisodesBackgroundRefresh {
     _ = try? await WatchingListCache.shared.automaticCheck(
       .serials(subscribed: true), using: AppContext.shared.contentService)
     await NewEpisodesNotifier.shared.finishAnnouncing()
+#if os(iOS) || os(macOS)
+    // The system may suspend the app right after: not in a second.
+    WidgetPublisher.update()
+#endif
   }
 
 #if os(iOS) || os(visionOS)

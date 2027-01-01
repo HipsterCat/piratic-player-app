@@ -147,7 +147,7 @@ enum HLSAudioLabeler {
   /// The light rewrite (`FeatureFlags.namesStreamAudioTracks`): every audio `NAME=` becomes
   /// the API row's menu label — «Русский ∙ Многоголосый, LostFilm ∙ 5.1» instead of «02.
   /// Многоголосый. LostFilm (RUS) AC3» — and `DEFAULT=YES` (and `AUTOSELECT=YES`) goes, because AVKit names a
-  /// default rendition by its language alone (docs/providers/kinopub/hls.md); which dub
+  /// default rendition by its language alone (piratic-watch docs/player-app/providers/kinopub/hls.md); which dub
   /// plays is `TrackResolver`'s pick at readyToPlay anyway. Nothing else changes: groups,
   /// URIs, order, subtitles stay the CDN's — AVFoundation merges the per-quality copies by
   /// itself as long as each copy keeps one name, and every copy of a row gets the same one.
@@ -179,7 +179,7 @@ enum HLSAudioLabeler {
     if AudioRenditions.numbersContradictLanguage(renditions, apiTracks: tracks) {
       let own = AudioRenditions.ownRows(of: renditions)
       // The CDN's names say nothing of channels. kino.pub's masters carry no `CHANNELS`
-      // today (docs/providers/kinopub/hls.md), so «5.1» is lost on this fallback unless one
+      // today (piratic-watch docs/player-app/providers/kinopub/hls.md), so «5.1» is lost on this fallback unless one
       // ever does; the rows read again with the links (`PlayerManager`) keep it.
       var channelsByName: [String: Int] = [:]
       for index in audio {
@@ -585,15 +585,27 @@ final class HLSMasterResourceLoader: NSObject, AVAssetResourceLoaderDelegate, Se
     do {
       var fetch = URLRequest(url: remote)
       if let userAgent { fetch.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
-      let (data, response) = try await session.data(for: fetch)
-      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-        Logger.app.error("HLS master answered HTTP \(http.statusCode)")
-        // A refusal is told apart from a broken host: the player asks for fresh links then.
-        throw URLError([403, 410].contains(http.statusCode) ? .noPermissionsToReadFile : .badServerResponse)
-      }
+      let data: Data
       // Lampac's links answer with a redirect: what the playlist names is relative to where
       // it came from.
-      let base = response.url ?? remote
+      let base: URL
+      if StreamMasterStore.isMaster(remote), AppContext.apiHosts.hosts.contains(where: { $0.url.host == remote.host }) {
+        // Кинопаб's own: mostly here before the press, and asked at its other addresses when
+        // this one is silent.
+        let asked = Date()
+        let master = try await MediaLinksResolver.masters.master(at: remote)
+        (data, base) = (master.data, master.base)
+        let waited = String(format: "%.2f", Date().timeIntervalSince(asked))
+        Logger.app.notice("play timing: master after \(waited, privacy: .public)s from \(base.host ?? "-", privacy: .public)")
+      } else {
+        let (body, response) = try await session.data(for: fetch)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+          Logger.app.error("HLS master answered HTTP \(http.statusCode)")
+          // A refusal is told apart from a broken host: the player asks for fresh links then.
+          throw URLError([403, 410].contains(http.statusCode) ? .noPermissionsToReadFile : .badServerResponse)
+        }
+        (data, base) = (body, response.url ?? remote)
+      }
       var body = relabeledIfPossible(data, base: base)
       // A source may give one quality's playlist and no master (Lampac): it gets a master of
       // its own, because subtitles can only be listed in one.

@@ -412,7 +412,7 @@ class LibraryCatalog: ObservableObject {
   /// Pickers are chrome: if they fail the listing still works, so this never raises.
   private func loadPickerData() async {
     // kino.pub's public config first: genres labelled by set in its own order, and
-    // countries in its popularity order (docs/providers/kinopub/references.md). The API
+    // countries in its popularity order (piratic-watch docs/player-app/providers/kinopub/references.md). The API
     // lists are the fallback. A single-type catalog keeps only that type's genre set.
     if let config = await KinoPubConfig.load() {
       let kind = filter.contentType?.genreKind

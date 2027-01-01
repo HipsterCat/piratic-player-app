@@ -29,6 +29,17 @@ final class ImageHostTests: XCTestCase {
     XCTAssertNil(ImageHost.ours(tmdb, base: nil, worker: nil))
   }
 
+  func testAYouTubeStillHasAnAddressOnOurHost() throws {
+    let still = try XCTUnwrap(URL(string: "https://i.ytimg.com/vi/RlKr_lO45Nc/hqdefault.jpg"))
+    XCTAssertEqual(ImageHost.youTubeStill(still, base: base, worker: worker)?.absoluteString,
+                   "https://img.example.test/img/youtube/RlKr_lO45Nc/hqdefault.jpg")
+    XCTAssertEqual(ImageHost.youTubeStill(still, base: nil, worker: worker)?.absoluteString,
+                   "https://api.example.test/img/youtube/RlKr_lO45Nc/hqdefault.jpg")
+    XCTAssertNil(ImageHost.youTubeStill(still, base: nil, worker: nil))
+    let other = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w500/a.jpg"))
+    XCTAssertNil(ImageHost.youTubeStill(other, base: base, worker: worker))
+  }
+
   func testOnlyTMDBsPicturesAreRewritten() throws {
     let site = try XCTUnwrap(URL(string: "https://www.themoviedb.org/movie/603"))
     XCTAssertNil(ImageHost.ours(site, base: base, worker: worker))

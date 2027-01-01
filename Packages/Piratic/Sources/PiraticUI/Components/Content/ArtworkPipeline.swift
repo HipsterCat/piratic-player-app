@@ -1195,18 +1195,25 @@ extension MediaCardContextPreviewSpec {
 final class ArtworkDataLoader: DataLoading, Sendable {
   private static let mirrorAttemptTimeout: TimeInterval = 4
   private let inner: DataLoader
-  /// The worker's own address for a picture on the image host (`ImageHost.direct`).
+  /// The other address of a picture: the worker's own for one on the image host
+  /// (`ImageHost.direct`), ours for a YouTube still (`ImageHost.youTubeStill`).
   private let direct: @Sendable (URL) -> URL?
   private let imageHost: ImageHostHealth
+  /// YouTube's picture host apart: its silence says nothing about ours.
+  private let youTubeHost = ImageHostHealth()
+  private let connections: ArtworkConnections
 
   /// Our address for one of TMDB's own pictures (`ImageHost.ours`).
   private let ours: @Sendable (URL) -> URL?
 
-  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = { ImageHost.direct($0) },
+  init(_ inner: DataLoader, direct: @escaping @Sendable (URL) -> URL? = {
+         ImageHost.direct($0) ?? ImageHost.youTubeStill($0)
+       },
        ours: @escaping @Sendable (URL) -> URL? = { ImageHost.ours($0) },
        health: ImageHostHealth = ImageHostHealth()) {
     self.imageHost = health
     self.inner = inner
+    self.connections = ArtworkConnections(inner.session)
     self.direct = direct
     self.ours = ours
   }
@@ -1258,7 +1265,7 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           guard !Task.isCancelled else { return }
           attempt.url = candidate
           do {
-            let (data, response) = try await inner.session.data(for: attempt)
+            let (data, response) = try await connections.data(for: attempt)
             if let error = DataLoader.validate(response: response) { throw error }
             // A block page or a PNG "processing" frame can be an HTTP 200.
             guard data.starts(with: [0xff, 0xd8, 0xff]) else {
@@ -1288,18 +1295,21 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     return box
   }
 
-  /// A picture on the image host, which is also asked from the worker itself when that host
-  /// goes silent (`ImageHost`). Everything else loads as it is.
+  /// A picture on the image host is also asked from the worker itself when that host goes
+  /// silent, a YouTube still from us (`ImageHost`). Any other is asked once more where it is, which then goes over a
+  /// new connection (`ArtworkConnections`).
   private func load(
     _ request: URLRequest,
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
     completion: @escaping @Sendable (Error?) -> Void
   ) -> any Cancellable {
-    guard let url = request.url, let direct = direct(url) else {
+    guard let url = request.url else {
       return inner.loadData(with: request, didReceiveData: didReceiveData, completion: completion)
     }
+    let direct = self.direct(url)
+    let imageHost = url.host() == ImageHost.youTubeStillHost ? youTubeHost : self.imageHost
     return MirrorLoad(task: Task {
-      let order = imageHost.isStalled() ? [direct, url] : [url, direct]
+      let order = direct.map { imageHost.isStalled() ? [$0, url] : [url, $0] } ?? [url, url]
       var imageHostFailed = false
       var allSilent = true
       let isSlow = imageHost.isSlow()
@@ -1308,14 +1318,16 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         var attempt = request
         attempt.url = candidate
         let isLast = index == order.count - 1
-        attempt.timeoutInterval = ImageHostHealth.timeout(isLast: isLast, isSlow: isSlow)
+        attempt.timeoutInterval = ImageHostHealth.timeout(isLast: isLast, isSlow: isSlow, isSameHost: direct == nil)
         do {
-          let (data, response) = try await inner.session.data(for: attempt)
+          let (data, response) = try await connections.data(for: attempt)
           guard !Task.isCancelled else { return }
-          if candidate == url {
-            imageHost.noteAnswer()
-          } else if imageHostFailed {
-            imageHost.noteWorkedAround()
+          if direct != nil {
+            if candidate == url {
+              imageHost.noteAnswer()
+            } else if imageHostFailed {
+              imageHost.noteWorkedAround()
+            }
           }
           if let error = DataLoader.validate(response: response) {
             completion(error)
@@ -1327,11 +1339,14 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         } catch {
           guard !Task.isCancelled else { return }
           if candidate == url { imageHostFailed = true }
-          if !ImageHostHealth.isSilence(error) { allSilent = false }
-          // Neither address said a word: the network is slow, not one of them.
-          if isLast, allSilent, order.count > 1 { imageHost.noteBothSilent() }
-          // No network at all: the other address is behind the same one.
-          if isLast || (error as? URLError)?.code == .notConnectedToInternet {
+          let isSilence = ImageHostHealth.isSilence(error)
+          if !isSilence { allSilent = false }
+          // Neither address said a word: the network is slow, not one of them. One host
+          // alone proves nothing: it may be dead.
+          if isLast, allSilent, direct != nil { imageHost.noteBothSilent() }
+          // No network at all: the other address is behind the same one. A host that
+          // refused would refuse again.
+          if isLast || (error as? URLError)?.code == .notConnectedToInternet || (direct == nil && !isSilence) {
             completion(error)
             return
           }
@@ -1421,9 +1436,14 @@ final class ImageHostHealth: Sendable {
   static let slowLastTimeout: TimeInterval = 30
   static let slowFor: TimeInterval = 5 * 60
 
-  static func timeout(isLast: Bool, isSlow: Bool) -> TimeInterval {
+  /// The same for a picture with one address only: starting over costs what was already on
+  /// its way, so it gets nearly as long as pictures took on that weak Wi-Fi.
+  static let sameHostAttemptTimeout: TimeInterval = 8
+
+  static func timeout(isLast: Bool, isSlow: Bool, isSameHost: Bool = false) -> TimeInterval {
     if isSlow { return isLast ? slowLastTimeout : slowAttemptTimeout }
-    return isLast ? Artwork.requestTimeout : attemptTimeout
+    if isLast { return Artwork.requestTimeout }
+    return isSameHost ? sameHostAttemptTimeout : attemptTimeout
   }
 
   /// The address gave nothing, as against refusing or answering with an error.
@@ -1460,6 +1480,76 @@ final class ImageHostHealth: Sendable {
     state.withLock {
       $0.strikes += 1
       if $0.strikes >= Self.strikesToStall { $0.stalledUntil = now.addingTimeInterval(Self.stalledFor) }
+    }
+  }
+}
+
+/// The connections pictures come over, a host at a time.
+///
+/// `URLSession` puts every request to a host on one connection and keeps using it after it
+/// has gone silent: on «Трейлеры и видео» of a film with 111 videos the end of the page stood
+/// grey for 80 s, every retry timing out on the same connection, and came in 2 to 9 s over a
+/// new one (Sasha's Mac, 2027-01-01). So silence gives the host a new session, for every
+/// later picture too. Only that host: the others keep theirs.
+final class ArtworkConnections: Sendable {
+  /// More than this many under way at a host means a fast scroll or a slow network. The next
+  /// ones wait a moment first: a card scrolled past by then cancels, and is never asked for.
+  static let crowd = 12
+  static let crowdPause: Duration = .milliseconds(200)
+  /// A replaced session is closed this much later: a request may have just picked it up, and
+  /// starting a task in a closed session crashes.
+  private static let closesAfter: Duration = .seconds(60)
+
+  private struct State {
+    var replaced: [String: URLSession] = [:]
+    var underWay: [String: Int] = [:]
+  }
+  private let shared: URLSession
+  private let state = Mutex(State())
+
+  init(_ shared: URLSession) {
+    self.shared = shared
+  }
+
+  func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+    let host = request.url?.host() ?? ""
+    let isCrowded = state.withLock { state in
+      state.underWay[host, default: 0] += 1
+      return state.underWay[host, default: 0] > Self.crowd
+    }
+    defer {
+      state.withLock { state in
+        let left = state.underWay[host, default: 1] - 1
+        state.underWay[host] = left > 0 ? left : nil
+      }
+    }
+    if isCrowded { try await Task.sleep(for: Self.crowdPause) }
+    let session = self.session(for: host)
+    do {
+      return try await session.data(for: request)
+    } catch {
+      if !Task.isCancelled, ImageHostHealth.isSilence(error) { replace(session, for: host) }
+      throw error
+    }
+  }
+
+  func session(for host: String) -> URLSession {
+    state.withLock { $0.replaced[host] ?? shared }
+  }
+
+  /// A hundred pictures that waited on one connection fail together; the first replaces it.
+  func replace(_ silent: URLSession, for host: String) {
+    let isReplaced = state.withLock { state in
+      guard (state.replaced[host] ?? shared) === silent else { return false }
+      state.replaced[host] = URLSession(configuration: shared.configuration)
+      return true
+    }
+    guard isReplaced else { return }
+    if DebugTrace.artwork { Artwork.networkLog.debug("new connection to \(host, privacy: .public)") }
+    guard silent !== shared else { return }
+    Task {
+      try? await Task.sleep(for: Self.closesAfter)
+      silent.finishTasksAndInvalidate()
     }
   }
 }
