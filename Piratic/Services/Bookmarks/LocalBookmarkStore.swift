@@ -303,7 +303,7 @@ final class LocalBookmarkStore: ObservableObject {
 }
 
 /// Where the device's own bookmarks are listed while kino.pub is connected: in the viewer's
-/// «Закладки», ahead of kino.pub's titles. To the viewer it is one folder, whichever base a
+/// «Закладки», among kino.pub's titles by date. To the viewer it is one folder, whichever base a
 /// title is from; «Не на Кинопабе» was a place of its own (Sasha, 2026-12-26: «это одна
 /// папка», the films there wait for their release).
 @MainActor
@@ -326,6 +326,21 @@ enum LocalBookmarkHome {
   /// The device's bookmarks as the items their pages open with.
   static var items: [MediaItem] {
     LocalBookmarkStore.shared.bookmarksWhileSignedIn.compactMap { LocalBookmarksView.item(for: $0) }
+  }
+
+  /// kino.pub's titles of a folder (nil: of every folder) in the order they were bookmarked,
+  /// the device's own in their places when this is a list that has them.
+  static func byDateAdded<T>(_ server: [T], folder: Int?, isWhole: Bool, id: (T) -> Int,
+                             device: (MediaItem) -> T) -> [T] {
+    let own = (folder.map { holds($0) } ?? true)
+      ? LocalBookmarkStore.shared.bookmarksWhileSignedIn.compactMap { bookmark in
+          LocalBookmarksView.item(for: bookmark).map { (element: device($0), date: bookmark.changedAt) }
+        } : []
+    let updated = Dictionary(BookmarkFoldersStore.shared.folders.map {
+      ($0.id, Date(timeIntervalSince1970: TimeInterval($0.updated)))
+    }, uniquingKeysWith: max)
+    let dates = BookmarkMembershipStore.shared.bookmarkDates(in: folder.map { [$0] }, updated: updated)
+    return BookmarkDateOrder.merged(server: server, device: own, dates: dates, isWhole: isWhole, id: id)
   }
 
   /// The earlier accounts' bookmarks, listed after kino.pub's titles.

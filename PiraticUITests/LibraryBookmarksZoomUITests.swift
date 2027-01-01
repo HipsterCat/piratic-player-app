@@ -42,7 +42,11 @@ final class LibraryBookmarksZoomUITests: XCTestCase {
     let waiting = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Мстители'")).firstMatch
     XCTAssertTrue(waiting.waitForExistence(timeout: 20), "the device's bookmark is not in the grid")
     let listed = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Guardians' OR label CONTAINS 'Стражи'")).firstMatch
-    XCTAssertTrue(listed.waitForExistence(timeout: 10), "Кинопаб's own titles are not after it")
+    XCTAssertTrue(listed.waitForExistence(timeout: 10), "Кинопаб's own titles are not with it")
+    // By date: the folder's newest title was added today, the device's yesterday.
+    XCTAssertTrue(listed.frame.minY < waiting.frame.minY
+                  || (listed.frame.minY == waiting.frame.minY && listed.frame.minX < waiting.frame.minX),
+                  "the device's bookmark stands above a newer one")
     XCTAssertFalse(app.staticTexts["Не на Кинопабе"].exists)
     Thread.sleep(forTimeInterval: 3)
     try shootBookmarks(app, "ios")

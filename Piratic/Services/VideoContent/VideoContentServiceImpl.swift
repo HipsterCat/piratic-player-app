@@ -110,6 +110,7 @@ final class VideoContentServiceImpl: VideoContentService, Sendable {
     // title page and banner reads that (`BookmarkMembershipStore`).
     if let folderID = Int(id) {
       membership.note(folderID: folderID, itemIDs: response.items.map(\.id),
+                      createdAt: Dictionary(response.items.map { ($0.id, $0.createdAt) }, uniquingKeysWith: max),
                       pagination: response.pagination, askedAt: askedAt, epoch: epoch)
     }
     response.items = await fresh(response.items)

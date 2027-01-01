@@ -152,6 +152,73 @@ final class BookmarkFolderIndexTests: XCTestCase {
     XCTAssertFalse(makeStore(file: file).isBookmarked(5))
   }
 
+  // MARK: - By date
+
+  private func day(_ number: Int) -> Date { Date(timeIntervalSince1970: 1_790_000_000 + Double(number) * 86_400) }
+
+  private func merged(_ server: [Int], device: [Int: Date], dates: [Int: Date], isWhole: Bool = true) -> [Int] {
+    BookmarkDateOrder.merged(server: server, device: device.sorted { $0.value > $1.value }.map { ($0.key, $0.value) },
+                             dates: dates, isWhole: isWhole, id: { $0 })
+  }
+
+  /// The reported screenshot: films not out yet, bookmarked a while ago, over everything.
+  func testTheDevicesBookmarksStandByDateNotFirst() {
+    // Newest first: 1 today, 2 came to kino.pub on day 20, 3 is old but under it.
+    let dates = BookmarkDateOrder.dates(order: [1, 2, 3], notBefore: [1: 1, 2: day(20).timeIntervalSince1970, 3: 5],
+                                        known: [:], updated: day(30))
+    XCTAssertEqual(dates[1], day(30))
+    XCTAssertEqual(merged([1, 2, 3], device: [-1: day(25), -2: day(10)], dates: dates), [1, -1, 2, -2, 3])
+  }
+
+  func testAnOldFilmIsNoOlderThanWhatWasBookmarkedBeforeIt() {
+    let dates = BookmarkDateOrder.dates(order: [1, 2, 3], notBefore: [2: 5, 3: day(20).timeIntervalSince1970],
+                                        known: [:], updated: day(30))
+    XCTAssertEqual(dates[2], day(20))
+  }
+
+  /// Moved here from the device, it keeps its date, and the folder keeps its own.
+  func testATitleMovedToKinopubKeepsItsDate() {
+    let dates = BookmarkDateOrder.dates(order: [1, 2, 3], notBefore: [2: day(20).timeIntervalSince1970],
+                                        known: [1: day(3)], updated: day(30))
+    XCTAssertEqual(dates, [1: day(3), 2: day(20), 3: .distantPast])
+    XCTAssertEqual(merged([1, 2], device: [:], dates: dates), [2, 1])
+  }
+
+  /// A later page never puts a card above those on screen.
+  func testWhatIsOlderThanTheNextPageWaitsForIt() {
+    let dates = [1: day(30), 2: day(20), 3: day(15), 4: day(5)]
+    let first = merged([1, 2], device: [-1: day(25), -2: day(10)], dates: dates, isWhole: false)
+    XCTAssertEqual(first, [1, -1, 2])
+    let all = merged([1, 2, 3, 4], device: [-1: day(25), -2: day(10)], dates: dates)
+    XCTAssertEqual(all, [1, -1, 2, 3, -2, 4])
+    XCTAssertEqual(Array(all.prefix(first.count)), first)
+    XCTAssertEqual(merged([1, 2], device: [-1: day(25)], dates: [:]), [-1, 1, 2])
+  }
+
+  func testTheStoreDatesATitleAddedElsewhereByTheLastRead() {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("folders-\(UUID()).json")
+    let store = makeStore(file: file)
+    note(store, folder, [1, 2], page(1, of: 2), at: day(1))
+    note(store, folder, [3], page(2, of: 2), at: day(1))
+    store.setStamp("a", forFolder: folder, epoch: store.epoch, now: day(10))
+    note(store, folder, [5, 4], page(1, of: 3), at: day(12))
+    let updated = [folder: day(11)]
+    let dates = [5: day(11), 4: day(10), 1: .distantPast, 2: .distantPast, 3: Date.distantPast]
+    XCTAssertEqual(store.bookmarkDates(in: [folder], updated: updated), dates)
+    XCTAssertEqual(store.bookmarkDates(in: [other], updated: updated), [:])
+    store.saveNow()
+    XCTAssertEqual(makeStore(file: file).bookmarkDates(in: nil, updated: updated), dates)
+  }
+
+  /// A file of the version before has titles and a stamp, no order: the folder is read again.
+  func testAFolderKeptWithoutItsOrderIsReadAgain() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("folders-\(UUID()).json")
+    try JSONSerialization.data(withJSONObject: [folder, ["titles": [1], "stamp": "1:1"]]).write(to: file)
+    let store = makeStore(file: file)
+    XCTAssertEqual(store.titles(inFolder: folder), [1])
+    XCTAssertNil(store.stamp(ofFolder: folder))
+  }
+
   // MARK: - Sync
 
   /// Folders are read once, then only when they move.
