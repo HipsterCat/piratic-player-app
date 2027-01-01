@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "kind": "improved",
+  "platforms": ["mac"],
+  "ru": ["Постер из подсказок поиска сразу виден и в результатах, даже при медленном интернете"],
+  "en": ["A poster from the search suggestions shows in the results at once, even on a slow connection"]
+}
