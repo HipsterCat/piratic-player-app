@@ -61,7 +61,7 @@ final class CatalogHubModel: ObservableObject {
   /// How many titles «Скоро» asks for: a studio's are all there, a genre's are the most awaited.
   private var comingCount: Int { hub.isCompany ? 200 : 40 }
   /// The longest the titles wait for it, from the page's opening.
-  private static let comingGrace: Duration = .milliseconds(1500)
+  private static let comingGrace: Swift.Duration = .milliseconds(1500)
 
   init(hub: CatalogHub, isGuest: Bool) {
     self.hub = hub
