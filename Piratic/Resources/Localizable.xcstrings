@@ -11359,23 +11359,6 @@
         }
       }
     },
-    "Hides the episodes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hides the episodes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрывает серии"
-          }
-        }
-      }
-    },
     "History" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41164,23 +41147,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сделать главной?"
-          }
-        }
-      }
-    },
-    "TitleEditor_Menu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Images and Details"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Картинки и данные"
           }
         }
       }
