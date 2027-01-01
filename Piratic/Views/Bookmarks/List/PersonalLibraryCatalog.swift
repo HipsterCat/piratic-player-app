@@ -45,6 +45,10 @@ class PersonalLibraryCatalog: ObservableObject {
     self.authState = authState
     self.errorHandler = errorHandler
     self.store = store
+    NotificationCenter.default.publisher(for: .unfinishedCardRemoved)
+      .receive(on: RunLoop.main)
+      .sink { [weak self] _ in if self?.isLoaded == true { self?.assembleRows() } }
+      .store(in: &bag)
     NotificationCenter.default.publisher(for: .titlesNamedLate)
       .receive(on: RunLoop.main)
       .sink { [weak self] _ in self?.assembleRows() }

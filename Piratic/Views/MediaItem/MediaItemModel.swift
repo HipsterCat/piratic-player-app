@@ -4813,6 +4813,7 @@ final class MediaItemModel: PlaybackTitle {
                                              video: firstVideo?.number ?? 1, season: nil)
         }
         model.markOnServers(watched: !previous)
+        if !previous { model.contentStore.removeCard(id: model.mediaItemId, from: .unfinishedSerials) }
         HomeCatalog.forgetTitleDetails(model.mediaItemId)
         model.contentStore.invalidate(family: .watch)
       } catch {

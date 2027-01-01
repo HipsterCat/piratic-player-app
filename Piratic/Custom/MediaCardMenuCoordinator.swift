@@ -593,7 +593,8 @@ final class MediaCardMenuCoordinator: ObservableObject {
     presentWatchedHud(nowWatched: markingWatched)
     Task {
       do {
-        try await actionsService.toggleWatching(id: card.itemID, video: video, season: card.season)
+        try await actionsService.setWatched(markingWatched, id: card.itemID, video: video, season: card.season)
+        if !removeFromContinueWatching, !card.isSeries { keepFilmMark(card, watched: markingWatched) }
         watchMarkLanded(on: card.itemID)
         await RememberedSourcePlayback.markOnServers(itemID: card.itemID, watched: markingWatched,
                                                      season: card.season, episode: video, using: contentService)
@@ -604,6 +605,23 @@ final class MediaCardMenuCoordinator: ObservableObject {
           contentStore.invalidate(family: .watch)
         }
       }
+    }
+  }
+
+  /// A film's mark on the device too, as the title page keeps it: Кинопаб knows nothing of the
+  /// films left unfinished under earlier accounts (`ImportedLibrary`), and a place left here or
+  /// on another device would bring the film back to «Продолжить». Once Кинопаб has the mark, so
+  /// that a refused one changes nothing.
+  private func keepFilmMark(_ card: MediaCard, watched: Bool) {
+    let store = AppContext.shared.localProgressStore
+    let saved = store.savedWatch(forId: card.itemID, season: nil, episode: nil)
+    if watched {
+      store.recordFinished(mediaId: card.itemID,
+                           duration: card.durationSeconds.map(Double.init) ?? saved?.duration ?? 1,
+                           season: nil, episode: nil)
+      contentStore.removeCard(id: card.itemID, from: .unfinishedSerials)
+    } else if saved?.isFinished == true {
+      store.clear(id: card.itemID)
     }
   }
 

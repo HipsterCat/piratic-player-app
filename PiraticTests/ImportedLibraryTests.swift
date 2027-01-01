@@ -53,7 +53,7 @@ final class ImportedLibraryTests: XCTestCase {
   func testARemovedTitleStaysRemoved() {
     let cleared: (Int) -> Date? = { $0 == 1 ? self.start.addingTimeInterval(30 * 86_400) : nil }
     XCTAssertEqual(library.joined(to: [], isComplete: true, clearedAt: cleared).map(\.itemID), [2, 4])
-    XCTAssertEqual(library.unfinished(clearedAt: cleared, lastPlayedAt: { _ in nil }).map(\.id), [2, 3])
+    XCTAssertEqual(library.unfinished(clearedAt: cleared, lastPlayed: { _ in nil }).map(\.id), [2, 3])
   }
 
   func testAGuestSeesOneCardATitle() {
@@ -64,15 +64,29 @@ final class ImportedLibraryTests: XCTestCase {
   }
 
   func testUnfinishedLeavesOutWhatWasPlayedSince() {
-    XCTAssertEqual(library.unfinished(clearedAt: { _ in nil }, lastPlayedAt: { _ in self.start }).map(\.id), [1, 2, 3],
+    XCTAssertEqual(library.unfinished(clearedAt: { _ in nil }, lastPlayed: { self.play($0, day: 0) }).map(\.id), [1, 2, 3],
                    "no known place goes last")
     let since = ImportedLibrary.importedAt.addingTimeInterval(60)
-    XCTAssertEqual(library.unfinished(clearedAt: { _ in nil }, lastPlayedAt: { $0 == 2 ? since : nil }).map(\.id), [1, 3])
+    XCTAssertEqual(library.unfinished(clearedAt: { _ in nil }, lastPlayed: { id in
+      id == 2 ? WatchRecordValue(itemID: 2, season: nil, episode: nil, position: 600, duration: 2400, updatedAt: since) : nil
+    }).map(\.id), [1, 3])
+  }
+
+  /// «Динк» was finished before the import was put together, and marking it changed nothing.
+  func testAWatchedFilmIsNotUnfinishedHoweverLongAgo() {
+    func finished(_ id: Int) -> WatchRecordValue {
+      WatchRecordValue(itemID: id, season: id == 2 ? nil : 1, episode: id == 2 ? nil : 1,
+                       position: 2400, duration: 2400, updatedAt: start)
+    }
+    XCTAssertEqual(library.unfinished(clearedAt: { _ in nil }, lastPlayed: finished).map(\.id), [1, 3],
+                   "a finished episode leaves its series")
+    XCTAssertEqual(library.unfinished(clearedAt: { _ in nil }, lastPlayed: { _ in nil },
+                                      isWatched: { _ in true }).map(\.id), [1, 3])
   }
 
   @MainActor
   func testOlderTitlesFollowTheAccountsOwn() {
-    let older = library.unfinished(clearedAt: { _ in nil }, lastPlayedAt: { _ in nil })
+    let older = library.unfinished(clearedAt: { _ in nil }, lastPlayed: { _ in nil })
     let titles = WatchingListCache.unfinished(movies: [.mock(id: 9)], serials: [.mock(id: 1)],
                                               followed: [.mock(id: 3)], older: older)
     XCTAssertEqual(titles.serials.map(\.id), [1])

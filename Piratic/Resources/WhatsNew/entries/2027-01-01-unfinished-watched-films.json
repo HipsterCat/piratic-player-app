@@ -1,0 +1,6 @@
+{
+  "date": "2027-01-01",
+  "kind": "fixed",
+  "ru": ["Фильм, отмеченный просмотренным, сразу уходит из «Недосмотрено»"],
+  "en": ["A film marked as watched leaves Unfinished at once"]
+}

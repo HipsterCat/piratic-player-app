@@ -24,6 +24,16 @@ protocol UserActionsService: Sendable {
   func vote(id: Int, like: Int) async throws -> VoteData
 }
 
+extension UserActionsService {
+  /// The mark the viewer asked for, whatever Кинопаб had: its request only flips the flag, and a
+  /// card from a list without marks («Недосмотрено») took it off a film already watched there.
+  func setWatched(_ watched: Bool, id: Int, video: Int, season: Int?) async throws {
+    guard let now = try await toggleWatching(id: id, video: video, season: season),
+          (now > 0) != watched else { return }
+    try await toggleWatching(id: id, video: video, season: season)
+  }
+}
+
 protocol UserActionsServiceProvider {
   var actionsService: UserActionsService { get set }
 }

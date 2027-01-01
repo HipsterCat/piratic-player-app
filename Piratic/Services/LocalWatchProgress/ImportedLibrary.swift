@@ -146,14 +146,22 @@ struct ImportedLibrary: Equatable, Sendable {
   // MARK: - Недосмотрено
 
   /// The titles left unfinished, latest played first, the ones with no known place last.
-  /// One taken off since, or played since (Кинопаб's lists have it, or it is finished), is not here.
-  func unfinished(clearedAt: (Int) -> Date?, lastPlayedAt: (Int) -> Date?) -> [WatchingItem] {
+  /// One taken off since, or played since (Кинопаб's lists have it, or it is finished), is not
+  /// here. Nor is a film this account or device knows as watched, whenever that was: nothing
+  /// but this list still calls it unfinished, so no mark on Кинопаб could take it off
+  /// («Динк»; Sasha, 2027-01-01).
+  func unfinished(clearedAt: (Int) -> Date?, lastPlayed: (Int) -> WatchRecordValue?,
+                  isWatched: (Int) -> Bool = { _ in false }) -> [WatchingItem] {
     var newest: [Int: Date] = [:]
     for play in plays where newest[play.itemID] == nil { newest[play.itemID] = play.updatedAt }
     return titles.values
       .filter { title in
-        title.isUnfinished && clearedAt(title.id) == nil
-          && (lastPlayedAt(title.id) ?? .distantPast) < Self.importedAt
+        guard title.isUnfinished, clearedAt(title.id) == nil else { return false }
+        let last = lastPlayed(title.id)
+        guard (last?.updatedAt ?? .distantPast) < Self.importedAt else { return false }
+        // A finished episode is not a finished series.
+        guard !WatchingItem(title).isEpisodicType else { return true }
+        return last?.watch.isFinished != true && !isWatched(title.id)
       }
       .sorted { (newest[$0.id] ?? .distantPast, $0.id) > (newest[$1.id] ?? .distantPast, $1.id) }
       .map(WatchingItem.init)
@@ -198,6 +206,12 @@ extension ImportedLibrary {
     return loaded.withLock { $0 } ?? ImportedLibrary()
   }
 
+  /// The mark made on this device, else what Кинопаб said of the film when last asked.
+  private static func isFilmWatched(_ id: Int) -> Bool {
+    AppContext.shared.libraryState.watched(.title(id))
+      ?? (ContinueWatchingDetailCache.shared.anyItem(id: id)?.playbackAction == .playAgain)
+  }
+
   /// «Недосмотрено»'s share of it now, without the series «Подписки» has from the device's
   /// own follows.
   static var currentUnfinished: [WatchingItem] {
@@ -207,7 +221,7 @@ extension ImportedLibrary {
     let played = store.lastPlayedByItemID()
     let followed = Set(LocalFollowCopies.shared.copies.filter { LocalFollowStore.isFollowed($0.key) }
       .map(\.value.kinopubID))
-    return library.unfinished(clearedAt: store.clearedAt, lastPlayedAt: { played[$0]?.updatedAt })
+    return library.unfinished(clearedAt: store.clearedAt, lastPlayed: { played[$0] }, isWatched: isFilmWatched)
       .filter { !followed.contains($0.id) }
   }
 }

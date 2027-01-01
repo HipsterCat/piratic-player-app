@@ -6,6 +6,7 @@
 //
 
 import Combine
+import os
 import XCTest
 @testable import Piratic
 @testable import KinoPubBackend
@@ -34,6 +35,37 @@ final class MediaCardContextMenuWatchedTests: XCTestCase {
     defer { subscription.cancel() }
     await menu.refreshFolders()
     XCTAssertEqual(published, 0)
+  }
+
+  /// «Динк» in «Недосмотрено»: the card did not know Кинопаб had the film as watched, so the
+  /// toggle took the mark off, and nothing on the device said it was watched.
+  func testMarkingAnUnfinishedFilmTakesItOffTheList() async throws {
+    let id = 910_125
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("UnfinishedMark-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = ContentStore(disk: RowSnapshotStore(directory: directory),
+                             records: MediaRecordStore(disk: MediaRecordDisk(directory: directory)))
+    let progress = AppContext.shared.localProgressStore
+    defer {
+      progress.clear(id: id, publish: false)
+      AppContext.shared.libraryState.setWatched(.title(id), false)
+    }
+    let card = MediaCard(id: id, posterURL: "", title: "Динк", video: 1, primaryAction: .play)
+    store.setItems([.card(card)], for: .unfinishedSerials)
+
+    let flag = OSAllocatedUnfairLock(initialState: 1)
+    var actions = UserActionsServiceMock()
+    actions.toggled = { _, _, _ in flag.withLock { $0 = 1 - $0; return $0 } }
+    let menu = MediaCardMenuCoordinator(contentService: VideoContentServiceMock(), actionsService: actions,
+                                        contentStore: store)
+    let removed = expectation(forNotification: .unfinishedCardRemoved, object: nil)
+    menu.toggleWatched(card, removeFromContinueWatching: false)
+    await fulfillment(of: [removed], timeout: 5)
+
+    XCTAssertEqual(flag.withLock { $0 }, 1, "watched on Кинопаб stays watched")
+    XCTAssertTrue(store.cards(.unfinishedSerials).isEmpty)
+    XCTAssertEqual(progress.savedWatch(forId: id, season: nil, episode: nil)?.isFinished, true)
   }
 
   private func seriesCard(watched: Bool = false) -> MediaCard {
