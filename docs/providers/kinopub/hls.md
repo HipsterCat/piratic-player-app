@@ -33,11 +33,15 @@ had moved to the mirror `api.boramoraboom.ru` after one bad minute of the main h
 Кинопаб start in that day's log reached a picture, link 1 waited 8–25 s on that host each time.
 
 - `StreamMasterStore` asks for the master with the links, before the press, and keeps it 30 min.
-  After 2 s of silence the same path is asked at the next API host too; the first playlist wins.
+  After 4 s of silence a pressed Play asks one more API host for it; asking ahead never does.
   A 403 or 410 is final (it is about the link). Hosts under a prefix (`kino.watch/api`) answer 404
   on `/manifest/` and are left out.
-- `APIHostPool` checks the main host every 10 min while a mirror stands in (no token, 4 s) and
-  goes back to it. A host picked in Settings stays.
+- `APIHostPool` keeps one host per network (Sasha, 2027-01-01). On a new network (`NetworkWatch`:
+  kind and router, no location permission) the main host gets one light request without the token,
+  two if the first fails; when it does not answer, the quickest of the others is taken. On the same
+  network that is repeated only after three requests in a row could not reach the host while another
+  answered. A slow answer, a 502, no network or every host down change nothing. A host picked in
+  Settings and the personal mirror are never left.
 - The next episode's links and master are asked five minutes before the end of this one.
 - Log: `play timing: master after … from <host>`, and `total=` on the `playing` line is the whole
   wait, every link included.

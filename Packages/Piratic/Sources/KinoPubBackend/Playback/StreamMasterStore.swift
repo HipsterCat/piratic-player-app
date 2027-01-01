@@ -19,8 +19,10 @@ import Synchronization
 ///
 /// - **Before the press:** `warm` fetches it with the links; the player takes the answer, or
 ///   joins the request already running.
-/// - **No answer for `hedgeDelay`:** the same path is asked at the next address too, and the
-///   first playlist wins. A slow address is not cancelled by it, only overtaken.
+/// - **No answer for `hedgeDelay` after a press:** the same path is asked at one more address,
+///   and the first playlist wins. One, and only for a viewer who waits: on a weak network
+///   everything is slow, and asking ahead must not double the requests. Other addresses are
+///   tried only after a failure.
 /// - **A refusal (403, 410) is final:** it is about the link, and the player gets fresh ones.
 public final class StreamMasterStore: Sendable {
 
@@ -32,9 +34,9 @@ public final class StreamMasterStore: Sendable {
 
   public typealias Send = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
-  /// How long one address is waited for before the next is asked as well. A working one
-  /// answers a fresh connection from Dubai in 0.8–1.3 s.
-  public static let hedgeDelay: TimeInterval = 2
+  /// How long a press waits for one address before one more is asked. A working one answers
+  /// a fresh connection from Dubai in 0.8–1.3 s, so this is silence, not slowness.
+  public static let hedgeDelay: TimeInterval = 4
   /// As `MediaLinksResolver` keeps the links themselves.
   public static let lifetime: TimeInterval = 30 * 60
   private static let capacity = 24
@@ -44,9 +46,17 @@ public final class StreamMasterStore: Sendable {
     let at: Date
   }
 
+  private struct Running {
+    let id = UUID()
+    let task: Task<Master, any Error>
+    let at: Date
+    /// Asked ahead of a press: at the link's own address alone.
+    let isAhead: Bool
+  }
+
   private struct State {
     var kept: [URL: Kept] = [:]
-    var running: [URL: (id: UUID, task: Task<Master, any Error>)] = [:]
+    var running: [URL: Running] = [:]
   }
 
   private let state = Mutex(State())
@@ -65,41 +75,50 @@ public final class StreamMasterStore: Sendable {
     self.now = now
   }
 
-  /// The master at `url`: kept, on its way, or asked now.
+  /// The master at `url` for a viewer who waits: kept, on its way, or asked now.
   public func master(at url: URL) async throws -> Master {
-    let id = UUID()
-    let task: Task<Master, any Error>
-    let isNew: Bool
-    (task, isNew) = state.withLock { state in
-      if let kept = state.kept[url], now().timeIntervalSince(kept.at) < Self.lifetime {
-        return (Task { kept.master }, false)
-      }
-      if let running = state.running[url] { return (running.task, false) }
-      let made = Task { [send, addresses, hedgeDelay] in
-        try await Self.fetch([url] + addresses(url), send: send, hedgeDelay: hedgeDelay)
-      }
-      state.running[url] = (id, made)
-      return (made, true)
-    }
-    guard isNew else { return try await task.value }
-    let result = await task.result
-    state.withLock { state in
-      // Dropped meanwhile: the answer is for who asked, not for the next play.
-      guard state.running[url]?.id == id else { return }
-      state.running[url] = nil
-      guard case .success(let master) = result else { return }
-      if state.kept.count >= Self.capacity,
-         let oldest = state.kept.min(by: { $0.value.at < $1.value.at })?.key {
-        state.kept[oldest] = nil
-      }
-      state.kept[url] = Kept(master: master, at: now())
-    }
-    return try result.get()
+    try await master(at: url, ahead: false)
   }
 
   /// Has it ready for the press. Silent on failure: the player asks again and reports.
   public func warm(_ url: URL) async {
-    _ = try? await master(at: url)
+    _ = try? await master(at: url, ahead: true)
+  }
+
+  private func master(at url: URL, ahead: Bool) async throws -> Master {
+    enum Found { case kept(Master), running(Running), asked(Running) }
+    let found: Found = state.withLock { state in
+      if let kept = state.kept[url], now().timeIntervalSince(kept.at) < Self.lifetime { return .kept(kept.master) }
+      let current = state.running[url]
+      if let current, ahead || !current.isAhead { return .running(current) }
+      let others = ahead ? [] : addresses(url)
+      let made = Task { [send, hedgeDelay] in
+        // The press takes over the request made ahead of it, and its time counts.
+        let head = current.map { current in Head(task: current.task, waited: Date().timeIntervalSince(current.at)) }
+        return try await Self.fetch([url] + others, head: head, send: send, hedgeDelay: hedgeDelay)
+      }
+      let running = Running(task: made, at: Date(), isAhead: ahead)
+      state.running[url] = running
+      return .asked(running)
+    }
+    switch found {
+    case .kept(let master): return master
+    case .running(let running): return try await running.task.value
+    case .asked(let running):
+      let result = await running.task.result
+      state.withLock { state in
+        // Dropped or taken over meanwhile: the answer is for who asked.
+        guard state.running[url]?.id == running.id else { return }
+        state.running[url] = nil
+        guard case .success(let master) = result else { return }
+        if state.kept.count >= Self.capacity,
+           let oldest = state.kept.min(by: { $0.value.at < $1.value.at })?.key {
+          state.kept[oldest] = nil
+        }
+        state.kept[url] = Kept(master: master, at: now())
+      }
+      return try result.get()
+    }
   }
 
   /// The stream did not open from it: the next start asks again.
@@ -142,39 +161,64 @@ public final class StreamMasterStore: Sendable {
     case silent
   }
 
-  private static func fetch(_ urls: [URL], send: @escaping Send, hedgeDelay: TimeInterval) async throws -> Master {
+  /// A request for the first address that is already on its way.
+  private struct Head: Sendable {
+    let task: Task<Master, any Error>
+    let waited: TimeInterval
+  }
+
+  private static func fetch(_ urls: [URL], head: Head?, send: @escaping Send,
+                            hedgeDelay: TimeInterval) async throws -> Master {
     try await withThrowingTaskGroup(of: Step.self) { group in
-      var waiting = urls[...]
-      var open = 0
-      var lastError = URLError(.cannotConnectToHost)
-      func askNext() {
-        guard let url = waiting.popFirst() else { return }
-        open += 1
-        group.addTask { await ask(url, send: send) }
-        guard !waiting.isEmpty else { return }
+      defer { group.cancelAll() }
+      var waiting = urls.dropFirst()
+      var open = 1
+      if let head {
+        group.addTask { await value(of: head.task) }
+      } else {
+        let first = urls[0]
+        group.addTask { await ask(first, send: send) }
+      }
+      if !waiting.isEmpty {
+        let delay = max(0, hedgeDelay - (head?.waited ?? 0))
         group.addTask {
-          try? await Task.sleep(nanoseconds: UInt64(hedgeDelay * 1_000_000_000))
+          try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
           return .silent
         }
       }
-      askNext()
-      defer { group.cancelAll() }
+      var overtaken = false
       while let step = try await group.next() {
         switch step {
         case .answered(let master):
           return master
         case .failed(let error, let isFinal):
           open -= 1
-          if isFinal { throw error }
-          lastError = error
-          if waiting.isEmpty, open == 0 { throw lastError }
-          // A timer may still be running; asking now only asks sooner.
-          askNext()
+          if isFinal || (waiting.isEmpty && open == 0) { throw error }
+          // Another is still asked: its answer first.
+          guard open == 0 else { continue }
         case .silent:
-          askNext()
+          // The first has failed already, and the next is being asked in its place.
+          guard !overtaken else { continue }
         }
+        overtaken = true
+        guard let next = waiting.popFirst() else { continue }
+        open += 1
+        group.addTask { await ask(next, send: send) }
       }
-      throw lastError
+      throw URLError(.cannotConnectToHost)
+    }
+  }
+
+  /// Awaiting a task's value ignores cancellation, and an overtaken request must not hold
+  /// the answer back: the request is dropped with the wait.
+  private static func value(of task: Task<Master, any Error>) async -> Step {
+    await withTaskCancellationHandler {
+      do { return .answered(try await task.value) } catch {
+        let error = (error as? URLError) ?? URLError(.cannotConnectToHost)
+        return .failed(error, isFinal: error.code == .noPermissionsToReadFile)
+      }
+    } onCancel: {
+      task.cancel()
     }
   }
 

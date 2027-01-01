@@ -487,11 +487,13 @@ struct AppContext: AppContextProtocol {
 
   // MARK: - API Client building
 
-  /// kino.pub's API hosts and the one in use (Settings › Network shows them). Sticky
-  /// across launches; `BaseURL` from Info.plist is first.
+  /// kino.pub's API hosts and the one in use (Settings › Network shows them), chosen once per
+  /// network; `BaseURL` from Info.plist is first.
   static let apiHosts = APIHostPool(primary: URL(string: BundleConfiguration().baseURL))
+  private static let networkWatch = NetworkWatch { apiHosts.noteNetwork($0) }
 
   private static func makeApiClient(with baseURL: String, accessTokenService: AccessTokenService) -> APIClient {
+    _ = networkWatch
     var session: URLSessionProtocol = URLSessionImpl(session: .shared)
 #if DEBUG
     // `-PIRATICFailAPIHost api.service-kp.com` (`:502` for a gateway answer instead of an

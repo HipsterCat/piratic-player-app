@@ -55,6 +55,35 @@ final class StreamMasterStoreTests: XCTestCase {
     XCTAssertLessThan(Date().timeIntervalSince(started), 5)
   }
 
+  func testSilenceAsksOneMoreHostAndNoOther() async throws {
+    let hosts = Hosts(["mirror.example": .init(after: 20), "main.example": .init(after: 0.4)])
+    _ = try await store(hosts, others: ["main.example", "third.example"]).master(at: url)
+    XCTAssertEqual(hosts.asked, ["mirror.example", "main.example"])
+  }
+
+  func testAskingAheadNeverAsksASecondHost() async throws {
+    let hosts = Hosts(["mirror.example": .init(after: 0.3)])
+    await store(hosts).warm(url)
+    XCTAssertEqual(hosts.asked, ["mirror.example"])
+    let failing = Hosts(["mirror.example": .init(error: .timedOut)])
+    await store(failing).warm(url)
+    XCTAssertEqual(failing.asked, ["mirror.example"])
+  }
+
+  func testAPressOvertakesASilentRequestMadeAhead() async throws {
+    let hosts = Hosts(["mirror.example": .init(after: 20)])
+    let store = store(hosts)
+    let url = url
+    let warm = Task { await store.warm(url) }
+    while hosts.asked.isEmpty { try await Task.sleep(nanoseconds: 1_000_000) }
+    let started = Date()
+    let master = try await store.master(at: url)
+    XCTAssertEqual(master.base.host, "main.example")
+    XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+    XCTAssertEqual(hosts.asked, ["mirror.example", "main.example"])
+    await warm.value
+  }
+
   func testAHostThatAnswersIsTheOnlyOneAsked() async throws {
     let hosts = Hosts([:])
     _ = try await store(hosts).master(at: url)
@@ -128,7 +157,7 @@ final class StreamMasterStoreTests: XCTestCase {
     let hosts = APIHostPool.defaultHostURLs
     let master = URL(string: "https://api.boramoraboom.ru/manifest/hls4/x/1.m3u8")!
     XCTAssertEqual(StreamMasterStore.addresses(of: master, hosts: hosts).map { $0.host! },
-                   ["api.service-kp.com", "api.srvkp.com", "api.alador.space"])
+                   ["api.service-kp.com", "api.srvkp.com", "api.alador.space", "api.teleos.club"])
     for other in ["https://ams.cdn.example/manifest/hls4/x/1.m3u8", "https://api.srvkp.com/v1/types"] {
       XCTAssertEqual(StreamMasterStore.addresses(of: URL(string: other)!, hosts: hosts), [])
     }

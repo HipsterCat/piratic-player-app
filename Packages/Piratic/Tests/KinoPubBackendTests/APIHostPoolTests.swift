@@ -78,23 +78,97 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertEqual(request.url?.absoluteString, "https://kino.watch/api/v1/user")
   }
 
-  func testGatewayFailureMovesAReadOnAndTheWorkingHostSticks() async throws {
+  func testGatewayFailureAsksTheNextHostForThatRequestOnly() async throws {
     let session = HostRoutingSession()
     session.replies["api.service-kp.com"] = .status(502)
     let (client, pool) = makeClient(session)
 
     _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
     XCTAssertEqual(session.asked.map { $0.host! }, ["api.service-kp.com", "api.srvkp.com"])
-    XCTAssertEqual(pool.current.label, "api.srvkp.com")
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
 
-    // The next request starts on the host that worked.
-    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
-    XCTAssertEqual(session.asked.last?.host, "api.srvkp.com")
-    XCTAssertEqual(session.asked.count, 3)
+    // However often: a host that answers with an error is not out of reach.
+    for _ in 0..<20 { _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self) }
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+    XCTAssertNil(pool.snapshot().lastSwitch)
+  }
 
-    // And so does the next launch.
-    let relaunched = APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
-    XCTAssertEqual(relaunched.current.label, "api.srvkp.com")
+  /// Answers checks by host label; remembers who was asked.
+  private final class Checks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [String] = []
+    let alive: [String: TimeInterval]
+    init(_ alive: [String: TimeInterval]) { self.alive = alive }
+    var asked: [String] { lock.withLock { log } }
+    func check(_ host: APIHostPool.Host) async -> TimeInterval? {
+      lock.withLock { log.append(host.label) }
+      return alive[host.label]
+    }
+  }
+
+  private func pool() -> APIHostPool {
+    APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
+  }
+
+  func testAHostIsChosenOncePerNetwork() async {
+    let pool = pool()
+    let checks = Checks(["api.service-kp.com": 1])
+    await pool.arrived(at: "wifi a", check: checks.check)
+    await pool.arrived(at: "wifi a", check: checks.check)
+    await self.pool().arrived(at: "wifi a", check: checks.check)
+    XCTAssertEqual(checks.asked, ["api.service-kp.com"])
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+    await pool.arrived(at: "cellular", check: checks.check)
+    XCTAssertEqual(checks.asked.count, 2)
+  }
+
+  /// Whom the provider lets through: writes before reads only, then the quickest.
+  func testABlockedMainHostGivesWayAndComesBackElsewhere() async {
+    let pool = pool()
+    let blocked = Checks(["api.alador.space": 0.1, "kino.watch/api": 0.5, "api.srvkp.com": 0.9])
+    await pool.choose(isNewNetwork: true, secondCheckDelay: 0, check: blocked.check)
+    XCTAssertEqual(pool.current.label, "kino.watch/api")
+    XCTAssertEqual(blocked.asked.prefix(2), ["api.service-kp.com", "api.service-kp.com"])
+    XCTAssertEqual(self.pool().current.label, "kino.watch/api")
+    await pool.arrived(at: "home", check: Checks(["api.service-kp.com": 2]).check)
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+  }
+
+  func testNobodyAnsweringChangesNothingAndIsAskedAgain() async {
+    let pool = pool()
+    let silent = await pool.choose(isNewNetwork: true, secondCheckDelay: 0, check: Checks([:]).check)
+    XCTAssertFalse(silent)
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+  }
+
+  func testOnlyAHostOutOfReachWhileAnotherAnswersIsReconsidered() async {
+    let pool = pool()
+    let (main, other) = (pool.hosts[0], pool.hosts[1])
+    func miss() { pool.recordAnswer(from: other, status: 200, unreached: [main]) }
+    miss(); miss()
+    pool.recordAnswer(from: main, status: 200)
+    miss(); miss()
+    XCTAssertFalse(pool.isOutOfReach)
+    miss()
+    XCTAssertTrue(pool.isOutOfReach)
+    // It was a bad moment: the main host answers the check and stays.
+    await pool.choose(check: Checks(["api.service-kp.com": 3, "api.srvkp.com": 0.1]).check)
+    XCTAssertEqual(pool.current, main)
+    XCTAssertFalse(pool.isOutOfReach)
+    // And nobody is asked again right after.
+    let again = Checks([:])
+    await pool.choose(check: again.check)
+    XCTAssertEqual(again.asked, [])
+  }
+
+  func testNoNetworkNeverLeavesTheHost() async {
+    let session = HostRoutingSession()
+    let (client, pool) = makeClient(session)
+    for host in pool.hosts {
+      session.replies[host.url.host! + (host.url.path.hasPrefix("/api") ? "/api" : "")] = .error(.timedOut)
+    }
+    for _ in 0..<20 { _ = try? await client.performRequest(with: ReadRequest(), decodingType: Probe.self) }
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
   }
 
   func testUnreachableHostMovesOnToTheNext() async throws {
@@ -105,10 +179,10 @@ final class APIHostPoolTests: XCTestCase {
 
     _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
     XCTAssertEqual(session.asked.last?.absoluteString, "https://kino.watch/api/v1/user")
-    XCTAssertEqual(pool.current.label, "kino.watch/api")
+    XCTAssertEqual(pool.current.label, "api.service-kp.com")
     let snapshot = pool.snapshot()
     XCTAssertEqual(snapshot.outcomes["https://api.service-kp.com"]?.kind, .failed(reason: "host not found"))
-    XCTAssertNotNil(snapshot.lastSwitch)
+    XCTAssertNil(snapshot.lastSwitch)
   }
 
   func testAWriteIsNeverSentTwiceAfterAGatewayAnswer() async {
@@ -133,7 +207,7 @@ final class APIHostPoolTests: XCTestCase {
 
       _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
       XCTAssertEqual(session.asked.map { $0.host! }, ["api.service-kp.com", "api.srvkp.com"])
-      XCTAssertEqual(pool.current.label, "api.srvkp.com")
+      XCTAssertEqual(pool.current.label, "api.service-kp.com")
       XCTAssertEqual(pool.snapshot().outcomes["https://api.service-kp.com"]?.kind,
                      .failed(reason: "HTML page, HTTP \(code)"))
     }
@@ -178,17 +252,15 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertTrue(ReadRequest().isRepeatable)
   }
 
-  func testOnlyCatalogueReadsUseTheNewMirrorsAndTheWinningMirrorStaysSelected() async throws {
+  func testOnlyCatalogueReadsUseTheNewMirrorsAndTheChosenMirrorStaysSelected() async throws {
     let session = HostRoutingSession()
     let (client, pool) = makeClient(session)
     let established = ["api.service-kp.com", "api.srvkp.com", "kino.watch/api"]
     for host in established + ["api.boramoraboom.ru"] { session.replies[host] = .status(503) }
 
     _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
-    XCTAssertEqual(pool.current.label, "api.alador.space")
     XCTAssertEqual(session.asked.last?.host, "api.alador.space")
-    let relaunched = APIHostPool(defaults: .suite(suite))
-    XCTAssertEqual(relaunched.current.label, "api.alador.space")
+    pool.select(pool.hosts[4])
 
     let writesAndOAuth: [any Endpoint] = [
       WriteRequest(), VoteRequest(id: 1, like: 1), MarkTimeRequest(id: 1, time: 30),
@@ -204,23 +276,7 @@ final class APIHostPoolTests: XCTestCase {
     XCTAssertEqual(pool.current.label, "api.alador.space")
   }
 
-  func testTheMainHostIsCheckedAgainAndTakenBack() async throws {
-    let session = HostRoutingSession()
-    session.replies["api.service-kp.com"] = .status(503)
-    let (client, pool) = makeClient(session)
-    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
-    XCTAssertEqual(pool.current.label, "api.srvkp.com")
-    XCTAssertNil(pool.primaryToCheck())
-    let later = Date().addingTimeInterval(APIHostPool.primaryCheckInterval + 1)
-    XCTAssertEqual(pool.primaryToCheck(now: later)?.label, "api.service-kp.com")
-    XCTAssertNil(pool.primaryToCheck(now: later), "one check at a time")
-    pool.returnToPrimary()
-    XCTAssertEqual(pool.current.label, "api.service-kp.com")
-    XCTAssertNil(pool.primaryToCheck(now: .distantFuture))
-  }
-
-  func testAnOldMirrorIsLeftInTheBackground() async throws {
-    // As left by an earlier launch: on a mirror since yesterday.
+  func testADeviceLeftOnAMirrorByTheOldRuleReturns() async throws {
     let defaults = UserDefaults(suiteName: suite)!
     defaults.set("https://api.boramoraboom.ru", forKey: "KinoPubAPIHost")
     defaults.set(["date": Date().addingTimeInterval(-86_400), "from": "api.service-kp.com",
@@ -228,18 +284,26 @@ final class APIHostPoolTests: XCTestCase {
     let session = HostRoutingSession()
     session.replies["api.service-kp.com"] = .status(401)
     let (client, pool) = makeClient(session)
-    _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
+    XCTAssertEqual(pool.current.label, "api.boramoraboom.ru")
+    pool.noteNetwork("wifi a")
+    XCTAssertTrue(session.asked.isEmpty, "nothing before the app asks Кинопаб for something")
+    for _ in 0..<3 { _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self) }
     for _ in 0..<100 where pool.current.label != "api.service-kp.com" {
       try await Task.sleep(nanoseconds: 20_000_000)
     }
-    XCTAssertEqual(session.asked.map { $0.host! }, ["api.boramoraboom.ru", "api.service-kp.com"])
     XCTAssertEqual(pool.current.label, "api.service-kp.com")
+    XCTAssertEqual(session.asked.filter { $0.path == "/v1/types" }.count, 1)
   }
 
-  func testAHostChosenByHandStays() {
-    let pool = APIHostPool(primary: URL(string: "https://api.service-kp.com")!, defaults: .suite(suite))
-    pool.select(pool.hosts[3])
-    XCTAssertNil(pool.primaryToCheck(now: .distantFuture))
+  func testTheViewersChoiceIsNeverLeft() async {
+    let pool = pool()
+    let checks = Checks(["api.service-kp.com": 1])
+    pool.select(pool.hosts[1])
+    await pool.arrived(at: "wifi a", check: checks.check)
+    pool.setPersonal(URL(string: "https://mine.example.org")!)
+    await pool.arrived(at: "wifi b", check: checks.check)
+    XCTAssertEqual(pool.current.label, "mine.example.org")
+    XCTAssertEqual(checks.asked, [])
   }
 
   func testAWriteMovesOnWhenTheHostWasNeverReached() async throws {
@@ -297,7 +361,8 @@ final class APIHostPoolTests: XCTestCase {
 
     session.replies["mine.example.org/api"] = .error(.cannotFindHost)
     _ = try await client.performRequest(with: ReadRequest(), decodingType: Probe.self)
-    XCTAssertEqual(pool.current.label, "api.service-kp.com")
+    XCTAssertEqual(session.asked.last?.host, "api.service-kp.com")
+    XCTAssertEqual(pool.current.label, "mine.example.org/api")
   }
 
   func testThePersonalMirrorIsKeptAndRemoved() {
