@@ -24,15 +24,25 @@ struct MacCommandPaletteHost: View {
 
   private var palette: MacCommandPalette { navigationState.macCommandPalette }
 
+  /// Share of the window above the panel.
+  private static let top: CGFloat = 0.14
+  /// The field, the tabs, the hints, «Показать все» under the panel and a margin below it.
+  private static let aroundList: CGFloat = 200
+
+  /// In a low window the list gives way, so that the pill under the panel is not cut off.
+  private static func listLimit(in height: CGFloat) -> CGFloat {
+    max(120, min(440, height * 0.56, height * (1 - top) - aroundList))
+  }
+
   var body: some View {
     GeometryReader { proxy in
       ZStack(alignment: .top) {
         if palette.isOpen {
-          MacCommandPalettePanel(palette: palette, listLimit: min(440, proxy.size.height * 0.56))
+          MacCommandPalettePanel(palette: palette, listLimit: Self.listLimit(in: proxy.size.height))
             .frame(maxWidth: 640)
             .padding(.horizontal, 24)
             // From the top, not centred: the field stays put while the list under it grows.
-            .padding(.top, proxy.size.height * 0.14)
+            .padding(.top, proxy.size.height * Self.top)
             .transition(.siriPanel)
 #if DEBUG
             // `-PIRATICHighContrast YES`: Increase Contrast for this panel, not for the whole Mac.
