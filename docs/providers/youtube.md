@@ -10,7 +10,7 @@ which holds the YouTube Data API key (secret `YOUTUBE_API_KEY`; never in the app
 { "configured": true,
   "videos": {
     "<id>": { "id": "", "name": "", "channel": "", "channel_id": "", "published": "2020-08-22T00:10:01Z",
-              "seconds": 151, "live": null, "still": { "url": "", "width": 1280, "height": 720 },
+              "seconds": 151, "live": null, "still": { "url": "", "width": 1280, "height": 720 }, "vertical": false,
               "embeddable": true, "age_restricted": false, "blocked": null, "allowed": null,
               "language": "en", "views": 1234 },
     "<removed id>": null } }
@@ -20,6 +20,9 @@ which holds the YouTube Data API key (secret `YOUTUBE_API_KEY`; never in the app
   not answered (no key: `configured` false; quota; YouTube down).
 - `seconds` is null for a live broadcast. `still` is the 16:9 `maxresdefault`, null where the
   upload has none (`hqdefault`, 4:3 letterboxed, is the one every upload has).
+- `vertical` — taller than wide, as Shorts are; null when YouTube does not know the shape. The API
+  marks no video as a Short: the worker asks for `part=player` with `maxWidth`/`maxHeight`, and the
+  player's sides come back in the video's own aspect ratio.
 - Quota: 10,000 units a day, one unit a call whatever the number of ids, so ids are asked
   together. The worker keeps a video 7 days, a missing one 1 day.
 
@@ -30,6 +33,7 @@ has no word on is judged by its still's HEAD, as before the key. The rail waits 
 (its first answer has taken 8.8 s from Dubai); a later answer fills the cards already up
 (`YouTubeThumbnailProbe.lateWord`).
 
-Used today: the length on the second line of a YouTube card in «Трейлеры и видео»
-(iPhone, iPad, Mac), the card's still. Not shown anywhere yet: channel, views, restrictions.
+Used today: the length on the time chip of a card in «Трейлеры и видео», where an episode has it
+(Mac: under the pointer or in focus); the card's still; `vertical` keeps Shorts out of the rail, they
+stand last on the page with every video (Sasha, 2027-01-01). Not shown anywhere yet: channel, views, restrictions.
 How YouTube videos *play* in our player: [../engineering/youtube-playback.md](../engineering/youtube-playback.md).

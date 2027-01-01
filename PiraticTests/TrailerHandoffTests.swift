@@ -184,6 +184,8 @@ final class TrailerHandoffTests: XCTestCase {
     XCTAssertEqual(cards.map(\.isHLS), [true, true, false, false])
     XCTAssertEqual(Set(cards.map(\.key)).count, 4)
     XCTAssertEqual(MediaItemModel.railVideos([list[1]], of: list).first?.key, cards[1].key, "A key is the same on every ask")
+    let timed = MediaItemModel.railVideos(list, of: list, lengths: [list[3].url: 42])
+    XCTAssertEqual(timed.map(\.seconds), [nil, nil, nil, 42])
   }
 
   /// Two asks at once: the later one had ivi's clip in time, the earlier still waited for it.

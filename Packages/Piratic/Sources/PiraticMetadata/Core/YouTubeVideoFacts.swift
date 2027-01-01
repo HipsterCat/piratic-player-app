@@ -15,15 +15,18 @@ public struct YouTubeVideoFacts: Sendable, Hashable {
   public let embeddable: Bool?
   /// YouTube's own age limit: it asks for a sign-in, which a player outside YouTube has not.
   public let ageRestricted: Bool
+  /// Taller than wide (a Short); false too when YouTube did not say.
+  public let isVertical: Bool
 
   public init(seconds: Double? = nil, published: Date? = nil, name: String? = nil, still: URL? = nil,
-              embeddable: Bool? = nil, ageRestricted: Bool = false) {
+              embeddable: Bool? = nil, ageRestricted: Bool = false, isVertical: Bool = false) {
     self.seconds = seconds
     self.published = published
     self.name = name
     self.still = still
     self.embeddable = embeddable
     self.ageRestricted = ageRestricted
+    self.isVertical = isVertical
   }
 
   /// Whether YouTube's embedded player may show it at all.
@@ -208,13 +211,15 @@ struct YouTubeVideosDTO: Decodable {
     let still: Still?
     let embeddable: Bool?
     let age_restricted: Bool?
+    let vertical: Bool?
 
     var facts: YouTubeVideoFacts {
       YouTubeVideoFacts(seconds: seconds.flatMap { $0 > 0 ? $0 : nil },
                         published: published.flatMap(Self.date),
                         name: name,
                         still: still?.url.flatMap(URL.init(string:)),
-                        embeddable: embeddable, ageRestricted: age_restricted ?? false)
+                        embeddable: embeddable, ageRestricted: age_restricted ?? false,
+                        isVertical: vertical ?? false)
     }
 
     /// `2020-08-22T00:10:01Z`, with or without fractions of a second.
@@ -236,7 +241,8 @@ public extension TrailerRef {
     return TrailerRef(site: site, key: key, type: type, official: official, language: language,
                       name: name ?? facts.name, publishedAt: publishedAt ?? facts.published,
                       streamURL: streamURL, stillURL: stillURL ?? facts.still,
-                      isHLS: isHLS, seconds: seconds ?? facts.seconds)
+                      isHLS: isHLS, seconds: seconds ?? facts.seconds,
+                      isVertical: isVertical || facts.isVertical)
   }
 
   /// `hqdefault`, which every upload has: what a card falls back to when the 16:9 still
