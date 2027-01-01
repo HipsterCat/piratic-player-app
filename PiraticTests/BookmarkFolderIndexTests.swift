@@ -287,5 +287,27 @@ final class LocalBookmarkPromotionTests: XCTestCase {
     await run(store, server)
     XCTAssertEqual(server.toggles.withLock { $0 }, 0)
     XCTAssertFalse(store.contains(film.itemID))
+    XCTAssertEqual(BookmarkMembershipStore.shared.folderIDs(for: kinopubID), [folder.id])
+  }
+
+  func testAnAccountChangeMidRequestWritesNothing() async {
+    let store = makeStore(), server = Server()
+    var changing = services(server)
+    changing.contentStore = ContentStore(disk: RowSnapshotStore(directory: FileManager.default.temporaryDirectory
+      .appendingPathComponent("LocalBookmarkPromotionTests-\(UUID())")))
+    let contentStore = changing.contentStore
+    var content = VideoContentServiceMock()
+    let folder = folder
+    content.bookmarks = { [folder] }
+    content.itemFolders = { _ in
+      await contentStore.clearPersonalAccountData()
+      return []
+    }
+    content.bookmarkToggled = { _, _ in server.toggles.withLock { $0 += 1 } }
+    changing.content = content
+    let placed = [film.itemID: kinopubID]
+    await LocalBookmarkPromotion.run(force: true, store: store, services: changing) { _ in placed }
+    XCTAssertEqual(server.toggles.withLock { $0 }, 0)
+    XCTAssertTrue(store.contains(film.itemID))
   }
 }
