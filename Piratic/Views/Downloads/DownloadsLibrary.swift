@@ -27,7 +27,7 @@ struct DownloadEntry: Identifiable {
   let date: Date
   let state: State
 
-  var isEpisode: Bool { meta.metadata.season != nil || meta.episode?.isEmpty == false }
+  var isEpisode: Bool { meta.isEpisode }
   var season: Int? { meta.metadata.season }
   var episode: Int? { meta.metadata.video }
 
@@ -120,6 +120,23 @@ struct DownloadListBlock: Identifiable {
   var entries: [DownloadEntry]
 }
 
+/// What is in flight of one title, for the Mac's list of downloads in progress.
+struct DownloadActivityGroup: Identifiable {
+  let id: Int
+  let title: String
+  /// Season, then episode, ascending, whatever state each is in.
+  let activities: [DownloadActivity]
+
+  /// The series' name stands over its episodes. A film, or one episode alone, is a row that
+  /// says its own title.
+  var hasHeading: Bool { activities.count > 1 && activities.allSatisfy(\.meta.isEpisode) }
+  /// The one season all of them are from: said in the heading, not in every row.
+  var soleSeason: Int? {
+    let seasons = Set(activities.map(\.meta.metadata.season))
+    return seasons.count == 1 ? seasons.first ?? nil : nil
+  }
+}
+
 /// A season of one series on its page.
 struct DownloadSeasonSection: Identifiable {
   let season: Int
@@ -141,6 +158,23 @@ enum DownloadsLibrary {
       DownloadEntry(id: "d:" + $0.id, meta: $0.meta, date: $0.date, state: .done($0))
     }
     return active.filter { !doneKeys.contains(key($0.meta)) } + done
+  }
+
+  /// Downloads in flight by title (Sasha, 2027-01-01: «почему не объединять»). `order`: the
+  /// titles as they stand on screen, which keep their places while downloads start, pause
+  /// and finish; a new one goes to the end.
+  @MainActor
+  static func activityGroups(_ activities: [DownloadActivity], keeping order: [Int] = []) -> [DownloadActivityGroup] {
+    let byTitle = Dictionary(grouping: activities, by: \.meta.id)
+    var seen = Set<Int>()
+    return (order + activities.map(\.meta.id)).filter { seen.insert($0).inserted }.compactMap { id in
+      guard let own = byTitle[id], let first = own.first else { return nil }
+      let sorted = own.sorted {
+        ($0.meta.metadata.season ?? 0, $0.meta.metadata.video ?? 0, $0.id)
+          < ($1.meta.metadata.season ?? 0, $1.meta.metadata.video ?? 0, $1.id)
+      }
+      return DownloadActivityGroup(id: id, title: first.meta.recordedTitle, activities: sorted)
+    }
   }
 
   /// Leaves out finished downloads already watched; one in flight always stays.
