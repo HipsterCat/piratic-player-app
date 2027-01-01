@@ -3177,7 +3177,7 @@ struct SeasonsRailView: View {
     .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
     .scrollPosition($railPosition, anchor: .leading)
     .modifier(ContextMenuLiftRoom())
-    .onScrollGeometryChange(for: RailScrollEvent.self) { geometry in
+    .onScrollReading(for: RailScrollEvent.self) { geometry in
       let ready = geometry.contentInsets.leading > 0 || geometry.contentInsets.trailing > 0
       railVisibility.note(RailScrollReading(geometry), hasFinalInsets: ready) {
         standingAnchor(in: cells, reading: $0)
