@@ -253,6 +253,7 @@ public final class ServiceCatalog: @unchecked Sendable {
 
   /// A pasted page → the service and the id to store, or nil. `only` keeps it to one service.
   public func parse(_ text: String, only: String? = nil) -> (source: String, value: String)? {
+    if only == nil, let bare = bareID(text) { return bare }
     guard let (url, host) = Self.link(text) else { return nil }
     var target = url.path.isEmpty ? "/" : url.path
     if let query = url.query, !query.isEmpty { target += "?" + query }
@@ -272,6 +273,44 @@ public final class ServiceCatalog: @unchecked Sendable {
       }
     }
     return nil
+  }
+
+  /// Ids whose form says whose they are, pasted with no address (Sasha 2027-01-01: «Q4306671» was
+  /// «не ссылка»). A plain number or a slug may be anyone's.
+  private static let bareForms: [(source: String, form: String)] = [
+    ("imdb", #"^tt\d{5,10}$"#), ("wikidata", #"^Q\d+$"#), ("tmdb", #"^(movie|tv)/\d+$"#),
+    ("yandex", #"^(ruw|enw|kin)\d{3,12}$"#), ("apple", #"^umc\.cmc\.[a-z0-9]+$"#),
+  ]
+
+  private func bareID(_ text: String) -> (source: String, value: String)? {
+    let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let source = Self.bareForms.first(where: {
+      typed.range(of: $0.form, options: [.regularExpression, .caseInsensitive]) != nil
+    })?.source, service(source) != nil else { return nil }
+    return valid(source, source == "wikidata" ? typed.uppercased() : typed.lowercased()).map { (source, $0) }
+  }
+
+  /// A Wikipedia article's address, in any language and on the mobile site. A title keeps the
+  /// article's Wikidata item, which the worker tells (`wikidataItem`).
+  public static func wikipediaPage(_ text: String) -> URL? {
+    guard let url = address(unwrapped(text)), let host = url.host?.lowercased(),
+          host.hasSuffix(".wikipedia.org"), host != "www.wikipedia.org" else { return nil }
+    return url
+  }
+
+  /// The Wikidata item of a Wikipedia article. Nil: the page has none, or it is a list of
+  /// namesakes. Throws when nobody answered.
+  public static func wikidataItem(ofWikipedia page: URL, baseURL: URL) async throws -> String? {
+    var components = URLComponents(url: baseURL.appending(path: "v1/wikidata"), resolvingAgainstBaseURL: false)
+    components?.queryItems = [URLQueryItem(name: "page", value: page.absoluteString)]
+    guard let url = components?.url else { return nil }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 15
+    let (data, response) = try await URLSession.shared.data(for: request)
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    if status == 404 || status == 400 { return nil }
+    guard status == 200 else { throw URLError(.badServerResponse) }
+    return try JSONDecoder().decode([String: String].self, from: data)["wikidata"]
   }
 
   /// Why a pasted text is no title's page, to say so at once (Sasha 2026-12-23: a pasted link
@@ -307,12 +346,33 @@ public final class ServiceCatalog: @unchecked Sendable {
   }
 
   /// A link copied from Google's results (`google.com/url?q=<page>&…`, `url=` in some) → the page
-  /// it leads to (Sasha 2026-12-30). Any other text comes back as it is.
+  /// it leads to (Sasha 2026-12-30); a card opened in Yandex's search → that card's own page. Any
+  /// other text comes back as it is.
   public static func unwrapped(_ text: String) -> String {
+    if let object = yandexEntity(text) { return "https://ya.ru/video/movies/entity?onto_id=\(object)" }
     guard let url = address(text), url.path == "/url", let host = url.host?.lowercased(),
           host.range(of: #"^(www\.|m\.)?google\.(com?\.)?[a-z]{2,3}$"#, options: .regularExpression) != nil,
           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return text }
     return items.first { ($0.name == "q" || $0.name == "url") && $0.value.flatMap(address) != nil }?.value ?? text
+  }
+
+  /// The object of a card opened in Yandex's search, `yandex.ru/search/?text=…&ento=0oCglydXc…`
+  /// (Sasha 2027-01-01): «0o» and base64 of a protobuf whose first field is the object's id
+  /// (`ruw385283`). Nil for any other link.
+  static func yandexEntity(_ text: String) -> String? {
+    guard let url = address(text), url.path.hasPrefix("/search"), let host = url.host?.lowercased(),
+          host.range(of: #"^(www\.|m\.)?(ya\.ru|yandex\.[a-z]{2,3})$"#, options: .regularExpression) != nil,
+          let ento = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "ento" })?.value,
+          ento.hasPrefix("0o") else { return nil }
+    var base64 = ento.dropFirst(2).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+      .trimmingCharacters(in: CharacterSet(charactersIn: "="))
+    base64 += String(repeating: "=", count: (4 - base64.count % 4) % 4)
+    guard let data = Data(base64Encoded: base64) else { return nil }
+    let bytes = [UInt8](data)
+    guard bytes.count > 2, bytes[0] == 0x0A, bytes.count >= 2 + Int(bytes[1]),
+          let object = String(bytes: bytes[2..<(2 + Int(bytes[1]))], encoding: .utf8),
+          object.range(of: #"^(ruw|enw|kin)\d{3,12}$"#, options: .regularExpression) != nil else { return nil }
+    return object
   }
 
   /// A search field's text that names one title and is no name to look for: a page's address, on

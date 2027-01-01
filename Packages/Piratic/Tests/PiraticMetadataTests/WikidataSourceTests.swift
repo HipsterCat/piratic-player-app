@@ -37,6 +37,21 @@ final class WikidataSourceTests: XCTestCase {
     """
   }
 
+  /// The worker's answer for «Музыкальный ринг» (Q4306671), and the address it is asked by.
+  func testProgrammeFacts() throws {
+    let json = #"{"wikidata":"Q4306671","hosts":["Тамара Максимова"],"directors":[],"networks":["Первый канал"],"from":1984,"to":2000}"#
+    let facts = try JSONDecoder().decode(ProgrammeFacts.self, from: Data(json.utf8))
+    XCTAssertEqual(facts.hosts, ["Тамара Максимова"])
+    XCTAssertEqual(facts.years, "1984–2000")
+    XCTAssertNil(ProgrammeFacts(from: 2014).years)
+    XCTAssertTrue(ProgrammeFacts(from: 2014).isEmpty)
+    let identity = MediaIdentity(kinopubId: 17975, imdb: nil, kinopoisk: nil, title: "Музыкальный Ринг",
+                                 originalTitle: "Москва-Ленинград", year: 1989, isSeries: true)
+    let base = try XCTUnwrap(URL(string: "https://worker"))
+    XCTAssertEqual(WikidataSource.programmeURL(base: base, identity: identity, item: nil, language: "ru")?.absoluteString,
+                   "https://worker/v1/programme?kinopub=17975&lang=ru")
+  }
+
   func testEntityMapsIdsLinksMoneyAndAwards() throws {
     let response = try JSONDecoder().decode(WikidataEntitiesDTO.self, from: Data(shawshank.utf8))
     let entity = try XCTUnwrap(response.entities["Q172241"])

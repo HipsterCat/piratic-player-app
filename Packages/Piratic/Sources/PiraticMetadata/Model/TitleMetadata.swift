@@ -1479,6 +1479,9 @@ public struct TitleMetadata: Sendable {
   /// `douban`…): they fill the form's rows nothing else knows.
   public var wikidataExternalIDs: [String: String] = [:]
   public var externalLinks: [ExternalLink] = []
+  /// A TV programme's host, director, channels and years from Wikidata, for the rows of
+  /// «Информация» nothing else fills.
+  public var programme: ProgrammeFacts?
   public var boxOfficeWorldwideUSD: Int?
   public var awardCounts: AwardCounts?
   public var myShowsStats: MyShowsStats?
@@ -1671,6 +1674,7 @@ public struct TitleMetadata: Sendable {
     for link in other.externalLinks where !externalLinks.contains(where: { $0.site == link.site }) {
       externalLinks.append(link)
     }
+    if programme == nil { programme = other.programme }
     if boxOfficeWorldwideUSD == nil { boxOfficeWorldwideUSD = other.boxOfficeWorldwideUSD }
     if awardCounts == nil { awardCounts = other.awardCounts }
     if myShowsStats == nil { myShowsStats = other.myShowsStats }

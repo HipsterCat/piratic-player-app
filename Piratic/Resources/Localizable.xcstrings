@@ -22322,6 +22322,42 @@
         }
       }
     },
+    "MediaItem_Host" : {
+      "comment" : "Label before a TV programme's host",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ведущий"
+          }
+        }
+      }
+    },
+    "MediaItem_Hosts" : {
+      "comment" : "Label before a TV programme's several hosts",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hosts"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ведущие"
+          }
+        }
+      }
+    },
     "MediaItem_InfoTabSeries" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41926,6 +41962,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Вставить ссылку"
+          }
+        }
+      }
+    },
+    "TitleIDs_PasteNoAnswer %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ did not answer. Try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ не отвечает. Попробуйте ещё раз."
           }
         }
       }

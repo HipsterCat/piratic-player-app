@@ -590,7 +590,10 @@ final class TitleIDsModel {
   /// Preview / fixture: ids already in hand.
   init(target: TitleImagePickerTarget, ids: WorkerTitleIDs, candidates: [TitleIDCandidate]? = nil) {
     self.target = target
-    images = TitleImageRoute(baseURL: nil)
+    // The fixture reads the worker's public table, so a pasted link is checked as in the app;
+    // without a token nothing is saved.
+    images = TitleImageRoute(baseURL: UserDefaults.standard.bool(forKey: "PIRATICImagePickerFixture")
+      ? BundleConfiguration().tmdbProxyBaseURL.flatMap(URL.init(string:)) : nil)
     knownIDs = [:]
     knownKind = nil
     findCandidates = nil
@@ -780,10 +783,26 @@ final class TitleIDsModel {
     guard !text.isEmpty else { return true }
     let catalog = ServiceCatalog.shared
     var parsed = catalog.parse(text)
-    if parsed == nil, catalog.problem(text) != .notALink {
+    if parsed == nil, let page = ServiceCatalog.wikipediaPage(text), let baseURL = images.baseURL {
+      // An article goes in as its Wikidata item (Sasha 2027-01-01).
+      let item: String?
+      var problem = String(localized: "TitleIDs_PasteNotTitle \(Self.wikipedia)")
+      do {
+        item = try await ServiceCatalog.wikidataItem(ofWikipedia: page, baseURL: baseURL)
+      } catch {
+        item = nil
+        problem = String(localized: "TitleIDs_PasteNoAnswer \(Self.wikipedia)")
+      }
+      guard isStillPasted(text) else { return !hasPastedLink }
+      guard let item else {
+        pasteNote = PasteNote(text: problem, isError: true)
+        return false
+      }
+      parsed = ("wikidata", item)
+    } else if parsed == nil, catalog.problem(text) != .notALink || catalog.services.isEmpty {
       // A service the worker learned since the table was read (it is kept for a day).
       await catalog.refresh(baseURL: images.baseURL, force: true)
-      guard text == pasted.trimmingCharacters(in: .whitespacesAndNewlines) else { return false }
+      guard isStillPasted(text) else { return !hasPastedLink }
       parsed = catalog.parse(text)
     }
     guard let found = parsed else {
@@ -804,6 +823,14 @@ final class TitleIDsModel {
                           : String(localized: "TitleIDs_PastePlaced \(name)"), isError: false)
     return true
   }
+
+  /// False once the field holds something else: emptied by the same link's other reading (Save
+  /// pressed while a paste was still being read), or edited meanwhile.
+  private func isStillPasted(_ text: String) -> Bool {
+    text == pasted.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private static var wikipedia: String { String(localized: "TitleIDs_Wikipedia") }
 
   private static func problemText(_ problem: ServiceCatalog.LinkProblem) -> String {
     switch problem {
