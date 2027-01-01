@@ -3,7 +3,7 @@
 Audio and subtitles are the first thing a viewer notices and the last thing they want to fix by
 hand. This file is what the player is supposed to *decide*; the mechanics live on
 `TrackResolver` / `TrackPreferenceLedger`, and the shape of kino.pub's own audio payload is in
-[docs/providers/kinopub/video.md](../providers/kinopub/video.md).
+[piratic-watch `providers/kinopub/video.md`](https://github.com/HipsterCat/piratic-watch/blob/main/docs/player-app/providers/kinopub/video.md).
 
 kino.pub ships several dubs per episode, and they arrive **over time**: a fresh episode may have a
 single two-voice track on Monday and a studio dub on Thursday. Every rule here exists because that

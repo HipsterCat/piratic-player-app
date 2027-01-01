@@ -9,7 +9,7 @@ import Foundation
 ///
 /// The API documentation names the field `artist`; the live payload (item 126187) sends
 /// `artists`, empty, with an empty `url` and an unknown song called `"N/A"`
-/// (`docs/providers/kinopub/video.md`). Both spellings are read; blanks stay nil.
+/// (`piratic-watch docs/player-app/providers/kinopub/video.md`). Both spellings are read; blanks stay nil.
 public struct TracklistEntry: Codable, Hashable, Sendable {
   public let title: String?
   public let artists: String?

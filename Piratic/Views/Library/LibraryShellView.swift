@@ -102,18 +102,14 @@ struct LibraryShellView: View {
     }
     // Only Recently Watched has anything to arrange, so the View menu's items only
     // appear there.
-    .focusedSceneValue(\.showsListArrangement, model.selection == .history)
+    .focusedSceneValue(\.listArrangement, model.selection == .history ? $catalog.historyKind : nil)
 #if os(iOS) || os(visionOS)
     // Only Recently Watched has anything to arrange, so the control only appears there.
     // macOS reaches the same options through the View menu.
     .toolbar {
       if model.selection == .history {
         ToolbarItem(placement: .topBarTrailing) {
-          Menu {
-            HistoryArrangementItems()
-          } label: {
-            Label("View Options", systemImage: "line.3.horizontal.decrease.circle")
-          }
+          HistoryOptionsMenu(kind: $catalog.historyKind)
         }
       }
     }
@@ -455,7 +451,7 @@ struct LibraryShellView: View {
       // The rest of the pages may still hold a match (`loadRemainingPagesForFilter`).
       // Not while Кинопаб is silent: empty cards on the page would hide `libraryStatus`.
       let isSilent = authState.isKinopubOut && !catalog.isLocal
-      let empty = (catalog.isLoading || catalog.isLoadingMore) && !isSilent
+      let empty = (catalog.isLoading || catalog.isLoadingMore || catalog.isSearchingHistory) && !isSilent
         ? TVPageSection.placeholder(id: sectionID, title: title,
                                     kind: model.selection.listsStills ? .still : .poster,
                                     columns: model.selection.listsStills ? 4 : 6, flow: .grid,
@@ -558,16 +554,19 @@ struct LibraryShellView: View {
 
   /// Loaded, and the grid has nothing to draw. Not a failure — that keeps its retry.
   private func paneEmpty(visibleCount: Int) -> LibraryPaneEmpty? {
-    guard !catalog.isLoading, !catalog.isLoadingMore, catalog.isLoaded, !catalog.loadFailed else { return nil }
+    guard !catalog.isLoading, !catalog.isLoadingMore, !catalog.isSearchingHistory, catalog.isLoaded, !catalog.loadFailed else { return nil }
     return LibraryPaneEmpty.make(section: model.selection,
                                  visibleCount: visibleCount,
-                                 filtersActive: catalog.filter.hasActiveFilters)
+                                 filtersActive: catalog.filter.hasActiveFilters,
+                                 hasOlder: catalog.canSearchOlderHistory)
   }
 
   private func paneUnavailable(_ empty: LibraryPaneEmpty) -> some View {
     UnavailableView(title: LocalizedStringKey(stringLiteral: empty.titleKey),
                     systemImage: empty.systemImage,
-                    message: empty.messageKey.localized)
+                    message: empty.messageKey.localized,
+                    retryTitle: catalog.canSearchOlderHistory ? "History_SearchOlder" : nil,
+                    onRetry: catalog.canSearchOlderHistory ? { catalog.searchOlderHistory() } : nil)
   }
 }
 
