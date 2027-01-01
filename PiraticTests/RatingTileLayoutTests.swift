@@ -39,6 +39,21 @@ final class RatingTileLayoutTests: XCTestCase {
     }
   }
 
+  /// A score out of five or four says so; one out of ten or a hundred stays bare.
+  func testUnusualScaleFollowsTheNumber() throws {
+    for (logo, text, widens) in [(.letterboxd, "2.8", true), (.myShows, "4.3", true), (.crunchyroll, "4.9", true),
+                                 (.rogerEbert, "3.5", true), (.imdb, "6.2", false), (.yandex, "7.8", false)]
+      as [(MediaScoreLogo.Source, String, Bool)] {
+      func score(_ value: Double?) -> RatingSources.Score {
+        .init(id: "\(logo)", logo: logo, value: value, votes: 244_681, display: value == nil ? "?" : text, url: nil)
+      }
+      XCTAssertEqual(logo.unusualScale != nil, widens, "\(logo)")
+      let full = try render(score(5.6), width: nil, name: "scale")
+      let tight = try render(score(5.6), width: full.width - 20, name: "scale-tight")
+      XCTAssertEqual(tight.width, full.width, accuracy: 0.5, "\(logo)")
+    }
+  }
+
   private func render(_ score: RatingSources.Score, width: CGFloat?, name: String) throws -> CGSize {
     let renderer = ImageRenderer(content: RatingTileHeader(score: score)
       .environment(\.colorScheme, .dark)

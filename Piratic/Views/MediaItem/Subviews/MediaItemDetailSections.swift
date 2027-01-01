@@ -1299,7 +1299,8 @@ private struct RatingTile: View {
       MediaScoreLogo(score.logo, height: MediaItemRatingsSection.iconSize, style: .compact)
 
       if !score.isPlaceholder {
-        ScoreValueText(score.display, font: MediaItemRatingsSection.valueUIFont)
+        ScoreValueText(score.display, font: MediaItemRatingsSection.valueUIFont,
+                       scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint ? Color.Piratic.subtitle : Color.Piratic.text)
       }
 
@@ -1353,7 +1354,8 @@ struct RatingTileHeader: View {
       MediaScoreLogo(score.logo, height: scoreSize, style: .card)
       if !score.isPlaceholder {
         ScoreValueText(score.value == nil ? "?" : score.display,
-                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular))
+                       font: ScoreValueTypography.rounded(size: scoreSize, weight: .regular),
+                       scale: score.value == nil ? nil : score.logo.unusualScale)
           .foregroundStyle(score.drawsFaint || score.value == nil
                            ? Color.Piratic.subtitle : Color.Piratic.text)
       }
