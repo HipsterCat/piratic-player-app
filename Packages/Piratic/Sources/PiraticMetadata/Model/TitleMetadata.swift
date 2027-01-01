@@ -570,10 +570,11 @@ extension StillImage {
     return [first] + others.filter { $0.url != first.url && $0.url != picture }
   }
 
-  /// The worker's name for a TMDB file: FNV-1a of the original's address, in base 36
-  /// (piratic-watch `shortHash`, title.js).
-  static func workerFileName(of url: URL) -> String {
-    let address = TMDBImageURL.cdnBase + "original/" + url.lastPathComponent
+  /// The worker's name for a picture's file: FNV-1a of its address (a TMDB file's original,
+  /// at whatever width and host it is asked here), in base 36 (piratic-watch `shortHash`, title.js).
+  public static func workerFileName(of url: URL) -> String {
+    let address = url.path.contains("/t/p/")
+      ? TMDBImageURL.cdnBase + "original/" + url.lastPathComponent : url.absoluteString
     let hash = address.utf16.reduce(UInt32(0x811c_9dc5)) { ($0 ^ UInt32($1)) &* 0x0100_0193 }
     return String(hash, radix: 36)
   }
