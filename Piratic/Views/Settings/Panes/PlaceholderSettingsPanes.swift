@@ -10,6 +10,8 @@
 import SwiftUI
 import UserNotifications
 import PiraticMedia
+import PiraticLogging
+import PiraticMetadata
 import PiraticUI
 import KinoPubBackend
 
@@ -1127,6 +1129,29 @@ struct KeepAfterSignOutSection: View {
   }
 }
 
+/// Settings › Network: whether the app may leave a DNS that hides Кинопаб's servers
+/// (`EncryptedDNS`), and through whom it goes while it does.
+struct EncryptedDNSSection: View {
+  @AppStorage(EncryptedDNS.storageKey) private var isOn = true
+  @State private var active = EncryptedDNS.shared.active
+
+  var body: some View {
+    Section {
+      Toggle("EncryptedDNS_Title", isOn: Binding(get: { isOn }, set: { value in
+        isOn = value
+        Task { await EncryptedDNS.shared.setOn(value) }
+      }))
+    } footer: {
+      Text(verbatim: EncryptedDNSText.footer(active))
+        .contentTransition(.opacity)
+        .animation(.default, value: active)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: EncryptedDNS.didChangeNotification)) { _ in
+      active = EncryptedDNS.shared.active
+    }
+  }
+}
+
 /// Where the app reaches Kinopub: the video server and stream type the account gives this
 /// device, and the API hosts with how each answers. «Проверить» times every host once.
 struct NetworkSettingsPane: View {
@@ -1154,6 +1179,7 @@ struct NetworkSettingsPane: View {
       }
 #endif
       PersonalMirrorSection(personal: hosts.personal)
+      EncryptedDNSSection()
     }
     .formStyle(.grouped)
     .task(id: authState.phase == .signedIn) {

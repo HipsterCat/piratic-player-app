@@ -24,6 +24,7 @@ struct BookmarkView: View {
     }
     .pullToRefresh { await model.reload() }
     .platformNavigationTitle(model.bookmark.title)
+    .titleCount(TitleCountText.titles(model.titleCount, onlyIsSeries: model.items.first?.isSeries))
     .background(Color.Piratic.background)
     .task {
       cardMenu.bind(errorHandler: errorHandler)
@@ -44,6 +45,7 @@ struct BookmarkView: View {
   var listView: some View {
     if model.items.isEmpty && model.isLoading {
       LoadingIndicatorView()
+        .pageStateScrollRoot()
     } else {
       grid
     }

@@ -62,7 +62,8 @@ final class SeasonTabStripTests: XCTestCase {
     XCTAssertEqual(SeasonTab.best.selectedWord?.prefix, "")
     XCTAssertEqual(SeasonTab.best.selectedWord?.suffix, "\u{00A0}" + SeasonTab.best.label)
     XCTAssertNil(SeasonTab.best.status.symbol)
-    XCTAssertEqual(SeasonTab.best.spokenLabel, "EpisodeList_Best".localized)
+    XCTAssertEqual(SeasonTab.best.spokenLabel(.episode), "EpisodeList_Best".localized)
+    XCTAssertEqual(SeasonTab.best.spokenLabel(.issue), "EpisodeList_Best.issue".localized)
   }
 
   /// The star's menu: as they aired, best first, or as last shuffled, with nothing lost when
@@ -87,10 +88,10 @@ final class SeasonTabStripTests: XCTestCase {
 
   /// The glyph alone means nothing spoken, so the pill's label says the status in words.
   func testTheSpokenLabelNamesTheStatusOfWhatCannotBeWatched() {
-    XCTAssertFalse(tab(1, 3).spokenLabel.contains(","))
-    XCTAssertTrue(tab(-1, 8, 8, .soon).spokenLabel.contains(","))
-    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel.contains("4"))
-    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel.contains("7"))
+    XCTAssertFalse(tab(1, 3).spokenLabel(.episode).contains(","))
+    XCTAssertTrue(tab(-1, 8, 8, .soon).spokenLabel(.episode).contains(","))
+    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel(.episode).contains("4"))
+    XCTAssertTrue(tab(-2, 4, 7, .unavailable).spokenLabel(.episode).contains("7"))
   }
 
 #if os(iOS)

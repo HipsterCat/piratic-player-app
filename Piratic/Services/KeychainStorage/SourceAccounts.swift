@@ -249,7 +249,7 @@ final class Soap4meAccount {
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
     }
     // The password never follows a redirect down to plain HTTP.
-    let (data, response) = try await URLSession.shared.data(for: request, delegate: NoDowngradeRedirects.shared)
+    let (data, response) = try await URLSession.shared.resolvedData(for: request, delegate: NoDowngradeRedirects.shared)
     let http = response as? HTTPURLResponse
     if let http, let url = http.url {
       let fields = http.allHeaderFields.reduce(into: [String: String]()) { result, pair in
@@ -403,7 +403,7 @@ final class SakhTVAccount: AccountSigningIn {
 
   /// The answer's object (unwrapped from `data` / `user` / `result` when it comes wrapped).
   private func get(_ path: String, token: String? = nil) async throws -> [String: Any] {
-    let (data, response) = try await URLSession.shared.data(for: request(path, token: token))
+    let (data, response) = try await URLSession.shared.resolvedData(for: request(path, token: token))
     if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 { throw HTTPError(status: status) }
     guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
       throw URLError(.cannotParseResponse)
@@ -634,7 +634,7 @@ final class LampacAccount {
     request.timeoutInterval = 15
     if let appKey { request.setValue(appKey, forHTTPHeaderField: "X-Piratic-App-Key") }
     if let adminToken { request.setValue("Bearer \(adminToken)", forHTTPHeaderField: "Authorization") }
-    guard let (data, response) = try? await URLSession.shared.data(for: request),
+    guard let (data, response) = try? await URLSession.shared.resolvedData(for: request),
           let status = (response as? HTTPURLResponse)?.statusCode else { return }
     struct Answer: Decodable { let address: String; let uid: String }
     let server: LampacServer?

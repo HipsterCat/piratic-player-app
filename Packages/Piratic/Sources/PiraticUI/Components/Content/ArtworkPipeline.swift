@@ -1280,9 +1280,12 @@ final class ArtworkDataLoader: DataLoading, Sendable {
         var attempt = request
         attempt.timeoutInterval = Self.mirrorAttemptTimeout
         var lastError: Error = URLError(.badServerResponse)
-        for candidate in candidates {
+        var wasRecovered = false
+        var index = 0
+        while index < candidates.count {
           guard !Task.isCancelled else { return }
-          attempt.url = candidate
+          let start = Date()
+          attempt.url = candidates[index]
           do {
             let (data, response) = try await connections.data(for: attempt)
             if let error = DataLoader.validate(response: response) { throw error }
@@ -1296,6 +1299,13 @@ final class ArtworkDataLoader: DataLoading, Sendable {
             return
           } catch {
             lastError = error
+            // The name was wrong, not the mirror: the same one again, once.
+            if !wasRecovered, !Task.isCancelled,
+               await EncryptedDNS.shared.helps(host: candidates[index].host, error: error, since: start) {
+              wasRecovered = true
+            } else {
+              index += 1
+            }
           }
         }
         if !Task.isCancelled { completion(lastError) }
@@ -1315,8 +1325,9 @@ final class ArtworkDataLoader: DataLoading, Sendable {
   }
 
   /// A picture on the image host is also asked from the worker itself when that host goes
-  /// silent, a YouTube still from us (`ImageHost`). Any other is asked once more where it is, which then goes over a
-  /// new connection (`ArtworkConnections`).
+  /// silent, a YouTube still from us (`ImageHost`). Any other is asked once more where it is,
+  /// which then goes over a new connection (`ArtworkConnections`). Both once more when it was
+  /// the network's DNS.
   private func load(
     _ request: URLRequest,
     didReceiveData: @escaping @Sendable (Data, URLResponse) -> Void,
@@ -1328,12 +1339,16 @@ final class ArtworkDataLoader: DataLoading, Sendable {
     let direct = self.direct(url)
     let imageHost = url.host() == ImageHost.youTubeStillHost ? youTubeHost : self.imageHost
     return MirrorLoad(task: Task {
-      let order = direct.map { imageHost.isStalled() ? [$0, url] : [url, $0] } ?? [url, url]
+      var wasRecovered = false
+      var order = direct.map { imageHost.isStalled() ? [$0, url] : [url, $0] } ?? [url, url]
       var imageHostFailed = false
       var allSilent = true
       let isSlow = imageHost.isSlow()
-      for (index, candidate) in order.enumerated() {
+      var index = 0
+      while index < order.count {
         guard !Task.isCancelled else { return }
+        let candidate = order[index]
+        let start = Date()
         var attempt = request
         attempt.url = candidate
         let isLast = index == order.count - 1
@@ -1366,9 +1381,19 @@ final class ArtworkDataLoader: DataLoading, Sendable {
           // No network at all: the other address is behind the same one. A host that
           // refused would refuse again.
           if isLast || (error as? URLError)?.code == .notConnectedToInternet || (direct == nil && !isSilence) {
-            completion(error)
-            return
+            var isRecovered = false
+            if !wasRecovered {
+              isRecovered = await EncryptedDNS.shared.helps(host: candidate.host, error: error, since: start)
+              guard !Task.isCancelled else { return }
+            }
+            guard isRecovered else {
+              completion(error)
+              return
+            }
+            wasRecovered = true
+            order = order.prefix(index + 1) + [candidate]
           }
+          index += 1
         }
       }
     })

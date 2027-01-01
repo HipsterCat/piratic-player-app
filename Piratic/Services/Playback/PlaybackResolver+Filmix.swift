@@ -280,7 +280,7 @@ struct FilmixPlaybackSource: PlaybackSource {
     facts.say(OpeningVoice(label: file.displayName, language: file.isUkrainian ? "uk" : nil))
     return VersionSource(
       id: id, name: name, facts: facts, detail: file.displayName, voices: files.count,
-      extent: query.countsSeries ? query.season.flatMap { SourceExtent(resolver.filmixExtent(season: $0)).text } : nil,
+      extent: query.countsSeries ? query.season.flatMap { SourceExtent(resolver.filmixExtent(season: $0), resolver.episodeNoun).text } : nil,
       resolve: resolver.press { await open(season: query.season, episode: query.episode, in: $0) })
   }
 
@@ -293,7 +293,7 @@ struct FilmixPlaybackSource: PlaybackSource {
     // A series: the episode Play opens, never another one.
     let numbers = resolver.filmixEpisodeToPlay
     if let numbers, resolver.filmixFiles(season: numbers.season, episode: numbers.episode).isEmpty {
-      return .failed(String(format: String(localized: "MediaItem_ServerNoEpisode"), name, numbers.season, numbers.episode))
+      return .failed(String(format: "MediaItem_ServerNoEpisode".localized(resolver.episodeNoun), name, numbers.season, numbers.episode))
     }
     let outcome = await resolver.filmixPlay(season: numbers?.season, episode: numbers?.episode, translation: voice)
     return .init(outcome.video, orFailed: outcome.failure ?? playFailedText)

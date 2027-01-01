@@ -160,6 +160,15 @@ enum DownloadsLibrary {
     return active.filter { !doneKeys.contains(key($0.meta)) } + done
   }
 
+  /// «12 серий · 3 фильма» under the page's title: what the menu's number counts
+  /// (`DownloadsBadge`), so the watched ones too while the page hides them, and no failed ones.
+  @MainActor
+  static func countText(activities: [DownloadActivity], downloaded: [DownloadedTitle]) -> String {
+    let all = entries(activities: activities.filter { $0.phase != .failed }, downloaded: downloaded)
+    let episodes = all.filter(\.isEpisode).count
+    return TitleCountText.downloads(episodes: episodes, films: all.count - episodes)
+  }
+
   /// Downloads in flight by title (Sasha, 2027-01-01: «почему не объединять»). `order`: the
   /// titles as they stand on screen, which keep their places while downloads start, pause
   /// and finish; a new one goes to the end.
@@ -401,8 +410,8 @@ enum DownloadWatched {
 }
 
 /// «6 серий».
-func episodeCount(_ count: Int) -> String {
-  String.localizedStringWithFormat("NewEpisodesCount".localized, count)
+func episodeCount(_ count: Int, _ noun: EpisodeNoun) -> String {
+  String.localizedStringWithFormat("NewEpisodesCount".localized(noun), count)
 }
 
 /// The pictures a download keeps on the device for a plane (`OfflineArtwork`): the

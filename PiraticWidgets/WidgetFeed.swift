@@ -37,6 +37,8 @@ struct WidgetFeed: Codable, Equatable, Sendable {
     /// counts by the calendar. Кинопаб's own count changes when it has the episode, not before.
     let coming: [Date]
     let link: URL
+    /// A TV show: its episodes are «выпуски». Nil in a feed an older version wrote.
+    var isShow: Bool?
 
     func left(at date: Date) -> Int { left + coming.count { $0 <= date } }
     func newest(at date: Date) -> Date? {

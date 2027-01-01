@@ -157,7 +157,7 @@ public struct MediaCardListText: Sendable {
       return RuntimeText(seconds: seconds).formatted(.short, language: language)?.unbroken
     }
     let counts = [SeasonCountText(list.seasons ?? card.seasonCount)?.formatted(language: language),
-                  EpisodesLeftText(list.episodes ?? card.episodeCount)?.formatted(language: language)]
+                  EpisodesLeftText(list.episodes ?? card.episodeCount, noun: card.episodeNoun)?.formatted(language: language)]
     return counts.compactMap { $0?.unbroken }.joined(separator: ", ").listTrimmed
   }
 

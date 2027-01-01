@@ -27,6 +27,8 @@ struct EpisodeScores: Hashable {
   /// Nothing from here on has aired, whatever score it already has.
   let next: EpisodeRef?
 
+  var noun: EpisodeNoun { EpisodeNoun.of(item.id) == .issue ? .issue : .of(kinopub) }
+
   /// By the series: a season loaded since the push is not another destination.
   static func == (lhs: Self, rhs: Self) -> Bool { lhs.item.id == rhs.item.id }
   func hash(into hasher: inout Hasher) { hasher.combine(item.id) }
@@ -134,7 +136,8 @@ final class EpisodeScoresModel {
 
   /// «6 сезон, 9 серия»; the number alone in a series of one season.
   func reference(_ position: EpisodeScores.Position) -> String {
-    EpisodeText(season: position.season, number: position.episode, seasonCount: loaded?.board.seasons.count)
+    EpisodeText(season: position.season, number: position.episode, seasonCount: loaded?.board.seasons.count,
+                noun: payload.noun)
       .formatted(.long)
   }
 }
