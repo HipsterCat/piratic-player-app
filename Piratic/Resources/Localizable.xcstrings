@@ -40716,23 +40716,6 @@
         }
       }
     },
-    "TitleEditor_Menu" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Images and Details"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Картинки и данные"
-          }
-        }
-      }
-    },
     "TitleEditor_Name" : {
       "extractionState" : "manual",
       "localizations" : {
