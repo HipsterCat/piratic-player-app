@@ -225,12 +225,16 @@ public struct LampacProvider: PlaybackProvider {
 #if canImport(AVFoundation)
     let (answers, answer) = AsyncStream.makeStream(of: TimeInterval?.self)
     let asking = Task {
+      if let seconds = await headLength(of: request) {
+        answer.yield(seconds)
+        return
+      }
       let options = request.headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": request.headers]
       let duration = try? await AVURLAsset(url: request.url, options: options).load(.duration)
       answer.yield(duration.flatMap { $0.isNumeric && $0.seconds > 0 ? $0.seconds : nil })
     }
     let timer = Task {
-      try? await Task.sleep(for: .seconds(8))
+      try? await Task.sleep(for: .seconds(12))
       answer.yield(nil)
     }
     defer {
@@ -240,6 +244,41 @@ public struct LampacProvider: PlaybackProvider {
     for await seconds in answers { return seconds }
 #endif
     return nil
+  }
+
+#if canImport(AVFoundation)
+  /// From the file's first two kilobytes: AVFoundation reads the whole index for it, 23 MB of
+  /// one film (Canary Black, 2027-01-02). Nil for a playlist and a file with its index at the end.
+  private static func headLength(of request: PlaybackRequest) async -> TimeInterval? {
+    guard !["m3u8", "mpd"].contains(request.url.pathExtension.lowercased()) else { return nil }
+    var ask = URLRequest(url: request.url, timeoutInterval: 10)
+    for (name, value) in request.headers { ask.setValue(value, forHTTPHeaderField: name) }
+    ask.setValue("bytes=0-2047", forHTTPHeaderField: "Range")
+    // By bytes: a server that ignores the range would send the whole film.
+    guard let (bytes, response) = try? await URLSession.shared.bytes(for: ask) else { return nil }
+    defer { bytes.task.cancel() }
+    guard (response as? HTTPURLResponse)?.statusCode == 206 else { return nil }
+    var head = Data()
+    do {
+      for try await byte in bytes.prefix(2048) { head.append(byte) }
+    } catch { return nil }
+    return movieLength(inHead: head)
+  }
+#endif
+
+  /// The length an MP4's movie header (`mvhd`) states.
+  static func movieLength(inHead head: Data) -> TimeInterval? {
+    guard let name = head.range(of: Data("mvhd".utf8)) else { return nil }
+    let box = [UInt8](head[name.upperBound...])
+    func number(_ offset: Int, _ size: Int) -> UInt64? {
+      guard box.count >= offset + size else { return nil }
+      return box[offset..<offset + size].reduce(0) { $0 << 8 | UInt64($1) }
+    }
+    // Version and flags, then two dates, the scale and the length; version 1 has 64-bit ones.
+    let isLong = box.first == 1
+    guard let scale = number(isLong ? 20 : 12, 4), let length = number(isLong ? 24 : 16, isLong ? 8 : 4),
+          scale > 0, length > 0, length != (isLong ? UInt64.max : UInt64(UInt32.max)) else { return nil }
+    return Double(length) / Double(scale)
   }
 
   public func facts(for target: LampacTarget) async -> LampacSourceFacts {

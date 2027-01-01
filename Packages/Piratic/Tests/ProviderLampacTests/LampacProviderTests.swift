@@ -251,6 +251,17 @@ final class LampacProviderTests: XCTestCase {
     }
   }
 
+  func testAFilesLengthIsReadFromItsHead() {
+    func bytes(_ value: UInt64, _ size: Int) -> [UInt8] { (0..<size).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) } }
+    let lead = Array("....ftypisom....moov....mvhd".utf8)
+    let short = lead + [0, 0, 0, 0] + bytes(1, 4) + bytes(1, 4) + bytes(1_000, 4) + bytes(6_204_000, 4)
+    let long = lead + [1, 0, 0, 0] + bytes(1, 8) + bytes(1, 8) + bytes(600, 4) + bytes(3_722_400, 8)
+    XCTAssertEqual(LampacProvider.movieLength(inHead: Data(short)), 6_204)
+    XCTAssertEqual(LampacProvider.movieLength(inHead: Data(long)), 6_204)
+    XCTAssertNil(LampacProvider.movieLength(inHead: Data(short.dropLast(2))), "cut short")
+    XCTAssertNil(LampacProvider.movieLength(inHead: Data("ftypisom....mdat".utf8)), "the index is at the end")
+  }
+
   func testAFilmNotOutYetNeedsProof() async throws {
     let target = LampacTarget(titles: ["Хирург", "The Surgeon"], year: 2026, minutes: 92, isReleased: false)
     func state(_ lampac: LampacProvider, _ target: LampacTarget) async -> LampacSourceFacts.State {
