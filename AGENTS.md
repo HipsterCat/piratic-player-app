@@ -35,6 +35,8 @@ semantic component is fine; two components for one idea on one platform is a def
   (Кинопаб's is Russian and lives in the private
   `HipsterCat/piratic-watch`, `docs/player-app/providers/kinopub/`) — do not translate or delete it, and never copy it back here. UI strings are RU + EN
   through `Localizable.xcstrings`. Asana tasks are in Russian.
+  English headings, buttons, menu items, tabs and setting names are in Apple's Title Case
+  («Trending This Week»); sentences, captions and placeholders are not (`tools/ci-guards.py`).
 - **Repo:** `Piratic/` (app), `PiraticTopShelf/`, `PiraticWidgets/`, `PiraticNotificationContent/` (extensions),
   `Packages/Piratic/` (one package, a target per module and layer: see its `Package.swift`;
   `tools/arch-guard.py` checks the layers), `tools/`. The Cloudflare worker and its data tools live in the private
