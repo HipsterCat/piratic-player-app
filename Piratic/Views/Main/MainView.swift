@@ -372,6 +372,14 @@ struct MainView: View {
         }
       }
       .settingsSheet(isPresented: $showsSettings) { settings }
+#if DEBUG
+      // `-PIRATICSettingsCategory <pane>`: Settings opens on that pane, as on the Mac.
+      .task {
+        guard settings != nil, !isPushed,
+              UserDefaults.standard.string(forKey: "PIRATICSettingsCategory") != nil else { return }
+        showsSettings = true
+      }
+#endif
 #endif
   }
 
@@ -527,7 +535,9 @@ struct MainView: View {
       },
       onPlay: { card in
         if playRowTrailer(card) { return }
-        if card.serverID == nil, openGuestTitle(card, showingSources: true) { return }
+        // One already started goes on; the rest of a guest's titles ask where to watch.
+        if card.serverID == nil, card.continueWatchingActivityDate == nil,
+           openGuestTitle(card, showingSources: true) { return }
         cardMenu.play(card, navigation: navigationState)
       },
       heroBookmarkEntries: heroBookmarks,

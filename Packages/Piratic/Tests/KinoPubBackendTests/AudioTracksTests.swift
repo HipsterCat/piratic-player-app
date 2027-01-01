@@ -175,8 +175,10 @@ final class AudioTracksTests: XCTestCase {
     let tracks = [AudioTrackInfo(lang: "rus", typeId: 2, typeTitle: "Многоголосый", authorTitle: "Rezka", channels: 2),
                   AudioTrackInfo(lang: "eng", typeId: 6, typeTitle: "Оригинал", channels: 6, index: 1),
                   AudioTrackInfo(lang: "rus", typeId: 1, typeTitle: "Дубляж", authorTitle: "Mosfilm", channels: 2, index: 2)]
+    // «Multi-Voice», or the key where the catalog is not read (see `hasRussian` below).
+    let multiVoice = LabelLanguage.$code.withValue("en") { AudioTracks.localizedKindLabel(rank: 1) } ?? ""
     XCTAssertEqual(AudioTracks.menuLabels(tracks, inLanguage: "en"),
-                   ["Russian ∙ Rezka, Multi-voice", "English ∙ Original ∙ 5.1", "Russian ∙ Dubbed, Mosfilm"])
+                   ["Russian ∙ Rezka, \(multiVoice)", "English ∙ Original ∙ 5.1", "Russian ∙ Dubbed, Mosfilm"])
     let russian = AudioTracks.menuLabels(tracks, inLanguage: "ru")
     // `swift test` on a Mac leaves the String Catalog as it is, with no `ru.lproj` to read:
     // the words of ours stay English there. Linux and Xcode have them.

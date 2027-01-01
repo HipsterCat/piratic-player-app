@@ -20,6 +20,21 @@ struct SourceDownloadsTests {
     #expect(meta(quality: label).qualityMark == mark)
   }
 
+  @Test("«Скачать» goes for the episode or the film it would download again")
+  func namesTheSameDownload() {
+    let episode = meta()
+    #expect(DownloadsCenter.names(episode, itemID: 42, season: 1, video: 3))
+    #expect(!DownloadsCenter.names(episode, itemID: 42, season: 1, video: 4))
+    #expect(!DownloadsCenter.names(episode, itemID: 42, season: 2, video: 3))
+    #expect(!DownloadsCenter.names(episode, itemID: 42, season: nil, video: nil))
+    #expect(!DownloadsCenter.names(episode, itemID: 7, season: 1, video: 3))
+    let film = DownloadMeta(id: 42, files: [], originalTitle: "Title", localizedTitle: "Title", imageUrl: "",
+                            metadata: WatchingMetadata(id: 42, video: 1, season: nil), quality: nil, episode: nil)
+    #expect(DownloadsCenter.names(film, itemID: 42, season: nil, video: nil))
+    #expect(DownloadsCenter.names(film, itemID: 42, season: nil, video: 1))
+    #expect(!DownloadsCenter.names(film, itemID: 42, season: nil, video: 2))
+  }
+
   @Test("The source survives the record, and an older record has none")
   func coding() throws {
     let source = DownloadSource(id: "soap4me", season: 2, episode: 7)

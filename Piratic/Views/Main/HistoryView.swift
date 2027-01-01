@@ -30,8 +30,8 @@ enum HistoryCardLayout: String, CaseIterable, Identifiable {
   }
 }
 
-/// Whether the history list joins the plays of one series into a single card, which says how
-/// big the series is and opens its episodes out on a press (Sasha, 2026-12-26).
+/// Whether the history list folds several episodes of one series in a row into a single card,
+/// which counts them and lists them on a press (Sasha, 2026-12-26 and 2027-01-01).
 ///
 /// **Off by default, on purpose.** History is one row per play, and collapsing it was
 /// the shipped behaviour with no way out — someone working through a season saw one
@@ -116,16 +116,8 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
     var grouped: [String: [MediaCard]] = [:]
     var heads: [String: (title: String, style: HistoryEventText.Style)] = [:]
     var undated: [MediaCard] = []
-    /// The bucket the last card went to; nil is the undated one.
-    var last: String?
 
     for card in cards {
-      // Opened out of its series' card: beside it, whatever day it was watched.
-      if card.isInPlayGroup {
-        if let last { grouped[last, default: []].append(card) } else { undated.append(card) }
-        continue
-      }
-      last = nil
       guard let date = card.watchedAt else {
         undated.append(card)
         continue
@@ -154,7 +146,6 @@ enum HistorySectioning: String, CaseIterable, Identifiable {
       }
       if grouped[key] == nil { order.append(key) }
       grouped[key, default: []].append(card)
-      last = key
     }
 
     var result = order.map { key in
@@ -269,8 +260,8 @@ struct HistoryView: View {
   @State private var plays: [MediaCard] = []
   /// `plays` as the grid has them: joined by series when that is on (`publish`).
   @State private var cards: [MediaCard] = []
-  /// The series whose episodes are opened out.
-  @State private var expandedShows: Set<Int> = []
+  /// The joined card whose episodes are listed over the page.
+  @State private var openedRun: HistoryRun?
   /// The one type shown, nil for all. Not kept: a forgotten filter would read as lost history.
   @State private var kind: CatalogKind?
   /// Older pages are being asked for until one holds that type.
@@ -357,21 +348,8 @@ struct HistoryView: View {
           onPlay: { card in
             cardMenu.play(card, navigation: navigationState)
           },
-          onToggleGroup: { card in
-            withAnimation {
-              expandedShows.formSymmetricDifference([card.itemID])
-              publish()
-            }
-          },
-          contextMenuProvider: { card in
-            MediaCardContextMenus.entries(
-              for: card,
-              surface: .shelf,
-              menu: cardMenu,
-              pushRoute: { navigationState.push($0) },
-              openURL: { openURL($0) }
-            )
-          },
+          onOpenGroup: { openedRun = HistoryRun($0, in: shownPlays) },
+          contextMenuProvider: { menuEntries(for: $0) },
           sections: sectioning.sections(for: displayCards),
           pagination: paginationState,
           onRetryPagination: { retryPagination() },
@@ -393,10 +371,9 @@ struct HistoryView: View {
       }
     }
 #endif
-    .onChange(of: groupingRaw) {
-      expandedShows = []
-      publish()
-    }
+    .historyRun($openedRun, play: { cardMenu.play($0, navigation: navigationState) },
+                menu: { menuEntries(for: $0) })
+    .onChange(of: groupingRaw) { publish() }
     .onChange(of: kind) {
       publish()
       searchOlder()
@@ -409,6 +386,16 @@ struct HistoryView: View {
     .task { await cardMenu.refreshFolders() }
     .mediaCardNewFolderAlert(cardMenu)
     .handleError(state: $errorHandler.state)
+  }
+
+  private func menuEntries(for card: MediaCard) -> [MediaCardContextEntry] {
+    MediaCardContextMenus.entries(
+      for: card,
+      surface: .shelf,
+      menu: cardMenu,
+      pushRoute: { navigationState.push($0) },
+      openURL: { openURL($0) }
+    )
   }
 
   private func loadInitial() async {
@@ -452,8 +439,8 @@ struct HistoryView: View {
     Task { await fetchMore() }
   }
 
-  /// The next page, and the ones after it while all they hold is more of the series already
-  /// listed: the last card is then the same, and it does not appear a second time to ask.
+  /// The next page, and the ones after it while all they hold is more of the run that
+  /// ends the list: the last card is then the same, and it does not appear a second time to ask.
   private func fetchMore() async {
     let last = cards.last?.id
     var pages = 0
@@ -467,26 +454,22 @@ struct HistoryView: View {
       && (pagination.map { $0.current < $0.total } ?? false)
   }
 
-  /// Lays `plays` out for the grid, with the older accounts' ones (`ImportedLibrary`), then asks how big the series among them are.
-  private func publish() {
+  /// `plays` of the picked type, with the older accounts' ones (`ImportedLibrary`).
+  private var shownPlays: [MediaCard] {
     var plays = plays
     if authState.userState == .authorized {
       plays = ImportedLibrary.current.joined(
         to: plays, isComplete: pagination.map { $0.current >= $0.total } ?? false,
         clearedAt: appContext.localProgressStore.clearedAt)
     }
-    plays = HistoryKindFilter.plays(plays, of: kind)
-    guard grouping == .byShow, authState.userState == .authorized else {
-      cards = plays
-      return
-    }
-    let store = SeriesTotalsStore.shared
-    cards = Self.joiningShows(plays, expanded: expandedShows) { store.totals(of: $0) }
-    let series = plays.filter(\.isSeries).map(\.itemID)
-    Task {
-      guard await store.refresh(for: series) else { return }
-      publish()
-    }
+    return HistoryKindFilter.plays(plays, of: kind)
+  }
+
+  /// Lays the plays out for the grid.
+  private func publish() {
+    let plays = shownPlays
+    let joins = grouping == .byShow && authState.userState == .authorized
+    cards = joins ? Self.joiningShows(plays) : plays
   }
 
   private func loadMoreContent(after card: MediaCard) {
@@ -593,46 +576,52 @@ struct HistoryView: View {
     }
   }
 
-  /// History with «Объединять сериалы» on: each series is one card where its newest play
-  /// stood, a film's repeated plays are the newest one. The series' card is the series itself,
-  /// with no episode, progress or length of its own; an expanded one is followed by its
-  /// episodes. Its id is the title's, so more plays from later pages leave it where it is.
+  /// History with «Объединять сериалы» on: episodes of one series standing in a row, a season
+  /// ticked watched at once above all, fold into one card that counts them. One on its own stays
+  /// an ordinary play, and the same series further down is its own card (Sasha, 2027-01-01).
+  /// A film's repeated plays are the newest one, and so are an episode's within a run.
+  ///
+  /// A run's card has its newest play's id, which that play had while it stood alone: a run that
+  /// goes on past the end of a page grows where it is. A press opens its episodes (`HistoryRun`).
   /// Newest first in, and out.
-  nonisolated static func joiningShows(
-    _ plays: [MediaCard], expanded: Set<Int> = [],
-    totals: (Int) -> CatalogTitlesClient.SeriesTotals? = { _ in nil }
-  ) -> [MediaCard] {
-    let episodes = Dictionary(grouping: plays.lazy.filter { $0.isSeries && expanded.contains($0.itemID) }, by: \.itemID)
-    var seen = Set<Int>()
-    return plays.flatMap { play -> [MediaCard] in
-      guard seen.insert(play.itemID).inserted else { return [] }
-      guard play.isSeries else { return [play] }
-      let isExpanded = expanded.contains(play.itemID)
-      let show = showCard(for: play, totals: totals(play.itemID), isExpanded: isExpanded)
-      // A page stored by an earlier version can hold a play under the title's own id.
-      let opened = (episodes[play.itemID] ?? []).filter { $0.id != show.id }.map { episode in
-        var episode = episode
-        episode.isInPlayGroup = true
-        return episode
-      }
-      return [show] + opened
+  nonisolated static func joiningShows(_ plays: [MediaCard]) -> [MediaCard] {
+    runs(of: plays).compactMap { run in
+      run.count > 1 ? run.first.map { showCard(for: $0, episodes: run) } : run.first
     }
   }
 
-  private nonisolated static func showCard(for play: MediaCard, totals: CatalogTitlesClient.SeriesTotals?,
-                                           isExpanded: Bool) -> MediaCard {
+  /// What `joiningShows` folds: a run per card, each episode once.
+  nonisolated static func runs(of plays: [MediaCard]) -> [[MediaCard]] {
+    var films = Set<Int>()
+    var runs: [[MediaCard]] = []
+    /// The episodes of the last run.
+    var seen = Set<[Int]>()
+    for play in plays {
+      guard play.isSeries else {
+        if films.insert(play.itemID).inserted { runs.append([play]) }
+        continue
+      }
+      let continues = runs.last?.last.map { $0.isSeries && $0.itemID == play.itemID } ?? false
+      if !continues { seen = [] }
+      if let season = play.season, let video = play.video, !seen.insert([season, video]).inserted { continue }
+      if continues { runs[runs.count - 1].append(play) } else { runs.append([play]) }
+    }
+    return runs
+  }
+
+  private nonisolated static func showCard(for play: MediaCard, episodes: [MediaCard]) -> MediaCard {
     // A play's title is «Name · 5 сезон, 4 серия» (`card(for:id:)`).
     func name(_ title: String) -> String {
       guard play.season != nil, play.video != nil,
             let reference = title.range(of: " · ", options: .backwards) else { return title }
       return String(title[..<reference.lowerBound])
     }
-    var card = MediaCard(id: play.itemID, posterURL: play.posterURL, title: name(play.catalogTitle),
+    var card = MediaCard(id: play.id, posterURL: play.posterURL, title: name(play.catalogTitle),
                          watchedAt: play.watchedAt, landscapeImageURL: play.landscapeImageURL,
                          itemID: play.itemID, isSeries: true, isInHistory: true,
                          viewerState: play.viewerState, primaryAction: .openDetail,
                          kinopoiskID: play.kinopoiskID, originalTitle: play.originalTitle.map(name))
-    card.playGroup = MediaCardPlayGroup(seasons: totals?.seasons, episodes: totals?.episodes, isExpanded: isExpanded)
+    card.playGroup = MediaCardPlayGroup(seasons: Set(episodes.compactMap(\.season)).count, episodes: episodes.count)
     return card
   }
 
@@ -726,6 +715,7 @@ struct HistoryView: View {
       originalTitle: original
     )
     card.catalogType = entry.item.type
+    if entry.isEpisode { card.episodeName = entry.media?.title }
     return card
   }
 }
