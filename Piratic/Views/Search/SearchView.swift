@@ -608,7 +608,9 @@ struct SearchView: View {
   private func tvSimilar(besides results: [MediaCard]) -> TVPageSection? {
     guard !isGuest, catalog.isSearching, !catalog.isLoading, catalog.filter.kinds.isEmpty,
           catalog.searchField == nil || catalog.searchField == .title,
-          catalog.itemsQuery == catalog.searchQuery || catalog.loadFailed else { return nil }
+          catalog.itemsQuery == catalog.searchQuery || catalog.loadFailed,
+          // Posters would cover the page that has «Try Again».
+          !(catalog.loadFailed && results.isEmpty) else { return nil }
     let search = TitleSearch.shared
     guard tab != .all || search.answeredQuery == catalog.searchQuery || search.loadFailed else { return nil }
     let cards = similar.cards(for: catalog.searchQuery, besides: results, images: appContext.metadataService.images)
@@ -645,7 +647,6 @@ struct SearchView: View {
     }
     if isGuest { return tvGuestStatus }
     let results = tvResults
-    // Before the similar names: this page is the one with «Try Again».
     if catalog.loadFailed && results.isEmpty { return authState.kinopubFailure(catalog.loadError) }
     if results.isEmpty && !catalog.isLoading && tvSimilar(besides: results) == nil {
       if !catalog.isSearching, letterFilter == nil, catalog.filter.hasActiveFilters {
