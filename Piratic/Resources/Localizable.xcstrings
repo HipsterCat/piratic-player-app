@@ -11221,23 +11221,6 @@
         }
       }
     },
-    "Hides the episodes" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hides the episodes"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скрывает серии"
-          }
-        }
-      }
-    },
     "History" : {
       "extractionState" : "manual",
       "localizations" : {
