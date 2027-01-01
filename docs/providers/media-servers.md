@@ -73,6 +73,8 @@ card and a row each (`plex@{id}`, `ServerSourceID`); two that share a series out
 every episode. What is remembered of a title (`VersionSourceMemory`) and its downloads name the service alone;
 which of two servers it was played from is `MediaServerPicks.played`. Until the file is known a card says
 «Проверяю…», «Не отвечает» or «Не нашлось» in place of its quality.
+A Plex connection can hang before its first byte while the next one answers at once (seen 2027-01-01:
+5 of 29 requests), so the file is asked about up to three times within the same 20 seconds.
 
 ## Choosing the file and the quality
 
