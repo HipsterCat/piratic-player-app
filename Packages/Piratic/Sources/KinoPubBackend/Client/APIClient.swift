@@ -157,9 +157,16 @@ public final class APIClient: Sendable {
         let canRepeat = APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable)
         // The network's DNS first: a wrong address is no miss of the host, and no reason to
         // change it.
-        if !wasRecovered, await nameRecovery?(host.url.host, underlying, start) == true, canRepeat {
-          wasRecovered = true
-          continue
+        if !wasRecovered, let nameRecovery {
+          let isRecovered = await nameRecovery(host.url.host, underlying, start)
+          if Task.isCancelled {
+            isCancelled = true
+            throw CancellationError()
+          }
+          if isRecovered, canRepeat {
+            wasRecovered = true
+            continue
+          }
         }
         if underlying is URLError {
           hosts.recordFailure(of: host, reason: APIHostPool.reason(for: underlying))
@@ -180,9 +187,11 @@ public final class APIClient: Sendable {
       return try await sendOnce(requestData, host: nil)
     } catch {
       let underlying = Self.transportError(error)
-      guard !Task.isCancelled, let nameRecovery, let host = (requestData.baseURLOverride ?? baseUrl).host,
-            await nameRecovery(host, underlying, start),
-            APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else { throw error }
+      guard !Task.isCancelled, let nameRecovery,
+            let host = (requestData.baseURLOverride ?? baseUrl).host else { throw error }
+      let isRecovered = await nameRecovery(host, underlying, start)
+      try Task.checkCancellation()
+      guard isRecovered, APIHostPool.shouldMoveOn(after: underlying, repeatable: requestData.isRepeatable) else { throw error }
       return try await sendOnce(requestData, host: nil)
     }
   }

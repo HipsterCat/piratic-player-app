@@ -387,13 +387,14 @@ extension EncryptedDNS.Outside {
   }
 
   /// `getaddrinfo` blocks for as long as the resolver is silent, so it gets a thread of its
-  /// own and three seconds.
+  /// own and six seconds, as long as every other question here. Silence past that, when an
+  /// encrypted server did answer, is a DNS that does not work.
   @Sendable
   private static func systemAddresses(_ host: String) async -> Set<String> {
     await withCheckedContinuation { continuation in
       let answer = Answer(continuation)
       DispatchQueue.global(qos: .userInitiated).async { answer.give(lookUp(host)) }
-      DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 3) { answer.give([]) }
+      DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 6) { answer.give([]) }
     }
   }
 
